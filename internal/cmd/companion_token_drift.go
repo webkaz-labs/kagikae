@@ -87,7 +87,7 @@ func (app *App) companionTokenDriftChecks(ctx context.Context, live bool) []adap
 			})
 			continue
 		}
-		stdout, stderr, code := runner.RunWithEnv(ctx, runner.WorkingDir(), nil, c.spec.LoginProbe[0], c.spec.LoginProbe[1:]...)
+		stdout, stderr, code := runner.RunWithEnv(ctx, runner.Request{Name: c.spec.LoginProbe[0], Args: c.spec.LoginProbe[1:], Dir: callerDir(), Env: runner.Environ()})
 		// The probe authenticates with the bound token, which reaches it through
 		// the ambient environment. A tool that echoes it back lands it in a doctor
 		// message and in --json, so strip it here rather than trust every probe

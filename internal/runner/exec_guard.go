@@ -55,9 +55,7 @@ var ExecInteractive = func(ctx context.Context, extraEnv []string, locks []*lock
 		return err
 	}
 	defer stopRunLockGuard(guard)
-	child := exec.Command(path, args...)
-	setExtraEnv(child, extraEnv)
-	return syscall.Exec(path, append([]string{name}, args...), child.Environ())
+	return syscall.Exec(path, append([]string{name}, args...), Environ(extraEnv...))
 }
 
 var startRunLockGuard = func(ctx context.Context, pid int, locks []*lock.Lock, launch *codexConnectionLaunch) (*exec.Cmd, error) {

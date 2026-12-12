@@ -31,7 +31,7 @@ func TestRunClaudeKeepsLeasesAfterLauncherExit(t *testing.T) {
 		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 		mustExit(t, constants.ExitOK, code, out)
 		withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
-			return osRunInteractive(ctx, runner.WorkingDir(), extraEnv, name, args...)
+			return osRunInteractive(ctx, runner.Request{Name: name, Args: args, Dir: runner.WorkingDir(), Env: runner.Environ(extraEnv...)})
 		})
 		child := []string{"/bin/sh", "-c", `echo ready; read -r release`}
 		code = runRun(ctx, app, opts, os.Getenv(modeEnv), "claude", "main", child)

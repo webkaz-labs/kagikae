@@ -195,7 +195,7 @@ var codexVersionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]
 func codexTerminalVersionError(ctx context.Context, binary string, passEnv []string) error {
 	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, _, code := runner.RunWithEnv(probe, runner.WorkingDir(), passEnv, binary, "--version")
+	out, _, code := runner.RunWithEnv(probe, runner.Request{Name: binary, Args: []string{"--version"}, Dir: callerDir(), Env: runner.Environ(passEnv...)})
 	v, ok := strings.CutPrefix(strings.TrimSpace(out), "codex-cli ")
 	raw, version, parsed := parseUpstreamVersion(v)
 	if code != 0 || !ok || !parsed || !codexVersionRe.MatchString(v) {

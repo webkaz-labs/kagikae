@@ -98,7 +98,7 @@ func TestCodexTerminalPolicySelection(t *testing.T) {
 			probed := false
 			withRunWithEnv(t, func(_ context.Context, env []string, binary string, args ...string) (string, string, int) {
 				probed = true
-				if tc.version == "" || binary != "codex" || !slices.Equal(args, []string{"--version"}) || !slices.Equal(env, expectedEnv) {
+				if tc.version == "" || binary != "codex" || !slices.Equal(args, []string{"--version"}) || !slices.Equal(env, runner.Environ(expectedEnv...)) {
 					t.Fatalf("unexpected version probe: %s %q, env %q", binary, args, env)
 				}
 				return "codex-cli " + tc.version, "", 0

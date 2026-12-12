@@ -26,15 +26,15 @@ func TestHerdrSessionProjection(t *testing.T) {
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			calls := 0
-			query := func(ctx context.Context, _, name string, args ...string) (string, int) {
+			query := func(ctx context.Context, dir, name string, args ...string) (string, int) {
 				calls++
 				deadline, ok := ctx.Deadline()
-				if !ok || time.Until(deadline) > 2*time.Second || name != "herdr" || !reflect.DeepEqual(args, []string{"pane", "current", "--current"}) {
+				if !ok || time.Until(deadline) > 2*time.Second || dir != herdrDir || name != "herdr" || !reflect.DeepEqual(args, []string{"pane", "current", "--current"}) {
 					t.Fatal("query contract changed", name, args)
 				}
 				return strings.Replace(herdrReply, `"working"`, `"`+tc.status+`"`, 1), 0
 			}
-			got := ObserveHerdrSessions(t.Context(), query, "main", now)
+			got := ObserveHerdrSessions(t.Context(), query, herdrDir, "main", now)
 			if got.State != tc.state || got.ObservedAt != now || calls != 1 || len(got.Sessions) != 1 || got.Sessions[0].HerdrStatus != tc.want || got.Sessions[0].CWD != "/code/side-project" {
 				t.Fatal("unexpected projection", got)
 			}
@@ -70,14 +70,14 @@ func TestHerdrSessionRejectsReplacementAndUnsafeReplies(t *testing.T) {
 			query := func(context.Context, string, string, ...string) (string, int) {
 				return strings.Replace(herdrReply, tc.old, tc.replacement, 1), 0
 			}
-			got := ObserveHerdrSessions(t.Context(), query, "main", time.Now())
+			got := ObserveHerdrSessions(t.Context(), query, herdrDir, "main", time.Now())
 			if got.State != constants.SessionUnavailable || got.Sessions == nil || len(got.Sessions) != 0 {
 				t.Fatal("unsafe reply accepted", got)
 			}
 		})
 	}
 	for _, raw := range []string{"null", "{}", herdrReply + " {}", strings.Repeat(" ", runner.QueryMaxOutput+1), `{"error":{"message":"PRIVATE"}}`} {
-		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) { return raw, 0 }, "main", time.Now())
+		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) { return raw, 0 }, herdrDir, "main", time.Now())
 		if got.State != constants.SessionUnavailable || len(got.Sessions) != 0 {
 			t.Fatal("malformed reply accepted")
 		}
@@ -85,7 +85,7 @@ func TestHerdrSessionRejectsReplacementAndUnsafeReplies(t *testing.T) {
 	for _, cwd := range []string{`"cwd":null`, `"unused_cwd":"PRIVATE"`} {
 		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) {
 			return strings.Replace(herdrReply, `"cwd":"/code/side-project"`, cwd, 1), 0
-		}, "main", time.Now())
+		}, herdrDir, "main", time.Now())
 		if got.State != constants.SessionAvailable || got.Sessions[0].CWD != "" {
 			t.Fatal("optional cwd rejected", got)
 		}
@@ -122,12 +122,15 @@ func TestHerdrCallerContext(t *testing.T) {
 	}
 }
 
+// herdrDir is the caller's working directory the query runs herdr in.
+const herdrDir = "/code/main-app"
+
 func TestHerdrQueryFailureAndCancellation(t *testing.T) {
 	for _, id := range []string{"", "unsafe/id"} {
 		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) {
 			t.Fatal("invalid expected ID queried")
 			return "", 0
-		}, id, time.Now())
+		}, herdrDir, id, time.Now())
 		if got.State != constants.SessionUnavailable {
 			t.Fatal(got)
 		}
@@ -138,13 +141,13 @@ func TestHerdrQueryFailureAndCancellation(t *testing.T) {
 		got := ObserveHerdrSessions(ctx, func(context.Context, string, string, ...string) (string, int) {
 			t.Fatal("query after cancellation")
 			return "", 0
-		}, id, time.Now())
+		}, herdrDir, id, time.Now())
 		if got.State != constants.SessionUnavailable {
 			t.Fatal(got)
 		}
 	}
 	for _, code := range []int{1, -1} {
-		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) { return herdrReply, code }, "main", time.Now())
+		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) { return herdrReply, code }, herdrDir, "main", time.Now())
 		if got.State != constants.SessionUnavailable || len(got.Sessions) != 0 {
 			t.Fatal(got)
 		}

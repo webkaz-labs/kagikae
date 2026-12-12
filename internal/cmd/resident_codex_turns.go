@@ -128,9 +128,9 @@ func (app *App) codexTurnDaemonGeneration(ctx context.Context, peer *codexTurnPe
 	// selected process generation must span the upstream management check.
 	legacy, current := codex.ManagedDaemonPIDFiles(peer.spec)
 	previous := map[string]string{legacy: generation(legacy), current: generation(current)}
-	out, code := app.queryDaemonVersion(ctx, peer.spec)
+	out, code, err := app.queryDaemonVersion(ctx, peer.spec)
 	socket, path := codex.ManagedPIDDaemonStatus([]byte(out), peer.spec)
-	if ctx.Err() != nil || code != 0 || socket == "" || !sameSocket(socket, peer.spec.Socket) {
+	if ctx.Err() != nil || err != nil || code != 0 || socket == "" || !sameSocket(socket, peer.spec.Socket) {
 		return ""
 	}
 	before := previous[path]

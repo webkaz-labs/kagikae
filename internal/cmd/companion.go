@@ -371,7 +371,7 @@ func probeCompanionLogin(ctx context.Context, spec companion.Spec, token string)
 	if envVar == "" || len(spec.LoginProbe) == 0 {
 		return ""
 	}
-	stdout, _, code := runner.RunWithEnv(ctx, runner.WorkingDir(), []string{envVar + "=" + token}, spec.LoginProbe[0], spec.LoginProbe[1:]...)
+	stdout, _, code := runner.RunWithEnv(ctx, runner.Request{Name: spec.LoginProbe[0], Args: spec.LoginProbe[1:], Dir: callerDir(), Env: runner.Environ(envVar + "=" + token)})
 	if code != 0 {
 		return ""
 	}

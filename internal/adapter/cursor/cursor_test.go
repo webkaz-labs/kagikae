@@ -17,8 +17,11 @@ import (
 )
 
 func cursorEnv() adapter.Env {
-	return adapter.Env{GOOS: "darwin", Getenv: func(string) string { return "" }}
+	return adapter.Env{GOOS: "darwin", Getenv: func(string) string { return "" }, WorkDir: cursorWorkDir}
 }
+
+// cursorWorkDir is the command's working directory, which cursor-agent status runs in.
+const cursorWorkDir = "/code/main-app"
 
 func TestCursorIdentityLoggedIn(t *testing.T) {
 	fake := &runnertest.Fake{Stdout: "✓ Logged in as you@example.com\n", Code: 0}
@@ -28,8 +31,8 @@ func TestCursorIdentityLoggedIn(t *testing.T) {
 	if err != nil || got != "you@example.com" {
 		t.Fatalf("Identity = %q, err = %v; want you@example.com", got, err)
 	}
-	if fake.Name != "cursor-agent" || len(fake.Args) != 1 || fake.Args[0] != "status" {
-		t.Fatalf("ran %q %v; want cursor-agent status", fake.Name, fake.Args)
+	if fake.Name != "cursor-agent" || len(fake.Args) != 1 || fake.Args[0] != "status" || fake.Dir != cursorWorkDir {
+		t.Fatalf("ran %q %v in %q; want cursor-agent status in %q", fake.Name, fake.Args, fake.Dir, cursorWorkDir)
 	}
 }
 

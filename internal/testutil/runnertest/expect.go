@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -40,8 +41,8 @@ type Reply struct {
 }
 
 // Expect is a runner.Runner that answers the calls given to NewExpect in that
-// order. It applies Check first and refuses as Local does, without taking a
-// call. A call other than the next expected one, a call after the last, and a
+// order. It refuses as Local does, without taking a call: what Check refuses,
+// and a Dir that does not exist (Local's start cannot enter it). A call other than the next expected one, a call after the last, and a
 // call left unused when the test ends are errors of the test.
 type Expect struct {
 	t     testing.TB
@@ -69,6 +70,9 @@ func NewExpect(t testing.TB, calls ...Call) *Expect {
 // Run answers req from the next expected call.
 func (f *Expect) Run(ctx context.Context, req runner.Request) runner.Result {
 	if err := req.Check(); err != nil {
+		return runner.NotStartedResult(err)
+	}
+	if _, err := os.Stat(req.Dir); err != nil {
 		return runner.NotStartedResult(err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -116,6 +120,8 @@ func mismatch(want Call, req runner.Request, stdin string) string {
 	return ""
 }
 
+// describe names a call by its program, how many arguments it has and its
+// directory; an argument's value may be a secret, so it is not printed.
 func describe(name string, args []string, dir string) string {
-	return fmt.Sprintf("%q %q in %q", name, args, dir)
+	return fmt.Sprintf("%q with %d argument(s) in %q", name, len(args), dir)
 }

@@ -216,7 +216,7 @@ func TestCodexTerminalVersionReason(t *testing.T) {
 		t.Run(tc.version, func(t *testing.T) {
 			var err error
 			withRunWithEnv(t, func(_ context.Context, env []string, name string, args ...string) (string, string, int) {
-				if name != "codex" || !slices.Equal(args, []string{"--version"}) || !slices.Equal(env, []string{"TASK_CONTEXT"}) {
+				if name != "codex" || !slices.Equal(args, []string{"--version"}) || !slices.Equal(env, runner.Environ("TASK_CONTEXT")) {
 					t.Fatalf("version probe with task context unset: %s %v, %v", name, args, env)
 				}
 				return tc.version, "", 0

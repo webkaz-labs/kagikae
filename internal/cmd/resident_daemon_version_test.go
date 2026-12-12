@@ -210,9 +210,10 @@ func TestDoctorDaemonVersionUsesTheBoundExecutable(t *testing.T) {
 	saved := runner.QueryWithEnv
 	t.Cleanup(func() { runner.QueryWithEnv = saved })
 	var calls []queryCall
-	runner.QueryWithEnv = func(_ context.Context, _ string, env []string, name string, args ...string) (string, int) {
+	runner.QueryWithEnv = func(_ context.Context, req runner.Request) (string, int, error) {
+		env, name, args := runnertest.Added(req.Env), req.Name, req.Args
 		calls = append(calls, queryCall{env: slices.Clone(env), name: name, args: slices.Clone(args)})
-		return runningAt(movedSocket(t)), 0
+		return runningAt(movedSocket(t)), 0, nil
 	}
 	rows := doctorDaemonVersionRows(t, app, "")
 	if len(calls) != 1 || calls[0].name != executable || !slices.Equal(calls[0].args, []string{"app-server", "daemon", "version"}) {

@@ -445,7 +445,7 @@ func (app *App) restartDaemon(ctx context.Context, p pendingRestart) string {
 	manual := func() string { return app.residentRestartCommand(p.holder, p.spec) }
 	limit := app.residentRestartLimit()
 	runCtx, cancel := context.WithTimeout(ctx, limit)
-	stdout, code, err := runner.LaunchWithEnv(runCtx, runner.WorkingDir(), p.spec.Env, p.spec.Restart[0], p.spec.Restart[1:]...)
+	stdout, code, err := runner.LaunchWithEnv(runCtx, runner.Request{Name: p.spec.Restart[0], Args: p.spec.Restart[1:], Dir: callerDir(), Env: runner.Environ(p.spec.Env...)})
 	cancel()
 	switch {
 	case code == 0 && err == nil:

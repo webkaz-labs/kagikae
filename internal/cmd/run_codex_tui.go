@@ -34,7 +34,7 @@ const codexTUIReference = runner.CodexTUIReferenceFile
 var hasInitializedCodexServer = runner.HasInitializedCodexAppServer
 
 func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch) int {
-	cwd, err := os.Getwd()
+	cwd, err := cwdAbs()
 	if err != nil {
 		return finish(opts, err)
 	}

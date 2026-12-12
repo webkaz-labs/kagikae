@@ -46,6 +46,11 @@ func Root(args []string) int {
 		return code
 	}
 	if len(args) == 0 {
+		leave, code, ok := enterWorkDir(args)
+		if !ok {
+			return code
+		}
+		defer leave()
 		return cmdStatus(ctx, nil, true)
 	}
 	if args[0] == "--help" || args[0] == "-h" {
@@ -55,6 +60,11 @@ func Root(args []string) int {
 	if args[0] == "--version" || args[0] == "-v" {
 		return CmdVersion(args[1:])
 	}
+	leave, code, ok := enterWorkDir(args)
+	if !ok {
+		return code
+	}
+	defer leave()
 	if strings.HasPrefix(args[0], "-") {
 		return CmdStatus(ctx, args)
 	}

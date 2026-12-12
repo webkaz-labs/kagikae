@@ -43,7 +43,7 @@ func stubClaudeChild(t *testing.T) *int {
 	t.Helper()
 	started := 0
 	saved := runner.RunInteractive
-	runner.RunInteractive = func(context.Context, string, []string, string, ...string) (int, error) {
+	runner.RunInteractive = func(context.Context, runner.Request) (int, error) {
 		started++
 		return 0, nil
 	}

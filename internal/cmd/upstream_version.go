@@ -99,7 +99,7 @@ func (app *App) upstreamVersionProbes(tools []string) []roundProbe {
 			continue // binary_present already reports a missing CLI
 		}
 		probes[i] = func(ctx context.Context) (adapter.Check, bool) {
-			stdout, _, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), ad.Binary(), "--version"))
+			stdout, _, code := runner.Run(ctx, runner.Command(callerDir(), ad.Binary(), "--version"))
 			if code != 0 {
 				return adapter.Check{}, false
 			}

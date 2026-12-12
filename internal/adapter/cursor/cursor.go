@@ -135,8 +135,8 @@ const statusLoginMarker = "Logged in as "
 // without the marker, or an empty identity is a detection failure (cmd then
 // names the explicit form). cursor-agent status may hit the network — acceptable
 // on the interactive `kae add` path. Runs through the runner seam.
-func (Cursor) Identity(ctx context.Context, _ adapter.Env) (string, error) {
-	stdout, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), binaryName, "status"))
+func (Cursor) Identity(ctx context.Context, env adapter.Env) (string, error) {
+	stdout, stderr, code := runner.Run(ctx, runner.Command(env.WorkDir, binaryName, "status"))
 	if code != 0 {
 		return "", l10n.Errorf("cursor-agent status failed (exit %d): %s", code, runner.Snippet(stderr))
 	}

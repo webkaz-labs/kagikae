@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,7 +53,7 @@ func TestWithReplacesRunner(t *testing.T) {
 	}
 }
 
-func TestLocalRunInput(t *testing.T) {
+func TestLocalRunDeliversStdin(t *testing.T) {
 	req := Command(SystemDir, "cat")
 	req.Stdin = strings.NewReader("hello\n")
 	res := Local{}.Run(context.Background(), req)
@@ -118,22 +119,22 @@ func TestLaunchWithEnv(t *testing.T) {
 	}
 	t.Setenv("KAE_LAUNCH_TEST", "inherited")
 	ctx := context.Background()
-	if _, code, err := LaunchWithEnv(ctx, WorkingDir(), []string{"KAE_LAUNCH_TEST=set"}, sh, "-c", `test "$KAE_LAUNCH_TEST" = set`); code != 0 || err != nil {
+	if _, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", `test "$KAE_LAUNCH_TEST" = set`}, Dir: WorkingDir(), Env: Environ("KAE_LAUNCH_TEST=set")}); code != 0 || err != nil {
 		t.Fatalf("the extra entry did not win over the inherited one: %d %v", code, err)
 	}
-	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", "echo partial; exit 3"); code != 3 || err != nil || out != "partial\n" {
+	if out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", "echo partial; exit 3"}, Dir: WorkingDir(), Env: Environ()}); code != 3 || err != nil || out != "partial\n" {
 		t.Fatalf("exit = %q %d (%v), want the output and 3", out, code, err)
 	}
-	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", "echo report; echo noise >&2"); code != 0 || err != nil || out != "report\n" {
+	if out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", "echo report; echo noise >&2"}, Dir: WorkingDir(), Env: Environ()}); code != 0 || err != nil || out != "report\n" {
 		t.Fatalf("stdout = %q %d %v, want only the report", out, code, err)
 	}
 	// The background child keeps the stdout file open and writes into it after
 	// the program has exited: kae waits for neither, so the output read holds
 	// the program's line and not the child's later one.
-	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", "(sleep 1; echo late) & echo first; exit 0"); code != 0 || err != nil || out != "first\n" {
+	if out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", "(sleep 1; echo late) & echo first; exit 0"}, Dir: WorkingDir(), Env: Environ()}); code != 0 || err != nil || out != "first\n" {
 		t.Fatalf("stdout = %q, code = %d, err = %v", out, code, err)
 	}
-	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, "/nonexistent/kae-restart"); code == 0 || err == nil || errors.Is(err, ErrStillRunning) || out != "" {
+	if out, code, err := LaunchWithEnv(ctx, Request{Name: "/nonexistent/kae-restart", Dir: WorkingDir(), Env: Environ()}); code == 0 || err == nil || errors.Is(err, ErrStillRunning) || out != "" {
 		t.Fatalf("an unstartable program = %q %d %v", out, code, err)
 	}
 }
@@ -144,7 +145,7 @@ func TestLaunchWithEnvCapsTheOutput(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh")
 	}
-	out, code, err := LaunchWithEnv(context.Background(), WorkingDir(), nil, sh, "-c", "head -c 1200000 /dev/zero")
+	out, code, err := LaunchWithEnv(context.Background(), Request{Name: sh, Args: []string{"-c", "head -c 1200000 /dev/zero"}, Dir: WorkingDir(), Env: Environ()})
 	if code != 0 || err != nil || len(out) != QueryMaxOutput {
 		t.Fatalf("read %d bytes (%d %v), want %d", len(out), code, err, QueryMaxOutput)
 	}
@@ -169,7 +170,7 @@ func TestLaunchWithEnvLeavesTheProgramRunningPastItsContext(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 			defer cancel()
 			start := time.Now()
-			out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, shell, "-c", script, shell, pidFile, marker)
+			out, code, err := LaunchWithEnv(ctx, Request{Name: shell, Args: []string{"-c", script, shell, pidFile, marker}, Dir: WorkingDir(), Env: Environ()})
 			if elapsed := time.Since(start); elapsed > 450*time.Millisecond {
 				t.Fatalf("LaunchWithEnv returned %v after a 50ms deadline", elapsed)
 			}
@@ -205,7 +206,7 @@ func TestLaunchWithEnvStartsNothingOnAnEndedContext(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", `echo ran > "$1"`, sh, marker)
+	_, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", `echo ran > "$1"`, sh, marker}, Dir: WorkingDir(), Env: Environ()})
 	if code != 1 || !errors.Is(err, context.Canceled) {
 		t.Fatalf("on an ended ctx = %d %v, want 1 and context.Canceled", code, err)
 	}
@@ -240,10 +241,10 @@ func TestQueryWithEnv(t *testing.T) {
 			}
 			t.Setenv("KAE_QUERY_TEST", "inherited")
 			ctx := context.Background()
-			if out, code := QueryWithEnv(ctx, WorkingDir(), []string{"KAE_QUERY_TEST=set"}, shell, "-c", `printf '%s' "$KAE_QUERY_TEST"`); out != "set" || code != 0 {
+			if out, code, _ := QueryWithEnv(ctx, Request{Name: shell, Args: []string{"-c", `printf '%s' "$KAE_QUERY_TEST"`}, Dir: WorkingDir(), Env: Environ("KAE_QUERY_TEST=set")}); out != "set" || code != 0 {
 				t.Fatalf("out = %q, code = %d; want the extra entry over the inherited one", out, code)
 			}
-			if out, code := QueryWithEnv(ctx, WorkingDir(), nil, shell, "-c", "echo partial; exit 3"); out != "partial\n" || code != 3 {
+			if out, code, _ := QueryWithEnv(ctx, Request{Name: shell, Args: []string{"-c", "echo partial; exit 3"}, Dir: WorkingDir(), Env: Environ()}); out != "partial\n" || code != 3 {
 				t.Fatalf("out = %q, code = %d, want partial and 3", out, code)
 			}
 
@@ -252,7 +253,7 @@ func TestQueryWithEnv(t *testing.T) {
 			pidFile := filepath.Join(t.TempDir(), "pid")
 			t.Cleanup(func() { killPidFile(pidFile) })
 			start := time.Now()
-			out, code := QueryWithEnv(ctx, WorkingDir(), nil, shell, "-c", `sleep 10 & echo $! > "$1"; echo '{"status":"running"}'`, "query", pidFile)
+			out, code, _ := QueryWithEnv(ctx, Request{Name: shell, Args: []string{"-c", `sleep 10 & echo $! > "$1"; echo '{"status":"running"}'`, "query", pidFile}, Dir: WorkingDir(), Env: Environ()})
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
 				t.Fatalf("QueryWithEnv waited %v for the program's background child", elapsed)
 			}
@@ -266,7 +267,7 @@ func TestQueryWithEnv(t *testing.T) {
 			deadline, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 			defer cancel()
 			start = time.Now()
-			if _, code := QueryWithEnv(deadline, WorkingDir(), nil, shell, "-c", "exec sleep 5"); code == 0 {
+			if _, code, _ := QueryWithEnv(deadline, Request{Name: shell, Args: []string{"-c", "exec sleep 5"}, Dir: WorkingDir(), Env: Environ()}); code == 0 {
 				t.Fatal("a program killed at the deadline reported success")
 			}
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
@@ -274,8 +275,11 @@ func TestQueryWithEnv(t *testing.T) {
 			}
 		})
 	}
-	if out, code := QueryWithEnv(context.Background(), WorkingDir(), nil, "/nonexistent/kae-status"); code == 0 || out != "" {
-		t.Fatalf("an unstartable program = %q %d", out, code)
+	if out, code, err := QueryWithEnv(context.Background(), Request{Name: "/nonexistent/kae-status", Dir: WorkingDir(), Env: Environ()}); code == 0 || out != "" || err == nil {
+		t.Fatalf("an unstartable program = %q %d %v, want its start error", out, code, err)
+	}
+	if _, code, err := QueryWithEnv(context.Background(), Request{Name: "/bin/sh", Dir: "relative", Env: Environ()}); code != 1 || !errors.Is(err, ErrRelativeDir) {
+		t.Fatalf("a relative directory = %d %v, want the refusal", code, err)
 	}
 }
 
@@ -285,7 +289,7 @@ func TestQueryWithEnvCapsTheOutput(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh")
 	}
-	out, code := QueryWithEnv(context.Background(), WorkingDir(), nil, sh, "-c", "head -c 1100000 /dev/zero")
+	out, code, _ := QueryWithEnv(context.Background(), Request{Name: sh, Args: []string{"-c", "head -c 1100000 /dev/zero"}, Dir: WorkingDir(), Env: Environ()})
 	if code != 0 || len(out) != QueryMaxOutput {
 		t.Fatalf("read %d bytes (code %d), want %d", len(out), code, QueryMaxOutput)
 	}
@@ -343,8 +347,7 @@ func TestQueryWithEnvKeepsTheStartWhileAChildWrites(t *testing.T) {
 	const first = `{"status":"running"}`
 	for i := range 20 {
 		pidFile := filepath.Join(t.TempDir(), "pid")
-		out, code := QueryWithEnv(context.Background(), WorkingDir(), nil, sh, "-c",
-			`echo '`+first+`'; (while :; do echo log; done) & echo $! > "$1"`, "query", pidFile)
+		out, code, _ := QueryWithEnv(context.Background(), Request{Name: sh, Args: []string{"-c", `echo '` + first + `'; (while :; do echo log; done) & echo $! > "$1"`, "query", pidFile}, Dir: WorkingDir(), Env: Environ()})
 		killPidFile(pidFile)
 		if code != 0 || !strings.HasPrefix(out, first+"\n") {
 			t.Fatalf("run %d: code %d, output starts %q", i, code, out[:min(len(out), 40)])
@@ -368,5 +371,64 @@ func TestUnlinkedTempLeavesNothingOnDisk(t *testing.T) {
 	}
 	if got, err := readQueryOutput(f); err != nil || got != "report" {
 		t.Errorf("read back %q, %v", got, err)
+	}
+}
+
+// Environ starts from kae's environment: a KEY=VALUE entry replaces kae's value
+// (the last entry for a key wins) and a bare KEY removes it.
+func TestEnviron(t *testing.T) {
+	t.Setenv("KAE_ENVIRON_KEPT", "kae")
+	t.Setenv("KAE_ENVIRON_SET", "kae")
+	t.Setenv("KAE_ENVIRON_REMOVED", "kae")
+	for _, tc := range []struct {
+		name  string
+		extra []string
+		want  map[string]string // "" is absent
+	}{
+		{name: "none", want: map[string]string{"KAE_ENVIRON_KEPT": "kae", "KAE_ENVIRON_SET": "kae"}},
+		{name: "replace", extra: []string{"KAE_ENVIRON_SET=extra"}, want: map[string]string{"KAE_ENVIRON_KEPT": "kae", "KAE_ENVIRON_SET": "extra"}},
+		{name: "last wins", extra: []string{"KAE_ENVIRON_SET=first", "KAE_ENVIRON_SET=last"}, want: map[string]string{"KAE_ENVIRON_SET": "last"}},
+		{name: "bare removes", extra: []string{"KAE_ENVIRON_REMOVED"}, want: map[string]string{"KAE_ENVIRON_REMOVED": "", "KAE_ENVIRON_KEPT": "kae"}},
+		{name: "set then removed", extra: []string{"KAE_ENVIRON_NEW=1", "KAE_ENVIRON_NEW"}, want: map[string]string{"KAE_ENVIRON_NEW": ""}},
+		{name: "empty value", extra: []string{"KAE_ENVIRON_SET="}, want: map[string]string{"KAE_ENVIRON_SET": "="}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := Environ(tc.extra...)
+			for key, want := range tc.want {
+				var got []string
+				for _, entry := range env {
+					if k, v, _ := strings.Cut(entry, "="); k == key {
+						got = append(got, "="+v)
+					}
+				}
+				switch {
+				case want == "" && len(got) != 0:
+					t.Errorf("%s = %q, want absent", key, got)
+				case want == "=" && !slices.Equal(got, []string{"="}):
+					t.Errorf("%s = %q, want set and empty", key, got)
+				case want != "" && want != "=" && !slices.Equal(got, []string{"=" + want}):
+					t.Errorf("%s = %q, want once with %q", key, got, want)
+				}
+			}
+			if len(tc.extra) == 0 && !slices.Equal(env, os.Environ()) {
+				t.Errorf("Environ() differs from os.Environ()")
+			}
+		})
+	}
+}
+
+// Every seam that starts a child gives it PWD=Dir, whatever Env says, so a
+// program that trusts PWD agrees with the directory it runs in.
+func TestSeamsSetPWDToDir(t *testing.T) {
+	dir := t.TempDir()
+	req := Request{Name: "/bin/sh", Args: []string{"-c", `printf '%s' "$PWD"`}, Dir: dir, Env: Environ("PWD=/elsewhere")}
+	if res := (Local{}).Run(context.Background(), req); res.Stdout != dir {
+		t.Errorf("Local.Run PWD = %q, want %q", res.Stdout, dir)
+	}
+	if out, _, err := QueryWithEnv(context.Background(), req); err != nil || out != dir {
+		t.Errorf("QueryWithEnv PWD = %q %v, want %q", out, err, dir)
+	}
+	if out, _, err := LaunchWithEnv(context.Background(), req); err != nil || out != dir {
+		t.Errorf("LaunchWithEnv PWD = %q %v, want %q", out, err, dir)
 	}
 }

@@ -81,7 +81,7 @@ func runMiseInit(_ context.Context, app *App, opts commonOpts, profileName, mode
 		infof("preview only; to apply, run: %s --write", hint)
 		return constants.ExitOK
 	}
-	dir, err := os.Getwd()
+	dir, err := cwdAbs()
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -149,11 +149,6 @@ func (app *App) prepareIsolationDirs(mode string, entries []isolationEntry, prep
 		}
 	}
 	return nil
-}
-
-// cwdAbs returns the current working directory as an absolute path.
-func cwdAbs() (string, error) {
-	return filepath.Abs(".")
 }
 
 // miseBlock renders the auth-mode marker-delimited snippet with tasks for

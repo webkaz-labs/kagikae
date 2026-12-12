@@ -17,10 +17,6 @@ import (
 // each runner entry point that takes one apart from a Request.
 var dirArgument = map[string]int{
 	"Command":                    0,
-	"RunInteractive":             1,
-	"RunWithEnv":                 1,
-	"LaunchWithEnv":              1,
-	"QueryWithEnv":               1,
 	"QueryBounded":               1,
 	"RunDetachedLeasedTask":      1,
 	"RunOwnedStdio":              2,
@@ -165,7 +161,9 @@ func TestEveryRunnerCallNamesItsDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Positive control: the walk reached the call sites. A count below this
-	// means the walk or the matching broke, not that the sites went away.
+	// means the walk or the matching broke, not that the sites went away: the
+	// tree had 64 when this was written, and the floor leaves room for a
+	// refactor to remove some.
 	if total < 40 {
 		t.Fatalf("found %d runner call sites; the walk or the matching is broken", total)
 	}
@@ -185,7 +183,7 @@ func f(ctx, dir any) {
 	kr.Run(ctx, kr.Command("/", "security"))
 	kr.QueryBounded(ctx, "/bin/sh", "-c", "true")
 	kr.RunOwnedStdio(ctx, "/bin/x", "", nil, nil, nil)
-	kr.RunWithEnv(ctx)
+	kr.RunLeasedStdio(ctx)
 	kr.Run(ctx, kr.Request{Name: "git", Dir: dir, Env: kr.Environ()})
 	kr.Run(ctx, kr.Command(kr.SystemDir, "security"))
 	kr.QueryBounded(ctx, kr.WorkingDir(), "/bin/sh")
@@ -197,6 +195,7 @@ func f(ctx, dir any) {
 		t.Fatal(err)
 	}
 	sites, findings := requestSiteFindings(fset, file, false)
+	// Every line of f's body is one site, 10 in all; the first 7 are findings.
 	want := []string{
 		"fixture.go:6:14: Request without a Dir",
 		"fixture.go:7:14: Request with a literal Dir",
@@ -204,7 +203,7 @@ func f(ctx, dir any) {
 		"fixture.go:9:14: Command with a literal dir",
 		"fixture.go:10:2: QueryBounded with a literal dir",
 		"fixture.go:11:2: RunOwnedStdio with a literal dir",
-		"fixture.go:12:2: RunWithEnv without a dir",
+		"fixture.go:12:2: RunLeasedStdio without a dir",
 	}
 	if sites != 10 || strings.Join(findings, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("sites %d, findings:\n%s\nwant 10 and:\n%s", sites, strings.Join(findings, "\n"), strings.Join(want, "\n"))

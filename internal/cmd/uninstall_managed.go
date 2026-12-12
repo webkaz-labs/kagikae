@@ -32,7 +32,7 @@ func (app *App) managedUninstallGuidance(executable string, dirs []string) []mes
 		return []message{msgf("Unrecorded executable: %s. A manual copy or plain go install has no removal receipt; reinstall this path through the supported direct installer before automatic removal.", executable)}
 	}
 	ctx := context.Background()
-	help, _, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "mise", "unuse", "--help"))
+	help, _, code := runner.Run(ctx, runner.Command(callerDir(), "mise", "unuse", "--help"))
 	if code != 0 || !strings.Contains(help, "--path") || !strings.Contains(help, "--no-prune") {
 		return []message{msgf("This executable is mise-managed. Inspect the installed mise help and owning configuration before removing its request; kae will not unlink a managed binary or shim.")}
 	}

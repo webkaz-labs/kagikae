@@ -129,23 +129,27 @@ func TestMain(m *testing.M) {
 		return false
 	}
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
-	runner.RunInteractive = func(_ context.Context, _ string, _ []string, name string, args ...string) (int, error) {
+	runner.RunInteractive = func(_ context.Context, req runner.Request) (int, error) {
+		name, args := req.Name, req.Args
 		panicUnstubbedRunner("runner.RunInteractive", name, args)
 		return 1, nil
 	}
-	runner.RunWithEnv = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, string, int) {
+	runner.RunWithEnv = func(_ context.Context, req runner.Request) (string, string, int) {
+		name, args := req.Name, req.Args
 		panicUnstubbedRunner("runner.RunWithEnv", name, args)
 		return "", "", 1
 	}
 
-	runner.LaunchWithEnv = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(_ context.Context, req runner.Request) (string, int, error) {
+		name, args := req.Name, req.Args
 		panicUnstubbedRunner("runner.LaunchWithEnv", name, args)
 		return "", 1, nil
 	}
 
-	runner.QueryWithEnv = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int) {
+	runner.QueryWithEnv = func(_ context.Context, req runner.Request) (string, int, error) {
+		name, args := req.Name, req.Args
 		panicUnstubbedRunner("runner.QueryWithEnv", name, args)
-		return "", 1
+		return "", 1, nil
 	}
 
 	runner.QueryBounded = func(_ context.Context, _ string, name string, args ...string) (string, int) {
@@ -284,7 +288,7 @@ func (g cmdTestRunnerGuard) Run(ctx context.Context, req runner.Request) runner.
 	if isCredentialProgram(req.Name) || isDesktopProgram(req.Name) {
 		seam := "runner.Default.Run"
 		if req.Stdin != nil {
-			seam = "runner.Default.RunInput" // the label of a run with input
+			seam = "runner.Default.Run with stdin"
 		}
 		panicUnstubbedRunner(seam, req.Name, req.Args)
 	}
@@ -447,13 +451,13 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 				req.Stdin = strings.NewReader(secretValue)
 				runner.Run(context.Background(), req)
 			},
-			wantSeam: "runner.Default.RunInput",
+			wantSeam: "runner.Default.Run with stdin",
 			wantArg:  "store",
 		},
 		{
 			name: "interactive",
 			run: func() {
-				runner.RunInteractive(context.Background(), runner.WorkingDir(), []string{"TOKEN=" + secretValue}, "claude", "login")
+				runner.RunInteractive(context.Background(), runner.Request{Name: "claude", Args: []string{"login"}, Dir: runner.WorkingDir(), Env: runner.Environ("TOKEN=" + secretValue)})
 			},
 			wantSeam: "runner.RunInteractive",
 			wantArg:  "login",
@@ -461,7 +465,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "with env",
 			run: func() {
-				runner.RunWithEnv(context.Background(), runner.WorkingDir(), []string{"TOKEN=" + secretValue}, "gh", "api", "user")
+				runner.RunWithEnv(context.Background(), runner.Request{Name: "gh", Args: []string{"api", "user"}, Dir: runner.WorkingDir(), Env: runner.Environ("TOKEN=" + secretValue)})
 			},
 			wantSeam: "runner.RunWithEnv",
 			wantArg:  "user",
@@ -477,7 +481,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "query with env",
 			run: func() {
-				runner.QueryWithEnv(context.Background(), runner.WorkingDir(), []string{"TOKEN=" + secretValue}, "codex", "app-server", "daemon", "version")
+				runner.QueryWithEnv(context.Background(), runner.Request{Name: "codex", Args: []string{"app-server", "daemon", "version"}, Dir: runner.WorkingDir(), Env: runner.Environ("TOKEN=" + secretValue)})
 			},
 			wantSeam: "runner.QueryWithEnv",
 			wantArg:  "version",
@@ -544,7 +548,7 @@ func TestRunnerGuardDelegatesNonCredentialCommands(t *testing.T) {
 	input.Stdin = strings.NewReader("input")
 	guard.Run(context.Background(), input)
 	if fake.Name != "cat" || fake.Stdin != "input" {
-		t.Fatalf("non-credential RunInput lost its invocation: call=%s %v stdin=%q", fake.Name, fake.Args, fake.Stdin)
+		t.Fatalf("non-credential run with stdin lost its invocation: call=%s %v stdin=%q", fake.Name, fake.Args, fake.Stdin)
 	}
 }
 

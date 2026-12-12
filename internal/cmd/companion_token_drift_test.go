@@ -11,12 +11,13 @@ import (
 )
 
 // withRunWithEnv swaps runner.RunWithEnv (the env-injecting probe seam) for the
-// duration of fn, restoring it after. Used to stand in for `gh api user`.
-func withRunWithEnv(t *testing.T, fake func(ctx context.Context, extraEnv []string, name string, args ...string) (string, string, int), fn func()) {
+// duration of fn, restoring it after; fake receives the whole environment.
+// Used to stand in for `gh api user`.
+func withRunWithEnv(t *testing.T, fake func(ctx context.Context, env []string, name string, args ...string) (string, string, int), fn func()) {
 	t.Helper()
 	saved := runner.RunWithEnv
-	runner.RunWithEnv = func(ctx context.Context, _ string, extraEnv []string, name string, args ...string) (string, string, int) {
-		return fake(ctx, extraEnv, name, args...)
+	runner.RunWithEnv = func(ctx context.Context, req runner.Request) (string, string, int) {
+		return fake(ctx, req.Env, req.Name, req.Args...)
 	}
 	defer func() { runner.RunWithEnv = saved }()
 	fn()

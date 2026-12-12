@@ -45,6 +45,18 @@ func conformanceRows() []conformanceRow {
 			check: refused(runner.ErrRelativeDir),
 		},
 		{
+			// Local's start cannot enter it; no program runs.
+			name: "missing dir",
+			req: func(t *testing.T) runner.Request {
+				return sh(filepath.Join(t.TempDir(), "gone"), "exit 0")
+			},
+			check: func(t *testing.T, res runner.Result) {
+				if !res.NotStarted || res.Code != -1 || res.Err == nil {
+					t.Errorf("result %+v, want NotStarted with the start's error", res)
+				}
+			},
+		},
+		{
 			name: "exit code",
 			req:  func(*testing.T) runner.Request { return sh(runner.SystemDir, "printf out; printf err >&2; exit 3") },
 			call: &runnertest.Call{
@@ -83,7 +95,8 @@ func conformanceRows() []conformanceRow {
 			},
 		},
 		{
-			// The child gets exactly Env: nothing of kae's own environment.
+			// The child gets exactly Env and PWD=Dir: nothing of kae's own
+			// environment.
 			name: "full env",
 			req: func(t *testing.T) runner.Request {
 				t.Setenv("KAE_CONFORMANCE_AMBIENT", "leaked")
@@ -91,10 +104,10 @@ func conformanceRows() []conformanceRow {
 			},
 			call: &runnertest.Call{
 				Name: "/usr/bin/env", Dir: runner.SystemDir, Env: []string{"KAE_CONFORMANCE=1"},
-				Reply: runnertest.Reply{Stdout: "KAE_CONFORMANCE=1\n"},
+				Reply: runnertest.Reply{Stdout: "KAE_CONFORMANCE=1\nPWD=/\n"},
 			},
 			check: func(t *testing.T, res runner.Result) {
-				if res.Code != 0 || res.Stdout != "KAE_CONFORMANCE=1\n" {
+				if res.Code != 0 || res.Stdout != "KAE_CONFORMANCE=1\nPWD=/\n" {
 					t.Errorf("result %+v, want only the request's environment", res)
 				}
 			},
@@ -104,20 +117,23 @@ func conformanceRows() []conformanceRow {
 
 // TestRunnerConformance applies the table to the real runner and to the fake.
 func TestRunnerConformance(t *testing.T) {
-	runners := map[string]func(t *testing.T, row conformanceRow) runner.Runner{
-		"Local": func(*testing.T, conformanceRow) runner.Runner { return runner.Local{} },
-		"Expect": func(t *testing.T, row conformanceRow) runner.Runner {
+	runners := []struct {
+		kind string
+		new  func(t *testing.T, row conformanceRow) runner.Runner
+	}{
+		{"Local", func(*testing.T, conformanceRow) runner.Runner { return runner.Local{} }},
+		{"Expect", func(t *testing.T, row conformanceRow) runner.Runner {
 			if row.call == nil {
 				return runnertest.NewExpect(t)
 			}
 			return runnertest.NewExpect(t, *row.call)
-		},
+		}},
 	}
-	for kind, newRunner := range runners {
+	for _, r := range runners {
 		for _, row := range conformanceRows() {
-			t.Run(kind+"/"+row.name, func(t *testing.T) {
+			t.Run(r.kind+"/"+row.name, func(t *testing.T) {
 				req := row.req(t)
-				row.check(t, newRunner(t, row).Run(context.Background(), req))
+				row.check(t, r.new(t, row).Run(context.Background(), req))
 			})
 		}
 	}

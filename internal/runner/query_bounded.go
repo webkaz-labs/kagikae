@@ -13,14 +13,15 @@ import (
 // command, while WaitDelay bounds inherited pipes. Unlike QueryWithEnv, no file is
 // written. Overridable in tests.
 var QueryBounded = func(ctx context.Context, dir, name string, args ...string) (string, int) {
-	if ctx.Err() != nil || checkDir(name, dir) != nil {
+	req := Request{Name: name, Args: args, Dir: dir, Env: Environ()}
+	if ctx.Err() != nil || req.Check() != nil {
 		return "", 1
 	}
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out := boundedQueryOutput{data: make([]byte, 0, QueryMaxOutput), cancel: cancel}
 	cmd := exec.CommandContext(child, name, args...)
-	cmd.Dir = dir
+	prepare(cmd, req)
 	cmd.Stdout = &out
 	cmd.WaitDelay = 100 * time.Millisecond
 	err := cmd.Run()

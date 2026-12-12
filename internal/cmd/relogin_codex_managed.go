@@ -59,7 +59,7 @@ func (app *App) selectCodexRunHome() (codexRunSelection, error) {
 		home != app.codexSharedHomeAt(dataRoot, name) {
 		absolute := home
 		if !filepath.IsAbs(home) {
-			cwd, err := os.Getwd()
+			cwd, err := cwdAbs()
 			if err != nil {
 				return codexRunSelection{}, errCodexReloginRunContext()
 			}

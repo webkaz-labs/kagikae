@@ -41,6 +41,9 @@ type Env struct {
 	// Optional: use Env.IsSet, which degrades to Getenv when this is nil.
 	LookupEnv func(string) (string, bool)
 	LookPath  func(string) (string, error)
+	// WorkDir is the command's working directory, resolved once at its entry,
+	// for a program an adapter runs that reads it. "" is refused by the runner.
+	WorkDir string
 }
 
 // IsSet reports whether key is present in the environment, including when its

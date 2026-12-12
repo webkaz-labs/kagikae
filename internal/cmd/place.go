@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -608,12 +607,6 @@ func (app *App) leadingToolPlaces(pc *placeContext, tool string) ([]placeRow, er
 	}
 	return numberPlaces(append(rows, pc.projectLevels(tool)...)), nil
 }
-
-// physicalWd is the process's working directory by the kernel's own answer
-// (syscall.Getwd), never a spelling: os.Getwd trusts $PWD and filepath.Abs the
-// path as typed, and either keeps a symlink or a case the filesystem does not
-// have, which would name a session directory claude never writes.
-var physicalWd = syscall.Getwd
 
 // sessionRow is claude's session row: `<user level>/projects/<name>`, the
 // directory holding the transcripts of the current directory (docs/CLI.md § kae

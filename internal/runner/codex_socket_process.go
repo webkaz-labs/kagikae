@@ -29,6 +29,7 @@ func probeCodexSocketUnused(ctx context.Context, socket, home string, run func(*
 	defer cancel()
 	noMatch := func(emptySuccess bool, name string, args ...string) bool {
 		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Dir = SystemDir
 		records := boundedQueryOutput{cancel: cancel}
 		warnings := boundedQueryOutput{cancel: cancel}
 		cmd.Stdout, cmd.Stderr = &records, &warnings

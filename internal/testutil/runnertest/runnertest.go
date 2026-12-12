@@ -6,6 +6,7 @@ package runnertest
 import (
 	"context"
 	"io"
+	"os"
 
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -22,7 +23,9 @@ import (
 // real-tool case where the value under test is **non-empty**, since a case that
 // exercises the empty value cannot tell a missing flag from a present one.
 //
-// Fake checks no Dir or Env.
+// Fake records Dir but checks no Dir or Env; a test asserts Dir itself. It is
+// kept until K7 (docs/ROADMAP.md § Shared subprocess library (extern)); a new
+// test uses Expect.
 type Fake struct {
 	Stdout string
 	Stderr string
@@ -30,11 +33,13 @@ type Fake struct {
 
 	Name  string
 	Args  []string
+	Dir   string
 	Stdin string
 }
 
 func (f *Fake) Run(_ context.Context, req runner.Request) runner.Result {
 	f.Name = req.Name
+	f.Dir = req.Dir
 	f.Args = append([]string(nil), req.Args...)
 	if req.Stdin != nil {
 		f.Stdin = StdinText(req)
@@ -42,10 +47,10 @@ func (f *Fake) Run(_ context.Context, req runner.Request) runner.Result {
 	return runner.Result{Stdout: f.Stdout, Stderr: f.Stderr, Code: f.Code}
 }
 
-// Answer adapts a fake written as (stdout, stderr, code) answers to a name and
-// arguments — the shape before runner.Request — to runner.Runner: a request
-// with Stdin goes to input with the stdin read whole, any other to run. A nil
-// input sends every request to run.
+// Answer runs a fake that answers a name and arguments with (stdout, stderr,
+// code) as a runner.Runner: a request with Stdin goes to input with the stdin
+// read whole, any other to run. A nil input sends every request to run. It
+// checks no Dir or Env and is kept until K7, as Fake is; a new test uses Expect.
 func Answer(ctx context.Context, req runner.Request,
 	run func(ctx context.Context, name string, args ...string) (string, string, int),
 	input func(ctx context.Context, stdin, name string, args ...string) (string, string, int),
@@ -58,6 +63,23 @@ func Answer(ctx context.Context, req runner.Request,
 		stdout, stderr, code = run(ctx, req.Name, req.Args...)
 	}
 	return runner.Result{Stdout: stdout, Stderr: stderr, Code: code}
+}
+
+// Added is the entries of env that kae's own environment (os.Environ) lacks,
+// in env's order: what runner.Environ added to or replaced in it. An entry that
+// sets a key to the value kae already has is not seen.
+func Added(env []string) []string {
+	own := map[string]bool{}
+	for _, entry := range os.Environ() {
+		own[entry] = true
+	}
+	var added []string
+	for _, entry := range env {
+		if !own[entry] {
+			added = append(added, entry)
+		}
+	}
+	return added
 }
 
 // StdinText is the request's Stdin read whole, "" for none.

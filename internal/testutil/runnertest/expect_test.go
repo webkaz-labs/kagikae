@@ -2,6 +2,7 @@ package runnertest
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,50 +16,57 @@ type recordingTB struct {
 	cleanups []func()
 }
 
-func (r *recordingTB) Helper()                        {}
-func (r *recordingTB) Cleanup(fn func())              { r.cleanups = append(r.cleanups, fn) }
-func (r *recordingTB) Errorf(format string, _ ...any) { r.errors = append(r.errors, format) }
+func (r *recordingTB) Helper()           {}
+func (r *recordingTB) Cleanup(fn func()) { r.cleanups = append(r.cleanups, fn) }
+func (r *recordingTB) Errorf(format string, args ...any) {
+	r.errors = append(r.errors, fmt.Sprintf(format, args...))
+}
+
 func (r *recordingTB) end() {
 	for _, fn := range r.cleanups {
 		fn()
 	}
 }
 
-// Expect reports a call that differs from the next expected one (which then
-// stays unused, a second report), one after the last, and one left unused.
+// Expect reports each deviation from the expected calls, and never the value of
+// an argument or an environment entry, either of which may be a secret.
 func TestExpectReportsEachDeviation(t *testing.T) {
 	ctx := context.Background()
-	call := Call{Name: "git", Args: []string{"status"}, Dir: "/repo", Env: []string{"TOKEN=secret-value"}}
-	reports := map[string]int{"other dir": 2, "other env": 2, "unused": 1, "after the last": 1}
-	for name, run := range map[string]func(f *Expect){
-		"other dir": func(f *Expect) {
-			f.Run(ctx, runner.Request{Name: "git", Args: []string{"status"}, Dir: "/elsewhere", Env: []string{"TOKEN=secret-value"}})
-		},
-		"other env": func(f *Expect) {
-			f.Run(ctx, runner.Request{Name: "git", Args: []string{"status"}, Dir: "/repo", Env: []string{"TOKEN=other"}})
-		},
-		"unused": func(*Expect) {},
-		"after the last": func(f *Expect) {
-			req := runner.Request{Name: "git", Args: []string{"status"}, Dir: "/repo", Env: []string{"TOKEN=secret-value"}}
-			f.Run(ctx, req)
-			f.Run(ctx, req)
-		},
+	repo, elsewhere := t.TempDir(), t.TempDir()
+	const secret = "secret-value"
+	call := Call{Name: "git", Args: []string{"status", secret}, Dir: repo, Env: []string{"TOKEN=" + secret}}
+	request := func(dir string, env ...string) runner.Request {
+		return runner.Request{Name: "git", Args: []string{"status", secret}, Dir: dir, Env: env}
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(f *Expect)
+		// reports counts the test errors: a call that differs from the next
+		// expected one is one, and leaves that call unused, a second.
+		reports int
+	}{
+		{name: "matching call", run: func(f *Expect) { f.Run(ctx, request(repo, "A=1", "TOKEN="+secret)) }, reports: 0},
+		{name: "other dir", run: func(f *Expect) { f.Run(ctx, request(elsewhere, "TOKEN="+secret)) }, reports: 2},
+		{name: "other env", run: func(f *Expect) { f.Run(ctx, request(repo, "TOKEN=other")) }, reports: 2},
+		{name: "unused", run: func(*Expect) {}, reports: 1},
+		{name: "after the last", run: func(f *Expect) {
+			f.Run(ctx, request(repo, "TOKEN="+secret))
+			f.Run(ctx, request(repo, "TOKEN="+secret))
+		}, reports: 1},
 	} {
-		tb := &recordingTB{TB: t}
-		run(NewExpect(tb, call))
-		tb.end()
-		if len(tb.errors) != reports[name] {
-			t.Errorf("%s: %d reports, want %d", name, len(tb.errors), reports[name])
-		}
-	}
-	tb := &recordingTB{TB: t}
-	f := NewExpect(tb, call)
-	if res := f.Run(ctx, runner.Request{Name: "git", Args: []string{"status"}, Dir: "/repo", Env: []string{"A=1", "TOKEN=secret-value"}}); res.Code != 0 || res.NotStarted {
-		t.Errorf("matching call: %+v", res)
-	}
-	tb.end()
-	if len(tb.errors) != 0 {
-		t.Errorf("matching call reported %q", tb.errors)
+		t.Run(tc.name, func(t *testing.T) {
+			tb := &recordingTB{TB: t}
+			tc.run(NewExpect(tb, call))
+			tb.end()
+			if len(tb.errors) != tc.reports {
+				t.Errorf("reports %q, want %d", tb.errors, tc.reports)
+			}
+			for _, report := range tb.errors {
+				if strings.Contains(report, secret) {
+					t.Errorf("report %q prints a value", report)
+				}
+			}
+		})
 	}
 }
 

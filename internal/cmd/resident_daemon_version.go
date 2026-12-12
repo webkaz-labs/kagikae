@@ -67,9 +67,9 @@ func (app *App) daemonVersionProbes(tools []string) []roundProbe {
 // runner.QueryWithEnv, which waits for the command only and not for a daemon it
 // may leave running, and returns the finding, if any.
 func (p daemonVersionProbe) run(ctx context.Context, app *App) (adapter.Check, bool) {
-	stdout, code := app.queryDaemonVersion(ctx, p.spec)
-	if code != 0 {
-		return adapter.Check{}, false // a failing or killed probe is skipped, like `--version`
+	stdout, code, err := app.queryDaemonVersion(ctx, p.spec)
+	if err != nil || code != 0 {
+		return adapter.Check{}, false // a failing, killed or unstartable probe is skipped, like `--version`
 	}
 	running, socket, ok := p.holder.ParseDaemonStatus([]byte(stdout))
 	if !ok || !running || !socketMoved(socket, p.spec.Socket) {
@@ -84,15 +84,19 @@ func (p daemonVersionProbe) run(ctx context.Context, app *App) (adapter.Check, b
 	}, true
 }
 
-func (app *App) queryDaemonVersion(ctx context.Context, spec adapter.DaemonSpec) (string, int) {
+// queryDaemonVersion runs the daemon's status command. err is a status command
+// that was refused, could not start or whose output could not be read; the
+// callers treat it as they treat a failing exit, as no answer.
+func (app *App) queryDaemonVersion(ctx context.Context, spec adapter.DaemonSpec) (string, int, error) {
 	if app.daemonStatusQuery != nil {
-		return app.daemonStatusQuery(ctx, spec.Env, spec.Status[0], spec.Status[1:]...)
+		out, code := app.daemonStatusQuery(ctx, spec.Env, spec.Status[0], spec.Status[1:]...)
+		return out, code, nil
 	}
 	binary, err := app.Env.LookPath(spec.Status[0])
 	if err != nil || !filepath.IsAbs(binary) {
-		return "", constants.ExitUnsupported
+		return "", constants.ExitUnsupported, nil
 	}
-	return runner.QueryWithEnv(ctx, runner.WorkingDir(), spec.Env, binary, spec.Status[1:]...)
+	return runner.QueryWithEnv(ctx, runner.Request{Name: binary, Args: spec.Status[1:], Dir: callerDir(), Env: runner.Environ(spec.Env...)})
 }
 
 // socketMoved reports whether a running daemon's reported socket is not the

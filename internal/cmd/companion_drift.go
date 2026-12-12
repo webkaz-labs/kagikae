@@ -61,7 +61,7 @@ func (app *App) companionDriftChecks(ctx context.Context) []adapter.Check {
 		// knob named X is git config key user.X (see internal/companion/git and
 		// TestGitCompanionTemplateMatchesDriftKeys).
 		key := "user." + knob.Name
-		stdout, _, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), spec.Binary, "config", "--get", key))
+		stdout, _, code := runner.Run(ctx, runner.Command(callerDir(), spec.Binary, "config", "--get", key))
 		got := strings.TrimSpace(stdout)
 		if code == 0 && got == want {
 			continue

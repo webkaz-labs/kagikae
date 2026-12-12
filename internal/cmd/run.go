@@ -373,7 +373,7 @@ func launchSharedConfigChild(ctx context.Context, opts commonOpts, env []string,
 	if opts.RunExec {
 		return finish(opts, runner.ExecInteractive(ctx, env, locks, child[0], child[1:]...))
 	}
-	code, err := runner.RunInteractive(ctx, runner.WorkingDir(), env, child[0], child[1:]...)
+	code, err := runner.RunInteractive(ctx, runner.Request{Name: child[0], Args: child[1:], Dir: callerDir(), Env: runner.Environ(env...)})
 	if err != nil {
 		return finish(opts, l10n.Errorf("run %s: %w", child[0], err))
 	}
@@ -484,7 +484,7 @@ func (app *App) runEnvChild(ctx context.Context, opts commonOpts, targets []runT
 		extraEnv = append(extraEnv, entries...)
 	}
 	extraEnv = append(extraEnv, runAccountEnv(targets))
-	code, err := runner.RunInteractive(ctx, runner.WorkingDir(), extraEnv, childCmd[0], childCmd[1:]...)
+	code, err := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(extraEnv...)})
 	if err != nil {
 		return finish(opts, l10n.Errorf("run %s: %w", childCmd[0], err))
 	}
@@ -596,7 +596,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 	if len(launchLocks) > 0 {
 		ctx = runner.WithRunLocks(ctx, launchLocks...)
 	}
-	code, err := runner.RunInteractive(ctx, runner.WorkingDir(), extraEnv, childCmd[0], childCmd[1:]...)
+	code, err := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(extraEnv...)})
 	if managed.active() {
 		// Still under the leases: the session may have signed the shared
 		// credential in or out.
@@ -975,7 +975,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		appliedTools[plan.Tool] = true
 	}
 
-	childCode, runErr := runner.RunInteractive(ctx, runner.WorkingDir(), childEnv, childCmd[0], childCmd[1:]...)
+	childCode, runErr := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(childEnv...)})
 
 	// Coalesce the live reads that follow — the recapture, the restore decision and its
 	// attribution all read the same credential and identity, which on darwin is a

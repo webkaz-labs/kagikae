@@ -53,6 +53,9 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 			// masking covered Getenv only, and no fixture here could reach it.
 			LookupEnv: func(key string) (string, bool) { value, ok := envVars[key]; return value, ok },
 			LookPath:  func(string) (string, error) { return "", errors.New("not found") },
+			// The test's directory when the App is built, as production's is the
+			// command's directory resolved at its entry.
+			WorkDir: callerDir(),
 		},
 		Now: func() time.Time { return time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC) },
 		// No codex managed daemon runs: `daemon version` exits 1 as codex does then

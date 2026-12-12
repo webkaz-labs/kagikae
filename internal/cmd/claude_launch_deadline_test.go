@@ -104,7 +104,8 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 			}
 			oldRun, oldStatus := runner.RunWithEnv, runner.RunLeasedStdioToCompletion
 			t.Cleanup(func() { runner.RunWithEnv, runner.RunLeasedStdioToCompletion = oldRun, oldStatus })
-			runner.RunWithEnv = func(_ context.Context, _ string, _ []string, binary string, args ...string) (string, string, int) {
+			runner.RunWithEnv = func(_ context.Context, req runner.Request) (string, string, int) {
+				binary, args := req.Name, req.Args
 				if binary != "/usr/bin/security" || !slices.Equal(args, []string{"find-generic-password", "-s", claude.NativeConfigKeychainNamespace(home), "-a", "claude-code-user"}) {
 					t.Fatalf("unexpected local credential check: %s %v", binary, args)
 				}

@@ -28,7 +28,7 @@ func runHerdrSessions(ctx context.Context, app *App, jsonOutput bool) int {
 	observation := codex.EmptyHerdrSessions(app.Now())
 	if expected, socket, ok := codex.HerdrCallerContext(app.Env.Getenv); ok {
 		if _, state := socketOf(adapter.DaemonSpec{Socket: socket}, app.euid()); state == "" {
-			observation = codex.ObserveHerdrSessions(ctx, runner.QueryBounded, expected, app.Now())
+			observation = codex.ObserveHerdrSessions(ctx, runner.QueryBounded, callerDir(), expected, app.Now())
 		}
 	}
 	report := herdrSessionsReport{

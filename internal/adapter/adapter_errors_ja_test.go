@@ -55,6 +55,7 @@ func artifactsIn(adp adapter.Adapter, goos string, vars, files map[string]string
 func cursorIdentity(fake *runnertest.Fake) func(t *testing.T) (string, error) {
 	return func(t *testing.T) (string, error) {
 		env := testEnv(t, "darwin", nil)
+		env.WorkDir = env.Home
 		var err error
 		runner.With(fake, func() { _, err = cursorAdapter.Identity(context.Background(), env) })
 		if fake.Name != "cursor-agent" || strings.Join(fake.Args, " ") != "status" {

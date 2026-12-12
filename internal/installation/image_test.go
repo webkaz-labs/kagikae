@@ -37,9 +37,10 @@ func TestRunningImageIdentity(t *testing.T) {
 	if err := VerifyRunningImage(copyInfo); !errors.Is(err, ErrUnsafe) {
 		t.Fatalf("same bytes in another inode accepted: %v", err)
 	}
-	out, stderr, code := runner.RunWithEnv(context.Background(), runner.WorkingDir(),
-		[]string{"KAE_TEST_IMAGE_REPLACEMENT=" + copyPath}, copyPath,
-		"-test.run=^TestRunningImageReplacementChild$", "-test.count=1")
+	out, stderr, code := runner.RunWithEnv(context.Background(), runner.Request{
+		Name: copyPath, Args: []string{"-test.run=^TestRunningImageReplacementChild$", "-test.count=1"},
+		Dir: runner.WorkingDir(), Env: runner.Environ("KAE_TEST_IMAGE_REPLACEMENT=" + copyPath),
+	})
 	if code != 0 {
 		t.Fatalf("replacement child failed (%d): %s %s", code, out, stderr)
 	}

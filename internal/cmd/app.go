@@ -165,6 +165,7 @@ func newApp(configPath string) *App {
 			Username:  osUsername(),
 			LookupEnv: os.LookupEnv,
 			LookPath:  exec.LookPath,
+			WorkDir:   callerDir(),
 		},
 		Now:         time.Now,
 		usageClient: newUsageClient(),

@@ -162,15 +162,15 @@ func TestResidentDriftRunsNoToolSubprocessAndDialsOnlyTheSocket(t *testing.T) {
 	t.Cleanup(func() {
 		runner.RunWithEnv, runner.LaunchWithEnv, runner.RunInteractive = savedRun, savedLaunch, savedInteractive
 	})
-	runner.RunWithEnv = func(context.Context, string, []string, string, ...string) (string, string, int) {
+	runner.RunWithEnv = func(context.Context, runner.Request) (string, string, int) {
 		envRunnerCalls++
 		return "", "", 1
 	}
-	runner.LaunchWithEnv = func(context.Context, string, []string, string, ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(context.Context, runner.Request) (string, int, error) {
 		envRunnerCalls++
 		return "", 1, nil
 	}
-	runner.RunInteractive = func(context.Context, string, []string, string, ...string) (int, error) {
+	runner.RunInteractive = func(context.Context, runner.Request) (int, error) {
 		envRunnerCalls++
 		return 1, nil
 	}

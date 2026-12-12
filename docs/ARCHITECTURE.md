@@ -48,7 +48,9 @@ kagikae/
     wsrpc/                # minimal WebSocket-over-UDS JSON-RPC client (stdlib only):
                           #   fixed batches and bounded dependent calls; caller allowlists
     desktopapp/           # darwin desktop-app quit/relaunch by bundle id through runner
-    testutil/runnertest/  # shared canned-response runner fake for tests
+    testutil/runnertest/  # runner fakes: canned-response Fake, sequential Expect
+                          #   (checks name, args, Dir, Env subset, stdin; see
+                          #   internal/runner/conformance_test.go)
     testutil/l10ntest/    # English pin for TestMain, explicit Japanese for one test
     testutil/wsrpctest/   # fake WebSocket peer on a real Unix socket (wsrpc and the probe)
   tools/devtools/         # common commands, shell entrypoints and libraries; same module

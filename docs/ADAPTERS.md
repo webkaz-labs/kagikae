@@ -1239,7 +1239,8 @@ it would create self-referential symlinks (ELOOP); re-running `kae pin` repairs
 any such stale links. A global command run inside a bound directory (`kae use`
 / `kae add`) resolves the real home automatically — it ignores **every** variable
 the binding set, the credential one included, through both the `Getenv` and the
-`LookupEnv` seams. Masking one of the pair and not the other is worse than masking
+`LookupEnv` seams. A credential variable that names a managed login generation
+counts as kae-set too ([Managed login source](#managed-login-source)). Masking one of the pair and not the other is worse than masking
 neither: a bound directory then reads as a credential variable *set to empty*,
 which is the one value claude refuses, so every global command there would report
 the tool unsupported. `kae use` warns that the change is global.
@@ -1597,6 +1598,35 @@ bound directory through the fragment's environment holds no kae lease, and a
 lease rather than the native lease. Either can still use a generation the check
 reports as unreferenced.
 
+A managed line is a credential value that names a generation of the binding's
+own account, in the configured or the canonical spelling of kae's data
+directory. These readers of rendered fragments recognize one, and
+[ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence) tracks the
+rest:
+
+- managed renewal does not compare a binding that exports the generation it
+  renews, because that binding shares the renewed login. A line naming another
+  generation is compared like a store, and a line naming a generation of another
+  account than the binding's is inconsistent evidence
+  ([Claude shared-config launch](#claude-shared-config-launch));
+- `kae uninstall` reconstructs a managed line as generated content. After
+  `synced` was cleared, a global managed line is inferred with the account the
+  fragment names. The generation is retained. Clearing `synced` drops the
+  global record, and a bound directory's record stays until a re-render finds
+  its fragment gone;
+- a managed line neither references nor reads the account's credential store
+  (§ Per-account credential store). The per-directory sweep never resolves a
+  generation, so prune and purge cannot delete its Keychain items or
+  directory. `state.synced` still counts as a reference to the store, which a
+  global binding returns to when its record is dropped;
+- `kae doctor` leaves a managed binding out of the bound-credential
+  freshness and supersession checks. The generation is a separate login, and
+  kae reads its item only through managed renewal's verified silent read;
+- a global command hides a managed line as it hides a credential store path
+  (§ Real-home resolution);
+- the isolated quota file source accepts a global fragment whose managed line
+  follows the global record, and still reads the tool's own global home.
+
 ### Per-directory shared bind (`kae pin -s`)
 
 Uses a *denylist*: every real-home entry is symlinked into the shared directory
@@ -1877,7 +1907,9 @@ metadata and authentication settings use bounded, owner-checked reads.
 Settings links are resolved before the bounded read.
 The comparison covers the ordinary Claude service, both the canonical and
 configured spellings of the legacy per-account store, and paths exported
-by supported managed directory and global bindings. A pre-split binding
+by supported managed directory and global bindings. A binding that exports
+the selected generation shares the login being renewed and is not compared
+([Managed login source](#managed-login-source)). A pre-split binding
 uses its recorded config directory as the credential base. Each service
 is derived from the exact spelling. Kae also checks the corresponding file
 fallbacks. Missing or inconsistent binding evidence stops the comparison

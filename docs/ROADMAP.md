@@ -396,11 +396,11 @@ selection changes and defines which generations stay referenced. No command
 offers the opt-in yet, and kae removes no generation. Before Pin, `use -i` and
 `run -i` refer to the managed login by default:
 
-- every reader of rendered fragments must recognize a managed line: the
-  managed renewal comparison, uninstall's fragment reconstruction, the store
-  reference and attribution checks behind harvest, prune, purge and
-  `kae doctor`, global-scope masking of a kae-set credential directory and
-  the isolated quota file source;
+- define what `kae relogin` without an account and `kae preservation restore`
+  do in a directory whose fragment names a generation: today both take the
+  generation as the directory's credential and can write it without holding
+  the native lease. `kae doctor` also reports nothing about a managed binding's
+  login yet ([Managed login source](ADAPTERS.md#managed-login-source));
 - re-running `kae pin` and `kae use -i` must adopt the selected generation,
   and the re-render warning should then name that remedy;
 - define what `kae account rename` does to a global managed opt-in; today the

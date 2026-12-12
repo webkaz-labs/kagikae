@@ -320,14 +320,23 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-11）:** `kae use` と `kae run -s` の到達形は、Claude の設定の env で `CLAUDE_SECURESTORAGE_CONFIG_DIR` を管理ログインに向ける参照の形を実機で試してから決める。
 
+**承認（2026-12-13）:** `/usr/bin/security` の時間上限つき読み取りを、持ち主の確認に加えて、管理ログインの更新で Claude Code が使う Keychain の領域の確認にも使ってよい。条件は 2026-12-11 の承認と同じ（ダイアログ・timeout・失敗は unverified として判定を進めない）。
+
+**承認（2026-12-13）:** 既存の per-account store を export するピンの移行は、`use -i`・`run -i` は次の準備で自動、Pin は `kae pin` の再実行で移り、加えて dry-run つきの一括移行コマンドを用意する。旧 store は復旧用に残し、`unpin --purge` だけが消す。
+
+**承認（2026-12-13）:** 移植する `kae run -i --managed-login` は opt-in として docs に書き、Pin・`use -i`・`run -i` が既定で管理ログインを参照する段（S3）で取り除く。
+
 The live procedures for these premises are in
 [ACCEPTANCE.md](ACCEPTANCE.md#per-account-credential-store-convergence--live-premises).
 Two consequences follow from the approved target. An account with no managed
 login stops at launch and names `kae relogin claude <account> --scope shared-config`;
 kae does not fall back to a saved login. After convergence every route of one
 account reads one login, so that login's sign-in deadline ends all of them at
-the same time. How an existing binding that still exports the legacy
-per-account store moves to the managed login is undecided.
+the same time. An existing binding that still exports the legacy
+per-account store moves to the managed login on its next preparation for
+`use -i` and `run -i`, and when `kae pin` runs again for a Pin; a bulk
+migration command with `--dry-run` covers the rest. The legacy store remains
+for recovery, and only `unpin --purge` removes it.
 
 The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on
@@ -352,18 +361,20 @@ pinned group, a stock `/login` or `/logout` in one directory replaces the
 credential the others read while each keeps its own cached profile, and
 `claude auth status` reports that profile rather than the credential owner.
 Routing separate-profile launches to the selected generation would extend this
-to open shared-config processes. Keep separate-profile
-launches off the selected generation until live proof shows that kae can read
-the selected production Keychain item silently, that refresh keeps the grant's
-user and organization, and that every reuse binds the credential, including
-open shared-config processes. Pin activation and `use -i` also have no process
+to open shared-config processes. Kae reads the selected production Keychain
+item without a dialog through `/usr/bin/security`, as the
+[silent-read result](ACCEPTANCE.md#silent-read-of-the-selected-managed-login-item)
+showed. Keep separate-profile launches off the selected generation until live
+proof shows that refresh keeps the grant's user and organization, and that
+every reuse binds the credential, including open shared-config processes. Pin activation and `use -i` also have no process
 to hold the generation's lease. Verify that the deadline
 observation from a normal launch is visible in the installed CLI and panel
 for the selected generation.
 The [split-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
 verified provider identity for a fresh launch with a separate settings directory
-and credential store. Verify the credential owner separately from the
-configuration identity that `claude auth status` reads. Prove that the launcher
+and credential store. Managed renewal checks the credential owner, the stored
+user and organization, separately from the configuration identity that
+`claude auth status` reads; launches do not read the item yet. Prove that the launcher
 can hold the selected generation's lease in an explicitly isolated run and
 preserve its settings; the opt-in `kae run -i --managed-login` prototype on
 branch `feat/opus-claude-managed-store-convergence` (`e873a2c7`) is the
@@ -594,9 +605,12 @@ Before enabling managed Claude renewal in a normal build, replay it with the
 stock macOS binary and real Keychain routing on a separately enrolled,
 naturally near-expiry subscription grant: kae starts `auth status --json` for
 the selected configuration directory and Claude Code renews under its own lock.
+The selected item's owner check reads through `/usr/bin/security`; the
+silent-read result covers attended and LaunchAgent reads, and a locked screen
+and a wake from sleep remain untested.
 Verify that the intended release binary can use its in-process silent reader
-on the ordinary macOS login Keychain for the selected item, comparison items
-and saved capture under its existing signing and notarization conditions.
+on the ordinary macOS login Keychain for comparison items and saved capture
+under its existing signing and notarization conditions.
 Establish positive read or independently verified absence for comparison
 items whose legacy search yields no match.
 Before enabling it on a data root, establish that every writer that renews

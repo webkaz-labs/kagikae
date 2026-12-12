@@ -100,7 +100,10 @@ For the managed macOS renewal check, kae uses the [exact Keychain address](CREDE
 and the [silent read boundary](SECURITY.md#unattended-keychain-reads). The
 login Keychain must match the OS user's home and the ordinary user
 preference scope. The search targets one store and an exact service and
-account. Scheduled browser renewal checks the selected and new login items
+account. The selected login's grant is read through `/usr/bin/security` with
+a time limit, and its `accountUuid` and `organizationUuid` must equal the
+selected directory's `oauthAccount`; comparison items use the in-process
+reader. Scheduled browser renewal checks the selected and new login items
 without reading their passwords. It requires a unique match and refuses
 file fallback. Before selecting a successor, verify that the persistent item
 reference and modification time still match the item whose deadline Claude

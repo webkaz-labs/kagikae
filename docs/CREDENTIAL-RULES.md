@@ -60,6 +60,14 @@ private HOME whose only entry links `Library/Keychains/login.keychain-db` to
 the exact path. The link is the client's route alone. Kae's own reader
 still requires the canonical path and refuses the link as an alias.
 
+The owner check of the selected managed login reads its password through
+`/usr/bin/security find-generic-password -s <service> -a <account> -w <path>`
+at this same address, after the in-process metadata search verified the
+route and a unique match ([SECURITY.md](SECURITY.md#unattended-keychain-reads)).
+The item revision must match before and after the command. The read passes
+only when the stored provider user and organization equal those the selected
+directory records.
+
 A search of that one store must yield exactly one matching generic password
 before any payload is read. An empty legacy search can also indicate a
 database activation failure, so it leaves the lookup unverified. An address

@@ -3067,12 +3067,14 @@ Exit 10 with `managed_login_required` means no managed
 login is selected for the registered account. Use
 `kae relogin claude <account> --scope shared-config` for initial enrollment.
 Exit 10 with `managed_keychain_unverified` indicates that
-kae could not verify the initial silent lookup of the selected login in the
-ordinary login Keychain.
+kae could not verify its first time-limited read of the selected login from the
+ordinary login Keychain; a dialog or timeout counts as unverified. A selected
+login whose stored user or organization differs from the registered account,
+or is absent, reports `unavailable`.
 `managed_namespace_unverified` indicates missing evidence for the stock
 Claude renewal route or the ability to verify the replacement grant's
 user and workspace. Normal builds report this refusal after a verified
-local read of the selected login pending
+read and owner check of the selected login pending
 [live acceptance](ROADMAP.md#authentication-maintenance).
 An item that changed in a way kae cannot verify exits 3 with
 `managed_refresh_unconfirmed`. Kae refuses an attempt when it cannot verify

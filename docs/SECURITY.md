@@ -103,6 +103,20 @@ discards the result and disables further silent reads in that process.
 Existing interactive Keychain commands run in separate processes. Any new
 in-process use of legacy Keychain APIs must coordinate with the same owner.
 
+The owner check of the selected Claude managed login reads that item's
+password through `/usr/bin/security`, for a person's command and for watch and
+scheduled checks alike. The in-process reader still verifies the route and a
+unique match from the item's metadata first, without the password; the command
+then reads only the explicit login Keychain file, and the item revision must
+be the same afterwards. Kae runs the absolute path, never a `PATH` lookup.
+`security` has no option that refuses a dialog for this read (`man security`:
+its `-u` interaction option belongs to `authorize`), so the read ends after
+three seconds (`keychain.SecurityReadLimit`). A dialog, timeout, non-zero exit
+or changed revision leaves the check unverified and stops the decision there;
+kae does not wait for an answer to a dialog. Stdout stays in memory, and the
+error names neither the address nor the command's output.
+Comparison items and saved captures keep the in-process reader.
+
 The reader returns an opaque, bounded Go-owned byte copy to its caller.
 The caller keeps it in memory and reports fixed errors without the path,
 item address, or payload. An ACL denial or ambiguous route stops the read.

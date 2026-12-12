@@ -66,6 +66,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | breadcrumb | 固定したディレクトリの記録 | 決定 | 内部語。「パンくず」は誤解を招くので不可。fragment と混ぜない |
 | reader | 参照元 | 決定 | credential store を読んでいる設定ディレクトリ。「証人」系の語は避ける |
 | harvest | 退避 | 決定 | 失う前に残る場所へコピーする意味（元は残る）。「退避コピー」「退避する」。「回収」は元を取り去る含みがあるので使わない |
+| target recapture | 切替先のスナップショット更新 | 提案 | 切替先アカウント自身のより新しい現在のログインで、そのスナップショットを更新すること。capture back（取り込み直し）や session adoption と混ぜない |
 | capture back | 取り込み直し | 決定 | `kae relogin` が再ログイン後に行う harvest 1 回。harvest（退避）の同義語ではないので訳語を分ける |
 | preservation record | 保全記録 | 確定 | コマンド `kae preservation restore <id>` は訳さない |
 | backup | バックアップ | 確定 | 保全記録とは別の復元経路。混ぜない |

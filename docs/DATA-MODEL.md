@@ -377,8 +377,12 @@ v0.8.1) `kae use`/bare `use`'s switch-away recapture of the currently-active
 account when its live credential diverges from the snapshot — which since v0.17.0
 declines a live credential the snapshot itself supersedes, so a copy an earlier
 rollback put back cannot be laundered over the newer one, and both recaptures
-decline one they cannot attribute to the account they would file it under — and (new in v0.17.0)
-the **harvest** performed before overwriting or deleting a store that holds a *newer*
+decline one they cannot attribute to the account they would file it under — and
+`kae use`'s **target recapture** of the switch target from a live login that is that
+account's own and later ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Recapturing the
+switch target's own live login), which writes the live `/oauthAccount` as the
+identity, resets `captured_at` and, like both recaptures, omits `quota_lineage`. It
+is also rewritten (new in v0.17.0) by the **harvest** performed before overwriting or deleting a store that holds a *newer*
 copy of that account's credential — by every per-directory materializer, by the
 superseded-credential sweep, and by the pin-level pass `kae pin` / `kae pin <tool>
 <account>` run over *every* store of the directory first. That last one has a

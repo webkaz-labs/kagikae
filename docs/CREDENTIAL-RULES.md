@@ -345,8 +345,8 @@ that consistent with the rest of this file.
 only comparator — `expiresAt`, with the side claiming to be newer gated by `orderable`
 (`Known && !Revoked && !ExpiresAt.IsZero()`) and the other side degrading to a zero
 cutoff. Every consumer shares it (today the harvest, `run -s`, `kae rollback`, the
-switch-away recapture, which without it launders a rolled-back copy over the snapshot
-that still worked, and the switch target's adoption of its own live login); a new one calls it rather than re-deriving the cutoff, and
+target recapture, and the switch-away recapture, which without it launders a
+rolled-back copy over the snapshot that still worked); a new one calls it rather than re-deriving the cutoff, and
 `readLiveCredential` is the one deliberate variant, splitting the same predicate three
 ways because a delete must tell "nothing to lose" from "kae cannot tell". **A caller
 comparing against its own copy owes that copy the same `orderable` test.** And the
@@ -362,27 +362,37 @@ claude sets `Known` on the mere *presence* of `expiresAt` and parses a non-numer
 to the zero time, so an upstream type change yields a payload that is `Known`,
 un-`Revoked` and undated at once.
 
-## Adopting the switch target's own live login
+## Recapturing the switch target's own live login
 
-**A switch to account T does not overwrite a live login that is T's own and later
-than T's snapshot; it files that login into T first.** The switch-away recapture asks
-only whether the live login is the *active* account's, so a login of T made outside
-kae while another account was active is declined there, correctly, and the apply of
-T's snapshot then replaced it. On claude, whose refresh token rotates single-use, that
-replaced a fresh login with an expired one (observed 2026-12-12). The adoption asks the
-recaptures' questions with T as the account: claude only, as in § Harvesting before a
-write or a delete; attribution by identity records, readable account records on both
-sides that agree, so an absent or unreadable side is not agreement; and ordering by
-`supersedes` with the live copy as the newer side. The write replaces the one copy
-nothing backs up, so T's side owes judgeability as well: a snapshot kae cannot parse,
-or one that is neither a tombstone nor dated, is not overwritten. Every case it does
-not adopt keeps the earlier behavior: the switch's backup, taken before, holds the live
-copy, and the switch-away recapture decides about it. An adopted tool is left out of
-that recapture, whose refusal would otherwise name a backup and a remedy for a login
-kae has just kept. Every form of `kae use` that applies a snapshot shares this seam,
-`--auto` included. `kae run -s` does not adopt: its apply also lands over the live
-login, but its post-child restore writes back the backup taken before that apply, so the
-login is not lost; the child alone runs on T's snapshot.
+**A switch to account T refreshes T's snapshot from the live store, instead of
+applying the snapshot over it, when the live login is T's own and later than T's
+snapshot.** For claude, whose refresh token rotates single-use, applying the older copy
+over the newer one is a logout, and the switch-away recapture cannot prevent it: it
+asks only whether the live login is the *active* account's. The target recapture asks
+the recaptures' questions with T as the account, and every one must hold:
+
+- claude only, as in § Harvesting before a write or a delete;
+- T's snapshot is judgeable: known, and a tombstone or dated. The write replaces the
+  one copy nothing backs up, and kae cannot order an undated snapshot;
+- no plaintext fallback in the real home: Claude without Keychain access logs in to
+  that file, so the identity record can name a login the Keychain item does not hold;
+- attribution on two pieces of evidence, positive on both sides: the identity records
+  confirm T, and the credential's own account and organization ids match the live
+  identity record and, when T's snapshot credential carries ids, those too. The
+  identity record is a separate file from the credential, so it alone does not say
+  whose credential is live;
+- the live identity does not also confirm the active account, which is the switch-away
+  recapture's case;
+- `supersedes` orders the live copy after T's snapshot.
+
+Any other case keeps the switch's earlier behavior: the switch's backup, taken before,
+holds the live copy, and the switch-away recapture decides about it. A refreshed tool
+is left out of that recapture, whose refusal would otherwise name a backup and a remedy
+for a login kae has kept. Every form of `kae use` that applies a snapshot shares this
+seam, `--auto` included. `kae run -s` does not recapture its target: its post-child
+restore writes back the backup taken before its apply, so the live login is not lost,
+but until then the child and every Claude process reading the live store run on T's
+snapshot.
 
 ## When a refusal destroys instead of preserving
 

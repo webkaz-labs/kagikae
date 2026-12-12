@@ -54,7 +54,7 @@ func (app *App) adoptTargetLiveLogins(ctx context.Context, be secret.Backend, st
 // active account is the switch-away recapture's case, not this one.
 //
 // All three questions are the recaptures' own, asked with the target as the
-// account (docs/CREDENTIAL-RULES.md § Adopting the switch target's own live login):
+// account (docs/CREDENTIAL-RULES.md § Recapturing the switch target's own live login):
 //   - **claude only**, because the harvest of a rotating credential is
 //     (rotatesSingleUse).
 //   - **attributable**: liveIdentityConfirms, positive evidence only.

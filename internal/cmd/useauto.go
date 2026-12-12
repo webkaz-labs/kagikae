@@ -65,7 +65,7 @@ func buildUseAuto(ctx context.Context, app *App, opts commonOpts, profile string
 	report := &bareUseReport{DryRun: opts.DryRun, SchemaVersion: constants.SchemaVersion, OK: true, Profile: &profile, Results: []switchResult{}, Preserved: []preservedSelection{}}
 	// Preserve the ordinary shared no-op's lock-free behavior. It linearizes at
 	// this state observation; no credential or binding is changed afterwards.
-	consistent, fragmentErr := app.globalFragmentConsistent(st.Synced)
+	consistent, fragmentErr := app.globalFragmentConsistent(st)
 	if len(st.Synced) == 0 && consistent && fragmentErr == nil && recordedMatch(st.Active, targets) {
 		return report, nil
 	}
@@ -79,7 +79,7 @@ func buildUseAuto(ctx context.Context, app *App, opts commonOpts, profile string
 	selected := []runTarget{}
 	inspect := func(current *state.State) error {
 		st = current
-		consistent, err := app.globalFragmentConsistent(st.Synced)
+		consistent, err := app.globalFragmentConsistent(st)
 		if err != nil || !consistent {
 			return errf(constants.ExitUnsafeRefused, "global isolation state and fragment disagree; inspect kae doctor, then explicitly select kae use -i or kae use -s")
 		}

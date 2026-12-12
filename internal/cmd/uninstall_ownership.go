@@ -11,6 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 func (app *App) ownedUninstallFragment(dir, content string) bool {
@@ -163,7 +164,7 @@ func (app *App) inspectUninstallGlobal(p *uninstallPlan) {
 		if isolated == "" {
 			return nil, len(st.Synced) == 0
 		}
-		expected := app.renderGlobalFragment(st.Synced)
+		expected := app.renderGlobalFragment(st)
 		if len(st.Synced) == 0 {
 			// After state was cleared but before the derived file was removed,
 			// infer only account paths the generator itself can reproduce.
@@ -185,7 +186,7 @@ func (app *App) inspectUninstallGlobal(p *uninstallPlan) {
 				}
 				inferred[tool] = account
 			}
-			expected = app.renderGlobalFragment(inferred)
+			expected = app.renderGlobalFragment(&state.State{Synced: inferred})
 		}
 		isolated = strings.Replace(isolated, legacyGlobalIsolatedOwnershipLine, globalIsolatedOwnershipLine, 1)
 		return nil, isolated == expected

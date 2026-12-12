@@ -99,7 +99,7 @@ func TestSyncedWritesKeepTheFragmentInsideTheStateSeam(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.Contains(string(data), "mutateState(func(st *state.State)") ||
-			strings.Contains(string(data), "regenGlobalFragment(st.Synced)") {
+			strings.Contains(string(data), "regenGlobalFragment(st)") {
 			t.Errorf("%s splits a synced state write from fragment regeneration; use mutateSyncedAndFragment", name)
 		}
 	}

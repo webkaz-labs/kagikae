@@ -190,7 +190,7 @@ func TestReloginPreviewIsolatedNeedsMatchingFragment(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkReloginPreview(t, app, "codex", "", constants.ExitUnsafeRefused, "", "", "scope_unavailable")
-	if err := app.regenGlobalFragment(st.Synced); err != nil {
+	if err := app.regenGlobalFragment(st); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(t.TempDir(), home); err != nil {

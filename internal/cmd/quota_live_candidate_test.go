@@ -1448,7 +1448,7 @@ func TestOverviewQuotaWatchUsesInactiveManagedCodexFile(t *testing.T) {
 					recorded.Active[tool] = "side"
 				case "synced-alias":
 					recorded.Synced = map[string]string{tool: "SIDE"}
-					writeFile(t, app.Paths.MiseGlobalFragmentFile(), app.renderGlobalFragment(recorded.Synced))
+					writeFile(t, app.Paths.MiseGlobalFragmentFile(), app.renderGlobalFragment(recorded))
 				}
 				if err := state.Save(app.Paths.StateFile(), recorded); err != nil {
 					t.Fatal(err)

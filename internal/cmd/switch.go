@@ -600,6 +600,6 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 		reportf("Globally isolated %s -> %s (private home; real ~/.%s left unchanged)", r.Tool, r.Account, r.Tool)
 	}
 	reportf("Wrote %s (regenerated from kae state).", report.Fragment)
-	app.reportMiseHandoff(func() string { return app.globalExportFallback(st.Synced) })
+	app.reportMiseHandoff(func() string { return app.globalExportFallback(st) })
 	return constants.ExitOK
 }

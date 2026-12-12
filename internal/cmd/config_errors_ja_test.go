@@ -88,7 +88,7 @@ func wrapCases() []wrapCase {
 						return errors.New("state locked")
 					}
 					return nil
-				}, func(map[string]string) error { return fragmentErr })
+				}, func(*state.State) error { return fragmentErr })
 			},
 			cause: fragmentErr,
 			exit:  constants.ExitError,
@@ -100,7 +100,7 @@ func wrapCases() []wrapCase {
 			build: func(*testing.T) error {
 				return saveSyncedStateAndFragment(state.New(), state.New(),
 					func(*state.State) error { return nil },
-					func(map[string]string) error { return fragmentErr })
+					func(*state.State) error { return fragmentErr })
 			},
 			cause: fragmentErr,
 			exit:  constants.ExitError,

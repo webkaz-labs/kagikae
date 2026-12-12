@@ -268,7 +268,7 @@ func errAccountNotCaptured(tool, accountName string) *cmdError {
 }
 
 func (app *App) accountRmIsolationPreflight(st *state.State, tool, accountName string) error {
-	consistent, fragmentErr := app.globalFragmentConsistent(st.Synced)
+	consistent, fragmentErr := app.globalFragmentConsistent(st)
 	switch {
 	case fragmentErr != nil:
 		return errf(constants.ExitUnsafeRefused, refuseRmFragmentUnreadable,
@@ -400,7 +400,7 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		ActiveUpdated: activeUpdate,
 	}
 	if opts.DryRun {
-		consistent, fragmentErr := app.globalFragmentConsistent(st.Synced)
+		consistent, fragmentErr := app.globalFragmentConsistent(st)
 		if fragmentErr != nil || !consistent {
 			return nil, accountRenameGlobalIsolationMismatchError(tool, oldName, newName, fragmentErr)
 		}
@@ -471,7 +471,7 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 	// and the exclusive lifecycle lock excludes `use -i` and every `run -i` child.
 	// This is a precondition, not a state mutation: a refused rename writes nothing.
 	if err := app.inspectState(func(st *state.State) error {
-		consistent, fragmentErr := app.globalFragmentConsistent(st.Synced)
+		consistent, fragmentErr := app.globalFragmentConsistent(st)
 		if fragmentErr != nil || !consistent {
 			return accountRenameGlobalIsolationMismatchError(tool, oldName, newName, fragmentErr)
 		}

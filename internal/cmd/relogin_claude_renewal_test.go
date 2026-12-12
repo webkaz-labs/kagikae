@@ -342,7 +342,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal(err)
 				}
 				if tc.name == "recorded global alias grant" {
-					if err := recorded.regenGlobalFragment(synced); err != nil {
+					if err := recorded.regenGlobalFragment(st); err != nil {
 						t.Fatal(err)
 					}
 					bindingService = claude.NativeConfigKeychainNamespace(recorded.Paths.CredStoreDir(constants.ToolClaude, name))

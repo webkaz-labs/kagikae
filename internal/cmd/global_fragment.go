@@ -8,24 +8,38 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-// iterSynced resolves the synced map into (envVar, dir) pairs in canonical
-// tool order, skipping tools that have no entry in synced and tools with no
-// stable home-isolation env var (e.g. agy/cursor).
-func (app *App) iterSynced(synced map[string]string) []envDir {
+// iterSynced resolves st.Synced into (envVar, dir) pairs in canonical tool
+// order, skipping tools that have no entry in synced and tools with no stable
+// home-isolation env var (e.g. agy/cursor).
+func (app *App) iterSynced(st *state.State) []envDir {
 	var out []envDir
 	for _, tool := range constants.Tools {
-		account, ok := synced[tool]
+		account, ok := st.Synced[tool]
 		if !ok {
 			continue
 		}
 		if envVar := isolationEnvVar(tool); envVar != "" {
 			out = append(out, envDir{envVar, app.Paths.GlobalIsolatedHomeDir(tool, account)})
-			if entry, ok := app.credentialEntry(tool, account); ok {
+			if entry, ok := globalManagedCredentialEntry(st, tool, account); ok {
+				out = append(out, entry)
+			} else if entry, ok := app.credentialEntry(tool, account); ok {
 				out = append(out, entry)
 			}
 		}
 	}
 	return out
+}
+
+// globalManagedCredentialEntry is the credential entry of a global binding that
+// opted into the managed login: the generation its record names, applied only
+// while the record names the synced account. The fragment therefore stays
+// derived from state alone (docs/ADAPTERS.md § Managed login source).
+func globalManagedCredentialEntry(st *state.State, tool, account string) (envDir, bool) {
+	record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingGlobal]
+	if !ok || tool != constants.ToolClaude || record.Account != account || record.LoginDir == "" {
+		return envDir{}, false
+	}
+	return envDir{credentialEnvVar(tool), record.LoginDir}, true
 }
 
 // renderGlobalFragment renders the kae-owned global mise fragment for global
@@ -34,15 +48,16 @@ func (app *App) iterSynced(synced map[string]string) []envDir {
 // address its credential separately — the credential variable at the *account's*
 // store, which is not private to the home (credentialEntry). Unlike the per-directory
 // fragment it carries no KAE_PROFILE and no kae: metadata records — state.json
-// `synced` is the source of truth, so the fragment is purely derived. Tools are
-// emitted in canonical order for stable, diffable output.
-func (app *App) renderGlobalFragment(synced map[string]string) string {
+// `synced` and the global managed-login record are the source of truth, so the
+// fragment is purely derived. Tools are emitted in canonical order for stable,
+// diffable output.
+func (app *App) renderGlobalFragment(st *state.State) string {
 	var b strings.Builder
 	fmt.Fprintln(&b, "# kagikae-managed mise fragment — do not edit by hand.")
 	fmt.Fprintln(&b, globalIsolatedOwnershipLine)
 	fmt.Fprintln(&b, "# Your mise.toml is never touched.")
 	fmt.Fprintln(&b, "[env]")
-	for _, e := range app.iterSynced(synced) {
+	for _, e := range app.iterSynced(st) {
 		fmt.Fprintf(&b, "%s = %q\n", e.envVar, e.dir)
 	}
 	return b.String()
@@ -50,7 +65,7 @@ func (app *App) renderGlobalFragment(synced map[string]string) string {
 
 // regenGlobalFragment replaces the isolated settings while retaining recognized
 // completion. An empty regular file is removed; an existing symlink stays intact.
-func (app *App) regenGlobalFragment(synced map[string]string) error {
+func (app *App) regenGlobalFragment(st *state.State) error {
 	f, err := readGlobalMiseFile(app.Paths.MiseGlobalFragmentFile())
 	if err != nil {
 		return err
@@ -60,30 +75,30 @@ func (app *App) regenGlobalFragment(synced map[string]string) error {
 		return err
 	}
 	isolated := ""
-	if len(synced) > 0 {
-		isolated = app.renderGlobalFragment(synced)
+	if len(st.Synced) > 0 {
+		isolated = app.renderGlobalFragment(st)
 	}
 	return f.write(isolated + hook)
 }
 
 // globalFragmentConsistent compares only the isolated portion with synced state.
 // A recognized completion registration remains valid when isolation is empty.
-func (app *App) globalFragmentConsistent(synced map[string]string) (bool, error) {
+func (app *App) globalFragmentConsistent(st *state.State) (bool, error) {
 	f, err := readGlobalMiseFile(app.Paths.MiseGlobalFragmentFile())
 	if err != nil {
 		return false, err
 	}
-	return app.globalFragmentContentConsistent(f.content, synced)
+	return app.globalFragmentContentConsistent(f.content, st)
 }
 
-func (app *App) globalFragmentContentConsistent(content string, synced map[string]string) (bool, error) {
+func (app *App) globalFragmentContentConsistent(content string, st *state.State) (bool, error) {
 	isolated, _, _, err := splitGlobalMise(content)
 	if err != nil {
 		return false, err
 	}
 	expected := ""
-	if len(synced) > 0 {
-		expected = app.renderGlobalFragment(synced)
+	if len(st.Synced) > 0 {
+		expected = app.renderGlobalFragment(st)
 	}
 	isolated = strings.Replace(isolated, legacyGlobalIsolatedOwnershipLine, globalIsolatedOwnershipLine, 1)
 	return isolated == expected, nil
@@ -115,9 +130,9 @@ func (app *App) teardownSynced(tools []string) error {
 // globalExportFallback renders the `export VAR=value` lines reproducing the
 // global fragment's [env] block in the current shell, for when mise activation
 // is not detected (so the binding takes effect immediately).
-func (app *App) globalExportFallback(synced map[string]string) string {
+func (app *App) globalExportFallback(st *state.State) string {
 	var b strings.Builder
-	for _, e := range app.iterSynced(synced) {
+	for _, e := range app.iterSynced(st) {
 		fmt.Fprintf(&b, "export %s=%s\n", e.envVar, shellSingleQuote(e.dir))
 	}
 	return b.String()

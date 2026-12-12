@@ -46,7 +46,7 @@ func newQuotaSourceFixture(t *testing.T) quotaSourceFixture {
 		siblingAuth: filepath.Join(app.Paths.GlobalIsolatedHomeDir(key.tool, "side"), "auth.json"),
 		fragment:    app.Paths.MiseGlobalFragmentFile(),
 	}
-	writeFile(t, f.fragment, app.renderGlobalFragment(tick.Synced)+miseHookBlock("zsh"))
+	writeFile(t, f.fragment, app.renderGlobalFragment(tick)+miseHookBlock("zsh"))
 	writeFile(t, f.auth, quotaSourceAuthFixture)
 	writeFile(t, f.siblingAuth, `{"tokens":{"access_token":"synthetic-sibling-bearer"}}`)
 	writeFile(t, filepath.Join(ambient, "auth.json"), `{"tokens":{"access_token":"synthetic-ambient-bearer"}}`)
@@ -121,7 +121,7 @@ func TestQuotaFileSourceReadsOnlySelectedDefaultSharedFile(t *testing.T) {
 			if tc.fragment {
 				content := miseHookBlock("zsh")
 				if len(tc.synced) != 0 {
-					content = app.renderGlobalFragment(tc.synced) + content
+					content = app.renderGlobalFragment(&state.State{Synced: tc.synced}) + content
 				}
 				writeFile(t, app.Paths.MiseGlobalFragmentFile(), content)
 			}
@@ -216,13 +216,13 @@ func TestQuotaFileSourceRefusesUnprovenInputs(t *testing.T) {
 			if err := state.Save(f.app.Paths.StateFile(), next); err != nil {
 				t.Fatal(err)
 			}
-			writeFile(t, f.fragment, f.app.renderGlobalFragment(next.Synced))
+			writeFile(t, f.fragment, f.app.renderGlobalFragment(next))
 		}, quotaSourceBindingChanged},
 		{"duplicate state fields", func(t *testing.T, f *quotaSourceFixture) {
 			writeFile(t, f.app.Paths.StateFile(), `{"schema_version":1,"synced":{"codex":"side"},"synced":{"codex":"main"}}`)
 		}, quotaSourceUnsafe},
 		{"drifted fragment", func(t *testing.T, f *quotaSourceFixture) {
-			writeFile(t, f.fragment, f.app.renderGlobalFragment(map[string]string{f.key.tool: "side"}))
+			writeFile(t, f.fragment, f.app.renderGlobalFragment(&state.State{Synced: map[string]string{f.key.tool: "side"}}))
 		}, quotaSourceBindingChanged},
 		{"unowned fragment", func(t *testing.T, f *quotaSourceFixture) {
 			writeFile(t, f.fragment, "[env]\nCODEX_HOME = \""+f.home+"\"\n")
@@ -353,7 +353,7 @@ func TestQuotaFileSourceRechecksValidatedBinding(t *testing.T) {
 			}
 		}},
 		{"fragment", func(t *testing.T, f quotaSourceFixture) {
-			writeFile(t, f.fragment, f.app.renderGlobalFragment(map[string]string{f.key.tool: "side"}))
+			writeFile(t, f.fragment, f.app.renderGlobalFragment(&state.State{Synced: map[string]string{f.key.tool: "side"}}))
 		}},
 		{"config was missing", func(t *testing.T, f quotaSourceFixture) {
 			writeFile(t, f.config, "cli_auth_credentials_store = \"keyring\"\n")

@@ -182,11 +182,11 @@ func TestSyncedFragmentFailureRestoresPreviousState(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), before); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.regenGlobalFragment(before.Synced); err != nil {
+	if err := app.regenGlobalFragment(before); err != nil {
 		t.Fatal(err)
 	}
 	fragmentBefore := readFile(t, app.Paths.MiseGlobalFragmentFile())
-	app.regenGlobalFragmentForTest = func(map[string]string) error {
+	app.regenGlobalFragmentForTest = func(*state.State) error {
 		return errors.New("injected fragment failure")
 	}
 
@@ -219,7 +219,7 @@ func TestSyncedFragmentFailureReportsRollbackFailure(t *testing.T) {
 			return errors.New("injected rollback failure")
 		}
 		return nil
-	}, func(map[string]string) error {
+	}, func(*state.State) error {
 		return errors.New("injected fragment failure")
 	})
 	if err == nil || !strings.Contains(err.Error(), "injected fragment failure") ||

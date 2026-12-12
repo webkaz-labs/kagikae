@@ -79,7 +79,7 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := app.regenGlobalFragment(st.Synced); err != nil {
+				if err := app.regenGlobalFragment(st); err != nil {
 					t.Fatal(err)
 				}
 				home := app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main")

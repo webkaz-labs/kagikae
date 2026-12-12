@@ -4,13 +4,18 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"could not create a temporary directory for the Claude quota check": "Claude の利用枠を確認するための一時ディレクトリを作成できません",
-	"could not verify the Claude Code executable and version":           "Claude Code の実行ファイルとバージョンを確認できません",
-	"Claude Code did not answer the version check in time":              "Claude Code がバージョンの確認に時間内に応答しませんでした",
-	"could not verify the selected login Keychain item":                 "選択中のログインのキーチェーン項目を確認できません",
-	"Claude quota requires Claude Code %d.%d.%d or later, or one of %s": "Claude の利用枠の確認には Claude Code %d.%d.%d 以降、または %s のいずれかが必要です",
-	"could not confirm a Claude subscription login":                     "Claude の購読ログインを確認できません",
-	"could not read current Claude quota windows":                       "Claude の現在の利用枠を取得できません",
+	// claude_credential_source.go.
+	"only a Claude account can use a managed login as its credential source":                "管理対象のログインを認証情報の参照先にできるのは Claude のアカウントだけです",
+	"%s is not bound to %s/%s; run kae pin there first":                                     "%s は %s/%s に固定されていません。先にそのディレクトリで kae pin を実行してください",
+	"the global isolated Claude home is not selected for %s/%s; run kae use -i %s %s first": "グローバル独立環境の Claude ホームは %s/%s を選んでいません。先に kae use -i %s %s を実行してください",
+	"cannot update the Claude credential line in %s":                                        "%s の Claude の認証情報の行を更新できません",
+	"could not create a temporary directory for the Claude quota check":                     "Claude の利用枠を確認するための一時ディレクトリを作成できません",
+	"could not verify the Claude Code executable and version":                               "Claude Code の実行ファイルとバージョンを確認できません",
+	"Claude Code did not answer the version check in time":                                  "Claude Code がバージョンの確認に時間内に応答しませんでした",
+	"could not verify the selected login Keychain item":                                     "選択中のログインのキーチェーン項目を確認できません",
+	"Claude quota requires Claude Code %d.%d.%d or later, or one of %s":                     "Claude の利用枠の確認には Claude Code %d.%d.%d 以降、または %s のいずれかが必要です",
+	"could not confirm a Claude subscription login":                                         "Claude の購読ログインを確認できません",
+	"could not read current Claude quota windows":                                           "Claude の現在の利用枠を取得できません",
 
 	"the kae executable is no longer available":                                                                                  "kae の実行ファイルを利用できません",
 	"mise shared-login enable|disable|status":                                                                                    "kae mise shared-login enable|disable|status を指定してください",

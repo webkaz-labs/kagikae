@@ -20,3 +20,8 @@ const (
 	ClaudeLaunchReasonIdentityMatches      = "identity_matches"
 	ClaudeLaunchReasonPlaintextCredential  = "plaintext_credential_present"
 )
+
+// ClaudeManagedBindingGlobal is the state.json claude_managed_bindings key of
+// the global isolated binding (kae use -i). A bound directory's key is its pin
+// id, which never takes this value.
+const ClaudeManagedBindingGlobal = "global"

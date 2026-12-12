@@ -40,7 +40,22 @@ type State struct {
 	// switch of Claude or Codex (docs/DATA-MODEL.md § State); the next switch
 	// of the tool replaces it.
 	SessionAdoption *SessionAdoption `json:"session_adoption,omitempty"`
-	UpdatedAt       time.Time        `json:"updated_at"`
+	// ClaudeManagedBindings maps a binding key — constants.ClaudeManagedBindingGlobal
+	// or a bound directory's pin id — to the managed Claude login its rendered
+	// fragment names (docs/DATA-MODEL.md § State).
+	ClaudeManagedBindings map[string]ClaudeManagedBinding `json:"claude_managed_bindings,omitempty"`
+	UpdatedAt             time.Time                       `json:"updated_at"`
+}
+
+// ClaudeManagedBinding records a binding whose fragment points Claude's
+// credential variable at a generation of the account's managed login rather
+// than at the account's credential store.
+type ClaudeManagedBinding struct {
+	Account string `json:"account"`
+	// LoginDir is the exact generation path the fragment exports.
+	LoginDir string `json:"login_dir"`
+	// Dir is the bound directory; empty for the global binding.
+	Dir string `json:"dir,omitempty"`
 }
 
 type ClaudeSharedSelection struct {

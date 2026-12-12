@@ -189,7 +189,7 @@ func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, k
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return quotaFileSource{}, err
 	}
-	consistent, err := app.globalFragmentContentConsistent(string(content), recorded.Synced)
+	consistent, err := app.globalFragmentContentConsistent(string(content), &recorded)
 	if err != nil || !consistent {
 		return quotaFileSource{}, quotaSourceBindingChanged
 	}

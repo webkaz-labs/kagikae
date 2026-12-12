@@ -4,9 +4,13 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
-	"could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified": "この切替の後の確認を記録できません。kae sessions codex ではこの切替のセッションを未確認と表示します",
-	"Codex: the turn check set the managed daemon's client name until its next restart.":                        "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
-	"Waiting for active Codex turns (%d seconds elapsed).":                                                      "実行中の Codex ターンが終わるのを待っています（%d 秒経過）。",
+	// claude_credential_source.go.
+	"kae could not update the bindings that use the managed Claude login of claude/%s: %v":                         "claude/%s の管理対象のログインを使う固定の内容を kae は更新できませんでした: %v",
+	"the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it": "グローバル独立環境の Claude ホームは claude/%s の以前の管理対象のログインを指したままです。kae は更新できませんでした",
+	"%s still names the previous managed Claude login of claude/%s; kae could not update it":                       "%s は claude/%s の以前の管理対象の Claude ログインを指したままです。kae は更新できませんでした",
+	"could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified":    "この切替の後の確認を記録できません。kae sessions codex ではこの切替のセッションを未確認と表示します",
+	"Codex: the turn check set the managed daemon's client name until its next restart.":                           "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
+	"Waiting for active Codex turns (%d seconds elapsed).":                                                         "実行中の Codex ターンが終わるのを待っています（%d 秒経過）。",
 	// claude_plaintext_move.go.
 	"moved the plaintext Claude credential at %s into preservation %s; Claude with Keychain access does not read it; to put it back, run: kae preservation restore %s":          "平文の Claude 認証情報 %s を保全記録 %s に移しました。キーチェーンを使える Claude はこのファイルを読みません。戻す場合は kae preservation restore %s を実行してください",
 	"the plaintext Claude credential at %s holds a login of %s newer than kae's snapshot; kae keeps the file until it can import that login; see docs/CLI.md Recovery guidance": "平文の Claude 認証情報 %s には、kae のスナップショットより新しい %s のログインがあります。kae はこのログインを取り込めるようになるまでファイルを残します。docs/CLI.md の Recovery guidance を参照してください",

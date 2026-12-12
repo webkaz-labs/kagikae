@@ -460,7 +460,7 @@ func (app *App) reloginGlobalTarget(tool, name, scope string, st *state.State) (
 	if st.Synced[tool] != name {
 		return reloginTarget{}, nil
 	}
-	consistent, err := app.globalFragmentConsistent(st.Synced)
+	consistent, err := app.globalFragmentConsistent(st)
 	if err != nil {
 		return reloginTarget{}, err
 	}

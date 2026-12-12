@@ -11,6 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 func TestGlobalMiseCompletionAndIsolationCoexist(t *testing.T) {
@@ -47,7 +48,7 @@ func TestGlobalMiseCompletionAndIsolationCoexist(t *testing.T) {
 			if got := readFile(t, app.Paths.MiseGlobalFragmentFile()); got != miseHookBlock("zsh") {
 				t.Fatal("shared teardown removed completion or retained isolation")
 			}
-			if ok, err := app.globalFragmentConsistent(nil); err != nil || !ok {
+			if ok, err := app.globalFragmentConsistent(state.New()); err != nil || !ok {
 				t.Fatalf("completion-only consistency: %v %v", ok, err)
 			}
 			install()
@@ -172,7 +173,7 @@ func TestGlobalMiseAccountRenamePreservesCompletion(t *testing.T) {
 	if len(st.Synced) != 0 {
 		t.Fatal("rename reintroduced isolation")
 	}
-	if ok, err := app.globalFragmentConsistent(st.Synced); err != nil || !ok {
+	if ok, err := app.globalFragmentConsistent(st); err != nil || !ok {
 		t.Fatalf("renamed combined fragment inconsistent: %v", err)
 	}
 	if !strings.Contains(readFile(t, app.Paths.MiseGlobalFragmentFile()), miseHookBlock("zsh")) {
@@ -215,9 +216,9 @@ func TestGlobalMiseDoesNotMigrateMarkerInsideString(t *testing.T) {
 func TestGlobalMiseRecognizesPreviousIsolatedHeader(t *testing.T) {
 	app := testApp(t, nil)
 	selected := map[string]string{constants.ToolClaude: "main"}
-	content := strings.Replace(app.renderGlobalFragment(selected), globalIsolatedOwnershipLine, legacyGlobalIsolatedOwnershipLine, 1)
+	content := strings.Replace(app.renderGlobalFragment(&state.State{Synced: selected}), globalIsolatedOwnershipLine, legacyGlobalIsolatedOwnershipLine, 1)
 	writeFile(t, app.Paths.MiseGlobalFragmentFile(), content)
-	if ok, err := app.globalFragmentConsistent(selected); err != nil || !ok {
+	if ok, err := app.globalFragmentConsistent(&state.State{Synced: selected}); err != nil || !ok {
 		t.Fatalf("previous isolated registration rejected: %v", err)
 	}
 	if readFile(t, app.Paths.MiseGlobalFragmentFile()) != content {

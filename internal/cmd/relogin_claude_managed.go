@@ -441,6 +441,13 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	applied = true
+	// Still under both exclusive account leases: bindings that opted into the
+	// managed login follow the new selection (docs/ADAPTERS.md § Managed login source).
+	selectedHome, selectedErr := app.selectedClaudeNativeHome(shared)
+	if selectedErr != nil {
+		selectedHome = ""
+	}
+	app.withConfiguredData(configuredData).warnClaudeManagedRerender(name, selectedHome)
 	if scheduled != nil && approvedRevision != nil && successorCapture.Name == name {
 		verifySelected := func(ctx context.Context) bool {
 			if !scheduled.allowed(ctx) || app.checkClaudeConfiguredData(configuredData) != nil ||

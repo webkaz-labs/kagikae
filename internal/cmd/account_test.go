@@ -446,7 +446,7 @@ func TestAccountRmRefusesGloballyIsolatedTargetEvenWithForce(t *testing.T) {
 			if err := state.Save(app.Paths.StateFile(), st); err != nil {
 				t.Fatal(err)
 			}
-			if err := app.regenGlobalFragment(st.Synced); err != nil {
+			if err := app.regenGlobalFragment(st); err != nil {
 				t.Fatal(err)
 			}
 
@@ -479,7 +479,7 @@ func TestAccountRmIsolationRefusalUsesJSONContract(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.regenGlobalFragment(st.Synced); err != nil {
+	if err := app.regenGlobalFragment(st); err != nil {
 		t.Fatal(err)
 	}
 	_, rmErr := buildAccountRm(ctx, app, commonOpts{Format: formatJSON}, "claude", "main", true)
@@ -661,7 +661,7 @@ func TestAccountRmPreservesOtherSyncedToolAndFragment(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.regenGlobalFragment(st.Synced); err != nil {
+	if err := app.regenGlobalFragment(st); err != nil {
 		t.Fatal(err)
 	}
 	fragmentBefore := readFile(t, app.Paths.MiseGlobalFragmentFile())

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -123,7 +124,7 @@ type App struct {
 	// Test seams for failures and pre-lock races that cannot be scheduled
 	// deterministically around non-blocking flock acquisition. All are nil in
 	// production.
-	regenGlobalFragmentForTest        func(map[string]string) error
+	regenGlobalFragmentForTest        func(*state.State) error
 	beforeAccountMutationLocksForTest func()
 	codexSocketUnusedForTest          func(context.Context, string, string) bool
 	afterAccountRmConfigEditForTest   func()
@@ -486,7 +487,7 @@ func (app *App) mutateSyncedAndFragment(prepare func() error, mutate func(*state
 	return app.mutateSyncedWithRegenerator(prepare, mutate, regen)
 }
 
-func (app *App) mutateSyncedWithRegenerator(prepare func() error, mutate func(*state.State) bool, regen func(map[string]string) error) (*state.State, error) {
+func (app *App) mutateSyncedWithRegenerator(prepare func() error, mutate func(*state.State) bool, regen func(*state.State) error) (*state.State, error) {
 	l, err := app.acquireNamedLock(lockNameState, busyRecordingState)
 	if err != nil {
 		return nil, err
@@ -496,7 +497,7 @@ func (app *App) mutateSyncedWithRegenerator(prepare func() error, mutate func(*s
 	if err != nil {
 		return nil, err
 	}
-	if _, err := app.globalFragmentConsistent(previous.Synced); err != nil {
+	if _, err := app.globalFragmentConsistent(previous); err != nil {
 		return nil, err
 	}
 	if prepare != nil {
@@ -506,12 +507,18 @@ func (app *App) mutateSyncedWithRegenerator(prepare func() error, mutate func(*s
 	}
 	st := cloneState(previous)
 	changed := mutate(st)
+	// A global managed-login record belongs to the synced account it names. Drop
+	// it here, where every synced write passes, so a later selection of that
+	// account cannot silently re-apply an opt-in made for an earlier one.
+	if dropStaleGlobalManagedBinding(st) {
+		changed = true
+	}
 	if !changed {
-		consistent, _ := app.globalFragmentConsistent(st.Synced)
+		consistent, _ := app.globalFragmentConsistent(st)
 		if consistent {
 			return st, nil
 		}
-		if err := regen(st.Synced); err != nil {
+		if err := regen(st); err != nil {
 			return nil, l10n.Errorf("reconcile global mise fragment: %w", err)
 		}
 		return st, nil
@@ -534,6 +541,7 @@ func cloneState(src *state.State) *state.State {
 	for tool, accountName := range src.Synced {
 		dst.Synced[tool] = accountName
 	}
+	dst.ClaudeManagedBindings = maps.Clone(src.ClaudeManagedBindings)
 	return &dst
 }
 
@@ -541,12 +549,12 @@ func cloneState(src *state.State) *state.State {
 // deterministic to test. The production caller supplies atomic state and
 // fragment writers and holds state.lock for the whole call.
 func saveSyncedStateAndFragment(previous, next *state.State,
-	save func(*state.State) error, regenerate func(map[string]string) error,
+	save func(*state.State) error, regenerate func(*state.State) error,
 ) error {
 	if err := save(next); err != nil {
 		return err
 	}
-	if err := regenerate(next.Synced); err != nil {
+	if err := regenerate(next); err != nil {
 		if restoreErr := save(previous); restoreErr != nil {
 			return l10n.Errorf("regenerate global mise fragment: %w; restoring previous state also failed: %v", err, restoreErr)
 		}

@@ -443,6 +443,6 @@ func (app *App) applyUninstallGlobal(op uninstallOperation) error {
 	_, err = app.mutateSyncedWithRegenerator(prepare, func(st *state.State) bool {
 		st.Synced = map[string]string{}
 		return true
-	}, func(map[string]string) error { return op.file.Apply(nil) })
+	}, func(*state.State) error { return op.file.Apply(nil) })
 	return err
 }

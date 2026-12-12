@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -371,6 +372,15 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				var err error
 				previous, err = filepath.EvalSymlinks(previous)
 				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			// A bound directory that opted into the managed login follows a
+			// successful selection change and keeps the previous one otherwise.
+			var optedIn string
+			if tc.rotate && tc.scheduled == "" {
+				optedIn = seedClaudePin(t, app, name)
+				if err := app.adoptClaudeManagedPin(t.Context(), optedIn, name); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -744,6 +754,16 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			selected, selectErr := app.selectedClaudeNativeHome(app.Paths.ClaudeSharedRunDir(name))
 			if selectErr != nil || (wantSuccess && selected != home) || (!wantSuccess && selected != previous) {
 				t.Fatalf("wrong selection %q: %v", selected, selectErr)
+			}
+			if optedIn != "" {
+				want := previous
+				if wantSuccess {
+					want = home
+				}
+				st, err := app.loadState()
+				if got := fragmentCredDir(t, optedIn); got != want || err != nil || st.ClaudeManagedBindings[paths.PinID(optedIn)].LoginDir != want {
+					t.Fatalf("opted-in binding names %s, want %s (state %+v, %v)", got, want, st, err)
+				}
 			}
 			if previous != "" && tc.scheduled == "" && readFile(t, filepath.Join(previous, ".credentials.json")) != "outgoing provider login" {
 				t.Fatal("the outgoing managed login was modified")

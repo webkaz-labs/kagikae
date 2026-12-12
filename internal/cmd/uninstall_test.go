@@ -129,7 +129,7 @@ func TestUninstallGlobalRetainsCredentialsAndClearsSelection(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, app.Paths.MiseGlobalFragmentFile(), app.renderGlobalFragment(st.Synced)+miseHookBlock("bash"))
+	writeFile(t, app.Paths.MiseGlobalFragmentFile(), app.renderGlobalFragment(st)+miseHookBlock("bash"))
 	code, output := captureStdout(t, func() int {
 		return runUninstall(context.Background(), app, commonOpts{Format: formatJSON, Yes: true}, nil, filepath.Join(app.Env.Home, "kae"))
 	})

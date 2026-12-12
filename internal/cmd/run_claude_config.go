@@ -761,7 +761,7 @@ func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMo
 			}
 		}
 		if override {
-			return errf(constants.ExitUnsafeRefused, "remove the Claude authentication override in %s before this kae launch", file)
+			return errf(constants.ExitUnsafeRefused, "remove the Claude authentication override in %s before this kae command", file)
 		}
 	}
 	return nil

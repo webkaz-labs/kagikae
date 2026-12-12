@@ -112,8 +112,12 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   kae's: a `runner.Request` (or the `dir` argument of the other seams) whose
   `Dir` is empty or relative is refused before anything starts, and
   `runner.Request.Env` is the child's whole environment (`runner.Environ`).
-  Each call gets kae's working directory (`runner.WorkingDir`, refused when it
-  cannot be resolved). `TestEveryRunnerCallNamesItsDir`
+  Programs that read the directory — git, mise and the tools a mise shim selects
+  by it, including `kae run` children and login flows — get kae's working
+  directory (`runner.WorkingDir`, refused when it cannot be resolved); system
+  tools whose directory has no meaning (`security`, `secret-tool`, `osascript`,
+  `launchctl`, `open -b`, `getconf`, `ps`, `lsof`) get `runner.SystemDir` (`/`);
+  `kae open` runs the opener in the place it opens. `TestEveryRunnerCallNamesItsDir`
   fails on a call site that leaves the directory out or writes it as a literal.
 - **Resident-process seams.** The daemon probe dials a Unix socket, which is not a
   subprocess: it goes through `App.dialUnix` (default `net.Dialer.DialContext`) into

@@ -187,12 +187,12 @@ func TestGuardedCodexConnectionSurvivesLauncherExit(t *testing.T) {
 		}
 		defer held.Release()
 		ctx := WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "", held)
-		_, err = RunInteractive(ctx, WorkingDir(), nil, root)
+		_, err = RunInteractive(ctx, SystemDir, nil, root)
 		var pathErr *os.PathError
 		if !errors.Is(err, syscall.EACCES) || !errors.As(err, &pathErr) || pathErr.Op != "fork/exec" || pathErr.Path != root {
 			t.Fatalf("target startup error: %v", err)
 		}
-		if code, err := RunInteractive(ctx, WorkingDir(), nil, "/bin/sh", "-c", `printf '%s\n' "$$"; read -r release`); code != 0 || err != nil {
+		if code, err := RunInteractive(ctx, SystemDir, nil, "/bin/sh", "-c", `printf '%s\n' "$$"; read -r release`); code != 0 || err != nil {
 			t.Fatalf("run exit %d: %v", code, err)
 		}
 		return

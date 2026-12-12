@@ -481,7 +481,7 @@ func TestRealOsascriptResolvesTheIDAtRunTime(t *testing.T) {
 		}
 		// quit スクリプトもコンパイルを通り、is running の評価で -1728 になる
 		// （構文エラーなら -2740 / -2741）。
-		_, stderr, code := runner.Run(context.Background(), runner.Command(runner.WorkingDir(), "osascript", quitArgs(missing)...))
+		_, stderr, code := runner.Run(context.Background(), runner.Command(runner.SystemDir, "osascript", quitArgs(missing)...))
 		if code == 0 || !strings.Contains(stderr, "(-1728)") {
 			t.Fatalf("quit script on a missing id: code %d, stderr %q", code, stderr)
 		}

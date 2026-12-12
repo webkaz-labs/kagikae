@@ -208,7 +208,7 @@ func runningArgs(bundleID string) []string {
 }
 
 func running(ctx context.Context, bundleID string) State {
-	stdout, _, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "osascript", runningArgs(bundleID)...))
+	stdout, _, code := runner.Run(ctx, runner.Command(runner.SystemDir, "osascript", runningArgs(bundleID)...))
 	if code != 0 {
 		return StateUnknown
 	}
@@ -257,7 +257,7 @@ func (c Controller) QuitAndRelaunch(ctx context.Context, bundleID string) (Outco
 		return 0, err
 	}
 	deadline := c.now().Add(quitDeadline)
-	if _, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "osascript", quitArgs(bundleID)...)); code != 0 {
+	if _, stderr, code := runner.Run(ctx, runner.Command(runner.SystemDir, "osascript", quitArgs(bundleID)...)); code != 0 {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
@@ -276,7 +276,7 @@ func (c Controller) QuitAndRelaunch(ctx context.Context, bundleID string) (Outco
 			if err := ctx.Err(); err != nil {
 				return 0, err
 			}
-			if code, err := runner.Launch(ctx, runner.Command(runner.WorkingDir(), "open", "-b", bundleID)); err != nil || code != 0 {
+			if code, err := runner.Launch(ctx, runner.Command(runner.SystemDir, "open", "-b", bundleID)); err != nil || code != 0 {
 				return OutcomeRelaunchFailed, nil
 			}
 			return OutcomeRelaunched, nil

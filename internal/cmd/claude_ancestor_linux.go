@@ -48,7 +48,7 @@ func parseClaudeProcStat(stat string) (name string, parent int, ticks int64, ok 
 func linuxProcessStart(ctx context.Context, ticks int64) claudeLaunchTime {
 	child, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
-	output, exit := runner.QueryBounded(child, runner.WorkingDir(), "/usr/bin/getconf", "CLK_TCK")
+	output, exit := runner.QueryBounded(child, runner.SystemDir, "/usr/bin/getconf", "CLK_TCK")
 	hz, err := strconv.ParseInt(strings.TrimSpace(output), 10, 64)
 	if exit != 0 || err != nil || hz <= 0 || hz > int64(time.Second) {
 		return claudeLaunchTime{}

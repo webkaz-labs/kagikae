@@ -27,7 +27,10 @@ type Request struct {
 	Name string
 	Args []string
 	// Dir is the child's working directory, required and absolute. kae inherits
-	// no working directory: a call names it, WorkingDir for kae's own.
+	// no working directory: a call names the caller's directory, resolved once,
+	// when the program reads it (git, mise and the tools a mise shim selects by
+	// it), "/" for a system tool that does not (security, secret-tool,
+	// osascript, launchctl, open -b), and the place itself for kae open.
 	Dir string
 	// Env is the child's whole environment; nil is an empty one. Environ builds
 	// it from kae's own.
@@ -103,6 +106,12 @@ func tuple(res Result) (string, string, int) {
 	}
 	return res.Stdout, res.Stderr, res.Code
 }
+
+// SystemDir is the Dir of a system tool whose working directory has no meaning
+// to it (security, secret-tool, osascript, launchctl, open -b, getconf, ps):
+// a directory that always exists, so a deleted or unreadable caller directory
+// cannot fail the call.
+const SystemDir = "/"
 
 // Command is the Request for name with args, run in dir with kae's whole
 // environment and the null device as stdin.

@@ -435,7 +435,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "default",
 			run: func() {
-				runner.Run(context.Background(), runner.Command(runner.WorkingDir(), "security", "add-generic-password", "-s", "svc", "-w", secretValue))
+				runner.Run(context.Background(), runner.Command(runner.SystemDir, "security", "add-generic-password", "-s", "svc", "-w", secretValue))
 			},
 			wantSeam: "runner.Default.Run",
 			wantArg:  "add-generic-password",
@@ -443,7 +443,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "default input",
 			run: func() {
-				req := runner.Command(runner.WorkingDir(), "secret-tool", "store", "key", "value")
+				req := runner.Command(runner.SystemDir, "secret-tool", "store", "key", "value")
 				req.Stdin = strings.NewReader(secretValue)
 				runner.Run(context.Background(), req)
 			},

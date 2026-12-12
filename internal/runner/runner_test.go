@@ -36,11 +36,11 @@ func (f *fakeRunner) Run(_ context.Context, req Request) Result {
 func TestWithReplacesRunner(t *testing.T) {
 	fake := &fakeRunner{stdout: "ok\n"}
 	With(fake, func() {
-		stdout, stderr, code := Run(context.Background(), Command(WorkingDir(), "tool", "arg"))
+		stdout, stderr, code := Run(context.Background(), Command(SystemDir, "tool", "arg"))
 		if stdout != "ok\n" || stderr != "" || code != 0 {
 			t.Fatalf("unexpected result: stdout=%q stderr=%q code=%d", stdout, stderr, code)
 		}
-		req := Command(WorkingDir(), "tool2", "a")
+		req := Command(SystemDir, "tool2", "a")
 		req.Stdin = strings.NewReader("secret")
 		Run(context.Background(), req)
 	})
@@ -53,7 +53,7 @@ func TestWithReplacesRunner(t *testing.T) {
 }
 
 func TestLocalRunInput(t *testing.T) {
-	req := Command(WorkingDir(), "cat")
+	req := Command(SystemDir, "cat")
 	req.Stdin = strings.NewReader("hello\n")
 	res := Local{}.Run(context.Background(), req)
 	if res.Code != 0 || res.Stdout != "hello\n" {
@@ -62,7 +62,7 @@ func TestLocalRunInput(t *testing.T) {
 }
 
 func TestLocalExitCode(t *testing.T) {
-	if res := (Local{}).Run(context.Background(), Command(WorkingDir(), "false")); res.Code != 1 {
+	if res := (Local{}).Run(context.Background(), Command(SystemDir, "false")); res.Code != 1 {
 		t.Fatalf("expected exit 1, got %d", res.Code)
 	}
 }
@@ -77,7 +77,7 @@ func TestLocalLaunchWaitsForTheProgramOnly(t *testing.T) {
 	start := time.Now()
 	// The child keeps the stdout Launch gave it; its stderr is redirected only so
 	// the test binary's own stderr pipe is not held after the test ends.
-	if code, err := (Local{}).Launch(context.Background(), Command(WorkingDir(), sh, "-c", "sleep 5 2>/dev/null & exit 0")); code != 0 || err != nil {
+	if code, err := (Local{}).Launch(context.Background(), Command(SystemDir, sh, "-c", "sleep 5 2>/dev/null & exit 0")); code != 0 || err != nil {
 		t.Fatalf("code = %d, err = %v", code, err)
 	}
 	if elapsed := time.Since(start); elapsed > 3*time.Second {
@@ -85,16 +85,16 @@ func TestLocalLaunchWaitsForTheProgramOnly(t *testing.T) {
 	}
 	// Control: Run captures the output, so the same program keeps it waiting.
 	start = time.Now()
-	(Local{}).Run(context.Background(), Command(WorkingDir(), sh, "-c", "sleep 1 & exit 0"))
+	(Local{}).Run(context.Background(), Command(SystemDir, sh, "-c", "sleep 1 & exit 0"))
 	if time.Since(start) < 900*time.Millisecond {
 		t.Fatalf("control: Run returned before the child exited, so the Launch check proves nothing")
 	}
-	if code, err := (Local{}).Launch(context.Background(), Command(WorkingDir(), sh, "-c", "exit 3")); code != 3 || err != nil {
+	if code, err := (Local{}).Launch(context.Background(), Command(SystemDir, sh, "-c", "exit 3")); code != 3 || err != nil {
 		t.Fatalf("exit code = %d (%v), want 3", code, err)
 	}
 	// A program that cannot start is an error, not an exit code, and prints
 	// nothing itself: the caller reports it once.
-	if code, err := (Local{}).Launch(context.Background(), Command(WorkingDir(), "/nonexistent/kae-opener")); code == 0 || err == nil {
+	if code, err := (Local{}).Launch(context.Background(), Command(SystemDir, "/nonexistent/kae-opener")); code == 0 || err == nil {
 		t.Fatalf("an unstartable program = %d %v", code, err)
 	}
 }
@@ -103,7 +103,7 @@ func TestLocalLaunchWaitsForTheProgramOnly(t *testing.T) {
 func TestLaunchFallsBackToRun(t *testing.T) {
 	fake := &fakeRunner{code: 4}
 	var code int
-	With(fake, func() { code, _ = Launch(context.Background(), Command(WorkingDir(), "opener", "/p")) })
+	With(fake, func() { code, _ = Launch(context.Background(), Command(SystemDir, "opener", "/p")) })
 	if code != 4 || fake.name != "opener" || !reflect.DeepEqual(fake.args, []string{"/p"}) {
 		t.Fatalf("code %d, ran %s %v", code, fake.name, fake.args)
 	}

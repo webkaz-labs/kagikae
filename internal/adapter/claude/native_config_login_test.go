@@ -264,7 +264,7 @@ esac
 				if !slices.Contains(childEnv, "HOME="+root) || !slices.Contains(childEnv, "USER=main") {
 					t.Fatal("Keychain did not receive the same HOME and user as the provider")
 				}
-				res := fake.Run(ctx, runner.Command(runner.WorkingDir(), cmd, args...))
+				res := fake.Run(ctx, runner.Command(runner.SystemDir, cmd, args...))
 				return res.Stdout, res.Stderr, res.Code
 			}
 			runner.With(fake, func() {

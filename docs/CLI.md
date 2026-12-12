@@ -4994,12 +4994,16 @@ The output is the schema document itself, not a report; its `$id` ends in
 `kae-1.json` for `schema_version` 1.
 
 The schema is the single source of truth for each covered report's shape: each
-report is a `$defs` entry whose `description` names its command, and every
-object is closed (`additionalProperties: false`). Adding a key updates the schema
-without changing `schema_version`, so a reader validating against a copy of the
-schema must expect an unknown key from a newer kae and must decode tolerantly.
-Enumerated tokens come from `internal/constants`; a test holds each enum equal to
-those constants. Persistent files have no schema
+report is a `$defs` entry whose `description` names its command. Every struct
+object is closed and maps constrain their values: an object with fixed keys sets
+`additionalProperties: false`, or composes parts through `allOf` and sets
+`unevaluatedProperties: false` (the parts mirror an embedded Go struct and appear
+only there), and a map names its values' schema in `additionalProperties`. Adding
+a key updates the schema without changing `schema_version`, so a reader
+validating against a copy of the schema must expect an unknown key from a newer
+kae and must decode tolerantly. Enumerated tokens come from `internal/constants`;
+each enum lists exactly the tokens kae's code writes to that field, and kae never
+writes a token outside it. Persistent files have no schema
 ([DATA-MODEL.md](DATA-MODEL.md)).
 
 It covers the error object, `kae quota claude|codex|list|pick|history|clear
@@ -5772,7 +5776,9 @@ row's `relogin_warning_store`.
   at the current directory; for `pin`, the governing binding).
 - `source` (`pin`, `global` or `explicit`) and `mode` (`shared`, `isolated`,
   `tree`, `sync` or `auth`) on a user level, and `source: "pin"` with the binding's mode
-  on a bound directory; `account` on a user level that names one.
+  on a bound directory; `account` on a user level that names one. A binding whose
+  fragment records no mode or one kae does not recognize has no `mode` and governs
+  no tool's user level.
 - `root` on `project` and `below` rows: the directory holding the level.
 - `applies` on claude `project` rows that have something claude reads:
   `settings`, `local-settings`, `skills-agents`, `instructions`.
@@ -5875,8 +5881,9 @@ numbering. `current` marks the directory `kae ls` runs in exactly; `governing`
 marks the binding that applies there — the nearest ancestor bound directory — so
 it is also set from a subdirectory. `profile` is empty for an ad-hoc
 account set; `mode` is the binding's mode, `shared`, `isolated` or `tree`, which is
-also the human table's mode column; `accounts` covers every tool the directory
-binds, in any mode.
+also the human table's mode column, and is left out when the fragment records no
+mode or one kae does not recognize (the table shows `-`); `accounts` covers every
+tool the directory binds, in any mode.
 
 `stores` maps each of those tools to the config store its binding names — the
 path that directory's fragment exports in its `[env]` block, laid out as

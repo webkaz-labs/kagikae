@@ -2203,7 +2203,7 @@ Slices, in order:
 
 ## JSON report schema
 
-`internal/reportschema/kae-1.json` is the closed shape source for the reports
+`internal/reportschema/kae-1.json` is the shape source for the reports
 [CLI.md](CLI.md) § kae schema Semantics lists as covered, published by
 `kae schema --json`; persistent files keep key-set goldens
 ([DATA-MODEL.md](DATA-MODEL.md)). Remaining slices, in order:
@@ -2219,11 +2219,29 @@ Slices, in order:
 - **S5** — validate the Desktop decoders against `kae schema --json` in the
   desktop module and decode tolerantly there.
 
+Alongside the slices:
+
+- Move the generic test helpers to the shared Go CLI standard's `schematest`
+  package once it exists there, and import them back: `internal/testutil/jsonkeys`
+  (key paths and goldens), and from `internal/cmd/report_schema_test.go` and
+  `report_tokens_test.go` the validate, NDJSON and strict-decode helpers, the closed
+  check, the Go type comparison, the producer token scan, the Markdown example
+  check and the binary dependency check.
+- Prove the `unprovenNonNil` fields non-nil, by a flow-sensitive scan or by
+  setting `[]` where each report is built, and empty the list.
+- Pin the Codex connection record's keys (`runner.codexConnectionRecord`) in a
+  golden beside `internal/runner`'s tests.
+
 ### Approval — JSON report schema (2026-12-13)
 
 **承認（2026-12-13）:** スキーマの検証に `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3（Apache-2.0、`github.com/dlclark/regexp2` を伴う）を使ってよい。テスト専用で kae のバイナリには入れず、`_test.go` だけが import することを検査で保つ。
 
 **承認（2026-12-13）:** kae の JSON 報告は手書きの閉じた JSON Schema 1 つを形の正本とし、すべての object に `additionalProperties: false` を置く。キーの追加は `schema_version` を上げずにスキーマを更新し、読み手は未知のキーを許して decode する。永続ファイルにはスキーマを置かず、Go 型のキー集合を golden で固定する。
+
+The schema carries out that decision as every struct object closed and every
+map constraining its values: an `allOf` composite closes with
+`unevaluatedProperties: false`, and a map's `additionalProperties` is its values'
+schema ([CLI.md](CLI.md) § kae schema Semantics).
 
 **承認（2026-12-13）:** スキーマはリポジトリに置き、新しいコマンド `kae schema --json` が binary に埋め込んだものを出力する。新コマンドなので補完・help の golden・CLI.md・l10n を同じコミットで更新する。
 

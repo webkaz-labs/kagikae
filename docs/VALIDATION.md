@@ -138,19 +138,30 @@ two properties, including redaction of credential-bearing diagnostics.
 
 ### Report schema checks
 
-`internal/cmd/report_schema_test.go` holds the JSON report schema
-([CLI.md](CLI.md) § kae schema Semantics) to its decisions: every object is
-closed, each covered report's Go type has the schema's keys with `required`
-exactly where the encoder always writes the key, each enum equals its
-`internal/constants` tokens, the annotated `docs/CLI.md` examples validate, and
-only `_test.go` files import the validator
-(`github.com/santhosh-tekuri/jsonschema/v6`), so it never enters the binary.
+`internal/cmd/report_schema_test.go` and `report_tokens_test.go` check the JSON
+report schema against the code; the decisions they hold are [CLI.md](CLI.md)
+§ kae schema Semantics. They check that every struct object is closed and every map
+constrains its values, counting `allOf` parts as closed only inside a composite;
+that each covered report's Go type has the schema's keys, `required` exactly where
+the encoder always writes the key, each leaf's JSON type (a time is a `date-time`
+string), and `null` admitted for an always-written slice, map or pointer
+unless a scan proves no producer leaves it nil; that every report `$defs` entry has a Go type; that each enum equals
+the tokens a type-checked scan of the producers finds written to its fields,
+following variables, parameters, field reads and function results to constants;
+that the annotated `docs/CLI.md` examples validate; and that the kae binary's
+dependency graph leaves out the validator
+(`github.com/santhosh-tekuri/jsonschema/v6`), which the `depguard` rule in
+`.golangci.yml` also refuses in non-test files. The scan proves a field non-nil
+only through literals, `make` and element-adding `append`; the fields it cannot
+prove are listed in `unprovenNonNil`, and a new one fails until reviewed.
+
 A test of a covered command validates its output against the report's `$defs`
 entry and compares values after a strict decode into the production type,
 rather than checking key presence, `null` against `[]` or key counts by hand;
-it still checks what the schema cannot say, such as an omitted empty array. The type comparison sees keys no test emits; validation
-sees types, nulls and enum values only in outputs a test produces.
-`TestPersistentKeySets` pins persistent files' keys instead
+it still checks what the schema cannot say, such as an omitted empty array. The
+type comparison sees keys no test emits; validation sees values only in outputs
+a test produces. `TestPersistentKeySets` in `internal/cmd` and
+`internal/adapter/claude` pins persistent files' keys instead
 ([DATA-MODEL.md](DATA-MODEL.md)).
 
 ### Output language in tests

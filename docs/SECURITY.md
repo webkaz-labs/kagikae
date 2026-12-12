@@ -17,7 +17,10 @@ here are part of the command contract.
   original-store restore ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking). Restarting a resident
   process is not part of that window (§ Resident processes).
 - All file writes are atomic (temp file + rename, same directory) and set
-  mode `0600` for credential files.
+  mode `0600` for credential files. The temp file is created `0600` and holds
+  data only after that mode is enforced; a temp file orphaned by a killed
+  process is removed by the sweep in
+  [ARCHITECTURE.md](ARCHITECTURE.md) § Atomicity And Guards.
 - Validate structure before writing; refuse with `unsafe_refused` (exit 10)
   when the live layout is unrecognized.
 - Treat an account snapshot's `secret_ref` as derived metadata: account removal and

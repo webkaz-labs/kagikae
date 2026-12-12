@@ -414,6 +414,14 @@ build child environment entries (`internal/cmd/run.go`). Interactive children ru
   pointer, and write via temp-file + `rename` in the same directory. Writes
   always enforce `0600` on credential files, even when the previous file had
   looser permissions.
+- Every failure path of an atomic write removes its temp file. SIGKILL or a
+  default-handled SIGTERM (the statusline hook is killed by its host) skips that
+  cleanup, so `internal/patch` sweeps after each successful atomic write: in the
+  written file's directory it removes regular files named `.<leaf>.tmp-*`
+  (path form) or `.kae-secret-*` (held-directory form) whose mtime is over one
+  hour old. The age guard keeps a slow live writer's file; errors are ignored.
+  A leftover therefore lasts until the next write of the same file (or any
+  held-directory write in that directory); no separate doctor sweep exists.
 - Keychain items are captured and restored **verbatim**: the item's bytes
   are stored as-is and written back unchanged through `security -U`. The
   pointer is only a structure guard (the payload must parse as JSON

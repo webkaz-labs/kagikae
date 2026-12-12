@@ -623,7 +623,7 @@ func claudeReloginProfile(ctx context.Context, be secret.Backend, plan toolPlan,
 		if profile.Digest == "" || profile.Digest != registered.ClaudeIdentityDigest {
 			return nil, false, false
 		}
-		if profile.User != owner.User || profile.Organization != "" && profile.Organization != owner.Organization {
+		if claudeProfileDisowns(profile, owner) {
 			return nil, true, false
 		}
 		// Keep the verified saved profile when it established ownership.

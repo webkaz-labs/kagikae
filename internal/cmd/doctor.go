@@ -447,6 +447,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	checks = append(checks, app.secretMissingChecks(ctx, cached, toolFilter)...)
 	if err == nil {
 		checks = append(checks, credentialConflictSnapshotChecks(ctx, cached, accounts, active, toolFilter)...)
+		checks = append(checks, claudeOwnerMismatchChecks(ctx, cached, accounts, active, toolFilter)...)
 	}
 	return append(checks, app.orphanChecks(ctx, be, toolFilter)...), activeStates
 }

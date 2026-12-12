@@ -1,0 +1,74 @@
+package cmd
+
+import (
+	"context"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+)
+
+// claudeOwnerMismatchChecks is doctor's credential_owner_mismatch (docs/CLI.md
+// § `kae doctor --json`): every claude snapshot, inactive ones included, whose saved
+// credential names another account than its own identity record. be is the cached
+// view credentialHealthChecks passes, which has already read each credential.
+func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts []account.Account, active map[string]string, toolFilter string) []adapter.Check {
+	checks := []adapter.Check{}
+	for _, acc := range accounts {
+		if acc.Tool != constants.ToolClaude || toolFilter != "" && toolFilter != acc.Tool ||
+			!claudeSnapshotDisowned(ctx, be, acc) {
+			continue
+		}
+		checks = append(checks, adapter.Check{
+			Tool: acc.Tool, Code: constants.CheckCredentialOwnerMismatch, Status: constants.StatusWarn,
+			Message: msgf("snapshot %q holds a saved credential of another account than the one it records, so kae declines that account's own later logins; %s",
+				acc.Name, claudeOwnerRepairRemedy(acc.Name, isActive(active, acc))),
+		})
+	}
+	return checks
+}
+
+// claudeSnapshotDisowned reports whether acc's saved credential provably names
+// another account than acc's identity record. The record counts only as captured:
+// when the snapshot recorded its digest, the stored record must still match it, as
+// claudeReloginProfile requires of the verified registered profile. Anything kae
+// cannot read is no evidence. The credential is read first, so a snapshot without
+// ids costs no identity read.
+func claudeSnapshotDisowned(ctx context.Context, be secret.Backend, acc account.Account) bool {
+	saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(constants.ToolClaude))
+	if !ok {
+		return false
+	}
+	owner, known := claudeadapter.ParseOAuthCredentialAttribution(saved)
+	if !known {
+		return false
+	}
+	recorded, ok := storedPayload(ctx, be, acc, claudeadapter.OAuthIdentityArtifact)
+	if !ok {
+		return false
+	}
+	profile := claudeadapter.ParseOAuthAccountIdentity(recorded)
+	if profile.User == "" || acc.ClaudeIdentityDigest != "" && profile.Digest != acc.ClaudeIdentityDigest {
+		return false
+	}
+	return claudeProfileDisowns(profile, owner)
+}
+
+// claudeProfileDisowns reports whether a claude account profile names another
+// account than a credential's own ids: the user differs, or the organization differs
+// from one the profile holds. A profile without an organization does not decide it.
+func claudeProfileDisowns(profile claudeadapter.OAuthAccountIdentity, owner claudeadapter.OAuthCredentialAttribution) bool {
+	return profile.User != owner.User || profile.Organization != "" && profile.Organization != owner.Organization
+}
+
+// claudeOwnerRepairRemedy is the named global relogin that replaces the saved
+// credential (docs/CLI.md § Named Claude relogin). It acts on the active account
+// only, so an inactive one is switched to first.
+func claudeOwnerRepairRemedy(accountName string, active bool) message {
+	if active {
+		return msgf("to replace it with a new login of that account, run outside a bound directory: kae relogin claude %s --scope global", accountName)
+	}
+	return msgf("to replace it with a new login of that account, run outside a bound directory: kae use claude %s, then kae relogin claude %s --scope global", accountName, accountName)
+}

@@ -2,30 +2,36 @@ package cmd
 
 import (
 	"errors"
-	"slices"
 	"syscall"
 
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 // entryWorkDir is the working directory Root resolved at the command's entry,
-// "" outside a Root call.
+// "" outside a Root call. It is package state: Root must not run concurrently.
 var entryWorkDir string
 
+// resolveWorkDir is runner.ResolveWorkingDir; a test replaces it to reach a
+// resolve failure the platform does not produce on demand.
+var resolveWorkDir = runner.ResolveWorkingDir
+
 // enterWorkDir resolves the command's working directory once, before the
-// command reads or changes anything, and refuses the command when it cannot
-// (docs/CLI.md § Working directory). leave restores the state outside Root.
+// command reads or changes anything, and refuses the command when the
+// directory no longer exists (docs/CLI.md § Working directory). Another
+// failure to resolve it is left to the command, as cwdAbs's error: kae unpin
+// still removes the fragment without the absolute path. leave restores the
+// state outside Root.
 func enterWorkDir(args []string) (leave func(), code int, ok bool) {
-	dir, err := runner.ResolveWorkingDir()
-	if err != nil {
+	dir, err := resolveWorkDir()
+	if errors.Is(err, runner.ErrWorkingDirGone) {
 		opts := commonOpts{Format: formatText}
-		if slices.Contains(args, "--json") {
+		if jsonModeArgs(args) {
 			opts.Format = formatJSON
 		}
-		if !errors.Is(err, runner.ErrWorkingDirGone) {
-			err = errResolveCwd(err)
-		}
 		return func() {}, finish(opts, err), false
+	}
+	if err != nil {
+		return func() {}, 0, true
 	}
 	entryWorkDir = dir
 	return func() { entryWorkDir = "" }, 0, true
@@ -39,7 +45,7 @@ func cwdAbs() (string, error) {
 	if entryWorkDir != "" {
 		return entryWorkDir, nil
 	}
-	return runner.ResolveWorkingDir()
+	return resolveWorkDir()
 }
 
 // callerDir is cwdAbs for a runner Dir: "" when it cannot be resolved, which

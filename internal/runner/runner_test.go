@@ -381,10 +381,13 @@ func TestEnviron(t *testing.T) {
 	t.Setenv("KAE_ENVIRON_SET", "kae")
 	t.Setenv("KAE_ENVIRON_REMOVED", "kae")
 	for _, tc := range []struct {
-		name  string
+		name string
+		// base, when set, stands for kae's environment.
+		base  []string
 		extra []string
 		want  map[string]string // "" is absent
 	}{
+		{name: "duplicate in the base", base: []string{"KAE_ENVIRON_DUP=first", "KAE_ENVIRON_KEPT=kae", "KAE_ENVIRON_DUP=last"}, want: map[string]string{"KAE_ENVIRON_DUP": "last", "KAE_ENVIRON_KEPT": "kae"}},
 		{name: "none", want: map[string]string{"KAE_ENVIRON_KEPT": "kae", "KAE_ENVIRON_SET": "kae"}},
 		{name: "replace", extra: []string{"KAE_ENVIRON_SET=extra"}, want: map[string]string{"KAE_ENVIRON_KEPT": "kae", "KAE_ENVIRON_SET": "extra"}},
 		{name: "last wins", extra: []string{"KAE_ENVIRON_SET=first", "KAE_ENVIRON_SET=last"}, want: map[string]string{"KAE_ENVIRON_SET": "last"}},
@@ -394,6 +397,9 @@ func TestEnviron(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := Environ(tc.extra...)
+			if tc.base != nil {
+				env = environ(tc.base, tc.extra...)
+			}
 			for key, want := range tc.want {
 				var got []string
 				for _, entry := range env {
@@ -410,7 +416,7 @@ func TestEnviron(t *testing.T) {
 					t.Errorf("%s = %q, want once with %q", key, got, want)
 				}
 			}
-			if len(tc.extra) == 0 && !slices.Equal(env, os.Environ()) {
+			if tc.base == nil && len(tc.extra) == 0 && !slices.Equal(env, os.Environ()) {
 				t.Errorf("Environ() differs from os.Environ()")
 			}
 		})
@@ -430,5 +436,31 @@ func TestSeamsSetPWDToDir(t *testing.T) {
 	}
 	if out, _, err := LaunchWithEnv(context.Background(), req); err != nil || out != dir {
 		t.Errorf("LaunchWithEnv PWD = %q %v, want %q", out, err, dir)
+	}
+}
+
+// A directory removed and made again at the same path is not the directory kae
+// is in, so it counts as gone, as a removed one does.
+func TestResolveWorkingDirRefusesARemovedDirectory(t *testing.T) {
+	for _, recreate := range []bool{false, true} {
+		dir := filepath.Join(t.TempDir(), "work")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		if got, err := ResolveWorkingDir(); err != nil || got != dir {
+			t.Fatalf("control: ResolveWorkingDir = %q %v, want %q", got, err, dir)
+		}
+		if err := os.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+		if recreate {
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := ResolveWorkingDir(); !errors.Is(err, ErrWorkingDirGone) {
+			t.Errorf("recreated %v: ResolveWorkingDir error = %v, want ErrWorkingDirGone", recreate, err)
+		}
 	}
 }

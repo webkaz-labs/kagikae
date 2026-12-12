@@ -128,11 +128,24 @@ func ResolveWorkingDir() (string, error) {
 		}
 		return "", err
 	}
-	if _, err := os.Stat(dir); err != nil {
+	// The path must still name the directory kae is in: a directory removed
+	// and made again at the same path is another directory.
+	named, err := os.Stat(dir)
+	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", ErrWorkingDirGone
 		}
 		return "", err
+	}
+	current, err := os.Stat(".")
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", ErrWorkingDirGone
+		}
+		return "", err
+	}
+	if !os.SameFile(named, current) {
+		return "", ErrWorkingDirGone
 	}
 	return dir, nil
 }
@@ -168,9 +181,14 @@ func Command(dir, name string, args ...string) Request {
 
 // Environ is kae's environment with extra appended, as the whole environment of
 // a child: a KEY=VALUE entry replaces kae's value of KEY (the last entry for a
-// key wins), and a bare KEY removes it.
+// key wins), and a bare KEY removes it. Each key appears once, with its last
+// value, also when kae's own environment repeats it.
 func Environ(extra ...string) []string {
-	env := os.Environ()
+	return environ(os.Environ(), extra...)
+}
+
+func environ(base []string, extra ...string) []string {
+	env := slices.Clone(base)
 	for _, entry := range extra {
 		key, _, set := strings.Cut(entry, "=")
 		env = slices.DeleteFunc(env, func(value string) bool {
@@ -180,7 +198,18 @@ func Environ(extra ...string) []string {
 			env = append(env, entry)
 		}
 	}
-	return env
+	// Keep the last entry of a repeated key, in its place.
+	seen := map[string]bool{}
+	kept := make([]string, 0, len(env))
+	for i := len(env) - 1; i >= 0; i-- {
+		key, _, _ := strings.Cut(env[i], "=")
+		if !seen[key] {
+			seen[key] = true
+			kept = append(kept, env[i])
+		}
+	}
+	slices.Reverse(kept)
+	return kept
 }
 
 type interactiveOutputKey struct{}

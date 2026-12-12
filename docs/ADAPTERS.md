@@ -197,7 +197,15 @@ organization IDs and granted scopes beside the credential in
 `claudeAiOauth`. `ParseOAuthCredentialAttribution` reads those fields from
 the bare or wrapped payload. Account quota history requires them to verify
 continuity across captures. Named global re-login also uses those IDs
-to check the exact credential and profile it would capture. See [Quota history](DATA-MODEL.md#quota-history)
+to check the exact credential and profile it would capture.
+Both recaptures and `kae add` into an existing account ask the adapter's owner
+comparison (`OwnerComparer.CompareOwner`) whether the live credential belongs to
+the account whose snapshot it would overwrite, as for codex in § Recapture
+attribution: when both payloads carry both IDs, either ID different is Different
+and both equal is Same; a payload without them is Unknown. It decides from the
+credential alone, so it refuses another account's credential even when the live
+identity record is absent, which the identity-record comparison takes as no
+evidence. See [Quota history](DATA-MODEL.md#quota-history)
 and the [isolated sign-in trials](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches).
 The live provider and Keychain storage remain separate checks.
 

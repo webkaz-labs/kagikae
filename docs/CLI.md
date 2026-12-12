@@ -232,10 +232,11 @@ matches.
   account (someone ran the tool's own login outside kae), a live identity that
   **differs** from the recorded one where kae cannot read either as an account record
   (so it cannot tell whose login is live — worded weaker than the previous case,
-  because kae has observed a change and not an account), a codex login the owner
-  comparison of [ADAPTERS.md](ADAPTERS.md) § Recapture attribution finds to be another
-  account's than the snapshot it would overwrite (declined and worded like the login
-  outside kae above; codex's identity is inside the credential), a live credential that
+  because kae has observed a change and not an account), a live credential the owner
+  comparison finds to be another account's than the snapshot it would overwrite (codex
+  in [ADAPTERS.md](ADAPTERS.md) § Recapture attribution, claude's account and
+  organization ids in § Claude Code; declined and worded like the login outside kae
+  above, and for claude also when the live identity record is absent), a live credential that
   needs a re-login while the snapshot still holds a usable one, a live credential the
   snapshot **provably supersedes** (for a tool whose refresh token rotates single-use the
   older copy cannot refresh at all), one kae cannot **order** against the snapshot
@@ -260,7 +261,7 @@ matches.
   identities that *agree* let the recapture proceed; two payloads kae cannot read that
   are byte-identical are treated as agreement, deliberately, because a login always
   rewrites the identity (see § kae run Semantics for what happens when it does not).
-  codex's owner comparison is the other way round: it declines only on a value it reads
+  The owner comparison is the other way round: it declines only on a value it reads
   on both sides and finds different, so a login it cannot judge goes on to the guards
   that follow it.
 
@@ -746,8 +747,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   that reachable and what the restore then reconciles. (This is the former `auth`
   mode.)
   That recapture applies **the same guards a shared switch applies to its own**
-  (above), and no other: a child that logged in as another account (for codex, as the
-  owner comparison reads the login itself), or one that changed
+  (above), and no other: a child that logged in as another account (by the identity
+  record, or by the owner comparison of the credential itself), or one that changed
   the identity cache to something kae cannot read as a record, leaves the snapshot alone
   with a warning rather than filing a foreign credential and identity under the target's
   name; a child whose refresh failed leaves the tombstone live rather than over a
@@ -1277,8 +1278,8 @@ restoring, and the result line says so and names the backup holding the previous
 **An existing account is not given another account's login.** When the named (or
 detected) account already has a snapshot, kae compares the live login with it before
 capturing, through the switch-away recapture's attribution guards: claude's identity
-record (`accountUuid`, `emailAddress`, `organizationUuid`) and codex's owner
-comparison ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)). When the live login is
+record (`accountUuid`, `emailAddress`, `organizationUuid`) and the owner comparison of
+claude's and codex's credentials ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)). When the live login is
 another account's than the one the snapshot records — or the snapshot holds an
 identity record and the live identity is not one — kae refuses with exit `10`
 (`unsafe_refused`) and writes no snapshot. The login form then restores the pre-login
@@ -1290,7 +1291,8 @@ it names `kae add <tool> <account>` for keeping that login under another name an
 refused: an account never captured, a snapshot that records no identity or whose
 recorded identity is not a record (it names no account, so the
 `identity_record_invalid` remedy `kae add --no-login` still repairs it), and a live login
-whose identity record is absent. An auto-detected name takes the email's local part,
+whose identity record is absent, unless the owner comparison finds its credential to be
+another account's. An auto-detected name takes the email's local part,
 so two accounts can land on one name; the second is refused by this check. With no
 live credential at all, the capture fails `auth_missing` (exit `3`) as for a new name.
 
@@ -2897,7 +2899,9 @@ In the global scope, a Claude.ai inference credential with provider user and
 organization IDs must agree with the account profile. If the captured profile
 is incomplete, kae checks the credential against the verified registered profile
 when available. A confirmed mismatch restores the previous login and returns
-`ownership_mismatch`.
+`ownership_mismatch`. The IDs of the registered snapshot's saved credential do not
+decide here, so a confirmed login replaces a saved credential that names another
+account; `kae add` and the recaptures compare with them (§ kae add Semantics).
 The binding and global selection keep their current account names.
 With `--scope global` and `--json`, kae withholds the official command's own
 output and reports only its own result and diagnostics. After kae captures the

@@ -850,10 +850,11 @@ from refreshing tokens concurrently. Therefore:
   best-effort and divergence-gated — a logged-out account is left untouched
   with a warning. It cannot track a refresh-token rotation that happens entirely
   outside kae; that case surfaces as the `credential_stale` warning, not a
-  silent repair. For codex it declines a login that a codex refresh in flight
-  across a switch left with one account's tokens under another's account id
-  ([ADAPTERS.md](ADAPTERS.md) § Resident processes) and a login that names another
-  owner ([ADAPTERS.md](ADAPTERS.md) § Recapture attribution).
+  silent repair. For claude and codex it declines a login whose credential names
+  another owner ([ADAPTERS.md](ADAPTERS.md) § Claude Code, § Recapture attribution),
+  and for codex a login that a codex refresh in flight across a switch left with one
+  account's tokens under another's account id ([ADAPTERS.md](ADAPTERS.md) § Resident
+  processes).
 
 `kae run -i` operates in the global isolated home (`isolation/global/<tool>/<account>/`).
 Shared `kae use -s` can still switch the real home in another terminal.

@@ -469,8 +469,8 @@ are, so every consumer owes an attribution guard, and **which record it compares
 is not interchangeable**: `run -s` reads the **backup**, never the account snapshot,
 because its own recapture has already rewritten that snapshot with what the child left
 live. That recapture is itself guarded now — the same guards the switch-away recapture
-applies and no other, so a foreign login (claude's identity record, codex's owner
-comparison), a tombstone or a mixed codex login is refused
+applies and no other, so a foreign login (claude's identity record, the credential
+owner comparison of claude and codex), a tombstone or a mixed codex login is refused
 rather than filed —
 which narrows what the snapshot can be wrong about without making it a record of the
 pre-child state, so the backup stays the right side to read.

@@ -753,6 +753,9 @@ type commonOpts struct {
 	RunNoPrompt      bool
 	RunExec          bool
 	RunExistingLogin bool
+	// RunManagedLogin carries kae run -i --managed-login: the Claude child reads
+	// the account's selected managed login instead of the account store.
+	RunManagedLogin  bool
 	RunTerminalLocal bool
 	RunPassEnv       []string
 	lockBusyReason   string

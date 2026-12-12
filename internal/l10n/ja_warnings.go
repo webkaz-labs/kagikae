@@ -390,9 +390,11 @@ var jaWarnings = map[string]string{
 
 	"%s refreshed its credential during the run and %s/%s was already the active account, so restoring backup %s would put back a copy %s can no longer refresh; leaving the live %s credential as the child left it": "実行中に %[1]s が認証情報をリフレッシュし、%[2]s/%[3]s はすでに有効なアカウントでした。バックアップ %[4]s を復元すると、%[5]s がもうリフレッシュできないコピーを戻してしまうため、現在の %[6]s の認証情報は子プロセスが残したままにします。",
 
-	"could not back up the live state kae declined to adopt: %v":                                                                            "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",
-	"run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)":                        "run -i: %s は %s で実行します。\n  （kae use -i %s と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）",
-	"Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s": "Claude アカウント %s にローカル設定（%s）があります。退避して共有に戻すには kae run --relink-shared-config claude %s を実行してください",
+	"could not back up the live state kae declined to adopt: %v":                                                                                                                        "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",
+	"run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)":                                                                    "run -i: %s は %s で実行します。\n  （kae use -i %s と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）",
+	"Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s":                                             "Claude アカウント %s にローカル設定（%s）があります。退避して共有に戻すには kae run --relink-shared-config claude %s を実行してください",
+	"kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, run: kae relogin claude %s --scope shared-config": "Claude の終了後、%s の管理対象のログインがこのアカウントのものか確認できません。ほかのセッションで使う前に kae relogin claude %s --scope shared-config を実行してください",
+	"run -i: claude uses the managed login of %s from %s":                                                                                                                               "run -i: claude は %s の管理対象のログインを %s から使います",
 	"Claude shared-config backups: %s":                         "Claude の共有設定の退避先: %s",
 	"Claude account %s has no local shared-settings overrides": "Claude アカウント %s に退避対象のローカル設定はありません",
 	"Would restore shared links for Claude account %s: %s":     "Claude アカウント %s で共有リンクに戻す項目: %s",

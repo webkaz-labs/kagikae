@@ -99,6 +99,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
   kae run --current <claude|codex> [-- ARGS]
                                        launch with the selected managed login
+  kae run -i --managed-login claude <account> [-- C]
+                                       isolated home with the selected managed login
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)
@@ -248,6 +250,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
   kae run --current <claude|codex> [-- ARGS]
                                        選択中のアカウントの共有設定で起動
+  kae run -i --managed-login claude <account> [-- C]
+                                       独立ホームで、選択中の管理対象のログインを使って起動
   kae run --relink-shared-config [--dry-run] claude <account>
                                        ローカル設定を退避して共有リンクを復元
   kae env set|unset|list ...           環境変数プロファイル（API キー）

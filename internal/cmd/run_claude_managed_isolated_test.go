@@ -1,0 +1,609 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+// attributedClaudeCredential is a stored grant with the user and organization
+// official sign-in records beside it.
+func attributedClaudeCredential(token, user string, expiresAt time.Time) string {
+	return fmt.Sprintf(`{"claudeAiOauth":{"accessToken":%q,"refreshToken":"rt-%s","expiresAt":%d,`+
+		`"scopes":["user:inference","user:profile"],"subscriptionType":"max","accountUuid":%q,"organizationUuid":"org-1"}}`,
+		token, token, expiresAt.UnixMilli(), user)
+}
+
+// managedGenerationFixture selects one managed generation for claude/main and
+// returns its canonical path and credential file.
+func managedGenerationFixture(t *testing.T, app *App, owner, credential string, selected bool) (string, string) {
+	t.Helper()
+	raw := filepath.Join(app.Paths.ClaudeSharedRunDir("main"), ".native-login", fixtureClaudeNativeStoreName)
+	writeFile(t, filepath.Join(raw, ".claude.json"), claudeIdentityFile(owner))
+	if credential != "" {
+		writeFile(t, filepath.Join(raw, ".credentials.json"), credential)
+	}
+	if selected {
+		writeFile(t, filepath.Join(filepath.Dir(raw), "active"), fixtureClaudeNativeStoreName+"\n")
+	}
+	generation, err := filepath.EvalSymlinks(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return generation, filepath.Join(generation, ".credentials.json")
+}
+
+// stubManagedAuthStatus answers official auth status for the generation and
+// counts the calls.
+func stubManagedAuthStatus(t *testing.T, binary, generation string) *int {
+	t.Helper()
+	status, err := json.Marshal(map[string]any{
+		"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty",
+		"subscriptionType": "fixture", "configDirectory": generation,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	previous := runner.RunLeasedStdioToCompletion
+	t.Cleanup(func() { runner.RunLeasedStdioToCompletion = previous })
+	runner.RunLeasedStdioToCompletion = func(_ context.Context, name, dir string, env, args []string, _ []*lock.Lock,
+		_ time.Duration, exchange func(io.WriteCloser, io.Reader) error,
+	) error {
+		calls++
+		if name != binary || dir != generation || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
+			!slices.Contains(env, "CLAUDE_CONFIG_DIR="+generation) {
+			t.Fatalf("unexpected auth status = %q %q %v with %v", name, dir, args, env)
+		}
+		reader, writer := io.Pipe()
+		defer reader.Close()
+		defer writer.Close()
+		return exchange(writer, strings.NewReader(string(status)))
+	}
+	return &calls
+}
+
+func envLookup(env []string) func(string) string {
+	return func(key string) string {
+		for _, entry := range env {
+			name, value, _ := strings.Cut(entry, "=")
+			if name == key {
+				return value
+			}
+		}
+		return ""
+	}
+}
+
+// stubManagedKeychain answers the Keychain item checks of the fictional
+// directories, so no real Keychain is read, and records the services asked.
+func stubManagedKeychain(t *testing.T, found bool) *[]string {
+	t.Helper()
+	var services []string
+	previousRun := runner.RunWithEnv
+	t.Cleanup(func() { runner.RunWithEnv = previousRun })
+	runner.RunWithEnv = func(ctx context.Context, extra []string, name string, args ...string) (string, string, int) {
+		if name != "/usr/bin/security" {
+			return previousRun(ctx, extra, name, args...)
+		}
+		if i := slices.Index(args, "-s"); i >= 0 && i+1 < len(args) {
+			services = append(services, args[i+1])
+		}
+		if found {
+			return "", "", 0
+		}
+		return "", "The specified item " + keychain.NotFoundMarker + " in the keychain.", 44
+	}
+	previousProbe := probeClaudeLoginRevision
+	t.Cleanup(func() { probeClaudeLoginRevision = previousProbe })
+	probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
+		return keychain.LoginItemRevision{}, os.ErrNotExist
+	}
+	return &services
+}
+
+// withKeychainDriver drops the explicit file driver, so macOS addresses the
+// Keychain item and allows parallel launches, and gives the app a managed
+// login reader that finds the item, or not, and records the address. The
+// ordinary in-process reader fails the test: the selected item is read only
+// through /usr/bin/security.
+func withKeychainDriver(app *App, item []byte, readErr error) *[]string {
+	getenv := app.Env.Getenv
+	app.Env.Getenv = func(key string) string {
+		if key == constants.EnvKaeClaudeDriver {
+			return ""
+		}
+		return getenv(key)
+	}
+	var addresses []string
+	app.claudeRenewal = &claudeRenewalStores{
+		managedLogin: func(_ context.Context, service, account string) ([]byte, bool, error) {
+			addresses = append(addresses, service+"|"+account)
+			return item, item != nil, readErr
+		},
+		keychain: func(context.Context, string, string) ([]byte, bool, error) {
+			panic("the selected managed login was read through the in-process reader")
+		},
+	}
+	return &addresses
+}
+
+// kae run -i --managed-login keeps the isolated home's settings and history and
+// points only the credential at the account's selected managed generation. The
+// launch binds the credential itself to the saved account, prepares the home
+// from the selected profile without the account store, holds the lease renewal
+// takes, and is refused, not redirected to another store, when the selection
+// or the credential cannot be verified.
+func TestRunIsolatedManagedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		owner            string
+		credentialUser   string
+		noCredential     bool
+		noSelection      bool
+		plain            bool
+		homeSettings     string
+		selectedSettings string
+		projectSettings  string
+		override         map[string]string
+		child            []string
+		nativeHeld       string
+		signsInAnother   bool
+		keychainItem     bool
+		keychainDriver   bool
+		homePrepared     bool
+		wantCode         int
+		wantStatusCalls  int
+	}{
+		{name: "selected generation", owner: "main-uuid", credentialUser: "main-uuid", wantCode: constants.ExitOK, wantStatusCalls: 1},
+		{name: "without the flag keeps the account store", owner: "main-uuid", credentialUser: "main-uuid", plain: true, wantCode: constants.ExitOK},
+		{name: "no selected generation", noSelection: true, wantCode: constants.ExitAuthMissing},
+		{name: "profile of another account", owner: "side-uuid", credentialUser: "side-uuid", wantCode: constants.ExitUnsafeRefused},
+		// A stock /login in an isolated session can leave the selected profile
+		// naming one account and the shared credential another.
+		{name: "credential of another account", owner: "main-uuid", credentialUser: "side-uuid", wantCode: constants.ExitUnsafeRefused},
+		{name: "credential without its account", owner: "main-uuid", credentialUser: "", wantCode: constants.ExitAuthMissing},
+		{name: "credential signed out", owner: "main-uuid", noCredential: true, wantCode: constants.ExitAuthMissing},
+		{name: "relogin holds the managed login", owner: "main-uuid", credentialUser: "main-uuid", nativeHeld: "exclusive", wantCode: constants.ExitLockBusy},
+		{name: "another launch shares the managed login", owner: "main-uuid", credentialUser: "main-uuid", nativeHeld: "shared", wantCode: constants.ExitOK, wantStatusCalls: 1},
+		{name: "background child", owner: "main-uuid", credentialUser: "main-uuid", child: []string{"claude", "--bg"}, wantCode: constants.ExitUnsupported},
+		{
+			name: "home settings redirect the provider", owner: "main-uuid", credentialUser: "main-uuid",
+			homeSettings: `{"env":{"ANTHROPIC_BASE_URL":"https://example.com"}}`, wantCode: constants.ExitUnsafeRefused, wantStatusCalls: 1,
+		},
+		{
+			name: "selected settings redirect the provider", owner: "main-uuid", credentialUser: "main-uuid",
+			selectedSettings: `{"env":{"ANTHROPIC_BASE_URL":"https://example.com"}}`, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "project settings redirect the credential", owner: "main-uuid", credentialUser: "main-uuid",
+			projectSettings: `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`, wantCode: constants.ExitUnsafeRefused,
+		},
+		{
+			name: "ambient refresh override", owner: "main-uuid", credentialUser: "main-uuid",
+			override: map[string]string{"CLAUDE_CODE_OAUTH_REFRESH_TOKEN": "do-not-report"}, wantCode: constants.ExitUnsafeRefused,
+		},
+		{name: "session signs in another account", owner: "main-uuid", credentialUser: "main-uuid", signsInAnother: true, wantCode: constants.ExitOK, wantStatusCalls: 1},
+		// Stock Claude on macOS reads an item before the file, so a file read
+		// cannot bind it.
+		{name: "Keychain item beside the file", owner: "main-uuid", credentialUser: "main-uuid", keychainItem: true, wantCode: constants.ExitAuthMissing},
+		{name: "prepared home", owner: "main-uuid", credentialUser: "main-uuid", homePrepared: true, wantCode: constants.ExitOK, wantStatusCalls: 1},
+		{
+			name: "Keychain driver without an item reads the file", owner: "main-uuid", credentialUser: "main-uuid",
+			keychainDriver: true, homePrepared: true, wantCode: constants.ExitOK, wantStatusCalls: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			app := applyTestApp(t, nil)
+			ctx := t.Context()
+			if tc.keychainItem || tc.keychainDriver {
+				app.Env.GOOS = "darwin"
+			}
+			services := stubManagedKeychain(t, tc.keychainItem)
+			var addresses *[]string
+			if tc.keychainDriver {
+				addresses = withKeychainDriver(app, nil, nil)
+			}
+			be := testBackend(t, app)
+			snapshot := snapshotPayload(t, app, be, "claude", "main")
+			expiresAt := app.Now().Add(time.Hour)
+			if tc.projectSettings != "" {
+				writeFile(t, filepath.Join(".claude", "settings.json"), tc.projectSettings)
+			}
+
+			var credential string
+			if !tc.noCredential {
+				credential = attributedClaudeCredential(refreshedToken, tc.credentialUser, expiresAt)
+				if tc.credentialUser == "" {
+					credential = claudeOAuthPayload(refreshedToken, expiresAt)
+				}
+			}
+			generation, generationCredential := managedGenerationFixture(t, app, tc.owner, credential, !tc.noSelection)
+			if tc.selectedSettings != "" {
+				writeFile(t, filepath.Join(generation, "settings.json"), tc.selectedSettings)
+			}
+			// An unusable legacy copy: the account store and a pre-split copy in
+			// the home. This route neither reads nor writes either.
+			legacyStore := filepath.Join(app.Paths.CredStoreDir("claude", "main"), ".credentials.json")
+			isolated := app.Paths.GlobalIsolatedHomeDir("claude", "main")
+			legacyHome := filepath.Join(isolated, ".credentials.json")
+			if !tc.plain {
+				writeFile(t, legacyStore, "unusable legacy credential")
+				writeFile(t, legacyHome, "unusable pre-split credential")
+			}
+			if tc.homeSettings != "" {
+				writeFile(t, filepath.Join(isolated, "settings.json"), tc.homeSettings)
+			}
+			if tc.homePrepared {
+				writeFile(t, filepath.Join(isolated, ".claude.json"), claudeIdentityFile("main-uuid"))
+			}
+			if tc.override != nil {
+				app.Env.Getenv = func(key string) string { return tc.override[key] }
+				app.Env.LookupEnv = func(key string) (string, bool) {
+					value, found := tc.override[key]
+					return value, found
+				}
+			}
+			binary := filepath.Join(t.TempDir(), "claude")
+			statusCalls := stubManagedAuthStatus(t, binary, generation)
+			app.Env.LookPath = func(name string) (string, error) {
+				switch name {
+				case "claude":
+					return binary, nil
+				case "security":
+					// The macOS rows check the managed-settings policy.
+					return "/usr/bin/security", nil
+				}
+				t.Fatalf("unexpected lookup %s", name)
+				return "", nil
+			}
+			if tc.nativeHeld != "" {
+				// Only the managed login's lease: the run lease stays free, so a
+				// refusal comes from the lease this route adds.
+				native, err := app.withCanonicalClaudeData(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				held, err := native.acquireClaudeNativeLease(ctx, "main", tc.nativeHeld == "shared", false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(held.Release)
+			}
+
+			started := false
+			withInteractive(t, func(_ context.Context, env []string, name string, _ ...string) (int, error) {
+				started = true
+				childEnv := adapter.Env{Home: app.Env.Home, GOOS: app.Env.GOOS, Getenv: envLookup(env)}
+				if childEnv.Getenv("CLAUDE_CONFIG_DIR") != isolated {
+					t.Fatalf("child left the isolated settings and history: %v", env)
+				}
+				// The credential the child requests with: resolved from its own env
+				// by the adapter rule, as Claude resolves it.
+				spec, found, err := app.dirCredentialSpec(ctx, "claude", credentialArtifactName("claude"),
+					bindDirs{Config: isolated, Cred: childEnv.Getenv(claude.EnvSecureStorageDir)})
+				if err != nil || !found {
+					t.Fatalf("child credential address: %v %v", found, err)
+				}
+				if tc.plain {
+					if name != "claude" || childEnv.Getenv(claude.EnvSecureStorageDir) != app.Paths.CredStoreDir("claude", "main") ||
+						childEnv.Getenv(constants.EnvKaeClaudeRunAccount) != "" {
+						t.Fatalf("plain run -i changed its credential route: %q %v", name, env)
+					}
+					return constants.ExitOK, nil
+				}
+				if name != binary || childEnv.Getenv(claude.EnvSecureStorageDir) != generation {
+					t.Fatalf("unexpected launch = %q with %v", name, env)
+				}
+				// The shared-config launch names the generation as its config dir;
+				// both routes must address one credential.
+				native, _, err := app.dirCredentialSpec(ctx, "claude", credentialArtifactName("claude"), bindDirs{Config: generation})
+				if err != nil || native.Target != spec.Target || native.Kind != spec.Kind {
+					t.Fatalf("credential address = %+v, shared-config launch = %+v (%v)", spec, native, err)
+				}
+				target := spec.Target
+				if spec.Kind == constants.KindKeychain {
+					// Without an item Claude falls back to the directory's file.
+					target = generationCredential
+				}
+				if got := readFile(t, target); got != credential {
+					t.Fatalf("child would request with %q", got)
+				}
+				if claude.NativeConfigWorkspaceDigest(isolated) != claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com"))) {
+					t.Fatal("isolated home does not carry the selected account's profile")
+				}
+				report, held := claudeLaunchAttribution(ctx, app.Paths, childEnv, "", 0, app.Now(), nil)
+				held.Release()
+				if report.Status != constants.ClaudeLaunchStatusMatched || report.Account != "main" ||
+					report.Scope != constants.ClaudeLaunchScopeTemporaryShared {
+					t.Fatalf("launch attribution = %+v", report)
+				}
+				writer, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
+				writer.Release()
+				if !errors.Is(err, lock.ErrBusy) {
+					t.Fatalf("account writer can race the launch: %v", err)
+				}
+				// A prepared or just-written home lets parallel launches share
+				// the account.
+				if app.claudeRunAllowsParallel() {
+					reader, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
+					if err != nil {
+						t.Fatalf("a parallel launch cannot share the account: %v", err)
+					}
+					reader.Release()
+				}
+				other := *app
+				other.Paths.RuntimeDir = t.TempDir()
+				alias := filepath.Join(t.TempDir(), "data")
+				if err := os.Symlink(app.Paths.DataDir, alias); err != nil {
+					t.Fatal(err)
+				}
+				other.Paths.DataDir = alias
+				// Managed renewal shares the launch's leases, as with a
+				// shared-config launch; Claude Code's lock orders its renewal
+				// against the session. A browser relogin's exclusive native
+				// lease sees the launch across runtimes and data aliases.
+				if app.claudeRunAllowsParallel() {
+					renewal, _, err := other.acquireClaudeRenewalLocks(ctx, "main", true)
+					releaseLocks(renewal)
+					if err != nil {
+						t.Fatalf("renewal waits for an open launch: %v", err)
+					}
+				}
+				if native, err := other.acquireClaudeNativeLease(ctx, "main", false, true); exitOf(err) != constants.ExitLockBusy {
+					if native != nil {
+						native.Release()
+					}
+					t.Fatalf("a relogin through another data alias can replace the store under the launch: %v", err)
+				}
+				if tc.signsInAnother {
+					// /login in the session writes another account to the shared store.
+					credential = attributedClaudeCredential(sideToken, "side-uuid", expiresAt)
+					writeFile(t, generationCredential, credential)
+				}
+				return constants.ExitOK, nil
+			})
+			opts := commonOpts{Format: formatJSON, RunManagedLogin: !tc.plain}
+			code, out, stderr := captureBoth(t, func() int {
+				return runRun(ctx, app, opts, runModeIsolated, "claude", "main", tc.child)
+			})
+			mustExit(t, tc.wantCode, code, out+stderr)
+			if started != (tc.wantCode == constants.ExitOK) {
+				t.Fatalf("launched = %t, response = %q", started, out)
+			}
+			if *statusCalls != tc.wantStatusCalls {
+				t.Fatalf("auth status calls = %d, want %d", *statusCalls, tc.wantStatusCalls)
+			}
+			if warned := strings.Contains(stderr, "still belongs to that account after Claude exited"); warned != tc.signsInAnother {
+				t.Fatalf("after-exit warning = %t: %s", warned, stderr)
+			}
+			if !tc.noCredential && readFile(t, generationCredential) != credential || snapshotPayload(t, app, be, "claude", "main") != snapshot {
+				t.Fatal("isolated launch changed a credential")
+			}
+			if !tc.plain && (readFile(t, legacyStore) != "unusable legacy credential" || readFile(t, legacyHome) != "unusable pre-split credential") {
+				t.Fatal("managed launch wrote a legacy credential")
+			}
+			if tc.keychainItem && !slices.Contains(*services, claude.NativeConfigKeychainNamespace(generation)) {
+				t.Fatalf("the item of the selected directory was not checked: %v", *services)
+			}
+			if tc.keychainDriver &&
+				(len(*addresses) == 0 || !strings.HasPrefix((*addresses)[0], claude.NativeConfigKeychainNamespace(generation)+"|")) {
+				t.Fatalf("silent reader addresses = %v", *addresses)
+			}
+			for _, secret := range []string{refreshedToken, sideToken, mainToken, "do-not-report"} {
+				if strings.Contains(out, secret) || strings.Contains(stderr, secret) {
+					t.Fatalf("launch output contains a credential: %s %s", out, stderr)
+				}
+			}
+		})
+	}
+}
+
+// The command line reaches the same route: a successful launch through CmdRun
+// starts the child against the selected credential and prints no credential.
+func TestRunIsolatedManagedLoginThroughCmdRun(t *testing.T) {
+	t.Chdir(t.TempDir())
+	app := testApp(t, nil)
+	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+	isolateProcessEnv(t, app)
+	ctx := t.Context()
+	seedClaude(t, app, mainToken, "main-uuid")
+	mustExit(t, constants.ExitOK, runCapture(ctx, app, commonOpts{Format: formatText}, "claude", "main"), "")
+	be := testBackend(t, app)
+	snapshot := snapshotPayload(t, app, be, "claude", "main")
+	credential := attributedClaudeCredential(refreshedToken, "main-uuid", time.Now().Add(time.Hour))
+	generation, generationCredential := managedGenerationFixture(t, app, "main-uuid", credential, true)
+	legacyStore := filepath.Join(app.Paths.CredStoreDir("claude", "main"), ".credentials.json")
+	writeFile(t, legacyStore, "unusable legacy credential")
+
+	bin := t.TempDir()
+	binary := filepath.Join(bin, "claude")
+	writeFile(t, binary, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(binary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	statusCalls := stubManagedAuthStatus(t, binary, generation)
+	stubManagedKeychain(t, false)
+	isolated := app.Paths.GlobalIsolatedHomeDir("claude", "main")
+	launched := false
+	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
+		launched = true
+		get := envLookup(env)
+		if name != binary || len(args) != 0 || get("CLAUDE_CONFIG_DIR") != isolated || get(claude.EnvSecureStorageDir) != generation {
+			t.Fatalf("launch = %q %v with %v", name, args, env)
+		}
+		spec, found, err := app.dirCredentialSpec(ctx, "claude", credentialArtifactName("claude"),
+			bindDirs{Config: isolated, Cred: get(claude.EnvSecureStorageDir)})
+		if err != nil || !found || spec.Kind == constants.KindKeychain || readFile(t, spec.Target) != credential {
+			t.Fatalf("child credential = %+v %v %v", spec, found, err)
+		}
+		return constants.ExitOK, nil
+	})
+	code, stdout, stderr := captureBoth(t, func() int { return CmdRun(ctx, []string{"-i", "--managed-login", "claude", "main"}) })
+	mustExit(t, constants.ExitOK, code, stdout+stderr)
+	if !launched || *statusCalls != 1 {
+		t.Fatalf("launched = %t, auth status calls = %d", launched, *statusCalls)
+	}
+	for _, secret := range []string{refreshedToken, mainToken, credential} {
+		if strings.Contains(stdout, secret) || strings.Contains(stderr, secret) {
+			t.Fatalf("command output contains a credential: %s %s", stdout, stderr)
+		}
+	}
+	if readFile(t, generationCredential) != credential || readFile(t, legacyStore) != "unusable legacy credential" ||
+		snapshotPayload(t, app, be, "claude", "main") != snapshot {
+		t.Fatal("launch changed a credential")
+	}
+}
+
+func TestRunManagedLoginRequiresAnIsolatedClaudeAccount(t *testing.T) {
+	ctx := t.Context()
+	for _, args := range [][]string{
+		{"--managed-login", "claude", "main"},
+		{"--managed-login", "--shared-config", "claude", "main"},
+		{"--managed-login", "--current", "claude"},
+		{"-i", "--managed-login", "--current", "claude"},
+		{"-i", "--managed-login", "--connection-status", "codex", "main"},
+		{"-i", "--managed-login", "--resume", "00000000-0000-4000-8000-000000000000", "claude", "main"},
+	} {
+		code, out := captureStdout(t, func() int { return CmdRun(ctx, append([]string{"--json"}, args...)) })
+		mustExit(t, constants.ExitUsage, code, out)
+		// The managed-login message, not a later check of the other flag.
+		if !strings.Contains(out, constants.RunReasonUnsupportedOption) || !strings.Contains(out, managedLoginUsage) {
+			t.Fatalf("%v: %s", args, out)
+		}
+	}
+	app := applyTestApp(t, nil)
+	started := false
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		started = true
+		return constants.ExitOK, nil
+	})
+	code, out := captureStdout(t, func() int {
+		return runRun(ctx, app, commonOpts{Format: formatJSON, RunManagedLogin: true}, runModeIsolated, "main", "", []string{"claude"})
+	})
+	mustExit(t, constants.ExitUsage, code, out)
+	if started {
+		t.Fatal("a profile target started with --managed-login")
+	}
+}
+
+// confirm rereads the isolated home's identity, the selection and the
+// credential under the leases the child keeps.
+func TestClaudeManagedCredentialConfirm(t *testing.T) {
+	t.Chdir(t.TempDir())
+	app := applyTestApp(t, nil)
+	ctx := t.Context()
+	stubManagedKeychain(t, false)
+	native, err := app.withCanonicalClaudeData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiresAt := app.Now().Add(time.Hour)
+	_, credentialFile := managedGenerationFixture(t, app, "main-uuid", attributedClaudeCredential(refreshedToken, "main-uuid", expiresAt), true)
+	shared := native.Paths.ClaudeSharedRunDir("main")
+	base, err := native.selectedClaudeNativeGeneration(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := claude.ParseOAuthAccountIdentity([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com")))
+	for _, tc := range []struct {
+		name       string
+		owner      string
+		selected   string
+		credential string
+		want       int
+	}{
+		{"same account and selection", "main-uuid", base.path, "main-uuid", constants.ExitOK},
+		{"home of another account", "side-uuid", base.path, "main-uuid", constants.ExitUnsafeRefused},
+		{"selection changed", "main-uuid", filepath.Join(filepath.Dir(base.path), "store-ffffffffffffffffffffffffffffffff"), "main-uuid", constants.ExitLockBusy},
+		{"credential of another account", "main-uuid", base.path, "side-uuid", constants.ExitUnsafeRefused},
+		{"home outside the data directory", "main-uuid", base.path, "main-uuid", constants.ExitUnsafeRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeFile(t, credentialFile, attributedClaudeCredential(refreshedToken, tc.credential, expiresAt))
+			home := app.Paths.GlobalIsolatedHomeDir("claude", "main")
+			writeFile(t, filepath.Join(home, ".claude.json"), claudeIdentityFile(tc.owner))
+			if tc.name == "home outside the data directory" {
+				home = t.TempDir()
+				writeFile(t, filepath.Join(home, ".claude.json"), claudeIdentityFile(tc.owner))
+			}
+			managed := claudeManagedCredential{native: native, sharedRunDir: shared, generation: base, dir: tc.selected, identity: identity}
+			err := managed.confirm(ctx, app, "main", home)
+			if got := exitOf(err); err != nil && got != tc.want || err == nil && tc.want != constants.ExitOK {
+				t.Fatalf("confirm = %v, want exit %d", err, tc.want)
+			}
+		})
+	}
+}
+
+// On macOS Claude reads the selected directory's Keychain item before its
+// file, and only the managed login's /usr/bin/security reader can bind the item.
+func TestClaudeManagedCredentialReadsTheKeychainItemFirst(t *testing.T) {
+	t.Chdir(t.TempDir())
+	app := applyTestApp(t, nil)
+	ctx := t.Context()
+	app.Env.GOOS = "darwin"
+	stubManagedKeychain(t, false)
+	expiresAt := app.Now().Add(time.Hour)
+	fileCredential := attributedClaudeCredential(refreshedToken, "main-uuid", expiresAt)
+	managedGenerationFixture(t, app, "main-uuid", fileCredential, true)
+	native, err := app.withCanonicalClaudeData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := native.selectedClaudeNativeGeneration(native.Paths.ClaudeSharedRunDir("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := []byte(attributedClaudeCredential(sideToken, "side-uuid", expiresAt))
+	for _, tc := range []struct {
+		name    string
+		item    []byte
+		readErr error
+		noRead  bool
+		want    string
+		wantErr bool
+	}{
+		{name: "item", item: item, want: string(item)},
+		{name: "no item", want: fileCredential},
+		{name: "reader fails", readErr: os.ErrPermission, wantErr: true},
+		{name: "no managed login reader", noRead: true, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addresses := withKeychainDriver(app, tc.item, tc.readErr)
+			if tc.noRead {
+				app.claudeRenewal = nil
+			}
+			spec, _, err := app.dirCredentialSpec(ctx, "claude", credentialArtifactName("claude"), bindDirs{Config: base.path, Cred: base.path})
+			if err != nil || spec.Kind != constants.KindKeychain {
+				t.Fatalf("macOS credential spec = %+v (%v)", spec, err)
+			}
+			managed := claudeManagedCredential{native: native, generation: base, dir: base.path}
+			raw, err := managed.readCredential(ctx, app)
+			if (err != nil) != tc.wantErr || string(raw) != tc.want {
+				t.Fatalf("read = %q, %v", raw, err)
+			}
+			want := claude.NativeConfigKeychainNamespace(base.path) + "|" + spec.KeychainAccount
+			if !tc.noRead && (len(*addresses) != 1 || (*addresses)[0] != want) {
+				t.Fatalf("silent reader addresses = %v, want %s", *addresses, want)
+			}
+		})
+	}
+}

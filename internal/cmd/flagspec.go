@@ -148,7 +148,7 @@ func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
 type runFlagValues struct {
 	shared, isolated, envMode, sharedConfig, relink bool
 	noPrompt, replace, terminalLocal, status        bool
-	current                                         bool
+	current, managedLogin                           bool
 	profile                                         string
 	passEnv                                         []string
 	pid, thread, resume                             *string
@@ -159,6 +159,7 @@ func registerRunFlags(fs *flag.FlagSet, v *runFlagValues) {
 	fs.BoolVar(&v.current, "current", false, "start Claude or Codex using the selected managed login")
 	fs.BoolVar(&v.envMode, "env", false, "inject the env-profile vars only (no home redirect, no lock)")
 	fs.BoolVar(&v.sharedConfig, "shared-config", false, "share settings and sessions with a private account login")
+	fs.BoolVar(&v.managedLogin, "managed-login", false, "with -i, use the Claude account's selected managed login for credentials")
 	fs.BoolVar(&v.relink, "relink-shared-config", false, "back up Claude's local overrides, restore shared links, and exit")
 	fs.BoolVar(&v.noPrompt, "no-prompt", false, "require verifiable Claude login and workspace setup before launch")
 	fs.BoolVar(&v.replace, "exec", false, "replace kae with the shared-config command")

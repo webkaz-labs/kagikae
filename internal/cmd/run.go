@@ -104,6 +104,9 @@ func CmdRun(ctx context.Context, args []string) int {
 	if err != nil {
 		return finish(opts, err)
 	}
+	if v.managedLogin && (runMode != runModeIsolated || v.current || v.status || v.resume != nil) {
+		return finish(opts, errf(constants.ExitUsage, managedLoginUsage).withReason(constants.RunReasonUnsupportedOption))
+	}
 	if v.current {
 		return runCurrentArgs(ctx, opts, v, runMode, positionals, childCmd)
 	}
@@ -136,8 +139,11 @@ func CmdRun(ctx context.Context, args []string) int {
 		return previewRunResume(ctx, app, opts, v, name, childCmd)
 	}
 	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
+	opts.RunManagedLogin = v.managedLogin
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
 }
+
+const managedLoginUsage = "run --managed-login requires -i and an explicit Claude account"
 
 func runResumeChild(v runFlagValues, runMode, target, account string, child []string) ([]string, error) {
 	id := *v.resume
@@ -413,6 +419,9 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if opts.RunExec && runMode != runModeSharedConfig {
 		return finish(opts, errf(constants.ExitUsage, "run --exec requires a shared-config launch"))
 	}
+	if opts.RunManagedLogin && (runMode != runModeIsolated || !explicitAccount || targets[0].Tool != constants.ToolClaude) {
+		return finish(opts, errf(constants.ExitUsage, managedLoginUsage).withReason(constants.RunReasonUnsupportedOption))
+	}
 	if runMode == runModeSharedConfig && !claudeSharedConfig && !codexSharedConfig {
 		return finish(opts, errf(constants.ExitUnsupported, "run --shared-config requires an explicit Claude or Codex account"))
 	}
@@ -497,6 +506,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 	claudeIndex := slices.IndexFunc(supported, func(target runTarget) bool { return target.Tool == constants.ToolClaude })
 	var claudeHome string
 	var launchLocks []*lock.Lock
+	var managed claudeManagedCredential
 	if claudeIndex >= 0 {
 		target := supported[claudeIndex]
 		parallel := app.claudeRunAllowsParallel()
@@ -505,12 +515,25 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 			return finish(opts, err)
 		}
 		defer lease.Release()
+		if opts.RunManagedLogin {
+			managed, childCmd, err = app.beginClaudeManagedCredential(ctx, target.Account, childCmd, parallel)
+			if err != nil {
+				return finish(opts, err)
+			}
+			defer managed.lease.Release()
+		}
 		// Before preparation can harvest or write the account store, and again
 		// for the home the child will use.
 		if err := checkClaudeUserSecureStorage(ctx, app.Paths.GlobalIsolatedHomeDir(target.Tool, target.Account)); err != nil {
 			return finish(opts, err)
 		}
-		claudeHome, err = app.prepareClaudeIsolatedRun(ctx, be, target, lease, prepare, parallel, fromProfile)
+		if managed.active() {
+			// The account store is not this route's credential: leave it,
+			// and any legacy copy, unread and unwritten.
+			claudeHome, err = managed.prepareHome(ctx, app, target.Account, lease, prepare, parallel)
+		} else {
+			claudeHome, err = app.prepareClaudeIsolatedRun(ctx, be, target, lease, prepare, parallel, fromProfile)
+		}
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -518,6 +541,12 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 			return finish(opts, err)
 		}
 		launchLocks = append(lifecycleLocks, lease)
+		if managed.active() {
+			if err := managed.confirm(ctx, app, target.Account, claudeHome); err != nil {
+				return finish(opts, err)
+			}
+			launchLocks = append(launchLocks, managed.lease)
+		}
 	}
 	extraEnv := []string{runAccountEnv(targets)}
 	type homeRow struct{ tool, account, home string }
@@ -539,6 +568,12 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		// first refresh invalidates all of them. Without this line the child would look
 		// for a credential under the home's own name and find none.
 		if cred, ok := app.credentialEntry(tgt.Tool, tgt.Account); ok {
+			if i == claudeIndex && managed.active() {
+				// The selected managed generation by reference, instead of the
+				// account store: the child keeps this home's settings and history.
+				cred.dir = managed.dir
+				extraEnv = append(extraEnv, managed.scopeEnv(tgt.Account, home)...)
+			}
 			extraEnv = append(extraEnv, cred.envVar+"="+cred.dir)
 		}
 		rows = append(rows, homeRow{tgt.Tool, tgt.Account, home})
@@ -549,10 +584,18 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		infof("run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)",
 			r.tool, r.home, r.account)
 	}
+	if managed.active() {
+		infof("run -i: claude uses the managed login of %s from %s", supported[claudeIndex].Account, managed.dir)
+	}
 	if len(launchLocks) > 0 {
 		ctx = runner.WithRunLocks(ctx, launchLocks...)
 	}
 	code, err := runner.RunInteractive(ctx, extraEnv, childCmd[0], childCmd[1:]...)
+	if managed.active() {
+		// Still under the leases: the session may have signed the shared
+		// credential in or out.
+		managed.afterExit(ctx, app, supported[claudeIndex].Account)
+	}
 	if err != nil {
 		return finish(opts, l10n.Errorf("run %s: %w", childCmd[0], err))
 	}

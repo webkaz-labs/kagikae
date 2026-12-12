@@ -282,19 +282,38 @@ func (app *App) verifyClaudeNativeOwner(ctx context.Context, name, home string) 
 	if err := checkClaudeNativeFiles(home); err != nil {
 		return err
 	}
-	saved, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
-	if err != nil || saved.Name != name || saved.Tool != constants.ToolClaude || saved.CapturedAt.IsZero() {
-		return claudeRunLoginError(constants.RunAuthUnverified)
+	return app.verifyClaudeHomeOwner(ctx, name, home)
+}
+
+// verifyClaudeHomeOwner compares the identity file in a Claude configuration
+// directory with the saved account.
+func (app *App) verifyClaudeHomeOwner(ctx context.Context, name, home string) error {
+	expected, err := app.savedClaudeIdentityDigest(ctx, name)
+	if err != nil {
+		return err
 	}
-	expected := app.claudeSnapshotIdentityDigest(ctx, saved)
 	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
-	if expected == "" || actual == "" {
+	if actual == "" {
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
 	if actual != expected {
-		return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", constants.ToolClaude, name)
+		return claudeCredentialUnconfirmed(name)
 	}
 	return nil
+}
+
+// savedClaudeIdentityDigest is the workspace digest of the saved account's
+// captured identity.
+func (app *App) savedClaudeIdentityDigest(ctx context.Context, name string) (string, error) {
+	saved, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
+	if err != nil || saved.Name != name || saved.Tool != constants.ToolClaude || saved.CapturedAt.IsZero() {
+		return "", claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	expected := app.claudeSnapshotIdentityDigest(ctx, saved)
+	if expected == "" {
+		return "", claudeRunLoginError(constants.RunAuthUnverified)
+	}
+	return expected, nil
 }
 
 func (app *App) checkClaudeNativeRunLogin(ctx context.Context, configured, name, home, binary string) error {
@@ -323,6 +342,12 @@ func (app *App) checkClaudeNativeLaunchEnvironment() error {
 	if claudeNativeRoutingOverride(app.Env) || len((claudeadapter.Claude{}).CredentialOverrideWarnings(app.Env)) > 0 {
 		return errf(constants.ExitUnsafeRefused, "remove the Claude authentication overrides before using --shared-config")
 	}
+	return app.checkClaudeNativeLaunchPolicy()
+}
+
+// checkClaudeNativeLaunchPolicy refuses system-managed settings and a
+// substituted security command before Claude reads a selected login.
+func (app *App) checkClaudeNativeLaunchPolicy() error {
 	if err := checkClaudeNativePolicy(app.Env.GOOS); err != nil {
 		return err
 	}

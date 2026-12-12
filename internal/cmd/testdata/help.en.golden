@@ -76,6 +76,8 @@ Usage:
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
   kae run --current <claude|codex> [-- ARGS]
                                        launch with the selected managed login
+  kae run -i --managed-login claude <account> [-- C]
+                                       isolated home with the selected managed login
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)

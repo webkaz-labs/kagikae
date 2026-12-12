@@ -785,7 +785,8 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 //   - **another login**: recordedIdentityDiffers for an identity record beside the
 //     credential, liveOwnerDiffers for the owner the credential names. An account
 //     never captured, a recorded identity that is absent or not a record and an
-//     absent live identity allow the capture unless the owner comparison refuses.
+//     absent live identity all allow the capture; the owner comparison alone can
+//     still refuse on the credential's own ids.
 //   - **a worse copy**: recaptureWouldDowngrade, which orders the two through
 //     supersedes. Nothing backs up an account snapshot (docs/CREDENTIAL-RULES.md),
 //     so overwriting a usable or later copy with a dead or older one is

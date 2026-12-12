@@ -93,8 +93,9 @@ func checkClaudeAttribution(t *testing.T, app *App, tc claudeAttributionCase, st
 	}
 }
 
-// Under the Keychain driver, where the live credential and the identity record are
-// separate stores; the file driver reaches the same guard through the same read.
+// TestSwitchAwayComparesTheClaudeCredentialOwner runs under the Keychain driver,
+// where the live credential and the identity record are separate stores; the file
+// driver reaches the same guard through the same read, so it adds no path.
 func TestSwitchAwayComparesTheClaudeCredentialOwner(t *testing.T) {
 	for _, tc := range claudeAttributionCases {
 		t.Run(tc.name, func(t *testing.T) {

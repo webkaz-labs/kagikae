@@ -237,8 +237,8 @@ matches.
   in [ADAPTERS.md](ADAPTERS.md) § Recapture attribution, claude's account and
   organization ids in § Claude Code; declined and worded like the login outside kae
   above, and for claude also when the live identity record is absent), a live
-  credential that
-  needs a re-login while the snapshot still holds a usable one, a live credential the
+  credential that needs a re-login while the snapshot still holds a usable one, a
+  live credential the
   snapshot **provably supersedes** (for a tool whose refresh token rotates single-use the
   older copy cannot refresh at all), one kae cannot **order** against the snapshot
   because it carries no deadline kae can use, or a codex login that carries one
@@ -1284,8 +1284,9 @@ detected) account already has a snapshot, kae compares the live login with it be
 capturing, through the switch-away recapture's attribution guards: claude's identity
 record (`accountUuid`, `emailAddress`, `organizationUuid`) and the owner comparison of
 claude's and codex's credentials ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)). When
-the live login is another account's than the one the snapshot records — or the snapshot holds an
-identity record and the live identity is not one — kae refuses with exit `10`
+the live login is another account's than the one the snapshot records — or the
+snapshot holds an identity record and the live identity is not one — kae refuses
+with exit `10`
 (`unsafe_refused`) and writes no snapshot. The login form then restores the pre-login
 live state from its backup **with or without** `--restore`, so the other account's
 login is not left live; that login is not kept (it is a fresh login, so no earlier copy

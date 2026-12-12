@@ -421,7 +421,7 @@ build child environment entries (`internal/cmd/run.go`). Interactive children ru
   (the written leaf's path-form temps; both forms) or, for a held-directory
   write, any `.kae-secret-*`. The age guard keeps a slow live writer's file;
   errors are ignored. A stale temp is removed only when kae next atomically
-  writes a matching file in that directory. Temps of leaves never written again
+  writes a matching file in that directory. Path-form temps of leaves never written again
   (per-id backup and preservation JSON, per-session
   `claude-keychain-access-<hash>.json`) remain; there is no doctor or
   one-shot sweep.

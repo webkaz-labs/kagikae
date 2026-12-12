@@ -21,7 +21,7 @@ here are part of the command contract.
   data only after that mode is enforced. A temp file orphaned by a killed
   process is removed only under the conditions in
   [ARCHITECTURE.md](ARCHITECTURE.md) § Atomicity And Guards; it can remain
-  until then, with mode `0600`.
+  until then, with the written file's mode (`0600` for credential files).
 - Validate structure before writing; refuse with `unsafe_refused` (exit 10)
   when the live layout is unrecognized.
 - Treat an account snapshot's `secret_ref` as derived metadata: account removal and

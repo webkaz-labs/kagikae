@@ -1593,8 +1593,9 @@ takes its fragment where the index cannot find it, the limit `credStoreRefs`
 also has. The check sees records and fragments, not processes. A shared-config
 launch holds the account's native lease, but `claude` started directly in a
 bound directory through the fragment's environment holds no kae lease, and a
-`kae run -i` child holds the account's credential lease rather than the native
-lease. Either can still use a generation the check reports as unreferenced.
+`kae run -i` child without `--managed-login` holds the account's credential
+lease rather than the native lease. Either can still use a generation the check
+reports as unreferenced.
 
 ### Per-directory shared bind (`kae pin -s`)
 

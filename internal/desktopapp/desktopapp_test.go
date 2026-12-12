@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,8 @@ type fakeApp struct {
 	onStop func()
 
 	quitSeen bool
+	// dirs は各呼び出しの作業ディレクトリ。
+	dirs []string
 }
 
 type reply struct {
@@ -54,6 +57,7 @@ type reply struct {
 }
 
 func (f *fakeApp) Run(ctx context.Context, req runner.Request) runner.Result {
+	f.dirs = append(f.dirs, req.Dir)
 	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
 }
 
@@ -100,6 +104,7 @@ func (f *fakeApp) answerInput(ctx context.Context, _ string, name string, args .
 
 func (f *fakeApp) Launch(_ context.Context, req runner.Request) (int, error) {
 	f.calls = append(f.calls, call{launch: true, name: req.Name, args: append([]string(nil), req.Args...)})
+	f.dirs = append(f.dirs, req.Dir)
 	return f.launch.code, f.launchErr
 }
 
@@ -193,6 +198,10 @@ func TestQuitObservedThenRelaunched(t *testing.T) {
 	}
 	if !reflect.DeepEqual(fake.calls, want) {
 		t.Fatalf("calls = %#v\nwant %#v", fake.calls, want)
+	}
+	// osascript と open -b は作業ディレクトリを読まないシステムのツール。
+	if len(fake.dirs) != len(want) || slices.ContainsFunc(fake.dirs, func(dir string) bool { return dir != runner.SystemDir }) {
+		t.Fatalf("dirs = %q, want %q for every call", fake.dirs, runner.SystemDir)
 	}
 	// 間隔は契約値（docs/CLI.md § kae use Semantics の手順 5）なので定数でなく値で書く。
 	if wantSleeps := []time.Duration{250 * time.Millisecond, 250 * time.Millisecond, 250 * time.Millisecond}; !reflect.DeepEqual(clock.sleeps, wantSleeps) {

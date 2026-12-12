@@ -114,8 +114,8 @@ func TestKeychainBackend(t *testing.T) {
 			t.Fatalf("get: %s %v %v", got, found, err)
 		}
 	})
-	if fake.Name != "security" || fake.Args[0] != "find-generic-password" {
-		t.Fatalf("unexpected command: %s %v", fake.Name, fake.Args)
+	if fake.Name != "security" || fake.Args[0] != "find-generic-password" || fake.Dir != runner.SystemDir {
+		t.Fatalf("unexpected command: %s %v in %q", fake.Name, fake.Args, fake.Dir)
 	}
 
 	fake = &runnertest.Fake{Stderr: "security: ... could not be found ...", Code: 44}

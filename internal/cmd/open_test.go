@@ -66,8 +66,8 @@ func TestOpenRunsThePlatformOpener(t *testing.T) {
 				})
 			})
 			mustExit(t, constants.ExitOK, code, stdout+stderr)
-			if fake.Name != opener || !slices.Equal(fake.Args, []string{home}) {
-				t.Fatalf("ran %s %v, want %s %s", fake.Name, fake.Args, opener, home)
+			if fake.Name != opener || !slices.Equal(fake.Args, []string{home}) || fake.Dir != home {
+				t.Fatalf("ran %s %v in %q, want %s %s in the place", fake.Name, fake.Args, fake.Dir, opener, home)
 			}
 			if stdout != "" || stderr != "" {
 				t.Fatalf("a successful open prints nothing: %q %q", stdout, stderr)

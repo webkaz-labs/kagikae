@@ -17,6 +17,9 @@ func TestReadItemPlain(t *testing.T) {
 			t.Fatalf("unexpected: %s %v %v", payload, found, err)
 		}
 	})
+	if fake.Dir != runner.SystemDir {
+		t.Fatalf("security ran in %q, want %q", fake.Dir, runner.SystemDir)
+	}
 }
 
 func TestReadItemHexEncoded(t *testing.T) {

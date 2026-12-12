@@ -112,8 +112,8 @@ func TestAutomaticReloginAgentDoesNotStartForeignRegistration(t *testing.T) {
 	if err := a.start(t.Context(), binding); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("foreign registration accepted: %v", err)
 	}
-	if fake.Name != "/bin/launchctl" || !slices.Equal(fake.Args, []string{"print", a.domain + "/" + automaticReloginLabel}) {
-		t.Fatalf("unexpected launchctl command: %s %q", fake.Name, fake.Args)
+	if fake.Name != "/bin/launchctl" || !slices.Equal(fake.Args, []string{"print", a.domain + "/" + automaticReloginLabel}) || fake.Dir != runner.SystemDir {
+		t.Fatalf("unexpected launchctl command: %s %q in %q", fake.Name, fake.Args, fake.Dir)
 	}
 }
 

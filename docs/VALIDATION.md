@@ -136,6 +136,23 @@ variables points under the account's real home.
 `TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads` keep the first
 two properties, including redaction of credential-bearing diagnostics.
 
+### Report schema checks
+
+`internal/cmd/report_schema_test.go` holds the JSON report schema
+([CLI.md](CLI.md) § kae schema Semantics) to its decisions: every object is
+closed, each covered report's Go type has the schema's keys with `required`
+exactly where the encoder always writes the key, each enum equals its
+`internal/constants` tokens, the annotated `docs/CLI.md` examples validate, and
+only `_test.go` files import the validator
+(`github.com/santhosh-tekuri/jsonschema/v6`), so it never enters the binary.
+A test of a covered command validates its output against the report's `$defs`
+entry and compares values after a strict decode into the production type,
+rather than checking key presence, `null` against `[]` or key counts by hand;
+it still checks what the schema cannot say, such as an omitted empty array. The type comparison sees keys no test emits; validation
+sees types, nulls and enum values only in outputs a test produces.
+`TestPersistentKeySets` pins persistent files' keys instead
+([DATA-MODEL.md](DATA-MODEL.md)).
+
 ### Output language in tests
 
 Assertions on human text assert the English rendering, which is normative

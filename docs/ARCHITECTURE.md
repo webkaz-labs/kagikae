@@ -30,6 +30,7 @@ kagikae/
                           #   (incl. a per-command read cache, WithReadCache)
     config/               # TOML config parse/validate/defaults + comment-preserving editor
     constants/            # JSON contract vocabulary (status, codes, drivers)
+    reportschema/         # kae-1.json, the closed JSON Schema of the --json reports (embedded)
     paths/                # XDG resolution for config/data/state/locks
     secret/               # secret backend interface + keychain/libsecret/file
                           #   (incl. a per-command read cache, WithReadCache + Cached)

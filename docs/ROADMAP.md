@@ -2201,6 +2201,32 @@ Slices, in order:
 
 **承認（2026-12-13）:** 作業ディレクトリの継承は、人が求めた「使いやすさを保つ良い設計」として、kagikae では明示の継承を一切使わない。`kae open` は開く場所（存在する絶対パス）をどのセレクタでも `Dir` に渡す。
 
+## JSON report schema
+
+`internal/reportschema/kae-1.json` is the closed shape source for the reports
+[CLI.md](CLI.md) § kae schema Semantics lists as covered, published by
+`kae schema --json`; persistent files keep key-set goldens
+([DATA-MODEL.md](DATA-MODEL.md)). Remaining slices, in order:
+
+- **S2** — cover every remaining `--json` report (status, accounts, doctor,
+  switch and apply, pin, backup, rollback, env, relogin, sessions, statusline,
+  preservation, companion, run, version), replace their tests' hand-written
+  shape assertions with validation, and annotate their `docs/CLI.md` examples.
+- **S3** — round-trip a sample of each covered report: decode the validated
+  output into the production type, re-encode it and compare.
+- **S4** — copy the upstream payloads kae reads (Claude statusline input, Codex
+  App Server responses) as schemas beside their adapter contract tests.
+- **S5** — validate the Desktop decoders against `kae schema --json` in the
+  desktop module and decode tolerantly there.
+
+### Approval — JSON report schema (2026-12-13)
+
+**承認（2026-12-13）:** スキーマの検証に `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3（Apache-2.0、`github.com/dlclark/regexp2` を伴う）を使ってよい。テスト専用で kae のバイナリには入れず、`_test.go` だけが import することを検査で保つ。
+
+**承認（2026-12-13）:** kae の JSON 報告は手書きの閉じた JSON Schema 1 つを形の正本とし、すべての object に `additionalProperties: false` を置く。キーの追加は `schema_version` を上げずにスキーマを更新し、読み手は未知のキーを許して decode する。永続ファイルにはスキーマを置かず、Go 型のキー集合を golden で固定する。
+
+**承認（2026-12-13）:** スキーマはリポジトリに置き、新しいコマンド `kae schema --json` が binary に埋め込んだものを出力する。新コマンドなので補完・help の golden・CLI.md・l10n を同じコミットで更新する。
+
 ## Hardening backlog — daily-use robustness
 
 - **A test that forgets to install a runner must fail before it reaches a credential

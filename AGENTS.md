@@ -84,7 +84,8 @@ keychain, leak-detection and subprocess isolation limits.
 - New output paths need redaction tests. Warnings must not change exit codes.
   Read CLI § Output Rules; enforce [docs/SECURITY.md](docs/SECURITY.md)
   § Mutation Safety Rules in review for mixed-state writes.
-- JSON contract tokens belong in `internal/constants`. Command/subcommand/shell
+- JSON report shapes belong in `internal/reportschema/kae-1.json` and tokens in
+  `internal/constants` (CLI § kae schema Semantics). Command/subcommand/shell
   changes update completion in the same commit under CLI § Keeping completion current.
 - Adapter behavior changes update ADAPTERS in the same commit. Verification
   metadata changes follow ADAPTERS § Verified Upstream Versions.

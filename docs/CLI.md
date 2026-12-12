@@ -119,6 +119,7 @@ kae use|add|rollback [...] --no-restart
 kae completion <bash|zsh|fish> [--install|--refresh|--no-function]
                                      # print (or register) a dynamic completion script;
                                      #   printed, it also defines the kae shell function
+kae schema --json                    # print the JSON Schema of the --json reports
 kae version | --version | -v
 kae help | --help | -h
 ```
@@ -3927,6 +3928,7 @@ alongside usage failure or cache replay.
 `--json` emits NDJSON: one complete snapshot object per tick, on one line. This
 example is formatted for reading; the actual event is compact:
 
+<!-- schema: #/$defs/quota_watch_snapshot -->
 ```json
 {
   "schema_version": 1,
@@ -4950,6 +4952,8 @@ in the same transaction.
   are referenced by name and location only.
 - Agent-facing arrays encode as `[]`, never `null`.
 - All stable reports carry integer `schema_version` (currently `1`).
+- The shapes of the reports § JSON Reports lists as covered are owned by one
+  closed JSON Schema; see § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code.
 
@@ -4979,6 +4983,32 @@ A progress byte neither confirms a credential write nor establishes session adop
 the command's single final JSON report and exit status for its result. A
 command without a usable progress pipe runs normally. No credentials,
 approval URL, or browser contents travel over the pipe.
+
+## kae schema Semantics
+
+`kae schema --json` prints the JSON Schema (draft 2020-12) of kae's `--json`
+reports: the document embedded in the binary from
+`internal/reportschema/kae-1.json`, byte for byte. It reads no config or state
+and takes no locks. Without `--json`, or with an argument, it is a usage error.
+The output is the schema document itself, not a report; its `$id` ends in
+`kae-1.json` for `schema_version` 1.
+
+The schema is the single source of truth for each covered report's shape: each
+report is a `$defs` entry whose `description` names its command, and every
+object is closed (`additionalProperties: false`). Adding a key updates the schema
+without changing `schema_version`, so a reader validating against a copy of the
+schema must expect an unknown key from a newer kae and must decode tolerantly.
+Enumerated tokens come from `internal/constants`; a test holds each enum equal to
+those constants. Persistent files have no schema
+([DATA-MODEL.md](DATA-MODEL.md)).
+
+It covers the error object, `kae quota claude|codex|list|pick|history|clear
+--json`, `kae quota history --account --json`, each `kae quota watch --json` line,
+and every `kae ls --json` form (bare, `account`, `<tool>`, `--places-only`,
+`repo`, `kae`, `pin` and `--current`/`--at`). The other reports below are not yet
+covered and keep their prose contract here ([ROADMAP.md](ROADMAP.md) § JSON
+report schema). A `<!-- schema: #/$defs/X -->` line before an example below names
+the entry a test validates that example against.
 
 ## JSON Reports
 
@@ -5223,6 +5253,7 @@ without a new measurement. The formatted cells
 are human output. `--json` continues to provide the raw fields, including
 when combined with `--full`.
 
+<!-- schema: #/$defs/usage -->
 ```json
 "usage": {
   "source": "local",
@@ -5682,6 +5713,7 @@ subprocess cleanup. Cached-only listings and place selectors skip it.
 
 ### `kae ls --json`
 
+<!-- schema: #/$defs/ls_report -->
 ```json
 {
   "schema_version": 1,
@@ -5820,6 +5852,7 @@ for the exact directory before deciding whether any retry is needed.
 
 ### `kae ls --pins --json`
 
+<!-- schema: #/$defs/ls_pins_report -->
 ```json
 {
   "schema_version": 1,

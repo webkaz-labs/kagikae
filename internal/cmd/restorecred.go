@@ -108,10 +108,8 @@ func readRecordedCredential(ctx context.Context, be secret.Backend, meta backup.
 // Positive evidence is required, so every absent or unreadable side answers false.
 // Treating "kae cannot tell" as a match is what would let a child's login as another
 // account be kept as though it were this one — and a payload that is well-formed
-// JSON but not an object names no account at all, which is why the decodability gate
-// sits above the comparison: identityDiffers falls back to a byte comparison for
-// those, right for the drift check and wrong for attribution in *both* directions
-// (dirIdentityConfirms carries the measurement).
+// JSON but not an object names no account at all (compareIdentityRecords carries the
+// measurement).
 //
 // Two of the refusals here **converge** with the ones after them, which was measured
 // rather than assumed (2026-08-05) and is written down so nobody adds a test that
@@ -142,10 +140,7 @@ func liveLoginMatchesBackup(ctx context.Context, be secret.Backend, meta backup.
 		if err != nil || !live.Present {
 			return false
 		}
-		if !identityComparable(stored, live.Data) {
-			return false
-		}
-		if identityDiffers(sp, stored, live.Data) {
+		if compareIdentityRecords(sp, stored, live.Data) != identityRecordsAgree {
 			return false
 		}
 		confirmed = true

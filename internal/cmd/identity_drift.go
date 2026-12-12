@@ -245,6 +245,45 @@ func identityComparable(stored, live []byte) bool {
 	return storedIsRecord && liveIsRecord
 }
 
+// identityRecordsVerdict is what comparing two identity records for attribution can
+// say (compareIdentityRecords).
+type identityRecordsVerdict int
+
+const (
+	// identityRecordsUnreadable: not both account records, so they name nobody and
+	// can neither prove a conflict nor confirm a match.
+	identityRecordsUnreadable identityRecordsVerdict = iota
+	// identityRecordsDiffer: two account records naming different accounts.
+	identityRecordsDiffer
+	// identityRecordsAgree: two account records naming the same account.
+	identityRecordsAgree
+)
+
+// compareIdentityRecords is the attribution comparison of a recorded identity
+// against a live one, which every guard that confirms or refuses an account on that
+// evidence shares (dirIdentityConfirms, liveLoginMatchesBackup, liveIdentityConfirms).
+//
+// Evidence either way has to be a comparison of two account **records**, so
+// identityComparable is asked before identityDiffers. A payload that is well-formed
+// JSON but not an object names no account, and identityDiffers falls back to a byte
+// comparison for exactly those — right for the drift check, and wrong for attribution
+// in **both** directions. Measured 2026-08-05: a store whose `/oauthAccount` was
+// `null`, a string, a number or an array was reported by `doctor` as naming *another
+// account* when it names none; and two identical such payloads took the confirming
+// path, letting the harvest attribute a copy on the strength of two sides agreeing
+// about nothing. Asking the gate first is what keeps one verdict from being stricter
+// than the other.
+func compareIdentityRecords(sp artifact.Spec, stored, live []byte) identityRecordsVerdict {
+	switch {
+	case !identityComparable(stored, live):
+		return identityRecordsUnreadable
+	case identityDiffers(sp, stored, live):
+		return identityRecordsDiffer
+	default:
+		return identityRecordsAgree
+	}
+}
+
 // identityUntrackedMessage asks the user to verify the live account before
 // filling a snapshot's missing identity; a missing cache does not establish it.
 func identityUntrackedMessage(tool, accountName, artifactName string) message {

@@ -113,8 +113,8 @@ func classifyLiveCredential(tool string, live artifact.Value, err error) ([]byte
 // under account A's name and identity, after which nothing offline can tell: the
 // token is opaque, so live, snapshot and doctor all agree on a label that is
 // simply wrong. The two global recaptures refuse on the same evidence
-// (keepSnapshotIdentity), through the same pair of predicates — identityComparable
-// above identityDiffers, in that order, for the reason identityComparable states.
+// (keepSnapshotIdentity), through the same pair of predicates — compareIdentityRecords
+// asks them in the order it explains.
 //
 // Positive evidence is required — both sides readable, and agreeing. Absence is
 // not evidence of a match, and insisting is cheap: a copy worth harvesting is one
@@ -165,21 +165,12 @@ func dirIdentityConfirms(ctx context.Context, be secret.Backend, specs []artifac
 		if err != nil || !found {
 			return harvestRefusal{Why: msgf("that account's recorded identity cannot be read")}
 		}
-		// Evidence either way has to be a comparison of two account **records**. A payload
-		// that is well-formed JSON but not an object names no account, so it can neither
-		// prove a conflict nor confirm a match, and it belongs with the missing evidence
-		// above. identityDiffers falls back to a byte comparison for exactly those — right
-		// for the drift check, which must not call two payloads it cannot read equal, and
-		// wrong for attribution in **both** directions. Measured 2026-08-05: a store whose
-		// `/oauthAccount` was `null`, a string, a number or an array was reported by `doctor`
-		// as naming *another account* when it names none; and two identical such payloads
-		// took the confirming path below, letting the harvest attribute a copy on the
-		// strength of two sides agreeing about nothing. The gate is above the comparison so
-		// one branch of this function cannot be stricter than the other.
-		if !identityComparable(stored, live.Data) {
+		// Records kae cannot read belong with the missing evidence above
+		// (compareIdentityRecords says why).
+		switch compareIdentityRecords(sp, stored, live.Data) {
+		case identityRecordsUnreadable:
 			return harvestRefusal{Why: msgf("kae cannot read the identity records it would compare")}
-		}
-		if identityDiffers(sp, stored, live.Data) {
+		case identityRecordsDiffer:
 			// The one reason that is **positive** evidence rather than missing evidence: the
 			// copy belongs to somebody else. Callers must not then tell the user to log this
 			// account in again — the credential this bind writes is fine, and a login would

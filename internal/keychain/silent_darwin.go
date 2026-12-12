@@ -104,15 +104,26 @@ func HasLoginItemSilently(path, service, account string) (bool, error) {
 // ObserveLoginItemRevision reads an item's identity and modification time
 // without requesting its password or accessing a different Keychain.
 func ObserveLoginItemRevision(path, service, account string) (LoginItemRevision, error) {
+	revision, found, err := observeLoginItem(path, service, account)
+	if err == nil && !found {
+		err = errLoginItemRevision
+	}
+	return revision, err
+}
+
+// observeLoginItem is ObserveLoginItemRevision that reports an empty search
+// as not found rather than as an error.
+func observeLoginItem(path, service, account string) (LoginItemRevision, bool, error) {
 	reader, err := loadSilentReader()
 	if err != nil {
-		return LoginItemRevision{}, err
+		return LoginItemRevision{}, false, err
 	}
-	raw, _, err := reader.lookup(path, service, account, silentRevision)
-	if err != nil {
-		return LoginItemRevision{}, err
+	raw, found, err := reader.lookup(path, service, account, silentRevision)
+	if err != nil || !found {
+		return LoginItemRevision{}, false, err
 	}
-	return decodeLoginItemRevision(raw)
+	revision, err := decodeLoginItemRevision(raw)
+	return revision, err == nil, err
 }
 
 type silentReadMode uint8

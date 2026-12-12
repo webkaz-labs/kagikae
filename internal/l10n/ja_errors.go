@@ -824,6 +824,8 @@ var jaErrors = map[string]string{
 	"security add-generic-password %q failed (exit %d): %s":           "security add-generic-password %q が失敗しました（終了コード %d）: %s",
 	"security delete-generic-password %q failed (exit %d): %s":        "security delete-generic-password %q が失敗しました（終了コード %d）: %s",
 
+	"could not verify a read of the exact Keychain item through /usr/bin/security": "/usr/bin/security で指定のキーチェーン項目を読み取れたか確認できませんでした",
+
 	// internal/secret.
 	"%w: keychain backend requires macOS":                                                                         "%w: キーチェーンは macOS でしか使えません",
 	"%w: secret-tool not found in PATH (install libsecret tools)":                                                 "%w: PATH に secret-tool が見つかりません（libsecret のツールをインストールしてください）",

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -33,9 +34,12 @@ const (
 	claudeUpstreamRefreshPoll  = 250 * time.Millisecond
 )
 
-// The readers are fresh and non-interactive. Provider namespace evidence
-// covers the stock child's reads and write independently of the local reader.
+// The readers are fresh and non-interactive. managedLogin reads the selected
+// login's item for its owner check; keychain reads comparison items. Provider
+// namespace evidence covers the stock child's reads and write independently of
+// both readers.
 type claudeRenewalStores struct {
+	managedLogin                func(context.Context, string, string) ([]byte, bool, error)
 	keychain                    func(context.Context, string, string) ([]byte, bool, error)
 	snapshot                    func(ctx context.Context, dir, ref string, root *guardedSourceRoot) ([]byte, bool, error)
 	namespaceVerified           func(ctx context.Context, binary, home, service, account string) bool
@@ -92,7 +96,7 @@ func runManagedClaudeRenewal(ctx context.Context, app *App, opts commonOpts, nam
 }
 
 func (app *App) claudeRenewalSupported() bool {
-	return app.Env.GOOS == "darwin" && app.claudeRenewal != nil &&
+	return app.Env.GOOS == "darwin" && app.claudeRenewal != nil && app.claudeRenewal.managedLogin != nil &&
 		app.claudeRenewal.keychain != nil && app.claudeRenewal.snapshot != nil
 }
 
@@ -211,13 +215,13 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		}
 		return claudeRenewalOutcome{}, upstreamBusy()
 	}
-	raw, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount)
+	raw, found, err := app.claudeRenewal.managedLogin(ctx, service, keyAccount)
 	if err != nil {
 		return claudeRenewalOutcome{}, keychainUnverified
 	}
 	before, valid := claude.ReadNativeRenewalGrant(raw)
 	beforeDigest := sha256.Sum256(raw)
-	if !found || !valid || before.LoginExpired(app.Now()) {
+	if !found || !valid || before.LoginExpired(app.Now()) || claude.NativeConfigCredentialOwner(home, raw) != adapter.OwnerSame {
 		return claudeRenewalOutcome{}, unavailable
 	}
 	var replacementDigest [sha256.Size]byte
@@ -233,10 +237,11 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 			claude.NativeConfigWorkspaceDigest(home) != expectedIdentity || !stillSelected(ctx) {
 			return false
 		}
-		raw, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount)
+		raw, found, err := app.claudeRenewal.managedLogin(ctx, service, keyAccount)
 		digest := sha256.Sum256(raw)
 		grant, valid := claude.ReadNativeRenewalGrant(raw)
-		if err != nil || !found || !valid || grant.LoginExpired(app.Now()) || !stillSelected(ctx) ||
+		if err != nil || !found || !valid || grant.LoginExpired(app.Now()) ||
+			claude.NativeConfigCredentialOwner(home, raw) != adapter.OwnerSame || !stillSelected(ctx) ||
 			!app.claudeRenewalIndependent(ctx, capture, expectedIdentity, grant, keyAccount, service, configured) || !stillSelected(ctx) {
 			return false
 		}
@@ -248,7 +253,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 			!app.claudeRenewal.replacementIdentityVerified(ctx, raw, expectedIdentity) || !stillSelected(ctx) {
 			return false
 		}
-		current, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount)
+		current, found, err := app.claudeRenewal.managedLogin(ctx, service, keyAccount)
 		if err != nil || !found || sha256.Sum256(current) != digest ||
 			!app.claudeRenewalRouting(ctx, home) || !stillSelected(ctx) {
 			return false
@@ -307,7 +312,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	case err != nil:
 		return claudeRenewalOutcome{}, unconfirmed
 	}
-	if raw, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount); err == nil && found &&
+	if raw, found, err := app.claudeRenewal.managedLogin(ctx, service, keyAccount); err == nil && found &&
 		claude.NativeRenewalGrantCleared(raw) && stillSelected(ctx) {
 		// Claude Code signed the login out after the provider rejected the
 		// grant. Leave the store as it is for the browser route.
@@ -318,7 +323,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	if namespaceVerified(ctx) && verify(ctx, true) {
 		return claudeRenewalOutcome{Status: constants.ReloginWatchRefreshed}, nil
 	}
-	if raw, found, err := app.claudeRenewal.keychain(ctx, service, keyAccount); err == nil && found &&
+	if raw, found, err := app.claudeRenewal.managedLogin(ctx, service, keyAccount); err == nil && found &&
 		sha256.Sum256(raw) == beforeDigest && stillSelected(ctx) {
 		return claudeRenewalOutcome{}, errf(constants.ExitLockBusy, "Claude Code did not renew the login for %s; retry later", name)
 	}

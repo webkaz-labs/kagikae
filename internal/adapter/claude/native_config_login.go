@@ -481,6 +481,24 @@ func NativeConfigWorkspaceDigest(home string) string {
 	return identity.WorkspaceDigest
 }
 
+// NativeConfigCredentialOwner compares the provider user and organization
+// stored beside the selected login's grant with those recorded in the selected
+// directory's configuration. Either side without both identifiers is Unknown.
+func NativeConfigCredentialOwner(home string, credential []byte) adapter.OwnerVerdict {
+	identity, err := readClaudeBrowserIdentity(home)
+	if err != nil || identity.WorkspaceDigest == "" {
+		return adapter.OwnerUnknown
+	}
+	stored, ok := ParseOAuthCredentialAttribution(credential)
+	if !ok {
+		return adapter.OwnerUnknown
+	}
+	if stored.User != identity.user || stored.Organization != identity.organization {
+		return adapter.OwnerDifferent
+	}
+	return adapter.OwnerSame
+}
+
 // NativeConfigWorkspaceDigestFromJSON parses identity from a caller-verified config file.
 func NativeConfigWorkspaceDigestFromJSON(data []byte) string {
 	identity, err := parseClaudeBrowserIdentity(data)

@@ -43,6 +43,8 @@ type BrowserLoginIdentity struct {
 	Email string
 	// WorkspaceDigest covers the provider account, email, and organization.
 	WorkspaceDigest string
+	// user and organization are set with WorkspaceDigest.
+	user, organization string
 }
 
 // VerifyBrowserLogin opens Claude's official login for a disposable macOS
@@ -355,6 +357,7 @@ func parseClaudeBrowserIdentity(body []byte) (BrowserLoginIdentity, error) {
 		!strings.ContainsFunc(user, invalidBrowserLoginRune) &&
 		!strings.ContainsFunc(organization, invalidBrowserLoginRune) {
 		identity.WorkspaceDigest = OAuthIdentityDigest(doc.OAuthAccount)
+		identity.user, identity.organization = user, organization
 	}
 	return identity, nil
 }

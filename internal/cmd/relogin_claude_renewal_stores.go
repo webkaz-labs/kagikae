@@ -22,6 +22,7 @@ func (app *App) localClaudeRenewalStores(
 	loginUID func() int,
 	lookupUser func(string) (*user.User, error),
 	readLogin func(path, service, account string) ([]byte, bool, error),
+	readManagedLogin func(ctx context.Context, path, service, account string) ([]byte, bool, error),
 ) *claudeRenewalStores {
 	if app.Env.GOOS != "darwin" {
 		return nil
@@ -44,8 +45,30 @@ func (app *App) localClaudeRenewalStores(
 		}
 		return raw, found, err
 	}
+	// The selected managed login's owner check reads through /usr/bin/security
+	// (SECURITY.md § Unattended Keychain reads). The address is the exact
+	// login Keychain of the ordinary login user and that user's account.
+	readManaged := func(ctx context.Context, service, account string) ([]byte, bool, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		login, err := app.ordinaryClaudeLoginUser(loginUID, lookupUser)
+		if err != nil {
+			return nil, false, err
+		}
+		if account != login.Username {
+			return nil, false, l10n.Errorf("ordinary login Keychain route is unverified")
+		}
+		raw, found, err := readManagedLogin(ctx, ordinaryLoginKeychainPath(login), service, account)
+		if ctx.Err() != nil {
+			clear(raw)
+			return nil, false, ctx.Err()
+		}
+		return raw, found, err
+	}
 	return &claudeRenewalStores{
-		keychain: readKeychain,
+		managedLogin: readManaged,
+		keychain:     readKeychain,
 		snapshot: func(ctx context.Context, dir, ref string, root *guardedSourceRoot) ([]byte, bool, error) {
 			return secret.ReadSnapshotSilently(ctx, app.Config.Security.SecretBackend, dir, ref,
 				readKeychain, func(ctx context.Context, path string) ([]byte, error) {

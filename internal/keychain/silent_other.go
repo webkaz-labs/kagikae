@@ -15,3 +15,7 @@ func HasLoginItemSilently(path, service, account string) (bool, error) {
 func ObserveLoginItemRevision(path, service, account string) (LoginItemRevision, error) {
 	return LoginItemRevision{}, errLoginItemRevision
 }
+
+func observeLoginItem(path, service, account string) (LoginItemRevision, bool, error) {
+	return LoginItemRevision{}, false, errLoginItemRevision
+}

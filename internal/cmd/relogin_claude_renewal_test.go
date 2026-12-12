@@ -76,6 +76,15 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "namespace without replacement identity evidence", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedNamespaceUnverified},
 		{name: "preview with incomplete provider evidence", want: constants.ExitUnsafeRefused, localStores: true, preview: true, reason: constants.ReloginReasonManagedNamespaceUnverified},
 		{name: "Keychain read denied", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedKeychainUnverified},
+		// The owner check reads the selected item through /usr/bin/security; a
+		// timeout, dialog or failure leaves it unverified, and an item naming
+		// another user or organization, or none, is not this account's login.
+		{name: "owner-check read times out", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonManagedKeychainUnverified},
+		{name: "item names another organization", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
+		{name: "item without owner identifiers", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
+		{name: "malformed selected item", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
+		{name: "scheduled owner-check read times out", watch: constants.ReloginWatchUnavailable},
+		{name: "scheduled item names another organization", watch: constants.ReloginWatchUnavailable},
 		{name: "login home mismatch", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedKeychainUnverified},
 		{name: "custom credential routing", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonUnavailable},
 		{name: "scoped readers and legacy Keychain identity", want: constants.ExitOK, status: "renewal_due", localStores: true, preview: true},
@@ -230,18 +239,28 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			owner := "org"
+			if strings.HasSuffix(tc.name, "item names another organization") {
+				owner = "other"
+			}
 			payload := func(access, token string, expiry time.Time) []byte {
-				return fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"]}}`,
-					access, token, expiry.UnixMilli())
+				return fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"],"accountUuid":"user","organizationUuid":%q}}`,
+					access, token, expiry.UnixMilli(), owner)
 			}
 			if tc.name == "not due" {
 				deadline = app.Now().Add(time.Hour)
 			}
 			selected := payload("fixture-original-access", refresh, deadline)
+			if tc.name == "item without owner identifiers" {
+				selected = bytes.ReplaceAll(selected, []byte(`,"accountUuid":"user","organizationUuid":"org"`), nil)
+			}
+			if tc.name == "malformed selected item" {
+				selected = []byte(`{"claudeAiOauth":`)
+			}
 			// A rejection records the sign-in deadline read before the attempt.
 			loginEnds := app.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Millisecond)
 			if tc.name == "provider rejects the grant" || tc.name == "scheduled rejection" {
-				selected = fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":"fixture-original-access","refreshToken":%q,"expiresAt":%d,"refreshTokenExpiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"]}}`,
+				selected = fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":"fixture-original-access","refreshToken":%q,"expiresAt":%d,"refreshTokenExpiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"],"accountUuid":"user","organizationUuid":"org"}}`,
 					refresh, deadline.UnixMilli(), loginEnds.UnixMilli())
 			}
 			service := fmt.Sprintf("Claude Code-credentials-%x", sha256.Sum256([]byte(home)))[:len("Claude Code-credentials-")+8]
@@ -339,7 +358,25 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			var canonicalRead, configuredRead, bindingRead bool
 			var steps []string
 			var lastReplacementCheck bool
+			var readItem func(context.Context, string, string) ([]byte, bool, error)
 			app.claudeRenewal = &claudeRenewalStores{
+				// The selected item goes only through the owner-check reader
+				// and comparison items only through the in-process reader.
+				managedLogin: func(ctx context.Context, item, keyAccount string) ([]byte, bool, error) {
+					if item != service {
+						t.Fatalf("owner-check reader asked for comparison service %q", item)
+					}
+					if strings.HasSuffix(tc.name, "owner-check read times out") {
+						return nil, false, errors.New("fixture timeout")
+					}
+					return readItem(ctx, item, keyAccount)
+				},
+				keychain: func(ctx context.Context, item, keyAccount string) ([]byte, bool, error) {
+					if item == service {
+						t.Fatal("in-process reader asked for the selected item")
+					}
+					return readItem(ctx, item, keyAccount)
+				},
 				writersStopped: func(_ context.Context, dir string) error {
 					if dir != canonicalData {
 						t.Fatal("writer check used an unverified data root")
@@ -349,92 +386,92 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					}
 					return nil
 				},
-				keychain: func(_ context.Context, item, keyAccount string) ([]byte, bool, error) {
-					if swapAfterCursor || tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" || tc.name == "partial reader" {
-						t.Fatal("read Claude's managed item without authorization and both readers")
+			}
+			readItem = func(_ context.Context, item, keyAccount string) ([]byte, bool, error) {
+				if swapAfterCursor || tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" || tc.name == "partial reader" {
+					t.Fatal("read Claude's managed item without authorization and both readers")
+				}
+				if keyAccount != "main" {
+					t.Fatalf("wrong Keychain account %q", keyAccount)
+				}
+				if item == service {
+					if lastReplacementCheck && tc.name == "fallback appears during final Keychain read" {
+						write(filepath.Join(home, ".credentials.json"), "{}")
 					}
-					if keyAccount != "main" {
-						t.Fatalf("wrong Keychain account %q", keyAccount)
+					return bytes.Clone(selected), true, nil
+				}
+				if item != claude.KeychainService && item != legacyService && item != canonicalService && item != bindingService {
+					t.Fatalf("unexpected Keychain service %q", item)
+				}
+				canonicalRead = canonicalRead || item == canonicalService
+				configuredRead = configuredRead || item == legacyService
+				bindingRead = bindingRead || item == bindingService
+				if item == bindingService || item == canonicalService && tc.name == "canonical legacy grant under alias" ||
+					item == legacyService && configuredLegacyGrant {
+					return payload("fixture-other-access", refresh, deadline), true, nil
+				}
+				if item == legacyService && tc.name == "canonical legacy grant under alias" {
+					return payload("fixture-other-access", "fixture-other-refresh", deadline), true, nil
+				}
+				if item == claude.KeychainService {
+					switch tc.name {
+					case "unreadable other item":
+						return nil, false, errors.New("fixture ACL refusal")
+					case "shared global grant":
+						return payload("fixture-global-access", refresh, deadline), true, nil
 					}
-					if item == service {
-						if lastReplacementCheck && tc.name == "fallback appears during final Keychain read" {
-							write(filepath.Join(home, ".credentials.json"), "{}")
+				}
+				return nil, false, nil
+			}
+			app.claudeRenewal.snapshot = func(_ context.Context, dir, key string, _ *guardedSourceRoot) ([]byte, bool, error) {
+				if swapAfterCursor && dir == replacement.SecretsDir() {
+					t.Fatal("snapshot read reached the replacement data root")
+				}
+				if dir != filepath.Join(canonicalData, "secrets") {
+					t.Fatal("snapshot read used an unpinned data directory")
+				}
+				if tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" {
+					t.Fatal("read Claude's saved login without authorization")
+				}
+				if key == identityRef && digest == "" {
+					return []byte(identity), true, nil
+				}
+				if key != ref {
+					t.Fatalf("unexpected snapshot lookup %q", key)
+				}
+				token := "fixture-snapshot-refresh"
+				if tc.name == "shared snapshot grant" {
+					token = refresh
+				}
+				raw := fmt.Sprintf(`{"accessToken":"fixture-snapshot-access","refreshToken":%q,"expiresAt":%d,"refreshTokenExpiresAt":%d}`,
+					token, savedDeadline.Add(-time.Hour).UnixMilli(), savedDeadline.UnixMilli())
+				if captureKind == constants.KindKeychain {
+					raw = `{"claudeAiOauth":` + raw + `}`
+				}
+				return []byte(raw), true, nil
+			}
+			app.claudeRenewal.namespaceVerified = func(_ context.Context, exe, configDir, item, keyAccount string) bool {
+				return exe == binary && configDir == home && item == service && keyAccount == "main"
+			}
+			app.claudeRenewal.replacementIdentityVerified = func(_ context.Context, raw []byte, workspace string) bool {
+				if slices.Contains(steps, "wake") {
+					lastReplacementCheck = true
+					switch tc.name {
+					case "data alias changes during replacement verification":
+						if err := os.Remove(alias); err != nil {
+							t.Fatal(err)
 						}
-						return bytes.Clone(selected), true, nil
-					}
-					if item != claude.KeychainService && item != legacyService && item != canonicalService && item != bindingService {
-						t.Fatalf("unexpected Keychain service %q", item)
-					}
-					canonicalRead = canonicalRead || item == canonicalService
-					configuredRead = configuredRead || item == legacyService
-					bindingRead = bindingRead || item == bindingService
-					if item == bindingService || item == canonicalService && tc.name == "canonical legacy grant under alias" ||
-						item == legacyService && configuredLegacyGrant {
-						return payload("fixture-other-access", refresh, deadline), true, nil
-					}
-					if item == legacyService && tc.name == "canonical legacy grant under alias" {
-						return payload("fixture-other-access", "fixture-other-refresh", deadline), true, nil
-					}
-					if item == claude.KeychainService {
-						switch tc.name {
-						case "unreadable other item":
-							return nil, false, errors.New("fixture ACL refusal")
-						case "shared global grant":
-							return payload("fixture-global-access", refresh, deadline), true, nil
+						if err := os.Symlink(otherData, alias); err != nil {
+							t.Fatal(err)
 						}
+					case "fallback appears during replacement verification":
+						write(filepath.Join(home, ".credentials.json"), "{}")
+					case "item changes during replacement verification":
+						selected = payload("fixture-other-access", "fixture-other-refresh", app.Now().Add(2*time.Hour))
 					}
-					return nil, false, nil
-				},
-				snapshot: func(_ context.Context, dir, key string, _ *guardedSourceRoot) ([]byte, bool, error) {
-					if swapAfterCursor && dir == replacement.SecretsDir() {
-						t.Fatal("snapshot read reached the replacement data root")
-					}
-					if dir != filepath.Join(canonicalData, "secrets") {
-						t.Fatal("snapshot read used an unpinned data directory")
-					}
-					if tc.name == "Codex consent alone" || tc.name == "revoked at dispatch" {
-						t.Fatal("read Claude's saved login without authorization")
-					}
-					if key == identityRef && digest == "" {
-						return []byte(identity), true, nil
-					}
-					if key != ref {
-						t.Fatalf("unexpected snapshot lookup %q", key)
-					}
-					token := "fixture-snapshot-refresh"
-					if tc.name == "shared snapshot grant" {
-						token = refresh
-					}
-					raw := fmt.Sprintf(`{"accessToken":"fixture-snapshot-access","refreshToken":%q,"expiresAt":%d,"refreshTokenExpiresAt":%d}`,
-						token, savedDeadline.Add(-time.Hour).UnixMilli(), savedDeadline.UnixMilli())
-					if captureKind == constants.KindKeychain {
-						raw = `{"claudeAiOauth":` + raw + `}`
-					}
-					return []byte(raw), true, nil
-				},
-				namespaceVerified: func(_ context.Context, exe, configDir, item, keyAccount string) bool {
-					return exe == binary && configDir == home && item == service && keyAccount == "main"
-				},
-				replacementIdentityVerified: func(_ context.Context, raw []byte, workspace string) bool {
-					if slices.Contains(steps, "wake") {
-						lastReplacementCheck = true
-						switch tc.name {
-						case "data alias changes during replacement verification":
-							if err := os.Remove(alias); err != nil {
-								t.Fatal(err)
-							}
-							if err := os.Symlink(otherData, alias); err != nil {
-								t.Fatal(err)
-							}
-						case "fallback appears during replacement verification":
-							write(filepath.Join(home, ".credentials.json"), "{}")
-						case "item changes during replacement verification":
-							selected = payload("fixture-other-access", "fixture-other-refresh", app.Now().Add(2*time.Hour))
-						}
-					}
-					return workspace == claude.OAuthIdentityDigest([]byte(identity)) &&
-						bytes.Contains(raw, []byte(`"accessToken":"fixture-replacement-access"`))
-				},
+				}
+				return workspace == claude.OAuthIdentityDigest([]byte(identity)) &&
+					bytes.Contains(raw, []byte(`"accessToken":"fixture-replacement-access"`))
 			}
 			// A client renewing the store itself holds Claude Code's lock in the
 			// config directory. Kae waits without touching it and reads the grant
@@ -506,6 +543,15 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 						return payload("fixture-comparison-access", "fixture-comparison-refresh", deadline), true, nil
 					}
 					return raw, found, err
+				}, func(ctx context.Context, path, item, account string) ([]byte, bool, error) {
+					if path != filepath.Join(app.Env.Home, "Library", "Keychains", "login.keychain-db") {
+						t.Fatal("owner-check reader received the wrong login Keychain path")
+					}
+					reads = append(reads, item)
+					if tc.name == "Keychain read denied" {
+						return nil, false, errors.New(refresh)
+					}
+					return fixture.managedLogin(ctx, item, account)
 				})
 				if tc.status != "" {
 					app.claudeRenewal.namespaceVerified = fixture.namespaceVerified
@@ -1037,6 +1083,10 @@ func TestScheduledClaudeWatchOneShotCursor(t *testing.T) {
 		worker.Paths.RuntimeDir = t.TempDir()
 		worker.Env.GOOS = "darwin"
 		worker.claudeRenewal = &claudeRenewalStores{
+			managedLogin: func(context.Context, string, string) ([]byte, bool, error) {
+				t.Fatal("one-shot cursor fixture reached the managed login")
+				return nil, false, nil
+			},
 			keychain: func(context.Context, string, string) ([]byte, bool, error) {
 				t.Fatal("one-shot cursor fixture reached Keychain")
 				return nil, false, nil

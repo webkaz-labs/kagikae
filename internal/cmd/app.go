@@ -172,7 +172,7 @@ func newApp(configPath string) *App {
 		},
 		desktopApps: adapter.ResidentHolder.DesktopApps,
 	}
-	app.claudeRenewal = app.localClaudeRenewalStores(ordinaryLoginUID, user.LookupId, keychain.ReadLoginSilently)
+	app.claudeRenewal = app.localClaudeRenewalStores(ordinaryLoginUID, user.LookupId, keychain.ReadLoginSilently, keychain.ReadLoginThroughSecurity)
 	return app
 }
 

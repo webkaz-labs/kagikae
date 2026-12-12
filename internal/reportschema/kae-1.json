@@ -75,7 +75,6 @@
       "required": [
         "directory",
         "profile",
-        "mode",
         "accounts",
         "current",
         "governing"

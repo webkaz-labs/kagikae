@@ -759,7 +759,7 @@ func (app *App) currentPinPlace(opts commonOpts) (placeChoice, int) {
 	// Bound by a kae older than the breadcrumb, so not in the listing: no number.
 	return placeChoice{kind: choiceOne, row: placeRow{
 		Group: constants.PlaceGroupPin, Kind: constants.PlaceKindBoundDirectory, Path: binding.dir,
-		Exists: true, InEffect: true, Source: constants.PlaceSourcePin, Mode: binding.info.Mode,
+		Exists: true, InEffect: true, Source: constants.PlaceSourcePin, Mode: reportedPinMode(binding.info.Mode),
 	}}, constants.ExitOK
 }
 

@@ -785,3 +785,45 @@ func TestLsPinsPublishesTheStoreEachBindingNames(t *testing.T) {
 		t.Fatalf("the store path belongs to --json, not the table:\n%s", text)
 	}
 }
+
+// A fragment's mode reaches a report only as a token kae writes: a missing or
+// unrecognized `# kae:mode=` record leaves the field out of the pin listing, the
+// pin group's place rows, `--current` and the tool's user level (docs/CLI.md
+// § `kae ls --pins --json`).
+func TestLsLeavesOutAnUnrecognizedPinMode(t *testing.T) {
+	for _, tc := range []struct{ name, record, want string }{
+		{"recognized", "# kae:mode=isolated\n", constants.ModeIsolated},
+		{"empty", "# kae:mode=\n", ""},
+		{"missing", "", ""},
+		{"unknown", "# kae:mode=bogus\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			dir := chdirTo(t, t.TempDir())
+			writeFile(t, filepath.Join(dir, fragmentRelPath), tc.record+"# kae:account:claude=main\n")
+			if err := app.recordPinnedDir(paths.PinID(dir), dir); err != nil {
+				t.Fatal(err)
+			}
+			code, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
+			mustExit(t, constants.ExitOK, code, out)
+			pins := decodeReport[pinsReport](t, out, "ls_pins_report")
+			if len(pins.BoundDirectories) != 1 || pins.BoundDirectories[0].Mode != tc.want {
+				t.Fatalf("pin listing mode: %s", out)
+			}
+			for _, req := range []lsRequest{
+				{target: constants.PlaceGroupPin, at: 1},
+				{target: constants.PlaceGroupPin, current: true},
+				{target: constants.ToolClaude, current: true},
+			} {
+				code, out := captureStdout(t, func() int { return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, req) })
+				mustExit(t, constants.ExitOK, code, out)
+				// Only a recognized binding governs the tool's user level; the
+				// others fall back to what applies globally, which the schema checks.
+				place := decodeReport[placeReport](t, out, "ls_place_report").Place
+				if (req.target == constants.PlaceGroupPin || tc.want != "") && (place.Source != constants.PlaceSourcePin || place.Mode != tc.want) {
+					t.Fatalf("%+v mode: %s", req, out)
+				}
+			}
+		})
+	}
+}

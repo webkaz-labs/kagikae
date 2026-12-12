@@ -67,8 +67,8 @@ func finishAccountQuota(items []accountItem, now time.Time) {
 // existed there.
 type boundDir struct {
 	Directory string `json:"directory"`
-	Profile   string `json:"profile"` // empty for an ad-hoc account set
-	Mode      string `json:"mode"`    // shared | isolated | tree
+	Profile   string `json:"profile"`        // empty for an ad-hoc account set
+	Mode      string `json:"mode,omitempty"` // shared | isolated | tree; absent when unrecognized
 	// Accounts is every tool the directory binds, in either mode (fragmentInfo).
 	Accounts map[string]string `json:"accounts"`
 	// Stores maps each bound tool to the config store this directory's binding
@@ -178,7 +178,7 @@ func buildLsPins(app *App, governing string) (*pinsReport, error) {
 		dirs = append(dirs, boundDir{
 			Directory: pin.Dir,
 			Profile:   info.Profile,
-			Mode:      info.Mode,
+			Mode:      reportedPinMode(info.Mode),
 			Accounts:  info.Accounts,
 			Stores:    app.bindingConfigStores(pin.PinID, info),
 			Current:   cwd != "" && pin.Dir == cwd,
@@ -230,7 +230,7 @@ func printPinsReport(app *App, report *pinsReport, color bool) {
 			profile = "(ad-hoc)"
 		}
 		rows = append(rows, []string{
-			strconv.Itoa(i + 1), app.displayPath(dir.Directory), current, profile, dir.Mode,
+			strconv.Itoa(i + 1), app.displayPath(dir.Directory), current, profile, orDash(dir.Mode),
 			toolAccountList(dir.Accounts),
 		})
 	}

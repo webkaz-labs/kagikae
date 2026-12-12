@@ -553,7 +553,7 @@ func (app *App) userLevel(pc *placeContext, tool string) (placeRow, error) {
 	case b != nil:
 		if dir, ok := app.boundStoreDir(b.pinID, tool, b.info); ok {
 			row.Path = dir
-			row.Source, row.Mode, row.Account = constants.PlaceSourcePin, b.info.Mode, b.info.Accounts[tool]
+			row.Source, row.Mode, row.Account = constants.PlaceSourcePin, reportedPinMode(b.info.Mode), b.info.Accounts[tool]
 			break
 		}
 		fallthrough

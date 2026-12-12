@@ -17,8 +17,10 @@ import (
 func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts []account.Account, active map[string]string, toolFilter string) []adapter.Check {
 	checks := []adapter.Check{}
 	for _, acc := range accounts {
-		if acc.Tool != constants.ToolClaude || toolFilter != "" && toolFilter != acc.Tool ||
-			!claudeSnapshotDisowned(ctx, be, acc) {
+		if acc.Tool != constants.ToolClaude || toolFilter != "" && acc.Tool != toolFilter {
+			continue
+		}
+		if !claudeSnapshotDisowned(ctx, be, acc) {
 			continue
 		}
 		checks = append(checks, adapter.Check{
@@ -31,10 +33,11 @@ func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts 
 }
 
 // claudeSnapshotDisowned reports whether acc's saved credential provably names
-// another account than acc's identity record. The record counts only as captured:
-// when the snapshot recorded its digest, the stored record must still match it, as
-// claudeReloginProfile requires of the verified registered profile. Anything kae
-// cannot read is no evidence. The credential is read first, so a snapshot without
+// another account than acc's identity record. The record counts only as the one
+// captured: the snapshot must have recorded its digest and the stored record must
+// still match it, which is what claudeReloginProfile requires of the verified
+// registered profile. Without that the repair the finding names cannot use the
+// record, so a finding would never clear. Anything kae cannot read is no evidence. The credential is read first, so a snapshot without
 // ids costs no identity read.
 func claudeSnapshotDisowned(ctx context.Context, be secret.Backend, acc account.Account) bool {
 	saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(constants.ToolClaude))
@@ -50,7 +53,7 @@ func claudeSnapshotDisowned(ctx context.Context, be secret.Backend, acc account.
 		return false
 	}
 	profile := claudeadapter.ParseOAuthAccountIdentity(recorded)
-	if profile.User == "" || acc.ClaudeIdentityDigest != "" && profile.Digest != acc.ClaudeIdentityDigest {
+	if profile.User == "" || acc.ClaudeIdentityDigest == "" || profile.Digest != acc.ClaudeIdentityDigest {
 		return false
 	}
 	return claudeProfileDisowns(profile, owner)

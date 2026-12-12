@@ -462,14 +462,10 @@ func (app *App) pinIdentityChecks(ctx context.Context, be secret.Backend, stores
 	// here, unlike orphanChecks: this path only ever calls Get, and the capability
 	// secret.Cached does not forward is Enumerator.
 	//
-	// ponytail: per check, not per run. Measured 2026-08-05: a whole `kae doctor` reads
-	// one account's identity ref three times — once here and once in
-	// credentialHealthChecks, each inside its own cache scope, plus one uncached read in
-	// identityDriftChecks. It was four before this scope coalesced its own
-	// N-directories-one-account case. Hoisting `secret.WithReadCache` into buildDoctor and
-	// keeping only the per-check `Cached(be)` would make it one — safe, since no check
-	// buildDoctor reaches calls Set or Delete — but it edits a second check's wrapping for
-	// a read-only warn path, so it is recorded rather than taken here.
+	// ponytail: per check, not per run. buildDoctor's snapshot readers share one cache
+	// scope, and this check keeps its own, so a whole `kae doctor` reads one account's
+	// identity ref twice. Passing buildDoctor's scope here instead would make it one —
+	// safe, since no check buildDoctor reaches calls Set or Delete.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
 	checks := []adapter.Check{}

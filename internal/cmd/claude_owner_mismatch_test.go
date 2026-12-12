@@ -8,111 +8,166 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
+func TestClaudeProfileDisowns(t *testing.T) {
+	owner := claude.OAuthCredentialAttribution{User: "side-uuid", Organization: "org-1"}
+	for _, tc := range []struct {
+		name    string
+		profile claude.OAuthAccountIdentity
+		want    bool
+	}{
+		{name: "another user", profile: claude.OAuthAccountIdentity{User: "stranger-uuid", Organization: "org-1"}, want: true},
+		{name: "another organization", profile: claude.OAuthAccountIdentity{User: "side-uuid", Organization: "org-2"}, want: true},
+		{name: "profile without organization", profile: claude.OAuthAccountIdentity{User: "side-uuid"}},
+		{name: "same account", profile: claude.OAuthAccountIdentity{User: "side-uuid", Organization: "org-1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := claudeProfileDisowns(tc.profile, owner); got != tc.want {
+				t.Errorf("claudeProfileDisowns = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// saveClaudeCredentialOf replaces accountName's saved claude credential with one
+// naming user in org ("" for no ids).
+func saveClaudeCredentialOf(t *testing.T, app *App, accountName, user, org string) {
+	t.Helper()
+	now := app.Now()
+	writeSnapshotPayload(t, app, constants.ToolClaude, accountName,
+		attributedClaudeOAuthIn(claudeOutsideToken, user, org, now.Add(8*time.Hour), now.Add(27*24*time.Hour)))
+}
+
+// doctorRow is one check as `kae doctor --json` prints it.
+type doctorRow struct{ Tool, Code, Status, Message string }
+
+func doctorRowsOf(checks []adapter.Check) []doctorRow {
+	rows := make([]doctorRow, 0, len(checks))
+	for _, c := range checks {
+		rows = append(rows, doctorRow{c.Tool, c.Code, c.Status, c.Message.Error()})
+	}
+	return rows
+}
+
+// ownerMismatchRows returns the credential_owner_mismatch rows among rows.
+func ownerMismatchRows(rows []doctorRow) []doctorRow {
+	var found []doctorRow
+	for _, r := range rows {
+		if r.Code == constants.CheckCredentialOwnerMismatch {
+			found = append(found, r)
+		}
+	}
+	return found
+}
+
 // doctor's credential_owner_mismatch through `kae doctor claude --json` and its text
-// form, under the file driver and macOS's Keychain driver. seedClaudeAttribution
-// captures main and side (side-uuid in org-1, active) with ids on both sides; each
-// row then rewrites one stored payload of a snapshot.
+// form. seedClaudeAttribution captures main and side (side-uuid in org-1, active)
+// with ids on both sides; each row then rewrites stored payloads of one snapshot.
+// The ids compared are TestClaudeProfileDisowns'; the Keychain driver runs one
+// finding and one silence, whose reads differ from the file driver's only in the
+// backend.
 func TestDoctorReportsAClaudeSnapshotHoldingAnotherAccountsCredential(t *testing.T) {
 	const (
 		activeRemedy   = "to replace it with a new login of that account, run outside a bound directory: kae relogin claude side --scope global"
 		inactiveRemedy = "to replace it with a new login of that account, run outside a bound directory: kae use claude main, then kae relogin claude main --scope global"
 	)
-	credential := func(user, org string) func(time.Time) string {
-		return func(now time.Time) string {
-			return attributedClaudeOAuthIn(claudeOutsideToken, user, org, now.Add(8*time.Hour), now.Add(27*24*time.Hour))
-		}
-	}
 	for _, tc := range []struct {
-		name    string
-		account string
-		// credential replaces the snapshot's saved credential; identity, when set,
-		// replaces its recorded identity payload ("-" deletes it).
-		credential func(time.Time) string
-		identity   string
-		remedy     string // "" when no finding is expected
+		name      string
+		keychain  bool
+		account   string
+		user, org string // the saved credential's ids
+		// identity, when set, replaces the recorded identity payload ("-" deletes it).
+		identity string
+		noDigest bool   // clear the digest the capture recorded
+		remedy   string // "" when no finding is expected
 	}{
-		{name: "another user", account: "side", credential: credential("stranger-uuid", "org-1"), remedy: activeRemedy},
-		{name: "another organization", account: "side", credential: credential("side-uuid", "org-2"), remedy: activeRemedy},
-		{name: "inactive snapshot", account: "main", credential: credential("stranger-uuid", "org-1"), remedy: inactiveRemedy},
-		{name: "matching ids", account: "side", credential: credential("side-uuid", "org-1")},
-		{name: "credential without ids", account: "side", credential: credential("", "")},
-		{name: "identity record absent", account: "side", credential: credential("stranger-uuid", "org-1"), identity: "-"},
-		{name: "identity record unreadable", account: "side", credential: credential("stranger-uuid", "org-1"), identity: "not json"},
-		{name: "identity record not an account record", account: "side", credential: credential("stranger-uuid", "org-1"), identity: "null"},
+		{name: "another user", account: "side", user: "stranger-uuid", org: "org-1", remedy: activeRemedy},
+		{name: "another user under the Keychain driver", keychain: true, account: "side", user: "stranger-uuid", org: "org-1", remedy: activeRemedy},
+		{name: "inactive snapshot", account: "main", user: "stranger-uuid", org: "org-1", remedy: inactiveRemedy},
+		{name: "matching ids", account: "side", user: "side-uuid", org: "org-1"},
+		{name: "credential without ids", account: "side"},
+		{name: "identity record absent", account: "side", user: "stranger-uuid", org: "org-1", identity: "-"},
+		{name: "identity record unreadable", account: "side", user: "stranger-uuid", org: "org-1", identity: "not json"},
 		// The stored record no longer matches the digest the capture recorded, so it
 		// is not the snapshot's verified record and cannot disown the credential.
 		{
-			name: "identity record not the captured one", account: "side", credential: credential("side-uuid", "org-1"),
+			name: "identity record not the captured one", keychain: true, account: "side", user: "side-uuid", org: "org-1",
 			identity: claudeOAuthAccount("stranger-uuid", "stranger-uuid@example.com"),
 		},
+		// Without a recorded digest the named relogin cannot verify the record, so
+		// the repair would refuse and a finding would never clear.
+		{name: "no digest recorded", account: "side", user: "stranger-uuid", org: "org-1", noDigest: true},
 	} {
-		for _, keychain := range []bool{false, true} {
-			t.Run(tc.name+map[bool]string{false: "/file", true: "/keychain"}[keychain], func(t *testing.T) {
-				withTargetRecaptureEnv(t, keychain, func(env targetRecaptureEnv) {
-					app, ctx := env.app, context.Background()
-					seedClaudeAttribution(t, env)
-					writeSnapshotPayload(t, app, constants.ToolClaude, tc.account, tc.credential(app.Now()))
-					if tc.identity != "" {
-						be, ref := testBackend(t, app), account.SecretRef(constants.ToolClaude, tc.account, claude.OAuthIdentityArtifact)
-						var err error
-						if tc.identity == "-" {
-							err = be.Delete(ctx, ref)
-						} else {
-							err = be.Set(ctx, ref, []byte(tc.identity))
-						}
-						if err != nil {
-							t.Fatal(err)
-						}
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, tc.keychain, func(env targetRecaptureEnv) {
+				app, ctx := env.app, context.Background()
+				seedClaudeAttribution(t, env)
+				saveClaudeCredentialOf(t, app, tc.account, tc.user, tc.org)
+				if tc.identity != "" {
+					be, ref := testBackend(t, app), account.SecretRef(constants.ToolClaude, tc.account, claude.OAuthIdentityArtifact)
+					var err error
+					if tc.identity == "-" {
+						err = be.Delete(ctx, ref)
+					} else {
+						err = be.Set(ctx, ref, []byte(tc.identity))
 					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tc.noDigest {
+					dir := app.Paths.AccountDir(constants.ToolClaude, tc.account)
+					acc, _, err := account.Load(dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					acc.ClaudeIdentityDigest = ""
+					if err := account.Save(dir, acc); err != nil {
+						t.Fatal(err)
+					}
+				}
 
-					_, stdout, stderr := captureBoth(t, func() int {
-						return runDoctor(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude)
-					})
-					_, text, textErr := captureBoth(t, func() int {
-						return runDoctor(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude)
-					})
-					for _, pii := range []string{"stranger-uuid", "side-uuid", "main-uuid", "org-1", "org-2", "@example.com", claudeOutsideToken} {
-						if out := stdout + stderr + text + textErr; strings.Contains(out, pii) {
-							t.Errorf("identity/credential value %q must not reach the output: %q", pii, out)
-						}
-					}
-					var report struct {
-						Checks []struct{ Tool, Code, Status, Message string } `json:"checks"`
-					}
-					if err := json.Unmarshal([]byte(stdout), &report); err != nil {
-						t.Fatalf("doctor --json: %v\n%s", err, stdout)
-					}
-					var rows []string
-					for _, c := range report.Checks {
-						if c.Code != constants.CheckCredentialOwnerMismatch {
-							continue
-						}
-						if c.Tool != constants.ToolClaude || c.Status != constants.StatusWarn {
-							t.Errorf("finding must be a claude warn: %+v", c)
-						}
-						rows = append(rows, c.Message)
-					}
-					if tc.remedy == "" {
-						if len(rows) != 0 {
-							t.Errorf("no finding expected: %q", rows)
-						}
-						return
-					}
-					want := "snapshot \"" + tc.account + "\" holds a saved credential of another account than the one it records, " +
-						"so kae declines that account's own later logins; " + tc.remedy
-					if len(rows) != 1 || rows[0] != want {
-						t.Errorf("want one finding %q, got %q", want, rows)
-					}
-					if !strings.Contains(text, want) {
-						t.Errorf("the text report must carry the finding: %q", text)
-					}
+				_, stdout, stderr := captureBoth(t, func() int {
+					return runDoctor(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude)
 				})
+				_, text, textErr := captureBoth(t, func() int {
+					return runDoctor(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude)
+				})
+				for _, pii := range []string{"stranger-uuid", "side-uuid", "main-uuid", "org-1", "org-2", "@example.com", claudeOutsideToken} {
+					if out := stdout + stderr + text + textErr; strings.Contains(out, pii) {
+						t.Errorf("identity/credential value %q must not reach the output: %q", pii, out)
+					}
+				}
+				var report struct {
+					Checks []doctorRow `json:"checks"`
+				}
+				if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+					t.Fatalf("doctor --json: %v\n%s", err, stdout)
+				}
+				rows := ownerMismatchRows(report.Checks)
+				if tc.remedy == "" {
+					if len(rows) != 0 {
+						t.Errorf("no finding expected: %+v", rows)
+					}
+					return
+				}
+				want := doctorRow{
+					Tool: constants.ToolClaude, Code: constants.CheckCredentialOwnerMismatch, Status: constants.StatusWarn,
+					Message: "snapshot \"" + tc.account + "\" holds a saved credential of another account than the one it records, " +
+						"so kae declines that account's own later logins; " + tc.remedy,
+				}
+				if len(rows) != 1 || rows[0] != want {
+					t.Errorf("want one finding %+v, got %+v", want, rows)
+				}
+				if !strings.Contains(text, want.Message) {
+					t.Errorf("the text report must carry the finding: %q", text)
+				}
 			})
-		}
+		})
 	}
 }
 
@@ -121,24 +176,37 @@ func TestDoctorOwnerMismatchHonorsTheToolFilter(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		app := env.app
 		seedClaudeAttribution(t, env)
-		now := app.Now()
-		writeSnapshotPayload(t, app, constants.ToolClaude, "side",
-			attributedClaudeOAuthIn(claudeOutsideToken, "stranger-uuid", "org-1", now.Add(8*time.Hour), now.Add(27*24*time.Hour)))
-		report := buildDoctor(context.Background(), app, constants.ToolCodex, doctorOptIns{})
-		for _, c := range report.Checks {
-			if c.Code == constants.CheckCredentialOwnerMismatch {
-				t.Errorf("a codex-filtered report must not carry the claude finding: %+v", c)
-			}
+		saveClaudeCredentialOf(t, app, "side", "stranger-uuid", "org-1")
+		if rows := ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, constants.ToolCodex, doctorOptIns{}).Checks)); len(rows) != 0 {
+			t.Errorf("a codex-filtered report must not carry the claude finding: %+v", rows)
 		}
-		report = buildDoctor(context.Background(), app, "", doctorOptIns{})
-		found := 0
-		for _, c := range report.Checks {
-			if c.Code == constants.CheckCredentialOwnerMismatch {
-				found++
-			}
+		if rows := ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, "", doctorOptIns{}).Checks)); len(rows) != 1 {
+			t.Errorf("an unfiltered report must carry the finding once, got %+v", rows)
 		}
-		if found != 1 {
-			t.Errorf("an unfiltered report must carry the finding once, got %d", found)
+	})
+}
+
+// One `kae doctor claude` reads each claude snapshot payload from the backend once:
+// the snapshot checks, identity_record_invalid and identity_drift share one read
+// cache. On darwin each read is a `security` process.
+func TestDoctorReadsEachClaudeSnapshotPayloadOnce(t *testing.T) {
+	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+		app := env.app
+		seedClaudeAttribution(t, env)
+		saveClaudeCredentialOf(t, app, "side", "stranger-uuid", "org-1")
+		counter := &countingBackend{Backend: testBackend(t, app), gets: map[string]int{}}
+		app.backendForTest = counter
+
+		if rows := ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, constants.ToolClaude, doctorOptIns{}).Checks)); len(rows) != 1 {
+			t.Fatalf("want the snapshot finding, got %+v", rows)
+		}
+		for _, name := range []string{"main", "side"} {
+			for _, artifactName := range []string{credentialArtifactName(constants.ToolClaude), claude.OAuthIdentityArtifact} {
+				ref := account.SecretRef(constants.ToolClaude, name, artifactName)
+				if got := counter.gets[ref]; got != 1 {
+					t.Errorf("%s read %d times, want 1 (gets: %v)", ref, got, counter.gets)
+				}
+			}
 		}
 	})
 }

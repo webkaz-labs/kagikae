@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 )
 
@@ -435,15 +436,16 @@ func TestRunSharedLeavesAnUnchangedMixedSnapshotAlone(t *testing.T) {
 	}
 }
 
-// doctor's snapshot conflict check reads through credentialHealthChecks' read
-// cache: each snapshot payload reaches the backend once for all its checks.
+// doctor's snapshot conflict check reads through the read cache buildDoctor opens
+// for credentialHealthChecks: each snapshot payload reaches the backend once for all
+// its checks.
 func TestDoctorConflictReadsEachSnapshotOnce(t *testing.T) {
 	app := testApp(t, nil)
 	seedCodexAccounts(t, app)
 	writeSnapshotPayload(t, app, "codex", "main", mixedCodexLogins["every token main's"])
 	counter := &countingBackend{Backend: testBackend(t, app), gets: map[string]int{}}
 
-	checks, _ := app.credentialHealthChecks(context.Background(), counter, constants.ToolCodex)
+	checks, _ := app.credentialHealthChecks(secret.WithReadCache(context.Background()), counter, constants.ToolCodex)
 	conflicts := 0
 	for _, c := range checks {
 		if c.Code == constants.CheckCredentialAccountConflict {

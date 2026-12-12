@@ -239,10 +239,12 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	report.Checks = append(report.Checks, app.credentialConflictLiveChecks(liveCtx, toolFilter)...)
 
 	// credential health: stale snapshots and orphaned secret items. Reuse the
-	// backend resolved above; skip when it is unavailable.
+	// backend resolved above; skip when it is unavailable. snapshotCtx is the one
+	// read cache the snapshot readers below share (credentialHealthChecks says why).
+	snapshotCtx := secret.WithReadCache(ctx)
 	var activeSnapshots map[string]string
 	if err == nil {
-		healthChecks, snapshots := app.credentialHealthChecks(ctx, be, toolFilter)
+		healthChecks, snapshots := app.credentialHealthChecks(snapshotCtx, be, toolFilter)
 		activeSnapshots = snapshots
 		report.Checks = append(report.Checks, healthChecks...)
 	}
@@ -255,8 +257,9 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	if err == nil {
 		// Recorded identity validity and live identity drift both need the backend
 		// and honor the tool filter; validity includes inactive accounts.
-		report.Checks = append(report.Checks, app.identityRecordChecks(ctx, be, toolFilter)...)
-		report.Checks = append(report.Checks, app.identityDriftChecks(ctx, be, toolFilter)...)
+		cached := secret.Cached(be)
+		report.Checks = append(report.Checks, app.identityRecordChecks(snapshotCtx, cached, toolFilter)...)
+		report.Checks = append(report.Checks, app.identityDriftChecks(snapshotCtx, cached, toolFilter)...)
 	}
 
 	// An incomplete index affects shared credential attribution machine-wide,
@@ -372,9 +375,13 @@ func (app *App) companionChecks(ctx context.Context, be secret.Backend) []adapte
 // The snapshot-reading halves are given a coalescing view of the backend,
 // because they read the same payloads: accountFreshness reads each datable account's
 // credential to date it, secretMissingChecks reads it again to ask whether it is
-// there at all, and credentialConflictSnapshotChecks reads it once more for its verdict.
+// there at all, credentialConflictSnapshotChecks and claudeOwnerMismatchChecks read it
+// once more for their verdicts, and claudeOwnerMismatchChecks reads claude's identity
+// record, which buildDoctor's identityRecordChecks and identityDriftChecks read again.
 // On darwin every such read is a `security` subprocess, so without the cache each
-// added check multiplied them. orphanChecks keeps the **raw** backend
+// added check multiplied them. The cache lives in ctx, which buildDoctor opens once
+// for all of those readers; a caller passing a ctx without one reads uncached.
+// orphanChecks keeps the **raw** backend
 // on purpose — secret.Cached does not forward the Enumerator capability, and passing
 // the wrapper would silently switch orphan detection off wherever it still works.
 //
@@ -382,7 +389,6 @@ func (app *App) companionChecks(ctx context.Context, be secret.Backend) []adapte
 // live half (liveCredentialChecks) is judged against. A tool whose active snapshot
 // kae could not judge is absent from the map.
 func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, toolFilter string) ([]adapter.Check, map[string]string) {
-	ctx = secret.WithReadCache(ctx)
 	cached := secret.Cached(be)
 	checks := []adapter.Check{}
 	activeStates := map[string]string{}

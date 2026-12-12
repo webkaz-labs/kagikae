@@ -8,9 +8,11 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-// SecurityReadLimit bounds one password read through SecurityPath. The live
-// read it covers and the margin are in docs/ACCEPTANCE.md § Silent read of the
-// selected managed login item and docs/SECURITY.md § Unattended Keychain reads.
+// SecurityReadLimit bounds one password read through SecurityPath. It is two
+// orders of magnitude above the measured read in docs/ACCEPTANCE.md § Silent
+// read of the selected managed login item, so only a dialog or a stalled
+// securityd reaches it, and a renewal attempt's reads still end well inside
+// the renewal budget.
 const SecurityReadLimit = 3 * time.Second
 
 // SecurityPath is the absolute security command for reads that must not

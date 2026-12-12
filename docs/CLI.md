@@ -6043,19 +6043,23 @@ Credential-health checks (warn-level):
   use; kae repairs neither.
 - `credential_owner_mismatch`: a claude snapshot's saved credential names another
   account than the snapshot's own identity record: its account id differs, or its
-  organization id differs from the one the record holds. A switch-away recapture
-  before the owner comparison could file another account's credential so when
-  `~/.claude.json` had no `oauthAccount`, and the owner comparison now declines that
-  account's own later logins (§ kae add Semantics). Warn once per snapshot, inactive
-  ones included; honor the tool filter. Offline; it runs with the other snapshot
-  checks and needs the secret backend. Only positive evidence counts: both ids
-  readable on both sides, from the identity record the snapshot recorded at capture
-  (its digest, when recorded, still matches). A credential without ids, an absent or
-  unreadable identity record and a record whose digest no longer matches report
-  nothing. The message names the snapshot and the repair, `kae relogin claude
-  <account> --scope global` outside a bound directory (§ Named Claude relogin),
-  preceded for an inactive account by `kae use claude <account>`, because the named
-  global relogin acts only on the active account. It names no id or email.
+  organization id differs from the one the record holds. The state arises when a
+  recapture filed another account's credential while `~/.claude.json` had no
+  `oauthAccount`; the owner comparison declines that account's own later logins
+  (§ kae add Semantics). Warn once per snapshot, inactive ones included; honor the
+  tool filter. Offline; it runs with the other snapshot checks and needs the secret
+  backend. Doctor's snapshot readers share one read cache (`credentialHealthChecks`
+  says how), so this check adds no read of a saved credential and
+  `identity_record_invalid` reads no identity record a second time. Only positive
+  evidence counts: both ids readable on both sides, from the identity record the
+  snapshot recorded at capture, which requires its recorded digest to match — the
+  named relogin trusts the recorded profile only on that condition. A credential
+  without ids, an absent or unreadable identity record, a snapshot without a
+  recorded digest and a record whose digest no longer matches report nothing. The
+  message names the snapshot and the repair, `kae relogin claude <account> --scope
+  global` outside a bound directory (§ Named Claude relogin), preceded for an
+  inactive account by `kae use claude <account>`, because the named global relogin
+  acts only on the active account. It names no id or email.
 
 Claude Keychain fallback checks (warn-level, macOS under the Keychain driver,
 honoring the tool filter):

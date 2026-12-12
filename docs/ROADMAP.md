@@ -53,8 +53,9 @@ stage 3 of the docs scan, filed below.
    rule out another writer in the same second. Restoring a generic backup can
    overwrite a concurrent rotation. A plaintext fallback file found after the
    login cannot be attributed to the login's child. The stock login route
-   prototype that showed this is commit `d8d6e92f`, recoverable with
-   `git branch` until garbage collection.
+   prototype that bounds these cases (it refuses to capture and stops the
+   route) is on branch `feat/opus-stock-claude-scheduled-renewal`
+   (`d8d6e92f`).
 3. Keep [attributed quota history](PRODUCT.md#target-behavior-for-account-quota-refresh)
    through a verified re-login. Compare the chart and forecast before and
    after renewal. Cover a different account or organization under the same
@@ -366,8 +367,8 @@ configuration identity that `claude auth status` reads. Prove that the launcher
 can hold the selected generation's lease in an explicitly isolated run and
 preserve its settings; the opt-in `kae run -i --managed-login` prototype on
 branch `feat/opus-claude-managed-store-convergence` (`e873a2c7`) is the
-starting point to port onto main. Real Keychain selection and overlapping renewal remain
-acceptance cases for this route.
+starting point to port onto main. Real Keychain selection and overlapping
+renewal remain acceptance cases for this route.
 
 Codex's managed launches and App Server already use the same account home.
 Test whether the other managed entry points can use that engine while
@@ -1126,10 +1127,12 @@ stay stable. Verify the live store revision across the request in addition to
 checking effective settings. The collector needs evidence for the account used
 by the quota request itself, while retaining managed authentication policy.
 The current Mac refuses non-interactive password reads of the registered
-capture items; the scoped access-token runner with its sandbox and loopback
-CONNECT proxy that reached that limit is commit `f293b19f`, recoverable with
-`git branch` until garbage collection. The managed route instead lets the official client use its
-selected account store and verify which login supplied the quota response.
+capture items, as a read-only check recorded. The scoped access-token runner
+prototype built for that route, with its sandbox and loopback CONNECT proxy,
+was added in commit `903c0017`; its branch tip `f293b19f` is recoverable with
+`git branch` until garbage collection. The managed route instead lets the
+official client use its selected account store and verify which login
+supplied the quota response.
 Test unattended Keychain behavior across supported client releases.
 The [ordinary service-name trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 confirms the stock client can select the unsuffixed service with a fresh

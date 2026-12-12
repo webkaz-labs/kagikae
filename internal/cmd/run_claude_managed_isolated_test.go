@@ -587,8 +587,10 @@ func TestClaudeManagedCredentialReadProfile(t *testing.T) {
 	app := applyTestApp(t, nil)
 	managedGenerationFixture(t, app, "side-uuid", "", true)
 	_, base := selectedManagedBase(t, app)
-	managed := claudeManagedCredential{generation: base, dir: base.path,
-		expected: claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com")))}
+	managed := claudeManagedCredential{
+		generation: base, dir: base.path,
+		expected: claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com"))),
+	}
 	if err := managed.readProfile(t.Context(), "main"); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("readProfile = %v, want exit %d", err, constants.ExitUnsafeRefused)
 	}

@@ -100,9 +100,9 @@ func stubManagedKeychain(t *testing.T, found bool) *[]string {
 	var services []string
 	previousRun := runner.RunWithEnv
 	t.Cleanup(func() { runner.RunWithEnv = previousRun })
-	runner.RunWithEnv = func(ctx context.Context, extra []string, name string, args ...string) (string, string, int) {
+	runner.RunWithEnv = func(ctx context.Context, dir string, extra []string, name string, args ...string) (string, string, int) {
 		if name != "/usr/bin/security" {
-			return previousRun(ctx, extra, name, args...)
+			return previousRun(ctx, dir, extra, name, args...)
 		}
 		if i := slices.Index(args, "-s"); i >= 0 && i+1 < len(args) {
 			services = append(services, args[i+1])

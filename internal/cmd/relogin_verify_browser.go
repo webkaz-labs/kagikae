@@ -486,7 +486,7 @@ func launchChromeProfileWithTabs(ctx context.Context, root, directory string, de
 	}
 	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", append(append(args, flags...), tabs...)...)
+	_, code := runner.QueryBounded(openCtx, runner.WorkingDir(), "/usr/bin/open", append(append(args, flags...), tabs...)...)
 	if code != 0 {
 		return os.ErrInvalid
 	}

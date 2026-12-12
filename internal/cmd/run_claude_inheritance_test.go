@@ -216,7 +216,7 @@ func TestClaudeRunWorkspacesIncludesVerifiedPrimaryCheckout(t *testing.T) {
 		{"-c", "user.name=fixture", "-c", "user.email=you@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "fixture"},
 		{"worktree", "add", "--detach", "-q", linked},
 	} {
-		out, stderr, code := runner.Run(ctx, "git", args...)
+		out, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "git", args...))
 		if code != 0 {
 			t.Fatalf("git %v failed (%d): %s %s", args, code, out, stderr)
 		}

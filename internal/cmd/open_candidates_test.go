@@ -18,14 +18,9 @@ import (
 // recordingRunner runs the real programs and records every argv.
 type recordingRunner struct{ calls [][]string }
 
-func (r *recordingRunner) Run(ctx context.Context, name string, args ...string) (string, string, int) {
-	r.calls = append(r.calls, append([]string{name}, args...))
-	return runner.OSRunner{}.Run(ctx, name, args...)
-}
-
-func (r *recordingRunner) RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	r.calls = append(r.calls, append([]string{name}, args...))
-	return runner.OSRunner{}.RunInput(ctx, stdin, name, args...)
+func (r *recordingRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	r.calls = append(r.calls, append([]string{req.Name}, req.Args...))
+	return runner.Local{}.Run(ctx, req)
 }
 
 func (r *recordingRunner) listed() bool {

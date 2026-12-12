@@ -16,7 +16,7 @@ func claudeAncestorStartedAt(ctx context.Context, parent int) claudeLaunchTime {
 	ctx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
 	for depth := 0; depth < 4 && parent > 1; depth++ {
-		out, exit := runner.QueryBounded(ctx, "/usr/bin/env", "LC_ALL=C", "TZ=UTC0", "/bin/ps", "-p", strconv.Itoa(parent), "-o", "ppid=", "-o", "lstart=", "-o", "comm=")
+		out, exit := runner.QueryBounded(ctx, runner.WorkingDir(), "/usr/bin/env", "LC_ALL=C", "TZ=UTC0", "/bin/ps", "-p", strconv.Itoa(parent), "-o", "ppid=", "-o", "lstart=", "-o", "comm=")
 		fields := strings.Fields(out)
 		if exit != 0 || len(fields) < 7 {
 			break

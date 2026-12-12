@@ -366,7 +366,7 @@ func pinHereAs(t *testing.T, app *App, profile, mode string) string {
 	// the exact direction this fixture exists to prevent. A nil `Default` is left to
 	// panic: that is a broken setup, and installing a fixture over it would hide it.
 	switch runner.Default.(type) {
-	case runner.OSRunner, *runner.OSRunner, cmdTestRunnerGuard, *cmdTestRunnerGuard:
+	case runner.Local, *runner.Local, cmdTestRunnerGuard, *cmdTestRunnerGuard:
 		runner.With(pinFixtureRunner{next: runner.Default}, pin)
 	default:
 		pin()
@@ -417,7 +417,7 @@ func pinHereAs(t *testing.T, app *App, profile, mode string) string {
 // `internal/secret`'s libsecret backend discriminates on **empty** stderr instead
 // (`libsecret.go`: "a non-zero exit with empty stderr means no items are stored"), so
 // the keychain's wording handed to it would read as a hard error rather than a miss.
-// `RunInput` matters for the same half: `secret-tool store` takes its secret on stdin,
+// Stdin matters for the same half: `secret-tool store` takes its secret on stdin,
 // and passing that through would hand a live credential to a real keyring.
 //
 // No test reaches the `secret-tool` half today — measured, by planting a panic here
@@ -425,35 +425,26 @@ func pinHereAs(t *testing.T, app *App, profile, mode string) string {
 // `secret.Resolve` returns it without consulting `LookPath` at all.
 type pinFixtureRunner struct{ next runner.Runner }
 
-func (p pinFixtureRunner) Run(ctx context.Context, name string, args ...string) (string, string, int) {
+func (p pinFixtureRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	args := req.Args
 	if len(args) == 0 {
-		return p.next.Run(ctx, name, args...)
+		return p.next.Run(ctx, req)
 	}
-	switch name {
+	switch req.Name {
 	case "security":
 		switch args[0] {
 		case "add-generic-password", "delete-generic-password":
-			return "", "", 0
+			return runner.Result{}
 		}
-		return "", "security: " + keychain.NotFoundMarker, 44
+		return runner.Result{Stderr: "security: " + keychain.NotFoundMarker, Code: 44}
 	case "secret-tool":
 		switch args[0] {
 		case "store", "clear":
-			return "", "", 0
+			return runner.Result{}
 		}
-		return "", "", 1
+		return runner.Result{Code: 1}
 	}
-	return p.next.Run(ctx, name, args...)
-}
-
-func (p pinFixtureRunner) RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	// The zero-arg case delegates from here rather than through Run, which would drop
-	// stdin on the way. Unreachable — no credential call is argument-less — but this is
-	// the method whose whole reason is not losing a secret on the way past.
-	if len(args) == 0 || (name != "security" && name != "secret-tool") {
-		return p.next.RunInput(ctx, stdin, name, args...)
-	}
-	return p.Run(ctx, name, args...)
+	return p.next.Run(ctx, req)
 }
 
 // TestPinRecordsTheBoundDirectory pins that a bound directory is findable from

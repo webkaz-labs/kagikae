@@ -254,7 +254,7 @@ func TestCodexHeadlessHandoffStartsFreshOfficialLogin(t *testing.T) {
 				focusRequests++
 				return false
 			})
-			runner.QueryBounded = func(_ context.Context, binary string, args ...string) (string, int) {
+			runner.QueryBounded = func(_ context.Context, _ string, binary string, args ...string) (string, int) {
 				windowOpens++
 				if binary != "/usr/bin/open" || !slices.Contains(args, second) || slices.Contains(args, first) {
 					t.Fatal("Chrome received the original authorization instead of a new one")

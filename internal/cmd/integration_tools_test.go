@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // With the keyring store, capture/use round-trip through the single
@@ -141,7 +142,11 @@ type geminiSim struct {
 
 func (k *geminiSim) key(service, account string) string { return service + "\x00" + account }
 
-func (k *geminiSim) Run(_ context.Context, _ string, args ...string) (string, string, int) {
+func (k *geminiSim) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, k.answer, k.answerInput)
+}
+
+func (k *geminiSim) answer(_ context.Context, _ string, args ...string) (string, string, int) {
 	if len(args) == 0 {
 		return "", "", 0
 	}
@@ -169,8 +174,8 @@ func (k *geminiSim) Run(_ context.Context, _ string, args ...string) (string, st
 	return "", "", 0
 }
 
-func (k *geminiSim) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return k.Run(ctx, name, args...)
+func (k *geminiSim) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return k.answer(ctx, name, args...)
 }
 
 // On macOS, agy capture/use round-trip through the gemini/antigravity

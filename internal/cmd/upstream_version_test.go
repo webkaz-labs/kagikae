@@ -157,7 +157,11 @@ type slowFake struct {
 	calls []string
 }
 
-func (f *slowFake) Run(ctx context.Context, name string, _ ...string) (string, string, int) {
+func (f *slowFake) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+}
+
+func (f *slowFake) answer(ctx context.Context, name string, _ ...string) (string, string, int) {
 	f.mu.Lock()
 	f.calls = append(f.calls, name)
 	f.mu.Unlock()
@@ -169,8 +173,8 @@ func (f *slowFake) Run(ctx context.Context, name string, _ ...string) (string, s
 	return f.stdout, "", 0
 }
 
-func (f *slowFake) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return f.Run(ctx, name, args...)
+func (f *slowFake) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return f.answer(ctx, name, args...)
 }
 
 // The probes run concurrently, but the findings must stay in canonical tool

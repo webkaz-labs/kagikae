@@ -51,7 +51,7 @@ func TestClaudeBrowserVerificationMatchesCapturedEmail(t *testing.T) {
 			}
 			query := runner.QueryBounded
 			t.Cleanup(func() { runner.QueryBounded = query })
-			runner.QueryBounded = func(context.Context, string, ...string) (string, int) {
+			runner.QueryBounded = func(context.Context, string, string, ...string) (string, int) {
 				t.Fatal("verification fixture should not start a subprocess")
 				return "", 1
 			}
@@ -138,7 +138,7 @@ func TestClaudeBrowserExecutableResolvesMiseShim(t *testing.T) {
 	}
 	query := runner.QueryBounded
 	t.Cleanup(func() { runner.QueryBounded = query })
-	runner.QueryBounded = func(_ context.Context, program string, args ...string) (string, int) {
+	runner.QueryBounded = func(_ context.Context, _ string, program string, args ...string) (string, int) {
 		if program != mise || !slices.Equal(args, []string{"which", "claude"}) {
 			t.Fatalf("unexpected resolution call: %s %v", program, args)
 		}

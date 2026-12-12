@@ -19,6 +19,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // The incident: claude/main is active, its snapshot is good, and the live login
@@ -369,7 +370,11 @@ type serviceKeychain struct {
 	calls int
 }
 
-func (k *serviceKeychain) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (k *serviceKeychain) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, k.answer, k.answerInput)
+}
+
+func (k *serviceKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	if name != "security" || len(args) == 0 || args[0] != "find-generic-password" {
 		return "", "", 0
 	}
@@ -386,8 +391,8 @@ func (k *serviceKeychain) Run(_ context.Context, name string, args ...string) (s
 	return "keychain: \"login\"\nattributes:\n    \"acct\"<blob>=\"me\"\n", "", 0
 }
 
-func (k *serviceKeychain) RunInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
-	return k.Run(ctx, name, args...)
+func (k *serviceKeychain) answerInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
+	return k.answer(ctx, name, args...)
 }
 
 func (k *serviceKeychain) take() int {

@@ -147,7 +147,7 @@ func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
 	}
 	openCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	_, code := runner.QueryBounded(openCtx, "/usr/bin/open", raw)
+	_, code := runner.QueryBounded(openCtx, runner.WorkingDir(), "/usr/bin/open", raw)
 	return code, true
 }
 

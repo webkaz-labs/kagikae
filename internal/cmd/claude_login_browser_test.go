@@ -135,7 +135,7 @@ func TestClaudeBrowserRequestUsesMappedProfileForLogin(t *testing.T) {
 		{link, []string{link}},
 	} {
 		called := false
-		runner.QueryBounded = func(_ context.Context, program string, args ...string) (string, int) {
+		runner.QueryBounded = func(_ context.Context, _ string, program string, args ...string) (string, int) {
 			called = true
 			if program != "/usr/bin/open" || !slices.Equal(args, tc.args) {
 				t.Fatalf("opener received %q %q, want /usr/bin/open %q", program, args, tc.args)
@@ -146,7 +146,7 @@ func TestClaudeBrowserRequestUsesMappedProfileForLogin(t *testing.T) {
 			t.Fatalf("browser request returned %d, called = %t", code, called)
 		}
 	}
-	runner.QueryBounded = func(context.Context, string, ...string) (string, int) {
+	runner.QueryBounded = func(context.Context, string, string, ...string) (string, int) {
 		t.Fatal("invalid profile must not open any browser")
 		return "", 1
 	}

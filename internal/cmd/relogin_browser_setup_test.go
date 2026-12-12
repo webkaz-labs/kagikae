@@ -32,7 +32,7 @@ func TestCapturePreparesDedicatedChromeWithoutOpeningIt(t *testing.T) {
 	})
 	query := runner.QueryBounded
 	t.Cleanup(func() { runner.QueryBounded = query })
-	runner.QueryBounded = func(_ context.Context, binary string, _ ...string) (string, int) {
+	runner.QueryBounded = func(_ context.Context, _ string, binary string, _ ...string) (string, int) {
 		t.Fatalf("capture-only add started %s", binary)
 		return "", 0
 	}
@@ -94,7 +94,7 @@ func TestReloginBrowserSetup(t *testing.T) {
 		foregroundAllowed = append(foregroundAllowed, allowed == nil || allowed(ctx))
 		return false
 	})
-	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
+	runner.QueryBounded = func(_ context.Context, _ string, name string, args ...string) (string, int) {
 		if name != "/usr/bin/open" {
 			t.Fatalf("unexpected command %s", name)
 		}
@@ -304,7 +304,7 @@ func TestReloginBrowserSetupRejectsUnsafeMarker(t *testing.T) {
 	}
 	originalQuery := runner.QueryBounded
 	t.Cleanup(func() { runner.QueryBounded = originalQuery })
-	runner.QueryBounded = func(context.Context, string, ...string) (string, int) {
+	runner.QueryBounded = func(context.Context, string, string, ...string) (string, int) {
 		t.Fatal("refused setup invoked the browser launcher")
 		return "", constants.ExitOK
 	}
@@ -344,7 +344,7 @@ func TestCodexBrowserStagingEnrollsOnlyWhenRequested(t *testing.T) {
 	t.Cleanup(func() { runner.QueryBounded = originalQuery })
 	const approval = "https://auth.openai.com/authorize?state=fixture"
 	opened := false
-	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
+	runner.QueryBounded = func(_ context.Context, _ string, name string, args ...string) (string, int) {
 		profile := app.reloginChromeProfile(constants.ToolCodex, "main")
 		if name != "/usr/bin/open" || profile == nil || !profile.Dedicated || len(args) < 2 || args[len(args)-2] != approval ||
 			!strings.HasPrefix(args[len(args)-1], "data:text/html;charset=utf-8;base64,") ||

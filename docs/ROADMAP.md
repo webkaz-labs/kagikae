@@ -2173,7 +2173,7 @@ Slices, in order:
 - **A test that forgets to install a runner must fail before it reaches a credential
   program** (recorded 2026-08-09, closed for `internal/cmd` in v0.18.1).
   `runner.Default` otherwise falls back to
-  `OSRunner`, so a test that never calls `runner.With` executes the real program and
+  `runner.Local`, so a test that never calls `runner.With` executes the real program and
   passes on a developer's laptop. Two live instances were found the day CI first ran
   on the v0.17.0 branch, and only one of them failed anything: `pinHereAs` ran the
   real `security` and wrote **956** items into the operator's login keychain across

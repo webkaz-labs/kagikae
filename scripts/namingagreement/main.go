@@ -22,13 +22,18 @@ import (
 
 type observer struct{ writes [][]string }
 
-func (o *observer) Run(_ context.Context, name string, args ...string) (string, string, int) {
-	if name != "security" || len(args) == 0 {
-		return "", "unexpected subprocess refused", 1
+func (o *observer) Run(_ context.Context, req runner.Request) runner.Result {
+	refused := func(why string) runner.Result { return runner.Result{Stderr: why, Code: 1} }
+	args := req.Args
+	if req.Name != "security" || len(args) == 0 {
+		return refused("unexpected subprocess refused")
+	}
+	if req.Stdin != nil {
+		return refused("stdin subprocess refused")
 	}
 	switch args[0] {
 	case "find-generic-password":
-		return "", keychain.NotFoundMarker, 44
+		return runner.Result{Stderr: keychain.NotFoundMarker, Code: 44}
 	case "add-generic-password":
 		clean := append([]string(nil), args...)
 		for i := range clean {
@@ -37,14 +42,10 @@ func (o *observer) Run(_ context.Context, name string, args ...string) (string, 
 			}
 		}
 		o.writes = append(o.writes, clean)
-		return "", "", 0
+		return runner.Result{}
 	default:
-		return "", "unexpected security operation refused", 1
+		return refused("unexpected security operation refused")
 	}
-}
-
-func (o *observer) RunInput(context.Context, string, string, ...string) (string, string, int) {
-	return "", "stdin subprocess refused", 1
 }
 
 func observe(env adapter.Env) ([]string, error) {

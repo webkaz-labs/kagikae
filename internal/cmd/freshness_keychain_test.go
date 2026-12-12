@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 )
 
@@ -40,7 +41,11 @@ func valueAfter(args []string, flag string) string {
 	return ""
 }
 
-func (k *keychainSim) Run(_ context.Context, _ string, args ...string) (string, string, int) {
+func (k *keychainSim) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, k.answer, k.answerInput)
+}
+
+func (k *keychainSim) answer(_ context.Context, _ string, args ...string) (string, string, int) {
 	if len(args) == 0 {
 		return "", "", 0
 	}
@@ -87,8 +92,8 @@ func (k *keychainSim) Run(_ context.Context, _ string, args ...string) (string, 
 	return "", "", 0
 }
 
-func (k *keychainSim) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return k.Run(ctx, name, args...)
+func (k *keychainSim) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return k.answer(ctx, name, args...)
 }
 
 func TestKeychainSimRejectsUnscopedDelete(t *testing.T) {
@@ -118,7 +123,11 @@ type cursorKeychainSim struct {
 	mutations []string
 }
 
-func (k *cursorKeychainSim) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (k *cursorKeychainSim) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, k.answer, k.answerInput)
+}
+
+func (k *cursorKeychainSim) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	if name == "cursor-agent" {
 		return "Logged in as you@example.com\n", "", 0
 	}
@@ -156,8 +165,8 @@ func (k *cursorKeychainSim) Run(_ context.Context, name string, args ...string) 
 	}
 }
 
-func (k *cursorKeychainSim) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return k.Run(ctx, name, args...)
+func (k *cursorKeychainSim) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return k.answer(ctx, name, args...)
 }
 
 // Acceptance: a single switch performs at most one keychain payload read for

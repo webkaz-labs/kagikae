@@ -187,12 +187,12 @@ func TestGuardedCodexConnectionSurvivesLauncherExit(t *testing.T) {
 		}
 		defer held.Release()
 		ctx := WithCodexConnection(t.Context(), scope, constants.RunConnectionDirect, "", held)
-		_, err = RunInteractive(ctx, nil, root)
+		_, err = RunInteractive(ctx, WorkingDir(), nil, root)
 		var pathErr *os.PathError
 		if !errors.Is(err, syscall.EACCES) || !errors.As(err, &pathErr) || pathErr.Op != "fork/exec" || pathErr.Path != root {
 			t.Fatalf("target startup error: %v", err)
 		}
-		if code, err := RunInteractive(ctx, nil, "/bin/sh", "-c", `printf '%s\n' "$$"; read -r release`); code != 0 || err != nil {
+		if code, err := RunInteractive(ctx, WorkingDir(), nil, "/bin/sh", "-c", `printf '%s\n' "$$"; read -r release`); code != 0 || err != nil {
 			t.Fatalf("run exit %d: %v", code, err)
 		}
 		return
@@ -292,7 +292,7 @@ func testInteractiveWatcherUnavailableFallback(t *testing.T, observeCodex bool) 
 	marker := filepath.Join(home, "processes")
 	env := []string{"HOME=" + home}
 	const target = `printf '%s\n' "$$" >> "$1"; exit 23`
-	if code, err := RunInteractive(ctx, env, "/bin/sh", "-c", target, "fixture", marker); code != 23 || err != nil {
+	if code, err := RunInteractive(ctx, WorkingDir(), env, "/bin/sh", "-c", target, "fixture", marker); code != 23 || err != nil {
 		t.Fatalf("fallback child exit %d: %v", code, err)
 	}
 	written, err := os.ReadFile(marker)
@@ -308,7 +308,7 @@ func testInteractiveWatcherUnavailableFallback(t *testing.T, observeCodex bool) 
 	startRunLockGuard = func(context.Context, int, []*lock.Lock, *codexConnectionLaunch) (*exec.Cmd, error) {
 		return nil, generic
 	}
-	if _, err := RunInteractive(ctx, env, "/bin/sh", "-c", target, "fixture", marker); !errors.Is(err, generic) {
+	if _, err := RunInteractive(ctx, WorkingDir(), env, "/bin/sh", "-c", target, "fixture", marker); !errors.Is(err, generic) {
 		t.Fatalf("ordinary guard error: %v", err)
 	}
 	final, err := os.ReadFile(marker)

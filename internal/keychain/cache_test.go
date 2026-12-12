@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // countingRunner records how many subprocesses were launched, keyed by the
@@ -15,7 +16,11 @@ type countingRunner struct {
 	calls   map[string]int
 }
 
-func (c *countingRunner) Run(_ context.Context, _ string, args ...string) (string, string, int) {
+func (c *countingRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, c.answer, c.answerInput)
+}
+
+func (c *countingRunner) answer(_ context.Context, _ string, args ...string) (string, string, int) {
 	if c.calls == nil {
 		c.calls = map[string]int{}
 	}
@@ -25,8 +30,8 @@ func (c *countingRunner) Run(_ context.Context, _ string, args ...string) (strin
 	return c.payload, "", 0
 }
 
-func (c *countingRunner) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return c.Run(ctx, name, args...)
+func (c *countingRunner) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return c.answer(ctx, name, args...)
 }
 
 func TestReadCacheCoalescesReads(t *testing.T) {

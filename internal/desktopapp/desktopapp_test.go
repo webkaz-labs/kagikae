@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // これらのテストは runner.With でプロセス全体の runner を差し替えるため
@@ -52,7 +53,11 @@ type reply struct {
 	code           int
 }
 
-func (f *fakeApp) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (f *fakeApp) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+}
+
+func (f *fakeApp) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	f.calls = append(f.calls, call{name: name, args: append([]string(nil), args...)})
 	if name != "osascript" {
 		return "", "unexpected program", 99
@@ -89,12 +94,12 @@ func (f *fakeApp) Run(_ context.Context, name string, args ...string) (string, s
 	return "", "unexpected script", 99
 }
 
-func (f *fakeApp) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return f.Run(ctx, name, args...)
+func (f *fakeApp) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return f.answer(ctx, name, args...)
 }
 
-func (f *fakeApp) Launch(_ context.Context, name string, args ...string) (int, error) {
-	f.calls = append(f.calls, call{launch: true, name: name, args: append([]string(nil), args...)})
+func (f *fakeApp) Launch(_ context.Context, req runner.Request) (int, error) {
+	f.calls = append(f.calls, call{launch: true, name: req.Name, args: append([]string(nil), req.Args...)})
 	return f.launch.code, f.launchErr
 }
 
@@ -469,14 +474,14 @@ func TestRealOsascriptResolvesTheIDAtRunTime(t *testing.T) {
 		t.Skip("no osascript")
 	}
 	const missing = "com.example.kae-not-installed"
-	runner.With(runner.OSRunner{}, func() {
+	runner.With(runner.Local{}, func() {
 		state, err := Controller{}.Running(context.Background(), missing)
 		if err != nil || state != StateNotRunning {
 			t.Fatalf("Running(%s) = %v, %v; want StateNotRunning", missing, state, err)
 		}
 		// quit スクリプトもコンパイルを通り、is running の評価で -1728 になる
 		// （構文エラーなら -2740 / -2741）。
-		_, stderr, code := runner.Run(context.Background(), "osascript", quitArgs(missing)...)
+		_, stderr, code := runner.Run(context.Background(), runner.Command(runner.WorkingDir(), "osascript", quitArgs(missing)...))
 		if code == 0 || !strings.Contains(stderr, "(-1728)") {
 			t.Fatalf("quit script on a missing id: code %d, stderr %q", code, stderr)
 		}

@@ -129,7 +129,7 @@ func check() error {
 
 		var out string
 		var code int
-		out, stderr, code = runner.RunWithEnv(context.Background(), env, "sh", filepath.Join(repo, "scripts/install.sh"), "--version", tag, "--install-dir", filepath.Dir(destination))
+		out, stderr, code = runner.RunWithEnv(context.Background(), repo, env, "sh", filepath.Join(repo, "scripts/install.sh"), "--version", tag, "--install-dir", filepath.Dir(destination))
 		if code != want {
 			return fmt.Errorf("installer %s returned %d, want %d: %s %s", tag, code, want, out, stderr)
 		}

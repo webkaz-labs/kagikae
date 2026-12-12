@@ -360,7 +360,7 @@ func claudeRunWorkspaces(ctx context.Context) []string {
 		return nil
 	}
 	paths := []string{norm.NFC.String(root)}
-	if primary := claudeRunPrimaryWorktree(ctx, root); primary != "" {
+	if primary := claudeRunPrimaryWorktree(ctx, cwd, root); primary != "" {
 		paths = append(paths, norm.NFC.String(primary))
 	}
 	return paths
@@ -382,16 +382,16 @@ func claudeRunWorkspaceRoot(cwd string) string {
 	}
 }
 
-func claudeRunPrimaryWorktree(ctx context.Context, root string) string {
+func claudeRunPrimaryWorktree(ctx context.Context, cwd, root string) string {
 	if info, err := os.Lstat(filepath.Join(root, ".git")); err != nil || !info.Mode().IsRegular() {
 		return ""
 	}
-	common, gitDir, _, _, ok := gitRevParsePair(ctx, "--path-format=absolute", "--git-common-dir", "--absolute-git-dir")
+	common, gitDir, _, _, ok := gitRevParsePair(ctx, cwd, "--path-format=absolute", "--git-common-dir", "--absolute-git-dir")
 	if !ok || !filepath.IsAbs(common) || !filepath.IsAbs(gitDir) ||
 		!samePath(filepath.Dir(gitDir), filepath.Join(common, "worktrees")) {
 		return ""
 	}
-	out, _, code := runner.Run(ctx, "git", "worktree", "list", "--porcelain", "-z")
+	out, _, code := runner.Run(ctx, runner.Command(cwd, "git", "worktree", "list", "--porcelain", "-z"))
 	first, _, _ := strings.Cut(out, "\x00")
 	primary, found := strings.CutPrefix(first, "worktree ")
 	if code != 0 || !found || !filepath.IsAbs(primary) || !dirExists(primary) ||

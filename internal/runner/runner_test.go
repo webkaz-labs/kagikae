@@ -23,25 +23,26 @@ type fakeRunner struct {
 	stdin  string
 }
 
-func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string, string, int) {
-	f.name = name
-	f.args = append([]string(nil), args...)
-	return f.stdout, f.stderr, f.code
-}
-
-func (f *fakeRunner) RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	f.stdin = stdin
-	return f.Run(ctx, name, args...)
+func (f *fakeRunner) Run(_ context.Context, req Request) Result {
+	f.name = req.Name
+	f.args = append([]string(nil), req.Args...)
+	if req.Stdin != nil {
+		data, _ := io.ReadAll(req.Stdin)
+		f.stdin = string(data)
+	}
+	return Result{Stdout: f.stdout, Stderr: f.stderr, Code: f.code}
 }
 
 func TestWithReplacesRunner(t *testing.T) {
 	fake := &fakeRunner{stdout: "ok\n"}
 	With(fake, func() {
-		stdout, stderr, code := Run(context.Background(), "tool", "arg")
+		stdout, stderr, code := Run(context.Background(), Command(WorkingDir(), "tool", "arg"))
 		if stdout != "ok\n" || stderr != "" || code != 0 {
 			t.Fatalf("unexpected result: stdout=%q stderr=%q code=%d", stdout, stderr, code)
 		}
-		RunInput(context.Background(), "secret", "tool2", "a")
+		req := Command(WorkingDir(), "tool2", "a")
+		req.Stdin = strings.NewReader("secret")
+		Run(context.Background(), req)
 	})
 	if fake.name != "tool2" || !reflect.DeepEqual(fake.args, []string{"a"}) {
 		t.Fatalf("unexpected command: name=%q args=%v", fake.name, fake.args)
@@ -51,23 +52,24 @@ func TestWithReplacesRunner(t *testing.T) {
 	}
 }
 
-func TestOSRunnerRunInput(t *testing.T) {
-	stdout, stderr, code := OSRunner{}.RunInput(context.Background(), "hello\n", "cat")
-	if code != 0 || stdout != "hello\n" {
-		t.Fatalf("unexpected: stdout=%q stderr=%q code=%d", stdout, stderr, code)
+func TestLocalRunInput(t *testing.T) {
+	req := Command(WorkingDir(), "cat")
+	req.Stdin = strings.NewReader("hello\n")
+	res := Local{}.Run(context.Background(), req)
+	if res.Code != 0 || res.Stdout != "hello\n" {
+		t.Fatalf("unexpected: stdout=%q stderr=%q code=%d", res.Stdout, res.Stderr, res.Code)
 	}
 }
 
-func TestOSRunnerExitCode(t *testing.T) {
-	_, _, code := OSRunner{}.Run(context.Background(), "false")
-	if code != 1 {
-		t.Fatalf("expected exit 1, got %d", code)
+func TestLocalExitCode(t *testing.T) {
+	if res := (Local{}).Run(context.Background(), Command(WorkingDir(), "false")); res.Code != 1 {
+		t.Fatalf("expected exit 1, got %d", res.Code)
 	}
 }
 
 // Launch does not wait for what the program leaves running: a child holding a
 // captured pipe would keep Run waiting for it, and here it holds only files.
-func TestOSRunnerLaunchWaitsForTheProgramOnly(t *testing.T) {
+func TestLocalLaunchWaitsForTheProgramOnly(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no sh")
@@ -75,7 +77,7 @@ func TestOSRunnerLaunchWaitsForTheProgramOnly(t *testing.T) {
 	start := time.Now()
 	// The child keeps the stdout Launch gave it; its stderr is redirected only so
 	// the test binary's own stderr pipe is not held after the test ends.
-	if code, err := (OSRunner{}).Launch(context.Background(), sh, "-c", "sleep 5 2>/dev/null & exit 0"); code != 0 || err != nil {
+	if code, err := (Local{}).Launch(context.Background(), Command(WorkingDir(), sh, "-c", "sleep 5 2>/dev/null & exit 0")); code != 0 || err != nil {
 		t.Fatalf("code = %d, err = %v", code, err)
 	}
 	if elapsed := time.Since(start); elapsed > 3*time.Second {
@@ -83,16 +85,16 @@ func TestOSRunnerLaunchWaitsForTheProgramOnly(t *testing.T) {
 	}
 	// Control: Run captures the output, so the same program keeps it waiting.
 	start = time.Now()
-	(OSRunner{}).Run(context.Background(), sh, "-c", "sleep 1 & exit 0")
+	(Local{}).Run(context.Background(), Command(WorkingDir(), sh, "-c", "sleep 1 & exit 0"))
 	if time.Since(start) < 900*time.Millisecond {
 		t.Fatalf("control: Run returned before the child exited, so the Launch check proves nothing")
 	}
-	if code, err := (OSRunner{}).Launch(context.Background(), sh, "-c", "exit 3"); code != 3 || err != nil {
+	if code, err := (Local{}).Launch(context.Background(), Command(WorkingDir(), sh, "-c", "exit 3")); code != 3 || err != nil {
 		t.Fatalf("exit code = %d (%v), want 3", code, err)
 	}
 	// A program that cannot start is an error, not an exit code, and prints
 	// nothing itself: the caller reports it once.
-	if code, err := (OSRunner{}).Launch(context.Background(), "/nonexistent/kae-opener"); code == 0 || err == nil {
+	if code, err := (Local{}).Launch(context.Background(), Command(WorkingDir(), "/nonexistent/kae-opener")); code == 0 || err == nil {
 		t.Fatalf("an unstartable program = %d %v", code, err)
 	}
 }
@@ -101,7 +103,7 @@ func TestOSRunnerLaunchWaitsForTheProgramOnly(t *testing.T) {
 func TestLaunchFallsBackToRun(t *testing.T) {
 	fake := &fakeRunner{code: 4}
 	var code int
-	With(fake, func() { code, _ = Launch(context.Background(), "opener", "/p") })
+	With(fake, func() { code, _ = Launch(context.Background(), Command(WorkingDir(), "opener", "/p")) })
 	if code != 4 || fake.name != "opener" || !reflect.DeepEqual(fake.args, []string{"/p"}) {
 		t.Fatalf("code %d, ran %s %v", code, fake.name, fake.args)
 	}
@@ -116,22 +118,22 @@ func TestLaunchWithEnv(t *testing.T) {
 	}
 	t.Setenv("KAE_LAUNCH_TEST", "inherited")
 	ctx := context.Background()
-	if _, code, err := LaunchWithEnv(ctx, []string{"KAE_LAUNCH_TEST=set"}, sh, "-c", `test "$KAE_LAUNCH_TEST" = set`); code != 0 || err != nil {
+	if _, code, err := LaunchWithEnv(ctx, WorkingDir(), []string{"KAE_LAUNCH_TEST=set"}, sh, "-c", `test "$KAE_LAUNCH_TEST" = set`); code != 0 || err != nil {
 		t.Fatalf("the extra entry did not win over the inherited one: %d %v", code, err)
 	}
-	if out, code, err := LaunchWithEnv(ctx, nil, sh, "-c", "echo partial; exit 3"); code != 3 || err != nil || out != "partial\n" {
+	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", "echo partial; exit 3"); code != 3 || err != nil || out != "partial\n" {
 		t.Fatalf("exit = %q %d (%v), want the output and 3", out, code, err)
 	}
-	if out, code, err := LaunchWithEnv(ctx, nil, sh, "-c", "echo report; echo noise >&2"); code != 0 || err != nil || out != "report\n" {
+	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", "echo report; echo noise >&2"); code != 0 || err != nil || out != "report\n" {
 		t.Fatalf("stdout = %q %d %v, want only the report", out, code, err)
 	}
 	// The background child keeps the stdout file open and writes into it after
 	// the program has exited: kae waits for neither, so the output read holds
 	// the program's line and not the child's later one.
-	if out, code, err := LaunchWithEnv(ctx, nil, sh, "-c", "(sleep 1; echo late) & echo first; exit 0"); code != 0 || err != nil || out != "first\n" {
+	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", "(sleep 1; echo late) & echo first; exit 0"); code != 0 || err != nil || out != "first\n" {
 		t.Fatalf("stdout = %q, code = %d, err = %v", out, code, err)
 	}
-	if out, code, err := LaunchWithEnv(ctx, nil, "/nonexistent/kae-restart"); code == 0 || err == nil || errors.Is(err, ErrStillRunning) || out != "" {
+	if out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, "/nonexistent/kae-restart"); code == 0 || err == nil || errors.Is(err, ErrStillRunning) || out != "" {
 		t.Fatalf("an unstartable program = %q %d %v", out, code, err)
 	}
 }
@@ -142,7 +144,7 @@ func TestLaunchWithEnvCapsTheOutput(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh")
 	}
-	out, code, err := LaunchWithEnv(context.Background(), nil, sh, "-c", "head -c 1200000 /dev/zero")
+	out, code, err := LaunchWithEnv(context.Background(), WorkingDir(), nil, sh, "-c", "head -c 1200000 /dev/zero")
 	if code != 0 || err != nil || len(out) != QueryMaxOutput {
 		t.Fatalf("read %d bytes (%d %v), want %d", len(out), code, err, QueryMaxOutput)
 	}
@@ -167,7 +169,7 @@ func TestLaunchWithEnvLeavesTheProgramRunningPastItsContext(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 			defer cancel()
 			start := time.Now()
-			out, code, err := LaunchWithEnv(ctx, nil, shell, "-c", script, shell, pidFile, marker)
+			out, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, shell, "-c", script, shell, pidFile, marker)
 			if elapsed := time.Since(start); elapsed > 450*time.Millisecond {
 				t.Fatalf("LaunchWithEnv returned %v after a 50ms deadline", elapsed)
 			}
@@ -203,7 +205,7 @@ func TestLaunchWithEnvStartsNothingOnAnEndedContext(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, code, err := LaunchWithEnv(ctx, nil, sh, "-c", `echo ran > "$1"`, sh, marker)
+	_, code, err := LaunchWithEnv(ctx, WorkingDir(), nil, sh, "-c", `echo ran > "$1"`, sh, marker)
 	if code != 1 || !errors.Is(err, context.Canceled) {
 		t.Fatalf("on an ended ctx = %d %v, want 1 and context.Canceled", code, err)
 	}
@@ -238,10 +240,10 @@ func TestQueryWithEnv(t *testing.T) {
 			}
 			t.Setenv("KAE_QUERY_TEST", "inherited")
 			ctx := context.Background()
-			if out, code := QueryWithEnv(ctx, []string{"KAE_QUERY_TEST=set"}, shell, "-c", `printf '%s' "$KAE_QUERY_TEST"`); out != "set" || code != 0 {
+			if out, code := QueryWithEnv(ctx, WorkingDir(), []string{"KAE_QUERY_TEST=set"}, shell, "-c", `printf '%s' "$KAE_QUERY_TEST"`); out != "set" || code != 0 {
 				t.Fatalf("out = %q, code = %d; want the extra entry over the inherited one", out, code)
 			}
-			if out, code := QueryWithEnv(ctx, nil, shell, "-c", "echo partial; exit 3"); out != "partial\n" || code != 3 {
+			if out, code := QueryWithEnv(ctx, WorkingDir(), nil, shell, "-c", "echo partial; exit 3"); out != "partial\n" || code != 3 {
 				t.Fatalf("out = %q, code = %d, want partial and 3", out, code)
 			}
 
@@ -250,7 +252,7 @@ func TestQueryWithEnv(t *testing.T) {
 			pidFile := filepath.Join(t.TempDir(), "pid")
 			t.Cleanup(func() { killPidFile(pidFile) })
 			start := time.Now()
-			out, code := QueryWithEnv(ctx, nil, shell, "-c", `sleep 10 & echo $! > "$1"; echo '{"status":"running"}'`, "query", pidFile)
+			out, code := QueryWithEnv(ctx, WorkingDir(), nil, shell, "-c", `sleep 10 & echo $! > "$1"; echo '{"status":"running"}'`, "query", pidFile)
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
 				t.Fatalf("QueryWithEnv waited %v for the program's background child", elapsed)
 			}
@@ -264,7 +266,7 @@ func TestQueryWithEnv(t *testing.T) {
 			deadline, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 			defer cancel()
 			start = time.Now()
-			if _, code := QueryWithEnv(deadline, nil, shell, "-c", "exec sleep 5"); code == 0 {
+			if _, code := QueryWithEnv(deadline, WorkingDir(), nil, shell, "-c", "exec sleep 5"); code == 0 {
 				t.Fatal("a program killed at the deadline reported success")
 			}
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
@@ -272,7 +274,7 @@ func TestQueryWithEnv(t *testing.T) {
 			}
 		})
 	}
-	if out, code := QueryWithEnv(context.Background(), nil, "/nonexistent/kae-status"); code == 0 || out != "" {
+	if out, code := QueryWithEnv(context.Background(), WorkingDir(), nil, "/nonexistent/kae-status"); code == 0 || out != "" {
 		t.Fatalf("an unstartable program = %q %d", out, code)
 	}
 }
@@ -283,7 +285,7 @@ func TestQueryWithEnvCapsTheOutput(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh")
 	}
-	out, code := QueryWithEnv(context.Background(), nil, sh, "-c", "head -c 1100000 /dev/zero")
+	out, code := QueryWithEnv(context.Background(), WorkingDir(), nil, sh, "-c", "head -c 1100000 /dev/zero")
 	if code != 0 || len(out) != QueryMaxOutput {
 		t.Fatalf("read %d bytes (code %d), want %d", len(out), code, QueryMaxOutput)
 	}
@@ -341,7 +343,7 @@ func TestQueryWithEnvKeepsTheStartWhileAChildWrites(t *testing.T) {
 	const first = `{"status":"running"}`
 	for i := range 20 {
 		pidFile := filepath.Join(t.TempDir(), "pid")
-		out, code := QueryWithEnv(context.Background(), nil, sh, "-c",
+		out, code := QueryWithEnv(context.Background(), WorkingDir(), nil, sh, "-c",
 			`echo '`+first+`'; (while :; do echo log; done) & echo $! > "$1"`, "query", pidFile)
 		killPidFile(pidFile)
 		if code != 0 || !strings.HasPrefix(out, first+"\n") {

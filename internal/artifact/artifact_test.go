@@ -11,6 +11,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 func TestFileKindRoundTrip(t *testing.T) {
@@ -243,7 +244,11 @@ type fakeRunner struct {
 	accounts map[string]string
 }
 
-func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (f *fakeRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+}
+
+func (f *fakeRunner) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	if name != "security" {
 		return "", "unexpected command " + name, 1
 	}
@@ -288,8 +293,8 @@ func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string
 	return "", "unexpected args", 1
 }
 
-func (f *fakeRunner) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return f.Run(ctx, name, args...)
+func (f *fakeRunner) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return f.answer(ctx, name, args...)
 }
 
 func TestKeychainKindRoundTrip(t *testing.T) {
@@ -601,7 +606,11 @@ func flagVal(args []string, flag string) string {
 	return ""
 }
 
-func (f *acctFakeRunner) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (f *acctFakeRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+}
+
+func (f *acctFakeRunner) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	if name != "security" {
 		return "", "unexpected command " + name, 1
 	}
@@ -652,8 +661,8 @@ func (f *acctFakeRunner) Run(_ context.Context, name string, args ...string) (st
 	return "", "unexpected args", 1
 }
 
-func (f *acctFakeRunner) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return f.Run(ctx, name, args...)
+func (f *acctFakeRunner) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return f.answer(ctx, name, args...)
 }
 
 // TestKeychainMatchAccountScopesToAccount covers agy's gemini/antigravity item:

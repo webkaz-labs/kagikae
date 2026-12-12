@@ -17,10 +17,10 @@ import (
 // waiting on a dialog would; it then returns a payload that must not count.
 type blockingRunner struct{ runnertest.Fake }
 
-func (r *blockingRunner) Run(ctx context.Context, name string, args ...string) (string, string, int) {
-	r.Fake.Run(ctx, name, args...)
+func (r *blockingRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	r.Fake.Run(ctx, req)
 	<-ctx.Done()
-	return r.Stdout, "", 0
+	return runner.Result{Stdout: r.Stdout}
 }
 
 func TestReadThroughSecurity(t *testing.T) {

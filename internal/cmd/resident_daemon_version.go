@@ -92,7 +92,7 @@ func (app *App) queryDaemonVersion(ctx context.Context, spec adapter.DaemonSpec)
 	if err != nil || !filepath.IsAbs(binary) {
 		return "", constants.ExitUnsupported
 	}
-	return runner.QueryWithEnv(ctx, spec.Env, binary, spec.Status[1:]...)
+	return runner.QueryWithEnv(ctx, runner.WorkingDir(), spec.Env, binary, spec.Status[1:]...)
 }
 
 // socketMoved reports whether a running daemon's reported socket is not the

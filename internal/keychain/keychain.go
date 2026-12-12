@@ -50,7 +50,7 @@ func commandFailed(code int, msg *l10n.Error) error {
 // ErrInteractionNotAllowed means exit 36; any other error means the check
 // itself failed, which proves nothing about the Keychain.
 func CheckInteraction(ctx context.Context) error {
-	_, stderr, code := runner.Run(ctx, "security", "show-keychain-info")
+	_, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security", "show-keychain-info"))
 	if code == 0 {
 		return nil
 	}
@@ -101,7 +101,7 @@ func readItem(ctx context.Context, service, account string) (payload []byte, fou
 		args = append(args, "-a", account)
 	}
 	args = append(args, "-w")
-	stdout, stderr, code := runner.Run(ctx, "security", args...)
+	stdout, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security", args...))
 	if code != 0 {
 		if strings.Contains(stderr, NotFoundMarker) {
 			if c := cacheFrom(ctx); c != nil {
@@ -197,7 +197,7 @@ func itemExists(ctx context.Context, service, account string) (bool, error) {
 	if account != "" {
 		args = append(args, "-a", account)
 	}
-	_, stderr, code := runner.Run(ctx, "security", args...)
+	_, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security", args...))
 	if code == 0 {
 		return true, nil
 	}
@@ -215,8 +215,8 @@ func ItemAccount(ctx context.Context, service string) (string, bool, error) {
 			return e.account, e.found, nil
 		}
 	}
-	stdout, stderr, code := runner.Run(ctx, "security",
-		"find-generic-password", "-s", service)
+	stdout, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security",
+		"find-generic-password", "-s", service))
 	if code != 0 {
 		if strings.Contains(stderr, NotFoundMarker) {
 			if c := cacheFrom(ctx); c != nil {
@@ -247,8 +247,8 @@ func ItemAccount(ctx context.Context, service string) (string, bool, error) {
 // trusted-application list, so the owning tool can still read the item
 // afterwards without a keychain prompt.
 func WriteItem(ctx context.Context, service, account string, payload []byte) error {
-	_, stderr, code := runner.Run(ctx, "security",
-		"add-generic-password", "-U", "-s", service, "-a", account, "-w", string(payload))
+	_, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security",
+		"add-generic-password", "-U", "-s", service, "-a", account, "-w", string(payload)))
 	if code != 0 {
 		return commandFailed(code, l10n.Errorf("security add-generic-password %q failed (exit %d): %s", service, code, runner.Snippet(stderr)))
 	}
@@ -277,7 +277,7 @@ func deleteItem(ctx context.Context, service, account string) error {
 	if account != "" {
 		args = append(args, "-a", account)
 	}
-	_, stderr, code := runner.Run(ctx, "security", args...)
+	_, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security", args...))
 	if code != 0 {
 		if strings.Contains(stderr, NotFoundMarker) {
 			if c := cacheFrom(ctx); c != nil {

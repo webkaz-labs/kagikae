@@ -402,7 +402,7 @@ func nativeConfigKeychainExists(ctx context.Context, env []string, service, acco
 
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	_, stderr, code := runner.RunWithEnv(ctx, env, "/usr/bin/security", "find-generic-password", "-s", service, "-a", account)
+	_, stderr, code := runner.RunWithEnv(ctx, runner.WorkingDir(), env, "/usr/bin/security", "find-generic-password", "-s", service, "-a", account)
 	if code == 0 && ctx.Err() == nil {
 		if loginKeychain != "" {
 			// An ambient hit after an empty scoped search is unverified.
@@ -442,7 +442,7 @@ func nativeConfigKeychainCleanup(env []string, service, account, loginKeychain s
 		if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
 			return ErrBrowserLoginCleanup
 		}
-		_, stderr, code := runner.RunWithEnv(ctx, env, "/usr/bin/security", args...)
+		_, stderr, code := runner.RunWithEnv(ctx, runner.WorkingDir(), env, "/usr/bin/security", args...)
 		if ctx.Err() != nil || (code != 0 && !strings.Contains(stderr, keychain.NotFoundMarker)) {
 			return ErrBrowserLoginCleanup
 		}

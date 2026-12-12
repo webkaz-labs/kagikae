@@ -15,7 +15,9 @@ import (
 func withRunWithEnv(t *testing.T, fake func(ctx context.Context, extraEnv []string, name string, args ...string) (string, string, int), fn func()) {
 	t.Helper()
 	saved := runner.RunWithEnv
-	runner.RunWithEnv = fake
+	runner.RunWithEnv = func(ctx context.Context, _ string, extraEnv []string, name string, args ...string) (string, string, int) {
+		return fake(ctx, extraEnv, name, args...)
+	}
 	defer func() { runner.RunWithEnv = saved }()
 	fn()
 }

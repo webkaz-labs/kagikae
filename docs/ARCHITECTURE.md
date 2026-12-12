@@ -108,6 +108,13 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   (`open` / `xdg-open`) — goes through `runner.Launch`: stdin and stdout to the
   null device, stderr to kae's, and a wait for the opener process only; a runner
   without `Launch` (a test double) answers through `Run`.
+- Every subprocess call names an absolute working directory, and none inherits
+  kae's: a `runner.Request` (or the `dir` argument of the other seams) whose
+  `Dir` is empty or relative is refused before anything starts, and
+  `runner.Request.Env` is the child's whole environment (`runner.Environ`).
+  Each call gets kae's working directory (`runner.WorkingDir`, refused when it
+  cannot be resolved). `TestEveryRunnerCallNamesItsDir`
+  fails on a call site that leaves the directory out or writes it as a literal.
 - **Resident-process seams.** The daemon probe dials a Unix socket, which is not a
   subprocess: it goes through `App.dialUnix` (default `net.Dialer.DialContext`) into
   `internal/wsrpc`, and tests serve a fake daemon on a real Unix socket so the

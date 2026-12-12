@@ -157,13 +157,13 @@ const excludeBannerLine = "# kagikae per-directory files (machine-specific; do n
 //     the directory being bound, which may be any depth below the root, so the
 //     entry needs --show-prefix in front of it. Without that, pinning a
 //     subdirectory writes a rule that matches nothing.
-func ensureGitExcluded(ctx context.Context, paths ...string) string {
+func ensureGitExcluded(ctx context.Context, dir string, paths ...string) string {
 	if len(paths) == 0 {
 		return "" // nothing to record: do not even ask git where to record it
 	}
 	// One call for both values; the prefix keeps its trailing slash, and is
 	// empty at the repository root.
-	first, prefixLine, out, ran, ok := gitRevParsePair(ctx, "--git-common-dir", "--show-prefix")
+	first, prefixLine, out, ran, ok := gitRevParsePair(ctx, dir, "--git-common-dir", "--show-prefix")
 	if !ran {
 		return "" // no repository here, or no git to ask: nothing to tell
 	}
@@ -257,9 +257,10 @@ func ensureGitExcluded(ctx context.Context, paths ...string) string {
 // newline is a legal byte in a path component, so a path containing one would
 // otherwise be read truncated. Only the line ending is trimmed: a leading space
 // is a legal first character of a path component, and TrimSpace would eat it.
-// out is git's raw answer, for a caller's diagnostic.
-func gitRevParsePair(ctx context.Context, flags ...string) (first, second, out string, ran, ok bool) {
-	out, _, code := runner.Run(ctx, "git", append([]string{"rev-parse"}, flags...)...)
+// out is git's raw answer, for a caller's diagnostic. git runs in dir, the
+// caller's working directory.
+func gitRevParsePair(ctx context.Context, dir string, flags ...string) (first, second, out string, ran, ok bool) {
+	out, _, code := runner.Run(ctx, runner.Command(dir, "git", append([]string{"rev-parse"}, flags...)...))
 	if code != 0 {
 		return "", "", out, false, false
 	}

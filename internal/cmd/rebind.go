@@ -197,7 +197,7 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	if reviewed == nil {
 		reportf("Re-bound %s to account %s (%s; sessions/settings unchanged)", tool, accountName, info.Mode)
 	}
-	excludedVia := ensureGitExcluded(ctx, linked...)
+	excludedVia := ensureGitExcluded(ctx, absDir, linked...)
 	if reviewed == nil {
 		app.reportStoreLinks(linked, removed, excludedVia)
 	}

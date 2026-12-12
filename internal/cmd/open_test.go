@@ -341,7 +341,7 @@ func TestNavigateNeverCarriesACredential(t *testing.T) {
 // unstartable is a runner whose Launch cannot start the program.
 type unstartable struct{ runnertest.Fake }
 
-func (u *unstartable) Launch(context.Context, string, ...string) (int, error) {
+func (u *unstartable) Launch(context.Context, runner.Request) (int, error) {
 	return 1, errors.New("exec: no such file")
 }
 

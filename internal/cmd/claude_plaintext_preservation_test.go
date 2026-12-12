@@ -22,14 +22,9 @@ type recordingSecurity struct {
 	calls [][]string
 }
 
-func (r *recordingSecurity) Run(ctx context.Context, name string, args ...string) (string, string, int) {
-	r.calls = append(r.calls, append([]string{name}, args...))
-	return r.Fake.Run(ctx, name, args...)
-}
-
-func (r *recordingSecurity) RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	r.calls = append(r.calls, append([]string{name}, args...))
-	return r.Fake.RunInput(ctx, stdin, name, args...)
+func (r *recordingSecurity) Run(ctx context.Context, req runner.Request) runner.Result {
+	r.calls = append(r.calls, append([]string{req.Name}, req.Args...))
+	return r.Fake.Run(ctx, req)
 }
 
 // assertNoClaudeItemWrite fails when kae asked security to write any item of

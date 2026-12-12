@@ -344,9 +344,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				stubHeadlessReloginTimeout(t, first, os.ErrDeadlineExceeded, false)
 				oldOpen := runner.QueryBounded
 				t.Cleanup(func() { runner.QueryBounded = oldOpen })
-				runner.QueryBounded = func(_ context.Context, executable string, args ...string) (string, int) {
+				runner.QueryBounded = func(_ context.Context, dir string, executable string, args ...string) (string, int) {
 					if executable != "/usr/bin/open" {
-						return oldOpen(t.Context(), executable, args...)
+						return oldOpen(t.Context(), dir, executable, args...)
 					}
 					if !slices.Contains(args, second) || slices.Contains(args, first) {
 						t.Fatal("expected a fresh authorization in Chrome")

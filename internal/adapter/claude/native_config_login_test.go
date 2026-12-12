@@ -260,11 +260,12 @@ esac
 			}
 			originalRun := runner.RunWithEnv
 			t.Cleanup(func() { runner.RunWithEnv = originalRun })
-			runner.RunWithEnv = func(ctx context.Context, childEnv []string, cmd string, args ...string) (string, string, int) {
+			runner.RunWithEnv = func(ctx context.Context, _ string, childEnv []string, cmd string, args ...string) (string, string, int) {
 				if !slices.Contains(childEnv, "HOME="+root) || !slices.Contains(childEnv, "USER=main") {
 					t.Fatal("Keychain did not receive the same HOME and user as the provider")
 				}
-				return fake.Run(ctx, cmd, args...)
+				res := fake.Run(ctx, runner.Command(runner.WorkingDir(), cmd, args...))
+				return res.Stdout, res.Stderr, res.Code
 			}
 			runner.With(fake, func() {
 				opened := false

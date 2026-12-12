@@ -556,7 +556,11 @@ type claudeLaunchctlFixture struct {
 	beforeBootstrap       func()
 }
 
-func (f *claudeLaunchctlFixture) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (f *claudeLaunchctlFixture) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, nil)
+}
+
+func (f *claudeLaunchctlFixture) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	f.t.Helper()
 	label := f.agent.domain + "/com.webkaz-labs.kagikae.login-maintenance.claude"
 	if name != "/bin/launchctl" {

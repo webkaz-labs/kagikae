@@ -20,8 +20,8 @@ func (keychainBackend) Get(ctx context.Context, key string) ([]byte, bool, error
 	if err := validateKey(key); err != nil {
 		return nil, false, err
 	}
-	stdout, stderr, code := runner.Run(ctx, "security",
-		"find-generic-password", "-s", Service, "-a", key, "-w")
+	stdout, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security",
+		"find-generic-password", "-s", Service, "-a", key, "-w"))
 	if code != 0 {
 		if strings.Contains(stderr, keychain.NotFoundMarker) {
 			return nil, false, nil
@@ -39,8 +39,8 @@ func (keychainBackend) Set(ctx context.Context, key string, value []byte) error 
 	if err := validateKey(key); err != nil {
 		return err
 	}
-	_, stderr, code := runner.Run(ctx, "security",
-		"add-generic-password", "-U", "-s", Service, "-a", key, "-w", encodePayload(value))
+	_, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security",
+		"add-generic-password", "-U", "-s", Service, "-a", key, "-w", encodePayload(value)))
 	if code != 0 {
 		return l10n.Errorf("security add-generic-password failed (exit %d): %s", code, runner.Snippet(stderr))
 	}
@@ -51,8 +51,8 @@ func (keychainBackend) Delete(ctx context.Context, key string) error {
 	if err := validateKey(key); err != nil {
 		return err
 	}
-	_, stderr, code := runner.Run(ctx, "security",
-		"delete-generic-password", "-s", Service, "-a", key)
+	_, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "security",
+		"delete-generic-password", "-s", Service, "-a", key))
 	if code != 0 && !strings.Contains(stderr, keychain.NotFoundMarker) {
 		return l10n.Errorf("security delete-generic-password failed (exit %d)", code)
 	}

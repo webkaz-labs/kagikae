@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 func TestProductionWriteObservation(t *testing.T) {
@@ -25,11 +27,13 @@ func TestProductionWriteObservation(t *testing.T) {
 func TestObserverRefusesUnmodeledSubprocesses(t *testing.T) {
 	o := &observer{}
 	for _, command := range []struct{ name, operation string }{{"/usr/bin/security", "find-generic-password"}, {"security", "delete-generic-password"}, {"other", "read"}} {
-		if _, _, code := o.Run(context.Background(), command.name, command.operation); code == 0 {
+		if res := o.Run(context.Background(), runner.Command(runner.WorkingDir(), command.name, command.operation)); res.Code == 0 {
 			t.Fatal("unexpected subprocess accepted")
 		}
 	}
-	if _, _, code := o.RunInput(context.Background(), "", "security", "add-generic-password"); code == 0 {
+	stdin := runner.Command(runner.WorkingDir(), "security", "add-generic-password")
+	stdin.Stdin = strings.NewReader("")
+	if res := o.Run(context.Background(), stdin); res.Code == 0 {
 		t.Fatal("stdin subprocess accepted")
 	}
 }

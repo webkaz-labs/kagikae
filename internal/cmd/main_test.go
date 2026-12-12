@@ -129,26 +129,26 @@ func TestMain(m *testing.M) {
 		return false
 	}
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
-	runner.RunInteractive = func(_ context.Context, _ []string, name string, args ...string) (int, error) {
+	runner.RunInteractive = func(_ context.Context, _ string, _ []string, name string, args ...string) (int, error) {
 		panicUnstubbedRunner("runner.RunInteractive", name, args)
 		return 1, nil
 	}
-	runner.RunWithEnv = func(_ context.Context, _ []string, name string, args ...string) (string, string, int) {
+	runner.RunWithEnv = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, string, int) {
 		panicUnstubbedRunner("runner.RunWithEnv", name, args)
 		return "", "", 1
 	}
 
-	runner.LaunchWithEnv = func(_ context.Context, _ []string, name string, args ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		panicUnstubbedRunner("runner.LaunchWithEnv", name, args)
 		return "", 1, nil
 	}
 
-	runner.QueryWithEnv = func(_ context.Context, _ []string, name string, args ...string) (string, int) {
+	runner.QueryWithEnv = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int) {
 		panicUnstubbedRunner("runner.QueryWithEnv", name, args)
 		return "", 1
 	}
 
-	runner.QueryBounded = func(_ context.Context, name string, args ...string) (string, int) {
+	runner.QueryBounded = func(_ context.Context, _ string, name string, args ...string) (string, int) {
 		panicUnstubbedRunner("runner.QueryBounded", name, args)
 		return "", 1
 	}
@@ -280,18 +280,15 @@ type cmdTestRunnerGuard struct {
 	next runner.Runner
 }
 
-func (g cmdTestRunnerGuard) Run(ctx context.Context, name string, args ...string) (string, string, int) {
-	if isCredentialProgram(name) || isDesktopProgram(name) {
-		panicUnstubbedRunner("runner.Default.Run", name, args)
+func (g cmdTestRunnerGuard) Run(ctx context.Context, req runner.Request) runner.Result {
+	if isCredentialProgram(req.Name) || isDesktopProgram(req.Name) {
+		seam := "runner.Default.Run"
+		if req.Stdin != nil {
+			seam = "runner.Default.RunInput" // the label of a run with input
+		}
+		panicUnstubbedRunner(seam, req.Name, req.Args)
 	}
-	return g.next.Run(ctx, name, args...)
-}
-
-func (g cmdTestRunnerGuard) RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	if isCredentialProgram(name) || isDesktopProgram(name) {
-		panicUnstubbedRunner("runner.Default.RunInput", name, args)
-	}
-	return g.next.RunInput(ctx, stdin, name, args...)
+	return g.next.Run(ctx, req)
 }
 
 func isCredentialProgram(name string) bool {
@@ -420,7 +417,7 @@ func TestTMPDIRGuardChild(t *testing.T) {
 		t.Skip("helper process only")
 	}
 	if os.Getenv(testGitOverrideEnv) != "" {
-		if got := ensureGitExcluded(context.Background(), ".config/mise/conf.d/kagikae.toml"); got != "" {
+		if got := ensureGitExcluded(context.Background(), runner.WorkingDir(), ".config/mise/conf.d/kagikae.toml"); got != "" {
 			t.Fatalf("outside cwd unexpectedly resolved a git exclude: %s", got)
 		}
 	}
@@ -438,7 +435,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "default",
 			run: func() {
-				runner.Run(context.Background(), "security", "add-generic-password", "-s", "svc", "-w", secretValue)
+				runner.Run(context.Background(), runner.Command(runner.WorkingDir(), "security", "add-generic-password", "-s", "svc", "-w", secretValue))
 			},
 			wantSeam: "runner.Default.Run",
 			wantArg:  "add-generic-password",
@@ -446,7 +443,9 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "default input",
 			run: func() {
-				runner.RunInput(context.Background(), secretValue, "secret-tool", "store", "key", "value")
+				req := runner.Command(runner.WorkingDir(), "secret-tool", "store", "key", "value")
+				req.Stdin = strings.NewReader(secretValue)
+				runner.Run(context.Background(), req)
 			},
 			wantSeam: "runner.Default.RunInput",
 			wantArg:  "store",
@@ -454,7 +453,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "interactive",
 			run: func() {
-				runner.RunInteractive(context.Background(), []string{"TOKEN=" + secretValue}, "claude", "login")
+				runner.RunInteractive(context.Background(), runner.WorkingDir(), []string{"TOKEN=" + secretValue}, "claude", "login")
 			},
 			wantSeam: "runner.RunInteractive",
 			wantArg:  "login",
@@ -462,7 +461,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "with env",
 			run: func() {
-				runner.RunWithEnv(context.Background(), []string{"TOKEN=" + secretValue}, "gh", "api", "user")
+				runner.RunWithEnv(context.Background(), runner.WorkingDir(), []string{"TOKEN=" + secretValue}, "gh", "api", "user")
 			},
 			wantSeam: "runner.RunWithEnv",
 			wantArg:  "user",
@@ -470,7 +469,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "query bounded",
 			run: func() {
-				runner.QueryBounded(context.Background(), "herdr", "pane", "current", "--current")
+				runner.QueryBounded(context.Background(), runner.WorkingDir(), "herdr", "pane", "current", "--current")
 			},
 			wantSeam: "runner.QueryBounded",
 			wantArg:  "current",
@@ -478,7 +477,7 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 		{
 			name: "query with env",
 			run: func() {
-				runner.QueryWithEnv(context.Background(), []string{"TOKEN=" + secretValue}, "codex", "app-server", "daemon", "version")
+				runner.QueryWithEnv(context.Background(), runner.WorkingDir(), []string{"TOKEN=" + secretValue}, "codex", "app-server", "daemon", "version")
 			},
 			wantSeam: "runner.QueryWithEnv",
 			wantArg:  "version",
@@ -536,12 +535,14 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 func TestRunnerGuardDelegatesNonCredentialCommands(t *testing.T) {
 	fake := &runnertest.Fake{Stdout: "ok", Code: 0}
 	guard := cmdTestRunnerGuard{next: fake}
-	out, _, code := guard.Run(context.Background(), "git", "rev-parse", "--show-toplevel")
-	if out != "ok" || code != 0 || fake.Name != "git" {
+	res := guard.Run(context.Background(), runner.Command(runner.WorkingDir(), "git", "rev-parse", "--show-toplevel"))
+	if out, code := res.Stdout, res.Code; out != "ok" || code != 0 || fake.Name != "git" {
 		t.Fatalf("non-credential command was not delegated: out=%q code=%d call=%s %v", out, code, fake.Name, fake.Args)
 	}
 
-	guard.RunInput(context.Background(), "input", "cat")
+	input := runner.Command(runner.WorkingDir(), "cat")
+	input.Stdin = strings.NewReader("input")
+	guard.Run(context.Background(), input)
 	if fake.Name != "cat" || fake.Stdin != "input" {
 		t.Fatalf("non-credential RunInput lost its invocation: call=%s %v stdin=%q", fake.Name, fake.Args, fake.Stdin)
 	}

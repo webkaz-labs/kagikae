@@ -11,6 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // storeLinkTestApp is the two-linkable-tool fixture the link tests need: profile
@@ -342,7 +343,11 @@ func TestRunPinRecordsTheStoreLinksInTheExcludeFile(t *testing.T) {
 // banner below.
 type revParseCounter struct{ calls int }
 
-func (r *revParseCounter) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (r *revParseCounter) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, r.answer, r.answerInput)
+}
+
+func (r *revParseCounter) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	if name == "git" && len(args) > 0 && args[0] == "rev-parse" {
 		r.calls++
 		return ".git\n\n", "", 0
@@ -350,8 +355,8 @@ func (r *revParseCounter) Run(_ context.Context, name string, args ...string) (s
 	return "", "", 1
 }
 
-func (r *revParseCounter) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return r.Run(ctx, name, args...)
+func (r *revParseCounter) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return r.answer(ctx, name, args...)
 }
 
 // A bind records the fragment and the store links it just made as **one** group:

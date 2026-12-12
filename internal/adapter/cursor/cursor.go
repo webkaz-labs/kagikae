@@ -136,7 +136,7 @@ const statusLoginMarker = "Logged in as "
 // names the explicit form). cursor-agent status may hit the network — acceptable
 // on the interactive `kae add` path. Runs through the runner seam.
 func (Cursor) Identity(ctx context.Context, _ adapter.Env) (string, error) {
-	stdout, stderr, code := runner.Run(ctx, binaryName, "status")
+	stdout, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), binaryName, "status"))
 	if code != 0 {
 		return "", l10n.Errorf("cursor-agent status failed (exit %d): %s", code, runner.Snippet(stderr))
 	}

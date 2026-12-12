@@ -188,7 +188,7 @@ func resolveClaudeMiseShim(ctx context.Context, binary, mise string) (string, er
 	// HOME, where a mise shim cannot find the installed tool.
 	lookupCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	output, code := runner.QueryBounded(lookupCtx, mise, "which", (claude.Claude{}).Binary())
+	output, code := runner.QueryBounded(lookupCtx, runner.WorkingDir(), mise, "which", (claude.Claude{}).Binary())
 	resolved := strings.TrimSpace(output)
 	if code != 0 || !filepath.IsAbs(resolved) || strings.ContainsAny(resolved, "\r\n") {
 		return "", os.ErrNotExist

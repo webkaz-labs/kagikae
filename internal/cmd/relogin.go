@@ -472,7 +472,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		app.provisionDedicatedChromeSelection(ctx, tool, accountName)
 	}
 	loginEnv = append(loginEnv, app.claudeLoginBrowserEnv(tool, accountName)...)
-	code, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
+	code, err := runner.RunInteractive(ctx, runner.WorkingDir(), loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err))
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // autoStoreKeychain is a stateful `security` double: the Codex Auth item does not
@@ -23,7 +24,11 @@ import (
 // needing stateful command simulation define their own fakes").
 type autoStoreKeychain struct{ payload string }
 
-func (f *autoStoreKeychain) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (f *autoStoreKeychain) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+}
+
+func (f *autoStoreKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	if name != "security" || len(args) == 0 || args[0] != "find-generic-password" {
 		return "", "", 0
 	}
@@ -36,8 +41,8 @@ func (f *autoStoreKeychain) Run(_ context.Context, name string, args ...string) 
 	return "attributes", "", 0
 }
 
-func (f *autoStoreKeychain) RunInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
-	return f.Run(ctx, name, args...)
+func (f *autoStoreKeychain) answerInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
+	return f.answer(ctx, name, args...)
 }
 
 // The login is the one event that can move where a store's credential lives, so the
@@ -112,7 +117,11 @@ type recordingKeychain struct {
 	calls   [][]string
 }
 
-func (f *recordingKeychain) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (f *recordingKeychain) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+}
+
+func (f *recordingKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	f.calls = append(f.calls, append([]string{name}, args...))
 	if name != "security" || len(args) == 0 || args[0] != "find-generic-password" {
 		return "", "", 0
@@ -123,8 +132,8 @@ func (f *recordingKeychain) Run(_ context.Context, name string, args ...string) 
 	return "attributes", "", 0
 }
 
-func (f *recordingKeychain) RunInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
-	return f.Run(ctx, name, args...)
+func (f *recordingKeychain) answerInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
+	return f.answer(ctx, name, args...)
 }
 
 // argValue returns the value following flag in argv.

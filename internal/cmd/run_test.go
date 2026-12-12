@@ -23,7 +23,9 @@ import (
 func withInteractive(t *testing.T, fn func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error)) {
 	t.Helper()
 	saved := runner.RunInteractive
-	runner.RunInteractive = fn
+	runner.RunInteractive = func(ctx context.Context, _ string, extraEnv []string, name string, args ...string) (int, error) {
+		return fn(ctx, extraEnv, name, args...)
+	}
 	t.Cleanup(func() { runner.RunInteractive = saved })
 }
 

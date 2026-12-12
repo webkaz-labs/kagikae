@@ -26,7 +26,7 @@ func TestHerdrSessionProjection(t *testing.T) {
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			calls := 0
-			query := func(ctx context.Context, name string, args ...string) (string, int) {
+			query := func(ctx context.Context, _, name string, args ...string) (string, int) {
 				calls++
 				deadline, ok := ctx.Deadline()
 				if !ok || time.Until(deadline) > 2*time.Second || name != "herdr" || !reflect.DeepEqual(args, []string{"pane", "current", "--current"}) {
@@ -67,7 +67,7 @@ func TestHerdrSessionRejectsReplacementAndUnsafeReplies(t *testing.T) {
 		{"missing pane", `"pane":`, `"other_pane":`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			query := func(context.Context, string, ...string) (string, int) {
+			query := func(context.Context, string, string, ...string) (string, int) {
 				return strings.Replace(herdrReply, tc.old, tc.replacement, 1), 0
 			}
 			got := ObserveHerdrSessions(t.Context(), query, "main", time.Now())
@@ -77,13 +77,13 @@ func TestHerdrSessionRejectsReplacementAndUnsafeReplies(t *testing.T) {
 		})
 	}
 	for _, raw := range []string{"null", "{}", herdrReply + " {}", strings.Repeat(" ", runner.QueryMaxOutput+1), `{"error":{"message":"PRIVATE"}}`} {
-		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, ...string) (string, int) { return raw, 0 }, "main", time.Now())
+		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) { return raw, 0 }, "main", time.Now())
 		if got.State != constants.SessionUnavailable || len(got.Sessions) != 0 {
 			t.Fatal("malformed reply accepted")
 		}
 	}
 	for _, cwd := range []string{`"cwd":null`, `"unused_cwd":"PRIVATE"`} {
-		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, ...string) (string, int) {
+		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) {
 			return strings.Replace(herdrReply, `"cwd":"/code/side-project"`, cwd, 1), 0
 		}, "main", time.Now())
 		if got.State != constants.SessionAvailable || got.Sessions[0].CWD != "" {
@@ -124,7 +124,7 @@ func TestHerdrCallerContext(t *testing.T) {
 
 func TestHerdrQueryFailureAndCancellation(t *testing.T) {
 	for _, id := range []string{"", "unsafe/id"} {
-		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, ...string) (string, int) {
+		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) {
 			t.Fatal("invalid expected ID queried")
 			return "", 0
 		}, id, time.Now())
@@ -135,7 +135,7 @@ func TestHerdrQueryFailureAndCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, id := range []string{"", "unsafe/id", "main"} {
-		got := ObserveHerdrSessions(ctx, func(context.Context, string, ...string) (string, int) {
+		got := ObserveHerdrSessions(ctx, func(context.Context, string, string, ...string) (string, int) {
 			t.Fatal("query after cancellation")
 			return "", 0
 		}, id, time.Now())
@@ -144,7 +144,7 @@ func TestHerdrQueryFailureAndCancellation(t *testing.T) {
 		}
 	}
 	for _, code := range []int{1, -1} {
-		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, ...string) (string, int) { return herdrReply, code }, "main", time.Now())
+		got := ObserveHerdrSessions(t.Context(), func(context.Context, string, string, ...string) (string, int) { return herdrReply, code }, "main", time.Now())
 		if got.State != constants.SessionUnavailable || len(got.Sessions) != 0 {
 			t.Fatal(got)
 		}

@@ -270,7 +270,7 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 		want = wantedStoreLinks(entries)
 	}
 	linked, removed := app.syncStoreLinks(linkableTools(), want)
-	excludeFile := ensureGitExcluded(ctx, append([]string{fragmentRelPath}, linked...)...)
+	excludeFile := ensureGitExcluded(ctx, absDir, append([]string{fragmentRelPath}, linked...)...)
 	// The exclude file is named because it is not a place a user would look, and
 	// it is outside the working tree; when there was no repository to tell, say
 	// nothing about ignoring rather than claiming it.
@@ -433,7 +433,7 @@ func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
 	// `kae unpin` from running a subprocess to record an empty set. The entries an
 	// earlier pin left are kept, like the fragment's own.
 	linked, removed := app.syncStoreLinks(linkableTools(), nil)
-	app.reportStoreLinks(linked, removed, ensureGitExcluded(ctx, linked...))
+	app.reportStoreLinks(linked, removed, ensureGitExcluded(ctx, absDir, linked...))
 	// After the fragment is gone: nothing points at any of this directory's stores
 	// now, so the sweep keeps none of them. Before it, a failure would leave a live
 	// binding whose credential kae had already deleted.

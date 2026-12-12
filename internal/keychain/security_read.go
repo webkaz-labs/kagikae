@@ -50,10 +50,11 @@ func readThroughSecurity(ctx context.Context, run runner.Runner,
 		return nil, false, err
 	}
 	read, stop := context.WithTimeout(ctx, limit)
-	stdout, _, code := run.Run(read, SecurityPath, "find-generic-password", "-s", service, "-a", account, "-w", path)
+	res := run.Run(read, runner.Command(runner.WorkingDir(), SecurityPath, "find-generic-password", "-s", service, "-a", account, "-w", path))
+	stdout := res.Stdout
 	expired := read.Err() != nil
 	stop()
-	if expired || code != 0 || len(stdout) > securityMaxOutput {
+	if expired || res.Code != 0 || res.Err != nil || len(stdout) > securityMaxOutput {
 		return nil, false, errSecurityRead
 	}
 	payload := parseSecurityPassword(stdout)

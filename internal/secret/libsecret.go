@@ -20,8 +20,8 @@ func (libsecretBackend) Get(ctx context.Context, key string) ([]byte, bool, erro
 	if err := validateKey(key); err != nil {
 		return nil, false, err
 	}
-	stdout, stderr, code := runner.Run(ctx, "secret-tool",
-		"lookup", "service", Service, "key", key)
+	stdout, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "secret-tool",
+		"lookup", "service", Service, "key", key))
 	if code != 0 {
 		if strings.TrimSpace(stderr) == "" {
 			return nil, false, nil
@@ -39,8 +39,10 @@ func (libsecretBackend) Set(ctx context.Context, key string, value []byte) error
 	if err := validateKey(key); err != nil {
 		return err
 	}
-	_, stderr, code := runner.RunInput(ctx, encodePayload(value), "secret-tool",
+	req := runner.Command(runner.WorkingDir(), "secret-tool",
 		"store", "--label", Service+"/"+key, "service", Service, "key", key)
+	req.Stdin = strings.NewReader(encodePayload(value))
+	_, stderr, code := runner.Run(ctx, req)
 	if code != 0 {
 		return l10n.Errorf("secret-tool store failed (exit %d): %s", code, runner.Snippet(stderr))
 	}
@@ -51,8 +53,8 @@ func (libsecretBackend) Delete(ctx context.Context, key string) error {
 	if err := validateKey(key); err != nil {
 		return err
 	}
-	_, stderr, code := runner.Run(ctx, "secret-tool",
-		"clear", "service", Service, "key", key)
+	_, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "secret-tool",
+		"clear", "service", Service, "key", key))
 	if code != 0 && strings.TrimSpace(stderr) != "" {
 		return l10n.Errorf("secret-tool clear failed (exit %d): %s", code, runner.Snippet(stderr))
 	}
@@ -65,8 +67,8 @@ func (libsecretBackend) Delete(ctx context.Context, key string) error {
 // value leaks (docs/SECURITY.md). A non-zero exit with empty stderr means no
 // items are stored.
 func (libsecretBackend) Keys(ctx context.Context) ([]string, error) {
-	stdout, stderr, code := runner.Run(ctx, "secret-tool",
-		"search", "--all", "service", Service)
+	stdout, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), "secret-tool",
+		"search", "--all", "service", Service))
 	if code != 0 {
 		if strings.TrimSpace(stderr) == "" {
 			return nil, nil

@@ -22,7 +22,7 @@ func ConfirmOwnedTCPPeer(ctx context.Context, group int, conn net.Conn) bool {
 	groupText := strconv.Itoa(group)
 	peer := remote.String() + "->" + local.String()
 	for range 4 {
-		out, code := QueryBounded(ctx, "/usr/sbin/lsof", "-nP", "-a", "-g"+groupText,
+		out, code := QueryBounded(ctx, WorkingDir(), "/usr/sbin/lsof", "-nP", "-a", "-g"+groupText,
 			"-iTCP:"+strconv.Itoa(remote.Port), "-sTCP:ESTABLISHED", "-Fpgfn")
 		if code == 0 {
 			pid := matchingOwnedTCPProcess(out, groupText, peer)

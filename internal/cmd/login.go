@@ -355,7 +355,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if reviewed {
 		reportOperationStage(ctx, ordinaryClaudeLoginDispatched)
 	}
-	loginExit, err := runner.RunInteractive(ctx, loginEnv, command[0], command[1:]...)
+	loginExit, err := runner.RunInteractive(ctx, runner.WorkingDir(), loginEnv, command[0], command[1:]...)
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}

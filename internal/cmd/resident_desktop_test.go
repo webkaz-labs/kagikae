@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 	"github.com/webkaz-labs/kagikae/internal/textui"
 )
 
@@ -59,10 +60,14 @@ type fakeChatGPT struct {
 	restartsAtQuit int
 }
 
-func (a *fakeChatGPT) Run(ctx context.Context, name string, args ...string) (string, string, int) {
-	if name != "osascript" {
-		return a.next.Run(ctx, name, args...)
+func (a *fakeChatGPT) Run(ctx context.Context, req runner.Request) runner.Result {
+	if req.Name != "osascript" {
+		return a.next.Run(ctx, req)
 	}
+	return runnertest.Answer(ctx, req, a.answer, nil)
+}
+
+func (a *fakeChatGPT) answer(ctx context.Context, _ string, args ...string) (string, string, int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if len(args) < 2 || args[1] != `set i to "`+chatGPTBundleID+`"` {
@@ -120,18 +125,11 @@ func (a *fakeChatGPT) query(ctx context.Context) (string, string, int) {
 	return "false\n", "", 0
 }
 
-func (a *fakeChatGPT) RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	if name == "osascript" {
-		return a.Run(ctx, name, args...)
-	}
-	return a.next.RunInput(ctx, stdin, name, args...)
-}
-
-func (a *fakeChatGPT) Launch(_ context.Context, name string, args ...string) (int, error) {
+func (a *fakeChatGPT) Launch(_ context.Context, req runner.Request) (int, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.calls = append(a.calls, name)
-	a.openArgv = append([]string(nil), args...)
+	a.calls = append(a.calls, req.Name)
+	a.openArgv = append([]string(nil), req.Args...)
 	return a.openCode, nil
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 func TestRunClaudeKeepsLeasesAfterLauncherExit(t *testing.T) {
@@ -29,7 +30,9 @@ func TestRunClaudeKeepsLeasesAfterLauncherExit(t *testing.T) {
 		seedClaude(t, app, mainToken, "main")
 		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 		mustExit(t, constants.ExitOK, code, out)
-		withInteractive(t, osRunInteractive)
+		withInteractive(t, func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
+			return osRunInteractive(ctx, runner.WorkingDir(), extraEnv, name, args...)
+		})
 		child := []string{"/bin/sh", "-c", `echo ready; read -r release`}
 		code = runRun(ctx, app, opts, os.Getenv(modeEnv), "claude", "main", child)
 		t.Fatalf("launcher returned before being killed with exit %d", code)

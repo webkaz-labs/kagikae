@@ -319,7 +319,7 @@ func (app *App) openPlace(ctx context.Context, opts commonOpts, path string) int
 	}
 	// Launched, not run: xdg-open can leave the file manager holding a captured
 	// pipe, and kae would wait for the file manager to exit.
-	code, err := runner.Launch(ctx, opener, path)
+	code, err := runner.Launch(ctx, runner.Command(runner.WorkingDir(), opener, path))
 	switch {
 	case err != nil:
 		return finish(opts, errf(constants.ExitError, "%s %s: %v", opener, path, err))

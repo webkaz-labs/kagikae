@@ -210,7 +210,7 @@ func TestDoctorDaemonVersionUsesTheBoundExecutable(t *testing.T) {
 	saved := runner.QueryWithEnv
 	t.Cleanup(func() { runner.QueryWithEnv = saved })
 	var calls []queryCall
-	runner.QueryWithEnv = func(_ context.Context, env []string, name string, args ...string) (string, int) {
+	runner.QueryWithEnv = func(_ context.Context, _ string, env []string, name string, args ...string) (string, int) {
 		calls = append(calls, queryCall{env: slices.Clone(env), name: name, args: slices.Clone(args)})
 		return runningAt(movedSocket(t)), 0
 	}

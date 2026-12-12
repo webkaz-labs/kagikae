@@ -181,7 +181,7 @@ func (f *residentFixture) stubRestart(t *testing.T, run func(*restartCall) int) 
 	t.Helper()
 	saved := runner.LaunchWithEnv
 	t.Cleanup(func() { runner.LaunchWithEnv = saved })
-	runner.LaunchWithEnv = func(_ context.Context, extraEnv []string, name string, args ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(_ context.Context, _ string, extraEnv []string, name string, args ...string) (string, int, error) {
 		call := restartCall{argv: append([]string{name}, args...), env: append([]string(nil), extraEnv...)}
 		for _, kv := range append(os.Environ(), extraEnv...) {
 			if v, ok := strings.CutPrefix(kv, "CODEX_HOME="); ok {
@@ -582,12 +582,12 @@ func TestProfileSwitchReconcilesOnce(t *testing.T) {
 	f.stubRestart(t, f.restartTo(t))
 	claudeLockFree := false
 	inner := runner.LaunchWithEnv
-	runner.LaunchWithEnv = func(ctx context.Context, env []string, name string, args ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
 		if held, err := lock.Acquire(f.app.Paths.LocksDir(), constants.ToolClaude); err == nil {
 			claudeLockFree = true
 			held.Release()
 		}
-		return inner(ctx, env, name, args...)
+		return inner(ctx, dir, env, name, args...)
 	}
 	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, "all", "main")
 	if got := codexResidents(t, stdout)[constants.ToolClaude]; len(got) != 0 {
@@ -1001,7 +1001,7 @@ func TestRestartLeftRunningAtTheLimit(t *testing.T) {
 	var probesBefore int32
 	saved := runner.LaunchWithEnv
 	t.Cleanup(func() { runner.LaunchWithEnv = saved })
-	runner.LaunchWithEnv = func(ctx context.Context, _ []string, _ string, _ ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(ctx context.Context, _ string, _ []string, _ string, _ ...string) (string, int, error) {
 		if dl, ok := ctx.Deadline(); ok {
 			deadline = time.Until(dl)
 		}
@@ -1044,9 +1044,9 @@ func TestRestartExitingZeroAfterTheLimitIsRestarted(t *testing.T) {
 	f.app.residentRestartTimeout = 20 * time.Millisecond
 	f.stubRestart(t, f.restartTo(t))
 	inner := runner.LaunchWithEnv
-	runner.LaunchWithEnv = func(ctx context.Context, env []string, name string, args ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
 		<-ctx.Done()
-		return inner(ctx, env, name, args...)
+		return inner(ctx, dir, env, name, args...)
 	}
 	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
@@ -1086,9 +1086,9 @@ func TestRestartStillRunningAtTheLimitKeepsRunning(t *testing.T) {
 	var waited time.Duration
 	finishedInTime := false
 	launch := runner.LaunchWithEnv
-	runner.LaunchWithEnv = func(ctx context.Context, env []string, name string, args ...string) (string, int, error) {
+	runner.LaunchWithEnv = func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
 		start := time.Now()
-		out, code, err := launch(ctx, env, name, args...)
+		out, code, err := launch(ctx, dir, env, name, args...)
 		waited = time.Since(start)
 		_, statErr := os.Stat(marker)
 		finishedInTime = statErr == nil

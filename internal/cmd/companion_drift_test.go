@@ -11,6 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // gitConfigFake answers `git config --get user.<field>` from a per-key map so a
@@ -18,7 +19,11 @@ import (
 // absent from the map is reported unset (exit 1), as real git does.
 type gitConfigFake struct{ values map[string]string }
 
-func (f gitConfigFake) Run(_ context.Context, name string, args ...string) (string, string, int) {
+func (f gitConfigFake) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+}
+
+func (f gitConfigFake) answer(_ context.Context, name string, args ...string) (string, string, int) {
 	if name == "git" && len(args) == 3 && args[0] == "config" && args[1] == "--get" {
 		if v, ok := f.values[args[2]]; ok {
 			return v + "\n", "", 0
@@ -28,8 +33,8 @@ func (f gitConfigFake) Run(_ context.Context, name string, args ...string) (stri
 	return "", "", 0
 }
 
-func (f gitConfigFake) RunInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return f.Run(ctx, name, args...)
+func (f gitConfigFake) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
+	return f.answer(ctx, name, args...)
 }
 
 // driftApp builds a doctor app pinned (via a written fragment) to a profile that

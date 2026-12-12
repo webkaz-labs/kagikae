@@ -36,7 +36,7 @@ func herdrTestApp(t *testing.T) (*App, map[string]string) {
 func stubHerdrQuery(t *testing.T, fn func(context.Context, string, ...string) (string, int)) {
 	t.Helper()
 	saved := runner.QueryBounded
-	runner.QueryBounded = fn
+	runner.QueryBounded = func(ctx context.Context, _, name string, args ...string) (string, int) { return fn(ctx, name, args...) }
 	t.Cleanup(func() { runner.QueryBounded = saved })
 }
 

@@ -55,14 +55,14 @@ func HerdrCallerContext(getenv func(string) string) (expectedID, socket string, 
 
 // ObserveHerdrSessions receives only an already-checked inherited caller context.
 // The exact expected ID prevents a replacement pane occupant satisfying the read.
-func ObserveHerdrSessions(ctx context.Context, query func(context.Context, string, ...string) (string, int), expectedID string, now time.Time) HerdrSessionObservation {
+func ObserveHerdrSessions(ctx context.Context, query func(ctx context.Context, dir, name string, args ...string) (string, int), expectedID string, now time.Time) HerdrSessionObservation {
 	report := EmptyHerdrSessions(now)
 	if !safeSessionID(expectedID) || ctx.Err() != nil {
 		return report
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionTimeout)
 	defer cancel()
-	raw, code := query(ctx, "herdr", "pane", "current", "--current")
+	raw, code := query(ctx, runner.WorkingDir(), "herdr", "pane", "current", "--current")
 	if code != 0 || ctx.Err() != nil || len(raw) > runner.QueryMaxOutput || !utf8.ValidString(raw) {
 		return report
 	}

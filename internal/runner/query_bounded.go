@@ -7,18 +7,20 @@ import (
 	"time"
 )
 
-// QueryBounded captures at most QueryMaxOutput bytes in memory. stdin and stderr
-// are the null device; failures discard stdout. The caller supplies the deadline.
-// Cancellation kills only this command, while WaitDelay bounds inherited pipes.
-// Unlike QueryWithEnv, no file is written. Overridable in tests.
-var QueryBounded = func(ctx context.Context, name string, args ...string) (string, int) {
-	if ctx.Err() != nil {
+// QueryBounded runs a program in dir (Request.Dir's rule) and captures at most
+// QueryMaxOutput bytes in memory. stdin and stderr are the null device; failures
+// discard stdout. The caller supplies the deadline. Cancellation kills only this
+// command, while WaitDelay bounds inherited pipes. Unlike QueryWithEnv, no file is
+// written. Overridable in tests.
+var QueryBounded = func(ctx context.Context, dir, name string, args ...string) (string, int) {
+	if ctx.Err() != nil || checkDir(name, dir) != nil {
 		return "", 1
 	}
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out := boundedQueryOutput{data: make([]byte, 0, QueryMaxOutput), cancel: cancel}
 	cmd := exec.CommandContext(child, name, args...)
+	cmd.Dir = dir
 	cmd.Stdout = &out
 	cmd.WaitDelay = 100 * time.Millisecond
 	err := cmd.Run()

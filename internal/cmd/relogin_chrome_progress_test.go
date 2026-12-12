@@ -27,7 +27,7 @@ func stubChromeOpen(t *testing.T, exit int) {
 	t.Helper()
 	original := runner.QueryBounded
 	t.Cleanup(func() { runner.QueryBounded = original })
-	runner.QueryBounded = func(_ context.Context, name string, _ ...string) (string, int) {
+	runner.QueryBounded = func(_ context.Context, _ string, name string, _ ...string) (string, int) {
 		if name != "/usr/bin/open" {
 			t.Fatalf("unexpected command %s", name)
 		}

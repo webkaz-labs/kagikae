@@ -197,7 +197,7 @@ func ancestorSpellings(dir string) []string {
 // not name the same directory — cwd reached through a symlink inside the
 // repository — git's own toplevel is used instead.
 func gitRepositoryRoot(ctx context.Context, cwd string) string {
-	toplevel, prefixLine, _, _, ok := gitRevParsePair(ctx, "--show-toplevel", "--show-prefix")
+	toplevel, prefixLine, _, _, ok := gitRevParsePair(ctx, cwd, "--show-toplevel", "--show-prefix")
 	if !ok {
 		return ""
 	}
@@ -443,7 +443,7 @@ func (pc *placeContext) belowLevels(ctx context.Context) map[string][]string {
 		found[tool][dir] = true
 	}
 	if pc.repoRoot != "" {
-		for _, rel := range gitListedFiles(ctx) {
+		for _, rel := range gitListedFiles(ctx, pc.cwd) {
 			parts := strings.Split(rel, "/")
 			// The last part is the file itself; a level at index 0 is cwd's own,
 			// which projectLevels already covers.
@@ -470,15 +470,15 @@ func (pc *placeContext) belowLevels(ctx context.Context) map[string][]string {
 }
 
 // gitListedFiles is the repository's tracked and non-ignored files under cwd,
-// relative to cwd. A failure is warned about and yields nothing: the listing is
+// relative to cwd, the directory git runs in. A failure is warned about and yields nothing: the listing is
 // then missing its below rows, which a warning says, and no exit code changes.
-func gitListedFiles(ctx context.Context) []string {
+func gitListedFiles(ctx context.Context, cwd string) []string {
 	// Pathspecs keep a large repository's listing to the files under a level.
 	args := []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}
 	for _, tool := range placeTools() {
 		args = append(args, ":(glob)**/"+projectLevelName(tool)+"/**")
 	}
-	out, stderr, code := runner.Run(ctx, "git", args...)
+	out, stderr, code := runner.Run(ctx, runner.Command(cwd, "git", args...))
 	if code != 0 {
 		warnf("could not list the repository's files (%s), so project levels below this directory are not shown",
 			strings.TrimSpace(runner.Snippet(stderr)))

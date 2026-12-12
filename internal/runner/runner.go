@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -17,23 +18,113 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
+// Request is one run of a program, in the shape of extern's proc.Request so a
+// call site moves onto proc.Runner by a change of type (docs/ROADMAP.md § Shared
+// subprocess library (extern)). It has no mode and no default: every field is
+// what the child gets.
+type Request struct {
+	// Name is the program: a path, or a name looked up on kae's PATH.
+	Name string
+	Args []string
+	// Dir is the child's working directory, required and absolute. kae inherits
+	// no working directory: a call names it, WorkingDir for kae's own.
+	Dir string
+	// Env is the child's whole environment; nil is an empty one. Environ builds
+	// it from kae's own.
+	Env []string
+	// Stdin nil is the null device; a reader is copied into a pipe.
+	Stdin io.Reader
+}
+
+// The refusals of Check, as proc words them.
+var (
+	ErrNoName      = errors.New("runner: the request names no program")
+	ErrNoDir       = errors.New("runner: the request has no working directory")
+	ErrRelativeDir = errors.New("runner: the working directory is not absolute")
+)
+
+// Check is nil for a request a Runner may start, or the refusal. Every Runner
+// refuses what Check refuses before it starts anything.
+func (r Request) Check() error {
+	return checkDir(r.Name, r.Dir)
+}
+
+// Result is what a run left. Code is the exit code, -1 when the child did not
+// exit by itself; NotStarted says no child ran (a refused request, a missing
+// program, a directory that cannot be entered), with Err saying why. Err is
+// also set when the child ran but its streams failed.
+type Result struct {
+	Stdout     string
+	Stderr     string
+	Code       int
+	NotStarted bool
+	Err        error
+}
+
+// NotStartedResult is the Result of a request no child ran for.
+func NotStartedResult(err error) Result {
+	return Result{Code: -1, NotStarted: true, Err: err}
+}
+
+// Runner is the seam for a program kae runs to its end and reads.
 type Runner interface {
-	Run(ctx context.Context, name string, args ...string) (stdout, stderr string, code int)
-	// RunInput is Run with data piped to stdin. Used for commands that must
-	// not receive secrets via argv (e.g. secret-tool store).
-	RunInput(ctx context.Context, stdin string, name string, args ...string) (stdout, stderr string, code int)
+	Run(ctx context.Context, req Request) Result
 }
 
-type OSRunner struct{}
+// Local runs the request as a real child process.
+type Local struct{}
 
-var Default Runner = OSRunner{}
+var Default Runner = Local{}
 
-func Run(ctx context.Context, name string, args ...string) (string, string, int) {
-	return Default.Run(ctx, name, args...)
+// Run runs req through Default and answers in the (stdout, stderr, code) form
+// the call sites read: a child that did not run, or whose streams failed,
+// answers code 1 with the error as stderr.
+func Run(ctx context.Context, req Request) (stdout, stderr string, code int) {
+	if err := req.Check(); err != nil {
+		return tuple(NotStartedResult(err))
+	}
+	return tuple(Default.Run(ctx, req))
 }
 
-func RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	return Default.RunInput(ctx, stdin, name, args...)
+// WorkingDir is kae's working directory as an absolute path, the Dir of a
+// program that reads it, or "" when it cannot be resolved (a deleted
+// directory), which Check refuses rather than running the program elsewhere.
+func WorkingDir() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return dir
+}
+
+func tuple(res Result) (string, string, int) {
+	if res.Err != nil {
+		return res.Stdout, res.Err.Error(), 1
+	}
+	return res.Stdout, res.Stderr, res.Code
+}
+
+// Command is the Request for name with args, run in dir with kae's whole
+// environment and the null device as stdin.
+func Command(dir, name string, args ...string) Request {
+	return Request{Name: name, Args: args, Dir: dir, Env: Environ()}
+}
+
+// Environ is kae's environment with extra appended, as the whole environment of
+// a child: a KEY=VALUE entry replaces kae's value of KEY (the last entry for a
+// key wins), and a bare KEY removes it.
+func Environ(extra ...string) []string {
+	env := os.Environ()
+	for _, entry := range extra {
+		key, _, set := strings.Cut(entry, "=")
+		env = slices.DeleteFunc(env, func(value string) bool {
+			return strings.HasPrefix(value, key+"=")
+		})
+		if set {
+			env = append(env, entry)
+		}
+	}
+	return env
 }
 
 type interactiveOutputKey struct{}
@@ -50,11 +141,15 @@ func InteractiveOutputWithheld(ctx context.Context) bool {
 	return on
 }
 
-// RunInteractive runs a command with inherited stdio for login flows and
-// kae run children. extraEnv entries (KEY=VALUE) are appended to the current
-// environment. Overridable in tests.
-var RunInteractive = func(ctx context.Context, extraEnv []string, name string, args ...string) (int, error) {
+// RunInteractive runs a command in dir (Request.Dir's rule) with inherited stdio
+// for login flows and kae run children. extraEnv entries (KEY=VALUE) are
+// appended to the current environment. Overridable in tests.
+var RunInteractive = func(ctx context.Context, dir string, extraEnv []string, name string, args ...string) (int, error) {
+	if err := checkDir(name, dir); err != nil {
+		return 1, err
+	}
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if InteractiveOutputWithheld(ctx) {
@@ -80,25 +175,13 @@ var RunInteractive = func(ctx context.Context, extraEnv []string, name string, a
 	return 1, err
 }
 
-// RunWithEnv is Run with extra KEY=VALUE entries appended to the environment,
-// for probes that need a specific credential present (e.g. resolving a token's
-// live login by running a CLI with the token in its env var). It captures
-// stdout/stderr like Run; pass a nil extraEnv to run against the ambient
-// environment. Overridable in tests.
-var RunWithEnv = func(ctx context.Context, extraEnv []string, name string, args ...string) (string, string, int) {
-	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	setExtraEnv(cmd, extraEnv)
-	err := cmd.Run()
-	if err == nil {
-		return stdout.String(), stderr.String(), 0
-	}
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		return stdout.String(), stderr.String(), exitErr.ExitCode()
-	}
-	return stdout.String(), err.Error(), 1
+// RunWithEnv runs a program in dir with Environ(extraEnv...) as its whole
+// environment, for probes that need a specific credential present (e.g.
+// resolving a token's live login by running a CLI with the token in its env
+// var). It runs a real child, not Default, and answers as Run does; pass a nil
+// extraEnv for kae's own environment. Overridable in tests.
+var RunWithEnv = func(ctx context.Context, dir string, extraEnv []string, name string, args ...string) (string, string, int) {
+	return tuple(Local{}.Run(ctx, Request{Name: name, Args: args, Dir: dir, Env: Environ(extraEnv...)}))
 }
 
 // Launcher is the optional seam for a program kae starts and does not read.
@@ -107,24 +190,35 @@ var RunWithEnv = func(ctx context.Context, extraEnv []string, name string, args 
 // leaves running (a file manager an opener starts), and Wait would not return
 // until that exits.
 type Launcher interface {
-	Launch(ctx context.Context, name string, args ...string) (int, error)
+	Launch(ctx context.Context, req Request) (int, error)
 }
 
-// Launch runs name through Default's Launch. A Default without one — the
-// Runner test doubles — answers through Run, which records the call; the
+// Launch runs req through Default's Launch after Check. A Default without one —
+// the Runner test doubles — answers through Run, which records the call; the
 // output is dropped.
-func Launch(ctx context.Context, name string, args ...string) (int, error) {
-	if l, ok := Default.(Launcher); ok {
-		return l.Launch(ctx, name, args...)
+func Launch(ctx context.Context, req Request) (int, error) {
+	if err := req.Check(); err != nil {
+		return 1, err
 	}
-	_, _, code := Default.Run(ctx, name, args...)
-	return code, nil
+	if l, ok := Default.(Launcher); ok {
+		return l.Launch(ctx, req)
+	}
+	res := Default.Run(ctx, req)
+	if res.NotStarted {
+		return 1, res.Err
+	}
+	return res.Code, nil
 }
 
 // Launch passes stdin and stdout as the null device and stderr as kae's own,
-// files rather than pipes, so it waits for the program itself only.
-func (OSRunner) Launch(ctx context.Context, name string, args ...string) (int, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+// files rather than pipes, so it waits for the program itself only; req.Stdin is
+// not used.
+func (Local) Launch(ctx context.Context, req Request) (int, error) {
+	if err := req.Check(); err != nil {
+		return 1, err
+	}
+	cmd := exec.CommandContext(ctx, req.Name, req.Args...)
+	cmd.Dir, cmd.Env = req.Dir, append([]string{}, req.Env...)
 	cmd.Stderr = os.Stderr // Stdin and Stdout nil: the null device
 	return launchResult(cmd.Run())
 }
@@ -146,8 +240,11 @@ var ErrStillRunning = errors.New("still running")
 // with at most QueryMaxOutput bytes of its stdout (empty when they cannot be
 // read). A ctx already ended starts nothing: 1 and ctx's error, as does a
 // temporary file that cannot be made. Overridable in tests.
-var LaunchWithEnv = func(ctx context.Context, extraEnv []string, name string, args ...string) (stdout string, code int, err error) {
+var LaunchWithEnv = func(ctx context.Context, dir string, extraEnv []string, name string, args ...string) (stdout string, code int, err error) {
 	if err := ctx.Err(); err != nil {
+		return "", 1, err
+	}
+	if err := checkDir(name, dir); err != nil {
 		return "", 1, err
 	}
 	out, err := unlinkedTemp("kae-launch-*")
@@ -158,6 +255,7 @@ var LaunchWithEnv = func(ctx context.Context, extraEnv []string, name string, ar
 	// also when the program is left running.
 	defer func() { _ = out.Close() }()
 	cmd := exec.Command(name, args...) // Stdin, Stderr nil: the null device
+	cmd.Dir = dir
 	cmd.Stdout = out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	setExtraEnv(cmd, extraEnv)
@@ -207,6 +305,20 @@ func setExtraEnv(cmd *exec.Cmd, extraEnv []string) {
 	}
 }
 
+// checkDir is Check, also for the seams that take name and dir apart from a
+// Request.
+func checkDir(name, dir string) error {
+	switch {
+	case name == "":
+		return ErrNoName
+	case dir == "":
+		return ErrNoDir
+	case !filepath.IsAbs(dir):
+		return ErrRelativeDir
+	}
+	return nil
+}
+
 // QueryMaxOutput caps how much of a QueryWithEnv or LaunchWithEnv program's
 // stdout is read.
 const QueryMaxOutput = 1 << 20
@@ -223,13 +335,17 @@ const QueryMaxOutput = 1 << 20
 // running write is not capped, only kae's read of it. code is the exit status,
 // -1 when ctx killed the program, and 1 when it could not be started or its
 // output could not be read. Overridable in tests.
-var QueryWithEnv = func(ctx context.Context, extraEnv []string, name string, args ...string) (stdout string, code int) {
+var QueryWithEnv = func(ctx context.Context, dir string, extraEnv []string, name string, args ...string) (stdout string, code int) {
+	if checkDir(name, dir) != nil {
+		return "", 1
+	}
 	out, err := unlinkedTemp("kae-query-*")
 	if err != nil {
 		return "", 1
 	}
 	defer func() { _ = out.Close() }()
 	cmd := exec.CommandContext(ctx, name, args...) // Stdin, Stderr nil: the null device
+	cmd.Dir = dir
 	cmd.Stdout = out
 	setExtraEnv(cmd, extraEnv)
 	code, err = launchResult(cmd.Run())
@@ -299,29 +415,26 @@ func With(r Runner, fn func()) {
 	fn()
 }
 
-func (OSRunner) Run(ctx context.Context, name string, args ...string) (string, string, int) {
-	return run(ctx, nil, name, args...)
-}
-
-func (OSRunner) RunInput(ctx context.Context, stdin, name string, args ...string) (string, string, int) {
-	return run(ctx, strings.NewReader(stdin), name, args...)
-}
-
-func run(ctx context.Context, stdin *strings.Reader, name string, args ...string) (string, string, int) {
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, name, args...)
-	if stdin != nil {
-		cmd.Stdin = stdin
+// Run runs req to its end, capturing stdout and stderr.
+func (Local) Run(ctx context.Context, req Request) Result {
+	if err := req.Check(); err != nil {
+		return NotStartedResult(err)
 	}
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	if err == nil {
-		return stdout.String(), stderr.String(), 0
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, req.Name, req.Args...)
+	// Non-nil even when empty: a nil Env would inherit kae's.
+	cmd.Dir, cmd.Env = req.Dir, append([]string{}, req.Env...)
+	cmd.Stdin = req.Stdin
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		return NotStartedResult(err)
 	}
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		return stdout.String(), stderr.String(), exitErr.ExitCode()
+	err := cmd.Wait()
+	res := Result{Stdout: stdout.String(), Stderr: stderr.String()}
+	if exitErr := (*exec.ExitError)(nil); errors.As(err, &exitErr) {
+		res.Code = exitErr.ExitCode()
+	} else if err != nil {
+		res.Code, res.Err = -1, err
 	}
-	return stdout.String(), err.Error(), 1
+	return res
 }

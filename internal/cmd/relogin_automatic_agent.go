@@ -350,7 +350,7 @@ func (a automaticReloginAgent) inspectRegistration(ctx context.Context, binding 
 func (a automaticReloginAgent) registration(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
-	out, stderr, code := runner.Run(ctx, automaticLaunchctl, "print", a.domain+"/"+a.label)
+	out, stderr, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), automaticLaunchctl, "print", a.domain+"/"+a.label))
 	if ctx.Err() == nil && code == automaticLaunchctlNoService && strings.Contains(stderr, "Could not find service") {
 		return "", os.ErrNotExist
 	}
@@ -388,7 +388,7 @@ func (a automaticReloginAgent) start(ctx context.Context, binding automaticAgent
 func startAutomaticAgent(ctx context.Context, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
-	if _, _, code := runner.Run(ctx, automaticLaunchctl, args...); code == 0 {
+	if _, _, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), automaticLaunchctl, args...)); code == 0 {
 		return nil
 	}
 	return errf(constants.ExitError, "Could not start automatic login maintenance in the macOS user session.")
@@ -403,7 +403,7 @@ func (a automaticReloginAgent) unload(ctx context.Context, binding automaticAgen
 	}
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
-	if _, _, code := runner.Run(ctx, automaticLaunchctl, "bootout", a.domain+"/"+a.label); code != 0 {
+	if _, _, code := runner.Run(ctx, runner.Command(runner.WorkingDir(), automaticLaunchctl, "bootout", a.domain+"/"+a.label)); code != 0 {
 		return errUnsafeAutomaticAgent()
 	}
 	return nil

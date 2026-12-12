@@ -684,7 +684,7 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode
 		if root := gitRepositoryRoot(ctx, cwd); root != "" {
 			localRoot := root
 			if info, err := os.Stat(filepath.Join(root, ".git")); err == nil && !info.IsDir() {
-				out, _, code := runner.Run(ctx, "git", "worktree", "list", "--porcelain", "-z")
+				out, _, code := runner.Run(ctx, runner.Command(cwd, "git", "worktree", "list", "--porcelain", "-z"))
 				first, _, _ := strings.Cut(out, "\x00")
 				primary, found := strings.CutPrefix(first, "worktree ")
 				if code == 0 && found && filepath.IsAbs(primary) && dirExists(primary) {

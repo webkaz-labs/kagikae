@@ -264,6 +264,20 @@ matches.
   on both sides and finds different, so a login it cannot judge goes on to the guards
   that follow it.
 
+  **A live login that is the switch target's own.** Before that recapture, a claude
+  switch to account T files the live login into T's snapshot instead of overwriting it
+  when the live identity record names T (both sides readable account records that
+  agree; an absent one is not agreement) and the live credential is later than T's
+  snapshot by the recapture's ordering, with T's snapshot dated or a tombstone. The
+  apply then writes that same login back, the target's stale-snapshot warning is left
+  out, the recapture skips that tool, and stderr says
+  `adopted the live claude login into snapshot claude/<account>: it is that account's own
+  login and later than the snapshot`. Every other case
+  applies T's snapshot as before, with the live copy in the switch's backup. It applies
+  to every form above that switches, `--auto` included;
+  [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Adopting the switch target's own live
+  login owns the rule.
+
   If the account being switched **to** needs a re-login (expired with no usable
   refresh token, or emptied by the tool), kae warns and still proceeds; a snapshot
   whose refresh token is still usable proceeds silently — the tool self-refreshes.
@@ -3514,7 +3528,9 @@ describe the saved login. The managed login serves `kae run claude <account>`,
 `--shared-config` launches and, outside an activated bound directory, the
 shared-login aliases. `kae use` and `kae run -s`, including a profile run,
 apply the saved login itself, so a stale one needs a re-login before they can
-use the account. `kae use -i`, `kae run -i` and bound directories read the
+use the account. The exception is a claude `kae use` whose live login is that
+account's own and later than the saved one: the switch adopts it (§ kae use
+Semantics). `kae use -i`, `kae run -i` and bound directories read the
 account's credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account
 credential store), which can hold a newer login than the saved one. A stale
 saved login does not block the row. A managed login without a dated

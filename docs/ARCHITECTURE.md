@@ -554,6 +554,17 @@ checks the required lock modes on the inherited descriptors before starting
 the client. It marks them close-on-exec, keeps its copies until it exits, and
 runs the client in a private directory it creates and removes itself.
 
+Bindings that use the [managed login source](ADAPTERS.md#managed-login-source)
+move under the native lease. Enrollment re-renders them after publication,
+still holding its runtime and native account leases exclusively. It then tries
+each bound directory's pin lock and takes the state lock inside it. The global
+binding goes through the synced state seam. Adopting the source takes the pin
+lock, held by the caller, then the shared native lease, then the state lock.
+The two orders cross at the pin lock and the native lease. Every acquisition
+there is a try: a busy native lease refuses the adoption with `lock_busy`, and
+a busy pin lock leaves that binding on its earlier generation. Neither side
+waits, so the crossing cannot deadlock.
+
 Automatic use holds lifecycle readers for its profile targets while inspecting
 state/fragment consistency under the state lock and applying the shared subset.
 It uses the existing switch transaction for that subset; retained tools never

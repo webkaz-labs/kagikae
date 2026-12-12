@@ -566,6 +566,14 @@ expiry and sign-in deadline read before the attempt (`access_expires_at`,
 `login_ends_at` when known) and the registration's `identity_digest`. It holds
 no token. Reports carry the same values without the digest.
 
+The optional `claude_managed_bindings` maps each Claude binding that uses the
+[managed login source](ADAPTERS.md#managed-login-source) to its record. The key
+is `global` for the global isolated binding and the pin id for a bound
+directory. A record has the Claude `account`, the `login_dir` its fragment
+exports, and the bound `dir` for a directory. The global record applies only
+while `synced` names its account. An older kae that rewrites `state.json`
+drops this field; the fragments still name the generation.
+
 The optional `claude_shared_selection` records the time of the last Claude
 shared selection and a scope identifier derived from its account and environment.
 The statusline uses it for later direct launches. It also records recent

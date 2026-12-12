@@ -173,6 +173,18 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--auto` / `--write` | `mise init` | add the enter hook (`kae use --auto --quiet`); write/update `.mise.toml` |
 | `--to <backup-id>` | `rollback` | backup to restore (default: the most recent **restorable** one — the newest that records a state kae was about to change. A `run-unattributable` backup is skipped by the default because it records a state kae *declined to adopt*, not one it changed; `--to` still reaches it, which is what the refusal that created it tells you to type) |
 
+## Working directory
+
+A command reads its working directory once, when it starts, and uses that
+directory for everything it does in "the current directory": the binding it
+resolves, the programs it runs there (git, mise, `kae run` children and login
+flows) and the paths it derives. When the directory no longer exists (it was
+deleted after the shell entered it), every command except `--help` and
+`--version` refuses before it reads or changes anything, with `the current
+directory no longer exists; change to an existing directory and run the command
+again` (with `--json`, as the `message` of the error report). Change to an
+existing directory and run it again.
+
 ## kae use Semantics
 
 `kae use` switches in global scope (alias `kae u`). It always acts on the real

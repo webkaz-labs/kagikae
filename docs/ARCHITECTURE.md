@@ -48,7 +48,7 @@ kagikae/
     wsrpc/                # minimal WebSocket-over-UDS JSON-RPC client (stdlib only):
                           #   fixed batches and bounded dependent calls; caller allowlists
     desktopapp/           # darwin desktop-app quit/relaunch by bundle id through runner
-    testutil/runnertest/  # runner fakes: canned-response Fake, sequential Expect
+    testutil/runnertest/  # runner fakes: sequential Expect; legacy Fake and Answer until K7
                           #   (checks name, args, Dir, Env subset, stdin; see
                           #   internal/runner/conformance_test.go)
     testutil/l10ntest/    # English pin for TestMain, explicit Japanese for one test
@@ -110,17 +110,25 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   (`open` / `xdg-open`) — goes through `runner.Launch`: stdin and stdout to the
   null device, stderr to kae's, and a wait for the opener process only; a runner
   without `Launch` (a test double) answers through `Run`.
-- Every subprocess call names an absolute working directory, and none inherits
-  kae's: a `runner.Request` (or the `dir` argument of the other seams) whose
-  `Dir` is empty or relative is refused before anything starts, and
-  `runner.Request.Env` is the child's whole environment (`runner.Environ`).
-  Programs that read the directory — git, mise and the tools a mise shim selects
-  by it, including `kae run` children and login flows — get kae's working
-  directory (`runner.WorkingDir`, refused when it cannot be resolved); system
-  tools whose directory has no meaning (`security`, `secret-tool`, `osascript`,
-  `launchctl`, `open -b`, `getconf`, `ps`, `lsof`) get `runner.SystemDir` (`/`);
-  `kae open` runs the opener in the place it opens. `TestEveryRunnerCallNamesItsDir`
-  fails on a call site that leaves the directory out or writes it as a literal.
+- Every call through a runner seam (`runner.Run`, `Launch`, `RunInteractive`,
+  `RunWithEnv`, `LaunchWithEnv`, `QueryWithEnv`, `QueryBounded` and the owned
+  and leased stdio entry points) names an absolute working directory, and none
+  inherits kae's: a `runner.Request` (or the `dir` argument of the seams still
+  positional, docs/ROADMAP.md § Shared subprocess library (extern)) whose `Dir` is
+  empty or relative is refused before anything starts. `runner.Request.Env` is the
+  child's whole environment (`runner.Environ`), and the child also gets
+  `PWD=Dir`. A command resolves its working directory once, at `cmd.Root`'s entry
+  (`runner.ResolveWorkingDir`, the one place that chooses the logical spelling;
+  `physicalWd` reads the kernel's when a path must match what a tool wrote), and
+  refuses to start when the directory no longer exists. Programs that read the
+  directory — git, mise and the tools a mise shim selects by it, including
+  `kae run` children and login flows — get that directory; system tools whose
+  directory has no meaning get `runner.SystemDir` (`/`; its comment keeps the
+  list); `kae open` runs the opener in the place it opens. The starts outside the
+  seams inherit kae's directory: the exec and run-lock guard
+  (`runner.ExecInteractive`, which replaces kae itself) and the Codex terminal and
+  TUI guards, which run kae again. `TestEveryRunnerCallNamesItsDir` fails on a seam
+  call that leaves the directory out or writes it as a literal.
 - **Resident-process seams.** The daemon probe dials a Unix socket, which is not a
   subprocess: it goes through `App.dialUnix` (default `net.Dialer.DialContext`) into
   `internal/wsrpc`, and tests serve a fake daemon on a real Unix socket so the

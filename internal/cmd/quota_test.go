@@ -1367,8 +1367,7 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 		t.Fatalf("clear raced writer: %d", code)
 	}
 	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
-	var cleared map[string]any
-	if code != 0 || json.Unmarshal([]byte(out), &cleared) != nil || len(cleared) != 2 || cleared["ok"] != true || cleared["schema_version"] != float64(constants.SchemaVersion) {
+	if cleared := decodeReport[quotaClearReport](t, out, "quota_history_clear_report"); code != 0 || cleared.DryRun {
 		t.Fatalf("clear=%d output=%s", code, out)
 	}
 	read, err = readQuotaHistory(app.quotaHistoryFile(), now)
@@ -1393,9 +1392,8 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 		t.Fatalf("watch code=%d lines=%d out=%s", code, len(lines), out)
 	}
 	for _, line := range lines {
-		var report quotaSnapshot
-		if err := json.Unmarshal([]byte(line), &report); err != nil || report.Event != constants.QuotaEventSnapshot || report.SchemaVersion != constants.SchemaVersion || report.Accounts == nil || report.Phase != "" || strings.Contains(line, `"phase"`) {
-			t.Fatalf("invalid NDJSON snapshot: %s %v", line, err)
+		if report := decodeReport[quotaSnapshot](t, line, "quota_watch_snapshot"); report.Phase != "" {
+			t.Fatalf("invalid NDJSON snapshot: %s", line)
 		}
 	}
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)
@@ -1404,10 +1402,10 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	}
 	code, out = captureStdout(t, func() int { return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks) })
 	l.Release()
-	var failure errorReport
-	if code != constants.ExitLockBusy || strings.Count(out, "\n") != 1 || json.Unmarshal([]byte(out), &failure) != nil || failure.OK {
+	if code != constants.ExitLockBusy || strings.Count(out, "\n") != 1 {
 		t.Fatalf("invalid terminal NDJSON failure: %d %s", code, out)
 	}
+	validateReport(t, out, "error_report")
 	for _, args := range [][]string{nil, {"unknown"}, {"watch", "extra"}, {"clear"}, {"clear", "--yes=false"}, {"clear", "--dry-run=false"}, {"history", "--dry-run"}, {"watch", "--dry-run"}, {"history", "--dry-run=false"}, {"watch", "--dry-run=false"}} {
 		if code, _ := captureStdout(t, func() int { return CmdQuota(t.Context(), args) }); code != constants.ExitUsage {
 			t.Fatalf("args=%v code=%d", args, code)
@@ -2027,8 +2025,7 @@ func TestQuotaClearDryRun(t *testing.T) {
 					t.Fatalf("args=%v code=%d output=%s", tc.args, code, out)
 				}
 				if tc.json {
-					var report map[string]any
-					if json.Unmarshal([]byte(out), &report) != nil || len(report) != 3 || report["schema_version"] != float64(constants.SchemaVersion) || report["ok"] != true || report["dry_run"] != true {
+					if report := decodeReport[quotaClearReport](t, out, "quota_history_clear_report"); !report.DryRun {
 						t.Fatalf("invalid preview JSON: %s", out)
 					}
 				} else {
@@ -2083,8 +2080,8 @@ func TestQuotaClearDryRunRejectsSymlinkDirectory(t *testing.T) {
 	code, out := captureStdout(t, func() int {
 		return CmdQuota(t.Context(), []string{"clear", "--dry-run", "--json"})
 	})
-	var failure errorReport
-	if code != constants.ExitError || json.Unmarshal([]byte(out), &failure) != nil || failure.OK || failure.Message != "cannot clear quota history" || strings.Contains(out, contents) || strings.Contains(out, target) {
+	failure := decodeReport[errorReport](t, out, "error_report")
+	if code != constants.ExitError || failure.Message != "cannot clear quota history" || strings.Contains(out, contents) || strings.Contains(out, target) {
 		t.Fatalf("unsafe preview response: %d %s", code, out)
 	}
 	data, err := os.ReadFile(filepath.Join(target, "history.json"))

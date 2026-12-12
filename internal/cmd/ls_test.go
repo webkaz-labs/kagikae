@@ -48,13 +48,7 @@ func TestLsListsAccountsAndProfiles(t *testing.T) {
 	// JSON contract.
 	code, out := captureStdout(t, func() int { return runLs(ctx, app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var report lsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid ls JSON: %v: %s", err, out)
-	}
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version = %d, want %d", report.SchemaVersion, constants.SchemaVersion)
-	}
+	report := decodeReport[bareLsReport](t, out, "ls_report")
 	if len(report.Accounts) != 2 {
 		t.Fatalf("expected 2 accounts, got %d: %s", len(report.Accounts), out)
 	}
@@ -293,13 +287,7 @@ func TestLsPinsListsOnlyLiveBindings(t *testing.T) {
 
 	code, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var report pinsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid ls --pins JSON: %v: %s", err, out)
-	}
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version = %d, want %d", report.SchemaVersion, constants.SchemaVersion)
-	}
+	report := decodeReport[pinsReport](t, out, "ls_pins_report")
 	if len(report.BoundDirectories) != 2 {
 		t.Fatalf("expected the two live bindings, got %d: %s", len(report.BoundDirectories), out)
 	}
@@ -339,10 +327,7 @@ func TestLsPinsListsOnlyLiveBindings(t *testing.T) {
 	}
 	code, outside := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, outside)
-	var elsewhere pinsReport
-	if err := json.Unmarshal([]byte(outside), &elsewhere); err != nil {
-		t.Fatal(err)
-	}
+	elsewhere := decodeReport[pinsReport](t, outside, "ls_pins_report")
 	if elsewhere.BoundDirectories[0].Current {
 		t.Fatalf("nothing is current outside every bound directory: %s", outside)
 	}
@@ -375,10 +360,7 @@ func TestLsPinsWarnsOnAnUnreadableFragment(t *testing.T) {
 		t.Fatalf("the warning must name the directory:\n%s", stderr)
 	}
 	_, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
-	var report pinsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid ls --pins JSON: %v: %s", err, out)
-	}
+	report := decodeReport[pinsReport](t, out, "ls_pins_report")
 	if len(report.BoundDirectories) != 0 {
 		t.Fatalf("a directory kae could not read must not be reported as bound: %s", out)
 	}
@@ -436,13 +418,7 @@ func TestLsPinsEmpty(t *testing.T) {
 	app := testApp(t, nil)
 	code, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var report pinsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid ls --pins JSON: %v: %s", err, out)
-	}
-	if report.BoundDirectories == nil {
-		t.Fatalf("bound_directories must be [] not null: %s", out)
-	}
+	validateReport(t, out, "ls_pins_report")
 }
 
 // Empty state lists nothing without error and keeps the [] JSON arrays.
@@ -452,13 +428,7 @@ func TestLsEmpty(t *testing.T) {
 	app := testApp(t, nil)
 	code, out := captureStdout(t, func() int { return runLs(context.Background(), app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var report lsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid ls JSON: %v: %s", err, out)
-	}
-	if report.Accounts == nil || report.Profiles == nil {
-		t.Fatalf("accounts/profiles must be [] not null: %s", out)
-	}
+	validateReport(t, out, "ls_report")
 }
 
 func TestLsAccountGlobalSelection(t *testing.T) {
@@ -475,8 +445,8 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 	args := []string{"ls", "account", "--json"}
 	code, out := captureStdout(t, func() int { return Root(args) })
 	mustExit(t, constants.ExitOK, code, out)
-	var empty lsReport
-	if err := json.Unmarshal([]byte(out), &empty); err != nil || empty.GlobalIsolated == nil || len(empty.GlobalIsolated) != 0 ||
+	empty := decodeReport[lsReport](t, out, "ls_account_report")
+	if len(empty.GlobalIsolated) != 0 ||
 		!slices.Equal(empty.GlobalSelection, []globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionUnknown}}) {
 		t.Fatalf("missing state must report known empty isolation and unknown account selection: %s", out)
 	}
@@ -507,10 +477,10 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 				}
 				return
 			}
-			var report lsReport
+			report := decodeReport[lsReport](t, out, "ls_account_report")
 			want := []globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "side", Home: filepath.Join(app.Paths.DataDir, "isolation", "global", "claude", "side")}}
 			selection := []globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionIsolated, Account: "side"}}
-			if err := json.Unmarshal([]byte(out), &report); err != nil || !slices.Equal(report.GlobalIsolated, want) || !slices.Equal(report.GlobalSelection, selection) {
+			if !slices.Equal(report.GlobalIsolated, want) || !slices.Equal(report.GlobalSelection, selection) {
 				t.Fatalf("wrong global isolation: %s", out)
 			}
 			if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || !report.Accounts[0].Active || report.Accounts[1].Account != "side" || report.Accounts[1].Active {
@@ -527,9 +497,7 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 	writeFile(t, app.Paths.StateFile(), "{")
 	code, out = captureStdout(t, func() int { return Root(args) })
 	mustExit(t, constants.ExitError, code, out)
-	var failure errorReport
-	if err := json.Unmarshal([]byte(out), &failure); err != nil || failure.OK || failure.ErrorCode != constants.ErrorCode(constants.ExitError) ||
-		strings.Contains(out, "global_isolated") || strings.Contains(out, "global_selection") || strings.Contains(out, "relogin_warning_store") {
+	if failure := decodeReport[errorReport](t, out, "error_report"); failure.ErrorCode != constants.ErrorCode(constants.ExitError) {
 		t.Fatalf("malformed state must remain an error: %s", out)
 	}
 }
@@ -556,14 +524,7 @@ func TestInventoryCommandsReportCredentialFreshness(t *testing.T) {
 
 	code, out := captureStdout(t, func() int { return runLs(ctx, app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var report lsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid ls JSON: %v: %s", err, out)
-	}
-	// Additive fields only: the contract version does not move.
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version = %d, want %d", report.SchemaVersion, constants.SchemaVersion)
-	}
+	report := decodeReport[bareLsReport](t, out, "ls_report")
 	want := map[string]string{
 		"dying":   constants.CredentialStale,
 		"soon":    constants.CredentialExpiring,
@@ -610,10 +571,7 @@ func TestInventoryLeavesUndatableCredentialsUnjudged(t *testing.T) {
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "undatable") })
 
 	_, out := captureStdout(t, func() int { return runLs(ctx, app, commonOpts{Format: formatJSON}) })
-	var report lsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := decodeReport[bareLsReport](t, out, "ls_report")
 	for _, a := range report.Accounts {
 		if a.Credential != "" || a.ReloginBy != "" {
 			t.Fatalf("an unknowable deadline must leave both fields absent, got %q/%q", a.Credential, a.ReloginBy)
@@ -669,10 +627,7 @@ func TestInventoryFreshnessNeverCarriesTheToken(t *testing.T) {
 	seedClaudeOAuth(t, app, endOfLifeClaudeCred(app.Now(), 2*24*time.Hour, canary))
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "canary") })
 	_, probe := captureStdout(t, func() int { return runLs(ctx, app, commonOpts{Format: formatJSON}) })
-	var probed lsReport
-	if err := json.Unmarshal([]byte(probe), &probed); err != nil {
-		t.Fatalf("invalid ls JSON: %v: %s", err, probe)
-	}
+	probed := decodeReport[bareLsReport](t, probe, "ls_report")
 	// Matched on the row's own field, not as a substring of the whole document: the
 	// token would also match a future field or an account named for it.
 	if len(probed.Accounts) != 1 || probed.Accounts[0].Credential != constants.CredentialExpiring {
@@ -793,14 +748,7 @@ func TestLsPinsPublishesTheStoreEachBindingNames(t *testing.T) {
 
 	code, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var report pinsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid ls --pins JSON: %v: %s", err, out)
-	}
-	// Additive field: the contract version does not move.
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version = %d, want %d", report.SchemaVersion, constants.SchemaVersion)
-	}
+	report := decodeReport[pinsReport](t, out, "ls_pins_report")
 	rows := map[string]boundDir{}
 	for _, row := range report.BoundDirectories {
 		rows[row.Directory] = row

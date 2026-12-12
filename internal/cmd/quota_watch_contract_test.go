@@ -171,6 +171,7 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 		t.Fatalf("watch exit=%d: %s", code, out.String())
 	}
 	want := out.Bytes()
+	validateReportLines(t, string(want), "quota_watch_snapshot")
 	if missing := quotaWatchContractCases(t, want); len(missing) > 0 {
 		t.Fatalf("contract fixture lost its cases: %v\n%s", missing, want)
 	}

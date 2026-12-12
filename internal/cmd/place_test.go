@@ -66,14 +66,19 @@ func placesOf(t *testing.T, app *App, req lsRequest) []placeRow {
 		return runLsRequest(context.Background(), app, commonOpts{Format: formatJSON}, req)
 	})
 	mustExit(t, constants.ExitOK, code, out)
+	def := "ls_group_report"
+	switch {
+	case constants.IsTool(req.target) && req.placesOnly:
+		def = "ls_tool_places_report"
+	case constants.IsTool(req.target):
+		def = "ls_tool_report"
+	}
+	validateReport(t, out, def)
 	var report struct {
 		Places []placeRow `json:"places"`
 	}
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("invalid JSON: %v: %s", err, out)
-	}
-	if report.Places == nil {
-		t.Fatalf("places must be [] not null: %s", out)
 	}
 	return report.Places
 }
@@ -402,10 +407,7 @@ func TestUserLevelFollowsTheGoverningBinding(t *testing.T) {
 	// --pins keeps Current's exact-match meaning and adds governing.
 	code, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var pins pinsReport
-	if err := json.Unmarshal([]byte(out), &pins); err != nil {
-		t.Fatal(err)
-	}
+	pins := decodeReport[pinsReport](t, out, "ls_pins_report")
 	if len(pins.BoundDirectories) != 1 || pins.BoundDirectories[0].Current || !pins.BoundDirectories[0].Governing {
 		t.Fatalf("from a subdirectory the binding governs but is not current: %s", out)
 	}
@@ -604,9 +606,8 @@ func TestLsConfigErrorLeavesThePlaces(t *testing.T) {
 
 	for _, req := range []lsRequest{{}, {target: constants.ToolClaude}, {target: constants.PlaceGroupAccount}} {
 		code, out := captureStdout(t, func() int { return runLsRequest(ctx, app, commonOpts{Format: formatJSON}, req) })
-		var report errorReport
-		if err := json.Unmarshal([]byte(out), &report); err != nil || code != constants.ExitInvalidConfig ||
-			report.OK || report.ErrorCode != constants.ErrorCode(constants.ExitInvalidConfig) {
+		report := decodeReport[errorReport](t, out, "error_report")
+		if code != constants.ExitInvalidConfig || report.ErrorCode != constants.ErrorCode(constants.ExitInvalidConfig) {
 			t.Fatalf("%+v --json = %d %s", req, code, out)
 		}
 	}
@@ -652,20 +653,13 @@ func TestLsPlacesOnlyPreservesToolRows(t *testing.T) {
 			req := lsRequest{target: tool, explicit: explicit}
 			code, full := captureStdout(t, func() int { return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, req) })
 			mustExit(t, constants.ExitOK, code, full)
-			var original toolLsReport
-			if err := json.Unmarshal([]byte(full), &original); err != nil || original.Accounts == nil {
-				t.Fatalf("existing tool report lost its accounts array: %v: %s", err, full)
-			}
+			original := decodeReport[toolLsReport](t, full, "ls_tool_report")
 			req.placesOnly = true
 			code, projected := captureStdout(t, func() int { return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, req) })
 			mustExit(t, constants.ExitOK, code, projected)
-			var fields map[string]json.RawMessage
-			var report toolPlacesReport
-			if err := json.Unmarshal([]byte(projected), &fields); err != nil || len(fields) != 3 || fields["accounts"] != nil {
-				t.Fatalf("projection must have exactly schema_version/tool/places: %v: %s", err, projected)
-			}
-			if err := json.Unmarshal([]byte(projected), &report); err != nil || report.SchemaVersion != constants.SchemaVersion || report.Tool != tool || report.Places == nil || !reflect.DeepEqual(report.Places, original.Places) {
-				t.Fatalf("projection changed place fields/order: %v:\n%s\noriginal:\n%s", err, projected, full)
+			report := decodeReport[toolPlacesReport](t, projected, "ls_tool_places_report")
+			if report.Tool != tool || !reflect.DeepEqual(report.Places, original.Places) {
+				t.Fatalf("projection changed place fields/order:\n%s\noriginal:\n%s", projected, full)
 			}
 			if (len(report.Places) == 0) != (tool == constants.ToolCopilot) {
 				t.Fatalf("discovery coverage changed for %s: %+v", tool, report.Places)
@@ -701,9 +695,9 @@ func TestLsPlacesOnlyThroughCmdLs(t *testing.T) {
 	} {
 		code, stdout, stderr := captureBoth(t, func() int { return CmdLs(t.Context(), args) })
 		mustExit(t, constants.ExitOK, code, stdout+stderr)
-		var report toolPlacesReport
-		if err := json.Unmarshal([]byte(stdout), &report); err != nil || !constants.IsTool(report.Tool) || len(report.Places) == 0 || stderr != "" || strings.Contains(stdout, `"accounts"`) {
-			t.Fatalf("%v: invalid projection: %v: %s / %s", args, err, stdout, stderr)
+		report := decodeReport[toolPlacesReport](t, stdout, "ls_tool_places_report")
+		if len(report.Places) == 0 || stderr != "" {
+			t.Fatalf("%v: invalid projection: %s / %s", args, stdout, stderr)
 		}
 	}
 }
@@ -716,19 +710,7 @@ func TestBareLsJSONAddsPlacesBesideAccounts(t *testing.T) {
 	mkdirs(t, filepath.Join(cwd, ".claude"))
 	code, out := captureStdout(t, func() int { return runLs(context.Background(), app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(out), &raw); err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"schema_version", "accounts", "profiles", "places"} {
-		if _, ok := raw[key]; !ok {
-			t.Fatalf("bare ls --json lacks %q: %s", key, out)
-		}
-	}
-	var report bareLsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := decodeReport[bareLsReport](t, out, "ls_report")
 	var groups []string
 	for _, row := range report.Places {
 		if len(groups) == 0 || groups[len(groups)-1] != row.Group {
@@ -1017,10 +999,7 @@ func TestBindingUnderAnotherSpellingUsesItsBreadcrumb(t *testing.T) {
 		return runLsRequest(context.Background(), app, commonOpts{Format: formatJSON}, lsRequest{target: constants.PlaceGroupPin, current: true})
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	var report placeReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := decodeReport[placeReport](t, out, "ls_place_report")
 	if report.Place.Number != 1 || report.Path != bound {
 		t.Fatalf("pin --current = %s, want row 1 at %s", out, bound)
 	}
@@ -1124,10 +1103,7 @@ func TestBareLsLeavesAFailingGroupOutWithAWarning(t *testing.T) {
 	if code != constants.ExitOK || !strings.Contains(stderr, "the pin group is not listed") {
 		t.Fatalf("bare ls --json = %d, stderr %q", code, stderr)
 	}
-	var report bareLsReport
-	if err := json.Unmarshal([]byte(stdout), &report); err != nil || report.Accounts == nil || report.Profiles == nil {
-		t.Fatalf("bare ls --json keeps accounts and profiles: %v %s", err, stdout)
-	}
+	report := decodeReport[bareLsReport](t, stdout, "ls_report")
 	for _, row := range report.Places {
 		if row.Group == constants.PlaceGroupPin {
 			t.Fatalf("a pin row survived the failed index: %s", stdout)

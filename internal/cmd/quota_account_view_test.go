@@ -97,15 +97,12 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 			}
 			switch tc.name {
 			case "list":
-				var report quotaAccountList
-				if err := json.Unmarshal([]byte(out), &report); err != nil {
-					t.Fatal(err)
-				}
+				report := decodeReport[quotaAccountList](t, out, "quota_list_report")
 				if report.SchemaVersion != constants.SchemaVersion || report.Tool != constants.ToolClaude || len(report.Accounts) != 2 {
 					t.Fatalf("invalid list: %s", out)
 				}
 				main, side := report.Accounts[0], report.Accounts[1]
-				if main.Account != "main" || main.Status != constants.QuotaUnavailable || main.Source != constants.QuotaUnknown || main.Windows == nil || len(main.Windows) != 0 {
+				if main.Account != "main" || main.Status != constants.QuotaUnavailable || main.Source != constants.QuotaUnknown || len(main.Windows) != 0 {
 					t.Fatalf("missing quota was misrepresented: %s", out)
 				}
 				if side.Account != "side" || side.Status != constants.QuotaAvailable || side.Source != constants.UsageOriginRemote ||
@@ -120,16 +117,13 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 					t.Fatalf("unknown saved deadline was misrepresented: %s", out)
 				}
 			case "pick", "pick explained":
-				var report quotaAccountPick
-				if err := json.Unmarshal([]byte(out), &report); err != nil {
-					t.Fatal(err)
-				}
+				report := decodeReport[quotaAccountPick](t, out, "quota_pick_report")
 				if report.Status != constants.QuotaPickSelected || report.Selected == nil || report.Selected.Account != "side" ||
 					report.Selected.ReloginBy != wantReloginBy || report.MinRemainingPercent == nil || *report.MinRemainingPercent != 62.5 {
 					t.Fatalf("invalid recommendation: %s", out)
 				}
 				if tc.name == "pick" {
-					if strings.Contains(out, `"explanations"`) {
+					if report.Explanations != nil {
 						t.Fatalf("default report includes explanations: %s", out)
 					}
 					break
@@ -144,16 +138,16 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 					t.Fatalf("invalid explanation: %s", out)
 				}
 			case "empty explanation":
-				if !strings.Contains(out, `"explanations": []`) {
+				if report := decodeReport[quotaAccountPick](t, out, "quota_pick_report"); report.Explanations == nil || len(report.Explanations) != 0 {
 					t.Fatalf("empty explanation: %s", out)
 				}
 			case "empty tool":
-				if !strings.Contains(out, `"accounts": []`) {
+				if report := decodeReport[quotaAccountList](t, out, "quota_list_report"); len(report.Accounts) != 0 {
 					t.Fatalf("empty inventory: %s", out)
 				}
 			case "no recommendation":
-				if !strings.Contains(out, `"status": "no_eligible_account"`) || !strings.Contains(out, `"selected": null`) ||
-					strings.Contains(out, "min_remaining_percent") {
+				report := decodeReport[quotaAccountPick](t, out, "quota_pick_report")
+				if report.Status != constants.QuotaPickNoEligibleAccount || report.Selected != nil || report.MinRemainingPercent != nil {
 					t.Fatalf("empty recommendation: %s", out)
 				}
 			}
@@ -912,9 +906,9 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 			close(ticks)
 			return runLocalQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks, nil)
 		})
-		var snapshot quotaSnapshot
-		if err := json.Unmarshal([]byte(raw), &snapshot); code != constants.ExitOK || err != nil || len(snapshot.Accounts) != 1 {
-			t.Fatalf("local watch JSON: exit=%d output=%s err=%v", code, raw, err)
+		snapshot := decodeReport[quotaSnapshot](t, raw, "quota_watch_snapshot")
+		if code != constants.ExitOK || len(snapshot.Accounts) != 1 {
+			t.Fatalf("local watch JSON: exit=%d output=%s", code, raw)
 		}
 		row := snapshot.Accounts[0]
 		if row.Usage == nil || len(row.Usage.Conflicts) != 1 || row.QuotaPreviousPeriods == nil || len(row.QuotaPreviousPeriods) != 0 || len(row.Forecasts) != 0 {
@@ -1083,9 +1077,9 @@ func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 		return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, lsRequest{})
 	})
 	mustExit(t, constants.ExitOK, code, output)
-	var listed bareLsReport
-	if err := json.Unmarshal([]byte(output), &listed); err != nil || len(listed.Accounts) != 1 || listed.Accounts[0].Account != "main" {
-		t.Fatalf("plain JSON ls did not report the registered account: %s, %v", output, err)
+	listed := decodeReport[bareLsReport](t, output, "ls_report")
+	if len(listed.Accounts) != 1 || listed.Accounts[0].Account != "main" {
+		t.Fatalf("plain JSON ls did not report the registered account: %s", output)
 	}
 	plain := listed.Accounts[0].Usage
 	checkFallback("plain JSON ls", plain)

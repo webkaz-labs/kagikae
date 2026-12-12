@@ -144,12 +144,15 @@ func TestOfficialCodexQuotaRequiresUniqueStableRegistration(t *testing.T) {
 			if (code == 0) != tc.wantSuccess {
 				t.Fatalf("exit=%d, want success %v: %s%s", code, tc.wantSuccess, stdout, stderr)
 			}
-			if tc.wantSuccess && (!strings.Contains(stdout, `"account": "main"`) || !strings.Contains(stdout, `"used_percent": 47`)) {
-				t.Fatalf("the verified account and window were not reported: %s", stdout)
-			}
-			if denied := strings.Contains(stdout, `"ordinary_usage_allowed": false`); denied != (tc.name == "verified ordinary usage denial") ||
-				!denied && strings.Contains(stdout, "ordinary_usage_allowed") {
-				t.Fatalf("ordinary usage reported incorrectly: %s", stdout)
+			if tc.wantSuccess {
+				report := decodeReport[officialCodexQuotaReport](t, stdout, "quota_codex_report")
+				if report.Account != "main" || !slices.ContainsFunc(report.Windows, func(w usagelimit.Window) bool { return w.UsedPercent == 47 }) {
+					t.Fatalf("the verified account and window were not reported: %s", stdout)
+				}
+				if denied := report.OrdinaryUsageAllowed != nil && !*report.OrdinaryUsageAllowed; denied != (tc.name == "verified ordinary usage denial") ||
+					!denied && report.OrdinaryUsageAllowed != nil {
+					t.Fatalf("ordinary usage reported incorrectly: %s", stdout)
+				}
 			}
 			for _, private := range []string{officialQuotaFixtureWorkspace, officialQuotaFixtureUser, officialQuotaFixtureOtherUser, "foreign-workspace", home, socket} {
 				if strings.Contains(stdout+stderr, private) {
@@ -980,8 +983,8 @@ func TestOfficialCodexQuotaRefusesUnverifiedWriterWithoutStartingOne(t *testing.
 					t.Fatal(err)
 				}
 			}
-			var report errorReport
-			if err := json.Unmarshal([]byte(stdout), &report); code == 0 || err != nil || report.Reason != tc.reason {
+			report := decodeReport[errorReport](t, stdout, "error_report")
+			if code == 0 || report.Reason != tc.reason {
 				t.Fatalf("exit=%d reason=%q want=%q: %s%s", code, report.Reason, tc.reason, stdout, stderr)
 			}
 			for _, private := range []string{home, officialQuotaFixtureUser, officialQuotaFixtureWorkspace} {
@@ -1065,13 +1068,13 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 				return runOfficialCodexQuota(t.Context(), app, commonOpts{Format: formatJSON})
 			})
 			if change == "canonical home changes" {
-				var report errorReport
-				if err := json.Unmarshal([]byte(stdout), &report); code == 0 || err != nil || report.Reason != "codex_app_server_unverified" {
+				report := decodeReport[errorReport](t, stdout, "error_report")
+				if code == 0 || report.Reason != "codex_app_server_unverified" {
 					t.Fatalf("replaced home exit=%d: %s%s", code, stdout, stderr)
 				}
 				return
 			}
-			if code != 0 || !strings.Contains(stdout, `"account": "main"`) ||
+			if code != 0 || decodeReport[officialCodexQuotaReport](t, stdout, "quota_codex_report").Account != "main" ||
 				strings.Count(input.String(), `"method":"account/rateLimits/read"`) != 1 {
 				t.Fatalf("standalone quota exit=%d: %s%s", code, stdout, stderr)
 			}

@@ -345,11 +345,11 @@ func TestQuotaHistoryAccountThroughRoot(t *testing.T) {
 		return Root([]string{"quota", "history", "--account", "codex/main", "--json"})
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	var report quotaAccountHistory
-	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Tool != constants.ToolCodex || report.Account != "main" ||
+	report := decodeReport[quotaAccountHistory](t, out, "quota_account_history_report")
+	if report.Tool != constants.ToolCodex || report.Account != "main" ||
 		len(report.Periods) != 1 || report.Periods[0].Previous == nil || report.Periods[0].IfPreviousRepeats == nil ||
 		strings.Contains(out, quotaTokenCanary) || strings.Contains(out, quotaIdentityCanary) {
-		t.Fatalf("account history = %s %v", out, err)
+		t.Fatalf("account history = %s", out)
 	}
 	code, out = captureStdout(t, func() int { return CmdComplete(t.Context(), []string{"quota-accounts"}) })
 	if code != constants.ExitOK || strings.TrimSpace(out) != "codex/main" {
@@ -358,9 +358,7 @@ func TestQuotaHistoryAccountThroughRoot(t *testing.T) {
 	// The unscoped history keeps its ordinary shape.
 	code, out = captureStdout(t, func() int { return Root([]string{"quota", "history", "--json"}) })
 	mustExit(t, constants.ExitOK, code, out)
-	if strings.Contains(out, "periods") || !strings.Contains(out, `"samples"`) {
-		t.Fatalf("ordinary history changed: %.200s", out)
-	}
+	validateReport(t, out, "quota_history_report")
 	for _, tc := range []struct {
 		args []string
 		exit int
@@ -373,6 +371,9 @@ func TestQuotaHistoryAccountThroughRoot(t *testing.T) {
 	} {
 		code, out := captureStdout(t, func() int { return Root(tc.args) })
 		mustExit(t, tc.exit, code, out)
+		if tc.exit != constants.ExitUsage {
+			validateReport(t, out, "error_report")
+		}
 	}
 }
 
@@ -428,6 +429,7 @@ func TestQuotaAccountHistoryContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	validateReport(t, string(want), "quota_account_history_report")
 	checkContractFixture(t, quotaHistoryContractFile, "KAE_UPDATE_QUOTA_HISTORY_CONTRACT", append(want, '\n'))
 }
 

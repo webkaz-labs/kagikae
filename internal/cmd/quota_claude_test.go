@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -195,29 +194,26 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 				t.Fatalf("neutral work directory was left behind: %v", err)
 			}
 			if tc.reason != "" {
-				var got errorReport
-				if json.Unmarshal([]byte(stdout), &got) != nil || code != constants.ExitError || got.ErrorCode != constants.ErrorCode(code) || got.Reason != tc.reason {
+				got := decodeReport[errorReport](t, stdout, "error_report")
+				if code != constants.ExitError || got.ErrorCode != constants.ErrorCode(code) || got.Reason != tc.reason {
 					t.Fatalf("exit=%d unexpected failure: %s", code, stdout)
 				}
 			}
 			if code == 0 {
-				var got map[string]any
-				err := json.Unmarshal([]byte(stdout), &got)
-				short := map[string]any{"id": "five_hour", "used_percent": float64(33), "minutes": float64(300)}
-				var windows []any
+				got := decodeReport[officialClaudeQuotaReport](t, stdout, "quota_claude_report")
+				short := officialClaudeQuotaWindow{ID: "five_hour", UsedPercent: 33, Minutes: 300}
+				var windows []officialClaudeQuotaWindow
 				switch resetOverride {
 				case "":
-					short["resets_at"] = "2099-01-01T00:00:00Z"
+					short.ResetsAt = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 					windows = append(windows, short)
 				case "null":
 					windows = append(windows, short)
 				}
 				if sdk {
-					windows = append(windows, map[string]any{"id": "seven_day", "used_percent": 44.5, "minutes": float64(10080), "resets_at": "2099-01-07T00:00:00Z"})
+					windows = append(windows, officialClaudeQuotaWindow{ID: "seven_day", UsedPercent: 44.5, Minutes: 10080, ResetsAt: time.Date(2099, 1, 7, 0, 0, 0, 0, time.UTC)})
 				}
-				received, _ := got["received_at"].(string)
-				_, timeErr := time.Parse(time.RFC3339, received)
-				if err != nil || timeErr != nil || len(got) != 4 || got["schema_version"] != float64(1) || got["tool"] != "claude" || !reflect.DeepEqual(got["windows"], windows) {
+				if got.ReceivedAt.IsZero() || !reflect.DeepEqual(got.Windows, windows) {
 					t.Fatalf("unexpected detached schema: %s", stdout)
 				}
 			}

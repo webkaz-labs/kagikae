@@ -401,6 +401,12 @@ offers the opt-in yet, and kae removes no generation. Before Pin, `use -i` and
   generation as the directory's credential and can write it without holding
   the native lease. `kae doctor` also reports nothing about a managed binding's
   login yet ([Managed login source](ADAPTERS.md#managed-login-source));
+- `kae run` without an account and the statusline scope read the shell's
+  credential variable: in an opted-in shell a generation path reads as a
+  managed launch path, so `kae run` refuses and the statusline reports an
+  unmanaged scope;
+- the readers disagree on spelling: renewal accepts any verified spelling of
+  the data directory, the others only the configured and canonical ones;
 - re-running `kae pin` and `kae use -i` must adopt the selected generation,
   and the re-render warning should then name that remedy;
 - define what `kae account rename` does to a global managed opt-in; today the

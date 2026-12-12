@@ -5886,7 +5886,7 @@ account's live store — `identity_drift` once for the active
 account's live state and once per bound directory whose store disagrees with its
 binding, and `credential_superseded` once per bound directory that a newer copy
 overtook. A bound directory whose Claude credential names a managed login
-generation is left out of the bound `credential_stale`, `credential_expiring`
+generation of its own account is left out of the bound `credential_stale`, `credential_expiring`
 and `credential_superseded` findings
 ([ADAPTERS.md](ADAPTERS.md) § Managed login source).
 Consumers must read the list, not index it by code.

@@ -1392,8 +1392,11 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 		t.Fatalf("watch code=%d lines=%d out=%s", code, len(lines), out)
 	}
 	for _, line := range lines {
-		if report := decodeReport[quotaSnapshot](t, line, "quota_watch_snapshot"); report.Phase != "" {
-			t.Fatalf("invalid NDJSON snapshot: %s", line)
+		decodeReport[quotaSnapshot](t, line, "quota_watch_snapshot")
+		// Default watch omits phase (docs/CLI.md); the schema allows it.
+		var keys map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(line), &keys); err != nil || keys["phase"] != nil {
+			t.Fatalf("an ordinary watch snapshot carries phase: %s", line)
 		}
 	}
 	l, err := app.acquireNamedLock("quota-history", quotaBusy)

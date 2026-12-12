@@ -45,7 +45,7 @@ func sessionOf(t *testing.T, rows []placeRow) placeRow {
 
 func claudeRows(t *testing.T, app *App, explicit *explicitUserLevel) []placeRow {
 	t.Helper()
-	return placesOf(t, app, lsRequest{target: constants.ToolClaude, explicit: explicit})
+	return placesOf(t, app, lsRequest{target: constants.ToolClaude, explicit: explicit}, "ls_tool_report")
 }
 
 // The row sits directly after the user level and is always listed, marked missing
@@ -91,7 +91,7 @@ func TestSessionRowFollowsTheUserLevelAndTracksExistence(t *testing.T) {
 		t.Fatalf("a file is not a session directory: %+v", row)
 	}
 
-	for _, row := range placesOf(t, app, lsRequest{target: constants.ToolCodex}) {
+	for _, row := range placesOf(t, app, lsRequest{target: constants.ToolCodex}, "ls_tool_report") {
 		if row.Kind == constants.PlaceKindSession {
 			t.Fatalf("codex stores sessions by date and has no session row: %+v", row)
 		}

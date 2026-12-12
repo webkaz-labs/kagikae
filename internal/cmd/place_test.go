@@ -60,27 +60,20 @@ func scratchGit(t *testing.T, dir string, args ...string) {
 }
 
 // placesOf runs `kae ls <tool> --json` (or a group) and returns its places.
-func placesOf(t *testing.T, app *App, req lsRequest) []placeRow {
+func placesOf(t *testing.T, app *App, req lsRequest, def string) []placeRow {
 	t.Helper()
 	code, out := captureStdout(t, func() int {
 		return runLsRequest(context.Background(), app, commonOpts{Format: formatJSON}, req)
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	def := "ls_group_report"
-	switch {
-	case constants.IsTool(req.target) && req.placesOnly:
-		def = "ls_tool_places_report"
-	case constants.IsTool(req.target):
-		def = "ls_tool_report"
+	switch def {
+	case "ls_tool_report":
+		return decodeReport[toolLsReport](t, out, def).Places
+	case "ls_group_report":
+		return decodeReport[groupLsReport](t, out, def).Places
 	}
-	validateReport(t, out, def)
-	var report struct {
-		Places []placeRow `json:"places"`
-	}
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid JSON: %v: %s", err, out)
-	}
-	return report.Places
+	t.Fatalf("placesOf reads no %s", def)
+	return nil
 }
 
 // wantSession is the kindsAndPaths entry of claude's session row under user, for
@@ -199,7 +192,7 @@ func TestToolPlacesInARepositoryFollowTheMeasuredRules(t *testing.T) {
 	realClaude := filepath.Join(app.Env.Home, ".claude")
 	realCodex := filepath.Join(app.Env.Home, ".codex")
 
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	want := []string{
 		"user " + realClaude,
 		wantSession(t, realClaude),
@@ -239,7 +232,7 @@ func TestToolPlacesInARepositoryFollowTheMeasuredRules(t *testing.T) {
 		}
 	}
 
-	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex})
+	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex}, "ls_tool_report")
 	want = []string{
 		"user " + realCodex,
 		"project " + filepath.Join(cwd, ".codex"),
@@ -250,7 +243,7 @@ func TestToolPlacesInARepositoryFollowTheMeasuredRules(t *testing.T) {
 		t.Fatalf("codex places:\n got %v\nwant %v", got, want)
 	}
 
-	repo := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo})
+	repo := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo}, "ls_group_report")
 	if len(repo) != 1 || repo[0].Path != root || repo[0].Kind != constants.PlaceKindRepositoryRoot {
 		t.Fatalf("repo places = %+v, want the root %s", repo, root)
 	}
@@ -308,14 +301,14 @@ func TestToolPlacesOutsideARepository(t *testing.T) {
 		filepath.Join(cwd, "a", "b", "c", "d", ".claude"), // four levels down: past the walk
 		filepath.Join(cwd, ".hidden", "x", ".claude"),     // hidden directories are not entered
 	)
-	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex})
+	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex}, "ls_tool_report")
 	if got, want := kindsAndPaths(codex), []string{
 		"user " + filepath.Join(app.Env.Home, ".codex"),
 		"project " + filepath.Join(cwd, ".codex"),
 	}; !slices.Equal(got, want) {
 		t.Fatalf("codex places:\n got %v\nwant %v (the parent's .codex/ is not read outside a repository)", got, want)
 	}
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if got, want := kindsAndPaths(claude), []string{
 		"user " + filepath.Join(app.Env.Home, ".claude"),
 		wantSession(t, filepath.Join(app.Env.Home, ".claude")),
@@ -326,7 +319,7 @@ func TestToolPlacesOutsideARepository(t *testing.T) {
 	// Outside a repository an ancestor claude level counts when it holds
 	// instructions.
 	writeFile(t, filepath.Join(parent, ".claude", "AGENTS.md"), "# parent\n")
-	claude = placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude = placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if len(claude) != 4 || claude[2].Path != filepath.Join(parent, ".claude") ||
 		!slices.Equal(claude[2].Applies, []string{constants.PlaceAppliesInstructions}) {
 		t.Fatalf("claude places with the parent's AGENTS.md: %v %+v", kindsAndPaths(claude), claude)
@@ -359,7 +352,7 @@ func TestProjectLevelsStopBeforeHome(t *testing.T) {
 	mkdirs(t, filepath.Join(home, ".claude"), filepath.Join(home, ".codex"))
 	// claude's session row follows its user level; it is not a project level.
 	for tool, count := range map[string]int{constants.ToolClaude: 2, constants.ToolCodex: 1} {
-		if rows := placesOf(t, app, lsRequest{target: tool}); len(rows) != count || rows[0].Kind != constants.PlaceKindUser {
+		if rows := placesOf(t, app, lsRequest{target: tool}, "ls_tool_report"); len(rows) != count || rows[0].Kind != constants.PlaceKindUser {
 			t.Fatalf("%s at HOME lists only its user level and session row: %v", tool, kindsAndPaths(rows))
 		}
 	}
@@ -368,7 +361,7 @@ func TestProjectLevelsStopBeforeHome(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "\n")
 	chdirTo(t, filepath.Join(home, "proj"))
 	for tool, count := range map[string]int{constants.ToolClaude: 2, constants.ToolCodex: 1} {
-		if rows := placesOf(t, app, lsRequest{target: tool}); len(rows) != count {
+		if rows := placesOf(t, app, lsRequest{target: tool}, "ls_tool_report"); len(rows) != count {
 			t.Fatalf("%s in a repository rooted at HOME has no project level from HOME: %v", tool, kindsAndPaths(rows))
 		}
 	}
@@ -389,7 +382,7 @@ func TestUserLevelFollowsTheGoverningBinding(t *testing.T) {
 	chdirTo(t, filepath.Join(bound, "sub"))
 	store := app.Paths.IsolatedConfigDir(paths.PinID(bound), constants.ToolClaude, "main")
 
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if claude[0].Path != store || claude[0].Source != constants.PlaceSourcePin || claude[0].Mode != constants.ModeIsolated || claude[0].Account != "main" {
 		t.Fatalf("user level = %+v, want the bound store %s", claude[0], store)
 	}
@@ -413,11 +406,11 @@ func TestUserLevelFollowsTheGoverningBinding(t *testing.T) {
 	}
 
 	// Explicit resolution overrides the binding.
-	isolated := placesOf(t, app, lsRequest{target: constants.ToolClaude, explicit: &explicitUserLevel{tool: constants.ToolClaude, isolated: true, account: "side"}})
+	isolated := placesOf(t, app, lsRequest{target: constants.ToolClaude, explicit: &explicitUserLevel{tool: constants.ToolClaude, isolated: true, account: "side"}}, "ls_tool_report")
 	if isolated[0].Path != app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "side") || isolated[0].Source != constants.PlaceSourceExplicit || isolated[0].Mode != constants.ModeSync {
 		t.Fatalf("-i claude side user level = %+v", isolated[0])
 	}
-	shared := placesOf(t, app, lsRequest{target: constants.ToolClaude, explicit: &explicitUserLevel{tool: constants.ToolClaude}})
+	shared := placesOf(t, app, lsRequest{target: constants.ToolClaude, explicit: &explicitUserLevel{tool: constants.ToolClaude}}, "ls_tool_report")
 	if shared[0].Path != filepath.Join(app.Env.Home, ".claude") || shared[0].Source != constants.PlaceSourceExplicit {
 		t.Fatalf("-s claude user level = %+v", shared[0])
 	}
@@ -444,7 +437,7 @@ func TestUserLevelFollowsGlobalIsolation(t *testing.T) {
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {
 		t.Fatal(err)
 	}
-	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex})
+	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex}, "ls_tool_report")
 	if got, want := kindsAndPaths(codex), []string{
 		"user " + app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "side"),
 		"home " + filepath.Join(app.Env.Home, ".codex"),
@@ -873,7 +866,7 @@ func TestGlobalFragmentIsNotABindingOfHome(t *testing.T) {
 	}
 	writeFile(t, global, fragModePrefix+modeIsolated+"\n"+fragAccountPrefix+"claude=main\n")
 	chdirTo(t, filepath.Join(app.Env.Home, "code", "side-project"))
-	rows := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	rows := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if rows[0].Source != constants.PlaceSourceGlobal || rows[0].Path != filepath.Join(app.Env.Home, ".claude") {
 		t.Fatalf("the global fragment was read as a binding: %+v", rows[0])
 	}
@@ -910,14 +903,14 @@ func TestProjectLevelsInARepositoryRootedAtHome(t *testing.T) {
 	writeFile(t, filepath.Join(home, "proj", "sub", ".claude", "settings.local.json"), "{}\n")
 	cwd := chdirTo(t, filepath.Join(home, "proj", "sub"))
 
-	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex})
+	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex}, "ls_tool_report")
 	if got, want := kindsAndPaths(codex), []string{
 		"user " + filepath.Join(home, ".codex"),
 		"project " + filepath.Join(home, "proj", ".codex"),
 	}; !slices.Equal(got, want) {
 		t.Fatalf("codex places:\n got %v\nwant %v", got, want)
 	}
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if got, want := kindsAndPaths(claude), []string{
 		"user " + filepath.Join(home, ".claude"),
 		wantSession(t, filepath.Join(home, ".claude")),
@@ -930,7 +923,7 @@ func TestProjectLevelsInARepositoryRootedAtHome(t *testing.T) {
 		!slices.Equal(claude[3].Applies, []string{constants.PlaceAppliesSkillsAgents}) {
 		t.Fatalf("applies: %v / %v", claude[2].Applies, claude[3].Applies)
 	}
-	repo := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo})
+	repo := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo}, "ls_group_report")
 	if len(repo) != 1 || !samePath(repo[0].Path, home) {
 		t.Fatalf("repo = %+v, want HOME", repo)
 	}
@@ -953,7 +946,7 @@ func TestProjectLevelsThroughASymlinkIntoARepository(t *testing.T) {
 	}
 	chdirLogical(t, link)
 
-	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex})
+	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex}, "ls_tool_report")
 	if got, want := kindsAndPaths(codex), []string{
 		"user " + filepath.Join(app.Env.Home, ".codex"),
 		"project " + filepath.Join(link, ".codex"),
@@ -961,12 +954,12 @@ func TestProjectLevelsThroughASymlinkIntoARepository(t *testing.T) {
 	}; !slices.Equal(got, want) {
 		t.Fatalf("codex places:\n got %v\nwant %v", got, want)
 	}
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if len(claude) != 3 || claude[2].Path != filepath.Join(repo, ".claude") ||
 		!slices.Equal(claude[2].Applies, []string{constants.PlaceAppliesLocalSettings}) {
 		t.Fatalf("claude places: %v %+v", kindsAndPaths(claude), claude)
 	}
-	rows := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo})
+	rows := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo}, "ls_group_report")
 	if len(rows) != 1 || rows[0].Path != repo {
 		t.Fatalf("repo = %+v, want %s", rows, repo)
 	}
@@ -991,7 +984,7 @@ func TestBindingUnderAnotherSpellingUsesItsBreadcrumb(t *testing.T) {
 	mkdirs(t, filepath.Join(bound, "sub"))
 	chdirLogical(t, filepath.Join(link, "sub"))
 
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if want := app.Paths.IsolatedConfigDir(paths.PinID(bound), constants.ToolClaude, "main"); claude[0].Path != want || !claude[0].Exists {
 		t.Fatalf("user level = %+v, want the recorded binding's store %s", claude[0], want)
 	}
@@ -1059,12 +1052,12 @@ func TestNestedBindingsGovernPerTool(t *testing.T) {
 		fragModePrefix+modeShared+"\n"+fragAccountPrefix+"codex=side\n")
 	chdirTo(t, filepath.Join(inner, "sub"))
 
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if want := app.Paths.IsolatedConfigDir(paths.PinID(outer), constants.ToolClaude, "main"); claude[0].Path != want ||
 		claude[0].Mode != constants.ModeIsolated || claude[0].Account != "main" {
 		t.Fatalf("claude user level = %+v, want the outer binding's store %s", claude[0], want)
 	}
-	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex})
+	codex := placesOf(t, app, lsRequest{target: constants.ToolCodex}, "ls_tool_report")
 	if want := app.Paths.SharedDir(paths.PinID(inner), constants.ToolCodex); codex[0].Path != want ||
 		codex[0].Mode != constants.ModeShared || codex[0].Account != "side" {
 		t.Fatalf("codex user level = %+v, want the inner binding's store %s", codex[0], want)

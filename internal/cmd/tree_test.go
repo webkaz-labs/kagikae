@@ -308,7 +308,7 @@ func TestTreeModeShowsWhereverTheModeIsReported(t *testing.T) {
 	}
 
 	chdirTo(t, filepath.Join(bound, "sub", "deeper"))
-	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude})
+	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if claude[0].Path != store || claude[0].Mode != constants.ModeTree || claude[0].Account != "main" {
 		t.Fatalf("the user level below a tree directory is the tree store: %+v", claude[0])
 	}

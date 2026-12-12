@@ -7726,6 +7726,18 @@ stopped at `SecKeychainItemCopyContent` and reported
   and 4 read the production secret; approve them separately from steps 1 and
   2.
 
+On 2026-12-13, the person ran every step for `side` with installed kae
+v0.25.0 at `e61e5c86` and stock Claude Code 2.1.339, the automatic job
+disabled and the menu-bar app closed. Step 1 exited 0 with no dialog. Step 2
+exited 10 with `unsafe_refused` and `managed_keychain_unverified`, as in the
+earlier results: kae's in-process reader still cannot read the password
+silently. Step 3 printed the object with both identifiers present in 0.019 s
+and exited 0. Step 4 from the one-shot LaunchAgent recorded `rc=0` and the
+same object, and the job removed itself. No dialog was reported for any step.
+The premise passes through the `/usr/bin/security` route, attended and
+unattended with the screen unlocked; a locked screen and a wake from sleep
+are untested.
+
 ### User and organization across a managed renewal
 
 Premise: when Claude Code renews the selected login against the production
@@ -7780,6 +7792,17 @@ provider's profile for the new access token names the registered account.
 - **Approval:** a person runs every step. Steps 1, 2, 4 and 5 read the
   production secret, step 3 spends the production refresh grant, and step 5 sends the
   access token to the provider.
+
+On 2026-12-13, the person ran the procedure for `side` with the same build,
+starting with an access token that had expired about 90 minutes earlier.
+Step 3's `claude auth status --json` exited 0 and left the item unchanged,
+so in production an expired access token is not renewed by the status read,
+unlike the loopback fixture. The run was repeated with step 3 replaced by one
+request, `claude -p "say hi"` with `CLAUDE_CONFIG_DIR` set to `G`, which
+renewed the login: `expiresAt` advanced, both identifiers stayed present and
+equal, the profile endpoint answered 200 and named the same account and
+organization, and step 6 replied. The premise passes; a renewal from a status
+read is not available as a trigger.
 
 ### Binding on every reuse
 

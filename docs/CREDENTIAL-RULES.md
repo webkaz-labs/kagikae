@@ -383,6 +383,8 @@ the recaptures' questions with T as the account, and every one must hold:
   whose credential is live;
 - the live identity does not also confirm the active account, which is the switch-away
   recapture's case;
+- the live copy does not need a re-login while T's snapshot still holds a usable one,
+  the switch-away recapture's first downgrade refusal;
 - `supersedes` orders the live copy after T's snapshot.
 
 Any other case keeps the switch's earlier behavior: the switch's backup, taken before,

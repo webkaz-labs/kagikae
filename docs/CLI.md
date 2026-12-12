@@ -271,7 +271,8 @@ matches.
   the target's stale-snapshot warning describes the refreshed snapshot, and the
   switch-away recapture skips that tool. Every form above that switches does this,
   `--auto` included; [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Recapturing the
-  switch target's own live login owns the conditions.
+  switch target's own live login owns the conditions. `--dry-run` does not simulate
+  it, so a dry-run can show a stale-snapshot warning the real switch would not.
 
   If the account being switched **to** needs a re-login (expired with no usable
   refresh token, or emptied by the tool), kae warns and still proceeds; a snapshot

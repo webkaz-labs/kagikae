@@ -402,9 +402,10 @@ Two more consequences of kae switching a field claude maintains only lazily:
   where kae cannot read either as an account record, which proves a change but names
   nobody. The second is worded weaker than the first for that reason, though the
   consequence is the same.
-  The target recapture, which files the live `/oauthAccount` only when it confirms the
-  recorded one, is the exception ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
-  § Recapturing the switch target's own live login).
+  The one recapture that does import the live `/oauthAccount` is a switch's target
+  recapture, and only when it confirms the recorded one
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Recapturing the switch target's own
+  live login).
   Two payloads kae cannot read that are **identical** are not an exception, and that is
   load-bearing rather than an oversight: applying a snapshot writes its recorded
   identity into the live cache, so a recorded non-record makes both sides that same

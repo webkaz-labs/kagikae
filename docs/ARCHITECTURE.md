@@ -182,7 +182,8 @@ refetch), so "is the live identity still the one kae applied?" is answered on
 those keys alone — `identityDiffers` in `internal/cmd`. Known readers, **not a closed
 set**: `doctor identity_drift` (both frames — the active account's live state, and a
 bound directory's own store), both recaptures (`kae use`'s switch-away and
-`kae run -s`'s post-child), and the per-directory harvest's attribution guard. Comparing whole payloads
+`kae run -s`'s post-child), `kae use`'s target recapture, and the per-directory
+harvest's attribution guard. Comparing whole payloads
 made a correct switch look like drift a day later. Credentials keep the strict
 byte comparison (`snapshotArtifactDiffers`): one differing bit there is a
 different credential.
@@ -581,9 +582,9 @@ copies a newer usable copy into the account snapshot — which is what keeps
 was falsified the moment claude's rotation was measured (docs/CLI.md § kae pin).
 
 **The harvest writes an account snapshot from inside a per-directory lock, which no
-tool lock covers.** A concurrent `kae add --no-login <tool> <account>` or a
-switch-away recapture of the same account writes the same two files, so the pair can
-interleave and the last writer wins. **Do not describe that as losing one of two
+tool lock covers.** A concurrent `kae add --no-login <tool> <account>`, a
+switch-away recapture or a switch's target recapture of the same account writes the
+same two files, so the pair can interleave and the last writer wins. **Do not describe that as losing one of two
 equally good payloads** — under single-use rotation at most one copy is refreshable,
 so the writer that loses may be the one that had the live credential, leaving the
 snapshot holding a copy that cannot refresh while every offline check stays green. The

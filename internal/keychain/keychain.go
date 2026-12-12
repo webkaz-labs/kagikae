@@ -111,15 +111,22 @@ func readItem(ctx context.Context, service, account string) (payload []byte, fou
 		}
 		return nil, false, commandFailed(code, l10n.Errorf("security find-generic-password %q failed (exit %d)", service, code))
 	}
-	raw := strings.TrimRight(stdout, "\n")
-	payload = []byte(raw)
-	if decoded, ok := decodeHexPayload(raw); ok {
-		payload = decoded
-	}
+	payload = parseSecurityPassword(stdout)
 	if c := cacheFrom(ctx); c != nil {
 		c.storeItem(key, itemEntry{payload: payload, found: true})
 	}
 	return payload, true, nil
+}
+
+// parseSecurityPassword reads `find-generic-password -w` output. The command
+// ends the password with a newline; every trailing newline is removed, as a
+// JSON credential payload never ends with one. The hex form is decoded.
+func parseSecurityPassword(stdout string) []byte {
+	raw := strings.TrimRight(stdout, "\n")
+	if decoded, ok := decodeHexPayload(raw); ok {
+		return decoded
+	}
+	return []byte(raw)
 }
 
 // decodeHexPayload detects the security CLI's hex output form.

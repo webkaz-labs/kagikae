@@ -331,6 +331,7 @@ func TestNativeConfigCredentialOwner(t *testing.T) {
 		name       string
 		config     string
 		credential []byte
+		expected   string
 		want       adapter.OwnerVerdict
 	}{
 		{name: "same user and organization", config: config, credential: item("user", "org"), want: adapter.OwnerSame},
@@ -338,6 +339,8 @@ func TestNativeConfigCredentialOwner(t *testing.T) {
 		{name: "another user", config: config, credential: item("other", "org"), want: adapter.OwnerDifferent},
 		{name: "item without identifiers", config: config, credential: []byte(`{"claudeAiOauth":{"accessToken":"a","scopes":["user:inference"]}}`), want: adapter.OwnerUnknown},
 		{name: "malformed item", config: config, credential: []byte(`{"claudeAiOauth":`), want: adapter.OwnerUnknown},
+		{name: "ill-typed identifier", config: config, credential: []byte(`{"claudeAiOauth":{"accessToken":"a","scopes":["user:inference"],"accountUuid":1,"organizationUuid":"org"}}`), want: adapter.OwnerUnknown},
+		{name: "configuration names another workspace", config: config, credential: item("user", "org"), expected: "other-digest", want: adapter.OwnerDifferent},
 		{name: "configuration without organization", config: `{"oauthAccount":{"emailAddress":"you@example.com","accountUuid":"user"}}`, credential: item("user", "org"), want: adapter.OwnerUnknown},
 		{name: "no configuration", credential: item("user", "org"), want: adapter.OwnerUnknown},
 	} {
@@ -348,7 +351,11 @@ func TestNativeConfigCredentialOwner(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := NativeConfigCredentialOwner(home, tc.credential); got != tc.want {
+			expected := tc.expected
+			if expected == "" {
+				expected = OAuthIdentityDigest([]byte(`{"emailAddress":"you@example.com","accountUuid":"user","organizationUuid":"org"}`))
+			}
+			if got := NativeConfigCredentialOwner(home, expected, tc.credential); got != tc.want {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})

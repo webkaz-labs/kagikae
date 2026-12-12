@@ -53,6 +53,13 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		// upstreamLock stages Claude Code's renewal lock before the attempt;
 		// siblingRenews makes that client store its renewal during the wait.
 		upstreamLock, siblingRenews bool
+		// managedReadFails fails every read of the selected item, as a dialog or
+		// timeout of /usr/bin/security would. itemOrganization sets the
+		// organization the selected item stores, and replacementOrganization
+		// the one it stores after the client ran. withoutNamespaceEvidence
+		// leaves the namespace check unset, as normal builds do.
+		managedReadFails, withoutNamespaceEvidence bool
+		itemOrganization, replacementOrganization  string
 	}{
 		{name: "replaces selected item", want: constants.ExitOK, steps: []string{"version", "wake"}, status: "refreshed"},
 		{name: "later release", want: constants.ExitOK, steps: []string{"version", "wake"}, status: "refreshed", version: "2.2.0 (Claude Code)"},
@@ -76,15 +83,11 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 		{name: "namespace without replacement identity evidence", want: constants.ExitUnsafeRefused, reason: constants.ReloginReasonManagedNamespaceUnverified},
 		{name: "preview with incomplete provider evidence", want: constants.ExitUnsafeRefused, localStores: true, preview: true, reason: constants.ReloginReasonManagedNamespaceUnverified},
 		{name: "Keychain read denied", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedKeychainUnverified},
-		// The owner check reads the selected item through /usr/bin/security; a
-		// timeout, dialog or failure leaves it unverified, and an item naming
-		// another user or organization, or none, is not this account's login.
-		{name: "owner-check read times out", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonManagedKeychainUnverified},
-		{name: "item names another organization", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
-		{name: "item without owner identifiers", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
-		{name: "malformed selected item", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable},
-		{name: "scheduled owner-check read times out", watch: constants.ReloginWatchUnavailable},
-		{name: "scheduled item names another organization", watch: constants.ReloginWatchUnavailable},
+		// Owner verdicts are covered by TestNativeConfigCredentialOwner; these
+		// rows check where renewal applies them and how a failed read ends.
+		{name: "item names another organization", want: constants.ExitUnsafeRefused, preview: true, reason: constants.ReloginReasonUnavailable, itemOrganization: "other", withoutNamespaceEvidence: true},
+		{name: "replacement names another organization", want: constants.ExitAuthMissing, steps: []string{"version", "wake"}, reason: constants.ReloginReasonManagedRefreshUnconfirmed, replacementOrganization: "other"},
+		{name: "scheduled read of the selected item fails", watch: constants.ReloginWatchUnavailable, managedReadFails: true},
 		{name: "login home mismatch", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonManagedKeychainUnverified},
 		{name: "custom credential routing", want: constants.ExitUnsafeRefused, localStores: true, reason: constants.ReloginReasonUnavailable},
 		{name: "scoped readers and legacy Keychain identity", want: constants.ExitOK, status: "renewal_due", localStores: true, preview: true},
@@ -239,24 +242,14 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			owner := "org"
-			if strings.HasSuffix(tc.name, "item names another organization") {
-				owner = "other"
-			}
 			payload := func(access, token string, expiry time.Time) []byte {
-				return fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"],"accountUuid":"user","organizationUuid":%q}}`,
-					access, token, expiry.UnixMilli(), owner)
+				return fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":%d,"scopes":["user:profile","user:inference","user:sessions:claude_code"],"accountUuid":"user","organizationUuid":"org"}}`,
+					access, token, expiry.UnixMilli())
 			}
 			if tc.name == "not due" {
 				deadline = app.Now().Add(time.Hour)
 			}
 			selected := payload("fixture-original-access", refresh, deadline)
-			if tc.name == "item without owner identifiers" {
-				selected = bytes.ReplaceAll(selected, []byte(`,"accountUuid":"user","organizationUuid":"org"`), nil)
-			}
-			if tc.name == "malformed selected item" {
-				selected = []byte(`{"claudeAiOauth":`)
-			}
 			// A rejection records the sign-in deadline read before the attempt.
 			loginEnds := app.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Millisecond)
 			if tc.name == "provider rejects the grant" || tc.name == "scheduled rejection" {
@@ -366,10 +359,18 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					if item != service {
 						t.Fatalf("owner-check reader asked for comparison service %q", item)
 					}
-					if strings.HasSuffix(tc.name, "owner-check read times out") {
+					if tc.managedReadFails {
 						return nil, false, errors.New("fixture timeout")
 					}
-					return readItem(ctx, item, keyAccount)
+					raw, found, err := readItem(ctx, item, keyAccount)
+					organization := tc.itemOrganization
+					if slices.Contains(steps, "wake") && tc.replacementOrganization != "" {
+						organization = tc.replacementOrganization
+					}
+					if organization != "" {
+						raw = bytes.ReplaceAll(raw, []byte(`"organizationUuid":"org"`), []byte(`"organizationUuid":"`+organization+`"`))
+					}
+					return raw, found, err
 				},
 				keychain: func(ctx context.Context, item, keyAccount string) ([]byte, bool, error) {
 					if item == service {
@@ -564,6 +565,9 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			}
 			if tc.name == "partial reader" {
 				app.claudeRenewal.snapshot = nil
+			}
+			if tc.withoutNamespaceEvidence {
+				app.claudeRenewal.namespaceVerified = nil
 			}
 			if tc.name == "namespace without replacement identity evidence" {
 				app.claudeRenewal.replacementIdentityVerified = nil

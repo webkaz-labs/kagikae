@@ -221,7 +221,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	}
 	before, valid := claude.ReadNativeRenewalGrant(raw)
 	beforeDigest := sha256.Sum256(raw)
-	if !found || !valid || before.LoginExpired(app.Now()) || claude.NativeConfigCredentialOwner(home, raw) != adapter.OwnerSame {
+	if !found || !valid || before.LoginExpired(app.Now()) || claude.NativeConfigCredentialOwner(home, expectedIdentity, raw) != adapter.OwnerSame {
 		return claudeRenewalOutcome{}, unavailable
 	}
 	var replacementDigest [sha256.Size]byte
@@ -241,7 +241,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		digest := sha256.Sum256(raw)
 		grant, valid := claude.ReadNativeRenewalGrant(raw)
 		if err != nil || !found || !valid || grant.LoginExpired(app.Now()) ||
-			claude.NativeConfigCredentialOwner(home, raw) != adapter.OwnerSame || !stillSelected(ctx) ||
+			claude.NativeConfigCredentialOwner(home, expectedIdentity, raw) != adapter.OwnerSame || !stillSelected(ctx) ||
 			!app.claudeRenewalIndependent(ctx, capture, expectedIdentity, grant, keyAccount, service, configured) || !stillSelected(ctx) {
 			return false
 		}

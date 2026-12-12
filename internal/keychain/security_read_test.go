@@ -37,7 +37,6 @@ func TestReadThroughSecurity(t *testing.T) {
 		name      string
 		fake      runnertest.Fake
 		block     bool
-		missing   bool
 		observeIn error
 		after     LoginItemRevision
 		want      string
@@ -48,8 +47,8 @@ func TestReadThroughSecurity(t *testing.T) {
 		{name: "verified read", fake: runnertest.Fake{Stdout: payload + "\n"}, want: payload, found: true},
 		{name: "hex output", fake: runnertest.Fake{Stdout: hex.EncodeToString([]byte(payload)) + "\n"}, want: payload, found: true},
 		{name: "garbage output is returned for the caller to reject", fake: runnertest.Fake{Stdout: "not json\n"}, want: "not json", found: true},
-		{name: "no match leaves security unrun", missing: true, noRun: true},
-		{name: "metadata route unverified", observeIn: errors.New("fixture route"), wantErr: true, noRun: true},
+		// An empty metadata search is an error from the in-process reader.
+		{name: "metadata search unverified", observeIn: errors.New("fixture empty search"), wantErr: true, noRun: true},
 		{name: "timeout", fake: runnertest.Fake{Stdout: payload + "\n"}, block: true, wantErr: true},
 		{name: "item not found after metadata match", fake: runnertest.Fake{Stdout: payload, Stderr: "security: The specified item could not be found in the keychain.", Code: 44}, wantErr: true},
 		{name: "authorization denied", fake: runnertest.Fake{Stderr: "security: " + secret, Code: 51}, wantErr: true},
@@ -61,15 +60,15 @@ func TestReadThroughSecurity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := 0
-			observe := func(p, s, a string) (LoginItemRevision, bool, error) {
+			observe := func(p, s, a string) (LoginItemRevision, error) {
 				if p != path || s != service || a != account {
 					t.Fatalf("metadata check used another address")
 				}
 				observed++
 				if observed == 2 && tc.after != (LoginItemRevision{}) {
-					return tc.after, true, nil
+					return tc.after, nil
 				}
-				return revision, !tc.missing, tc.observeIn
+				return revision, tc.observeIn
 			}
 			fake := &blockingRunner{Fake: tc.fake}
 			var run runner.Runner = &fake.Fake

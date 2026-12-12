@@ -27,7 +27,12 @@ func (app *App) localClaudeRenewalStores(
 	if app.Env.GOOS != "darwin" {
 		return nil
 	}
-	readKeychain := func(ctx context.Context, service, account string) ([]byte, bool, error) {
+	// ordinaryLogin reads one address in the ordinary login user's exact login
+	// Keychain. A Claude item's account must be that user's name; kae's own
+	// snapshot items (secret.Service) carry their reference instead.
+	ordinaryLogin := func(ctx context.Context, service, account string, anyAccount bool,
+		read func(ctx context.Context, path, service, account string) ([]byte, bool, error),
+	) ([]byte, bool, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
@@ -35,36 +40,26 @@ func (app *App) localClaudeRenewalStores(
 		if err != nil {
 			return nil, false, err
 		}
-		if service != secret.Service && account != login.Username {
+		if !anyAccount && account != login.Username {
 			return nil, false, l10n.Errorf("ordinary login Keychain route is unverified")
 		}
-		raw, found, err := readLogin(ordinaryLoginKeychainPath(login), service, account)
+		raw, found, err := read(ctx, ordinaryLoginKeychainPath(login), service, account)
 		if ctx.Err() != nil {
 			clear(raw)
 			return nil, false, ctx.Err()
 		}
 		return raw, found, err
 	}
-	// The selected managed login's owner check reads through /usr/bin/security
-	// (SECURITY.md § Unattended Keychain reads). The address is the exact
-	// login Keychain of the ordinary login user and that user's account.
+	readKeychain := func(ctx context.Context, service, account string) ([]byte, bool, error) {
+		return ordinaryLogin(ctx, service, account, service == secret.Service,
+			func(_ context.Context, path, service, account string) ([]byte, bool, error) {
+				return readLogin(path, service, account)
+			})
+	}
+	// Every renewal read of the selected managed login goes through
+	// /usr/bin/security (SECURITY.md § Unattended Keychain reads).
 	readManaged := func(ctx context.Context, service, account string) ([]byte, bool, error) {
-		if err := ctx.Err(); err != nil {
-			return nil, false, err
-		}
-		login, err := app.ordinaryClaudeLoginUser(loginUID, lookupUser)
-		if err != nil {
-			return nil, false, err
-		}
-		if account != login.Username {
-			return nil, false, l10n.Errorf("ordinary login Keychain route is unverified")
-		}
-		raw, found, err := readManagedLogin(ctx, ordinaryLoginKeychainPath(login), service, account)
-		if ctx.Err() != nil {
-			clear(raw)
-			return nil, false, ctx.Err()
-		}
-		return raw, found, err
+		return ordinaryLogin(ctx, service, account, false, readManagedLogin)
 	}
 	return &claudeRenewalStores{
 		managedLogin: readManaged,

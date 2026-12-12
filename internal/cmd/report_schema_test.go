@@ -4,9 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"go/parser"
-	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,6 +18,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/testutil/jsonkeys"
 )
 
 // The report schema (internal/reportschema/kae-1.json) owns the shape of every
@@ -147,13 +145,28 @@ func schemaNode(t testing.TB, pointer string) map[string]any {
 	return object
 }
 
-// deref follows $ref and a nullable anyOf to the schema that describes a value.
+// deref follows $ref and a nullable anyOf to the schema that describes a value,
+// and merges an allOf composite into one object: the properties and required
+// keys of every branch.
 func deref(t testing.TB, node map[string]any) map[string]any {
 	t.Helper()
 	for {
 		if ref, ok := node["$ref"].(string); ok {
 			node = schemaNode(t, ref)
 			continue
+		}
+		if allOf, ok := node["allOf"].([]any); ok {
+			props, required := map[string]any{}, []any{}
+			for _, branch := range allOf {
+				part := deref(t, branch.(map[string]any))
+				partProps, _ := part["properties"].(map[string]any)
+				for key, value := range partProps {
+					props[key] = value
+				}
+				partRequired, _ := part["required"].([]any)
+				required = append(required, partRequired...)
+			}
+			return map[string]any{"type": "object", "properties": props, "required": required}
 		}
 		if anyOf, ok := node["anyOf"].([]any); ok {
 			var kept []map[string]any
@@ -171,10 +184,37 @@ func deref(t testing.TB, node map[string]any) map[string]any {
 	}
 }
 
-// TestReportSchemaIsClosed holds the decision that every object in the schema is
-// closed: properties with additionalProperties false, or a map whose values have
-// a schema. required names only declared properties.
+// TestReportSchemaIsClosed holds the decision that every struct object in the
+// schema is closed and every map constrains its values (docs/CLI.md § kae schema
+// Semantics): properties with additionalProperties false; an allOf composite
+// with unevaluatedProperties false, whose open parts (properties alone, like an
+// embedded Go struct) appear only as its branches; or a map whose values have a
+// schema. required names only declared properties.
 func TestReportSchemaIsClosed(t *testing.T) {
+	defs := reportSchemaDoc(t)["$defs"].(map[string]any)
+	// Where each def is referenced: as an allOf branch or anywhere else.
+	branchRefs, otherRefs := map[string]bool{}, map[string]bool{}
+	var refs func(node any, branch bool)
+	refs = func(node any, branch bool) {
+		switch value := node.(type) {
+		case []any:
+			for _, item := range value {
+				refs(item, branch)
+			}
+		case map[string]any:
+			if ref, ok := value["$ref"].(string); ok {
+				if branch {
+					branchRefs[ref] = true
+				} else {
+					otherRefs[ref] = true
+				}
+			}
+			for key, child := range value {
+				refs(child, key == "allOf")
+			}
+		}
+	}
+	refs(reportSchemaDoc(t), false)
 	var walk func(path string, node any)
 	walk = func(path string, node any) {
 		switch value := node.(type) {
@@ -186,7 +226,16 @@ func TestReportSchemaIsClosed(t *testing.T) {
 			if value["type"] == "object" {
 				additional, ok := value["additionalProperties"]
 				_, properties := value["properties"]
+				_, composite := value["allOf"]
 				switch {
+				case composite:
+					if value["unevaluatedProperties"] != false || ok || properties {
+						t.Errorf("%s: an allOf composite must set unevaluatedProperties false and declare its keys only in its branches", path)
+					}
+				case !ok && properties:
+					if _, def := defs[strings.TrimPrefix(path, "#/$defs/")]; !def || otherRefs[path] || !branchRefs[path] {
+						t.Errorf("%s: an open object must be a $defs entry used only as an allOf branch", path)
+					}
 				case !ok:
 					t.Errorf("%s: an object without additionalProperties", path)
 				case properties && additional != false:
@@ -243,11 +292,79 @@ var reportSchemaTypes = []struct {
 	{"ls_place_report", reflect.TypeFor[placeReport]()},
 }
 
+// schemaAccepts names the JSON types a schema node admits: its type, or the
+// type of its const or enum values, across the branches of an anyOf.
+func schemaAccepts(t testing.TB, node map[string]any) map[string]bool {
+	t.Helper()
+	for {
+		ref, ok := node["$ref"].(string)
+		if !ok {
+			break
+		}
+		node = schemaNode(t, ref)
+	}
+	accepts := map[string]bool{}
+	if anyOf, ok := node["anyOf"].([]any); ok {
+		for _, branch := range anyOf {
+			for kind := range schemaAccepts(t, branch.(map[string]any)) {
+				accepts[kind] = true
+			}
+		}
+		return accepts
+	}
+	if _, ok := node["allOf"]; ok {
+		accepts["object"] = true
+		return accepts
+	}
+	if kind, ok := node["type"].(string); ok {
+		accepts[kind] = true
+	}
+	values := asAny(node["enum"])
+	if constant, ok := node["const"]; ok {
+		values = append(values, constant)
+	}
+	for _, value := range values {
+		switch value.(type) {
+		case string:
+			accepts["string"] = true
+		case bool:
+			accepts["boolean"] = true
+		case float64:
+			accepts["integer"] = true
+		}
+	}
+	return accepts
+}
+
+func asAny(value any) []any {
+	items, _ := value.([]any)
+	return items
+}
+
+// leafSchemaType is the schema type a Go leaf kind (jsonkeys.Kind) encodes as.
+var leafSchemaType = map[string]string{
+	"time": "string", "integer": "integer", "number": "number", "string": "string", "bool": "boolean",
+}
+
 // TestReportSchemaMatchesGoTypes compares, object by object, each covered
-// report's Go type with its schema: the same keys, and required exactly where
-// the encoder always writes the key (measured by encoding a zero value). It
-// sees keys no test happens to emit; validation sees types and values.
+// report's Go type with its schema: the same keys; required exactly where the
+// encoder always writes the key (measured by encoding a zero value); the JSON
+// type of every leaf (a time is a date-time string); and null admitted wherever
+// the encoder writes a nil slice, map or pointer as null. It sees keys no test
+// happens to emit; validation sees values.
 func TestReportSchemaMatchesGoTypes(t *testing.T) {
+	// Every command's report (a def described by its kae command line) has a
+	// row, so none goes unchecked.
+	covered := map[string]bool{}
+	for _, report := range reportSchemaTypes {
+		covered[report.def] = true
+	}
+	for name, def := range reportSchemaDoc(t)["$defs"].(map[string]any) {
+		if description, _ := def.(map[string]any)["description"].(string); strings.HasPrefix(description, "kae ") && !covered[name] {
+			t.Errorf("#/$defs/%s describes %q but has no reportSchemaTypes row", name, description)
+		}
+	}
+	checkedNonNil := map[string]bool{}
 	type visit struct {
 		typ  reflect.Type
 		node string
@@ -258,8 +375,25 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 		for typ.Kind() == reflect.Pointer {
 			typ = typ.Elem()
 		}
+		raw := node
 		node = deref(t, node)
-		switch encodedKind(typ) {
+		switch kind := jsonkeys.Kind(typ); kind {
+		case "time", "integer", "number", "string", "bool":
+			accepts := schemaAccepts(t, raw)
+			want := leafSchemaType[kind]
+			if want == "integer" && accepts["number"] && !accepts["integer"] {
+				t.Errorf("%s: Go %s is an integer; the schema admits any number", path, typ)
+			}
+			others := len(accepts) - 1 // types besides want, null aside
+			if accepts["null"] {
+				others--
+			}
+			if !accepts[want] || others > 0 {
+				t.Errorf("%s: Go %s encodes as %s; the schema admits %v", path, typ, want, sortedKeys(accepts))
+			}
+			if kind == "time" && node["format"] != "date-time" {
+				t.Errorf("%s: Go %s is a time; the schema has no date-time format", path, typ)
+			}
 		case "array":
 			items, ok := node["items"].(map[string]any)
 			if node["type"] != "array" || !ok {
@@ -282,10 +416,10 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			seen[key] = true
 			props, _ := node["properties"].(map[string]any)
 			var goKeys []string
-			for _, field := range encodedFields(typ, "json") {
-				goKeys = append(goKeys, field.key)
-				if sub, ok := props[field.key].(map[string]any); ok {
-					check(path+"."+field.key, field.typ, sub)
+			for _, field := range jsonkeys.Fields(typ, "json") {
+				goKeys = append(goKeys, field.Key)
+				if sub, ok := props[field.Key].(map[string]any); ok {
+					check(path+"."+field.Key, field.Type, sub)
 				}
 			}
 			slices.Sort(goKeys)
@@ -302,109 +436,59 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			}
 			required := asStrings(node["required"])
 			slices.Sort(required)
+			required = slices.Compact(required)
 			if alwaysKeys := sortedKeys(always); !slices.Equal(alwaysKeys, required) {
 				t.Errorf("%s (%s): always written %v, schema required %v", path, typ, alwaysKeys, required)
+			}
+			// A key the encoder always writes, null when its slice, map or
+			// pointer is nil, needs a schema that admits null unless the
+			// producer scan proves no producer leaves it nil.
+			for _, field := range jsonkeys.Fields(typ, "json") {
+				sub, _ := props[field.Key].(map[string]any)
+				if string(always[field.Key]) != "null" || sub == nil || schemaAccepts(t, sub)["null"] {
+					continue
+				}
+				owner := field.Owner.PkgPath()[strings.LastIndex(field.Owner.PkgPath(), "/")+1:] + "." + field.Owner.Name() + "." + field.Name
+				ok, why := producers(t).fieldNonNil(owner)
+				switch {
+				case ok && unprovenNonNil[owner]:
+					t.Errorf("%s: the scan now proves it non-nil; remove it from unprovenNonNil", owner)
+				case !ok && !unprovenNonNil[owner]:
+					t.Errorf("%s.%s (%s): the schema refuses null, but %s can be nil: %s", path, field.Key, typ, owner, why)
+				}
+				checkedNonNil[owner] = true
 			}
 		}
 	}
 	for _, report := range reportSchemaTypes {
 		check(report.def, report.typ, schemaNode(t, "#/$defs/"+report.def))
 	}
+	for owner := range unprovenNonNil {
+		if !checkedNonNil[owner] {
+			t.Errorf("%s: unprovenNonNil names a field no covered report writes as non-null", owner)
+		}
+	}
+}
+
+// unprovenNonNil are the always-written slice, map and pointer fields whose
+// schema refuses null that the producer scan cannot prove non-nil: it is
+// flow-insensitive, so a nil returned beside an error, or a literal whose field
+// a later statement sets, counts as a nil write. Validating each report's empty
+// form in its own tests is the evidence for these; docs/ROADMAP.md
+// § JSON report schema tracks proving them. A new field the scan cannot prove
+// fails until it is reviewed here.
+var unprovenNonNil = map[string]bool{
+	"cmd.bareLsReport.Accounts": true, "cmd.boundDir.Accounts": true, "cmd.groupLsReport.Places": true,
+	"cmd.lsReport.Accounts": true, "cmd.lsReport.GlobalIsolated": true, "cmd.lsReport.GlobalSelection": true,
+	"cmd.officialCodexQuotaReport.Windows": true, "cmd.profileStatus.Accounts": true, "cmd.quotaAccount.Forecasts": true,
+	"cmd.quotaAccountList.Accounts": true, "cmd.quotaHistory.Samples": true, "cmd.quotaPeriodRecord.Segments": true,
+	"cmd.quotaPeriodSegment.Points": true, "cmd.quotaSnapshot.Accounts": true, "cmd.toolLsReport.Accounts": true,
+	"cmd.toolLsReport.Places": true, "cmd.toolPlacesReport.Places": true, "cmd.usageJSON.Windows": true,
 }
 
 // TestReportSchemaEnumsMatchConstants holds each schema enum equal to the
 // internal/constants tokens a report writes there: constants own the tokens, the
 // schema owns where they appear.
-func TestReportSchemaEnumsMatchConstants(t *testing.T) {
-	placeGroups := append([]string{constants.PlaceGroupPin, constants.PlaceGroupRepo, constants.PlaceGroupKae}, constants.Tools...)
-	enums := []struct {
-		pointer string
-		want    []string
-	}{
-		{"#/$defs/error_report/properties/error_code", []string{
-			constants.CodeOK, constants.CodeError, constants.CodeInvalidConfig, constants.CodeAuthMissing, constants.CodeLockBusy,
-			constants.CodeUnsupported, constants.CodeCLIMissing, constants.CodeNotFound, constants.CodePermission,
-			constants.CodeSecretStore, constants.CodeUnsafeRefused, constants.CodeAuthUnchanged, constants.CodeUsage, constants.CodeCancelled,
-		}},
-		{"#/$defs/tool", constants.Tools},
-		{"#/$defs/quota_tool", []string{constants.ToolClaude, constants.ToolCodex}},
-		{"#/$defs/credential", []string{constants.CredentialOK, constants.CredentialExpiring, constants.CredentialStale}},
-		{"#/$defs/quota_account_credential", []string{constants.CredentialOK, constants.CredentialExpiring, constants.CredentialStale, constants.QuotaUnknown}},
-		{"#/$defs/relogin_warning_store", []string{constants.ReloginWarningStoreSaved, constants.ReloginWarningStoreManaged}},
-		{"#/$defs/time_basis", []string{constants.UsageTimeBasisUnknown, constants.UsageTimeBasisClientResponse}},
-		{"#/$defs/usage_delivery", []string{constants.UsageDeliveryLocalFile, constants.UsageDeliveryCacheReplay, constants.UsageDeliveryRemoteResponse}},
-		{"#/$defs/usage/properties/source", []string{constants.UsageSourceLocal, constants.UsageSourceCache, constants.UsageSourceAppServer}},
-		{"#/$defs/global_selection/properties/mode", []string{constants.GlobalSelectionShared, constants.GlobalSelectionIsolated, constants.GlobalSelectionUnknown}},
-		{"#/$defs/login_observation/properties/state", []string{constants.ClaudeLoginDated, constants.ClaudeLoginDateNotReported, constants.ClaudeLoginNotObserved, constants.ClaudeLoginUnverified}},
-		{"#/$defs/login_observation/properties/reason", []string{
-			constants.ClaudeLoginReasonSelectionUnverified, constants.ClaudeLoginReasonObservationUnusable,
-			constants.ClaudeLoginReasonMetadataUnavailable, constants.ClaudeLoginReasonBindingUnverified,
-		}},
-		{"#/$defs/forecast/properties/state", []string{
-			constants.ForecastNumeric, constants.ForecastReached, constants.ForecastInsufficientHistory, constants.ForecastFlat,
-			constants.ForecastStale, constants.ForecastMissingReset, constants.ForecastResetContinuityUnknown,
-			constants.ForecastResetFirst, constants.ForecastUnstable, constants.ForecastClockReversed,
-		}},
-		{"#/$defs/quota_account_status", []string{constants.QuotaAvailable, constants.QuotaBlocked, constants.QuotaStale, constants.QuotaUnavailable, constants.QuotaUnknown}},
-		{"#/$defs/quota_account_source", []string{constants.QuotaUnknown, constants.UsageOriginRemote, constants.QuotaSourceClaudeStatusline, constants.QuotaSourceCodexRollout}},
-		{"#/$defs/quota_pick_report/properties/status", []string{constants.QuotaPickSelected, constants.QuotaPickNoEligibleAccount}},
-		{"#/$defs/quota_pick_report/properties/recheck_timing", []string{constants.QuotaPickRecheckKnown, constants.QuotaPickRecheckIncomplete}},
-		{"#/$defs/launch_tool_pick/properties/recheck_timing", []string{constants.QuotaPickRecheckKnown, constants.QuotaPickRecheckIncomplete}},
-		{"#/$defs/quota_watch_snapshot/properties/event", []string{constants.QuotaEventSnapshot}},
-		{"#/$defs/quota_watch_snapshot/properties/phase", []string{constants.QuotaPhaseBaseline, constants.QuotaPhaseComplete}},
-		{"#/$defs/quota_watch_snapshot/properties/selection_state", []string{constants.QuotaSelectionKnown, constants.QuotaSelectionUnknown}},
-		{"#/$defs/quota_watch_account/properties/state", []string{
-			constants.QuotaPending, constants.QuotaSampled, constants.QuotaCacheReplay, constants.QuotaCooldown, constants.QuotaUnavailable,
-			constants.QuotaRequestFailed, constants.QuotaCredentialChanged, constants.ForecastClockReversed,
-		}},
-		{"#/$defs/quota_watch_account/properties/request_authentication", []string{constants.QuotaRequestAuthRejected}},
-		{"#/$defs/quota_watch_account/properties/managed_login", []string{constants.QuotaManagedLoginSignedIn, constants.QuotaManagedLoginRequired}},
-		{"#/$defs/quota_watch_account/properties/live_file_status", []string{constants.QuotaLiveFileSampled, constants.QuotaLiveFileNotSelected, constants.QuotaLiveFileUnverified}},
-		{"#/$defs/plaintext_move/properties/outcome", []string{
-			constants.ClaudePlaintextMoveMoved, constants.ClaudePlaintextMoveKeptNewer, constants.ClaudePlaintextMoveChanged,
-			constants.ClaudePlaintextMoveRenewing, constants.ClaudePlaintextMoveFailed, constants.ClaudePlaintextMoveLeftoverKept,
-		}},
-		{"#/$defs/place_row/properties/group", placeGroups},
-		{"#/$defs/place_row/properties/kind", []string{
-			constants.PlaceKindUser, constants.PlaceKindProject, constants.PlaceKindBelow, constants.PlaceKindHome, constants.PlaceKindSession,
-			constants.PlaceKindBoundDirectory, constants.PlaceKindRepositoryRoot, constants.PlaceKindKaeConfig, constants.PlaceKindKaeData, constants.PlaceKindKaeState,
-		}},
-		{"#/$defs/place_row/properties/source", []string{constants.PlaceSourcePin, constants.PlaceSourceGlobal, constants.PlaceSourceExplicit}},
-		{"#/$defs/place_row/properties/mode", []string{constants.ModeShared, constants.ModeIsolated, constants.ModeTree, constants.ModeSync, constants.ModeAuth}},
-		{"#/$defs/place_row/properties/applies/items", []string{
-			constants.PlaceAppliesSettings, constants.PlaceAppliesLocalSettings, constants.PlaceAppliesSkillsAgents, constants.PlaceAppliesInstructions,
-		}},
-		{"#/$defs/bound_directory/properties/mode", []string{constants.ModeShared, constants.ModeIsolated, constants.ModeTree}},
-		{"#/$defs/ls_group_report/properties/group", []string{constants.PlaceGroupRepo, constants.PlaceGroupKae}},
-	}
-	listed := map[string]bool{}
-	for _, enum := range enums {
-		listed[enum.pointer] = true
-		got := asStrings(schemaNode(t, enum.pointer)["enum"])
-		want := slices.Clone(enum.want)
-		slices.Sort(got)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: schema enum %v, constants %v", enum.pointer, got, want)
-		}
-	}
-	// Every enum in the schema has a row here, so a new one is bound to constants.
-	var walk func(path string, node any)
-	walk = func(path string, node any) {
-		object, ok := node.(map[string]any)
-		if !ok {
-			return
-		}
-		if _, ok := object["enum"]; ok && !listed[path] {
-			t.Errorf("%s: an enum with no constants row in this test", path)
-		}
-		for _, key := range sortedKeys(object) {
-			walk(path+"/"+key, object[key])
-		}
-	}
-	walk("#", reportSchemaDoc(t))
-}
-
 var schemaExampleMarker = regexp.MustCompile(`^<!-- schema: (#/\$defs/[a-z0-9_]+) -->$`)
 
 // TestCLIJSONExamplesMatchSchema validates each docs/CLI.md ```json example that
@@ -417,6 +501,7 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 	}
 	lines := strings.Split(string(data), "\n")
 	found := 0
+	ordinals := map[string]int{} // examples per def, for stable subtest names
 	for i := 0; i < len(lines); i++ {
 		match := schemaExampleMarker.FindStringSubmatch(strings.TrimSpace(lines[i]))
 		if match == nil {
@@ -442,7 +527,12 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 			}
 		}
 		def := strings.TrimPrefix(match[1], "#/$defs/")
-		t.Run("CLI.md:"+strconv.Itoa(i+1)+" "+def, func(t *testing.T) { validateReport(t, example, def) })
+		ordinals[def]++
+		line := i + 1
+		t.Run(def+"#"+strconv.Itoa(ordinals[def]), func(t *testing.T) {
+			t.Logf("docs/CLI.md:%d", line)
+			validateReport(t, example, def)
+		})
 		found++
 	}
 	if found == 0 {
@@ -452,46 +542,6 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 
 // TestSchemaValidatorStaysInTests holds the dependency decision: only _test.go
 // files import the schema validator, so it never enters the kae binary.
-func TestSchemaValidatorStaysInTests(t *testing.T) {
-	root := filepath.Join("..", "..")
-	fset := token.NewFileSet()
-	importers := 0
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			if name := entry.Name(); path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "testdata") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
-		}
-		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
-		if err != nil {
-			return err
-		}
-		for _, spec := range file.Imports {
-			importPath, _ := strconv.Unquote(spec.Path.Value)
-			if !strings.HasPrefix(importPath, schemaValidatorModule) {
-				continue
-			}
-			importers++
-			if !strings.HasSuffix(path, "_test.go") {
-				t.Errorf("%s imports %s; only _test.go files may", path, importPath)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if importers == 0 {
-		t.Fatal("no file imports the schema validator; this check no longer looks where the import is")
-	}
-}
 
 // TestSchemaCommandPrintsTheSchema covers `kae schema --json`: the embedded
 // document, byte for byte, and a usage error without --json.

@@ -444,6 +444,7 @@ func TestScheduledClaudeBrowserUsesOfficialDeadlineAndKeepsPending(t *testing.T)
 						if err != nil || string(raw) != `{"state":"unverified","reason":"clock_reversed"}` {
 							t.Fatalf("recovered publication ordered a rolled-back check: %s, %v", raw, err)
 						}
+						validateReport(t, string(raw), "login_observation")
 					}
 					allowRevision = true
 					revision.Identity[0]++

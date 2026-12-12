@@ -462,7 +462,8 @@
             "shared_selection_unverified",
             "observation_unusable",
             "login_metadata_unavailable",
-            "observation_binding_unverified"
+            "observation_binding_unverified",
+            "clock_reversed"
           ]
         },
         "observed_at": {
@@ -1024,7 +1025,34 @@
     },
     "quota_account_row": {
       "type": "object",
-      "additionalProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/quota_account_view"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "quota_account_source": {
+      "type": "string",
+      "enum": [
+        "unknown",
+        "remote",
+        "claude_statusline",
+        "codex_rollout"
+      ]
+    },
+    "quota_account_status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "blocked",
+        "stale",
+        "unavailable",
+        "unknown"
+      ]
+    },
+    "quota_account_view": {
+      "type": "object",
       "required": [
         "account",
         "status",
@@ -1095,25 +1123,6 @@
         }
       }
     },
-    "quota_account_source": {
-      "type": "string",
-      "enum": [
-        "unknown",
-        "remote",
-        "claude_statusline",
-        "codex_rollout"
-      ]
-    },
-    "quota_account_status": {
-      "type": "string",
-      "enum": [
-        "available",
-        "blocked",
-        "stale",
-        "unavailable",
-        "unknown"
-      ]
-    },
     "quota_account_window": {
       "type": "object",
       "additionalProperties": false,
@@ -1170,26 +1179,17 @@
     },
     "quota_claude_window": {
       "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "used_percent",
-        "minutes"
-      ],
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/window_id"
+      "allOf": [
+        {
+          "$ref": "#/$defs/window"
         },
-        "used_percent": {
-          "type": "number"
-        },
-        "resets_at": {
-          "$ref": "#/$defs/timestamp"
-        },
-        "minutes": {
-          "type": "integer"
+        {
+          "required": [
+            "minutes"
+          ]
         }
-      }
+      ],
+      "unevaluatedProperties": false
     },
     "quota_codex_report": {
       "description": "kae quota codex --json",
@@ -1332,76 +1332,22 @@
     },
     "quota_pick_explanation": {
       "type": "object",
-      "additionalProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/quota_account_view"
+        },
+        {
+          "$ref": "#/$defs/quota_pick_finding"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "quota_pick_finding": {
+      "type": "object",
       "required": [
-        "account",
-        "status",
-        "credential",
-        "source",
-        "windows",
         "reason"
       ],
       "properties": {
-        "statusline_fallback": {
-          "$ref": "#/$defs/statusline_fallback"
-        },
-        "window_conflicts": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/window_conflict"
-          }
-        },
-        "account": {
-          "type": "string"
-        },
-        "status": {
-          "$ref": "#/$defs/quota_account_status"
-        },
-        "credential": {
-          "$ref": "#/$defs/quota_account_credential"
-        },
-        "relogin_by": {
-          "type": "string"
-        },
-        "relogin_warning_store": {
-          "$ref": "#/$defs/relogin_warning_store"
-        },
-        "shared_config_login_observation": {
-          "$ref": "#/$defs/login_observation"
-        },
-        "source": {
-          "$ref": "#/$defs/quota_account_source"
-        },
-        "delivery": {
-          "$ref": "#/$defs/usage_delivery"
-        },
-        "observed_at": {
-          "$ref": "#/$defs/timestamp"
-        },
-        "app_server_received_at": {
-          "$ref": "#/$defs/timestamp"
-        },
-        "recorded_at": {
-          "$ref": "#/$defs/timestamp"
-        },
-        "file_updated_at": {
-          "$ref": "#/$defs/timestamp"
-        },
-        "windows": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/quota_account_window"
-          }
-        },
-        "quota_generation": {
-          "type": "string"
-        },
-        "quota_previous_periods": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/previous_period"
-          }
-        },
         "reason": {
           "type": "string"
         },

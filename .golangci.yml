@@ -7,6 +7,7 @@ run:
 linters:
   default: none
   enable:
+    - depguard
     - govet
     - ineffassign
     - misspell
@@ -14,6 +15,17 @@ linters:
     - staticcheck
     - unconvert
     - whitespace
+  settings:
+    depguard:
+      rules:
+        # The report schema validator is a test dependency: kae's binary must
+        # not link it (docs/CLI.md § kae schema Semantics).
+        schema-validator-in-tests-only:
+          files:
+            - "!$test"
+          deny:
+            - pkg: github.com/santhosh-tekuri/jsonschema
+              desc: the schema validator is test-only; production code embeds the schema document only
 
 issues:
   max-issues-per-linter: 0

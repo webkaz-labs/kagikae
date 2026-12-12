@@ -37,8 +37,9 @@ func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts 
 // captured: the snapshot must have recorded its digest and the stored record must
 // still match it, which is what claudeReloginProfile requires of the verified
 // registered profile. Without that the repair the finding names cannot use the
-// record, so a finding would never clear. Anything kae cannot read is no evidence. The credential is read first, so a snapshot without
-// ids costs no identity read.
+// record, so a finding would never clear. Anything kae cannot read is no
+// evidence. The credential is read first, so a snapshot without ids costs no
+// identity read.
 func claudeSnapshotDisowned(ctx context.Context, be secret.Backend, acc account.Account) bool {
 	saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(constants.ToolClaude))
 	if !ok {

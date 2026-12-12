@@ -18,9 +18,10 @@ here are part of the command contract.
   process is not part of that window (§ Resident processes).
 - All file writes are atomic (temp file + rename, same directory) and set
   mode `0600` for credential files. The temp file is created `0600` and holds
-  data only after that mode is enforced; a temp file orphaned by a killed
-  process is removed by the sweep in
-  [ARCHITECTURE.md](ARCHITECTURE.md) § Atomicity And Guards.
+  data only after that mode is enforced. A temp file orphaned by a killed
+  process is removed only under the conditions in
+  [ARCHITECTURE.md](ARCHITECTURE.md) § Atomicity And Guards; it can remain
+  until then, with mode `0600`.
 - Validate structure before writing; refuse with `unsafe_refused` (exit 10)
   when the live layout is unrecognized.
 - Treat an account snapshot's `secret_ref` as derived metadata: account removal and

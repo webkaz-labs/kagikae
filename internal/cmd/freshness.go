@@ -438,9 +438,9 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 			continue
 		}
 		if liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
-			// The same refusal for a tool whose identity is inside the credential
-			// (codex): another account's login, so declined and kept in this switch's
-			// backup like the one above. It comes before the ordering guard, which
+			// The same refusal from the credential's own owner (claude, codex): another
+			// account's login, so declined and kept in this switch's backup like the one
+			// above. It comes before the ordering guard, which
 			// cannot compare two accounts (see supersedes).
 			warnRecaptureDeclined(plan.Tool, active, outsideLoginReason(plan.Tool, active),
 				backupID, declinedByUse, declinedOneAccount)
@@ -783,7 +783,7 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 //
 // It asks the switch-away recapture's questions, through the same guards:
 //   - **another login**: recordedIdentityDiffers for an identity record beside the
-//     credential, liveOwnerDiffers for an identity inside it. An account never
+//     credential, liveOwnerDiffers for the owner the credential names. An account never
 //     captured, a recorded identity that is absent or not a record and an absent
 //     live identity all allow the capture.
 //   - **a worse copy**: recaptureWouldDowngrade, which orders the two through
@@ -802,15 +802,23 @@ func (app *App) captureIntoExistingRefusal(ctx context.Context, be secret.Backen
 	if err != nil || !anyPresent {
 		return nil, err
 	}
-	return app.captureValuesRefusal(ctx, be, plan, active, acc, values), nil
+	return app.captureValuesRefusal(ctx, be, plan, active, acc, values, false), nil
 }
 
-func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, plan toolPlan, active bool, acc account.Account, values []artifact.Value) *captureRefusal {
+// captureValuesRefusal is captureIntoExistingRefusal for values already read.
+// ownerVerified skips liveOwnerDiffers: the named global claude re-login has
+// already checked the live credential's owner against the account profile
+// (claudeReloginProfile), and that check may replace a saved credential that names
+// another account (docs/CLI.md § Named Claude relogin).
+func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, plan toolPlan, active bool,
+	acc account.Account, values []artifact.Value, ownerVerified bool,
+) *captureRefusal {
 	// The three guards read the same snapshot payloads; read each once.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
 	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, active: active}
-	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) || liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
+	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) ||
+		!ownerVerified && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
 		return refusal
 	}
 	if why, _ := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, acc, values); !why.Empty() {

@@ -2,10 +2,11 @@ package adapter
 
 // OwnerComparer is implemented by a tool whose credential payload names the
 // account it belongs to, so that two payloads can be compared for their owner
-// without an identity-only artifact (codex). Both recaptures ask it whether the
-// live login is the one the snapshot it would overwrite holds
-// (docs/ARCHITECTURE.md § Adapter Interface; what codex compares is
-// docs/ADAPTERS.md § Recapture attribution).
+// without or beside an identity-only artifact (claude, codex). Both recaptures
+// and `kae add` into an existing account ask it whether the live login is the one
+// the snapshot it would overwrite holds (docs/ARCHITECTURE.md § Adapter
+// Interface; what each compares is docs/ADAPTERS.md § Claude Code and
+// § Recapture attribution).
 type OwnerComparer interface {
 	// CompareOwner answers whether recorded and live, two credential payloads
 	// from either store, belong to the same account. It reports no owner value,

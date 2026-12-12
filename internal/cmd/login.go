@@ -479,7 +479,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		plan.Identity = identity
 		if found && anyPresent {
-			refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, captureValues)
+			refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, captureValues, true)
 		}
 		if refusal == nil {
 			if err := capturableValuesError(plan, captureValues, anyPresent); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -144,11 +145,9 @@ func liveClaudeCredentialAgrees(ctx context.Context, be secret.Backend, plan too
 		if live.User != owner.User || live.Organization != owner.Organization {
 			return false
 		}
-		if saved, ok := storedPayload(ctx, be, plan.Meta, name); ok {
-			if recorded, known := claude.ParseOAuthCredentialAttribution(saved); known &&
-				(recorded.User != owner.User || recorded.Organization != owner.Organization) {
-				return false
-			}
+		if saved, ok := storedPayload(ctx, be, plan.Meta, name); ok &&
+			(claude.Claude{}).CompareOwner(saved, values[i].Data) == adapter.OwnerDifferent {
+			return false
 		}
 		return true
 	}

@@ -7,18 +7,18 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// Only codex compares owners. claude's recaptures are guarded by its
-// identity-only artifact instead; a tool that implemented the comparison by
-// accident would have its recaptures declined on its answer.
-func TestOnlyCodexIsAnOwnerComparer(t *testing.T) {
+// Only claude and codex compare owners: their credentials name the account they
+// belong to. A tool that implemented the comparison by accident would have its
+// recaptures declined on its answer.
+func TestOnlyCredentialNamingToolsAreOwnerComparers(t *testing.T) {
 	for _, tool := range constants.Tools {
 		a, err := adapter.ForTool(tool)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, compares := a.(adapter.OwnerComparer)
-		if compares != (tool == constants.ToolCodex) {
-			t.Errorf("%s implements OwnerComparer = %v", tool, compares)
+		if want := tool == constants.ToolClaude || tool == constants.ToolCodex; compares != want {
+			t.Errorf("%s implements OwnerComparer = %v, want %v", tool, compares, want)
 		}
 	}
 }

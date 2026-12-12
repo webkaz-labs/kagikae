@@ -21,13 +21,18 @@ const (
 // attributedClaudeOAuth is a claude /claudeAiOauth object that carries the account and
 // organization ids the official sign-in stores beside the grant, as a snapshot holds it.
 func attributedClaudeOAuth(token, uuid string, expiresAt, refreshExpiresAt time.Time) string {
+	return attributedClaudeOAuthIn(token, uuid, "org-1", expiresAt, refreshExpiresAt)
+}
+
+// attributedClaudeOAuthIn is attributedClaudeOAuth in organization org.
+func attributedClaudeOAuthIn(token, uuid, org string, expiresAt, refreshExpiresAt time.Time) string {
 	obj := map[string]any{
 		"accessToken": token, "refreshToken": "rt-" + token,
 		"expiresAt": expiresAt.UnixMilli(), "refreshTokenExpiresAt": refreshExpiresAt.UnixMilli(),
 		"scopes": []string{"user:inference", "user:profile"}, "subscriptionType": "max",
 	}
 	if uuid != "" {
-		obj["accountUuid"], obj["organizationUuid"] = uuid, "org-1"
+		obj["accountUuid"], obj["organizationUuid"] = uuid, org
 	}
 	data, err := json.Marshal(obj)
 	if err != nil {
@@ -167,12 +172,12 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 			applied: targetOldToken, declined: true,
 		},
 		{
-			// Absence is not agreement. The switch-away recapture files this copy under
-			// side, as it did before: an absent identity says nothing to that guard.
+			// Absence is not agreement. The switch-away recapture declines this copy:
+			// its credential names main, not side, whose snapshot it would overwrite.
 			name:     "no live identity record",
 			snapshot: func(f fixture) string { return dead(f, "main-uuid") },
 			live:     func(f fixture, e targetRecaptureEnv) { e.setLive(fresh(f, "main-uuid"), "") },
-			applied:  targetOldToken,
+			applied:  targetOldToken, declined: true,
 		},
 		{
 			// An upstream expiresAt type change: the one copy nothing backs up, unordered.

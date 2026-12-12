@@ -1037,8 +1037,8 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			continue
 		}
 		if liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, plan.Meta, values) {
-			// codex's counterpart of the identity guard above, at the same position as
-			// on the switch: the child logged in as another account.
+			// The credential-owner counterpart of the identity guard above, at the same
+			// position as on the switch: the child logged in as another account.
 			declined = append(declined, declinedRecapture{plan, outsideLoginReason(plan.Tool, plan.Account), declinedOneAccount})
 			continue
 		}

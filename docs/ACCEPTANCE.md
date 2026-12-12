@@ -7734,8 +7734,8 @@ reported no dialog. Step 2 exited 10 with `unsafe_refused` and
 reader again did not verify a silent read. Step 3 printed the object with
 both identifiers present in 0.019 s and exited 0. Step 4 from the one-shot
 LaunchAgent recorded `rc=0` and the same object, and the job removed itself.
-The person reported no dialog for steps 1 and 2 when asked, and none for
-steps 3 and 4, about which they were not asked. On that report the premise
+Asked after each step, the person reported no dialog for any of the four
+steps. On that report the premise
 passes through the `/usr/bin/security` route, attended and from the
 LaunchAgent; a locked screen and a wake from sleep are untested.
 

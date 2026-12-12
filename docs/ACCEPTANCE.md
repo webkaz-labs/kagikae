@@ -3822,6 +3822,52 @@ run. The stable view callback recorded none in these inactive runs, so the
 cycle results cover AppKit show and hide and resource use under different
 rendering work. Physical repaint and full-app beta parity need separate checks.
 
+### MyGo 1.0 beta full-app comparison (2026-12-11)
+
+On 2026-12-11 the same Mac compared the full Desktop app built from `main` at
+`125f53b3` (MyGo v0.11.1) with the beta trial at `5e10828d`
+(v1.0.0-beta.10, account list in the 1.0 form, other screens in the
+compatibility layer; the trial's final commit is `284ac954`). Both ran the built-in synthetic overview from a plain
+`go build` executable with a temporary HOME, `KAE_LANG=en` and no CLI. Each
+copy carried the same uncommitted one-line marker after `StartOverview` in
+`WhenReady`, because the release readiness marker needs the bundled CLI.
+Runs alternated between the builds. Load averages were recorded around each
+run, and the table keeps runs that started with a one-minute load of 8 or less
+on this 10-core machine.
+
+| Build | Panel | Runs | Launch to ready (ms) | Idle CPU, one core | Physical footprint (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| v0.11.1 | Closed | 4 | 105.1 (89.1–113.0) | 0.067% (0.000–0.233) | 26.5 (25.8–26.5) |
+| v1.0.0-beta.10 | Closed | 3 | 105.7 (102.5–179.6) | 0.100% (0.000–0.167) | 27.2 (26.1–27.3) |
+| v0.11.1 | Overview open | 3 | 126.7 (126.4–172.7) | 0.100% (0.033–0.400) | 45.0 (40.0–53.8) |
+| v1.0.0-beta.10 | Overview open | 3 | 137.2 (111.1–220.1) | 0.133% (0.033–0.933) | 39.8 (39.0–42.3) |
+
+Values are medians with the range in parentheses. CPU was the process CPU time
+from two to thirty-two seconds after ready; `ps` reports it in 10 ms steps, so
+the earlier five-second window would only resolve 0.2% of a core. The footprint
+is `footprint -f bytes` at thirty-two seconds. The first launch of each build
+in the session, with OS caches not controlled, took 650.8 ms on v0.11.1 and
+619.1 ms on beta.
+
+Packaged with each version's `mygo build -skip-dmg -skip-notarize -sign -`
+(no bundled CLI, three identical builds each), the app measured 15,799,549
+bytes on v0.11.1 and 17,847,725 bytes on beta, with executables of 14,928,928
+and 16,977,104 bytes and `ditto` ZIPs of 7,005,139 and 7,737,827 bytes.
+
+MyGo Automation drove e2e builds of both versions with the same fixture. Each
+account row kept its accessibility ID through the command palette, opening and
+closing its details and a demo refresh. Escape from the details returned focus
+to the row on beta; v0.11.1's Automation does not report focus. The v0.11.1
+Overview showed its refreshing status and stale row labels while the demo read
+ran; three beta refreshes finished before the next snapshot. Light Overview
+captures matched apart from the two header actions, which sat about 6 points
+further right on beta. In the dark appearance, beta drew a focus ring on the
+control that kept focus after the palette and appearance choices, and dimmed
+the app mark and the selected filter while its window was inactive; v0.11.1
+showed neither. Selected account rows and filters read as checked on v0.11.1
+and as selected on beta. The comparison covers the synthetic overview and App
+settings, not the tray lifecycle, connected CLI data or spoken VoiceOver.
+
 ### Pinned Desktop build and placement
 
 A separate stable baseline measured the release-shaped v0.11.1 app built from

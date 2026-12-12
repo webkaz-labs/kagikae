@@ -769,18 +769,46 @@ below are closed. Open:
    to verify navigation, accessible names, focus and operation results with
    fixture data. Exercise
    provider adoption and spoken VoiceOver in separate acceptance checks.
-3. Trial MyGo 1.0 in a separate branch against the same fixtures. Use the
+3. Migrate to MyGo 1.0 only after its stable release; the API can still change
+   before then, and the beta prototype branches are not reused as code. The
+   [MyGo 1.0 trial approval](#approval--mygo-10-migration-dependencies-2026-12-13)
+   covers fetching it. A beta.10 trial of the full app (commit `284ac954`, kept
+   as the reference until garbage collection and recoverable with `git branch`
+   while it exists) is compared with v0.11.1 in
+   [ACCEPTANCE.md](ACCEPTANCE.md#mygo-10-beta-full-app-comparison-2026-12-11).
+   Use the
    [upstream migration and UI checks](https://mygo.run/blog/introducing-mygo-1-0-beta#migrating-from-0x)
    to evaluate signals for changing rows, shared styles and standard controls.
    The [beta quota-row fixture](ACCEPTANCE.md#mygo-10-beta-account-focus)
-   keeps row identity and keyboard focus through updates and detail dismissal.
-   Apply that pattern to the account list, then migrate the remaining view
-   callbacks, focus handles and timers.
+   keeps row identity and keyboard focus through updates and detail dismissal;
+   apply that pattern to the account list first.
    The [paired tray fixtures](ACCEPTANCE.md#paired-mygo-tray-fixtures)
    compare process size, readiness and resource use during an inactive
    lifecycle. Compare visible quota updates, focus, themes, cold startup,
    idle CPU and memory, and package size on both production panel builds.
    Adopt the new version once the existing journeys and packaging checks pass.
+   Checklist for the stable migration:
+   - A per-window compatibility layer that rebuilds each unmigrated screen lets
+     screens move one at a time, but 0.x behavior then has to be restored case
+     by case. Check kept focus and focus-leave rebuilds; Escape priority against
+     focused tooltips and inline re-login panels; command-palette close and
+     opener restore; tooltip descriptions for assistive technology; timers
+     scheduled on a hidden window.
+   - Each screen leaving the layer needs its styles turned into bound attributes
+     (signals, functions or `s.Dynamic`); branches and loops over state turned
+     into `ui.Show`, `ui.For` or `ui.Dynamic` with stable keys; context-taking
+     helpers, `HandleInput` and window shortcuts moved to keyed handlers and
+     `ui.Shortcut`; and one focus-keeping helper in place of the several
+     compatibility ones.
+   - Tests call `Invalidate` after mutating app state directly. The app clock
+     advances only through the Tester's `Advance`, which the test wrapper
+     mirrors. Tests reading accessibility state distinguish `Checked` from
+     `Selected` (an option reads as a list item) and adjust position-in-set
+     checks.
+   - The beta.10 development build reports signal reads and writes outside
+     bindings in the command palette layer and the account drawer heading.
+   - Open check: confirm natively that Escape on the history deletion
+     confirmation in App settings clears it.
 
 Prepare public macOS packaging alongside account workflow work. The
 published `packslip:` mise install remains the default CLI path; adding a Desktop
@@ -1276,6 +1304,10 @@ not evidence of a running session's login. The policy decisions are recorded in 
 > MyGo の公式最新版 v0.10.0 には、macOS のメニューバーパネルのホバーとツールチップ、および狭い画面のポップアップの修正があります。試作専用の Go モジュールを一時ディレクトリに複製し、v0.10.0 と必要な依存を取得して現行版と比較してよいですか？ AGENTS.md のパッケージ取得の承認が必要です。既存 CLI とグローバル環境の依存は対象外です。
 
 > Mygoは最新版を取得して使って良い
+
+### Approval — MyGo 1.0 migration dependencies (2026-12-13)
+
+**承認（2026-12-13）:** stable の MyGo 1.0 への移行のために、Desktop の Go モジュールへ MyGo 1.0 とその依存を取得してよい。CLI 側の `go.mod` とマシン全体の環境（グローバルツール）は変えない。移行は stable の 1.0 が出てから行い、それまでは API の変更がありうる。
 
 ### Approval — inert native interaction checks (2026-11-17)
 

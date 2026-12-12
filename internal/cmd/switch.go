@@ -222,29 +222,20 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if beErr == nil {
 		be = secret.Cached(be)
 	}
-	staleTools := []string{}
+	// freshness[i] is plans[i]'s snapshot freshness warning. It joins the result's
+	// warnings only once the snapshot to apply is final (withFreshness): under the
+	// locks the switch can refresh a target's snapshot (recaptureTargetBeforeSwitch).
+	freshness := make([]switchFreshness, len(plans))
 	active := app.activeAccounts()
-	for _, plan := range plans {
+	for i, plan := range plans {
 		res := switchResult{
 			Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
 			Applied: !opts.DryRun, Actions: app.actionsOf(plan.Specs),
 			Warnings: plan.Warnings,
 		}
 		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		// A target whose snapshot the switch will replace with its own later live login
-		// (adoptTargetLiveLogins) is not about to be applied stale, so it gets no
-		// stale-snapshot warning; the adoption reports itself under the locks.
-		if beErr == nil && app.targetLiveAdoption(ctx, be, plan, active[plan.Tool]) == nil {
-			if w, state, err := app.snapshotFreshnessWarning(ctx, be, plan.Meta,
-				!opts.DryRun || isActive(active, plan.Meta)); err == nil && !w.Empty() {
-				res.Warnings = append(res.Warnings, w)
-				if state == constants.CredentialStale {
-					// Only a credential that cannot log in at all belongs in the roll-up
-					// line: it says "these tools need a re-login before use", and a
-					// credential with days left does not.
-					staleTools = append(staleTools, plan.Tool)
-				}
-			}
+		if beErr == nil {
+			freshness[i] = app.switchFreshnessOf(ctx, be, plan.Meta, !opts.DryRun || isActive(active, plan.Meta))
 		}
 		report.Results = append(report.Results, res)
 	}
@@ -260,11 +251,9 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 				}
 			}
 		}
-	} else {
-		if beErr != nil {
-			return nil, beErr
-		}
-		warnBeforeApply(report.Results, staleTools)
+		withFreshness(report.Results, freshness)
+	} else if beErr != nil {
+		return nil, beErr
 	}
 	// Steps 1 and 2 of the resident reconcile: probe and notice, before the locks
 	// and the first write, against what each plan leaves live. A dry-run, like
@@ -326,12 +315,19 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// later switch back applies a live token. Must run before applySnapshot
 	// overwrites the live credential. Best-effort; never aborts the switch.
 	//
-	// A live login that is the switch target's own and later than its snapshot is
-	// filed into the target instead, and the recapture leaves that tool alone: the
-	// login is not the active account's, and kae has just kept it.
-	adopted := app.adoptTargetLiveLogins(ctx, be, st, plans)
-	app.recaptureActiveBeforeSwitch(ctx, be, st,
-		slices.DeleteFunc(slices.Clone(plans), func(plan toolPlan) bool { return adopted[plan.Tool] }), meta.ID)
+	// A live login that is the switch target's own and later than its snapshot
+	// refreshes the target's snapshot instead, and the recapture leaves that tool
+	// alone: the login is not the active account's, and kae has just kept it.
+	refreshed := app.recaptureTargetBeforeSwitch(ctx, be, st, plans)
+	app.recaptureActiveBeforeSwitch(ctx, be, st, plans, meta.ID, refreshed)
+	// The warnings are printed here, still before the first credential write, so a
+	// refreshed target is warned about the snapshot it will now apply.
+	for i, plan := range plans {
+		if refreshed[plan.Tool] {
+			freshness[i] = app.switchFreshnessOf(ctx, be, plan.Meta, true)
+		}
+	}
+	warnBeforeApply(report.Results, withFreshness(report.Results, freshness))
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
 	adoption := app.adoptionBeforeSwitch(ctx, be, plans, mode)
 	// The adoption lower bound: before the first credential store write.
@@ -373,6 +369,39 @@ func switchTargetsOf(plans []toolPlan) map[string]string {
 		targets[plan.Tool] = plan.Account
 	}
 	return targets
+}
+
+// switchFreshness is a switch target's snapshot freshness warning, and whether it
+// says the credential is stale rather than only expiring.
+type switchFreshness struct {
+	warning message
+	stale   bool
+}
+
+func (app *App) switchFreshnessOf(ctx context.Context, be secret.Backend, acc account.Account, active bool) switchFreshness {
+	w, state, err := app.snapshotFreshnessWarning(ctx, be, acc, active)
+	if err != nil {
+		return switchFreshness{}
+	}
+	return switchFreshness{warning: w, stale: !w.Empty() && state == constants.CredentialStale}
+}
+
+// withFreshness appends each result's freshness warning to its warnings and returns
+// the tools whose credential is stale. Only a credential that cannot log in at all
+// belongs in warnBeforeApply's roll-up line: it says "these tools need a re-login
+// before use", and a credential with days left does not.
+func withFreshness(results []switchResult, freshness []switchFreshness) []string {
+	staleTools := []string{}
+	for i, f := range freshness {
+		if f.warning.Empty() {
+			continue
+		}
+		results[i].Warnings = append(results[i].Warnings, f.warning)
+		if f.stale {
+			staleTools = append(staleTools, results[i].Tool)
+		}
+	}
+	return staleTools
 }
 
 // warnBeforeApply emits every switch warning on stderr, before the first

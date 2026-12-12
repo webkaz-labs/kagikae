@@ -528,7 +528,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 	}
 	if captureValues != nil {
-		err = app.persistSnapshot(ctx, be, plan, captureValues)
+		_, err = app.persistSnapshot(ctx, be, plan, captureValues)
 	} else {
 		err = app.captureSnapshot(ctx, be, plan)
 	}

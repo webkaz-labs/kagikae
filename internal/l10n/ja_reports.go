@@ -259,8 +259,8 @@ var jaReports = map[string]string{
 	"Removed %d variable(s) from env profile %s/%s":                                 "環境変数プロファイル %[2]s/%[3]s から環境変数 %[1]d 件を削除しました",
 	"no env profiles; run: kae env set <tool> <account> KEY=VALUE":                  "環境変数プロファイルがありません。kae env set <tool> <account> KEY=VALUE を実行してください",
 	"Variables": "変数",
-	"refreshed %s/%s snapshot from the live store before switching away":                                        "別のアカウントに切り替える前に、現在の認証ストアから %s/%s のスナップショットを更新しました",
-	"adopted the live %s login into snapshot %s/%s: it is that account's own login and later than the snapshot": "現在の %s のログインをスナップショット %s/%s に取り込みました。このアカウント自身のログインで、スナップショットより新しいためです",
+	"refreshed %s/%s snapshot from the live store before switching away":                                                "別のアカウントに切り替える前に、現在の認証ストアから %s/%s のスナップショットを更新しました",
+	"refreshed %s/%s snapshot from the live store, which holds a later login of that account; the switch keeps it live": "現在の認証ストアに %s/%s のより新しいログインがあるため、そこからスナップショットを更新しました。切り替え後もそのログインを使います",
 
 	"Profile %s already active in kae's recorded state (no changes); to apply it anyway, run: kae use %s": "プロファイル %s は kae の記録上すでに有効です（変更なし）。それでも適用するには kae use %s を実行してください",
 

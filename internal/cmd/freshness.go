@@ -395,11 +395,16 @@ func utcStamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 // the switch. Only kae use / bare use reach here — use -i / pin / run -i write
 // kae-owned isolation dirs and never the real store.
 // backupID names the backup this switch already took of the live state; it is what
-// makes a refusal non-destructive, so the caller must pass the real one.
+// makes a refusal non-destructive, so the caller must pass the real one. skip names
+// the tools whose live login recaptureTargetBeforeSwitch has already filed under
+// the switch target, which is not the active account's to take.
 func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backend, st *state.State,
-	plans []toolPlan, backupID string,
+	plans []toolPlan, backupID string, skip map[string]bool,
 ) {
 	for _, plan := range plans {
+		if skip[plan.Tool] {
+			continue
+		}
 		active := st.Active[plan.Tool]
 		if active == "" {
 			continue // nothing previously active for this tool
@@ -470,7 +475,7 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 		activePlan := plan
 		activePlan.Account = active
 		activePlan.Identity = acc.Identity
-		if err := app.persistSnapshot(ctx, be, activePlan, values); err != nil {
+		if _, err := app.persistSnapshot(ctx, be, activePlan, values); err != nil {
 			warnRecaptureFailed(plan.Tool, active, err)
 			continue
 		}

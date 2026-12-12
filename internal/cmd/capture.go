@@ -124,7 +124,8 @@ func (app *App) captureSnapshot(ctx context.Context, be secret.Backend, plan too
 	if err != nil {
 		return err
 	}
-	return app.persistSnapshot(ctx, be, plan, values)
+	_, err = app.persistSnapshot(ctx, be, plan, values)
+	return err
 }
 
 func readCapturableValues(ctx context.Context, plan toolPlan, read func(context.Context, artifact.Spec) (artifact.Value, error)) ([]artifact.Value, error) {
@@ -180,8 +181,9 @@ func readLiveValuesWith(ctx context.Context, specs []artifact.Spec, read func(co
 // persistSnapshot writes already-read live values as plan's account snapshot
 // (secret payloads + account.toml). Split from captureSnapshot so the
 // switch-away recapture can reuse the value it already read for the divergence
-// check, issuing no second keychain read.
-func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value) error {
+// check, issuing no second keychain read. It returns the account it saved, so a
+// caller that applies the snapshot next need not load it back.
+func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value) (account.Account, error) {
 	acc := account.Account{
 		Version:    1,
 		Tool:       plan.Tool,
@@ -210,13 +212,13 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 		ref := account.SecretRef(plan.Tool, plan.Account, sp.Name)
 		if values[i].Present {
 			if err := be.Set(ctx, ref, values[i].Data); err != nil {
-				return l10n.Errorf("store captured payload: %w", err)
+				return account.Account{}, l10n.Errorf("store captured payload: %w", err)
 			}
 			if plan.Tool == constants.ToolClaude && sp.Name == claudeadapter.OAuthIdentityArtifact {
 				acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest(values[i].Data)
 			}
 		} else if err := be.Delete(ctx, ref); err != nil {
-			return l10n.Errorf("clear stale payload: %w", err)
+			return account.Account{}, l10n.Errorf("clear stale payload: %w", err)
 		}
 		// No keychain account is recorded: apply resolves the item from the adapter
 		// for the environment it is writing, so a captured account could only ever be
@@ -227,7 +229,7 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 			SecretRef: ref, Present: values[i].Present,
 		}
 	}
-	return account.Save(app.Paths.AccountDir(plan.Tool, plan.Account), acc)
+	return acc, account.Save(app.Paths.AccountDir(plan.Tool, plan.Account), acc)
 }
 
 func printCaptureReport(app *App, report *captureReport) {

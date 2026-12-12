@@ -1072,7 +1072,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		// empty, and persistSnapshot writes whatever it is given.
 		snapPlan := plan
 		snapPlan.Identity = plan.Meta.Identity
-		if err := app.persistSnapshot(ctx, be, snapPlan, values); err != nil {
+		if _, err := app.persistSnapshot(ctx, be, snapPlan, values); err != nil {
 			warnRecaptureFailed(plan.Tool, plan.Account, err)
 		}
 	}

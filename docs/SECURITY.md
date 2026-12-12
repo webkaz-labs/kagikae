@@ -318,6 +318,10 @@ records contain no prompts, credentials, environment values or socket paths.
   so a tool whose item is global (codex under the keyring store) is never read —
   that gate is what keeps a bound-directory finding from being about the global
   login. Read-only throughout: the sweep never writes or deletes an item.
+- The `credential_owner_mismatch` doctor check reads each claude snapshot's saved
+  credential and recorded identity from kae's secret store and compares their account
+  and organization ids. **Offline** and read-only; the message names only the snapshot
+  and a suggested command — never an id, an email or a token.
 - The `companion_token_drift` doctor check resolves a token companion's live
   login (e.g. `gh api user`) and compares it to the recorded `expected_login`.
   It is the one doctor check that makes a **network call**, so it is **opt-in**

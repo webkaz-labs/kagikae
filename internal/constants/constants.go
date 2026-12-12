@@ -293,6 +293,10 @@ const (
 	// one account's tokens under another account's record (codex today). Offline:
 	// it reads the payload, never the network.
 	CheckCredentialAccountConflict = "credential_account_conflict"
+	// CheckCredentialOwnerMismatch: a claude snapshot's saved credential names
+	// another account than the snapshot's own identity record, so the owner
+	// comparison declines that account's own later logins. Offline.
+	CheckCredentialOwnerMismatch = "credential_owner_mismatch"
 	// CheckPlaintextFallback: Claude's plaintext fallback beside its Keychain store.
 	CheckPlaintextFallback = "plaintext_fallback"
 	// CheckKeychainInteraction: kae's read of Claude's Keychain item got exit 36.

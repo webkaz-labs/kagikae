@@ -206,7 +206,10 @@ and both equal is Same; a payload without them is Unknown. It decides from the
 credential alone, so it refuses another account's credential even when the live
 identity record is absent, which the identity-record comparison takes as no
 evidence. It assumes a renewal keeps both IDs, a row of [VALIDATION.md](VALIDATION.md)
-§ Upstream Behaviour Assumptions. See [Quota history](DATA-MODEL.md#quota-history)
+§ Upstream Behaviour Assumptions. `kae doctor` reports a snapshot whose saved
+credential's IDs name another account than its identity record
+(`credential_owner_mismatch`, [CLI.md](CLI.md) § `kae doctor --json`).
+See [Quota history](DATA-MODEL.md#quota-history)
 and the [isolated sign-in trials](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches).
 The live provider and Keychain storage remain separate checks.
 

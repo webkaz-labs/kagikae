@@ -190,10 +190,10 @@ func claudeSharedRunArgs(child []string) ([]string, error) {
 		flag, value, inline := strings.Cut(child[i], "=")
 		switch flag {
 		case "--setting-sources":
-			return nil, errf(constants.ExitUnsupported, "Claude --setting-sources is unsupported with --shared-config")
+			return nil, errf(constants.ExitUnsupported, "Claude --setting-sources is unsupported for this kae launch")
 		case "--settings":
 			if settingsSeen {
-				return nil, errf(constants.ExitUsage, "Claude --settings may be specified only once with --shared-config")
+				return nil, errf(constants.ExitUsage, "Claude --settings may be specified only once for this kae launch")
 			}
 			if precedingOptionMayTakeValue {
 				return nil, errf(constants.ExitUsage, "Claude --settings must follow a complete argument")
@@ -761,7 +761,7 @@ func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMo
 			}
 		}
 		if override {
-			return errf(constants.ExitUnsafeRefused, "remove the Claude authentication override in %s before using --shared-config", file)
+			return errf(constants.ExitUnsafeRefused, "remove the Claude authentication override in %s before this kae launch", file)
 		}
 	}
 	return nil

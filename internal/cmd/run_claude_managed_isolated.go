@@ -162,10 +162,11 @@ func (managed *claudeManagedCredential) bind(ctx context.Context, app *App, acco
 // as an unverified login.
 var errClaudeManagedCredentialUnreadable = errors.New("the selected Claude credential cannot be read")
 
-// readCredential follows Claude's own order: the Keychain item named by the
-// directory, then its credential file. The item is read only through the
-// managed login's /usr/bin/security reader, whose three-second limit leaves a
-// dialog or timeout unverified (SECURITY.md § Unattended Keychain reads).
+// readCredential reads the credential Claude resolves from the selected
+// directory: on macOS under the Keychain driver, the directory's item, only
+// through the managed login's /usr/bin/security reader, which treats an
+// absent item, a dialog or a timeout as unverified (SECURITY.md § Unattended
+// Keychain reads); under the file driver, the directory's credential file.
 // Stock Claude reads the item first on macOS whatever kae's driver, so the
 // store check first refuses an item beside the file, which a file read could
 // not see. The store check stays although the sign-in status check that
@@ -180,27 +181,23 @@ func (managed *claudeManagedCredential) readCredential(ctx context.Context, app 
 	if err != nil || !found {
 		return nil, errClaudeManagedCredentialUnreadable
 	}
-	path := filepath.Join(managed.dir, ".credentials.json")
 	switch sp.Kind {
 	case constants.KindKeychain:
 		if app.claudeRenewal == nil || app.claudeRenewal.managedLogin == nil {
 			return nil, errClaudeManagedCredentialUnreadable
 		}
 		raw, found, err := app.claudeRenewal.managedLogin(ctx, sp.Target, sp.KeychainAccount)
-		if err != nil {
+		if err != nil || !found {
 			clear(raw)
 			return nil, errClaudeManagedCredentialUnreadable
 		}
-		if found {
-			return raw, nil
-		}
+		return raw, nil
 	case constants.KindFile, constants.KindJSONPointer:
-		path = sp.Target
+		source := quotaSourceFile{root: &managed.generation}
+		return source.readInParent(ctx, sp.Target, true, &managed.generation.dir)
 	default:
 		return nil, errClaudeManagedCredentialUnreadable
 	}
-	source := quotaSourceFile{root: &managed.generation}
-	return source.readInParent(ctx, path, true, &managed.generation.dir)
 }
 
 // prepareHome readies the isolated home for this route without the account

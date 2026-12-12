@@ -120,9 +120,15 @@ func stubManagedKeychain(t *testing.T, found bool) *[]string {
 	return &services
 }
 
+// errManagedItemAbsent is the managed login reader's answer for an absent
+// item: like keychain.ReadLoginThroughSecurity, it reports an error, never
+// found=false.
+var errManagedItemAbsent = errors.New("fixture: no managed login item")
+
 // withKeychainDriver drops the explicit file driver, so macOS addresses the
 // Keychain item and allows parallel launches, and gives the app a managed
-// login reader that finds the item, or not, and records the address. The ordinary in-process reader fails the test: the selected
+// login reader that returns item, or errManagedItemAbsent for nil, and records
+// the address. The ordinary in-process reader fails the test: the selected
 // item is read only through /usr/bin/security.
 func withKeychainDriver(app *App, item []byte, readErr error) *[]string {
 	getenv := app.Env.Getenv
@@ -136,8 +142,11 @@ func withKeychainDriver(app *App, item []byte, readErr error) *[]string {
 	app.claudeRenewal = &claudeRenewalStores{
 		managedLogin: func(_ context.Context, service, account string) ([]byte, bool, error) {
 			addresses = append(addresses, service+"|"+account)
+			if item == nil && readErr == nil {
+				return nil, false, errManagedItemAbsent
+			}
 			// A fresh copy, as the reader returns: bind clears what it read.
-			return bytes.Clone(item), item != nil, readErr
+			return bytes.Clone(item), readErr == nil, readErr
 		},
 		keychain: func(context.Context, string, string) ([]byte, bool, error) {
 			panic("the selected managed login was read through the in-process reader")
@@ -224,9 +233,11 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 			name: "Keychain driver reads the item", owner: "main-uuid", credentialUser: "main-uuid",
 			keychainDriver: true, keychainRead: true, homePrepared: true, wantCode: constants.ExitOK, wantStatusCalls: 1,
 		},
+		// The /usr/bin/security reader cannot prove absence, so a file beside
+		// no item is unverified rather than read.
 		{
-			name: "Keychain driver without an item reads the file", owner: "main-uuid", credentialUser: "main-uuid",
-			keychainDriver: true, homePrepared: true, wantCode: constants.ExitOK, wantStatusCalls: 1,
+			name: "Keychain driver without an item", owner: "main-uuid", credentialUser: "main-uuid",
+			keychainDriver: true, homePrepared: true, wantCode: constants.ExitAuthMissing,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -337,14 +348,9 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 				if err != nil || native.Target != spec.Target || native.Kind != spec.Kind {
 					t.Fatalf("credential address = %+v, shared-config launch = %+v (%v)", spec, native, err)
 				}
-				// The Keychain rows check the reader's address below; without an
-				// item Claude falls back to the directory's file.
-				if spec.Kind != constants.KindKeychain || !tc.keychainRead {
-					target := spec.Target
-					if spec.Kind == constants.KindKeychain {
-						target = generationCredential
-					}
-					if got := readFile(t, target); got != credential {
+				// The Keychain rows check the reader's address below.
+				if spec.Kind != constants.KindKeychain {
+					if got := readFile(t, spec.Target); got != credential {
 						t.Fatalf("child would request with %q", got)
 					}
 				}
@@ -591,9 +597,10 @@ func TestClaudeManagedCredentialReadProfile(t *testing.T) {
 	}
 }
 
-// On macOS Claude reads the selected directory's Keychain item before its
-// file, and only the managed login's /usr/bin/security reader can bind the item.
-func TestClaudeManagedCredentialReadsTheKeychainItemFirst(t *testing.T) {
+// Under the macOS Keychain driver only the managed login's /usr/bin/security
+// reader reads the selected directory's item. An absent item is unverified,
+// not a reason to read the file beside it.
+func TestClaudeManagedCredentialReadsTheKeychainItem(t *testing.T) {
 	t.Chdir(t.TempDir())
 	app := applyTestApp(t, nil)
 	ctx := t.Context()
@@ -613,7 +620,7 @@ func TestClaudeManagedCredentialReadsTheKeychainItemFirst(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "item", item: item, want: string(item)},
-		{name: "no item", want: fileCredential},
+		{name: "no item", wantErr: true},
 		{name: "reader fails", readErr: os.ErrPermission, wantErr: true},
 		{name: "no managed login reader", noRead: true, wantErr: true},
 	} {

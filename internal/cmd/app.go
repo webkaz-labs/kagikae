@@ -14,6 +14,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -60,7 +61,7 @@ type App struct {
 	shellEnv *adapter.Env
 
 	// backendForTest overrides the resolved secret backend when set. It is a
-	// test seam (App is constructed directly in tests; see app.go newAppWithProc doc);
+	// test seam for Apps that tests construct directly;
 	// nil in production, so secretBackend resolves from config as usual.
 	backendForTest secret.Backend
 	// claudeRegistry replaces the Claude session registry reading in tests;
@@ -141,9 +142,14 @@ type App struct {
 	refusalReported map[string]bool
 }
 
-// productionApp is the App factory Root hands every command; no other code
-// names it, so a command that is not given a factory cannot build a live App.
+// productionApp is the App factory Root hands every command. A command builds an
+// App only through the factory it is given; in a test binary this one panics, so
+// a test that calls Root, or code that names productionApp, cannot run real
+// programs (tests pass testNewApp).
 func productionApp(configPath string) *App {
+	if testing.Testing() {
+		panic("productionApp reached from a test: pass testNewApp to the command")
+	}
 	return newAppWithProc(configPath, runner.ProcLocal{})
 }
 

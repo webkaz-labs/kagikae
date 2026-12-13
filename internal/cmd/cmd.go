@@ -43,8 +43,8 @@ func Root(args []string) int {
 	return root(args, productionApp)
 }
 
-// root is Root with an injectable App factory. Commands that build no App
-// (CmdApply, CmdCd, CmdSchema, CmdVersion) keep their exported names.
+// root is Root with an injectable App factory. Commands that build no App keep
+// their exported names.
 func root(args []string, newApp func(string) *App) int {
 	ctx, closeProgress := operationStageContext(context.Background())
 	defer closeProgress()

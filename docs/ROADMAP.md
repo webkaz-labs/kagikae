@@ -2216,8 +2216,9 @@ Slices, in order:
   output into the production type, re-encode it and compare.
 - **S4** — the Codex App Server replies read outside the quota, login and
   browser-apply exchanges still have no schema: the session observer's
-  (`internal/adapter/codex/sessions.go`), the terminal's thread status
-  (`internal/runner`) and the TUI's `thread/start` (`internal/cmd`).
+  (`internal/adapter/codex/sessions.go`), the terminal's thread status and the
+  connection check's `thread/loaded/list` (`internal/runner`), and the TUI's
+  `thread/start` (`internal/cmd`).
 - **S5** — validate the Desktop decoders against `kae schema --json` in the
   desktop module and decode tolerantly there.
 

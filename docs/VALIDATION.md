@@ -176,14 +176,17 @@ Upstream payloads kae reads have open, test-only schemas beside their adapter's
 tests, which kae neither embeds nor prints: the Claude statusline input
 (`internal/adapter/claude/testdata/statusline-input.schema.json`) and the Codex
 App Server replies (`internal/adapter/codex/testdata/app-server.schema.json`).
-Each names only the keys kae reads and leaves every object open, because
-upstream adds keys. Each adapter's `…SchemaMatchesDecodeTypes` test holds every
-`$defs` entry's keys equal to those of the named decode types that read it and
-refuses a closed object; its `…FixturesMatchSchema` test validates one table of
-the contract tests' fake payloads, which the fake App Server scripts print from
-(`internal/testutil/jsonkeys/schema.go`). An open schema says nothing about the
-case or snake-case aliases and the values the adapters refuse; their own tests
-keep those.
+Each names only the keys kae reads, with upstream's types and nullability, and
+leaves every object open, because upstream adds keys. Each adapter's
+`…SchemaMatchesDecodeTypes` test holds every `$defs` entry's keys equal to those
+of the named decode types that read it and refuses a closed object; its
+`…FixturesMatchSchema` test validates a table of fake payloads that names every
+entry at least once (`internal/testutil/jsonkeys/schema.go`). The table holds
+the statusline contract cases, every reply the fake App Server scripts and the
+managed refresh fake give, and, for the `initialize` and `getAuthStatus` replies
+only `internal/cmd`'s resident browser tests fake, copies of those replies. An
+open schema says nothing about the case or snake-case aliases and the values the
+adapters refuse; their own tests keep those.
 
 ### Output language in tests
 

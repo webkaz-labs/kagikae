@@ -2237,10 +2237,7 @@ Alongside the slices:
 
 **承認（2026-12-13）:** kae の JSON 報告は手書きの閉じた JSON Schema 1 つを形の正本とし、すべての object に `additionalProperties: false` を置く。キーの追加は `schema_version` を上げずにスキーマを更新し、読み手は未知のキーを許して decode する。永続ファイルにはスキーマを置かず、Go 型のキー集合を golden で固定する。
 
-The schema carries out that decision as every struct object closed and every
-map constraining its values: an `allOf` composite closes with
-`unevaluatedProperties: false`, and a map's `additionalProperties` is its values'
-schema ([CLI.md](CLI.md) § kae schema Semantics).
+**承認（2026-12-13）:** 上の「閉じる」は、構造体にあたる object をすべて閉じ（`allOf` で合成した object は `unevaluatedProperties: false`）、キーが自由な map は値の型を縛る、と読む（[CLI.md](CLI.md) § kae schema Semantics）。
 
 **承認（2026-12-13）:** スキーマはリポジトリに置き、新しいコマンド `kae schema --json` が binary に埋め込んだものを出力する。新コマンドなので補完・help の golden・CLI.md・l10n を同じコミットで更新する。
 

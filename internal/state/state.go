@@ -19,11 +19,11 @@ import (
 type Version int
 
 const (
-	// VersionManagedBindings marks a file holding managed-binding records or
-	// login places.
-	VersionManagedBindings Version = 2
+	// VersionManagedLogin marks a file holding managed-login records: binding
+	// records or login places.
+	VersionManagedLogin Version = 2
 	// MaxVersion is the newest state version this kae reads.
-	MaxVersion = VersionManagedBindings
+	MaxVersion = VersionManagedLogin
 )
 
 // UnmarshalJSON refuses a state version this kae does not know.
@@ -41,10 +41,16 @@ func (v *Version) UnmarshalJSON(data []byte) error {
 
 // versionFor is the state version st's content needs; 0 is unmarked.
 func versionFor(st *State) Version {
-	if len(st.ClaudeManagedBindings) > 0 || len(st.ClaudeLoginPlaces) > 0 {
-		return VersionManagedBindings
+	if holdsManagedLoginRecords(st) {
+		return VersionManagedLogin
 	}
 	return 0
+}
+
+// holdsManagedLoginRecords reports whether st holds a record an older kae
+// would drop or misread.
+func holdsManagedLoginRecords(st *State) bool {
+	return len(st.ClaudeManagedBindings) > 0 || len(st.ClaudeLoginPlaces) > 0
 }
 
 // State is the persisted content of state.json.

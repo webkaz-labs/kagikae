@@ -2218,7 +2218,9 @@ Slices, in order:
   browser-apply exchanges still have no schema: the session observer's
   (`internal/adapter/codex/sessions.go`), the terminal's thread status and the
   connection check's `thread/loaded/list` (`internal/runner`), and the TUI's
-  `thread/start` (`internal/cmd`).
+  `thread/start` (`internal/cmd`). The other replies `internal/cmd`'s resident
+  browser fake gives (`account/read`, `accountSession/list`) are not validated
+  against the App Server schema.
 - **S5** — validate the Desktop decoders against `kae schema --json` in the
   desktop module and decode tolerantly there.
 

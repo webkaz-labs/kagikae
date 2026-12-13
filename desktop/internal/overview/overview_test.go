@@ -848,6 +848,7 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 	a.Accounts = a.Accounts[:1]
 	row := &a.Accounts[0]
 	row.Usage.ObservedAt = now.Add(-time.Minute)
+	withCLIDeadlines(row.Usage, now)
 	row.Usage.Windows = []Window{
 		{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: now.Add(2*time.Hour + 12*time.Minute)},
 		{ID: "seven_day", Minutes: 10080, Used: 100, ResetsAt: now.AddDate(0, 0, 3).Add(4 * time.Hour)},

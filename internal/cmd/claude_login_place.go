@@ -65,7 +65,7 @@ func claudeLoginStateForDisplay(p paths.Paths) *state.State {
 // uses it; the App methods below read st themselves. A name another account's
 // login lives under is refused: its home holds that account's login.
 func claudeLoginHomeIn(p paths.Paths, st *state.State, account string) (string, error) {
-	if err := claudeLoginPlaceTaken(st, constants.ToolClaude, account); err != nil {
+	if err := claudeLoginNameTaken(st, account); err != nil {
 		return "", err
 	}
 	return p.ClaudeSharedRunDir(claudeLoginPlace(st, account)), nil
@@ -190,17 +190,23 @@ func (app *App) dropClaudeLoginPlace(account string) error {
 	return err
 }
 
-// claudeLoginPlaceTaken refuses giving a Claude account the name another
-// account's managed login lives under, which would make two accounts share
-// one login. It names the remedy that frees the name.
-func claudeLoginPlaceTaken(st *state.State, tool, name string) error {
-	if tool != constants.ToolClaude {
-		return nil
-	}
+// claudeLoginNameTaken refuses name when another Claude account's managed
+// login lives under it, which would make two accounts share one login. It
+// names the remedy that frees the name.
+func claudeLoginNameTaken(st *state.State, name string) error {
 	owner := claudeLoginOwner(st, name)
 	if owner == name {
 		return nil
 	}
 	return errf(constants.ExitUnsafeRefused, "the managed Claude login of claude/%s still lives under the name %s; to free the name, run: %s",
 		owner, name, claudeManagedEnrollCommand(owner))
+}
+
+// claudeLoginPlaceTaken is claudeLoginNameTaken for a capture or rename of
+// any tool: only a Claude name can be taken.
+func claudeLoginPlaceTaken(st *state.State, tool, name string) error {
+	if tool != constants.ToolClaude {
+		return nil
+	}
+	return claudeLoginNameTaken(st, name)
 }

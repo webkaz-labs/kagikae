@@ -132,7 +132,7 @@ func TestCodexUsageVetoesAReadingAnotherCapturedAccountCreated(t *testing.T) {
 // countSecretReads installs a backend that counts Get calls.
 func countSecretReads(t *testing.T, app *App) *countingBackend {
 	t.Helper()
-	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, app.Paths.SecretsDir(), nil, nil)
+	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, secret.Stores{Dir: app.Paths.SecretsDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

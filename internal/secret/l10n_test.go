@@ -37,27 +37,27 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 	}{
 		{
 			"keychain off macOS", func() error {
-				_, err := Resolve(BackendKeychain, "linux", dir, lookPathMissing, nil)
+				_, err := Resolve(BackendKeychain, "linux", Stores{Dir: dir, LookPath: lookPathMissing})
 				return err
 			}, "secret store unavailable: keychain backend requires macOS",
 			"シークレットストアを使えません: キーチェーンは macOS でしか使えません",
 		},
 		{
 			"no secret-tool", func() error {
-				_, err := Resolve(BackendLibsecret, "linux", dir, lookPathMissing, nil)
+				_, err := Resolve(BackendLibsecret, "linux", Stores{Dir: dir, LookPath: lookPathMissing})
 				return err
 			}, "secret store unavailable: secret-tool not found in PATH (install libsecret tools)",
 			"シークレットストアを使えません: PATH に secret-tool が見つかりません（libsecret のツールをインストールしてください）",
 		},
 		{
 			"no OS store", func() error {
-				_, err := Resolve(BackendAuto, "linux", dir, lookPathMissing, nil)
+				_, err := Resolve(BackendAuto, "linux", Stores{Dir: dir, LookPath: lookPathMissing})
 				return err
 			}, `secret store unavailable: no OS credential store found; install libsecret tools or opt in with security.secret_backend = "file"`,
 			`シークレットストアを使えません: OS の認証ストアが見つかりません。libsecret のツールをインストールするか、security.secret_backend = "file" を設定してファイルへの保存を選んでください`,
 		},
 		{"unknown backend", func() error {
-			_, err := Resolve("bogus", "linux", dir, lookPathFound, nil)
+			_, err := Resolve("bogus", "linux", Stores{Dir: dir, LookPath: lookPathFound})
 			return err
 		}, `unknown secret_backend "bogus"`, `secret_backend の値 "bogus" は不明です`},
 		{"invalid key", func() error {
@@ -124,7 +124,7 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 	for _, tc := range cases {
 		l10ntest.ErrorText(t, tc.name, tc.err(), tc.english, tc.ja, false)
 	}
-	_, err := Resolve(BackendAuto, "linux", dir, lookPathMissing, nil)
+	_, err := Resolve(BackendAuto, "linux", Stores{Dir: dir, LookPath: lookPathMissing})
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("errors.Is must still find ErrUnavailable under Japanese: %v", err)
 	}

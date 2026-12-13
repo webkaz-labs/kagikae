@@ -274,8 +274,9 @@ func (app *App) secretBackendForConfig(cfg *config.Config) (secret.Backend, erro
 	if app.backendForTest != nil {
 		return app.backendForTest, nil
 	}
-	be, err := secret.Resolve(cfg.Security.SecretBackend, app.Env.GOOS,
-		app.Paths.SecretsDir(), app.Env.LookPath, procRunner)
+	be, err := secret.Resolve(cfg.Security.SecretBackend, app.Env.GOOS, secret.Stores{
+		Dir: app.Paths.SecretsDir(), LookPath: app.Env.LookPath, Run: procRunner,
+	})
 	if err != nil {
 		return nil, err
 	}

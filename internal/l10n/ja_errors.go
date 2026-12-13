@@ -864,6 +864,7 @@ var jaErrors = map[string]string{
 	"secret-tool lookup failed (exit %d): %s":                                                                     "secret-tool lookup が失敗しました（終了コード %d）: %s",
 	"secret-tool store failed (exit %d): %s":                                                                      "secret-tool store が失敗しました（終了コード %d）: %s",
 	"secret-tool clear failed (exit %d): %s":                                                                      "secret-tool clear が失敗しました（終了コード %d）: %s",
+	"the OS secret store has no program runner":                                                                   "OS のシークレットストアにプログラムを実行する手段がありません",
 	"secret-tool search failed (exit %d): %s":                                                                     "secret-tool search が失敗しました（終了コード %d）: %s",
 	"security find-generic-password failed: %w":                                                                   "security find-generic-password が失敗しました: %w",
 	"security add-generic-password failed: %w":                                                                    "security add-generic-password が失敗しました: %w",

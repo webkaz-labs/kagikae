@@ -549,7 +549,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				app.Config.Security.SecretBackend = secret.BackendKeychain
 				if tc.name == "scoped readers and file snapshot" {
 					app.Config.Security.SecretBackend = secret.BackendFile
-					backend, err := secret.Resolve(secret.BackendFile, "darwin", app.Paths.SecretsDir(), app.Env.LookPath, nil)
+					backend, err := secret.Resolve(secret.BackendFile, "darwin", secret.Stores{Dir: app.Paths.SecretsDir(), LookPath: app.Env.LookPath})
 					if err != nil {
 						t.Fatal(err)
 					}

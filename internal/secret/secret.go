@@ -86,34 +86,61 @@ func AccountKey(key string) (tool, account string, ok bool) {
 	return parts[0], parts[1], true
 }
 
-// Resolve picks the backend for the configured name. lookPath is an
-// exec.LookPath-compatible probe injected for tests; run runs the OS store's
-// program (security, secret-tool), runner.ProcLocal in production.
-func Resolve(configured, goos, secretsDir string, lookPath func(string) (string, error), run proc.Runner) (Backend, error) {
+// Stores is how Resolve's backends reach their stores.
+type Stores struct {
+	// Dir is the file backend's directory.
+	Dir string
+	// LookPath is an exec.LookPath-compatible probe for secret-tool, injected
+	// for tests.
+	LookPath func(string) (string, error)
+	// Run runs the OS stores' programs (security, secret-tool):
+	// runner.ProcLocal in production. Resolve refuses an OS backend without one.
+	Run proc.Runner
+}
+
+// Resolve picks the backend for the configured name.
+func Resolve(configured, goos string, stores Stores) (Backend, error) {
 	switch configured {
 	case BackendKeychain:
 		if goos != "darwin" {
 			return nil, l10n.Errorf("%w: keychain backend requires macOS", ErrUnavailable)
 		}
-		return keychainBackend{run: run}, nil
+		return stores.keychain()
 	case BackendLibsecret:
-		if _, err := lookPath("secret-tool"); err != nil {
+		if _, err := stores.LookPath("secret-tool"); err != nil {
 			return nil, l10n.Errorf("%w: secret-tool not found in PATH (install libsecret tools)", ErrUnavailable)
 		}
-		return libsecretBackend{run: run}, nil
+		return stores.libsecret()
 	case BackendFile:
-		return fileBackend{dir: secretsDir}, nil
+		return fileBackend{dir: stores.Dir}, nil
 	case BackendAuto, "":
 		if goos == "darwin" {
-			return keychainBackend{run: run}, nil
+			return stores.keychain()
 		}
-		if _, err := lookPath("secret-tool"); err == nil {
-			return libsecretBackend{run: run}, nil
+		if _, err := stores.LookPath("secret-tool"); err == nil {
+			return stores.libsecret()
 		}
 		return nil, l10n.Errorf("%w: no OS credential store found; install libsecret tools or opt in with security.secret_backend = \"file\"", ErrUnavailable)
 	default:
 		return nil, l10n.Errorf("unknown secret_backend %q", configured)
 	}
+}
+
+// ErrNoRunner is Resolve's refusal of an OS backend whose Stores has no Run.
+var ErrNoRunner = l10n.Errorf("the OS secret store has no program runner")
+
+func (s Stores) keychain() (Backend, error) {
+	if s.Run == nil {
+		return nil, ErrNoRunner
+	}
+	return keychainBackend{run: s.Run}, nil
+}
+
+func (s Stores) libsecret() (Backend, error) {
+	if s.Run == nil {
+		return nil, ErrNoRunner
+	}
+	return libsecretBackend{run: s.Run}, nil
 }
 
 // ReadSnapshotSilently reads a saved payload using only a scoped Keychain

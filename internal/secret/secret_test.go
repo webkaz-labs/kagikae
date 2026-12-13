@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -33,7 +34,7 @@ func TestResolve(t *testing.T) {
 		{"bogus", "linux", lookPathFound, "", true},
 	}
 	for _, tc := range cases {
-		b, err := Resolve(tc.configured, tc.goos, t.TempDir(), tc.lookPath, nil)
+		b, err := Resolve(tc.configured, tc.goos, Stores{Dir: t.TempDir(), LookPath: tc.lookPath, Run: answer(proc.Result{})})
 		if tc.wantErr {
 			if err == nil {
 				t.Fatalf("%s/%s: expected error", tc.configured, tc.goos)
@@ -50,9 +51,24 @@ func TestResolve(t *testing.T) {
 }
 
 func TestResolveUnavailableIsTyped(t *testing.T) {
-	_, err := Resolve("auto", "linux", t.TempDir(), lookPathMissing, nil)
+	_, err := Resolve("auto", "linux", Stores{Dir: t.TempDir(), LookPath: lookPathMissing})
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("expected ErrUnavailable, got %v", err)
+	}
+}
+
+// An OS backend is refused at Resolve without a runner, rather than failing at
+// its first call; the file backend needs none.
+func TestResolveRefusesAnOSStoreWithoutARunner(t *testing.T) {
+	for _, tc := range []struct{ configured, goos string }{
+		{BackendKeychain, "darwin"}, {BackendAuto, "darwin"}, {BackendLibsecret, "linux"}, {BackendAuto, "linux"},
+	} {
+		if _, err := Resolve(tc.configured, tc.goos, Stores{LookPath: lookPathFound}); !errors.Is(err, ErrNoRunner) {
+			t.Errorf("%s/%s without a runner: %v, want ErrNoRunner", tc.configured, tc.goos, err)
+		}
+	}
+	if _, err := Resolve(BackendFile, "linux", Stores{Dir: t.TempDir()}); err != nil {
+		t.Errorf("file backend without a runner: %v", err)
 	}
 }
 

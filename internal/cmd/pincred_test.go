@@ -418,7 +418,7 @@ func TestBoundDirectoryIdentityReadsOneAccountSnapshotOnce(t *testing.T) {
 	writeFile(t, firstIdentity, drifted)
 	writeFile(t, secondIdentity, drifted)
 
-	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, app.Paths.SecretsDir(), nil, nil)
+	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, secret.Stores{Dir: app.Paths.SecretsDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

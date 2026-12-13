@@ -4997,13 +4997,14 @@ The schema is the single source of truth for each covered report's shape: each
 report is a `$defs` entry whose `description` names its command. Every struct
 object is closed and maps constrain their values: an object with fixed keys sets
 `additionalProperties: false`, or composes parts through `allOf` and sets
-`unevaluatedProperties: false` (the parts mirror an embedded Go struct and appear
-only there), and a map names its values' schema in `additionalProperties`. Adding
+`unevaluatedProperties: false` (the parts mirror an embedded Go struct, appear
+only there and are open, so a branch may otherwise only add `required` keys),
+and a map names its values' schema in `additionalProperties`. Adding
 a key updates the schema without changing `schema_version`, so a reader
 validating against a copy of the schema must expect an unknown key from a newer
-kae and must decode tolerantly. Enumerated tokens come from `internal/constants`;
-each enum lists exactly the tokens kae's code writes to that field, and kae never
-writes a token outside it. Persistent files have no schema
+kae and must decode tolerantly. Each enumerated field has a named token type in
+`internal/constants` whose tokens are exactly the enum, so kae never writes a
+token outside it. Persistent files have no schema
 ([DATA-MODEL.md](DATA-MODEL.md)).
 
 It covers the error object, `kae quota claude|codex|list|pick|history|clear

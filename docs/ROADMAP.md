@@ -2223,12 +2223,11 @@ Alongside the slices:
 
 - Move the generic test helpers to the shared Go CLI standard's `schematest`
   package once it exists there, and import them back: `internal/testutil/jsonkeys`
-  (key paths and goldens), and from `internal/cmd/report_schema_test.go` and
-  `report_tokens_test.go` the validate, NDJSON and strict-decode helpers, the closed
-  check, the Go type comparison, the producer token scan, the Markdown example
-  check and the binary dependency check.
-- Prove the `unprovenNonNil` fields non-nil, by a flow-sensitive scan or by
-  setting `[]` where each report is built, and empty the list.
+  (key paths and goldens), and from `internal/cmd/report_schema_test.go` the
+  validate, NDJSON and strict-decode helpers, the closed check, the Go type
+  comparison and the Markdown example check.
+- Move `kae status --json`'s pinned mode (`Pinned.Mode`) to `reportedPinMode`
+  when S2 covers status, so it too leaves out an unrecognized recorded mode.
 - Pin the Codex connection record's keys (`runner.codexConnectionRecord`) in a
   golden beside `internal/runner`'s tests.
 

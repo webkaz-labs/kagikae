@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"io/fs"
 	"os"
 	"sort"
 	"strings"
@@ -788,4 +790,38 @@ func profilesReferencing(cfg *config.Config, tool, accountName string) []string 
 	}
 	sort.Strings(names)
 	return names
+}
+
+// claudeRenameLease takes the native leases of oldName and newName
+// exclusively, as tries, for a rename's state commit: a holder of either has
+// resolved a login the rename moves the record of. A data directory that does
+// not exist yet holds no managed login to exclude.
+func (app *App) claudeRenameLease(ctx context.Context, oldName, newName string) (func(), error) {
+	canonical, err := app.withCanonicalClaudeData(ctx)
+	if errors.Is(err, fs.ErrNotExist) {
+		return func() {}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	oldLease, err := canonical.acquireClaudeNativeLease(ctx, oldName, false, false)
+	if err != nil {
+		return nil, err
+	}
+	newLease, err := canonical.acquireClaudeNativeLease(ctx, newName, false, false)
+	if err != nil {
+		oldLease.Release()
+		return nil, err
+	}
+	return func() {
+		newLease.Release()
+		oldLease.Release()
+	}, nil
+}
+
+// claudeLoginPlaceHolds reports whether the shared-run home of place holds a
+// managed login root, which a rename must keep reachable.
+func (app *App) claudeLoginPlaceHolds(place string) bool {
+	_, err := os.Lstat(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(place)))
+	return err == nil
 }

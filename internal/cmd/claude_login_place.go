@@ -1,11 +1,6 @@
 package cmd
 
 import (
-	"context"
-	"errors"
-	"io/fs"
-	"os"
-
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -17,7 +12,10 @@ import (
 // login lives until the account's next login makes one under its own name
 // (docs/ADAPTERS.md § Managed login source). One rule holds for every reader:
 // a recorded place wins over the account's own name until that login drops
-// it. These helpers are the only readers of the record.
+// it. These helpers are the only readers of the record. Its writers are kae
+// account rename (renameClaudeLogin, under the leases of claudeRenameLease in
+// account.go), the account's own login (dropClaudeLoginPlace, from
+// warnClaudeManagedRerender) and kae account rm (pruneClaudeLoginPlaces).
 
 // claudeLoginPlace is the account name whose shared-run home holds account's
 // managed login: the name a rename left it under, or account itself.
@@ -170,40 +168,6 @@ func renameClaudeLogin(st *state.State, oldName, newName string, loginExists boo
 		st.ClaudeLoginPlaces[newName] = state.ClaudeLoginPlace{From: from}
 	}
 	pruneClaudeLoginPlaces(st)
-}
-
-// claudeRenameLease takes the native leases of oldName and newName
-// exclusively, as tries, for a rename's state commit: a holder of either has
-// resolved a login the rename moves the record of. A data directory that does
-// not exist yet holds no managed login to exclude.
-func (app *App) claudeRenameLease(ctx context.Context, oldName, newName string) (func(), error) {
-	canonical, err := app.withCanonicalClaudeData(ctx)
-	if errors.Is(err, fs.ErrNotExist) {
-		return func() {}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	oldLease, err := canonical.acquireClaudeNativeLease(ctx, oldName, false, false)
-	if err != nil {
-		return nil, err
-	}
-	newLease, err := canonical.acquireClaudeNativeLease(ctx, newName, false, false)
-	if err != nil {
-		oldLease.Release()
-		return nil, err
-	}
-	return func() {
-		newLease.Release()
-		oldLease.Release()
-	}, nil
-}
-
-// claudeLoginPlaceHolds reports whether the shared-run home of place holds a
-// managed login root, which a rename must keep reachable.
-func (app *App) claudeLoginPlaceHolds(place string) bool {
-	_, err := os.Lstat(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(place)))
-	return err == nil
 }
 
 // pruneClaudeLoginPlaces keeps st.ClaudeLoginPlaces nil when it is empty, so

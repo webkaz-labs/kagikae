@@ -6039,13 +6039,17 @@ Credential-health checks (warn-level):
   (stderr, before the write, surviving `--quiet`), but it is **not** counted in
   the "N tools need a re-login before use" roll-up: that switch works today.
 - `managed_binding`: a bound directory whose Claude credential line names a
-  generation of its account's managed login that is no longer selected, with
-  the remedy `cd <dir> && kae pin claude <account>`, or whose account has no
-  selected managed login, with `kae relogin claude <account> --scope shared-config`.
-  A directory on the selected generation is judged instead by that login's dated
-  deadline observation, once per account: `credential_stale` or
-  `credential_expiring` naming `the managed Claude login of claude/<account>
-  bound to <dir>` and `cd <dir> && kae relogin claude`. No Keychain item is read.
+  generation of its account's managed login other than the selected one in the
+  exact spelling kae renders, with the remedy `cd <dir> && kae pin claude
+  <account>`, or whose account has no selected managed login, with `kae relogin
+  claude <account> --scope shared-config`. Claude names the Keychain item from
+  the literal path, so another spelling of the selected generation reads
+  another item and gets the same remedy. A directory on the selected generation
+  is judged instead by that login's dated deadline observation, read once per
+  account: `credential_stale` or `credential_expiring` naming `the managed
+  Claude login of claude/<account> bound to <dir>` and `cd <dir> && kae relogin
+  claude`. No secret is read; the observation checks the item's metadata as
+  the per-account deadline findings do.
 - `credential_unsplit`: a bound directory still keeps its own copy of an account's
   credential, because it was bound before kae gave each account one shared
   credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store). Every

@@ -1636,8 +1636,9 @@ readers of rendered fragments recognize one:
 - `kae doctor` leaves a managed binding out of the bound-credential
   freshness and supersession checks. The generation is a separate login, and
   kae reads its item only through managed renewal's verified silent read.
-  It reports the binding instead: a previous generation or no selected login
-  as `managed_binding`, and the selected login's dated deadline
+  It reports the binding instead: a line other than the selected generation
+  as kae renders it, including another spelling of that generation, or no
+  selected login as `managed_binding`, and the selected login's dated deadline
   ([CLI.md](CLI.md) § `kae doctor --json`);
 - the re-render, and the retention check, which counts a generation as
   referenced under any spelling;

@@ -1006,27 +1006,44 @@ func privateClaudeSharedTarget(resolved, dataRoot string) bool {
 	return pathWithin(resolved, dataRoot)
 }
 
+// claudeSharedRunAccount returns the account whose shared-run home, or a
+// generation under it, home names, accepting the configured data directory
+// spelling and its canonical form.
 func claudeSharedRunAccount(p paths.Paths, home string) string {
-	home = filepath.Clean(home)
-	shared := home
+	account, _, _ := claudeSharedRunHome(p, filepath.Clean(home), func(root string) bool {
+		if root == p.DataDir {
+			return true
+		}
+		canonical, err := filepath.EvalSymlinks(p.DataDir)
+		return err == nil && root == canonical
+	})
+	return account
+}
+
+// claudeSharedRunHome decomposes home — an account's shared-run home or a
+// managed login generation under it — into the account and the shared-run
+// home. dataDir decides which spellings of the data directory home may start
+// with; it is the only part the callers vary.
+func claudeSharedRunHome(p paths.Paths, home string, dataDir func(root string) bool) (account, shared string, ok bool) {
+	shared = home
 	if validClaudeNativeStoreName(filepath.Base(home)) {
-		root := filepath.Dir(home)
-		shared = filepath.Dir(root)
-		if root != claudeNativeStoreRoot(shared) {
-			return ""
+		nativeRoot := filepath.Dir(home)
+		shared = filepath.Dir(nativeRoot)
+		if nativeRoot != claudeNativeStoreRoot(shared) {
+			return "", "", false
 		}
 	}
-	name := filepath.Base(filepath.Dir(shared))
-	if !config.ValidName(name) {
-		return ""
+	account = filepath.Base(filepath.Dir(shared))
+	if !config.ValidName(account) {
+		return "", "", false
 	}
-	expected := p.ClaudeSharedRunDir(name)
-	if shared == expected {
-		return name
+	relative, err := filepath.Rel(p.DataDir, p.ClaudeSharedRunDir(account))
+	if err != nil || !filepath.IsLocal(relative) {
+		return "", "", false
 	}
-	canonicalRoot, err := filepath.EvalSymlinks(p.DataDir)
-	if err == nil && shared == (paths.Paths{DataDir: canonicalRoot}).ClaudeSharedRunDir(name) {
-		return name
+	root, found := strings.CutSuffix(shared, string(filepath.Separator)+relative)
+	if !found || !filepath.IsAbs(root) || !dataDir(root) {
+		return "", "", false
 	}
-	return ""
+	return account, shared, true
 }

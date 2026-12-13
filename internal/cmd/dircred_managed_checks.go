@@ -12,48 +12,52 @@ import (
 // managedBindingChecks reports the login of every bound directory whose Claude
 // credential line names a generation of its account's managed login, which the
 // bound-credential checks leave out (docs/ADAPTERS.md § Managed login source).
-// A binding on a generation that is not selected, or of an account with none
-// selected, is a managed_binding finding. The selected login itself is judged
-// by its dated deadline observation, once per account like the store findings,
-// so no Keychain item is read here.
+// A binding that does not name the selected generation exactly as kae renders
+// it, or of an account with none selected, is a managed_binding finding: Claude
+// names the Keychain item from the literal path, so another spelling of the
+// selected generation reads another item. The selected login itself is judged
+// by its dated deadline observation, once per account like the store findings;
+// no secret is read here.
 func (app *App) managedBindingChecks(ctx context.Context, stores []boundDirStore) []adapter.Check {
 	const tool = constants.ToolClaude
 	checks := []adapter.Check{}
-	canonical, err := app.canonicalClaudeApp(ctx)
-	if err != nil {
-		canonical = nil
-	}
 	observationCtx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
 	defer cancel()
-	reported := map[string]bool{}
+	type accountLogin struct {
+		selected string
+		reported bool
+	}
+	logins := map[string]*accountLogin{}
 	for _, bound := range stores {
 		if !bound.Managed {
 			continue
 		}
-		selected := ""
-		if canonical != nil {
-			selected, _ = canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir(bound.Account))
+		login := logins[bound.Account]
+		if login == nil {
+			login = &accountLogin{}
+			login.selected, _ = app.selectedManagedLogin(ctx, bound.Account)
+			logins[bound.Account] = login
 		}
 		switch {
-		case selected == "":
+		case login.selected == "":
 			checks = append(checks, adapter.Check{
 				Tool: tool, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
-				Message: msgf("%s uses the managed Claude login of claude/%s, but kae finds no selected managed login; run: kae relogin claude %s --scope shared-config",
-					bound.Dir, bound.Account, bound.Account),
+				Message: msgf("%s uses the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s",
+					bound.Dir, bound.Account, claudeManagedEnrollCommand(bound.Account)),
 			})
 			continue
-		case !sameClaudeGeneration(app.Paths, bound.CredDir, selected):
+		case bound.CredDir != login.selected:
 			checks = append(checks, adapter.Check{
 				Tool: tool, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
-				Message: msgf("%s still names a previous managed Claude login of claude/%s; to adopt the selected login, run: cd %s && kae pin claude %s",
-					bound.Dir, bound.Account, bound.Dir, bound.Account),
+				Message: msgf("%s does not name the selected managed Claude login of claude/%s as kae renders it; to adopt it, run: %s",
+					bound.Dir, bound.Account, claudeManagedPinCommand(bound.Dir, bound.Account)),
 			})
 			continue
 		}
-		if reported[bound.Account] {
+		if login.reported {
 			continue
 		}
-		reported[bound.Account] = true
+		login.reported = true
 		capture, found, err := account.Load(app.Paths.AccountDir(tool, bound.Account))
 		if err != nil || !found {
 			continue

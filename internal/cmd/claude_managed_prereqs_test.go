@@ -232,6 +232,26 @@ func TestDoctorReportsAManagedBinding(t *testing.T) {
 	if checks := app.managedBindingChecks(t.Context(), app.boundDirStores()); len(checks) != 0 {
 		t.Fatalf("a binding on the selected generation without a dated deadline: %+v", checks)
 	}
+	// Claude names the Keychain item from the literal path, so another spelling
+	// of the selected generation is not the selected login.
+	data := canonicalPath(t, app.Paths.DataDir)
+	alias := filepath.Join(t.TempDir(), "alias-data")
+	if err := os.Symlink(data, alias); err != nil {
+		t.Fatal(err)
+	}
+	relative, err := filepath.Rel(data, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragment := filepath.Join(dir, fragmentRelPath)
+	if err := writeCredentialLine(fragment, readFile(t, fragment), second, filepath.Join(alias, relative)); err != nil {
+		t.Fatal(err)
+	}
+	checks = app.managedBindingChecks(t.Context(), app.boundDirStores())
+	if len(checks) != 1 || checks[0].Code != constants.CheckManagedBinding ||
+		!strings.Contains(checks[0].Message.Error(), "cd "+dir+" && kae pin claude main") {
+		t.Fatalf("another spelling of the selected generation: %+v", checks)
+	}
 	if err := os.Remove(filepath.Join(filepath.Dir(second), claudeNativeSelectorName)); err != nil {
 		t.Fatal(err)
 	}

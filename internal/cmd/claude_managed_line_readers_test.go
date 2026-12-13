@@ -65,6 +65,10 @@ func TestClaudeManagedLineAccount(t *testing.T) {
 			}
 		})
 	}
+	// The launch classifier decomposes a generation the same way.
+	if got := claudeSharedRunAccount(app.Paths, generation(canonical, "main", managedSourceFirst)); got != "main" {
+		t.Fatalf("claudeSharedRunAccount read a canonical generation as %q", got)
+	}
 	if app.isClaudeManagedLine("side", generation(canonical, "main", managedSourceFirst)) {
 		t.Fatal("a generation of main was taken as side's managed line")
 	}

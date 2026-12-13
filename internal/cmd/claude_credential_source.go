@@ -258,8 +258,13 @@ func (app *App) recordClaudePinSource(absDir, account, loginDir string) error {
 // already written: a record kae could not update is a warning, because every
 // reader of managed bindings also reads the fragment.
 func (app *App) warnClaudePinSource(absDir, account, loginDir string) {
-	if err := app.recordClaudePinSource(absDir, account, loginDir); err != nil {
+	err := app.recordClaudePinSource(absDir, account, loginDir)
+	switch {
+	case err == nil:
+	case loginDir == "":
 		warnf("kae could not update its record of the managed Claude login %s uses: %v", absDir, err)
+	default:
+		warnf("kae could not update its record of the managed Claude login %s uses: %v; to record it again, run: %s", absDir, err, claudeManagedPinCommand(absDir, account))
 	}
 }
 
@@ -418,6 +423,29 @@ func (app *App) forgetClaudeManagedBinding(key string, record state.ClaudeManage
 	return err
 }
 
+// selectedManagedLogin returns the canonical path of the generation selected
+// for account's managed login, or "" when none is selected.
+func (app *App) selectedManagedLogin(ctx context.Context, account string) (string, error) {
+	canonical, err := app.canonicalClaudeApp(ctx)
+	if err != nil {
+		return "", err
+	}
+	return canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir(account))
+}
+
+// The remedies the managed-login messages name.
+func claudeManagedPinCommand(dir, account string) string {
+	return fmt.Sprintf("cd %s && kae pin claude %s", dir, account)
+}
+
+func claudeManagedGlobalCommand(account string) string {
+	return "kae use -i claude " + account
+}
+
+func claudeManagedEnrollCommand(account string) string {
+	return fmt.Sprintf("kae relogin claude %s --scope shared-config", account)
+}
+
 // claudeManagedLineAccount returns the account whose managed login generation
 // dir names, or "" when dir is not a managed line: the credential value a
 // binding that opted into the managed source exports. kae renders it with the
@@ -437,20 +465,7 @@ func claudeManagedLineAccountIn(p paths.Paths, dir string, dataDir func(root str
 	if !literalBindingPath(dir) || filepath.Clean(dir) != dir || !validClaudeNativeStoreName(filepath.Base(dir)) {
 		return ""
 	}
-	nativeRoot := filepath.Dir(dir)
-	shared := filepath.Dir(nativeRoot)
-	account := filepath.Base(filepath.Dir(shared))
-	if !config.ValidName(account) || nativeRoot != claudeNativeStoreRoot(shared) {
-		return ""
-	}
-	relative, err := filepath.Rel(p.DataDir, p.ClaudeSharedRunDir(account))
-	if err != nil || !filepath.IsLocal(relative) {
-		return ""
-	}
-	root, ok := strings.CutSuffix(shared, string(filepath.Separator)+relative)
-	if !ok || !filepath.IsAbs(root) || !dataDir(root) {
-		return ""
-	}
+	account, _, _ := claudeSharedRunHome(p, dir, dataDir)
 	return account
 }
 
@@ -468,8 +483,12 @@ func (app *App) isClaudeManagedLine(account, dir string) bool {
 }
 
 // sameClaudeGeneration reports whether two managed lines name one generation
-// of one account, in any spelling of the data directory.
+// of one account, in any spelling of the data directory. Equal values always
+// match, even when kae cannot parse them now.
 func sameClaudeGeneration(p paths.Paths, a, b string) bool {
+	if a != "" && a == b {
+		return true
+	}
 	account := claudeManagedLineAccount(p, a)
 	return account != "" && filepath.Base(a) == filepath.Base(b) && claudeManagedLineAccount(p, b) == account
 }
@@ -515,11 +534,11 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 	for _, s := range stale {
 		switch {
 		case s.recordLag:
-			warnf("%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: cd %s && kae pin claude %s", s.binding, account, s.binding, account)
+			warnf("%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: %s", s.binding, account, claudeManagedPinCommand(s.binding, account))
 		case s.binding == constants.ClaudeManagedBindingGlobal:
-			warnf("the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: kae use -i claude %s", account, account)
+			warnf("the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: %s", account, claudeManagedGlobalCommand(account))
 		default:
-			warnf("%s still names the previous managed Claude login of claude/%s; kae could not update it; to adopt the selected login, run: cd %s && kae pin claude %s", s.binding, account, s.binding, account)
+			warnf("%s still names the previous managed Claude login of claude/%s; kae could not update it; to adopt the selected login, run: %s", s.binding, account, claudeManagedPinCommand(s.binding, account))
 		}
 	}
 }
@@ -531,12 +550,8 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 // generation without the native lease (docs/ADAPTERS.md § Managed login source).
 func (app *App) claudeGenerationReferenced(ctx context.Context, account, loginDir string) bool {
 	const tool = constants.ToolClaude
-	canonical, err := app.canonicalClaudeApp(ctx)
-	if err != nil {
-		return true
-	}
-	selected, err := canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir(account))
-	if err != nil || selected == loginDir {
+	selected, err := app.selectedManagedLogin(ctx, account)
+	if err != nil || sameClaudeGeneration(app.Paths, selected, loginDir) {
 		return true
 	}
 	st, err := app.loadState()

@@ -344,8 +344,9 @@ platform.
   shortens to 16 s and 36 s. `check.yml`'s job took 1m50s cold and 1m39s warm; its Go
   cache was already restored in the first run.
 - **Real-home risk on macOS.** Only `internal/cmd`'s `TestMain` installs fail-loud
-  runner defaults. Tests in `internal/keychain`, `internal/secret`, `internal/artifact`
-  and the adapters rely on each test stubbing the runner, and some codex tests inject
+  runner defaults. Tests in `internal/keychain`, `internal/artifact` and the adapters
+  rely on each test stubbing the runner (an `internal/secret` OS-store backend has no
+  runner until a test gives it one), and some codex tests inject
   `GOOS: "darwin"`: a missed stub there finds no `security` on Linux but reaches the
   real one on macOS. `TestAppTerminalSeam` calls `newApp("")`, which resolves the
   home that `TestMain` isolated and reads its config file without writing. The macOS job therefore puts

@@ -264,8 +264,9 @@ canonical `id` and projects only supported state tokens. Runtime connection
 records contain no prompts, credentials, environment values or socket paths.
 
 - `security`, `secret-tool`, and binary detection run through
-  `internal/runner` with `exec.CommandContext` and argv arrays (no shell
-  strings).
+  `internal/runner` (the secret store's `security` and `secret-tool` through
+  its `runner.ProcLocal`, over the bundled `proc.Local`) with argv arrays (no
+  shell strings).
 - Keychain payloads are passed to `security` via argv: the security CLI has
   no non-interactive stdin password input. This is an accepted, documented
   trade-off — on macOS, another user cannot read a process's argv

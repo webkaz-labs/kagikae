@@ -33,7 +33,7 @@ func TestResolve(t *testing.T) {
 		{"bogus", "linux", lookPathFound, "", true},
 	}
 	for _, tc := range cases {
-		b, err := Resolve(tc.configured, tc.goos, t.TempDir(), tc.lookPath)
+		b, err := Resolve(tc.configured, tc.goos, t.TempDir(), tc.lookPath, nil)
 		if tc.wantErr {
 			if err == nil {
 				t.Fatalf("%s/%s: expected error", tc.configured, tc.goos)
@@ -50,7 +50,7 @@ func TestResolve(t *testing.T) {
 }
 
 func TestResolveUnavailableIsTyped(t *testing.T) {
-	_, err := Resolve("auto", "linux", t.TempDir(), lookPathMissing)
+	_, err := Resolve("auto", "linux", t.TempDir(), lookPathMissing, nil)
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("expected ErrUnavailable, got %v", err)
 	}
@@ -103,84 +103,70 @@ func TestValidateKey(t *testing.T) {
 
 func TestKeychainBackend(t *testing.T) {
 	ctx := context.Background()
-	b := keychainBackend{}
 	payload := []byte(`{"v":1}`)
 	encoded := base64.StdEncoding.EncodeToString(payload)
 
-	fake := &runnertest.Fake{Stdout: encoded + "\n"}
-	runner.With(fake, func() {
-		got, found, err := b.Get(ctx, "claude/main/oauth")
-		if err != nil || !found || string(got) != string(payload) {
-			t.Fatalf("get: %s %v %v", got, found, err)
-		}
-	})
+	var fake *runnertest.Fake
+	be := func() keychainBackend { return keychainBackend{run: runnertest.Proc(fake)} }
+	fake = &runnertest.Fake{Stdout: encoded + "\n"}
+	got, found, err := be().Get(ctx, "claude/main/oauth")
+	if err != nil || !found || string(got) != string(payload) {
+		t.Fatalf("get: %s %v %v", got, found, err)
+	}
 	if fake.Name != "security" || fake.Args[0] != "find-generic-password" || fake.Dir != runner.SystemDir {
 		t.Fatalf("unexpected command: %s %v in %q", fake.Name, fake.Args, fake.Dir)
 	}
 
 	fake = &runnertest.Fake{Stderr: "security: ... could not be found ...", Code: 44}
-	runner.With(fake, func() {
-		_, found, err := b.Get(ctx, "claude/main/oauth")
-		if err != nil || found {
-			t.Fatalf("expected not found: %v %v", found, err)
-		}
-	})
+	_, found, err = be().Get(ctx, "claude/main/oauth")
+	if err != nil || found {
+		t.Fatalf("expected not found: %v %v", found, err)
+	}
 
 	fake = &runnertest.Fake{}
-	runner.With(fake, func() {
-		if err := b.Set(ctx, "claude/main/oauth", payload); err != nil {
-			t.Fatal(err)
-		}
-	})
+	if err := be().Set(ctx, "claude/main/oauth", payload); err != nil {
+		t.Fatal(err)
+	}
 	if fake.Args[len(fake.Args)-1] != encoded {
 		t.Fatalf("payload not base64 in argv: %v", fake.Args)
 	}
 
 	fake = &runnertest.Fake{Stderr: "could not be found", Code: 44}
-	runner.With(fake, func() {
-		if err := b.Delete(ctx, "claude/main/oauth"); err != nil {
-			t.Fatal("delete of missing entry should be safe:", err)
-		}
-	})
+	if err := be().Delete(ctx, "claude/main/oauth"); err != nil {
+		t.Fatal("delete of missing entry should be safe:", err)
+	}
 }
 
 func TestLibsecretBackend(t *testing.T) {
 	ctx := context.Background()
-	b := libsecretBackend{}
 	payload := []byte(`{"v":1}`)
 	encoded := base64.StdEncoding.EncodeToString(payload)
 
-	fake := &runnertest.Fake{Stdout: encoded}
-	runner.With(fake, func() {
-		got, found, err := b.Get(ctx, "codex/main/auth")
-		if err != nil || !found || string(got) != string(payload) {
-			t.Fatalf("get: %s %v %v", got, found, err)
-		}
-	})
+	var fake *runnertest.Fake
+	be := func() libsecretBackend { return libsecretBackend{run: runnertest.Proc(fake)} }
+	fake = &runnertest.Fake{Stdout: encoded}
+	got, found, err := be().Get(ctx, "codex/main/auth")
+	if err != nil || !found || string(got) != string(payload) {
+		t.Fatalf("get: %s %v %v", got, found, err)
+	}
 
 	// exit 1 with empty stderr means not found
 	fake = &runnertest.Fake{Code: 1}
-	runner.With(fake, func() {
-		_, found, err := b.Get(ctx, "codex/main/auth")
-		if err != nil || found {
-			t.Fatalf("expected not found: %v %v", found, err)
-		}
-	})
+	_, found, err = be().Get(ctx, "codex/main/auth")
+	if err != nil || found {
+		t.Fatalf("expected not found: %v %v", found, err)
+	}
 
 	// exit 1 with stderr means error
 	fake = &runnertest.Fake{Code: 1, Stderr: "cannot connect to secret service"}
-	runner.With(fake, func() {
-		if _, _, err := b.Get(ctx, "codex/main/auth"); err == nil {
-			t.Fatal("expected error")
-		}
-	})
+	if _, _, err := be().Get(ctx, "codex/main/auth"); err == nil {
+		t.Fatal("expected error")
+	}
 
 	fake = &runnertest.Fake{}
-	runner.With(fake, func() {
-		if err := b.Set(ctx, "codex/main/auth", payload); err != nil {
-			t.Fatal(err)
-		}
-	})
+	if err := be().Set(ctx, "codex/main/auth", payload); err != nil {
+		t.Fatal(err)
+	}
 	if fake.Stdin != encoded {
 		t.Fatalf("payload must go via stdin, got argv=%v stdin=%q", fake.Args, fake.Stdin)
 	}

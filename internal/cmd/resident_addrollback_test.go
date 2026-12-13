@@ -611,7 +611,7 @@ func TestRollbackProbesWithoutTheLock(t *testing.T) {
 func TestRollbackReadsTheBackupPayloadOnce(t *testing.T) {
 	f := newRollbackFixture(t)
 	f.withDaemon(t, residentSide)
-	fileBE, err := secret.Resolve(secret.BackendFile, f.app.Env.GOOS, f.app.Paths.SecretsDir(), nil)
+	fileBE, err := secret.Resolve(secret.BackendFile, f.app.Env.GOOS, f.app.Paths.SecretsDir(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

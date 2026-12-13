@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"strings"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
@@ -86,27 +87,28 @@ func AccountKey(key string) (tool, account string, ok bool) {
 }
 
 // Resolve picks the backend for the configured name. lookPath is an
-// exec.LookPath-compatible probe injected for tests.
-func Resolve(configured, goos, secretsDir string, lookPath func(string) (string, error)) (Backend, error) {
+// exec.LookPath-compatible probe injected for tests; run runs the OS store's
+// program (security, secret-tool), runner.ProcLocal in production.
+func Resolve(configured, goos, secretsDir string, lookPath func(string) (string, error), run proc.Runner) (Backend, error) {
 	switch configured {
 	case BackendKeychain:
 		if goos != "darwin" {
 			return nil, l10n.Errorf("%w: keychain backend requires macOS", ErrUnavailable)
 		}
-		return keychainBackend{}, nil
+		return keychainBackend{run: run}, nil
 	case BackendLibsecret:
 		if _, err := lookPath("secret-tool"); err != nil {
 			return nil, l10n.Errorf("%w: secret-tool not found in PATH (install libsecret tools)", ErrUnavailable)
 		}
-		return libsecretBackend{}, nil
+		return libsecretBackend{run: run}, nil
 	case BackendFile:
 		return fileBackend{dir: secretsDir}, nil
 	case BackendAuto, "":
 		if goos == "darwin" {
-			return keychainBackend{}, nil
+			return keychainBackend{run: run}, nil
 		}
 		if _, err := lookPath("secret-tool"); err == nil {
-			return libsecretBackend{}, nil
+			return libsecretBackend{run: run}, nil
 		}
 		return nil, l10n.Errorf("%w: no OS credential store found; install libsecret tools or opt in with security.secret_backend = \"file\"", ErrUnavailable)
 	default:

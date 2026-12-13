@@ -5,7 +5,6 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -46,19 +45,17 @@ func TestLibsecretKeysParsesAttributeLines(t *testing.T) {
 		"secret = SECRETVALUE\nattribute.service = kagikae\nattribute.key = claude/main/claude_ai_oauth\n" +
 		"\n[/org/.../2]\nattribute.key = codex/side/auth\n"
 	fake := &runnertest.Fake{Stdout: out}
-	runner.With(fake, func() {
-		keys, err := libsecretBackend{}.Keys(context.Background())
-		if err != nil {
-			t.Fatal(err)
+	keys, err := libsecretBackend{run: runnertest.Proc(fake)}.Keys(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 2 || keys[0] != "claude/main/claude_ai_oauth" || keys[1] != "codex/side/auth" {
+		t.Fatalf("unexpected keys: %v", keys)
+	}
+	// The secret value line must never be mistaken for a key.
+	for _, k := range keys {
+		if k == "SECRETVALUE" {
+			t.Fatal("secret value leaked into keys")
 		}
-		if len(keys) != 2 || keys[0] != "claude/main/claude_ai_oauth" || keys[1] != "codex/side/auth" {
-			t.Fatalf("unexpected keys: %v", keys)
-		}
-		// The secret value line must never be mistaken for a key.
-		for _, k := range keys {
-			if k == "SECRETVALUE" {
-				t.Fatal("secret value leaked into keys")
-			}
-		}
-	})
+	}
 }

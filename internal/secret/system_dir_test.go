@@ -36,14 +36,13 @@ func TestCredentialProgramsRunFromADeletedDirectory(t *testing.T) {
 	if err := exec.Command(filepath.Join(bin, "security")).Run(); err == nil {
 		t.Fatal("control: the stand-in ran in a deleted directory, so this test proves nothing")
 	}
-	runner.With(runner.Local{}, func() {
-		for name, del := range map[string]func() error{
-			"security":    func() error { return keychainBackend{}.Delete(context.Background(), "claude") },
-			"secret-tool": func() error { return libsecretBackend{}.Delete(context.Background(), "claude") },
-		} {
-			if err := del(); err != nil {
-				t.Errorf("%s from a deleted working directory: %v", name, err)
-			}
+	run := runner.ProcLocal{}
+	for name, del := range map[string]func() error{
+		"security":    func() error { return keychainBackend{run: run}.Delete(context.Background(), "claude") },
+		"secret-tool": func() error { return libsecretBackend{run: run}.Delete(context.Background(), "claude") },
+	} {
+		if err := del(); err != nil {
+			t.Errorf("%s from a deleted working directory: %v", name, err)
 		}
-	})
+	}
 }

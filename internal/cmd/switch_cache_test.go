@@ -37,7 +37,7 @@ func (c *countingBackend) reset() {
 // the context-scoped secret.WithReadCache).
 func TestSwitchReadsTargetSnapshotOnce(t *testing.T) {
 	app := testApp(t, nil)
-	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, app.Paths.SecretsDir(), nil)
+	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, app.Paths.SecretsDir(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

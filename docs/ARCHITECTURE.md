@@ -48,7 +48,8 @@ kagikae/
     picker/               # inline filterable chooser (Bubble Tea v2); knows no place types
     textui/               # may kae prompt? (stdin terminal, /dev/tty, TERM, size) and the terminal handle
     l10n/                 # output language selection, Japanese catalog, message rendering
-    runner/               # subprocess seam (template standard)
+    runner/               # subprocess seam (template standard), and kae's policy over
+                          #   extern's proc for the call sites moved onto proc.Runner
     extern/               # bundled copy of dotfiles' extern (proc and its internal packages,
                           #   LICENSE, MANIFEST.json); generated, see VALIDATION § Bundled
                           #   extern tree check
@@ -57,7 +58,8 @@ kagikae/
     desktopapp/           # darwin desktop-app quit/relaunch by bundle id through runner
     testutil/runnertest/  # runner fakes: sequential Expect; legacy Fake and Answer until K7
                           #   (checks name, args, Dir, Env subset, stdin; see
-                          #   internal/runner/conformance_test.go)
+                          #   internal/runner/conformance_test.go); Proc and DefaultProc
+                          #   give them the proc.Runner face (proc_conformance_test.go)
     testutil/l10ntest/    # English pin for TestMain, explicit Japanese for one test
     testutil/wsrpctest/   # fake WebSocket peer on a real Unix socket (wsrpc and the probe)
     testutil/jsonkeys/    # key paths an encoder writes for a Go type (key-set goldens)
@@ -115,7 +117,13 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   and isolation details.
 - All subprocess calls (`security`, `secret-tool`, binary detection, the
   `kae open` opener) go through `internal/runner`. Production code never calls
-  `exec.Command` directly, except the bundled `internal/extern/proc`. A program
+  `exec.Command` directly, except the bundled `internal/extern/proc`. The call
+  sites moved onto `proc.Runner` (the `secret` backends) are handed one by their
+  constructor (`secret.Resolve`, given `cmd`'s `procRunner`), build their request
+  with `runner.ProcCommand` and read the result through `runner.RunProc`;
+  production's is `runner.ProcLocal`, `proc.Local` under the directory and
+  environment rules below ([ROADMAP.md](ROADMAP.md) § Shared subprocess library
+  (extern) tracks the moves). A program
   kae starts and does not read — the opener
   (`open` / `xdg-open`) — goes through `runner.Launch`: stdin and stdout to the
   null device, stderr to kae's, and a wait for the opener process only; a runner
@@ -125,8 +133,9 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   and leased stdio entry points) names an absolute working directory, and none
   inherits kae's: a `runner.Request` (or the `dir` argument of the seams still
   positional, docs/ROADMAP.md § Shared subprocess library (extern)) whose `Dir` is
-  empty or relative is refused before anything starts. `runner.Request.Env` is the
-  child's whole environment (`runner.Environ`), and the child also gets
+  empty or relative is refused before anything starts, and so is a `proc.Request`
+  through `runner.ProcLocal` whose `Dir` is `proc.DirInherit`. A request's `Env`
+  is the child's whole environment (`runner.Environ`), and the child also gets
   `PWD=Dir`. A command resolves its working directory once, at `cmd.Root`'s entry
   (`runner.ResolveWorkingDir`, the one place that chooses the logical spelling;
   `physicalWd` reads the kernel's when a path must match what a tool wrote), and

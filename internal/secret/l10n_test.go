@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -36,27 +35,27 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 	}{
 		{
 			"keychain off macOS", func() error {
-				_, err := Resolve(BackendKeychain, "linux", dir, lookPathMissing)
+				_, err := Resolve(BackendKeychain, "linux", dir, lookPathMissing, nil)
 				return err
 			}, "secret store unavailable: keychain backend requires macOS",
 			"シークレットストアを使えません: キーチェーンは macOS でしか使えません",
 		},
 		{
 			"no secret-tool", func() error {
-				_, err := Resolve(BackendLibsecret, "linux", dir, lookPathMissing)
+				_, err := Resolve(BackendLibsecret, "linux", dir, lookPathMissing, nil)
 				return err
 			}, "secret store unavailable: secret-tool not found in PATH (install libsecret tools)",
 			"シークレットストアを使えません: PATH に secret-tool が見つかりません（libsecret のツールをインストールしてください）",
 		},
 		{
 			"no OS store", func() error {
-				_, err := Resolve(BackendAuto, "linux", dir, lookPathMissing)
+				_, err := Resolve(BackendAuto, "linux", dir, lookPathMissing, nil)
 				return err
 			}, `secret store unavailable: no OS credential store found; install libsecret tools or opt in with security.secret_backend = "file"`,
 			`シークレットストアを使えません: OS の認証ストアが見つかりません。libsecret のツールをインストールするか、security.secret_backend = "file" を設定してファイルへの保存を選んでください`,
 		},
 		{"unknown backend", func() error {
-			_, err := Resolve("bogus", "linux", dir, lookPathFound)
+			_, err := Resolve("bogus", "linux", dir, lookPathFound, nil)
 			return err
 		}, `unknown secret_backend "bogus"`, `secret_backend の値 "bogus" は不明です`},
 		{"invalid key", func() error {
@@ -77,40 +76,36 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 			"シークレットのディレクトリを作成できません: ディレクトリではありません: " + blocker,
 		},
 		{
-			"keychain get", func() (err error) {
-				runner.With(failing, func() { _, _, err = keychainBackend{}.Get(ctx, "claude") })
+			"keychain get", func() error {
+				_, _, err := keychainBackend{run: runnertest.Proc(failing)}.Get(ctx, "claude")
 				return err
 			}, "security find-generic-password failed (exit 1)",
 			"security find-generic-password が失敗しました（終了コード 1）",
 		},
 		{
-			"keychain set", func() (err error) {
-				runner.With(failing, func() { err = keychainBackend{}.Set(ctx, "claude", []byte("x")) })
-				return err
+			"keychain set", func() error {
+				return keychainBackend{run: runnertest.Proc(failing)}.Set(ctx, "claude", []byte("x"))
 			}, "security add-generic-password failed (exit 1): boom",
 			"security add-generic-password が失敗しました（終了コード 1）: boom",
 		},
 		{
-			"keychain delete", func() (err error) {
-				runner.With(failing, func() { err = keychainBackend{}.Delete(ctx, "claude") })
-				return err
+			"keychain delete", func() error {
+				return keychainBackend{run: runnertest.Proc(failing)}.Delete(ctx, "claude")
 			}, "security delete-generic-password failed (exit 1)",
 			"security delete-generic-password が失敗しました（終了コード 1）",
 		},
-		{"libsecret lookup", func() (err error) {
-			runner.With(failing, func() { _, _, err = libsecretBackend{}.Get(ctx, "claude") })
+		{"libsecret lookup", func() error {
+			_, _, err := libsecretBackend{run: runnertest.Proc(failing)}.Get(ctx, "claude")
 			return err
 		}, "secret-tool lookup failed (exit 1): boom", "secret-tool lookup が失敗しました（終了コード 1）: boom"},
-		{"libsecret store", func() (err error) {
-			runner.With(failing, func() { err = libsecretBackend{}.Set(ctx, "claude", []byte("x")) })
-			return err
+		{"libsecret store", func() error {
+			return libsecretBackend{run: runnertest.Proc(failing)}.Set(ctx, "claude", []byte("x"))
 		}, "secret-tool store failed (exit 1): boom", "secret-tool store が失敗しました（終了コード 1）: boom"},
-		{"libsecret clear", func() (err error) {
-			runner.With(failing, func() { err = libsecretBackend{}.Delete(ctx, "claude") })
-			return err
+		{"libsecret clear", func() error {
+			return libsecretBackend{run: runnertest.Proc(failing)}.Delete(ctx, "claude")
 		}, "secret-tool clear failed (exit 1): boom", "secret-tool clear が失敗しました（終了コード 1）: boom"},
-		{"libsecret search", func() (err error) {
-			runner.With(failing, func() { _, err = libsecretBackend{}.Keys(ctx) })
+		{"libsecret search", func() error {
+			_, err := libsecretBackend{run: runnertest.Proc(failing)}.Keys(ctx)
 			return err
 		}, "secret-tool search failed (exit 1): boom", "secret-tool search が失敗しました（終了コード 1）: boom"},
 	}
@@ -118,7 +113,7 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 	for _, tc := range cases {
 		l10ntest.ErrorText(t, tc.name, tc.err(), tc.english, tc.ja, false)
 	}
-	_, err := Resolve(BackendAuto, "linux", dir, lookPathMissing)
+	_, err := Resolve(BackendAuto, "linux", dir, lookPathMissing, nil)
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("errors.Is must still find ErrUnavailable under Japanese: %v", err)
 	}

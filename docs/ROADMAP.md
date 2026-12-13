@@ -2137,32 +2137,51 @@ Slices, in order:
    `internal/testutil/runnertest` that checks name, arguments, `Dir`, an
    environment subset and stdin, and a conformance table that the local runner
    and the fake both pass. The canned-response fake stays until the adapters move.
-4. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
-   `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the
-   `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through
-   `proc.Opener`. The exec guard, the lock and lease stdio, the terminal guard,
-   the Codex connection policy, `LaunchWithEnv` and `QueryWithEnv` stay kae's.
-   K7 also owns the release archive (once kae links `proc`, ship
-   `internal/extern/LICENSE` in it through `files` in `.goreleaser.yaml`) and
-   these K1–K2 leftovers:
+4. **K7 and later — move adapters onto `proc.Runner`, one at a time.** `secret`
+   has moved: its OS-store backends run through the `proc.Runner` that
+   `secret.Resolve` is given, `cmd`'s `procRunner` (`runner.ProcLocal` in
+   production). The next moves reuse the seam in `internal/runner`:
+   `ProcCommand` builds the request, `ProcLocal` is `proc.Local` under kae's
+   policy (`CheckProc` refuses `proc.DirInherit`, and the child gets `PWD=Dir`
+   as `Local` gives it), and `RunProc` reads a `proc.Result` in `Run`'s
+   `(stdout, stderr, code)` form. `runnertest.Proc` gives a runner double the
+   `proc.Runner` face, and `TestProcRunnerConformance` holds it to `ProcLocal`.
+   Still to move: `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and
+   mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and the owned
+   stdio through `proc.Opener`. The exec guard, the lock and lease stdio, the
+   terminal guard, the Codex connection policy, `LaunchWithEnv` and
+   `QueryWithEnv` stay kae's. Open:
+   - **Release archive.** kae links `proc` now: before the next release tag,
+     ship `internal/extern/LICENSE` in the archive through `files` in
+     `.goreleaser.yaml`, and add it to `scripts/releaseverify`'s member lists
+     for the releases that carry it.
+   - **The carrier into adapters.** `secret` gets its runner from `cmd` through
+     `Resolve`. How an adapter or `keychain`'s functions get one (an
+     `adapter.Env` field or a constructor) is decided with the `keychain` move.
+   - **The bridge in `cmd`'s tests.** `cmd`'s `TestMain` sets `procRunner` to
+     `runnertest.DefaultProc`, which answers through `runner.Default`, so its
+     fail-loud guard and the stateful `security` doubles serve `secret` and the
+     unmoved `keychain` calls alike. Replace it with a `proc.Runner` double once
+     `keychain` has moved.
    - **Positional seams.** `QueryBounded` and the owned and leased stdio entry
      points still take `dir` apart from a `Request`, and `ExecInteractive` (the
      exec guard) takes no directory; move each when its adapter moves.
    - **The legacy fakes.** `runnertest.Fake` (canned reply) and
      `runnertest.Answer` (adapts a fake written as `(stdout, stderr, code)`
      answers) check no `Dir` or `Env`; new tests use `runnertest.Expect`. Delete
-     both once no test uses them.
+     both once no test uses them. `runnertest.Proc` and `TestRunnerConformance`
+     go with `runner.Runner`; a `proc.Runner` double then replaces `Proc`.
    - **Structural test blind spots.** `TestEveryRunnerCallNamesItsDir` reads
      syntax only: a seam passed as a function value (the Herdr query), a dir
-     built at run time, and a call through an injected `runner.Runner` are not
-     checked beyond `Request.Check`.
-   - **Divergences from `proc` to settle at the swap.** kae's `Result` lacks
-     `Signaled`, `TimedOut`, `Stopped`, `PipesCut`, `StdinCut`, `Overflow` and
-     `Elapsed`; its `Request` lacks `Stdout`/`Stderr` writers, `Timeout`,
-     `OutputLimit`, `Group` and `ExtraFiles`, and has no `DirInherit`. Its
-     refusals are its own errors, not `proc`'s (`errors.Is` does not cross),
-     and a missing program is the start's error rather than `proc.ErrNotFound`.
-     `Local` adds `PWD=Dir` to the environment, which `proc.Local` does not.
+     built at run time, a call through an injected `runner.Runner` or
+     `proc.Runner`, and a `proc.Request` literal are not checked beyond
+     `Request.Check` and `runner.CheckProc`.
+   - **Divergences from `proc`.** For a moved call site they are settled: the
+     refusals are `proc`'s and `runner.ErrInheritedDir`, a missing program is
+     `proc.ErrNotFound` in `Err`, `ProcLocal` keeps `PWD=Dir`, and `RunProc`
+     reads `Overflow`, `PipesCut` and `StdinCut` as a failure
+     (`runner.ErrIncompleteOutput`) and a signal or stop as code -1. kae's own
+     `Request` and `Result` keep the older shape until their call sites move.
      `runner.Environ` stays a kae policy over `proc.FilterEnv` (kae's
      environment with entries replaced or removed). `Launch` and
      `LaunchWithEnv` have no `proc.Runner` counterpart: they return before the

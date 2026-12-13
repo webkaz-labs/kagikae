@@ -140,20 +140,14 @@ func jwtClaims(token string, v any) bool {
 // docs/ADAPTERS.md § Resident processes names (noAccount); every other shape
 // without a string chatgptAccountId, an API-key login's included, is unreadable.
 func (Codex) ParseDaemonAccount(result []byte) (adapter.DaemonAccount, bool) {
-	var doc struct {
-		Account            json.RawMessage `json:"account"`
-		RequiresOpenaiAuth json.RawMessage `json:"requiresOpenaiAuth"`
-		WorkspaceRouting   json.RawMessage `json:"workspaceRouting"`
-	}
+	var doc daemonAccount
 	if err := json.Unmarshal(result, &doc); err != nil {
 		return adapter.DaemonAccount{}, false
 	}
 	if string(doc.Account) == "null" {
 		return adapter.DaemonAccount{}, noAccount(doc.WorkspaceRouting, doc.RequiresOpenaiAuth)
 	}
-	var routing *struct {
-		ChatGPTAccountID string `json:"chatgptAccountId"`
-	}
+	var routing *daemonRouting
 	if nullOrAbsent(doc.WorkspaceRouting) || json.Unmarshal(doc.WorkspaceRouting, &routing) != nil {
 		return adapter.DaemonAccount{}, false
 	}

@@ -91,15 +91,6 @@ func VerifyDeviceCodeLogin(ctx context.Context, binary, workdir string, env []st
 	return principal, nil
 }
 
-type loginChallenge struct {
-	Type            string           `json:"type"`
-	LoginID         string           `json:"loginId"`
-	AuthURL         string           `json:"authUrl"`
-	VerificationURL string           `json:"verificationUrl"`
-	UserCode        string           `json:"userCode"`
-	Other           quotaJSONMembers `json:",embed"`
-}
-
 func verifyOwnedLogin(ctx context.Context, binary, workdir string, env []string, loginType string, preflight func(context.Context) bool, present func(context.Context, loginChallenge) error) (OfficialQuotaPrincipal, error) {
 	args := []string{
 		"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false",
@@ -189,29 +180,17 @@ var browserLoginCallbackAvailable = func(ctx context.Context) bool {
 }
 
 func officialCodexUsesFileStore(result jsontext.Value) bool {
-	var response struct {
-		Config struct {
-			Store   string           `json:"cli_auth_credentials_store"`
-			Backend string           `json:"chatgpt_base_url"`
-			Other   quotaJSONMembers `json:",embed"`
-		} `json:"config"`
-		Other quotaJSONMembers `json:",embed"`
-	}
+	var response configResult
 	return json.Unmarshal(result, &response) == nil &&
 		response.Config.Store == "file" && response.Config.Backend == officialQuotaOrigin+"/backend-api/" &&
 		!response.Other.hasAlias("config") && !response.Config.Other.hasAlias("cli_auth_credentials_store", "chatgpt_base_url")
 }
 
 func ownedLoginStartsEmpty(result jsontext.Value) bool {
-	var before struct {
-		Account jsontext.Value   `json:"account"`
-		User    jsontext.Value   `json:"userId"`
-		Routing jsontext.Value   `json:"workspaceRouting"`
-		Other   quotaJSONMembers `json:",embed"`
-	}
+	var before signedOutAccount
 	return json.Unmarshal(result, &before) == nil && before.Account.Kind() == 'n' &&
 		(len(before.User) == 0 || before.User.Kind() == 'n') &&
-		(len(before.Routing) == 0 || before.Routing.Kind() == 'n') &&
+		(len(before.WorkspaceRouting) == 0 || before.WorkspaceRouting.Kind() == 'n') &&
 		!before.Other.hasAlias("account", "userId", "user_id", "workspaceRouting", "workspace_routing")
 }
 
@@ -228,12 +207,7 @@ func ownedLoginCompleted(wire *officialQuotaWire, expectedID string) bool {
 		if method != "account/login/completed" {
 			continue
 		}
-		var completion struct {
-			LoginID string           `json:"loginId"`
-			Success bool             `json:"success"`
-			Error   jsontext.Value   `json:"error"`
-			Other   quotaJSONMembers `json:",embed"`
-		}
+		var completion loginCompletion
 		if json.Unmarshal(fields["params"], &completion) != nil ||
 			completion.Other.hasAlias("loginId", "login_id", "success", "error") {
 			return false

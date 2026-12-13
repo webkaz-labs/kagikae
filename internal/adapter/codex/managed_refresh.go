@@ -75,17 +75,7 @@ func readCachedManagedSession(call func(int, ...string) (jsontext.Value, error),
 	if err != nil {
 		return false, false, err
 	}
-	var report struct {
-		Active   jsontext.Value `json:"activeSessionId"`
-		Sessions []struct {
-			ID        string           `json:"sessionId"`
-			Active    bool             `json:"isActive"`
-			User      string           `json:"userId"`
-			Workspace string           `json:"selectedWorkspaceAccountId"`
-			Other     quotaJSONMembers `json:",embed"`
-		} `json:"sessions"`
-		Other quotaJSONMembers `json:",embed"`
-	}
+	var report accountSessions
 	if json.Unmarshal(result, &report) != nil || report.Sessions == nil ||
 		report.Other.hasAlias("activeSessionId", "active_session_id", "sessions") {
 		return false, false, nil

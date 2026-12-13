@@ -70,10 +70,7 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 		if err != nil {
 			return err
 		}
-		var hello struct {
-			UserAgent string           `json:"userAgent"`
-			Other     quotaJSONMembers `json:",embed"`
-		}
+		var hello initializeResult
 		if json.Unmarshal(result, &hello) != nil || hello.Other.hasAlias("userAgent", "user_agent") {
 			return managedBrowserApplyUnconfirmed{}
 		}
@@ -130,12 +127,7 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 }
 
 func managedAuthStatusConfirms(result jsontext.Value, expectedBearer string) bool {
-	var status struct {
-		Mode     string           `json:"authMethod"`
-		Token    jsontext.Value   `json:"authToken"`
-		Required bool             `json:"requiresOpenaiAuth"`
-		Other    quotaJSONMembers `json:",embed"`
-	}
+	var status authStatus
 	if json.Unmarshal(result, &status) != nil || status.Mode != authModeChatGPT || !status.Required ||
 		status.Other.hasAlias("authMethod", "auth_method", "authToken", "auth_token", "requiresOpenaiAuth", "requires_openai_auth") {
 		return false

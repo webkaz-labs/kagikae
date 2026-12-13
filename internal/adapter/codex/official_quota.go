@@ -50,19 +50,7 @@ func (p OfficialQuotaPrincipal) Same(other OfficialQuotaPrincipal) bool {
 }
 
 func (Codex) ParseOfficialQuotaPrincipal(result []byte) (OfficialQuotaPrincipal, bool) {
-	var doc struct {
-		Account *struct {
-			Type  string           `json:"type"`
-			Other quotaJSONMembers `json:",embed"`
-		} `json:"account"`
-		User    string `json:"userId"`
-		Routing *struct {
-			Workspace string           `json:"chatgptAccountId"`
-			Origin    string           `json:"backendOrigin"`
-			Other     quotaJSONMembers `json:",embed"`
-		} `json:"workspaceRouting"`
-		Other quotaJSONMembers `json:",embed"`
-	}
+	var doc signedInAccount
 	if json.Unmarshal(result, &doc) != nil || doc.Account == nil || doc.Routing == nil ||
 		doc.Account.Type != authModeChatGPT || doc.Routing.Origin != officialQuotaOrigin ||
 		doc.Other.hasAlias("account", "userId", "user_id", "workspaceRouting", "workspace_routing") ||
@@ -97,16 +85,7 @@ type OfficialQuota struct {
 // account/rateLimits/read result. The caller must establish user attribution
 // and freshness separately because the result carries only a workspace key.
 func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.ResidentAccount) (OfficialQuota, bool) {
-	var doc struct {
-		AccountID string         `json:"accountId"`
-		Ordinary  jsontext.Value `json:"ordinaryUsageAllowed"`
-		Limits    *struct {
-			Primary   jsontext.Value   `json:"primary"`
-			Secondary jsontext.Value   `json:"secondary"`
-			Other     quotaJSONMembers `json:",embed"`
-		} `json:"rateLimits"`
-		Other quotaJSONMembers `json:",embed"`
-	}
+	var doc rateLimitsResult
 	if json.Unmarshal(result, &doc) != nil || doc.Limits == nil ||
 		doc.Other.hasAlias("accountId", "account_id", "rateLimits", "rate_limits", "ordinaryUsageAllowed", "ordinary_usage_allowed") ||
 		doc.Limits.Other.hasAlias("primary", "secondary") {
@@ -143,12 +122,7 @@ const (
 // Invalid measurements leave the other window eligible. Ambiguous field names
 // invalidate the response.
 func decodeOfficialQuotaWindow(value jsontext.Value) (window *rateWindow, unambiguous bool) {
-	var doc struct {
-		UsedPercent jsontext.Value   `json:"usedPercent"`
-		Minutes     jsontext.Value   `json:"windowDurationMins"`
-		ResetsAt    jsontext.Value   `json:"resetsAt"`
-		Other       quotaJSONMembers `json:",embed"`
-	}
+	var doc rateLimitWindow
 	if value.Kind() != '{' || json.Unmarshal(value, &doc) != nil {
 		return nil, true
 	}
@@ -177,13 +151,7 @@ func decodeOfficialQuotaWindow(value jsontext.Value) (window *rateWindow, unambi
 // managedLoginRequired recognizes an explicit logged-out reply from an
 // account/read request to a verified managed server.
 func (Codex) managedLoginRequired(result []byte) bool {
-	var doc struct {
-		Account            jsontext.Value   `json:"account"`
-		User               jsontext.Value   `json:"userId"`
-		RequiresOpenAIAuth jsontext.Value   `json:"requiresOpenaiAuth"`
-		WorkspaceRouting   jsontext.Value   `json:"workspaceRouting"`
-		Other              quotaJSONMembers `json:",embed"`
-	}
+	var doc signedOutAccount
 	return json.Unmarshal(result, &doc) == nil && string(doc.Account) == "null" &&
 		(len(doc.User) == 0 || doc.User.Kind() == 'n') &&
 		noAccount([]byte(doc.WorkspaceRouting), []byte(doc.RequiresOpenAIAuth)) &&

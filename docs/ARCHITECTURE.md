@@ -138,8 +138,9 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   positional, docs/ROADMAP.md § Shared subprocess library (extern)) whose `Dir` is
   empty or relative is refused before anything starts, and so is a `proc.Request`
   through `runner.ProcLocal` whose `Dir` is `proc.DirInherit`. A request's `Env`
-  is the child's whole environment (`runner.Environ`), and the child also gets
-  `PWD=Dir`. A command resolves its working directory once, at `cmd.Root`'s entry
+  is the child's whole environment (`runner.Environ`, which stays kae's policy over
+  `proc.FilterEnv`: kae's environment with entries replaced or removed), and the
+  child also gets `PWD=Dir`. A command resolves its working directory once, at `cmd.Root`'s entry
   (`runner.ResolveWorkingDir`, the one place that chooses the logical spelling;
   `physicalWd` reads the kernel's when a path must match what a tool wrote), and
   refuses to start when it cannot resolve the directory (`kae unpin` excepted;

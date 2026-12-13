@@ -45,10 +45,11 @@ type Env struct {
 	// WorkDir is the command's working directory, resolved once at its entry,
 	// for a program an adapter runs that reads it. "" is refused by the runner.
 	WorkDir string
-	// Proc is the runner for every program a caller reaches through this Env: a
-	// program reaches a process only through Env.Proc. Production sets
-	// runner.ProcLocal; nil refuses at the call site with a named error and never
-	// falls back to a default runner.
+	// Proc runs the programs of the call sites that have moved onto proc.Runner
+	// (today the secret backends, through cmd's secretBackend); unmoved call sites
+	// still use runner.Default. Production sets runner.ProcLocal; a nil Proc makes
+	// the call site refuse with a named error (secret.ErrNoRunner) and never falls
+	// back to a default runner.
 	Proc proc.Runner
 }
 

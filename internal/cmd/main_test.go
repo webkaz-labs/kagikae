@@ -30,6 +30,10 @@ const (
 // t.TempDir must never land inside a repository whose info/exclude a pin can
 // append to, every subprocess seam starts fail-loud until a test opts in, and
 // HOME and the XDG roots never point at the operator's real state.
+// The fail-loud guard reaches the moved call sites (secret) only through an App
+// built by testAppAtHome, whose Env.Proc is runnertest.DefaultProc. An App from
+// newApp in a test runs runner.ProcLocal unguarded, so a test that reaches secret
+// must build its App through testAppAtHome.
 // osLaunchWithEnv is runner.LaunchWithEnv before TestMain stubs it, for the tests
 // that run a stand-in codex or no codex at all through it (standInCodex and
 // TestRestartThatCannotStart).

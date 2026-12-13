@@ -52,7 +52,9 @@ func TestAppServerSchemaMatchesDecodeTypes(t *testing.T) {
 
 // scriptReplies collects, by $defs entry, every reply the fake App Server
 // scripts print through replyLine, noticeLine and formatReplyLine;
-// TestAppServerFixturesMatchSchema validates each.
+// TestAppServerFixturesMatchSchema validates each. The helpers run only from
+// package variable initializers, so the map is full before any test runs
+// whatever -run selects.
 var scriptReplies = map[string][]string{}
 
 func scriptReply(def, value string) {

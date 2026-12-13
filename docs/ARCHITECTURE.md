@@ -57,6 +57,7 @@ kagikae/
     testutil/wsrpctest/   # fake WebSocket peer on a real Unix socket (wsrpc and the probe)
     testutil/jsonkeys/    # key paths an encoder writes for a Go type (key-set goldens)
     testutil/golden/      # compare test output with a checked-in file; rewrite on request
+    adapter/codex/codextest/ # App Server replies faked by tests in more than one package
   tools/devtools/         # common commands, shell entrypoints and libraries; same module
     cmd/                  # docrefs, docscan, distributionverify, completionverify
     commandrun/           # bounded subprocess ownership

@@ -2151,11 +2151,14 @@ Slices, in order:
      (`keychain.Keychain{Run}` through `Env.Keychain()`), has `artifact`'s live
      read and apply take the keychain as a parameter, and removes the
      `checkLoginKeychain` variable. A nil runner refuses with a named error and
-     never falls back to `runner.ProcLocal`. K7c's first step: before `keychain`
-     moves onto `Env.Proc`, the `Cmd*` entries that tests drive take their App
-     from a factory (as `cmdRelogin(ctx, args, func(string) *App)` does), so
-     tests pass `testAppAtHome`; an App from `newApp` in a test would reach the
-     real `security`. K7c then re-checks the ad-hoc `adapter.Env` literals that
+     never falls back to `runner.ProcLocal`. Its first step is done: every
+     `cmd` entry takes its App from a factory, `Root` alone hands it
+     `productionApp`, and tests pass `testNewApp`, whose `Env.Proc` is the
+     guarded runner, so a test cannot build an App that reaches the real
+     `security`. The smoke fixture `internal/cmd/testdata/claude-managed-cli`
+     calls `cmd.Root` and stubs only `runner`'s package seams; once `keychain`
+     runs through `Env.Proc`, its `security` calls bypass those stubs, so K7c
+     gives the fixture a runner of its own. K7c then re-checks the ad-hoc `adapter.Env` literals that
      carry no `Proc` once `Env.Keychain()` reads it, in `resolveQuotaFileSource`,
      `checkClaudeAuthSettingsFiles`, `codexSharedFileSpecAt`,
      `codexQuotaResidentWriter`, and `adapter/claude`'s

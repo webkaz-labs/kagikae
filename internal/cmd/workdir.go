@@ -7,43 +7,50 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-// entryWorkDir is the working directory Root resolved at the command's entry,
-// "" outside a Root call. It is package state: Root must not run concurrently.
-var entryWorkDir string
+// entryWorkDir is what Root resolved at the command's entry: the directory, or
+// the error kae unpin proceeds with. It is package state: Root must not run
+// concurrently.
+var entryWorkDir struct {
+	entered bool
+	dir     string
+	err     error
+}
 
 // resolveWorkDir is runner.ResolveWorkingDir; a test replaces it to reach a
 // resolve failure the platform does not produce on demand.
 var resolveWorkDir = runner.ResolveWorkingDir
 
 // enterWorkDir resolves the command's working directory once, before the
-// command reads or changes anything, and refuses the command when the
-// directory no longer exists (docs/CLI.md § Working directory). Another
-// failure to resolve it is left to the command, as cwdAbs's error: kae unpin
-// still removes the fragment without the absolute path. leave restores the
-// state outside Root.
+// command reads or changes anything, and refuses the command when it cannot
+// (docs/CLI.md § Working directory). The one exception is kae unpin, the
+// escape hatch, which removes the fragment without the absolute path: it
+// proceeds with the error unless the directory no longer exists. leave
+// restores the state outside Root.
 func enterWorkDir(args []string) (leave func(), code int, ok bool) {
 	dir, err := resolveWorkDir()
-	if errors.Is(err, runner.ErrWorkingDirGone) {
+	unpinEscape := len(args) > 0 && args[0] == "unpin" && !errors.Is(err, runner.ErrWorkingDirGone)
+	if err != nil && !unpinEscape {
 		opts := commonOpts{Format: formatText}
 		if jsonModeArgs(args) {
 			opts.Format = formatJSON
 		}
+		if !errors.Is(err, runner.ErrWorkingDirGone) {
+			err = errResolveCwd(err)
+		}
 		return func() {}, finish(opts, err), false
 	}
-	if err != nil {
-		return func() {}, 0, true
-	}
-	entryWorkDir = dir
-	return func() { entryWorkDir = "" }, 0, true
+	entryWorkDir.entered, entryWorkDir.dir, entryWorkDir.err = true, dir, err
+	return func() { entryWorkDir.entered, entryWorkDir.dir, entryWorkDir.err = false, "", nil }, 0, true
 }
 
-// cwdAbs is the command's working directory as an absolute logical path: the
-// one Root resolved at entry, or, outside Root (tests that change directory
-// between calls), runner.ResolveWorkingDir's answer now. Every program kae runs
-// in "the current directory" and every path kae derives from it use this value.
+// cwdAbs is the command's working directory as an absolute logical path: what
+// Root resolved at entry, never resolved again inside Root, or, outside Root
+// (tests that change directory between calls), runner.ResolveWorkingDir's
+// answer now. Every program kae runs in "the current directory" and every path
+// kae derives from it use this value.
 func cwdAbs() (string, error) {
-	if entryWorkDir != "" {
-		return entryWorkDir, nil
+	if entryWorkDir.entered {
+		return entryWorkDir.dir, entryWorkDir.err
 	}
 	return resolveWorkDir()
 }

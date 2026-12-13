@@ -43,6 +43,8 @@ func TestRootRefusesADeletedWorkingDirectory(t *testing.T) {
 		{args: []string{"ls", "--json"}, json: true},
 		{args: []string{"ls", "--format", "json"}, json: true},
 		{args: []string{"run", "main", "--", "tool", "--json"}},
+		// unpin's escape is for a directory kae cannot resolve, not a gone one.
+		{args: []string{"unpin"}},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			var code int
@@ -66,21 +68,35 @@ func TestRootRefusesADeletedWorkingDirectory(t *testing.T) {
 	}
 }
 
-// Only a directory that no longer exists is refused at the entry. Another
-// failure to resolve it reaches the command, so kae unpin, the escape hatch,
-// still runs and says it goes without the pin lock, and --purge refuses.
-func TestRootLeavesOtherResolveFailuresToTheCommand(t *testing.T) {
+// Any other failure to resolve the directory refuses at the entry too, naming
+// the cause, except for kae unpin, the escape hatch: it proceeds with the error,
+// resolved once at the entry, so it removes the fragment without the pin lock
+// and refuses --purge.
+func TestRootRefusesAnUnresolvableDirectoryExceptForUnpin(t *testing.T) {
 	isolateRootHome(t)
 	chdirTo(t, t.TempDir())
 	prev := resolveWorkDir
-	resolveWorkDir = func() (string, error) { return "", &fs.PathError{Op: "getwd", Path: ".", Err: syscall.EACCES} }
+	resolves := 0
+	resolveWorkDir = func() (string, error) {
+		resolves++
+		return "", &fs.PathError{Op: "getwd", Path: ".", Err: syscall.EACCES}
+	}
 	t.Cleanup(func() { resolveWorkDir = prev })
 
-	_, stderr := captureStderr(t, func() int { return Root([]string{"unpin"}) })
-	if !strings.Contains(stderr, "removing the fragment without the pin lock") || strings.Contains(stderr, "no longer exists") {
+	code, stderr := captureStderr(t, func() int { return Root([]string{"ls"}) })
+	if code == constants.ExitOK || !strings.Contains(stderr, "resolve the current directory") || !strings.Contains(stderr, "permission denied") {
+		t.Fatalf("ls with an unresolvable directory = %d %q, want a refusal naming the cause", code, stderr)
+	}
+
+	resolves = 0
+	_, stderr = captureStderr(t, func() int { return Root([]string{"unpin"}) })
+	if !strings.Contains(stderr, "removing the fragment without the pin lock") {
 		t.Fatalf("unpin with an unresolvable directory: %q, want its own escape path", stderr)
 	}
-	code, stderr := captureStderr(t, func() int { return Root([]string{"unpin", "--purge"}) })
+	if resolves != 1 {
+		t.Errorf("unpin resolved the directory %d times, want once at the entry", resolves)
+	}
+	code, stderr = captureStderr(t, func() int { return Root([]string{"unpin", "--purge"}) })
 	if code == constants.ExitOK || !strings.Contains(stderr, "for --purge") {
 		t.Fatalf("unpin --purge = %d %q, want its own refusal", code, stderr)
 	}

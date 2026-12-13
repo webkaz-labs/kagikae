@@ -2223,7 +2223,7 @@ Alongside the slices:
 
 - Move the generic test helpers to the shared Go CLI standard's `schematest`
   package once it exists there, and import them back: `internal/testutil/jsonkeys`
-  (key paths and goldens), and from `internal/cmd/report_schema_test.go` the
+  (key paths) and `internal/testutil/golden`, and from `internal/cmd/report_schema_test.go` the
   validate, NDJSON and strict-decode helpers, the closed check, the Go type
   comparison and the Markdown example check.
 - Move `kae status --json`'s pinned mode (`Pinned.Mode`) to `reportedPinMode`

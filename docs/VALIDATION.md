@@ -141,23 +141,25 @@ two properties, including redaction of credential-bearing diagnostics.
 `internal/cmd/report_schema_test.go` checks the JSON report schema against the
 code; the decisions it holds are [CLI.md](CLI.md) § kae schema Semantics. It
 checks that every struct object is closed and every map constrains its values,
-with each `allOf` branch an open part or `required` keys alone; that each covered
-report's Go type has the schema's keys, `required` exactly where the encoder
-always writes the key, each leaf's JSON type (a time is a `date-time` string),
-and `null` admitted wherever a nil value encodes as `null`; that every report
-`$defs` entry has a Go type; and that the annotated `docs/CLI.md` examples
-validate. It walks the compiled schema (`*jsonschema.Schema`) and reads the raw
-document only for the `$defs` names. Types carry the rest: a field whose schema
-has an enum must have a `constants.Enum` type whose `Tokens` equal the enum, and
-an always-written list or map uses `reportschema.List` or `Map`, which encode
-nil as `[]` or `{}`. The compiler binds typed constants and values from
-`constants.Parse` or `constants.Must`, which panics on a string outside the
-type; it does not catch an untyped constant or a literal assigned to the field,
-nor an empty string, which `Must` keeps as the unset value; `TestReportsValidateInEmptyState` validates
-each report a command builds with no accounts, bindings or history, except
-`kae quota claude|codex`, `kae quota watch` and `kae quota history --account`,
-which need a reading, a stream or a captured account and are validated by their
-own tests. The `depguard` rule in `.golangci.yml` refuses the validator
+with each `allOf` branch an open part or `required` keys alone; that each
+covered report's Go type has the schema's keys, `required` exactly where the
+encoder always writes the key, each leaf's JSON type (a time is a `date-time`
+string), and `null` admitted wherever a nil value, or a pointer to a nil slice
+or map, encodes as `null`; that every report `$defs` entry has a Go type; and
+that the annotated `docs/CLI.md` examples validate. It walks the compiled schema
+(`*jsonschema.Schema`) and reads the raw document only for the `$defs` names.
+Types carry the rest: a field whose schema has an enum must have a
+`constants.Enum` type whose `Tokens` equal the enum, and an always-written list
+or map uses `reportschema.List` or `Map`, which encode nil as `[]` or `{}`. The
+compiler binds typed constants and values from `constants.Parse` or
+`constants.Must`, which panics on a string outside the type; it does not catch
+an untyped constant or a literal assigned to the field, nor an empty string,
+which `Must` keeps as the unset value; `TestReportsValidateInEmptyState`
+validates each report a command builds with no accounts, bindings or history,
+except `kae quota claude|codex`, `kae quota watch` and
+`kae quota history --account`, which need a reading, a stream or a captured
+account and are validated by their own tests. The `depguard` rule in
+`.golangci.yml` refuses the validator
 (`github.com/santhosh-tekuri/jsonschema/v6`) in non-test files; it sees direct
 imports only.
 

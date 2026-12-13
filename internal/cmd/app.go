@@ -21,7 +21,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
@@ -171,6 +170,7 @@ func newApp(configPath string) *App {
 			LookupEnv: os.LookupEnv,
 			LookPath:  exec.LookPath,
 			WorkDir:   callerDir(),
+			Proc:      runner.ProcLocal{},
 		},
 		Now:         time.Now,
 		usageClient: newUsageClient(),
@@ -258,13 +258,6 @@ func (app *App) errConfigNotFound() *cmdError {
 	return errf(constants.ExitNotFound, "config %s not found; run: kae init", app.displayPath(app.ConfigPath))
 }
 
-// procRunner runs the programs of the call sites that have moved onto
-// proc.Runner: the OS secret stores' security and secret-tool. TestMain
-// replaces it with runnertest.DefaultProc, so those calls meet the same
-// fail-loud guard and runner.With doubles as the call sites still on
-// runner.Default.
-var procRunner proc.Runner = runner.ProcLocal{}
-
 // secretBackend resolves the configured secret backend.
 func (app *App) secretBackend() (secret.Backend, error) {
 	return app.secretBackendForConfig(app.Config)
@@ -275,7 +268,7 @@ func (app *App) secretBackendForConfig(cfg *config.Config) (secret.Backend, erro
 		return app.backendForTest, nil
 	}
 	be, err := secret.Resolve(cfg.Security.SecretBackend, app.Env.GOOS, secret.Stores{
-		Dir: app.Paths.SecretsDir(), LookPath: app.Env.LookPath, Run: procRunner,
+		Dir: app.Paths.SecretsDir(), LookPath: app.Env.LookPath, Run: app.Env.Proc,
 	})
 	if err != nil {
 		return nil, err

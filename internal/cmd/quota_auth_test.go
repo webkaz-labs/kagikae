@@ -309,7 +309,7 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 				}
 				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{entry}})
 			}
-			be, err := secret.Resolve(secret.BackendKeychain, "darwin", secret.Stores{Run: procRunner})
+			be, err := secret.Resolve(secret.BackendKeychain, "darwin", secret.Stores{Run: app.Env.Proc})
 			if err != nil {
 				t.Fatal(err)
 			}

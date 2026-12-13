@@ -72,7 +72,7 @@ func observe(env adapter.Env) ([]string, error) {
 }
 
 func observeMain() {
-	env := adapter.Env{GOOS: "darwin", Home: os.Getenv("HOME"), Getenv: os.Getenv, LookupEnv: os.LookupEnv, Username: "main"}
+	env := adapter.Env{GOOS: "darwin", Home: os.Getenv("HOME"), Getenv: os.Getenv, LookupEnv: os.LookupEnv, Username: "main", Proc: runner.ProcLocal{}}
 	args, err := observe(env)
 	if err == nil {
 		err = json.NewEncoder(os.Stdout).Encode(args)

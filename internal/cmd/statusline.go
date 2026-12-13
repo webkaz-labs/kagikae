@@ -20,6 +20,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -162,7 +163,7 @@ func isRealClaudeHome(home, dir string) bool {
 // variables and platform. The platform decides whether the Keychain driver
 // applies (claudeadapter.PlaintextFallback).
 func claudeProcessEnv(home string) adapter.Env {
-	return adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv}
+	return adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv, Proc: runner.ProcLocal{}}
 }
 
 // claudeStatuslineScope is a statusline callback's launch scope and its

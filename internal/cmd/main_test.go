@@ -129,9 +129,6 @@ func TestMain(m *testing.M) {
 		return false
 	}
 	runner.Default = cmdTestRunnerGuard{next: savedDefault}
-	// The moved call sites answer through runner.Default, so its guard covers them.
-	savedProcRunner := procRunner
-	procRunner = runnertest.DefaultProc()
 	runner.RunInteractive = func(_ context.Context, req runner.Request) (int, error) {
 		name, args := req.Name, req.Args
 		panicUnstubbedRunner("runner.RunInteractive", name, args)
@@ -185,7 +182,6 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 	runner.Default = savedDefault
-	procRunner = savedProcRunner
 	runner.RunInteractive = savedInteractive
 	runner.RunWithEnv = savedWithEnv
 	runner.LaunchWithEnv = savedLaunchWithEnv

@@ -14,6 +14,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
@@ -44,6 +45,11 @@ type Env struct {
 	// WorkDir is the command's working directory, resolved once at its entry,
 	// for a program an adapter runs that reads it. "" is refused by the runner.
 	WorkDir string
+	// Proc is the runner for every program a caller reaches through this Env: a
+	// program reaches a process only through Env.Proc. Production sets
+	// runner.ProcLocal; nil refuses at the call site with a named error and never
+	// falls back to a default runner.
+	Proc proc.Runner
 }
 
 // IsSet reports whether key is present in the environment, including when its

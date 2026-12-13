@@ -111,15 +111,19 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 			_, err := secretTool(t, "", failing, "search", "--all", "service", Service).Keys(ctx)
 			return err
 		}, "secret-tool search failed (exit 1): boom", "secret-tool search が失敗しました（終了コード 1）: boom"},
-		{"libsecret lookup cut short", func() error {
-			_, _, err := libsecretBackend{run: answer(proc.Result{Code: 1, PipesCut: true, Stderr: "boom\n"})}.Get(ctx, "claude")
-			return err
-		}, "secret-tool lookup failed: the subprocess output or input was cut short; its stderr: boom",
-			"secret-tool lookup が失敗しました: サブプロセスの出力または入力が途中で切れました。標準エラー出力: boom"},
-		{"keychain delete stopped", func() error {
-			return keychainBackend{run: answer(proc.Result{Code: -1, Signaled: true, Signal: 9})}.Delete(ctx, "claude")
-		}, "security delete-generic-password failed: the subprocess was stopped before it exited",
-			"security delete-generic-password が失敗しました: サブプロセスは終了する前に停止されました"},
+		{
+			"libsecret lookup cut short", func() error {
+				_, _, err := libsecretBackend{run: answer(proc.Result{Code: 1, PipesCut: true, Stderr: "boom\n"})}.Get(ctx, "claude")
+				return err
+			}, "secret-tool lookup failed: the subprocess output or input was cut short; its stderr: boom",
+			"secret-tool lookup が失敗しました: サブプロセスの出力または入力が途中で切れました。標準エラー出力: boom",
+		},
+		{
+			"keychain delete stopped", func() error {
+				return keychainBackend{run: answer(proc.Result{Code: -1, Signaled: true, Signal: 9})}.Delete(ctx, "claude")
+			}, "security delete-generic-password failed: the subprocess was stopped before it exited",
+			"security delete-generic-password が失敗しました: サブプロセスは終了する前に停止されました",
+		},
 	}
 	l10ntest.UseJapanese(t)
 	for _, tc := range cases {

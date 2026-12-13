@@ -60,6 +60,7 @@ func TestStateVersionFollowsManagedBindings(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		bindings map[string]ClaudeManagedBinding
+		places   map[string]ClaudeLoginPlace
 		// rewrite edits the saved file before Load.
 		rewrite func(string) string
 		mark    string // the saved state_version member; empty is none
@@ -67,6 +68,7 @@ func TestStateVersionFollowsManagedBindings(t *testing.T) {
 	}{
 		{name: "no records stay unmarked"},
 		{name: "records are marked", bindings: records, mark: `"state_version": 2`},
+		{name: "login places are marked", places: map[string]ClaudeLoginPlace{"alt": {From: "main"}}, mark: `"state_version": 2`},
 		{
 			name: "a newer version is refused", bindings: records, mark: `"state_version": 2`,
 			rewrite: func(s string) string { return strings.Replace(s, `"state_version": 2`, `"state_version": 3`, 1) },
@@ -77,6 +79,7 @@ func TestStateVersionFollowsManagedBindings(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state.json")
 			st := New()
 			st.ClaudeManagedBindings = tc.bindings
+			st.ClaudeLoginPlaces = tc.places
 			if err := Save(path, st); err != nil {
 				t.Fatal(err)
 			}

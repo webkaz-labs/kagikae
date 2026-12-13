@@ -15,8 +15,15 @@
   native lease is busy. `kae run --current` accepts such a shell unless it is a
   `kae run -i --managed-login` child.
 
+- `kae account rename claude` keeps a managed login reachable: the login stays
+  under the old name, `state.json` records it as the new name's place
+  (`claude_login_places`, and `bound_as` on directory records), and the new
+  name's next `kae relogin claude <new> --scope shared-config` moves its
+  bindings. Until then, capturing or renaming another account to the old name
+  exits `10`.
+
 - `state.json` carries `state_version` `2` while it holds managed-binding
-  records. kae refuses a file with a higher version; kae v0.25.0 and earlier
+  records or login places. kae refuses a file with a higher version; kae v0.25.0 and earlier
   read the file and drop the records when they rewrite it.
 
 - `kae quota watch` explains by default, in JSON and text, why a row obtained

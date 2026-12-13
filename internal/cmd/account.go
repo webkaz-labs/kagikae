@@ -204,6 +204,13 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 				app.afterAccountRmConfigEditForTest()
 			}
 		}
+		if tool == constants.ToolClaude {
+			// The login place of a removed account names nobody any more.
+			delete(st.ClaudeLoginPlaces, accountName)
+			if len(st.ClaudeLoginPlaces) == 0 {
+				st.ClaudeLoginPlaces = nil
+			}
+		}
 		report.ActiveCleared = st.Active[tool] == accountName
 		if !report.ActiveCleared {
 			return nil
@@ -478,7 +485,10 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		if st.Synced[tool] == oldName {
 			return accountRenameGloballyIsolatedError(tool, oldName, newName)
 		}
-		return nil
+		if claudeLoginOwner(st, newName) == oldName {
+			return nil // renaming back to the name the login lives under
+		}
+		return claudeLoginPlaceTaken(st, tool, newName)
 	}); err != nil {
 		return nil, err
 	}
@@ -574,7 +584,7 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 	// it would point the active binding at an account nobody selected.
 	if _, err := app.mutateState(func(st *state.State) {
 		if tool == constants.ToolClaude {
-			renameClaudeManagedBindings(st, oldName, newName)
+			renameClaudeLogin(st, oldName, newName, app.claudeLoginPlaceHolds(claudeLoginPlace(st, oldName)))
 		}
 		report.ActiveUpdated = st.Active[tool] == oldName
 		if !report.ActiveUpdated {

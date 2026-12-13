@@ -357,7 +357,7 @@ func (app *App) refuseClaudeManagedRestore(origin preservation.Origin) error {
 	if origin.Tool != constants.ToolClaude || origin.Directory == "" {
 		return nil
 	}
-	account := claudeManagedLineAccount(app.Paths, origin.CredDir)
+	account := app.claudeManagedLineOwner(origin.CredDir)
 	if account == "" {
 		return nil
 	}

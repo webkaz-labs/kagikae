@@ -320,21 +320,19 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	// call), and the value is what the fragment exports for it.
 	storeDir, _ := app.boundStoreDir(paths.PinID(absDir), tool, fragment)
 	accountName := fragment.Accounts[tool]
-	if tool == constants.ToolClaude && expectedAccount == "" {
+	if tool == constants.ToolClaude && expectedAccount == "" && claudeManagedLinePlace(app.Paths, fragment.CredDirs[tool]) != "" {
 		// A directory on the managed login renews that login under the account's
 		// native lease, as the named shared-config relogin does. A generation of
 		// another account is never this directory's to write.
-		switch claudeManagedLineAccount(app.Paths, fragment.CredDirs[tool]) {
-		case "":
-		case accountName:
-			// As on the named path: an interrupt cancels the login, so the
-			// candidate generation is discarded rather than published.
-			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-			defer stop()
-			return runNamedClaudeRelogin(ctx, app, opts, accountName, constants.ReloginScopeSharedRun, claude.StageNativeConfigLogin)
-		default:
+		owner := app.claudeDirManagedAccount(absDir, accountName, fragment.CredDirs[tool])
+		if owner == "" {
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
 		}
+		// As on the named path: an interrupt cancels the login, so the
+		// candidate generation is discarded rather than published.
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runNamedClaudeRelogin(ctx, app, opts, owner, constants.ReloginScopeSharedRun, claude.StageNativeConfigLogin)
 	}
 	// The credential half of the binding, read from the fragment rather than derived
 	// from the account: a directory bound before the credential split keeps its

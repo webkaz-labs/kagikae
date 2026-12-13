@@ -278,7 +278,7 @@ func (app *App) credentialEntry(tool, account string) (envDir, bool) {
 // resolves the *directory's* credential and switches the account there instead
 // of in the real home.
 func (app *App) isKaeManagedCredStore(dir string) bool {
-	return managedRootRelative(dir, app.Paths.CredStoreRoot()) != "" || claudeManagedLineAccount(app.Paths, dir) != ""
+	return managedRootRelative(dir, app.Paths.CredStoreRoot()) != "" || claudeManagedLinePlace(app.Paths, dir) != ""
 }
 
 // realToolHome resolves the tool's live home directory for per-directory shared

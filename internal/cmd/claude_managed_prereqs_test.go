@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
@@ -326,21 +327,86 @@ func TestRunCurrentAcceptsAManagedLine(t *testing.T) {
 	}
 }
 
-// kae account rename carries every managed-binding record to the new name.
-func TestAccountRenameCarriesManagedBindings(t *testing.T) {
-	app, dir, first, _ := managedPinFixture(t)
-	if _, err := app.mutateState(func(st *state.State) {
-		setClaudeManagedBinding(st, constants.ClaudeManagedBindingGlobal, state.ClaudeManagedBinding{Account: "main", LoginDir: first})
-	}); err != nil {
-		t.Fatal(err)
-	}
+// After kae account rename, the managed login stays under the old name and the
+// renamed account reaches it through the recorded place: readers attribute the
+// old-path generation to the new name, re-pin keeps the binding on it, and the
+// old name cannot be captured again. Its next login of its own moves the
+// bindings under the new name and releases the place.
+func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
+	app, dir, first, second := managedPinFixture(t)
 	if _, err := buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt"); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{paths.PinID(dir), constants.ClaudeManagedBindingGlobal} {
-		if record, ok := managedRecord(t, app, key); !ok || record.Account != "alt" || record.LoginDir != first {
-			t.Fatalf("record %s = %+v", key, record)
-		}
+	key := paths.PinID(dir)
+	st, err := app.loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record := st.ClaudeManagedBindings[key]; record != (state.ClaudeManagedBinding{Account: "alt", LoginDir: first, Dir: dir, BoundAs: "main"}) {
+		t.Fatalf("record = %+v", record)
+	}
+	if place := st.ClaudeLoginPlaces["alt"]; place.From != "main" {
+		t.Fatalf("login places = %+v", st.ClaudeLoginPlaces)
+	}
+
+	// Readers attribute the generation under the old name to the new one.
+	if got, err := app.selectedManagedLogin(t.Context(), "alt"); err != nil || got != second {
+		t.Fatalf("selected login of alt = %q, %v", got, err)
+	}
+	if got := app.claudeDirManagedAccount(dir, "main", first); got != "alt" {
+		t.Fatalf("bound managed account = %q", got)
+	}
+	env := map[string]string{credentialEnvVar(constants.ToolClaude): first}
+	if name, scope := claudeScopedStatuslineAccount(app.Paths, adapter.Env{Getenv: func(key string) string { return env[key] }}); name != "alt" || scope != constants.ClaudeLaunchScopeManagedLogin {
+		t.Fatalf("statusline = %q, %q", name, scope)
+	}
+	checks := app.managedBindingChecks(t.Context(), app.boundDirStores())
+	if len(checks) != 1 || checks[0].Code != constants.CheckManagedBinding ||
+		!strings.Contains(checks[0].Message.Error(), "cd "+dir+" && kae pin claude alt") {
+		t.Fatalf("doctor: %+v", checks)
+	}
+	if err := claudeLoginPlaceTaken(st, constants.ToolClaude, "main"); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("capturing the old name: %v", err)
+	}
+
+	// The re-pin the rename's warning names keeps the binding on the login.
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		code, out := captureStdout(t, func() int {
+			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "alt", false)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	})
+	if got := fragmentCredDir(t, dir); got != second {
+		t.Fatalf("re-pin named %s, want %s", got, second)
+	}
+	if record, _ := managedRecord(t, app, key); record != (state.ClaudeManagedBinding{Account: "alt", LoginDir: second, Dir: dir}) {
+		t.Fatalf("record after re-pin = %+v", record)
+	}
+
+	// A login of its own moves the binding under the new name.
+	own := canonicalPath(t, seedClaudeGeneration(t, app, "alt", managedSourceFirst, true))
+	app.warnClaudeManagedRerender("alt", own)
+	if got := fragmentCredDir(t, dir); got != own {
+		t.Fatalf("re-render named %s, want %s", got, own)
+	}
+	if st, err := app.loadState(); err != nil || st.ClaudeLoginPlaces != nil {
+		t.Fatalf("the place survived: %+v, %v", st.ClaudeLoginPlaces, err)
+	}
+}
+
+// A rename back to the name the login lives under needs no place, and a bound
+// directory whose fragment names that name again needs no BoundAs.
+func TestRenameBackReleasesTheLoginPlace(t *testing.T) {
+	st := state.New()
+	st.ClaudeManagedBindings = map[string]state.ClaudeManagedBinding{"pin": {Account: "main", LoginDir: "/data/store-1", Dir: "/work/main-app"}}
+	renameClaudeLogin(st, "main", "alt", true)
+	renameClaudeLogin(st, "alt", "beta", true)
+	if st.ClaudeLoginPlaces["beta"].From != "main" || len(st.ClaudeLoginPlaces) != 1 || st.ClaudeManagedBindings["pin"].BoundAs != "main" {
+		t.Fatalf("after two renames: %+v, %+v", st.ClaudeLoginPlaces, st.ClaudeManagedBindings)
+	}
+	renameClaudeLogin(st, "beta", "main", true)
+	if st.ClaudeLoginPlaces != nil || st.ClaudeManagedBindings["pin"] != (state.ClaudeManagedBinding{Account: "main", LoginDir: "/data/store-1", Dir: "/work/main-app"}) {
+		t.Fatalf("after renaming back: %+v, %+v", st.ClaudeLoginPlaces, st.ClaudeManagedBindings)
 	}
 }
 

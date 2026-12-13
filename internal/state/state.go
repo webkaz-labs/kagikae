@@ -19,7 +19,8 @@ import (
 type Version int
 
 const (
-	// VersionManagedBindings marks a file holding managed-binding records.
+	// VersionManagedBindings marks a file holding managed-binding records or
+	// login places.
 	VersionManagedBindings Version = 2
 	// MaxVersion is the newest state version this kae reads.
 	MaxVersion = VersionManagedBindings
@@ -40,7 +41,7 @@ func (v *Version) UnmarshalJSON(data []byte) error {
 
 // versionFor is the state version st's content needs; 0 is unmarked.
 func versionFor(st *State) Version {
-	if len(st.ClaudeManagedBindings) > 0 {
+	if len(st.ClaudeManagedBindings) > 0 || len(st.ClaudeLoginPlaces) > 0 {
 		return VersionManagedBindings
 	}
 	return 0
@@ -79,7 +80,10 @@ type State struct {
 	// or a bound directory's pin id — to the managed Claude login its rendered
 	// fragment names (docs/DATA-MODEL.md § State).
 	ClaudeManagedBindings map[string]ClaudeManagedBinding `json:"claude_managed_bindings,omitempty"`
-	UpdatedAt             time.Time                       `json:"updated_at"`
+	// ClaudeLoginPlaces maps a Claude account renamed while its managed login
+	// lived under its old name to that place (docs/DATA-MODEL.md § State).
+	ClaudeLoginPlaces map[string]ClaudeLoginPlace `json:"claude_login_places,omitempty"`
+	UpdatedAt         time.Time                   `json:"updated_at"`
 }
 
 // ClaudeManagedBinding records a binding whose fragment points Claude's
@@ -91,6 +95,16 @@ type ClaudeManagedBinding struct {
 	LoginDir string `json:"login_dir"`
 	// Dir is the bound directory; empty for the global binding.
 	Dir string `json:"dir,omitempty"`
+	// BoundAs is the account name the directory's fragment still names after
+	// kae account rename moved Account; empty when the fragment names Account.
+	BoundAs string `json:"bound_as,omitempty"`
+}
+
+// ClaudeLoginPlace is where a renamed account's managed login lives: the
+// shared-run home of the account name From, which named it when it was made.
+// The login stays there because Claude names its Keychain item from the path.
+type ClaudeLoginPlace struct {
+	From string `json:"from"`
 }
 
 type ClaudeSharedSelection struct {

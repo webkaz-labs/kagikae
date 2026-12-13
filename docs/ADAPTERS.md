@@ -1593,9 +1593,25 @@ use -i` of the account the global record names does the same for the global
 binding. Managed renewal replaces the item of the selected generation in
 place and re-renders nothing.
 
-`kae account rename` gives every record of the old name the new account name
-and keeps the generation it names. The managed login stays where the old name
-placed it, because its Keychain item is named from the generation path.
+`kae account rename` leaves the managed login where the old name placed it,
+because its Keychain item is named from the generation path, and copies or
+moves no credential. It records the old name as the new name's login place
+(`claude_login_places`), gives every binding record of the old name the new
+account name and keeps the generation it names; a bound directory's record
+also keeps the name its fragment still names (`bound_as`), since rename does
+not rewrite fragments. While the place is recorded, the selection, adoption,
+re-render, re-pin, unnamed relogin, preservation restore, doctor, statusline
+and `kae uninstall` attribute a generation under the old name to the renamed
+account through these records, so the binding stays on the managed login. A shared-config launch of the new
+name finds no login of its own and asks for one, and the new name has no
+deadline observation until then. The next
+`kae relogin claude <new> --scope shared-config` makes a generation under the
+new name; the re-render moves the bindings to it and the place is dropped once
+no binding record names a generation under the old name. While the place is
+recorded, capturing an account under the old name, or renaming another account
+to it, is refused (exit `10`), so two accounts never share one login; renaming
+the account back drops the place. `kae account rm` drops the removed account's
+place.
 
 A generation other than the selected one stays referenced while a binding
 record names it, or a bound directory's fragment or the global fragment

@@ -60,8 +60,8 @@ func TestClaudeManagedLineAccount(t *testing.T) {
 		{"third spelling", generation(paths.Paths{DataDir: thirdSpelling}, "main", managedSourceFirst), "main"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := claudeManagedLineAccount(app.Paths, tc.dir); got != tc.want {
-				t.Fatalf("claudeManagedLineAccount(%s) = %q, want %q", tc.dir, got, tc.want)
+			if got := claudeManagedLinePlace(app.Paths, tc.dir); got != tc.want {
+				t.Fatalf("claudeManagedLinePlace(%s) = %q, want %q", tc.dir, got, tc.want)
 			}
 		})
 	}

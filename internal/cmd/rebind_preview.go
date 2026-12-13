@@ -165,7 +165,7 @@ func (app *App) planRebind(ctx context.Context, tool, accountName string) (rebin
 	}
 	nextHome := mode.storeDir(app.Paths, pinID, tool, accountName)
 	nextCredential := app.credStoreDir(tool, accountName)
-	if app.claudePinStaysManaged(tool, accountName, info) {
+	if app.claudePinStaysManaged(dir, tool, accountName, info) {
 		// Read without the native lease: the apply resolves it again under the
 		// lease, and a selection change in between changes the review digest.
 		entry, _, err := app.resolveCredentialEntry(ctx, tool, accountName, credentialSourceManaged)

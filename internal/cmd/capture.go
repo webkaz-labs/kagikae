@@ -184,6 +184,9 @@ func readLiveValuesWith(ctx context.Context, specs []artifact.Spec, read func(co
 // check, issuing no second keychain read. It returns the account it saved, so a
 // caller that applies the snapshot next need not load it back.
 func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value) (account.Account, error) {
+	if err := claudeLoginPlaceTaken(app.loadClaudeLoginState(), plan.Tool, plan.Account); err != nil {
+		return account.Account{}, err
+	}
 	acc := account.Account{
 		Version:    1,
 		Tool:       plan.Tool,

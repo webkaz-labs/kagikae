@@ -606,6 +606,7 @@ func (app *App) boundDirStores() []boundDirStore {
 		return nil // pinChecks already reports an unreadable store root; not twice
 	}
 	stores := []boundDirStore{}
+	logins := app.loadClaudeLoginState()
 	for _, pin := range index.directories {
 		if !pin.directoryExists() {
 			continue
@@ -620,9 +621,18 @@ func (app *App) boundDirStores() []boundDirStore {
 				continue
 			}
 			account, cred := fragment.Accounts[tool], fragment.CredDirs[tool]
+			// A directory on a managed login reports the account that owns it,
+			// which a rename can leave different from the name in the fragment.
+			managed := ""
+			if tool == constants.ToolClaude {
+				managed = claudeBoundManagedAccount(app.Paths, logins, pin.PinID, account, cred)
+			}
+			if managed != "" {
+				account = managed
+			}
 			stores = append(stores, boundDirStore{
 				Dir: pin.Dir, Tool: tool, Account: account, StoreDir: credDir, CredDir: cred,
-				Managed: tool == constants.ToolClaude && app.isClaudeManagedLine(account, cred),
+				Managed: managed != "",
 			})
 		}
 	}

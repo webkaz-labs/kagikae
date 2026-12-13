@@ -52,7 +52,7 @@ func (app *App) currentRunAccount(ctx context.Context, tool string) (string, err
 	// the managed line an opted-in binding exports, not a managed launch path
 	// (docs/ADAPTERS.md § Managed login source), unless kae launched this
 	// process as a managed child.
-	managedLine := tool == constants.ToolClaude && claudeManagedLineAccount(app.Paths, credential) != "" &&
+	managedLine := tool == constants.ToolClaude && claudeManagedLinePlace(app.Paths, credential) != "" &&
 		claudeRunChild(app.Env.Getenv) == ""
 	if tool == constants.ToolClaude && (app.isClaudeSharedLaunchPath(home) || (!managedLine && app.isClaudeSharedLaunchPath(credential))) {
 		return "", errf(constants.ExitUnsafeRefused, "start another managed %s session from an ordinary shell", "Claude")

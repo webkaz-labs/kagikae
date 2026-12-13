@@ -1932,7 +1932,13 @@ Rename does not migrate or delete that old home, its sessions, or its
 path-derived keychain item.
 For claude, rename also gives every `claude_managed_bindings` record of
 `<old>` the account `<new>` ([DATA-MODEL.md](DATA-MODEL.md) § State). The
-generation each record names is unchanged.
+generation each record names is unchanged, and the
+[managed login](ADAPTERS.md#managed-login-source) stays under `<old>`: kae
+records it as `<new>`'s login place, so `<new>`'s bindings keep using it, and
+moves the bindings when `kae relogin claude <new> --scope shared-config` makes
+a login under `<new>`. Until then, capturing an account named `<old>`, or
+renaming another claude account to `<old>`, refuses with exit `10` and names
+that relogin.
 
 Rename also refuses if the global fragment cannot be read or does not exactly
 match the fragment derived from `state.json synced`. This is the crash boundary

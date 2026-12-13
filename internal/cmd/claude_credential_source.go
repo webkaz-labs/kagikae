@@ -48,7 +48,8 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 	var generation guardedSourceRoot
 	canonical, err := app.canonicalClaudeApp(ctx)
 	if err == nil {
-		generation, err = canonical.selectedClaudeNativeGeneration(canonical.Paths.ClaudeSharedRunDir(account))
+		place := claudeLoginPlace(app.loadClaudeLoginState(), account)
+		generation, err = canonical.selectedClaudeNativeGeneration(canonical.Paths.ClaudeSharedRunDir(place))
 	}
 	// A data directory that does not exist yet holds no managed login either.
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -116,18 +117,6 @@ func deleteClaudeManagedBinding(st *state.State, key string) {
 	delete(st.ClaudeManagedBindings, key)
 	if len(st.ClaudeManagedBindings) == 0 {
 		st.ClaudeManagedBindings = nil
-	}
-}
-
-// renameClaudeManagedBindings carries every managed-binding record of
-// oldName, global and per directory, to newName. The generation each record
-// names is unchanged (docs/ADAPTERS.md § Managed login source).
-func renameClaudeManagedBindings(st *state.State, oldName, newName string) {
-	for key, record := range st.ClaudeManagedBindings {
-		if record.Account == oldName {
-			record.Account = newName
-			st.ClaudeManagedBindings[key] = record
-		}
 	}
 }
 
@@ -235,12 +224,20 @@ func (app *App) adoptClaudeManagedGlobal(ctx context.Context, account string) er
 	return err
 }
 
-// claudePinStaysManaged reports whether a bind of tool/account over prev, the
-// binding it replaces, keeps the managed login source: prev already names a
-// generation of that account's managed login. Re-running kae pin then adopts
-// the selected generation (docs/ADAPTERS.md § Managed login source).
-func (app *App) claudePinStaysManaged(tool, account string, prev fragmentInfo) bool {
-	return tool == constants.ToolClaude && prev.Accounts[tool] == account && app.isClaudeManagedLine(account, prev.CredDirs[tool])
+// claudePinStaysManaged reports whether a bind of tool/account in absDir over
+// prev, the binding it replaces, keeps the managed login source: prev already
+// uses that account's managed login, including under the name a rename left
+// in the fragment. Re-running kae pin then adopts the selected generation
+// (docs/ADAPTERS.md § Managed login source).
+func (app *App) claudePinStaysManaged(absDir, tool, account string, prev fragmentInfo) bool {
+	return tool == constants.ToolClaude && account != "" &&
+		app.claudeDirManagedAccount(absDir, prev.Accounts[tool], prev.CredDirs[tool]) == account
+}
+
+// claudeDirManagedAccount is claudeBoundManagedAccount for the directory
+// absDir, read against the current state.
+func (app *App) claudeDirManagedAccount(absDir, fragmentAccount, line string) string {
+	return claudeBoundManagedAccount(app.Paths, app.loadClaudeLoginState(), paths.PinID(absDir), fragmentAccount, line)
 }
 
 // recordClaudePinSource brings the managed-binding record of absDir in line
@@ -412,7 +409,7 @@ func (app *App) rerenderClaudeManagedPin(key string, record state.ClaudeManagedB
 	}
 	info := parseDirFragment(string(data))
 	current := info.CredDirs[tool]
-	if info.Accounts[tool] != record.Account || claudeManagedLineAccount(app.Paths, current) != record.Account {
+	if claudeBoundManagedAccount(app.Paths, app.loadClaudeLoginState(), key, info.Accounts[tool], current) != record.Account {
 		return app.forgetClaudeManagedBinding(key, record)
 	}
 	if err := writeCredentialLine(path, string(data), current, selected); err != nil {
@@ -439,13 +436,15 @@ func (app *App) forgetClaudeManagedBinding(key string, record state.ClaudeManage
 }
 
 // selectedManagedLogin returns the canonical path of the generation selected
-// for account's managed login, or "" when none is selected.
+// for account's managed login, wherever a rename left it, or "" when none is
+// selected.
 func (app *App) selectedManagedLogin(ctx context.Context, account string) (string, error) {
 	canonical, err := app.canonicalClaudeApp(ctx)
 	if err != nil {
 		return "", err
 	}
-	return canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir(account))
+	place := claudeLoginPlace(app.loadClaudeLoginState(), account)
+	return canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir(place))
 }
 
 // The remedies the managed-login messages name.
@@ -461,22 +460,22 @@ func claudeManagedEnrollCommand(account string) string {
 	return fmt.Sprintf("kae relogin claude %s --scope shared-config", account)
 }
 
-// claudeManagedLineAccount returns the account whose managed login generation
+// claudeManagedLinePlace returns the account whose managed login generation
 // dir names, or "" when dir is not a managed line: the credential value a
 // binding that opted into the managed source exports. kae renders it with the
 // canonical data directory, and every spelling that resolves to the configured
 // data directory is accepted. Readers of rendered fragments classify a
 // credential value through this (docs/ADAPTERS.md § Managed login source).
-func claudeManagedLineAccount(p paths.Paths, dir string) string {
-	return claudeManagedLineAccountIn(p, dir, func(root string) bool {
+func claudeManagedLinePlace(p paths.Paths, dir string) string {
+	return claudeManagedLinePlaceIn(p, dir, func(root string) bool {
 		return root == p.DataDir || sameResolvedDir(root, p.DataDir)
 	})
 }
 
-// claudeManagedLineAccountIn is claudeManagedLineAccount with the check of the
+// claudeManagedLinePlaceIn is claudeManagedLinePlace with the check of the
 // data directory spelling dir starts with supplied by the caller: managed
 // renewal checks it against the data directory handle it holds.
-func claudeManagedLineAccountIn(p paths.Paths, dir string, dataDir func(root string) bool) string {
+func claudeManagedLinePlaceIn(p paths.Paths, dir string, dataDir func(root string) bool) string {
 	if !literalBindingPath(dir) || filepath.Clean(dir) != dir || !validClaudeNativeStoreName(filepath.Base(dir)) {
 		return ""
 	}
@@ -492,9 +491,9 @@ func sameResolvedDir(a, b string) bool {
 }
 
 // isClaudeManagedLine reports whether dir is a managed line naming a generation
-// of account's own managed login.
+// of account's own managed login, wherever a rename left it.
 func (app *App) isClaudeManagedLine(account, dir string) bool {
-	return account != "" && claudeManagedLineAccount(app.Paths, dir) == account
+	return account != "" && app.claudeManagedLineOwner(dir) == account
 }
 
 // sameClaudeGeneration reports whether two managed lines name one generation
@@ -504,8 +503,8 @@ func sameClaudeGeneration(p paths.Paths, a, b string) bool {
 	if a != "" && a == b {
 		return true
 	}
-	account := claudeManagedLineAccount(p, a)
-	return account != "" && filepath.Base(a) == filepath.Base(b) && claudeManagedLineAccount(p, b) == account
+	account := claudeManagedLinePlace(p, a)
+	return account != "" && filepath.Base(a) == filepath.Base(b) && claudeManagedLinePlace(p, b) == account
 }
 
 // writeCredentialLine replaces the one Claude credential line of a
@@ -545,6 +544,11 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 	if err != nil {
 		warnf("could not update the bindings that use the managed Claude login of claude/%s: %v", account, err)
 		return
+	}
+	// The account now has a login of its own; a place a rename left is released
+	// once no binding names a generation there.
+	if err := app.releaseClaudeLoginPlace(account); err != nil {
+		warnf("could not update the bindings that use the managed Claude login of claude/%s: %v", account, err)
 	}
 	for _, s := range stale {
 		switch {

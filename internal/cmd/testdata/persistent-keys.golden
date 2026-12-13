@@ -45,6 +45,9 @@ claude_managed_bindings? map{object}
 claude_managed_bindings{}.account string
 claude_managed_bindings{}.login_dir string
 claude_managed_bindings{}.dir? string
+claude_managed_bindings{}.bound_as? string
+claude_login_places? map{object}
+claude_login_places{}.from string
 updated_at time
 
 # usage-cache.json (cmd.usageCache, json)

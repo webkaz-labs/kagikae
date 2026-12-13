@@ -398,18 +398,13 @@ The shared mechanism for the default switch is in place:
 credential source, records the bindings that opt in, re-renders them when the
 selection changes and defines which generations stay referenced. No command
 offers the opt-in yet, and kae removes no generation. The prerequisites the
-2026-12-13 decisions below settled are in the owning docs. Before Pin, `use -i`
-and `run -i` refer to the managed login by default, these remain open:
-
-- what `kae relogin` without an account does for the global isolated binding
-  on a managed login: it keeps the global form today, which the decision below
-  leaves undecided;
-- a renamed account keeps its records, but the managed login stays under the
-  old name's path, because its Keychain item is named from the generation
-  path. The new name has no selection of its own, readers attribute the
-  generation to the old name, and the next re-render or re-pin of that
-  binding returns it to the credential store. Decide how a renamed account
-  reaches the same managed login.
+2026-12-13 decisions below settled are in the owning docs; a renamed account
+reaches its managed login under the old name through a recorded login place
+until its next login of its own ([ADAPTERS.md](ADAPTERS.md#managed-login-source)).
+Before Pin, `use -i` and `run -i` refer to the managed login by default, this
+remains open: what `kae relogin` without an account does for the global
+isolated binding on a managed login. It keeps the global form today, which the
+decision below leaves undecided.
 
 Before any generation is removed, resolve use of a previous generation that
 holds no native lease: `claude` started directly in a bound directory and

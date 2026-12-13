@@ -712,6 +712,7 @@ Claude のローカルのログイン記録が、そのアカウントの保存�
 | グローバルで有効なアカウントに再ログインしたい | 固定したディレクトリの外で、対応ツールの `kae relogin <tool>`（新しいログインをそのまま使います） |
 | グローバルで有効でない保存済みアカウントに再ログインしたい | 対応ツールで `kae add --restore <tool> <account>`（ログインの後、有効なアカウントのログインに戻します。有効なアカウントには使えません） |
 | 固定ディレクトリのアカウントに再ログインしたい | その場所で `kae status` を確認し、対応する `kae relogin <tool>`。Claude の参照先が管理ログインのディレクトリでは、`kae relogin claude <account> --scope shared-config` と同じく管理ログインを更新します |
+| 管理ログインを使うアカウントの名前を変えたい | `kae account rename claude <old> <new>`。管理ログインは元の名前の場所に残り、固定ディレクトリは引き続きそれを使います。`kae relogin claude <new> --scope shared-config` で新しい名前の管理ログインを作ると移ります。それまで元の名前では保存できません |
 | 管理ログインを参照する固定ディレクトリの端末から、もう一つ起動したい | その端末で `kae run --current claude` を使えます。`kae run -i --managed-login` で起動した端末の中では使えないので、通常の端末から起動します |
 | macOS で `kae doctor` が Claude の `plaintext_fallback` を報告した | 表の下の「Claude の平文の認証ファイル」の手順に従います |
 | kae にログイン機能がないツール | 公式ツールでログインし、対象ストアと本人のアカウントを確認して `--no-login` で保存 |

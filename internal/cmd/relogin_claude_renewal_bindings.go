@@ -182,7 +182,7 @@ func (app *App) claudeRenewalCredentialLine(cred, name string) bool {
 	if app.claudeRenewalBindingPath(cred, app.Paths.CredStoreDir(tool, name)) {
 		return true
 	}
-	return claudeManagedLineAccountIn(app.Paths, cred, func(root string) bool {
+	return claudeManagedLinePlaceIn(app.Paths, cred, func(root string) bool {
 		return app.checkClaudeConfiguredData(root) == nil
 	}) == name
 }

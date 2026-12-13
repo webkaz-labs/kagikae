@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
@@ -434,5 +435,25 @@ func TestRenewalGlobalReaderRefusesANewerStateVersion(t *testing.T) {
 				t.Fatalf("global dir error = %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+// Within a doctor run, every check of one account reads the same managed-login
+// observation; another account is observed on its own.
+func TestDoctorObservesEachAccountOnce(t *testing.T) {
+	app := overlayTestApp(t)
+	app.Env.GOOS = "darwin"
+	observed := &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}
+	app.claudeObservations = &claudeObservationCache{byAccount: map[toolAccount]*claudeLoginObservation{{constants.ToolClaude, "main"}: observed}}
+	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	main, side := account.Account{Tool: constants.ToolClaude, Name: "main"}, account.Account{Tool: constants.ToolClaude, Name: "side"}
+	if got := app.readClaudeLoginObservation(t.Context(), main, now); got != observed {
+		t.Fatalf("main re-observed: %+v", got)
+	}
+	if got := app.readClaudeLoginObservation(t.Context(), side, now); got == observed {
+		t.Fatal("side read main's observation")
+	}
+	if _, cached := app.claudeObservations.byAccount[toolAccount{constants.ToolClaude, "side"}]; !cached {
+		t.Fatal("side's observation was not kept for the run")
 	}
 }

@@ -38,13 +38,16 @@ import (
 // App bundles the resolved environment every command needs. Tests construct
 // it directly with temp homes and a fixed clock.
 type App struct {
-	Paths          paths.Paths
-	Config         *config.Config
-	ConfigPath     string
-	ConfigWarnings []message
-	ConfigErr      error
-	Env            adapter.Env
-	Now            func() time.Time
+	// claudeObservations, when set, keeps one managed-login observation per
+	// account for the run that set it (kae doctor).
+	claudeObservations *claudeObservationCache
+	Paths              paths.Paths
+	Config             *config.Config
+	ConfigPath         string
+	ConfigWarnings     []message
+	ConfigErr          error
+	Env                adapter.Env
+	Now                func() time.Time
 
 	// globalScope records that applyGlobalScope already wrapped Env.Getenv.
 	// Set by pinnedGlobalScope (modes.go) on the first global-scope command.

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -197,8 +198,26 @@ func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name stri
 }
 
 func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.Account, now time.Time) *claudeLoginObservation {
+	cache := app.claudeObservations
+	if cache == nil {
+		result, _ := app.checkClaudeLoginObservation(ctx, capture, now, nil)
+		return result
+	}
+	key := toolAccount{capture.Tool, capture.Name}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cached, ok := cache.byAccount[key]; ok {
+		return cached
+	}
 	result, _ := app.checkClaudeLoginObservation(ctx, capture, now, nil)
+	cache.byAccount[key] = result
 	return result
+}
+
+// claudeObservationCache is one run's managed-login observations per account.
+type claudeObservationCache struct {
+	mu        sync.Mutex
+	byAccount map[toolAccount]*claudeLoginObservation
 }
 
 // claudeLoginCheck is a verified observation with the stored receipt and the

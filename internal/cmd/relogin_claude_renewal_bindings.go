@@ -132,7 +132,7 @@ func (app *App) claudeRenewalGlobalDir(ctx context.Context, configured paths.Pat
 	if !source.current(ctx) || (err != nil && !errors.Is(err, fs.ErrNotExist)) {
 		return "", quotaSourceUnsafe
 	}
-	if err == nil && (json.Unmarshal(raw, recorded) != nil || recorded.SchemaVersion != constants.SchemaVersion || state.CheckVersion(recorded) != nil) {
+	if err == nil && (json.Unmarshal(raw, recorded) != nil || recorded.SchemaVersion != constants.SchemaVersion) {
 		return "", quotaSourceUnsafe
 	}
 	path := configured.MiseGlobalFragmentFile()

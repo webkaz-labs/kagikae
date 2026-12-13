@@ -221,6 +221,9 @@ func TestQuotaFileSourceRefusesUnprovenInputs(t *testing.T) {
 		{"duplicate state fields", func(t *testing.T, f *quotaSourceFixture) {
 			writeFile(t, f.app.Paths.StateFile(), `{"schema_version":1,"synced":{"codex":"side"},"synced":{"codex":"main"}}`)
 		}, quotaSourceUnsafe},
+		{"newer state version", func(t *testing.T, f *quotaSourceFixture) {
+			writeFile(t, f.app.Paths.StateFile(), `{"schema_version":1,"state_version":3,"synced":{"codex":"main"}}`)
+		}, quotaSourceUnsafe},
 		{"drifted fragment", func(t *testing.T, f *quotaSourceFixture) {
 			writeFile(t, f.fragment, f.app.renderGlobalFragment(&state.State{Synced: map[string]string{f.key.tool: "side"}}))
 		}, quotaSourceBindingChanged},

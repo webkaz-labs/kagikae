@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -304,5 +307,25 @@ func TestAccountRenameCarriesManagedBindings(t *testing.T) {
 		if record, ok := managedRecord(t, app, key); !ok || record.Account != "alt" || record.LoginDir != first {
 			t.Fatalf("record %s = %+v", key, record)
 		}
+	}
+}
+
+// Renewal's read of the global binding treats a state.json from a newer kae
+// as unsafe rather than reading it as a file without records.
+func TestRenewalGlobalReaderRefusesANewerStateVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version int
+		want    error
+	}{
+		{version: int(state.MaxVersion)},
+		{version: int(state.MaxVersion) + 1, want: quotaSourceUnsafe},
+	} {
+		t.Run(strconv.Itoa(tc.version), func(t *testing.T) {
+			app := overlayTestApp(t)
+			writeFile(t, app.Paths.StateFile(), fmt.Sprintf(`{"schema_version":%d,"state_version":%d,"active":{}}`, constants.SchemaVersion, tc.version))
+			if _, err := app.claudeRenewalGlobalDir(t.Context(), app.Paths); !errors.Is(err, tc.want) {
+				t.Fatalf("global dir error = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }

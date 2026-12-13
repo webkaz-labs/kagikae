@@ -53,33 +53,50 @@ func TestLoadCorruptFails(t *testing.T) {
 	}
 }
 
-// A file with managed-binding records carries the state version that makes a
-// kae without them refuse it; a file without records carries no mark.
+// Save marks a file with the state version its content needs, and Load
+// refuses a version this kae does not know.
 func TestStateVersionFollowsManagedBindings(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	st := New()
-	if err := Save(path, st); err != nil {
-		t.Fatal(err)
-	}
-	if data, _ := os.ReadFile(path); strings.Contains(string(data), "state_version") {
-		t.Fatalf("a state without records was marked: %s", data)
-	}
-	st.ClaudeManagedBindings = map[string]ClaudeManagedBinding{"global": {Account: "main", LoginDir: "/data/store-1"}}
-	if err := Save(path, st); err != nil {
-		t.Fatal(err)
-	}
-	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), `"state_version": 2`) || st.StateVersion != 0 {
-		t.Fatalf("records were saved without the mark, or the caller's state changed: %s", data)
-	}
-	if got, err := Load(path); err != nil || got.StateVersion != VersionManagedBindings {
-		t.Fatalf("load = %+v, %v", got, err)
-	}
-	newer := strings.Replace(string(data), `"state_version": 2`, `"state_version": 3`, 1)
-	if err := os.WriteFile(path, []byte(newer), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "written by a newer kae") {
-		t.Fatalf("a newer state version was read: %v", err)
+	records := map[string]ClaudeManagedBinding{"global": {Account: "main", LoginDir: "/data/store-1"}}
+	for _, tc := range []struct {
+		name     string
+		bindings map[string]ClaudeManagedBinding
+		// rewrite edits the saved file before Load.
+		rewrite func(string) string
+		mark    string // the saved state_version member; empty is none
+		loadErr string
+	}{
+		{name: "no records stay unmarked"},
+		{name: "records are marked", bindings: records, mark: `"state_version": 2`},
+		{
+			name: "a newer version is refused", bindings: records, mark: `"state_version": 2`,
+			rewrite: func(s string) string { return strings.Replace(s, `"state_version": 2`, `"state_version": 3`, 1) },
+			loadErr: "written by a newer kae",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "state.json")
+			st := New()
+			st.ClaudeManagedBindings = tc.bindings
+			if err := Save(path, st); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.mark == "" && strings.Contains(string(data), "state_version") ||
+				tc.mark != "" && !strings.Contains(string(data), tc.mark) || st.StateVersion != 0 {
+				t.Fatalf("saved %s, caller's version %d; want mark %q and the caller's state unchanged", data, st.StateVersion, tc.mark)
+			}
+			if tc.rewrite != nil {
+				if err := os.WriteFile(path, []byte(tc.rewrite(string(data))), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err = Load(path)
+			if tc.loadErr == "" && err != nil || tc.loadErr != "" && (err == nil || !strings.Contains(err.Error(), tc.loadErr)) {
+				t.Fatalf("load error = %v, want %q", err, tc.loadErr)
+			}
+		})
 	}
 }

@@ -33,15 +33,15 @@ type toolStatus struct {
 	// Credential / ReloginBy describe the *active* account's snapshot freshness,
 	// the same pair accountItem carries and with the same "absent is not fine"
 	// rule. Additive and omitempty; both absent when no account is active.
-	Credential string `json:"credential,omitempty"`
-	ReloginBy  string `json:"relogin_by,omitempty"`
+	Credential constants.CredentialState `json:"credential,omitempty"`
+	ReloginBy  string                    `json:"relogin_by,omitempty"`
 	// LiveCredential / LiveReloginBy describe the live store (liveStoreCredentialState).
 	// A conflicting Claude identity record excludes the live reading. Additive and
 	// omitempty; absent when kae could not judge the live copy, and for a row that
 	// is not about the real home (a bound directory, global isolated mode), where
 	// the store may hold another account than the row names.
-	LiveCredential string `json:"live_credential,omitempty"`
-	LiveReloginBy  string `json:"live_relogin_by,omitempty"`
+	LiveCredential constants.CredentialState `json:"live_credential,omitempty"`
+	LiveReloginBy  string                    `json:"live_relogin_by,omitempty"`
 	// Usage is the active account's subscription windows. Same object as
 	// accountItem.Usage; absent when kae has no reading.
 	Usage                *usageJSON `json:"usage,omitempty"`
@@ -69,9 +69,9 @@ type profileStatus struct {
 // private home (kae use -i / run -i share this store). Surfacing it keeps
 // the shared isolated state from being invisible.
 type globalIsolatedStatus struct {
-	Tool    string `json:"tool"`
-	Account string `json:"account"`
-	Home    string `json:"home"`
+	Tool    constants.ToolName `json:"tool"`
+	Account string             `json:"account"`
+	Home    string             `json:"home"`
 }
 
 type statusReport struct {
@@ -163,7 +163,7 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 	readings := make(map[toolAccount]accountItem, len(captured))
 	human, _ := ctx.Value(statuslineLineageKey{}).(bool)
 	for _, item := range app.accountReadings(ctx, captured, st, human) {
-		readings[toolAccount{item.Tool, item.Account}] = item
+		readings[toolAccount{string(item.Tool), item.Account}] = item
 	}
 	activeProfile := app.activeProfileName(st)
 	if activeProfile != "" {
@@ -203,7 +203,7 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			selected = metadata[toolAccount{tool, *ts.Account}]
 			ts.Identity = selected.Identity
 			reading := readings[toolAccount{tool, *ts.Account}]
-			ts.Credential, ts.ReloginBy = reading.Credential, reading.ReloginBy
+			ts.Credential, ts.ReloginBy = constants.CredentialState(string(reading.Credential)), reading.ReloginBy
 			ts.Usage = reading.Usage.withoutFutureClaudeReplay(now)
 			ts.quotaPreviousPeriods = reading.QuotaPreviousPeriods
 		}
@@ -215,7 +215,7 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			ts.Warnings = append(ts.Warnings, det.info.Warnings...)
 			if ts.Account != nil && app.statusRowIsRealHome(tool, pinnedAccounts, st) {
 				live, _ := liveStoreCredentialState(liveCtx, tool, app.Env, now, selected.ClaudeIdentityDigest)
-				ts.LiveCredential, ts.LiveReloginBy = live.State, stampOrEmpty(live.ReloginBy)
+				ts.LiveCredential, ts.LiveReloginBy = constants.CredentialState(string(live.State)), stampOrEmpty(live.ReloginBy)
 			}
 		}
 		report.Tools = append(report.Tools, ts)
@@ -241,7 +241,7 @@ func (app *App) statusRowIsRealHome(tool string, pinnedAccounts map[string]strin
 // statusCredentialCell reports a confirmed stale live login even when the
 // snapshot is also stale. Other live warnings follow doctor's severity rule.
 // worst is the state the cell shows, for the caller's coloring.
-func statusCredentialCell(ts toolStatus, now time.Time) (cell, worst string) {
+func statusCredentialCell(ts toolStatus, now time.Time) (cell string, worst constants.CredentialState) {
 	if ts.LiveCredential == constants.CredentialStale {
 		return l10n.Sprintf("%s (live login)", l10n.Sprintf("re-login now")), ts.LiveCredential
 	}
@@ -323,7 +323,7 @@ func accountItems(st *state.State, captured []account.Account, states map[toolAc
 	for _, acc := range captured {
 		cred := states[toolAccount{acc.Tool, acc.Name}]
 		items = append(items, accountItem{
-			Tool:       acc.Tool,
+			Tool:       constants.ToolName(acc.Tool),
 			Account:    acc.Name,
 			Identity:   acc.Identity,
 			Driver:     acc.Driver,
@@ -354,7 +354,7 @@ func stampOrEmpty(t time.Time) string {
 // It reads the report's own fields, not the state map, so the table and `--json`
 // cannot describe the same account differently. An unparseable deadline degrades
 // to the bare state word instead of inventing a duration.
-func credentialCell(state, reloginBy string, now time.Time) string {
+func credentialCell(state constants.CredentialState, reloginBy string, now time.Time) string {
 	switch state {
 	case constants.CredentialStale:
 		return l10n.Sprintf("saved login stale")
@@ -362,9 +362,9 @@ func credentialCell(state, reloginBy string, now time.Time) string {
 		if by, err := time.Parse(time.RFC3339, reloginBy); err == nil {
 			return leadTimeLeft(by.Sub(now))
 		}
-		return constants.CredentialExpiring
+		return string(constants.CredentialExpiring)
 	case constants.CredentialOK:
-		return constants.CredentialOK
+		return string(constants.CredentialOK)
 	default:
 		return "-"
 	}
@@ -380,7 +380,7 @@ func globalIsolatedStatuses(app *App, synced map[string]string) []globalIsolated
 			continue
 		}
 		out = append(out, globalIsolatedStatus{
-			Tool: tool, Account: account,
+			Tool: constants.ToolName(tool), Account: account,
 			Home: app.Paths.GlobalIsolatedHomeDir(tool, account),
 		})
 	}
@@ -433,7 +433,7 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 		rows = append(rows, []string{ts.Tool, accountName, orDash(ts.Identity), ts.Driver, auth, cred, notes})
 		if ts.Account != nil {
 			usageItems = append(usageItems, accountItem{
-				Tool: ts.Tool, Account: accountName, Usage: ts.Usage, QuotaPreviousPeriods: ts.quotaPreviousPeriods,
+				Tool: constants.ToolName(ts.Tool), Account: accountName, Usage: ts.Usage, QuotaPreviousPeriods: ts.quotaPreviousPeriods,
 			})
 		}
 	}
@@ -454,8 +454,8 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 }
 
 type accountItem struct {
-	Tool    string `json:"tool"`
-	Account string `json:"account"`
+	Tool    constants.ToolName `json:"tool"`
+	Account string             `json:"account"`
 	// Identity is the raw login identity detected at capture, additive and
 	// omitempty so the JSON contract stays schema_version 1; blank for
 	// pre-v0.8.3 snapshots and tools with no readable identity.
@@ -472,11 +472,11 @@ type accountItem struct {
 	// schema_version stays 1; both absent when kae could not judge the snapshot —
 	// an opaque payload, one recording no usable deadline, or an unreadable secret
 	// store. Absent is never "fine".
-	Credential             string                  `json:"credential,omitempty"`
-	ReloginBy              string                  `json:"relogin_by,omitempty"`
-	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
-	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
-	ReloginWarningStore    string                  `json:"relogin_warning_store,omitempty"`
+	Credential             constants.CredentialState     `json:"credential,omitempty"`
+	ReloginBy              string                        `json:"relogin_by,omitempty"`
+	SharedLoginObservation *claudeLoginObservation       `json:"shared_config_login_observation,omitempty"`
+	SharedConfigLoginAt    time.Time                     `json:"shared_config_login_at,omitzero"`
+	ReloginWarningStore    constants.ReloginWarningStore `json:"relogin_warning_store,omitempty"`
 	// Usage is this account's subscription windows. Additive and omitempty.
 	// Absent means kae has no reading, never that the account is under its
 	// limit. source is local when this process read the tool's own file, and
@@ -536,7 +536,7 @@ func runAccounts(ctx context.Context, app *App, opts commonOpts) int {
 	for _, item := range report.Accounts {
 		active := activeMark(item.Active, color)
 		rows = append(rows, []string{
-			item.Tool, item.Account, orDash(item.Identity), active, item.Driver,
+			string(item.Tool), item.Account, orDash(item.Identity), active, item.Driver,
 			credentialCell(item.Credential, item.ReloginBy, now),
 			item.CapturedAt,
 		})
@@ -582,7 +582,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 		if item.Active {
 			name += " " + activeMark(true, color)
 		}
-		row := []string{item.Tool, name, "-", "-"}
+		row := []string{string(item.Tool), name, "-", "-"}
 		usage := item.Usage.withCurrentStatuslineFallback(now)
 		shown, conflicts, previousPeriods := displayQuotaEvidence(usage, item.QuotaPreviousPeriods, now)
 		usage = shown
@@ -604,7 +604,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			current = append(current, statusline...)
 			parts = append(current, previous...)
 		}
-		age := subscriptionWindowAges(item.Tool, usage, conflicts, len(statusline) > 0, previousPeriods, now, full)
+		age := subscriptionWindowAges(string(item.Tool), usage, conflicts, len(statusline) > 0, previousPeriods, now, full)
 		if age != "" {
 			hasAge = true
 			age = dim(age, color)
@@ -654,7 +654,7 @@ func printSubscriptionUsage(items []accountItem, now time.Time, color, full bool
 			forecasts[period] = mark
 		}
 		if forecasts[0] != "" || forecasts[1] != "" {
-			forecastRows[i] = []string{item.Tool, name, forecasts[0], forecasts[1]}
+			forecastRows[i] = []string{string(item.Tool), name, forecasts[0], forecasts[1]}
 		}
 		otherColumns = max(otherColumns, len(row)-baseColumns)
 		rows = append(rows, append(row, age))

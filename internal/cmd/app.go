@@ -682,13 +682,13 @@ func exitOf(err error) int {
 
 // errorReport is the JSON error contract.
 type errorReport struct {
-	SchemaVersion  int                  `json:"schema_version"`
-	OK             bool                 `json:"ok"`
-	ErrorCode      string               `json:"error_code"`
-	Message        string               `json:"message"`
-	Reason         string               `json:"reason,omitempty"`
-	PreservationID string               `json:"preservation_id,omitempty"`
-	CodexStartup   *codexStartupFailure `json:"codex_startup,omitempty"`
+	SchemaVersion  int                       `json:"schema_version"`
+	OK             bool                      `json:"ok"`
+	ErrorCode      constants.ReportErrorCode `json:"error_code"`
+	Message        string                    `json:"message"`
+	Reason         string                    `json:"reason,omitempty"`
+	PreservationID string                    `json:"preservation_id,omitempty"`
+	CodexStartup   *codexStartupFailure      `json:"codex_startup,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.

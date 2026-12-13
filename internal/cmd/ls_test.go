@@ -532,12 +532,12 @@ func TestInventoryCommandsReportCredentialFreshness(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	report := decodeReport[bareLsReport](t, out, "ls_report")
 	want := map[string]string{
-		"dying":   constants.CredentialStale,
-		"soon":    constants.CredentialExpiring,
-		"healthy": constants.CredentialOK,
+		"dying":   string(constants.CredentialStale),
+		"soon":    string(constants.CredentialExpiring),
+		"healthy": string(constants.CredentialOK),
 	}
 	for _, a := range report.Accounts {
-		if got := a.Credential; got != want[a.Account] {
+		if got := a.Credential; got != constants.CredentialState(want[a.Account]) {
 			t.Errorf("%s: credential = %q, want %q", a.Account, got, want[a.Account])
 		}
 		if a.ReloginBy == "" {
@@ -549,7 +549,7 @@ func TestInventoryCommandsReportCredentialFreshness(t *testing.T) {
 
 	opts.Full = true
 	_, text := captureStdout(t, func() int { return runLs(ctx, app, opts) })
-	for _, want := range []string{"Saved credential", "saved login stale", "3 day(s) left", constants.CredentialOK} {
+	for _, want := range []string{"Saved credential", "saved login stale", "3 day(s) left", string(constants.CredentialOK)} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ls table missing %q:\n%s", want, text)
 		}
@@ -813,7 +813,7 @@ func TestLsLeavesOutAnUnrecognizedPinMode(t *testing.T) {
 			code, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
 			mustExit(t, constants.ExitOK, code, out)
 			pins := decodeReport[pinsReport](t, out, "ls_pins_report")
-			if len(pins.BoundDirectories) != 1 || pins.BoundDirectories[0].Mode != tc.want {
+			if len(pins.BoundDirectories) != 1 || pins.BoundDirectories[0].Mode != constants.PinMode(tc.want) {
 				t.Fatalf("pin listing mode: %s", out)
 			}
 			for _, req := range []lsRequest{
@@ -826,7 +826,7 @@ func TestLsLeavesOutAnUnrecognizedPinMode(t *testing.T) {
 				// Only a recognized binding governs the tool's user level; the
 				// others fall back to what applies globally, which the schema checks.
 				place := decodeReport[placeReport](t, out, "ls_place_report").Place
-				if (req.target == constants.PlaceGroupPin || tc.want != "") && (place.Source != constants.PlaceSourcePin || place.Mode != tc.want) {
+				if (req.target == constants.PlaceGroupPin || tc.want != "") && (place.Source != constants.PlaceSourcePin || place.Mode != constants.PlaceMode(tc.want)) {
 					t.Fatalf("%+v mode: %s", req, out)
 				}
 			}

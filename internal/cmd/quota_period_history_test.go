@@ -21,7 +21,7 @@ func periodSample(tool, generation, source, id string, at, reset time.Time, used
 		minutes = 10080
 	}
 	return quotaHistorySample{
-		Tool: tool, Account: "main", AccountGeneration: generation, ClaudeSource: source,
+		Tool: constants.QuotaTool(tool), Account: "main", AccountGeneration: generation, ClaudeSource: source,
 		Sample: usagelimit.Sample{At: at, Window: usagelimit.Window{ID: id, Minutes: minutes, UsedPercent: used, ResetsAt: reset}},
 	}
 }
@@ -281,7 +281,7 @@ func TestPreviousPeriodScenarioRequiresTheAnchorSource(t *testing.T) {
 			samples := previousFixture(now, func(i int) float64 { return float64(i) }, 30)
 			for i := range samples {
 				point := &samples[i]
-				point.Tool = tool
+				point.Tool = constants.QuotaTool(tool)
 				previous := point.Window.ResetsAt.Before(now)
 				if tool == constants.ToolClaude {
 					point.ClaudeSource = constants.QuotaHistoryClaudeSaved

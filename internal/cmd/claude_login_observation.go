@@ -28,15 +28,15 @@ const (
 )
 
 type claudeLoginObservation struct {
-	CheckStartedAt  time.Time `json:"check_started_at,omitzero"`
-	CheckedAt       time.Time `json:"checked_at,omitzero"`
-	State           string    `json:"state"`
-	Reason          string    `json:"reason,omitempty"`
-	ObservedAt      time.Time `json:"observed_at,omitzero"`
-	LatestExpiresAt time.Time `json:"latest_expires_at,omitzero"`
+	CheckStartedAt  time.Time                   `json:"check_started_at,omitzero"`
+	CheckedAt       time.Time                   `json:"checked_at,omitzero"`
+	State           constants.ClaudeLoginState  `json:"state"`
+	Reason          constants.ClaudeLoginReason `json:"reason,omitempty"`
+	ObservedAt      time.Time                   `json:"observed_at,omitzero"`
+	LatestExpiresAt time.Time                   `json:"latest_expires_at,omitzero"`
 }
 
-func unverifiedClaudeLoginObservation(reason string) *claudeLoginObservation {
+func unverifiedClaudeLoginObservation(reason constants.ClaudeLoginReason) *claudeLoginObservation {
 	return &claudeLoginObservation{State: constants.ClaudeLoginUnverified, Reason: reason}
 }
 
@@ -50,7 +50,7 @@ func (o *claudeLoginObservation) forReport(now time.Time, timing bool) *claudeLo
 		return nil
 	}
 	if o.CheckedAt.After(now) {
-		o = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
+		o = unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonClockReversed)
 	}
 	if !timing {
 		o.CheckStartedAt, o.CheckedAt = time.Time{}, time.Time{}
@@ -254,7 +254,7 @@ func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account
 		}
 		checkedAt := app.Now().UTC()
 		if startedAt.Before(now) || checkedAt.Before(startedAt) || result.ObservedAt.After(checkedAt) {
-			result, check = unverifiedClaudeLoginObservation(constants.ForecastClockReversed), nil
+			result, check = unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonClockReversed), nil
 			return
 		}
 		result.CheckStartedAt, result.CheckedAt = startedAt, checkedAt

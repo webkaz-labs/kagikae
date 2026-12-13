@@ -67,8 +67,8 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 		wantCode  int
 		readCount int
 	}{
-		{name: "dated", value: date, want: constants.ClaudeLoginDated, readCount: 2},
-		{name: "explicit null", want: constants.ClaudeLoginDateNotReported, readCount: 2},
+		{name: "dated", value: date, want: string(constants.ClaudeLoginDated), readCount: 2},
+		{name: "explicit null", want: string(constants.ClaudeLoginDateNotReported), readCount: 2},
 		{name: "omitted", flag: "omit", readCount: 1},
 		{name: "wrong config directory", flag: "other home", value: date, wantCode: constants.ExitAuthMissing, readCount: 1},
 		{name: "unavailable item", flag: "unavailable", value: date, readCount: 1},
@@ -160,7 +160,7 @@ func TestRunClaudeLaunchDeadline(t *testing.T) {
 				if result == nil || result.State != constants.ClaudeLoginNotObserved {
 					t.Fatalf("unverified launch wrote display evidence: %+v", result)
 				}
-			} else if result == nil || result.State != tc.want || !result.ObservedAt.Equal(observed) ||
+			} else if result == nil || result.State != constants.ClaudeLoginState(tc.want) || !result.ObservedAt.Equal(observed) ||
 				tc.value != nil && result.LatestExpiresAt.Format(time.RFC3339) != tc.value || tc.value == nil && !result.LatestExpiresAt.IsZero() {
 				t.Fatalf("wrong launch deadline observation: %+v", result)
 			}

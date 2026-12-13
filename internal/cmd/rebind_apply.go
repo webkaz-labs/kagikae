@@ -125,7 +125,7 @@ func uncertainRebind(report rebindApplyReport, exit int) int {
 
 func finishRebindApply(report rebindApplyReport, exit int, message string) int {
 	report.SchemaVersion = constants.SchemaVersion
-	report.ErrorCode, report.Message = constants.ErrorCode(exit), message
+	report.ErrorCode, report.Message = string(constants.ErrorCode(exit)), message
 	if encodeJSON(report) != constants.ExitOK {
 		return constants.ExitError
 	}

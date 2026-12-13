@@ -500,7 +500,7 @@ func TestAddRefusesAMixedCodexLogin(t *testing.T) {
 			var report struct {
 				ErrorCode string `json:"error_code"`
 			}
-			if err := json.Unmarshal([]byte(jsonOut), &report); err != nil || report.ErrorCode != constants.CodeUnsafeRefused {
+			if err := json.Unmarshal([]byte(jsonOut), &report); err != nil || constants.ReportErrorCode(report.ErrorCode) != constants.CodeUnsafeRefused {
 				t.Errorf("JSON error code: %q (%v) in %s", report.ErrorCode, err, jsonOut)
 			}
 			assertNoConflictPII(t, jsonOut)

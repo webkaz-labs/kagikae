@@ -109,7 +109,7 @@ const reloginLeadTime = 7 * 24 * time.Hour
 // add a case rather than change this signature. Only a credential that cannot log
 // in at all makes the switch unusable, and that is the one the caller's roll-up
 // line counts; a switch to an account with five days left works today.
-func (app *App) snapshotFreshnessWarning(ctx context.Context, be secret.Backend, acc account.Account, active bool) (msg message, state string, err error) {
+func (app *App) snapshotFreshnessWarning(ctx context.Context, be secret.Backend, acc account.Account, active bool) (msg message, state constants.CredentialState, err error) {
 	info, err := app.accountFreshness(ctx, be, acc)
 	if err != nil {
 		return message{}, "", err
@@ -118,11 +118,11 @@ func (app *App) snapshotFreshnessWarning(ctx context.Context, be secret.Backend,
 	cred := credentialStateAt(info, now)
 	switch cred.State {
 	case constants.CredentialStale:
-		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, active)), cred.State, nil
+		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, active)), constants.CredentialState(string(cred.State)), nil
 	case constants.CredentialExpiring:
-		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, active)), cred.State, nil
+		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, active)), constants.CredentialState(string(cred.State)), nil
 	}
-	return message{}, cred.State, nil
+	return message{}, constants.CredentialState(string(cred.State)), nil
 }
 
 // credentialState is one account's snapshot freshness as the inventory commands
@@ -131,7 +131,7 @@ func (app *App) snapshotFreshnessWarning(ctx context.Context, be secret.Backend,
 // judge (an opaque payload, an unreadable backend), and every consumer renders
 // that as "unknown" rather than as "fine".
 type credentialState struct {
-	State     string
+	State     constants.CredentialState
 	ReloginBy time.Time
 }
 

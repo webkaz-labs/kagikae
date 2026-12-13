@@ -18,7 +18,7 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		}
 	}
 	selection := func(account string) *[]globalSelection {
-		if account == constants.GlobalSelectionUnknown {
+		if constants.GlobalSelectionMode(account) == constants.GlobalSelectionUnknown {
 			return &[]globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionUnknown}}
 		}
 		return &[]globalSelection{{Tool: constants.ToolClaude, Mode: "shared", Account: account}}
@@ -36,7 +36,7 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 	scheduledRow := func() quotaAccount {
 		return quotaAccount{
 			Tool: constants.ToolClaude, Account: "main", Active: &active, Credential: "fresh", ReloginBy: "2026-06-20T00:00:00Z",
-			State: constants.QuotaUnavailable, UnavailableReason: constants.QuotaSavedCredentialUnreadable,
+			State: constants.QuotaWatchUnavailable, UnavailableReason: constants.QuotaSavedCredentialUnreadable,
 			QuotaGeneration: "2026-06-01T00:00:00Z", Usage: usage(),
 		}
 	}
@@ -64,7 +64,7 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		{name: "other credential", after: time.Minute, change: func(r *quotaAccount) { r.Credential = "expiring" }},
 		{name: "other relogin deadline", after: time.Minute, change: func(r *quotaAccount) { r.ReloginBy = "2026-06-21T00:00:00Z" }},
 		{name: "other shared config login", after: time.Minute, change: func(r *quotaAccount) { r.SharedConfigLoginAt = scheduledAt.Add(-time.Hour) }},
-		{name: "clock reversed in the scheduled row", after: time.Minute, changeOld: func(r *quotaAccount) { r.State = constants.ForecastClockReversed }},
+		{name: "clock reversed in the scheduled row", after: time.Minute, changeOld: func(r *quotaAccount) { r.State = constants.QuotaWatchClockReversed }},
 		{name: "other App Server receipt", after: time.Minute, change: func(r *quotaAccount) {
 			r.Usage.Observation = &usageObservation{AppServerReceivedAt: scheduledAt.Format(time.RFC3339Nano)}
 		}},
@@ -76,8 +76,8 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 		{name: "own diagnosis", after: time.Minute, change: func(r *quotaAccount) { r.RequestAuthentication = "rejected" }},
 		{name: "new sample", after: time.Minute, change: func(r *quotaAccount) { r.State = constants.QuotaSampled }},
 		{name: "projection before the diagnosis", after: -time.Minute},
-		{name: "unselected row with an unchanged unknown selection", after: time.Minute, account: constants.GlobalSelectionUnknown, side: &[2]bool{false, false}, carried: true},
-		{name: "unknown selection with another active row", after: time.Minute, account: constants.GlobalSelectionUnknown, side: &[2]bool{false, true}},
+		{name: "unselected row with an unchanged unknown selection", after: time.Minute, account: string(constants.GlobalSelectionUnknown), side: &[2]bool{false, false}, carried: true},
+		{name: "unknown selection with another active row", after: time.Minute, account: string(constants.GlobalSelectionUnknown), side: &[2]bool{false, true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			row := projectionRow()
@@ -99,7 +99,7 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 				oldRows, newRows = []quotaAccount{other(tc.side[0])}, []quotaAccount{other(tc.side[1])}
 			}
 			oldAccount := "main"
-			if account == constants.GlobalSelectionUnknown {
+			if constants.GlobalSelectionMode(account) == constants.GlobalSelectionUnknown {
 				oldAccount = account
 			}
 			report := snapshot(scheduledAt.Add(tc.after), row, account, newRows...)
@@ -111,7 +111,7 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 				}
 				return
 			}
-			if got.UnavailableReason != constants.QuotaSavedCredentialUnreadable || got.State != constants.QuotaUnavailable ||
+			if got.UnavailableReason != constants.QuotaSavedCredentialUnreadable || got.State != constants.QuotaWatchUnavailable ||
 				got.SampledSnapshotAt != scheduledAt.Format(time.RFC3339Nano) || got.Credential != "fresh" {
 				t.Fatalf("diagnosis not carried: %+v", got)
 			}
@@ -122,7 +122,7 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 func TestRefreshProjectionCarriesUnverifiedFileLogin(t *testing.T) {
 	at := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
 	row := quotaAccount{
-		Tool: constants.ToolCodex, Account: "main", QuotaGeneration: "g", State: constants.QuotaUnavailable,
+		Tool: constants.ToolCodex, Account: "main", QuotaGeneration: "g", State: constants.QuotaWatchUnavailable,
 		LiveFileStatus: constants.QuotaLiveFileUnverified,
 	}
 	scheduled := quotaSnapshot{
@@ -135,7 +135,7 @@ func TestRefreshProjectionCarriesUnverifiedFileLogin(t *testing.T) {
 	report.ObservedAt = at.Add(time.Minute)
 	report.Accounts = []quotaAccount{projected}
 	carryScheduledDiagnosis(scheduled, &report)
-	if got := report.Accounts[0]; got.LiveFileStatus != constants.QuotaLiveFileUnverified || got.State != constants.QuotaUnavailable {
+	if got := report.Accounts[0]; got.LiveFileStatus != constants.QuotaLiveFileUnverified || got.State != constants.QuotaWatchUnavailable {
 		t.Fatalf("file-login diagnosis not carried: %+v", got)
 	}
 }

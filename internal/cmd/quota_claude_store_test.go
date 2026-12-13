@@ -383,32 +383,32 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					if series := collector.series[key]; series != nil {
 						series.scope = quotaRequestScope{endpoint: "https://example.com/old-source", authorization: "fixture"}
 					}
-				}, constants.QuotaUnavailable, constants.QuotaClaudeStoreNotStarted, false},
+				}, string(constants.QuotaWatchUnavailable), constants.QuotaClaudeStoreNotStarted, false},
 				{func() {
 					identity = claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-side", "you@example.com")))
 					readErr, started = nil, true
-				}, constants.QuotaRequestFailed, "", false},
+				}, string(constants.QuotaRequestFailed), "", false},
 				{func() {
 					identity, readErr, started = capture.ClaudeIdentityDigest, claude.ErrStoreQuotaCredentialFallback, false
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaRequestFailed, constants.QuotaClaudeCredentialFallback, false},
+				}, string(constants.QuotaRequestFailed), constants.QuotaClaudeCredentialFallback, false},
 				{func() {
 					started = true
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaRequestFailed, "", true},
+				}, string(constants.QuotaRequestFailed), "", true},
 				{func() {
 					readErr, rotateOnRead = nil, true
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaRequestFailed, constants.QuotaClaudeRevisionChanged, false},
+				}, string(constants.QuotaRequestFailed), constants.QuotaClaudeRevisionChanged, false},
 				// Contract: a started worker whose wait ended reports its typed
 				// reason on a scheduled tick.
 				{func() {
 					waitEnded = true
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaRequestFailed, constants.QuotaClaudeWorkerWaitEnded, false},
+				}, string(constants.QuotaRequestFailed), constants.QuotaClaudeWorkerWaitEnded, false},
 				{func() {
 					now = now.Add(usageReadingTTL + time.Minute)
-				}, constants.QuotaRequestFailed, "", true},
+				}, string(constants.QuotaRequestFailed), "", true},
 			} {
 				failure.setup()
 				report, samples, err := collector.collectUsage(t.Context(), true, failure.gapsOnly, nil)
@@ -416,7 +416,7 @@ func TestClaudeStoreQuotaFeedsWatchAndListingWithOneRule(t *testing.T) {
 					t.Fatalf("failed tick %d: reads=%d err=%v", i, *reads, err)
 				}
 				row := report.Accounts[0]
-				if row.State != failure.state || row.UnavailableReason != failure.reason || len(samples) != 0 || len(row.Forecasts) != 0 ||
+				if row.State != constants.QuotaWatchState(failure.state) || row.UnavailableReason != failure.reason || len(samples) != 0 || len(row.Forecasts) != 0 ||
 					!slices.Equal(percents(row.Usage), []float64{21, 48}) || row.Usage.ObservedAt != firstAt.Format(time.RFC3339) {
 					t.Fatalf("failed tick %d replaced or re-timed the previous reading: %+v samples=%d", i, row, len(samples))
 				}
@@ -474,13 +474,13 @@ func TestClaudeStoreQuotaKeepsTrendAcrossRenewal(t *testing.T) {
 		state       string
 		wantSamples int
 	}{
-		{constants.QuotaSampled, 1},
-		{constants.QuotaRequestFailed, 0},
-		{constants.QuotaSampled, 1},
+		{string(constants.QuotaSampled), 1},
+		{string(constants.QuotaRequestFailed), 0},
+		{string(constants.QuotaSampled), 1},
 	} {
-		rotate = tc.state == constants.QuotaRequestFailed
+		rotate = constants.QuotaWatchState(tc.state) == constants.QuotaRequestFailed
 		report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
-		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != tc.state || len(samples) != tc.wantSamples {
+		if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaWatchState(tc.state) || len(samples) != tc.wantSamples {
 			t.Fatalf("expected %s with %d samples: rows=%+v samples=%d err=%v", tc.state, tc.wantSamples, report.Accounts, len(samples), err)
 		}
 		forecasts = report.Accounts[0].Forecasts
@@ -573,7 +573,7 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 			collector.reportForecastTrend = true
 			if name == "watch with SDK preflight failure" {
 				report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
-				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable || len(samples) != 0 {
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaWatchUnavailable || len(samples) != 0 {
 					t.Fatalf("unexpected result of SDK preflight: %+v samples=%+v err=%v", report.Accounts, samples, err)
 				}
 				now = now.Add(time.Second)
@@ -771,7 +771,7 @@ func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
 				t.Helper()
 				listed := listClaudeStoreAccount(t, app, capture.Name)
 				if *reads != wantReads || listed == nil || listed.ObservedAt != firstAt || len(listed.Windows) != 2 ||
-					listed.Observation == nil || listed.Observation.Delivery != wantDelivery {
+					listed.Observation == nil || listed.Observation.Delivery != constants.UsageDelivery(wantDelivery) {
 					t.Fatalf("%s: reads=%d usage=%+v", label, *reads, listed)
 				}
 				for i, w := range listed.Windows {
@@ -812,7 +812,7 @@ func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
 					}
 				}
 			}
-			check("default listing", 1, constants.UsageDeliveryRemoteResponse)
+			check("default listing", 1, string(constants.UsageDeliveryRemoteResponse))
 			// Disabling the store route replays the verified receipt
 			// for this capture with its original time and starts no client.
 			defaultEnv := app.Env.Getenv
@@ -823,9 +823,9 @@ func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
 				return defaultEnv(key)
 			}
 			now = now.Add(2 * time.Minute)
-			check("ordinary listing", 1, constants.UsageDeliveryCacheReplay)
+			check("ordinary listing", 1, string(constants.UsageDeliveryCacheReplay))
 			now = now.Add(usageReadingTTL)
-			check("ordinary listing after the reading ages", 1, constants.UsageDeliveryCacheReplay)
+			check("ordinary listing after the reading ages", 1, string(constants.UsageDeliveryCacheReplay))
 		})
 	}
 }

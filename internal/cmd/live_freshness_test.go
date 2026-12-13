@@ -69,12 +69,12 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 		snapshot   func(now time.Time) string // claudeAiOauth object captured as main
 		live       func(now time.Time) string // claudeAiOauth object left live afterwards
 		mutate     func(t *testing.T, app *App)
-		liveState  string         // status live_credential
-		snapState  string         // status credential
-		code       string         // the live doctor finding, "" for none
-		want       []string       // in that finding
-		cell       string         // the status Credential cell
-		findingsOf map[string]int // credential checks by code
+		liveState  constants.CredentialState // status live_credential
+		snapState  constants.CredentialState // status credential
+		code       string                    // the live doctor finding, "" for none
+		want       []string                  // in that finding
+		cell       constants.CredentialState // the status Credential cell
+		findingsOf map[string]int            // credential checks by code
 	}{
 		{
 			name: "live tombstone, fresh snapshot", snapshot: fresh, live: tombstone,
@@ -197,11 +197,11 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 			if row.Credential != tc.snapState || row.LiveCredential != tc.liveState {
 				t.Fatalf("credential=%q live_credential=%q, want %q / %q", row.Credential, row.LiveCredential, tc.snapState, tc.liveState)
 			}
-			if cell, _ := statusCredentialCell(row, now); cell != tc.cell {
+			if cell, _ := statusCredentialCell(row, now); cell != string(tc.cell) {
 				t.Errorf("Credential cell %q, want %q", cell, tc.cell)
 			}
 			_, out := captureStdout(t, func() int { return runStatus(context.Background(), app, commonOpts{Format: formatText}) })
-			if !strings.Contains(out, tc.cell) || strings.Contains(out, liveSecretToken) {
+			if !strings.Contains(out, string(tc.cell)) || strings.Contains(out, liveSecretToken) {
 				t.Errorf("status text must show %q and no token:\n%s", tc.cell, out)
 			}
 		})
@@ -231,7 +231,7 @@ func TestStatusJSONLiveCredentialIsAdditive(t *testing.T) {
 			}
 			continue
 		}
-		if row["credential"] != constants.CredentialOK || row["live_credential"] != constants.CredentialStale {
+		if row["credential"] != string(constants.CredentialOK) || row["live_credential"] != string(constants.CredentialStale) {
 			t.Fatalf("claude row: %v", row)
 		}
 		// A tombstone has no deadline to name.

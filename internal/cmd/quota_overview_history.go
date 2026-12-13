@@ -301,7 +301,7 @@ func previousClaudePeriods(samples []quotaHistorySample, now time.Time) map[quot
 			continue
 		}
 		window.Minutes = minutes
-		key := quotaHistoryOwner{toolAccount{point.Tool, point.Account}, point.AccountGeneration}
+		key := quotaHistoryOwner{toolAccount{string(point.Tool), point.Account}, point.AccountGeneration}
 		periods := result[key]
 		if point.At.After(periods[slot].ObservedAt) {
 			periods[slot] = quotaPreviousPeriod{Window: window, ObservedAt: point.At.UTC()}
@@ -335,7 +335,7 @@ func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineRese
 	}
 	for slot, period := range periods {
 		if superseding[slot] {
-			period.Supersedes = constants.UsageDeliveryCacheReplay
+			period.Supersedes = string(constants.UsageDeliveryCacheReplay)
 			missing = append(missing, period)
 			continue
 		}
@@ -478,14 +478,14 @@ func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, h
 	previous := previousClaudePeriods(samples, r.ObservedAt)
 	for i := range r.Accounts {
 		row := &r.Accounts[i]
-		if row.Tool != constants.ToolClaude || row.State == constants.ForecastClockReversed || row.State == constants.QuotaCredentialChanged {
+		if row.Tool != constants.ToolClaude || row.State == constants.QuotaWatchClockReversed || row.State == constants.QuotaCredentialChanged {
 			continue
 		}
 		capturedAt, err := time.Parse(time.RFC3339Nano, row.generation)
 		if err != nil || capturedAt.After(r.ObservedAt) {
 			continue
 		}
-		key := quotaHistoryOwner{toolAccount{row.Tool, row.Account}, row.generation}
+		key := quotaHistoryOwner{toolAccount{string(row.Tool), row.Account}, row.generation}
 		periods := withClaudePreviousPeriods(previous[key], row.claudePreviousPeriods, r.ObservedAt)
 		row.QuotaPreviousPeriods = missingPreviousClaudePeriods(periods, row.statuslineResets, row.Usage, r.ObservedAt, human, historyReadable)
 		if row.QuotaPreviousPeriods != nil {
@@ -506,7 +506,7 @@ func overviewQuotaHistory(samples []quotaHistorySample, now time.Time) map[quota
 			w.Minutes = int(w.Length() / time.Minute)
 			point.Window = w
 		}
-		owner := quotaHistoryOwner{toolAccount{point.Tool, point.Account}, point.AccountGeneration}
+		owner := quotaHistoryOwner{toolAccount{string(point.Tool), point.Account}, point.AccountGeneration}
 		if grouped[owner] == nil {
 			grouped[owner] = map[quotaWindowKey][]quotaHistorySample{}
 		}
@@ -581,6 +581,6 @@ func (r *quotaSnapshot) addOverviewHistory(samples []quotaHistorySample) {
 	for i := range r.Accounts {
 		row := &r.Accounts[i]
 		row.QuotaGeneration = row.generation
-		row.QuotaHistory = projected[quotaHistoryOwner{toolAccount{row.Tool, row.Account}, row.generation}]
+		row.QuotaHistory = projected[quotaHistoryOwner{toolAccount{string(row.Tool), row.Account}, row.generation}]
 	}
 }

@@ -29,7 +29,9 @@ import (
 
 func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 	for _, tc := range []struct {
-		name, tool, state, credential, reason   string
+		name, tool, reason                      string
+		state                                   constants.QuotaWatchState
+		credential                              constants.CredentialState
 		refAccount                              string
 		payload                                 func(time.Time) string
 		cached, cooldown, missing, backendError bool
@@ -41,22 +43,22 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 		{name: "cooldown", state: constants.QuotaCooldown, credential: constants.CredentialExpiring, cooldown: true, reads: 1, deadline: true},
 		{name: "HTTP 401", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusUnauthorized, reads: 2, requests: 1, deadline: true},
 		{name: "HTTP 403", state: constants.QuotaRequestFailed, credential: constants.CredentialExpiring, status: http.StatusForbidden, reads: 2, requests: 1, deadline: true},
-		{name: "expired access known refresh expiry", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, reason: constants.QuotaSavedAccessExpired, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
-		{name: "expired access at unverified address", state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, refAccount: "side", reason: constants.QuotaCaptureUnverified, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
-		{name: "stale marker no deadline", state: constants.QuotaUnavailable, credential: constants.CredentialStale, reason: constants.QuotaSavedCredentialUnusable, payload: func(time.Time) string { return `{"expiresAt":0,"accessToken":"","refreshToken":""}` }, reads: 1},
+		{name: "expired access known refresh expiry", state: constants.QuotaWatchUnavailable, credential: constants.CredentialExpiring, reason: constants.QuotaSavedAccessExpired, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
+		{name: "expired access at unverified address", state: constants.QuotaWatchUnavailable, credential: constants.CredentialExpiring, refAccount: "side", reason: constants.QuotaCaptureUnverified, payload: func(now time.Time) string { return refreshBackedClaudeCred(now, 3*24*time.Hour) }, reads: 1, deadline: true},
+		{name: "stale marker no deadline", state: constants.QuotaWatchUnavailable, credential: constants.CredentialStale, reason: constants.QuotaSavedCredentialUnusable, payload: func(time.Time) string { return `{"expiresAt":0,"accessToken":"","refreshToken":""}` }, reads: 1},
 		{name: "Codex unpublished refresh expiry", tool: constants.ToolCodex, state: constants.QuotaSampled, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"refresh_token":%q,"account_id":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)), quotaTokenCanary, quotaIdentityCanary)
 		}, reads: 2, requests: 1},
-		{name: "Codex usage scope missing workspace", tool: constants.ToolCodex, state: constants.QuotaUnavailable, credential: constants.CredentialExpiring, deadline: true, payload: func(now time.Time) string {
+		{name: "Codex usage scope missing workspace", tool: constants.ToolCodex, state: constants.QuotaWatchUnavailable, credential: constants.CredentialExpiring, deadline: true, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"auth_mode":"chatgpt","tokens":{"access_token":%q}}`, jwtWithExp(now.Add(3*24*time.Hour)))
 		}, reads: 2, checkRevocation: true, revoke: true},
-		{name: "Codex API key unknown", tool: constants.ToolCodex, state: constants.QuotaUnavailable, reason: constants.QuotaSavedCredentialUnusable, payload: func(time.Time) string { return fmt.Sprintf(`{"OPENAI_API_KEY":%q}`, quotaTokenCanary) }, reads: 2},
-		{name: "missing backend value", state: constants.QuotaUnavailable, reason: constants.QuotaSavedCredentialMissing, missing: true, reads: 1, checkRevocation: true, revoke: true},
-		{name: "backend read error", state: constants.QuotaUnavailable, reason: constants.QuotaSavedCredentialUnreadable, backendError: true, reads: 2, checkRevocation: true},
-		{name: "dateable without UsageProber", tool: constants.ToolOpencode, state: constants.QuotaUnavailable, reason: constants.QuotaSourceUnsupported, credential: constants.CredentialExpiring, payload: func(now time.Time) string {
+		{name: "Codex API key unknown", tool: constants.ToolCodex, state: constants.QuotaWatchUnavailable, reason: constants.QuotaSavedCredentialUnusable, payload: func(time.Time) string { return fmt.Sprintf(`{"OPENAI_API_KEY":%q}`, quotaTokenCanary) }, reads: 2},
+		{name: "missing backend value", state: constants.QuotaWatchUnavailable, reason: constants.QuotaSavedCredentialMissing, missing: true, reads: 1, checkRevocation: true, revoke: true},
+		{name: "backend read error", state: constants.QuotaWatchUnavailable, reason: constants.QuotaSavedCredentialUnreadable, backendError: true, reads: 2, checkRevocation: true},
+		{name: "dateable without UsageProber", tool: constants.ToolOpencode, state: constants.QuotaWatchUnavailable, reason: constants.QuotaSourceUnsupported, credential: constants.CredentialExpiring, payload: func(now time.Time) string {
 			return fmt.Sprintf(`{"access":%q,"expires":%d}`, quotaTokenCanary, now.Add(3*24*time.Hour).UnixMilli())
 		}, reads: 1, deadline: true},
-		{name: "undateable without UsageProber", tool: constants.ToolCopilot, state: constants.QuotaUnavailable, reason: constants.QuotaSourceUnsupported, reads: 0},
+		{name: "undateable without UsageProber", tool: constants.ToolCopilot, state: constants.QuotaWatchUnavailable, reason: constants.QuotaSourceUnsupported, reads: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -168,7 +170,7 @@ func TestQuotaCollectorSavedCredentialObservation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if credential != tc.credential || (deadline != "") != tc.deadline {
+			if credential != string(tc.credential) || (deadline != "") != tc.deadline {
 				t.Errorf("saved credential=%q deadline=%q, want %q date=%v", credential, deadline, tc.credential, tc.deadline)
 			}
 			if tc.deadline && deadline != now.Add(3*24*time.Hour).UTC().Format(time.RFC3339) {
@@ -383,7 +385,7 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 					}
 					continue
 				}
-				if (row.UnavailableReason == reason) != want || want && (row.State != constants.QuotaUnavailable ||
+				if (row.UnavailableReason == reason) != want || want && (row.State != constants.QuotaWatchUnavailable ||
 					row.QuotaGeneration != accountGeneration(capturedAt) || row.RequestAuthentication != "" ||
 					row.Credential != "" || row.ReloginBy != "" || len(row.Forecasts) != 0) {
 					t.Fatalf("unexpected scheduled quota evidence: %s", line)
@@ -549,7 +551,7 @@ func TestQuotaWatchClaudeSavedResponseProvenance(t *testing.T) {
 			cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 			entry, found := cache.byAccount(tool, name)
 			if !tc.wantSample {
-				if requests != 0 || len(samples) != 0 || found || row.State != constants.QuotaUnavailable {
+				if requests != 0 || len(samples) != 0 || found || row.State != constants.QuotaWatchUnavailable {
 					t.Fatalf("capture without current access produced evidence: state=%s requests=%d samples=%d cache=%v", row.State, requests, len(samples), found)
 				}
 				return
@@ -691,8 +693,8 @@ func TestQuotaWatchClaudeAccessExpiryText(t *testing.T) {
 	old := fresh
 	old.observedAt = now.Add(-usageReadingTTL)
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{
-		{Tool: constants.ToolClaude, Account: "alt", State: constants.QuotaUnavailable, UnavailableReason: constants.QuotaSavedAccessExpired, Usage: &old},
-		{Tool: constants.ToolClaude, Account: "main", State: constants.QuotaUnavailable, UnavailableReason: constants.QuotaSavedAccessExpired, Usage: &fresh},
+		{Tool: constants.ToolClaude, Account: "alt", State: constants.QuotaWatchUnavailable, UnavailableReason: constants.QuotaSavedAccessExpired, Usage: &old},
+		{Tool: constants.ToolClaude, Account: "main", State: constants.QuotaWatchUnavailable, UnavailableReason: constants.QuotaSavedAccessExpired, Usage: &fresh},
 	}}
 	for _, tc := range []struct{ locale, reason string }{
 		{"en", "saved access token expired"},
@@ -735,10 +737,10 @@ func TestQuotaCollectorSavedCredentialChangesBetweenTicks(t *testing.T) {
 		minute, requests, status             int
 		payload, credential, deadline, state string
 	}{
-		{0, 1, http.StatusOK, endOfLifeClaudeCred(start, 3*24*time.Hour, quotaTokenCanary), constants.CredentialExpiring, start.Add(3 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaSampled},
-		{1, 1, http.StatusOK, endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated"), constants.CredentialOK, start.Add(30 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaCredentialChanged},
-		{2, 1, http.StatusOK, fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":%d}`, quotaTokenCanary+"-rotated", quotaTokenCanary, start.Add(30*24*time.Hour).UnixMilli()), "", "", constants.QuotaCacheReplay},
-		{10, 2, http.StatusUnauthorized, endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated-again"), constants.CredentialOK, start.Add(30 * 24 * time.Hour).Format(time.RFC3339), constants.QuotaCredentialChanged},
+		{0, 1, http.StatusOK, endOfLifeClaudeCred(start, 3*24*time.Hour, quotaTokenCanary), string(constants.CredentialExpiring), start.Add(3 * 24 * time.Hour).Format(time.RFC3339), string(constants.QuotaSampled)},
+		{1, 1, http.StatusOK, endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated"), string(constants.CredentialOK), start.Add(30 * 24 * time.Hour).Format(time.RFC3339), string(constants.QuotaCredentialChanged)},
+		{2, 1, http.StatusOK, fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":%d}`, quotaTokenCanary+"-rotated", quotaTokenCanary, start.Add(30*24*time.Hour).UnixMilli()), "", "", string(constants.QuotaCacheReplay)},
+		{10, 2, http.StatusUnauthorized, endOfLifeClaudeCred(start, 30*24*time.Hour, quotaTokenCanary+"-rotated-again"), string(constants.CredentialOK), start.Add(30 * 24 * time.Hour).Format(time.RFC3339), string(constants.QuotaCredentialChanged)},
 	} {
 		clock = start.Add(time.Duration(tc.minute) * time.Minute)
 		status = tc.status
@@ -758,7 +760,7 @@ func TestQuotaCollectorSavedCredentialChangesBetweenTicks(t *testing.T) {
 		}
 		credential, _ := fields["credential"].(string)
 		deadline, _ := fields["relogin_by"].(string)
-		if credential != tc.credential || deadline != tc.deadline || report.Accounts[0].State != tc.state || counter.gets[ref] != 1 || hits != tc.requests {
+		if credential != tc.credential || deadline != tc.deadline || report.Accounts[0].State != constants.QuotaWatchState(tc.state) || counter.gets[ref] != 1 || hits != tc.requests {
 			t.Errorf("tick %d credential=%q deadline=%q state=%s reads=%d requests=%d", i, credential, deadline, report.Accounts[0].State, counter.gets[ref], hits)
 		}
 		if i > 0 && len(samples) != 0 {
@@ -789,7 +791,8 @@ func TestQuotaForecastRestartsAfterAuthenticationRejection(t *testing.T) {
 	for _, step := range []struct {
 		minute, status, requests, samples int
 		used                              float64
-		state, forecast                   string
+		state                             constants.QuotaWatchState
+		forecast                          constants.ForecastState
 	}{
 		{0, http.StatusOK, 1, 1, 10, constants.QuotaSampled, constants.ForecastInsufficientHistory},
 		{10, http.StatusOK, 2, 1, 20, constants.QuotaSampled, constants.ForecastInsufficientHistory},

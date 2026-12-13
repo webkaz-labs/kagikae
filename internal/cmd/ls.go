@@ -66,9 +66,9 @@ func finishAccountQuota(items []accountItem, now time.Time) {
 // the binding itself; the store under isolation/<pin-id> only says a binding once
 // existed there.
 type boundDir struct {
-	Directory string `json:"directory"`
-	Profile   string `json:"profile"`        // empty for an ad-hoc account set
-	Mode      string `json:"mode,omitempty"` // shared | isolated | tree; absent when unrecognized
+	Directory string            `json:"directory"`
+	Profile   string            `json:"profile"`        // empty for an ad-hoc account set
+	Mode      constants.PinMode `json:"mode,omitempty"` // shared | isolated | tree; absent when unrecognized
 	// Accounts is every tool the directory binds, in either mode (fragmentInfo).
 	Accounts map[string]string `json:"accounts"`
 	// Stores maps each bound tool to the config store this directory's binding
@@ -178,7 +178,7 @@ func buildLsPins(app *App, governing string) (*pinsReport, error) {
 		dirs = append(dirs, boundDir{
 			Directory: pin.Dir,
 			Profile:   info.Profile,
-			Mode:      reportedPinMode(info.Mode),
+			Mode:      constants.PinMode(reportedPinMode(info.Mode)),
 			Accounts:  info.Accounts,
 			Stores:    app.bindingConfigStores(pin.PinID, info),
 			Current:   cwd != "" && pin.Dir == cwd,
@@ -230,7 +230,7 @@ func printPinsReport(app *App, report *pinsReport, color bool) {
 			profile = "(ad-hoc)"
 		}
 		rows = append(rows, []string{
-			strconv.Itoa(i + 1), app.displayPath(dir.Directory), current, profile, orDash(dir.Mode),
+			strconv.Itoa(i + 1), app.displayPath(dir.Directory), current, profile, orDash(string(dir.Mode)),
 			toolAccountList(dir.Accounts),
 		})
 	}
@@ -429,7 +429,7 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 				login = l10n.Sprintf("Saved copy: %s", saved)
 			}
 		}
-		row := []string{item.Tool, item.Account, item.Identity, activeMark(item.Active, color), item.Driver, login}
+		row := []string{string(item.Tool), item.Account, item.Identity, activeMark(item.Active, color), item.Driver, login}
 		if showManagedDeadline {
 			row = append(row, managed)
 		}

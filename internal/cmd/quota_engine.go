@@ -20,17 +20,17 @@ import (
 )
 
 type quotaSnapshot struct {
-	SchemaVersion     int                     `json:"schema_version"`
-	Phase             string                  `json:"phase,omitempty"`
-	RefreshProjection bool                    `json:"refresh_projection,omitempty"`
-	Event             string                  `json:"event"`
-	ObservedAt        time.Time               `json:"observed_at"`
-	Accounts          []quotaAccount          `json:"accounts"`
-	SharedClaudeUsage *usageJSON              `json:"shared_claude_usage,omitempty"`
-	SelectionState    string                  `json:"selection_state"`
-	GlobalIsolated    *[]globalIsolatedStatus `json:"global_isolated,omitempty"`
-	GlobalSelection   *[]globalSelection      `json:"global_selection,omitempty"`
-	LaunchCandidates  *quotaLaunchCandidates  `json:"launch_candidates,omitempty"`
+	SchemaVersion     int                           `json:"schema_version"`
+	Phase             constants.QuotaPhase          `json:"phase,omitempty"`
+	RefreshProjection bool                          `json:"refresh_projection,omitempty"`
+	Event             constants.QuotaEvent          `json:"event"`
+	ObservedAt        time.Time                     `json:"observed_at"`
+	Accounts          []quotaAccount                `json:"accounts"`
+	SharedClaudeUsage *usageJSON                    `json:"shared_claude_usage,omitempty"`
+	SelectionState    constants.QuotaSelectionState `json:"selection_state"`
+	GlobalIsolated    *[]globalIsolatedStatus       `json:"global_isolated,omitempty"`
+	GlobalSelection   *[]globalSelection            `json:"global_selection,omitempty"`
+	LaunchCandidates  *quotaLaunchCandidates        `json:"launch_candidates,omitempty"`
 	// ClaudePlaintextFallback is set by quotaInventory for every snapshot
 	// (claudeKeychainOnlyFallbacks).
 	ClaudePlaintextFallback *[]string `json:"claude_plaintext_fallback,omitempty"`
@@ -46,25 +46,25 @@ type quotaSnapshot struct {
 }
 
 type quotaAccount struct {
-	Tool                   string                  `json:"tool"`
-	Account                string                  `json:"account"`
-	Active                 *bool                   `json:"active,omitempty"`
-	Credential             string                  `json:"credential,omitempty"`
-	ReloginBy              string                  `json:"relogin_by,omitempty"`
-	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
-	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
-	ReloginWarningStore    string                  `json:"relogin_warning_store,omitempty"`
-	State                  string                  `json:"state"`
-	UnavailableReason      string                  `json:"unavailable_reason,omitempty"`
-	RequestAuthentication  string                  `json:"request_authentication,omitempty"`
-	ManagedLogin           string                  `json:"managed_login,omitempty"`
-	LiveFileStatus         string                  `json:"live_file_status,omitempty"`
-	SampledSnapshotAt      string                  `json:"sampled_snapshot_at,omitempty"`
-	Usage                  *usageJSON              `json:"usage,omitempty"`
-	Forecasts              []usagelimit.Forecast   `json:"forecasts"`
-	QuotaHistory           []usagelimit.Forecast   `json:"quota_history,omitempty"`
-	QuotaGeneration        string                  `json:"quota_generation,omitempty"`
-	QuotaPreviousPeriods   []quotaPreviousPeriod   `json:"quota_previous_periods,omitzero"`
+	Tool                   constants.ToolName                   `json:"tool"`
+	Account                string                               `json:"account"`
+	Active                 *bool                                `json:"active,omitempty"`
+	Credential             constants.CredentialState            `json:"credential,omitempty"`
+	ReloginBy              string                               `json:"relogin_by,omitempty"`
+	SharedLoginObservation *claudeLoginObservation              `json:"shared_config_login_observation,omitempty"`
+	SharedConfigLoginAt    time.Time                            `json:"shared_config_login_at,omitzero"`
+	ReloginWarningStore    constants.ReloginWarningStore        `json:"relogin_warning_store,omitempty"`
+	State                  constants.QuotaWatchState            `json:"state"`
+	UnavailableReason      string                               `json:"unavailable_reason,omitempty"`
+	RequestAuthentication  constants.QuotaRequestAuthentication `json:"request_authentication,omitempty"`
+	ManagedLogin           constants.QuotaManagedLogin          `json:"managed_login,omitempty"`
+	LiveFileStatus         constants.QuotaLiveFileStatus        `json:"live_file_status,omitempty"`
+	SampledSnapshotAt      string                               `json:"sampled_snapshot_at,omitempty"`
+	Usage                  *usageJSON                           `json:"usage,omitempty"`
+	Forecasts              []usagelimit.Forecast                `json:"forecasts"`
+	QuotaHistory           []usagelimit.Forecast                `json:"quota_history,omitempty"`
+	QuotaGeneration        string                               `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods   []quotaPreviousPeriod                `json:"quota_previous_periods,omitzero"`
 
 	generation               string
 	launchEvidence           *quotaLaunchEvidence
@@ -77,11 +77,12 @@ type quotaAccount struct {
 	savedReadFailureReplayAt time.Time
 }
 
-type quotaLiveFileFailure string
+// quotaLiveFileFailure is why a row's live credential file was not sampled.
+type quotaLiveFileFailure = constants.QuotaLiveFileStatus
 
 const (
-	quotaLiveFileNotSelected quotaLiveFileFailure = constants.QuotaLiveFileNotSelected
-	quotaLiveFileUnverified  quotaLiveFileFailure = constants.QuotaLiveFileUnverified
+	quotaLiveFileNotSelected = constants.QuotaLiveFileNotSelected
+	quotaLiveFileUnverified  = constants.QuotaLiveFileUnverified
 )
 
 // quotaRequestScope retains only the request fields needed for continuity.
@@ -200,7 +201,7 @@ func newQuotaCollectorWithHistory(app *App, history []quotaHistorySample) *quota
 			if sample.At.Before(cutoff) {
 				continue
 			}
-			key := toolAccount{sample.Tool, sample.Account}
+			key := toolAccount{string(sample.Tool), sample.Account}
 			if sample.CodexSource == "" {
 				canSeed[key] = true
 			} else if sample.canSeedCodexAppServer() {
@@ -383,7 +384,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			projectCache()
 			for i := range report.Accounts {
 				row := &report.Accounts[i]
-				view := fallback[toolAccount{row.Tool, row.Account}]
+				view := fallback[toolAccount{string(row.Tool), row.Account}]
 				row.Usage = view.report()
 				row.statuslineResets = view.statuslineResets
 				if row.launchEvidence != nil {
@@ -538,7 +539,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			report.Accounts[i] = row
 			continue
 		}
-		row.State = constants.QuotaUnavailable
+		row.State = constants.QuotaWatchUnavailable
 		// The baseline and earlier requests can outlast this capture's expiry.
 		var probe quotaProbe
 		if acc.Tool == constants.ToolCodex {
@@ -568,16 +569,16 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			reverseClock()
 		}
 		lastAttempt := c.attemptedAt(key, generation)
-		admissionBlock := func() string {
+		admissionBlock := func() constants.QuotaWatchState {
 			switch {
 			case clockReversed:
-				return constants.ForecastClockReversed
+				return constants.QuotaWatchClockReversed
 			case !writable, canonicalClaude && c.app.usageClient == nil:
-				return constants.QuotaUnavailable
+				return constants.QuotaWatchUnavailable
 			case cached && quotaRemoteCacheCurrent(entry, probeAt):
 				return constants.QuotaCacheReplay
 			case claudeFrontier.After(now) || claudeFrontier.After(probeAt):
-				return constants.ForecastClockReversed
+				return constants.QuotaWatchClockReversed
 			case acc.Tool == constants.ToolCodex && entry.codexBackedOff(acc.CapturedAt, probeAt),
 				acc.Tool != constants.ToolCodex && cached && entry.ProbedAt != nil && probeAt.Sub(*entry.ProbedAt) < usageReadingTTL,
 				!lastAttempt.IsZero() && probeStart.Sub(lastAttempt) < usageReadingTTL:
@@ -586,8 +587,8 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			return ""
 		}
 		blocked := admissionBlock()
-		blockedReason := func(blocked string) string {
-			if blocked == constants.QuotaUnavailable && !writable && !gapsOnly {
+		blockedReason := func(blocked constants.QuotaWatchState) string {
+			if blocked == constants.QuotaWatchUnavailable && !writable && !gapsOnly {
 				return constants.QuotaUsageCacheUnreadable
 			}
 			return ""
@@ -703,7 +704,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 		if live {
 			allowFileRequest := !gapsOnly || c.selectedCodexFile || c.readManagedCodexQuota != nil
 			if blocked == "" && (!allowFileRequest || c.app.usageClient == nil) {
-				blocked = constants.QuotaUnavailable
+				blocked = constants.QuotaWatchUnavailable
 			}
 			if blocked != "" {
 				// A skipped acquisition adds no evidence about the current live scope.
@@ -732,7 +733,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			scope = quotaProbeScope(req, acc.Tool)
 			if !resolvedAt.IsZero() && resolvedAt.UTC().Before(probeAt) {
 				reverseClock()
-				row.State = constants.ForecastClockReversed
+				row.State = constants.QuotaWatchClockReversed
 				scope = quotaRequestScope{}
 			}
 			if scope == (quotaRequestScope{}) || checkLiveResponse == nil {
@@ -741,15 +742,15 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 						return report, nil, err
 					}
 				}
-				if !attemptedRead && !gapsOnly && row.State == constants.QuotaUnavailable {
+				if !attemptedRead && !gapsOnly && row.State == constants.QuotaWatchUnavailable {
 					// The saved capture was not an expired one the file could replace.
 					row.UnavailableReason = constants.QuotaSavedCredentialUnusable
 				}
-				if row.State == constants.QuotaUnavailable && attemptedRead {
+				if row.State == constants.QuotaWatchUnavailable && attemptedRead {
 					checkedAt := c.app.Now().UTC()
 					if checkedAt.Before(probeAt) {
 						reverseClock()
-						row.State = constants.ForecastClockReversed
+						row.State = constants.QuotaWatchClockReversed
 					} else {
 						row.liveFileFailure = quotaLiveFileUnverified
 						if !gapsOnly {
@@ -869,7 +870,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			if completed.Before(probeAt) {
 				reverseClock()
 				clear(series.windows)
-				row.State = constants.ForecastClockReversed
+				row.State = constants.QuotaWatchClockReversed
 				break
 			}
 			windows := usagelimit.Normalize(usagelimit.Fresh(reading.Windows, completed))
@@ -929,7 +930,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				updated.recordClaudePreviousPeriods(entry, reading.Windows)
 				row.claudePreviousPeriods = updated.previousClaudePeriods(acc.CapturedAt, completed)
 				savedClaudeResponses[key] = updated
-				row.State = constants.QuotaUnavailable
+				row.State = constants.QuotaWatchUnavailable
 				if !gapsOnly {
 					row.UnavailableReason = constants.QuotaNoWindows
 				}
@@ -956,7 +957,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				}
 			} else {
 				// The store read ended before its client started.
-				row.State = constants.QuotaUnavailable
+				row.State = constants.QuotaWatchUnavailable
 				// The store was this row's recovery path; its reason is the actionable one.
 				reason := claudeStoreFailureReasons[storeFailure]
 				if reason == "" || gapsOnly {
@@ -1026,7 +1027,7 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 				}
 				f := usagelimit.EstimateWithResetRange(points, estimateAt, series.resetTolerance(key, window, points))
 				f.ID, f.Minutes = w.ID, w.Minutes
-				if clockReversed || row.State == constants.ForecastClockReversed || clockBeforeResponse || claudeReplayClockReversed {
+				if clockReversed || row.State == constants.QuotaWatchClockReversed || clockBeforeResponse || claudeReplayClockReversed {
 					f.State, f.Basis, f.SecondsToLimit = constants.ForecastClockReversed, constants.UsageTimeBasisUnknown, nil
 				}
 				row.Forecasts = append(row.Forecasts, f)
@@ -1145,7 +1146,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 	}
 	recordedWindows := make(map[quotaWindowKey]bool, len(entry.Windows))
 	for _, point := range c.history {
-		if point.Tool == key.tool && point.Account == key.account && point.CodexSource == "" && point.At.Equal(responseAt) {
+		if point.Tool == constants.QuotaTool(key.tool) && point.Account == key.account && point.CodexSource == "" && point.At.Equal(responseAt) {
 			window := quotaWindowKey{point.Window.ID, point.Window.Minutes}
 			if recordedWindows[window] {
 				return quotaSampledRow{}, false
@@ -1211,7 +1212,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		row.managedQuotaDue = false
 		row.ManagedLogin = ""
 		if row.managedQuotaAttempted {
-			row.State = constants.ForecastClockReversed
+			row.State = constants.QuotaWatchClockReversed
 		}
 		if row.UnavailableReason == constants.QuotaSavedCredentialUnreadable {
 			row.QuotaGeneration = ""
@@ -1221,7 +1222,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 			row.liveFileFailure = ""
 		}
 		if row.SharedLoginObservation != nil {
-			row.SharedLoginObservation = unverifiedClaudeLoginObservation(constants.ForecastClockReversed)
+			row.SharedLoginObservation = unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonClockReversed)
 		}
 		row.discardFutureQuotaReplay(report.ObservedAt)
 		if row.Usage != nil && row.Usage.StatuslineFallback != nil && row.Usage.StatuslineFallback.ObservedAt.After(report.ObservedAt) {
@@ -1234,7 +1235,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 		if row.Usage != nil && (row.Usage.Source == constants.UsageSourceAppServer ||
 			row.managedQuotaAttempted && row.Usage.readingAt().After(report.ObservedAt)) {
 			// A forecast without its windows would invalidate the whole snapshot.
-			row.Usage, row.State, row.Forecasts = nil, constants.ForecastClockReversed, []usagelimit.Forecast{}
+			row.Usage, row.State, row.Forecasts = nil, constants.QuotaWatchClockReversed, []usagelimit.Forecast{}
 		}
 		if row.SharedConfigLoginAt.After(report.ObservedAt) {
 			row.SharedConfigLoginAt = time.Time{}
@@ -1243,7 +1244,7 @@ func (c *quotaCollector) discardQuotaClockEvidence(report *quotaSnapshot, sample
 			row.liveFileSampledAt = time.Time{}
 		}
 		if row.SampledSnapshotAt != "" {
-			row.State, row.SampledSnapshotAt = constants.ForecastClockReversed, ""
+			row.State, row.SampledSnapshotAt = constants.QuotaWatchClockReversed, ""
 			row.Usage.Observation = &usageObservation{Delivery: constants.UsageDeliveryCacheReplay, TimeBasis: constants.UsageTimeBasisUnknown}
 		}
 		for j := range row.Forecasts {
@@ -1265,7 +1266,7 @@ func (row *quotaAccount) discardFutureQuotaReplay(now time.Time) {
 	}
 	usage := row.Usage.withoutFutureRolloutTime(now).withoutFutureClaudeReplay(now)
 	if usage == nil && row.Usage != nil {
-		row.State = constants.QuotaUnavailable
+		row.State = constants.QuotaWatchUnavailable
 	}
 	row.Usage = usage
 }
@@ -1329,8 +1330,8 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 	return report, captured, st, nil
 }
 
-func newQuotaAccount(acc account.Account, st *state.State, selection string) quotaAccount {
-	row := quotaAccount{Tool: acc.Tool, Account: acc.Name, State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{}, generation: accountGeneration(acc.CapturedAt)}
+func newQuotaAccount(acc account.Account, st *state.State, selection constants.QuotaSelectionState) quotaAccount {
+	row := quotaAccount{Tool: constants.ToolName(acc.Tool), Account: acc.Name, State: constants.QuotaWatchUnavailable, Forecasts: []usagelimit.Forecast{}, generation: accountGeneration(acc.CapturedAt)}
 	if selection == constants.QuotaSelectionKnown {
 		active := st.Active[acc.Tool] == acc.Name
 		row.Active = &active
@@ -2073,7 +2074,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		} else if len(buffer) == 0 && series.seedHistory {
 			buffer = comparableQuotaSamples(c.history, key, series.generation, series.lineage, wk, w.ResetsAt, view.ResponseAt, series.historyCutoff, codexSource, allows, 0)
 		}
-		state := ""
+		var state constants.ForecastState
 		if len(buffer) > 0 {
 			prev := buffer[len(buffer)-1]
 			earliest, continuous := usagelimit.ContinuousReset(buffer, w.ResetsAt, series.resetTolerance(key, wk, buffer))
@@ -2110,7 +2111,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		forecasts = append(forecasts, f)
 		if state != constants.ForecastClockReversed {
 			history = append(history, quotaHistorySample{
-				Tool: key.tool, Account: key.account, AccountGeneration: series.generation, Sample: sample,
+				Tool: constants.QuotaTool(key.tool), Account: key.account, AccountGeneration: series.generation, Sample: sample,
 				ClaudeSource: claudeSource, CodexSource: codexSource, ContinuedFrom: continuedFrom,
 			})
 		}
@@ -2193,7 +2194,7 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 	var points []int
 	responses := map[time.Time]bool{}
 	for index, record := range history {
-		if record.Tool != key.tool || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) ||
+		if record.Tool != constants.QuotaTool(key.tool) || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) ||
 			key.tool == constants.ToolCodex && record.CodexSource != codexSource {
 			continue
 		}

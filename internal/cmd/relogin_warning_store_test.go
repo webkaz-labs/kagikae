@@ -21,15 +21,15 @@ func TestReloginWarningStore(t *testing.T) {
 		isolated map[string]string
 		want     string
 	}{
-		{"managed login", constants.ToolClaude, selected, nil, constants.ReloginWarningStoreManaged},
-		{"managed login with another isolated account", constants.ToolClaude, selected, map[string]string{constants.ToolClaude: "side"}, constants.ReloginWarningStoreManaged},
-		{"isolated home of the account", constants.ToolClaude, selected, map[string]string{constants.ToolClaude: "main"}, constants.ReloginWarningStoreSaved},
-		{"isolated home of another tool", constants.ToolClaude, selected, map[string]string{constants.ToolCodex: "main"}, constants.ReloginWarningStoreManaged},
-		{"no managed login", constants.ToolClaude, time.Time{}, nil, constants.ReloginWarningStoreSaved},
-		{"other tool", constants.ToolCodex, selected, nil, constants.ReloginWarningStoreSaved},
+		{"managed login", constants.ToolClaude, selected, nil, string(constants.ReloginWarningStoreManaged)},
+		{"managed login with another isolated account", constants.ToolClaude, selected, map[string]string{constants.ToolClaude: "side"}, string(constants.ReloginWarningStoreManaged)},
+		{"isolated home of the account", constants.ToolClaude, selected, map[string]string{constants.ToolClaude: "main"}, string(constants.ReloginWarningStoreSaved)},
+		{"isolated home of another tool", constants.ToolClaude, selected, map[string]string{constants.ToolCodex: "main"}, string(constants.ReloginWarningStoreManaged)},
+		{"no managed login", constants.ToolClaude, time.Time{}, nil, string(constants.ReloginWarningStoreSaved)},
+		{"other tool", constants.ToolCodex, selected, nil, string(constants.ReloginWarningStoreSaved)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := reloginWarningStore(tc.tool, "main", tc.shared, tc.isolated); got != tc.want {
+			if got := reloginWarningStore(tc.tool, "main", tc.shared, tc.isolated); got != constants.ReloginWarningStore(tc.want) {
 				t.Fatalf("store = %q, want %q", got, tc.want)
 			}
 		})
@@ -45,18 +45,18 @@ func TestQuotaSnapshotReloginWarningStores(t *testing.T) {
 		phase     string
 		want      string
 	}{
-		{"known selection", constants.QuotaSelectionKnown, &[]globalIsolatedStatus{}, constants.QuotaPhaseComplete, constants.ReloginWarningStoreManaged},
-		{"isolated selection", constants.QuotaSelectionKnown, &[]globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "main"}}, constants.QuotaPhaseComplete, constants.ReloginWarningStoreSaved},
-		{"unknown selection", constants.QuotaSelectionUnknown, nil, constants.QuotaPhaseComplete, ""},
+		{"known selection", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{}, string(constants.QuotaPhaseComplete), string(constants.ReloginWarningStoreManaged)},
+		{"isolated selection", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "main"}}, string(constants.QuotaPhaseComplete), string(constants.ReloginWarningStoreSaved)},
+		{"unknown selection", string(constants.QuotaSelectionUnknown), nil, string(constants.QuotaPhaseComplete), ""},
 		// The baseline is written before the managed-login lookup.
-		{"baseline", constants.QuotaSelectionKnown, &[]globalIsolatedStatus{}, constants.QuotaPhaseBaseline, ""},
+		{"baseline", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{}, string(constants.QuotaPhaseBaseline), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			report := quotaSnapshot{SelectionState: tc.selection, GlobalIsolated: tc.isolated, Phase: tc.phase, Accounts: []quotaAccount{
+			report := quotaSnapshot{SelectionState: constants.QuotaSelectionState(tc.selection), GlobalIsolated: tc.isolated, Phase: constants.QuotaPhase(tc.phase), Accounts: []quotaAccount{
 				{Tool: constants.ToolClaude, Account: "main", SharedConfigLoginAt: selected},
 			}}
 			report.setAccountDecisions()
-			if got := report.Accounts[0].ReloginWarningStore; got != tc.want {
+			if got := report.Accounts[0].ReloginWarningStore; got != constants.ReloginWarningStore(tc.want) {
 				t.Fatalf("store = %q, want %q", got, tc.want)
 			}
 		})

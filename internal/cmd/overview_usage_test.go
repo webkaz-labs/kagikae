@@ -203,7 +203,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 			}
 			switch row.Account {
 			case owner:
-				if row.State != constants.QuotaUnavailable || row.Usage == nil || row.Usage.Observation == nil ||
+				if row.State != constants.QuotaWatchUnavailable || row.Usage == nil || row.Usage.Observation == nil ||
 					row.Usage.Observation.Delivery != constants.UsageDeliveryLocalFile || row.Usage.Observation.At != "" ||
 					row.Usage.ObservedAt != at.Format(time.RFC3339) || len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != percent {
 					t.Fatalf("unexpected local account %s: %s", owner, raw)
@@ -218,7 +218,7 @@ func TestLocalQuotaWatchUpdatesWithoutProviderOrPersistence(t *testing.T) {
 					t.Fatalf("unexpected saved account: %+v", row)
 				}
 			default:
-				if row.State != constants.QuotaUnavailable || row.Usage != nil {
+				if row.State != constants.QuotaWatchUnavailable || row.Usage != nil {
 					t.Fatalf("unexpected usage for unobserved account: %+v", row)
 				}
 			}
@@ -338,7 +338,7 @@ func TestLocalQuotaWatchKeepsCodexRecordOwnerAcrossUnrelatedAppend(t *testing.T)
 					t.Fatalf("account rows = %d, want 2", len(report.Accounts))
 				}
 				for _, row := range report.Accounts {
-					wantState := constants.QuotaUnavailable
+					wantState := constants.QuotaWatchUnavailable
 					if row.Account == cachedOwner {
 						wantState = constants.QuotaCacheReplay
 					}
@@ -436,14 +436,14 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 		status, hits        int
 		wantState, delivery string
 	}{
-		{"success", "", 200, 1, constants.QuotaSampled, constants.UsageDeliveryRemoteResponse},
-		{"failure", "", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
-		{"rejected", "stale", http.StatusUnauthorized, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
-		{"stale-remote-failure", "stale", 500, 1, constants.QuotaRequestFailed, constants.UsageDeliveryLocalFile},
-		{"fresh-remote", "fresh", 200, 0, constants.QuotaCacheReplay, constants.UsageDeliveryCacheReplay},
-		{"future-remote", "future", 200, 1, constants.QuotaSampled, constants.UsageDeliveryRemoteResponse},
-		{"recent-failure", "backoff", 200, 0, constants.QuotaCooldown, constants.UsageDeliveryLocalFile},
-		{"unwritable-cache", "invalid", 200, 0, constants.QuotaUnavailable, constants.UsageDeliveryLocalFile},
+		{"success", "", 200, 1, string(constants.QuotaSampled), string(constants.UsageDeliveryRemoteResponse)},
+		{"failure", "", 500, 1, string(constants.QuotaRequestFailed), string(constants.UsageDeliveryLocalFile)},
+		{"rejected", "stale", http.StatusUnauthorized, 1, string(constants.QuotaRequestFailed), string(constants.UsageDeliveryLocalFile)},
+		{"stale-remote-failure", "stale", 500, 1, string(constants.QuotaRequestFailed), string(constants.UsageDeliveryLocalFile)},
+		{"fresh-remote", "fresh", 200, 0, string(constants.QuotaCacheReplay), string(constants.UsageDeliveryCacheReplay)},
+		{"future-remote", "future", 200, 1, string(constants.QuotaSampled), string(constants.UsageDeliveryRemoteResponse)},
+		{"recent-failure", "backoff", 200, 0, string(constants.QuotaCooldown), string(constants.UsageDeliveryLocalFile)},
+		{"unwritable-cache", "invalid", 200, 0, string(constants.QuotaWatchUnavailable), string(constants.UsageDeliveryLocalFile)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chdirTemp(t)
@@ -507,19 +507,19 @@ func TestQuotaLocalFallbackKeepsCollectorEligibility(t *testing.T) {
 				return nil
 			})
 			row := report.Accounts[0]
-			if err != nil || hits != tc.hits || baselines != 1 || report.Phase != constants.QuotaPhaseComplete || row.State != tc.wantState || row.Usage == nil || row.Usage.Observation.Delivery != tc.delivery {
+			if err != nil || hits != tc.hits || baselines != 1 || report.Phase != constants.QuotaPhaseComplete || row.State != constants.QuotaWatchState(tc.wantState) || row.Usage == nil || row.Usage.Observation.Delivery != constants.UsageDelivery(tc.delivery) {
 				t.Fatalf("report=%+v samples=%v hits=%d err=%v", report, samples, hits, err)
 			}
 			if (row.RequestAuthentication == "rejected") != (tc.status == http.StatusUnauthorized) {
 				t.Fatalf("request authentication = %q for status %d", row.RequestAuthentication, tc.status)
 			}
-			if tc.delivery == constants.UsageDeliveryRemoteResponse {
+			if constants.UsageDelivery(tc.delivery) == constants.UsageDeliveryRemoteResponse {
 				if len(samples) != 1 || row.Usage.Windows[0].UsedPercent != 65 {
 					t.Fatalf("response lost: %+v", row)
 				}
 			} else {
 				wantPercent, wantAt := 10.0, mod
-				if tc.delivery == constants.UsageDeliveryCacheReplay {
+				if constants.UsageDelivery(tc.delivery) == constants.UsageDeliveryCacheReplay {
 					wantPercent, wantAt = 77, entry.ObservedAt
 				}
 				if len(samples) != 0 || len(row.Forecasts) != 0 || row.Usage.Windows[0].UsedPercent != wantPercent || row.Usage.ObservedAt != wantAt.Format(time.RFC3339) {
@@ -893,11 +893,11 @@ func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
 	if !slices.Contains(flagCompletions("quota"), sharedFile) || !slices.Contains(valuedFlagCompletions("quota"), sharedFile) {
 		t.Fatalf("wrong valued flag spec: quota %s", sharedFile)
 	}
-	if got := quotaStateText(constants.QuotaPending); got != "waiting for provider response" {
+	if got := quotaStateText(string(constants.QuotaPending)); got != "waiting for provider response" {
 		t.Fatal(got)
 	}
 	l10ntest.UseJapanese(t)
-	if got := quotaStateText(constants.QuotaPending); got != "プロバイダーの応答待ち" {
+	if got := quotaStateText(string(constants.QuotaPending)); got != "プロバイダーの応答待ち" {
 		t.Fatal(got)
 	}
 }
@@ -1058,11 +1058,11 @@ func TestQuotaNewerAllResetLocalProjectionIsAuthoritative(t *testing.T) {
 		restart          bool
 		wantState        string
 	}{
-		{"newer reset", 21, 3, false, constants.QuotaCacheReplay},
-		{"next tick", 22, 3, false, constants.QuotaCacheReplay},
-		{"restart with reset file", 23, 3, true, constants.QuotaCacheReplay},
-		{"scheduled failed probe", 30, 4, false, constants.QuotaRequestFailed},
-		{"failed probe restart", 31, 4, true, constants.QuotaCooldown},
+		{"newer reset", 21, 3, false, string(constants.QuotaCacheReplay)},
+		{"next tick", 22, 3, false, string(constants.QuotaCacheReplay)},
+		{"restart with reset file", 23, 3, true, string(constants.QuotaCacheReplay)},
+		{"scheduled failed probe", 30, 4, false, string(constants.QuotaRequestFailed)},
+		{"failed probe restart", 31, 4, true, string(constants.QuotaCooldown)},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			clock = start.Add(time.Duration(step.minute) * time.Minute)
@@ -1074,7 +1074,7 @@ func TestQuotaNewerAllResetLocalProjectionIsAuthoritative(t *testing.T) {
 			}
 			report, samples, err := collector.tickWithUsage(t.Context(), true, nil)
 			row := report.Accounts[0]
-			if err != nil || hits != step.wantHits || len(samples) != 0 || row.State != step.wantState || row.Usage != nil || len(row.Forecasts) != 0 {
+			if err != nil || hits != step.wantHits || len(samples) != 0 || row.State != constants.QuotaWatchState(step.wantState) || row.Usage != nil || len(row.Forecasts) != 0 {
 				t.Fatalf("reset projection resurrected: hits=%d samples=%v row=%+v err=%v", hits, samples, row, err)
 			}
 			cache, writable := loadUsageCache(app.Paths.UsageCacheFile())

@@ -16,11 +16,11 @@ type quotaLaunchCandidates struct {
 }
 
 type quotaLaunchToolPick struct {
-	Tool          string               `json:"tool"`
-	Status        string               `json:"status"`
-	RecheckAt     time.Time            `json:"recheck_at,omitzero"`
-	RecheckTiming string               `json:"recheck_timing,omitempty"`
-	Accounts      []quotaLaunchAccount `json:"accounts"`
+	Tool          constants.QuotaTool          `json:"tool"`
+	Status        constants.QuotaPickStatus    `json:"status"`
+	RecheckAt     time.Time                    `json:"recheck_at,omitzero"`
+	RecheckTiming constants.QuotaRecheckTiming `json:"recheck_timing,omitempty"`
+	Accounts      []quotaLaunchAccount         `json:"accounts"`
 }
 
 type quotaLaunchAccount struct {
@@ -82,7 +82,7 @@ func (c *quotaCollector) observeLaunchRequestScope(key toolAccount, generation s
 func (app *App) recordLaunchManagedLogin(ctx context.Context, report *quotaSnapshot, row *quotaAccount, acc account.Account, checks *claudeLoginChecks, reuse bool) {
 	isolated, known := report.isolatedSelections()
 	if row.launchEvidence == nil || !known ||
-		reloginWarningStore(row.Tool, row.Account, row.SharedConfigLoginAt, isolated) != constants.ReloginWarningStoreManaged {
+		reloginWarningStore(string(row.Tool), row.Account, row.SharedConfigLoginAt, isolated) != constants.ReloginWarningStoreManaged {
 		return
 	}
 	now := report.ObservedAt
@@ -110,7 +110,7 @@ func (c *quotaCollector) projectLaunchCandidates(report *quotaSnapshot, now time
 		if evidence == nil {
 			continue
 		}
-		key := toolAccount{row.Tool, row.Account}
+		key := toolAccount{string(row.Tool), row.Account}
 		evidence.ordinaryUsageDeniedAt = time.Time{}
 		if row.Tool == constants.ToolCodex {
 			receipt := report.managedCodexStored[row.Account]
@@ -139,10 +139,10 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 	}
 	launch := &quotaLaunchCandidates{EvaluatedAt: now, Tools: []quotaLaunchToolPick{}}
 	for _, tool := range [...]string{constants.ToolClaude, constants.ToolCodex} {
-		list := quotaAccountList{Tool: tool, EvaluatedAt: now}
+		list := quotaAccountList{Tool: constants.QuotaTool(tool), EvaluatedAt: now}
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			if row.Tool != tool || row.launchEvidence == nil || !config.ValidFileName(row.Account) {
+			if row.Tool != constants.ToolName(tool) || row.launchEvidence == nil || !config.ValidFileName(row.Account) {
 				continue
 			}
 			row.QuotaGeneration = ""
@@ -156,13 +156,13 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 		}
 		pick := list.pick(true)
 		toolPick := quotaLaunchToolPick{
-			Tool: tool, Status: pick.Status, RecheckAt: pick.RecheckAt, RecheckTiming: pick.RecheckTiming,
+			Tool: constants.QuotaTool(tool), Status: pick.Status, RecheckAt: pick.RecheckAt, RecheckTiming: pick.RecheckTiming,
 			Accounts: make([]quotaLaunchAccount, 0, len(pick.Explanations)),
 		}
 		for _, row := range pick.Explanations {
 			candidate := quotaLaunchAccount{
 				Account: row.Account, QuotaGeneration: row.QuotaGeneration, Eligible: row.MinRemainingPercent > 0,
-				Source: row.Source, ObservedAt: row.evidenceAt(), Windows: row.Windows, quotaPickFinding: row.quotaPickFinding,
+				Source: string(row.Source), ObservedAt: row.evidenceAt(), Windows: row.Windows, quotaPickFinding: row.quotaPickFinding,
 			}
 			if candidate.Eligible {
 				candidate.ValidUntil = row.validUntil
@@ -176,10 +176,10 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 
 func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time) quotaAccountView {
 	evidence := row.launchEvidence
-	acc := account.Account{Tool: row.Tool, Name: row.Account, CapturedAt: evidence.capturedAt}
-	if row.QuotaGeneration == "" || row.State == constants.ForecastClockReversed {
+	acc := account.Account{Tool: string(row.Tool), Name: row.Account, CapturedAt: evidence.capturedAt}
+	if row.QuotaGeneration == "" || row.State == constants.QuotaWatchClockReversed {
 		view := newQuotaAccountView(acc, usageView{}, credentialState{}, now)
-		view.QuotaGeneration, view.Status = row.QuotaGeneration, constants.QuotaUnknown
+		view.QuotaGeneration, view.Status = row.QuotaGeneration, constants.QuotaStatusUnknown
 		return view
 	}
 	credential := quotaDecisionCredential(evidence.credential, row.ReloginWarningStore, evidence.managedLogin, now)
@@ -190,7 +190,7 @@ func (report *quotaSnapshot) launchAccountView(row *quotaAccount, now time.Time)
 	if row.Tool == constants.ToolCodex {
 		// A generation-checked App Server receipt is primary for picks even
 		// when the watch uses it only as a display fallback for forecasting.
-		receipt := report.managedFallback[toolAccount{row.Tool, row.Account}]
+		receipt := report.managedFallback[toolAccount{string(row.Tool), row.Account}]
 		if current := report.managedCodexReceipts[row.Account]; current.ReceivedAt.After(receipt.ReceivedAt) {
 			receipt = current
 		}

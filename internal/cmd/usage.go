@@ -47,13 +47,13 @@ const usageBodyLimit = 1 << 20
 
 // usageView is one account's windows as a listing will show them.
 type usageView struct {
-	Source                string
+	Source                constants.UsageSource
 	managedCodexReplay    bool
 	appServerFallback     *usageView
 	cacheOrigin           string
 	ObservedAt            time.Time
 	Windows               []usagelimit.Window
-	Delivery              string
+	Delivery              constants.UsageDelivery
 	ResponseAt            time.Time
 	claudeProviderAt      time.Time
 	savedClaudeResponse   bool
@@ -212,12 +212,12 @@ func (v usageView) appServerReceiptForJSON() time.Time {
 
 // usageObservation describes delivery, not provider freshness or forecast eligibility.
 type usageObservation struct {
-	Delivery                 string `json:"delivery"`
-	TimeBasis                string `json:"time_basis"`
-	At                       string `json:"at,omitempty"`
-	RecordedAt               string `json:"recorded_at,omitempty"`
-	AppServerReceivedAt      string `json:"app_server_received_at,omitempty"`
-	ClaudeProviderReceivedAt string `json:"claude_provider_received_at,omitempty"`
+	Delivery                 constants.UsageDelivery  `json:"delivery"`
+	TimeBasis                constants.UsageTimeBasis `json:"time_basis"`
+	At                       string                   `json:"at,omitempty"`
+	RecordedAt               string                   `json:"recorded_at,omitempty"`
+	AppServerReceivedAt      string                   `json:"app_server_received_at,omitempty"`
+	ClaudeProviderReceivedAt string                   `json:"claude_provider_received_at,omitempty"`
 }
 
 // usageJSON is the additive `usage` object on account and status rows.
@@ -225,7 +225,7 @@ type usageJSON struct {
 	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
 	PreviousVerified   bool                        `json:"previous_verified,omitempty"`
 	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
-	Source             string                      `json:"source"`
+	Source             constants.UsageSource       `json:"source"`
 	ObservedAt         string                      `json:"observed_at,omitempty"`
 	Windows            []usagelimit.Window         `json:"windows"`
 	Observation        *usageObservation           `json:"observation,omitempty"`

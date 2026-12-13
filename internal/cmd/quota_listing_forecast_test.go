@@ -135,7 +135,7 @@ func TestLsForecastUsesSameAccountReceiptAndHistory(t *testing.T) {
 	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
 	for _, window := range receipt.Windows {
 		point := quotaHistorySample{
-			Tool: receipt.Tool, Account: receipt.Account, AccountGeneration: accountGeneration(captured),
+			Tool: constants.QuotaTool(receipt.Tool), Account: receipt.Account, AccountGeneration: accountGeneration(captured),
 			Sample: usagelimit.Sample{At: now.Add(-10 * time.Minute), Window: window},
 		}
 		point.Window.UsedPercent -= 10
@@ -309,7 +309,7 @@ func TestListingAverageUsesDisplayedWindowAndItsOwnObservation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			withTerminalColumns(t, 0)
 			_, out := captureStdout(t, func() int {
-				rows := []accountItem{{Tool: tc.tool, Account: "main", Usage: tc.usage, showQuotaPace: true}}
+				rows := []accountItem{{Tool: constants.ToolName(tc.tool), Account: "main", Usage: tc.usage, showQuotaPace: true}}
 				printSubscriptionUsage(rows, now, false, false)
 				return 0
 			})
@@ -331,9 +331,9 @@ func TestListingUsesMatchingManagedClaudeHistory(t *testing.T) {
 		CapturedAt: capture, ObservedAt: at, ResponseAt: at, SnapshotAt: at,
 		ClaudeCaptureVerified: true, Windows: []usagelimit.Window{w},
 	}
-	row := accountItem{Tool: entry.Tool, Account: entry.Account, capturedAt: capture, Usage: cachedUsageView(entry, entry.Windows, at).report()}
+	row := accountItem{Tool: constants.ToolName(entry.Tool), Account: entry.Account, capturedAt: capture, Usage: cachedUsageView(entry, entry.Windows, at).report()}
 	last := quotaHistorySample{
-		Tool: entry.Tool, Account: entry.Account, AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeManaged,
+		Tool: constants.QuotaTool(entry.Tool), Account: entry.Account, AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeManaged,
 		Sample: usagelimit.Sample{At: at, Window: w},
 	}
 	for _, tc := range []struct {
@@ -407,11 +407,11 @@ func TestListingForecastRejectsMismatchedWindowEvidence(t *testing.T) {
 				Windows: []usagelimit.Window{window},
 			}
 			row := accountItem{
-				Tool: receipt.Tool, Account: receipt.Account, capturedAt: capturedAt,
+				Tool: constants.ToolName(receipt.Tool), Account: receipt.Account, capturedAt: capturedAt,
 				Usage: cachedUsageView(receipt, receipt.Windows, responseAt).report(),
 			}
 			last := quotaHistorySample{
-				Tool: receipt.Tool, Account: receipt.Account, AccountGeneration: accountGeneration(capturedAt),
+				Tool: constants.QuotaTool(receipt.Tool), Account: receipt.Account, AccountGeneration: accountGeneration(capturedAt),
 				Sample: usagelimit.Sample{At: responseAt, Window: window},
 			}
 			first := last
@@ -449,11 +449,11 @@ func TestSubscriptionTextRechecksPaceAfterProjection(t *testing.T) {
 				Windows: []usagelimit.Window{window},
 			}
 			row := accountItem{
-				Tool: receipt.Tool, Account: receipt.Account, capturedAt: captured,
+				Tool: constants.ToolName(receipt.Tool), Account: receipt.Account, capturedAt: captured,
 				Usage: cachedUsageView(receipt, receipt.Windows, observed).report(),
 			}
 			last := quotaHistorySample{
-				Tool: receipt.Tool, Account: receipt.Account, AccountGeneration: accountGeneration(captured),
+				Tool: constants.QuotaTool(receipt.Tool), Account: receipt.Account, AccountGeneration: accountGeneration(captured),
 				Sample: usagelimit.Sample{At: observed, Window: window},
 			}
 			first := last

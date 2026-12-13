@@ -25,19 +25,19 @@ import (
 // placeRow is one place as `kae ls --json` publishes it (docs/CLI.md § `kae ls
 // --json`). Number is the `--at` number `kae ls <group>` shows for it.
 type placeRow struct {
-	Group    string `json:"group"`
-	Number   int    `json:"number"`
-	Kind     string `json:"kind"`
-	Path     string `json:"path"`
-	Root     string `json:"root,omitempty"` // project/below: the directory holding .claude/ or .codex/
-	Exists   bool   `json:"exists"`
-	InEffect bool   `json:"in_effect"`
-	Source   string `json:"source,omitempty"`
-	Mode     string `json:"mode,omitempty"`
-	Account  string `json:"account,omitempty"`
+	Group    constants.PlaceGroup  `json:"group"`
+	Number   int                   `json:"number"`
+	Kind     constants.PlaceKind   `json:"kind"`
+	Path     string                `json:"path"`
+	Root     string                `json:"root,omitempty"` // project/below: the directory holding .claude/ or .codex/
+	Exists   bool                  `json:"exists"`
+	InEffect bool                  `json:"in_effect"`
+	Source   constants.PlaceSource `json:"source,omitempty"`
+	Mode     constants.PlaceMode   `json:"mode,omitempty"`
+	Account  string                `json:"account,omitempty"`
 	// Applies is, for a claude project level, what claude reads there
 	// (PlaceApplies* tokens); absent on every other row.
-	Applies []string `json:"applies,omitempty"`
+	Applies []constants.PlaceApplies `json:"applies,omitempty"`
 }
 
 // governingBinding is the nearest ancestor bound directory of the current
@@ -367,7 +367,7 @@ func (pc *placeContext) findProjectLevels(tool string) []placeRow {
 			continue
 		}
 		inRepo := i <= repoUpTo
-		row := placeRow{Group: tool, Kind: constants.PlaceKindProject, Path: level, Root: dir, Exists: true, InEffect: true}
+		row := placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindProject, Path: level, Root: dir, Exists: true, InEffect: true}
 		switch tool {
 		case constants.ToolCodex:
 			if !inRepo && i > 0 {
@@ -397,7 +397,7 @@ func (pc *placeContext) findProjectLevels(tool string) []placeRow {
 //
 // The documented ownership exception for settings.local.json (a root or entry not
 // owned by the user) is not modelled.
-func claudeApplies(level string, i, repoUpTo, localAt int) []string {
+func claudeApplies(level string, i, repoUpTo, localAt int) []constants.PlaceApplies {
 	exists := func(names ...string) bool {
 		for _, name := range names {
 			if _, err := os.Stat(filepath.Join(level, name)); err == nil {
@@ -406,7 +406,7 @@ func claudeApplies(level string, i, repoUpTo, localAt int) []string {
 		}
 		return false
 	}
-	var applies []string
+	var applies []constants.PlaceApplies
 	if i == 0 && exists("settings.json") {
 		applies = append(applies, constants.PlaceAppliesSettings)
 	}
@@ -541,7 +541,7 @@ func (pc *placeContext) walkBelow(names map[string]string, record func(tool, dir
 // real home). Only that last step reads state.json, so only it fails on an
 // unreadable one.
 func (app *App) userLevel(pc *placeContext, tool string) (placeRow, error) {
-	row := placeRow{Group: tool, Kind: constants.PlaceKindUser, InEffect: true}
+	row := placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindUser, InEffect: true}
 	b := pc.toolBinding(tool)
 	switch {
 	case pc.explicit != nil && pc.explicit.tool == tool && pc.explicit.isolated:
@@ -553,7 +553,7 @@ func (app *App) userLevel(pc *placeContext, tool string) (placeRow, error) {
 	case b != nil:
 		if dir, ok := app.boundStoreDir(b.pinID, tool, b.info); ok {
 			row.Path = dir
-			row.Source, row.Mode, row.Account = constants.PlaceSourcePin, reportedPinMode(b.info.Mode), b.info.Accounts[tool]
+			row.Source, row.Mode, row.Account = constants.PlaceSourcePin, constants.PlaceMode(reportedPinMode(b.info.Mode)), b.info.Accounts[tool]
 			break
 		}
 		fallthrough
@@ -582,10 +582,10 @@ func (app *App) toolPlaces(ctx context.Context, pc *placeContext, tool string) (
 		return rows, err
 	}
 	for _, level := range pc.belowLevels(ctx)[tool] {
-		rows = append(rows, placeRow{Group: tool, Kind: constants.PlaceKindBelow, Path: level, Root: filepath.Dir(level), Exists: true})
+		rows = append(rows, placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindBelow, Path: level, Root: filepath.Dir(level), Exists: true})
 	}
 	if home := app.realToolHome(tool); home != "" && !samePath(home, rows[0].Path) {
-		rows = append(rows, placeRow{Group: tool, Kind: constants.PlaceKindHome, Path: home, Exists: dirExists(home)})
+		rows = append(rows, placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindHome, Path: home, Exists: dirExists(home)})
 	}
 	return numberPlaces(rows), nil
 }
@@ -664,7 +664,7 @@ func (app *App) hasSession(pc *placeContext, tool string) bool {
 // levelPlaces is every place of one level of tool, with `kae ls <tool>`'s
 // numbers. The ancestor project levels come first in list order, so they are
 // found without looking for the below levels.
-func (app *App) levelPlaces(ctx context.Context, pc *placeContext, tool, level string) ([]placeRow, error) {
+func (app *App) levelPlaces(ctx context.Context, pc *placeContext, tool string, level constants.PlaceKind) ([]placeRow, error) {
 	var rows []placeRow
 	var err error
 	if level == constants.PlaceKindProject {
@@ -680,7 +680,7 @@ func (app *App) levelPlaces(ctx context.Context, pc *placeContext, tool, level s
 
 // placesOfLevel picks the rows of a tool's list that a level selector names:
 // every effective ancestor project level, every level below, or the real home.
-func (app *App) placesOfLevel(tool string, rows []placeRow, level string) []placeRow {
+func (app *App) placesOfLevel(tool string, rows []placeRow, level constants.PlaceKind) []placeRow {
 	var matches []placeRow
 	for _, row := range rows {
 		switch level {
@@ -723,7 +723,10 @@ func (pc *placeContext) repoPlaces() []placeRow {
 // credential store and file-backend secrets live under data and get no row.
 func (app *App) kaePlaces() []placeRow {
 	rows := []placeRow{}
-	for _, p := range []struct{ kind, path string }{
+	for _, p := range []struct {
+		kind constants.PlaceKind
+		path string
+	}{
 		{constants.PlaceKindKaeConfig, app.Paths.ConfigDir},
 		{constants.PlaceKindKaeData, app.Paths.DataDir},
 		{constants.PlaceKindKaeState, app.Paths.StateDir},
@@ -740,7 +743,7 @@ func pinPlaces(dirs []boundDir) []placeRow {
 		rows = append(rows, placeRow{
 			Group: constants.PlaceGroupPin, Kind: constants.PlaceKindBoundDirectory,
 			Path: dir.Directory, Exists: true, InEffect: dir.Governing,
-			Source: constants.PlaceSourcePin, Mode: dir.Mode,
+			Source: constants.PlaceSourcePin, Mode: constants.PlaceMode(dir.Mode),
 		})
 	}
 	return numberPlaces(rows)

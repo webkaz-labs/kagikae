@@ -730,19 +730,19 @@ func TestQuotaRollbackOmitsFutureRolloutTime(t *testing.T) {
 		usage *usageJSON
 		state string
 	}{
-		{"cached", cached, constants.QuotaCacheReplay},
-		{"direct", direct, constants.QuotaAvailable},
+		{"cached", cached, string(constants.QuotaCacheReplay)},
+		{"direct", direct, string(constants.QuotaAvailable)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rows := []accountItem{{Usage: tc.usage}}
 			finishAccountQuota(rows, rolledBack)
 			checkRolloutAfterRollback(t, rows[0].Usage, tc.usage)
 
-			row := quotaAccount{Tool: constants.ToolCodex, State: tc.state, Usage: tc.usage}
+			row := quotaAccount{Tool: constants.ToolCodex, State: constants.QuotaWatchState(tc.state), Usage: tc.usage}
 			rolledBackRow := row
 			rolledBackRow.discardFutureQuotaReplay(rolledBack)
 			checkRolloutAfterRollback(t, rolledBackRow.Usage, tc.usage)
-			if rolledBackRow.State != tc.state {
+			if rolledBackRow.State != constants.QuotaWatchState(tc.state) {
 				t.Fatalf("rollback changed usage state: %s", rolledBackRow.State)
 			}
 
@@ -980,9 +980,9 @@ func TestUsageObservationLocalAndCacheStayUnknown(t *testing.T) {
 		age            time.Duration
 		remove         bool
 	}{
-		{"local", constants.UsageDeliveryLocalFile, 5 * time.Minute, false},
-		{"mtime-only", constants.UsageDeliveryLocalFile, time.Minute, false},
-		{"cache", constants.UsageDeliveryCacheReplay, time.Minute, true},
+		{"local", string(constants.UsageDeliveryLocalFile), 5 * time.Minute, false},
+		{"mtime-only", string(constants.UsageDeliveryLocalFile), time.Minute, false},
+		{"cache", string(constants.UsageDeliveryCacheReplay), time.Minute, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := app.Now().Add(-tc.age)
@@ -1008,7 +1008,7 @@ func TestUsageObservationLocalAndCacheStayUnknown(t *testing.T) {
 				t.Fatalf("reading missing: %v: %s", err, out)
 			}
 			usage := report.Accounts[0].Usage
-			want := usageObservation{Delivery: tc.delivery, TimeBasis: constants.UsageTimeBasisUnknown}
+			want := usageObservation{Delivery: constants.UsageDelivery(tc.delivery), TimeBasis: constants.UsageTimeBasisUnknown}
 			if usage.Observation == nil || *usage.Observation != want || usage.ObservedAt != observed.UTC().Format(time.RFC3339) || usagelimit.Format(usage.Windows) != "5h 16%" {
 				t.Fatalf("usage = %+v, observation = %+v, want %+v at %s", usage, usage.Observation, want, observed)
 			}
@@ -1054,9 +1054,9 @@ func TestUsageObservationDistinguishesSameValueResponsesAndReplay(t *testing.T) 
 		requestAt                     time.Time
 		wantHits                      int
 	}{
-		{"first response", constants.UsageDeliveryRemoteResponse, firstResponseAt, firstResponseAt, start, 1},
-		{"replay", constants.UsageDeliveryCacheReplay, "", firstResponseAt, start, 1},
-		{"same value second response", constants.UsageDeliveryRemoteResponse, secondResponseAt, secondResponseAt, start.Add(usageReadingTTL), 2},
+		{"first response", string(constants.UsageDeliveryRemoteResponse), firstResponseAt, firstResponseAt, start, 1},
+		{"replay", string(constants.UsageDeliveryCacheReplay), "", firstResponseAt, start, 1},
+		{"same value second response", string(constants.UsageDeliveryRemoteResponse), secondResponseAt, secondResponseAt, start.Add(usageReadingTTL), 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.wantHits == 2 {
@@ -1073,7 +1073,7 @@ func TestUsageObservationDistinguishesSameValueResponsesAndReplay(t *testing.T) 
 			if tc.at != "" {
 				basis = constants.UsageTimeBasisClientResponse
 			}
-			want := usageObservation{Delivery: tc.delivery, TimeBasis: basis, At: tc.at, ClaudeProviderReceivedAt: tc.receiptAt}
+			want := usageObservation{Delivery: constants.UsageDelivery(tc.delivery), TimeBasis: basis, At: tc.at, ClaudeProviderReceivedAt: tc.receiptAt}
 			if usage.Observation == nil || *usage.Observation != want || hits != tc.wantHits || usage.ObservedAt != tc.requestAt.UTC().Format(time.RFC3339) || usage.Source != constants.UsageSourceCache || usagelimit.Format(usage.Windows) != "5h 10% · 7d 20%" {
 				t.Fatalf("usage = %+v, observation = %+v, want %+v, hits=%d want %d", usage, usage.Observation, want, hits, tc.wantHits)
 			}

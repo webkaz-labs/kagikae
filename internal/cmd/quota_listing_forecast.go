@@ -171,7 +171,7 @@ func canProjectListingForecast(item accountItem) bool {
 func projectListingQuotaForecasts(items []accountItem, cache usageCache, history []quotaHistorySample, now time.Time) {
 	byAccount := make(map[toolAccount][]quotaHistorySample)
 	for _, sample := range history {
-		key := toolAccount{sample.Tool, sample.Account}
+		key := toolAccount{string(sample.Tool), sample.Account}
 		byAccount[key] = append(byAccount[key], sample)
 	}
 	for i := range items {
@@ -179,7 +179,7 @@ func projectListingQuotaForecasts(items []accountItem, cache usageCache, history
 		if !canProjectListingForecast(*item) {
 			continue
 		}
-		key := toolAccount{item.Tool, item.Account}
+		key := toolAccount{string(item.Tool), item.Account}
 		entry, _ := cache.byAccount(key.tool, key.account)
 		if key.tool == constants.ToolCodex && item.Usage.appServerReading() {
 			if receipt, ok := cache.managedCodex[key.account]; ok &&
@@ -223,7 +223,7 @@ func listingAppServerForecasts(item accountItem, receipt managedCodexReceipt, hi
 		history = slices.Clone(history)
 		for _, window := range receipt.Windows {
 			history = append(history, quotaHistorySample{
-				Tool: item.Tool, Account: item.Account, AccountGeneration: accountGeneration(item.capturedAt), CodexSource: source,
+				Tool: constants.QuotaTool(item.Tool), Account: item.Account, AccountGeneration: accountGeneration(item.capturedAt), CodexSource: source,
 				Sample: usagelimit.Sample{At: responseAt, Window: window},
 			})
 		}
@@ -277,7 +277,7 @@ func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Wind
 			continue
 		}
 		key := quotaWindowKey{w.ID, w.Minutes}
-		owner, generation := toolAccount{item.Tool, item.Account}, accountGeneration(item.capturedAt)
+		owner, generation := toolAccount{string(item.Tool), item.Account}, accountGeneration(item.capturedAt)
 		bound := responseAt.Add(time.Nanosecond)
 		allows, resetTolerance, lineage := codexAllows, time.Duration(0), item.quotaLineage
 		if item.Tool == constants.ToolClaude && slices.ContainsFunc(history, func(s quotaHistorySample) bool {
@@ -309,7 +309,7 @@ func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Wind
 		}
 		var forecast usagelimit.Forecast
 		if resetTolerance != 0 {
-			forecast = historicalQuotaForecast(item.Tool, points)
+			forecast = historicalQuotaForecast(string(item.Tool), points)
 		} else {
 			forecast = usagelimit.Estimate(points, responseAt)
 			forecast.Trend = quotaForecastTrend(points)

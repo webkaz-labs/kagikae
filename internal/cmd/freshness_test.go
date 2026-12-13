@@ -449,33 +449,33 @@ func TestCredentialStateAtBands(t *testing.T) {
 	}{
 		{"not datable", freshness.Info{}, ""},
 		{"no expiry recorded", freshness.Info{Known: true}, ""},
-		{"no refresh, expiring inside the band", freshness.Info{Known: true, ExpiresAt: in}, constants.CredentialExpiring},
-		{"no refresh, expiring beyond the band", freshness.Info{Known: true, ExpiresAt: out}, constants.CredentialOK},
-		{"no refresh, exactly on the boundary", freshness.Info{Known: true, ExpiresAt: edge}, constants.CredentialExpiring},
-		{"already past the deadline", freshness.Info{Known: true, ExpiresAt: now.Add(-time.Hour)}, constants.CredentialStale},
-		{"deadline exactly now", freshness.Info{Known: true, ExpiresAt: now}, constants.CredentialStale},
-		{"tombstoned", freshness.Info{Known: true, Revoked: true}, constants.CredentialStale},
+		{"no refresh, expiring inside the band", freshness.Info{Known: true, ExpiresAt: in}, string(constants.CredentialExpiring)},
+		{"no refresh, expiring beyond the band", freshness.Info{Known: true, ExpiresAt: out}, string(constants.CredentialOK)},
+		{"no refresh, exactly on the boundary", freshness.Info{Known: true, ExpiresAt: edge}, string(constants.CredentialExpiring)},
+		{"already past the deadline", freshness.Info{Known: true, ExpiresAt: now.Add(-time.Hour)}, string(constants.CredentialStale)},
+		{"deadline exactly now", freshness.Info{Known: true, ExpiresAt: now}, string(constants.CredentialStale)},
+		{"tombstoned", freshness.Info{Known: true, Revoked: true}, string(constants.CredentialStale)},
 		// The deadline is the refresh token's, not the access token's: an access token
 		// expiring in an hour is the normal state of a healthy credential.
 		{"access expires soon, refresh far away", freshness.Info{
 			Known: true, ExpiresAt: now.Add(time.Hour), HasRefresh: true, RefreshExpiresAt: out,
-		}, constants.CredentialOK},
+		}, string(constants.CredentialOK)},
 		// The refresh expiry is the *login's* absolute deadline, not a rolling window,
 		// so a credential whose refresh token dies inside the band is genuinely about
 		// to need a login and is reported. An expired access token alongside it is
 		// normal — that one rolls forward on every refresh.
 		{"access expired, refresh inside the band", freshness.Info{
 			Known: true, ExpiresAt: now.Add(-time.Hour), HasRefresh: true, RefreshExpiresAt: in,
-		}, constants.CredentialExpiring},
+		}, string(constants.CredentialExpiring)},
 		{"refresh-backed, deadline hours away", freshness.Info{
 			Known: true, ExpiresAt: now.Add(-time.Hour), HasRefresh: true, RefreshExpiresAt: now.Add(6 * time.Hour),
-		}, constants.CredentialExpiring},
+		}, string(constants.CredentialExpiring)},
 		// The refresh token's own deadline already past — the login is over. Covered
 		// here rather than by a second capture-and-doctor cycle in the integration
 		// test below, which is what it used to cost.
 		{"refresh-backed, deadline already passed", freshness.Info{
 			Known: true, ExpiresAt: now.Add(-time.Hour), HasRefresh: true, RefreshExpiresAt: now.Add(-time.Hour),
-		}, constants.CredentialStale},
+		}, string(constants.CredentialStale)},
 		// A refresh token with no published expiry: unknowable, so no state. Reading
 		// the zero as "far future" or as "expired" would both be inventions.
 		{"refresh with no published expiry, access soon", freshness.Info{
@@ -489,14 +489,14 @@ func TestCredentialStateAtBands(t *testing.T) {
 		// when the access token records no expiry at all.
 		{"no refresh token, future refresh expiry left over", freshness.Info{
 			Known: true, ExpiresAt: now.Add(-time.Hour), RefreshExpiresAt: in,
-		}, constants.CredentialStale},
+		}, string(constants.CredentialStale)},
 		{"no access expiry, refresh expiry left over", freshness.Info{
 			Known: true, RefreshExpiresAt: in,
 		}, ""},
 	}
 	for _, c := range cases {
 		got := credentialStateAt(c.info, now)
-		if got.State != c.want {
+		if got.State != constants.CredentialState(c.want) {
 			t.Errorf("%s: state = %q, want %q", c.name, got.State, c.want)
 		}
 		// A judged state must carry the deadline it was judged against — except the

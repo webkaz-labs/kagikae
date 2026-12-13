@@ -11,10 +11,10 @@ import (
 // snapshot (docs/CLI.md § Watch plaintext moves). It names a path, a record ID
 // and account names, never anything read from the file.
 type claudePlaintextMove struct {
-	Path           string   `json:"path"`
-	Outcome        string   `json:"outcome"`
-	PreservationID string   `json:"preservation_id,omitempty"`
-	Accounts       []string `json:"accounts,omitempty"`
+	Path           string                               `json:"path"`
+	Outcome        constants.ClaudePlaintextMoveOutcome `json:"outcome"`
+	PreservationID string                               `json:"preservation_id,omitempty"`
+	Accounts       []string                             `json:"accounts,omitempty"`
 }
 
 // watchClaudePlaintextMoves is the move a launch makes, run by a quota watch

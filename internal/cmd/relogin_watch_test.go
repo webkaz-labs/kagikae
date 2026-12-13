@@ -384,8 +384,8 @@ func TestReloginWatchStreamsClaudeSnapshotsAndSkipsUnreadyCodex(t *testing.T) {
 	}
 	want := []reloginWatchRow{
 		{Tool: constants.ToolClaude, Account: "beta", Status: constants.ReloginWatchUnavailable, SnapshotCredential: constants.ReloginDueUnknown},
-		{Tool: constants.ToolClaude, Account: "main", Status: constants.ReloginWatchReloginNeeded, SnapshotCredential: constants.CredentialStale, SnapshotReloginBy: now.Add(-time.Hour)},
-		{Tool: constants.ToolClaude, Account: "side", Status: constants.ReloginWatchReloginSoon, SnapshotCredential: constants.CredentialExpiring, SnapshotReloginBy: now.Add(time.Hour)},
+		{Tool: constants.ToolClaude, Account: "main", Status: constants.ReloginWatchReloginNeeded, SnapshotCredential: string(constants.CredentialStale), SnapshotReloginBy: now.Add(-time.Hour)},
+		{Tool: constants.ToolClaude, Account: "side", Status: constants.ReloginWatchReloginSoon, SnapshotCredential: string(constants.CredentialExpiring), SnapshotReloginBy: now.Add(time.Hour)},
 		{Tool: constants.ToolCodex, Account: "main", Scope: constants.ReloginScopeSharedRun, Status: constants.ReloginWatchNotDue},
 		{Tool: constants.ToolCodex, Account: "side", Scope: constants.ReloginScopeSharedRun, Status: constants.ReloginWatchUnavailable},
 		{Tool: constants.ToolCodex, Account: "zeta", Scope: constants.ReloginScopeSharedRun, Status: constants.ReloginWatchRetryLater},

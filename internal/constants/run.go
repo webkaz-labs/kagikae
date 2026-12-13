@@ -31,7 +31,7 @@ const (
 	RunReasonLaunchEnvironmentMismatch  = "launch_environment_mismatch"
 	RunReasonCodexSharedRefreshConflict = "codex_shared_refresh_conflict"
 	RunReasonCodexSharedLoginRequired   = "codex_shared_login_required"
-	RunReasonLockBusy                   = CodeLockBusy
+	RunReasonLockBusy                   = string(CodeLockBusy)
 	RunReasonKeychainUnavailable        = "keychain_unavailable"
 	RunReasonCodexStartupFailed         = "codex_startup_failed"
 	RunReasonCodexStartupExited         = "codex_startup_exited"

@@ -84,7 +84,7 @@ func TestQuotaWatchExplainsManagedStoreThatCouldNotStart(t *testing.T) {
 					t.Fatalf("tick %d: rows=%+v samples=%d err=%v", tick, report.Accounts, len(samples), err)
 				}
 				row := report.Accounts[0]
-				if row.State != constants.QuotaUnavailable || row.UnavailableReason != tc.want || row.RequestAuthentication != "" {
+				if row.State != constants.QuotaWatchUnavailable || row.UnavailableReason != tc.want || row.RequestAuthentication != "" {
 					t.Fatalf("tick %d: state=%q reason=%q, want unavailable/%q", tick, row.State, row.UnavailableReason, tc.want)
 				}
 				now = now.Add(time.Minute)
@@ -239,11 +239,11 @@ func TestQuotaWatchExplainsRowsWithoutARequest(t *testing.T) {
 			}
 			var row *quotaAccount
 			for i := range report.Accounts {
-				if report.Accounts[i].Tool == tc.tool {
+				if report.Accounts[i].Tool == constants.ToolName(tc.tool) {
 					row = &report.Accounts[i]
 				}
 			}
-			if row == nil || row.State != constants.QuotaUnavailable || row.UnavailableReason != tc.want ||
+			if row == nil || row.State != constants.QuotaWatchUnavailable || row.UnavailableReason != tc.want ||
 				tc.wantGeneration != (row.QuotaGeneration != "") {
 				t.Fatalf("row = %+v, want unavailable/%q", row, tc.want)
 			}
@@ -291,9 +291,9 @@ func TestQuotaWatchExplainsAnAnswerWithoutWindows(t *testing.T) {
 		elapsed              bool
 		token, state, reason string
 	}{
-		{"reading", false, quotaTokenCanary, constants.QuotaSampled, ""},
-		{"answer without windows", true, quotaTokenCanary, constants.QuotaUnavailable, constants.QuotaNoWindows},
-		{"new credential answers without windows", true, quotaTokenCanary + "-renewed", constants.QuotaCredentialChanged, ""},
+		{"reading", false, quotaTokenCanary, string(constants.QuotaSampled), ""},
+		{"answer without windows", true, quotaTokenCanary, string(constants.QuotaWatchUnavailable), constants.QuotaNoWindows},
+		{"new credential answers without windows", true, quotaTokenCanary + "-renewed", string(constants.QuotaCredentialChanged), ""},
 	} {
 		if step.elapsed {
 			body = elapsed()
@@ -305,7 +305,7 @@ func TestQuotaWatchExplainsAnAnswerWithoutWindows(t *testing.T) {
 		if err != nil || len(report.Accounts) != 1 {
 			t.Fatalf("%s: rows=%+v err=%v", step.name, report.Accounts, err)
 		}
-		if row := report.Accounts[0]; row.State != step.state || row.UnavailableReason != step.reason {
+		if row := report.Accounts[0]; row.State != constants.QuotaWatchState(step.state) || row.UnavailableReason != step.reason {
 			t.Fatalf("%s: state=%q reason=%q, want %q/%q", step.name, row.State, row.UnavailableReason, step.state, step.reason)
 		}
 		now = now.Add(usageReadingTTL + time.Minute)
@@ -355,8 +355,8 @@ func TestQuotaReasonFollowsTheRowState(t *testing.T) {
 	generation := accountGeneration(receipt.CapturedAt)
 	unavailable := func() quotaAccount {
 		return quotaAccount{
-			Tool: key.tool, Account: key.account, generation: generation,
-			State: constants.QuotaUnavailable, UnavailableReason: constants.QuotaSavedCredentialUnreadable,
+			Tool: constants.ToolName(key.tool), Account: key.account, generation: generation,
+			State: constants.QuotaWatchUnavailable, UnavailableReason: constants.QuotaSavedCredentialUnreadable,
 		}
 	}
 	t.Run("managed receipt replay", func(t *testing.T) {
@@ -408,7 +408,7 @@ func TestQuotaReasonRulesCoverEveryReason(t *testing.T) {
 	}
 	for _, reason := range reasons {
 		rule, ok := quotaReasonRules[reason]
-		if !ok || rule.state != constants.QuotaUnavailable && rule.state != constants.QuotaRequestFailed {
+		if !ok || rule.state != constants.QuotaWatchUnavailable && rule.state != constants.QuotaRequestFailed {
 			t.Errorf("%s has no state rule", reason)
 			continue
 		}
@@ -419,15 +419,15 @@ func TestQuotaReasonRulesCoverEveryReason(t *testing.T) {
 	}
 	// A reason stays only on a row in its own state.
 	for reason, rule := range quotaReasonRules {
-		for _, state := range []string{constants.QuotaUnavailable, constants.QuotaRequestFailed, constants.QuotaCredentialChanged, constants.QuotaSampled} {
-			row := quotaAccount{State: state, UnavailableReason: reason}
-			if row.keepReasonWithState(); (row.UnavailableReason == reason) != (state == rule.state) {
+		for _, state := range []string{string(constants.QuotaWatchUnavailable), string(constants.QuotaRequestFailed), string(constants.QuotaCredentialChanged), string(constants.QuotaSampled)} {
+			row := quotaAccount{State: constants.QuotaWatchState(state), UnavailableReason: reason}
+			if row.keepReasonWithState(); (row.UnavailableReason == reason) != (constants.QuotaWatchState(state) == rule.state) {
 				t.Errorf("%s on a %s row kept=%v", reason, state, row.UnavailableReason == reason)
 			}
 		}
 	}
 	for failure, reason := range claudeStoreFailureReasons {
-		if quotaReasonRules[reason].state != constants.QuotaUnavailable {
+		if quotaReasonRules[reason].state != constants.QuotaWatchUnavailable {
 			t.Errorf("store failure %d names %q outside the unavailable rules", failure, reason)
 		}
 	}

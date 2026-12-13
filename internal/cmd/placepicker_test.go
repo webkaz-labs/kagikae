@@ -183,18 +183,18 @@ func TestPickerRowsFilterOnPathKindAndGroup(t *testing.T) {
 	if root.Kind != picker.Row || child.Depth != 1 || child.Parent != 1 || root.Parent != -1 {
 		t.Fatalf("a level must sit beneath its root: %+v %+v", root, child)
 	}
-	for _, want := range []string{app.displayPath(sub), sub, constants.PlaceKindProject, constants.ToolClaude} {
+	for _, want := range []string{app.displayPath(sub), sub, string(constants.PlaceKindProject), constants.ToolClaude} {
 		if !strings.Contains(root.Filter, want) {
 			t.Fatalf("root filter text %q lacks %q", root.Filter, want)
 		}
 	}
 	// The root line carries kind and number; the level directory line is its name
 	// alone, and still filters on the whole path, kind and group.
-	if root.Detail != constants.PlaceKindProject || root.Note != "#3" {
+	if constants.PlaceKind(root.Detail) != constants.PlaceKindProject || root.Note != "#3" {
 		t.Fatalf("root row %+v", root)
 	}
 	if child.Label != ".claude" || child.Detail != "" || child.Note != "" || !strings.Contains(child.Filter, filepath.Join(sub, ".claude")) ||
-		!strings.Contains(child.Filter, constants.PlaceKindProject) {
+		!strings.Contains(child.Filter, string(constants.PlaceKindProject)) {
 		t.Fatalf("level row %+v", child)
 	}
 	// Choosing the root gives the root; choosing the level gives the level.

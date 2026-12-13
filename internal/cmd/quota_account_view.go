@@ -14,29 +14,29 @@ import (
 )
 
 type quotaAccountList struct {
-	SchemaVersion int                `json:"schema_version"`
-	Tool          string             `json:"tool"`
-	EvaluatedAt   time.Time          `json:"evaluated_at"`
-	Accounts      []quotaAccountView `json:"accounts"`
+	SchemaVersion int                 `json:"schema_version"`
+	Tool          constants.QuotaTool `json:"tool"`
+	EvaluatedAt   time.Time           `json:"evaluated_at"`
+	Accounts      []quotaAccountView  `json:"accounts"`
 }
 
 type quotaAccountView struct {
-	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
-	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
-	Account            string                      `json:"account"`
-	Status             string                      `json:"status"`
-	Credential         string                      `json:"credential"`
-	ReloginBy          string                      `json:"relogin_by,omitempty"`
+	StatuslineFallback *statuslineFallback          `json:"statusline_fallback,omitempty"`
+	Conflicts          []usagelimit.WindowConflict  `json:"window_conflicts,omitempty"`
+	Account            string                       `json:"account"`
+	Status             constants.QuotaAccountStatus `json:"status"`
+	Credential         constants.QuotaCredential    `json:"credential"`
+	ReloginBy          string                       `json:"relogin_by,omitempty"`
 	// ReloginWarningStore names the store whose credential decides blocked.
-	ReloginWarningStore    string                  `json:"relogin_warning_store,omitempty"`
-	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
-	Source                 string                  `json:"source"`
-	Delivery               string                  `json:"delivery,omitempty"`
-	ObservedAt             time.Time               `json:"observed_at,omitzero"`
-	AppServerReceivedAt    time.Time               `json:"app_server_received_at,omitzero"`
-	RecordedAt             time.Time               `json:"recorded_at,omitzero"`
-	FileUpdatedAt          time.Time               `json:"file_updated_at,omitzero"`
-	Windows                []quotaAccountWindow    `json:"windows"`
+	ReloginWarningStore    constants.ReloginWarningStore `json:"relogin_warning_store,omitempty"`
+	SharedLoginObservation *claudeLoginObservation       `json:"shared_config_login_observation,omitempty"`
+	Source                 constants.QuotaAccountSource  `json:"source"`
+	Delivery               constants.UsageDelivery       `json:"delivery,omitempty"`
+	ObservedAt             time.Time                     `json:"observed_at,omitzero"`
+	AppServerReceivedAt    time.Time                     `json:"app_server_received_at,omitzero"`
+	RecordedAt             time.Time                     `json:"recorded_at,omitzero"`
+	FileUpdatedAt          time.Time                     `json:"file_updated_at,omitzero"`
+	Windows                []quotaAccountWindow          `json:"windows"`
 
 	QuotaGeneration       string                `json:"quota_generation,omitempty"`
 	QuotaPreviousPeriods  []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
@@ -54,15 +54,15 @@ type quotaAccountWindow struct {
 }
 
 type quotaAccountPick struct {
-	SchemaVersion       int                    `json:"schema_version"`
-	Tool                string                 `json:"tool"`
-	EvaluatedAt         time.Time              `json:"evaluated_at"`
-	Status              string                 `json:"status"`
-	Selected            *quotaAccountView      `json:"selected"`
-	MinRemainingPercent *float64               `json:"min_remaining_percent,omitempty"`
-	RecheckAt           time.Time              `json:"recheck_at,omitzero"`
-	RecheckTiming       string                 `json:"recheck_timing,omitempty"`
-	Explanations        []quotaPickExplanation `json:"explanations,omitzero"`
+	SchemaVersion       int                          `json:"schema_version"`
+	Tool                constants.QuotaTool          `json:"tool"`
+	EvaluatedAt         time.Time                    `json:"evaluated_at"`
+	Status              constants.QuotaPickStatus    `json:"status"`
+	Selected            *quotaAccountView            `json:"selected"`
+	MinRemainingPercent *float64                     `json:"min_remaining_percent,omitempty"`
+	RecheckAt           time.Time                    `json:"recheck_at,omitzero"`
+	RecheckTiming       constants.QuotaRecheckTiming `json:"recheck_timing,omitempty"`
+	Explanations        []quotaPickExplanation       `json:"explanations,omitzero"`
 }
 
 type quotaPickExplanation struct {
@@ -101,7 +101,7 @@ func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool st
 
 func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool) (quotaAccountList, error) {
 	report := quotaAccountList{
-		SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: []quotaAccountView{},
+		SchemaVersion: constants.SchemaVersion, Tool: constants.QuotaTool(tool), Accounts: []quotaAccountView{},
 	}
 	captured, err := account.ListForTool(app.Paths.AccountsDir(), tool)
 	if err != nil {
@@ -140,7 +140,7 @@ func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool
 			view = view.forQuotaList(report.EvaluatedAt)
 		}
 		saved := credentials[key]
-		var store string
+		var store constants.ReloginWarningStore
 		var managed *claudeLoginObservation
 		if stErr == nil && st != nil {
 			store, managed = app.managedLoginCredential(ctx, observationCtx, acc, report.EvaluatedAt, st.Synced)
@@ -183,8 +183,8 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 	}
 	conflicts, _ := quotaConflictsThrough(unresolvedStatuslineConflicts(view.Conflicts, usagelimit.Fresh(view.Windows, now)), now)
 	row := quotaAccountView{
-		Conflicts: conflicts, Account: acc.Name, Status: constants.QuotaUnavailable, Source: constants.QuotaUnknown,
-		Credential: credential.State, ReloginBy: stampOrEmpty(credential.ReloginBy),
+		Conflicts: conflicts, Account: acc.Name, Status: constants.QuotaStatusUnavailable, Source: constants.QuotaSourceUnknown,
+		Credential: constants.QuotaCredential(credential.State), ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{}, credentialDeadline: decision.ReloginBy,
 	}
 	row.fiveHourReported = view.elapsedCodexFiveHour || slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool {
@@ -195,7 +195,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		row.StatuslineFallback = f
 	}
 	if row.Credential == "" {
-		row.Credential = constants.QuotaUnknown
+		row.Credential = constants.QuotaCredentialUnknown
 	}
 	for _, window := range usagelimit.Fresh(view.Windows, now) {
 		row.Windows = append(row.Windows, quotaAccountWindow{
@@ -228,7 +228,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		at := row.evidenceAt()
 		switch {
 		case at.IsZero() || at.After(now):
-			row.Status = constants.QuotaUnknown
+			row.Status = constants.QuotaStatusUnknown
 		case view.claudeReplay == historicalClaudeReplay || at.Before(acc.CapturedAt) || usageOld(at, now):
 			row.Status = constants.QuotaStale
 		default:
@@ -236,7 +236,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		}
 	}
 	if credential.staleAt(now) {
-		row.Credential = constants.CredentialStale
+		row.Credential = constants.QuotaCredential(constants.CredentialStale)
 	}
 	if decision.staleAt(now) {
 		row.Status = constants.QuotaBlocked
@@ -276,7 +276,7 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 	selected := -1
 	var exhausted, unknownReset bool
 	for i, row := range report.Accounts {
-		decision := row.pickDecision(report.Tool, report.EvaluatedAt)
+		decision := row.pickDecision(string(report.Tool), report.EvaluatedAt)
 		remaining := decision.MinRemainingPercent
 		if explain {
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
@@ -310,7 +310,7 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 		}
 		switch {
 		case i == selected:
-			row.Reason = constants.QuotaPickSelected
+			row.Reason = string(constants.QuotaPickSelected)
 		case row.MinRemainingPercent == *pick.MinRemainingPercent:
 			row.Reason = constants.QuotaPickAccountNameTiebreak
 		default:
@@ -339,7 +339,7 @@ func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFi
 		return quotaPickFinding{Reason: constants.QuotaPickOrdinaryUsageDenied, PermissionObservedAt: row.ordinaryUsageDeniedAt.UTC()}
 	}
 	if row.Status != constants.QuotaAvailable {
-		return quotaPickFinding{Reason: row.Status}
+		return quotaPickFinding{Reason: string(row.Status)}
 	}
 	windows := quotaPickWindows[:]
 	if tool == constants.ToolCodex && !row.fiveHourReported {

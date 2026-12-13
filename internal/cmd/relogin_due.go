@@ -54,7 +54,7 @@ func runReloginDue(ctx context.Context, app *App, opts commonOpts) int {
 			continue
 		}
 		row := reloginDueRow{
-			Tool: acc.Tool, Account: acc.Name, Credential: cmp.Or(credential.State, constants.ReloginDueUnknown),
+			Tool: acc.Tool, Account: acc.Name, Credential: string(cmp.Or(credential.State, constants.ReloginDueUnknown)),
 			ReloginBy: credential.ReloginBy, ChromeProfile: app.reloginChromeProfile(acc.Tool, acc.Name),
 		}
 		target, err := app.resolveReloginTarget(ctx, acc.Tool, acc.Name, "")
@@ -77,7 +77,7 @@ func runReloginDue(ctx context.Context, app *App, opts commonOpts) int {
 	if err := ctx.Err(); err != nil {
 		return finish(opts, err)
 	}
-	byUrgency := []string{constants.CredentialStale, constants.CredentialExpiring, constants.ReloginDueUnknown}
+	byUrgency := []string{string(constants.CredentialStale), string(constants.CredentialExpiring), constants.ReloginDueUnknown}
 	slices.SortStableFunc(report.Accounts, func(a, b reloginDueRow) int {
 		return cmp.Compare(slices.Index(byUrgency, a.Credential), slices.Index(byUrgency, b.Credential))
 	})
@@ -141,7 +141,7 @@ func (report reloginDueReport) print(opts commonOpts) {
 	rows := make([][]string, 0, len(report.Accounts))
 	for _, row := range report.Accounts {
 		credential := l10n.Sprintf("Unknown")
-		switch row.Credential {
+		switch constants.CredentialState(row.Credential) {
 		case constants.CredentialStale:
 			credential = l10n.Sprintf("saved login stale")
 		case constants.CredentialExpiring:

@@ -240,18 +240,18 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 		}
 		for _, r := range s.Accounts {
 			u, key := r.Usage, r.Tool+"/"+r.Account
-			if r.Tool == constants.ToolClaude && r.State == constants.QuotaSampled {
+			if r.Tool == constants.ToolClaude && constants.QuotaWatchState(r.State) == constants.QuotaSampled {
 				found["active Claude reading"] = found["active Claude reading"] || r.Active
 				found["inactive Claude reading"] = found["inactive Claude reading"] || !r.Active
 			}
-			if r.State == constants.QuotaRequestFailed && u != nil && u.Observation.Delivery == constants.UsageDeliveryCacheReplay && len(u.Windows) > 0 {
+			if constants.QuotaWatchState(r.State) == constants.QuotaRequestFailed && u != nil && constants.UsageDelivery(u.Observation.Delivery) == constants.UsageDeliveryCacheReplay && len(u.Windows) > 0 {
 				found["failed request kept its reading"] = true
 				failed[key] = true
 			}
-			if r.State == constants.QuotaSampled && failed[key] {
+			if constants.QuotaWatchState(r.State) == constants.QuotaSampled && failed[key] {
 				found["recovered after failure"] = true
 			}
-			if r.State == constants.QuotaUnavailable && u == nil {
+			if constants.QuotaWatchState(r.State) == constants.QuotaWatchUnavailable && u == nil {
 				found["unavailable without a reading"] = true
 			}
 			if r.Tool == constants.ToolCodex && u != nil {
@@ -266,7 +266,7 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 				found["elapsed window"] = true
 			}
 			for _, f := range r.Forecasts {
-				found["numeric forecast"] = found["numeric forecast"] || f.State == constants.ForecastNumeric
+				found["numeric forecast"] = found["numeric forecast"] || constants.ForecastState(f.State) == constants.ForecastNumeric
 				found["rough forecast"] = found["rough forecast"] || len(f.Rough) > 0
 			}
 			// The overview history carries a segment of several responses.

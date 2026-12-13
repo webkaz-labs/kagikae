@@ -21,15 +21,15 @@ type ForecastPoint struct {
 
 // Forecast is a conditional endpoint pace, not a provider freshness guarantee.
 type Forecast struct {
-	ID             string          `json:"id"`
-	Minutes        int             `json:"minutes,omitempty"`
-	State          string          `json:"state"`
-	Basis          string          `json:"basis"`
-	SecondsToLimit *int64          `json:"seconds_to_limit,omitempty"`
-	ResetsAt       time.Time       `json:"resets_at,omitempty"`
-	LatestResetsAt time.Time       `json:"latest_resets_at,omitzero"`
-	Trend          []ForecastPoint `json:"trend,omitempty"`
-	Rough          *RoughForecast  `json:"rough,omitempty"`
+	ID             string                   `json:"id"`
+	Minutes        int                      `json:"minutes,omitempty"`
+	State          constants.ForecastState  `json:"state"`
+	Basis          constants.UsageTimeBasis `json:"basis"`
+	SecondsToLimit *int64                   `json:"seconds_to_limit,omitempty"`
+	ResetsAt       time.Time                `json:"resets_at,omitempty"`
+	LatestResetsAt time.Time                `json:"latest_resets_at,omitzero"`
+	Trend          []ForecastPoint          `json:"trend,omitempty"`
+	Rough          *RoughForecast           `json:"rough,omitempty"`
 	responseAt     time.Time
 	limitAt        time.Time
 	resetBound     time.Time

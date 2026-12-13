@@ -9,9 +9,9 @@ import (
 // globalSelection is the recorded global selection a switch for the tool
 // starts from. It does not describe a running session's login.
 type globalSelection struct {
-	Tool    string `json:"tool"`
-	Mode    string `json:"mode"`
-	Account string `json:"account,omitempty"`
+	Tool    constants.ToolName            `json:"tool"`
+	Mode    constants.GlobalSelectionMode `json:"mode"`
+	Account string                        `json:"account,omitempty"`
 }
 
 type selectionCandidate struct {
@@ -38,7 +38,7 @@ func globalSelections(rows []selectionCandidate, isolated map[string]string) []g
 		if listed == nil {
 			continue
 		}
-		selection := globalSelection{Tool: tool, Mode: constants.GlobalSelectionUnknown}
+		selection := globalSelection{Tool: constants.ToolName(tool), Mode: constants.GlobalSelectionUnknown}
 		if account := isolated[tool]; account != "" {
 			if slices.Contains(listed, account) {
 				selection.Mode, selection.Account = constants.GlobalSelectionIsolated, account
@@ -55,8 +55,8 @@ func (report *lsReport) setAccountDecisions(isolated map[string]string) {
 	rows := make([]selectionCandidate, 0, len(report.Accounts))
 	for i := range report.Accounts {
 		item := &report.Accounts[i]
-		item.ReloginWarningStore = reloginWarningStore(item.Tool, item.Account, item.SharedConfigLoginAt, isolated)
-		rows = append(rows, selectionCandidate{item.Tool, item.Account, item.Active})
+		item.ReloginWarningStore = reloginWarningStore(string(item.Tool), item.Account, item.SharedConfigLoginAt, isolated)
+		rows = append(rows, selectionCandidate{string(item.Tool), item.Account, item.Active})
 	}
 	report.GlobalSelection = globalSelections(rows, isolated)
 }
@@ -69,7 +69,7 @@ func (report *quotaSnapshot) isolatedSelections() (isolated map[string]string, k
 	}
 	isolated = make(map[string]string, len(*report.GlobalIsolated))
 	for _, selection := range *report.GlobalIsolated {
-		isolated[selection.Tool] = selection.Account
+		isolated[string(selection.Tool)] = selection.Account
 	}
 	return isolated, true
 }
@@ -85,9 +85,9 @@ func (report *quotaSnapshot) setAccountDecisions() {
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		if report.Phase != constants.QuotaPhaseBaseline {
-			row.ReloginWarningStore = reloginWarningStore(row.Tool, row.Account, row.SharedConfigLoginAt, isolated)
+			row.ReloginWarningStore = reloginWarningStore(string(row.Tool), row.Account, row.SharedConfigLoginAt, isolated)
 		}
-		rows = append(rows, selectionCandidate{row.Tool, row.Account, row.Active != nil && *row.Active})
+		rows = append(rows, selectionCandidate{string(row.Tool), row.Account, row.Active != nil && *row.Active})
 	}
 	selections := globalSelections(rows, isolated)
 	report.GlobalSelection = &selections

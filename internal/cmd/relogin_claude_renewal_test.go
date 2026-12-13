@@ -902,7 +902,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 					t.Fatalf("wrong scheduled outcome: %+v", row)
 				}
 				if tc.name == "scheduled refresh with stale capture" &&
-					(row.Status != constants.ReloginWatchReloginNeeded || row.SnapshotCredential != constants.CredentialStale || !row.SnapshotReloginBy.Equal(savedDeadline)) {
+					(row.Status != constants.ReloginWatchReloginNeeded || constants.CredentialState(row.SnapshotCredential) != constants.CredentialStale || !row.SnapshotReloginBy.Equal(savedDeadline)) {
 					t.Fatalf("managed refresh masked the saved login expiry: %+v", row)
 				}
 				if tc.name == "scheduled interruption and fairness" {

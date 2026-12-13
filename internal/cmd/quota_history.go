@@ -15,11 +15,11 @@ import (
 )
 
 type quotaHistorySample struct {
-	Tool              string `json:"tool"`
-	Account           string `json:"account"`
-	AccountGeneration string `json:"account_generation,omitempty"`
-	ClaudeSource      string `json:"claude_source,omitempty"`
-	CodexSource       string `json:"codex_source,omitempty"`
+	Tool              constants.QuotaTool `json:"tool"`
+	Account           string              `json:"account"`
+	AccountGeneration string              `json:"account_generation,omitempty"`
+	ClaudeSource      string              `json:"claude_source,omitempty"`
+	CodexSource       string              `json:"codex_source,omitempty"`
 	// ContinuedFrom is set on a Claude saved-login sample whose forecast chain
 	// begins in an earlier capture of the registration's lineage: carried by a
 	// running watch, or restored through an earlier sample's ContinuedFrom. It
@@ -122,7 +122,7 @@ func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
 	changed := false
 	for i := range h.Samples {
 		sample := &h.Samples[i]
-		if sample.Tool == key.tool && sample.Account == key.account && sample.AccountGeneration == generation && sample.canSeed() {
+		if sample.Tool == constants.QuotaTool(key.tool) && sample.Account == key.account && sample.AccountGeneration == generation && sample.canSeed() {
 			sample.AccountGeneration, sample.ContinuedFrom = "", time.Time{}
 			changed = true
 		}

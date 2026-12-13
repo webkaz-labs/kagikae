@@ -198,8 +198,8 @@ func listCandidates(opts commonOpts, req lsRequest, set placeCandidates) int {
 	var lines []string
 	for _, g := range set.groups {
 		for _, row := range g.Rows {
-			words := row.Group
-			if req.target == row.Group {
+			words := string(row.Group)
+			if req.target == words {
 				words = requestWords(req, true)
 			}
 			cmd := fmt.Sprintf("kae %s %s --at %d", req.verb, words, row.Number)
@@ -272,12 +272,12 @@ func (app *App) placePickerRow(group string, row placeRow, path string, parent i
 	display := app.displayPath(path)
 	it := picker.Item{
 		Label:  display,
-		Detail: row.Kind,
+		Detail: string(row.Kind),
 		Note:   fmt.Sprintf("#%d", row.Number),
 		Extra:  row.Account,
 		Value:  path,
 		Parent: parent,
-		Filter: display + " " + path + " " + row.Kind + " " + group,
+		Filter: display + " " + path + " " + string(row.Kind) + " " + group,
 	}
 	if parent >= 0 {
 		it.Label, it.Detail, it.Note, it.Extra, it.Depth = filepath.Base(path), "", "", "", 1

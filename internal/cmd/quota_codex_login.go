@@ -43,15 +43,15 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 	if len(current) == 0 {
 		return
 	}
-	fileUnverified := row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified
+	fileUnverified := row.State == constants.QuotaWatchUnavailable && row.liveFileFailure == quotaLiveFileUnverified
 	sampled := !replay && !fileUnverified && !r.retryFailed
 	if sampled {
-		view.retainElapsedCodexWindows(row.Tool, r.view.Windows, now)
+		view.retainElapsedCodexWindows(string(row.Tool), r.view.Windows, now)
 		row.State = constants.QuotaSampled
 	} else {
 		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
 		view = receipt.replay(view.Windows, now)
-		if r.retryFailed && !fileUnverified && row.State == constants.QuotaUnavailable {
+		if r.retryFailed && !fileUnverified && row.State == constants.QuotaWatchUnavailable {
 			row.State = constants.QuotaCacheReplay
 		}
 	}
@@ -137,7 +137,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 	allowQuota := readings != nil && app.managedCodexQuotaConsented()
 	quotaDue := func(row *quotaAccount, now time.Time) bool {
 		prior := readings[row.Account]
-		key := toolAccount{row.Tool, row.Account}
+		key := toolAccount{string(row.Tool), row.Account}
 		return allowQuota && row.managedQuotaDue && !clockReversed &&
 			usageOld(c.attemptedAt(key, row.generation), now) &&
 			(prior.generation != row.generation || usageOld(prior.lastCheck, now))
@@ -179,7 +179,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 			break
 		}
 		row, capturedAt := candidate.row, candidate.capturedAt
-		key := toolAccount{row.Tool, row.Account}
+		key := toolAccount{string(row.Tool), row.Account}
 		now := app.Now()
 		if capturedAt.After(now) {
 			continue
@@ -256,7 +256,7 @@ func (app *App) managedCodexQuotaConsented() bool {
 	return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance
 }
 
-func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (string, codex.OfficialQuota, bool) {
+func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (constants.QuotaManagedLogin, codex.OfficialQuota, bool) {
 	locks, err := app.acquireLocks([]string{constants.ToolCodex})
 	if err != nil {
 		return "", codex.OfficialQuota{}, false

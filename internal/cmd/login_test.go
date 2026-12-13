@@ -45,7 +45,7 @@ func TestLoginUnchangedAuthRefused(t *testing.T) {
 
 	code, out := captureStdout(t, func() int { return runLogin(ctx, app, opts, "claude", "main", false) })
 	mustExit(t, constants.ExitAuthUnchanged, code, out)
-	if !strings.Contains(out, constants.CodeAuthUnchanged) {
+	if !strings.Contains(out, string(constants.CodeAuthUnchanged)) {
 		t.Fatalf("expected error_code %q in output: %s", constants.CodeAuthUnchanged, out)
 	}
 	if !strings.Contains(out, "kae add --no-login claude main") {

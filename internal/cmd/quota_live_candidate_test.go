@@ -68,7 +68,7 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 		{
 			name: "one estimated crossing has passed", now: at.Add(2 * time.Minute),
 			windows: []usagelimit.Window{short, long}, forecasts: []usagelimit.Forecast{forecast(short, 120), forecast(long, 3600)},
-			wantReads: 1, wantFirstState: constants.ForecastStale, wantForecastCount: 2,
+			wantReads: 1, wantFirstState: string(constants.ForecastStale), wantForecastCount: 2,
 		},
 		{
 			name: "normal overview cache projection leaves the selected file unopened", now: at.Add(time.Minute),
@@ -109,7 +109,7 @@ func TestRetainedLiveForecastOnlyRevalidatesCurrentEvidence(t *testing.T) {
 			if kept != (tc.wantReads != 0) || reads != tc.wantReads || len(row.Forecasts) != tc.wantForecastCount {
 				t.Fatalf("retained=%t reads=%d forecasts=%+v", kept, reads, row.Forecasts)
 			}
-			if kept && (row.Forecasts[0].State != tc.wantFirstState || row.Forecasts[0].SecondsToLimit != nil) {
+			if kept && (row.Forecasts[0].State != constants.ForecastState(tc.wantFirstState) || row.Forecasts[0].SecondsToLimit != nil) {
 				t.Fatalf("passed forecast still presents a numeric estimate: %+v", row.Forecasts[0])
 			}
 		})
@@ -151,13 +151,13 @@ func TestQuotaLiveForecastWarmsUpAfterCacheOmitsWindow(t *testing.T) {
 				t.Helper()
 				clock = start.Add(time.Duration(minutes) * time.Minute)
 				report, _, err := collector.tick(t.Context())
-				if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 || report.Accounts[0].Forecasts[0].State != expected {
+				if err != nil || len(report.Accounts) != 1 || len(report.Accounts[0].Forecasts) != 1 || report.Accounts[0].Forecasts[0].State != constants.ForecastState(expected) {
 					t.Fatalf("scheduled tick at minute %d: report=%+v err=%v", minutes, report, err)
 				}
 			}
-			tick(0, constants.ForecastInsufficientHistory)
-			tick(11, constants.ForecastInsufficientHistory)
-			tick(22, constants.ForecastNumeric)
+			tick(0, string(constants.ForecastInsufficientHistory))
+			tick(11, string(constants.ForecastInsufficientHistory))
+			tick(22, string(constants.ForecastNumeric))
 			path := app.Paths.UsageCacheFile()
 			previous := readFile(t, path)
 			if refresh {
@@ -185,7 +185,7 @@ func TestQuotaLiveForecastWarmsUpAfterCacheOmitsWindow(t *testing.T) {
 				// A later reader can replace the shared cache again before the scheduled tick.
 				writeFile(t, path, previous)
 			}
-			tick(41, constants.ForecastInsufficientHistory)
+			tick(41, string(constants.ForecastInsufficientHistory))
 			if requests != 4 {
 				t.Fatalf("expected four scheduled provider requests, got %d", requests)
 			}
@@ -250,7 +250,7 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 		))}, nil
 	})}
 	history := quotaHistory{SchemaVersion: constants.SchemaVersion}
-	for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
+	for i, want := range []string{string(constants.ForecastInsufficientHistory), string(constants.ForecastInsufficientHistory), string(constants.ForecastNumeric)} {
 		now = start.Add(time.Duration(i) * 10 * time.Minute)
 		report, samples, err := collector.tickWithUsage(t.Context(), true, func(baseline quotaSnapshot) error {
 			if len(baseline.Accounts) != 2 || baseline.Accounts[0].State != constants.QuotaPending ||
@@ -264,7 +264,7 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 		}
 		history.Samples = append(history.Samples, samples...)
 		row := report.Accounts[0]
-		if row.Account != "main" || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != want {
+		if row.Account != "main" || row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastState(want) {
 			t.Fatalf("tick %d has unexpected account, sample or forecast state", i)
 		}
 		other := report.Accounts[1]
@@ -328,14 +328,14 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 	reopened.sharedCodexAccount = "main"
 	reopened.sharedFullInventory = true
 	reopened.readLiveQuota = collector.readLiveQuota
-	for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
+	for i, want := range []string{string(constants.ForecastInsufficientHistory), string(constants.ForecastInsufficientHistory), string(constants.ForecastNumeric)} {
 		now = now.Add(10 * time.Minute)
 		result, fresh, err := reopened.tickWithUsage(t.Context(), true, nil)
 		if err != nil || len(result.Accounts) != 2 || len(fresh) != 1 || reads != 5+i || requests != 5+i {
 			t.Fatalf("restarted tick %d: accounts=%d samples=%d reads=%d requests=%d err=%v", i, len(result.Accounts), len(fresh), reads, requests, err)
 		}
 		row := result.Accounts[0]
-		if row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != want {
+		if row.State != constants.QuotaSampled || len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastState(want) {
 			t.Fatalf("restarted tick %d: state=%q forecasts=%+v, want sampled with %q", i, row.State, row.Forecasts, want)
 		}
 	}
@@ -347,13 +347,13 @@ func TestQuotaSharedFileWatchStaysOnSelectedAccount(t *testing.T) {
 	selectAccount("side")
 	now = now.Add(10 * time.Minute)
 	report, samples, err = collector.tickWithUsage(t.Context(), true, nil)
-	if err != nil || len(report.Accounts) != 2 || report.Accounts[0].State != constants.QuotaUnavailable ||
+	if err != nil || len(report.Accounts) != 2 || report.Accounts[0].State != constants.QuotaWatchUnavailable ||
 		report.Accounts[1].Active == nil || !*report.Accounts[1].Active || len(samples) != 0 || reads != 7 || requests != 7 {
 		t.Fatal("full inventory must show the new selection without collecting for it")
 	}
 	collector.sharedFullInventory = false
 	report, samples, err = collector.tick(t.Context())
-	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable ||
+	if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaWatchUnavailable ||
 		len(samples) != 0 || reads != 7 || requests != 7 {
 		t.Fatal("watch continued collecting after the shared selection changed")
 	}
@@ -454,7 +454,7 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 				baseline = func(initial quotaSnapshot) error {
 					want := constants.QuotaPending
 					if tc.invalidCapture {
-						want = constants.QuotaUnavailable
+						want = constants.QuotaWatchUnavailable
 					}
 					if len(initial.Accounts) != 1 || initial.Accounts[0].State != want {
 						t.Fatalf("unexpected baseline eligibility, want %s", want)
@@ -464,7 +464,7 @@ func TestQuotaWatchChecksCapturedExpiryPerAccount(t *testing.T) {
 				}
 			}
 			report, _, err := collector.tickWithUsage(t.Context(), true, baseline)
-			wantState, wantRequests := constants.QuotaUnavailable, 0
+			wantState, wantRequests := constants.QuotaWatchUnavailable, 0
 			if tc.liveFile && !tc.invalidCapture {
 				wantState, wantRequests = constants.QuotaSampled, 1
 			}
@@ -553,7 +553,7 @@ func TestQuotaIsolatedLiveChecksPersistOnlyConclusiveSavedScopeFailure(t *testin
 				return nil
 			}
 			report, _, err := collector.tick(t.Context())
-			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaUnavailable || read != test.read || revoked != test.revoke || len(clockSteps) != 0 {
+			if err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaWatchUnavailable || read != test.read || revoked != test.revoke || len(clockSteps) != 0 {
 				t.Fatalf("isolated saved check: read=%v revoked=%v pending clock reads=%d report=%+v err=%v", read, revoked, len(clockSteps), report, err)
 			}
 		})
@@ -650,8 +650,8 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	}
 	check := func(report quotaSnapshot, wantMain, requestAuth string) {
 		t.Helper()
-		if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || report.Accounts[0].State != wantMain ||
-			report.Accounts[0].RequestAuthentication != requestAuth || report.Accounts[1].State != constants.QuotaUnavailable {
+		if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || report.Accounts[0].State != constants.QuotaWatchState(wantMain) ||
+			report.Accounts[0].RequestAuthentication != constants.QuotaRequestAuthentication(requestAuth) || report.Accounts[1].State != constants.QuotaWatchUnavailable {
 			t.Fatalf("expected fresh scope result=%s auth=%s and unrelated account unavailable, got %+v", wantMain, requestAuth, report.Accounts)
 		}
 	}
@@ -659,7 +659,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		if reads != 0 || requests != 0 || baseline.Phase != constants.QuotaPhaseBaseline {
 			t.Fatalf("baseline ran acquisition: reads=%d requests=%d phase=%s", reads, requests, baseline.Phase)
 		}
-		check(baseline, constants.QuotaPending, "")
+		check(baseline, string(constants.QuotaPending), "")
 		if row := baseline.Accounts[0]; row.LiveFileStatus != "" || len(row.Forecasts) != 0 {
 			t.Fatal("baseline asserted successful live acquisition")
 		}
@@ -669,12 +669,12 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 1 || requests != 1 || len(samples) != 1 {
 		t.Fatalf("first sample did not use live fallback exactly once: reads=%d requests=%d samples=%d err=%v", reads, requests, len(samples), err)
 	}
-	check(first, constants.QuotaSampled, "")
+	check(first, string(constants.QuotaSampled), "")
 	checkReasons(first, true, false, true)
 	// The trial applies only to an expired capture, so its row names that expiry
 	// whether or not live_file_status is requested.
 	for _, row := range first.Accounts {
-		if row.Account == "side" && (row.State != constants.QuotaUnavailable || row.UnavailableReason != constants.QuotaSavedAccessExpired) {
+		if row.Account == "side" && (row.State != constants.QuotaWatchUnavailable || row.UnavailableReason != constants.QuotaSavedAccessExpired) {
 			t.Fatalf("file-trial row without its expiry reason: %+v", row)
 		}
 	}
@@ -686,7 +686,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 1 || requests != 1 {
 		t.Fatalf("stdin projection touched live credentials or provider: reads=%d requests=%d err=%v", reads, requests, err)
 	}
-	check(projected, constants.QuotaCacheReplay, "")
+	check(projected, string(constants.QuotaCacheReplay), "")
 	checkReasons(projected, false, false, false)
 	if row := projected.Accounts[0]; row.Usage == nil || row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
 		row.Usage.ObservedAt != start.Format(time.RFC3339Nano) || row.SampledSnapshotAt != "" || len(row.Forecasts) != 0 {
@@ -696,7 +696,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 1 || requests != 1 || len(none) != 0 {
 		t.Fatalf("cache replay touched live credentials or added evidence: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
-	check(replay, constants.QuotaCacheReplay, "")
+	check(replay, string(constants.QuotaCacheReplay), "")
 	checkReasons(replay, true, false, false)
 	if len(replay.Accounts[0].Forecasts) != 0 {
 		t.Fatal("cache replay presented a live forecast")
@@ -706,13 +706,13 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 2 || requests != 2 || len(secondSamples) != 1 {
 		t.Fatalf("second sample did not continue verified scope: reads=%d requests=%d samples=%d err=%v", reads, requests, len(secondSamples), err)
 	}
-	check(second, constants.QuotaSampled, "")
+	check(second, string(constants.QuotaSampled), "")
 	clock = start.Add(22 * time.Minute)
 	third, thirdSamples, err := collector.tick(t.Context())
 	if err != nil || reads != 3 || requests != 3 || len(thirdSamples) != 1 {
 		t.Fatalf("third sample did not continue verified scope: reads=%d requests=%d samples=%d err=%v", reads, requests, len(thirdSamples), err)
 	}
-	check(third, constants.QuotaSampled, "")
+	check(third, string(constants.QuotaSampled), "")
 	if len(third.Accounts[0].Forecasts) != 1 || third.Accounts[0].Forecasts[0].State != constants.ForecastNumeric ||
 		third.Accounts[0].Forecasts[0].SecondsToLimit == nil || *third.Accounts[0].Forecasts[0].SecondsToLimit != 9240 {
 		t.Fatalf("three matched responses failed to produce the expected forecast: %+v", third.Accounts[0].Forecasts)
@@ -776,7 +776,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 7 || requests != 3 || len(none) != 0 {
 		t.Fatalf("mismatched bearer regressed to request: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
-	check(mismatched, constants.QuotaUnavailable, "")
+	check(mismatched, string(constants.QuotaWatchUnavailable), "")
 	checkReasons(mismatched, true, true, false)
 
 	clock = start.Add(33 * time.Minute)
@@ -788,7 +788,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 8 || requests != 4 {
 		t.Fatalf("expected fresh response across restart, reads=%d requests=%d err=%v", reads, requests, err)
 	}
-	check(afterRestart, constants.QuotaSampled, "")
+	check(afterRestart, string(constants.QuotaSampled), "")
 	if f := afterRestart.Accounts[0].Forecasts; len(f) != 1 || f[0].State != constants.ForecastInsufficientHistory {
 		t.Fatalf("restart unexpectedly bridged a live credential gap: %+v", f)
 	}
@@ -800,14 +800,14 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 9 || requests != 5 || len(none) != 0 {
 		t.Fatalf("rotation and auth rejection were not independent: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
-	check(rejected, constants.QuotaCredentialChanged, constants.QuotaRequestAuthRejected)
+	check(rejected, string(constants.QuotaCredentialChanged), string(constants.QuotaRequestAuthRejected))
 	checkReasons(rejected, true, false, false)
 	clock = start.Add(45 * time.Minute)
 	cooldown, none, err := reopened.tick(t.Context())
 	if err != nil || reads != 9 || requests != 5 || len(none) != 0 {
 		t.Fatalf("cooldown touched live credentials or added evidence: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
-	check(cooldown, constants.QuotaCooldown, "")
+	check(cooldown, string(constants.QuotaCooldown), "")
 	checkReasons(cooldown, true, false, false)
 
 	clock = start.Add(55 * time.Minute)
@@ -817,7 +817,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 10 || requests != 5 || len(none) != 0 {
 		t.Fatalf("bearer expired during resolution reached the provider: reads=%d requests=%d samples=%d err=%v", reads, requests, len(none), err)
 	}
-	check(expired, constants.QuotaUnavailable, "")
+	check(expired, string(constants.QuotaWatchUnavailable), "")
 	checkReasons(expired, true, true, false)
 
 	clock = start.Add(58 * time.Minute)
@@ -827,7 +827,7 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 	if err != nil || reads != 11 || requests != 6 || len(newSamples) != 1 {
 		t.Fatalf("rotated live bearer failed after eligible acquisition: reads=%d requests=%d samples=%d err=%v", reads, requests, len(newSamples), err)
 	}
-	check(rotated, constants.QuotaSampled, "")
+	check(rotated, string(constants.QuotaSampled), "")
 	if f := rotated.Accounts[0].Forecasts; len(f) != 1 || f[0].State != constants.ForecastInsufficientHistory {
 		t.Fatalf("new scope borrowed earlier forecast evidence: %+v", f)
 	}
@@ -835,33 +835,33 @@ func TestQuotaLiveCandidateUsesVerifiedIsolatedBearer(t *testing.T) {
 		minutes int
 		state   string
 	}{
-		{68, constants.ForecastInsufficientHistory},
-		{78, constants.ForecastNumeric},
-		{88, constants.QuotaRequestFailed},
-		{89, constants.QuotaCooldown},
-		{98, constants.ForecastInsufficientHistory},
-		{108, constants.ForecastInsufficientHistory},
-		{118, constants.ForecastNumeric},
+		{68, string(constants.ForecastInsufficientHistory)},
+		{78, string(constants.ForecastNumeric)},
+		{88, string(constants.QuotaRequestFailed)},
+		{89, string(constants.QuotaCooldown)},
+		{98, string(constants.ForecastInsufficientHistory)},
+		{108, string(constants.ForecastInsufficientHistory)},
+		{118, string(constants.ForecastNumeric)},
 	} {
 		clock = start.Add(time.Duration(next.minutes) * time.Minute)
-		capWithReadError = next.state == constants.QuotaRequestFailed
+		capWithReadError = constants.QuotaWatchState(next.state) == constants.QuotaRequestFailed
 		readsBefore, requestsBefore := reads, requests
 		report, samples, err := reopened.tick(t.Context())
 		if err != nil || len(report.Accounts) != 2 {
 			t.Fatalf("minute %d: invalid snapshot: %v", next.minutes, err)
 		}
 		row := report.Accounts[0]
-		switch next.state {
+		switch constants.QuotaWatchState(next.state) {
 		case constants.QuotaRequestFailed, constants.QuotaCooldown:
-			if row.State != next.state || len(samples) != 0 || len(row.Forecasts) != 0 {
+			if row.State != constants.QuotaWatchState(next.state) || len(samples) != 0 || len(row.Forecasts) != 0 {
 				t.Fatalf("minute %d: expected %s without quota evidence", next.minutes, next.state)
 			}
-			if next.state == constants.QuotaCooldown && (reads != readsBefore || requests != requestsBefore) {
+			if constants.QuotaWatchState(next.state) == constants.QuotaCooldown && (reads != readsBefore || requests != requestsBefore) {
 				t.Fatal("response rejection did not preserve the acquisition cooldown")
 			}
 		default:
 			if row.State != constants.QuotaSampled || len(samples) != 1 ||
-				len(row.Forecasts) != 1 || row.Forecasts[0].State != next.state {
+				len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastState(next.state) {
 				t.Fatalf("minute %d: expected forecast state %s, got %+v", next.minutes, next.state, row.Forecasts)
 			}
 		}
@@ -911,10 +911,10 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 		savedUsable    bool
 		sideAPIKey     bool
 		lateRollback   bool
-		want           string
+		want           constants.QuotaWatchState
 		wantStatus     string
 	}{
-		{name: "default has no live request", report: true, reportUsed: true, want: constants.QuotaUnavailable},
+		{name: "default has no live request", report: true, reportUsed: true, want: constants.QuotaWatchUnavailable},
 		{name: "explicit opt-in uses selected file", flag: true, want: constants.QuotaSampled},
 		{name: "legacy status has no success value", flag: true, report: true, want: constants.QuotaSampled},
 		{name: "API key has no isolated file hint", flag: true, report: true, sideAPIKey: true, want: constants.QuotaSampled},
@@ -960,10 +960,10 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 			if err := state.Save(f.app.Paths.StateFile(), f.tick); err != nil {
 				t.Fatal(err)
 			}
-		}, want: constants.QuotaUnavailable, wantStatus: constants.QuotaLiveFileNotSelected},
+		}, want: constants.QuotaWatchUnavailable, wantStatus: string(constants.QuotaLiveFileNotSelected)},
 		{name: "selected keyring setting is refused", flag: true, report: true, setup: func(t *testing.T, f quotaSourceFixture) {
 			writeFile(t, f.config, "cli_auth_credentials_store = \"keyring\"\n")
-		}, want: constants.QuotaUnavailable, wantStatus: constants.QuotaLiveFileUnverified},
+		}, want: constants.QuotaWatchUnavailable, wantStatus: string(constants.QuotaLiveFileUnverified)},
 		{name: "redirected saved credential reference is refused", flag: true, setup: func(t *testing.T, f quotaSourceFixture) {
 			dir := f.app.Paths.AccountDir(f.key.tool, f.key.account)
 			acc, found, err := account.Load(dir)
@@ -976,11 +976,11 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 			if err := account.Save(dir, acc); err != nil {
 				t.Fatal(err)
 			}
-		}, want: constants.QuotaUnavailable},
+		}, want: constants.QuotaWatchUnavailable},
 		{name: "mismatched live login is refused", flag: true, setup: func(t *testing.T, f quotaSourceFixture) {
 			wrong, _ := quotaLiveLogin("fixture-other", "fixture-other", workspace, f.app.Now().Add(time.Hour))
 			writeFile(t, f.auth, string(wrong))
-		}, want: constants.QuotaUnavailable},
+		}, want: constants.QuotaWatchUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newQuotaSourceFixture(t)
@@ -1078,14 +1078,14 @@ func TestQuotaWatchCodexLiveFileOptIn(t *testing.T) {
 			if code != constants.ExitOK || json.Unmarshal([]byte(raw), &report) != nil ||
 				len(report.Accounts) != 2 || report.Accounts[0].Account != "main" ||
 				report.Accounts[0].State != tc.want || report.Accounts[1].Account != "side" ||
-				report.Accounts[1].State != constants.QuotaUnavailable {
+				report.Accounts[1].State != constants.QuotaWatchUnavailable {
 				t.Fatalf("watch did not report the expected scoped result: exit=%d accounts=%+v", code, report.Accounts)
 			}
 			wantSide := ""
 			if tc.flag && tc.report && !tc.sideAPIKey {
-				wantSide = constants.QuotaLiveFileNotSelected
+				wantSide = string(constants.QuotaLiveFileNotSelected)
 			}
-			if report.Accounts[0].LiveFileStatus != tc.wantStatus || report.Accounts[1].LiveFileStatus != wantSide ||
+			if report.Accounts[0].LiveFileStatus != constants.QuotaLiveFileStatus(tc.wantStatus) || report.Accounts[1].LiveFileStatus != constants.QuotaLiveFileStatus(wantSide) ||
 				(wantSide == "" && tc.wantStatus == "" && strings.Contains(raw, `"live_file_status"`)) {
 				t.Fatalf("unexpected negotiated status in quota snapshot: main=%q side=%q", report.Accounts[0].LiveFileStatus, report.Accounts[1].LiveFileStatus)
 			}
@@ -1369,7 +1369,7 @@ func TestOverviewQuotaWatchRefreshesVerifiedCodexFilesBeforeNextTick(t *testing.
 	refreshed := decode()
 	checkSample(refreshed.Accounts[0])
 	refused := refreshed.Accounts[1]
-	if !refreshed.RefreshProjection || refused.State != constants.QuotaUnavailable ||
+	if !refreshed.RefreshProjection || refused.State != constants.QuotaWatchUnavailable ||
 		refused.LiveFileStatus != constants.QuotaLiveFileUnverified || refused.Usage == nil ||
 		len(refused.Usage.Windows) != 1 || refused.Usage.Windows[0].UsedPercent != 35 ||
 		refused.Usage.ObservedAt != start.Add(-9*time.Minute).Format(time.RFC3339) {
@@ -1562,7 +1562,7 @@ func TestOverviewQuotaWatchUsesInactiveManagedCodexFile(t *testing.T) {
 				t.Fatalf("invalid overview watch output, exit=%d", code)
 			}
 			row := report.Accounts[0]
-			if tc.change == "user" && (row.LiveFileStatus != constants.QuotaLiveFileUnverified || row.State != constants.QuotaUnavailable || baseline.Accounts[0].LiveFileStatus != "" ||
+			if tc.change == "user" && (row.LiveFileStatus != constants.QuotaLiveFileUnverified || row.State != constants.QuotaWatchUnavailable || baseline.Accounts[0].LiveFileStatus != "" ||
 				row.Usage == nil || row.Usage.ObservedAt != now.UTC().Format(time.RFC3339) ||
 				len(row.Usage.Windows) != 1 || row.Usage.Windows[0].UsedPercent != 64) {
 				t.Fatalf("normal watch lost the retained receipt or the reason for refusing a different user: %+v", row)
@@ -1822,7 +1822,7 @@ func TestQuotaWatchRestartsForecastAfterUnverifiedLiveLogin(t *testing.T) {
 		}
 		row := report.Accounts[0]
 		if i == 3 {
-			if requests != before || len(samples) != 0 || row.State != constants.QuotaUnavailable ||
+			if requests != before || len(samples) != 0 || row.State != constants.QuotaWatchUnavailable ||
 				row.liveFileFailure != quotaLiveFileUnverified || len(row.Forecasts) != 0 {
 				t.Fatalf("mismatched login did not stop acquisition: state=%s requests=%d samples=%d", row.State, requests-before, len(samples))
 			}
@@ -1927,7 +1927,7 @@ func TestQuotaWatchIsolatedSwitchKeepsForecastHistorySeparate(t *testing.T) {
 					t.Fatal("watch did not report the selected isolated account")
 				}
 				other := snapshot.Accounts[1-selectedIndex]
-				if other.Account != sibling.name || other.State != constants.QuotaUnavailable || other.Usage != nil || len(other.Forecasts) != 0 {
+				if other.Account != sibling.name || other.State != constants.QuotaWatchUnavailable || other.Usage != nil || len(other.Forecasts) != 0 {
 					t.Fatalf("unselected %s inherited a current reading or forecast", sibling.name)
 				}
 				row := snapshot.Accounts[selectedIndex]

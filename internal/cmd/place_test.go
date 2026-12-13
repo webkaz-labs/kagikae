@@ -90,7 +90,7 @@ func wantSession(t *testing.T, user string) string {
 func kindsAndPaths(rows []placeRow) []string {
 	out := []string{}
 	for _, row := range rows {
-		out = append(out, row.Kind+" "+row.Path)
+		out = append(out, string(row.Kind)+" "+row.Path)
 	}
 	return out
 }
@@ -209,14 +209,14 @@ func TestToolPlacesInARepositoryFollowTheMeasuredRules(t *testing.T) {
 	}
 	for i, applies := range [][]string{
 		nil,
-		nil,                                   // the session row
-		{constants.PlaceAppliesSettings},      // cwd's settings.json
-		{constants.PlaceAppliesSkillsAgents},  // sub's settings.json does not apply from sub/mid
-		{constants.PlaceAppliesLocalSettings}, // the root's settings.local.json
-		{constants.PlaceAppliesInstructions},
+		nil,                                      // the session row
+		{string(constants.PlaceAppliesSettings)}, // cwd's settings.json
+		{string(constants.PlaceAppliesSkillsAgents)},  // sub's settings.json does not apply from sub/mid
+		{string(constants.PlaceAppliesLocalSettings)}, // the root's settings.local.json
+		{string(constants.PlaceAppliesInstructions)},
 		nil,
 	} {
-		if !slices.Equal(claude[i].Applies, applies) {
+		if !slices.Equal(constants.TokenStrings(claude[i].Applies), applies) {
 			t.Fatalf("row %d (%s) applies %v, want %v", i+1, claude[i].Path, claude[i].Applies, applies)
 		}
 	}
@@ -321,12 +321,12 @@ func TestToolPlacesOutsideARepository(t *testing.T) {
 	writeFile(t, filepath.Join(parent, ".claude", "AGENTS.md"), "# parent\n")
 	claude = placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if len(claude) != 4 || claude[2].Path != filepath.Join(parent, ".claude") ||
-		!slices.Equal(claude[2].Applies, []string{constants.PlaceAppliesInstructions}) {
+		!slices.Equal(claude[2].Applies, []constants.PlaceApplies{constants.PlaceAppliesInstructions}) {
 		t.Fatalf("claude places with the parent's AGENTS.md: %v %+v", kindsAndPaths(claude), claude)
 	}
 	if code, out := captureStdout(t, func() int {
 		return runLsRequest(context.Background(), app, commonOpts{Format: formatText}, lsRequest{target: constants.ToolClaude})
-	}); code != 0 || !strings.Contains(out, "Applies") || !strings.Contains(out, constants.PlaceAppliesInstructions) {
+	}); code != 0 || !strings.Contains(out, "Applies") || !strings.Contains(out, string(constants.PlaceAppliesInstructions)) {
 		t.Fatalf("the human table says what applies = %d %q", code, out)
 	}
 	if code, out := captureStdout(t, func() int {
@@ -651,7 +651,7 @@ func TestLsPlacesOnlyPreservesToolRows(t *testing.T) {
 			code, projected := captureStdout(t, func() int { return runLsRequest(t.Context(), app, commonOpts{Format: formatJSON}, req) })
 			mustExit(t, constants.ExitOK, code, projected)
 			report := decodeReport[toolPlacesReport](t, projected, "ls_tool_places_report")
-			if report.Tool != tool || !reflect.DeepEqual(report.Places, original.Places) {
+			if report.Tool != constants.ToolName(tool) || !reflect.DeepEqual(report.Places, original.Places) {
 				t.Fatalf("projection changed place fields/order:\n%s\noriginal:\n%s", projected, full)
 			}
 			if (len(report.Places) == 0) != (tool == constants.ToolCopilot) {
@@ -706,8 +706,8 @@ func TestBareLsJSONAddsPlacesBesideAccounts(t *testing.T) {
 	report := decodeReport[bareLsReport](t, out, "ls_report")
 	var groups []string
 	for _, row := range report.Places {
-		if len(groups) == 0 || groups[len(groups)-1] != row.Group {
-			groups = append(groups, row.Group)
+		if len(groups) == 0 || groups[len(groups)-1] != string(row.Group) {
+			groups = append(groups, string(row.Group))
 		}
 	}
 	// claude has a project level here; codex has none and is not bound; no
@@ -919,8 +919,8 @@ func TestProjectLevelsInARepositoryRootedAtHome(t *testing.T) {
 	}; !slices.Equal(got, want) {
 		t.Fatalf("claude places:\n got %v\nwant %v", got, want)
 	}
-	if !slices.Equal(claude[2].Applies, []string{constants.PlaceAppliesLocalSettings}) ||
-		!slices.Equal(claude[3].Applies, []string{constants.PlaceAppliesSkillsAgents}) {
+	if !slices.Equal(claude[2].Applies, []constants.PlaceApplies{constants.PlaceAppliesLocalSettings}) ||
+		!slices.Equal(claude[3].Applies, []constants.PlaceApplies{constants.PlaceAppliesSkillsAgents}) {
 		t.Fatalf("applies: %v / %v", claude[2].Applies, claude[3].Applies)
 	}
 	repo := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo}, "ls_group_report")
@@ -956,7 +956,7 @@ func TestProjectLevelsThroughASymlinkIntoARepository(t *testing.T) {
 	}
 	claude := placesOf(t, app, lsRequest{target: constants.ToolClaude}, "ls_tool_report")
 	if len(claude) != 3 || claude[2].Path != filepath.Join(repo, ".claude") ||
-		!slices.Equal(claude[2].Applies, []string{constants.PlaceAppliesLocalSettings}) {
+		!slices.Equal(claude[2].Applies, []constants.PlaceApplies{constants.PlaceAppliesLocalSettings}) {
 		t.Fatalf("claude places: %v %+v", kindsAndPaths(claude), claude)
 	}
 	rows := placesOf(t, app, lsRequest{target: constants.PlaceGroupRepo}, "ls_group_report")

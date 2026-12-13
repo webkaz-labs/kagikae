@@ -59,7 +59,7 @@ func liveStoreCredentialState(ctx context.Context, tool string, env adapter.Env,
 
 // credentialRank orders the freshness states from unknown to stale, so two
 // readings of one account can be compared.
-func credentialRank(state string) int {
+func credentialRank(state constants.CredentialState) int {
 	switch state {
 	case constants.CredentialOK:
 		return 1
@@ -74,7 +74,7 @@ func credentialRank(state string) int {
 
 // liveCredentialWorse requires a live login that needs attention and has a
 // worse state than its snapshot. Doctor uses it to avoid duplicate findings.
-func liveCredentialWorse(live, snapshot string) bool {
+func liveCredentialWorse(live, snapshot constants.CredentialState) bool {
 	needsAttention := live == constants.CredentialExpiring || live == constants.CredentialStale
 	return needsAttention && credentialRank(live) > credentialRank(snapshot)
 }
@@ -132,7 +132,7 @@ func (app *App) activeLiveCredentials(ctx context.Context, toolFilter string) []
 // liveCredentialWorse says it adds to the snapshot finding. snapshot maps each tool
 // to its active account's snapshot state; a tool absent from it (an unavailable
 // secret backend, a snapshot kae could not judge) counts as unknown.
-func liveCredentialChecks(lives []activeLiveCredential, snapshot map[string]string, now time.Time) []adapter.Check {
+func liveCredentialChecks(lives []activeLiveCredential, snapshot map[string]constants.CredentialState, now time.Time) []adapter.Check {
 	checks := []adapter.Check{}
 	for _, live := range lives {
 		if !liveCredentialWorse(live.cred.State, snapshot[live.tool]) {

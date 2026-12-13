@@ -214,7 +214,7 @@ func TestOverviewHistoryKeepsOneCodexRoute(t *testing.T) {
 	owner := quotaHistoryOwner{toolAccount{constants.ToolCodex, "main"}, "2026-06-10T00:00:00Z"}
 	sample := func(minute int, used float64, source string) quotaHistorySample {
 		return quotaHistorySample{
-			Tool: owner.tool, Account: owner.account, AccountGeneration: owner.generation, CodexSource: source,
+			Tool: constants.QuotaTool(owner.tool), Account: owner.account, AccountGeneration: owner.generation, CodexSource: source,
 			Sample: usagelimit.Sample{At: base.Add(time.Duration(minute) * time.Minute), Window: usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: reset}},
 		}
 	}
@@ -261,7 +261,7 @@ func TestManagedCodexReceiptRolloverAndRollback(t *testing.T) {
 	}}
 	newRow := func(attempted bool) quotaAccount {
 		return quotaAccount{
-			Tool: constants.ToolCodex, Account: "main", State: constants.QuotaUnavailable, Forecasts: []usagelimit.Forecast{},
+			Tool: constants.ToolCodex, Account: "main", State: constants.QuotaWatchUnavailable, Forecasts: []usagelimit.Forecast{},
 			generation: generation, managedQuotaAttempted: attempted,
 		}
 	}

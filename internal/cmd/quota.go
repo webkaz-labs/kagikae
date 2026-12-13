@@ -309,8 +309,8 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				if reportLiveFileUsed && !row.liveFileSampledAt.IsZero() {
 					row.LiveFileStatus = constants.QuotaLiveFileSampled
 				} else if reportLiveFileStatus {
-					row.LiveFileStatus = string(row.liveFileFailure)
-				} else if reportOverviewFileFailure && row.State == constants.QuotaUnavailable && row.liveFileFailure == quotaLiveFileUnverified {
+					row.LiveFileStatus = row.liveFileFailure
+				} else if reportOverviewFileFailure && row.State == constants.QuotaWatchUnavailable && row.liveFileFailure == quotaLiveFileUnverified {
 					row.LiveFileStatus = constants.QuotaLiveFileUnverified
 				}
 			}
@@ -555,19 +555,19 @@ func printQuotaSnapshot(report quotaSnapshot) {
 	}
 	printSharedClaudeUsage(report.SharedClaudeUsage, report.ObservedAt)
 	for _, row := range report.Accounts {
-		state := quotaStateText(row.State)
+		state := quotaStateText(string(row.State))
 		rejected := row.RequestAuthentication == constants.QuotaRequestAuthRejected
 		requestFailed := row.State == constants.QuotaRequestFailed || rejected
 		var retainedReading string
-		if (row.State == constants.QuotaUnavailable || requestFailed) && row.Usage != nil && len(row.Usage.Windows) > 0 {
+		if (row.State == constants.QuotaWatchUnavailable || requestFailed) && row.Usage != nil && len(row.Usage.Windows) > 0 {
 			switch row.Usage.Source {
 			case constants.UsageSourceLocal:
 				retainedReading = l10n.Sprintf("local usage reading")
 			case constants.UsageSourceCache:
-				retainedReading = quotaStateText(constants.QuotaCacheReplay)
+				retainedReading = quotaStateText(string(constants.QuotaCacheReplay))
 			}
 		}
-		if row.State == constants.QuotaUnavailable && retainedReading != "" {
+		if row.State == constants.QuotaWatchUnavailable && retainedReading != "" {
 			state = retainedReading
 		}
 		// An expiry matters only while a window is missing or stale, and a
@@ -594,7 +594,7 @@ func printQuotaSnapshot(report quotaSnapshot) {
 				state += "; " + rejection
 			}
 		}
-		if requestFailed && row.State != constants.QuotaUnavailable && retainedReading != "" {
+		if requestFailed && row.State != constants.QuotaWatchUnavailable && retainedReading != "" {
 			state += "; " + retainedReading
 		}
 		var auth string
@@ -716,7 +716,7 @@ func quotaUsageParts(windows []usagelimit.Window, forecasts []usagelimit.Forecas
 
 func quotaForecastText(f usagelimit.Forecast, now time.Time) string {
 	if f.State != constants.ForecastNumeric || f.SecondsToLimit == nil {
-		return quotaStateText(f.State)
+		return quotaStateText(string(f.State))
 	}
 	if remaining := f.RemainingAt(now); remaining > 0 {
 		return l10n.Sprintf("at this pace, about %s until the limit", usagelimit.CompactDuration(remaining))
@@ -730,37 +730,37 @@ func quotaForecastLabel(f usagelimit.Forecast) string {
 
 func quotaStateText(state string) string {
 	switch state {
-	case constants.QuotaPending:
+	case string(constants.QuotaPending):
 		return l10n.Sprintf("waiting for provider response")
-	case constants.QuotaSampled:
+	case string(constants.QuotaSampled):
 		return l10n.Sprintf("response received")
-	case constants.QuotaCooldown:
+	case string(constants.QuotaCooldown):
 		return l10n.Sprintf("waiting for next request")
-	case constants.QuotaCacheReplay:
+	case string(constants.QuotaCacheReplay):
 		return l10n.Sprintf("saved reading; no new observation")
-	case constants.QuotaCredentialChanged:
+	case string(constants.QuotaCredentialChanged):
 		return l10n.Sprintf("credentials changed")
-	case constants.QuotaRequestFailed:
+	case string(constants.QuotaRequestFailed):
 		return l10n.Sprintf("request failed")
-	case constants.ForecastNumeric:
+	case string(constants.ForecastNumeric):
 		return l10n.Sprintf("conditional pace estimate")
-	case constants.ForecastReached:
+	case string(constants.ForecastReached):
 		return l10n.Sprintf("at the limit")
-	case constants.ForecastInsufficientHistory:
+	case string(constants.ForecastInsufficientHistory):
 		return l10n.Sprintf("not enough observations")
-	case constants.ForecastFlat:
+	case string(constants.ForecastFlat):
 		return l10n.Sprintf("usage is flat")
-	case constants.ForecastStale:
+	case string(constants.ForecastStale):
 		return l10n.Sprintf("stale observation")
-	case constants.ForecastMissingReset:
+	case string(constants.ForecastMissingReset):
 		return l10n.Sprintf("reset time unknown")
-	case constants.ForecastResetContinuityUnknown:
+	case string(constants.ForecastResetContinuityUnknown):
 		return l10n.Sprintf("reset continuity unknown")
-	case constants.ForecastResetFirst:
+	case string(constants.ForecastResetFirst):
 		return l10n.Sprintf("at this pace, reset comes first")
-	case constants.ForecastUnstable:
+	case string(constants.ForecastUnstable):
 		return l10n.Sprintf("no steady usage pace in recent readings")
-	case constants.ForecastClockReversed:
+	case string(constants.ForecastClockReversed):
 		return l10n.Sprintf("clock moved backwards")
 	default:
 		return l10n.Sprintf("quota unavailable")

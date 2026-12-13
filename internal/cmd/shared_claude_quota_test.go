@@ -90,7 +90,7 @@ func TestClaudeIsolatedStatuslineReplayStaysDisplayOnly(t *testing.T) {
 			t.Fatalf("unexpected local snapshot at step %d: %v", i, err)
 		}
 		main, side := snapshot.Accounts[0], snapshot.Accounts[1]
-		if main.Account != "main" || main.State != constants.QuotaUnavailable || main.Usage == nil ||
+		if main.Account != "main" || main.State != constants.QuotaWatchUnavailable || main.Usage == nil ||
 			main.Usage.Source != constants.UsageSourceLocal || main.Usage.Observation == nil ||
 			main.Usage.Observation.Delivery != constants.UsageDeliveryLocalFile ||
 			main.Usage.Observation.TimeBasis != constants.UsageTimeBasisUnknown || main.Usage.Observation.At != "" ||

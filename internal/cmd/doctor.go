@@ -242,7 +242,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	// backend resolved above; skip when it is unavailable. snapshotCtx is the one
 	// read cache the snapshot readers below share (credentialHealthChecks says why).
 	snapshotCtx := secret.WithReadCache(ctx)
-	var activeSnapshots map[string]string
+	var activeSnapshots map[string]constants.CredentialState
 	if err == nil {
 		healthChecks, snapshots := app.credentialHealthChecks(snapshotCtx, be, toolFilter)
 		activeSnapshots = snapshots
@@ -388,10 +388,10 @@ func (app *App) companionChecks(ctx context.Context, be secret.Backend) []adapte
 // It also returns the snapshot state of each tool's active account, which doctor's
 // live half (liveCredentialChecks) is judged against. A tool whose active snapshot
 // kae could not judge is absent from the map.
-func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, toolFilter string) ([]adapter.Check, map[string]string) {
+func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, toolFilter string) ([]adapter.Check, map[string]constants.CredentialState) {
 	cached := secret.Cached(be)
 	checks := []adapter.Check{}
-	activeStates := map[string]string{}
+	activeStates := map[string]constants.CredentialState{}
 	st, stErr := app.loadState()
 	active := activeOf(st, stErr)
 	accounts, err := account.List(app.Paths.AccountsDir())

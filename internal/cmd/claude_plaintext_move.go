@@ -290,7 +290,7 @@ func restoreClaudePlaintextAside(aside, path string, preserved bool) {
 // warning. A file a condition left in place has none. Each warning names a
 // path, a record ID or account names, never a token, id or email.
 var claudePlaintextReported = map[claudePlaintextOutcome]struct {
-	token string
+	token constants.ClaudePlaintextMoveOutcome
 	warn  func(path string, r claudePlaintextResult)
 }{
 	claudePlaintextMoved: {constants.ClaudePlaintextMoveMoved, func(path string, r claudePlaintextResult) {

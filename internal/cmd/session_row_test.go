@@ -472,7 +472,7 @@ func TestSessionRowNeverCarriesACredential(t *testing.T) {
 			if strings.Contains(stdout+stderr, canary) {
 				t.Fatalf("%+v %s leaked a credential value:\n%s\n%s", req, format, stdout, stderr)
 			}
-			if format == formatJSON && req.at == 0 && !regexp.MustCompile(`"kind":\s*"`+constants.PlaceKindSession+`"`).MatchString(stdout) {
+			if format == formatJSON && req.at == 0 && !regexp.MustCompile(`"kind":\s*"`+string(constants.PlaceKindSession)+`"`).MatchString(stdout) {
 				t.Fatalf("the JSON kind token is %q:\n%s", constants.PlaceKindSession, stdout)
 			}
 		}

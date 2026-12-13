@@ -33,14 +33,14 @@ func carryScheduledDiagnosis(scheduled quotaSnapshot, report *quotaSnapshot) {
 		old := scheduled.Accounts[j]
 		at := quotaRowSnapshotAt(old, scheduled)
 		if at.IsZero() || now.Before(at) || usageOld(at, now) ||
-			old.State == constants.QuotaCredentialChanged || old.State == constants.ForecastClockReversed ||
+			old.State == constants.QuotaCredentialChanged || old.State == constants.QuotaWatchClockReversed ||
 			old.QuotaGeneration == "" || old.QuotaGeneration != row.QuotaGeneration ||
 			!old.SharedConfigLoginAt.Equal(row.SharedConfigLoginAt) || !sameActive(old.Active, row.Active) ||
 			old.LiveFileStatus != constants.QuotaLiveFileUnverified && old.UnavailableReason != constants.QuotaSavedCredentialUnreadable ||
 			row.LiveFileStatus != "" || row.UnavailableReason != "" || row.RequestAuthentication != "" ||
 			quotaRowSnapshotAt(*row, *report).Before(at) ||
-			row.State != "" && row.State != constants.QuotaUnavailable && row.State != constants.QuotaCacheReplay ||
-			!sameToolSelection(scheduled, *report, row.Tool) || !equivalentUsageReading(old.Usage, row.Usage) {
+			row.State != "" && row.State != constants.QuotaWatchUnavailable && row.State != constants.QuotaCacheReplay ||
+			!sameToolSelection(scheduled, *report, string(row.Tool)) || !equivalentUsageReading(old.Usage, row.Usage) {
 			continue
 		}
 		if old.UnavailableReason == constants.QuotaSavedCredentialUnreadable && row.Credential == "" && row.ReloginBy == "" && old.Credential != "" {
@@ -81,7 +81,7 @@ func sameToolSelection(left, right quotaSnapshot, tool string) bool {
 		if snapshot.GlobalSelection == nil {
 			return globalSelection{}, false
 		}
-		i := slices.IndexFunc(*snapshot.GlobalSelection, func(s globalSelection) bool { return s.Tool == tool })
+		i := slices.IndexFunc(*snapshot.GlobalSelection, func(s globalSelection) bool { return s.Tool == constants.ToolName(tool) })
 		if i < 0 {
 			return globalSelection{}, false
 		}
@@ -99,7 +99,7 @@ func sameToolActivity(left, right []quotaAccount, tool string) bool {
 	rows := func(accounts []quotaAccount) map[string]*bool {
 		active := map[string]*bool{}
 		for _, row := range accounts {
-			if row.Tool == tool {
+			if row.Tool == constants.ToolName(tool) {
 				active[row.Account] = row.Active
 			}
 		}

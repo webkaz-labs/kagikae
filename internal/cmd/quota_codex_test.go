@@ -371,18 +371,18 @@ func TestListingInactiveCodexRefreshUsesRolloutEventAge(t *testing.T) {
 					t.Fatalf("expected the inactive account in listing: %+v", report.Accounts)
 				}
 				usage := report.Accounts[index].Usage
-				if usage == nil || len(usage.Windows) != 1 || usage.Observation == nil || usage.Source != source ||
-					usage.Observation.Delivery != delivery || usage.Windows[0].UsedPercent != percent || dials != wantDials {
+				if usage == nil || len(usage.Windows) != 1 || usage.Observation == nil || usage.Source != constants.UsageSource(source) ||
+					usage.Observation.Delivery != constants.UsageDelivery(delivery) || usage.Windows[0].UsedPercent != percent || dials != wantDials {
 					t.Fatalf("inactive listing: usage=%+v, dials=%d, want %s/%s at %.0f%% with %d dial(s)", usage, dials, source, delivery, percent, wantDials)
 				}
 			}
 			if tc.recordTimestamp && tc.rolloutReset > 0 {
-				checkListing(constants.UsageSourceCache, constants.UsageDeliveryCacheReplay, 13, 0)
+				checkListing(string(constants.UsageSourceCache), string(constants.UsageDeliveryCacheReplay), 13, 0)
 				now = now.Add(2 * time.Minute)
 			}
-			checkListing(constants.UsageSourceAppServer, constants.UsageDeliveryRemoteResponse, 47, 1)
+			checkListing(string(constants.UsageSourceAppServer), string(constants.UsageDeliveryRemoteResponse), 47, 1)
 			requireManagedCodexWatchExchange(t, done)
-			checkListing(constants.UsageSourceCache, constants.UsageDeliveryCacheReplay, 47, 1)
+			checkListing(string(constants.UsageSourceCache), string(constants.UsageDeliveryCacheReplay), 47, 1)
 		})
 	}
 }
@@ -807,7 +807,7 @@ func TestManagedCodexWatchFallbackPreservesStateAndReceiptLifetime(t *testing.T)
 				ObservedAt:      tc.at,
 				managedFallback: map[toolAccount]managedCodexReceipt{key: receipt},
 				Accounts: []quotaAccount{{
-					Tool:       key.tool,
+					Tool:       constants.ToolName(key.tool),
 					Account:    key.account,
 					State:      constants.QuotaCredentialChanged,
 					generation: accountGeneration(tc.gen),
@@ -826,7 +826,7 @@ func TestManagedCodexWatchFallbackPreservesStateAndReceiptLifetime(t *testing.T)
 			ObservedAt:      now,
 			managedFallback: map[toolAccount]managedCodexReceipt{key: receipt},
 			Accounts: []quotaAccount{{
-				Tool: key.tool, Account: key.account, generation: accountGeneration(receipt.CapturedAt),
+				Tool: constants.ToolName(key.tool), Account: key.account, generation: accountGeneration(receipt.CapturedAt),
 				Usage: usageView{
 					Source: constants.UsageSourceLocal, Delivery: constants.UsageDeliveryLocalFile, ObservedAt: now,
 					Windows: []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 42}},
@@ -854,11 +854,11 @@ func TestManagedCodexWatchFallbackPreservesStateAndReceiptLifetime(t *testing.T)
 			Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
 		}}
 		row := quotaAccount{
-			Tool: key.tool, Account: key.account, generation: generation,
-			State: constants.QuotaUnavailable, liveFileFailure: quotaLiveFileUnverified,
+			Tool: constants.ToolName(key.tool), Account: key.account, generation: generation,
+			State: constants.QuotaWatchUnavailable, liveFileFailure: quotaLiveFileUnverified,
 		}
 		r.project(&row, received.Add(time.Second), false, true)
-		if row.State != constants.QuotaUnavailable || row.liveFileFailure != quotaLiveFileUnverified ||
+		if row.State != constants.QuotaWatchUnavailable || row.liveFileFailure != quotaLiveFileUnverified ||
 			row.Usage == nil || !row.Usage.readingAt().Equal(received) || row.Usage.Windows[0].UsedPercent != 51 ||
 			row.Usage.Observation == nil || row.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay {
 			t.Fatalf("retained receipt obscured file mismatch or appeared newly sampled: %+v", row)
@@ -1147,10 +1147,10 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 		name, result, want string
 		initialized, stale bool
 	}{
-		{"matching sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true, false},
-		{"automatic renewal declined", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true, false},
-		{"shared client may switch on the server", officialQuotaFixturePrincipal(officialQuotaFixtureUser), constants.QuotaManagedLoginSignedIn, true, false},
-		{"explicitly signed out", `{"account":null,"requiresOpenaiAuth":true}`, constants.QuotaManagedLoginRequired, true, false},
+		{"matching sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureUser), string(constants.QuotaManagedLoginSignedIn), true, false},
+		{"automatic renewal declined", officialQuotaFixturePrincipal(officialQuotaFixtureUser), string(constants.QuotaManagedLoginSignedIn), true, false},
+		{"shared client may switch on the server", officialQuotaFixturePrincipal(officialQuotaFixtureUser), string(constants.QuotaManagedLoginSignedIn), true, false},
+		{"explicitly signed out", `{"account":null,"requiresOpenaiAuth":true}`, string(constants.QuotaManagedLoginRequired), true, false},
 		{"other sign-in", officialQuotaFixturePrincipal(officialQuotaFixtureOtherUser), "", true, false},
 		{"missing account field", `{"requiresOpenaiAuth":true}`, "", true, false},
 		{"contradictory logged-out reply", `{"account":null,"requiresOpenaiAuth":true,"workspaceRouting":{"chatgptAccountId":"fixture-workspace"}}`, "", true, false},
@@ -1207,7 +1207,7 @@ func TestManagedCodexLoginRequiresVerifiedServerAndAccount(t *testing.T) {
 				}
 			}
 			first, second := report.Accounts[0], report.Accounts[1]
-			if first.ManagedLogin != tc.want || first.Credential != "expiring" || second.ManagedLogin != "" {
+			if first.ManagedLogin != constants.QuotaManagedLogin(tc.want) || first.Credential != "expiring" || second.ManagedLogin != "" {
 				t.Fatalf("first row = %+v, second row = %+v; want managed login %q on the first only", first, second, tc.want)
 			}
 		})
@@ -1222,7 +1222,7 @@ func TestManagedCodexObservationPreservesBudgetForNextAccount(t *testing.T) {
 		wantLogin   string
 	}{
 		{"listing", false, constants.RunConnectionTerminalLocal, ""},
-		{"watch", true, constants.RunConnectionTerminalLocal, constants.QuotaManagedLoginSignedIn},
+		{"watch", true, constants.RunConnectionTerminalLocal, string(constants.QuotaManagedLoginSignedIn)},
 		{"listing with later shared route", false, constants.RunConnectionShared, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1294,7 +1294,7 @@ func TestManagedCodexObservationPreservesBudgetForNextAccount(t *testing.T) {
 			receipts, reversed := collector.observeManagedCodex(ctx, &report, tc.reportLogin)
 			if reversed || len(receipts) != wantReceipts || len(receipts["side"].Windows) != wantReceipts ||
 				report.Accounts[0].managedQuotaAttempted || report.Accounts[1].managedQuotaAttempted != wantSideQuota ||
-				report.Accounts[0].ManagedLogin != "" || report.Accounts[1].ManagedLogin != tc.wantLogin {
+				report.Accounts[0].ManagedLogin != "" || report.Accounts[1].ManagedLogin != constants.QuotaManagedLogin(tc.wantLogin) {
 				t.Fatalf("stalled route starved the next account or began a quota request: rows=%+v receipts=%+v", report.Accounts, receipts)
 			}
 			if dials != wantDials {
@@ -1352,9 +1352,9 @@ func TestQuotaWatchManagedCodexPrecedesSavedGET(t *testing.T) {
 		wantSource         string
 		wantState          string
 	}{
-		{"terminal-local takes precedence over a rejected capture", constants.RunConnectionTerminalLocal, officialQuotaFixtureResult, http.StatusUnauthorized, 0, constants.UsageSourceAppServer, constants.QuotaSampled},
-		{"shared route leaves the attempt to the capture", constants.RunConnectionShared, "", http.StatusOK, 1, constants.UsageSourceCache, constants.QuotaSampled},
-		{"invalid quota response still consumes the attempt", constants.RunConnectionTerminalLocal, `{}`, http.StatusOK, 0, constants.UsageSourceCache, constants.QuotaRequestFailed},
+		{"terminal-local takes precedence over a rejected capture", constants.RunConnectionTerminalLocal, officialQuotaFixtureResult, http.StatusUnauthorized, 0, string(constants.UsageSourceAppServer), string(constants.QuotaSampled)},
+		{"shared route leaves the attempt to the capture", constants.RunConnectionShared, "", http.StatusOK, 1, string(constants.UsageSourceCache), string(constants.QuotaSampled)},
+		{"invalid quota response still consumes the attempt", constants.RunConnectionTerminalLocal, `{}`, http.StatusOK, 0, string(constants.UsageSourceCache), string(constants.QuotaRequestFailed)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, map[string]string{constants.QuotaManagedCodexServerEnv: "1", constants.QuotaManagedLoginEnv: "1"})
@@ -1364,7 +1364,7 @@ func TestQuotaWatchManagedCodexPrecedesSavedGET(t *testing.T) {
 			now := capturedAt.Add(time.Hour)
 			app.Now = func() time.Time { return now }
 			cacheAt := now.Add(-11 * time.Minute)
-			if tc.wantState == constants.QuotaRequestFailed {
+			if constants.QuotaWatchState(tc.wantState) == constants.QuotaRequestFailed {
 				saveUsageCache(app.Paths.UsageCacheFile(), usageCache{Entries: []usageEntry{{
 					Tool: constants.ToolCodex, Account: "main", CapturedAt: capturedAt, ObservedAt: cacheAt, Origin: constants.UsageOriginRemote,
 					Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 13, ResetsAt: now.Add(time.Hour)}},
@@ -1378,7 +1378,7 @@ func TestQuotaWatchManagedCodexPrecedesSavedGET(t *testing.T) {
 			home := app.codexSharedRunHome("main")
 			writeFile(t, filepath.Join(home, "auth.json"), string(payload))
 			holdQuotaFixtureLease(t, app, "codex-shared-run-main")
-			socket, done := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), tc.quota, tc.wantState == constants.QuotaRequestFailed)
+			socket, done := serveManagedCodexWatch(t, officialQuotaFixturePrincipal(officialQuotaFixtureUser), tc.quota, constants.QuotaWatchState(tc.wantState) == constants.QuotaRequestFailed)
 			current := pointOfficialQuotaFixtureAtSocket(t, home, socket, os.Getpid(), tc.route)
 			observeOfficialQuotaFixtureTerminal(t, app, tc.route, runner.CodexAppServerGeneration(current, os.Getpid()))
 
@@ -1410,13 +1410,13 @@ func TestQuotaWatchManagedCodexPrecedesSavedGET(t *testing.T) {
 			row := report.Accounts[0]
 			var source string
 			if row.Usage != nil {
-				source = row.Usage.Source
+				source = string(row.Usage.Source)
 			}
-			if source != tc.wantSource || row.State != tc.wantState || row.ManagedLogin != constants.QuotaManagedLoginSignedIn || row.RequestAuthentication != "" {
+			if source != tc.wantSource || row.State != constants.QuotaWatchState(tc.wantState) || row.ManagedLogin != constants.QuotaManagedLoginSignedIn || row.RequestAuthentication != "" {
 				t.Errorf("usage source = %q, state = %q, managed login = %q, request auth = %q; want source %q, state %q, signed in, and no rejection",
 					source, row.State, row.ManagedLogin, row.RequestAuthentication, tc.wantSource, tc.wantState)
 			}
-			if tc.wantState == constants.QuotaRequestFailed && (row.Usage == nil || row.Usage.ObservedAt != cacheAt.Format(time.RFC3339Nano) || len(row.Forecasts) != 0) {
+			if constants.QuotaWatchState(tc.wantState) == constants.QuotaRequestFailed && (row.Usage == nil || row.Usage.ObservedAt != cacheAt.Format(time.RFC3339Nano) || len(row.Forecasts) != 0) {
 				t.Error("failed quota request must preserve cache timing without producing a forecast")
 			}
 		})
@@ -1432,11 +1432,11 @@ func TestListingUsesVerifiedManagedCodexBeforeSavedGET(t *testing.T) {
 		gets                                   int
 		forecast                               bool
 	}{
-		{"verified weekly-only reading", strings.Replace(officialQuotaFixtureResult, `"windowDurationMins":300`, `"windowDurationMins":10080`, 1), constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0, true},
-		{"weekly reading with a short window elapsed at receipt", `{"accountId":"fixture-workspace","rateLimits":{"primary":{"usedPercent":13,"windowDurationMins":300,"resetsAt":1},"secondary":{"usedPercent":47,"windowDurationMins":10080,"resetsAt":1800000000}}}`, constants.UsageSourceAppServer, constants.UsageSourceCache, true, 47, 0, false},
-		{"failed quota retains old reading", `{}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0, false},
-		{"permission without windows observes the retry cooldown", `{"ordinaryUsageAllowed":false,"accountId":"fixture-workspace","rateLimits":{"primary":null,"secondary":null}}`, constants.UsageSourceCache, constants.UsageSourceCache, true, 13, 0, false},
-		{"consent declined uses the saved capture", "", constants.UsageSourceCache, constants.UsageSourceCache, false, 28, 1, false},
+		{"verified weekly-only reading", strings.Replace(officialQuotaFixtureResult, `"windowDurationMins":300`, `"windowDurationMins":10080`, 1), string(constants.UsageSourceAppServer), string(constants.UsageSourceCache), true, 47, 0, true},
+		{"weekly reading with a short window elapsed at receipt", `{"accountId":"fixture-workspace","rateLimits":{"primary":{"usedPercent":13,"windowDurationMins":300,"resetsAt":1},"secondary":{"usedPercent":47,"windowDurationMins":10080,"resetsAt":1800000000}}}`, string(constants.UsageSourceAppServer), string(constants.UsageSourceCache), true, 47, 0, false},
+		{"failed quota retains old reading", `{}`, string(constants.UsageSourceCache), string(constants.UsageSourceCache), true, 13, 0, false},
+		{"permission without windows observes the retry cooldown", `{"ordinaryUsageAllowed":false,"accountId":"fixture-workspace","rateLimits":{"primary":null,"secondary":null}}`, string(constants.UsageSourceCache), string(constants.UsageSourceCache), true, 13, 0, false},
+		{"consent declined uses the saved capture", "", string(constants.UsageSourceCache), string(constants.UsageSourceCache), false, 28, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -1524,14 +1524,14 @@ func TestListingUsesVerifiedManagedCodexBeforeSavedGET(t *testing.T) {
 				wantDials = 1
 				requireManagedCodexWatchExchange(t, done)
 			}
-			if first.Source != tc.firstSource || again.Source != tc.replaySource || first.Windows[0].UsedPercent != tc.percent ||
+			if first.Source != constants.UsageSource(tc.firstSource) || again.Source != constants.UsageSource(tc.replaySource) || first.Windows[0].UsedPercent != tc.percent ||
 				again.Windows[0].UsedPercent != tc.percent || first.ObservedAt != again.ObservedAt || gets != tc.gets || dials != wantDials {
 				t.Fatalf("first = %+v, replay = %+v, GETs = %d, dials = %d", first, again, gets, dials)
 			}
 			if tc.percent == 13 && first.ObservedAt != prior.Format(time.RFC3339) {
 				t.Error("failed quota changed the original observation time")
 			}
-			if tc.firstSource == constants.UsageSourceAppServer {
+			if constants.UsageSource(tc.firstSource) == constants.UsageSourceAppServer {
 				cache, _ := loadUsageCache(app.Paths.UsageCacheFile())
 				entry, _ := cache.byAccount(constants.ToolCodex, "main")
 				if entry.ProbedAt != nil {
@@ -1696,7 +1696,7 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 		failed.Usage.Windows[0].UsedPercent != 51 || len(failed.Forecasts) != 0 {
 		t.Fatalf("failed retry lost the cached value or reported a fresh response: %+v", failed)
 	}
-	projection := quotaAccount{Tool: constants.ToolCodex, Account: label, State: constants.QuotaUnavailable, generation: first.generation}
+	projection := quotaAccount{Tool: constants.ToolCodex, Account: label, State: constants.QuotaWatchUnavailable, generation: first.generation}
 	collector.managedCodexReadings[label].project(&projection, retryAt, false, true)
 	if projection.State != constants.QuotaCacheReplay || projection.Usage == nil ||
 		projection.Usage.Observation.Delivery != constants.UsageDeliveryCacheReplay ||
@@ -1706,7 +1706,7 @@ func TestQuotaWatchManagedCodexFailedRetryReplaysPriorResponse(t *testing.T) {
 	report.ObservedAt = receivedAt.Add(-time.Nanosecond)
 	report.Accounts[0].liveFileFailure = quotaLiveFileUnverified
 	collector.discardQuotaClockEvidence(&report, nil)
-	if row := report.Accounts[0]; row.Usage != nil || row.State != constants.ForecastClockReversed || row.ManagedLogin != "" || row.liveFileFailure != "" {
+	if row := report.Accounts[0]; row.Usage != nil || row.State != constants.QuotaWatchClockReversed || row.ManagedLogin != "" || row.liveFileFailure != "" {
 		t.Fatalf("clock rollback before publication retained future quota evidence: %+v", row)
 	}
 }
@@ -2072,7 +2072,7 @@ func TestManagedCodexWatchLoginDiscardedAfterLaterGETClockRollback(t *testing.T)
 	})}
 	row, reportAt := readManagedCodexWatchFixture(t, app)
 	requireManagedCodexWatchExchange(t, done)
-	if got := reportAt; got != now || dials != 1 || gets != 1 || row.State != constants.ForecastClockReversed || row.ManagedLogin != "" {
+	if got := reportAt; got != now || dials != 1 || gets != 1 || row.State != constants.QuotaWatchClockReversed || row.ManagedLogin != "" {
 		t.Fatalf("report time=%v, dials=%d GETs=%d state=%q managed login=%q; want time %v, one dial, one GET, clock reversed and no future managed login", got, dials, gets, row.State, row.ManagedLogin, now)
 	}
 }

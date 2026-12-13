@@ -317,7 +317,7 @@ func TestJapaneseStatusPrintsBoundDirectoryHomesAndWarningCount(t *testing.T) {
 	if got := credentialCell(constants.CredentialStale, "", time.Now()); got != "保存済み認証が古い" {
 		t.Errorf("a stale credential cell = %q", got)
 	}
-	if got := credentialCell(constants.CredentialOK, "", time.Now()); got != constants.CredentialOK {
+	if got := credentialCell(constants.CredentialOK, "", time.Now()); constants.CredentialState(got) != constants.CredentialOK {
 		t.Errorf("the ok state word is a token and stays as it is: %q", got)
 	}
 }

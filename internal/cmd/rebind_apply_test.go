@@ -258,7 +258,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 				report.SchemaVersion != constants.SchemaVersion || report.OK != (tc.exit == constants.ExitOK) {
 				t.Fatalf("report = %s, decode err = %v", out, err)
 			}
-			if tc.exit != constants.ExitOK && (report.Binding != nil || report.ErrorCode != constants.ErrorCode(tc.exit)) {
+			if tc.exit != constants.ExitOK && (report.Binding != nil || constants.ReportErrorCode(report.ErrorCode) != constants.ErrorCode(tc.exit)) {
 				t.Fatalf("unexpected failure report: %s", out)
 			}
 			for _, value := range []string{mainToken, sideToken, newerToken, "secret_ref", "you@example.com", "exec(command"} {

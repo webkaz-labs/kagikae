@@ -233,7 +233,7 @@ func boundPlaceTools(pc *placeContext) []string {
 }
 
 // levelGroups is a heading per tool with that level's places beneath.
-func (app *App) levelGroups(ctx context.Context, pc *placeContext, tools []string, level string) ([]candidateGroup, error) {
+func (app *App) levelGroups(ctx context.Context, pc *placeContext, tools []string, level constants.PlaceKind) ([]candidateGroup, error) {
 	var groups []candidateGroup
 	for _, tool := range tools {
 		rows, err := app.levelPlaces(ctx, pc, tool, level)
@@ -289,7 +289,7 @@ func requestWords(req lsRequest, targetOnly bool) string {
 		}
 	}
 	if !targetOnly && req.level != "" {
-		words = append(words, "--"+req.level)
+		words = append(words, "--"+string(req.level))
 	}
 	return strings.Join(words, " ")
 }

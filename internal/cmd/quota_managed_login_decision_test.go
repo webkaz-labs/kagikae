@@ -39,15 +39,15 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 		validUntil time.Time // zero: the observation freshness boundary
 		credential string    // zero: the saved state
 	}{
-		{"saved expired, managed valid", savedStale, constants.ReloginWarningStoreManaged, managedValid, false, time.Time{}, ""},
-		{"saved expired, isolated home reads the saved login", savedStale, constants.ReloginWarningStoreSaved, managedValid, true, time.Time{}, ""},
+		{"saved expired, managed valid", savedStale, string(constants.ReloginWarningStoreManaged), managedValid, false, time.Time{}, ""},
+		{"saved expired, isolated home reads the saved login", savedStale, string(constants.ReloginWarningStoreSaved), managedValid, true, time.Time{}, ""},
 		{"saved expired, selection unreadable", savedStale, "", managedValid, true, time.Time{}, ""},
-		{"managed login past its deadline", savedOK, constants.ReloginWarningStoreManaged, dated(now.Add(-time.Hour)), true, time.Time{}, ""},
-		{"managed deadline caps the candidate", savedStale, constants.ReloginWarningStoreManaged, dated(soon), false, soon, ""},
-		{"managed deadline not observed", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}, false, time.Time{}, ""},
-		{"managed deadline not reported", savedStale, constants.ReloginWarningStoreManaged, &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: now.Add(-time.Minute)}, false, time.Time{}, ""},
-		{"managed observation missing", savedStale, constants.ReloginWarningStoreManaged, nil, false, time.Time{}, ""},
-		{"saved deadline passed after classification", credentialState{State: constants.CredentialExpiring, ReloginBy: now.Add(-time.Minute)}, constants.ReloginWarningStoreManaged, managedValid, false, time.Time{}, constants.CredentialStale},
+		{"managed login past its deadline", savedOK, string(constants.ReloginWarningStoreManaged), dated(now.Add(-time.Hour)), true, time.Time{}, ""},
+		{"managed deadline caps the candidate", savedStale, string(constants.ReloginWarningStoreManaged), dated(soon), false, soon, ""},
+		{"managed deadline not observed", savedStale, string(constants.ReloginWarningStoreManaged), &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}, false, time.Time{}, ""},
+		{"managed deadline not reported", savedStale, string(constants.ReloginWarningStoreManaged), &claudeLoginObservation{State: constants.ClaudeLoginDateNotReported, ObservedAt: now.Add(-time.Minute)}, false, time.Time{}, ""},
+		{"managed observation missing", savedStale, string(constants.ReloginWarningStoreManaged), nil, false, time.Time{}, ""},
+		{"saved deadline passed after classification", credentialState{State: constants.CredentialExpiring, ReloginBy: now.Add(-time.Minute)}, string(constants.ReloginWarningStoreManaged), managedValid, false, time.Time{}, string(constants.CredentialStale)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			capturedAt := now.Add(-time.Hour)
@@ -66,31 +66,31 @@ func TestQuotaManagedLoginDecidesCandidates(t *testing.T) {
 			}
 
 			// quota list and pick
-			row := newDecidedQuotaAccountView(acc, view, tc.saved, quotaDecisionCredential(tc.saved, tc.store, tc.managed, now), now)
+			row := newDecidedQuotaAccountView(acc, view, tc.saved, quotaDecisionCredential(tc.saved, constants.ReloginWarningStore(tc.store), tc.managed, now), now)
 			wantCredential := tc.saved.State
 			if tc.credential != "" {
-				wantCredential = tc.credential
+				wantCredential = constants.CredentialState(tc.credential)
 			}
-			if row.Credential != wantCredential || row.ReloginBy != stampOrEmpty(tc.saved.ReloginBy) {
+			if row.Credential != constants.QuotaCredential(wantCredential) || row.ReloginBy != stampOrEmpty(tc.saved.ReloginBy) {
 				t.Fatalf("credential = %s %s, want the saved login %+v", row.Credential, row.ReloginBy, tc.saved)
 			}
 			if got := row.Status == constants.QuotaBlocked; got != tc.blocked {
 				t.Fatalf("status = %s, blocked want %v", row.Status, tc.blocked)
 			}
 			pick := quotaAccountList{Tool: constants.ToolClaude, EvaluatedAt: now, Accounts: []quotaAccountView{row}}.pick(true)
-			if got := pick.Explanations[0]; tc.blocked != (got.Reason == constants.QuotaBlocked) ||
-				!tc.blocked && (got.Reason != constants.QuotaPickSelected || !got.validUntil.Equal(wantValidUntil)) {
+			if got := pick.Explanations[0]; tc.blocked != (constants.QuotaAccountStatus(got.Reason) == constants.QuotaBlocked) ||
+				!tc.blocked && (constants.QuotaPickStatus(got.Reason) != constants.QuotaPickSelected || !got.validUntil.Equal(wantValidUntil)) {
 				t.Fatalf("pick reason = %s valid until %v, want blocked %v until %v", got.Reason, got.validUntil, tc.blocked, wantValidUntil)
 			}
 
 			// watch launch candidates
 			watch := quotaSnapshot{Phase: constants.QuotaPhaseComplete, ObservedAt: now, Accounts: []quotaAccount{{
-				Tool: constants.ToolClaude, Account: "main", generation: accountGeneration(capturedAt), ReloginWarningStore: tc.store,
+				Tool: constants.ToolClaude, Account: "main", generation: accountGeneration(capturedAt), ReloginWarningStore: constants.ReloginWarningStore(tc.store),
 				launchEvidence: &quotaLaunchEvidence{capturedAt: capturedAt, credential: tc.saved, usage: view, managedLogin: tc.managed},
 			}}}
 			watch.projectLaunchCandidates(now)
 			got := watch.LaunchCandidates.Tools[0].Accounts[0]
-			if got.Eligible == tc.blocked || tc.blocked && got.Reason != constants.QuotaBlocked ||
+			if got.Eligible == tc.blocked || tc.blocked && constants.QuotaAccountStatus(got.Reason) != constants.QuotaBlocked ||
 				!tc.blocked && !got.ValidUntil.Equal(wantValidUntil) {
 				t.Fatalf("launch candidate = %+v, want blocked %v until %v", got, tc.blocked, wantValidUntil)
 			}
@@ -154,7 +154,7 @@ func TestQuotaWatchLaunchCandidateFollowsManagedLogin(t *testing.T) {
 					t.Fatalf("snapshot row did not keep the saved login beside the managed store: %s", line)
 				}
 				got := report.LaunchCandidates.Tools[0].Accounts[0]
-				if got.Eligible != tc.eligible || !tc.eligible && got.Reason != constants.QuotaBlocked {
+				if got.Eligible != tc.eligible || !tc.eligible && constants.QuotaAccountStatus(got.Reason) != constants.QuotaBlocked {
 					t.Fatalf("launch candidate = %+v, want eligible %v: %s", got, tc.eligible, line)
 				}
 			}
@@ -215,19 +215,19 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 			t.Fatalf("%s: no launch evidence: %+v", step, report.Accounts)
 		}
 		got := report.Accounts[0].launchEvidence.managedLogin
-		if got == nil || got.State != wantState || !got.LatestExpiresAt.Equal(wantEnd) {
+		if got == nil || got.State != constants.ClaudeLoginState(wantState) || !got.LatestExpiresAt.Equal(wantEnd) {
 			t.Fatalf("%s: managed login = %+v, want %s %v", step, got, wantState, wantEnd)
 		}
 	}
-	check("scheduled tick", tick(false), 1, constants.ClaudeLoginDated, first)
-	check("gaps-only tick", tick(true), 1, constants.ClaudeLoginDated, first)
-	check("refresh", refresh(), 1, constants.ClaudeLoginDated, first)
-	check("next scheduled tick", tick(false), 2, constants.ClaudeLoginDated, first)
+	check("scheduled tick", tick(false), 1, string(constants.ClaudeLoginDated), first)
+	check("gaps-only tick", tick(true), 1, string(constants.ClaudeLoginDated), first)
+	check("refresh", refresh(), 1, string(constants.ClaudeLoginDated), first)
+	check("next scheduled tick", tick(false), 2, string(constants.ClaudeLoginDated), first)
 
 	// A revision changed without a new observation keeps the earlier dated
 	// deadline until the next scheduled tick verifies the revision.
 	current.Modified = revision.Modified.Add(30 * time.Second)
-	check("gaps-only tick after an unobserved revision", tick(true), 2, constants.ClaudeLoginDated, first)
+	check("gaps-only tick after an unobserved revision", tick(true), 2, string(constants.ClaudeLoginDated), first)
 	report := tick(false)
 	if got := report.Accounts[0].launchEvidence.managedLogin; *probes != 3 || got == nil || got.State != constants.ClaudeLoginUnverified {
 		t.Fatalf("scheduled tick after an unobserved revision read %d times: %+v, want an unverified observation", *probes, got)
@@ -238,14 +238,14 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 		t.Fatalf("gaps-only tick after a failed check read %d times: %+v, want an unverified observation", *probes, got)
 	}
 	current = revision
-	check("scheduled tick after the revision returned", tick(false), 5, constants.ClaudeLoginDated, first)
+	check("scheduled tick after the revision returned", tick(false), 5, string(constants.ClaudeLoginDated), first)
 
 	// A newer observation of the same login replaces the stored one.
 	second := first.Add(24 * time.Hour)
 	now = now.Add(time.Minute)
 	saveManagedLoginDeadline(t, app, capture, home, revision, now.Add(-time.Second), second)
-	check("gaps-only tick after a new observation", tick(true), 6, constants.ClaudeLoginDated, second)
-	check("refresh after the gaps-only read", refresh(), 6, constants.ClaudeLoginDated, second)
+	check("gaps-only tick after a new observation", tick(true), 6, string(constants.ClaudeLoginDated), second)
+	check("refresh after the gaps-only read", refresh(), 6, string(constants.ClaudeLoginDated), second)
 
 	// A receipt that can no longer be read drops the kept check, so the
 	// restored bytes are verified again rather than reused.
@@ -263,7 +263,7 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 	if err := os.WriteFile(receiptPath, receiptBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	check("refresh after the receipt was restored", refresh(), 7, constants.ClaudeLoginDated, second)
+	check("refresh after the receipt was restored", refresh(), 7, string(constants.ClaudeLoginDated), second)
 
 	// Another tool's account of the same name keeps no check and leaves this
 	// one in place.
@@ -294,7 +294,7 @@ func TestQuotaWatchReusesManagedLoginCheck(t *testing.T) {
 		t.Fatalf("scheduled tick for the isolated home read %d times: %+v", *probes, report.Accounts[0].launchEvidence.managedLogin)
 	}
 	setIsolated("")
-	check("gaps-only tick after an unchecked scheduled tick", tick(true), 8, constants.ClaudeLoginDated, second)
+	check("gaps-only tick after an unchecked scheduled tick", tick(true), 8, string(constants.ClaudeLoginDated), second)
 
 	// Reselecting the store changes the binding, so the stored observation no
 	// longer matches it.

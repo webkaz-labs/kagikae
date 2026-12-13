@@ -116,14 +116,14 @@ func TestQuotaPickAcceptanceManagedLoginBesideExpiredSavedLogin(t *testing.T) {
 				t.Fatalf("pick report = %s (%v)", raw, err)
 			}
 			row := report.Explanations[0]
-			if got := row.Status == constants.QuotaBlocked; got != tc.blocked {
+			if got := constants.QuotaAccountStatus(row.Status) == constants.QuotaBlocked; got != tc.blocked {
 				t.Fatalf("status = %s, blocked want %v: %s", row.Status, tc.blocked, raw)
 			}
-			if row.Credential != constants.CredentialStale || row.ReloginBy != "2026-12-09T11:10:50Z" {
+			if constants.CredentialState(row.Credential) != constants.CredentialStale || row.ReloginBy != "2026-12-09T11:10:50Z" {
 				t.Fatalf("saved login = %s %s, want stale 2026-12-09T11:10:50Z: %s", row.Credential, row.ReloginBy, raw)
 			}
-			if row.Store != constants.ReloginWarningStoreManaged || row.Observation == nil ||
-				row.Observation.State != constants.ClaudeLoginDated || !row.Observation.LatestExpiresAt.Equal(tc.managed) ||
+			if constants.ReloginWarningStore(row.Store) != constants.ReloginWarningStoreManaged || row.Observation == nil ||
+				constants.ClaudeLoginState(row.Observation.State) != constants.ClaudeLoginDated || !row.Observation.LatestExpiresAt.Equal(tc.managed) ||
 				!row.Observation.CheckedAt.IsZero() {
 				t.Fatalf("pick did not report the managed login that decides it: %s", raw)
 			}

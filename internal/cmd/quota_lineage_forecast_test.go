@@ -32,7 +32,7 @@ func TestComparableQuotaSamplesCrossProvenReloginOnlyWhereCarried(t *testing.T) 
 	}
 	sample := func(capture time.Time, at time.Duration, used float64) quotaHistorySample {
 		return quotaHistorySample{
-			Tool: key.tool, Account: key.account, AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeSaved,
+			Tool: constants.QuotaTool(key.tool), Account: key.account, AccountGeneration: accountGeneration(capture), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 			Sample: usagelimit.Sample{At: base.Add(at), Window: usagelimit.Window{ID: window.id, Minutes: window.minutes, UsedPercent: used, ResetsAt: reset}},
 		}
 	}
@@ -327,9 +327,9 @@ func TestListingPaceContinuesAcrossRecordedRelogin(t *testing.T) {
 		{name: "re-login not proven", carried: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			row := accountItem{Tool: entry.Tool, Account: entry.Account, capturedAt: capture, quotaLineage: tc.lineage, Usage: cachedUsageView(entry, entry.Windows, at).report()}
+			row := accountItem{Tool: constants.ToolName(entry.Tool), Account: entry.Account, capturedAt: capture, quotaLineage: tc.lineage, Usage: cachedUsageView(entry, entry.Windows, at).report()}
 			first := quotaHistorySample{
-				Tool: entry.Tool, Account: entry.Account, AccountGeneration: accountGeneration(earlier), ClaudeSource: constants.QuotaHistoryClaudeSaved,
+				Tool: constants.QuotaTool(entry.Tool), Account: entry.Account, AccountGeneration: accountGeneration(earlier), ClaudeSource: constants.QuotaHistoryClaudeSaved,
 				Sample: usagelimit.Sample{At: at.Add(-10 * time.Minute), Window: w},
 			}
 			first.Window.UsedPercent = 55

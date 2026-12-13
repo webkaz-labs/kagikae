@@ -93,15 +93,15 @@ const EnvKaeProfile = "KAE_PROFILE"
 
 // The store whose health decides an account row's re-login warning.
 const (
-	ReloginWarningStoreSaved   = "saved_credential"
-	ReloginWarningStoreManaged = "managed_login"
+	ReloginWarningStoreSaved   ReloginWarningStore = "saved_credential"
+	ReloginWarningStoreManaged ReloginWarningStore = "managed_login"
 )
 
 // The recorded global selection a switch starts from.
 const (
-	GlobalSelectionShared   = "shared"
-	GlobalSelectionIsolated = "isolated"
-	GlobalSelectionUnknown  = "unknown"
+	GlobalSelectionShared   GlobalSelectionMode = "shared"
+	GlobalSelectionIsolated GlobalSelectionMode = "isolated"
+	GlobalSelectionUnknown  GlobalSelectionMode = "unknown"
 )
 
 // EnvKaeClaudeDriver overrides the claude credential driver. Set to
@@ -310,30 +310,30 @@ const (
 // mirror the credential_stale / credential_expiring doctor checks exactly — they
 // read the same predicates, so a row and a check can never disagree.
 const (
-	CredentialOK       = "ok"
-	CredentialExpiring = "expiring"
-	CredentialStale    = "stale"
+	CredentialOK       CredentialState = "ok"
+	CredentialExpiring CredentialState = "expiring"
+	CredentialStale    CredentialState = "stale"
 )
 
 // Subscription-window ids and where a listing's `usage` object came from.
 // Absent `usage` means kae has no reading for that account, never that the
 // account is under its limit.
 const (
-	UsageWindowFiveHour  = "five_hour"
-	UsageWindowSevenDay  = "seven_day"
-	UsageSourceLocal     = "local"
-	UsageSourceCache     = "cache"
-	UsageSourceAppServer = "app_server"
+	UsageWindowFiveHour              = "five_hour"
+	UsageWindowSevenDay              = "seven_day"
+	UsageSourceLocal     UsageSource = "local"
+	UsageSourceCache     UsageSource = "cache"
+	UsageSourceAppServer UsageSource = "app_server"
 	// UsageOriginLocal / UsageOriginRemote are how a cache entry was filled.
 	// The listing reports UsageSourceCache for either once the file, not a
 	// fresh local read, is what answered.
-	UsageOriginLocal             = "local"
-	UsageOriginRemote            = "remote"
-	UsageDeliveryLocalFile       = "local_file"
-	UsageDeliveryCacheReplay     = "cache_replay"
-	UsageDeliveryRemoteResponse  = "remote_response"
-	UsageTimeBasisUnknown        = "unknown"
-	UsageTimeBasisClientResponse = "client_response"
+	UsageOriginLocal                            = "local"
+	UsageOriginRemote                           = "remote"
+	UsageDeliveryLocalFile       UsageDelivery  = "local_file"
+	UsageDeliveryCacheReplay     UsageDelivery  = "cache_replay"
+	UsageDeliveryRemoteResponse  UsageDelivery  = "remote_response"
+	UsageTimeBasisUnknown        UsageTimeBasis = "unknown"
+	UsageTimeBasisClientResponse UsageTimeBasis = "client_response"
 )
 
 // What the probe of a resident daemon observed, the `observed` field of a
@@ -449,24 +449,24 @@ const (
 
 // Error-code tokens used in JSON error reports.
 const (
-	CodeOK            = "ok"
-	CodeError         = "error"
-	CodeInvalidConfig = "invalid_config"
-	CodeAuthMissing   = "auth_missing"
-	CodeLockBusy      = "lock_busy"
-	CodeUnsupported   = "unsupported"
-	CodeCLIMissing    = "cli_missing"
-	CodeNotFound      = "not_found"
-	CodePermission    = "permission"
-	CodeSecretStore   = "secret_store"
-	CodeUnsafeRefused = "unsafe_refused"
-	CodeAuthUnchanged = "auth_unchanged"
-	CodeUsage         = "usage"
-	CodeCancelled     = "cancelled"
+	CodeOK            ReportErrorCode = "ok"
+	CodeError         ReportErrorCode = "error"
+	CodeInvalidConfig ReportErrorCode = "invalid_config"
+	CodeAuthMissing   ReportErrorCode = "auth_missing"
+	CodeLockBusy      ReportErrorCode = "lock_busy"
+	CodeUnsupported   ReportErrorCode = "unsupported"
+	CodeCLIMissing    ReportErrorCode = "cli_missing"
+	CodeNotFound      ReportErrorCode = "not_found"
+	CodePermission    ReportErrorCode = "permission"
+	CodeSecretStore   ReportErrorCode = "secret_store"
+	CodeUnsafeRefused ReportErrorCode = "unsafe_refused"
+	CodeAuthUnchanged ReportErrorCode = "auth_unchanged"
+	CodeUsage         ReportErrorCode = "usage"
+	CodeCancelled     ReportErrorCode = "cancelled"
 )
 
 // ErrorCode returns the stable token for an exit code.
-func ErrorCode(exit int) string {
+func ErrorCode(exit int) ReportErrorCode {
 	switch exit {
 	case ExitOK:
 		return CodeOK
@@ -548,12 +548,12 @@ const (
 // The outcome of each claude_plaintext_moves entry a quota watch reports
 // (docs/CLI.md § Watch plaintext moves).
 const (
-	ClaudePlaintextMoveMoved        = "moved"
-	ClaudePlaintextMoveKeptNewer    = "kept_newer"
-	ClaudePlaintextMoveChanged      = "changed"
-	ClaudePlaintextMoveRenewing     = "renewing"
-	ClaudePlaintextMoveFailed       = "failed"
-	ClaudePlaintextMoveLeftoverKept = "leftover_kept"
+	ClaudePlaintextMoveMoved        ClaudePlaintextMoveOutcome = "moved"
+	ClaudePlaintextMoveKeptNewer    ClaudePlaintextMoveOutcome = "kept_newer"
+	ClaudePlaintextMoveChanged      ClaudePlaintextMoveOutcome = "changed"
+	ClaudePlaintextMoveRenewing     ClaudePlaintextMoveOutcome = "renewing"
+	ClaudePlaintextMoveFailed       ClaudePlaintextMoveOutcome = "failed"
+	ClaudePlaintextMoveLeftoverKept ClaudePlaintextMoveOutcome = "leftover_kept"
 )
 
 // Metadata-list diagnostics describe enumeration only, never payload validity.
@@ -586,31 +586,31 @@ var PlaceGroups = []string{PlaceGroupAccount, PlaceGroupPin, PlaceGroupRepo, Pla
 // real home when nothing else applies. `session` is claude's per-working-directory
 // transcript directory under the user level; no selector chooses it.
 const (
-	PlaceKindUser           = "user"
-	PlaceKindProject        = "project"
-	PlaceKindBelow          = "below"
-	PlaceKindHome           = "home"
-	PlaceKindSession        = "session"
-	PlaceKindBoundDirectory = "bound-directory"
-	PlaceKindRepositoryRoot = "repository-root"
-	PlaceKindKaeConfig      = "config"
-	PlaceKindKaeData        = "data"
-	PlaceKindKaeState       = "state"
+	PlaceKindUser           PlaceKind = "user"
+	PlaceKindProject        PlaceKind = "project"
+	PlaceKindBelow          PlaceKind = "below"
+	PlaceKindHome           PlaceKind = "home"
+	PlaceKindSession        PlaceKind = "session"
+	PlaceKindBoundDirectory PlaceKind = "bound-directory"
+	PlaceKindRepositoryRoot PlaceKind = "repository-root"
+	PlaceKindKaeConfig      PlaceKind = "config"
+	PlaceKindKaeData        PlaceKind = "data"
+	PlaceKindKaeState       PlaceKind = "state"
 )
 
 // Place sources: what decided a user level or bound-directory row.
 const (
-	PlaceSourcePin      = "pin"      // the nearest ancestor bound directory's binding
-	PlaceSourceGlobal   = "global"   // what applies globally (kae use -i, else the real home)
-	PlaceSourceExplicit = "explicit" // -s <tool> / -i <tool> <account> on the command line
+	PlaceSourcePin      PlaceSource = "pin"      // the nearest ancestor bound directory's binding
+	PlaceSourceGlobal   PlaceSource = "global"   // what applies globally (kae use -i, else the real home)
+	PlaceSourceExplicit PlaceSource = "explicit" // -s <tool> / -i <tool> <account> on the command line
 )
 
 // What claude reads from a project level `.claude/` (a place row's `applies`).
 const (
-	PlaceAppliesSettings      = "settings"       // settings.json
-	PlaceAppliesLocalSettings = "local-settings" // settings.local.json
-	PlaceAppliesSkillsAgents  = "skills-agents"  // skills/, agents/, commands/
-	PlaceAppliesInstructions  = "instructions"   // CLAUDE.md, AGENTS.md
+	PlaceAppliesSettings      PlaceApplies = "settings"       // settings.json
+	PlaceAppliesLocalSettings PlaceApplies = "local-settings" // settings.local.json
+	PlaceAppliesSkillsAgents  PlaceApplies = "skills-agents"  // skills/, agents/, commands/
+	PlaceAppliesInstructions  PlaceApplies = "instructions"   // CLAUDE.md, AGENTS.md
 )
 
 // Automatic login maintenance status.

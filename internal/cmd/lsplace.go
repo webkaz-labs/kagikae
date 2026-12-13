@@ -55,8 +55,8 @@ type lsRequest struct {
 	target     string // "" for bare ls; a PlaceGroup word or a tool
 	explicit   *explicitUserLevel
 	current    bool
-	at         int    // 0 when --at was not given
-	level      string // PlaceKindProject / PlaceKindBelow / PlaceKindHome, or ""
+	at         int                 // 0 when --at was not given
+	level      constants.PlaceKind // PlaceKindProject / PlaceKindBelow / PlaceKindHome, or ""
 	root       bool
 	pick       bool // open and cd only: choose among the target's places in the picker
 	cachedOnly bool // ls account only: local/cache projection without writes
@@ -195,7 +195,7 @@ func parsePlaceArgs(verb string, f lsFlags, positionals []string) (lsRequest, in
 	levels := 0
 	for _, l := range []struct {
 		set  bool
-		kind string
+		kind constants.PlaceKind
 	}{{f.project, constants.PlaceKindProject}, {f.below, constants.PlaceKindBelow}, {f.home, constants.PlaceKindHome}} {
 		if l.set {
 			levels++
@@ -278,24 +278,24 @@ type bareLsReport struct {
 type toolLsReport struct {
 	SharedClaudeUsage *usageJSON `json:"shared_claude_usage,omitempty"`
 	ordinaryClaudeLoginEstimate
-	SchemaVersion int           `json:"schema_version"`
-	Tool          string        `json:"tool"`
-	Accounts      []accountItem `json:"accounts"`
-	Places        []placeRow    `json:"places"`
+	SchemaVersion int                `json:"schema_version"`
+	Tool          constants.ToolName `json:"tool"`
+	Accounts      []accountItem      `json:"accounts"`
+	Places        []placeRow         `json:"places"`
 }
 
 // toolPlacesReport omits account data for the places-only projection.
 type toolPlacesReport struct {
-	SchemaVersion int        `json:"schema_version"`
-	Tool          string     `json:"tool"`
-	Places        []placeRow `json:"places"`
+	SchemaVersion int                `json:"schema_version"`
+	Tool          constants.ToolName `json:"tool"`
+	Places        []placeRow         `json:"places"`
 }
 
 // groupLsReport is `kae ls repo|kae --json`.
 type groupLsReport struct {
-	SchemaVersion int        `json:"schema_version"`
-	Group         string     `json:"group"`
-	Places        []placeRow `json:"places"`
+	SchemaVersion int               `json:"schema_version"`
+	Group         constants.LsGroup `json:"group"`
+	Places        []placeRow        `json:"places"`
 }
 
 // placeReport is `--current` / `--at` with --json: the path printed, and the
@@ -329,7 +329,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	if opts.Format == formatJSON {
 		report.GlobalIsolated = globalIsolatedStatuses(app, loaded.st.Synced)
 		report.setAccountDecisions(loaded.st.Synced)
-		plaintext := claudeKeychainOnlyFallbacks(app, report.Accounts, func(item accountItem) (string, string) { return item.Tool, item.Account })
+		plaintext := claudeKeychainOnlyFallbacks(app, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account })
 		report.ClaudePlaintextFallback = &plaintext
 		return encodeJSON(report)
 	}
@@ -515,7 +515,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 			return finish(opts, err)
 		}
 		if opts.Format == formatJSON {
-			return encodeJSON(toolPlacesReport{SchemaVersion: constants.SchemaVersion, Tool: tool, Places: rows})
+			return encodeJSON(toolPlacesReport{SchemaVersion: constants.SchemaVersion, Tool: constants.ToolName(tool), Places: rows})
 		}
 		printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor), true)
 		return constants.ExitOK
@@ -543,7 +543,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 			return finish(opts, placeErr)
 		}
 		return encodeJSON(toolLsReport{
-			SchemaVersion: constants.SchemaVersion, Tool: tool, Accounts: items, Places: rows,
+			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolName(tool), Accounts: items, Places: rows,
 			SharedClaudeUsage: shared.withFreshness(app.Now()), ordinaryClaudeLoginEstimate: ordinaryDeadline,
 		})
 	}
@@ -576,7 +576,7 @@ func runLsGroup(ctx context.Context, app *App, opts commonOpts, group string) in
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
-		return encodeJSON(groupLsReport{SchemaVersion: constants.SchemaVersion, Group: group, Places: rows})
+		return encodeJSON(groupLsReport{SchemaVersion: constants.SchemaVersion, Group: constants.LsGroup(group), Places: rows})
 	}
 	color := colorEnabled(opts.NoColor)
 	if group == constants.PlaceGroupRepo {
@@ -684,7 +684,7 @@ func (c placeChoice) noneError(verb string, req lsRequest) error {
 	}
 	what := req.target
 	if req.level != "" {
-		what += " --" + req.level
+		what += " --" + string(req.level)
 	}
 	return errf(constants.ExitNotFound, "no current place for kae %s %s here", verb, what)
 }
@@ -759,7 +759,7 @@ func (app *App) currentPinPlace(opts commonOpts) (placeChoice, int) {
 	// Bound by a kae older than the breadcrumb, so not in the listing: no number.
 	return placeChoice{kind: choiceOne, row: placeRow{
 		Group: constants.PlaceGroupPin, Kind: constants.PlaceKindBoundDirectory, Path: binding.dir,
-		Exists: true, InEffect: true, Source: constants.PlaceSourcePin, Mode: reportedPinMode(binding.info.Mode),
+		Exists: true, InEffect: true, Source: constants.PlaceSourcePin, Mode: constants.PlaceMode(reportedPinMode(binding.info.Mode)),
 	}}, constants.ExitOK
 }
 
@@ -819,10 +819,10 @@ func printToolPlaces(app *App, tool string, rows []placeRow, color, full bool) {
 	}
 	table := make([][]string, 0, len(rows))
 	for _, row := range rows {
-		cells := []string{strconv.Itoa(row.Number), row.Kind, app.placePathCell(row)}
+		cells := []string{strconv.Itoa(row.Number), string(row.Kind), app.placePathCell(row)}
 		if full {
-			cells = append(cells, activeMark(row.InEffect, color), orDash(row.Source), orDash(row.Mode),
-				orDash(row.Account), orDash(strings.Join(row.Applies, ",")))
+			cells = append(cells, activeMark(row.InEffect, color), orDash(string(row.Source)), orDash(string(row.Mode)),
+				orDash(row.Account), orDash(strings.Join(constants.TokenStrings(row.Applies), ",")))
 		} else if row.InEffect {
 			cells[0] += " " + activeMark(true, color)
 		}
@@ -876,7 +876,7 @@ func printKaePlaces(app *App, rows []placeRow, color bool) {
 	reportf("kae directories:")
 	table := [][]string{}
 	for _, row := range rows {
-		table = append(table, []string{strconv.Itoa(row.Number), row.Kind, app.placePathCell(row)})
+		table = append(table, []string{strconv.Itoa(row.Number), string(row.Kind), app.placePathCell(row)})
 	}
 	printTable([]string{"#", l10n.Sprintf("Kind"), l10n.Sprintf("Path")}, table, color)
 }

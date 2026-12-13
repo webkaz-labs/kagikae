@@ -248,8 +248,8 @@ func (report *quotaSnapshot) projectManagedCodexFallback() {
 	}
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
-		receipt, found := report.managedFallback[toolAccount{row.Tool, row.Account}]
-		if !found || row.State == constants.ForecastClockReversed || accountGeneration(receipt.CapturedAt) != row.generation ||
+		receipt, found := report.managedFallback[toolAccount{string(row.Tool), row.Account}]
+		if !found || row.State == constants.QuotaWatchClockReversed || accountGeneration(receipt.CapturedAt) != row.generation ||
 			!receipt.valid(receipt.CapturedAt, report.ObservedAt) {
 			continue
 		}
@@ -262,7 +262,7 @@ func (report *quotaSnapshot) projectManagedCodexFallback() {
 			if row.LiveFileStatus == constants.QuotaLiveFileSampled {
 				row.LiveFileStatus = ""
 			}
-			if row.LiveFileStatus == "" && (row.State == constants.QuotaUnavailable || row.State == constants.QuotaSampled) {
+			if row.LiveFileStatus == "" && (row.State == constants.QuotaWatchUnavailable || row.State == constants.QuotaSampled) {
 				row.State = constants.QuotaCacheReplay
 				row.keepReasonWithState()
 			}

@@ -91,7 +91,7 @@ func TestCodexOrdinaryUsageDenialAcrossPickAndWatch(t *testing.T) {
 			t.Fatalf("explanations = %+v", result.Explanations)
 		}
 		row := result.Explanations[0]
-		if (result.Status == constants.QuotaPickSelected) != (row.Reason == constants.QuotaPickSelected) {
+		if (result.Status == constants.QuotaPickSelected) != (constants.QuotaPickStatus(row.Reason) == constants.QuotaPickSelected) {
 			t.Fatalf("status %s disagrees with reason %s", result.Status, row.Reason)
 		}
 		return row
@@ -119,10 +119,10 @@ func TestCodexOrdinaryUsageDenialAcrossPickAndWatch(t *testing.T) {
 		ordinary codex.OrdinaryUsage
 		reason   string
 	}{
-		{"older server", codex.OrdinaryUsageUnknown, constants.QuotaPickSelected},
+		{"older server", codex.OrdinaryUsageUnknown, string(constants.QuotaPickSelected)},
 		{"verified denial", codex.OrdinaryUsageDenied, constants.QuotaPickOrdinaryUsageDenied},
 		{"unavailable after the denial", codex.OrdinaryUsageUnknown, constants.QuotaPickOrdinaryUsageDenied},
-		{"verified recovery", codex.OrdinaryUsageAllowed, constants.QuotaPickSelected},
+		{"verified recovery", codex.OrdinaryUsageAllowed, string(constants.QuotaPickSelected)},
 	}
 	var deniedAt time.Time
 	for i, step := range steps {
@@ -143,7 +143,7 @@ func TestCodexOrdinaryUsageDenialAcrossPickAndWatch(t *testing.T) {
 				t.Fatalf("permission observation: pick %v, watch %v; want %v", listed.PermissionObservedAt, advised.PermissionObservedAt, wantPermissionAt)
 			}
 			if listed.Reason != step.reason || advised.Reason != step.reason ||
-				advised.Eligible != (step.reason == constants.QuotaPickSelected) || listed.LimitingWindow != advised.LimitingWindow {
+				advised.Eligible != (constants.QuotaPickStatus(step.reason) == constants.QuotaPickSelected) || listed.LimitingWindow != advised.LimitingWindow {
 				t.Fatalf("pick reason %q, watch reason %q eligible %v; want %q", listed.Reason, advised.Reason, advised.Eligible, step.reason)
 			}
 			if step.reason == constants.QuotaPickOrdinaryUsageDenied &&

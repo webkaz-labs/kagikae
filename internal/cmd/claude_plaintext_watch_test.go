@@ -184,7 +184,7 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 			if tc.mode == plaintextWatchRefresh {
 				complete--
 			}
-			if json.Unmarshal([]byte(lines[complete]), &snapshot) != nil || flags.includeLocalUsage && snapshot.Phase != constants.QuotaPhaseComplete {
+			if json.Unmarshal([]byte(lines[complete]), &snapshot) != nil || flags.includeLocalUsage && constants.QuotaPhase(snapshot.Phase) != constants.QuotaPhaseComplete {
 				t.Fatalf("output %s", raw)
 			}
 			if tc.content != "" {

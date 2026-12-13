@@ -77,7 +77,7 @@ func TestQuotaWatchReportsUnreadableUsageCache(t *testing.T) {
 
 	collector := newQuotaCollector(app)
 	report, samples, err := collector.tick(t.Context())
-	if err != nil || len(samples) != 0 || hits != 0 || report.Accounts[0].State != constants.QuotaUnavailable || readFile(t, cache) != damaged {
+	if err != nil || len(samples) != 0 || hits != 0 || report.Accounts[0].State != constants.QuotaWatchUnavailable || readFile(t, cache) != damaged {
 		t.Fatalf("watch used or modified an unreadable cache: state=%s calls=%d samples=%d err=%v", report.Accounts[0].State, hits, len(samples), err)
 	}
 	l10ntest.UseJapanese(t)
@@ -254,11 +254,11 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 				want              string
 				rollbackAtPublish bool
 			}{
-				{"clock before last response and different percentage", 30*time.Minute + time.Second, 70, reset, constants.ForecastClockReversed, false},
-				{"same reading", 31 * time.Minute, 40, reset, constants.ForecastNumeric, false},
-				{"different percentage", 31 * time.Minute, 70, reset, constants.ForecastInsufficientHistory, false},
-				{"different reset", 31 * time.Minute, 40, reset.Add(time.Hour), constants.ForecastInsufficientHistory, false},
-				{"same reading with rollback after estimating", 32 * time.Minute, 40, reset, constants.ForecastClockReversed, true},
+				{"clock before last response and different percentage", 30*time.Minute + time.Second, 70, reset, string(constants.ForecastClockReversed), false},
+				{"same reading", 31 * time.Minute, 40, reset, string(constants.ForecastNumeric), false},
+				{"different percentage", 31 * time.Minute, 70, reset, string(constants.ForecastInsufficientHistory), false},
+				{"different reset", 31 * time.Minute, 40, reset.Add(time.Hour), string(constants.ForecastInsufficientHistory), false},
+				{"same reading with rollback after estimating", 32 * time.Minute, 40, reset, string(constants.ForecastClockReversed), true},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					path := app.Paths.UsageCacheFile()
@@ -290,8 +290,8 @@ func TestQuotaCollectorAbsoluteResetNumericAndRedaction(t *testing.T) {
 						t.Fatalf("expected replay without sampling: %+v samples=%d hits=%d err=%v", snapshot, len(samples), hits, err)
 					}
 					row := snapshot.Accounts[0]
-					if row.State != constants.QuotaCacheReplay || len(row.Forecasts) != 1 || row.Forecasts[0].State != tc.want ||
-						(tc.want != constants.ForecastNumeric && (row.Forecasts[0].SecondsToLimit != nil || row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown)) {
+					if row.State != constants.QuotaCacheReplay || len(row.Forecasts) != 1 || row.Forecasts[0].State != constants.ForecastState(tc.want) ||
+						(constants.ForecastState(tc.want) != constants.ForecastNumeric && (row.Forecasts[0].SecondsToLimit != nil || row.Forecasts[0].Basis != constants.UsageTimeBasisUnknown)) {
 						t.Fatalf("unexpected forecast for replay: %+v", row.Forecasts)
 					}
 					if tc.rollbackAtPublish {
@@ -315,7 +315,7 @@ func TestRecentQuotaSamplesRequiresContinuousMatchingGenerationAndReset(t *testi
 	key := toolAccount{tool: constants.ToolClaude, account: "main"}
 	sample := func(at time.Time, generation string, deadline time.Time) quotaHistorySample {
 		return quotaHistorySample{
-			Tool: key.tool, Account: key.account, AccountGeneration: generation, ClaudeSource: constants.QuotaHistoryClaudeSaved,
+			Tool: constants.QuotaTool(key.tool), Account: key.account, AccountGeneration: generation, ClaudeSource: constants.QuotaHistoryClaudeSaved,
 			Sample: usagelimit.Sample{At: at, Window: usagelimit.Window{ID: window.id, Minutes: window.minutes, UsedPercent: 20, ResetsAt: deadline}},
 		}
 	}
@@ -454,11 +454,11 @@ func TestQuotaCollectorPreservesWeeklyForecastAcrossFiveHourReset(t *testing.T) 
 		fiveHourState    string
 		weeklyETA        int64
 	}{
-		{80, 70, constants.ForecastInsufficientHistory, 0},
-		{85, 75, constants.ForecastInsufficientHistory, 0},
-		{90, 80, constants.ForecastResetFirst, 40 * 60},
-		{10, 85, constants.ForecastResetContinuityUnknown, 30 * 60},
-		{15, 90, constants.ForecastInsufficientHistory, 20 * 60},
+		{80, 70, string(constants.ForecastInsufficientHistory), 0},
+		{85, 75, string(constants.ForecastInsufficientHistory), 0},
+		{90, 80, string(constants.ForecastResetFirst), 40 * 60},
+		{10, 85, string(constants.ForecastResetContinuityUnknown), 30 * 60},
+		{15, 90, string(constants.ForecastInsufficientHistory), 20 * 60},
 	} {
 		now = start.Add(time.Duration(i) * 10 * time.Minute)
 		fiveHourReset := firstReset
@@ -471,7 +471,7 @@ func TestQuotaCollectorPreservesWeeklyForecastAcrossFiveHourReset(t *testing.T) 
 			t.Fatalf("tick %d: report=%+v samples=%d err=%v", i, report, len(samples), err)
 		}
 		fiveHour, weekly := report.Accounts[0].Forecasts[0], report.Accounts[0].Forecasts[1]
-		if fiveHour.ID != constants.UsageWindowFiveHour || fiveHour.State != tc.fiveHourState || fiveHour.SecondsToLimit != nil ||
+		if fiveHour.ID != constants.UsageWindowFiveHour || fiveHour.State != constants.ForecastState(tc.fiveHourState) || fiveHour.SecondsToLimit != nil ||
 			weekly.ID != constants.UsageWindowSevenDay || !weekly.ResetsAt.Equal(weekReset) {
 			t.Fatalf("tick %d joined unrelated windows or periods: %+v", i, report.Accounts[0].Forecasts)
 		}
@@ -579,10 +579,10 @@ func TestQuotaWatchClockRollbackDiscardsHistorySeed(t *testing.T) {
 			}
 			report, samples, err := collector.tickWithUsage(t.Context(), publishBaseline != nil, publishBaseline)
 			if err != nil || len(samples) != 0 || len(report.Accounts) != 1 ||
-				report.Accounts[0].State != constants.ForecastClockReversed {
+				report.Accounts[0].State != constants.QuotaWatchClockReversed {
 				t.Fatalf("clock reversal should reject the sample: %+v samples=%d err=%v", report, len(samples), err)
 			}
-			for i, want := range []string{constants.ForecastInsufficientHistory, constants.ForecastInsufficientHistory, constants.ForecastNumeric} {
+			for i, want := range []string{string(constants.ForecastInsufficientHistory), string(constants.ForecastInsufficientHistory), string(constants.ForecastNumeric)} {
 				clock = start.Add(time.Duration(i+1) * usageReadingTTL)
 				percent += 10
 				report, samples, err := collector.tick(t.Context())
@@ -590,7 +590,7 @@ func TestQuotaWatchClockRollbackDiscardsHistorySeed(t *testing.T) {
 					t.Fatalf("tick %d: report=%+v samples=%d err=%v", i, report, len(samples), err)
 				}
 				forecast := report.Accounts[0].Forecasts[0]
-				if forecast.State != want || (forecast.SecondsToLimit != nil) != (want == constants.ForecastNumeric) {
+				if forecast.State != constants.ForecastState(want) || (forecast.SecondsToLimit != nil) != (constants.ForecastState(want) == constants.ForecastNumeric) {
 					t.Fatalf("tick %d: forecast from the new series should be %s, got %+v", i, want, forecast)
 				}
 			}
@@ -638,8 +638,8 @@ func TestQuotaWatchRequestClockRollbackBreaksOtherAccounts(t *testing.T) {
 		return nil
 	})
 	if err != nil || len(report.Accounts) != 3 ||
-		report.Accounts[1].State != constants.ForecastClockReversed ||
-		report.Accounts[2].State != constants.ForecastClockReversed {
+		report.Accounts[1].State != constants.QuotaWatchClockReversed ||
+		report.Accounts[2].State != constants.QuotaWatchClockReversed {
 		t.Fatalf("clock reversal should also break continuity for later accounts: %+v err=%v", report, err)
 	}
 	earlier := report.Accounts[0]
@@ -792,12 +792,12 @@ func TestQuotaWatchSchedulesFromActualRequests(t *testing.T) {
 
 func TestQuotaCollectorContinuityAndCache(t *testing.T) {
 	for _, tc := range []struct{ name, tool, state, forecast string }{
-		{"relative-reset-drift", constants.ToolCodex, constants.QuotaSampled, constants.ForecastResetContinuityUnknown},
-		{"credential-rotation", constants.ToolClaude, constants.QuotaCredentialChanged, constants.ForecastInsufficientHistory},
-		{"header-rotation", constants.ToolCodex, constants.QuotaCredentialChanged, constants.ForecastInsufficientHistory},
-		{"flat-remote", constants.ToolClaude, constants.QuotaSampled, constants.ForecastFlat},
-		{"percent-decrease", constants.ToolClaude, constants.QuotaSampled, constants.ForecastUnstable},
-		{"reset-change", constants.ToolClaude, constants.QuotaSampled, constants.ForecastResetContinuityUnknown},
+		{"relative-reset-drift", constants.ToolCodex, string(constants.QuotaSampled), string(constants.ForecastResetContinuityUnknown)},
+		{"credential-rotation", constants.ToolClaude, string(constants.QuotaCredentialChanged), string(constants.ForecastInsufficientHistory)},
+		{"header-rotation", constants.ToolCodex, string(constants.QuotaCredentialChanged), string(constants.ForecastInsufficientHistory)},
+		{"flat-remote", constants.ToolClaude, string(constants.QuotaSampled), string(constants.ForecastFlat)},
+		{"percent-decrease", constants.ToolClaude, string(constants.QuotaSampled), string(constants.ForecastUnstable)},
+		{"reset-change", constants.ToolClaude, string(constants.QuotaSampled), string(constants.ForecastResetContinuityUnknown)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -841,7 +841,7 @@ func TestQuotaCollectorContinuityAndCache(t *testing.T) {
 				}
 			}
 			row := report.Accounts[0]
-			if hits != 3 || row.State != tc.state || row.Forecasts[0].State != tc.forecast || row.Forecasts[0].SecondsToLimit != nil {
+			if hits != 3 || row.State != constants.QuotaWatchState(tc.state) || row.Forecasts[0].State != constants.ForecastState(tc.forecast) || row.Forecasts[0].SecondsToLimit != nil {
 				t.Fatalf("hits=%d row=%+v", hits, row)
 			}
 			clock = clock.Add(time.Minute)
@@ -949,7 +949,7 @@ func checkQuotaWatchScopeBreak(t *testing.T, missing bool) {
 			t.Errorf("tick %d: unrelated account lost forecast", tick)
 		}
 		if missing && tick == 2 {
-			if main.State != constants.QuotaUnavailable || len(main.Forecasts) != 0 {
+			if main.State != constants.QuotaWatchUnavailable || len(main.Forecasts) != 0 {
 				t.Error("watch did not observe the missing request scope")
 			}
 			continue
@@ -981,15 +981,15 @@ func TestQuotaCollectorClaudeResetRange(t *testing.T) {
 		restart bool
 		state   string
 	}{
-		{"one second across a whole-second boundary", "seven_day", [3]time.Duration{-240 * time.Millisecond, 760 * time.Millisecond, 20 * time.Millisecond}, 90 * time.Minute, 10, false, constants.ForecastNumeric},
-		{"reset before the crossing", "seven_day", crossSecond, 80 * time.Minute, 10, false, constants.ForecastResetFirst},
-		{"rounded ETA after earliest reset", "seven_day", [3]time.Duration{400 * time.Millisecond, 800 * time.Millisecond, 1200 * time.Millisecond}, 21 * time.Minute, 48000 / 1260.3, false, constants.ForecastResetFirst},
-		{"drift one nanosecond beyond the full range", "seven_day", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, constants.ForecastResetContinuityUnknown},
-		{"restored points require exact deadlines", "seven_day", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, constants.ForecastResetContinuityUnknown},
-		{"five-hour observed drift with unchanged usage", "five_hour", [3]time.Duration{0, -199 * time.Millisecond, -278 * time.Millisecond}, 90 * time.Minute, 0, false, constants.ForecastFlat},
-		{"five-hour observed drift with rising usage", "five_hour", [3]time.Duration{0, -199 * time.Millisecond, -278 * time.Millisecond}, 90 * time.Minute, 10, false, constants.ForecastNumeric},
-		{"five-hour different reset invalidates previous points", "five_hour", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, constants.ForecastResetContinuityUnknown},
-		{"five-hour restored points require exact deadlines", "five_hour", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, constants.ForecastResetContinuityUnknown},
+		{"one second across a whole-second boundary", "seven_day", [3]time.Duration{-240 * time.Millisecond, 760 * time.Millisecond, 20 * time.Millisecond}, 90 * time.Minute, 10, false, string(constants.ForecastNumeric)},
+		{"reset before the crossing", "seven_day", crossSecond, 80 * time.Minute, 10, false, string(constants.ForecastResetFirst)},
+		{"rounded ETA after earliest reset", "seven_day", [3]time.Duration{400 * time.Millisecond, 800 * time.Millisecond, 1200 * time.Millisecond}, 21 * time.Minute, 48000 / 1260.3, false, string(constants.ForecastResetFirst)},
+		{"drift one nanosecond beyond the full range", "seven_day", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, string(constants.ForecastResetContinuityUnknown)},
+		{"restored points require exact deadlines", "seven_day", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, string(constants.ForecastResetContinuityUnknown)},
+		{"five-hour observed drift with unchanged usage", "five_hour", [3]time.Duration{0, -199 * time.Millisecond, -278 * time.Millisecond}, 90 * time.Minute, 0, false, string(constants.ForecastFlat)},
+		{"five-hour observed drift with rising usage", "five_hour", [3]time.Duration{0, -199 * time.Millisecond, -278 * time.Millisecond}, 90 * time.Minute, 10, false, string(constants.ForecastNumeric)},
+		{"five-hour different reset invalidates previous points", "five_hour", [3]time.Duration{0, 600 * time.Millisecond, time.Second + time.Nanosecond}, 90 * time.Minute, 10, false, string(constants.ForecastResetContinuityUnknown)},
+		{"five-hour restored points require exact deadlines", "five_hour", [3]time.Duration{0, 0, 600 * time.Millisecond}, 90 * time.Minute, 10, true, string(constants.ForecastResetContinuityUnknown)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -1027,24 +1027,24 @@ func TestQuotaCollectorClaudeResetRange(t *testing.T) {
 				}
 			}
 			got := report.Accounts[0].Forecasts[0]
-			if got.ID != tc.window || got.State != tc.state || (got.SecondsToLimit != nil) != (tc.state == constants.ForecastNumeric) {
+			if got.ID != tc.window || got.State != constants.ForecastState(tc.state) || (got.SecondsToLimit != nil) != (constants.ForecastState(tc.state) == constants.ForecastNumeric) {
 				t.Fatalf("forecast=%+v want state %s", got, tc.state)
 			}
 			wantPoints := 3
-			if tc.state == constants.ForecastResetContinuityUnknown {
+			if constants.ForecastState(tc.state) == constants.ForecastResetContinuityUnknown {
 				wantPoints = 0
 			}
 			if len(got.Trend) != wantPoints {
 				t.Fatalf("trend=%+v, want %d points", got.Trend, wantPoints)
 			}
-			if tc.state == constants.ForecastResetContinuityUnknown {
+			if constants.ForecastState(tc.state) == constants.ForecastResetContinuityUnknown {
 				series := collector.series[toolAccount{tool: constants.ToolClaude, account: "main"}]
 				points := series.windows[quotaWindowKey{id: got.ID, minutes: got.Minutes}]
 				if len(points) != 1 || !points[0].Window.ResetsAt.Equal(got.ResetsAt) {
 					t.Fatalf("reset did not discard the prior observations: %+v", points)
 				}
 			}
-			if tc.state == constants.ForecastNumeric {
+			if constants.ForecastState(tc.state) == constants.ForecastNumeric {
 				if *got.SecondsToLimit != 3600 {
 					t.Fatalf("ETA = %d seconds, want 3600", *got.SecondsToLimit)
 				}
@@ -1170,10 +1170,10 @@ func TestQuotaCollectorFailedBackoffAndMissingCredential(t *testing.T) {
 		minutes int
 		hits    int
 		state   string
-	}{{0, 0, constants.QuotaCooldown}, {10, 1, constants.QuotaRequestFailed}, {11, 1, constants.QuotaCooldown}, {9, 1, constants.ForecastClockReversed}} {
+	}{{0, 0, string(constants.QuotaCooldown)}, {10, 1, string(constants.QuotaRequestFailed)}, {11, 1, string(constants.QuotaCooldown)}, {9, 1, string(constants.ForecastClockReversed)}} {
 		clock = start.Add(time.Duration(tc.minutes) * time.Minute)
 		report, samples, err := collector.tick(t.Context())
-		if err != nil || hits != tc.hits || len(samples) != 0 || report.Accounts[0].State != tc.state {
+		if err != nil || hits != tc.hits || len(samples) != 0 || report.Accounts[0].State != constants.QuotaWatchState(tc.state) {
 			t.Fatalf("minute=%d hits=%d report=%+v samples=%d err=%v", tc.minutes, hits, report, len(samples), err)
 		}
 	}
@@ -1182,7 +1182,7 @@ func TestQuotaCollectorFailedBackoffAndMissingCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	report, samples, err := collector.tick(t.Context())
-	if err != nil || hits != 1 || len(samples) != 0 || report.Accounts[0].State != constants.QuotaUnavailable || len(collector.series) != 0 {
+	if err != nil || hits != 1 || len(samples) != 0 || report.Accounts[0].State != constants.QuotaWatchUnavailable || len(collector.series) != 0 {
 		t.Fatalf("missing credential retained scope: %+v err=%v", report, err)
 	}
 }
@@ -1466,8 +1466,8 @@ func TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff(t *testing.T) {
 		states      [2]string
 		requests    int
 	}{
-		{"saved login gap", "1", [2]string{constants.QuotaRequestFailed, constants.QuotaCooldown}, 1},
-		{"read-only refresh after an unavailable backend", "", [2]string{constants.QuotaCacheReplay, constants.QuotaCacheReplay}, 0},
+		{"saved login gap", "1", [2]string{string(constants.QuotaRequestFailed), string(constants.QuotaCooldown)}, 1},
+		{"read-only refresh after an unavailable backend", "", [2]string{string(constants.QuotaCacheReplay), string(constants.QuotaCacheReplay)}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, map[string]string{constants.QuotaRefreshGapsEnv: tc.optIn, constants.QuotaRefreshProjectionEnv: "1"})
@@ -1560,7 +1560,7 @@ func TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff(t *testing.T) {
 					t.Fatal(err)
 				}
 				report := decode()
-				if !report.RefreshProjection || report.Accounts[1].State != wantSide ||
+				if !report.RefreshProjection || report.Accounts[1].State != constants.QuotaWatchState(wantSide) ||
 					report.Accounts[0].Usage == nil || report.Accounts[0].Usage.Windows[0].UsedPercent != 34 {
 					t.Fatalf("gap refresh missed a reading or changed the fresh row: %+v", report.Accounts)
 				}
@@ -1592,14 +1592,14 @@ func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 		name, tool, wantState, source string
 		elapsed, cooling              bool
 	}{
-		{"Codex weekly only", constants.ToolCodex, constants.QuotaCacheReplay, "remote", false, false},
-		{"Codex short window reset", constants.ToolCodex, constants.QuotaSampled, "remote", true, false},
-		{"Codex reset during cooldown", constants.ToolCodex, constants.QuotaCooldown, "remote", true, true},
-		{"Codex direct rollout with short window reset", constants.ToolCodex, constants.QuotaSampled, "rollout", false, false},
-		{"Codex direct rollout without event time", constants.ToolCodex, constants.QuotaSampled, "untimed rollout", false, false},
-		{"Codex saved rollout without event time", constants.ToolCodex, constants.QuotaSampled, "local cache", false, false},
-		{"Claude missing short window", constants.ToolClaude, constants.QuotaSampled, "statusline", false, false},
-		{"Claude partial local reading with expired capture", constants.ToolClaude, constants.QuotaUnavailable, "expired statusline", false, false},
+		{"Codex weekly only", constants.ToolCodex, string(constants.QuotaCacheReplay), "remote", false, false},
+		{"Codex short window reset", constants.ToolCodex, string(constants.QuotaSampled), "remote", true, false},
+		{"Codex reset during cooldown", constants.ToolCodex, string(constants.QuotaCooldown), "remote", true, true},
+		{"Codex direct rollout with short window reset", constants.ToolCodex, string(constants.QuotaSampled), "rollout", false, false},
+		{"Codex direct rollout without event time", constants.ToolCodex, string(constants.QuotaSampled), "untimed rollout", false, false},
+		{"Codex saved rollout without event time", constants.ToolCodex, string(constants.QuotaSampled), "local cache", false, false},
+		{"Claude missing short window", constants.ToolClaude, string(constants.QuotaSampled), "statusline", false, false},
+		{"Claude partial local reading with expired capture", constants.ToolClaude, string(constants.QuotaWatchUnavailable), "expired statusline", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(constants.QuotaPastWindowsEnv, "")
@@ -1691,11 +1691,11 @@ func TestQuotaGapRefreshRepairsPartialInactiveReadings(t *testing.T) {
 				t.Fatalf("gap refresh failed: %+v, %v", report, err)
 			}
 			row := report.Accounts[1]
-			if row.Active == nil || *row.Active || row.Account != "side" || row.State != tc.wantState || row.Usage == nil {
+			if row.Active == nil || *row.Active || row.Account != "side" || row.State != constants.QuotaWatchState(tc.wantState) || row.Usage == nil {
 				t.Fatalf("wrong inactive reading: %+v", row)
 			}
 			wantHits := 0
-			if tc.wantState == constants.QuotaSampled {
+			if constants.QuotaWatchState(tc.wantState) == constants.QuotaSampled {
 				wantHits = 1
 				if row.Usage.Windows[0].ID != constants.UsageWindowFiveHour || row.Usage.Windows[0].UsedPercent != 34 {
 					t.Fatalf("short window did not recover: %+v", row.Usage)
@@ -1715,7 +1715,7 @@ func TestQuotaSnapshotSavedCredentialText(t *testing.T) {
 	now := time.Date(2026, time.June, 11, 1, 20, 0, 0, time.UTC)
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{
 		{
-			Tool: constants.ToolClaude, Account: "main", State: constants.QuotaUnavailable,
+			Tool: constants.ToolClaude, Account: "main", State: constants.QuotaWatchUnavailable,
 			Credential: constants.CredentialExpiring, ReloginBy: now.Add(3 * 24 * time.Hour).Format(time.RFC3339),
 		},
 		{
@@ -1781,8 +1781,8 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 	}}
 	cached := &usageJSON{Source: constants.UsageSourceCache, Windows: local.Windows}
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{
-		{Tool: constants.ToolClaude, Account: "main", State: constants.QuotaUnavailable, Usage: local},
-		{Tool: constants.ToolClaude, Account: "side", State: constants.QuotaUnavailable, Usage: cached},
+		{Tool: constants.ToolClaude, Account: "main", State: constants.QuotaWatchUnavailable, Usage: local},
+		{Tool: constants.ToolClaude, Account: "side", State: constants.QuotaWatchUnavailable, Usage: cached},
 		{
 			Tool: constants.ToolClaude, Account: "alt", State: constants.QuotaRequestFailed,
 			RequestAuthentication: constants.QuotaRequestAuthRejected, Usage: local,
@@ -1792,8 +1792,8 @@ func TestQuotaSnapshotHeadingIdentifiesRetainedReading(t *testing.T) {
 			Tool: constants.ToolClaude, Account: "zeta", State: constants.QuotaCredentialChanged,
 			RequestAuthentication: constants.QuotaRequestAuthRejected, Usage: cached,
 		},
-		{Tool: constants.ToolCodex, Account: "main", State: constants.QuotaUnavailable, Usage: cached, liveFileFailure: quotaLiveFileUnverified},
-		{Tool: constants.ToolCodex, Account: "side", State: constants.QuotaUnavailable, Usage: local, liveFileFailure: quotaLiveFileNotSelected},
+		{Tool: constants.ToolCodex, Account: "main", State: constants.QuotaWatchUnavailable, Usage: cached, liveFileFailure: quotaLiveFileUnverified},
+		{Tool: constants.ToolCodex, Account: "side", State: constants.QuotaWatchUnavailable, Usage: local, liveFileFailure: quotaLiveFileNotSelected},
 	}}
 	for _, tc := range []struct {
 		lang    string
@@ -1905,7 +1905,7 @@ func TestLocalQuotaSnapshotAddsDatesOnlyForReachedKnownResets(t *testing.T) {
 	withLocalTimezone(t, time.FixedZone("JST", 9*60*60))
 	now := time.Date(2026, time.June, 11, 12, 0, 0, 0, time.UTC)
 	report := quotaSnapshot{ObservedAt: now, Accounts: []quotaAccount{{
-		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaUnavailable,
+		Tool: constants.ToolCodex, Account: "main", State: constants.QuotaWatchUnavailable,
 		Usage: &usageJSON{Source: constants.UsageSourceLocal, Windows: []usagelimit.Window{
 			{ID: constants.UsageWindowFiveHour, UsedPercent: 100, ResetsAt: now.Add(2*time.Hour + 13*time.Minute)},
 			{ID: constants.UsageWindowSevenDay, UsedPercent: 100, ResetsAt: now.Add(76 * time.Hour)},
@@ -2788,7 +2788,7 @@ func TestProviderQuotaWatchSurvivesElapsedClaudeReading(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	report, samples, err := newQuotaCollector(app).tick(t.Context())
-	if err != nil || len(samples) != 0 || report.Accounts[0].State != constants.QuotaUnavailable {
+	if err != nil || len(samples) != 0 || report.Accounts[0].State != constants.QuotaWatchUnavailable {
 		t.Fatalf("state=%s samples=%d err=%v", report.Accounts[0].State, len(samples), err)
 	}
 }

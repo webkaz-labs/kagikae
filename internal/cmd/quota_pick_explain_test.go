@@ -46,15 +46,15 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		rows    []row
-		status  string
+		status  constants.QuotaPickStatus
 		recheck time.Time
-		timing  string
+		timing  constants.QuotaRecheckTiming
 		// evaluated is when the pick runs, after the listing at now.
 		evaluated time.Time
 	}{{
 		name: "weekly only beside both windows",
 		rows: []row{
-			{"main", "", []window{seven(10, later)}, constants.QuotaPickSelected, weekly, constants.UsageWindowSevenDay, time.Time{}},
+			{"main", "", []window{seven(10, later)}, string(constants.QuotaPickSelected), weekly, constants.UsageWindowSevenDay, time.Time{}},
 			{"side", "", []window{five(40, early), seven(20, later)}, constants.QuotaPickLowerHeadroom, both, constants.UsageWindowFiveHour, time.Time{}},
 		},
 		status: constants.QuotaPickSelected,
@@ -84,7 +84,7 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 	}, {
 		name: "unknown deadline and re-login",
 		rows: []row{
-			{"alt", constants.CredentialStale, []window{five(10, early), seven(10, later)}, constants.QuotaBlocked, nil, "", time.Time{}},
+			{"alt", string(constants.CredentialStale), []window{five(10, early), seven(10, later)}, string(constants.QuotaBlocked), nil, "", time.Time{}},
 			{"main", "", []window{five(100, late), seven(30, later)}, constants.QuotaPickExhausted, both, constants.UsageWindowFiveHour, late},
 			{"side", "", []window{five(100, time.Time{}), seven(30, later)}, constants.QuotaPickMissingReset, both, constants.UsageWindowFiveHour, time.Time{}},
 		},
@@ -101,7 +101,7 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 	}, {
 		name: "blocked account and exhausted weekly-only account",
 		rows: []row{
-			{"alt", constants.CredentialStale, []window{five(100, late), seven(100, later)}, constants.QuotaBlocked, nil, "", time.Time{}},
+			{"alt", string(constants.CredentialStale), []window{five(100, late), seven(100, later)}, string(constants.QuotaBlocked), nil, "", time.Time{}},
 			{"main", "", []window{seven(100, later)}, constants.QuotaPickExhausted, weekly, constants.UsageWindowSevenDay, later},
 		},
 		status:  constants.QuotaPickNoEligibleAccount,
@@ -122,14 +122,14 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 		rows: []row{
 			{"main", "", []window{five(0, time.Time{}), seven(99, later)}, constants.QuotaPickLowerHeadroom, both, constants.UsageWindowSevenDay, time.Time{}},
 			{"side", "", []window{five(46, early), seven(25, later)}, constants.QuotaPickLowerHeadroom, both, constants.UsageWindowFiveHour, time.Time{}},
-			{"zeta", "", []window{five(0, time.Time{}), seven(0, time.Time{})}, constants.QuotaPickSelected, both, constants.UsageWindowFiveHour, time.Time{}},
+			{"zeta", "", []window{five(0, time.Time{}), seven(0, time.Time{})}, string(constants.QuotaPickSelected), both, constants.UsageWindowFiveHour, time.Time{}},
 		},
 		status: constants.QuotaPickSelected,
 	}, {
 		name: "eligible account beside an exhausted one",
 		rows: []row{
 			{"main", "", []window{five(100, late), seven(30, later)}, constants.QuotaPickExhausted, both, constants.UsageWindowFiveHour, late},
-			{"side", "", []window{five(10, early), seven(70, later)}, constants.QuotaPickSelected, both, constants.UsageWindowSevenDay, time.Time{}},
+			{"side", "", []window{five(10, early), seven(70, later)}, string(constants.QuotaPickSelected), both, constants.UsageWindowSevenDay, time.Time{}},
 			{"zeta", "", []window{five(10, time.Time{}), seven(10, later)}, constants.QuotaPickMissingReset, both, constants.UsageWindowFiveHour, time.Time{}},
 		},
 		status: constants.QuotaPickSelected,
@@ -149,10 +149,10 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 				acc := account.Account{Tool: constants.ToolCodex, Name: r.name, CapturedAt: now.Add(-time.Hour)}
 				entry := usageEntry{Tool: acc.Tool, Origin: constants.UsageOriginRemote, ObservedAt: now.Add(-time.Minute), Windows: windows}
 				view := cachedUsageView(entry, usagelimit.Fresh(entry.Windows, now), now)
-				credential := credentialState{State: r.credential}
+				credential := credentialState{State: constants.CredentialState(r.credential)}
 				report.Accounts = append(report.Accounts, newQuotaAccountView(acc, view, credential, now))
 				watch.Accounts = append(watch.Accounts, quotaAccount{
-					Tool: acc.Tool, Account: acc.Name, generation: accountGeneration(acc.CapturedAt),
+					Tool: constants.ToolName(acc.Tool), Account: acc.Name, generation: accountGeneration(acc.CapturedAt),
 					launchEvidence: &quotaLaunchEvidence{capturedAt: acc.CapturedAt, credential: credential, usage: view},
 				})
 			}
@@ -309,7 +309,7 @@ func TestQuotaLaunchCandidatesWatch(t *testing.T) {
 				}
 				if row.Account != name || row.QuotaGeneration != accountGeneration(capturedAt) ||
 					len(report.Accounts) != 1 || report.Accounts[0].QuotaGeneration != row.QuotaGeneration ||
-					!row.Eligible || row.Reason != constants.QuotaPickSelected || row.LimitingWindow != constants.UsageWindowFiveHour ||
+					!row.Eligible || constants.QuotaPickStatus(row.Reason) != constants.QuotaPickSelected || row.LimitingWindow != constants.UsageWindowFiveHour ||
 					row.Source != constants.UsageOriginRemote || !row.ObservedAt.Equal(wantObserved) ||
 					!row.ValidUntil.Equal(fiveReset) || len(row.Windows) != 2 || row.MinRemainingPercent != 80 {
 					t.Fatalf("candidate did not retain typed live evidence: %+v", row)
@@ -350,19 +350,19 @@ func TestQuotaLaunchCandidatesUsesPrimaryEvidenceAtEvaluation(t *testing.T) {
 		},
 		{
 			name: "same label recaptured after observation", windows: []usagelimit.Window{five, weekly}, now: now,
-			capturedAt: now.Add(-time.Second), observedAt: now.Add(-time.Minute), reason: constants.QuotaStale,
+			capturedAt: now.Add(-time.Second), observedAt: now.Add(-time.Minute), reason: string(constants.QuotaStale),
 		},
 		{
 			name: "evidence reached freshness boundary", windows: []usagelimit.Window{five, weekly}, now: now,
-			capturedAt: now.Add(-time.Hour), observedAt: now.Add(-usageReadingTTL), reason: constants.QuotaStale,
+			capturedAt: now.Add(-time.Hour), observedAt: now.Add(-usageReadingTTL), reason: string(constants.QuotaStale),
 		},
 		{
 			name: "watch request authentication rejected", windows: []usagelimit.Window{five, weekly}, now: now,
-			capturedAt: now.Add(-time.Hour), observedAt: now, reason: constants.QuotaBlocked, rejected: true,
+			capturedAt: now.Add(-time.Hour), observedAt: now, reason: string(constants.QuotaBlocked), rejected: true,
 		},
 		{
 			name: "capture appears after the snapshot", windows: []usagelimit.Window{five, weekly}, now: now.Add(500 * time.Millisecond),
-			capturedAt: now.Add(time.Nanosecond), observedAt: now.Add(time.Nanosecond), reason: constants.QuotaUnknown,
+			capturedAt: now.Add(time.Nanosecond), observedAt: now.Add(time.Nanosecond), reason: string(constants.QuotaStatusUnknown),
 		},
 		{
 			name: "rollback after reading", windows: []usagelimit.Window{five, weekly}, now: now.Add(-time.Nanosecond),
@@ -412,7 +412,7 @@ func TestQuotaLaunchCandidatesUsesPrimaryEvidenceAtEvaluation(t *testing.T) {
 			if tc.capturedAt.After(report.ObservedAt) {
 				wantGeneration = ""
 				peer := report.LaunchCandidates.Tools[0].Accounts[1]
-				if !peer.Eligible || peer.Reason != constants.QuotaPickSelected {
+				if !peer.Eligible || constants.QuotaPickStatus(peer.Reason) != constants.QuotaPickSelected {
 					t.Fatalf("future registration suppressed healthy peer: %+v", peer)
 				}
 			}
@@ -480,7 +480,7 @@ func TestQuotaLaunchCandidatesKeepsRejectionAcrossRefresh(t *testing.T) {
 				requested = append(requested, snapshot.RefreshProjection)
 				candidate := snapshot.LaunchCandidates.Tools[0].Accounts[0]
 				row := snapshot.Accounts[0]
-				if candidate.Eligible || candidate.Reason != constants.QuotaBlocked || row.Usage == nil ||
+				if candidate.Eligible || constants.QuotaAccountStatus(candidate.Reason) != constants.QuotaBlocked || row.Usage == nil ||
 					!sameUsageWindows(row.Usage.Windows, windows) ||
 					(row.RequestAuthentication == constants.QuotaRequestAuthRejected) == snapshot.RefreshProjection {
 					t.Fatalf("incorrect quota rejection or display: %s", line)
@@ -548,7 +548,7 @@ func TestQuotaLaunchCandidatesRejectionRecovery(t *testing.T) {
 			row := report.LaunchCandidates.Tools[0].Accounts[0]
 			_, rejected := collector.launchRejections[key]
 			if row.Eligible != tc.wantEligible || rejected == tc.wantEligible ||
-				(!row.Eligible && row.Reason != constants.QuotaBlocked) {
+				(!row.Eligible && constants.QuotaAccountStatus(row.Reason) != constants.QuotaBlocked) {
 				t.Errorf("candidate eligible=%v, reason=%q, retained rejection=%v", row.Eligible, row.Reason, rejected)
 			}
 		})

@@ -69,17 +69,17 @@ func TestQuotaSnapshotGlobalSelection(t *testing.T) {
 		want      *[]globalSelection
 	}{
 		{
-			"complete", constants.QuotaSelectionKnown, &[]globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "main"}}, constants.QuotaPhaseComplete,
+			"complete", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "main"}}, string(constants.QuotaPhaseComplete),
 			&[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionIsolated, "main"}},
 		},
 		{
-			"baseline", constants.QuotaSelectionKnown, &[]globalIsolatedStatus{}, constants.QuotaPhaseBaseline,
+			"baseline", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{}, string(constants.QuotaPhaseBaseline),
 			&[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionShared, "main"}},
 		},
-		{"unknown selection", constants.QuotaSelectionUnknown, nil, constants.QuotaPhaseComplete, nil},
+		{"unknown selection", string(constants.QuotaSelectionUnknown), nil, string(constants.QuotaPhaseComplete), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			report := quotaSnapshot{SelectionState: tc.selection, GlobalIsolated: tc.isolated, Phase: tc.phase, Accounts: []quotaAccount{
+			report := quotaSnapshot{SelectionState: constants.QuotaSelectionState(tc.selection), GlobalIsolated: tc.isolated, Phase: constants.QuotaPhase(tc.phase), Accounts: []quotaAccount{
 				{Tool: constants.ToolClaude, Account: "main", Active: new(true)},
 			}}
 			report.setAccountDecisions()

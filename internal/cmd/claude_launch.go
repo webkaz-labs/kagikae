@@ -49,7 +49,7 @@ func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string, newApp func(s
 	if err != nil {
 		return finish(opts, l10n.Errorf("cannot find the home directory"))
 	}
-	env := claudeProcessEnv(home)
+	env := claudeProcessEnv(home, newApp(opts.ConfigPath).Env.Proc)
 	report, held := claudeLaunchAttribution(ctx, paths.Resolve(env.Getenv, home), env, opts.ConfigPath, os.Getppid(), time.Now(), claudeAncestorStartedAt, newApp)
 	held.Release()
 	if opts.Format == formatJSON {

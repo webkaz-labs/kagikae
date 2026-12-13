@@ -40,11 +40,11 @@ const (
 
 // Root dispatches the command line.
 func Root(args []string) int {
-	return root(args, newApp)
+	return root(args, productionApp)
 }
 
-// root is Root with the App factory its commands build from, so a test passes one
-// whose Env.Proc is guarded.
+// root is Root with an injectable App factory. Commands that build no App
+// (CmdApply, CmdCd, CmdSchema, CmdVersion) keep their exported names.
 func root(args []string, newApp func(string) *App) int {
 	ctx, closeProgress := operationStageContext(context.Background())
 	defer closeProgress()
@@ -470,7 +470,7 @@ const helpFlags = `Flags (structured commands):
 // removedCommand reports a removed or renamed command and names its
 // replacement (kept for one release). replacement is inserted verbatim in every
 // language, so it holds only a command line; a replacement that needs explaining
-// gets its own constant format instead (see "current" in Root and CmdApply).
+// gets its own constant format instead (see "current" in root and CmdApply).
 func removedCommand(old, version, replacement string) int {
 	return usageError("kae %s was removed in %s; run: %s", old, version, replacement)
 }

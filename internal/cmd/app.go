@@ -60,7 +60,7 @@ type App struct {
 	shellEnv *adapter.Env
 
 	// backendForTest overrides the resolved secret backend when set. It is a
-	// test seam (App is constructed directly in tests; see app.go newApp doc);
+	// test seam (App is constructed directly in tests; see app.go newAppWithProc doc);
 	// nil in production, so secretBackend resolves from config as usual.
 	backendForTest secret.Backend
 	// claudeRegistry replaces the Claude session registry reading in tests;
@@ -141,22 +141,16 @@ type App struct {
 	refusalReported map[string]bool
 }
 
-// newApp resolves the live environment and loads config. A config problem is
-// recorded in ConfigErr; diagnostic metadata listings and doctor can report it
-// without requiring a usable config.
-func newApp(configPath string) *App {
-	if newAppReached != nil {
-		newAppReached()
-	}
+// productionApp is the App factory Root hands every command; no other code
+// names it, so a command that is not given a factory cannot build a live App.
+func productionApp(configPath string) *App {
 	return newAppWithProc(configPath, runner.ProcLocal{})
 }
 
-// newAppReached is nil in production. The test binary sets it to fail loudly: a
-// test builds its App through a factory it passes in, never through newApp,
-// whose Proc runs real programs (TestMain).
-var newAppReached func()
-
-// newAppWithProc is newApp over the runner its adapters run programs through.
+// newAppWithProc resolves the live environment and loads config, with the runner
+// its adapters run programs through. A config problem is recorded in ConfigErr;
+// diagnostic metadata listings and doctor can report it without requiring a
+// usable config.
 func newAppWithProc(configPath string, run proc.Runner) *App {
 	home, err := os.UserHomeDir()
 	if err != nil {

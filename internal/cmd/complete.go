@@ -43,7 +43,7 @@ import (
 //     registrars the parser uses (flagspec.go), so the list never drifts
 func cmdComplete(_ context.Context, args []string, newApp func(string) *App) int {
 	// commands and tools are compile-time constants, so the most frequent
-	// completion (word 1 → commands) skips newApp's config load entirely.
+	// completion (word 1 → commands) skips the App's config load entirely.
 	if len(args) > 0 {
 		switch args[0] {
 		case "commands":
@@ -64,7 +64,7 @@ func cmdComplete(_ context.Context, args []string, newApp func(string) *App) int
 			return constants.ExitOK
 		case "companion-knobs":
 			// A companion's knob names come from its registered Spec (static), so
-			// this skips newApp's config load too.
+			// this skips the App's config load too.
 			id := ""
 			if len(args) > 1 {
 				id = args[1]
@@ -73,7 +73,7 @@ func cmdComplete(_ context.Context, args []string, newApp func(string) *App) int
 			return constants.ExitOK
 		case "flags", "valued-flags":
 			// A command's flags are compile-time, so flag completion (the current
-			// word starts with -) skips newApp's config load like commands/tools.
+			// word starts with -) skips the App's config load like commands/tools.
 			cmd := ""
 			if len(args) > 1 {
 				cmd = args[1]

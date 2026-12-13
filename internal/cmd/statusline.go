@@ -17,10 +17,10 @@ import (
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -55,7 +55,7 @@ func runClaudeStatusline(ctx context.Context, warningOnly bool, newApp func(stri
 	if err != nil {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
-	env := claudeProcessEnv(home)
+	env := claudeProcessEnv(home, newApp("").Env.Proc)
 	summary, warning, err := claudeStatuslineParts(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now(), newApp)
 	if err != nil {
 		return finish(commonOpts{}, err)
@@ -161,9 +161,10 @@ func isRealClaudeHome(home, dir string) bool {
 
 // claudeProcessEnv is the environment of a Claude callback: this process's
 // variables and platform. The platform decides whether the Keychain driver
-// applies (claudeadapter.PlaintextFallback).
-func claudeProcessEnv(home string) adapter.Env {
-	return adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv, Proc: runner.ProcLocal{}}
+// applies (claudeadapter.PlaintextFallback). run is the factory App's Proc, so
+// a test's guarded runner reaches the callback too.
+func claudeProcessEnv(home string, run proc.Runner) adapter.Env {
+	return adapter.Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, LookupEnv: os.LookupEnv, Proc: run}
 }
 
 // claudeStatuslineScope is a statusline callback's launch scope and its

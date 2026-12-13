@@ -9,20 +9,20 @@ import (
 )
 
 // completionCommands is the first-word candidate set for shell completion: the
-// public commands routed by Root() (aliases and the hidden __complete backend
+// public commands routed by root() (aliases and the hidden __complete backend
 // omitted to keep the list tidy). Surfaced through `kae __complete commands`.
-// Keep in lockstep with Root().
+// Keep in lockstep with root().
 var completionCommands = []string{
 	"init", "edit", "doctor", "add", "use", "pin", "unpin", "uninstall", "relogin", "run", "env",
 	"companion", "mise", "accounts", "ls", "open", "cd", "account", "profile", "status",
 	"backup", "preservation", "sessions", "quota", "statusline", "rollback", "completion", "schema", "version", "help",
 }
 
-// completionCommandAliases are the one-letter command aliases Root() routes
+// completionCommandAliases are the one-letter command aliases root() routes
 // (u=use, p=pin, s=status, d=doctor, r=run). They are kept out of
 // completionCommands (which feeds `kae __complete commands` and stays a tidy
 // public list) but ARE in the did-you-mean match set, so a near miss of an
-// alias is still caught. Keep in lockstep with Root().
+// alias is still caught. Keep in lockstep with root().
 var completionCommandAliases = []string{"u", "p", "s", "d", "r"}
 
 // commandCandidates is the did-you-mean match set for an unknown first word:

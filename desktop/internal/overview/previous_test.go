@@ -114,6 +114,7 @@ func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 			a := testApp()
 			a.Japanese = tc.japanese
 			reset := testNow.Add(time.Minute)
+			resetDay := reset.Local().Format(time.DateOnly)
 			a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: reset}}}}}
 			a.live = true
 			a.cliIntent = true
@@ -152,14 +153,14 @@ func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 						t.Fatal("past record has countdown/ETA", texts)
 					}
 					if state == "after" {
-						if !strings.Contains(texts, a.text("previousReading")) || !strings.Contains(texts, "100%") || !strings.Contains(texts, "2026-11-16") {
+						if !strings.Contains(texts, a.text("previousReading")) || !strings.Contains(texts, "100%") || !strings.Contains(texts, resetDay) {
 							t.Fatal("expired record disappeared", texts)
 						}
 					}
 					if state == "at" {
 						_, hasCurrentUsage := tt.Find("100%")
 						_, hasPreviousUsage := tt.Find(a.text("previous") + "100%")
-						if hasCurrentUsage || hasPreviousUsage || strings.Contains(texts, "2026-11-16") {
+						if hasCurrentUsage || hasPreviousUsage || strings.Contains(texts, resetDay) {
 							t.Fatal("collapsed row repeated historical usage or dates", texts)
 						}
 					}
@@ -278,6 +279,13 @@ func TestBaselineProtocolStrictness(t *testing.T) {
 }
 
 func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
+	// The UI renders device-local times, so expected dates derive from the
+	// local rendering of the fixture instants, not from their UTC dates.
+	observedAt := testNow.Add(-48 * time.Hour)
+	reset5, reset7 := testNow.Add(-time.Hour), testNow.Add(-24*time.Hour)
+	const dayAndMinute = time.DateOnly + " 15:04"
+	observedStamp, reset5Stamp, reset7Stamp := observedAt.Local().Format(dayAndMinute), reset5.Local().Format(dayAndMinute), reset7.Local().Format(dayAndMinute)
+	reset5Day, reset7Day := reset5.Local().Format(time.DateOnly), reset7.Local().Format(time.DateOnly)
 	for _, tc := range []struct {
 		name     string
 		width    int
@@ -287,12 +295,6 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 		{"ja-450", 450, 1, true}, {"en-450", 450, 1, false}, {"ja-360-large", 360, 1.5, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// The UI renders device-local dates, so the expected dates are the local
-			// dates of the fixture instants rather than their UTC dates.
-			const dayLayout = "2006-01-02"
-			observedDay := testNow.Add(-48 * time.Hour).Local().Format(dayLayout)
-			resetDay7 := testNow.Add(-24 * time.Hour).Local().Format(dayLayout)
-			resetDay5 := testNow.Add(-time.Hour).Local().Format(dayLayout)
 			a := testApp()
 			a.Japanese = tc.japanese
 			a.live = true
@@ -300,9 +302,9 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			a.Accounts = nil
 			for _, tool := range []string{"claude", "codex"} {
 				for _, name := range []string{"main", "side"} {
-					a.Accounts = append(a.Accounts, Account{Tool: tool, Name: name, Usage: &Reading{Source: "cache", ObservedAt: testNow.Add(-48 * time.Hour), Windows: []Window{
-						{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: testNow.Add(-time.Hour)},
-						{ID: "seven_day", Minutes: 10080, Used: 84, ResetsAt: testNow.Add(-24 * time.Hour)},
+					a.Accounts = append(a.Accounts, Account{Tool: tool, Name: name, Usage: &Reading{Source: "cache", ObservedAt: observedAt, Windows: []Window{
+						{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: reset5},
+						{ID: "seven_day", Minutes: 10080, Used: 84, ResetsAt: reset7},
 					}}})
 				}
 			}
@@ -329,7 +331,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				}
 				if strings.Contains(node.Description, "%") || !strings.Contains(node.Description, a.text("previousPeriodHint")) ||
 					!strings.Contains(node.Description, "5h: "+a.text("recordedReset")) || !strings.Contains(node.Description, "7d: "+a.text("recordedReset")) ||
-					!strings.Contains(node.Description, observedDay) {
+					!strings.Contains(node.Description, reset7Day) {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
 				}
 				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+" · "); hasEstimate != (row.Tool == "claude") {
@@ -344,7 +346,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			if strings.Contains(texts, "≈") {
 				t.Fatalf("elapsed rows must keep weekly estimates in their help: %s", texts)
 			}
-			if strings.Contains(texts, resetDay7) || strings.Contains(texts, resetDay5) || tt.HasText(a.text("noReading")) {
+			if strings.Contains(texts, reset7Day) || strings.Contains(texts, reset5Day) || tt.HasText(a.text("noReading")) {
 				t.Fatal("collapsed history repeats full dates or current no-reading placeholder", texts)
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-compact", tt.Image())
@@ -356,7 +358,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			}
 			openAccountReadingDetails(t, a, tt)
 			texts = strings.Join(tt.Texts(), " ")
-			for _, want := range []string{observedDay, resetDay7, resetDay5, a.text("sourceCache"), a.text("recordedReset")} {
+			for _, want := range []string{observedStamp, reset7Stamp, reset5Stamp, a.text("sourceCache"), a.text("recordedReset")} {
 				if !strings.Contains(texts, want) {
 					t.Fatalf("expanded detail lost full source/original date %q: %s", want, texts)
 				}

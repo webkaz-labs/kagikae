@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -78,24 +77,15 @@ func reportSchema(t testing.TB, def string) *jsonschema.Schema {
 }
 
 // validateReport fails unless raw is one JSON value that #/$defs/def accepts.
-func validateReport(t testing.TB, raw, def string) { t.Helper(); validateReportAs(t, raw, def) }
-
-// validateReportAs fails unless raw is one JSON value that one of defs accepts.
-func validateReportAs(t testing.TB, raw string, defs ...string) {
+func validateReport(t testing.TB, raw, def string) {
 	t.Helper()
 	value, err := jsonschema.UnmarshalJSON(strings.NewReader(raw))
 	if err != nil {
 		t.Fatalf("report is not one JSON value: %v\n%s", err, raw)
 	}
-	var failures []string
-	for _, def := range defs {
-		err := reportSchema(t, def).Validate(value)
-		if err == nil {
-			return
-		}
-		failures = append(failures, fmt.Sprintf("#/$defs/%s: %v", def, err))
+	if err := reportSchema(t, def).Validate(value); err != nil {
+		t.Fatalf("report does not match #/$defs/%s: %v\n%s", def, err, raw)
 	}
-	t.Fatalf("report matches none of %v:\n%s\n%s", defs, strings.Join(failures, "\n"), raw)
 }
 
 // validateValue validates a report a test built without printing it, such as
@@ -637,35 +627,28 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 	if found == 0 {
 		t.Fatal("no annotated example in docs/CLI.md; the marker or the file moved")
 	}
-	checkJSONReportsMarkers(t, lines)
+	checkJSONMarkers(t, lines)
 }
 
-// notAReportMarker precedes a ```json block under § JSON Reports that shows
-// another program's file rather than a kae report.
+// notAReportMarker precedes a ```json block in CLI.md that shows another
+// program's file rather than a kae report.
 var notAReportMarker = regexp.MustCompile(`^<!-- schema: none, [^>]+ -->$`)
 
-// checkJSONReportsMarkers requires every ```json block under CLI.md § JSON
-// Reports to follow a schema marker, so a new example is validated or says
-// why it is not a report.
-func checkJSONReportsMarkers(t *testing.T, lines []string) {
+// checkJSONMarkers requires every ```json block in CLI.md to follow a schema
+// marker, so a new example is validated or says why it is not a report.
+func checkJSONMarkers(t *testing.T, lines []string) {
 	t.Helper()
-	start := slices.Index(lines, "## JSON Reports")
-	if start < 0 {
-		t.Fatal("docs/CLI.md has no § JSON Reports")
-	}
-	blocks := 0
-	for i := start + 1; i < len(lines) && !strings.HasPrefix(lines[i], "## "); i++ {
-		if lines[i] != "```json" {
+	for i, line := range lines {
+		if strings.TrimSpace(line) != "```json" {
 			continue
 		}
-		blocks++
-		previous := strings.TrimSpace(lines[i-1])
-		if !schemaExampleMarker.MatchString(previous) && !notAReportMarker.MatchString(previous) {
-			t.Errorf("CLI.md:%d: a ```json block under § JSON Reports needs a schema marker", i+1)
+		previous := ""
+		if i > 0 {
+			previous = strings.TrimSpace(lines[i-1])
 		}
-	}
-	if blocks == 0 {
-		t.Fatal("no ```json block under docs/CLI.md § JSON Reports; the section moved")
+		if !schemaExampleMarker.MatchString(previous) && !notAReportMarker.MatchString(previous) {
+			t.Errorf("CLI.md:%d: a ```json block needs a schema marker", i+1)
+		}
 	}
 }
 

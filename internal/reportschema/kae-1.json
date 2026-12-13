@@ -1411,6 +1411,7 @@
     },
     "quota_pick_status": {
       "description": "A pick's outcome.",
+      "type": "string",
       "enum": [
         "selected",
         "no_eligible_account"
@@ -1418,6 +1419,7 @@
     },
     "quota_recheck_timing": {
       "description": "Whether every time-dependent account's reset is known (known) or one is missing_reset (incomplete).",
+      "type": "string",
       "enum": [
         "known",
         "incomplete"

@@ -27,8 +27,6 @@ import (
 
 const reportSchemaID = "https://github.com/webkaz-labs/kagikae/blob/main/internal/reportschema/kae-1.json"
 
-const schemaValidatorModule = "github.com/santhosh-tekuri/jsonschema"
-
 var reportSchemas = struct {
 	sync.Mutex
 	compiler *jsonschema.Compiler
@@ -232,6 +230,27 @@ func TestReportSchemaIsClosed(t *testing.T) {
 					if value["unevaluatedProperties"] != false || ok || properties {
 						t.Errorf("%s: an allOf composite must set unevaluatedProperties false and declare its keys only in its branches", path)
 					}
+					// A branch is an open part or only adds required keys: a
+					// closed branch would refuse its siblings' keys.
+					merged := deref(t, value)["properties"].(map[string]any)
+					for _, branch := range value["allOf"].([]any) {
+						branch := branch.(map[string]any)
+						ref, isRef := branch["$ref"].(string)
+						target, _ := defs[strings.TrimPrefix(ref, "#/$defs/")].(map[string]any)
+						_, closed := target["additionalProperties"]
+						_, composite := target["allOf"]
+						switch {
+						case isRef && (len(branch) != 1 || target == nil || closed || composite):
+							t.Errorf("%s: allOf branch %s is not an open part", path, ref)
+						case !isRef && (len(branch) != 1 || branch["required"] == nil):
+							t.Errorf("%s: an inline allOf branch may only add required keys", path)
+						}
+						for _, name := range asStrings(branch["required"]) {
+							if _, ok := merged[name]; !ok {
+								t.Errorf("%s: required %q is not a property", path, name)
+							}
+						}
+					}
 				case !ok && properties:
 					if _, def := defs[strings.TrimPrefix(path, "#/$defs/")]; !def || otherRefs[path] || !branchRefs[path] {
 						t.Errorf("%s: an open object must be a $defs entry used only as an allOf branch", path)
@@ -292,6 +311,40 @@ var reportSchemaTypes = []struct {
 	{"ls_place_report", reflect.TypeFor[placeReport]()},
 }
 
+// TestReportsValidateInEmptyState runs each covered report's command with no
+// accounts, bindings or history: the state where a producer leaves lists empty
+// and optional values unset. quota claude and codex need a provider reading,
+// quota watch is a stream and an account history needs a captured account, so
+// their own tests validate them (docs/VALIDATION.md § Report schema checks).
+func TestReportsValidateInEmptyState(t *testing.T) {
+	for _, tc := range []struct {
+		def  string
+		args []string
+		exit int
+	}{
+		{"ls_report", []string{"ls", "--json"}, constants.ExitOK},
+		{"ls_account_report", []string{"ls", "account", "--json"}, constants.ExitOK},
+		{"ls_tool_report", []string{"ls", "claude", "--json"}, constants.ExitOK},
+		{"ls_tool_places_report", []string{"ls", "claude", "--places-only", "--json"}, constants.ExitOK},
+		{"ls_group_report", []string{"ls", "repo", "--json"}, constants.ExitOK},
+		{"ls_pins_report", []string{"ls", "pin", "--json"}, constants.ExitOK},
+		{"ls_place_report", []string{"ls", "claude", "--current", "--json"}, constants.ExitOK},
+		{"quota_history_report", []string{"quota", "history", "--json"}, constants.ExitOK},
+		{"quota_history_clear_report", []string{"quota", "clear", "--yes", "--json"}, constants.ExitOK},
+		{"quota_list_report", []string{"quota", "list", "--tool", "claude", "--json"}, constants.ExitOK},
+		{"quota_pick_report", []string{"quota", "pick", "--tool", "claude", "--json"}, constants.ExitOK},
+		{"error_report", []string{"quota", "history", "--account", "claude/main", "--json"}, constants.ExitNotFound},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			chdirTemp(t)
+			isolateProcessEnv(t, testApp(t, nil))
+			code, out := captureStdout(t, func() int { return Root(tc.args) })
+			mustExit(t, tc.exit, code, out)
+			validateReport(t, out, tc.def)
+		})
+	}
+}
+
 // schemaAccepts names the JSON types a schema node admits: its type, or the
 // type of its const or enum values, across the branches of an anyOf.
 func schemaAccepts(t testing.TB, node map[string]any) map[string]bool {
@@ -349,8 +402,9 @@ var leafSchemaType = map[string]string{
 // TestReportSchemaMatchesGoTypes compares, object by object, each covered
 // report's Go type with its schema: the same keys; required exactly where the
 // encoder always writes the key (measured by encoding a zero value); the JSON
-// type of every leaf (a time is a date-time string); and null admitted wherever
-// the encoder writes a nil slice, map or pointer as null. It sees keys no test
+// type of every leaf (a time is a date-time string); every enum held by a
+// constants.Enum type whose Tokens equal it; and null admitted wherever the
+// encoder writes a nil slice, map or pointer as null. It sees keys no test
 // happens to emit; validation sees values.
 func TestReportSchemaMatchesGoTypes(t *testing.T) {
 	// Every command's report (a def described by its kae command line) has a
@@ -364,7 +418,6 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			t.Errorf("#/$defs/%s describes %q but has no reportSchemaTypes row", name, description)
 		}
 	}
-	checkedNonNil := map[string]bool{}
 	type visit struct {
 		typ  reflect.Type
 		node string
@@ -393,6 +446,22 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			}
 			if kind == "time" && node["format"] != "date-time" {
 				t.Errorf("%s: Go %s is a time; the schema has no date-time format", path, typ)
+			}
+			// An enum is a named token type whose Tokens are exactly the enum,
+			// so the compiler keeps any other value out of the field.
+			enum, isEnum := reflect.Zero(typ).Interface().(constants.Enum)
+			switch _, hasEnum := node["enum"]; {
+			case hasEnum && !isEnum:
+				t.Errorf("%s: the schema has an enum; Go %s is not a constants.Enum type", path, typ)
+			case isEnum && !hasEnum:
+				t.Errorf("%s: Go %s is an enum type; the schema has no enum", path, typ)
+			case isEnum:
+				got, want := asStrings(node["enum"]), slices.Clone(enum.Tokens())
+				slices.Sort(got)
+				slices.Sort(want)
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: schema enum %v, %s.Tokens %v", path, got, typ, want)
+				}
 			}
 		case "array":
 			items, ok := node["items"].(map[string]any)
@@ -440,48 +509,20 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			if alwaysKeys := sortedKeys(always); !slices.Equal(alwaysKeys, required) {
 				t.Errorf("%s (%s): always written %v, schema required %v", path, typ, alwaysKeys, required)
 			}
-			// A key the encoder always writes, null when its slice, map or
-			// pointer is nil, needs a schema that admits null unless the
-			// producer scan proves no producer leaves it nil.
-			for _, field := range jsonkeys.Fields(typ, "json") {
-				sub, _ := props[field.Key].(map[string]any)
-				if string(always[field.Key]) != "null" || sub == nil || schemaAccepts(t, sub)["null"] {
-					continue
+			// The zero value shows what a nil slice, map or pointer writes:
+			// null needs a nullable schema; reportschema.List writes [].
+			for key, value := range always {
+				if sub, ok := props[key].(map[string]any); ok && string(value) == "null" && !schemaAccepts(t, sub)["null"] {
+					t.Errorf("%s.%s (%s): a nil value writes null, which the schema refuses; use reportschema.List or admit null", path, key, typ)
 				}
-				owner := field.Owner.PkgPath()[strings.LastIndex(field.Owner.PkgPath(), "/")+1:] + "." + field.Owner.Name() + "." + field.Name
-				ok, why := producers(t).fieldNonNil(owner)
-				switch {
-				case ok && unprovenNonNil[owner]:
-					t.Errorf("%s: the scan now proves it non-nil; remove it from unprovenNonNil", owner)
-				case !ok && !unprovenNonNil[owner]:
-					t.Errorf("%s.%s (%s): the schema refuses null, but %s can be nil: %s", path, field.Key, typ, owner, why)
-				}
-				checkedNonNil[owner] = true
 			}
 		}
 	}
 	for _, report := range reportSchemaTypes {
 		check(report.def, report.typ, schemaNode(t, "#/$defs/"+report.def))
 	}
-	for owner := range unprovenNonNil {
-		if !checkedNonNil[owner] {
-			t.Errorf("%s: unprovenNonNil names a field no covered report writes as non-null", owner)
-		}
-	}
 }
 
-// unprovenNonNil are the always-written slice, map and pointer fields whose
-// schema refuses null that the producer scan cannot prove non-nil: it is
-// flow-insensitive, so a nil returned beside an error, or a literal whose field
-// a later statement sets, counts as a nil write. Validating each report's empty
-// form in its own tests is the evidence for these; docs/ROADMAP.md
-// § JSON report schema tracks proving them. A new field the scan cannot prove
-// fails until it is reviewed here.
-var unprovenNonNil = map[string]bool{}
-
-// TestReportSchemaEnumsMatchConstants holds each schema enum equal to the
-// internal/constants tokens a report writes there: constants own the tokens, the
-// schema owns where they appear.
 var schemaExampleMarker = regexp.MustCompile(`^<!-- schema: (#/\$defs/[a-z0-9_]+) -->$`)
 
 // TestCLIJSONExamplesMatchSchema validates each docs/CLI.md ```json example that
@@ -532,9 +573,6 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 		t.Fatal("no annotated example in docs/CLI.md; the marker or the file moved")
 	}
 }
-
-// TestSchemaValidatorStaysInTests holds the dependency decision: only _test.go
-// files import the schema validator, so it never enters the kae binary.
 
 // TestSchemaCommandPrintsTheSchema covers `kae schema --json`: the embedded
 // document, byte for byte, and a usage error without --json.

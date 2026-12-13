@@ -413,30 +413,6 @@ func TestLsPinsNeverCarriesACredential(t *testing.T) {
 	}
 }
 
-// No bindings lists nothing without error and keeps the [] JSON array.
-func TestLsPinsEmpty(t *testing.T) {
-	app := testApp(t, nil)
-	code, out := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatJSON}) })
-	mustExit(t, constants.ExitOK, code, out)
-	// The schema refuses null, so a decoded list is [] here.
-	if report := decodeReport[pinsReport](t, out, "ls_pins_report"); len(report.BoundDirectories) != 0 {
-		t.Fatalf("bound_directories must be empty: %s", out)
-	}
-}
-
-// Empty state lists nothing without error and keeps the [] JSON arrays.
-func TestLsEmpty(t *testing.T) {
-	// bare ls resolves places from cwd; keep it off the real checkout.
-	chdirTemp(t)
-	app := testApp(t, nil)
-	code, out := captureStdout(t, func() int { return runLs(context.Background(), app, commonOpts{Format: formatJSON}) })
-	mustExit(t, constants.ExitOK, code, out)
-	// The schema refuses null, so a decoded list is [] here.
-	if report := decodeReport[bareLsReport](t, out, "ls_report"); len(report.Accounts) != 0 || len(report.Profiles) != 0 {
-		t.Fatalf("accounts and profiles must be empty: %s", out)
-	}
-}
-
 func TestLsAccountGlobalSelection(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)

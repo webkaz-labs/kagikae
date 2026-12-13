@@ -19,7 +19,9 @@ linters:
     depguard:
       rules:
         # The report schema validator is a test dependency: kae's binary must
-        # not link it (docs/CLI.md § kae schema Semantics).
+        # not link it (docs/CLI.md § kae schema Semantics). depguard sees direct
+        # imports only; an indirect one needs a non-test dependency that imports
+        # the validator, which review of go.mod would show.
         schema-validator-in-tests-only:
           files:
             - "!$test"

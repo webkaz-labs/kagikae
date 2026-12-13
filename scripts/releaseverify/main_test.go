@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -356,6 +357,23 @@ func TestArchiveMembersFollowTheRelease(t *testing.T) {
 	} {
 		if got := archiveMembers(tag); !slices.Equal(got, want) {
 			t.Errorf("archiveMembers(%s) = %q, want %q", tag, got, want)
+		}
+	}
+}
+
+// --archive-members prints archiveMembers one per line, and refuses anything
+// but one explicit tag.
+func TestPrintArchiveMembers(t *testing.T) {
+	var out, errOut strings.Builder
+	if code := printArchiveMembers(&out, &errOut, []string{"v0.25.1"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if want := strings.Join(archiveMembers("v0.25.1"), "\n") + "\n"; out.String() != want {
+		t.Errorf("printed %q, want %q", out.String(), want)
+	}
+	for _, args := range [][]string{nil, {"0.25.1"}, {"v0.25.1", "extra"}} {
+		if code := printArchiveMembers(io.Discard, io.Discard, args); code != 64 {
+			t.Errorf("args %q: exit %d, want 64", args, code)
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -392,7 +393,24 @@ func mainResult(ctx context.Context) (got result, code int) {
 	return got, 0
 }
 
+// printArchiveMembers is the --archive-members mode: archiveMembers(tag), one
+// per line, so a script that packs a rehearsal archive packs exactly what this
+// command verifies. It is plain text, not a JSON result.
+func printArchiveMembers(stdout, stderr io.Writer, args []string) int {
+	if len(args) != 1 || !tagPattern.MatchString(args[0]) {
+		fmt.Fprintln(stderr, "usage: releaseverify --archive-members vX.Y.Z")
+		return 64
+	}
+	for _, member := range archiveMembers(args[0]) {
+		fmt.Fprintln(stdout, member)
+	}
+	return 0
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--archive-members" {
+		os.Exit(printArchiveMembers(os.Stdout, os.Stderr, os.Args[2:]))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	got, code := mainResult(ctx)
 	stop()

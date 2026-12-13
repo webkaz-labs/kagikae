@@ -52,7 +52,6 @@ files="$out/release-files"
 home="$out/home"
 mkdir -m 700 -- "$out/stage" "$out/bin" "$home" "$home/runtime" "$files"
 mkdir -- "$files/completions"
-mkdir -p -- "$files/internal/extern"
 
 kae="$files/kae"
 # Keep in step with .goreleaser.yaml builds: CGO disabled, -trimpath, -s -w.
@@ -75,25 +74,37 @@ if [[ ! "$version_line" =~ ^kae\ v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
 fi
 version="${BASH_REMATCH[1]}"
 
-# Keep in step with scripts/release-completions.sh and .goreleaser.yaml's
-# archive members.
-cp -- LICENSE README.md "$files/"
-cp -- internal/extern/LICENSE "$files/internal/extern/"
-for shell in bash zsh fish; do
-  run_kae completion "$shell" --no-function > "$files/completions/kae.$shell"
+verifier="$out/bin/releaseverify"
+# No -trimpath: the build shares its cache with `go run ./scripts/releaseverify`.
+go build -mod=readonly -o "$verifier" ./scripts/releaseverify
+
+# The archive holds exactly the members releaseverify requires of this version
+# (its archiveMembers). The completions come from the built CLI, as
+# scripts/release-completions.sh makes them; every other member but the binary
+# is the checkout's file at that path, as .goreleaser.yaml packs it.
+members_text="$("$verifier" --archive-members "v$version")"
+members=()
+while IFS= read -r member; do
+  members+=("$member")
+done <<< "$members_text"
+for member in "${members[@]}"; do
+  case "$member" in
+    kae) ;;
+    completions/kae.*)
+      run_kae completion "${member#completions/kae.}" --no-function > "$files/$member"
+      ;;
+    *)
+      mkdir -p -- "$files/$(dirname -- "$member")"
+      cp -- "$member" "$files/$member"
+      ;;
+  esac
 done
 archive="$out/kae_${version}_darwin_arm64.tar.gz"
-COPYFILE_DISABLE=1 /usr/bin/tar -C "$files" -czf "$archive" \
-  kae LICENSE README.md completions/kae.bash completions/kae.zsh completions/kae.fish \
-  internal/extern/LICENSE
+COPYFILE_DISABLE=1 /usr/bin/tar -C "$files" -czf "$archive" "${members[@]}"
 sha_line="$(/usr/bin/shasum -a 256 "$archive")"
 archive_digest="${sha_line%% *}"
 
 bash desktop/native/index/build.sh --release "$version" "$out/bundle" "$kae"
-
-verifier="$out/bin/releaseverify"
-# No -trimpath: the build shares its cache with `go run ./scripts/releaseverify`.
-go build -mod=readonly -o "$verifier" ./scripts/releaseverify
 
 # Runs one releaseverify mode with stdout to its JSON file. On failure, names the
 # mode, its status and reason on stderr and exits with releaseverify's status;

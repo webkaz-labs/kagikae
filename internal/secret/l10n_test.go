@@ -27,7 +27,8 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	failing := &runnertest.Fake{Stderr: "boom\n", Code: 1}
+	failing := runnertest.Reply{Stderr: "boom\n", Code: 1}
+	const key = "claude"
 
 	cases := []struct {
 		name    string
@@ -79,35 +80,35 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 		},
 		{
 			"keychain get", func() error {
-				_, _, err := keychainBackend{run: runnertest.Proc(failing)}.Get(ctx, "claude")
+				_, _, err := security(t, failing, "find-generic-password", "-s", Service, "-a", key, "-w").Get(ctx, key)
 				return err
 			}, "security find-generic-password failed (exit 1)",
 			"security find-generic-password が失敗しました（終了コード 1）",
 		},
 		{
 			"keychain set", func() error {
-				return keychainBackend{run: runnertest.Proc(failing)}.Set(ctx, "claude", []byte("x"))
+				return security(t, failing, "add-generic-password", "-U", "-s", Service, "-a", key, "-w", encodePayload([]byte("x"))).Set(ctx, key, []byte("x"))
 			}, "security add-generic-password failed (exit 1): boom",
 			"security add-generic-password が失敗しました（終了コード 1）: boom",
 		},
 		{
 			"keychain delete", func() error {
-				return keychainBackend{run: runnertest.Proc(failing)}.Delete(ctx, "claude")
+				return security(t, failing, "delete-generic-password", "-s", Service, "-a", key).Delete(ctx, key)
 			}, "security delete-generic-password failed (exit 1)",
 			"security delete-generic-password が失敗しました（終了コード 1）",
 		},
 		{"libsecret lookup", func() error {
-			_, _, err := libsecretBackend{run: runnertest.Proc(failing)}.Get(ctx, "claude")
+			_, _, err := secretTool(t, "", failing, "lookup", "service", Service, "key", key).Get(ctx, key)
 			return err
 		}, "secret-tool lookup failed (exit 1): boom", "secret-tool lookup が失敗しました（終了コード 1）: boom"},
 		{"libsecret store", func() error {
-			return libsecretBackend{run: runnertest.Proc(failing)}.Set(ctx, "claude", []byte("x"))
+			return secretTool(t, encodePayload([]byte("x")), failing, "store", "--label", Service+"/"+key, "service", Service, "key", key).Set(ctx, key, []byte("x"))
 		}, "secret-tool store failed (exit 1): boom", "secret-tool store が失敗しました（終了コード 1）: boom"},
 		{"libsecret clear", func() error {
-			return libsecretBackend{run: runnertest.Proc(failing)}.Delete(ctx, "claude")
+			return secretTool(t, "", failing, "clear", "service", Service, "key", key).Delete(ctx, key)
 		}, "secret-tool clear failed (exit 1): boom", "secret-tool clear が失敗しました（終了コード 1）: boom"},
 		{"libsecret search", func() error {
-			_, err := libsecretBackend{run: runnertest.Proc(failing)}.Keys(ctx)
+			_, err := secretTool(t, "", failing, "search", "--all", "service", Service).Keys(ctx)
 			return err
 		}, "secret-tool search failed (exit 1): boom", "secret-tool search が失敗しました（終了コード 1）: boom"},
 		{"libsecret lookup cut short", func() error {

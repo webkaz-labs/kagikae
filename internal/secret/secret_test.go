@@ -117,38 +117,55 @@ func TestValidateKey(t *testing.T) {
 	}
 }
 
+// call is a runner whose one expected call is the named program in
+// runner.SystemDir with args, given stdin and answered by reply.
+func call(t *testing.T, name, stdin string, reply runnertest.Reply, args ...string) proc.Runner {
+	t.Helper()
+	return runnertest.Proc(runnertest.NewExpect(t, runnertest.Call{
+		Name: name, Args: args, Dir: runner.SystemDir, Stdin: stdin, Reply: reply,
+	}))
+}
+
+func security(t *testing.T, reply runnertest.Reply, args ...string) keychainBackend {
+	t.Helper()
+	return keychainBackend{run: call(t, "security", "", reply, args...)}
+}
+
+func secretTool(t *testing.T, stdin string, reply runnertest.Reply, args ...string) libsecretBackend {
+	t.Helper()
+	return libsecretBackend{run: call(t, "secret-tool", stdin, reply, args...)}
+}
+
+const testKey = "claude/main/oauth"
+
+var (
+	findArgs   = []string{"find-generic-password", "-s", Service, "-a", testKey, "-w"}
+	deleteArgs = []string{"delete-generic-password", "-s", Service, "-a", testKey}
+	lookupArgs = []string{"lookup", "service", Service, "key", testKey}
+)
+
 func TestKeychainBackend(t *testing.T) {
 	ctx := context.Background()
 	payload := []byte(`{"v":1}`)
 	encoded := base64.StdEncoding.EncodeToString(payload)
 
-	var fake *runnertest.Fake
-	be := func() keychainBackend { return keychainBackend{run: runnertest.Proc(fake)} }
-	fake = &runnertest.Fake{Stdout: encoded + "\n"}
-	got, found, err := be().Get(ctx, "claude/main/oauth")
+	got, found, err := security(t, runnertest.Reply{Stdout: encoded + "\n"}, findArgs...).Get(ctx, testKey)
 	if err != nil || !found || string(got) != string(payload) {
 		t.Fatalf("get: %s %v %v", got, found, err)
 	}
-	if fake.Name != "security" || fake.Args[0] != "find-generic-password" || fake.Dir != runner.SystemDir {
-		t.Fatalf("unexpected command: %s %v in %q", fake.Name, fake.Args, fake.Dir)
-	}
 
-	fake = &runnertest.Fake{Stderr: "security: ... could not be found ...", Code: 44}
-	_, found, err = be().Get(ctx, "claude/main/oauth")
+	_, found, err = security(t, runnertest.Reply{Stderr: "security: ... could not be found ...", Code: 44}, findArgs...).Get(ctx, testKey)
 	if err != nil || found {
 		t.Fatalf("expected not found: %v %v", found, err)
 	}
 
-	fake = &runnertest.Fake{}
-	if err := be().Set(ctx, "claude/main/oauth", payload); err != nil {
+	// The payload is base64 in argv: security takes no password on stdin.
+	set := security(t, runnertest.Reply{}, "add-generic-password", "-U", "-s", Service, "-a", testKey, "-w", encoded)
+	if err := set.Set(ctx, testKey, payload); err != nil {
 		t.Fatal(err)
 	}
-	if fake.Args[len(fake.Args)-1] != encoded {
-		t.Fatalf("payload not base64 in argv: %v", fake.Args)
-	}
 
-	fake = &runnertest.Fake{Stderr: "could not be found", Code: 44}
-	if err := be().Delete(ctx, "claude/main/oauth"); err != nil {
+	if err := security(t, runnertest.Reply{Stderr: "could not be found", Code: 44}, deleteArgs...).Delete(ctx, testKey); err != nil {
 		t.Fatal("delete of missing entry should be safe:", err)
 	}
 }
@@ -158,37 +175,26 @@ func TestLibsecretBackend(t *testing.T) {
 	payload := []byte(`{"v":1}`)
 	encoded := base64.StdEncoding.EncodeToString(payload)
 
-	var fake *runnertest.Fake
-	be := func() libsecretBackend { return libsecretBackend{run: runnertest.Proc(fake)} }
-	fake = &runnertest.Fake{Stdout: encoded}
-	got, found, err := be().Get(ctx, "codex/main/auth")
+	got, found, err := secretTool(t, "", runnertest.Reply{Stdout: encoded}, lookupArgs...).Get(ctx, testKey)
 	if err != nil || !found || string(got) != string(payload) {
 		t.Fatalf("get: %s %v %v", got, found, err)
 	}
 
 	// exit 1 with empty stderr means not found
-	fake = &runnertest.Fake{Code: 1}
-	_, found, err = be().Get(ctx, "codex/main/auth")
+	_, found, err = secretTool(t, "", runnertest.Reply{Code: 1}, lookupArgs...).Get(ctx, testKey)
 	if err != nil || found {
 		t.Fatalf("expected not found: %v %v", found, err)
 	}
 
 	// exit 1 with stderr means error
-	fake = &runnertest.Fake{Code: 1, Stderr: "cannot connect to secret service"}
-	if _, _, err := be().Get(ctx, "codex/main/auth"); err == nil {
+	failing := runnertest.Reply{Code: 1, Stderr: "cannot connect to secret service"}
+	if _, _, err := secretTool(t, "", failing, lookupArgs...).Get(ctx, testKey); err == nil {
 		t.Fatal("expected error")
 	}
 
-	fake = &runnertest.Fake{}
-	if err := be().Set(ctx, "codex/main/auth", payload); err != nil {
+	// The payload goes via stdin, never argv.
+	store := secretTool(t, encoded, runnertest.Reply{}, "store", "--label", Service+"/"+testKey, "service", Service, "key", testKey)
+	if err := store.Set(ctx, testKey, payload); err != nil {
 		t.Fatal(err)
-	}
-	if fake.Stdin != encoded {
-		t.Fatalf("payload must go via stdin, got argv=%v stdin=%q", fake.Args, fake.Stdin)
-	}
-	for _, arg := range fake.Args {
-		if arg == encoded {
-			t.Fatal("payload leaked into argv")
-		}
 	}
 }

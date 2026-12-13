@@ -44,8 +44,7 @@ func TestLibsecretKeysParsesAttributeLines(t *testing.T) {
 	out := "[/org/.../1]\nlabel = kagikae/claude/main/claude_ai_oauth\n" +
 		"secret = SECRETVALUE\nattribute.service = kagikae\nattribute.key = claude/main/claude_ai_oauth\n" +
 		"\n[/org/.../2]\nattribute.key = codex/side/auth\n"
-	fake := &runnertest.Fake{Stdout: out}
-	keys, err := libsecretBackend{run: runnertest.Proc(fake)}.Keys(context.Background())
+	keys, err := secretTool(t, "", runnertest.Reply{Stdout: out}, "search", "--all", "service", Service).Keys(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

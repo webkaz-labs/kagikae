@@ -38,7 +38,7 @@ func globalSelections(rows []selectionCandidate, isolated map[string]string) []g
 		if listed == nil {
 			continue
 		}
-		selection := globalSelection{Tool: constants.ToolName(tool), Mode: constants.GlobalSelectionUnknown}
+		selection := globalSelection{Tool: constants.Must[constants.ToolName](tool), Mode: constants.GlobalSelectionUnknown}
 		if account := isolated[tool]; account != "" {
 			if slices.Contains(listed, account) {
 				selection.Mode, selection.Account = constants.GlobalSelectionIsolated, account

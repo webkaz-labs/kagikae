@@ -1148,7 +1148,7 @@ func (c *quotaCollector) restoreSavedQuotaResponse(key toolAccount, series *quot
 	}
 	recordedWindows := make(map[quotaWindowKey]bool, len(entry.Windows))
 	for _, point := range c.history {
-		if point.Tool == constants.QuotaTool(key.tool) && point.Account == key.account && point.CodexSource == "" && point.At.Equal(responseAt) {
+		if string(point.Tool) == key.tool && point.Account == key.account && point.CodexSource == "" && point.At.Equal(responseAt) {
 			window := quotaWindowKey{point.Window.ID, point.Window.Minutes}
 			if recordedWindows[window] {
 				return quotaSampledRow{}, false
@@ -1333,7 +1333,7 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 }
 
 func newQuotaAccount(acc account.Account, st *state.State, selection constants.QuotaSelectionState) quotaAccount {
-	row := quotaAccount{Tool: constants.ToolName(acc.Tool), Account: acc.Name, State: constants.QuotaWatchUnavailable, Forecasts: []usagelimit.Forecast{}, generation: accountGeneration(acc.CapturedAt)}
+	row := quotaAccount{Tool: constants.Must[constants.ToolName](acc.Tool), Account: acc.Name, State: constants.QuotaWatchUnavailable, Forecasts: []usagelimit.Forecast{}, generation: accountGeneration(acc.CapturedAt)}
 	if selection == constants.QuotaSelectionKnown {
 		active := st.Active[acc.Tool] == acc.Name
 		row.Active = &active
@@ -2113,7 +2113,7 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 		forecasts = append(forecasts, f)
 		if state != constants.ForecastClockReversed {
 			history = append(history, quotaHistorySample{
-				Tool: constants.QuotaTool(key.tool), Account: key.account, AccountGeneration: series.generation, Sample: sample,
+				Tool: constants.Must[constants.QuotaTool](key.tool), Account: key.account, AccountGeneration: series.generation, Sample: sample,
 				ClaudeSource: claudeSource, CodexSource: codexSource, ContinuedFrom: continuedFrom,
 			})
 		}
@@ -2196,7 +2196,7 @@ func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, gener
 	var points []int
 	responses := map[time.Time]bool{}
 	for index, record := range history {
-		if record.Tool != constants.QuotaTool(key.tool) || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) ||
+		if string(record.Tool) != key.tool || record.Account != key.account || record.At.Before(oldest) || !record.At.After(cutoff) ||
 			key.tool == constants.ToolCodex && record.CodexSource != codexSource {
 			continue
 		}

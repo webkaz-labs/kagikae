@@ -140,10 +140,10 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 	}
 	launch := &quotaLaunchCandidates{EvaluatedAt: now, Tools: []quotaLaunchToolPick{}}
 	for _, tool := range [...]string{constants.ToolClaude, constants.ToolCodex} {
-		list := quotaAccountList{Tool: constants.QuotaTool(tool), EvaluatedAt: now}
+		list := quotaAccountList{Tool: constants.Must[constants.QuotaTool](tool), EvaluatedAt: now}
 		for i := range report.Accounts {
 			row := &report.Accounts[i]
-			if row.Tool != constants.ToolName(tool) || row.launchEvidence == nil || !config.ValidFileName(row.Account) {
+			if string(row.Tool) != tool || row.launchEvidence == nil || !config.ValidFileName(row.Account) {
 				continue
 			}
 			row.QuotaGeneration = ""
@@ -157,7 +157,7 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 		}
 		pick := list.pick(true)
 		toolPick := quotaLaunchToolPick{
-			Tool: constants.QuotaTool(tool), Status: pick.Status, RecheckAt: pick.RecheckAt, RecheckTiming: pick.RecheckTiming,
+			Tool: constants.Must[constants.QuotaTool](tool), Status: pick.Status, RecheckAt: pick.RecheckAt, RecheckTiming: pick.RecheckTiming,
 			Accounts: make([]quotaLaunchAccount, 0, len(pick.Explanations)),
 		}
 		for _, row := range pick.Explanations {

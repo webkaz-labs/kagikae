@@ -367,7 +367,7 @@ func (pc *placeContext) findProjectLevels(tool string) []placeRow {
 			continue
 		}
 		inRepo := i <= repoUpTo
-		row := placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindProject, Path: level, Root: dir, Exists: true, InEffect: true}
+		row := placeRow{Group: constants.Must[constants.PlaceGroup](tool), Kind: constants.PlaceKindProject, Path: level, Root: dir, Exists: true, InEffect: true}
 		switch tool {
 		case constants.ToolCodex:
 			if !inRepo && i > 0 {
@@ -541,7 +541,7 @@ func (pc *placeContext) walkBelow(names map[string]string, record func(tool, dir
 // real home). Only that last step reads state.json, so only it fails on an
 // unreadable one.
 func (app *App) userLevel(pc *placeContext, tool string) (placeRow, error) {
-	row := placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindUser, InEffect: true}
+	row := placeRow{Group: constants.Must[constants.PlaceGroup](tool), Kind: constants.PlaceKindUser, InEffect: true}
 	b := pc.toolBinding(tool)
 	switch {
 	case pc.explicit != nil && pc.explicit.tool == tool && pc.explicit.isolated:
@@ -582,10 +582,10 @@ func (app *App) toolPlaces(ctx context.Context, pc *placeContext, tool string) (
 		return rows, err
 	}
 	for _, level := range pc.belowLevels(ctx)[tool] {
-		rows = append(rows, placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindBelow, Path: level, Root: filepath.Dir(level), Exists: true})
+		rows = append(rows, placeRow{Group: constants.Must[constants.PlaceGroup](tool), Kind: constants.PlaceKindBelow, Path: level, Root: filepath.Dir(level), Exists: true})
 	}
 	if home := app.realToolHome(tool); home != "" && !samePath(home, rows[0].Path) {
-		rows = append(rows, placeRow{Group: constants.PlaceGroup(tool), Kind: constants.PlaceKindHome, Path: home, Exists: dirExists(home)})
+		rows = append(rows, placeRow{Group: constants.Must[constants.PlaceGroup](tool), Kind: constants.PlaceKindHome, Path: home, Exists: dirExists(home)})
 	}
 	return numberPlaces(rows), nil
 }

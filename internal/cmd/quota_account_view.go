@@ -102,7 +102,7 @@ func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool st
 
 func (app *App) listQuotaAccounts(ctx context.Context, tool string, forPick bool) (quotaAccountList, error) {
 	report := quotaAccountList{
-		SchemaVersion: constants.SchemaVersion, Tool: constants.QuotaTool(tool), Accounts: []quotaAccountView{},
+		SchemaVersion: constants.SchemaVersion, Tool: constants.Must[constants.QuotaTool](tool), Accounts: []quotaAccountView{},
 	}
 	captured, err := account.ListForTool(app.Paths.AccountsDir(), tool)
 	if err != nil {
@@ -185,7 +185,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 	conflicts, _ := quotaConflictsThrough(unresolvedStatuslineConflicts(view.Conflicts, usagelimit.Fresh(view.Windows, now)), now)
 	row := quotaAccountView{
 		Conflicts: conflicts, Account: acc.Name, Status: constants.QuotaStatusUnavailable, Source: constants.QuotaSourceUnknown,
-		Credential: constants.QuotaCredential(credential.State), ReloginBy: stampOrEmpty(credential.ReloginBy),
+		Credential: constants.Must[constants.QuotaCredential](string(credential.State)), ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{}, credentialDeadline: decision.ReloginBy,
 	}
 	row.fiveHourReported = view.elapsedCodexFiveHour || slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool {
@@ -209,9 +209,9 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		row.AppServerReceivedAt = view.appServerReceiptForJSON()
 		switch {
 		case view.Delivery == constants.UsageDeliveryRemoteResponse:
-			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ResponseAt.UTC()
+			row.Source, row.ObservedAt = constants.QuotaSourceRemote, view.ResponseAt.UTC()
 		case view.Delivery == constants.UsageDeliveryCacheReplay && view.cacheOrigin == constants.UsageOriginRemote:
-			row.Source, row.ObservedAt = constants.UsageOriginRemote, view.ObservedAt.UTC()
+			row.Source, row.ObservedAt = constants.QuotaSourceRemote, view.ObservedAt.UTC()
 		case view.Delivery == constants.UsageDeliveryLocalFile:
 			row.FileUpdatedAt = view.ObservedAt.UTC()
 			switch {
@@ -237,7 +237,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		}
 	}
 	if credential.staleAt(now) {
-		row.Credential = constants.QuotaCredential(constants.CredentialStale)
+		row.Credential = constants.Must[constants.QuotaCredential](string(constants.CredentialStale))
 	}
 	if decision.staleAt(now) {
 		row.Status = constants.QuotaBlocked

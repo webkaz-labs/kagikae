@@ -223,7 +223,7 @@ func listingAppServerForecasts(item accountItem, receipt managedCodexReceipt, hi
 		history = slices.Clone(history)
 		for _, window := range receipt.Windows {
 			history = append(history, quotaHistorySample{
-				Tool: constants.QuotaTool(item.Tool), Account: item.Account, AccountGeneration: accountGeneration(item.capturedAt), CodexSource: source,
+				Tool: constants.Must[constants.QuotaTool](string(item.Tool)), Account: item.Account, AccountGeneration: accountGeneration(item.capturedAt), CodexSource: source,
 				Sample: usagelimit.Sample{At: responseAt, Window: window},
 			})
 		}

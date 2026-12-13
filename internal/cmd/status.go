@@ -324,7 +324,7 @@ func accountItems(st *state.State, captured []account.Account, states map[toolAc
 	for _, acc := range captured {
 		cred := states[toolAccount{acc.Tool, acc.Name}]
 		items = append(items, accountItem{
-			Tool:       constants.ToolName(acc.Tool),
+			Tool:       constants.Must[constants.ToolName](acc.Tool),
 			Account:    acc.Name,
 			Identity:   acc.Identity,
 			Driver:     acc.Driver,
@@ -381,7 +381,7 @@ func globalIsolatedStatuses(app *App, synced map[string]string) []globalIsolated
 			continue
 		}
 		out = append(out, globalIsolatedStatus{
-			Tool: constants.ToolName(tool), Account: account,
+			Tool: constants.Must[constants.ToolName](tool), Account: account,
 			Home: app.Paths.GlobalIsolatedHomeDir(tool, account),
 		})
 	}
@@ -434,7 +434,7 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 		rows = append(rows, []string{ts.Tool, accountName, orDash(ts.Identity), ts.Driver, auth, cred, notes})
 		if ts.Account != nil {
 			usageItems = append(usageItems, accountItem{
-				Tool: constants.ToolName(ts.Tool), Account: accountName, Usage: ts.Usage, QuotaPreviousPeriods: ts.quotaPreviousPeriods,
+				Tool: constants.Must[constants.ToolName](ts.Tool), Account: accountName, Usage: ts.Usage, QuotaPreviousPeriods: ts.quotaPreviousPeriods,
 			})
 		}
 	}

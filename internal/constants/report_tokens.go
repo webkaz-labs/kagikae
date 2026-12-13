@@ -1,14 +1,47 @@
 package constants
 
+import (
+	"fmt"
+	"slices"
+)
+
 // Each enumerated field of a JSON report (docs/CLI.md § kae schema Semantics)
-// has a named type here: a producer can write only that type's constants, or a
-// value it converts explicitly at the boundary, and Tokens lists exactly what
-// the report's schema enum holds. Tokens that are also command words or config
-// values (tools, place groups, modes) keep their untyped constants, so for those
-// the explicit conversion is the boundary.
+// has a named token type, declared beside its constants, whose Tokens list
+// exactly the report schema's enum. A typed constant and a value from Parse or
+// Must are bound by the type. An untyped constant or a literal still converts
+// implicitly, so producers write the type's own constants; that rule is review's,
+// not the compiler's. Tokens that are also command words or config values (tools,
+// place groups, modes) keep untyped constants, and a computed value reaches a
+// report only through Parse or Must.
 
 // Enum is a report token type: Tokens lists its every value.
 type Enum interface{ Tokens() []string }
+
+// Parse returns s as a T when it is one of T's tokens.
+func Parse[T interface {
+	~string
+	Enum
+}](s string) (T, bool) {
+	var zero T
+	if !slices.Contains(zero.Tokens(), s) {
+		return zero, false
+	}
+	return T(s), true
+}
+
+// Must converts s, which the caller has already validated, to T; "" stays the
+// zero value, a field left unset. Anything else is a programming error, so it
+// panics rather than publish a token outside the report's contract.
+func Must[T interface {
+	~string
+	Enum
+}](s string) T {
+	value, ok := Parse[T](s)
+	if !ok && s != "" {
+		panic(fmt.Sprintf("internal error: %q is not a %T token", s, value))
+	}
+	return value
+}
 
 // Strings lists tokens as plain strings.
 func Strings[T ~string](all ...T) []string {
@@ -70,5 +103,5 @@ const (
 
 func (PinMode) Tokens() []string { return Strings(PinModeShared, PinModeIsolated, PinModeTree) }
 
-// Place is the place row mode of a binding's mode; every PinMode is one.
-func (m PinMode) Place() PlaceMode { return PlaceMode(m) }
+// Place is the place row mode of a binding's mode.
+func (m PinMode) Place() PlaceMode { return Must[PlaceMode](string(m)) }

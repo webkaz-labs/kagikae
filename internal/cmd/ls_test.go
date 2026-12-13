@@ -768,6 +768,21 @@ func TestLsPinsPublishesTheStoreEachBindingNames(t *testing.T) {
 	}
 }
 
+// reportedPinMode publishes each bind mode through constants.Must, so the bind
+// modes and PinMode's tokens must be the same set.
+func TestReportedPinModesAreTheBindModes(t *testing.T) {
+	var names []string
+	for _, mode := range bindModes() {
+		names = append(names, mode.name)
+	}
+	tokens := constants.PinMode("").Tokens()
+	slices.Sort(names)
+	slices.Sort(tokens)
+	if !slices.Equal(names, tokens) {
+		t.Fatalf("bind modes %v, PinMode tokens %v", names, tokens)
+	}
+}
+
 // A fragment's mode reaches a report only as a token kae writes: a missing or
 // unrecognized `# kae:mode=` record leaves the field out of the pin listing, the
 // pin group's place rows, `--current` and the tool's user level (docs/CLI.md

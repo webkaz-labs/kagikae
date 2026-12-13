@@ -86,7 +86,7 @@ func runQuotaAccountHistory(app *App, opts commonOpts, target string) int {
 // quotaAccountHistory reads the account's registration and stored history
 // only: no saved login, usage cache or provider request.
 func (app *App) quotaAccountHistory(tool, name string) (quotaAccountHistory, error) {
-	report := quotaAccountHistory{SchemaVersion: constants.SchemaVersion, Tool: constants.QuotaTool(tool), Account: name, Periods: []quotaPeriodWindow{}}
+	report := quotaAccountHistory{SchemaVersion: constants.SchemaVersion, Tool: constants.Must[constants.QuotaTool](tool), Account: name, Periods: []quotaPeriodWindow{}}
 	acc, found, err := account.Load(app.Paths.AccountDir(tool, name))
 	if err != nil {
 		return report, err
@@ -125,7 +125,7 @@ func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generatio
 	}
 	var accountSamples []quotaHistorySample
 	for _, s := range samples {
-		if s.Tool == constants.QuotaTool(key.tool) && s.Account == key.account && generations.admits(s, now) {
+		if string(s.Tool) == key.tool && s.Account == key.account && generations.admits(s, now) {
 			accountSamples = append(accountSamples, s)
 		}
 	}

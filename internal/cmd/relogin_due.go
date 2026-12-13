@@ -54,7 +54,7 @@ func runReloginDue(ctx context.Context, app *App, opts commonOpts) int {
 			continue
 		}
 		row := reloginDueRow{
-			Tool: acc.Tool, Account: acc.Name, Credential: string(cmp.Or(credential.State, constants.ReloginDueUnknown)),
+			Tool: acc.Tool, Account: acc.Name, Credential: cmp.Or(string(credential.State), constants.ReloginDueUnknown),
 			ReloginBy: credential.ReloginBy, ChromeProfile: app.reloginChromeProfile(acc.Tool, acc.Name),
 		}
 		target, err := app.resolveReloginTarget(ctx, acc.Tool, acc.Name, "")

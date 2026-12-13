@@ -81,7 +81,7 @@ func sameToolSelection(left, right quotaSnapshot, tool string) bool {
 		if snapshot.GlobalSelection == nil {
 			return globalSelection{}, false
 		}
-		i := slices.IndexFunc(*snapshot.GlobalSelection, func(s globalSelection) bool { return s.Tool == constants.ToolName(tool) })
+		i := slices.IndexFunc(*snapshot.GlobalSelection, func(s globalSelection) bool { return string(s.Tool) == tool })
 		if i < 0 {
 			return globalSelection{}, false
 		}
@@ -99,7 +99,7 @@ func sameToolActivity(left, right []quotaAccount, tool string) bool {
 	rows := func(accounts []quotaAccount) map[string]*bool {
 		active := map[string]*bool{}
 		for _, row := range accounts {
-			if row.Tool == constants.ToolName(tool) {
+			if string(row.Tool) == tool {
 				active[row.Account] = row.Active
 			}
 		}

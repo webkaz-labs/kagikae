@@ -123,7 +123,7 @@ func (h *quotaHistory) revokeSeed(key toolAccount, generation string) bool {
 	changed := false
 	for i := range h.Samples {
 		sample := &h.Samples[i]
-		if sample.Tool == constants.QuotaTool(key.tool) && sample.Account == key.account && sample.AccountGeneration == generation && sample.canSeed() {
+		if string(sample.Tool) == key.tool && sample.Account == key.account && sample.AccountGeneration == generation && sample.canSeed() {
 			sample.AccountGeneration, sample.ContinuedFrom = "", time.Time{}
 			changed = true
 		}

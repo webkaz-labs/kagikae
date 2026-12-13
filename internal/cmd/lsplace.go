@@ -516,7 +516,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 			return finish(opts, err)
 		}
 		if opts.Format == formatJSON {
-			return encodeJSON(toolPlacesReport{SchemaVersion: constants.SchemaVersion, Tool: constants.ToolName(tool), Places: rows})
+			return encodeJSON(toolPlacesReport{SchemaVersion: constants.SchemaVersion, Tool: constants.Must[constants.ToolName](tool), Places: rows})
 		}
 		printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor), true)
 		return constants.ExitOK
@@ -544,7 +544,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 			return finish(opts, placeErr)
 		}
 		return encodeJSON(toolLsReport{
-			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolName(tool), Accounts: items, Places: rows,
+			SchemaVersion: constants.SchemaVersion, Tool: constants.Must[constants.ToolName](tool), Accounts: items, Places: rows,
 			SharedClaudeUsage: shared.withFreshness(app.Now()), ordinaryClaudeLoginEstimate: ordinaryDeadline,
 		})
 	}
@@ -577,7 +577,7 @@ func runLsGroup(ctx context.Context, app *App, opts commonOpts, group string) in
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
-		return encodeJSON(groupLsReport{SchemaVersion: constants.SchemaVersion, Group: constants.LsGroup(group), Places: rows})
+		return encodeJSON(groupLsReport{SchemaVersion: constants.SchemaVersion, Group: constants.Must[constants.LsGroup](group), Places: rows})
 	}
 	color := colorEnabled(opts.NoColor)
 	if group == constants.PlaceGroupRepo {

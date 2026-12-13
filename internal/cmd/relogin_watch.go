@@ -254,7 +254,7 @@ func (app *App) checkReloginWatchMode(ctx context.Context, nextCodex *int, conse
 func watchClaudeSnapshot(name string, credential credentialState) reloginWatchRow {
 	row := reloginWatchRow{
 		Tool: constants.ToolClaude, Account: name, Status: constants.ReloginWatchUnavailable,
-		SnapshotCredential: string(cmp.Or(credential.State, constants.ReloginDueUnknown)),
+		SnapshotCredential: cmp.Or(string(credential.State), constants.ReloginDueUnknown),
 		SnapshotReloginBy:  credential.ReloginBy,
 	}
 	switch credential.State {

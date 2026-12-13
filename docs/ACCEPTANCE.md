@@ -7859,10 +7859,12 @@ On 2026-12-13, with the person's approval, an agent ran steps 2–5 for `side`
 with the installed kae `d1265d4f` and Claude Code 2.1.346. A's interactive
 `kae run claude side` answered three turns without a sign-in prompt, and B's
 `claude -p` answered before and after the expiry, both exiting 0. A renewed
-the login about two minutes before the expiry; B's second run used the
-renewed login and A's later turns completed. The item at `S` changed with
-that renewal, the per-account item's `mdat` did not, no `.credentials.json`
-appeared, and no dialog was reported. The premise passes.
+the login about two minutes before the expiry, so B did not
+write a replacement: B's second run read the login A had renewed, and A's
+later turns completed. The item at `S` changed with that renewal, the
+per-account item's `mdat` did not, no `.credentials.json` appeared, and no
+dialog was reported. The pass criteria are met. A adopting a replacement
+written by B was not exercised.
 
 ### Refresh lock for a launch without a kae lease
 
@@ -7924,7 +7926,8 @@ the preview neither waits on nor reads Claude's lock.
   B's renewal spends the refresh grant.
 
 On 2026-12-14, with the person's approval, an agent ran the procedure with
-Claude Code 2.1.346; no kae process was in B's ancestry. B started an
+the installed kae `d1265d4f` and Claude Code 2.1.346; no kae process was in
+B's ancestry. B started an
 interactive `claude` through `env` at 00:59:38 JST, just after the selected
 login's expiry. At 00:59:42 the watcher's first listing with the lock showed
 `.oauth_refresh.lock` (an empty directory) and `.oauth_refresh.lock.owner`

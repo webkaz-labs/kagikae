@@ -225,9 +225,8 @@ func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 		{[]string{"claude", "side", "--resume", thread, "--"}, "unsupported_option"},
 	} {
 		code, out := captureStdout(t, func() int { return CmdRun(t.Context(), append([]string{"--json"}, tc.args...)) })
-		var report errorReport
-		if err := json.Unmarshal([]byte(out), &report); err != nil || code != constants.ExitUsage ||
-			report.SchemaVersion != 1 || report.OK || report.ErrorCode != "usage" || report.Reason != tc.reason ||
+		report := decodeReport[errorReport](t, out, "error_report")
+		if code != constants.ExitUsage || report.ErrorCode != "usage" || report.Reason != tc.reason ||
 			strings.Contains(out, "-flag") || strings.Contains(out, "../side") {
 			t.Errorf("%q returned %d and %s", tc.args, code, out)
 		}
@@ -246,10 +245,9 @@ func TestRunResumePreviewRedactsInvalidFlagValue(t *testing.T) {
 	} {
 		args := append([]string{"run", "--dry-run", "--resume", thread, "codex", "side"}, flags...)
 		code, out, stderr := captureBoth(t, func() int { return Root(args) })
-		var report errorReport
-		if err := json.Unmarshal([]byte(out), &report); err != nil || code != constants.ExitUsage || stderr != "" ||
-			report.SchemaVersion != 1 || report.OK || report.ErrorCode != "usage" || strings.Contains(out, "private-value-canary") {
-			t.Errorf("%q returned %d, stdout %s, stderr %s (%v)", args, code, out, stderr, err)
+		report := decodeReport[errorReport](t, out, "error_report")
+		if code != constants.ExitUsage || stderr != "" || report.ErrorCode != "usage" || strings.Contains(out, "private-value-canary") {
+			t.Errorf("%q returned %d, stdout %s, stderr %s", args, code, out, stderr)
 		}
 	}
 	args := []string{"run", "--pass-env", "--resume", "--json", invalid, "codex", "side"}
@@ -271,10 +269,9 @@ func TestRunResumeDoesNotFallThroughPreviewFlags(t *testing.T) {
 	} {
 		args := append([]string{"run"}, tc.args...)
 		code, stdout, stderr := captureBoth(t, func() int { return Root(args) })
-		var report errorReport
-		if err := json.Unmarshal([]byte(stdout), &report); err != nil || code != constants.ExitUsage ||
-			stderr != "" || report.SchemaVersion != 1 || report.OK || report.ErrorCode != "usage" || report.Reason != tc.reason {
-			t.Errorf("%q returned %d, stdout %s, stderr %s (%v)", args, code, stdout, stderr, err)
+		report := decodeReport[errorReport](t, stdout, "error_report")
+		if code != constants.ExitUsage || stderr != "" || report.ErrorCode != "usage" || report.Reason != tc.reason {
+			t.Errorf("%q returned %d, stdout %s, stderr %s", args, code, stdout, stderr)
 		}
 	}
 }
@@ -306,12 +303,10 @@ func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 		return CmdRun(t.Context(), []string{"--dry-run", "--json", "--no-prompt", "--resume", id, "claude", "side"})
 	})
 	mustExit(t, constants.ExitOK, code, out+stderr)
-	var preview map[string]any
-	if err := json.Unmarshal([]byte(out), &preview); err != nil || stderr != "" ||
-		preview["schema_version"] != float64(1) || preview["ok"] != true || preview["dry_run"] != true ||
-		preview["tool"] != "claude" || preview["account"] != "side" || preview["route"] != "shared-config" ||
-		preview["conversation_id"] != id || preview["no_prompt"] != true {
-		t.Fatalf("unexpected preview, stdout %s and stderr %s (%v)", out, stderr, err)
+	preview := decodeReport[runResumePreview](t, out, "run_resume_preview_report")
+	if stderr != "" || preview.Tool != "claude" || preview.Account != "side" || preview.Route != "shared-config" ||
+		preview.ConversationID != id || !preview.NoPrompt {
+		t.Fatalf("unexpected preview, stdout %s and stderr %s", out, stderr)
 	}
 	if _, err := os.Lstat(home); !os.IsNotExist(err) {
 		t.Fatalf("preview prepared the destination home: %v", err)
@@ -727,9 +722,8 @@ func TestRelinkClaudeSharedConfigKeepsLocalEdits(t *testing.T) {
 	}
 	code, out = captureStdout(t, func() int { return runRun(ctx, app, dryRun, runModeRelink, "claude", "side", nil) })
 	mustExit(t, constants.ExitOK, code, out)
-	var preview claudeRelinkReport
-	if err := json.Unmarshal([]byte(out), &preview); err != nil ||
-		!preview.DryRun || !slices.Equal(preview.Items, []string{"settings.json", "agents"}) || preview.BackupDir != "" {
+	preview := decodeReport[claudeRelinkReport](t, out, "run_relink_report")
+	if !preview.DryRun || !slices.Equal(preview.Items, []string{"settings.json", "agents"}) || preview.BackupDir != "" {
 		t.Fatalf("unexpected relink preview: %s, %v", out, err)
 	}
 	if readFile(t, local) != `{"theme":"light"}` {

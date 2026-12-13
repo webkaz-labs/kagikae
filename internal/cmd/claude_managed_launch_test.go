@@ -404,9 +404,9 @@ func TestRelinkClaudeNativeSharedConfigUsesSelectedSettings(t *testing.T) {
 	opts.DryRun = false
 	code, out = captureStdout(t, relink)
 	mustExit(t, constants.ExitOK, code, out)
-	var report claudeRelinkReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil || report.BackupDir == "" {
-		t.Fatalf("relink report = %q, %v", out, err)
+	report := decodeReport[claudeRelinkReport](t, out, "run_relink_report")
+	if report.BackupDir == "" {
+		t.Fatalf("relink report = %q", out)
 	}
 	if readFile(t, oldSettings) != `{"theme":"legacy"}` || readFile(t, chosenSettings) != `{"theme":"dark"}` ||
 		readFile(t, filepath.Join(report.BackupDir, "settings.json")) != `{"theme":"chosen"}` {

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -134,10 +133,10 @@ func TestClaudeLaunchDiagnosticThroughRoot(t *testing.T) {
 			code, stdout := captureStdout(t, func() int {
 				return Root([]string{"statusline", tool, "--diagnose", "--json"})
 			})
-			var report claudeLaunchReport
-			if err := json.Unmarshal([]byte(stdout), &report); err != nil || code != 0 || !report.OK || report.SchemaVersion != 1 ||
+			report := decodeReport[claudeLaunchReport](t, stdout, "statusline_diagnose_report")
+			if code != 0 ||
 				report.Account != tc.account || report.Status != tc.status || report.Scope != tc.scope || report.Reason != tc.reason {
-				t.Fatalf("diagnostic = %q, exit = %d, decode error = %v", stdout, code, err)
+				t.Fatalf("diagnostic = %q, exit = %d", stdout, code)
 			}
 			for _, canary := range []string{"IDENTITY-CANARY", "CREDENTIAL-CANARY", "you@example.com", "https://example.invalid", digest, app.Env.Home} {
 				if strings.Contains(stdout, canary) {

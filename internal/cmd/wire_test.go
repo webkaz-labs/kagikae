@@ -26,3 +26,13 @@ type checkWire struct {
 	Status  string `json:"status"`
 	Message string `json:"message"`
 }
+
+type switchReportWire struct {
+	switchReport
+	Results []switchResultWire `json:"results"`
+}
+
+type switchResultWire struct {
+	switchResult
+	Warnings []string `json:"warnings"`
+}

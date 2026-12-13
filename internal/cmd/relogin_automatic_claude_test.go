@@ -68,8 +68,8 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 	code, output := captureStdout(t, func() int {
 		return CmdRelogin(t.Context(), []string{"--automatic", "status", "claude", "--json"})
 	})
-	var report claudeAutomaticReport
-	if err := json.Unmarshal([]byte(output), &report); err != nil || code != 0 ||
+	report := decodeReport[claudeAutomaticReport](t, output, "relogin_automatic_claude_report")
+	if code != 0 ||
 		report.Reason != "unsupported_environment" || report.Running || strings.Contains(output, app.Env.Home) {
 		t.Fatalf("isolated CLI status: exit %d, %s (%v)", code, output, err)
 	}
@@ -98,10 +98,9 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 	code, output = captureStdout(t, func() int {
 		return CmdRelogin(t.Context(), []string{"--automatic", "status", "--json"})
 	})
-	var legacy map[string]any
-	if err := json.Unmarshal([]byte(output), &legacy); err != nil || code != 0 || len(legacy) != 3 ||
-		legacy["schema_version"] != float64(constants.SchemaVersion) || legacy["status"] != "unsupported" || legacy["running"] != false {
-		t.Fatalf("legacy status shape changed: exit %d, %s (%v)", code, output, err)
+	legacy := decodeReport[automaticReloginReport](t, output, "relogin_automatic_report")
+	if code != 0 || legacy.Status != "unsupported" || legacy.Running || legacy.PendingBrowserAccounts != nil {
+		t.Fatalf("legacy status changed: exit %d, %s", code, output)
 	}
 	l10ntest.UseJapanese(t)
 	var stderr string

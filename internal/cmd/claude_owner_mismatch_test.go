@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -142,13 +141,11 @@ func TestDoctorReportsAClaudeSnapshotHoldingAnotherAccountsCredential(t *testing
 						t.Errorf("identity/credential value %q must not reach the output: %q", pii, out)
 					}
 				}
-				var report struct {
-					Checks []doctorRow `json:"checks"`
+				var checks []doctorRow
+				for _, check := range decodeReport[doctorReportWire](t, stdout, "doctor_report").Checks {
+					checks = append(checks, doctorRow(check))
 				}
-				if err := json.Unmarshal([]byte(stdout), &report); err != nil {
-					t.Fatalf("doctor --json: %v\n%s", err, stdout)
-				}
-				rows := ownerMismatchRows(report.Checks)
+				rows := ownerMismatchRows(checks)
 				if tc.remedy == "" {
 					if len(rows) != 0 {
 						t.Errorf("no finding expected: %+v", rows)

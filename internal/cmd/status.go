@@ -26,11 +26,11 @@ type toolStatus struct {
 	// Identity is the active account's recorded login identity, additive and
 	// omitempty so the JSON contract stays schema_version 1; blank for a
 	// pre-identity snapshot or a tool/account with no readable identity.
-	Identity    string    `json:"identity,omitempty"`
-	Driver      string    `json:"driver"`
-	AuthPresent bool      `json:"auth_present"`
-	Accounts    []string  `json:"accounts"`
-	Warnings    []message `json:"warnings"`
+	Identity    string                     `json:"identity,omitempty"`
+	Driver      string                     `json:"driver"`
+	AuthPresent bool                       `json:"auth_present"`
+	Accounts    reportschema.List[string]  `json:"accounts"`
+	Warnings    reportschema.List[message] `json:"warnings"`
 	// Credential / ReloginBy describe the *active* account's snapshot freshness,
 	// the same pair accountItem carries and with the same "absent is not fine"
 	// rule. Additive and omitempty; both absent when no account is active.
@@ -76,14 +76,14 @@ type globalIsolatedStatus struct {
 }
 
 type statusReport struct {
-	SchemaVersion  int                    `json:"schema_version"`
-	OK             bool                   `json:"ok"`
-	Pinned         *pinnedStatus          `json:"pinned"`
-	ActiveProfile  *string                `json:"active_profile"`
-	Mode           string                 `json:"mode"`
-	GlobalIsolated []globalIsolatedStatus `json:"global_isolated"`
-	Tools          []toolStatus           `json:"tools"`
-	Profiles       []profileStatus        `json:"profiles"`
+	SchemaVersion  int                                     `json:"schema_version"`
+	OK             bool                                    `json:"ok"`
+	Pinned         *pinnedStatus                           `json:"pinned"`
+	ActiveProfile  *string                                 `json:"active_profile"`
+	Mode           string                                  `json:"mode"`
+	GlobalIsolated reportschema.List[globalIsolatedStatus] `json:"global_isolated"`
+	Tools          reportschema.List[toolStatus]           `json:"tools"`
+	Profiles       reportschema.List[profileStatus]        `json:"profiles"`
 }
 
 func CmdStatus(ctx context.Context, args []string) int {
@@ -489,8 +489,8 @@ type accountItem struct {
 }
 
 type accountsReport struct {
-	SchemaVersion int           `json:"schema_version"`
-	Accounts      []accountItem `json:"accounts"`
+	SchemaVersion int                            `json:"schema_version"`
+	Accounts      reportschema.List[accountItem] `json:"accounts"`
 }
 
 func CmdAccounts(ctx context.Context, args []string) int {

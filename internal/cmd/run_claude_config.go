@@ -26,6 +26,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -620,12 +621,12 @@ const (
 )
 
 type claudeRelinkReport struct {
-	SchemaVersion int      `json:"schema_version"`
-	OK            bool     `json:"ok"`
-	DryRun        bool     `json:"dry_run"`
-	Account       string   `json:"account"`
-	Items         []string `json:"items"`
-	BackupDir     string   `json:"backup_dir,omitempty"`
+	SchemaVersion int                       `json:"schema_version"`
+	OK            bool                      `json:"ok"`
+	DryRun        bool                      `json:"dry_run"`
+	Account       string                    `json:"account"`
+	Items         reportschema.List[string] `json:"items"`
+	BackupDir     string                    `json:"backup_dir,omitempty"`
 }
 
 func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {

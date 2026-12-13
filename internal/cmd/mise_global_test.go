@@ -40,7 +40,7 @@ func TestGlobalMiseCompletionAndIsolationCoexist(t *testing.T) {
 			}
 			code, out = captureStdout(t, func() int { return runUseAuto(ctx, app, opts, "side", false) })
 			mustExit(t, 0, code, out)
-			if decodeBareUseReport(t, out).Changed || readFile(t, app.Paths.MiseGlobalFragmentFile()) != before {
+			if decodeReport[bareUseReport](t, out, "apply_report").Changed || readFile(t, app.Paths.MiseGlobalFragmentFile()) != before {
 				t.Fatal("auto rewrote combined fragment")
 			}
 			code, out = captureStdout(t, func() int { return runUseBare(ctx, app, opts, false, "side", false) })

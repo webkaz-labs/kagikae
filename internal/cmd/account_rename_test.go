@@ -27,6 +27,7 @@ func TestAccountRenameRoundTripAndResolves(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rename: %v", err)
 	}
+	validateValue(t, report, "account_rename_report")
 	if !report.ActiveUpdated || report.SecretsMoved == 0 {
 		t.Fatalf("unexpected report: %+v", report)
 	}
@@ -484,6 +485,7 @@ func TestAccountSetIdentityRecordsValue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("set-identity: %v", err)
 	}
+	validateValue(t, report, "account_set_identity_report")
 	if report.Identity != "you@example.com" {
 		t.Fatalf("report identity=%q, want you@example.com", report.Identity)
 	}

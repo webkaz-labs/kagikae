@@ -3420,6 +3420,7 @@ other clients, which can claim the callback port after the check.
 
 On success, `--json` writes a schema version `1` report.
 
+<!-- schema: #/$defs/relogin_verification_report -->
 ```json
 {"schema_version":1,"tool":"codex","account":"side","status":"verified"}
 ```
@@ -3444,6 +3445,7 @@ resolves a mise shim to the installed executable before isolating the login.
 `--verify-browser` cannot be combined with `--dry-run` or `--scope`.
 The result omits the email, authorization URL and credential contents.
 
+<!-- schema: #/$defs/relogin_verification_report -->
 ```json
 {"schema_version":1,"tool":"claude","account":"side","status":"email_matched"}
 ```
@@ -5004,8 +5006,8 @@ in the same transaction.
   are referenced by name and location only.
 - Agent-facing arrays encode as `[]`, never `null`.
 - All stable reports carry integer `schema_version` (currently `1`).
-- The shapes of the reports § JSON Reports lists as covered are owned by one
-  closed JSON Schema; see § kae schema Semantics.
+- The shapes of the JSON reports are owned by one closed JSON Schema; see
+  § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code.
 
@@ -5045,7 +5047,7 @@ and takes no locks. Without `--json`, or with an argument, it is a usage error.
 The output is the schema document itself, not a report; its `$id` ends in
 `kae-1.json` for `schema_version` 1.
 
-The schema is the single source of truth for each covered report's shape: each
+The schema is the single source of truth for each report's shape: each
 report is a `$defs` entry whose `description` names its command. Every struct
 object is closed and maps constrain their values: an object with fixed keys sets
 `additionalProperties: false`, or composes parts through `allOf` and sets
@@ -5061,18 +5063,19 @@ type; an untyped constant or a literal still converts implicitly, so producers
 write the type's own constants, a rule review holds rather than the compiler.
 Persistent files have no schema ([DATA-MODEL.md](DATA-MODEL.md)).
 
-It covers the error object, `kae quota claude|codex|list|pick|history|clear
---json`, `kae quota history --account --json`, each `kae quota watch --json` line,
-and every `kae ls --json` form (bare, `account`, `<tool>`, `--places-only`,
-`repo`, `kae`, `pin` and `--current`/`--at`). The other reports below are not yet
-covered and keep their prose contract here ([ROADMAP.md](ROADMAP.md) § JSON
-report schema). A `<!-- schema: #/$defs/X -->` line before an example below names
-the entry a test validates that example against.
+It covers every JSON report kae prints: the error object, each report this
+document describes, each line of `kae quota watch --json` and
+`kae relogin --watch --json`, and the internal `kae __install` and
+`kae __chrome-profiles` replies. The prose here still owns what the schema cannot
+say, such as when a field is present and what its values mean. A
+`<!-- schema: #/$defs/X -->` line before an example below names the entry a test
+validates that example against.
 
 ## JSON Reports
 
 ### `kae status --json`
 
+<!-- schema: #/$defs/status_report -->
 ```json
 {
   "schema_version": 1,
@@ -5127,6 +5130,7 @@ per-tool table, then the profiles list.
 
 ### `kae accounts --json`
 
+<!-- schema: #/$defs/accounts_report -->
 ```json
 {
   "schema_version": 1,
@@ -5852,6 +5856,7 @@ form prints (the place's `root` with `--root`), and `place` is the row, whose
 
 ### `kae pin --dry-run --json <tool> <account>`
 
+<!-- schema: #/$defs/pin_preview_report -->
 ```json
 {
   "schema_version": 1,
@@ -5885,6 +5890,7 @@ into guarded Apply. A stale digest is refused with `unsafe_refused` (exit `10`).
 
 ### `kae pin --json --expect-plan <digest> <tool> <account>`
 
+<!-- schema: #/$defs/pin_apply_report -->
 ```json
 {
   "schema_version": 1,
@@ -5956,6 +5962,7 @@ been removed.**
 
 ### `kae doctor --json`
 
+<!-- schema: #/$defs/doctor_report -->
 ```json
 {
   "schema_version": 1,
@@ -6475,6 +6482,7 @@ Companion-binding checks (warn-level, unfiltered report only):
 
 ### `kae use ... --json` (the switch report)
 
+<!-- schema: #/$defs/switch_report -->
 ```json
 {
   "schema_version": 1,
@@ -6560,6 +6568,7 @@ the plan is valid and `actions` lists what would change.
 
 The switch report plus a `changed` boolean (no `dry_run`):
 
+<!-- schema: #/$defs/apply_report -->
 ```json
 {
   "schema_version": 1,
@@ -6583,6 +6592,7 @@ human (text) report only; `--json` still emits the report shown above.
 
 ### `kae backup list --json`
 
+<!-- schema: #/$defs/backup_list_report -->
 ```json
 {
   "schema_version": 1,
@@ -6619,10 +6629,12 @@ does not cause rollback to silently select an older one.
 
 ### `kae rollback --json`
 
+<!-- schema: #/$defs/rollback_report -->
 ```json
 {
   "schema_version": 1,
   "ok": true,
+  "dry_run": false,
   "backup_id": "20260611T012345Z",
   "restored": [
     {"tool": "claude", "artifacts": 2, "residents": []}
@@ -6704,6 +6716,7 @@ backup stays the record of what was true when it was taken.
 
 ### `kae env list --json`
 
+<!-- schema: #/$defs/env_list_report -->
 ```json
 {
   "schema_version": 1,

@@ -174,6 +174,21 @@ func runResumeChild(v runFlagValues, runMode, target, account string, child []st
 	return []string{tool, "--no-daemon", "resume", id}, nil
 }
 
+// runResumePreview is `kae run --resume --dry-run --json`: the route and
+// conversation record a resume would use.
+type runResumePreview struct {
+	SchemaVersion      int    `json:"schema_version"`
+	OK                 bool   `json:"ok"`
+	DryRun             bool   `json:"dry_run"`
+	Tool               string `json:"tool"`
+	Account            string `json:"account"`
+	Route              string `json:"route"`
+	ConversationID     string `json:"conversation_id"`
+	NoPrompt           bool   `json:"no_prompt"`
+	ConversationStore  string `json:"conversation_store"`
+	ConversationRecord string `json:"conversation_record"`
+}
+
 func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagValues, name string, child []string) int {
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
@@ -207,18 +222,7 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 	conversationID := child[len(child)-1]
 	store, record := app.resumeRecord(tool, name, conversationID)
 	if opts.Format == formatJSON {
-		return encodeJSON(struct {
-			SchemaVersion      int    `json:"schema_version"`
-			OK                 bool   `json:"ok"`
-			DryRun             bool   `json:"dry_run"`
-			Tool               string `json:"tool"`
-			Account            string `json:"account"`
-			Route              string `json:"route"`
-			ConversationID     string `json:"conversation_id"`
-			NoPrompt           bool   `json:"no_prompt"`
-			ConversationStore  string `json:"conversation_store"`
-			ConversationRecord string `json:"conversation_record"`
-		}{
+		return encodeJSON(runResumePreview{
 			SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
 			Tool: tool, Account: name, Route: route, ConversationID: conversationID, NoPrompt: v.noPrompt,
 			ConversationStore: store, ConversationRecord: record,

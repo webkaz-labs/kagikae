@@ -10,6 +10,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 // CmdEnv manages env-mode profiles (variable names in metadata, values in
@@ -218,15 +219,15 @@ func runEnvUnset(ctx context.Context, app *App, opts commonOpts, positionals []s
 }
 
 type envProfileItem struct {
-	Tool      string   `json:"tool"`
-	Account   string   `json:"account"`
-	Vars      []string `json:"vars"`
-	UpdatedAt string   `json:"updated_at"`
+	Tool      string                    `json:"tool"`
+	Account   string                    `json:"account"`
+	Vars      reportschema.List[string] `json:"vars"`
+	UpdatedAt string                    `json:"updated_at"`
 }
 
 type envListReport struct {
-	SchemaVersion int              `json:"schema_version"`
-	Profiles      []envProfileItem `json:"profiles"`
+	SchemaVersion int                               `json:"schema_version"`
+	Profiles      reportschema.List[envProfileItem] `json:"profiles"`
 }
 
 func runEnvList(_ context.Context, app *App, opts commonOpts) int {

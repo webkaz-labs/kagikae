@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/testutil/jsonkeys"
 )
@@ -85,6 +87,36 @@ func validateReport(t testing.TB, raw, def string) {
 	if err := reportSchema(t, def).Validate(value); err != nil {
 		t.Fatalf("report does not match #/$defs/%s: %v\n%s", def, err, raw)
 	}
+}
+
+// validateReportAs validates raw against the first of defs it matches, for a
+// helper that several commands' reports share; it fails with every mismatch.
+func validateReportAs(t testing.TB, raw string, defs ...string) {
+	t.Helper()
+	value, err := jsonschema.UnmarshalJSON(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("report is not one JSON value: %v\n%s", err, raw)
+	}
+	var failures []string
+	for _, def := range defs {
+		err := reportSchema(t, def).Validate(value)
+		if err == nil {
+			return
+		}
+		failures = append(failures, fmt.Sprintf("#/$defs/%s: %v", def, err))
+	}
+	t.Fatalf("report matches none of its reports:\n%s\n%s", strings.Join(failures, "\n"), raw)
+}
+
+// validateValue validates a report a test built without printing it, such as
+// a builder's result, against #/$defs/def.
+func validateValue(t testing.TB, report any, def string) {
+	t.Helper()
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatalf("encode %T: %v", report, err)
+	}
+	validateReport(t, string(raw), def)
 }
 
 // validateReportLines validates every non-empty line of an NDJSON stream and
@@ -334,6 +366,47 @@ var reportSchemaTypes = []struct {
 	{"ls_group_report", reflect.TypeFor[groupLsReport]()},
 	{"ls_pins_report", reflect.TypeFor[pinsReport]()},
 	{"ls_place_report", reflect.TypeFor[placeReport]()},
+	{"status_report", reflect.TypeFor[statusReport]()},
+	{"accounts_report", reflect.TypeFor[accountsReport]()},
+	{"doctor_report", reflect.TypeFor[doctorReport]()},
+	{"switch_report", reflect.TypeFor[switchReport]()},
+	{"apply_report", reflect.TypeFor[bareUseReport]()},
+	{"global_isolate_report", reflect.TypeFor[globalIsolateReport]()},
+	{"capture_report", reflect.TypeFor[captureReport]()},
+	{"pin_preview_report", reflect.TypeFor[rebindPreview]()},
+	{"pin_apply_report", reflect.TypeFor[rebindApplyReport]()},
+	{"backup_list_report", reflect.TypeFor[backupListReport]()},
+	{"rollback_report", reflect.TypeFor[rollbackReport]()},
+	{"env_list_report", reflect.TypeFor[envListReport]()},
+	{"relogin_automatic_report", reflect.TypeFor[automaticReloginReport]()},
+	{"relogin_automatic_claude_report", reflect.TypeFor[claudeAutomaticReport]()},
+	{"relogin_claude_managed_report", reflect.TypeFor[managedClaudeReloginReport]()},
+	{"relogin_claude_global_report", reflect.TypeFor[globalClaudeReloginReport]()},
+	{"relogin_codex_report", reflect.TypeFor[managedCodexReloginReport]()},
+	{"relogin_due_report", reflect.TypeFor[reloginDueReport]()},
+	{"relogin_preview_report", reflect.TypeFor[reloginPreview]()},
+	{"relogin_verification_report", reflect.TypeFor[reloginVerificationReport]()},
+	{"relogin_watch_report", reflect.TypeFor[reloginWatchReport]()},
+	{"chrome_profiles_report", reflect.TypeFor[chromeProfilesReport]()},
+	{"sessions_codex_report", reflect.TypeFor[sessionsReport]()},
+	{"sessions_herdr_report", reflect.TypeFor[herdrSessionsReport]()},
+	{"sessions_claude_report", reflect.TypeFor[claudeSessionsReport]()},
+	{"statusline_diagnose_report", reflect.TypeFor[claudeLaunchReport]()},
+	{"preservation_list_report", reflect.TypeFor[preservationListReport]()},
+	{"preservation_report", reflect.TypeFor[preservationReport]()},
+	{"companion_list_report", reflect.TypeFor[companionListReport]()},
+	{"run_resume_preview_report", reflect.TypeFor[runResumePreview]()},
+	{"run_connection_status_report", reflect.TypeFor[codexConnectionReport]()},
+	{"run_relink_report", reflect.TypeFor[claudeRelinkReport]()},
+	{"version_report", reflect.TypeFor[versionReport]()},
+	{"account_rm_report", reflect.TypeFor[accountRmReport]()},
+	{"account_rename_report", reflect.TypeFor[accountRenameReport]()},
+	{"account_set_identity_report", reflect.TypeFor[accountSetIdentityReport]()},
+	{"profile_report", reflect.TypeFor[profileReport]()},
+	{"init_report", reflect.TypeFor[initReport]()},
+	{"install_report", reflect.TypeFor[installation.Receipt]()},
+	{"uninstall_report", reflect.TypeFor[uninstallReport]()},
+	{"mise_shared_login_report", reflect.TypeFor[miseSharedLoginReport]()},
 }
 
 // TestReportsValidateInEmptyState runs each covered report's command with no
@@ -346,23 +419,38 @@ func TestReportsValidateInEmptyState(t *testing.T) {
 		def  string
 		args []string
 		exit int
+		// initialized runs kae init first, for a command that needs a config.
+		initialized bool
 	}{
-		{"ls_report", []string{"ls", "--json"}, constants.ExitOK},
-		{"ls_account_report", []string{"ls", "account", "--json"}, constants.ExitOK},
-		{"ls_tool_report", []string{"ls", "claude", "--json"}, constants.ExitOK},
-		{"ls_tool_places_report", []string{"ls", "claude", "--places-only", "--json"}, constants.ExitOK},
-		{"ls_group_report", []string{"ls", "repo", "--json"}, constants.ExitOK},
-		{"ls_pins_report", []string{"ls", "pin", "--json"}, constants.ExitOK},
-		{"ls_place_report", []string{"ls", "claude", "--current", "--json"}, constants.ExitOK},
-		{"quota_history_report", []string{"quota", "history", "--json"}, constants.ExitOK},
-		{"quota_history_clear_report", []string{"quota", "clear", "--yes", "--json"}, constants.ExitOK},
-		{"quota_list_report", []string{"quota", "list", "--tool", "claude", "--json"}, constants.ExitOK},
-		{"quota_pick_report", []string{"quota", "pick", "--tool", "claude", "--json"}, constants.ExitOK},
-		{"error_report", []string{"quota", "history", "--account", "claude/main", "--json"}, constants.ExitNotFound},
+		{"ls_report", []string{"ls", "--json"}, constants.ExitOK, false},
+		{"ls_account_report", []string{"ls", "account", "--json"}, constants.ExitOK, false},
+		{"ls_tool_report", []string{"ls", "claude", "--json"}, constants.ExitOK, false},
+		{"ls_tool_places_report", []string{"ls", "claude", "--places-only", "--json"}, constants.ExitOK, false},
+		{"ls_group_report", []string{"ls", "repo", "--json"}, constants.ExitOK, false},
+		{"ls_pins_report", []string{"ls", "pin", "--json"}, constants.ExitOK, false},
+		{"ls_place_report", []string{"ls", "claude", "--current", "--json"}, constants.ExitOK, false},
+		{"quota_history_report", []string{"quota", "history", "--json"}, constants.ExitOK, false},
+		{"quota_history_clear_report", []string{"quota", "clear", "--yes", "--json"}, constants.ExitOK, false},
+		{"quota_list_report", []string{"quota", "list", "--tool", "claude", "--json"}, constants.ExitOK, false},
+		{"quota_pick_report", []string{"quota", "pick", "--tool", "claude", "--json"}, constants.ExitOK, false},
+		{"error_report", []string{"quota", "history", "--account", "claude/main", "--json"}, constants.ExitNotFound, false},
+		{"init_report", []string{"init", "--json"}, constants.ExitOK, false},
+		{"version_report", []string{"version", "--json"}, constants.ExitOK, false},
+		{"backup_list_report", []string{"backup", "list", "--json"}, constants.ExitOK, false},
+		{"preservation_list_report", []string{"preservation", "list", "--json"}, constants.ExitOK, false},
+		{"env_list_report", []string{"env", "list", "--json"}, constants.ExitOK, true},
+		{"companion_list_report", []string{"companion", "list", "--json"}, constants.ExitOK, true},
+		{"profile_report", []string{"profile", "default", "--json"}, constants.ExitOK, true},
+		{"mise_shared_login_report", []string{"mise", "shared-login", "status", "--json"}, constants.ExitOK, true},
+		{"relogin_due_report", []string{"relogin", "--due", "--dry-run", "--json"}, constants.ExitOK, true},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			chdirTemp(t)
 			isolateProcessEnv(t, testApp(t, nil))
+			if tc.initialized {
+				code, out := captureStdout(t, func() int { return Root([]string{"init", "--json"}) })
+				mustExit(t, constants.ExitOK, code, out)
+			}
 			code, out := captureStdout(t, func() int { return Root(tc.args) })
 			mustExit(t, tc.exit, code, out)
 			validateReport(t, out, tc.def)

@@ -395,10 +395,9 @@ func TestReloginWatchStreamsClaudeSnapshotsAndSkipsUnreadyCodex(t *testing.T) {
 		t.Fatalf("expected two NDJSON reports with no stderr, got %q and %q", out, stderr)
 	}
 	for _, line := range lines {
-		var report reloginWatchReport
-		if err := json.Unmarshal([]byte(line), &report); err != nil || report.SchemaVersion != 1 ||
-			!report.CheckedAt.Equal(now) || len(report.Accounts) != len(want) {
-			t.Fatalf("unexpected report %+v (%v)", report, err)
+		report := decodeReport[reloginWatchReport](t, line, "relogin_watch_report")
+		if !report.CheckedAt.Equal(now) || len(report.Accounts) != len(want) {
+			t.Fatalf("unexpected report %+v", report)
 		}
 		for i, row := range report.Accounts {
 			if row != want[i] {

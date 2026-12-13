@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"io"
 	"os"
 	"strings"
 	"testing"
@@ -13,22 +12,7 @@ import (
 // code and captured stderr (mirrors captureStdout in cmd_test.go).
 func captureStderr(t *testing.T, run func() int) (int, string) {
 	t.Helper()
-	old := os.Stderr
-	read, write, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stderr = write
-	code := run()
-	if err := write.Close(); err != nil {
-		t.Fatal(err)
-	}
-	os.Stderr = old
-	out, err := io.ReadAll(read)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return code, string(out)
+	return captureFile(t, &os.Stderr, run)
 }
 
 // TestVerbAliasesRoute verifies the single-letter verb aliases dispatch to the

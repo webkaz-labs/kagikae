@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -45,14 +46,14 @@ func CmdAccount(ctx context.Context, args []string) int {
 }
 
 type accountRmReport struct {
-	SchemaVersion   int      `json:"schema_version"`
-	OK              bool     `json:"ok"`
-	DryRun          bool     `json:"dry_run"`
-	Tool            string   `json:"tool"`
-	Account         string   `json:"account"`
-	SecretsRemoved  int      `json:"secrets_removed"`
-	ProfilesUpdated []string `json:"profiles_updated"`
-	ActiveCleared   bool     `json:"active_cleared"`
+	SchemaVersion   int                       `json:"schema_version"`
+	OK              bool                      `json:"ok"`
+	DryRun          bool                      `json:"dry_run"`
+	Tool            string                    `json:"tool"`
+	Account         string                    `json:"account"`
+	SecretsRemoved  int                       `json:"secrets_removed"`
+	ProfilesUpdated reportschema.List[string] `json:"profiles_updated"`
+	ActiveCleared   bool                      `json:"active_cleared"`
 }
 
 func cmdAccountRm(ctx context.Context, args []string) int {
@@ -328,15 +329,15 @@ func printAccountRm(r *accountRmReport) {
 }
 
 type accountRenameReport struct {
-	SchemaVersion   int      `json:"schema_version"`
-	OK              bool     `json:"ok"`
-	DryRun          bool     `json:"dry_run"`
-	Tool            string   `json:"tool"`
-	Old             string   `json:"old"`
-	New             string   `json:"new"`
-	SecretsMoved    int      `json:"secrets_moved"`
-	ProfilesUpdated []string `json:"profiles_updated"`
-	ActiveUpdated   bool     `json:"active_updated"`
+	SchemaVersion   int                       `json:"schema_version"`
+	OK              bool                      `json:"ok"`
+	DryRun          bool                      `json:"dry_run"`
+	Tool            string                    `json:"tool"`
+	Old             string                    `json:"old"`
+	New             string                    `json:"new"`
+	SecretsMoved    int                       `json:"secrets_moved"`
+	ProfilesUpdated reportschema.List[string] `json:"profiles_updated"`
+	ActiveUpdated   bool                      `json:"active_updated"`
 }
 
 func cmdAccountRename(ctx context.Context, args []string) int {

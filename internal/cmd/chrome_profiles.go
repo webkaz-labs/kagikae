@@ -14,17 +14,18 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 type chromeProfilesReport struct {
-	SchemaVersion          int      `json:"schema_version"`
-	Tool                   string   `json:"tool"`
-	Account                string   `json:"account"`
-	Selection              string   `json:"selection"`
-	Directories            []string `json:"directories"`
-	Revision               string   `json:"selection_revision"`
-	DirectoriesUnavailable bool     `json:"directories_unavailable,omitempty"`
-	MappingReadOnly        bool     `json:"mapping_read_only,omitempty"`
+	SchemaVersion          int                       `json:"schema_version"`
+	Tool                   string                    `json:"tool"`
+	Account                string                    `json:"account"`
+	Selection              string                    `json:"selection"`
+	Directories            reportschema.List[string] `json:"directories"`
+	Revision               string                    `json:"selection_revision"`
+	DirectoriesUnavailable bool                      `json:"directories_unavailable,omitempty"`
+	MappingReadOnly        bool                      `json:"mapping_read_only,omitempty"`
 }
 
 func cmdChromeProfiles(ctx context.Context, args []string) int {

@@ -305,17 +305,12 @@ func doctorConflictRows(t *testing.T, app *App) []struct{ Tool, Code, Status, Me
 	_, stdout, stderr := captureBoth(t, func() int {
 		return runDoctor(context.Background(), app, commonOpts{Format: formatJSON}, constants.ToolCodex)
 	})
-	var raw struct {
-		Checks []struct{ Tool, Code, Status, Message string } `json:"checks"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &raw); err != nil {
-		t.Fatalf("doctor --json: %v\n%s", err, stdout)
-	}
+	report := decodeReport[doctorReportWire](t, stdout, "doctor_report")
 	assertNoConflictPII(t, stdout+stderr)
 	var rows []struct{ Tool, Code, Status, Message string }
-	for _, c := range raw.Checks {
+	for _, c := range report.Checks {
 		if c.Code == constants.CheckCredentialAccountConflict {
-			rows = append(rows, c)
+			rows = append(rows, struct{ Tool, Code, Status, Message string }(c))
 		}
 	}
 	return rows

@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -29,15 +30,15 @@ type uninstallItem struct {
 }
 
 type uninstallReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	OK            bool            `json:"ok"`
-	DryRun        bool            `json:"dry_run"`
-	Discovery     string          `json:"discovery"`
-	Integrations  string          `json:"integrations"`
-	Binary        string          `json:"binary"`
-	Items         []uninstallItem `json:"items"`
-	Retained      []string        `json:"retained"`
-	Manual        []message       `json:"manual_actions"`
+	SchemaVersion int                              `json:"schema_version"`
+	OK            bool                             `json:"ok"`
+	DryRun        bool                             `json:"dry_run"`
+	Discovery     string                           `json:"discovery"`
+	Integrations  string                           `json:"integrations"`
+	Binary        string                           `json:"binary"`
+	Items         reportschema.List[uninstallItem] `json:"items"`
+	Retained      reportschema.List[string]        `json:"retained"`
+	Manual        reportschema.List[message]       `json:"manual_actions"`
 }
 
 type uninstallOperation struct {

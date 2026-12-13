@@ -74,6 +74,7 @@ func TestSessionsClaudeOfflineEnvelope(t *testing.T) {
 	}
 	app.Env.LookPath = func(string) (string, error) { t.Fatal("kae sessions claude looked up a tool"); return "", nil }
 	code, out := captureStdout(t, func() int { return runClaudeSessions(app, true) })
+	validateReport(t, out, "sessions_claude_report")
 	const want = `{
   "schema_version": 1,
   "tool": "claude",
@@ -158,6 +159,7 @@ func TestSessionsClaudeAdoptionRows(t *testing.T) {
 			app.backendForTest = backend
 			code, raw := captureStdout(t, func() int { return runClaudeSessions(app, true) })
 			mustExit(t, constants.ExitOK, code, raw)
+			validateReport(t, raw, "sessions_claude_report")
 			var report claudeSessionsJSON
 			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Adoption == nil || len(report.Sessions) != 3 {
 				t.Fatalf("report %s", raw)

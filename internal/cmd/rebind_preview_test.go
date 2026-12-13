@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"io/fs"
 	"maps"
 	"os"
@@ -211,34 +210,22 @@ GH_TOKEN = ""
 				switch {
 				case tc.writeFailure:
 				case tc.exit != constants.ExitOK:
-					var report errorReport
-					if err := json.Unmarshal([]byte(out), &report); err != nil ||
-						report.SchemaVersion != constants.SchemaVersion || report.OK || report.ErrorCode != constants.ErrorCode(tc.exit) ||
-						!strings.Contains(report.Message, tc.message) {
-						t.Fatalf("refusal = %s, decode error %v", out, err)
+					report := decodeReport[errorReport](t, out, "error_report")
+					if report.ErrorCode != constants.ErrorCode(tc.exit) || !strings.Contains(report.Message, tc.message) {
+						t.Fatalf("refusal = %s", out)
 					}
 				case tc.target == "":
 					if !strings.Contains(out, tc.message) {
 						t.Fatalf("human preview = %s", out)
 					}
 				default:
-					var report rebindPreview
-					decodeErr := json.Unmarshal([]byte(out), &report)
-					if decodeErr != nil || report.SchemaVersion != constants.SchemaVersion || !report.OK || !report.DryRun ||
-						report.Directory != dir || report.Tool != constants.ToolClaude || report.Mode != constants.ModeIsolated ||
+					report := decodeReport[rebindPreview](t, out, "pin_preview_report")
+					if report.Directory != dir || report.Tool != constants.ToolClaude || report.Mode != constants.ModeIsolated ||
 						report.BeforeAccount != "main" || report.Account != tc.target || report.BeforeProfile != "main" ||
 						report.AfterProfile != tc.profile ||
 						!maps.Equal(report.AfterAccounts, map[string]string{constants.ToolClaude: tc.target, constants.ToolCodex: "main"}) ||
-						report.CompanionEnv == nil || !slices.Equal(report.CompanionEnv, tc.companion) {
-						t.Fatalf("unexpected preview: %s, decode error %v", out, decodeErr)
-					}
-					var fields map[string]json.RawMessage
-					if err := json.Unmarshal([]byte(out), &fields); err != nil ||
-						!slices.Equal(slices.Sorted(maps.Keys(fields)), []string{
-							"account", "after_accounts", "after_profile", "before_account", "before_profile",
-							"companion_env", "directory", "dry_run", "mode", "ok", "review_digest", "schema_version", "tool",
-						}) {
-						t.Fatalf("unexpected JSON report fields: %s", out)
+						!slices.Equal(report.CompanionEnv, tc.companion) {
+						t.Fatalf("unexpected preview: %s", out)
 					}
 				}
 			})

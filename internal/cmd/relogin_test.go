@@ -3,7 +3,6 @@ package cmd
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -504,10 +503,7 @@ func TestNamedClaudeCleanupOutlivesTheCanceledCaller(t *testing.T) {
 // stdout carries one JSON value. An empty deadline expects no applied report.
 func assertGlobalClaudeReloginJSON(t *testing.T, out, deadline string, expiresAt time.Time) {
 	t.Helper()
-	var report globalClaudeReloginReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("stdout is not one JSON report: %v: %q", err, out)
-	}
+	report := decodeReport[globalClaudeReloginReport](t, out, "relogin_claude_global_report")
 	applied := managedClaudeReloginReport{
 		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: "main",
 		Scope: constants.ReloginScopeGlobal, Status: constants.ReloginStatusApplied,

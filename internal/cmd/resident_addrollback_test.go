@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
@@ -302,7 +301,7 @@ func TestAddNoLoginResidentsEmptyForClaude(t *testing.T) {
 		return runCapture(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "side")
 	})
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
-	if got, ok := codexResidents(t, stdout)[constants.ToolClaude]; !ok || len(got) != 0 {
+	if got, ok := codexResidents(t, stdout, "capture_report")[constants.ToolClaude]; !ok || len(got) != 0 {
 		t.Errorf("claude residents = %+v (present %v), want []", got, ok)
 	}
 	if strings.Contains(stderr, daemonMention) {
@@ -333,20 +332,8 @@ func (f *residentFixture) rollback(t *testing.T, opts commonOpts) (code int, std
 // residents, failing on a null array.
 func rollbackResidents(t *testing.T, out string) map[string][]residentEntry {
 	t.Helper()
-	var report struct {
-		Restored []struct {
-			Tool      string          `json:"tool"`
-			Residents []residentEntry `json:"residents"`
-		} `json:"restored"`
-	}
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid report: %v: %s", err, out)
-	}
 	byTool := map[string][]residentEntry{}
-	for _, r := range report.Restored {
-		if r.Residents == nil {
-			t.Errorf("%s: residents is null, want an array: %s", r.Tool, out)
-		}
+	for _, r := range decodeReport[rollbackReport](t, out, "rollback_report").Restored {
 		byTool[r.Tool] = r.Residents
 	}
 	return byTool

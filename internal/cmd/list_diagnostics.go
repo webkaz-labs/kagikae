@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 type listIssue struct {
@@ -13,9 +14,9 @@ type listIssue struct {
 }
 
 type listDiagnostics struct {
-	Complete bool        `json:"complete"`
-	Issues   []listIssue `json:"issues"`
-	Warnings []string    `json:"warnings"`
+	Complete bool                         `json:"complete"`
+	Issues   reportschema.List[listIssue] `json:"issues"`
+	Warnings reportschema.List[string]    `json:"warnings"`
 }
 
 func newListDiagnostics(app *App) listDiagnostics {

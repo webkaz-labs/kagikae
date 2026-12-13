@@ -4,20 +4,21 @@ import (
 	"context"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 // bareUseReport is the JSON contract of bare `kae use` (the folded `apply`):
 // the switch report plus a changed marker so hooks can tell a no-op from an
 // applied switch.
 type bareUseReport struct {
-	DryRun        bool                 `json:"-"`
-	SchemaVersion int                  `json:"schema_version"`
-	OK            bool                 `json:"ok"`
-	Changed       bool                 `json:"changed"`
-	Profile       *string              `json:"profile"`
-	BackupID      string               `json:"backup_id,omitempty"`
-	Results       []switchResult       `json:"results"`
-	Preserved     []preservedSelection `json:"preserved"`
+	DryRun        bool                                  `json:"-"`
+	SchemaVersion int                                   `json:"schema_version"`
+	OK            bool                                  `json:"ok"`
+	Changed       bool                                  `json:"changed"`
+	Profile       *string                               `json:"profile"`
+	BackupID      string                                `json:"backup_id,omitempty"`
+	Results       reportschema.List[switchResult]       `json:"results"`
+	Preserved     reportschema.List[preservedSelection] `json:"preserved"`
 }
 
 // CmdApply is a removed-command pointer: `apply` folded into bare `kae use` in

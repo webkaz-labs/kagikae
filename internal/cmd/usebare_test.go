@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -31,15 +30,6 @@ func applyTestApp(t *testing.T, envVars map[string]string) *App {
 	return app
 }
 
-func decodeBareUseReport(t *testing.T, out string) bareUseReport {
-	t.Helper()
-	var report bareUseReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid bare-use JSON: %v: %s", err, out)
-	}
-	return report
-}
-
 func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
 	app := applyTestApp(t, nil)
 	ctx := context.Background()
@@ -53,8 +43,8 @@ func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
 	}
 	code, out := captureStdout(t, func() int { return runUseBare(ctx, app, opts, false, "side", false) })
 	mustExit(t, constants.ExitOK, code, out)
-	report := decodeBareUseReport(t, out)
-	if report.Changed || !report.OK || len(report.Results) != 0 || report.BackupID != "" {
+	report := decodeReport[bareUseReport](t, out, "apply_report")
+	if report.Changed || len(report.Results) != 0 || report.BackupID != "" {
 		t.Fatalf("expected unchanged no-op report: %s", out)
 	}
 
@@ -66,7 +56,7 @@ func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
 	// With the lock free the diverging apply applies and reports per-tool results.
 	code, out = captureStdout(t, func() int { return runUseBare(ctx, app, opts, false, "main", false) })
 	mustExit(t, constants.ExitOK, code, out)
-	report = decodeBareUseReport(t, out)
+	report = decodeReport[bareUseReport](t, out, "apply_report")
 	if !report.Changed || len(report.Results) != 1 || report.Results[0].Account != "main" || report.BackupID == "" {
 		t.Fatalf("expected applied report: %s", out)
 	}
@@ -81,7 +71,7 @@ func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
 	// Re-running is a no-op again.
 	code, out = captureStdout(t, func() int { return runUseBare(ctx, app, opts, false, "main", false) })
 	mustExit(t, constants.ExitOK, code, out)
-	if report = decodeBareUseReport(t, out); report.Changed {
+	if report = decodeReport[bareUseReport](t, out, "apply_report"); report.Changed {
 		t.Fatalf("expected idempotent re-run: %s", out)
 	}
 }
@@ -105,7 +95,7 @@ func TestBareUseQuietSuppressesSuccessOutput(t *testing.T) {
 	// can read `changed`.
 	code, out = captureStdout(t, func() int { return runUseBare(ctx, app, commonOpts{Format: formatJSON}, false, "main", true) })
 	mustExit(t, constants.ExitOK, code, out)
-	report := decodeBareUseReport(t, out)
+	report := decodeReport[bareUseReport](t, out, "apply_report")
 	if report.Profile == nil || *report.Profile != "main" {
 		t.Fatalf("quiet --json must still emit the JSON report: %s", out)
 	}

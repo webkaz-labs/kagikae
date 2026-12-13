@@ -14,11 +14,12 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 type reloginDueReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	Accounts      []reloginDueRow `json:"accounts"`
+	SchemaVersion int                              `json:"schema_version"`
+	Accounts      reportschema.List[reloginDueRow] `json:"accounts"`
 }
 
 type reloginDueRow struct {

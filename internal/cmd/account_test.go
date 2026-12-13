@@ -129,6 +129,7 @@ func TestAccountRmRemovesSnapshotAndSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rm: %v", err)
 	}
+	validateValue(t, report, "account_rm_report")
 	if report.SecretsRemoved == 0 {
 		t.Fatalf("expected secrets removed: %+v", report)
 	}

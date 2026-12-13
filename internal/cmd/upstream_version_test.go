@@ -290,7 +290,8 @@ func TestDoctorJSONCarriesUpstreamAndIdentityDrift(t *testing.T) {
 			return runDoctor(context.Background(), app, commonOpts{Format: formatJSON}, constants.ToolClaude)
 		})
 	})
-	for _, want := range []string{`"identity_drift"`, `"upstream_version"`, `"schema_version": 1`} {
+	validateReport(t, out, "doctor_report")
+	for _, want := range []string{`"identity_drift"`, `"upstream_version"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor --json should contain %s: %s", want, out)
 		}

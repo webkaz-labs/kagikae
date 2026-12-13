@@ -21,6 +21,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -132,8 +133,8 @@ type preservationReport struct {
 
 type preservationListReport struct {
 	listDiagnostics
-	SchemaVersion int                `json:"schema_version"`
-	Preservations []preservationItem `json:"preservations"`
+	SchemaVersion int                                 `json:"schema_version"`
+	Preservations reportschema.List[preservationItem] `json:"preservations"`
 }
 
 func (app *App) preservationStore(be secret.Backend) preservation.Store {

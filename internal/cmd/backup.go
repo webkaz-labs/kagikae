@@ -11,21 +11,22 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 type backupItem struct {
-	ID        string   `json:"id"`
-	CreatedAt string   `json:"created_at"`
-	Reason    string   `json:"reason"`
-	Tools     []string `json:"tools"`
+	ID        string                    `json:"id"`
+	CreatedAt string                    `json:"created_at"`
+	Reason    string                    `json:"reason"`
+	Tools     reportschema.List[string] `json:"tools"`
 }
 
 type backupListReport struct {
 	listDiagnostics
-	SchemaVersion int          `json:"schema_version"`
-	Backups       []backupItem `json:"backups"`
+	SchemaVersion int                           `json:"schema_version"`
+	Backups       reportschema.List[backupItem] `json:"backups"`
 }
 
 const backupListSynopsis = "backup list [--json]"
@@ -90,11 +91,11 @@ type restoredItem struct {
 }
 
 type rollbackReport struct {
-	SchemaVersion int            `json:"schema_version"`
-	OK            bool           `json:"ok"`
-	DryRun        bool           `json:"dry_run"`
-	BackupID      string         `json:"backup_id"`
-	Restored      []restoredItem `json:"restored"`
+	SchemaVersion int                             `json:"schema_version"`
+	OK            bool                            `json:"ok"`
+	DryRun        bool                            `json:"dry_run"`
+	BackupID      string                          `json:"backup_id"`
+	Restored      reportschema.List[restoredItem] `json:"restored"`
 }
 
 func CmdRollback(ctx context.Context, args []string) int {

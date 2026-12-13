@@ -265,9 +265,8 @@ func TestPreparedCodexReloginKeepsTheCurrentLoginUntilApply(t *testing.T) {
 					t.Helper()
 					exit, raw := captureStdout(t, func() int { return test.initialApply(ctx, app, opts, "main") })
 					mustExit(t, wantExit, exit, raw)
-					var reply errorReport
-					if err := json.Unmarshal([]byte(raw), &reply); err != nil || reply.OK ||
-						reply.SchemaVersion != constants.SchemaVersion || reply.ErrorCode != constants.ErrorCode(wantExit) ||
+					reply := decodeReport[errorReport](t, raw, "error_report")
+					if reply.ErrorCode != constants.ErrorCode(wantExit) ||
 						reply.Reason != reason || strings.Contains(raw, "fixture-new-token") {
 						t.Fatal("apply did not report the expected redacted failure")
 					}

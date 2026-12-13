@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,9 +40,9 @@ func TestReloginDueReportsSnapshotFreshnessAndScope(t *testing.T) {
 		return runReloginDue(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true})
 	})
 	mustExit(t, constants.ExitOK, code, out+stderr)
-	var report reloginDueReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil || report.SchemaVersion != 1 || len(report.Accounts) != 3 || stderr != "" {
-		t.Fatalf("unexpected relogin report: %+v; error: %v", report, err)
+	report := decodeReport[reloginDueReport](t, out, "relogin_due_report")
+	if len(report.Accounts) != 3 || stderr != "" {
+		t.Fatalf("unexpected relogin report: %+v", report)
 	}
 	main, side, codex := report.Accounts[0], report.Accounts[1], report.Accounts[2]
 	if main.Tool != "claude" || main.Account != "main" || main.Credential != "stale" ||

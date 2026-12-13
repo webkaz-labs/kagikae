@@ -228,15 +228,20 @@ func (f *residentFixture) use(t *testing.T, ctx context.Context, opts commonOpts
 // want.
 func wantCodexResidents(t *testing.T, stdout string, want ...residentEntry) {
 	t.Helper()
-	if got := codexResidents(t, stdout)[constants.ToolCodex]; !reflect.DeepEqual(got, want) {
+	if got := codexResidents(t, stdout, residentReportDefs...)[constants.ToolCodex]; !reflect.DeepEqual(got, want) {
 		t.Errorf("codex residents = %+v, want %+v", got, want)
 	}
 }
 
+// residentReportDefs are the reports that carry residents: switch, bare use and
+// capture. A helper shared by their tests accepts any of them.
+var residentReportDefs = []string{"switch_report", "apply_report", "capture_report"}
+
 // codexResidents decodes a switch report (explicit or bare) and returns the
 // residents of each tool's result.
-func codexResidents(t *testing.T, out string) map[string][]residentEntry {
+func codexResidents(t *testing.T, out string, defs ...string) map[string][]residentEntry {
 	t.Helper()
+	validateReportAs(t, out, defs...)
 	var report struct {
 		Results []struct {
 			Tool      string          `json:"tool"`
@@ -248,9 +253,6 @@ func codexResidents(t *testing.T, out string) map[string][]residentEntry {
 	}
 	byTool := map[string][]residentEntry{}
 	for _, r := range report.Results {
-		if r.Residents == nil {
-			t.Errorf("%s: residents is null, want an array: %s", r.Tool, out)
-		}
 		byTool[r.Tool] = r.Residents
 	}
 	return byTool
@@ -263,32 +265,27 @@ func codexResidents(t *testing.T, out string) map[string][]residentEntry {
 func wantCodexAdoption(t *testing.T, stdout string, want string) {
 	applied := want != ""
 	t.Helper()
+	validateReportAs(t, stdout, residentReportDefs...)
 	var report struct {
-		Results []map[string]json.RawMessage `json:"results"`
+		Results []struct {
+			Tool            string `json:"tool"`
+			Applied         *bool  `json:"applied"`
+			SessionAdoption string `json:"session_adoption"`
+		} `json:"results"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("invalid report: %v: %s", err, stdout)
 	}
 	for _, result := range report.Results {
-		var tool string
-		if json.Unmarshal(result["tool"], &tool) != nil || tool != constants.ToolCodex {
+		if result.Tool != constants.ToolCodex {
 			continue
 		}
-		var gotApplied bool
-		if err := json.Unmarshal(result["applied"], &gotApplied); err != nil || gotApplied != applied {
-			t.Errorf("codex applied = %s, want %v: %s", result["applied"], applied, stdout)
+		if result.Applied == nil || *result.Applied != applied {
+			t.Errorf("codex applied = %v, want %v: %s", result.Applied, applied, stdout)
 		}
-		raw, present := result["session_adoption"]
-		var adoption string
-		if present && json.Unmarshal(raw, &adoption) != nil {
-			t.Errorf("codex session_adoption = %s, not a string: %s", raw, stdout)
-		}
-		if applied && adoption != want {
-			t.Errorf("codex session_adoption = %q (present %v), want %q: %s",
-				adoption, present, want, stdout)
-		}
-		if !applied && present {
-			t.Errorf("a preview carries session_adoption %s: %s", raw, stdout)
+		// session_adoption is omitempty, so a preview's "" is no key at all.
+		if result.SessionAdoption != want {
+			t.Errorf("codex session_adoption = %q, want %q: %s", result.SessionAdoption, want, stdout)
 		}
 		return
 	}
@@ -592,7 +589,7 @@ func TestProfileSwitchReconcilesOnce(t *testing.T) {
 		return inner(ctx, req)
 	}
 	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, "all", "main")
-	if got := codexResidents(t, stdout)[constants.ToolClaude]; len(got) != 0 {
+	if got := codexResidents(t, stdout, "switch_report")[constants.ToolClaude]; len(got) != 0 {
 		t.Errorf("claude residents = %+v, want []", got)
 	}
 	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
@@ -1177,7 +1174,7 @@ func TestResidentsBeforeSwitchReadsTheTargetOnce(t *testing.T) {
 	if f.daemon.accepted.Load() != 1 {
 		t.Errorf("connected %d times, want once", f.daemon.accepted.Load())
 	}
-	if !reflect.DeepEqual(slot.Residents, []residentEntry{
+	if !reflect.DeepEqual([]residentEntry(slot.Residents), []residentEntry{
 		daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomePlanned), sessionEntry,
 	}) {
 		t.Errorf("residents = %+v\n%s", slot.Residents, stderr)
@@ -1268,7 +1265,7 @@ func TestRunsThatCannotRestartDoNotConnect(t *testing.T) {
 			return runCapture(context.Background(), f.app, commonOpts{Format: formatJSON, DryRun: dryRun}, constants.ToolCodex, "side")
 		})
 		mustExit(t, constants.ExitOK, code, stdout+stderr)
-		if got := codexResidents(t, stdout)[constants.ToolCodex]; len(got) != 0 {
+		if got := codexResidents(t, stdout, "capture_report")[constants.ToolCodex]; len(got) != 0 {
 			t.Errorf("add --no-login dry-run=%v: residents = %+v, want []", dryRun, got)
 		}
 		if daemonLines(stderr) != "" {

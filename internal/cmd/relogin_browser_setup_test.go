@@ -108,10 +108,8 @@ func TestReloginBrowserSetup(t *testing.T) {
 			return runReloginBrowserSetup(t.Context(), app, commonOpts{Format: formatJSON, DryRun: preview}, tool, "main")
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
-		var report map[string]any
-		if err := json.Unmarshal([]byte(out), &report); err != nil || len(report) != 4 ||
-			report["schema_version"] != float64(constants.SchemaVersion) || report["tool"] != tool ||
-			report["account"] != "main" || report["status"] != wantStatus || stderr != "" {
+		report := decodeReport[reloginVerificationReport](t, out, "relogin_verification_report")
+		if report.Tool != tool || report.Account != "main" || report.Status != wantStatus || stderr != "" {
 			t.Fatalf("unexpected setup output: %s%s", out, stderr)
 		}
 	}

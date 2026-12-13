@@ -65,6 +65,7 @@ func TestChromeProfileMappingChangesOnlySelectedAccount(t *testing.T) {
 			if err != nil || read.Selection != "Profile 2" || !slices.Equal(read.Directories, []string{"Default", "Profile 2"}) {
 				t.Fatalf("initial report = %+v, %v", read, err)
 			}
+			validateValue(t, read, "chrome_profiles_report")
 			if read.MappingReadOnly != tc.readOnly {
 				t.Fatalf("wrong editability: %+v", read)
 			}

@@ -708,9 +708,8 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					return runNamedClaudeRelogin(ctx, app, commonOpts{Format: formatJSON}, name, scope, stage)
 				})
 				mustExit(t, constants.ExitOK, code, stdout+stderr)
-				var report managedClaudeReloginReport
 				want := managedClaudeReloginReport{1, "claude", name, "shared-config", "applied", nil}
-				if stderr != "" || json.Unmarshal([]byte(stdout), &report) != nil || report != want {
+				if report := decodeReport[managedClaudeReloginReport](t, stdout, "relogin_claude_managed_report"); stderr != "" || report != want {
 					t.Fatalf("unexpected managed relogin report: stdout=%q stderr=%q", stdout, stderr)
 				}
 			})

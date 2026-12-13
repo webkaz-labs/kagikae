@@ -8,14 +8,15 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 type codexConnectionReport struct {
-	SchemaVersion int                    `json:"schema_version"`
-	Account       string                 `json:"account"`
-	Connections   []codexConnectionRow   `json:"connections"`
-	Thread        *codexConnectionThread `json:"thread,omitempty"`
+	SchemaVersion int                                   `json:"schema_version"`
+	Account       string                                `json:"account"`
+	Connections   reportschema.List[codexConnectionRow] `json:"connections"`
+	Thread        *codexConnectionThread                `json:"thread,omitempty"`
 }
 
 type codexConnectionRow struct {

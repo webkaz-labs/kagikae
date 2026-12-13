@@ -44,8 +44,8 @@ func TestSessionsNoSocketAndWrongOwnerNeverDial(t *testing.T) {
 				return nil, nil
 			}
 			code, out := captureStdout(t, func() int { return runSessions(context.Background(), app, true) })
-			var report sessionsReport
-			if json.Unmarshal([]byte(out), &report) != nil || code != 0 || report.State != constants.SessionUnavailable || report.Sessions == nil || report.ObservedAt.IsZero() {
+			report := decodeReport[sessionsReport](t, out, "sessions_codex_report")
+			if code != 0 || report.State != constants.SessionUnavailable || report.ObservedAt.IsZero() {
 				t.Fatalf("invalid report %s", out)
 			}
 			var compact bytes.Buffer
@@ -127,8 +127,8 @@ func TestSessionsRealHomeOnlyUnknownAuthAndNoPersistence(t *testing.T) {
 	if code != 0 || strings.Contains(out, "CONTENT-CANARY") || strings.Contains(out, "parent_thread_id") {
 		t.Fatalf("unsafe output: %s", out)
 	}
-	var report sessionsReport
-	if json.Unmarshal([]byte(out), &report) != nil || report.State != constants.SessionAvailable || report.ActualAuth != constants.SessionUnknown || len(report.Sessions) != 2 || calls != 1 || len(backend.ops) != 0 {
+	report := decodeReport[sessionsReport](t, out, "sessions_codex_report")
+	if report.State != constants.SessionAvailable || report.ActualAuth != constants.SessionUnknown || len(report.Sessions) != 2 || calls != 1 || len(backend.ops) != 0 {
 		t.Fatalf("unexpected report: %s", out)
 	}
 	_, human := captureStdout(t, func() int { printSessions(report); return 0 })
@@ -182,8 +182,8 @@ func TestSessionsRealHomeOnlyUnknownAuthAndNoPersistence(t *testing.T) {
 			t.Fatalf("unexpected opted-in output: %s", observed)
 		}
 		if jsonOutput {
-			var optedIn sessionsReport
-			if json.Unmarshal([]byte(observed), &optedIn) != nil || len(optedIn.Sessions) != 2 || optedIn.Sessions[1].ParentThreadID != "main" {
+			optedIn := decodeReport[sessionsReport](t, observed, "sessions_codex_report")
+			if len(optedIn.Sessions) != 2 || optedIn.Sessions[1].ParentThreadID != "main" {
 				t.Fatalf("missing parent pointer: %s", observed)
 			}
 		}

@@ -10,27 +10,28 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 type captureResult struct {
-	Tool     string    `json:"tool"`
-	Account  string    `json:"account"`
-	Driver   string    `json:"driver"`
-	Captured bool      `json:"captured"`
-	Actions  []action  `json:"actions"`
-	Warnings []message `json:"warnings"`
+	Tool     string                     `json:"tool"`
+	Account  string                     `json:"account"`
+	Driver   string                     `json:"driver"`
+	Captured bool                       `json:"captured"`
+	Actions  reportschema.List[action]  `json:"actions"`
+	Warnings reportschema.List[message] `json:"warnings"`
 	// Residents is the switch report's `residents`, always empty: the capture
 	// changes no login and does not connect to the daemon (docs/CLI.md § kae add
 	// Semantics).
-	Residents []residentEntry `json:"residents"`
+	Residents reportschema.List[residentEntry] `json:"residents"`
 }
 
 type captureReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	OK            bool            `json:"ok"`
-	DryRun        bool            `json:"dry_run"`
-	Results       []captureResult `json:"results"`
+	SchemaVersion int                              `json:"schema_version"`
+	OK            bool                             `json:"ok"`
+	DryRun        bool                             `json:"dry_run"`
+	Results       reportschema.List[captureResult] `json:"results"`
 }
 
 // runCapture snapshots the current live auth state into an account; the

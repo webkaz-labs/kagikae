@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -265,14 +266,14 @@ type companionKnobItem struct {
 }
 
 type companionItem struct {
-	Profile   string              `json:"profile"`
-	Companion string              `json:"companion"`
-	Knobs     []companionKnobItem `json:"knobs"`
+	Profile   string                               `json:"profile"`
+	Companion string                               `json:"companion"`
+	Knobs     reportschema.List[companionKnobItem] `json:"knobs"`
 }
 
 type companionListReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	Bindings      []companionItem `json:"bindings"`
+	SchemaVersion int                              `json:"schema_version"`
+	Bindings      reportschema.List[companionItem] `json:"bindings"`
 }
 
 func runCompanionList(_ context.Context, app *App, opts commonOpts) int {

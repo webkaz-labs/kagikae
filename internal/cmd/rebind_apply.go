@@ -9,6 +9,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 type rebindOutcome string
@@ -27,9 +28,9 @@ type rebindApplyReport struct {
 }
 
 type rebindResult struct {
-	Profile  string            `json:"profile"`
-	Mode     string            `json:"mode"`
-	Accounts map[string]string `json:"accounts"`
+	Profile  string                           `json:"profile"`
+	Mode     string                           `json:"mode"`
+	Accounts reportschema.Map[string, string] `json:"accounts"`
 }
 
 func guardedPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string, expected string) int {

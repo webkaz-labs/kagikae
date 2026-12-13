@@ -372,7 +372,7 @@ func TestUseChatGPTAppTerminalGoneBeforeTheQuestion(t *testing.T) {
 		appEntry(constants.ResidentObservedRunning, constants.ResidentOutcomeWarned), sessionEntry,
 	}
 	for _, r := range report.Results {
-		if r.Tool == constants.ToolCodex && !reflect.DeepEqual(r.Residents, want) {
+		if r.Tool == constants.ToolCodex && !reflect.DeepEqual([]residentEntry(r.Residents), want) {
 			t.Errorf("codex residents = %+v, want %+v", r.Residents, want)
 		}
 	}
@@ -547,7 +547,7 @@ func TestUseLeavesTheChatGPTAppAlone(t *testing.T) {
 			tc.set(f, chatgpt)
 			term := f.answering("y\n")
 			stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON, Yes: true}, constants.ToolCodex, tc.account)
-			for _, e := range codexResidents(t, stdout)[constants.ToolCodex] {
+			for _, e := range codexResidents(t, stdout, "switch_report")[constants.ToolCodex] {
 				if e.Kind == constants.ResidentKindDesktopApp {
 					t.Errorf("listed %+v", e)
 				}

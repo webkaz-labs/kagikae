@@ -96,7 +96,8 @@ func deref(t reflect.Type) reflect.Type {
 
 // Kind names how a value of t is written, after following pointers: time,
 // custom (the type encodes itself, so its keys are not visible here), array,
-// map, object, integer, number, string or bool.
+// map, object, integer, number, string (including a TextMarshaler, whose text
+// encoding/json writes as a string) or bool.
 func Kind(t reflect.Type) string {
 	t = deref(t)
 	switch {
@@ -106,9 +107,10 @@ func Kind(t reflect.Type) string {
 		return "array"
 	case sameGeneric(t, reportMap):
 		return "map"
-	case t.Implements(jsonMarshalerType) || reflect.PointerTo(t).Implements(jsonMarshalerType),
-		t.Implements(textMarshalerType) || reflect.PointerTo(t).Implements(textMarshalerType):
+	case t.Implements(jsonMarshalerType) || reflect.PointerTo(t).Implements(jsonMarshalerType):
 		return "custom"
+	case t.Implements(textMarshalerType) || reflect.PointerTo(t).Implements(textMarshalerType):
+		return "string"
 	}
 	switch t.Kind() {
 	case reflect.Slice, reflect.Array:

@@ -131,11 +131,11 @@ func TestRunCodexConnectionStatusRejectsUnboundPeerBeforeRPC(t *testing.T) {
 				return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, side.Account, 0, thread)
 			})
 			mustExit(t, constants.ExitOK, code, raw)
-			var report codexConnectionReport
-			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Account != side.Account ||
+			report := decodeReport[codexConnectionReport](t, raw, "run_connection_status_report")
+			if report.Account != side.Account ||
 				report.Thread == nil || report.Thread.ID != thread || report.Thread.Loaded != nil || report.Thread.TurnState != nil ||
 				dials != tc.wantDials {
-				t.Fatalf("unbound peer status after %d dials: %s (%v)", dials, raw, err)
+				t.Fatalf("unbound peer status after %d dials: %s", dials, raw)
 			}
 		}) {
 			return
@@ -188,9 +188,9 @@ func TestCodexConnectionStatusPIDFilterKeepsThreadController(t *testing.T) {
 		return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, scope.Account, 20, thread)
 	})
 	mustExit(t, constants.ExitOK, code, raw)
-	var report codexConnectionReport
-	if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Thread == nil {
-		t.Fatalf("invalid report: %s (%v)", raw, err)
+	report := decodeReport[codexConnectionReport](t, raw, "run_connection_status_report")
+	if report.Thread == nil {
+		t.Fatalf("no thread in the report: %s", raw)
 	}
 	if report.Thread.Loaded == nil || *report.Thread.Loaded || report.Thread.TurnState != nil {
 		t.Fatalf("missing server reference should report an unloaded thread: %s", raw)
@@ -332,10 +332,8 @@ func TestRunCodexSharedConfigLockBusyReason(t *testing.T) {
 					runTarget{Tool: constants.ToolCodex, Account: "side"}, []string{"sh", "-c", "codex"})
 			})
 			mustExit(t, constants.ExitLockBusy, code, raw)
-			var report errorReport
-			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.SchemaVersion != 1 ||
-				report.ErrorCode != "lock_busy" || report.Reason != "lock_busy" {
-				t.Fatalf("schema-version-1 lock_busy error and reason: %s (%v)", raw, err)
+			if report := decodeReport[errorReport](t, raw, "error_report"); report.ErrorCode != "lock_busy" || report.Reason != "lock_busy" {
+				t.Fatalf("lock_busy error and reason: %s", raw)
 			}
 		})
 	}
@@ -349,8 +347,7 @@ func requireCodexConnectionReason(t *testing.T, err error, exit int, reason stri
 	}
 	opts := commonOpts{Format: formatJSON, lockBusyReason: constants.RunReasonLockBusy}
 	_, raw := captureStdout(t, func() int { return finish(opts, err) })
-	var report errorReport
-	if err := json.Unmarshal([]byte(raw), &report); err != nil || report.SchemaVersion != 1 || report.Reason != reason {
-		t.Fatalf("schema-version-1 reason %q: %s (%v)", reason, raw, err)
+	if report := decodeReport[errorReport](t, raw, "error_report"); report.Reason != reason {
+		t.Fatalf("reason %q: %s", reason, raw)
 	}
 }

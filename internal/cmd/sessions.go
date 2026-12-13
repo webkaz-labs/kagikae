@@ -9,6 +9,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/sessionadoption"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -33,7 +34,7 @@ type sessionsEnvelope struct {
 // sessionsReport is `kae sessions codex` over adapter metadata.
 type sessionsReport struct {
 	sessionsEnvelope
-	Sessions []codexSessionRow `json:"sessions"`
+	Sessions reportschema.List[codexSessionRow] `json:"sessions"`
 }
 
 // codexSessionRow is an observed thread and, while a Codex switch receipt

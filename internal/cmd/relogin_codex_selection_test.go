@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,8 +166,8 @@ func TestReloginVerifiesCustomCodexSourceFromLaunch(t *testing.T) {
 		t.Helper()
 		code, out := preview(args...)
 		mustExit(t, constants.ExitOK, code, out)
-		var report reloginPreview
-		if err := json.Unmarshal([]byte(out), &report); err != nil || report.Account != "main" ||
+		report := decodeReport[reloginPreview](t, out, "relogin_preview_report")
+		if report.Account != "main" ||
 			report.Scope != constants.ReloginScopeSharedRun || report.Evidence != constants.ReloginEvidenceLock {
 			t.Fatalf("unexpected launch target: %s", out)
 		}

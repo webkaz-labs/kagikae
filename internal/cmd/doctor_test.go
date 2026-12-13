@@ -39,7 +39,7 @@ func findCheckMessage(checks []adapter.Check, code string) (l10n.Msg, bool) {
 }
 
 // An expired snapshot with no refresh token produces a credential_stale
-// warn-level check; the report keeps schema_version 1.
+// warn-level check.
 func TestDoctorReportsStaleSnapshot(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
@@ -49,9 +49,6 @@ func TestDoctorReportsStaleSnapshot(t *testing.T) {
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "stale") })
 
 	report := buildDoctor(ctx, app, "claude", doctorOptIns{})
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version changed: %d", report.SchemaVersion)
-	}
 	msg, ok := findCheck(report, constants.CheckCredentialStale)
 	if !ok {
 		t.Fatalf("expected a credential_stale check, got %+v", report.Checks)
@@ -214,9 +211,6 @@ func TestDoctorReportsExpiringSnapshot(t *testing.T) {
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "soon") })
 
 	report := buildDoctor(ctx, app, "claude", doctorOptIns{})
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version changed: %d", report.SchemaVersion)
-	}
 	msg, ok := findCheck(report, constants.CheckCredentialExpiring)
 	if !ok {
 		t.Fatalf("expected a credential_expiring check, got %+v", report.Checks)

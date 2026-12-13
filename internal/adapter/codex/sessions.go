@@ -13,6 +13,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/wsrpc"
 )
 
@@ -27,12 +28,12 @@ type SessionObservation struct {
 
 // Session is an allowlisted metadata projection; it never holds titles or previews.
 type Session struct {
-	ParentThreadID string   `json:"parent_thread_id,omitempty"`
-	ThreadID       string   `json:"thread_id"`
-	SessionID      string   `json:"session_id,omitempty"`
-	Status         string   `json:"status"`
-	ActiveFlags    []string `json:"active_flags"`
-	CWD            string   `json:"cwd,omitempty"`
+	ParentThreadID string                    `json:"parent_thread_id,omitempty"`
+	ThreadID       string                    `json:"thread_id"`
+	SessionID      string                    `json:"session_id,omitempty"`
+	Status         string                    `json:"status"`
+	ActiveFlags    reportschema.List[string] `json:"active_flags"`
+	CWD            string                    `json:"cwd,omitempty"`
 	// Turns are the thread's most recent turns when the observation read them
 	// (ObserveSessionsWithTurns), status and seconds only; TurnsRead is false
 	// when they were not read. Neither is printed.

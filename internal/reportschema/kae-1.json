@@ -4,6 +4,98 @@
   "title": "kae JSON reports, schema_version 1",
   "description": "Closed shapes of kae's --json reports. A struct object rejects unknown keys and a map constrains its values; readers must still decode tolerantly, because a later kae may add a key without changing schema_version. Each report is a $defs entry whose description names its command.",
   "$defs": {
+    "account_rename_report": {
+      "description": "kae account rename <tool> <old> <new> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "tool",
+        "old",
+        "new",
+        "secrets_moved",
+        "profiles_updated",
+        "active_updated"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "old": {
+          "type": "string"
+        },
+        "new": {
+          "type": "string"
+        },
+        "secrets_moved": {
+          "type": "integer"
+        },
+        "profiles_updated": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "active_updated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "account_rm_report": {
+      "description": "kae account rm <tool> <account> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "tool",
+        "account",
+        "secrets_removed",
+        "profiles_updated",
+        "active_cleared"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "secrets_removed": {
+          "type": "integer"
+        },
+        "profiles_updated": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "active_cleared": {
+          "type": "boolean"
+        }
+      }
+    },
     "account_row": {
       "description": "A captured account, as kae accounts and kae ls list it.",
       "type": "object",
@@ -65,6 +157,193 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/previous_period"
+          }
+        }
+      }
+    },
+    "account_set_identity_report": {
+      "description": "kae account set-identity <tool> <account> <value> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "tool",
+        "account",
+        "identity"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "identity": {
+          "type": "string"
+        }
+      }
+    },
+    "accounts_report": {
+      "description": "kae accounts --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "accounts"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/account_row"
+          }
+        }
+      }
+    },
+    "adoption_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "switched_at",
+        "state"
+      ],
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "switched_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "state": {
+          "type": "string"
+        }
+      }
+    },
+    "apply_report": {
+      "description": "Bare kae use --json: the idempotent apply report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "changed",
+        "profile",
+        "results",
+        "preserved"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backup_id": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/switch_result"
+          }
+        },
+        "preserved": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/preserved_selection"
+          }
+        }
+      }
+    },
+    "backup_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "created_at",
+        "reason",
+        "tools"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "backup_list_report": {
+      "description": "kae backup list --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "issues",
+        "warnings",
+        "schema_version",
+        "backups"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/list_issue"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "backups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/backup_item"
           }
         }
       }
@@ -131,6 +410,307 @@
         }
       }
     },
+    "capture_report": {
+      "description": "kae add --no-login --json: the capture report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "results"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/capture_result"
+          }
+        }
+      }
+    },
+    "capture_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "driver",
+        "captured",
+        "actions",
+        "warnings",
+        "residents"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "captured": {
+          "type": "boolean"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/switch_action"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "residents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resident_entry"
+          }
+        }
+      }
+    },
+    "chrome_profiles_report": {
+      "description": "kae __chrome-profiles <tool> <account> [<selection> <revision>], which always writes JSON.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "selection",
+        "directories",
+        "selection_revision"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "selection": {
+          "type": "string"
+        },
+        "directories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "selection_revision": {
+          "type": "string"
+        },
+        "directories_unavailable": {
+          "type": "boolean"
+        },
+        "mapping_read_only": {
+          "type": "boolean"
+        }
+      }
+    },
+    "claude_registry_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "started_at"
+      ],
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "started_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "cwd": {
+          "type": "string"
+        }
+      }
+    },
+    "claude_registry_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "truncated"
+      ],
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "claude_renewal_rejection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "access_expires_at"
+      ],
+      "properties": {
+        "access_expires_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "login_ends_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "claude_session_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id"
+      ],
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "seen_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "registry": {
+          "$ref": "#/$defs/claude_registry_row"
+        },
+        "adoption": {
+          "$ref": "#/$defs/session_adoption_row"
+        }
+      }
+    },
+    "codex_connection_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pid",
+        "account",
+        "route",
+        "thread",
+        "controller"
+      ],
+      "properties": {
+        "pid": {
+          "type": "integer"
+        },
+        "account": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string"
+        },
+        "thread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "controller": {
+          "type": "boolean"
+        }
+      }
+    },
+    "codex_connection_thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "loaded",
+        "controller_pid",
+        "turn_state"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "loaded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "controller_pid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "codex_session_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "thread_id",
+        "status",
+        "active_flags"
+      ],
+      "properties": {
+        "parent_thread_id": {
+          "type": "string"
+        },
+        "thread_id": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "active_flags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "adoption": {
+          "$ref": "#/$defs/session_adoption_row"
+        }
+      }
+    },
     "codex_startup": {
       "type": "object",
       "additionalProperties": false,
@@ -152,6 +732,68 @@
         }
       }
     },
+    "companion_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "companion",
+        "knobs"
+      ],
+      "properties": {
+        "profile": {
+          "type": "string"
+        },
+        "companion": {
+          "type": "string"
+        },
+        "knobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/companion_knob_item"
+          }
+        }
+      }
+    },
+    "companion_knob_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "knob",
+        "secret"
+      ],
+      "properties": {
+        "knob": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "companion_list_report": {
+      "description": "kae companion list --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "bindings"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/companion_item"
+          }
+        }
+      }
+    },
     "credential": {
       "type": "string",
       "enum": [
@@ -159,6 +801,109 @@
         "expiring",
         "stale"
       ]
+    },
+    "doctor_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "code",
+        "status",
+        "message"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "doctor_report": {
+      "description": "kae doctor --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "platform",
+        "secret_backend",
+        "checks"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "secret_backend": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/doctor_check"
+          }
+        }
+      }
+    },
+    "env_list_report": {
+      "description": "kae env list --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "profiles"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/env_profile_item"
+          }
+        }
+      }
+    },
+    "env_profile_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "vars",
+        "updated_at"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "vars": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      }
     },
     "error_report": {
       "description": "The JSON error object of every command: on stdout, with the matching exit code.",
@@ -281,6 +1026,58 @@
         }
       }
     },
+    "global_isolate_report": {
+      "description": "kae use -i --json: the global isolated switch report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "fragment",
+        "results"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "fragment": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/global_isolate_result"
+          }
+        }
+      }
+    },
+    "global_isolate_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "home"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "home": {
+          "type": "string"
+        }
+      }
+    },
     "global_isolated": {
       "type": "object",
       "additionalProperties": false,
@@ -321,6 +1118,126 @@
           ]
         },
         "account": {
+          "type": "string"
+        }
+      }
+    },
+    "herdr_session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_ref",
+        "herdr_status"
+      ],
+      "properties": {
+        "session_ref": {
+          "$ref": "#/$defs/herdr_session_reference"
+        },
+        "herdr_status": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        }
+      }
+    },
+    "herdr_session_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "agent",
+        "kind",
+        "value"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "init_report": {
+      "description": "kae init --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "created",
+        "config_path"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "created": {
+          "type": "boolean"
+        },
+        "config_path": {
+          "type": "string"
+        }
+      }
+    },
+    "install_report": {
+      "description": "kae __install --json: the installation receipt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "source",
+        "destination",
+        "version",
+        "sha256",
+        "os",
+        "arch",
+        "status",
+        "parent_device",
+        "parent_inode"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "source": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "parent_device": {
+          "type": "integer"
+        },
+        "parent_inode": {
+          "type": "integer"
+        },
+        "replaced_sha256": {
           "type": "string"
         }
       }
@@ -417,6 +1334,21 @@
           "items": {
             "$ref": "#/$defs/launch_account"
           }
+        }
+      }
+    },
+    "list_issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code"
+      ],
+      "properties": {
+        "entry": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
         }
       }
     },
@@ -702,6 +1634,23 @@
         }
       }
     },
+    "mise_shared_login_report": {
+      "description": "kae mise shared-login enable|disable|status --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "enabled"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
     "period_record": {
       "type": "object",
       "additionalProperties": false,
@@ -765,6 +1714,131 @@
         },
         "if_previous_period_repeats": {
           "$ref": "#/$defs/previous_scenario"
+        }
+      }
+    },
+    "pin_apply_report": {
+      "description": "kae pin --json --expect-plan <digest> <tool> <account>: a reviewed re-bind.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "outcome"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "error_code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/rebind_result"
+        }
+      }
+    },
+    "pin_preview_report": {
+      "description": "kae pin --dry-run --json <tool> <account>: a re-bind preview.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "directory",
+        "tool",
+        "account",
+        "before_account",
+        "mode",
+        "before_profile",
+        "after_profile",
+        "after_accounts",
+        "companion_env",
+        "review_digest"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "const": true
+        },
+        "directory": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "before_account": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "before_profile": {
+          "type": "string"
+        },
+        "after_profile": {
+          "type": "string"
+        },
+        "after_accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "companion_env": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "review_digest": {
+          "type": "string"
+        }
+      }
+    },
+    "pinned_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "mode"
+      ],
+      "properties": {
+        "profile": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
         }
       }
     },
@@ -893,6 +1967,124 @@
         }
       }
     },
+    "preservation_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "created_at",
+        "tool",
+        "directory",
+        "bound_account",
+        "state",
+        "identity",
+        "size_bytes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "bound_account": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "identity": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer"
+        }
+      }
+    },
+    "preservation_list_report": {
+      "description": "kae preservation list --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "issues",
+        "warnings",
+        "schema_version",
+        "preservations"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/list_issue"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "preservations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/preservation_item"
+          }
+        }
+      }
+    },
+    "preservation_report": {
+      "description": "kae preservation restore|rm <id> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "preservation_id": {
+          "type": "string"
+        }
+      }
+    },
+    "preserved_selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        }
+      }
+    },
     "previous_period": {
       "type": "object",
       "additionalProperties": false,
@@ -937,6 +2129,43 @@
         },
         "through_used_percent": {
           "type": "number"
+        }
+      }
+    },
+    "profile_report": {
+      "description": "kae profile save|set|unset|rm|default --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "action"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "action": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "default_profile": {
+          "type": "string"
         }
       }
     },
@@ -1213,6 +2442,13 @@
         }
       }
     },
+    "quota_history_claude_source": {
+      "type": "string",
+      "enum": [
+        "saved_get",
+        "managed_sdk"
+      ]
+    },
     "quota_history_clear_report": {
       "description": "kae quota clear --json",
       "type": "object",
@@ -1233,6 +2469,12 @@
         }
       }
     },
+    "quota_history_codex_source": {
+      "type": "string",
+      "enum": [
+        "app_server"
+      ]
+    },
     "quota_history_report": {
       "description": "kae quota history --json",
       "type": "object",
@@ -1252,19 +2494,6 @@
           }
         }
       }
-    },
-    "quota_history_claude_source": {
-      "type": "string",
-      "enum": [
-        "saved_get",
-        "managed_sdk"
-      ]
-    },
-    "quota_history_codex_source": {
-      "type": "string",
-      "enum": [
-        "app_server"
-      ]
     },
     "quota_history_sample": {
       "type": "object",
@@ -1624,12 +2853,515 @@
         }
       }
     },
+    "rebind_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "mode",
+        "accounts"
+      ],
+      "properties": {
+        "profile": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "relogin_automatic_claude_report": {
+      "description": "kae relogin --automatic status|enable|disable claude --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "status",
+        "running"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "status": {
+          "type": "string"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "pending_browser_accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "ordinary_relogin_account": {
+          "type": "string"
+        },
+        "ordinary_relogin_generation": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ordinary_observation": {
+          "type": "string"
+        },
+        "ordinary_store_deadline": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ordinary_store_account": {
+          "type": "string"
+        },
+        "ordinary_store_generation": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ordinary_store_observation_allowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "relogin_automatic_report": {
+      "description": "kae relogin --automatic status|enable|disable --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "status",
+        "running"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "status": {
+          "type": "string"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "pending_browser_accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "relogin_chrome_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alias",
+        "directory",
+        "directory_status"
+      ],
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "directory_status": {
+          "type": "string"
+        },
+        "dedicated": {
+          "type": "boolean"
+        },
+        "prepare_on_relogin": {
+          "type": "boolean"
+        },
+        "approval_pending": {
+          "type": "boolean"
+        }
+      }
+    },
+    "relogin_claude_global_report": {
+      "description": "kae relogin claude <account> --scope global --json: a named global Claude relogin.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "scope",
+        "status",
+        "login_deadline"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "managed_renewal_rejected": {
+          "$ref": "#/$defs/claude_renewal_rejection"
+        },
+        "login_deadline": {
+          "type": "string"
+        },
+        "login_expires_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "relogin_claude_managed_report": {
+      "description": "kae relogin claude <account> --scope shared-config --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "scope",
+        "status"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "managed_renewal_rejected": {
+          "$ref": "#/$defs/claude_renewal_rejection"
+        }
+      }
+    },
+    "relogin_codex_report": {
+      "description": "kae relogin codex <account> --json, with --scope, --browser-login or --device-code.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "scope"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "preservation_id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "prepared_id": {
+          "type": "string"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "relogin_due_report": {
+      "description": "kae relogin --due --dry-run --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "accounts"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_due_row"
+          }
+        }
+      }
+    },
+    "relogin_due_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "snapshot_credential",
+        "scope_state"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "snapshot_credential": {
+          "type": "string"
+        },
+        "snapshot_relogin_by": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "scope_state": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "occupancy": {
+          "type": "string"
+        },
+        "chrome_profile": {
+          "$ref": "#/$defs/relogin_chrome_profile"
+        }
+      }
+    },
+    "relogin_preview_report": {
+      "description": "kae relogin [<tool> [<account>]] --dry-run --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "scope",
+        "occupancy"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "occupancy": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "isolation_busy": {
+          "type": "boolean"
+        },
+        "apply_supported": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "chrome_profile": {
+          "$ref": "#/$defs/relogin_chrome_profile"
+        },
+        "chrome_review_id": {
+          "type": "string"
+        }
+      }
+    },
+    "relogin_verification_report": {
+      "description": "kae relogin <claude|codex> <account> --setup-browser|--verify-browser --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "status"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      }
+    },
     "relogin_warning_store": {
       "type": "string",
       "enum": [
         "saved_credential",
         "managed_login"
       ]
+    },
+    "relogin_watch_report": {
+      "description": "kae relogin --watch --json: one line per pass.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "checked_at",
+        "accounts"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "checked_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_watch_row"
+          }
+        }
+      }
+    },
+    "relogin_watch_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "status"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "snapshot_credential": {
+          "type": "string"
+        },
+        "snapshot_relogin_by": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "managed_renewal_status": {
+          "type": "string"
+        },
+        "managed_renewal_rejected": {
+          "$ref": "#/$defs/claude_renewal_rejection"
+        }
+      }
+    },
+    "resident_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "observed",
+        "outcome"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "observed": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string"
+        }
+      }
+    },
+    "restored_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "artifacts",
+        "residents"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "artifacts": {
+          "type": "integer"
+        },
+        "residents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resident_entry"
+          }
+        }
+      }
+    },
+    "rollback_report": {
+      "description": "kae rollback --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "backup_id",
+        "restored"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "backup_id": {
+          "type": "string"
+        },
+        "restored": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/restored_item"
+          }
+        }
+      }
     },
     "rough_forecast": {
       "type": "object",
@@ -1644,9 +3376,292 @@
         }
       }
     },
+    "run_connection_status_report": {
+      "description": "kae run --connection-status --json codex <account>",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "account",
+        "connections"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "account": {
+          "type": "string"
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/codex_connection_row"
+          }
+        },
+        "thread": {
+          "$ref": "#/$defs/codex_connection_thread"
+        }
+      }
+    },
+    "run_relink_report": {
+      "description": "kae run --relink-shared-config [--dry-run] --json claude <account>",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "account",
+        "items"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "account": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "backup_dir": {
+          "type": "string"
+        }
+      }
+    },
+    "run_resume_preview_report": {
+      "description": "kae run --dry-run --resume <id> <tool> <account> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "tool",
+        "account",
+        "route",
+        "conversation_id",
+        "no_prompt",
+        "conversation_store",
+        "conversation_record"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "const": true
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string"
+        },
+        "conversation_id": {
+          "type": "string"
+        },
+        "no_prompt": {
+          "type": "boolean"
+        },
+        "conversation_store": {
+          "type": "string"
+        },
+        "conversation_record": {
+          "type": "string"
+        }
+      }
+    },
     "schema_version": {
       "description": "The report contract version; this document describes version 1.",
       "const": 1
+    },
+    "session_adoption_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "evidence_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "sessions_claude_report": {
+      "description": "kae sessions claude --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "source",
+        "scope",
+        "state",
+        "observed_at",
+        "actual_auth",
+        "truncated",
+        "registry",
+        "sessions"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "actual_auth": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "adoption": {
+          "$ref": "#/$defs/adoption_summary"
+        },
+        "registry": {
+          "$ref": "#/$defs/claude_registry_state"
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/claude_session_row"
+          }
+        }
+      }
+    },
+    "sessions_codex_report": {
+      "description": "kae sessions codex --json (source managed_server)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "source",
+        "scope",
+        "state",
+        "observed_at",
+        "actual_auth",
+        "truncated",
+        "sessions"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "actual_auth": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "adoption": {
+          "$ref": "#/$defs/adoption_summary"
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/codex_session_row"
+          }
+        }
+      }
+    },
+    "sessions_herdr_report": {
+      "description": "kae sessions codex --source herdr --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "source",
+        "scope",
+        "state",
+        "observed_at",
+        "actual_auth",
+        "truncated",
+        "sessions"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "actual_auth": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/herdr_session"
+          }
+        }
+      }
     },
     "stale_reading": {
       "type": "object",
@@ -1665,6 +3680,102 @@
         },
         "resets_at": {
           "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "status_report": {
+      "description": "kae status --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "pinned",
+        "active_profile",
+        "mode",
+        "global_isolated",
+        "tools",
+        "profiles"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/pinned_status"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "active_profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "const": "auth"
+        },
+        "global_isolated": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/global_isolated"
+          }
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tool_status"
+          }
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profile_row"
+          }
+        }
+      }
+    },
+    "statusline_diagnose_report": {
+      "description": "kae statusline claude --diagnose --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "status",
+        "scope",
+        "reason"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "status": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
         }
       }
     },
@@ -1693,6 +3804,118 @@
         }
       }
     },
+    "switch_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "target"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "pointer": {
+          "type": "string"
+        }
+      }
+    },
+    "switch_report": {
+      "description": "kae use <profile> --json and kae use <tool> <account> --json: the switch report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "profile",
+        "results"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backup_id": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/switch_result"
+          }
+        }
+      }
+    },
+    "switch_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "driver",
+        "applied",
+        "actions",
+        "warnings",
+        "residents"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "session_adoption": {
+          "type": "string"
+        },
+        "open_sessions": {
+          "type": "integer"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/switch_action"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "residents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resident_entry"
+          }
+        }
+      }
+    },
     "time_basis": {
       "type": "string",
       "enum": [
@@ -1714,6 +3937,155 @@
         "cursor",
         "copilot"
       ]
+    },
+    "tool_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "enabled",
+        "account",
+        "driver",
+        "auth_present",
+        "accounts",
+        "warnings"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "identity": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "auth_present": {
+          "type": "boolean"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "credential": {
+          "$ref": "#/$defs/credential"
+        },
+        "relogin_by": {
+          "type": "string"
+        },
+        "live_credential": {
+          "$ref": "#/$defs/credential"
+        },
+        "live_relogin_by": {
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
+        }
+      }
+    },
+    "uninstall_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "path",
+        "action",
+        "outcome",
+        "reason"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "uninstall_report": {
+      "description": "kae uninstall --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "discovery",
+        "integrations",
+        "binary",
+        "items",
+        "retained",
+        "manual_actions"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "discovery": {
+          "type": "string"
+        },
+        "integrations": {
+          "type": "string"
+        },
+        "binary": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uninstall_item"
+          }
+        },
+        "retained": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "manual_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
     },
     "usage": {
       "description": "An account's subscription windows; absent means no reading.",
@@ -1797,6 +4169,50 @@
         },
         "claude_provider_received_at": {
           "type": "string"
+        }
+      }
+    },
+    "version_report": {
+      "description": "kae version --format json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "version",
+        "major",
+        "minor",
+        "patch",
+        "contract",
+        "capabilities"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "major": {
+          "type": "integer"
+        },
+        "minor": {
+          "type": "integer"
+        },
+        "patch": {
+          "type": "integer"
+        },
+        "contract": {
+          "type": "string"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

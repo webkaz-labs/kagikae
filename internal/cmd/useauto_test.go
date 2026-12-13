@@ -31,7 +31,7 @@ func TestAutoUsePreservesSelectionAndManualBareClearsIt(t *testing.T) {
 			opts.DryRun = dry
 			code, out = captureStdout(t, func() int { return runUseAuto(ctx, app, opts, "side", false) })
 			mustExit(t, 0, code, out)
-			report := decodeBareUseReport(t, out)
+			report := decodeReport[bareUseReport](t, out, "apply_report")
 			if report.Changed || len(report.Preserved) != 1 || report.Preserved[0].Account != "main" || len(report.Results) != 0 {
 				t.Fatalf("wrong retained report: %s", out)
 			}
@@ -44,7 +44,7 @@ func TestAutoUsePreservesSelectionAndManualBareClearsIt(t *testing.T) {
 			}
 			code, out = captureStdout(t, func() int { return runUseBare(ctx, app, opts, false, "side", false) })
 			mustExit(t, 0, code, out)
-			if !decodeBareUseReport(t, out).Changed {
+			if !decodeReport[bareUseReport](t, out, "apply_report").Changed {
 				t.Fatal("manual shared selection did not tear down matching active account")
 			}
 			st, _ := app.loadState()
@@ -75,7 +75,7 @@ func TestAutoUseMixedProfileAppliesOnlySharedTargets(t *testing.T) {
 	fragment := readFile(t, app.Paths.MiseGlobalFragmentFile())
 	code, out = captureStdout(t, func() int { return runUseAuto(ctx, app, opts, "main", false) })
 	mustExit(t, 0, code, out)
-	r := decodeBareUseReport(t, out)
+	r := decodeReport[bareUseReport](t, out, "apply_report")
 	if len(r.Preserved) != 1 || r.Preserved[0].Account != "side" || len(r.Results) != 1 || r.Results[0].Tool != constants.ToolCodex {
 		t.Fatalf("bad mixed report: %s", out)
 	}
@@ -159,7 +159,7 @@ func TestAutoUseBoundDirectoryKeepsLocalAndGlobalSelections(t *testing.T) {
 	app.globalScope = false
 	code, out = captureStdout(t, func() int { return runUseAuto(ctx, app, opts, "", false) })
 	mustExit(t, 0, code, out)
-	if r := decodeBareUseReport(t, out); r.Changed || len(r.Preserved) != 1 || r.Preserved[0].Account != "side" {
+	if r := decodeReport[bareUseReport](t, out, "apply_report"); r.Changed || len(r.Preserved) != 1 || r.Preserved[0].Account != "side" {
 		t.Fatalf("bound directory changed global choice: %s", out)
 	}
 	if readFile(t, localPath) != local || readFile(t, app.Paths.MiseGlobalFragmentFile()) != global {
@@ -179,6 +179,7 @@ func TestAutoUseQuietAndTextDescribeRetention(t *testing.T) {
 	ctx := context.Background()
 	code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, commonOpts{Format: formatJSON}, "claude", "side") })
 	mustExit(t, 0, code, out)
+	validateReport(t, out, "global_isolate_report")
 	for _, quiet := range []bool{false, true} {
 		code, out = captureStdout(t, func() int { return runUseAuto(ctx, app, commonOpts{Format: formatText}, "main", quiet) })
 		mustExit(t, 0, code, out)

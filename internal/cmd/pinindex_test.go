@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -319,12 +318,8 @@ func TestDoctorPinIndexIncompleteOutput(t *testing.T) {
 			}
 		}
 		if format == formatJSON {
-			var report doctorReportWire
-			if err := json.Unmarshal([]byte(out), &report); err != nil {
-				t.Fatal(err)
-			}
-			if report.SchemaVersion != 1 || !report.OK {
-				t.Fatalf("warning changed the report contract: %+v", report)
+			if report := decodeReport[doctorReportWire](t, out, "doctor_report"); !report.OK {
+				t.Fatalf("a warning failed the report: %+v", report)
 			}
 		}
 	}

@@ -131,9 +131,6 @@ func TestDoctorReportsStaleBoundDirectoryCredential(t *testing.T) {
 		deadClaudeCred)
 
 	report := buildDoctor(ctx, app, "", doctorOptIns{})
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version changed: %d", report.SchemaVersion)
-	}
 	msg, ok := findCheck(report, constants.CheckCredentialStale)
 	if !ok {
 		t.Fatalf("expected a credential_stale check for the bound directory, got %+v", report.Checks)

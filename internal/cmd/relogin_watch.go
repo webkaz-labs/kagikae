@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 const (
@@ -29,9 +30,9 @@ const (
 )
 
 type reloginWatchReport struct {
-	SchemaVersion int               `json:"schema_version"`
-	CheckedAt     time.Time         `json:"checked_at"`
-	Accounts      []reloginWatchRow `json:"accounts"`
+	SchemaVersion int                                `json:"schema_version"`
+	CheckedAt     time.Time                          `json:"checked_at"`
+	Accounts      reportschema.List[reloginWatchRow] `json:"accounts"`
 }
 
 type reloginWatchRow struct {

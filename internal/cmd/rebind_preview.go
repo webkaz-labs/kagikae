@@ -19,22 +19,23 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 type rebindPreview struct {
-	SchemaVersion int               `json:"schema_version"`
-	OK            bool              `json:"ok"`
-	DryRun        bool              `json:"dry_run"`
-	Directory     string            `json:"directory"`
-	Tool          string            `json:"tool"`
-	Account       string            `json:"account"`
-	BeforeAccount string            `json:"before_account"`
-	Mode          string            `json:"mode"`
-	BeforeProfile string            `json:"before_profile"`
-	AfterProfile  string            `json:"after_profile"`
-	AfterAccounts map[string]string `json:"after_accounts"`
-	CompanionEnv  []string          `json:"companion_env"`
-	ReviewDigest  string            `json:"review_digest"`
+	SchemaVersion int                              `json:"schema_version"`
+	OK            bool                             `json:"ok"`
+	DryRun        bool                             `json:"dry_run"`
+	Directory     string                           `json:"directory"`
+	Tool          string                           `json:"tool"`
+	Account       string                           `json:"account"`
+	BeforeAccount string                           `json:"before_account"`
+	Mode          string                           `json:"mode"`
+	BeforeProfile string                           `json:"before_profile"`
+	AfterProfile  string                           `json:"after_profile"`
+	AfterAccounts reportschema.Map[string, string] `json:"after_accounts"`
+	CompanionEnv  reportschema.List[string]        `json:"companion_env"`
+	ReviewDigest  string                           `json:"review_digest"`
 }
 
 type rebindPlan struct {

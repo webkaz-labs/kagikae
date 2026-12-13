@@ -45,11 +45,11 @@ func TestOrdinaryCodexBrowserLoginStagesSeparateApproval(t *testing.T) {
 			t.Fatalf("ordinary preview created a lock: %v", err)
 		}
 	}
-	var preview reloginPreview
-	if err := json.Unmarshal([]byte(raw), &preview); err != nil || preview.Scope != constants.ReloginScopeGlobal ||
+	preview := decodeReport[reloginPreview](t, raw, "relogin_preview_report")
+	if preview.Scope != constants.ReloginScopeGlobal ||
 		!validDedicatedChromeHex(preview.ChromeReviewID, 32) || preview.ApplySupported || preview.ChromeProfile == nil ||
 		preview.ChromeProfile.Directory != "Profile 2" {
-		t.Fatalf("ordinary preview did not report the reviewed Chrome selection and apply availability, decode err = %v", err)
+		t.Fatalf("ordinary preview did not report the reviewed Chrome selection and apply availability")
 	}
 	getenv := app.Env.Getenv
 	app.Env.Getenv = func(name string) string {
@@ -298,11 +298,11 @@ func TestOrdinaryCodexPrepareKeepsMatchingApproval(t *testing.T) {
 			return cmdRelogin(t.Context(), []string{"codex", "main", "--scope", "global", "--json", "--browser-login", "prepare"}, func(string) *App { return p.app })
 		})
 		mustExit(t, constants.ExitOK, exit, raw)
-		var report managedCodexReloginReport
-		if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Status != constants.ReloginStatusPrepared ||
+		report := decodeReport[managedCodexReloginReport](t, raw, "relogin_codex_report")
+		if report.Status != constants.ReloginStatusPrepared ||
 			report.Scope != constants.ReloginScopeGlobal || report.PreparedID != p.first.PreparedID ||
 			!report.ExpiresAt.Equal(p.pending.ExpiresAt) || strings.Contains(raw, "fixture-approved-refresh") {
-			t.Fatalf("repeated prepare did not keep the approval: %s, decode err = %v", raw, err)
+			t.Fatalf("repeated prepare did not keep the approval: %s", raw)
 		}
 		if got, _, err := p.ordinary.backend.Get(t.Context(), p.ordinary.key); err != nil || !bytes.Equal(got, p.raw) {
 			t.Fatalf("repeated prepare rewrote the approval, err = %v", err)
@@ -540,10 +540,7 @@ func previewOrdinaryCodexChromeReviewForTest(t *testing.T, app *App) string {
 		return cmdRelogin(t.Context(), []string{"codex", "main", "--scope", "global", "--dry-run", "--json"}, func(string) *App { return app })
 	})
 	mustExit(t, constants.ExitOK, exit, raw)
-	var preview reloginPreview
-	if err := json.Unmarshal([]byte(raw), &preview); err != nil {
-		t.Fatalf("ordinary preview = %s, err = %v", raw, err)
-	}
+	preview := decodeReport[reloginPreview](t, raw, "relogin_preview_report")
 	return preview.ChromeReviewID
 }
 
@@ -555,9 +552,9 @@ func reviewOrdinaryCodexChromeForTest(t *testing.T, app *App) {
 		return cmdRelogin(t.Context(), []string{"codex", "main", "--scope", "global", "--dry-run", "--json"}, func(string) *App { return app })
 	})
 	mustExit(t, constants.ExitOK, exit, raw)
-	var preview reloginPreview
-	if err := json.Unmarshal([]byte(raw), &preview); err != nil || !validDedicatedChromeHex(preview.ChromeReviewID, 32) {
-		t.Fatalf("ordinary preview = %s, err = %v", raw, err)
+	preview := decodeReport[reloginPreview](t, raw, "relogin_preview_report")
+	if !validDedicatedChromeHex(preview.ChromeReviewID, 32) {
+		t.Fatalf("ordinary preview = %s", raw)
 	}
 	getenv := app.Env.Getenv
 	app.Env.Getenv = func(name string) string {

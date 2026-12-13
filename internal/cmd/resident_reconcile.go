@@ -9,6 +9,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -30,7 +31,7 @@ type residentEntry struct {
 // succeeded. A report's result embeds it, so the owed restart travels with the
 // result wherever the result is copied.
 type residentSlot struct {
-	Residents []residentEntry `json:"residents"`
+	Residents reportschema.List[residentEntry] `json:"residents"`
 	restart   *pendingRestart
 	quits     []pendingQuit
 	// done is the success the reconcile settled (residentDone), held for the line

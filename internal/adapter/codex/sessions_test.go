@@ -92,7 +92,7 @@ func TestSessionsExactDependentSequenceAndProjection(t *testing.T) {
 	if report.Sessions[0].ThreadID != "beta" || report.Sessions[0].SessionID != "root-session" || report.Sessions[1].SessionID != "" {
 		t.Fatal("ordering or distinct session identity lost")
 	}
-	if !reflect.DeepEqual(report.Sessions[0].ActiveFlags, []string{"waiting_on_approval", "waiting_on_user_input"}) {
+	if !reflect.DeepEqual([]string(report.Sessions[0].ActiveFlags), []string{"waiting_on_approval", "waiting_on_user_input"}) {
 		t.Fatal("flags are not normalized")
 	}
 	raw, _ := json.Marshal(report)

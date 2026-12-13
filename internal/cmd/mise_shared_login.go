@@ -72,6 +72,12 @@ func (app *App) inspectMiseSharedLogin(p *uninstallPlan) {
 	})
 }
 
+// miseSharedLoginReport is `kae mise shared-login <action> --json`.
+type miseSharedLoginReport struct {
+	SchemaVersion int  `json:"schema_version"`
+	Enabled       bool `json:"enabled"`
+}
+
 func cmdMiseSharedLogin(args []string) int {
 	flags, actions := splitArgs(args)
 	opts, ok := parseCommon("mise shared-login", flags, false, nil)
@@ -91,10 +97,7 @@ func cmdMiseSharedLogin(args []string) int {
 		return finish(opts, err)
 	}
 	if opts.Format == formatJSON {
-		return encodeJSON(struct {
-			SchemaVersion int  `json:"schema_version"`
-			Enabled       bool `json:"enabled"`
-		}{SchemaVersion: constants.SchemaVersion, Enabled: enabled})
+		return encodeJSON(miseSharedLoginReport{SchemaVersion: constants.SchemaVersion, Enabled: enabled})
 	}
 	if enabled {
 		reportf("The mise shared login registration is enabled.")

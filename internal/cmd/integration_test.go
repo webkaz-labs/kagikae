@@ -417,6 +417,10 @@ func assertSecretsNeverInOutputOrMetadata(t *testing.T) {
 	code, rollbackOut := captureStdout(t, func() int { return runRollback(ctx, app, jsonOpts, "") })
 	mustExit(t, constants.ExitOK, code, rollbackOut)
 
+	validateReport(t, captureOut, "capture_report")
+	validateReport(t, switchOut, "switch_report")
+	validateReport(t, statusOut, "status_report")
+	validateReport(t, rollbackOut, "rollback_report")
 	for name, output := range map[string]string{
 		"capture": captureOut, "switch": switchOut, "status": statusOut, "rollback": rollbackOut,
 	} {
@@ -455,38 +459,26 @@ func TestSwitchJSONReportShape(t *testing.T) {
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, jsonOpts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	var report map[string]any
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid json: %v\n%s", err, out)
+	report := decodeReport[switchReportWire](t, out, "switch_report")
+	if report.DryRun || report.Profile != nil {
+		t.Fatalf("a single-tool switch is no preview and has a null profile: %s", out)
 	}
-	if report["schema_version"].(float64) != 1 || report["ok"] != true || report["dry_run"] != false {
-		t.Fatalf("unexpected report: %s", out)
-	}
-	if report["profile"] != nil {
-		t.Fatalf("single-tool switch must have null profile: %s", out)
-	}
-	results := report["results"].([]any)
-	result := results[0].(map[string]any)
-	if result["tool"] != "claude" || result["applied"] != true || result["driver"] != "claude-file-patch" {
+	result := report.Results[0]
+	if result.Tool != "claude" || !result.Applied || result.Driver != "claude-file-patch" {
 		t.Fatalf("unexpected result: %s", out)
 	}
 	// The claude file driver switches the credential and the identity cache;
 	// both are pointer patches and both report a home-relative target.
-	actions := result["actions"].([]any)
-	if len(actions) != 2 {
+	if len(result.Actions) != 2 {
 		t.Fatalf("expected 2 actions: %s", out)
 	}
-	for _, raw := range actions {
-		action := raw.(map[string]any)
-		if action["kind"] != "json-pointer" || !strings.HasPrefix(action["target"].(string), "~/") {
+	for _, action := range result.Actions {
+		if action.Kind != "json-pointer" || !strings.HasPrefix(action.Target, "~/") {
 			t.Fatalf("unexpected action: %s", out)
 		}
 	}
-	if pointer := actions[1].(map[string]any)["pointer"]; pointer != "/oauthAccount" {
+	if result.Actions[1].Pointer != "/oauthAccount" {
 		t.Fatalf("identity cache missing from actions: %s", out)
-	}
-	if result["warnings"] == nil {
-		t.Fatalf("warnings must be [], not null: %s", out)
 	}
 }
 
@@ -779,26 +771,18 @@ func TestStatusAccountsCurrentJSON(t *testing.T) {
 	jsonOpts := commonOpts{Format: formatJSON}
 	code, out := captureStdout(t, func() int { return runStatus(ctx, app, jsonOpts) })
 	mustExit(t, constants.ExitOK, code, out)
-	var status map[string]any
-	if err := json.Unmarshal([]byte(out), &status); err != nil {
-		t.Fatal(err)
-	}
-	if status["active_profile"] != nil || status["mode"] != "auth" {
+	status := decodeReport[statusReportWire](t, out, "status_report")
+	if status.ActiveProfile != nil || len(status.Tools) != len(constants.Tools) {
 		t.Fatalf("unexpected status: %s", out)
 	}
-	tools := status["tools"].([]any)
-	if len(tools) != len(constants.Tools) {
-		t.Fatalf("expected %d tools: %s", len(constants.Tools), out)
-	}
-	first := tools[0].(map[string]any)
-	if first["tool"] != "claude" || first["account"] != nil || first["accounts"] == nil {
+	if first := status.Tools[0]; first.Tool != "claude" || first.Account != nil {
 		t.Fatalf("unexpected tool entry: %s", out)
 	}
 
 	code, out = captureStdout(t, func() int { return runAccounts(ctx, app, jsonOpts) })
 	mustExit(t, constants.ExitOK, code, out)
-	if !strings.Contains(out, `"accounts": []`) {
-		t.Fatalf("accounts must encode []: %s", out)
+	if accounts := decodeReport[accountsReport](t, out, "accounts_report"); len(accounts.Accounts) != 0 {
+		t.Fatalf("no account is captured: %s", out)
 	}
 }
 
@@ -809,11 +793,7 @@ func TestDoctorReportsConfigError(t *testing.T) {
 	jsonOpts := commonOpts{Format: formatJSON}
 	code, out := captureStdout(t, func() int { return runDoctor(ctx, app, jsonOpts, "") })
 	mustExit(t, constants.ExitError, code, out)
-	var report map[string]any
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
-	if report["ok"] != false {
+	if report := decodeReport[doctorReportWire](t, out, "doctor_report"); report.OK {
 		t.Fatalf("doctor should fail on config error: %s", out)
 	}
 }

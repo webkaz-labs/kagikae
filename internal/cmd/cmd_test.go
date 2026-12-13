@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"encoding/json/v2"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,12 +35,7 @@ func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
 		if exit != constants.ExitOK {
 			t.Fatalf("%v: expected ok exit, got %d", args, exit)
 		}
-		var report struct {
-			Capabilities []string `json:"capabilities"`
-		}
-		if err := json.Unmarshal([]byte(output), &report); err != nil {
-			t.Fatalf("%v: decode version report: %v", args, err)
-		}
+		report := decodeReport[versionReport](t, output, "version_report")
 		for _, want := range []string{"codex-terminal-local-v1", "codex-thread-turn-state-v1"} {
 			if !slices.Contains(report.Capabilities, want) {
 				t.Fatalf("%v: capabilities = %v, missing %s", args, report.Capabilities, want)
@@ -53,9 +46,6 @@ func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
 
 func TestBuildVersionReport(t *testing.T) {
 	report := buildVersionReport()
-	if report.SchemaVersion != constants.SchemaVersion || report.Tool != toolName {
-		t.Fatalf("unexpected: %+v", report)
-	}
 	if report.Major != 0 || report.Minor != 25 || report.Patch != 0 || report.Contract != "pre_stable" {
 		t.Fatalf("unexpected version semantics: %+v", report)
 	}
@@ -186,18 +176,32 @@ func TestParseCommonJSONShorthand(t *testing.T) {
 
 func captureStdout(t *testing.T, run func() int) (int, string) {
 	t.Helper()
-	oldStdout := os.Stdout
-	read, write, err := os.Pipe()
+	return captureFile(t, &os.Stdout, run)
+}
+
+// captureDir is the temporary directory as the test binary started, read
+// before any test points TMPDIR somewhere else.
+var captureDir = os.TempDir()
+
+// captureFile points *stream at a temporary file while run runs and returns
+// what run wrote. A file, unlike a pipe, never blocks a writer whose output
+// outgrows a pipe's buffer, and needs no reader goroutine, which would keep a
+// synctest bubble from advancing its clock.
+func captureFile(t *testing.T, stream **os.File, run func() int) (int, string) {
+	t.Helper()
+	file, err := os.CreateTemp(captureDir, "kae-capture-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.Stdout = write
+	defer os.Remove(file.Name())
+	old := *stream
+	*stream = file
 	code := run()
-	if err := write.Close(); err != nil {
+	*stream = old
+	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	os.Stdout = oldStdout
-	output, err := io.ReadAll(read)
+	output, err := os.ReadFile(file.Name())
 	if err != nil {
 		t.Fatal(err)
 	}

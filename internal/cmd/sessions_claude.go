@@ -7,6 +7,7 @@ import (
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/sessionadoption"
 )
 
@@ -15,8 +16,8 @@ import (
 // sessions (docs/CLI.md § Claude sessions).
 type claudeSessionsReport struct {
 	sessionsEnvelope
-	Registry claudeRegistryState `json:"registry"`
-	Sessions []claudeSessionRow  `json:"sessions"`
+	Registry claudeRegistryState                 `json:"registry"`
+	Sessions reportschema.List[claudeSessionRow] `json:"sessions"`
 }
 
 // claudeRegistryState is the registry reading's state.

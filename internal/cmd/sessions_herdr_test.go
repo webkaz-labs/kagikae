@@ -69,10 +69,7 @@ func TestHerdrSessionsFrozenEnvelopeAndNoPersistence(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatal("metadata persisted", err)
 	}
-	var report herdrSessionsReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := decodeReport[herdrSessionsReport](t, out, "sessions_herdr_report")
 	_, human := captureStdout(t, func() int { printHerdrSessions(report); return 0 })
 	if strings.Contains(human, "PRIVATE") || !strings.Contains(human, "Herdr-reported status: working") || !strings.Contains(human, "session reference (id): main") {
 		t.Fatal("unsafe or conflated human output", human)
@@ -91,8 +88,8 @@ func TestHerdrSessionsRefuseContextBeforeQuery(t *testing.T) {
 			env[key] = ""
 			defer func() { env[key] = value }()
 			_, out := captureStdout(t, func() int { return runHerdrSessions(t.Context(), app, true) })
-			var report herdrSessionsReport
-			if json.Unmarshal([]byte(out), &report) != nil || report.State != constants.SessionUnavailable || report.Sessions == nil || len(report.Sessions) != 0 {
+			report := decodeReport[herdrSessionsReport](t, out, "sessions_herdr_report")
+			if report.State != constants.SessionUnavailable || len(report.Sessions) != 0 {
 				t.Fatal(out)
 			}
 		})
@@ -106,8 +103,8 @@ func TestManagedSessionsNeverFallBackToHerdr(t *testing.T) {
 		return "", 0
 	})
 	_, out := captureStdout(t, func() int { return runSessions(t.Context(), app, true) })
-	var report sessionsReport
-	if json.Unmarshal([]byte(out), &report) != nil || report.Source != constants.SessionSourceManaged || report.State != constants.SessionUnavailable {
+	report := decodeReport[sessionsReport](t, out, "sessions_codex_report")
+	if report.Source != constants.SessionSourceManaged || report.State != constants.SessionUnavailable {
 		t.Fatal(out)
 	}
 }
@@ -135,8 +132,8 @@ func TestHerdrSessionsRefuseUnavailableOrUnownedSocket(t *testing.T) {
 			}
 			stubHerdrQuery(t, func(context.Context, string, ...string) (string, int) { t.Fatal("unsafe socket queried"); return "", 0 })
 			_, out := captureStdout(t, func() int { return runHerdrSessions(t.Context(), app, true) })
-			var report herdrSessionsReport
-			if json.Unmarshal([]byte(out), &report) != nil || report.State != constants.SessionUnavailable {
+			report := decodeReport[herdrSessionsReport](t, out, "sessions_herdr_report")
+			if report.State != constants.SessionUnavailable {
 				t.Fatal(out)
 			}
 		})

@@ -14,15 +14,16 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 type doctorReport struct {
-	SchemaVersion int             `json:"schema_version"`
-	OK            bool            `json:"ok"`
-	Platform      string          `json:"platform"`
-	SecretBackend string          `json:"secret_backend"`
-	Checks        []adapter.Check `json:"checks"`
+	SchemaVersion int                              `json:"schema_version"`
+	OK            bool                             `json:"ok"`
+	Platform      string                           `json:"platform"`
+	SecretBackend string                           `json:"secret_backend"`
+	Checks        reportschema.List[adapter.Check] `json:"checks"`
 }
 
 func CmdDoctor(ctx context.Context, args []string) int {

@@ -27,6 +27,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 const (
@@ -224,14 +225,14 @@ func splitValueArgs(args []string, takesValue map[string]bool) (flags, positiona
 }
 
 type versionReport struct {
-	SchemaVersion int      `json:"schema_version"`
-	Tool          string   `json:"tool"`
-	Version       string   `json:"version"`
-	Major         int      `json:"major"`
-	Minor         int      `json:"minor"`
-	Patch         int      `json:"patch"`
-	Contract      string   `json:"contract"`
-	Capabilities  []string `json:"capabilities"`
+	SchemaVersion int                       `json:"schema_version"`
+	Tool          string                    `json:"tool"`
+	Version       string                    `json:"version"`
+	Major         int                       `json:"major"`
+	Minor         int                       `json:"minor"`
+	Patch         int                       `json:"patch"`
+	Contract      string                    `json:"contract"`
+	Capabilities  reportschema.List[string] `json:"capabilities"`
 }
 
 func CmdVersion(args []string) int {

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"strings"
 	"testing"
@@ -211,14 +210,8 @@ func TestResidentDriftPrintsNoPersonalData(t *testing.T) {
 		_, stdout, stderr := captureBoth(t, func() int {
 			return runDoctor(context.Background(), app, commonOpts{Format: formatJSON, Yes: true}, constants.ToolCodex)
 		})
-		var raw struct {
-			Checks []struct{ Tool, Code, Status, Message string } `json:"checks"`
-		}
-		if err := json.Unmarshal([]byte(stdout), &raw); err != nil {
-			t.Fatalf("doctor --json: %v\n%s", err, stdout)
-		}
 		found := false
-		for _, c := range raw.Checks {
+		for _, c := range decodeReport[doctorReportWire](t, stdout, "doctor_report").Checks {
 			if c.Code == constants.CheckResidentDrift {
 				found = c.Tool == constants.ToolCodex && c.Status == constants.StatusWarn &&
 					strings.HasSuffix(c.Message, "run: codex app-server daemon restart")

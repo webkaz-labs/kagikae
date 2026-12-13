@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -208,35 +207,25 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 	}
 }
 
-// `--json` grows two omitempty fields and nothing else: the snapshot pair keeps its
-// meaning and schema_version stays 1.
+// `--json` grows two omitempty fields: the snapshot pair keeps its meaning.
 func TestStatusJSONLiveCredentialIsAdditive(t *testing.T) {
 	app := expiredActiveMain(t)
 	code, out := captureStdout(t, func() int { return runStatus(context.Background(), app, commonOpts{Format: formatJSON}) })
 	mustExit(t, constants.ExitOK, code, out)
-	var report struct {
-		SchemaVersion int `json:"schema_version"`
-		Tools         []map[string]any
-	}
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version %d", report.SchemaVersion)
-	}
+	report := decodeReport[statusReportWire](t, out, "status_report")
 	for _, row := range report.Tools {
-		if row["tool"] != constants.ToolClaude {
-			if _, ok := row["live_credential"]; ok {
-				t.Errorf("%v has no active account, so no live_credential: %v", row["tool"], row)
+		if row.Tool != constants.ToolClaude {
+			if row.LiveCredential != "" {
+				t.Errorf("%s has no active account, so no live_credential: %+v", row.Tool, row)
 			}
 			continue
 		}
-		if row["credential"] != string(constants.CredentialOK) || row["live_credential"] != string(constants.CredentialStale) {
-			t.Fatalf("claude row: %v", row)
+		if row.Credential != constants.CredentialOK || row.LiveCredential != constants.CredentialStale {
+			t.Fatalf("claude row: %+v", row)
 		}
 		// A tombstone has no deadline to name.
-		if _, ok := row["live_relogin_by"]; ok {
-			t.Errorf("a tombstone carries no live_relogin_by: %v", row)
+		if row.LiveReloginBy != "" {
+			t.Errorf("a tombstone carries no live_relogin_by: %+v", row)
 		}
 	}
 	if strings.Contains(out, mainToken) {

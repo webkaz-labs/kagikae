@@ -9,19 +9,20 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 type herdrSessionsReport struct {
-	SchemaVersion int                  `json:"schema_version"`
-	Tool          string               `json:"tool"`
-	Source        string               `json:"source"`
-	Scope         string               `json:"scope"`
-	State         string               `json:"state"`
-	ObservedAt    time.Time            `json:"observed_at"`
-	ActualAuth    string               `json:"actual_auth"`
-	Truncated     bool                 `json:"truncated"`
-	Sessions      []codex.HerdrSession `json:"sessions"`
+	SchemaVersion int                                   `json:"schema_version"`
+	Tool          string                                `json:"tool"`
+	Source        string                                `json:"source"`
+	Scope         string                                `json:"scope"`
+	State         string                                `json:"state"`
+	ObservedAt    time.Time                             `json:"observed_at"`
+	ActualAuth    string                                `json:"actual_auth"`
+	Truncated     bool                                  `json:"truncated"`
+	Sessions      reportschema.List[codex.HerdrSession] `json:"sessions"`
 }
 
 func runHerdrSessions(ctx context.Context, app *App, jsonOutput bool) int {

@@ -11,6 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -24,9 +25,9 @@ type switchResult struct {
 	// OpenSessions is an unverified Claude switch's count of sessions running
 	// in the registry before it (docs/CLI.md § `kae use ... --json` (the
 	// switch report)); nil when the registry was not readable.
-	OpenSessions *int      `json:"open_sessions,omitempty"`
-	Actions      []action  `json:"actions"`
-	Warnings     []message `json:"warnings"`
+	OpenSessions *int                       `json:"open_sessions,omitempty"`
+	Actions      reportschema.List[action]  `json:"actions"`
+	Warnings     reportschema.List[message] `json:"warnings"`
 	// residentSlot carries `residents`: what the switch observed and did about
 	// the tool's resident processes, [] for a tool without them.
 	residentSlot
@@ -36,12 +37,12 @@ type switchResult struct {
 }
 
 type switchReport struct {
-	SchemaVersion int            `json:"schema_version"`
-	OK            bool           `json:"ok"`
-	DryRun        bool           `json:"dry_run"`
-	Profile       *string        `json:"profile"`
-	BackupID      string         `json:"backup_id,omitempty"`
-	Results       []switchResult `json:"results"`
+	SchemaVersion int                             `json:"schema_version"`
+	OK            bool                            `json:"ok"`
+	DryRun        bool                            `json:"dry_run"`
+	Profile       *string                         `json:"profile"`
+	BackupID      string                          `json:"backup_id,omitempty"`
+	Results       reportschema.List[switchResult] `json:"results"`
 }
 
 // CmdUse switches now, in global scope (alias: kae u):
@@ -498,11 +499,11 @@ type globalIsolateResult struct {
 
 // globalIsolateReport is the JSON contract of kae use --isolated.
 type globalIsolateReport struct {
-	SchemaVersion int                   `json:"schema_version"`
-	OK            bool                  `json:"ok"`
-	DryRun        bool                  `json:"dry_run"`
-	Fragment      string                `json:"fragment"`
-	Results       []globalIsolateResult `json:"results"`
+	SchemaVersion int                                    `json:"schema_version"`
+	OK            bool                                   `json:"ok"`
+	DryRun        bool                                   `json:"dry_run"`
+	Fragment      string                                 `json:"fragment"`
+	Results       reportschema.List[globalIsolateResult] `json:"results"`
 }
 
 // runUseIsolated performs the global isolated switch (kae use -i): for each

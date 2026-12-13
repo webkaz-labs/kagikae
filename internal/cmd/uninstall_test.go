@@ -49,6 +49,7 @@ func TestUninstallOwnedAndCustomCompletions(t *testing.T) {
 		return runUninstall(context.Background(), app, commonOpts{Format: formatJSON, Yes: true}, nil, filepath.Join(app.Env.Home, "kae"))
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, output)
+	validateReport(t, output, "uninstall_report")
 	var report uninstallWire
 	if err := json.Unmarshal([]byte(output), &report); err != nil {
 		t.Fatal(err)
@@ -190,6 +191,7 @@ func TestUninstallIncompleteGlobalState(t *testing.T) {
 					return runUninstall(context.Background(), app, commonOpts{Format: formatJSON, Yes: true}, nil, filepath.Join(app.Env.Home, "kae"))
 				})
 				mustExit(t, constants.ExitUnsafeRefused, code, output)
+				validateReport(t, output, "uninstall_report")
 				var report uninstallWire
 				if err := json.Unmarshal([]byte(output), &report); err != nil {
 					t.Fatal(err)

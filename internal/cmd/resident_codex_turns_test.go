@@ -118,6 +118,7 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 	})
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
 	if !human {
+		validateReportAs(t, stdout, "switch_report", "apply_report")
 		var report switchReport
 		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 			t.Fatal(err)

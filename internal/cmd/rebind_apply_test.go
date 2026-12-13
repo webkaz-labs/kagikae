@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -159,8 +158,8 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 				return Root([]string{"pin", "--json", "--dry-run", "claude", "side"})
 			})
 			mustExit(t, constants.ExitOK, code, out)
-			var preview rebindPreview
-			if err := json.Unmarshal([]byte(out), &preview); err != nil || len(preview.ReviewDigest) != 64 {
+			preview := decodeReport[rebindPreview](t, out, "pin_preview_report")
+			if len(preview.ReviewDigest) != 64 {
 				t.Fatalf("preview = %s, decode err = %v", out, err)
 			}
 
@@ -253,10 +252,9 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 				return Root(append([]string{"pin", "--json", "--expect-plan=" + digest, "claude", account}, extraFlags...))
 			})
 			mustExit(t, tc.exit, code, out)
-			var report rebindApplyReport
-			if err := json.Unmarshal([]byte(out), &report); err != nil || report.Outcome != tc.want ||
-				report.SchemaVersion != constants.SchemaVersion || report.OK != (tc.exit == constants.ExitOK) {
-				t.Fatalf("report = %s, decode err = %v", out, err)
+			report := decodeReport[rebindApplyReport](t, out, "pin_apply_report")
+			if report.Outcome != tc.want || report.OK != (tc.exit == constants.ExitOK) {
+				t.Fatalf("report = %s", out)
 			}
 			if tc.exit != constants.ExitOK && (report.Binding != nil || constants.ReportErrorCode(report.ErrorCode) != constants.ErrorCode(tc.exit)) {
 				t.Fatalf("unexpected failure report: %s", out)

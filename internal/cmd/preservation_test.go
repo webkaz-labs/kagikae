@@ -51,6 +51,7 @@ func TestPreservationRestoreKeepsDisplacedCopyWithoutSnapshotAdoption(t *testing
 	snapshot := snapshotPayload(t, app, be, constants.ToolClaude, "main")
 	code, out := captureStdout(t, func() int { return runPreservation(ctx, app, commonOpts{Format: formatJSON}, "restore", saved.ID) })
 	mustExit(t, constants.ExitOK, code, out)
+	validateReport(t, out, "preservation_report")
 	if readFile(t, credFile) != original {
 		t.Fatal("original bytes not restored")
 	}
@@ -345,18 +346,12 @@ func TestPreservationListDoesNotClaimIdentityOrExposePayload(t *testing.T) {
 		return runPreservation(context.Background(), app, commonOpts{Format: formatJSON}, "list", "")
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	var report preservationListReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
+	report := decodeReport[preservationListReport](t, out, "preservation_list_report")
 	if len(report.Preservations) != 1 || report.Preservations[0].ID != saved.ID || report.Preservations[0].Identity != "unknown" || report.Preservations[0].BoundAccount != "main" {
 		t.Fatalf("wrong list %s", out)
 	}
 	if strings.Contains(out, mainToken) || strings.Contains(out, "refreshToken") {
 		t.Fatal("list exposed payload")
-	}
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("wrong schema: %d", report.SchemaVersion)
 	}
 	for _, action := range []string{"restore", "rm"} {
 		for _, id := range []string{saved.ID, "invalid"} {
@@ -405,11 +400,8 @@ func TestPreservationListDoesNotClaimIdentityOrExposePayload(t *testing.T) {
 		return runPreservation(context.Background(), app, commonOpts{Format: formatJSON}, "list", "")
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatal(err)
-	}
-	if report.Preservations == nil || len(report.Preservations) != 0 {
-		t.Fatalf("empty list must be an array: %s", out)
+	if report := decodeReport[preservationListReport](t, out, "preservation_list_report"); len(report.Preservations) != 0 {
+		t.Fatalf("the removed record is still listed: %s", out)
 	}
 }
 

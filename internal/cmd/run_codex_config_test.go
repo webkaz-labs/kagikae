@@ -120,12 +120,14 @@ secret_ref = "codex/side/auth"
 			code, out, stderr := captureBoth(t, func() int {
 				return Root([]string{"run", "--dry-run", "--json", "--resume", thread, "codex", "side"})
 			})
-			var report errorReport
-			if err := json.Unmarshal([]byte(out), &report); err != nil || code != tc.want || stderr != "" ||
-				report.SchemaVersion != 1 || report.OK != (tc.want == constants.ExitOK) ||
-				(tc.want != constants.ExitOK && report.ErrorCode != constants.ErrorCode(tc.want)) ||
+			if code != tc.want || stderr != "" ||
 				strings.Contains(out, "private-value-canary") || strings.Contains(out, "codex/main/auth") || strings.Contains(out, app.Env.Home) {
-				t.Fatalf("exit %d, stdout %s, stderr %s (%v)", code, out, stderr, err)
+				t.Fatalf("exit %d, stdout %s, stderr %s", code, out, stderr)
+			}
+			if tc.want == constants.ExitOK {
+				validateReport(t, out, "run_resume_preview_report")
+			} else if report := decodeReport[errorReport](t, out, "error_report"); report.ErrorCode != constants.ErrorCode(tc.want) {
+				t.Fatalf("error_code %s, want exit %d", report.ErrorCode, tc.want)
 			}
 		})
 	}

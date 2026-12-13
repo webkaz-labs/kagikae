@@ -424,13 +424,8 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 		}
 		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
 		mustExit(t, constants.ExitUsage, code, out+stderr)
-		var failure struct {
-			SchemaVersion int    `json:"schema_version"`
-			Reason        string `json:"reason"`
-			Message       string `json:"message"`
-		}
-		if stderr != "" || json.Unmarshal([]byte(out), &failure) != nil ||
-			failure.SchemaVersion != 1 || failure.Reason != "relogin_tool_required" ||
+		failure := decodeReport[errorReport](t, out, "error_report")
+		if stderr != "" || failure.Reason != "relogin_tool_required" ||
 			strings.Contains(failure.Message, "kae relogin <tool> --dry-run") != preview {
 			t.Fatalf("expected the same structured ambiguity in preview and apply, got stdout %s and stderr %s", out, stderr)
 		}

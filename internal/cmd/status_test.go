@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -94,10 +93,7 @@ func TestStatusShowsPinAndProfiles(t *testing.T) {
 		return runStatus(context.Background(), app, commonOpts{Format: formatJSON})
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	var report statusReportWire
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid status JSON: %v: %s", err, out)
-	}
+	report := decodeReport[statusReportWire](t, out, "status_report")
 	if report.Pinned == nil || report.Pinned.Profile != "side" || report.Pinned.Mode != "isolated" {
 		t.Fatalf("pinned context missing: %+v", report.Pinned)
 	}
@@ -260,7 +256,7 @@ func TestStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 }
 
 // --full is a human-text option: the JSON of each command is byte-identical with
-// and without it, and still carries identity and driver.
+// and without it, still matches its schema and still carries identity.
 func TestFullLeavesJSONUnchanged(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)
@@ -272,8 +268,11 @@ func TestFullLeavesJSONUnchanged(t *testing.T) {
 		if plain != full {
 			t.Errorf("%s --json changed with --full:\n%s\nvs\n%s", name, plain, full)
 		}
-		if !strings.Contains(plain, `"identity": "main-uuid@example.com"`) || !strings.Contains(plain, `"driver": "`) {
-			t.Errorf("%s --json must keep identity and driver:\n%s", name, plain)
+		validateReport(t, plain, map[string]string{
+			"status": "status_report", "accounts": "accounts_report", "ls": "ls_report", "ls claude": "ls_tool_report",
+		}[name])
+		if !strings.Contains(plain, `"identity": "main-uuid@example.com"`) {
+			t.Errorf("%s --json must keep identity:\n%s", name, plain)
 		}
 	}
 }
@@ -375,13 +374,7 @@ func TestStatusReportsActiveAccountCredentialFreshness(t *testing.T) {
 	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "soon") })
 
 	_, out := captureStdout(t, func() int { return runStatus(ctx, app, commonOpts{Format: formatJSON}) })
-	var report statusReportWire
-	if err := json.Unmarshal([]byte(out), &report); err != nil {
-		t.Fatalf("invalid status JSON: %v: %s", err, out)
-	}
-	if report.SchemaVersion != constants.SchemaVersion {
-		t.Fatalf("schema_version = %d, want %d", report.SchemaVersion, constants.SchemaVersion)
-	}
+	report := decodeReport[statusReportWire](t, out, "status_report")
 	var found bool
 	for _, ts := range report.Tools {
 		if ts.Tool != constants.ToolClaude {

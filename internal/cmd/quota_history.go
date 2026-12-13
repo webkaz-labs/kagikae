@@ -16,11 +16,11 @@ import (
 )
 
 type quotaHistorySample struct {
-	Tool              constants.QuotaTool `json:"tool"`
-	Account           string              `json:"account"`
-	AccountGeneration string              `json:"account_generation,omitempty"`
-	ClaudeSource      string              `json:"claude_source,omitempty"`
-	CodexSource       string              `json:"codex_source,omitempty"`
+	Tool              constants.QuotaTool                `json:"tool"`
+	Account           string                             `json:"account"`
+	AccountGeneration string                             `json:"account_generation,omitempty"`
+	ClaudeSource      constants.QuotaHistoryClaudeSource `json:"claude_source,omitempty"`
+	CodexSource       constants.QuotaHistoryCodexSource  `json:"codex_source,omitempty"`
 	// ContinuedFrom is set on a Claude saved-login sample whose forecast chain
 	// begins in an earlier capture of the registration's lineage: carried by a
 	// running watch, or restored through an earlier sample's ContinuedFrom. It

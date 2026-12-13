@@ -2043,7 +2043,8 @@ func (c *quotaCollector) appendSamples(key toolAccount, series *quotaSeries, vie
 	if series.firstResponseAt.IsZero() {
 		series.firstResponseAt = view.ResponseAt
 	}
-	var claudeSource, codexSource string
+	var claudeSource constants.QuotaHistoryClaudeSource
+	var codexSource constants.QuotaHistoryCodexSource
 	allows := quotaHistorySample.canSeed
 	if series.scope.endpoint == codexAppServerQuotaScope {
 		codexSource, allows = constants.QuotaHistoryCodexAppServer, quotaHistorySample.canSeedCodexAppServer
@@ -2185,7 +2186,7 @@ func recentQuotaSamples(history []quotaHistorySample, key toolAccount, generatio
 // that carried the chain across the re-login can vouch that no barrier left
 // in memory alone lies between them.
 func comparableQuotaSamples(history []quotaHistorySample, key toolAccount, generation string, lineage quotaGenerations, window quotaWindowKey, resetAt, before, cutoff time.Time,
-	codexSource string, allows func(quotaHistorySample) bool, resetTolerance time.Duration,
+	codexSource constants.QuotaHistoryCodexSource, allows func(quotaHistorySample) bool, resetTolerance time.Duration,
 ) []usagelimit.Sample {
 	if generation == "" {
 		return nil

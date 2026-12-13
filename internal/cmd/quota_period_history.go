@@ -69,9 +69,9 @@ type quotaPreviousScenario struct {
 // different routes are never joined or compared.
 func (s quotaHistorySample) quotaPeriodSource() string {
 	if s.Tool == constants.ToolCodex {
-		return s.CodexSource
+		return string(s.CodexSource)
 	}
-	return s.ClaudeSource
+	return string(s.ClaudeSource)
 }
 
 func runQuotaAccountHistory(app *App, opts commonOpts, target string) int {

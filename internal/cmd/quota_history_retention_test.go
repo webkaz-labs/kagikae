@@ -53,7 +53,7 @@ func TestQuotaHistoryKeepsPreviousWeeklyObservationsOutOfOrdinaryHistory(t *test
 		t.Fatalf("ordinary history: %+v, err=%v", ordinary.Samples, err)
 	}
 	t.Run("previous comparison alone does not seed the collector", func(t *testing.T) {
-		for _, source := range []string{"", constants.QuotaHistoryCodexAppServer} {
+		for _, source := range []constants.QuotaHistoryCodexSource{"", constants.QuotaHistoryCodexAppServer} {
 			older, current, reversed := previous, recent, future
 			older.Account, reversed.Account = "side", "alt"
 			older.CodexSource, current.CodexSource, reversed.CodexSource = source, source, source

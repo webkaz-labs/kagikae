@@ -970,7 +970,7 @@ func TestNewerVerifiedHistorySupersedesClaudeReplay(t *testing.T) {
 		}}
 	}
 	newer := point(replayAt.Add(time.Minute), constants.UsageWindowFiveHour, 50, five)
-	superseding := quotaPreviousPeriod{Window: newer.Window, ObservedAt: newer.At, Supersedes: string(constants.UsageDeliveryCacheReplay)}
+	superseding := quotaPreviousPeriod{Window: newer.Window, ObservedAt: newer.At, Supersedes: constants.UsageDeliveryCacheReplay}
 	otherGeneration := newer
 	otherGeneration.AccountGeneration = accountGeneration(start.Add(-time.Hour))
 	var pickOutput string
@@ -1181,7 +1181,7 @@ func TestClaudeReplaySupersessionKeepsCurrentEvidence(t *testing.T) {
 	}
 	both := [2]quotaPreviousPeriod{newer[0], elapsedWeek}
 	superseding := newer[0]
-	superseding.Supersedes = string(constants.UsageDeliveryCacheReplay)
+	superseding.Supersedes = constants.UsageDeliveryCacheReplay
 	if got := missingPreviousClaudePeriods(both, nil, replay(nil), now, false, true); !slices.Equal(got, []quotaPreviousPeriod{superseding, elapsedWeek}) {
 		t.Fatalf("JSON must list the superseding entry beside the missing sibling: %+v", got)
 	}
@@ -1193,7 +1193,7 @@ func TestQuotaWatchTextKeepsWindowOrderAcrossSources(t *testing.T) {
 	weekly := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 41, ResetsAt: now.Add(72 * time.Hour)}
 	saved := short
 	saved.UsedPercent = 50
-	superseding := quotaPreviousPeriod{Window: saved, ObservedAt: now.Add(-time.Minute), Supersedes: string(constants.UsageDeliveryCacheReplay)}
+	superseding := quotaPreviousPeriod{Window: saved, ObservedAt: now.Add(-time.Minute), Supersedes: constants.UsageDeliveryCacheReplay}
 	elapsed := quotaPreviousPeriod{Window: usagelimit.Window{ID: short.ID, Minutes: 300, ResetsAt: now.Add(-time.Minute)}, ObservedAt: now.Add(-2 * time.Minute)}
 	replay := &usageObservation{Delivery: constants.UsageDeliveryCacheReplay}
 	for _, tc := range []struct {

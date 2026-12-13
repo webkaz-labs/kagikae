@@ -20,7 +20,7 @@ type quotaPreviousPeriod struct {
 	ObservedAt time.Time         `json:"observed_at"`
 	// Supersedes names the delivery of a current window this newer saved
 	// provider observation replaces for display. Only the projection sets it.
-	Supersedes string `json:"supersedes,omitempty"`
+	Supersedes constants.UsageDelivery `json:"supersedes,omitempty"`
 }
 
 type claudePreviousReceipt struct {
@@ -335,7 +335,7 @@ func missingPreviousClaudePeriods(periods [2]quotaPreviousPeriod, statuslineRese
 	}
 	for slot, period := range periods {
 		if superseding[slot] {
-			period.Supersedes = string(constants.UsageDeliveryCacheReplay)
+			period.Supersedes = constants.UsageDeliveryCacheReplay
 			missing = append(missing, period)
 			continue
 		}

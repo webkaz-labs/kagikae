@@ -908,7 +908,7 @@
           "$ref": "#/$defs/timestamp"
         },
         "supersedes": {
-          "type": "string"
+          "$ref": "#/$defs/usage_delivery"
         }
       }
     },
@@ -1253,6 +1253,19 @@
         }
       }
     },
+    "quota_history_claude_source": {
+      "type": "string",
+      "enum": [
+        "saved_get",
+        "managed_sdk"
+      ]
+    },
+    "quota_history_codex_source": {
+      "type": "string",
+      "enum": [
+        "app_server"
+      ]
+    },
     "quota_history_sample": {
       "type": "object",
       "additionalProperties": false,
@@ -1273,10 +1286,10 @@
           "type": "string"
         },
         "claude_source": {
-          "type": "string"
+          "$ref": "#/$defs/quota_history_claude_source"
         },
         "codex_source": {
-          "type": "string"
+          "$ref": "#/$defs/quota_history_codex_source"
         },
         "continued_from": {
           "$ref": "#/$defs/timestamp"

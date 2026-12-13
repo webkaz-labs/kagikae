@@ -155,11 +155,26 @@ const (
 	QuotaStale             QuotaAccountStatus = "stale"
 )
 
+// QuotaHistoryClaudeSource is the route a Claude quota history sample was read
+// through: a saved login's GET or the managed SDK.
+type QuotaHistoryClaudeSource string
+
+func (QuotaHistoryClaudeSource) Tokens() []string {
+	return Strings(QuotaHistoryClaudeSaved, QuotaHistoryClaudeManaged)
+}
+
 const (
-	QuotaHistoryClaudeSaved    = "saved_get"
-	QuotaHistoryClaudeManaged  = "managed_sdk"
-	QuotaHistoryCodexAppServer = "app_server"
+	QuotaHistoryClaudeSaved   QuotaHistoryClaudeSource = "saved_get"
+	QuotaHistoryClaudeManaged QuotaHistoryClaudeSource = "managed_sdk"
 )
+
+// QuotaHistoryCodexSource is the route a Codex quota history sample was read
+// through when it was not the saved login's GET, which leaves it unset.
+type QuotaHistoryCodexSource string
+
+func (QuotaHistoryCodexSource) Tokens() []string { return Strings(QuotaHistoryCodexAppServer) }
+
+const QuotaHistoryCodexAppServer QuotaHistoryCodexSource = "app_server"
 
 // QuotaAccountSource is where a quota row's reading came from.
 type QuotaAccountSource string

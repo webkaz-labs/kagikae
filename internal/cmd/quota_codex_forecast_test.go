@@ -157,7 +157,7 @@ func TestComparableQuotaSamplesFollowOneCodexRoute(t *testing.T) {
 	const generation = "2026-06-10T00:00:00Z"
 	key := toolAccount{constants.ToolCodex, "main"}
 	weekly := quotaWindowKey{constants.UsageWindowSevenDay, 10080}
-	point := func(minute int, source string, id string, revoked bool) quotaHistorySample {
+	point := func(minute int, source constants.QuotaHistoryCodexSource, id string, revoked bool) quotaHistorySample {
 		w := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: float64(40 + minute/5), ResetsAt: reset}
 		if id == constants.UsageWindowFiveHour {
 			w = usagelimit.Window{ID: id, Minutes: 300, UsedPercent: 10, ResetsAt: base.Add(time.Hour)}
@@ -175,7 +175,7 @@ func TestComparableQuotaSamplesFollowOneCodexRoute(t *testing.T) {
 	seven, five := constants.UsageWindowSevenDay, constants.UsageWindowFiveHour
 	for _, tc := range []struct {
 		name    string
-		source  string
+		source  constants.QuotaHistoryCodexSource
 		history []quotaHistorySample
 		want    []int
 	}{
@@ -212,7 +212,7 @@ func TestOverviewHistoryKeepsOneCodexRoute(t *testing.T) {
 	base := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
 	reset := base.Add(5 * 24 * time.Hour)
 	owner := quotaHistoryOwner{toolAccount{constants.ToolCodex, "main"}, "2026-06-10T00:00:00Z"}
-	sample := func(minute int, used float64, source string) quotaHistorySample {
+	sample := func(minute int, used float64, source constants.QuotaHistoryCodexSource) quotaHistorySample {
 		return quotaHistorySample{
 			Tool: constants.QuotaTool(owner.tool), Account: owner.account, AccountGeneration: owner.generation, CodexSource: source,
 			Sample: usagelimit.Sample{At: base.Add(time.Duration(minute) * time.Minute), Window: usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: used, ResetsAt: reset}},

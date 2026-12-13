@@ -259,7 +259,7 @@ func listingWindowForecasts(item accountItem, entry usageEntry, history []quotaH
 // listingHistoryForecasts estimates each displayed window from the history
 // that ends at the recorded response. App Server responses use only App Server
 // samples and GET responses only GET samples.
-func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Window, history []quotaHistorySample, responseAt, cutoff time.Time, codexSource string, saved bool, now time.Time) listingForecasts {
+func listingHistoryForecasts(item accountItem, recordedWindows []usagelimit.Window, history []quotaHistorySample, responseAt, cutoff time.Time, codexSource constants.QuotaHistoryCodexSource, saved bool, now time.Time) listingForecasts {
 	u := item.Usage
 	codexAllows := quotaHistorySample.canSeed
 	if codexSource == constants.QuotaHistoryCodexAppServer {

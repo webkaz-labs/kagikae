@@ -337,9 +337,10 @@ func TestListingUsesMatchingManagedClaudeHistory(t *testing.T) {
 		Sample: usagelimit.Sample{At: at, Window: w},
 	}
 	for _, tc := range []struct {
-		name, source string
-		resetOffset  time.Duration
-		want         bool
+		name        string
+		source      constants.QuotaHistoryClaudeSource
+		resetOffset time.Duration
+		want        bool
 	}{
 		{"same SDK series tolerates subsecond rounding", constants.QuotaHistoryClaudeManaged, -500 * time.Millisecond, true},
 		{"different credential route", constants.QuotaHistoryClaudeSaved, 0, false},
@@ -489,15 +490,15 @@ func TestLsForecastUsesAppServerReceiptAndItsSamples(t *testing.T) {
 	for _, tc := range []struct {
 		name, generic string
 		age           time.Duration
-		sources       [3]string
+		sources       [3]constants.QuotaHistoryCodexSource
 		want          string
 	}{
-		{"App Server samples with unreadable GET cache", "corrupt", time.Minute, [3]string{as, as, as}, "44% (4d23h) !4h39m p 1m ago"},
-		{"GET sample between them", "", time.Minute, [3]string{as, "", as}, "44% (4d23h) !4h39m p 1m ago"},
-		{"GET samples only", "", time.Minute, [3]string{"", "", ""}, "44% (4d23h) !2d13h ap 1m ago"},
-		{"GET receipt with App Server samples", "get", time.Minute, [3]string{as, as, as}, "44% (4d23h) !2d13h ap 1m ago"},
-		{"failed refresh after the App Server receipt", "failed", time.Minute, [3]string{as, as, as}, "44% (4d23h) !2d13h ap 1m ago"},
-		{"expired estimate", "", 16 * time.Minute, [3]string{as, as, as}, "44% (4d23h) ? 16m ago"},
+		{"App Server samples with unreadable GET cache", "corrupt", time.Minute, [3]constants.QuotaHistoryCodexSource{as, as, as}, "44% (4d23h) !4h39m p 1m ago"},
+		{"GET sample between them", "", time.Minute, [3]constants.QuotaHistoryCodexSource{as, "", as}, "44% (4d23h) !4h39m p 1m ago"},
+		{"GET samples only", "", time.Minute, [3]constants.QuotaHistoryCodexSource{"", "", ""}, "44% (4d23h) !2d13h ap 1m ago"},
+		{"GET receipt with App Server samples", "get", time.Minute, [3]constants.QuotaHistoryCodexSource{as, as, as}, "44% (4d23h) !2d13h ap 1m ago"},
+		{"failed refresh after the App Server receipt", "failed", time.Minute, [3]constants.QuotaHistoryCodexSource{as, as, as}, "44% (4d23h) !2d13h ap 1m ago"},
+		{"expired estimate", "", 16 * time.Minute, [3]constants.QuotaHistoryCodexSource{as, as, as}, "44% (4d23h) ? 16m ago"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chdirTemp(t)

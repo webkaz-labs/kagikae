@@ -319,14 +319,37 @@ func claudeHomeNames(name, home, expected string) error {
 	return nil
 }
 
-// savedClaudeIdentityDigest is the workspace digest of the saved account's
-// captured identity.
-func (app *App) savedClaudeIdentityDigest(ctx context.Context, name string) (string, error) {
-	saved, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
-	if err != nil || saved.Name != name || saved.Tool != constants.ToolClaude || saved.CapturedAt.IsZero() {
-		return "", claudeRunLoginError(constants.RunAuthUnverified)
+// claudeIdentityRead says whether reading a saved Claude identity may open
+// the secret backend.
+type claudeIdentityRead uint8
+
+const (
+	// claudeIdentityRecorded reads only the digest the capture's metadata
+	// records, so a preview never opens the backend.
+	claudeIdentityRecorded claudeIdentityRead = iota
+	// claudeIdentityWithBackend also reads the snapshot of a capture that
+	// records no digest.
+	claudeIdentityWithBackend
+)
+
+// savedClaudeIdentity is the workspace digest of claude/name's capture. saved
+// is false when kae has no readable capture of that name; digest is "" when
+// the capture's identity is out of read's reach or missing.
+func (app *App) savedClaudeIdentity(ctx context.Context, name string, read claudeIdentityRead) (digest string, saved bool) {
+	acc, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)
+	if err != nil || acc.Name != name || acc.Tool != constants.ToolClaude || acc.CapturedAt.IsZero() {
+		return "", false
 	}
-	expected := app.claudeSnapshotIdentityDigest(ctx, saved)
+	if acc.ClaudeIdentityDigest == "" && read == claudeIdentityRecorded {
+		return "", true
+	}
+	return app.claudeSnapshotIdentityDigest(ctx, acc), true
+}
+
+// savedClaudeIdentityDigest is the workspace digest of the saved account's
+// captured identity, which a launch requires.
+func (app *App) savedClaudeIdentityDigest(ctx context.Context, name string) (string, error) {
+	expected, _ := app.savedClaudeIdentity(ctx, name, claudeIdentityWithBackend)
 	if expected == "" {
 		return "", claudeRunLoginError(constants.RunAuthUnverified)
 	}

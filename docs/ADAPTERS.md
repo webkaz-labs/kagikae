@@ -1561,13 +1561,18 @@ source exports the generation of the account's
 as the exact path. Claude derives the Keychain service from a hash of that
 path, so a stable link cannot stand in for the generation. An account with no
 selected managed login refuses the opt-in with `managed_login_required` and is
-not given its credential store instead. The opt-in also refuses (exit `10`) a
-selected generation whose configuration signs in as another account than the
-one captured under the name, or whose account kae cannot verify, and names
-`kae relogin claude <account> --scope shared-config`: a name freed after a
-rename can still hold the earlier account's generations. A preview reads no
-secret backend, so for a capture that records no identity digest it leaves
-the check to the apply. Which commands offer the opt-in is tracked in [ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence).
+not given its credential store instead. The opt-in also refuses (exit `10`)
+a selected generation that does not sign in as the account captured under the
+name: a name freed after a rename can still hold the earlier account's
+generations. A generation that signs in as another account
+(`ownership_mismatch`) or names no account (`ownership_unverified`) points to
+`kae relogin claude <account> --scope shared-config`; a capture that records
+no identity, in its metadata or its snapshot, points to capturing the account
+again (`ownership_unverified`), since a relogin would stop at the same check.
+A preview reads no secret backend, so for a capture that records no identity
+digest it leaves that comparison to the apply, which makes it before it
+writes anything. Which commands offer the opt-in is tracked in
+[ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence).
 
 `state.json` records each opted-in binding with the generation its fragment
 names ([DATA-MODEL.md](DATA-MODEL.md) § State). The global fragment remains

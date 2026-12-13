@@ -573,46 +573,71 @@ func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
 
 // Adoption refuses a selected generation that does not sign in as the
 // account: a name freed after a rename can still hold the generations the
-// earlier account made there. Both refusals name the enrollment. A preview
-// reads no secret backend, so it leaves a capture without a recorded digest to
-// the apply.
+// earlier account made there. A generation without an identity, or another
+// account's, takes the account's own login; a capture without one takes a new
+// capture. A preview reads no secret backend, so it leaves a capture without
+// a recorded digest to the apply, but refuses a generation with no identity.
 func TestManagedAdoptionChecksTheIdentity(t *testing.T) {
+	const relogin = "kae relogin claude side --scope shared-config"
+	const recapture = "capture the account again"
 	for _, tc := range []struct {
 		name string
-		// digest records the identity digest in the capture's metadata.
-		digest      bool
-		identity    string
-		want        string
+		// capture is how claude/side is saved: "digest" records the identity
+		// digest, "undated" records it without a capture time, "bare" records
+		// none and has no snapshot, "" saves nothing.
+		capture string
+		// signsInAs is the account the generation signs in as; "" writes a
+		// generation without an identity.
+		signsInAs   string
+		wantRemedy  string
+		wantReason  string
 		previewPass bool
 	}{
-		{name: "another account", digest: true, identity: "main", want: "signs in as another account"},
-		{name: "no recorded digest", identity: "side", want: "cannot verify which account", previewPass: true},
-		{name: "the account itself", digest: true, identity: "side"},
+		{name: "the account itself", capture: "digest", signsInAs: "side", previewPass: true},
+		{name: "another account", capture: "digest", signsInAs: "main", wantRemedy: relogin, wantReason: constants.ReloginReasonOwnershipMismatch},
+		{name: "generation without an identity", capture: "digest", wantRemedy: relogin, wantReason: constants.ReloginReasonOwnershipUnverified},
+		{name: "capture without a digest or snapshot", capture: "bare", signsInAs: "side", wantRemedy: recapture, wantReason: constants.ReloginReasonOwnershipUnverified, previewPass: true},
+		{name: "no capture metadata", signsInAs: "side", wantRemedy: recapture, wantReason: constants.ReloginReasonOwnershipUnverified},
+		{name: "capture without a capture time", capture: "undated", signsInAs: "side", wantRemedy: recapture, wantReason: constants.ReloginReasonOwnershipUnverified},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := managedSourceApp(t)
-			if tc.digest {
+			switch tc.capture {
+			case "digest":
 				registerClaudeIdentity(t, app, "side")
-			} else if err := accountpkg.Save(app.Paths.AccountDir(constants.ToolClaude, "side"), accountpkg.Account{
-				Tool: constants.ToolClaude, Name: "side", CapturedAt: app.Now(),
-			}); err != nil {
-				t.Fatal(err)
+			case "undated":
+				if err := accountpkg.Save(app.Paths.AccountDir(constants.ToolClaude, "side"), accountpkg.Account{
+					Tool: constants.ToolClaude, Name: "side",
+					ClaudeIdentityDigest: claudeadapter.OAuthIdentityDigest([]byte(fixtureClaudeOAuth("side"))),
+				}); err != nil {
+					t.Fatal(err)
+				}
+			case "bare":
+				if err := accountpkg.Save(app.Paths.AccountDir(constants.ToolClaude, "side"), accountpkg.Account{
+					Tool: constants.ToolClaude, Name: "side", CapturedAt: app.Now(),
+				}); err != nil {
+					t.Fatal(err)
+				}
 			}
-			dir := seedClaudeGeneration(t, app, "side", tc.identity, managedSourceFirst, true)
+			dir := seedClaudeGeneration(t, app, "side", tc.signsInAs, managedSourceFirst, true)
+			if tc.signsInAs == "" {
+				writeFile(t, filepath.Join(dir, claudeRunConfigName), "{}")
+			}
 			_, release, err := app.claudeManagedAdoption(t.Context(), "side")
-			if tc.want == "" {
+			if tc.wantRemedy == "" {
 				if err != nil {
 					t.Fatal(err)
 				}
 				release()
-				return
+			} else {
+				var refused *cmdError
+				if exitOf(err) != constants.ExitUnsafeRefused || !errors.As(err, &refused) || refused.reason != tc.wantReason ||
+					!strings.Contains(err.Error(), tc.wantRemedy) {
+					t.Fatalf("adoption: %v", err)
+				}
 			}
-			if exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), tc.want) ||
-				!strings.Contains(err.Error(), "kae relogin claude side --scope shared-config") {
-				t.Fatalf("adoption: %v", err)
-			}
-			if err := app.checkClaudeAdoptionIdentity(t.Context(), "side", dir, false); (err == nil) != tc.previewPass {
-				t.Fatalf("preview check: %v", err)
+			if _, err := app.resolveClaudeAdoption(t.Context(), "side", claudeIdentityRecorded); (err == nil) != tc.previewPass {
+				t.Fatalf("preview: %v", err)
 			}
 		})
 	}

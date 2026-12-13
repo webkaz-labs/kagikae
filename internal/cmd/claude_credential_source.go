@@ -69,36 +69,46 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 	return envDir{credentialEnvVar(tool), generation.path}, true, nil
 }
 
-// checkClaudeAdoptionIdentity refuses adopting home, a selected generation of
-// account's managed login, unless its configuration signs in as the account
-// captured under the name: a name freed after a rename can hold generations of
-// the account that used it before. The capture's recorded digest needs no
-// secret backend; only a capture without one needs the backend, which
-// readBackend allows. A preview passes false and leaves that capture to the
-// apply's check, so a preview never opens the backend.
-func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home string, readBackend bool) error {
-	unverified := errf(constants.ExitUnsafeRefused,
-		"kae cannot verify which account the managed Claude login selected for claude/%s signs in as; to enroll its own, run: %s",
-		account, claudeManagedEnrollCommand(account))
-	captured, err := app.readAccountMetadata(ctx, constants.ToolClaude, account)
-	if err != nil || captured.Tool != constants.ToolClaude || captured.Name != account {
-		return unverified
+// resolveClaudeAdoption resolves account's selected generation for an opt-in
+// and refuses it unless it signs in as the account captured under the name:
+// a name freed after a rename can hold generations of the account that used
+// it before. read decides whether a capture that records no digest is read
+// from the secret backend; claudeIdentityRecorded leaves that capture to the
+// apply, so a preview never opens the backend.
+func (app *App) resolveClaudeAdoption(ctx context.Context, account string, read claudeIdentityRead) (envDir, error) {
+	entry, _, err := app.resolveCredentialEntry(ctx, constants.ToolClaude, account, credentialSourceManaged)
+	if err != nil {
+		return envDir{}, err
 	}
-	expected := captured.ClaudeIdentityDigest
+	return entry, app.checkClaudeAdoptionIdentity(ctx, account, entry.dir, read)
+}
+
+// checkClaudeAdoptionIdentity compares the identity home, a generation, signs
+// in as with the one claude/account's capture records. A generation without
+// one, or another account's, takes a login of the account's own; a capture
+// without one takes a new capture.
+func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home string, read claudeIdentityRead) error {
+	enroll := claudeManagedEnrollCommand(account)
+	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
+	if actual == "" {
+		return errf(constants.ExitUnsafeRefused,
+			"the managed Claude login selected for claude/%s names no account kae can read; to enroll its own, run: %s", account, enroll).
+			withReason(constants.ReloginReasonOwnershipUnverified)
+	}
+	expected, saved := app.savedClaudeIdentity(ctx, account, read)
 	if expected == "" {
-		if !readBackend {
+		if saved && read == claudeIdentityRecorded {
 			return nil
 		}
-		expected = app.claudeSnapshotIdentityDigest(ctx, captured)
-	}
-	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
-	if expected == "" || actual == "" {
-		return unverified
+		return errf(constants.ExitUnsafeRefused,
+			"kae has no account identity for claude/%s to compare its managed Claude login with; capture the account again: %s",
+			account, accountLoginRemedy(constants.ToolClaude, account, app.activeAccounts()[constants.ToolClaude] == account)).
+			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
 	if actual != expected {
 		return errf(constants.ExitUnsafeRefused,
-			"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s",
-			account, claudeManagedEnrollCommand(account))
+			"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s", account, enroll).
+			withReason(constants.ReloginReasonOwnershipMismatch)
 	}
 	return nil
 }
@@ -177,10 +187,7 @@ func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envD
 	if err != nil {
 		return envDir{}, nil, err
 	}
-	entry, _, err := canonical.resolveCredentialEntry(ctx, constants.ToolClaude, account, credentialSourceManaged)
-	if err == nil {
-		err = canonical.checkClaudeAdoptionIdentity(ctx, account, entry.dir, true)
-	}
+	entry, err := canonical.resolveClaudeAdoption(ctx, account, claudeIdentityWithBackend)
 	if err != nil {
 		lease.Release()
 		return envDir{}, nil, err

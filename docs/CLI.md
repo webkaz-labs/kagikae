@@ -344,12 +344,17 @@ matches.
   generation under the account's shared native lease. That `use -i` fails
   rather than fall back to the credential store: with exit `10`
   (`managed_login_required`) when the account has no selected managed login,
-  with exit `10` naming `kae relogin claude <account> --scope shared-config`
-  when the selected generation signs in as another account or kae cannot
-  verify its account, and with exit `4` (`lock_busy`) while a selection change
-  holds the lease. Re-running `kae pin` over an opted-in directory refuses the
-  same way; its `--dry-run` reads no secret backend and leaves a capture
-  without a recorded identity digest to the apply.
+  with exit `10` when the selected generation does not sign in as the
+  account (`ownership_mismatch` for another account, `ownership_unverified`
+  when it names none; both name
+  `kae relogin claude <account> --scope shared-config`) or when the capture
+  records no identity (`ownership_unverified`, naming a new capture of the
+  account), and with exit `4` (`lock_busy`) while a selection change holds the
+  lease. Re-running `kae pin` over an opted-in directory refuses the same way.
+  Its `--dry-run` reads no secret backend and leaves a capture without a
+  recorded identity digest to the apply; `kae pin --expect-plan` checks it
+  under the pin lock before the pin record is written, so that refusal leaves
+  the binding unchanged.
 
 **Resident processes (codex).** codex's managed daemon, the ChatGPT desktop app and
 long-running codex sessions may keep using their previous account after kae rewrites
@@ -746,8 +751,8 @@ It enters the same shared-config launcher as the corresponding named run.
 A configured tool home, an activated Pin, or an activated independent home keeps
 its own selection. That holds as well when the shell's Claude credential
 variable names a generation of an account's
-[managed login](ADAPTERS.md#managed-login-source). Open another managed session from an ordinary terminal so the
-launcher acquires its own lease. For a recorded Pin or independent selection
+[managed login](ADAPTERS.md#managed-login-source). Open another managed
+session from an ordinary terminal so the launcher acquires its own lease. For a recorded Pin or independent selection
 without the applicable shell activation, the command asks you to activate it
 before launch. With mise, load the configuration using `mise activate` for your
 shell, then re-enter the directory. With no recorded selection, kae runs the

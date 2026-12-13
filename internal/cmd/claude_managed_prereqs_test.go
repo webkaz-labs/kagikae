@@ -12,6 +12,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
@@ -588,5 +589,64 @@ func TestDoctorObservesEachAccountOnce(t *testing.T) {
 	}
 	if _, cached := app.claudeObservations.byAccount[toolAccount{constants.ToolClaude, "side"}]; !cached {
 		t.Fatal("side's observation was not kept for the run")
+	}
+}
+
+// A guarded re-pin checks the identity of the login it keeps the directory on
+// before it writes the pin record: its preview reads no secret backend, so a
+// capture that records no identity digest is read from the snapshot there. A
+// capture with no identity anywhere is refused with the recapture remedy and
+// changes nothing.
+func TestGuardedRePinChecksTheAdoptedIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		keepSnapshot bool
+		wantExit     int
+		wantOutcome  string
+	}{
+		{"old capture with a readable snapshot identity", true, constants.ExitOK, constants.RebindOutcomeApplied},
+		{"capture with no identity", false, constants.ExitUnsafeRefused, constants.RebindOutcomeRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, dir, first, second := managedPinFixture(t)
+			accountDir := app.Paths.AccountDir(constants.ToolClaude, "main")
+			saved, _, err := account.Load(accountDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved.ClaudeIdentityDigest = ""
+			if !tc.keepSnapshot {
+				delete(saved.Artifacts, claudeadapter.OAuthIdentityArtifact)
+			}
+			if err := account.Save(accountDir, saved); err != nil {
+				t.Fatal(err)
+			}
+			plan, err := app.planRebind(t.Context(), constants.ToolClaude, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pinRecord := readFile(t, app.Paths.PinRecordFile(paths.PinID(dir)))
+			var code int
+			var out string
+			runner.With(&runnertest.Fake{Code: 0}, func() {
+				code, out = captureStdout(t, func() int {
+					return runGuardedRebind(t.Context(), func() *App { return app }, constants.ToolClaude, "main", plan.Report.ReviewDigest)
+				})
+			})
+			if code != tc.wantExit || !strings.Contains(out, `"outcome": "`+tc.wantOutcome+`"`) {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			line := fragmentCredDir(t, dir)
+			if tc.wantExit == constants.ExitOK {
+				if line != second {
+					t.Fatalf("fragment names %s, want %s", line, second)
+				}
+				return
+			}
+			if line != first || readFile(t, app.Paths.PinRecordFile(paths.PinID(dir))) != pinRecord ||
+				!strings.Contains(out, "capture the account again") {
+				t.Fatalf("refusal changed the binding or lacks the remedy: line %s: %s", line, out)
+			}
+		})
 	}
 }

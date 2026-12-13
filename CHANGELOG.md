@@ -13,7 +13,12 @@
   `kae pin` or `kae use -i` keeps the binding on the managed login and exits
   `10` (`managed_login_required`) without a selected login, or `4` while the
   native lease is busy. `kae run --current` accepts such a shell unless it is a
-  `kae run -i --managed-login` child.
+  `kae run -i --managed-login` child. Adopting a managed login exits `10` when
+  its selected generation signs in as another account (`ownership_mismatch`)
+  or its identity cannot be read (`ownership_unverified`); the message names
+  the shared-config relogin, or a new capture when the saved capture records
+  no identity. `kae pin --expect-plan` makes that check before it writes the
+  pin record.
 
 - `kae account rename claude` keeps a managed login reachable: the login stays
   under the old name, `state.json` records it as the new name's place
@@ -26,9 +31,7 @@
   `--dry-run`; a named `kae add` refuses before its backup and browser login.
   The rename exits `4` while a launch, adoption or renewal of either name
   holds its native lease. Commands that decide from these records exit `10`
-  when `state.json` cannot be read. Adopting a managed login exits `10`, naming
-  the shared-config relogin, when its selected generation signs in as another
-  account or kae cannot verify its account.
+  when `state.json` cannot be read.
 
 - `state.json` carries `state_version` `2` while it holds managed-binding
   records or login places. kae refuses a file with a higher version; kae v0.25.0 and earlier

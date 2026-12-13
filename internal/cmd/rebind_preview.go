@@ -172,12 +172,9 @@ func (app *App) planRebind(ctx context.Context, tool, accountName string) (rebin
 	if stays {
 		// Read without the native lease: the apply resolves it again under the
 		// lease, and a selection change in between changes the review digest.
-		// The identity check reads no secret backend here; a capture without a
-		// recorded digest is verified by the apply.
-		entry, _, err := app.resolveCredentialEntry(ctx, tool, accountName, credentialSourceManaged)
-		if err == nil {
-			err = app.checkClaudeAdoptionIdentity(ctx, accountName, entry.dir, false)
-		}
+		// The identity check reads no secret backend here; the apply checks a
+		// capture without a recorded digest before it writes anything.
+		entry, err := app.resolveClaudeAdoption(ctx, accountName, claudeIdentityRecorded)
 		if err != nil {
 			return rebindPlan{}, err
 		}

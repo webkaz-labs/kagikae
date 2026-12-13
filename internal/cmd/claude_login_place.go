@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"context"
+	"errors"
+	"io/fs"
 	"os"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -10,9 +13,11 @@ import (
 
 // A managed login lives in the shared-run home of the account name that made
 // it, and Claude names its Keychain item from that path, so kae account rename
-// leaves it there. state.ClaudeLoginPlaces records the move for the renamed
-// account until it makes a login of its own (docs/ADAPTERS.md § Managed login
-// source). These helpers are the only readers of that record.
+// leaves it there. state.ClaudeLoginPlaces records where the renamed account's
+// login lives until the account's next login makes one under its own name
+// (docs/ADAPTERS.md § Managed login source). One rule holds for every reader:
+// a recorded place wins over the account's own name until that login drops
+// it. These helpers are the only readers of the record.
 
 // claudeLoginPlace is the account name whose shared-run home holds account's
 // managed login: the name a rename left it under, or account itself.
@@ -36,41 +41,68 @@ func claudeLoginOwner(st *state.State, place string) string {
 	return place
 }
 
-// loadClaudeLoginState reads the records the attribution of a managed line
-// needs. A state kae cannot read attributes every line to the name in its
-// path, as before any rename.
-func (app *App) loadClaudeLoginState() *state.State {
+// loadClaudeLoginState reads the records that resolve a managed login. A
+// caller that decides or writes from them refuses when kae cannot read them.
+func (app *App) loadClaudeLoginState() (*state.State, error) {
 	st, err := app.loadState()
+	if err != nil {
+		return nil, errf(constants.ExitUnsafeRefused, "cannot read kae's state to resolve the managed Claude login: %v", err)
+	}
+	return st, nil
+}
+
+// claudeLoginStateForDisplay is the fallback for readers that only display an
+// attribution (statusline, doctor): a state kae cannot read attributes every
+// line to the name in its path, as before any rename.
+func claudeLoginStateForDisplay(p paths.Paths) *state.State {
+	st, err := state.Load(p.StateFile())
 	if err != nil {
 		return state.New()
 	}
 	return st
 }
 
+// claudeLoginHome is the shared-run home that holds account's managed login,
+// through the recorded place.
+func (app *App) claudeLoginHome(account string) (string, error) {
+	st, err := app.loadClaudeLoginState()
+	if err != nil {
+		return "", err
+	}
+	return app.Paths.ClaudeSharedRunDir(claudeLoginPlace(st, account)), nil
+}
+
 // claudeManagedLineOwner is the account whose managed login line names a
 // generation of, or "" when line is no managed line.
-func (app *App) claudeManagedLineOwner(line string) string {
+func (app *App) claudeManagedLineOwner(line string) (string, error) {
 	place := claudeManagedLinePlace(app.Paths, line)
 	if place == "" {
-		return ""
+		return "", nil
 	}
-	return claudeLoginOwner(app.loadClaudeLoginState(), place)
+	st, err := app.loadClaudeLoginState()
+	if err != nil {
+		return "", err
+	}
+	return claudeLoginOwner(st, place), nil
 }
 
 // claudeBoundManagedAccount is the account whose managed login the bound
-// directory pinID uses, or "" when it uses none: its Claude line names a
-// generation that account owns, and its fragment names that account or, after
-// a rename, the name the directory's record says it is still bound as.
+// directory pinID uses, or "" when it uses none. The line's owner is the
+// account the directory's record names when the record names that exact line,
+// which keeps a binding a re-render left on an earlier place attributed, and
+// otherwise the owner of the place in its path. The fragment must name that
+// account or, after a rename, the name the record says it is still bound as.
 func claudeBoundManagedAccount(p paths.Paths, st *state.State, pinID, fragmentAccount, line string) string {
 	place := claudeManagedLinePlace(p, line)
 	if place == "" || fragmentAccount == "" {
 		return ""
 	}
+	record, recorded := st.ClaudeManagedBindings[pinID]
 	owner := claudeLoginOwner(st, place)
-	if fragmentAccount == owner {
-		return owner
+	if recorded && record.LoginDir == line {
+		owner = record.Account
 	}
-	if record, ok := st.ClaudeManagedBindings[pinID]; ok && record.Account == owner && record.BoundAs == fragmentAccount {
+	if fragmentAccount == owner || recorded && record.Account == owner && record.BoundAs == fragmentAccount {
 		return owner
 	}
 	return ""
@@ -102,9 +134,25 @@ func renameClaudeLogin(st *state.State, oldName, newName string, loginExists boo
 		}
 		st.ClaudeLoginPlaces[newName] = state.ClaudeLoginPlace{From: from}
 	}
-	if len(st.ClaudeLoginPlaces) == 0 {
-		st.ClaudeLoginPlaces = nil
+	pruneClaudeLoginPlaces(st)
+}
+
+// claudeRenameLease takes oldName's native lease exclusively, as a try, for a
+// rename's state commit. A data directory that does not exist yet holds no
+// managed login to exclude.
+func (app *App) claudeRenameLease(ctx context.Context, oldName string) (func(), error) {
+	canonical, err := app.withCanonicalClaudeData(ctx)
+	if errors.Is(err, fs.ErrNotExist) {
+		return func() {}, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	lease, err := canonical.acquireClaudeNativeLease(ctx, oldName, false, false)
+	if err != nil {
+		return nil, err
+	}
+	return lease.Release, nil
 }
 
 // claudeLoginPlaceHolds reports whether the shared-run home of place holds a
@@ -114,24 +162,22 @@ func (app *App) claudeLoginPlaceHolds(place string) bool {
 	return err == nil
 }
 
-// releaseClaudeLoginPlace drops account's login place once no binding record
-// of account names a generation there: its bindings have moved to the login
-// it made under its own name.
-func (app *App) releaseClaudeLoginPlace(account string) error {
+// pruneClaudeLoginPlaces keeps st.ClaudeLoginPlaces nil when it is empty, so
+// the state version follows the records it holds.
+func pruneClaudeLoginPlaces(st *state.State) {
+	if len(st.ClaudeLoginPlaces) == 0 {
+		st.ClaudeLoginPlaces = nil
+	}
+}
+
+// dropClaudeLoginPlace forgets account's recorded place once its login has
+// published a generation under its own name: from then on that login is the
+// account's, and a binding still on the earlier place stays attributed through
+// its record.
+func (app *App) dropClaudeLoginPlace(account string) error {
 	_, err := app.mutateState(func(st *state.State) {
-		place, ok := st.ClaudeLoginPlaces[account]
-		if !ok {
-			return
-		}
-		for _, record := range st.ClaudeManagedBindings {
-			if record.Account == account && claudeManagedLinePlace(app.Paths, record.LoginDir) == place.From {
-				return
-			}
-		}
 		delete(st.ClaudeLoginPlaces, account)
-		if len(st.ClaudeLoginPlaces) == 0 {
-			st.ClaudeLoginPlaces = nil
-		}
+		pruneClaudeLoginPlaces(st)
 	})
 	return err
 }

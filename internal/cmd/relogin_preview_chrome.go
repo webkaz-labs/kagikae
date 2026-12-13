@@ -73,11 +73,22 @@ func (app *App) reloginReviewTargetParts(ctx context.Context, tool, name string)
 			selector = constants.ReloginScopeGlobal
 			break
 		}
-		selection, err := app.claudeNativeSelection(app.Paths.ClaudeSharedRunDir(name))
+		// The selector reviewed is the one the login publishes into, under the
+		// account's own name; the store is the login it replaces, which a
+		// rename can leave under an earlier name.
+		own, err := app.claudeNativeSelection(app.Paths.ClaudeSharedRunDir(name))
 		if err != nil {
 			return "", ""
 		}
-		selector, store = selection.reviewID, selection.generation.path
+		shared, err := app.claudeLoginHome(name)
+		if err != nil {
+			return "", ""
+		}
+		selection, err := app.claudeNativeSelection(shared)
+		if err != nil {
+			return "", ""
+		}
+		selector, store = own.reviewID, selection.generation.path
 	}
 	directory := reloginReviewedDirectory(dataDir)
 	if directory == "" {

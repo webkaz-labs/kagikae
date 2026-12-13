@@ -331,7 +331,10 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		// A directory on the managed login renews that login under the account's
 		// native lease, as the named shared-config relogin does. A generation of
 		// another account is never this directory's to write.
-		owner := app.claudeDirManagedAccount(absDir, accountName, fragment.CredDirs[tool])
+		owner, err := app.claudeDirManagedAccount(absDir, accountName, fragment.CredDirs[tool])
+		if err != nil {
+			return finish(opts, err)
+		}
 		if owner == "" {
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
 		}

@@ -606,7 +606,12 @@ the other side indefinitely, so it crosses enrollment the same way. `kae use
 global binding on the managed login takes the shared native lease after the
 lifecycle locks and writes the record through the synced seam. Unnamed `kae
 relogin` in a directory on the managed login takes no pin lock: it runs the
-named enrollment, with its leases in its order.
+named enrollment, with its leases in its order. `kae account rename` of a
+Claude account takes the old name's native lease exclusively, as a try, after
+the tool and config locks and holds it until the state commit, so every holder
+that resolved the old name's login has written its record first; a busy lease
+refuses the rename with `lock_busy` before any change. Readers resolve a
+renamed account's login place under that account's native lease.
 
 Automatic use holds lifecycle readers for its profile targets while inspecting
 state/fragment consistency under the state lock and applying the shared subset.

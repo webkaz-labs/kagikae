@@ -357,12 +357,25 @@ func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
 		t.Fatalf("login places = %+v", st.ClaudeLoginPlaces)
 	}
 
-	// Readers attribute the generation under the old name to the new one.
-	if got, err := app.selectedManagedLogin(t.Context(), "alt"); err != nil || got != second {
+	// Readers attribute the generation under the old name to the new one, and
+	// launch, renewal and re-login find the login there.
+	if got, err := app.selectedManagedLogin(t.Context(), st, "alt"); err != nil || got != second {
 		t.Fatalf("selected login of alt = %q, %v", got, err)
 	}
-	if got := app.claudeDirManagedAccount(dir, "main", first); got != "alt" {
-		t.Fatalf("bound managed account = %q", got)
+	if got, err := app.claudeDirManagedAccount(dir, "main", first); err != nil || got != "alt" {
+		t.Fatalf("bound managed account = %q, %v", got, err)
+	}
+	if home, err := app.claudeLoginHome("alt"); err != nil || home != app.Paths.ClaudeSharedRunDir("main") {
+		t.Fatalf("login home of alt = %q, %v", home, err)
+	}
+	if _, home, err := app.resumeAccountHome(constants.ToolClaude, "alt"); err != nil || canonicalPath(t, home) != second {
+		t.Fatalf("resume home of alt = %q, %v", home, err)
+	}
+	if target, err := app.reloginClaudeSharedTarget("alt"); err != nil || target.scope != constants.ReloginScopeSharedRun {
+		t.Fatalf("shared-config target of alt = %+v, %v", target, err)
+	}
+	if !app.claudeRenewalCredentialLine(first, "alt") || app.claudeRenewalCredentialLine(first, "side") {
+		t.Fatal("renewal did not attribute the old-name generation to alt alone")
 	}
 	env := map[string]string{credentialEnvVar(constants.ToolClaude): first}
 	if name, scope := claudeScopedStatuslineAccount(app.Paths, adapter.Env{Getenv: func(key string) string { return env[key] }}); name != "alt" || scope != constants.ClaudeLaunchScopeManagedLogin {
@@ -399,6 +412,62 @@ func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
 	}
 	if st, err := app.loadState(); err != nil || st.ClaudeLoginPlaces != nil {
 		t.Fatalf("the place survived: %+v, %v", st.ClaudeLoginPlaces, err)
+	}
+
+	// Renaming back after that login keeps the newer login: the recorded place
+	// wins over the generations left under the name.
+	if _, err := buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "alt", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if home, err := app.claudeLoginHome("main"); err != nil || home != app.Paths.ClaudeSharedRunDir("alt") {
+		t.Fatalf("login home after renaming back = %q, %v", home, err)
+	}
+	if got, err := app.claudeDirManagedAccount(dir, "alt", own); err != nil || got != "main" {
+		t.Fatalf("bound managed account after renaming back = %q, %v", got, err)
+	}
+}
+
+// A rename while a holder of the old name's native lease runs is busy, and a
+// dry run refuses a name another account's login lives under.
+func TestAccountRenameRefusals(t *testing.T) {
+	app, _, _, _ := managedPinFixture(t)
+	lease, err := app.acquireClaudeNativeLease(t.Context(), "main", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt")
+	lease.Release()
+	if exitOf(err) != constants.ExitLockBusy {
+		t.Fatalf("rename under a held lease: %v", err)
+	}
+	if _, err := buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt"); err != nil {
+		t.Fatal(err)
+	}
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		captureClaude(t, app, "side", sideToken)
+	})
+	if _, err := buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, constants.ToolClaude, "side", "main"); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("dry run onto the old name: %v", err)
+	}
+}
+
+// A reader that decides from the login records refuses when kae cannot read
+// them; a display reader falls back to the name in the path.
+func TestUnreadableStateRefusesManagedDecisions(t *testing.T) {
+	app, dir, first, _ := managedPinFixture(t)
+	writeFile(t, app.Paths.StateFile(), "{")
+	if _, err := app.claudeDirManagedAccount(dir, "main", first); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("decision: %v", err)
+	}
+	if _, err := app.claudeLoginHome("main"); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("login home: %v", err)
+	}
+	if app.isClaudeManagedLine("main", first) {
+		t.Fatal("uninstall claimed a line it could not attribute")
+	}
+	env := map[string]string{credentialEnvVar(constants.ToolClaude): first}
+	if name, _ := claudeScopedStatuslineAccount(app.Paths, adapter.Env{Getenv: func(key string) string { return env[key] }}); name != "main" {
+		t.Fatalf("statusline = %q", name)
 	}
 }
 

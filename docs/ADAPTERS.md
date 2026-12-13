@@ -1602,16 +1602,25 @@ also keeps the name its fragment still names (`bound_as`), since rename does
 not rewrite fragments. While the place is recorded, the selection, adoption,
 re-render, re-pin, unnamed relogin, preservation restore, doctor, statusline
 and `kae uninstall` attribute a generation under the old name to the renamed
-account through these records, so the binding stays on the managed login. A shared-config launch of the new
-name finds no login of its own and asks for one, and the new name has no
-deadline observation until then. The next
-`kae relogin claude <new> --scope shared-config` makes a generation under the
-new name; the re-render moves the bindings to it and the place is dropped once
-no binding record names a generation under the old name. While the place is
-recorded, capturing an account under the old name, or renaming another account
-to it, is refused (exit `10`), so two accounts never share one login; renaming
-the account back drops the place. `kae account rm` drops the removed account's
-place.
+account through these records, so the binding stays on the managed login.
+Shared-config launch, quota, deadline observation, deadline revision, resume,
+the re-login preview and managed renewal of the new name resolve its login
+through the same place; renewal refreshes the generation in place. One rule
+holds for every reader: a recorded place wins over the account's own name. The
+next `kae relogin claude <new> --scope shared-config` makes a generation under
+the new name, drops the place, then re-renders the bindings onto it; a binding
+the re-render leaves on the earlier place stays attributed to the account
+through its record, which names that exact generation. While the place is
+recorded, capturing an account under the old name (checked before the backup
+and the browser login), or renaming another account to it, also in a dry run,
+is refused (exit `10`), so two accounts never share one login; renaming the
+account back drops the place. A rename after the account's own login records
+the place again, pointing at the newer login. The rename holds the old name's
+native lease across its state commit and refuses with `lock_busy` while a
+launch, adoption or renewal holds it. `kae account rm` drops the removed
+account's place. A command that decides or writes from these records refuses
+(exit `10`) when kae cannot read `state.json`; the statusline and doctor's text
+attribute a line by the name in its path instead.
 
 A generation other than the selected one stays referenced while a binding
 record names it, or a bound directory's fragment or the global fragment

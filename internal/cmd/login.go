@@ -257,6 +257,12 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	// Both checks read the active account under the tool lock and refuse before
 	// the backup and the login flow, so a refusal changes nothing.
 	active := st.Active[tool]
+	if explicitName != "" {
+		// The capture rechecks; refusing here keeps the browser login unasked.
+		if err := claudeLoginPlaceTaken(st, tool, explicitName); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+	}
 	if restore && explicitName != "" && explicitName == active {
 		return finish(opts, errRestoreActiveAccount(tool, explicitName)), nil, message{}
 	}

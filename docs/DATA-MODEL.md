@@ -596,8 +596,8 @@ name to the new one and keeps `login_dir`.
 
 The optional `claude_login_places` maps a renamed Claude account to `from`, the
 account name whose shared-run home still holds its managed login
-([ADAPTERS.md](ADAPTERS.md#managed-login-source)). kae drops the entry once the
-account's own login moved every binding record out of that home, when the
+([ADAPTERS.md](ADAPTERS.md#managed-login-source)). kae drops the entry when the
+account's own login publishes a generation under its own name, when the
 account is renamed back to `from`, and when the account is removed.
 
 `state_version` is the state file's own version, separate from the report

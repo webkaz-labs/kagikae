@@ -120,7 +120,11 @@ func (app *App) resumeAccountHome(tool, account string) (item, home string, err 
 		return codex.HistoryItem, app.codexSharedRunHome(account), nil
 	}
 	home = app.Paths.ClaudeSharedRunDir(account)
-	selected, err := app.selectedClaudeNativeHome(home)
+	loginHome, err := app.claudeLoginHome(account)
+	if err != nil {
+		return claudeadapter.HistoryItem, home, err
+	}
+	selected, err := app.selectedClaudeNativeHome(loginHome)
 	if selected != "" {
 		home = selected
 	}

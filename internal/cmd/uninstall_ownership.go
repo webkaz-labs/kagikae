@@ -45,7 +45,7 @@ func (app *App) ownedUninstallFragment(dir, content string) bool {
 		switch {
 		case !present:
 			entries[i].CredEnvVar, entries[i].CredDir = "", ""
-		case tool == constants.ToolClaude && app.claudeDirManagedAccount(dir, info.Accounts[tool], cred) != "":
+		case tool == constants.ToolClaude && app.claudeDirOwnsManagedLine(dir, info.Accounts[tool], cred):
 			// A binding that opted into the managed login exports a generation
 			// of its own account's login in place of the store.
 			entries[i].CredDir = cred

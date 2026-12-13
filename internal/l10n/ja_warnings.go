@@ -7,6 +7,7 @@ var jaWarnings = map[string]string{
 	// claude_credential_source.go.
 	"kae could not update its record of the managed Claude login %s uses: %v":                                                                            "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v",
 	"could not update the bindings that use the managed Claude login of claude/%s: %v":                                                                   "claude/%s の管理対象のログインを指す固定の内容を更新できませんでした: %v",
+	"kae could not record that claude/%s now uses the managed login under its own name: %v; to record it, run: %s":                                       "claude/%s が自分の名前の下の管理ログインを使うようになったことを記録できませんでした: %v。記録するには %s を実行してください",
 	"%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: %s":    "%s は claude/%s の選択中の管理対象の Claude ログインを指すようになりましたが、kae はそれを記録できませんでした。%s を実行するまで、以前のログインは参照中として残ります",
 	"the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: %s": "グローバル独立環境の Claude ホームは claude/%s の以前の管理対象のログインを指したままです。kae は更新できませんでした。選択中のログインに切り替えるには %s を実行してください",
 	"%s still names the previous managed Claude login of claude/%s; kae could not update it; to adopt the selected login, run: %s":                       "%s は claude/%s の以前の管理対象の Claude ログインを指したままです。kae は更新できませんでした。選択中のログインに切り替えるには %s を実行してください",

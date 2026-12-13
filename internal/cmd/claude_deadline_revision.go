@@ -151,7 +151,11 @@ func exchangeClaudeDeadlineRevision(ctx context.Context, in io.Reader, out io.Wr
 		}
 		response, err = pinned.ordinaryClaudeLoginRevision(ctx, capture, request.Observe)
 	} else {
-		home, homeErr := pinned.selectedClaudeNativeHome(pinned.Paths.ClaudeSharedRunDir(request.Account))
+		shared, homeErr := pinned.claudeLoginHome(request.Account)
+		home := ""
+		if homeErr == nil {
+			home, homeErr = pinned.selectedClaudeNativeHome(shared)
+		}
 		if homeErr != nil {
 			return constants.ExitUnsafeRefused
 		}

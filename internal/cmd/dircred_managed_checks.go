@@ -28,6 +28,7 @@ func (app *App) managedBindingChecks(ctx context.Context, stores []boundDirStore
 		reported bool
 	}
 	logins := map[string]*accountLogin{}
+	recorded := claudeLoginStateForDisplay(app.Paths)
 	for _, bound := range stores {
 		if !bound.Managed {
 			continue
@@ -35,7 +36,7 @@ func (app *App) managedBindingChecks(ctx context.Context, stores []boundDirStore
 		login := logins[bound.Account]
 		if login == nil {
 			login = &accountLogin{}
-			login.selected, _ = app.selectedManagedLogin(ctx, bound.Account)
+			login.selected, _ = app.selectedManagedLogin(ctx, recorded, bound.Account)
 			logins[bound.Account] = login
 		}
 		switch {

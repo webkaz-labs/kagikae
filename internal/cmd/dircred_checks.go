@@ -606,7 +606,7 @@ func (app *App) boundDirStores() []boundDirStore {
 		return nil // pinChecks already reports an unreadable store root; not twice
 	}
 	stores := []boundDirStore{}
-	logins := app.loadClaudeLoginState()
+	logins := claudeLoginStateForDisplay(app.Paths)
 	for _, pin := range index.directories {
 		if !pin.directoryExists() {
 			continue

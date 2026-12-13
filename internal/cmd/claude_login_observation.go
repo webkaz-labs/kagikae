@@ -286,7 +286,11 @@ func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account
 	if err != nil {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
 	}
-	selection, err := pinned.claudeNativeSelection(pinned.Paths.ClaudeSharedRunDir(capture.Name))
+	shared, err := pinned.claudeLoginHome(capture.Name)
+	if err != nil {
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
+	}
+	selection, err := pinned.claudeNativeSelection(shared)
 	if err != nil {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
 	}

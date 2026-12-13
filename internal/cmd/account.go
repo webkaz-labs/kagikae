@@ -207,9 +207,7 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		if tool == constants.ToolClaude {
 			// The login place of a removed account names nobody any more.
 			delete(st.ClaudeLoginPlaces, accountName)
-			if len(st.ClaudeLoginPlaces) == 0 {
-				st.ClaudeLoginPlaces = nil
-			}
+			pruneClaudeLoginPlaces(st)
 		}
 		report.ActiveCleared = st.Active[tool] == accountName
 		if !report.ActiveCleared {
@@ -414,6 +412,9 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		if st.Synced[tool] == oldName {
 			return nil, accountRenameGloballyIsolatedError(tool, oldName, newName)
 		}
+		if err := renameLoginPlaceRefusal(st, tool, oldName, newName); err != nil {
+			return nil, err
+		}
 		return report, nil
 	}
 	if app.beforeAccountMutationLocksForTest != nil {
@@ -439,6 +440,18 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		return nil, err
 	}
 	defer cfgLock.Release()
+	// The old name's native lease, a try held exclusively until the state
+	// commit, excludes every launch, adoption, renewal and enrollment that
+	// resolved the old name's login and has not written back yet: each holds
+	// that lease, shared or exclusively, until its record write. Taken before
+	// any change, so a busy lease refuses a rename that changed nothing.
+	if tool == constants.ToolClaude {
+		lease, err := app.claudeRenameLease(ctx, oldName)
+		if err != nil {
+			return nil, err
+		}
+		defer lease()
+	}
 
 	// The optimistic reads above make dry-run and the common error paths cheap,
 	// but they cannot authorize a mutation: a capture or another rename may have
@@ -485,10 +498,7 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		if st.Synced[tool] == oldName {
 			return accountRenameGloballyIsolatedError(tool, oldName, newName)
 		}
-		if claudeLoginOwner(st, newName) == oldName {
-			return nil // renaming back to the name the login lives under
-		}
-		return claudeLoginPlaceTaken(st, tool, newName)
+		return renameLoginPlaceRefusal(st, tool, oldName, newName)
 	}); err != nil {
 		return nil, err
 	}
@@ -629,6 +639,16 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 	}
 	app.warnPinnedAccountGone(tool, oldName, newName)
 	return report, nil
+}
+
+// renameLoginPlaceRefusal refuses giving oldName a name another Claude
+// account's managed login lives under; renaming back to the name its own login
+// lives under is allowed.
+func renameLoginPlaceRefusal(st *state.State, tool, oldName, newName string) error {
+	if claudeLoginOwner(st, newName) == oldName {
+		return nil
+	}
+	return claudeLoginPlaceTaken(st, tool, newName)
 }
 
 func accountRenameGlobalIsolationMismatchError(tool, oldName, newName string, cause error) error {

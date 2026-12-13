@@ -213,7 +213,11 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	var managedAccount, managedDir string
 	if i := slices.IndexFunc(entries, func(e isolationEntry) bool { return e.Tool == constants.ToolClaude && e.Warning == "" }); i >= 0 {
 		e := entries[i]
-		dir, release, err := app.adoptIfManaged(ctx, e.Account, app.claudePinStaysManaged(absDir, e.Tool, e.Account, prevBinding))
+		stays, err := app.claudePinStaysManaged(absDir, e.Tool, e.Account, prevBinding)
+		if err != nil {
+			return finish(opts, err)
+		}
+		dir, release, err := app.adoptIfManaged(ctx, e.Account, stays)
 		if err != nil {
 			return finish(opts, err)
 		}

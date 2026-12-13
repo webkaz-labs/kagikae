@@ -65,8 +65,14 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 			return finish(opts, err)
 		}
 		name := bound.Accounts[tool]
-		if owner := app.claudeDirManagedAccount(dir, name, bound.CredDirs[tool]); tool == constants.ToolClaude && owner != "" {
-			name = owner
+		if tool == constants.ToolClaude {
+			owner, err := app.claudeDirManagedAccount(dir, name, bound.CredDirs[tool])
+			if err != nil {
+				return finish(opts, err)
+			}
+			if owner != "" {
+				name = owner
+			}
 		}
 		if err := app.checkReloginPreviewAccount(ctx, tool, name); err != nil {
 			return finish(opts, err)
@@ -428,7 +434,14 @@ func (app *App) reloginBoundTarget(dir, tool, name string, bound fragmentInfo) (
 	// A directory whose credential line names a generation of the account's
 	// managed login has no store of its own: its login is the managed one,
 	// also when a rename left the old name in the fragment.
-	managed := tool == constants.ToolClaude && app.claudeDirManagedAccount(dir, bound.Accounts[tool], cred) == name
+	managed := false
+	if tool == constants.ToolClaude {
+		owner, err := app.claudeDirManagedAccount(dir, bound.Accounts[tool], cred)
+		if err != nil {
+			return reloginTarget{}, err
+		}
+		managed = owner == name
+	}
 	if bound.Accounts[tool] != name && !managed {
 		return reloginTarget{}, nil
 	}
@@ -513,7 +526,11 @@ func reloginManagedDirAt(root, dataDir, dir string) bool {
 
 func (app *App) reloginClaudeSharedTarget(name string) (reloginTarget, error) {
 	home := app.Paths.ClaudeSharedRunDir(name)
-	selected, err := app.selectedClaudeNativeHome(home)
+	loginHome, err := app.claudeLoginHome(name)
+	if err != nil {
+		return reloginTarget{}, err
+	}
+	selected, err := app.selectedClaudeNativeHome(loginHome)
 	if err != nil {
 		return reloginTarget{}, err
 	}

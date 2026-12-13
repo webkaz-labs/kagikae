@@ -223,11 +223,7 @@ func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, stri
 	}
 	if place := claudeManagedLinePlace(p, credDir); place != "" {
 		// A rename leaves the login under the old name; the state says whose it is.
-		st, err := state.Load(p.StateFile())
-		if err != nil {
-			st = state.New()
-		}
-		return claudeLoginOwner(st, place), constants.ClaudeLaunchScopeManagedLogin
+		return claudeLoginOwner(claudeLoginStateForDisplay(p), place), constants.ClaudeLaunchScopeManagedLogin
 	}
 	name := filepath.Base(credDir)
 	if p.CredStoreDir(constants.ToolClaude, name) != credDir {

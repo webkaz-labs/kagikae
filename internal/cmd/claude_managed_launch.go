@@ -134,7 +134,10 @@ func (app *App) matchingClaudeLoginSelection(ctx context.Context, capture accoun
 	if capture.Tool != constants.ToolClaude || capture.ClaudeIdentityDigest == "" || app.Env.GOOS != "darwin" || ctx.Err() != nil {
 		return claudeNativeStoreSelection{}
 	}
-	shared := app.Paths.ClaudeSharedRunDir(capture.Name)
+	shared, err := app.claudeLoginHome(capture.Name)
+	if err != nil {
+		return claudeNativeStoreSelection{}
+	}
 	selection, err := app.claudeNativeSelection(shared)
 	if err != nil || selection.generation.path == "" {
 		return claudeNativeStoreSelection{}

@@ -28,6 +28,15 @@ func (app *App) claudeRenewalComparisonDirs(ctx context.Context, configured path
 		return nil, err
 	}
 	dirs := []string{configured.CredStoreDir(tool, name), app.Paths.CredStoreDir(tool, name)}
+	// A rename leaves the earlier name's store item, which may still hold a
+	// grant of the same login.
+	recorded, err := app.loadClaudeLoginState()
+	if err != nil {
+		return nil, err
+	}
+	if place := claudeLoginPlace(recorded, name); place != name {
+		dirs = append(dirs, configured.CredStoreDir(tool, place), app.Paths.CredStoreDir(tool, place))
+	}
 	pins, err := app.claudeRenewalPinDirs(ctx)
 	if err != nil {
 		return nil, err
@@ -182,9 +191,15 @@ func (app *App) claudeRenewalCredentialLine(cred, name string) bool {
 	if app.claudeRenewalBindingPath(cred, app.Paths.CredStoreDir(tool, name)) {
 		return true
 	}
-	return claudeManagedLinePlaceIn(app.Paths, cred, func(root string) bool {
+	place := claudeManagedLinePlaceIn(app.Paths, cred, func(root string) bool {
 		return app.checkClaudeConfiguredData(root) == nil
-	}) == name
+	})
+	if place == "" || place == name {
+		return place != ""
+	}
+	// A login a rename left under an earlier name is still name's.
+	recorded, err := app.loadClaudeLoginState()
+	return err == nil && claudeLoginOwner(recorded, place) == name
 }
 
 func resolveClaudeMiseFragment(ctx context.Context, path string) (string, error) {

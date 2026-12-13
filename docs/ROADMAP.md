@@ -2127,9 +2127,6 @@ kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and
 notifies kagikae when a bundled file changes upstream.
 
-**Dependencies.** K7 and later move kae's call sites onto `proc.Runner`; each
-waits for its adapter's turn, not for dotfiles.
-
 Slices, in order:
 
 1. **K0** — this entry and the decisions below.
@@ -2140,16 +2137,14 @@ Slices, in order:
    `internal/testutil/runnertest` that checks name, arguments, `Dir`, an
    environment subset and stdin, and a conformance table that the local runner
    and the fake both pass. The canned-response fake stays until the adapters move.
-4. **K3–K6 — bundle, manifest check, distribution scan, sync procedure.**
-   Done. `internal/extern` holds the generator's output ([ARCHITECTURE.md](ARCHITECTURE.md)
-   § Package Layout); `extern-check` and the `Extern check` step fail on an absent
-   bundle, a manifest mismatch or a scan finding, and a maintainer takes an
-   upstream update by [VALIDATION.md](VALIDATION.md) § Taking an upstream update.
-5. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
+4. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
    `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the
    `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through
    `proc.Opener`. The exec guard, the lock and lease stdio, the terminal guard,
    the Codex connection policy, `LaunchWithEnv` and `QueryWithEnv` stay kae's.
+   K7 also owns the release archive: once kae links `proc`, ship
+   `internal/extern/LICENSE` in it (`files` in `.goreleaser.yaml`).
+
    K7 also owns these K1–K2 leftovers:
    - **Positional seams.** `QueryBounded` and the owned and leased stdio entry
      points still take `dir` apart from a `Request`, and `ExecInteractive` (the

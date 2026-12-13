@@ -49,10 +49,9 @@ kagikae/
     textui/               # may kae prompt? (stdin terminal, /dev/tty, TERM, size) and the terminal handle
     l10n/                 # output language selection, Japanese catalog, message rendering
     runner/               # subprocess seam (template standard)
-    extern/               # bundled copy of dotfiles' extern: LICENSE, MANIFEST.json and the
-                          #   proc, proc/internal/capture and proc/internal/writer packages.
-                          #   Generated; never edited by hand (VALIDATION § Bundled extern
-                          #   tree check). No kae package imports proc yet (ROADMAP K7)
+    extern/               # bundled copy of dotfiles' extern (proc and its internal packages,
+                          #   LICENSE, MANIFEST.json); generated, see VALIDATION § Bundled
+                          #   extern tree check
     wsrpc/                # minimal WebSocket-over-UDS JSON-RPC client (stdlib only):
                           #   fixed batches and bounded dependent calls; caller allowlists
     desktopapp/           # darwin desktop-app quit/relaunch by bundle id through runner
@@ -116,7 +115,8 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   and isolation details.
 - All subprocess calls (`security`, `secret-tool`, binary detection, the
   `kae open` opener) go through `internal/runner`. Production code never calls
-  `exec.Command` directly. A program kae starts and does not read — the opener
+  `exec.Command` directly, except the bundled `internal/extern/proc`, the one
+  other place that starts processes. A program kae starts and does not read — the opener
   (`open` / `xdg-open`) — goes through `runner.Launch`: stdin and stdout to the
   null device, stderr to kae's, and a wait for the opener process only; a runner
   without `Launch` (a test double) answers through `Run`.

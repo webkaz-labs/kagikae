@@ -93,7 +93,7 @@ func TestBoundDirectoryConsumerPolicies(t *testing.T) {
 				if shape == "incomplete-index" {
 					wantCode, marker = constants.CheckPinIndexIncomplete, "bound-directory index could not be read completely"
 				}
-				if checks[0].Code != wantCode || checks[0].Status != constants.StatusWarn || !strings.Contains(checks[0].Message.Error(), marker) {
+				if string(checks[0].Code) != wantCode || string(checks[0].Status) != constants.StatusWarn || !strings.Contains(checks[0].Message.Error(), marker) {
 					t.Fatalf("diagnostic must distinguish missing paths from unreadable fragments: %+v", checks[0])
 				}
 			}

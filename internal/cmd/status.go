@@ -54,8 +54,8 @@ type toolAccount struct{ tool, account string }
 
 // pinnedStatus is the directory binding a pinned .mise.toml exports.
 type pinnedStatus struct {
-	Profile string `json:"profile"`
-	Mode    string `json:"mode"`
+	Profile string              `json:"profile"`
+	Mode    constants.PlaceMode `json:"mode"`
 }
 
 // profileStatus is one defined profile with its mapping.

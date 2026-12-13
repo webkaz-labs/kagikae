@@ -176,6 +176,15 @@ func (QuotaHistoryCodexSource) Tokens() []string { return Strings(QuotaHistoryCo
 
 const QuotaHistoryCodexAppServer QuotaHistoryCodexSource = "app_server"
 
+// QuotaPeriodSource is the route of a quota period segment's points, the
+// sample's QuotaHistoryClaudeSource or QuotaHistoryCodexSource by its tool; a
+// segment of Codex's saved login GET has none.
+type QuotaPeriodSource string
+
+func (QuotaPeriodSource) Tokens() []string {
+	return append(QuotaHistoryClaudeSource("").Tokens(), QuotaHistoryCodexSource("").Tokens()...)
+}
+
 // QuotaAccountSource is where a quota row's reading came from.
 type QuotaAccountSource string
 

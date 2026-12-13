@@ -226,6 +226,29 @@ func PrivateBindKind(name string) (string, bool) {
 	return "", false
 }
 
+// CheckStatus is a doctor check's status.
+type CheckStatus string
+
+func (CheckStatus) Tokens() []string {
+	return Strings[CheckStatus](StatusOK, StatusWarn, StatusError, StatusSkipped)
+}
+
+// CheckCode is a doctor check's code.
+type CheckCode string
+
+func (CheckCode) Tokens() []string {
+	return Strings[CheckCode](
+		CheckBinaryPresent, CheckAuthPresent, CheckDriver, CheckEnvConflict,
+		CheckCredentialStore, CheckSecretBackend, CheckConfigValid, CheckUnsupported,
+		CheckFileMode, CheckCredentialStale, CheckCredentialExpiring, CheckCredentialSuperseded,
+		CheckSecretOrphan, CheckSecretMissing, CheckCompanionMissing, CheckCompanionBinary,
+		CheckCompanionDrift, CheckCompanionTokenDrift, CheckIdentityDrift, CheckIdentityRecordInvalid,
+		CheckUpstreamVersion, CheckPinStale, CheckPinIndexIncomplete, CheckActiveOrphan,
+		CheckCredentialUnsplit, CheckResidentDrift, CheckCredentialAccountConflict, CheckCredentialOwnerMismatch,
+		CheckPlaintextFallback, CheckKeychainInteraction, CheckManagedBinding,
+	)
+}
+
 // Check status tokens for doctor and warnings.
 const (
 	StatusOK      = "ok"
@@ -459,11 +482,17 @@ const (
 	ResidentOutcomeQuitFailed     = "quit_failed"
 )
 
-// Outcomes of a guarded directory re-bind (docs/CLI.md § kae pin).
+// RebindOutcome is how a guarded directory re-bind ended (docs/CLI.md § kae pin).
+type RebindOutcome string
+
+func (RebindOutcome) Tokens() []string {
+	return Strings(RebindOutcomeRefused, RebindOutcomeApplied, RebindOutcomeIndeterminate)
+}
+
 const (
-	RebindOutcomeRefused       = "refused"
-	RebindOutcomeApplied       = "applied"
-	RebindOutcomeIndeterminate = "indeterminate"
+	RebindOutcomeRefused       RebindOutcome = "refused"
+	RebindOutcomeApplied       RebindOutcome = "applied"
+	RebindOutcomeIndeterminate RebindOutcome = "indeterminate"
 )
 
 // Backup reasons, the `reason` field of a backup's metadata and of every

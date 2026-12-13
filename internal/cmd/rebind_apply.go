@@ -12,24 +12,22 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
-type rebindOutcome string
-
 type rebindApplyReport struct {
-	SchemaVersion int           `json:"schema_version"`
-	OK            bool          `json:"ok"`
-	Outcome       rebindOutcome `json:"outcome"`
-	Directory     string        `json:"directory,omitempty"`
-	Tool          string        `json:"tool,omitempty"`
-	Account       string        `json:"account,omitempty"`
-	Mode          string        `json:"mode,omitempty"`
-	ErrorCode     string        `json:"error_code,omitempty"`
-	Message       string        `json:"message,omitempty"`
-	Binding       *rebindResult `json:"binding,omitempty"`
+	SchemaVersion int                       `json:"schema_version"`
+	OK            bool                      `json:"ok"`
+	Outcome       constants.RebindOutcome   `json:"outcome"`
+	Directory     string                    `json:"directory,omitempty"`
+	Tool          string                    `json:"tool,omitempty"`
+	Account       string                    `json:"account,omitempty"`
+	Mode          constants.PinMode         `json:"mode,omitempty"`
+	ErrorCode     constants.ReportErrorCode `json:"error_code,omitempty"`
+	Message       string                    `json:"message,omitempty"`
+	Binding       *rebindResult             `json:"binding,omitempty"`
 }
 
 type rebindResult struct {
 	Profile  string                           `json:"profile"`
-	Mode     string                           `json:"mode"`
+	Mode     constants.PinMode                `json:"mode"`
 	Accounts reportschema.Map[string, string] `json:"accounts"`
 }
 
@@ -116,13 +114,13 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 		}
 		return parseRebindPreviewBinding(content)
 	})
-	if err != nil || !exists || binding.Mode != plan.Mode || binding.Profile != plan.AfterProfile ||
+	if err != nil || !exists || binding.Mode != string(plan.Mode) || binding.Profile != plan.AfterProfile ||
 		!maps.Equal(binding.Accounts, plan.AfterAccounts) ||
 		binding.HomeDirs[plan.Tool] != reviewed.TargetHome || binding.CredDirs[plan.Tool] != reviewed.TargetCredential {
 		return uncertainRebind(reply, constants.ExitError)
 	}
 	reply.SchemaVersion, reply.OK, reply.Outcome = constants.SchemaVersion, true, constants.RebindOutcomeApplied
-	reply.Binding = &rebindResult{Mode: binding.Mode, Profile: binding.Profile, Accounts: binding.Accounts}
+	reply.Binding = &rebindResult{Mode: constants.Must[constants.PinMode](binding.Mode), Profile: binding.Profile, Accounts: binding.Accounts}
 	return encodeJSON(reply)
 }
 
@@ -138,7 +136,7 @@ func uncertainRebind(report rebindApplyReport, exit int) int {
 
 func finishRebindApply(report rebindApplyReport, exit int, message string) int {
 	report.SchemaVersion = constants.SchemaVersion
-	report.ErrorCode, report.Message = string(constants.ErrorCode(exit)), message
+	report.ErrorCode, report.Message = constants.ErrorCode(exit), message
 	if encodeJSON(report) != constants.ExitOK {
 		return constants.ExitError
 	}

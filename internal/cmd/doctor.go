@@ -180,7 +180,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 		})
 	} else {
 		report.SecretBackend = be.Name()
-		status := constants.StatusOK
+		var status constants.CheckStatus = constants.StatusOK
 		checkMessage := msgf("secret backend: %s", be.Name())
 		if be.Name() == secret.BackendFile {
 			status = constants.StatusWarn
@@ -644,7 +644,7 @@ func printDoctorReport(report *doctorReport, opts commonOpts) {
 	reportf("platform: %s, secret backend: %s", report.Platform, report.SecretBackend)
 	fmt.Println()
 	for _, check := range report.Checks {
-		label := paint(check.Status, fmt.Sprintf("[%s]", check.Status), color)
+		label := paint(string(check.Status), fmt.Sprintf("[%s]", check.Status), color)
 		if check.Tool != "" {
 			fmt.Printf("%s %s: %s\n", label, check.Tool, l10n.Render(check.Message))
 		} else {

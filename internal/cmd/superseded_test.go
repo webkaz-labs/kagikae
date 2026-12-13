@@ -73,7 +73,7 @@ type boundCopy struct{ Dir, StoreDir, CredFile string }
 func findChecks(report *doctorReport, code string) []string {
 	msgs := []string{}
 	for _, c := range report.Checks {
-		if c.Code == code {
+		if string(c.Code) == code {
 			msgs = append(msgs, c.Message.Error())
 		}
 	}

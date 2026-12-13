@@ -31,7 +31,7 @@ func findCheck(report *doctorReport, code string) (string, bool) {
 // or false.
 func findCheckMessage(checks []adapter.Check, code string) (l10n.Msg, bool) {
 	for _, c := range checks {
-		if c.Code == code {
+		if string(c.Code) == code {
 			return c.Message, true
 		}
 	}

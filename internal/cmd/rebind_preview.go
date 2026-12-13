@@ -30,7 +30,7 @@ type rebindPreview struct {
 	Tool          string                           `json:"tool"`
 	Account       string                           `json:"account"`
 	BeforeAccount string                           `json:"before_account"`
-	Mode          string                           `json:"mode"`
+	Mode          constants.PinMode                `json:"mode"`
 	BeforeProfile string                           `json:"before_profile"`
 	AfterProfile  string                           `json:"after_profile"`
 	AfterAccounts reportschema.Map[string, string] `json:"after_accounts"`
@@ -199,7 +199,7 @@ func (app *App) planRebind(ctx context.Context, tool, accountName string) (rebin
 	report := rebindPreview{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
 		Directory: dir, Tool: tool, Account: accountName, BeforeAccount: info.Accounts[tool],
-		Mode: info.Mode, BeforeProfile: info.Profile, AfterProfile: profile,
+		Mode: constants.Must[constants.PinMode](info.Mode), BeforeProfile: info.Profile, AfterProfile: profile,
 		AfterAccounts: accounts, CompanionEnv: companionEnv,
 	}
 	identity, err := os.Stat(".")

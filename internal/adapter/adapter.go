@@ -77,10 +77,10 @@ type Info struct {
 
 // Check is one doctor finding.
 type Check struct {
-	Tool    string   `json:"tool"`
-	Code    string   `json:"code"`
-	Status  string   `json:"status"`
-	Message l10n.Msg `json:"message"`
+	Tool    string                `json:"tool"`
+	Code    constants.CheckCode   `json:"code"`
+	Status  constants.CheckStatus `json:"status"`
+	Message l10n.Msg              `json:"message"`
 }
 
 // Adapter is implemented once per tool.

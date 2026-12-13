@@ -15,7 +15,7 @@ import (
 
 func claudeDoctorCheck(checks []adapter.Check, code string) (adapter.Check, bool) {
 	for _, check := range checks {
-		if check.Code == code {
+		if string(check.Code) == code {
 			return check, true
 		}
 	}

@@ -37,7 +37,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		exit int
-		want rebindOutcome
+		want constants.RebindOutcome
 	}{
 		{"invalid digest", constants.ExitUsage, constants.RebindOutcomeRefused},
 		{"incompatible dry-run flag", constants.ExitUsage, constants.RebindOutcomeRefused},
@@ -256,7 +256,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 			if report.Outcome != tc.want || report.OK != (tc.exit == constants.ExitOK) {
 				t.Fatalf("report = %s", out)
 			}
-			if tc.exit != constants.ExitOK && (report.Binding != nil || constants.ReportErrorCode(report.ErrorCode) != constants.ErrorCode(tc.exit)) {
+			if tc.exit != constants.ExitOK && (report.Binding != nil || report.ErrorCode != constants.ErrorCode(tc.exit)) {
 				t.Fatalf("unexpected failure report: %s", out)
 			}
 			for _, value := range []string{mainToken, sideToken, newerToken, "secret_ref", "you@example.com", "exec(command"} {
@@ -296,7 +296,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 				if bindMode == modeTree {
 					delete(want, "codex")
 				}
-				if report.Binding == nil || report.Binding.Mode != bindMode || report.Binding.Profile != "side" ||
+				if report.Binding == nil || string(report.Binding.Mode) != bindMode || report.Binding.Profile != "side" ||
 					!maps.Equal(report.Binding.Accounts, want) || readFile(t, breadcrumb) != dir+"\n" {
 					t.Fatalf("unexpected successful apply/readback: %s", out)
 				}

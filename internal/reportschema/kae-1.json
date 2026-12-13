@@ -816,10 +816,49 @@
           "type": "string"
         },
         "code": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "binary_present",
+            "auth_present",
+            "driver",
+            "env_conflict",
+            "credential_store",
+            "secret_backend",
+            "config_valid",
+            "unsupported",
+            "file_mode",
+            "credential_stale",
+            "credential_expiring",
+            "credential_superseded",
+            "secret_orphan",
+            "secret_missing",
+            "companion_missing",
+            "companion_binary",
+            "companion_drift",
+            "companion_token_drift",
+            "identity_drift",
+            "identity_record_invalid",
+            "upstream_version",
+            "pin_stale",
+            "pin_index_incomplete",
+            "active_orphan",
+            "credential_unsplit",
+            "resident_drift",
+            "credential_account_conflict",
+            "credential_owner_mismatch",
+            "plaintext_fallback",
+            "keychain_interaction",
+            "managed_binding"
+          ]
         },
         "status": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "ok",
+            "warn",
+            "error",
+            "skipped"
+          ]
         },
         "message": {
           "type": "string"
@@ -1681,7 +1720,7 @@
       ],
       "properties": {
         "source": {
-          "type": "string"
+          "$ref": "#/$defs/quota_period_source"
         },
         "points": {
           "type": "array",
@@ -1734,7 +1773,12 @@
           "type": "boolean"
         },
         "outcome": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "refused",
+            "applied",
+            "indeterminate"
+          ]
         },
         "directory": {
           "type": "string"
@@ -1746,10 +1790,31 @@
           "type": "string"
         },
         "mode": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "shared",
+            "isolated",
+            "tree"
+          ]
         },
         "error_code": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "invalid_config",
+            "auth_missing",
+            "lock_busy",
+            "unsupported",
+            "cli_missing",
+            "not_found",
+            "permission",
+            "secret_store",
+            "unsafe_refused",
+            "auth_unchanged",
+            "usage",
+            "cancelled"
+          ]
         },
         "message": {
           "type": "string"
@@ -1801,7 +1866,12 @@
           "type": "string"
         },
         "mode": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "shared",
+            "isolated",
+            "tree"
+          ]
         },
         "before_profile": {
           "type": "string"
@@ -1838,7 +1908,14 @@
           "type": "string"
         },
         "mode": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "shared",
+            "isolated",
+            "tree",
+            "sync",
+            "auth"
+          ]
         }
       }
     },
@@ -2559,6 +2636,14 @@
         }
       }
     },
+    "quota_period_source": {
+      "type": "string",
+      "enum": [
+        "saved_get",
+        "managed_sdk",
+        "app_server"
+      ]
+    },
     "quota_pick_explanation": {
       "type": "object",
       "allOf": [
@@ -2866,7 +2951,12 @@
           "type": "string"
         },
         "mode": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "shared",
+            "isolated",
+            "tree"
+          ]
         },
         "accounts": {
           "type": "object",

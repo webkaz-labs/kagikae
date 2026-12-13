@@ -378,7 +378,7 @@ func (app *App) pinnedStatus() *pinnedStatus {
 		// kind is already the user-facing label (shared/isolated/tree/sync).
 		mode = kind
 	}
-	return &pinnedStatus{Profile: profile, Mode: mode}
+	return &pinnedStatus{Profile: profile, Mode: constants.Must[constants.PlaceMode](mode)}
 }
 
 // firstKaeManagedIsolation returns the bind kind the directory's environment

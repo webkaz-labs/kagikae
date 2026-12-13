@@ -45,11 +45,11 @@ type quotaPeriodRecord struct {
 	Truncated          bool                                  `json:"truncated,omitempty"`
 	Segments           reportschema.List[quotaPeriodSegment] `json:"segments"`
 	points             int
-	firstLimitBySource map[string]time.Time
+	firstLimitBySource map[constants.QuotaPeriodSource]time.Time
 }
 
 type quotaPeriodSegment struct {
-	Source string                                      `json:"source,omitempty"`
+	Source constants.QuotaPeriodSource                 `json:"source,omitempty"`
 	Points reportschema.List[usagelimit.ForecastPoint] `json:"points"`
 }
 
@@ -67,11 +67,11 @@ type quotaPreviousScenario struct {
 
 // quotaPeriodSource names the route that observed a sample. Observations of
 // different routes are never joined or compared.
-func (s quotaHistorySample) quotaPeriodSource() string {
+func (s quotaHistorySample) quotaPeriodSource() constants.QuotaPeriodSource {
 	if s.Tool == constants.ToolCodex {
-		return string(s.CodexSource)
+		return constants.QuotaPeriodSource(s.CodexSource)
 	}
-	return string(s.ClaudeSource)
+	return constants.QuotaPeriodSource(s.ClaudeSource)
 }
 
 func runQuotaAccountHistory(app *App, opts commonOpts, target string) int {
@@ -212,11 +212,11 @@ func previousQuotaPeriodReset(points []quotaHistorySample, reset time.Time, leng
 
 type quotaPeriodResponse struct {
 	at     time.Time
-	source string
+	source constants.QuotaPeriodSource
 }
 
-func quotaPeriodOmissions(responses map[quotaPeriodResponse]bool) map[string][]time.Time {
-	omissions := make(map[string][]time.Time)
+func quotaPeriodOmissions(responses map[quotaPeriodResponse]bool) map[constants.QuotaPeriodSource][]time.Time {
+	omissions := make(map[constants.QuotaPeriodSource][]time.Time)
 	for response, included := range responses {
 		if !included {
 			omissions[response.source] = append(omissions[response.source], response.at)
@@ -229,7 +229,7 @@ func quotaPeriodOmissions(responses map[quotaPeriodResponse]bool) map[string][]t
 }
 
 func (previous *quotaPeriodRecord) keepComparableSources(tool string, current quotaPeriodRecord) {
-	sources := make(map[string]bool)
+	sources := make(map[constants.QuotaPeriodSource]bool)
 	for _, segment := range current.Segments {
 		if tool != constants.ToolClaude || segment.Source != "" {
 			sources[segment.Source] = true
@@ -264,7 +264,7 @@ func sortQuotaPeriodPoints(points []quotaHistorySample, reset time.Time, toleran
 
 // quotaPeriodRecordFor collects the observations of the period ending at
 // reset from points sorted by time.
-func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, tolerance time.Duration, omissions map[string][]time.Time) quotaPeriodRecord {
+func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, tolerance time.Duration, omissions map[constants.QuotaPeriodSource][]time.Time) quotaPeriodRecord {
 	record := quotaPeriodRecord{ResetsAt: reset.UTC(), Segments: []quotaPeriodSegment{}}
 	start := reset.Add(-length - tolerance)
 	sameReset := func(s quotaHistorySample) bool {
@@ -300,7 +300,7 @@ func quotaPeriodRecordFor(points []quotaHistorySample, reset time.Time, length, 
 		segment.Points = append(segment.Points, point)
 		if point.UsedPercent >= 100 && record.firstLimitBySource[source].IsZero() {
 			if record.firstLimitBySource == nil {
-				record.firstLimitBySource = make(map[string]time.Time)
+				record.firstLimitBySource = make(map[constants.QuotaPeriodSource]time.Time)
 			}
 			record.firstLimitBySource[source] = point.ObservedAt
 		}

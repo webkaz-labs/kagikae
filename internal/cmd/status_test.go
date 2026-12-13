@@ -455,3 +455,23 @@ func TestLsFullThroughRoot(t *testing.T) {
 		}
 	}
 }
+
+// A shell that exports only KAE_PROFILE is the auth-mode rendering, a pinned
+// mode no binding records; the schema still has to accept it.
+func TestStatusPinnedAuthModeValidates(t *testing.T) {
+	app := testApp(t, nil)
+	app.Env.Getenv = func(key string) string {
+		if key == constants.EnvKaeProfile {
+			return "side"
+		}
+		return ""
+	}
+	code, out := captureStdout(t, func() int {
+		return runStatus(context.Background(), app, commonOpts{Format: formatJSON})
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	report := decodeReport[statusReportWire](t, out, "status_report")
+	if report.Pinned == nil || report.Pinned.Mode != constants.ModeAuth {
+		t.Fatalf("pinned = %+v", report.Pinned)
+	}
+}

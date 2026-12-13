@@ -296,7 +296,7 @@ func TestManagedLoginDeadlineCheck(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			check, ok := managedLoginDeadlineCheck(bound, &claudeLoginObservation{State: tc.state, LatestExpiresAt: tc.deadline}, now)
-			if ok != (tc.want != "") || check.Code != tc.want {
+			if ok != (tc.want != "") || string(check.Code) != tc.want {
 				t.Fatalf("check = %+v, %t", check, ok)
 			}
 			if ok && !strings.Contains(check.Message.Error(), "cd /work/side-project && kae relogin claude") {
@@ -602,7 +602,7 @@ func TestGuardedRePinChecksTheAdoptedIdentity(t *testing.T) {
 		name         string
 		keepSnapshot bool
 		wantExit     int
-		wantOutcome  string
+		wantOutcome  constants.RebindOutcome
 	}{
 		{"old capture with a readable snapshot identity", true, constants.ExitOK, constants.RebindOutcomeApplied},
 		{"capture with no identity", false, constants.ExitUnsafeRefused, constants.RebindOutcomeRefused},
@@ -633,7 +633,7 @@ func TestGuardedRePinChecksTheAdoptedIdentity(t *testing.T) {
 					return runGuardedRebind(t.Context(), func() *App { return app }, constants.ToolClaude, "main", plan.Report.ReviewDigest)
 				})
 			})
-			if code != tc.wantExit || !strings.Contains(out, `"outcome": "`+tc.wantOutcome+`"`) {
+			if code != tc.wantExit || !strings.Contains(out, `"outcome": "`+string(tc.wantOutcome)+`"`) {
 				t.Fatalf("exit %d: %s", code, out)
 			}
 			line := fragmentCredDir(t, dir)

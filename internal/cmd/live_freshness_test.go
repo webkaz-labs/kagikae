@@ -38,7 +38,7 @@ func credentialChecks(t *testing.T, app *App) map[string][]string {
 	out := map[string][]string{}
 	for _, c := range buildDoctor(context.Background(), app, constants.ToolClaude, doctorOptIns{}).Checks {
 		if c.Code == constants.CheckCredentialStale || c.Code == constants.CheckCredentialExpiring {
-			out[c.Code] = append(out[c.Code], c.Message.Error())
+			out[string(c.Code)] = append(out[string(c.Code)], c.Message.Error())
 		}
 	}
 	return out

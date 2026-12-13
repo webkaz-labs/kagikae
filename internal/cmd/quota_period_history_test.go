@@ -53,7 +53,7 @@ func TestQuotaPeriodWindowsKeepEveryObservationOfTheNewestPeriod(t *testing.T) {
 	got := quotaPeriodWindows(samples, toolAccount{constants.ToolClaude, "main"}, periodGenerations, now)
 	if len(got) != 2 || got[0].ID != constants.UsageWindowFiveHour || got[1].ID != constants.UsageWindowSevenDay ||
 		!slices.Equal(periodSegmentSizes(got[0].Current), []int{30}) || !slices.Equal(periodSegmentSizes(got[1].Current), []int{1008}) ||
-		got[1].Current.Truncated || got[0].Previous != nil || got[0].Current.Segments[0].Source != string(saved) {
+		got[1].Current.Truncated || got[0].Previous != nil || got[0].Current.Segments[0].Source != constants.QuotaPeriodSource(saved) {
 		t.Fatalf("periods = %+v", got)
 	}
 }
@@ -97,7 +97,7 @@ func TestQuotaPeriodWindowsDisconnectGapsDecreasesSourcesAndResets(t *testing.T)
 	if sizes := periodSegmentSizes(current); !slices.Equal(sizes, []int{3, 1, 1, 2, 1, 1}) {
 		t.Fatalf("segments = %v: %+v", sizes, current.Segments)
 	}
-	if current.Segments[2].Points[0].UsedPercent != 15 || current.Segments[3].Source != string(managed) || current.Segments[4].Source != string(saved) {
+	if current.Segments[2].Points[0].UsedPercent != 15 || current.Segments[3].Source != constants.QuotaPeriodSource(managed) || current.Segments[4].Source != constants.QuotaPeriodSource(saved) {
 		t.Fatalf("segments = %+v", current.Segments)
 	}
 	codex := []quotaHistorySample{
@@ -421,7 +421,7 @@ func TestQuotaAccountHistoryContract(t *testing.T) {
 	short, weekly := report.Periods[0], report.Periods[1]
 	if short.Previous == nil || short.IfPreviousRepeats == nil || short.IfPreviousRepeats.LimitBy.IsZero() ||
 		weekly.Previous == nil || weekly.IfPreviousRepeats != nil || len(weekly.Current.Segments) != 2 ||
-		weekly.Current.Segments[0].Source != string(managed) || weekly.Current.Segments[1].Source != string(saved) {
+		weekly.Current.Segments[0].Source != constants.QuotaPeriodSource(managed) || weekly.Current.Segments[1].Source != constants.QuotaPeriodSource(saved) {
 		t.Fatalf("contract fixture lost its cases: 5h scenario present=%t, 7d scenario present=%t, 7d current segments=%v", short.IfPreviousRepeats != nil, weekly.IfPreviousRepeats != nil, periodSegmentSizes(weekly.Current))
 	}
 	want, err := json.Marshal(report)

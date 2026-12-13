@@ -120,7 +120,8 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   `PWD=Dir`. A command resolves its working directory once, at `cmd.Root`'s entry
   (`runner.ResolveWorkingDir`, the one place that chooses the logical spelling;
   `physicalWd` reads the kernel's when a path must match what a tool wrote), and
-  refuses to start when the directory no longer exists. Programs that read the
+  refuses to start when it cannot resolve the directory (`kae unpin` excepted;
+  [CLI § Working directory](CLI.md#working-directory)). Programs that read the
   directory — git, mise and the tools a mise shim selects by it, including
   `kae run` children and login flows — get that directory; system tools whose
   directory has no meaning get `runner.SystemDir` (`/`; its comment keeps the

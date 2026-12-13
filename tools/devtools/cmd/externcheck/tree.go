@@ -71,10 +71,16 @@ func readManifest(root string, in *inspection) (*manifest, error) {
 // entryLabel は誤りの文と走査の報告で entry を指す名前。path が component rule に合い
 // （ASCII の英数字と "." "_" "-" だけ）走査の規則に掛からないときは path、それ以外は fallback。
 func entryLabel(path string, nameOK bool, fallback string) string {
-	if nameOK && len(matchingKinds([]byte(path))) == 0 {
+	if nameOK && len(pathKinds(path)) == 0 {
 		return path
 	}
 	return fallback
+}
+
+// pathKinds は木の根からの path に掛かる規則の種類を返す。根を "/" として前に付け、
+// 根の直下の home/<名前>/ も絶対 path と同じ規則で拾う。
+func pathKinds(path string) []string {
+	return matchingKinds([]byte("/" + path))
 }
 
 // walk は根の下を 1 回歩き、通常の file を読んで走査し、名前が規則に合うものの hash を返す。
@@ -101,7 +107,7 @@ func walk(root string, in *inspection) (map[relPath]diskFile, []error) {
 		}
 		pos++
 		byPos := fmt.Sprintf("walk entry %d", pos)
-		for _, kind := range matchingKinds([]byte(rel)) {
+		for _, kind := range pathKinds(rel) {
 			in.findings = append(in.findings, finding{Where: byPos, Kind: kind})
 		}
 		name, nameErr := parseRelPath(rel)

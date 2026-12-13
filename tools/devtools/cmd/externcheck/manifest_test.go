@@ -317,6 +317,9 @@ func TestInspectVerifiesTheTree(t *testing.T) {
 		{
 			name: "unreadable file",
 			after: func(t *testing.T, root string) {
+				if os.Geteuid() == 0 {
+					t.Skip("root は mode 0 の file も読める")
+				}
 				if err := os.Chmod(filepath.Join(root, "proc", "proc.go"), 0); err != nil {
 					t.Fatal(err)
 				}

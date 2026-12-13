@@ -129,7 +129,7 @@ func TestRun(t *testing.T) {
 
 func TestInspectScansPaths(t *testing.T) {
 	root := bundle(t, nil, func(t *testing.T, root string) {
-		writeFile(t, root, "proc/home/someone/x.go", "// "+fakeGitHubToken+"\n")
+		writeFile(t, root, "home/someone/x.go", "// "+fakeGitHubToken+"\n")
 	})
 	in, err := inspect(root)
 	if err != nil {

@@ -10,7 +10,8 @@ import (
 
 // ErrUnmodeled is the Err of a Result for a proc request with a field the
 // runner.Runner doubles cannot act on: an output writer, a Timeout, an
-// OutputLimit, a process Group or ExtraFiles.
+// OutputLimit, a process Group or ExtraFiles. TestProcAccountsForEveryRequestField
+// fails when proc.Request gains a field Proc neither forwards nor refuses.
 var ErrUnmodeled = errors.New("runnertest: the proc request uses a field the fake does not model")
 
 // procFace is a runner.Runner with the face of a proc.Runner.

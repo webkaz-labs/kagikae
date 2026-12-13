@@ -36,6 +36,11 @@ func TestScanContent(t *testing.T) {
 		{"Slack token", fakeSlackToken, "Slack token"},
 		{"Slack app token", fakeSlackApp, "Slack token"},
 		{"Anthropic key after a name", "API_KEY_" + fakeAPIKey, "Anthropic or OpenAI API key"},
+		{"OpenAI project key", "sk" + "-proj-" + strings.Repeat("y", 24), "Anthropic or OpenAI API key"},
+		{"OpenAI service account key", "sk" + "-svcacct-" + strings.Repeat("y", 24), "Anthropic or OpenAI API key"},
+		{"OpenAI admin key", "sk" + "-admin-" + strings.Repeat("y", 24), "Anthropic or OpenAI API key"},
+		{"OpenAI key under any prefix", "sk" + "-None-" + "abc" + "T3Blbk" + "FJ" + "xyz", "Anthropic or OpenAI API key"},
+		{"unprefixed sk key", "sk" + "-" + strings.Repeat("Z9", 20), "Anthropic or OpenAI API key"},
 		{"Google API key", fakeGoogleKey, "Google API key"},
 		{"private key block", fakeKeyBlock, "private key block"},
 		{"PGP private key block", fakePGPBlock, "private key block"},
@@ -100,7 +105,7 @@ func TestRun(t *testing.T) {
 		},
 		{
 			name: "scan findings fail without echoing the match", args: []string{leaking}, code: 1,
-			stdout: "matches MANIFEST.json", stderr: `"proc/proc.go":1: GitHub token`,
+			stdout: "matches MANIFEST.json", stderr: "proc/proc.go:1: GitHub token",
 		},
 		{name: "usage", code: 2, stderr: "usage: externcheck"},
 	}
@@ -119,5 +124,23 @@ func TestRun(t *testing.T) {
 				t.Fatal("output repeats a matched value")
 			}
 		})
+	}
+}
+
+func TestInspectScansPaths(t *testing.T) {
+	root := bundle(t, nil, func(t *testing.T, root string) {
+		writeFile(t, root, "proc/home/someone/x.go", "// "+fakeGitHubToken+"\n")
+	})
+	in, err := inspect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range in.findings {
+		got = append(got, f.String())
+	}
+	want := []string{"walk entry 2: private home path in its path", "walk entry 2:1: GitHub token"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("findings = %q, want %q", got, want)
 	}
 }

@@ -21,7 +21,7 @@ type inspection struct {
 // diskFile は名前が component rule に合う、木の中の通常の file 1 つ。
 type diskFile struct {
 	digest digest
-	label  string // 歩いた順の位置
+	label  string // entryLabel
 }
 
 // inspect は README § Manifest の照合の段落を root の木に当て、同じ walk で走査もする。
@@ -68,7 +68,17 @@ func readManifest(root string, in *inspection) (*manifest, error) {
 	return &m, nil
 }
 
+// entryLabel は誤りの文と走査の報告で entry を指す名前。path が component rule に合い
+// （ASCII の英数字と "." "_" "-" だけ）走査の規則に掛からないときは path、それ以外は fallback。
+func entryLabel(path string, nameOK bool, fallback string) string {
+	if nameOK && len(matchingKinds([]byte(path))) == 0 {
+		return path
+	}
+	return fallback
+}
+
 // walk は根の下を 1 回歩き、通常の file を読んで走査し、名前が規則に合うものの hash を返す。
+// 各 entry の path も走査し、掛かったものは歩いた順の位置で報告する。
 func walk(root string, in *inspection) (map[relPath]diskFile, []error) {
 	onDisk := map[relPath]diskFile{}
 	var errs []error
@@ -90,8 +100,12 @@ func walk(root string, in *inspection) (map[relPath]diskFile, []error) {
 			return nil
 		}
 		pos++
-		label := fmt.Sprintf("walk entry %d", pos)
+		byPos := fmt.Sprintf("walk entry %d", pos)
+		for _, kind := range matchingKinds([]byte(rel)) {
+			in.findings = append(in.findings, finding{Where: byPos, Kind: kind})
+		}
 		name, nameErr := parseRelPath(rel)
+		label := entryLabel(rel, nameErr == nil, byPos)
 		if !d.Type().IsRegular() {
 			errs = append(errs, fmt.Errorf("%w: %s is %s", errNotRegular, label, d.Type()))
 			return nil
@@ -102,7 +116,7 @@ func walk(root string, in *inspection) (map[relPath]diskFile, []error) {
 			return nil
 		}
 		in.scanned++
-		in.findings = append(in.findings, scanContent(rel, data)...)
+		in.findings = append(in.findings, scanContent(label, data)...)
 		if nameErr != nil {
 			errs = append(errs, fmt.Errorf("%w: %s (its name: %v)", errUnlisted, label, nameErr))
 			return nil
@@ -122,7 +136,11 @@ func compare(m manifest, onDisk map[relPath]diskFile) []error {
 	listed := map[relPath]bool{}
 	for i, f := range m.Files.entries {
 		listed[f.Path] = true
+		// files の path は parseManifest が規則に合うものだけを通している。
 		label := fmt.Sprintf("files[%d]", i)
+		if entryLabel(string(f.Path), true, "") != "" {
+			label += " " + string(f.Path)
+		}
 		got, ok := onDisk[f.Path]
 		switch {
 		case !ok:

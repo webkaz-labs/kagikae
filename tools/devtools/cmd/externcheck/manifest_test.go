@@ -163,7 +163,7 @@ func TestParseManifest(t *testing.T) {
 		{"not UTF-8", doc("\"format\":1,\"generator\":\"\xff\",", file("LICENSE")), errDecode},
 		{"unknown top-level key", doc(`"format":1,"extra":1,`, file("LICENSE")), errDecode},
 		{"top-level key in another case", doc(`"FORMAT":1,"format":1,`, file("LICENSE")), errDecode},
-		{"files key in another case", `{"format":1,"Files":[],"tree_sha256":"` + d + `"}`, errDecode},
+		{"files key in another case", `{"format":1,"Files":[],"files":[],"tree_sha256":"` + d + `"}`, errDecode},
 		{"duplicate top-level key", doc(`"format":1,"format":1,`, file("LICENSE")), errDecode},
 		{"duplicate files key", doc(`"format":1,"files":[],`, file("LICENSE")), errDecode},
 		{"unknown files element key", doc(`"format":1,`, `{"path":"LICENSE","sha256":"`+d+`","mode":420}`), errDecode},
@@ -201,13 +201,14 @@ func TestParseManifest(t *testing.T) {
 }
 
 func TestInspectVerifiesTheTree(t *testing.T) {
-	// secretName は disk の名前に置く語。誤りの文に写らないことを確かめる。
+	// secretName は規則に外れる disk の名前に置く語。誤りの文に写らないことを確かめる。
 	const secretName = "personal-name"
 	cases := []struct {
 		name  string
 		edit  func(map[string]any)
 		after func(t *testing.T, root string)
-		want  error // nil は受け入れ
+		want  error  // nil は受け入れ
+		names string // 誤りの文が書く、規則に合う path
 	}{
 		{name: "accepts the generated shape"},
 		{
@@ -224,16 +225,17 @@ func TestInspectVerifiesTheTree(t *testing.T) {
 		{
 			name: "symlink to a file",
 			after: func(t *testing.T, root string) {
-				if err := os.Symlink("proc.go", filepath.Join(root, "proc", secretName)); err != nil {
+				if err := os.Symlink("proc.go", filepath.Join(root, "proc", "link.go")); err != nil {
 					t.Fatal(err)
 				}
 			},
-			want: errNotRegular,
+			want:  errNotRegular,
+			names: "proc/link.go",
 		},
 		{
 			name: "symlink to a directory",
 			after: func(t *testing.T, root string) {
-				if err := os.Symlink("internal", filepath.Join(root, "proc", secretName)); err != nil {
+				if err := os.Symlink("internal", filepath.Join(root, "proc", "."+secretName)); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -263,8 +265,9 @@ func TestInspectVerifiesTheTree(t *testing.T) {
 		},
 		{
 			name:  "unlisted file",
-			after: func(t *testing.T, root string) { writeFile(t, root, "proc/"+secretName+".go", "package proc\n") },
+			after: func(t *testing.T, root string) { writeFile(t, root, "proc/extra.go", "package proc\n") },
 			want:  errUnlisted,
+			names: "proc/extra.go",
 		},
 		{
 			name:  "unlisted name outside the component rule",
@@ -287,7 +290,8 @@ func TestInspectVerifiesTheTree(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: errMissing,
+			want:  errMissing,
+			names: "files[2] proc/proc.go",
 		},
 		{
 			name: "root MANIFEST.json listed in files",
@@ -303,6 +307,22 @@ func TestInspectVerifiesTheTree(t *testing.T) {
 			name:  "content changed",
 			after: func(t *testing.T, root string) { writeFile(t, root, "proc/proc.go", "package proc // edited\n") },
 			want:  errContent,
+		},
+		{
+			name:  "unlisted path that the scan matches is named by position",
+			after: func(t *testing.T, root string) { writeFile(t, root, "proc/home/"+secretName+"/x.go", "package x\n") },
+			want:  errUnlisted,
+			names: "walk entry",
+		},
+		{
+			name: "unreadable file",
+			after: func(t *testing.T, root string) {
+				if err := os.Chmod(filepath.Join(root, "proc", "proc.go"), 0); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want:  errTree,
+			names: "proc/proc.go",
 		},
 		{name: "tree_sha256 differs", edit: func(m map[string]any) { m["tree_sha256"] = sum("other") }, want: errTreeHash},
 	}
@@ -321,8 +341,9 @@ func TestInspectVerifiesTheTree(t *testing.T) {
 			if !errors.Is(in.verifyErr, tc.want) {
 				t.Fatalf("inspect = %v, want %v", in.verifyErr, tc.want)
 			}
-			if strings.Contains(in.verifyErr.Error(), secretName) {
-				t.Fatalf("error repeats a disk name: %v", in.verifyErr)
+			msg := in.verifyErr.Error()
+			if strings.Contains(msg, secretName) || tc.names != "" && !strings.Contains(msg, tc.names) {
+				t.Fatalf("error %q: want it to name %q and never a name outside the rule", msg, tc.names)
 			}
 		})
 	}

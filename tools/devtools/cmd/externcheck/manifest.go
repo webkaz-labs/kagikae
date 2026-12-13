@@ -19,8 +19,9 @@ const manifestName = "MANIFEST.json"
 // knownFormat はこの照合が知っている唯一の manifest の版。
 const knownFormat = 1
 
-// 照合の失敗の種類。試験は errors.Is でこれらを見分ける。誤りの文は manifest や
-// disk の path の文字列を写さず、files の index か歩いた順の位置と違反の種類を書く。
+// 照合の失敗の種類。試験は errors.Is でこれらを見分ける。誤りの文が path を書くのは、
+// component rule に合い走査の規則に掛からない path だけで（entryLabel）、他は files の
+// index か歩いた順の位置で指す。
 var (
 	errTree       = errors.New("bundled tree cannot be read")
 	errDecode     = errors.New("MANIFEST.json is not a strict format-1 JSON object")

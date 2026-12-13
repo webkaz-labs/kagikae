@@ -173,14 +173,11 @@ func Command(dir, name string, args ...string) Request {
 
 // Environ is kae's environment with extra appended, as the whole environment of
 // a child: a KEY=VALUE entry replaces kae's value of KEY (the last entry for a
-// key wins), and a bare KEY removes it. Each key appears once, with its last
-// value, also when kae's own environment repeats it.
+// key wins), and a bare KEY removes it. Each key appears once: Go keeps a
+// key's first value when kae starts, so kae's environment never repeats a key,
+// and an extra entry replaces every earlier one for its key.
 func Environ(extra ...string) []string {
-	return environ(os.Environ(), extra...)
-}
-
-func environ(base []string, extra ...string) []string {
-	env := slices.Clone(base)
+	env := os.Environ()
 	for _, entry := range extra {
 		key, _, set := strings.Cut(entry, "=")
 		env = slices.DeleteFunc(env, func(value string) bool {
@@ -190,18 +187,7 @@ func environ(base []string, extra ...string) []string {
 			env = append(env, entry)
 		}
 	}
-	// Keep the last entry of a repeated key, in its place.
-	seen := map[string]bool{}
-	kept := make([]string, 0, len(env))
-	for i := len(env) - 1; i >= 0; i-- {
-		key, _, _ := strings.Cut(env[i], "=")
-		if !seen[key] {
-			seen[key] = true
-			kept = append(kept, env[i])
-		}
-	}
-	slices.Reverse(kept)
-	return kept
+	return env
 }
 
 type interactiveOutputKey struct{}

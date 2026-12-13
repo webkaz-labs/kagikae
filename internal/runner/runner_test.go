@@ -381,13 +381,10 @@ func TestEnviron(t *testing.T) {
 	t.Setenv("KAE_ENVIRON_SET", "kae")
 	t.Setenv("KAE_ENVIRON_REMOVED", "kae")
 	for _, tc := range []struct {
-		name string
-		// base, when set, stands for kae's environment.
-		base  []string
+		name  string
 		extra []string
 		want  map[string]string // "" is absent
 	}{
-		{name: "duplicate in the base", base: []string{"KAE_ENVIRON_DUP=first", "KAE_ENVIRON_KEPT=kae", "KAE_ENVIRON_DUP=last"}, want: map[string]string{"KAE_ENVIRON_DUP": "last", "KAE_ENVIRON_KEPT": "kae"}},
 		{name: "none", want: map[string]string{"KAE_ENVIRON_KEPT": "kae", "KAE_ENVIRON_SET": "kae"}},
 		{name: "replace", extra: []string{"KAE_ENVIRON_SET=extra"}, want: map[string]string{"KAE_ENVIRON_KEPT": "kae", "KAE_ENVIRON_SET": "extra"}},
 		{name: "last wins", extra: []string{"KAE_ENVIRON_SET=first", "KAE_ENVIRON_SET=last"}, want: map[string]string{"KAE_ENVIRON_SET": "last"}},
@@ -397,9 +394,6 @@ func TestEnviron(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := Environ(tc.extra...)
-			if tc.base != nil {
-				env = environ(tc.base, tc.extra...)
-			}
 			for key, want := range tc.want {
 				var got []string
 				for _, entry := range env {
@@ -416,7 +410,7 @@ func TestEnviron(t *testing.T) {
 					t.Errorf("%s = %q, want once with %q", key, got, want)
 				}
 			}
-			if tc.base == nil && len(tc.extra) == 0 && !slices.Equal(env, os.Environ()) {
+			if len(tc.extra) == 0 && !slices.Equal(env, os.Environ()) {
 				t.Errorf("Environ() differs from os.Environ()")
 			}
 		})

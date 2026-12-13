@@ -46,17 +46,20 @@ func (app *App) requestsClaudeDeadline() bool {
 	return value == "1" || value == "2"
 }
 
+// forReport returns a copy for one report, so an observation a run keeps for
+// later checks (claudeObservationCache) keeps its timing.
 func (o *claudeLoginObservation) forReport(now time.Time, timing bool) *claudeLoginObservation {
 	if o == nil {
 		return nil
 	}
 	if o.CheckedAt.After(now) {
-		o = unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonClockReversed)
+		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonClockReversed)
 	}
+	report := *o
 	if !timing {
-		o.CheckStartedAt, o.CheckedAt = time.Time{}, time.Time{}
+		report.CheckStartedAt, report.CheckedAt = time.Time{}, time.Time{}
 	}
-	return o
+	return &report
 }
 
 type claudeDeadlineReceipt struct {
@@ -218,6 +221,10 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 type claudeObservationCache struct {
 	mu        sync.Mutex
 	byAccount map[toolAccount]*claudeLoginObservation
+}
+
+func newClaudeObservationCache() *claudeObservationCache {
+	return &claudeObservationCache{byAccount: map[toolAccount]*claudeLoginObservation{}}
 }
 
 // claudeLoginCheck is a verified observation with the stored receipt and the

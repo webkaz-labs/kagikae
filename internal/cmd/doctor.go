@@ -138,7 +138,7 @@ type doctorOptIns struct {
 func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctorOptIns) *doctorReport {
 	// One managed-login observation per account serves every check of this run.
 	if app.claudeObservations == nil {
-		app.claudeObservations = &claudeObservationCache{byAccount: map[toolAccount]*claudeLoginObservation{}}
+		app.claudeObservations = newClaudeObservationCache()
 		defer func() { app.claudeObservations = nil }()
 	}
 	report := &doctorReport{

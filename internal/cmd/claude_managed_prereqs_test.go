@@ -570,11 +570,18 @@ func TestDoctorObservesEachAccountOnce(t *testing.T) {
 	app := overlayTestApp(t)
 	app.Env.GOOS = "darwin"
 	observed := &claudeLoginObservation{State: constants.ClaudeLoginNotObserved}
-	app.claudeObservations = &claudeObservationCache{byAccount: map[toolAccount]*claudeLoginObservation{{constants.ToolClaude, "main"}: observed}}
 	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	observed.CheckedAt = now
+	app.claudeObservations = newClaudeObservationCache()
+	app.claudeObservations.byAccount[toolAccount{constants.ToolClaude, "main"}] = observed
 	main, side := account.Account{Tool: constants.ToolClaude, Name: "main"}, account.Account{Tool: constants.ToolClaude, Name: "side"}
 	if got := app.readClaudeLoginObservation(t.Context(), main, now); got != observed {
 		t.Fatalf("main re-observed: %+v", got)
+	}
+	// A report without timing leaves the kept observation's timing for the
+	// next check of the run.
+	if report := observed.forReport(now, false); !report.CheckedAt.IsZero() || !observed.CheckedAt.Equal(now) {
+		t.Fatalf("report %+v changed the kept observation %+v", report, observed)
 	}
 	if got := app.readClaudeLoginObservation(t.Context(), side, now); got == observed {
 		t.Fatal("side read main's observation")

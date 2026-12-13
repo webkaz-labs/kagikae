@@ -2158,7 +2158,8 @@ Slices, in order:
      `internal/cmd/testdata/claude-managed-cli` calls `cmd.Root` and stubs only
      `runner`'s package seams; once `keychain` runs through `Env.Proc`, its
      `security` calls bypass those stubs, so K7c gives the fixture a runner of
-     its own. K7c then re-checks the ad-hoc `adapter.Env` literals that carry no `Proc` once `Env.Keychain()` reads it, in `resolveQuotaFileSource`,
+     its own. K7c then re-checks the ad-hoc `adapter.Env` literals that carry
+     no `Proc` once `Env.Keychain()` reads it, in `resolveQuotaFileSource`,
      `checkClaudeAuthSettingsFiles`, `codexSharedFileSpecAt`,
      `codexQuotaResidentWriter`, and `adapter/claude`'s
      `storeLoginRouteVerified` and `NativeConfigKeychainNamespace`. K7d replaces the
@@ -3443,8 +3444,8 @@ completion surface those verbs are reached through, and two unbuilt candidates:
   What it still does not see, because nothing machine-checks either list against
   `Root()`: a command dropped from `completionCommands` and the classification
   together. Until a test closes *that* by dispatching each command through
-  `root(args, testNewApp)`, whose App runs no real program, a verb with no
-  sub-verbs keeps its own test naming it literally
+  `root(args, testNewApp)`, whose runner refuses the credential and desktop
+  programs, a verb with no sub-verbs keeps its own test naming it literally
   (`TestCompletionScriptsCompleteRelogin`).
 
 - **The completion scripts are hand-written text, so the tests parse them back**

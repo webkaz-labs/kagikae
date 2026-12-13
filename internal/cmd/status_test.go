@@ -407,7 +407,7 @@ func TestStatusReportsActiveAccountCredentialFreshness(t *testing.T) {
 }
 
 // isolateProcessEnv points the process environment at app's temp roots, for a
-// test that goes through Root and so builds its App with newApp: HOME and every
+// test that goes through `root` with `testNewApp`: HOME and every
 // XDG root, and no inherited tool-home variable (scripts/smoke-run.sh clears the
 // same set). claude uses the file driver, so no keychain is read.
 func isolateProcessEnv(t *testing.T, app *App) {

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -765,6 +766,32 @@ func TestLsPinsPublishesTheStoreEachBindingNames(t *testing.T) {
 	_, text := captureStdout(t, func() int { return runLsPins(app, commonOpts{Format: formatText}) })
 	if strings.Contains(text, rows[dirs[modeShared]].Stores[constants.ToolClaude]) {
 		t.Fatalf("the store path belongs to --json, not the table:\n%s", text)
+	}
+}
+
+// An account.toml whose tool differs from its directory, or is empty, is
+// unreadable (docs/DATA-MODEL.md § Account Snapshot Metadata): the inventory
+// commands fail with an error report instead of panicking in constants.Must or
+// publishing a tool outside the schema.
+func TestInventoryRefusesAnAccountFileForAnotherTool(t *testing.T) {
+	for _, tool := range []string{"Claude", ""} {
+		for _, args := range [][]string{{"ls"}, {"ls", "--json"}, {"status", "--json"}} {
+			t.Run(fmt.Sprintf("%q %s", tool, strings.Join(args, " ")), func(t *testing.T) {
+				chdirTemp(t)
+				app := testApp(t, nil)
+				isolateProcessEnv(t, app)
+				writeFile(t, filepath.Join(app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"),
+					fmt.Sprintf("version = 1\ntool = %q\naccount = \"main\"\ndriver = \"file\"\n", tool))
+				code, out := captureStdout(t, func() int { return Root(args) })
+				mustExit(t, constants.ExitError, code, out)
+				if slices.Contains(args, "--json") {
+					validateReport(t, out, "error_report")
+					if !strings.Contains(out, "does not match its directory") {
+						t.Fatalf("the error must name the mismatch: %s", out)
+					}
+				}
+			})
+		}
 	}
 }
 

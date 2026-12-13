@@ -891,8 +891,9 @@ var jaErrors = map[string]string{
 	"picker: exited without a choice": "ピッカー: 選択しないまま終了しました",
 	// Wrappers that name the failed step before an external cause, shared by the
 	// packages below internal/cmd (docs/L10N-JA.md, 原因のつなぎ方).
-	"read %s: %w":           "%s を読み取れません: %w",
-	"parse %s: %w":          "%s を解析できません: %w",
+	"read %s: %w":  "%s を読み取れません: %w",
+	"parse %s: %w": "%s を解析できません: %w",
+	"parse %s: tool %q does not match its directory %q": "%s を解析できません: tool %q が置き場所のディレクトリ %q と一致しません",
 	"remove %s: %w":         "%s を削除できません: %w",
 	"create dir for %s: %w": "%s のディレクトリを作成できません: %w",
 

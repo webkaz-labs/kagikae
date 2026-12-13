@@ -84,8 +84,11 @@ func check(args []string) error {
 		}
 	case "normal", "unsplit":
 		var report struct {
-			Schema int                                      `json:"schema_version"`
-			Checks []struct{ Code, Status, Message string } `json:"checks"`
+			Schema int `json:"schema_version"`
+			Checks []struct {
+				Code            constants.CheckCode
+				Status, Message string
+			} `json:"checks"`
 		}
 		if err := json.Unmarshal(data, &report); err != nil {
 			return err
@@ -95,7 +98,7 @@ func check(args []string) error {
 		}
 		count := 0
 		for _, row := range report.Checks {
-			if row.Code != string(constants.CheckCredentialUnsplit) {
+			if row.Code != constants.CheckCredentialUnsplit {
 				continue
 			}
 			count++

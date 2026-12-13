@@ -12,7 +12,8 @@ import (
 )
 
 // TestCheckCodesListsEveryCheckConstant reads this package's source: every
-// Check<Name> constant must appear in checkCodes, the list CheckCode.Tokens and
+// Check<Name> constant and every constant typed CheckCode must appear in
+// checkCodes, the list CheckCode.Tokens and
 // so the schema's check_code enum come from. The type alone cannot hold that,
 // since a new constant compiles whether or not the list names it.
 func TestCheckCodesListsEveryCheckConstant(t *testing.T) {
@@ -42,9 +43,10 @@ func TestCheckCodesListsEveryCheckConstant(t *testing.T) {
 				if !ok {
 					continue
 				}
+				typed, _ := value.Type.(*ast.Ident)
 				for i, ident := range value.Names {
 					switch {
-					case gen.Tok == token.CONST && checkName.MatchString(ident.Name):
+					case gen.Tok == token.CONST && (checkName.MatchString(ident.Name) || typed != nil && typed.Name == "CheckCode"):
 						declared = append(declared, ident.Name)
 					case gen.Tok == token.VAR && ident.Name == "checkCodes" && i < len(value.Values):
 						list, ok := value.Values[i].(*ast.CompositeLit)

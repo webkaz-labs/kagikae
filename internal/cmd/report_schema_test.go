@@ -249,6 +249,13 @@ func TestReportSchemaIsClosed(t *testing.T) {
 	}
 	for _, s := range all {
 		path, isObject := schemaPath(s), s.Types != nil && slices.Contains(s.Types.ToStrings(), "object")
+		// The walk follows the keywords the schema uses; any other subschema
+		// keyword would hide nodes from it.
+		if s.PatternProperties != nil || s.PropertyNames != nil || s.If != nil || s.Then != nil || s.Else != nil ||
+			s.DependentSchemas != nil || s.PrefixItems != nil || s.Contains != nil || s.ContentSchema != nil ||
+			s.Items != nil && s.Items != any(s.Items2020) || s.AdditionalItems != nil || s.UnevaluatedItems != nil {
+			t.Errorf("%s: a subschema keyword the closed check does not walk", path)
+		}
 		if (len(s.Properties) > 0 || len(s.AllOf) > 0) && !isObject {
 			t.Errorf("%s: properties or allOf without type object", path)
 		}
@@ -275,8 +282,10 @@ func TestReportSchemaIsClosed(t *testing.T) {
 			}
 			for _, branch := range s.AllOf {
 				switch {
-				case branch.Ref != nil && !openPart(branch.Ref):
-					t.Errorf("%s: allOf branch %s is not an open part", path, schemaPath(branch.Ref))
+				case branch.Ref != nil && (!openPart(branch.Ref) || branch.Types != nil || len(branch.Properties) > 0 ||
+					len(branch.Required) > 0 || len(branch.AllOf) > 0 || len(branch.AnyOf) > 0 || branch.Enum != nil || branch.Const != nil ||
+					branch.AdditionalProperties != nil || branch.UnevaluatedProperties != nil):
+					t.Errorf("%s: allOf branch %s is not an open part alone", path, schemaPath(branch.Ref))
 				case branch.Ref == nil && (len(branch.Required) == 0 || branch.Types != nil || len(branch.Properties) > 0):
 					t.Errorf("%s: an inline allOf branch may only add required keys", path)
 				}
@@ -382,10 +391,16 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 	seen := map[visit]bool{}
 	var check func(path string, typ reflect.Type, raw *jsonschema.Schema)
 	check = func(path string, typ reflect.Type, raw *jsonschema.Schema) {
+		pointer := typ.Kind() == reflect.Pointer
 		for typ.Kind() == reflect.Pointer {
 			typ = typ.Elem()
 		}
 		node := valueSchema(raw)
+		// A non-nil pointer to a nil slice or map writes null too, which the
+		// zero-value check below cannot see.
+		if zero, err := json.Marshal(reflect.Zero(typ).Interface()); pointer && err == nil && string(zero) == "null" && !schemaTypes(raw)["null"] {
+			t.Errorf("%s: a pointer to a nil Go %s writes null, which the schema refuses", path, typ)
+		}
 		switch kind := jsonkeys.Kind(typ); kind {
 		case "time", "integer", "number", "string", "bool":
 			accepts := schemaTypes(raw)

@@ -1,9 +1,7 @@
 package cmd
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +10,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/testutil/golden"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -430,22 +429,7 @@ func TestQuotaAccountHistoryContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	validateReport(t, string(want), "quota_account_history_report")
-	checkContractFixture(t, quotaHistoryContractFile, "KAE_UPDATE_QUOTA_HISTORY_CONTRACT", append(want, '\n'))
-}
-
-// checkContractFixture compares CLI output with a fixture that a Native test
-// decodes. Setting updateEnv to 1 rewrites the fixture first.
-func checkContractFixture(t *testing.T, path, updateEnv string, want []byte) {
-	t.Helper()
-	if os.Getenv(updateEnv) == "1" {
-		if err := os.WriteFile(path, want, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("%s differs from the CLI output (rerun with %s=1): %v", path, updateEnv, err)
-	}
+	golden.Check(t, quotaHistoryContractFile, "KAE_UPDATE_QUOTA_HISTORY_CONTRACT", append(want, '\n'))
 }
 
 // Once a provider reading confirms an early weekly reset, the interrupted

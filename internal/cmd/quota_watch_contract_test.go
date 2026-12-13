@@ -19,6 +19,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/golden"
 )
 
 var quotaWatchContractFile = filepath.Join("..", "..", "desktop", "internal", "overview", "testdata", "quota-watch-snapshots.jsonl")
@@ -175,7 +176,7 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 	if missing := quotaWatchContractCases(t, want); len(missing) > 0 {
 		t.Fatalf("contract fixture lost its cases: %v\n%s", missing, want)
 	}
-	checkContractFixture(t, quotaWatchContractFile, "KAE_UPDATE_QUOTA_WATCH_CONTRACT", want)
+	golden.Check(t, quotaWatchContractFile, "KAE_UPDATE_QUOTA_WATCH_CONTRACT", want)
 }
 
 // quotaWatchContractCases names the scenarios the native test relies on that

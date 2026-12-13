@@ -5,14 +5,11 @@
 package jsonkeys
 
 import (
-	"bytes"
 	"encoding"
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
-	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
@@ -190,23 +187,4 @@ func Golden(files []File) string {
 		}
 	}
 	return golden.String()
-}
-
-// UpdateEnv set to 1 rewrites a key-set golden from the types.
-const UpdateEnv = "KAE_UPDATE_PERSISTENT_KEYS"
-
-// CheckGolden fails unless the golden at path equals Golden(files); with
-// UpdateEnv=1 it rewrites the golden first.
-func CheckGolden(t testing.TB, path string, files []File) {
-	t.Helper()
-	want := []byte(Golden(files))
-	if os.Getenv(UpdateEnv) == "1" {
-		if err := os.WriteFile(path, want, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("%s differs from the types (rerun with %s=1): %v", path, UpdateEnv, err)
-	}
 }

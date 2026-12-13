@@ -2142,8 +2142,9 @@ kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and
 notifies kagikae when a bundled file changes upstream.
 
-**Dependencies.** K3 and later wait for the rest of the dotfiles stage 2, then
-for the stage 6 generator and its manifest format. K0–K2 need neither.
+**Dependencies.** K3, K6 and later wait for the rest of the dotfiles stage 2, then
+for the stage 6 generator. K0–K2 need neither; K4 and K5 needed only the manifest
+format and are in place before K3.
 
 Slices, in order:
 
@@ -2156,12 +2157,20 @@ Slices, in order:
    environment subset and stdin, and a conformance table that the local runner
    and the fake both pass. The canned-response fake stays until the adapters move.
 4. **K3 — bundle.** Copy the generator's output into `internal/extern`; describe
-   it in [ARCHITECTURE.md](ARCHITECTURE.md) § Package Layout then.
-5. **K4 — CI manifest check.** CI fails when the bundled tree differs from its
-   manifest.
-6. **K5 — distribution scan.** Scan the bundled tree for secrets, private paths
-   and personal information before each sync is committed.
-7. **K6 — sync procedure.** Document how a maintainer takes an upstream update.
+   it in [ARCHITECTURE.md](ARCHITECTURE.md) § Package Layout then. In the same
+   commit, add `-require` to the `extern-check` task in `mise.toml` and to the
+   `Extern check` step in `.github/workflows/check.yml`, so that the K4 and K5
+   checks stop skipping and an absent bundle fails.
+5. **K4 — CI manifest check.** Partial: the check exists
+   ([VALIDATION.md](VALIDATION.md) § Bundled extern tree check) and runs in
+   `mise run check` and CI, but until K3 it reports a skip because there is no
+   tree to verify. It has been exercised only on test trees, not on the
+   generator's output; K3 runs it on the first real bundle.
+6. **K5 — distribution scan.** Partial, on the same terms as K4: the scan runs
+   with the manifest check and skips until K3.
+7. **K6 — sync procedure.** Document how a maintainer takes an upstream update:
+   the generator's `--check`, the K4/K5 check and the gate. Waits for the
+   generator's command line (dotfiles MM-1167).
 8. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
    `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the
    `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through

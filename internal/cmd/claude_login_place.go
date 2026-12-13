@@ -202,9 +202,9 @@ func claudeLoginNameTaken(st *state.State, name string) error {
 		owner, name, claudeManagedEnrollCommand(owner))
 }
 
-// claudeLoginPlaceTaken is claudeLoginNameTaken for a capture or rename of
+// claudeLoginPlaceTakenFor is claudeLoginNameTaken for a capture or rename of
 // any tool: only a Claude name can be taken.
-func claudeLoginPlaceTaken(st *state.State, tool, name string) error {
+func claudeLoginPlaceTakenFor(st *state.State, tool, name string) error {
 	if tool != constants.ToolClaude {
 		return nil
 	}

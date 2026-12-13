@@ -189,7 +189,7 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 		if err != nil {
 			return account.Account{}, err
 		}
-		if err := claudeLoginPlaceTaken(st, plan.Tool, plan.Account); err != nil {
+		if err := claudeLoginPlaceTakenFor(st, plan.Tool, plan.Account); err != nil {
 			return account.Account{}, err
 		}
 	}

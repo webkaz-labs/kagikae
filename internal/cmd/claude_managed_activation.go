@@ -33,7 +33,6 @@ type claudeActivationBase struct {
 // leases. The selection base.OwnSelected and the registered identity must
 // still match.
 func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, name string, base claudeActivationBase, generation, verifiedWorkspace string, staged os.FileInfo, authorize func(context.Context) bool) error {
-	previous := base.OwnSelected
 	const tool = constants.ToolClaude
 	refused := errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 		withReason(constants.ReloginReasonUnavailable)
@@ -45,7 +44,7 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, na
 	if err != nil {
 		return err
 	}
-	if current != previous || ctx.Err() != nil {
+	if current != base.OwnSelected || ctx.Err() != nil {
 		return refused
 	}
 	realHome, dataRoot, err := app.claudeSharedRoots()
@@ -124,7 +123,7 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, na
 			return refused
 		}
 		current, err := app.selectedClaudeNativeHome(shared)
-		if err != nil || current != previous {
+		if err != nil || current != base.OwnSelected {
 			return refused
 		}
 		reopened, err := app.openClaudeNativeRoot(dataRoot, rootPath, false)

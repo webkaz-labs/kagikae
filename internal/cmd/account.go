@@ -651,7 +651,7 @@ func renameLoginPlaceRefusal(st *state.State, tool, oldName, newName string) err
 	if claudeLoginOwner(st, newName) == oldName {
 		return nil
 	}
-	return claudeLoginPlaceTaken(st, tool, newName)
+	return claudeLoginPlaceTakenFor(st, tool, newName)
 }
 
 func accountRenameGlobalIsolationMismatchError(tool, oldName, newName string, cause error) error {

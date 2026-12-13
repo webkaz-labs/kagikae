@@ -114,7 +114,7 @@ func TestGlobalScopeHidesAManagedLine(t *testing.T) {
 func TestUninstallRecognisesAManagedLine(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	selected := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	selected := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	dir := seedClaudePin(t, app, "main")
 	store := readFile(t, filepath.Join(dir, fragmentRelPath))
 	if !app.ownedUninstallFragment(dir, store) {
@@ -182,7 +182,7 @@ func TestUninstallRecognisesAManagedLine(t *testing.T) {
 func TestManagedLineIsNotACredentialStore(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	selected := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	selected := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	managedDir := seedClaudePin(t, app, "main")
 	if err := app.adoptClaudeManagedPin(ctx, managedDir, "main"); err != nil {
 		t.Fatal(err)
@@ -225,7 +225,7 @@ func TestManagedLineIsNotACredentialStore(t *testing.T) {
 func TestDoctorLeavesManagedBindingsOutOfBoundCredentialChecks(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	selected := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	selected := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	managedDir := seedClaudePin(t, app, "main")
 	if err := app.adoptClaudeManagedPin(ctx, managedDir, "main"); err != nil {
 		t.Fatal(err)

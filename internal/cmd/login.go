@@ -259,7 +259,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	active := st.Active[tool]
 	if explicitName != "" {
 		// The capture rechecks; refusing here keeps the browser login unasked.
-		if err := claudeLoginPlaceTaken(st, tool, explicitName); err != nil {
+		if err := claudeLoginPlaceTakenFor(st, tool, explicitName); err != nil {
 			return finish(opts, err), nil, message{}
 		}
 	}

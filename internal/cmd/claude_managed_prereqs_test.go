@@ -30,12 +30,12 @@ func managedPinFixture(t *testing.T) (app *App, dir, first, second string) {
 	runner.With(&runnertest.Fake{Code: 0}, func() {
 		captureClaude(t, app, "main", mainToken)
 	})
-	first = canonicalPath(t, seedClaudeGeneration(t, app, "main", managedSourceFirst, true))
+	first = canonicalPath(t, seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true))
 	dir = pinHere(t, app, modeShared)
 	if err := app.adoptClaudeManagedPin(t.Context(), dir, "main"); err != nil {
 		t.Fatal(err)
 	}
-	second = canonicalPath(t, seedClaudeGeneration(t, app, "main", managedSourceSecond, true))
+	second = canonicalPath(t, seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true))
 	return app, dir, first, second
 }
 
@@ -136,7 +136,7 @@ func TestUseIsolatedAdoptsTheSelectedGeneration(t *testing.T) {
 	runner.With(&runnertest.Fake{Code: 0}, func() {
 		captureClaude(t, app, "main", mainToken)
 	})
-	seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	runner.With(&runnertest.Fake{Code: 0}, func() {
 		code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, opts, constants.ToolClaude, "main") })
 		mustExit(t, constants.ExitOK, code, out)
@@ -144,7 +144,7 @@ func TestUseIsolatedAdoptsTheSelectedGeneration(t *testing.T) {
 	if err := app.adoptClaudeManagedGlobal(ctx, "main"); err != nil {
 		t.Fatal(err)
 	}
-	second := canonicalPath(t, seedClaudeGeneration(t, app, "main", managedSourceSecond, true))
+	second := canonicalPath(t, seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true))
 	runner.With(&runnertest.Fake{Code: 0}, func() {
 		code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, opts, constants.ToolClaude, "main") })
 		mustExit(t, constants.ExitOK, code, out)
@@ -310,7 +310,7 @@ func TestManagedLoginDeadlineCheck(t *testing.T) {
 // launch path; a shared-run home still refuses.
 func TestRunCurrentAcceptsAManagedLine(t *testing.T) {
 	app := managedSourceApp(t)
-	generation := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	generation := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	for _, tc := range []struct {
 		name, home string
 		// child scopes the process as a kae run -i --managed-login child.
@@ -386,7 +386,7 @@ func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
 		!strings.Contains(checks[0].Message.Error(), "cd "+dir+" && kae pin claude alt") {
 		t.Fatalf("doctor: %+v", checks)
 	}
-	if err := claudeLoginPlaceTaken(st, constants.ToolClaude, "main"); exitOf(err) != constants.ExitUnsafeRefused {
+	if err := claudeLoginPlaceTakenFor(st, constants.ToolClaude, "main"); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("capturing the old name: %v", err)
 	}
 
@@ -405,7 +405,7 @@ func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
 	}
 
 	// A login of its own moves the binding under the new name.
-	own := canonicalPath(t, seedClaudeGenerationAs(t, app, "alt", "main", managedSourceFirst, true))
+	own := canonicalPath(t, seedClaudeGeneration(t, app, "alt", "main", managedSourceFirst, true))
 	app.warnClaudeManagedRerender("alt", own)
 	if got := fragmentCredDir(t, dir); got != own {
 		t.Fatalf("re-render named %s, want %s", got, own)
@@ -488,7 +488,7 @@ func TestRenewalAcceptsABindingMovedWithoutRePin(t *testing.T) {
 		move func(t *testing.T, app *App) string
 	}{
 		{"moved to the own login", func(t *testing.T, app *App) string {
-			own := canonicalPath(t, seedClaudeGenerationAs(t, app, "alt", "main", managedSourceFirst, true))
+			own := canonicalPath(t, seedClaudeGeneration(t, app, "alt", "main", managedSourceFirst, true))
 			app.warnClaudeManagedRerender("alt", own)
 			return own
 		}},

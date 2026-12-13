@@ -33,7 +33,7 @@ func activationFixture(t *testing.T) (*App, string) {
 // login root of place, signed in as claude/main, and returns its path.
 func seedActivationGeneration(t *testing.T, app *App, place, generation string) string {
 	t.Helper()
-	return seedClaudeGenerationAs(t, app, place, "main", generation, false)
+	return seedClaudeGeneration(t, app, place, "main", generation, false)
 }
 
 func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
@@ -55,23 +55,25 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	if err != nil || filepath.Base(previous) != previousName {
 		t.Fatalf("previous selection = %q, error = %v", previous, err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, nextName, "different workspace", nil, nil); err == nil {
+	base := claudeActivationBase{OwnSelected: previous, Replaced: replaced}
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, base, nextName, "different workspace", nil, nil); err == nil {
 		t.Fatal("accepted activation without workspace confirmation")
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, nextName, digest, nil, nil); err != nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, base, nextName, digest, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, previousName, digest, nil, nil); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, base, previousName, digest, nil, nil); err == nil {
 		t.Fatal("accepted stale activation after the selected path changed")
 	}
 	selected, err := app.selectedClaudeNativeHome(shared)
 	if err != nil || filepath.Base(selected) != nextName {
 		t.Fatalf("selected = %q, error = %v", selected, err)
 	}
+	base.OwnSelected = selected
 	originalSync := patch.SyncFile
 	t.Cleanup(func() { patch.SyncFile = originalSync })
 	patch.SyncFile = func(*os.File) error { return errors.New("simulated interruption") }
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil, nil); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, base, previousName, digest, nil, nil); err == nil {
 		t.Fatal("accepted activation after a failed write")
 	}
 	unchanged, err := app.selectedClaudeNativeHome(shared)
@@ -83,7 +85,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		consent = false
 		return originalSync(file)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil,
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, base, previousName, digest, nil,
 		func(context.Context) bool { return consent }); err == nil {
 		t.Fatal("accepted activation after automatic maintenance consent was revoked")
 	}
@@ -102,7 +104,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		cancel()
 		return nil
 	}
-	if err := app.activateClaudeNativeHome(ctx, app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil, nil); !errors.Is(err, context.Canceled) {
+	if err := app.activateClaudeNativeHome(ctx, app.Paths.DataDir, name, base, previousName, digest, nil, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("activation canceled during selector sync returned %v", err)
 	}
 	if unchanged, err := app.selectedClaudeNativeHome(shared); err != nil || unchanged != selected {
@@ -133,7 +135,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		writeFile(t, filepath.Join(root, claudeNativeSelectorName), nextName+"\n")
 		return nil
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil, nil); exitOf(err) != constants.ExitUnsafeRefused {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, base, previousName, digest, nil, nil); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("activation returned %v after its root changed", err)
 	}
 	for _, dir := range []string{root, displaced} {

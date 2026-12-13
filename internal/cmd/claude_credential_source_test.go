@@ -22,7 +22,8 @@ const (
 )
 
 // managedSourceApp is an App whose data directory has no alias, so the
-// generation paths the resolver returns are the paths the fixtures write.
+// generation paths the resolver returns are the paths the fixtures write. It
+// registers claude/main, so main's generations can be adopted.
 func managedSourceApp(t *testing.T) *App {
 	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())
@@ -32,15 +33,6 @@ func managedSourceApp(t *testing.T) *App {
 	app := testAppAtHome(home, nil)
 	registerClaudeIdentity(t, app, "main")
 	return app
-}
-
-// seedClaudeGeneration creates a private generation of account's managed login
-// signed in as the account captureClaude (or registerClaudeIdentity) records
-// under that name and, when selected, points the selector at it. It registers
-// nothing: a test that adopts the generation registers the account first.
-func seedClaudeGeneration(t *testing.T, app *App, account, name string, selected bool) string {
-	t.Helper()
-	return seedClaudeGenerationAs(t, app, account, account, name, selected)
 }
 
 // registerClaudeIdentity saves claude/name's metadata with the identity
@@ -55,10 +47,12 @@ func registerClaudeIdentity(t *testing.T, app *App, name string) {
 	}
 }
 
-// seedClaudeGenerationAs is seedClaudeGeneration under the shared-run home of
-// place, signed in as the account captured under the name identity, without
-// registering anything.
-func seedClaudeGenerationAs(t *testing.T, app *App, place, identity, name string, selected bool) string {
+// seedClaudeGeneration creates a private generation of the managed login under
+// the shared-run home of place, signed in as the account captureClaude (or
+// registerClaudeIdentity) records under the name identity, and, when
+// selected, points the selector at it. It registers nothing: a test that
+// adopts the generation registers the account first.
+func seedClaudeGeneration(t *testing.T, app *App, place, identity, name string, selected bool) string {
 	t.Helper()
 	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(place))
 	dir := filepath.Join(root, name)
@@ -132,11 +126,11 @@ func TestResolveCredentialEntrySources(t *testing.T) {
 		t.Fatalf("an account with no managed login fell back or failed wrongly: %v", err)
 	}
 
-	seedClaudeGeneration(t, app, "main", managedSourceFirst, false)
+	seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, false)
 	if _, _, err := app.resolveCredentialEntry(ctx, constants.ToolClaude, "main", credentialSourceManaged); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("an unselected generation was used: %v", err)
 	}
-	selected := seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	selected := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
 	entry, ok, err = app.resolveCredentialEntry(ctx, constants.ToolClaude, "main", credentialSourceManaged)
 	if err != nil || !ok || entry != (envDir{credentialEnvVar(constants.ToolClaude), selected}) {
 		t.Fatalf("managed source = %+v, %t, %v; want %s", entry, ok, err, selected)
@@ -152,7 +146,7 @@ func TestResolveCredentialEntrySources(t *testing.T) {
 func TestClaudeManagedBindingGoldenFragments(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	selected := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	selected := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	dir := seedClaudePin(t, app, "main")
 	before := readFile(t, filepath.Join(dir, fragmentRelPath))
 	if err := app.adoptClaudeManagedPin(ctx, dir, "main"); err != nil {
@@ -221,7 +215,7 @@ CLAUDE_SECURESTORAGE_CONFIG_DIR = "$DATA/isolation/global/claude/main/.shared-ru
 func TestClaudeManagedAdoptionRefusesWithoutABinding(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	other := seedClaudePin(t, app, "side")
 	if err := app.adoptClaudeManagedPin(ctx, other, "main"); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("adopted a directory bound to another account: %v", err)
@@ -242,8 +236,8 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
 	registerClaudeIdentity(t, app, "side")
-	first := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
-	sideLogin := seedClaudeGeneration(t, app, "side", managedSourceFirst, true)
+	first := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+	sideLogin := seedClaudeGeneration(t, app, "side", "side", managedSourceFirst, true)
 
 	optedA, optedB := seedClaudePin(t, app, "main"), seedClaudePin(t, app, "main")
 	legacy := seedClaudePin(t, app, "main")
@@ -274,7 +268,7 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	second := seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	second := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
 	stale, err := app.rerenderClaudeManagedBindings("main", second)
 	if err != nil || len(stale) != 1 || stale[0] != (claudeManagedStale{binding: unmounted}) {
 		t.Fatalf("stale = %v, err = %v; want only the missing directory", stale, err)
@@ -335,7 +329,7 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 func TestClaudeManagedPinAndSelectionChangeDoNotInterleave(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	first := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	first := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	busyDir, freeDir, pending := seedClaudePin(t, app, "main"), seedClaudePin(t, app, "main"), seedClaudePin(t, app, "main")
 	for _, dir := range []string{busyDir, freeDir} {
 		if err := app.adoptClaudeManagedPin(ctx, dir, "main"); err != nil {
@@ -367,7 +361,7 @@ func TestClaudeManagedPinAndSelectionChangeDoNotInterleave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	second := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
 	_, stderr := captureStderr(t, func() int {
 		app.warnClaudeManagedRerender("main", second)
 		return 0
@@ -397,11 +391,11 @@ func TestClaudeManagedPinAndSelectionChangeDoNotInterleave(t *testing.T) {
 
 func TestClaudeGenerationRetention(t *testing.T) {
 	app := managedSourceApp(t)
-	first := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	first := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	if !retained(t, app, "main", first) {
 		t.Fatal("the selected generation is not retained")
 	}
-	second := seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	second := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
 	if retained(t, app, "main", first) {
 		t.Fatal("an unreferenced earlier generation is retained")
 	}
@@ -466,7 +460,7 @@ func retained(t *testing.T, app *App, account, loginDir string) bool {
 func TestGlobalManagedRecordFollowsTheSyncedAccount(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	syncClaude(t, app, "main")
 	if err := app.adoptClaudeManagedGlobal(ctx, "main"); err != nil {
 		t.Fatal(err)
@@ -492,12 +486,12 @@ func TestGlobalManagedRecordFollowsTheSyncedAccount(t *testing.T) {
 func TestClaudeManagedRerenderReportsALaggingRecord(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
-	first := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	first := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	dir := seedClaudePin(t, app, "main")
 	if err := app.adoptClaudeManagedPin(ctx, dir, "main"); err != nil {
 		t.Fatal(err)
 	}
-	second := seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	second := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
 	busy, err := lock.Acquire(app.Paths.LocksDir(), lockNameState)
 	if err != nil {
 		t.Fatal(err)
@@ -542,12 +536,12 @@ func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
 	app.Paths.DataDir = alias
 	ctx := t.Context()
 	registerClaudeIdentity(t, app, "main")
-	seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
 	syncClaude(t, app, "main")
 	if err := app.adoptClaudeManagedGlobal(ctx, "main"); err != nil {
 		t.Fatal(err)
 	}
-	seedClaudeGeneration(t, app, "main", managedSourceSecond, true)
+	seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
 	canonical, err := app.canonicalClaudeApp(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -604,7 +598,7 @@ func TestManagedAdoptionChecksTheIdentity(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			dir := seedClaudeGenerationAs(t, app, "side", tc.identity, managedSourceFirst, true)
+			dir := seedClaudeGeneration(t, app, "side", tc.identity, managedSourceFirst, true)
 			_, release, err := app.claudeManagedAdoption(t.Context(), "side")
 			if tc.want == "" {
 				if err != nil {

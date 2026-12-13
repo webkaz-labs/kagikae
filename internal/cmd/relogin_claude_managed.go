@@ -185,9 +185,9 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	}
 	// The selector the new generation is published into is the account's own;
 	// after a rename it differs from the one the login replaced.
-	previous := replaced
+	base := claudeActivationBase{OwnSelected: replaced, Replaced: replaced}
 	if loginHome != ownHome {
-		if previous, err = app.selectedClaudeNativeHome(ownHome); err != nil {
+		if base.OwnSelected, err = app.selectedClaudeNativeHome(ownHome); err != nil {
 			return err
 		}
 	}
@@ -447,7 +447,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			return errReviewedChromeProfileChanged()
 		}
 	}
-	if err := app.activateClaudeNativeHome(ctx, configuredData, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, generation, workspace, candidateInfo, authorize); err != nil {
+	if err := app.activateClaudeNativeHome(ctx, configuredData, name, base, generation, workspace, candidateInfo, authorize); err != nil {
 		return err
 	}
 	applied = true

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -407,15 +406,17 @@ func readFragmentWith(dir string, parse func(string) (fragmentInfo, error)) (fra
 // the modes kae writes, or "" (the field left out) for a missing or unrecognized
 // record, so no report echoes a token outside its contract (docs/CLI.md
 // § `kae ls --pins --json`).
-func reportedPinMode(mode string) string {
-	if slices.Contains(reportedPinModes, mode) {
-		return mode
+func reportedPinMode(mode string) constants.PinMode {
+	switch mode {
+	case constants.ModeShared:
+		return constants.PinModeShared
+	case constants.ModeIsolated:
+		return constants.PinModeIsolated
+	case constants.ModeTree:
+		return constants.PinModeTree
 	}
 	return ""
 }
-
-// reportedPinModes are the recorded modes a report publishes.
-var reportedPinModes = []string{constants.ModeShared, constants.ModeIsolated, constants.ModeTree}
 
 // parseDirFragment extracts the kae: comment records from a fragment. The [env]
 // block is mise's; kae's own metadata lives in the # kae: header lines.

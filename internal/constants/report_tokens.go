@@ -263,3 +263,6 @@ const (
 )
 
 func (PinMode) Tokens() []string { return tokens(PinModeShared, PinModeIsolated, PinModeTree) }
+
+// Place is the place row mode of a binding's mode; every PinMode is one.
+func (m PinMode) Place() PlaceMode { return PlaceMode(m) }

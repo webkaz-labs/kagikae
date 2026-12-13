@@ -553,7 +553,7 @@ func (app *App) userLevel(pc *placeContext, tool string) (placeRow, error) {
 	case b != nil:
 		if dir, ok := app.boundStoreDir(b.pinID, tool, b.info); ok {
 			row.Path = dir
-			row.Source, row.Mode, row.Account = constants.PlaceSourcePin, constants.PlaceMode(reportedPinMode(b.info.Mode)), b.info.Accounts[tool]
+			row.Source, row.Mode, row.Account = constants.PlaceSourcePin, reportedPinMode(b.info.Mode).Place(), b.info.Accounts[tool]
 			break
 		}
 		fallthrough
@@ -743,7 +743,7 @@ func pinPlaces(dirs []boundDir) []placeRow {
 		rows = append(rows, placeRow{
 			Group: constants.PlaceGroupPin, Kind: constants.PlaceKindBoundDirectory,
 			Path: dir.Directory, Exists: true, InEffect: dir.Governing,
-			Source: constants.PlaceSourcePin, Mode: constants.PlaceMode(dir.Mode),
+			Source: constants.PlaceSourcePin, Mode: dir.Mode.Place(),
 		})
 	}
 	return numberPlaces(rows)

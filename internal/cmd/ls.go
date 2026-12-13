@@ -178,7 +178,7 @@ func buildLsPins(app *App, governing string) (*pinsReport, error) {
 		dirs = append(dirs, boundDir{
 			Directory: pin.Dir,
 			Profile:   info.Profile,
-			Mode:      constants.PinMode(reportedPinMode(info.Mode)),
+			Mode:      reportedPinMode(info.Mode),
 			Accounts:  info.Accounts,
 			Stores:    app.bindingConfigStores(pin.PinID, info),
 			Current:   cwd != "" && pin.Dir == cwd,

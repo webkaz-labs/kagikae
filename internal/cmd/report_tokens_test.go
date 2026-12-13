@@ -665,14 +665,11 @@ var reportEnums = []struct {
 	{pointer: "#/$defs/place_row/properties/source", fields: []string{"cmd.placeRow.Source"}},
 	{
 		pointer: "#/$defs/place_row/properties/mode", fields: []string{"cmd.placeRow.Mode"},
-		// A fragment's record reaches a report only through reportedPinMode.
-		via: map[string][]string{"strings.TrimPrefix(line, fragModePrefix)": reportedPinModes},
+		// PinMode.Place converts a binding's mode; reportedPinMode returns only these.
+		via: map[string][]string{"m": constants.PinMode("").Tokens()},
 	},
 	{pointer: "#/$defs/place_row/properties/applies/items", fields: []string{"cmd.placeRow.Applies"}},
-	{
-		pointer: "#/$defs/bound_directory/properties/mode", fields: []string{"cmd.boundDir.Mode"},
-		via: map[string][]string{"strings.TrimPrefix(line, fragModePrefix)": reportedPinModes},
-	},
+	{pointer: "#/$defs/bound_directory/properties/mode", fields: []string{"cmd.boundDir.Mode"}},
 	{
 		pointer: "#/$defs/ls_group_report/properties/group", fields: []string{"cmd.groupLsReport.Group"},
 		via: map[string][]string{"positionals[0]": constants.PlaceGroups, "bound[0]": constants.Tools, "matches[0]": constants.Tools},

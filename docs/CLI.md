@@ -5067,9 +5067,10 @@ It covers every JSON report kae prints: the error object, each report this
 document describes, each line of `kae quota watch --json` and
 `kae relogin --watch --json`, and the internal `kae __install` and
 `kae __chrome-profiles` replies. The prose here owns what the schema cannot
-say, such as when a field is present and what its values mean. A
-`<!-- schema: #/$defs/X -->` line before an example below names the entry a test
-validates that example against.
+say, such as when a field is present and what its values mean. Every JSON
+example in this document follows a marker line: `<!-- schema: #/$defs/X -->`
+names the entry a test validates the example against, and
+`<!-- schema: none, <reason> -->` marks one that is not a kae report.
 
 ## JSON Reports
 

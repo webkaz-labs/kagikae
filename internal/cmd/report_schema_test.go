@@ -600,11 +600,17 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 		if match == nil {
 			continue
 		}
-		if i+1 >= len(lines) || lines[i+1] != "```json" {
+		var fence []string
+		if i+1 < len(lines) {
+			fence = jsonFence.FindStringSubmatch(lines[i+1])
+		}
+		if fence == nil {
 			t.Errorf("CLI.md:%d: the schema marker is not followed by a ```json block", i+1)
 			continue
 		}
-		end := slices.Index(lines[i+2:], "```")
+		end := slices.IndexFunc(lines[i+2:], func(line string) bool {
+			return strings.HasPrefix(strings.TrimSpace(line), fence[1])
+		})
 		if end < 0 {
 			t.Fatalf("CLI.md:%d: unterminated example", i+2)
 		}
@@ -634,6 +640,10 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 	checkJSONMarkers(t, lines)
 }
 
+// jsonFence is the opening fence of a JSON code block; group 1 is the fence
+// run its closing line starts with.
+var jsonFence = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*json\\b")
+
 // notAReportMarker precedes a ```json block in CLI.md that shows another
 // program's file rather than a kae report.
 var notAReportMarker = regexp.MustCompile(`^<!-- schema: none, [^>]+ -->$`)
@@ -643,7 +653,7 @@ var notAReportMarker = regexp.MustCompile(`^<!-- schema: none, [^>]+ -->$`)
 func checkJSONMarkers(t *testing.T, lines []string) {
 	t.Helper()
 	for i, line := range lines {
-		if strings.TrimSpace(line) != "```json" {
+		if !jsonFence.MatchString(line) {
 			continue
 		}
 		previous := ""
@@ -680,10 +690,10 @@ var tokenFieldName = regexp.MustCompile(`^(tool|status|state|scope|reason|source
 
 // tokenFieldPaths are token fields whose names tokenFieldName misses.
 var tokenFieldPaths = []string{
-	"doctor_report/properties/platform", // runtime.GOOS of a build kae ships
-	"relogin_preview_report/properties/evidence",
-	"uninstall_report/properties/discovery",
-	"uninstall_report/properties/integrations",
+	"doctor_report/properties/platform",          // runtime.GOOS of a build kae ships
+	"relogin_preview_report/properties/evidence", // a constants.ReloginEvidence* token
+	"uninstall_report/properties/discovery",      // a constants.Uninstall* status
+	"uninstall_report/properties/integrations",   // a constants.Uninstall* status
 }
 
 // freeTokenNamedFields are fields tokenFieldName matches that hold no fixed
@@ -695,111 +705,111 @@ var freeTokenNamedFields = map[string]string{
 // unboundTokenFields are the token fields still typed as plain strings
 // (docs/ROADMAP.md § JSON report schema). Binding one removes it here.
 var unboundTokenFields = []string{
-	"codex_connection_thread/properties/turn_state",
-	"doctor_report/properties/platform",
-	"relogin_preview_report/properties/evidence",
-	"uninstall_report/properties/discovery",
-	"uninstall_report/properties/integrations",
 	"account_rename_report/properties/tool",
 	"account_rm_report/properties/tool",
 	"account_row/properties/driver",
 	"account_set_identity_report/properties/tool",
 	"adoption_summary/properties/state",
 	"backup_item/properties/reason",
-	"capture_result/properties/tool",
 	"capture_result/properties/driver",
+	"capture_result/properties/tool",
 	"chrome_profiles_report/properties/tool",
 	"claude_registry_row/properties/status",
 	"claude_registry_state/properties/state",
 	"codex_connection_row/properties/route",
+	"codex_connection_thread/properties/turn_state",
 	"codex_session_row/properties/status",
 	"codex_startup/properties/stage",
+	"doctor_report/properties/platform",
 	"doctor_report/properties/secret_backend",
 	"env_profile_item/properties/tool",
 	"error_report/properties/reason",
 	"global_isolate_result/properties/tool",
 	"herdr_session/properties/herdr_status",
-	"herdr_session_reference/properties/source",
 	"herdr_session_reference/properties/kind",
+	"herdr_session_reference/properties/source",
 	"install_report/properties/source",
 	"install_report/properties/status",
 	"list_issue/properties/code",
 	"pin_apply_report/properties/tool",
 	"pin_preview_report/properties/tool",
-	"preservation_item/properties/tool",
 	"preservation_item/properties/state",
+	"preservation_item/properties/tool",
 	"preserved_selection/properties/tool",
 	"profile_report/properties/action",
 	"quota_pick_finding/properties/reason",
 	"quota_watch_account/properties/unavailable_reason",
-	"relogin_automatic_claude_report/properties/status",
 	"relogin_automatic_claude_report/properties/reason",
+	"relogin_automatic_claude_report/properties/status",
 	"relogin_automatic_report/properties/status",
 	"relogin_chrome_profile/properties/directory_status",
-	"relogin_claude_global_report/properties/tool",
 	"relogin_claude_global_report/properties/scope",
 	"relogin_claude_global_report/properties/status",
-	"relogin_claude_managed_report/properties/tool",
+	"relogin_claude_global_report/properties/tool",
 	"relogin_claude_managed_report/properties/scope",
 	"relogin_claude_managed_report/properties/status",
-	"relogin_codex_report/properties/tool",
-	"relogin_codex_report/properties/scope",
+	"relogin_claude_managed_report/properties/tool",
 	"relogin_codex_report/properties/method",
+	"relogin_codex_report/properties/scope",
 	"relogin_codex_report/properties/status",
-	"relogin_due_row/properties/tool",
-	"relogin_due_row/properties/scope_state",
-	"relogin_due_row/properties/scope",
+	"relogin_codex_report/properties/tool",
 	"relogin_due_row/properties/occupancy",
-	"relogin_preview_report/properties/tool",
-	"relogin_preview_report/properties/scope",
+	"relogin_due_row/properties/scope",
+	"relogin_due_row/properties/scope_state",
+	"relogin_due_row/properties/tool",
+	"relogin_preview_report/properties/evidence",
 	"relogin_preview_report/properties/occupancy",
 	"relogin_preview_report/properties/reason",
-	"relogin_verification_report/properties/tool",
+	"relogin_preview_report/properties/scope",
+	"relogin_preview_report/properties/tool",
 	"relogin_verification_report/properties/status",
-	"relogin_watch_row/properties/tool",
-	"relogin_watch_row/properties/status",
-	"relogin_watch_row/properties/scope",
+	"relogin_verification_report/properties/tool",
 	"relogin_watch_row/properties/managed_renewal_status",
+	"relogin_watch_row/properties/scope",
+	"relogin_watch_row/properties/status",
+	"relogin_watch_row/properties/tool",
 	"resident_entry/properties/kind",
 	"resident_entry/properties/observed",
 	"resident_entry/properties/outcome",
 	"restored_item/properties/tool",
-	"run_resume_preview_report/properties/tool",
 	"run_resume_preview_report/properties/route",
-	"session_adoption_row/properties/state",
+	"run_resume_preview_report/properties/tool",
 	"session_adoption_row/properties/reason",
-	"sessions_claude_report/properties/tool",
-	"sessions_claude_report/properties/source",
+	"session_adoption_row/properties/state",
 	"sessions_claude_report/properties/scope",
+	"sessions_claude_report/properties/source",
 	"sessions_claude_report/properties/state",
-	"sessions_codex_report/properties/tool",
-	"sessions_codex_report/properties/source",
+	"sessions_claude_report/properties/tool",
 	"sessions_codex_report/properties/scope",
+	"sessions_codex_report/properties/source",
 	"sessions_codex_report/properties/state",
-	"sessions_herdr_report/properties/tool",
-	"sessions_herdr_report/properties/source",
+	"sessions_codex_report/properties/tool",
 	"sessions_herdr_report/properties/scope",
+	"sessions_herdr_report/properties/source",
 	"sessions_herdr_report/properties/state",
-	"statusline_diagnose_report/properties/status",
-	"statusline_diagnose_report/properties/scope",
+	"sessions_herdr_report/properties/tool",
 	"statusline_diagnose_report/properties/reason",
+	"statusline_diagnose_report/properties/scope",
+	"statusline_diagnose_report/properties/status",
 	"switch_action/properties/kind",
-	"switch_result/properties/tool",
 	"switch_result/properties/driver",
 	"switch_result/properties/session_adoption",
-	"tool_status/properties/tool",
+	"switch_result/properties/tool",
 	"tool_status/properties/driver",
-	"uninstall_item/properties/kind",
+	"tool_status/properties/tool",
 	"uninstall_item/properties/action",
+	"uninstall_item/properties/kind",
 	"uninstall_item/properties/outcome",
 	"uninstall_item/properties/reason",
+	"uninstall_report/properties/discovery",
+	"uninstall_report/properties/integrations",
 	"version_report/properties/contract",
 	"window_conflict/properties/reason",
 }
 
-// TestTokenFieldsAreBound fails a token field, one tokenFieldName matches or
-// tokenFieldPaths names, that is a plain string (or a plain string or null)
-// and neither bound nor listed, and a listed field that is now bound or gone.
+// TestTokenFieldsAreBound fails a name- or path-listed, plain or nullable
+// string field (tokenFieldName, tokenFieldPaths) that is neither bound nor
+// listed, and a listed field that is now bound or gone.
 // It reads the raw document, where a field's path is its place in the file.
 func TestTokenFieldsAreBound(t *testing.T) {
 	var document struct {

@@ -2226,8 +2226,8 @@ Alongside the slices:
 - Bind the token fields still typed as plain strings to enum types in
   `internal/constants` and their schema entries. `unboundTokenFields` in
   `internal/cmd/report_schema_test.go` lists them, and `TestTokenFieldsAreBound`
-  fails a token-named string field missing from it; the item is done when the
-  list is empty.
+  fails a name- or path-listed, plain or nullable string field missing from
+  it; the item is done when the list is empty.
 
 ### Approval — JSON report schema (2026-12-13)
 

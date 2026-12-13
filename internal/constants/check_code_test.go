@@ -12,10 +12,10 @@ import (
 )
 
 // TestCheckCodesListsEveryCheckConstant reads this package's source: every
-// Check<Name> constant and every constant typed CheckCode must appear in
-// checkCodes, the list CheckCode.Tokens and
-// so the schema's check_code enum come from. The type alone cannot hold that,
-// since a new constant compiles whether or not the list names it.
+// Check-named or CheckCode-typed constant must appear in checkCodes, the list
+// CheckCode.Tokens and so the schema's check_code enum come from. The type
+// alone cannot hold that, since a new constant compiles whether or not the
+// list names it.
 func TestCheckCodesListsEveryCheckConstant(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -43,10 +43,13 @@ func TestCheckCodesListsEveryCheckConstant(t *testing.T) {
 				if !ok {
 					continue
 				}
-				typed, _ := value.Type.(*ast.Ident)
 				for i, ident := range value.Names {
+					var initial ast.Expr
+					if i < len(value.Values) {
+						initial = value.Values[i]
+					}
 					switch {
-					case gen.Tok == token.CONST && (checkName.MatchString(ident.Name) || typed != nil && typed.Name == "CheckCode"):
+					case gen.Tok == token.CONST && (checkName.MatchString(ident.Name) || isCheckCodeType(value.Type, initial)):
 						declared = append(declared, ident.Name)
 					case gen.Tok == token.VAR && ident.Name == "checkCodes" && i < len(value.Values):
 						list, ok := value.Values[i].(*ast.CompositeLit)
@@ -74,4 +77,25 @@ func TestCheckCodesListsEveryCheckConstant(t *testing.T) {
 	if len(listed) != len(declared) {
 		t.Errorf("checkCodes lists %d names for %d Check constants", len(listed), len(declared))
 	}
+}
+
+// isCheckCodeType reports whether a constant is typed CheckCode: declared with
+// the type CheckCode, parenthesized or not, or valued CheckCode(...).
+func isCheckCodeType(declared, initial ast.Expr) bool {
+	isCheckCode := func(e ast.Expr) bool {
+		for {
+			paren, ok := e.(*ast.ParenExpr)
+			if !ok {
+				break
+			}
+			e = paren.X
+		}
+		ident, ok := e.(*ast.Ident)
+		return ok && ident.Name == "CheckCode"
+	}
+	if declared != nil && isCheckCode(declared) {
+		return true
+	}
+	call, ok := initial.(*ast.CallExpr)
+	return ok && isCheckCode(call.Fun)
 }

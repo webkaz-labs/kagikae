@@ -147,9 +147,12 @@ encoder always writes the key, each leaf's JSON type (a time is a `date-time`
 string), and `null` admitted wherever a nil value, or a pointer to a nil slice
 or map, encodes as `null`; that every report `$defs` entry has a Go type; and
 that the annotated `docs/CLI.md` examples validate, every ```` ```json ````
-block in it carrying a schema marker or a `<!-- schema: none, ... -->` reason. The type comparison walks the compiled schema (`*jsonschema.Schema`)
-and reads the raw document only for the `$defs` names; the token-field check
-below walks the raw document, where a field's path is its place in the file.
+block in it carrying a schema marker or a `<!-- schema: none, ... -->` reason.
+The closed check also refuses a node with more than one type, so a nullable
+value is an `anyOf` with `null`. The type comparison walks the compiled schema
+(`*jsonschema.Schema`) and reads the raw document only for the `$defs` names;
+the token-field check below walks the raw document, where a field's path is
+its place in the file.
 Types carry the rest: a field whose schema has an enum must have a
 `constants.Enum` type whose `Tokens` equal the enum, and an always-written list
 or map uses `reportschema.List` or `Map`, which encode nil as `[]` or `{}`. The

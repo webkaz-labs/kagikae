@@ -201,11 +201,21 @@ func (app *App) claudeSnapshotIdentityDigest(ctx context.Context, acc account.Ac
 	return claudeadapter.OAuthIdentityDigest(data)
 }
 
+// claudeRunChild returns the account of a Claude child kae launched with a
+// run scope, when the scope matches the child's own environment, and "" for
+// any other process.
+func claudeRunChild(getenv func(string) string) string {
+	scope := getenv(constants.EnvKaeClaudeRunAccount)
+	name, _, _ := strings.Cut(scope, ":")
+	if config.ValidName(name) && scope == claudeRunScope(name, getenv) {
+		return name
+	}
+	return ""
+}
+
 func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, string) {
 	credDir := env.Getenv(credentialEnvVar(constants.ToolClaude))
-	scope := env.Getenv(constants.EnvKaeClaudeRunAccount)
-	name, _, _ := strings.Cut(scope, ":")
-	if config.ValidName(name) && scope == claudeRunScope(name, env.Getenv) {
+	if name := claudeRunChild(env.Getenv); name != "" {
 		return name, constants.ClaudeLaunchScopeTemporaryShared
 	}
 	if credDir == "" {
@@ -214,7 +224,7 @@ func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, stri
 	if name := claudeManagedLineAccount(p, credDir); name != "" {
 		return name, constants.ClaudeLaunchScopeManagedLogin
 	}
-	name = filepath.Base(credDir)
+	name := filepath.Base(credDir)
 	if p.CredStoreDir(constants.ToolClaude, name) != credDir {
 		return "", constants.ClaudeLaunchScopeUnmanaged
 	}

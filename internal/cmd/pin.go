@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -56,7 +57,7 @@ func CmdPin(ctx context.Context, args []string) int {
 		return guardedPin(ctx, opts, parsed, positionals, reviewDigest)
 	}
 	if opts.DryRun {
-		return previewPin(opts, parsed, positionals)
+		return previewPin(ctx, opts, parsed, positionals)
 	}
 	mode, ok := resolvePinMode(shared, isolated, tree)
 	if !ok {
@@ -210,17 +211,17 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	// adopts the selected generation, under the native lease held until the
 	// record is written.
 	var managedAccount, managedDir string
-	for i, e := range entries {
-		if e.Warning != "" || !app.claudePinStaysManaged(e.Tool, e.Account, prevBinding) {
-			continue
-		}
-		entry, release, err := app.claudeManagedAdoption(ctx, e.Account)
+	if i := slices.IndexFunc(entries, func(e isolationEntry) bool { return e.Tool == constants.ToolClaude && e.Warning == "" }); i >= 0 {
+		e := entries[i]
+		dir, release, err := app.adoptIfManaged(ctx, e.Account, app.claudePinStaysManaged(e.Tool, e.Account, prevBinding))
 		if err != nil {
 			return finish(opts, err)
 		}
 		defer release()
-		entries[i].CredDir = entry.dir
-		managedAccount, managedDir = e.Account, entry.dir
+		if dir != "" {
+			entries[i].CredDir = dir
+			managedAccount, managedDir = e.Account, dir
+		}
 	}
 	if err := app.recordPinnedDir(pinID, absDir); err != nil {
 		return finish(opts, err)

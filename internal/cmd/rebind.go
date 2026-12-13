@@ -111,14 +111,13 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	// account's managed login stays on it and adopts the selected generation, under
 	// the native lease held until the record is written.
 	credDir := app.credStoreDir(tool, accountName)
-	managedDir := ""
-	if app.claudePinStaysManaged(tool, accountName, info) {
-		entry, release, err := app.claudeManagedAdoption(ctx, accountName)
-		if err != nil {
-			return err
-		}
-		defer release()
-		credDir, managedDir = entry.dir, entry.dir
+	managedDir, release, err := app.adoptIfManaged(ctx, accountName, app.claudePinStaysManaged(tool, accountName, info))
+	if err != nil {
+		return err
+	}
+	defer release()
+	if managedDir != "" {
+		credDir = managedDir
 	}
 	nextConfig := mode.storeDir(app.Paths, pinID, tool, accountName)
 	app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, tool, info,

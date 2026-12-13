@@ -73,6 +73,10 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
 				withReason(constants.ReloginReasonUnavailable))
 		}
+		if target.scope == constants.ReloginScopeSharedRun {
+			// The unnamed relogin there runs the named shared-config login.
+			return app.previewManagedClaudeRelogin(ctx, opts, name, target, nil)
+		}
 		return app.reportReloginPreview(ctx, opts, tool, name, target)
 	}
 	recorded, err := app.loadState()
@@ -351,7 +355,9 @@ func (app *App) resolveReloginTarget(ctx context.Context, tool, name, requested 
 				"cannot verify the %s store for %s/%s; use --scope to inspect another store", scope, tool, name).
 				withReason(constants.ReloginReasonUnavailable)
 		}
-		if target.scope == "" {
+		if target.scope == "" || requested != "" && target.scope != requested {
+			// A requested scope names its own store: a bound directory on the
+			// managed login is the shared-config target, not a directory store.
 			continue
 		}
 		if slices.ContainsFunc(candidates, func(candidate reloginTarget) bool {

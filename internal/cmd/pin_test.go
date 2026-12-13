@@ -53,7 +53,7 @@ func TestPinBusyClaudePreservesLinksAndBinding(t *testing.T) {
 	if err := os.Symlink(oldTarget, link); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := app.planRebind("claude", "main")
+	plan, err := app.planRebind(t.Context(), "claude", "main")
 	if err != nil {
 		t.Fatal(err)
 	}

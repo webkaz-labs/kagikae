@@ -597,6 +597,15 @@ there is a try: a busy native lease refuses the adoption with `lock_busy`, and
 a busy pin lock leaves that binding on its earlier generation. Neither side
 waits, so the crossing cannot deadlock.
 
+Re-running `kae pin` over an opted-in directory takes the pin lock, the
+account's store preparation lease, the shared native lease, then the state
+lock; the preparation lease waits at most a bounded time and the native lease
+is a try, so it crosses enrollment the same way. `kae use -i` that keeps the
+global binding on the managed login takes the shared native lease after the
+lifecycle locks and writes the record through the synced seam. Unnamed `kae
+relogin` in a directory on the managed login takes no pin lock: it runs the
+named enrollment, with its leases in its order.
+
 Automatic use holds lifecycle readers for its profile targets while inspecting
 state/fragment consistency under the state lock and applying the shared subset.
 It uses the existing switch transaction for that subset; retained tools never

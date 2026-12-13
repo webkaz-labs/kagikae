@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Bindings on a Claude managed login: `kae doctor --json` adds the check code
+  `managed_binding` for a bound directory that names a previous generation,
+  another spelling of the selected one, or an account with no selected login,
+  and reports the selected login's deadline as `credential_stale` or
+  `credential_expiring`. The statusline reports such a shell with the scope
+  `managed_login`. Unnamed `kae relogin` there renews the managed login, and
+  `--scope directory` there exits `7`; a generation of another account exits
+  `10`. `kae preservation restore` into such a directory exits `10`. Re-running
+  `kae pin` or `kae use -i` keeps the binding on the managed login and exits
+  `10` (`managed_login_required`) without a selected login, or `4` while the
+  native lease is busy. `kae run --current` accepts such a shell unless it is a
+  `kae run -i --managed-login` child.
+
+- `state.json` carries `state_version` `2` while it holds managed-binding
+  records. kae refuses a file with a higher version; kae v0.25.0 and earlier
+  read the file and drop the records when they rewrite it.
+
 - `kae quota watch` explains by default, in JSON and text, why a row obtained
   no new reading: an unreadable, missing or expired saved credential, a
   managed Claude read that could not start (lease held, Keychain item not

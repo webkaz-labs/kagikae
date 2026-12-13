@@ -701,7 +701,8 @@ kae pin main
 管理ログインを選んだ Claude アカウントでは、`kae doctor` は保存済み認証の失効を知らせるときに、
 `kae run claude <account>` の管理起動は引き続き使えることを添えます。管理ログインの期限が過ぎている場合は添えません。
 Claude の認証情報の参照先が管理ログインの世代になっている固定ディレクトリは、`kae doctor` が別に知らせます。
-選択中でない世代を指していれば、その場所で `kae pin claude <account>` を実行すると選択中の世代に移ります。
+選択中でない世代や、選択中の世代を別の書き方のパスで指していれば、その場所で `kae pin claude <account>` を実行すると選択中の世代に移ります。
+そのアカウントに選択中の管理ログインがなければ、`kae relogin claude <account> --scope shared-config` で登録します。
 Claude のローカルのログイン記録が、そのアカウントの保存済み記録と食い違う場合、
 `kae status` と `kae doctor` は利用中の認証の期限をそのアカウントに表示しません。
 
@@ -711,6 +712,7 @@ Claude のローカルのログイン記録が、そのアカウントの保存�
 | グローバルで有効なアカウントに再ログインしたい | 固定したディレクトリの外で、対応ツールの `kae relogin <tool>`（新しいログインをそのまま使います） |
 | グローバルで有効でない保存済みアカウントに再ログインしたい | 対応ツールで `kae add --restore <tool> <account>`（ログインの後、有効なアカウントのログインに戻します。有効なアカウントには使えません） |
 | 固定ディレクトリのアカウントに再ログインしたい | その場所で `kae status` を確認し、対応する `kae relogin <tool>`。Claude の参照先が管理ログインのディレクトリでは、`kae relogin claude <account> --scope shared-config` と同じく管理ログインを更新します |
+| 管理ログインを参照する固定ディレクトリの端末から、もう一つ起動したい | その端末で `kae run --current claude` を使えます。`kae run -i --managed-login` で起動した端末の中では使えないので、通常の端末から起動します |
 | macOS で `kae doctor` が Claude の `plaintext_fallback` を報告した | 表の下の「Claude の平文の認証ファイル」の手順に従います |
 | kae にログイン機能がないツール | 公式ツールでログインし、対象ストアと本人のアカウントを確認して `--no-login` で保存 |
 | グローバル切替前の内容を戻したい | `kae backup list` で対象を確認し、`kae rollback --to <backup-id>` |

@@ -338,6 +338,14 @@ matches.
   rename and with another `use -i` for that tool, while unrelated tools remain
   independent. A busy lifecycle lock exits `4` (`lock_busy`).
 
+  When the global record names the Claude account `use -i` selects again, the
+  global home stays on that account's
+  [managed login](ADAPTERS.md#managed-login-source) and adopts the selected
+  generation under the account's shared native lease. That `use -i` fails
+  rather than fall back to the credential store: with exit `10`
+  (`managed_login_required`) when the account has no selected managed login,
+  and with exit `4` (`lock_busy`) while a selection change holds the lease.
+
 **Resident processes (codex).** codex's managed daemon, the ChatGPT desktop app and
 long-running codex sessions may keep using their previous account after kae rewrites
 the live credential ([ADAPTERS.md](ADAPTERS.md) § Resident processes). For a switch
@@ -2444,20 +2452,21 @@ Contract:
   it on purpose) is **not** pinned for this purpose: what is bound comes from the mise
   fragment, so it gets the global form, which writes nothing into that store.
 - The bound store not being there → exit `7`, naming `kae pin <tool> <account>`.
-- A bound directory whose Claude credential line names a generation of its
-  account's [managed login](ADAPTERS.md#managed-login-source) has no store of
-  its own. `kae relogin` there renews that login as
-  `kae relogin claude <account> --scope shared-config` does, under the account's
-  native lease, and the named form counts the directory as that shared-config
-  target. A line naming another account's generation is refused (exit `10`)
-  before any login starts. The global isolated home on a managed login keeps the
-  global form.
   kae recomputes the store path from a hash of the directory's *current* path, while
   what the tool reads there is the literal value the fragment exports; a directory
   that moved keeps its fragment and gets a different hash, so logging in would create
   a store nothing reads. `kae pin` always materializes the store, so its absence is
   the signal the two have diverged. This refusal comes before the secret backend is
   opened and before the pin lock is taken.
+- A bound directory whose Claude credential line names a generation of its
+  account's [managed login](ADAPTERS.md#managed-login-source) has no store of
+  its own. `kae relogin` there renews that login as
+  `kae relogin claude <account> --scope shared-config` does, under the account's
+  native lease, and `--dry-run` there previews that login. The named form counts
+  the directory as that shared-config target; `--scope directory` there finds
+  no store (exit `7`). A line naming another account's generation is refused
+  (exit `10`) before any login starts. The global isolated home on a managed
+  login keeps the global form.
 - When the binding uses Claude's account-keyed credential store, an active
   kae launch holding that account's lease stops relogin before preservation
   or login (`lock_busy`, exit `4`). Close other sessions using the same

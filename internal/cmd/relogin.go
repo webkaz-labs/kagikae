@@ -327,6 +327,10 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		switch claudeManagedLineAccount(app.Paths, fragment.CredDirs[tool]) {
 		case "":
 		case accountName:
+			// As on the named path: an interrupt cancels the login, so the
+			// candidate generation is discarded rather than published.
+			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+			defer stop()
 			return runNamedClaudeRelogin(ctx, app, opts, accountName, constants.ReloginScopeSharedRun, claude.StageNativeConfigLogin)
 		default:
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))

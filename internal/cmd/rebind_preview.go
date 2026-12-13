@@ -73,7 +73,7 @@ type rebindReviewArtifact struct {
 	Present bool
 }
 
-func previewPin(opts commonOpts, parsed *flag.FlagSet, positionals []string) int {
+func previewPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string) int {
 	if len(positionals) != 2 {
 		return finish(opts, errf(constants.ExitUsage, "--dry-run requires the single-tool form: kae pin --dry-run <tool> <account>"))
 	}
@@ -94,7 +94,7 @@ func previewPin(opts commonOpts, parsed *flag.FlagSet, positionals []string) int
 			"--shared/--isolated/--tree do not apply to `kae pin <tool> <account>`; the directory's existing mode is left unchanged"))
 	}
 	app := newApp(opts.ConfigPath)
-	reviewed, err := app.planRebind(positionals[0], positionals[1])
+	reviewed, err := app.planRebind(ctx, positionals[0], positionals[1])
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -114,7 +114,7 @@ func previewPin(opts commonOpts, parsed *flag.FlagSet, positionals []string) int
 
 // planRebind validates the exact directory binding and capture metadata
 // without opening the secret backend or taking a lock.
-func (app *App) planRebind(tool, accountName string) (rebindPlan, error) {
+func (app *App) planRebind(ctx context.Context, tool, accountName string) (rebindPlan, error) {
 	if !config.ValidFileName(accountName) {
 		return rebindPlan{}, errf(constants.ExitUsage, "invalid account name %q (allowed: [a-zA-Z0-9._-], max 64 chars)", accountName)
 	}
@@ -168,7 +168,7 @@ func (app *App) planRebind(tool, accountName string) (rebindPlan, error) {
 	if app.claudePinStaysManaged(tool, accountName, info) {
 		// Read without the native lease: the apply resolves it again under the
 		// lease, and a selection change in between changes the review digest.
-		entry, _, err := app.resolveCredentialEntry(context.Background(), tool, accountName, credentialSourceManaged)
+		entry, _, err := app.resolveCredentialEntry(ctx, tool, accountName, credentialSourceManaged)
 		if err != nil {
 			return rebindPlan{}, err
 		}

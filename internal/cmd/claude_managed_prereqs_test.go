@@ -57,45 +57,50 @@ func managedRecord(t *testing.T, app *App, key string) (state.ClaudeManagedBindi
 }
 
 // Re-running kae pin, in either form, keeps an opted-in binding on the managed
-// login and moves it to the selected generation; binding another account
-// returns the directory to that account's credential store.
+// login and moves it to the selected generation.
 func TestRePinAdoptsTheSelectedGeneration(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		account string
-		run     func(app *App) int
+		name string
+		run  func(app *App) int
 	}{
-		{"kae pin <tool> <account>", "main", func(app *App) int {
+		{"kae pin <tool> <account>", func(app *App) int {
 			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main", false)
 		}},
-		{"kae pin <profile>", "main", func(app *App) int {
+		{"kae pin <profile>", func(app *App) int {
 			return runPin(t.Context(), app, commonOpts{Format: formatText}, "main", modeShared, false)
-		}},
-		{"another account", "side", func(app *App) int {
-			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, dir, _, second := managedPinFixture(t)
 			runner.With(&runnertest.Fake{Code: 0}, func() {
-				if tc.account != "main" {
-					captureClaude(t, app, tc.account, sideToken)
-				}
 				code, out := captureStdout(t, func() int { return tc.run(app) })
 				mustExit(t, constants.ExitOK, code, out)
 			})
-			record, recorded := managedRecord(t, app, paths.PinID(dir))
-			got := mustFragmentAt(t, dir).CredDirs[constants.ToolClaude]
-			if tc.account != "main" {
-				if got != app.credStoreDir(constants.ToolClaude, tc.account) || recorded {
-					t.Fatalf("a re-bind to another account kept the managed source: %s, %+v", got, record)
-				}
-				return
-			}
-			if got != second || record != (state.ClaudeManagedBinding{Account: "main", LoginDir: second, Dir: dir}) {
+			record, _ := managedRecord(t, app, paths.PinID(dir))
+			if got := mustFragmentAt(t, dir).CredDirs[constants.ToolClaude]; got != second ||
+				record != (state.ClaudeManagedBinding{Account: "main", LoginDir: second, Dir: dir}) {
 				t.Fatalf("fragment names %s, record %+v; want %s", got, record, second)
 			}
 		})
+	}
+}
+
+// Binding an opted-in directory to another account gives it that account's
+// credential store and drops the record.
+func TestRePinToAnotherAccountGetsItsStore(t *testing.T) {
+	app, dir, _, _ := managedPinFixture(t)
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		captureClaude(t, app, "side", sideToken)
+		code, out := captureStdout(t, func() int {
+			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	})
+	if got := fragmentCredDir(t, dir); got != app.credStoreDir(constants.ToolClaude, "side") {
+		t.Fatalf("a re-bind to another account kept the managed source: %s", got)
+	}
+	if record, ok := managedRecord(t, app, paths.PinID(dir)); ok {
+		t.Fatalf("the record survived: %+v", record)
 	}
 }
 
@@ -185,6 +190,10 @@ func TestUnnamedReloginInAManagedDirectory(t *testing.T) {
 	// account is also the global active one.
 	if _, err := app.resolveReloginTarget(t.Context(), constants.ToolClaude, "main", ""); err == nil || !strings.Contains(err.Error(), "(shared-config, global)") {
 		t.Fatalf("named target: %v", err)
+	}
+	// The directory scope names the directory's own store, which it has none of.
+	if _, err := app.resolveReloginTarget(t.Context(), constants.ToolClaude, "main", constants.ReloginScopeDirectory); exitOf(err) != constants.ExitNotFound {
+		t.Fatalf("directory scope: %v", err)
 	}
 	// The managed renewal refuses off macOS, which shows the dispatch reached it.
 	code, out := captureStdout(t, func() int { return runRelogin(t.Context(), app, commonOpts{Format: formatJSON}, "") })
@@ -295,13 +304,18 @@ func TestRunCurrentAcceptsAManagedLine(t *testing.T) {
 	generation := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
 	for _, tc := range []struct {
 		name, home string
-		refused    bool
+		// child scopes the process as a kae run -i --managed-login child.
+		child, refused bool
 	}{
-		{"bound shell", app.Paths.SharedDir("0000000000000000", constants.ToolClaude), false},
-		{"shared-config launch", app.Paths.ClaudeSharedRunDir("main"), true},
+		{name: "bound shell", home: app.Paths.SharedDir("0000000000000000", constants.ToolClaude)},
+		{name: "shared-config launch", home: app.Paths.ClaudeSharedRunDir("main"), refused: true},
+		{name: "managed-login child", home: app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), child: true, refused: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{isolationEnvVar(constants.ToolClaude): tc.home, credentialEnvVar(constants.ToolClaude): generation}
+			if tc.child {
+				env[constants.EnvKaeClaudeRunAccount] = claudeRunScope("main", func(key string) string { return env[key] })
+			}
 			scoped := *app
 			scoped.Env.Getenv = func(key string) string { return env[key] }
 			name, err := scoped.currentRunAccount(t.Context(), constants.ToolClaude)

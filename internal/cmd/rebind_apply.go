@@ -62,7 +62,7 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 	// A stale or misdirected preview should not even create a lock file in
 	// the common case. Only a second check under the existing lock is authoritative.
 	app := load()
-	precheck, err := app.planRebind(tool, accountName)
+	precheck, err := app.planRebind(ctx, tool, accountName)
 	if err != nil {
 		return refuseRebind(rebindApplyReport{}, exitOf(err), "could not confirm the reviewed directory re-bind")
 	}
@@ -79,7 +79,7 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 	defer pinLock.Release()
 
 	lockedApp := load()
-	reviewed, err := lockedApp.planRebind(tool, accountName)
+	reviewed, err := lockedApp.planRebind(ctx, tool, accountName)
 	if err != nil || reviewed.Report.ReviewDigest != expected ||
 		reviewed.Report.Directory != plan.Directory || lockedApp.Paths.LocksDir() != app.Paths.LocksDir() {
 		return refuseRebind(reply, constants.ExitUnsafeRefused, "directory re-bind plan changed; preview again")

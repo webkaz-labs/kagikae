@@ -154,6 +154,21 @@ func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envD
 	return entry, func() { lease.Release() }, nil
 }
 
+// adoptIfManaged is the adoption of a re-bind that keeps the managed source:
+// when stays, it resolves account's selected generation under the shared
+// native lease that release ends. Otherwise it returns "" and a release that
+// does nothing, and the bind gets the credential store.
+func (app *App) adoptIfManaged(ctx context.Context, account string, stays bool) (dir string, release func(), err error) {
+	if !stays {
+		return "", func() {}, nil
+	}
+	entry, release, err := app.claudeManagedAdoption(ctx, account)
+	if err != nil {
+		return "", func() {}, err
+	}
+	return entry.dir, release, nil
+}
+
 // adoptClaudeManagedPin is the opt-in of a bound directory: it points the
 // directory's Claude credential line at the account's selected managed login
 // and records the binding. The caller holds the directory's pin lock. The
@@ -287,11 +302,11 @@ func (app *App) claudeGlobalStaysManaged(ctx context.Context, targets []runTarge
 		if target.Tool != constants.ToolClaude || target.Account != record.Account {
 			continue
 		}
-		entry, release, err := app.claudeManagedAdoption(ctx, record.Account)
+		dir, release, err := app.adoptIfManaged(ctx, record.Account, true)
 		if err != nil {
 			return state.ClaudeManagedBinding{}, none, err
 		}
-		return state.ClaudeManagedBinding{Account: record.Account, LoginDir: entry.dir}, release, nil
+		return state.ClaudeManagedBinding{Account: record.Account, LoginDir: dir}, release, nil
 	}
 	return state.ClaudeManagedBinding{}, none, nil
 }

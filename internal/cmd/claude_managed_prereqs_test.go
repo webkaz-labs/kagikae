@@ -196,8 +196,15 @@ func TestUnnamedReloginInAManagedDirectory(t *testing.T) {
 	if _, err := app.resolveReloginTarget(t.Context(), constants.ToolClaude, "main", constants.ReloginScopeDirectory); exitOf(err) != constants.ExitNotFound {
 		t.Fatalf("directory scope: %v", err)
 	}
+	// The apply refuses the directory scope as the preview does, before any lock.
+	code, out := captureStdout(t, func() int {
+		return runNamedClaudeRelogin(t.Context(), app, commonOpts{Format: formatJSON}, "main", constants.ReloginScopeDirectory, nil)
+	})
+	if code != constants.ExitNotFound || !strings.Contains(out, constants.ReloginReasonUnavailable) {
+		t.Fatalf("directory scope apply: exit %d: %s", code, out)
+	}
 	// The managed renewal refuses off macOS, which shows the dispatch reached it.
-	code, out := captureStdout(t, func() int { return runRelogin(t.Context(), app, commonOpts{Format: formatJSON}, "") })
+	code, out = captureStdout(t, func() int { return runRelogin(t.Context(), app, commonOpts{Format: formatJSON}, "") })
 	if code != constants.ExitUnsupported || !strings.Contains(out, "requires macOS") {
 		t.Fatalf("exit %d: %s", code, out)
 	}

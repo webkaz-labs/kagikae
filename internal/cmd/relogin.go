@@ -305,6 +305,13 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			}
 			return finish(opts, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s", scope, explicitTool, expectedAccount))
 		}
+		// A directory on the managed login has no directory store: its login is
+		// the shared-config one. Refused before any lock, as the preview does.
+		if exists && explicitTool == constants.ToolClaude && requestedScope == constants.ReloginScopeDirectory &&
+			claudeManagedLinePlace(app.Paths, fragment.CredDirs[explicitTool]) != "" {
+			return finish(opts, errf(constants.ExitNotFound, "the %s store is unavailable for %s/%s", requestedScope, explicitTool, expectedAccount).
+				withReason(constants.ReloginReasonUnavailable))
+		}
 	}
 	if err != nil {
 		return finish(opts, err)

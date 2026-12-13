@@ -204,7 +204,7 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			selected = metadata[toolAccount{tool, *ts.Account}]
 			ts.Identity = selected.Identity
 			reading := readings[toolAccount{tool, *ts.Account}]
-			ts.Credential, ts.ReloginBy = constants.CredentialState(string(reading.Credential)), reading.ReloginBy
+			ts.Credential, ts.ReloginBy = reading.Credential, reading.ReloginBy
 			ts.Usage = reading.Usage.withoutFutureClaudeReplay(now)
 			ts.quotaPreviousPeriods = reading.QuotaPreviousPeriods
 		}
@@ -216,7 +216,7 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			ts.Warnings = append(ts.Warnings, det.info.Warnings...)
 			if ts.Account != nil && app.statusRowIsRealHome(tool, pinnedAccounts, st) {
 				live, _ := liveStoreCredentialState(liveCtx, tool, app.Env, now, selected.ClaudeIdentityDigest)
-				ts.LiveCredential, ts.LiveReloginBy = constants.CredentialState(string(live.State)), stampOrEmpty(live.ReloginBy)
+				ts.LiveCredential, ts.LiveReloginBy = live.State, stampOrEmpty(live.ReloginBy)
 			}
 		}
 		report.Tools = append(report.Tools, ts)

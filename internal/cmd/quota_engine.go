@@ -78,12 +78,13 @@ type quotaAccount struct {
 	savedReadFailureReplayAt time.Time
 }
 
-// quotaLiveFileFailure is why a row's live credential file was not sampled.
-type quotaLiveFileFailure = constants.QuotaLiveFileStatus
+// quotaLiveFileFailure is why a row's live credential file was not sampled: a
+// QuotaLiveFileStatus other than sampled.
+type quotaLiveFileFailure constants.QuotaLiveFileStatus
 
 const (
-	quotaLiveFileNotSelected = constants.QuotaLiveFileNotSelected
-	quotaLiveFileUnverified  = constants.QuotaLiveFileUnverified
+	quotaLiveFileNotSelected = quotaLiveFileFailure(constants.QuotaLiveFileNotSelected)
+	quotaLiveFileUnverified  = quotaLiveFileFailure(constants.QuotaLiveFileUnverified)
 )
 
 // quotaRequestScope retains only the request fields needed for continuity.

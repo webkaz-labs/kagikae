@@ -118,11 +118,11 @@ func (app *App) snapshotFreshnessWarning(ctx context.Context, be secret.Backend,
 	cred := credentialStateAt(info, now)
 	switch cred.State {
 	case constants.CredentialStale:
-		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, active)), constants.CredentialState(string(cred.State)), nil
+		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, active)), cred.State, nil
 	case constants.CredentialExpiring:
-		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, active)), constants.CredentialState(string(cred.State)), nil
+		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, active)), cred.State, nil
 	}
-	return message{}, constants.CredentialState(string(cred.State)), nil
+	return message{}, cred.State, nil
 }
 
 // credentialState is one account's snapshot freshness as the inventory commands

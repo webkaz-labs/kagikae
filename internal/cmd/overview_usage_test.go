@@ -893,11 +893,11 @@ func TestOverviewUsageFlagCompletionAndPendingText(t *testing.T) {
 	if !slices.Contains(flagCompletions("quota"), sharedFile) || !slices.Contains(valuedFlagCompletions("quota"), sharedFile) {
 		t.Fatalf("wrong valued flag spec: quota %s", sharedFile)
 	}
-	if got := quotaStateText(string(constants.QuotaPending)); got != "waiting for provider response" {
+	if got := quotaStateText(constants.QuotaPending); got != "waiting for provider response" {
 		t.Fatal(got)
 	}
 	l10ntest.UseJapanese(t)
-	if got := quotaStateText(string(constants.QuotaPending)); got != "プロバイダーの応答待ち" {
+	if got := quotaStateText(constants.QuotaPending); got != "プロバイダーの応答待ち" {
 		t.Fatal(got)
 	}
 }

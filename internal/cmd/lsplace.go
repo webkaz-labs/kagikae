@@ -226,9 +226,9 @@ func parsePlaceArgs(verb string, f lsFlags, positionals []string) (lsRequest, in
 	}
 	if req.level != "" && !constants.IsTool(req.target) && (!navigate || req.target != "") {
 		if navigate {
-			return req, usageError("a level selector needs a tool target: kae %s <tool> %s", verb, "--"+req.level)
+			return req, usageError("a level selector needs a tool target: kae %s <tool> %s", verb, "--"+string(req.level))
 		}
-		return req, usageError("a level selector needs a tool target; run: kae ls <tool> --current %s", "--"+req.level)
+		return req, usageError("a level selector needs a tool target; run: kae ls <tool> --current %s", "--"+string(req.level))
 	}
 	if req.explicit != nil && req.explicit.isolated && req.level == constants.PlaceKindHome {
 		return req, usageError("-i resolves the user level and --home selects the real home; give one")

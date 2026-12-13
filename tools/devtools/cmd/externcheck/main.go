@@ -1,7 +1,7 @@
 // Command externcheck verifies a bundled extern tree against its MANIFEST.json
 // and scans it for material that must not be distributed.
 //
-//	externcheck [-allow-absent] DIR
+//	externcheck DIR
 //
 // The manifest format is dotfiles' tools/extern/README.md § Manifest, and the
 // verification follows that section's checking paragraph; this command reads only
@@ -10,9 +10,8 @@
 // docs/VALIDATION.md § Bundled extern tree check is the contract: what each check
 // refuses, what the scan matches and what a clean run does not prove.
 //
-// DIR is required. -allow-absent turns an absent DIR into a line on stderr
-// beginning "externcheck: SKIPPED" and exit 0. Any failure exits 1, including a
-// DIR that exists but is not a directory; usage errors exit 2.
+// DIR is required. Any failure exits 1, including an absent DIR and one that
+// exists but is not a directory; usage errors exit 2.
 package main
 
 import (
@@ -29,22 +28,17 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("externcheck", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	allowAbsent := flags.Bool("allow-absent", false, "report a skip and exit 0 when DIR does not exist")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: externcheck [-allow-absent] DIR")
+		fmt.Fprintln(stderr, "usage: externcheck DIR")
 		return 2
 	}
 	root := flags.Arg(0)
 
 	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
-		if *allowAbsent {
-			fmt.Fprintf(stderr, "externcheck: SKIPPED: %s is absent; no manifest, file or scan check ran\n", root)
-			return 0
-		}
-		fmt.Fprintf(stderr, "externcheck: %s is absent (pass -allow-absent only before the bundle exists)\n", root)
+		fmt.Fprintf(stderr, "externcheck: %s is absent\n", root)
 		return 1
 	}
 

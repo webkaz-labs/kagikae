@@ -66,10 +66,9 @@ jobs:
       - name: Module verify
         run: go mod verify
 
-      # docs/VALIDATION.md § Bundled extern tree check. It prints SKIPPED until
-      # internal/extern exists; ROADMAP slice K3 adds -require here and in mise.toml.
+      # docs/VALIDATION.md § Bundled extern tree check.
       - name: Extern check
-        run: go run ./tools/devtools/cmd/externcheck internal/extern
+        run: go run ./tools/devtools/cmd/externcheck -allow-absent internal/extern
 
       - name: Docs check
         run: bash scripts/check-docs.sh

@@ -156,9 +156,9 @@ run = "bash scripts/check-docs-selftest.sh"
 
 [tasks.extern-check]
 hide = true
-description = "Verify internal/extern against its MANIFEST.json and scan it (docs/VALIDATION.md § Bundled extern tree check); a stated skip until the bundle exists"
+description = "Verify internal/extern against its MANIFEST.json and scan it (docs/VALIDATION.md § Bundled extern tree check)"
 shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
-run = "go run ./tools/devtools/cmd/externcheck internal/extern"
+run = "go run ./tools/devtools/cmd/externcheck -allow-absent internal/extern"
 
 [tasks.check]
 description = "Run the standard local validation suite"

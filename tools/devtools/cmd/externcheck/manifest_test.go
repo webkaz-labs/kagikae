@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -21,9 +19,15 @@ var baseFiles = map[string]string{
 	"proc/sub/MANIFEST.json":           "{}\n",
 }
 
-func sum(content string) string {
-	s := sha256.Sum256([]byte(content))
-	return hex.EncodeToString(s[:])
+func sum(content string) string { return string(newDigest([]byte(content))) }
+
+func mustRelPath(t *testing.T, s string) relPath {
+	t.Helper()
+	p, err := parseRelPath(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 // entries は path の bytes 順の files の値を作る。
@@ -105,57 +109,100 @@ func bundle(t *testing.T, edit func(map[string]any), after func(t *testing.T, ro
 func filesOf(m map[string]any) []map[string]string { return m["files"].([]map[string]string) }
 
 func TestParseRelPath(t *testing.T) {
-	accept := []string{"LICENSE", "proc/proc.go", "-x", "_x", "a-b/c_d/e.f.go", "9", "x.", "a..b"}
-	refuse := []string{
-		"", ".", "..", ".hidden", "a/.git/config", "a//b", "/abs", "a/", "a/./b", "a/../b",
-		"a b", "a\nb", "a\tb", `a"b`, "a'b", `a\b`, "é.go", "a/~b", ".a/b",
+	cases := map[string]bool{
+		"LICENSE": true, "proc/proc.go": true, "-x": true, "_x": true, "a-b/c_d/e.f.go": true,
+		"9": true, "x.": true, "a..b": true,
+		"": false, ".": false, "..": false, ".hidden": false, "a/.git/config": false, "a//b": false,
+		"/abs": false, "a/": false, "a/./b": false, "a/../b": false, "a b": false, "a\nb": false,
+		"a\tb": false, `a"b`: false, "a'b": false, `a\b`: false, "é.go": false, "a/~b": false,
 	}
-	for _, s := range accept {
-		if _, err := parseRelPath(s); err != nil {
-			t.Errorf("parseRelPath(%q) = %v, want accepted", s, err)
+	for s, ok := range cases {
+		_, err := parseRelPath(s)
+		if ok != (err == nil) || (!ok && !errors.Is(err, errPath)) {
+			t.Errorf("parseRelPath(%q) = %v, want accepted %v", s, err, ok)
 		}
 	}
-	for _, s := range refuse {
-		if _, err := parseRelPath(s); !errors.Is(err, errPath) {
-			t.Errorf("parseRelPath(%q) = %v, want %v", s, err, errPath)
+	const named = "personal-name/.hidden"
+	if _, err := parseRelPath(named); err == nil || strings.Contains(err.Error(), "personal-name") {
+		t.Errorf("parseRelPath(%q) = %v, want an error that does not repeat the path", named, err)
+	}
+}
+
+func TestParseDigest(t *testing.T) {
+	good := sum("a")
+	cases := map[string]bool{
+		good: true, strings.Repeat("0", 64): true,
+		strings.ToUpper(good): false, good[:63]: false, good + "0": false, "": false,
+		good[:63] + "g": false, good[:63] + " ": false,
+	}
+	for s, ok := range cases {
+		if _, err := parseDigest(s); ok != (err == nil) || (!ok && !errors.Is(err, errDigest)) {
+			t.Errorf("parseDigest(%q) = %v, want accepted %v", s, err, ok)
 		}
 	}
 }
 
-func TestParseManifestRefusesMalformedJSON(t *testing.T) {
-	digestA := sum("a")
-	file := `{"path":"LICENSE","sha256":"` + digestA + `"}`
+func TestParseManifest(t *testing.T) {
+	d := sum("a")
+	e := sum("b")
+	file := func(path string) string { return `{"path":"` + path + `","sha256":"` + d + `"}` }
+	// doc は format 1 の最小の manifest に top を足す。top は先頭に置く。
+	doc := func(top, files string) string {
+		return `{` + top + `"files":[` + files + `],"tree_sha256":"` + d + `"}`
+	}
 	cases := []struct {
 		name string
 		data string
-		want error
+		want error // nil は受け入れ
 	}{
+		{"minimal", doc(`"format":1,`, file("LICENSE")), nil},
+		{"every format-1 key", doc(`"format":1,"module":"m","import_prefix":"p","source_commit":"c","packages":["proc"],"generator":"g",`, file("LICENSE")), nil},
+		{"empty files", doc(`"format":1,`, ""), nil},
 		{"not an object", `[]`, errDecode},
-		{"unknown top-level key", `{"format":1,"files":[` + file + `],"tree_sha256":"` + digestA + `","extra":1}`, errDecode},
-		{"unknown files key", `{"format":1,"files":[{"path":"LICENSE","sha256":"` + digestA + `","mode":420}],"tree_sha256":"` + digestA + `"}`, errDecode},
-		{"data after the object", `{"format":1,"files":[` + file + `],"tree_sha256":"` + digestA + `"} {}`, errDecode},
-		{"not UTF-8", "{\"format\":1,\"generator\":\"\xff\",\"files\":[" + file + `],"tree_sha256":"` + digestA + `"}`, errDecode},
-		{"files absent", `{"format":1,"tree_sha256":"` + digestA + `"}`, errDecode},
-		{"files null", `{"format":1,"files":null,"tree_sha256":"` + digestA + `"}`, errDecode},
-		{"tree_sha256 absent", `{"format":1,"files":[` + file + `]}`, errDecode},
-		{"format absent", `{"files":[` + file + `],"tree_sha256":"` + digestA + `"}`, errFormat},
-		{"format as a string", `{"format":"1","files":[` + file + `],"tree_sha256":"` + digestA + `"}`, errDecode},
-		{"format not an integer", `{"format":1.5,"files":[` + file + `],"tree_sha256":"` + digestA + `"}`, errDecode},
-		{"format 0", `{"format":0,"files":[` + file + `],"tree_sha256":"` + digestA + `"}`, errFormat},
-		{"format 2", `{"format":2,"files":[` + file + `],"tree_sha256":"` + digestA + `"}`, errFormat},
-		{"path absent", `{"format":1,"files":[{"sha256":"` + digestA + `"}],"tree_sha256":"` + digestA + `"}`, errPath},
-		{"sha256 absent", `{"format":1,"files":[{"path":"LICENSE"}],"tree_sha256":"` + digestA + `"}`, errDigest},
+		{"data after the object", doc(`"format":1,`, file("LICENSE")) + ` {}`, errDecode},
+		{"not UTF-8", doc("\"format\":1,\"generator\":\"\xff\",", file("LICENSE")), errDecode},
+		{"unknown top-level key", doc(`"format":1,"extra":1,`, file("LICENSE")), errDecode},
+		{"top-level key in another case", doc(`"FORMAT":1,"format":1,`, file("LICENSE")), errDecode},
+		{"files key in another case", `{"format":1,"Files":[],"tree_sha256":"` + d + `"}`, errDecode},
+		{"duplicate top-level key", doc(`"format":1,"format":1,`, file("LICENSE")), errDecode},
+		{"duplicate files key", doc(`"format":1,"files":[],`, file("LICENSE")), errDecode},
+		{"unknown files element key", doc(`"format":1,`, `{"path":"LICENSE","sha256":"`+d+`","mode":420}`), errDecode},
+		{"files element key in another case", doc(`"format":1,`, `{"PATH":"x","path":"LICENSE","sha256":"`+d+`"}`), errDecode},
+		{"duplicate files element key", doc(`"format":1,`, `{"path":"LICENSE","path":"NOTICE","sha256":"`+d+`"}`), errDecode},
+		{"files absent", `{"format":1,"tree_sha256":"` + d + `"}`, errDecode},
+		{"files null", `{"format":1,"files":null,"tree_sha256":"` + d + `"}`, errDecode},
+		{"files not an array", `{"format":1,"files":{},"tree_sha256":"` + d + `"}`, errDecode},
+		{"tree_sha256 absent", `{"format":1,"files":[]}`, errDecode},
+		{"path absent", doc(`"format":1,`, `{"sha256":"`+d+`"}`), errDecode},
+		{"sha256 absent", doc(`"format":1,`, `{"path":"LICENSE"}`), errDecode},
+		{"module is a number", doc(`"format":1,"module":1,`, file("LICENSE")), errDecode},
+		{"generator is null", doc(`"format":1,"generator":null,`, file("LICENSE")), errDecode},
+		{"packages is a string", doc(`"format":1,"packages":"proc",`, file("LICENSE")), errDecode},
+		{"format absent", doc("", file("LICENSE")), errFormat},
+		{"format 0", doc(`"format":0,`, file("LICENSE")), errFormat},
+		{"format 2", doc(`"format":2,`, file("LICENSE")), errFormat},
+		{"a later format with a new key is an unknown format", doc(`"format":2,"signature":"s",`, file("LICENSE")), errFormat},
+		{"format as a string", doc(`"format":"1",`, file("LICENSE")), errDecode},
+		{"format not an integer", doc(`"format":1.5,`, file("LICENSE")), errDecode},
+		{"path breaks the component rule", doc(`"format":1,`, file(".LICENSE")), errPath},
+		{"paths out of order", doc(`"format":1,`, file("proc/proc.go")+","+file("LICENSE")), errOrder},
+		{"duplicate path", doc(`"format":1,`, file("LICENSE")+","+file("LICENSE")), errOrder},
+		{"uppercase sha256", doc(`"format":1,`, `{"path":"LICENSE","sha256":"`+strings.ToUpper(e)+`"}`), errDigest},
+		{"short tree_sha256", `{"format":1,"files":[],"tree_sha256":"abc"}`, errDigest},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parseManifest([]byte(tc.data)); !errors.Is(err, tc.want) {
+			_, err := parseManifest([]byte(tc.data))
+			if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
 				t.Fatalf("parseManifest = %v, want %v", err, tc.want)
 			}
 		})
 	}
 }
 
-func TestVerifyTree(t *testing.T) {
+func TestInspectVerifiesTheTree(t *testing.T) {
+	// secretName は disk の名前に置く語。誤りの文に写らないことを確かめる。
+	const secretName = "personal-name"
 	cases := []struct {
 		name  string
 		edit  func(map[string]any)
@@ -174,46 +221,10 @@ func TestVerifyTree(t *testing.T) {
 				}
 			},
 		},
-		{name: "unknown format", edit: func(m map[string]any) { m["format"] = 2 }, want: errFormat},
-		{
-			name: "path breaks the component rule",
-			edit: func(m map[string]any) {
-				filesOf(m)[0]["path"] = ".LICENSE"
-				rehash(m)
-			},
-			want: errPath,
-		},
-		{
-			name: "paths out of order",
-			edit: func(m map[string]any) {
-				f := filesOf(m)
-				f[1], f[2] = f[2], f[1]
-				rehash(m)
-			},
-			want: errOrder,
-		},
-		{
-			name: "duplicate path",
-			edit: func(m map[string]any) {
-				f := filesOf(m)
-				m["files"] = append(f[:2:2], f[1:]...)
-				rehash(m)
-			},
-			want: errOrder,
-		},
-		{
-			name: "uppercase sha256",
-			edit: func(m map[string]any) {
-				f := filesOf(m)
-				f[0]["sha256"] = strings.ToUpper(f[0]["sha256"])
-			},
-			want: errDigest,
-		},
-		{name: "short tree_sha256", edit: func(m map[string]any) { m["tree_sha256"] = "abc" }, want: errDigest},
 		{
 			name: "symlink to a file",
 			after: func(t *testing.T, root string) {
-				if err := os.Symlink("proc.go", filepath.Join(root, "proc", "link.go")); err != nil {
+				if err := os.Symlink("proc.go", filepath.Join(root, "proc", secretName)); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -222,7 +233,7 @@ func TestVerifyTree(t *testing.T) {
 		{
 			name: "symlink to a directory",
 			after: func(t *testing.T, root string) {
-				if err := os.Symlink("internal", filepath.Join(root, "proc", "alias")); err != nil {
+				if err := os.Symlink("internal", filepath.Join(root, "proc", secretName)); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -232,14 +243,14 @@ func TestVerifyTree(t *testing.T) {
 			name: "manifest is a symlink",
 			after: func(t *testing.T, root string) {
 				m := filepath.Join(root, manifestName)
-				if err := os.Rename(m, filepath.Join(root, "proc", "real.json")); err != nil {
+				if err := os.Rename(m, filepath.Join(root, "real.json")); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink(filepath.Join("proc", "real.json"), m); err != nil {
+				if err := os.Symlink("real.json", m); err != nil {
 					t.Fatal(err)
 				}
 			},
-			want: errNoManifest,
+			want: errNotRegular,
 		},
 		{
 			name: "manifest absent",
@@ -248,16 +259,16 @@ func TestVerifyTree(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: errNoManifest,
+			want: errTree,
 		},
 		{
 			name:  "unlisted file",
-			after: func(t *testing.T, root string) { writeFile(t, root, "proc/extra.go", "package proc\n") },
+			after: func(t *testing.T, root string) { writeFile(t, root, "proc/"+secretName+".go", "package proc\n") },
 			want:  errUnlisted,
 		},
 		{
-			name:  "unlisted dot file",
-			after: func(t *testing.T, root string) { writeFile(t, root, ".DS_Store", "x") },
+			name:  "unlisted name outside the component rule",
+			after: func(t *testing.T, root string) { writeFile(t, root, "."+secretName, "x") },
 			want:  errUnlisted,
 		},
 		{
@@ -297,35 +308,36 @@ func TestVerifyTree(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			root := bundle(t, tc.edit, tc.after)
-			m, err := verifyTree(root)
+			in, err := inspect(bundle(t, tc.edit, tc.after))
+			if err != nil {
+				t.Fatal(err)
+			}
 			if tc.want == nil {
-				if err != nil {
-					t.Fatalf("verifyTree = %v, want success", err)
-				}
-				if len(m.Files) != len(baseFiles) {
-					t.Fatalf("verified %d files, want %d", len(m.Files), len(baseFiles))
+				if in.verifyErr != nil || len(in.manifest.Files.entries) != len(baseFiles) {
+					t.Fatalf("inspect = %v with %d files, want success with %d", in.verifyErr, len(in.manifest.Files.entries), len(baseFiles))
 				}
 				return
 			}
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("verifyTree = %v, want %v", err, tc.want)
+			if !errors.Is(in.verifyErr, tc.want) {
+				t.Fatalf("inspect = %v, want %v", in.verifyErr, tc.want)
+			}
+			if strings.Contains(in.verifyErr.Error(), secretName) {
+				t.Fatalf("error repeats a disk name: %v", in.verifyErr)
 			}
 		})
 	}
 }
 
-func TestVerifyTreeRefusesARootThatIsNotADirectory(t *testing.T) {
-	root := bundle(t, nil, nil)
+func TestInspectRefusesARootThatIsNotADirectory(t *testing.T) {
 	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(root, link); err != nil {
+	if err := os.Symlink(bundle(t, nil, nil), link); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(t.TempDir(), "file")
-	writeFile(t, filepath.Dir(file), "file", "x")
-	for _, p := range []string{link, file} {
-		if _, err := verifyTree(p); !errors.Is(err, errNoTree) {
-			t.Errorf("verifyTree(%s) = %v, want %v", filepath.Base(p), err, errNoTree)
+	dir := t.TempDir()
+	writeFile(t, dir, "file", "x")
+	for _, p := range []string{link, filepath.Join(dir, "file")} {
+		if _, err := inspect(p); !errors.Is(err, errTree) {
+			t.Errorf("inspect(%s) = %v, want %v", filepath.Base(p), err, errTree)
 		}
 	}
 }
@@ -333,15 +345,18 @@ func TestVerifyTreeRefusesARootThatIsNotADirectory(t *testing.T) {
 // TestTreeHashKnownAnswer は行の形を shasum -a 256 の出力で固定する。期待値は
 // printf '<sha>  LICENSE\n<sha>  proc/run.go\n' | shasum -a 256 で求めた。
 func TestTreeHashKnownAnswer(t *testing.T) {
-	files := []fileEntry{
-		{Path: "LICENSE", SHA256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
-		{Path: "proc/run.go", SHA256: "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"},
+	files, err := newSortedFiles([]fileEntry{
+		{Path: mustRelPath(t, "LICENSE"), SHA256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+		{Path: mustRelPath(t, "proc/run.go"), SHA256: "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	const want = "6c788821becc69522b640ce3eb69ebec8e87c115c0af832fedfe472faba3186c"
 	if got := treeHash(files); got != want {
 		t.Fatalf("treeHash = %s, want %s", got, want)
 	}
-	if got := treeHash(nil); got != digest(sum("")) {
-		t.Fatalf("treeHash(nil) = %s, want the hash of no bytes", got)
+	if got := treeHash(sortedFiles{}); got != digest(sum("")) {
+		t.Fatalf("treeHash of no files = %s, want the hash of no bytes", got)
 	}
 }

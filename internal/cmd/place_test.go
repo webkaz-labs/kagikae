@@ -216,7 +216,7 @@ func TestToolPlacesInARepositoryFollowTheMeasuredRules(t *testing.T) {
 		{string(constants.PlaceAppliesInstructions)},
 		nil,
 	} {
-		if !slices.Equal(constants.TokenStrings(claude[i].Applies), applies) {
+		if !slices.Equal(constants.Strings(claude[i].Applies...), applies) {
 			t.Fatalf("row %d (%s) applies %v, want %v", i+1, claude[i].Path, claude[i].Applies, applies)
 		}
 	}

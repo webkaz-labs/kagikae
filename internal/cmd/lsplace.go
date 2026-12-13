@@ -823,7 +823,7 @@ func printToolPlaces(app *App, tool string, rows []placeRow, color, full bool) {
 		cells := []string{strconv.Itoa(row.Number), string(row.Kind), app.placePathCell(row)}
 		if full {
 			cells = append(cells, activeMark(row.InEffect, color), orDash(string(row.Source)), orDash(string(row.Mode)),
-				orDash(row.Account), orDash(strings.Join(constants.TokenStrings(row.Applies), ",")))
+				orDash(row.Account), orDash(strings.Join(constants.Strings(row.Applies...), ",")))
 		} else if row.InEffect {
 			cells[0] += " " + activeMark(true, color)
 		}

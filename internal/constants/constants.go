@@ -92,12 +92,26 @@ const (
 const EnvKaeProfile = "KAE_PROFILE"
 
 // The store whose health decides an account row's re-login warning.
+// ReloginWarningStore names the store whose credential decides a warning.
+type ReloginWarningStore string
+
+func (ReloginWarningStore) Tokens() []string {
+	return Strings(ReloginWarningStoreSaved, ReloginWarningStoreManaged)
+}
+
 const (
 	ReloginWarningStoreSaved   ReloginWarningStore = "saved_credential"
 	ReloginWarningStoreManaged ReloginWarningStore = "managed_login"
 )
 
 // The recorded global selection a switch starts from.
+// GlobalSelectionMode is how a tool is selected globally.
+type GlobalSelectionMode string
+
+func (GlobalSelectionMode) Tokens() []string {
+	return Strings(GlobalSelectionShared, GlobalSelectionIsolated, GlobalSelectionUnknown)
+}
+
 const (
 	GlobalSelectionShared   GlobalSelectionMode = "shared"
 	GlobalSelectionIsolated GlobalSelectionMode = "isolated"
@@ -309,6 +323,13 @@ const (
 // usable deadline, or a secret store it could not read. The two non-ok states
 // mirror the credential_stale / credential_expiring doctor checks exactly — they
 // read the same predicates, so a row and a check can never disagree.
+// CredentialState is a saved credential's freshness.
+type CredentialState string
+
+func (CredentialState) Tokens() []string {
+	return Strings(CredentialOK, CredentialExpiring, CredentialStale)
+}
+
 const (
 	CredentialOK       CredentialState = "ok"
 	CredentialExpiring CredentialState = "expiring"
@@ -319,19 +340,52 @@ const (
 // Absent `usage` means kae has no reading for that account, never that the
 // account is under its limit.
 const (
-	UsageWindowFiveHour              = "five_hour"
-	UsageWindowSevenDay              = "seven_day"
+	UsageWindowFiveHour = "five_hour"
+	UsageWindowSevenDay = "seven_day"
+)
+
+// UsageSource is where a listing's usage reading came from.
+type UsageSource string
+
+func (UsageSource) Tokens() []string {
+	return Strings(UsageSourceLocal, UsageSourceCache, UsageSourceAppServer)
+}
+
+const (
 	UsageSourceLocal     UsageSource = "local"
 	UsageSourceCache     UsageSource = "cache"
 	UsageSourceAppServer UsageSource = "app_server"
+)
+
+const (
 	// UsageOriginLocal / UsageOriginRemote are how a cache entry was filled.
 	// The listing reports UsageSourceCache for either once the file, not a
 	// fresh local read, is what answered.
-	UsageOriginLocal                            = "local"
-	UsageOriginRemote                           = "remote"
-	UsageDeliveryLocalFile       UsageDelivery  = "local_file"
-	UsageDeliveryCacheReplay     UsageDelivery  = "cache_replay"
-	UsageDeliveryRemoteResponse  UsageDelivery  = "remote_response"
+	UsageOriginLocal  = "local"
+	UsageOriginRemote = "remote"
+)
+
+// UsageDelivery is how a usage reading reached kae.
+type UsageDelivery string
+
+func (UsageDelivery) Tokens() []string {
+	return Strings(UsageDeliveryLocalFile, UsageDeliveryCacheReplay, UsageDeliveryRemoteResponse)
+}
+
+const (
+	UsageDeliveryLocalFile      UsageDelivery = "local_file"
+	UsageDeliveryCacheReplay    UsageDelivery = "cache_replay"
+	UsageDeliveryRemoteResponse UsageDelivery = "remote_response"
+)
+
+// UsageTimeBasis is the clock a usage reading's time is measured by.
+type UsageTimeBasis string
+
+func (UsageTimeBasis) Tokens() []string {
+	return Strings(UsageTimeBasisUnknown, UsageTimeBasisClientResponse)
+}
+
+const (
 	UsageTimeBasisUnknown        UsageTimeBasis = "unknown"
 	UsageTimeBasisClientResponse UsageTimeBasis = "client_response"
 )
@@ -448,6 +502,14 @@ const (
 )
 
 // Error-code tokens used in JSON error reports.
+// ReportErrorCode is an error report's error_code.
+type ReportErrorCode string
+
+func (ReportErrorCode) Tokens() []string {
+	return Strings[ReportErrorCode](CodeOK, CodeError, CodeInvalidConfig, CodeAuthMissing, CodeLockBusy, CodeUnsupported,
+		CodeCLIMissing, CodeNotFound, CodePermission, CodeSecretStore, CodeUnsafeRefused, CodeAuthUnchanged, CodeUsage, CodeCancelled)
+}
+
 const (
 	CodeOK            ReportErrorCode = "ok"
 	CodeError         ReportErrorCode = "error"
@@ -547,6 +609,14 @@ const (
 
 // The outcome of each claude_plaintext_moves entry a quota watch reports
 // (docs/CLI.md § Watch plaintext moves).
+// ClaudePlaintextMoveOutcome is what a plaintext Claude credential move did.
+type ClaudePlaintextMoveOutcome string
+
+func (ClaudePlaintextMoveOutcome) Tokens() []string {
+	return Strings(ClaudePlaintextMoveMoved, ClaudePlaintextMoveKeptNewer, ClaudePlaintextMoveChanged,
+		ClaudePlaintextMoveRenewing, ClaudePlaintextMoveFailed, ClaudePlaintextMoveLeftoverKept)
+}
+
 const (
 	ClaudePlaintextMoveMoved        ClaudePlaintextMoveOutcome = "moved"
 	ClaudePlaintextMoveKeptNewer    ClaudePlaintextMoveOutcome = "kept_newer"
@@ -585,6 +655,14 @@ var PlaceGroups = []string{PlaceGroupAccount, PlaceGroupPin, PlaceGroupRepo, Pla
 // `--below`, `--home`); `user` is the effective user level, which is also the
 // real home when nothing else applies. `session` is claude's per-working-directory
 // transcript directory under the user level; no selector chooses it.
+// PlaceKind is a place row's kind.
+type PlaceKind string
+
+func (PlaceKind) Tokens() []string {
+	return Strings(PlaceKindUser, PlaceKindProject, PlaceKindBelow, PlaceKindHome, PlaceKindSession,
+		PlaceKindBoundDirectory, PlaceKindRepositoryRoot, PlaceKindKaeConfig, PlaceKindKaeData, PlaceKindKaeState)
+}
+
 const (
 	PlaceKindUser           PlaceKind = "user"
 	PlaceKindProject        PlaceKind = "project"
@@ -599,6 +677,13 @@ const (
 )
 
 // Place sources: what decided a user level or bound-directory row.
+// PlaceSource is what decides a user level.
+type PlaceSource string
+
+func (PlaceSource) Tokens() []string {
+	return Strings(PlaceSourcePin, PlaceSourceGlobal, PlaceSourceExplicit)
+}
+
 const (
 	PlaceSourcePin      PlaceSource = "pin"      // the nearest ancestor bound directory's binding
 	PlaceSourceGlobal   PlaceSource = "global"   // what applies globally (kae use -i, else the real home)
@@ -606,6 +691,13 @@ const (
 )
 
 // What claude reads from a project level `.claude/` (a place row's `applies`).
+// PlaceApplies is what claude reads at a project level.
+type PlaceApplies string
+
+func (PlaceApplies) Tokens() []string {
+	return Strings(PlaceAppliesSettings, PlaceAppliesLocalSettings, PlaceAppliesSkillsAgents, PlaceAppliesInstructions)
+}
+
 const (
 	PlaceAppliesSettings      PlaceApplies = "settings"       // settings.json
 	PlaceAppliesLocalSettings PlaceApplies = "local-settings" // settings.local.json

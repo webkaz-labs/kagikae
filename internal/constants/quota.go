@@ -1,6 +1,15 @@
 package constants
 
+// ClaudeLoginReason is why a Claude login observation is unverified.
+type ClaudeLoginReason string
+
+func (ClaudeLoginReason) Tokens() []string {
+	return Strings(ClaudeLoginReasonSelectionUnverified, ClaudeLoginReasonObservationUnusable,
+		ClaudeLoginReasonMetadataUnavailable, ClaudeLoginReasonBindingUnverified, ClaudeLoginReasonClockReversed)
+}
+
 const (
+	ClaudeLoginReasonClockReversed       ClaudeLoginReason = "clock_reversed"
 	ClaudeLoginReasonSelectionUnverified ClaudeLoginReason = "shared_selection_unverified"
 	ClaudeLoginReasonObservationUnusable ClaudeLoginReason = "observation_unusable"
 	ClaudeLoginReasonMetadataUnavailable ClaudeLoginReason = "login_metadata_unavailable"
@@ -8,60 +17,177 @@ const (
 )
 
 const (
-	ClaudeLoginObservationEnv                         = "KAE_CLAUDE_LOGIN_OBSERVATION"
-	ClaudeLoginReasonEnv                              = "KAE_CLAUDE_LOGIN_OBSERVATION_REASON"
-	ClaudeLoginDated              ClaudeLoginState    = "dated"
-	ClaudeLoginDateNotReported    ClaudeLoginState    = "date_not_reported"
-	ClaudeLoginNotObserved        ClaudeLoginState    = "not_observed"
-	ClaudeLoginUnverified         ClaudeLoginState    = "unverified"
-	QuotaStatuslineConflict                           = "statusline_conflict"
-	QuotaEarlyResetUnconfirmed                        = "early_reset_unconfirmed"
-	ClaudeSharedQuotaEnv                              = "KAE_CLAUDE_SHARED_QUOTA"
-	ClaudeStatuslineLineageEnv                        = "KAE_CLAUDE_STATUSLINE_LINEAGE"
-	ClaudeStatuslineHistoryEnv                        = "KAE_CLAUDE_STATUSLINE_HISTORY"
-	ClaudePreviousVerifiedEnv                         = "KAE_CLAUDE_PREVIOUS_VERIFIED"
-	UsageRecordedAtEnv                                = "KAE_LOCAL_USAGE_RECORDED_AT"
-	QuotaPastWindowsEnv                               = "KAE_QUOTA_PAST_WINDOWS"
-	QuotaManagedLoginEnv                              = "KAE_QUOTA_MANAGED_LOGIN"
-	QuotaManagedLoginSignedIn     QuotaManagedLogin   = "signed_in"
-	QuotaManagedLoginRequired     QuotaManagedLogin   = "login_required"
-	QuotaLiveFileStatusEnv                            = "KAE_QUOTA_LIVE_FILE_STATUS"
-	QuotaLiveFileUsedEnv                              = "KAE_QUOTA_LIVE_FILE_USED"
-	QuotaForecastTrendEnv                             = "KAE_QUOTA_FORECAST_TREND"
-	QuotaOverviewHistoryEnv                           = "KAE_QUOTA_OVERVIEW_HISTORY"
-	QuotaLaunchCandidatesEnv                          = "KAE_QUOTA_LAUNCH_CANDIDATES"
-	QuotaClaudePlaintextMoveEnv                       = "KAE_QUOTA_CLAUDE_PLAINTEXT_MOVE"
-	QuotaRefreshProjectionEnv                         = "KAE_QUOTA_REFRESH_PROJECTION"
-	QuotaRefreshGapsEnv                               = "KAE_QUOTA_REFRESH_GAPS"
-	QuotaSelectedCodexFileEnv                         = "KAE_QUOTA_SELECTED_CODEX_FILE"
-	QuotaManagedCodexServerEnv                        = "KAE_QUOTA_MANAGED_CODEX_SERVER"
-	QuotaAppServerReceiptEnv                          = "KAE_QUOTA_APP_SERVER_RECEIPT"
-	QuotaClaudeProviderReceiptEnv                     = "KAE_QUOTA_CLAUDE_PROVIDER_RECEIPT"
-	QuotaFreshnessEnv                                 = "KAE_QUOTA_FRESHNESS"
-	QuotaManagedCodexFileEnv                          = "KAE_QUOTA_MANAGED_CODEX_FILE"
-	QuotaClaudeStoreEnv                               = "KAE_QUOTA_CLAUDE_STORE"
-	QuotaLiveFileSampled          QuotaLiveFileStatus = "file_login_sampled"
-	QuotaLiveFileNotSelected      QuotaLiveFileStatus = "outside_isolated_selection"
-	QuotaLiveFileUnverified       QuotaLiveFileStatus = "file_login_unverified"
-	QuotaPhaseBaseline            QuotaPhase          = "baseline"
-	QuotaPhaseComplete            QuotaPhase          = "complete"
-	QuotaPending                  QuotaWatchState     = "pending"
-	QuotaEventSnapshot            QuotaEvent          = "snapshot"
-	QuotaSelectionKnown           QuotaSelectionState = "known"
-	QuotaSelectionUnknown         QuotaSelectionState = "unknown"
-	QuotaSampled                  QuotaWatchState     = "sampled"
-	QuotaCooldown                 QuotaWatchState     = "cooldown"
-	QuotaCacheReplay              QuotaWatchState     = "cache_replay"
-	QuotaAvailable                QuotaAccountStatus  = "available"
-	QuotaBlocked                  QuotaAccountStatus  = "blocked"
-	QuotaStale                    QuotaAccountStatus  = "stale"
-	QuotaHistoryClaudeSaved                           = "saved_get"
-	QuotaHistoryClaudeManaged                         = "managed_sdk"
-	QuotaHistoryCodexAppServer                        = "app_server"
-	QuotaSourceClaudeStatusline   QuotaAccountSource  = "claude_statusline"
-	QuotaSourceCodexRollout       QuotaAccountSource  = "codex_rollout"
-	QuotaPickSelected             QuotaPickStatus     = "selected"
-	QuotaPickNoEligibleAccount    QuotaPickStatus     = "no_eligible_account"
+	ClaudeLoginObservationEnv = "KAE_CLAUDE_LOGIN_OBSERVATION"
+	ClaudeLoginReasonEnv      = "KAE_CLAUDE_LOGIN_OBSERVATION_REASON"
+)
+
+// ClaudeLoginState is a Claude login observation's state.
+type ClaudeLoginState string
+
+func (ClaudeLoginState) Tokens() []string {
+	return Strings(ClaudeLoginDated, ClaudeLoginDateNotReported, ClaudeLoginNotObserved, ClaudeLoginUnverified)
+}
+
+const (
+	ClaudeLoginDated           ClaudeLoginState = "dated"
+	ClaudeLoginDateNotReported ClaudeLoginState = "date_not_reported"
+	ClaudeLoginNotObserved     ClaudeLoginState = "not_observed"
+	ClaudeLoginUnverified      ClaudeLoginState = "unverified"
+)
+
+const (
+	QuotaStatuslineConflict    = "statusline_conflict"
+	QuotaEarlyResetUnconfirmed = "early_reset_unconfirmed"
+	ClaudeSharedQuotaEnv       = "KAE_CLAUDE_SHARED_QUOTA"
+	ClaudeStatuslineLineageEnv = "KAE_CLAUDE_STATUSLINE_LINEAGE"
+	ClaudeStatuslineHistoryEnv = "KAE_CLAUDE_STATUSLINE_HISTORY"
+	ClaudePreviousVerifiedEnv  = "KAE_CLAUDE_PREVIOUS_VERIFIED"
+	UsageRecordedAtEnv         = "KAE_LOCAL_USAGE_RECORDED_AT"
+	QuotaPastWindowsEnv        = "KAE_QUOTA_PAST_WINDOWS"
+	QuotaManagedLoginEnv       = "KAE_QUOTA_MANAGED_LOGIN"
+)
+
+// QuotaManagedLogin is a watch row's managed login state.
+type QuotaManagedLogin string
+
+func (QuotaManagedLogin) Tokens() []string {
+	return Strings(QuotaManagedLoginSignedIn, QuotaManagedLoginRequired)
+}
+
+const (
+	QuotaManagedLoginSignedIn QuotaManagedLogin = "signed_in"
+	QuotaManagedLoginRequired QuotaManagedLogin = "login_required"
+)
+
+const (
+	QuotaLiveFileStatusEnv        = "KAE_QUOTA_LIVE_FILE_STATUS"
+	QuotaLiveFileUsedEnv          = "KAE_QUOTA_LIVE_FILE_USED"
+	QuotaForecastTrendEnv         = "KAE_QUOTA_FORECAST_TREND"
+	QuotaOverviewHistoryEnv       = "KAE_QUOTA_OVERVIEW_HISTORY"
+	QuotaLaunchCandidatesEnv      = "KAE_QUOTA_LAUNCH_CANDIDATES"
+	QuotaClaudePlaintextMoveEnv   = "KAE_QUOTA_CLAUDE_PLAINTEXT_MOVE"
+	QuotaRefreshProjectionEnv     = "KAE_QUOTA_REFRESH_PROJECTION"
+	QuotaRefreshGapsEnv           = "KAE_QUOTA_REFRESH_GAPS"
+	QuotaSelectedCodexFileEnv     = "KAE_QUOTA_SELECTED_CODEX_FILE"
+	QuotaManagedCodexServerEnv    = "KAE_QUOTA_MANAGED_CODEX_SERVER"
+	QuotaAppServerReceiptEnv      = "KAE_QUOTA_APP_SERVER_RECEIPT"
+	QuotaClaudeProviderReceiptEnv = "KAE_QUOTA_CLAUDE_PROVIDER_RECEIPT"
+	QuotaFreshnessEnv             = "KAE_QUOTA_FRESHNESS"
+	QuotaManagedCodexFileEnv      = "KAE_QUOTA_MANAGED_CODEX_FILE"
+	QuotaClaudeStoreEnv           = "KAE_QUOTA_CLAUDE_STORE"
+)
+
+// QuotaLiveFileStatus is a watch row's live credential file outcome.
+type QuotaLiveFileStatus string
+
+func (QuotaLiveFileStatus) Tokens() []string {
+	return Strings(QuotaLiveFileSampled, QuotaLiveFileNotSelected, QuotaLiveFileUnverified)
+}
+
+const (
+	QuotaLiveFileSampled     QuotaLiveFileStatus = "file_login_sampled"
+	QuotaLiveFileNotSelected QuotaLiveFileStatus = "outside_isolated_selection"
+	QuotaLiveFileUnverified  QuotaLiveFileStatus = "file_login_unverified"
+)
+
+// QuotaPhase is a watch snapshot's phase.
+type QuotaPhase string
+
+func (QuotaPhase) Tokens() []string { return Strings(QuotaPhaseBaseline, QuotaPhaseComplete) }
+
+const (
+	QuotaPhaseBaseline QuotaPhase = "baseline"
+	QuotaPhaseComplete QuotaPhase = "complete"
+)
+
+// QuotaWatchState is a watch row's acquisition state.
+type QuotaWatchState string
+
+func (QuotaWatchState) Tokens() []string {
+	return Strings(QuotaPending, QuotaSampled, QuotaCacheReplay, QuotaCooldown, QuotaWatchUnavailable,
+		QuotaRequestFailed, QuotaCredentialChanged, QuotaWatchClockReversed)
+}
+
+const (
+	QuotaWatchUnavailable   QuotaWatchState = "unavailable"
+	QuotaWatchClockReversed QuotaWatchState = "clock_reversed"
+	QuotaPending            QuotaWatchState = "pending"
+	QuotaSampled            QuotaWatchState = "sampled"
+	QuotaCooldown           QuotaWatchState = "cooldown"
+	QuotaCacheReplay        QuotaWatchState = "cache_replay"
+	QuotaRequestFailed      QuotaWatchState = "request_failed"
+	QuotaCredentialChanged  QuotaWatchState = "credential_changed"
+)
+
+// QuotaEvent is a watch line's event.
+type QuotaEvent string
+
+func (QuotaEvent) Tokens() []string { return Strings(QuotaEventSnapshot) }
+
+const (
+	QuotaEventSnapshot QuotaEvent = "snapshot"
+)
+
+// QuotaSelectionState says whether a watch snapshot knows the selection.
+type QuotaSelectionState string
+
+func (QuotaSelectionState) Tokens() []string {
+	return Strings(QuotaSelectionKnown, QuotaSelectionUnknown)
+}
+
+const (
+	QuotaSelectionKnown   QuotaSelectionState = "known"
+	QuotaSelectionUnknown QuotaSelectionState = "unknown"
+)
+
+// QuotaAccountStatus is a quota row's status.
+type QuotaAccountStatus string
+
+func (QuotaAccountStatus) Tokens() []string {
+	return Strings(QuotaAvailable, QuotaBlocked, QuotaStale, QuotaStatusUnavailable, QuotaStatusUnknown)
+}
+
+const (
+	QuotaStatusUnavailable QuotaAccountStatus = "unavailable"
+	QuotaStatusUnknown     QuotaAccountStatus = "unknown"
+	QuotaAvailable         QuotaAccountStatus = "available"
+	QuotaBlocked           QuotaAccountStatus = "blocked"
+	QuotaStale             QuotaAccountStatus = "stale"
+)
+
+const (
+	QuotaHistoryClaudeSaved    = "saved_get"
+	QuotaHistoryClaudeManaged  = "managed_sdk"
+	QuotaHistoryCodexAppServer = "app_server"
+)
+
+// QuotaAccountSource is where a quota row's reading came from.
+type QuotaAccountSource string
+
+func (QuotaAccountSource) Tokens() []string {
+	return Strings(QuotaSourceUnknown, QuotaSourceRemote, QuotaSourceClaudeStatusline, QuotaSourceCodexRollout)
+}
+
+const (
+	QuotaSourceRemote           QuotaAccountSource = UsageOriginRemote
+	QuotaSourceUnknown          QuotaAccountSource = "unknown"
+	QuotaSourceClaudeStatusline QuotaAccountSource = "claude_statusline"
+	QuotaSourceCodexRollout     QuotaAccountSource = "codex_rollout"
+)
+
+// QuotaPickStatus is a pick's outcome.
+type QuotaPickStatus string
+
+func (QuotaPickStatus) Tokens() []string {
+	return Strings(QuotaPickSelected, QuotaPickNoEligibleAccount)
+}
+
+const (
+	QuotaPickSelected          QuotaPickStatus = "selected"
+	QuotaPickNoEligibleAccount QuotaPickStatus = "no_eligible_account"
+)
+
+const (
 	// Watch unavailable reasons (docs/CLI.md § Watch stream).
 	QuotaSavedAccessExpired            = "saved_access_token_expired"
 	QuotaSavedCredentialUnreadable     = "saved_credential_unreadable"
@@ -84,32 +210,58 @@ const (
 	QuotaClaudeStoreClientTimeout      = "claude_store_client_timeout"
 	QuotaClaudeStoreDeferred           = "claude_store_deferred"
 	QuotaClaudeStoreNotStarted         = "claude_store_not_started"
+)
 
-	QuotaRequestFailed             QuotaWatchState            = "request_failed"
-	QuotaRequestAuthRejected       QuotaRequestAuthentication = "rejected"
-	QuotaCredentialChanged         QuotaWatchState            = "credential_changed"
-	ForecastNumeric                ForecastState              = "numeric"
-	ForecastReached                ForecastState              = "reached"
-	ForecastInsufficientHistory    ForecastState              = "insufficient_history"
-	ForecastFlat                   ForecastState              = "flat"
-	ForecastStale                  ForecastState              = "stale"
-	ForecastMissingReset           ForecastState              = "missing_reset"
-	ForecastResetContinuityUnknown ForecastState              = "reset_continuity_unknown"
-	ForecastResetFirst             ForecastState              = "reset_first"
-	ForecastUnstable               ForecastState              = "unstable"
-	ForecastClockReversed          ForecastState              = "clock_reversed"
+// QuotaRequestAuthentication is a watch row's request authentication outcome.
+type QuotaRequestAuthentication string
+
+func (QuotaRequestAuthentication) Tokens() []string { return Strings(QuotaRequestAuthRejected) }
+
+const (
+	QuotaRequestAuthRejected QuotaRequestAuthentication = "rejected"
+)
+
+// ForecastState is a quota window forecast's state.
+type ForecastState string
+
+func (ForecastState) Tokens() []string {
+	return Strings(ForecastNumeric, ForecastReached, ForecastInsufficientHistory, ForecastFlat, ForecastStale,
+		ForecastMissingReset, ForecastResetContinuityUnknown, ForecastResetFirst, ForecastUnstable, ForecastClockReversed)
+}
+
+const (
+	ForecastNumeric                ForecastState = "numeric"
+	ForecastReached                ForecastState = "reached"
+	ForecastInsufficientHistory    ForecastState = "insufficient_history"
+	ForecastFlat                   ForecastState = "flat"
+	ForecastStale                  ForecastState = "stale"
+	ForecastMissingReset           ForecastState = "missing_reset"
+	ForecastResetContinuityUnknown ForecastState = "reset_continuity_unknown"
+	ForecastResetFirst             ForecastState = "reset_first"
+	ForecastUnstable               ForecastState = "unstable"
+	ForecastClockReversed          ForecastState = "clock_reversed"
 )
 
 const (
-	QuotaPickInvalidRequiredWindow                    = "invalid_required_window"
-	QuotaPickMissingRequiredWindow                    = "missing_required_window"
-	QuotaPickMissingReset                             = "missing_reset"
-	QuotaPickExhausted                                = "exhausted"
-	QuotaPickOrdinaryUsageDenied                      = "ordinary_usage_denied"
-	QuotaPickAccountNameTiebreak                      = "account_name_tiebreak"
-	QuotaPickLowerHeadroom                            = "lower_headroom"
-	QuotaPickRecheckKnown          QuotaRecheckTiming = "known"
-	QuotaPickRecheckIncomplete     QuotaRecheckTiming = "incomplete"
+	QuotaPickInvalidRequiredWindow = "invalid_required_window"
+	QuotaPickMissingRequiredWindow = "missing_required_window"
+	QuotaPickMissingReset          = "missing_reset"
+	QuotaPickExhausted             = "exhausted"
+	QuotaPickOrdinaryUsageDenied   = "ordinary_usage_denied"
+	QuotaPickAccountNameTiebreak   = "account_name_tiebreak"
+	QuotaPickLowerHeadroom         = "lower_headroom"
+)
+
+// QuotaRecheckTiming says whether a pick's recheck time is complete.
+type QuotaRecheckTiming string
+
+func (QuotaRecheckTiming) Tokens() []string {
+	return Strings(QuotaPickRecheckKnown, QuotaPickRecheckIncomplete)
+}
+
+const (
+	QuotaPickRecheckKnown      QuotaRecheckTiming = "known"
+	QuotaPickRecheckIncomplete QuotaRecheckTiming = "incomplete"
 )
 
 const (

@@ -199,7 +199,7 @@ func (app *App) planRebind(ctx context.Context, tool, accountName string) (rebin
 	report := rebindPreview{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
 		Directory: dir, Tool: tool, Account: accountName, BeforeAccount: info.Accounts[tool],
-		Mode: constants.Must[constants.PinMode](info.Mode), BeforeProfile: info.Profile, AfterProfile: profile,
+		Mode: reportedPinMode(info.Mode), BeforeProfile: info.Profile, AfterProfile: profile,
 		AfterAccounts: accounts, CompanionEnv: companionEnv,
 	}
 	identity, err := os.Stat(".")

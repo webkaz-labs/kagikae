@@ -120,7 +120,7 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 		return uncertainRebind(reply, constants.ExitError)
 	}
 	reply.SchemaVersion, reply.OK, reply.Outcome = constants.SchemaVersion, true, constants.RebindOutcomeApplied
-	reply.Binding = &rebindResult{Mode: constants.Must[constants.PinMode](binding.Mode), Profile: binding.Profile, Accounts: binding.Accounts}
+	reply.Binding = &rebindResult{Mode: reportedPinMode(binding.Mode), Profile: binding.Profile, Accounts: binding.Accounts}
 	return encodeJSON(reply)
 }
 

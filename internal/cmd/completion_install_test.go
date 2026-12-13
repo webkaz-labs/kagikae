@@ -221,10 +221,9 @@ func TestCompletionScriptsCompleteCompanion(t *testing.T) {
 //
 // What it still cannot see, and neither can subcommandVerbs: a command dropped
 // from completionCommands *and* from this map, since nothing machine-checks
-// either against Root. Adding that check by dispatching each command is not
-// safe in a unit test — several commands reach newApp before a bad flag stops
-// them, which would read the real environment. The remedy for the shape neither
-// table sees is a test naming the verb literally, the way
+// either against Root. Until a test dispatches each command through
+// root(args, testNewApp), the remedy for the shape neither table sees is a test
+// naming the verb literally, the way
 // TestCompletionScriptsCompleteRelogin does for one with no sub-verbs to key on.
 //
 // What it deliberately does not claim: that a branch routes correctly. It proves

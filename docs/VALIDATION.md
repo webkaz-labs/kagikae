@@ -348,7 +348,7 @@ platform.
   rely on each test stubbing the runner (an `internal/secret` OS-store backend has no
   runner until a test gives it one), and some codex tests inject
   `GOOS: "darwin"`: a missed stub there finds no `security` on Linux but reaches the
-  real one on macOS. `TestAppTerminalSeam` calls `newApp("")`, which resolves the
+  real one on macOS. `TestAppTerminalSeam` calls `testNewApp("")`, which resolves the
   home that `TestMain` isolated and reads its config file without writing. The macOS job therefore puts
   a recording `security` shim first on `PATH`, checks before the tests that it
   resolves, refuses and records, and fails after the tests if anything invoked it.

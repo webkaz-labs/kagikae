@@ -93,10 +93,10 @@ type pinsReport struct {
 	BoundDirectories reportschema.List[boundDir] `json:"bound_directories"`
 }
 
-// CmdLs lists places and accounts (docs/CLI.md § kae ls Semantics): bare, every
+// cmdLs lists places and accounts (docs/CLI.md § kae ls Semantics): bare, every
 // group; with a target, one group; with --current or --at, one place's path.
 // Read-only.
-func CmdLs(ctx context.Context, args []string) int {
+func cmdLs(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args, "--at")
 	var f lsFlags
 	var extraFlags *flag.FlagSet

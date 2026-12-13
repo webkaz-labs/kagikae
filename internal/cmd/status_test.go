@@ -294,10 +294,10 @@ func TestFullFlagParsesOnEveryAccountTableCommand(t *testing.T) {
 		{"accounts", "-f", "extra"},
 		{"accounts", "--full", "extra"},
 	} {
-		code, out := captureStderr(t, func() int { return Root(args) })
+		code, out := captureStderr(t, func() int { return root(args, testNewApp) })
 		if code != constants.ExitUsage || strings.Contains(out, "flag provided but not defined") ||
 			!strings.Contains(out, "[-f|--full]") {
-			t.Errorf("Root(%q) = %d, %q; want the command's own usage error", args, code, out)
+			t.Errorf("root(%q, testNewApp) = %d, %q; want the command's own usage error", args, code, out)
 		}
 	}
 	for _, flag := range []string{"-f", "--full"} {
@@ -430,7 +430,7 @@ func isolateProcessEnv(t *testing.T, app *App) {
 	}
 }
 
-// CmdLs carries --full from its own flag set into the account table: through
+// cmdLs carries --full from its own flag set into the account table: through
 // Root, -f and --full on ls account and ls <tool> add Identity and Driver, and
 // plain ls leaves them out.
 func TestLsFullThroughRoot(t *testing.T) {
@@ -450,13 +450,13 @@ func TestLsFullThroughRoot(t *testing.T) {
 		{[]string{"ls", "claude", "--no-color"}, false},
 	}
 	for _, c := range cases {
-		code, out := captureStdout(t, func() int { return Root(c.args) })
+		code, out := captureStdout(t, func() int { return root(c.args, testNewApp) })
 		mustExit(t, constants.ExitOK, code, out)
 		header := headerLine(t, out)
 		hasIdentity := strings.Contains(header, columnHeader(colIdentity))
 		hasDriver := strings.Contains(header, columnHeader(colDriver))
 		if hasIdentity != c.full || hasDriver != c.full {
-			t.Errorf("Root(%q) header %q: Identity %v, Driver %v, want %v", c.args, header, hasIdentity, hasDriver, c.full)
+			t.Errorf("root(%q, testNewApp) header %q: Identity %v, Driver %v, want %v", c.args, header, hasIdentity, hasDriver, c.full)
 		}
 	}
 }

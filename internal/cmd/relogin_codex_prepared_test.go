@@ -444,7 +444,7 @@ func TestPreparedCodexReloginRejectsIncompatibleArguments(t *testing.T) {
 		{"codex", "main", "--browser-login", "apply", "--verify-browser"},
 	} {
 		code, out := captureStdout(t, func() int {
-			return CmdRelogin(t.Context(), append(args, "--json"))
+			return cmdRelogin(t.Context(), append(args, "--json"), testNewApp)
 		})
 		mustExit(t, constants.ExitUsage, code, out)
 	}

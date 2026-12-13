@@ -31,7 +31,7 @@ type backupListReport struct {
 
 const backupListSynopsis = "backup list [--json]"
 
-func CmdBackup(ctx context.Context, args []string) int {
+func cmdBackup(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) == 0 || args[0] != "list" {
 		return usageLine(backupListSynopsis)
 	}
@@ -98,7 +98,7 @@ type rollbackReport struct {
 	Restored      reportschema.List[restoredItem] `json:"restored"`
 }
 
-func CmdRollback(ctx context.Context, args []string) int {
+func cmdRollback(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args, "--to")
 	opts, toID, ok := parseRollbackFlags(flags)
 	if !ok {

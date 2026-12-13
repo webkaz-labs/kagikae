@@ -155,7 +155,7 @@ func TestReloginVerifiesCustomCodexSourceFromLaunch(t *testing.T) {
 	preview := func(args ...string) (int, string) {
 		t.Helper()
 		code, out, stderr := captureBoth(t, func() int {
-			return CmdRelogin(t.Context(), append(args, "--dry-run", "--json"))
+			return cmdRelogin(t.Context(), append(args, "--dry-run", "--json"), testNewApp)
 		})
 		if stderr != "" || strings.Contains(out, source) || strings.Contains(out, home) {
 			t.Fatalf("preview exposed private paths or emitted stderr: %s %s", out, stderr)

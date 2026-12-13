@@ -88,9 +88,9 @@ func (app *App) writePreservationCredential(ctx context.Context, observed preser
 	return artifact.ApplyLive(ctx, observed.spec, artifact.Value{Present: true, Data: payload})
 }
 
-// CmdPreservation manages independently retained credential copies. Account
+// cmdPreservation manages independently retained credential copies. Account
 // labels describe bindings, never an attribution of the preserved payload.
-func CmdPreservation(ctx context.Context, args []string) int {
+func cmdPreservation(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) == 0 {
 		return usageLine("preservation <list|restore|rm> [<id>]")
 	}

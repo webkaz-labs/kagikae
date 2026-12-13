@@ -358,7 +358,7 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 				if claude.NativeConfigWorkspaceDigest(isolated) != claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com"))) {
 					t.Fatal("isolated home does not carry the selected account's profile")
 				}
-				report, held := claudeLaunchAttribution(ctx, app.Paths, childEnv, "", 0, app.Now(), nil)
+				report, held := claudeLaunchAttribution(ctx, app.Paths, childEnv, "", 0, app.Now(), nil, testNewApp)
 				held.Release()
 				if report.Status != constants.ClaudeLaunchStatusMatched || report.Account != "main" ||
 					report.Scope != constants.ClaudeLaunchScopeTemporaryShared {
@@ -445,7 +445,7 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 	}
 }
 
-// The command line reaches the same route: CmdRun starts the child with the
+// The command line reaches the same route: cmdRun starts the child with the
 // isolated home and the selected generation as its credential directory.
 func TestRunIsolatedManagedLoginThroughCmdRun(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -477,7 +477,7 @@ func TestRunIsolatedManagedLoginThroughCmdRun(t *testing.T) {
 		}
 		return constants.ExitOK, nil
 	})
-	code, stdout, stderr := captureBoth(t, func() int { return CmdRun(ctx, []string{"-i", "--managed-login", "claude", "main"}) })
+	code, stdout, stderr := captureBoth(t, func() int { return cmdRun(ctx, []string{"-i", "--managed-login", "claude", "main"}, testNewApp) })
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
 	if !launched {
 		t.Fatal("the managed-login run did not start the child")
@@ -515,7 +515,7 @@ func TestRunManagedLoginRequiresAnIsolatedClaudeAccount(t *testing.T) {
 		{"-i", "--managed-login", "--connection-status", "codex", "main"},
 		{"-i", "--managed-login", "--resume", "00000000-0000-4000-8000-000000000000", "claude", "main"},
 	} {
-		code, out := captureStdout(t, func() int { return CmdRun(ctx, append([]string{"--json"}, args...)) })
+		code, out := captureStdout(t, func() int { return cmdRun(ctx, append([]string{"--json"}, args...), testNewApp) })
 		mustExit(t, constants.ExitUsage, code, out)
 		// The managed-login message, not a later check of the other flag.
 		if !strings.Contains(out, constants.RunReasonUnsupportedOption) || !strings.Contains(out, managedLoginUsage) {

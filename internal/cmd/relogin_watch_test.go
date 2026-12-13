@@ -447,7 +447,7 @@ func TestReloginWatchRejectsOtherModes(t *testing.T) {
 		{"codex", "main"},
 	} {
 		args := append([]string{"--watch", "--json"}, conflicting...)
-		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+		code, out, stderr := captureBoth(t, func() int { return cmdRelogin(t.Context(), args, testNewApp) })
 		mustExit(t, constants.ExitUsage, code, out+stderr)
 		if !strings.Contains(out, "kae relogin --watch [--json]") {
 			t.Fatalf("missing usage guidance for %v", args)

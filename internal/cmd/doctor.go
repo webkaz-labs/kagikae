@@ -26,7 +26,7 @@ type doctorReport struct {
 	Checks        reportschema.List[adapter.Check] `json:"checks"`
 }
 
-func CmdDoctor(ctx context.Context, args []string) int {
+func cmdDoctor(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("doctor", flags, false, nil)
 	if !ok {

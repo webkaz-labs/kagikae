@@ -31,7 +31,7 @@ func TestVerbAliasesRoute(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			code, out := captureStderr(t, func() int { return Root(tc.args) })
+			code, out := captureStderr(t, func() int { return root(tc.args, testNewApp) })
 			if code != constants.ExitUsage {
 				t.Fatalf("want ExitUsage, got %d (%s)", code, out)
 			}
@@ -49,12 +49,12 @@ func TestVerbAliasesRoute(t *testing.T) {
 // pointer (it routes to status now) while `switch` stays a removed-command
 // pointer.
 func TestSwitchTombstoneKeepsSWasStatus(t *testing.T) {
-	code, out := captureStderr(t, func() int { return Root([]string{"switch"}) })
+	code, out := captureStderr(t, func() int { return root([]string{"switch"}, testNewApp) })
 	if code != constants.ExitUsage || !strings.Contains(out, "kae use") {
 		t.Fatalf("switch must still point at kae use, got %d (%s)", code, out)
 	}
 	// `s extra` hits the status usage error, not the switch pointer.
-	_, sOut := captureStderr(t, func() int { return Root([]string{"s", "extra"}) })
+	_, sOut := captureStderr(t, func() int { return root([]string{"s", "extra"}, testNewApp) })
 	if strings.Contains(sOut, "removed") || strings.Contains(sOut, "kae use <profile>") {
 		t.Fatalf("s must route to status, not the switch tombstone: %s", sOut)
 	}

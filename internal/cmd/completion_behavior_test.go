@@ -26,7 +26,7 @@ func TestValuedFlagBackend(t *testing.T) {
 				t.Fatalf("%s: boolean consumes a value: %s", command, boolean)
 			}
 		}
-		code, out := captureStdout(t, func() int { return CmdComplete(t.Context(), []string{"valued-flags", command}) })
+		code, out := captureStdout(t, func() int { return cmdComplete(t.Context(), []string{"valued-flags", command}, testNewApp) })
 		if code != constants.ExitOK || strings.TrimSpace(out) != strings.Join(got, "\n") {
 			t.Fatalf("backend %s: %d %q", command, code, out)
 		}
@@ -39,7 +39,7 @@ func TestValuedFlagBackend(t *testing.T) {
 	if !slices.Contains(valuedFlagCompletions("quota"), "--account") {
 		t.Fatal("quota missing --account")
 	}
-	code, out := captureStdout(t, func() int { return CmdComplete(t.Context(), []string{"flags", "relogin"}) })
+	code, out := captureStdout(t, func() int { return cmdComplete(t.Context(), []string{"flags", "relogin"}, testNewApp) })
 	if code != constants.ExitOK || !slices.Contains(strings.Fields(out), "--device-code") ||
 		slices.Contains(valuedFlagCompletions("relogin"), "--device-code") {
 		t.Fatalf("expected --device-code to complete as a boolean flag, got %d %q", code, out)
@@ -311,11 +311,11 @@ func TestCompletionScriptsCompleteRelogin(t *testing.T) {
 // is the same dead end from the other side.
 //
 // The unparseable flag is deliberate, and it is what keeps this test off the real
-// environment: CmdRelogin calls parseCommon first and returns on its failure, so
+// environment: cmdRelogin calls parseCommon first and returns on its failure, so
 // this path exits before newApp reads any config or state. A routed command answers
 // with the flag error; an unrouted one falls to Root's default arm.
 func TestRootDispatchesRelogin(t *testing.T) {
-	_, out := captureStderr(t, func() int { return Root([]string{"relogin", "--not-a-flag-kae-defines"}) })
+	_, out := captureStderr(t, func() int { return root([]string{"relogin", "--not-a-flag-kae-defines"}, testNewApp) })
 	if strings.Contains(out, "unknown command") {
 		t.Fatalf("Root does not route relogin: %q", out)
 	}

@@ -45,7 +45,7 @@ func runCompletionInstall(app *App, opts commonOpts, shell, script string) int {
 // any unrecognized answer selects the default.
 func promptCompletionChoice(env adapter.Env, shell string) completionInstallChoice {
 	miseActive := completionMiseDetected(env)
-	// An unsupported shell never reaches here (validated in CmdCompletion), so
+	// An unsupported shell never reaches here (validated in cmdCompletion), so
 	// the error is safe to drop for the display path.
 	path, _, _ := completionTarget(env, shell)
 	stderrf("Register kae %s completion:", shell)

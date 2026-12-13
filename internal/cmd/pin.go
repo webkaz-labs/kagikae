@@ -18,7 +18,7 @@ import (
 
 const pinSynopsis = "pin [-s|-i|-t] [<profile>] | " + toolName + " pin [--dry-run] <tool> <account>"
 
-// CmdPin binds the current directory to a profile, by scope and environment:
+// cmdPin binds the current directory to a profile, by scope and environment:
 //
 //	kae pin [-s|-i|-t] [<profile>]      bind every enabled tool in the profile
 //	kae pin <tool> <account>            re-bind one tool, keeping the sharing set
@@ -31,7 +31,7 @@ const pinSynopsis = "pin [-s|-i|-t] [<profile>] | " + toolName + " pin [--dry-ru
 // kagikae block of .mise.toml. Profile defaults to config default_profile.
 // Re-running pin refreshes links and the credential copy. kae unpin removes the
 // block.
-func CmdPin(ctx context.Context, args []string) int {
+func cmdPin(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args, "expect-plan")
 	var shared, isolated, tree, noLink bool
 	var reviewDigest string
@@ -54,10 +54,10 @@ func CmdPin(ctx context.Context, args []string) int {
 		}
 	})
 	if reviewGiven {
-		return guardedPin(ctx, opts, parsed, positionals, reviewDigest)
+		return guardedPin(ctx, opts, parsed, positionals, reviewDigest, newApp)
 	}
 	if opts.DryRun {
-		return previewPin(ctx, opts, parsed, positionals)
+		return previewPin(ctx, opts, parsed, positionals, newApp)
 	}
 	mode, ok := resolvePinMode(shared, isolated, tree)
 	if !ok {
@@ -371,7 +371,7 @@ func (app *App) noteModeChange(pinID string, prev fragmentInfo, mode string, ent
 	}
 }
 
-// CmdUnpin removes the binding from the current directory: it deletes the
+// cmdUnpin removes the binding from the current directory: it deletes the
 // kae-owned mise fragment and also strips a pre-v0.7.2 kagikae marker block
 // from .mise.toml (so `kae unpin && kae pin` migrates cleanly). The isolation
 // directories and their login state, and everything else in the user's files,
@@ -387,7 +387,7 @@ func (app *App) noteModeChange(pinID string, prev fragmentInfo, mode string, ent
 // directories survive --purge; only the credential goes — and each one is harvested
 // into its account snapshot first, so a purge cannot be what destroys a login
 // (harvestBeforeDelete).
-func CmdUnpin(ctx context.Context, args []string) int {
+func cmdUnpin(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	var purge bool
 	opts, ok := parseCommon("unpin", flags, false, func(fs *flag.FlagSet) {
@@ -402,7 +402,7 @@ func CmdUnpin(ctx context.Context, args []string) int {
 	return runUnpin(ctx, newApp(opts.ConfigPath), opts, purge)
 }
 
-// runUnpin is CmdUnpin with the App injected, the same split CmdPin/runPin use so
+// runUnpin is cmdUnpin with the App injected, the same split cmdPin/runPin use so
 // tests drive it against a temp HOME instead of the real environment.
 func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
 	// unpin is the escape hatch, and removing the fragment needs only a relative

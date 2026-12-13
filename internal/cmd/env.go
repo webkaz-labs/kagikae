@@ -13,13 +13,13 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
-// CmdEnv manages env-mode profiles (variable names in metadata, values in
+// cmdEnv manages env-mode profiles (variable names in metadata, values in
 // the secret backend):
 //
 //	kae env set <tool> <account> KEY=VALUE...   (or a single KEY, value from stdin)
 //	kae env unset <tool> <account> [KEY...]
 //	kae env list [--json]
-func CmdEnv(ctx context.Context, args []string) int {
+func cmdEnv(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) == 0 {
 		return usageLine("env <set|unset|list> ...")
 	}

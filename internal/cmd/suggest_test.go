@@ -47,7 +47,7 @@ func TestNearestMatch(t *testing.T) {
 // an unrelated token leaves the error unchanged; the message still names the
 // help pointer and keeps the usage exit code.
 func TestDidYouMeanUnknownCommand(t *testing.T) {
-	code, out := captureStderr(t, func() int { return Root([]string{"uze"}) })
+	code, out := captureStderr(t, func() int { return root([]string{"uze"}, testNewApp) })
 	if code != constants.ExitUsage {
 		t.Fatalf("want ExitUsage, got %d (%s)", code, out)
 	}
@@ -58,7 +58,7 @@ func TestDidYouMeanUnknownCommand(t *testing.T) {
 		t.Fatalf("hint must not drop the existing help pointer: %q", out)
 	}
 
-	_, unrelated := captureStderr(t, func() int { return Root([]string{"zzzzz"}) })
+	_, unrelated := captureStderr(t, func() int { return root([]string{"zzzzz"}, testNewApp) })
 	if strings.Contains(unrelated, "did you mean") {
 		t.Fatalf("an unrelated token must not hint: %q", unrelated)
 	}
@@ -95,7 +95,7 @@ func TestDidYouMeanUnknownTool(t *testing.T) {
 // sites instead of a divergent copy (the unknown-tool error fires before any
 // HOME access).
 func TestDidYouMeanDoctorTool(t *testing.T) {
-	code, out := captureStderr(t, func() int { return Root([]string{"doctor", "clade"}) })
+	code, out := captureStderr(t, func() int { return root([]string{"doctor", "clade"}, testNewApp) })
 	if code != constants.ExitUsage {
 		t.Fatalf("want ExitUsage, got %d (%s)", code, out)
 	}

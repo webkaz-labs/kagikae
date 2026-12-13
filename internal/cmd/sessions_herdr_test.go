@@ -161,7 +161,7 @@ func TestHerdrSessionsArgumentsAndManagedDefault(t *testing.T) {
 		{[]string{"codex", "--json"}, "managed_server"},
 	} {
 		args := tc.args
-		code, out := captureStdout(t, func() int { return CmdSessions(t.Context(), args) })
+		code, out := captureStdout(t, func() int { return cmdSessions(t.Context(), args, testNewApp) })
 		var report struct {
 			Source string `json:"source"`
 			State  string `json:"state"`
@@ -174,7 +174,7 @@ func TestHerdrSessionsArgumentsAndManagedDefault(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"codex", "--source"}, {"codex", "--source="}, {"codex", "--source", "other"}, {"claude", "--source=herdr"}, {"codex", "main", "--source=herdr"}, {"codex", "--source=herdr", "--dry-run"}} {
-		code, _ := captureStdout(t, func() int { return CmdSessions(t.Context(), args) })
+		code, _ := captureStdout(t, func() int { return cmdSessions(t.Context(), args, testNewApp) })
 		if code != constants.ExitUsage {
 			t.Fatal(args, code)
 		}

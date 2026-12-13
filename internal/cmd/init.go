@@ -18,7 +18,7 @@ type initReport struct {
 	ConfigPath    string `json:"config_path"`
 }
 
-func CmdInit(ctx context.Context, args []string) int {
+func cmdInit(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("init", flags, false, nil)
 	if !ok {

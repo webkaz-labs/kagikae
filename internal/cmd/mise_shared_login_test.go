@@ -25,7 +25,7 @@ func TestMiseSharedLoginRegistration(t *testing.T) {
 	command := func(action string, want bool) {
 		t.Helper()
 		code, stdout := captureStdout(t, func() int {
-			return CmdMise(t.Context(), []string{"shared-login", action, "--json"})
+			return cmdMise(t.Context(), []string{"shared-login", action, "--json"}, testNewApp)
 		})
 		mustExit(t, constants.ExitOK, code, stdout)
 		var result struct {
@@ -63,7 +63,7 @@ func TestMiseSharedLoginRegistration(t *testing.T) {
 	writeFile(t, path, miseSharedLoginStart+"\n# customized integration\n")
 	for _, action := range []string{"enable", "disable"} {
 		code, out := captureStdout(t, func() int {
-			return CmdMise(t.Context(), []string{"shared-login", action, "--json"})
+			return cmdMise(t.Context(), []string{"shared-login", action, "--json"}, testNewApp)
 		})
 		mustExit(t, constants.ExitUnsafeRefused, code, out)
 	}
@@ -77,7 +77,7 @@ func TestMiseSharedLoginRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := captureStdout(t, func() int {
-		return CmdMise(t.Context(), []string{"shared-login", "enable", "--json"})
+		return cmdMise(t.Context(), []string{"shared-login", "enable", "--json"}, testNewApp)
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, out)
 }

@@ -34,7 +34,7 @@ const (
 	runModeRelink       = "relink-shared-config"
 )
 
-// CmdRun executes a child command with a temporarily applied account:
+// cmdRun executes a child command with a temporarily applied account:
 //
 //	kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
 //	kae run [-s|-i|--env] <profile> -- <cmd...>
@@ -48,7 +48,7 @@ const (
 // kae's own exit codes apply only to failures before the child starts (and to a
 // failed restore afterwards). The child owns stdio, so --json affects only kae's
 // error reports.
-func CmdRun(ctx context.Context, args []string) int {
+func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	kaeArgs, childCmd := splitAtDashDash(args)
 	// childCmd may be empty: for a single-tool target it defaults to that tool's
 	// binary (resolved in runRun once the target is known); a profile/all target
@@ -110,10 +110,10 @@ func CmdRun(ctx context.Context, args []string) int {
 		return finish(opts, managedLoginUsageError())
 	}
 	if v.current {
-		return runCurrentArgs(ctx, opts, v, runMode, positionals, childCmd)
+		return runCurrentArgs(ctx, opts, v, runMode, positionals, childCmd, newApp)
 	}
 	if v.status {
-		return runCodexStatusArgs(ctx, opts, v, runMode, positionals, childCmd)
+		return runCodexStatusArgs(ctx, opts, v, runMode, positionals, childCmd, newApp)
 	}
 	if v.pid != nil || v.thread != nil {
 		return finish(opts, errf(constants.ExitUsage, "run --pid and --thread require --connection-status").withReason(constants.RunReasonUnsupportedOption))
@@ -255,7 +255,7 @@ func (app *App) readAccountMetadata(ctx context.Context, tool, name string) (acc
 	return account.DecodeMetadata(data)
 }
 
-func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, runMode string, positionals, childCmd []string) int {
+func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, runMode string, positionals, childCmd []string, newApp func(string) *App) int {
 	validAccount := false
 	if len(positionals) == 2 && config.ValidFileName(positionals[1]) {
 		tool, err := resolveToolArg(positionals[0])

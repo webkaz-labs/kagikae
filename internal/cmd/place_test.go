@@ -686,7 +686,7 @@ func TestLsPlacesOnlyThroughCmdLs(t *testing.T) {
 		{"--places-only", "-s", "cod", "--json", "--full"},
 		{"-i", "cl", "side", "--places-only", "--json"},
 	} {
-		code, stdout, stderr := captureBoth(t, func() int { return CmdLs(t.Context(), args) })
+		code, stdout, stderr := captureBoth(t, func() int { return cmdLs(t.Context(), args, testNewApp) })
 		mustExit(t, constants.ExitOK, code, stdout+stderr)
 		report := decodeReport[toolPlacesReport](t, stdout, "ls_tool_places_report")
 		if len(report.Places) == 0 || stderr != "" {

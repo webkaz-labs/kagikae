@@ -214,19 +214,19 @@ func TestPinAndUnpinUsage(t *testing.T) {
 	// Two positionals = re-bind <tool> <account>; an unknown tool is a usage
 	// error, validated before any environment access. ("zz" matches no tool
 	// prefix, so it stays unknown.)
-	if code := CmdPin(context.Background(), []string{"zz", "b"}); code != constants.ExitUsage {
+	if code := cmdPin(context.Background(), []string{"zz", "b"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("pin with an unknown tool must be a usage error, got %d", code)
 	}
 	// --shared and --isolated are mutually exclusive.
-	if code := CmdPin(context.Background(), []string{"-s", "-i"}); code != constants.ExitUsage {
+	if code := cmdPin(context.Background(), []string{"-s", "-i"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("pin -s -i must be a usage error, got %d", code)
 	}
 	// Scope flags cannot be honored on a re-bind (mechanism is the directory's);
 	// they are rejected, not silently dropped — checked before any env access.
-	if code := CmdPin(context.Background(), []string{"-i", "claude", "main"}); code != constants.ExitUsage {
+	if code := cmdPin(context.Background(), []string{"-i", "claude", "main"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("pin -i <tool> <account> must be a usage error, got %d", code)
 	}
-	if code := CmdUnpin(context.Background(), []string{"x"}); code != constants.ExitUsage {
+	if code := cmdUnpin(context.Background(), []string{"x"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("unpin with a positional must be a usage error, got %d", code)
 	}
 }
@@ -234,13 +234,13 @@ func TestPinAndUnpinUsage(t *testing.T) {
 func TestUseFlagValidation(t *testing.T) {
 	ctx := context.Background()
 	// --shared and --isolated are mutually exclusive (checked before env access).
-	if code := CmdUse(ctx, []string{"-s", "-i", "main"}); code != constants.ExitUsage {
+	if code := cmdUse(ctx, []string{"-s", "-i", "main"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("use -s -i must be a usage error, got %d", code)
 	}
 	// More than two positionals is a usage error (checked before env access).
 	// Bare use (zero positionals) is now valid — it folds apply — so it is
 	// exercised in usebare_test.go against a temp HOME, not here.
-	if code := CmdUse(ctx, []string{"a", "b", "c"}); code != constants.ExitUsage {
+	if code := cmdUse(ctx, []string{"a", "b", "c"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("use with three positionals must be a usage error, got %d", code)
 	}
 }
@@ -249,7 +249,7 @@ func TestRemovedCommandsPointAtReplacements(t *testing.T) {
 	// bond/as folded into the pin surface in v0.7.2; the older removals stay.
 	// `s` is no longer here — it is the status alias since v0.7.2.
 	for _, name := range []string{"bond", "as", "switch", "login", "capture", "current"} {
-		if code := Root([]string{name}); code != constants.ExitUsage {
+		if code := root([]string{name}, testNewApp); code != constants.ExitUsage {
 			t.Fatalf("removed command %s must exit %d", name, constants.ExitUsage)
 		}
 	}
@@ -260,16 +260,16 @@ func TestAddFlagValidation(t *testing.T) {
 	// One positional (kae add <tool>) is now valid: the account name is
 	// auto-detected. No positional and three positionals
 	// stay usage errors.
-	if code := CmdAdd(ctx, nil); code != constants.ExitUsage {
+	if code := cmdAdd(ctx, nil, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("add with no positional must be a usage error, got %d", code)
 	}
-	if code := CmdAdd(ctx, []string{"claude", "main", "extra"}); code != constants.ExitUsage {
+	if code := cmdAdd(ctx, []string{"claude", "main", "extra"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("add with three positionals must be a usage error, got %d", code)
 	}
-	if code := CmdAdd(ctx, []string{"--no-login", "--restore", "claude", "main"}); code != constants.ExitUsage {
+	if code := cmdAdd(ctx, []string{"--no-login", "--restore", "claude", "main"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("--no-login with --restore must be a usage error, got %d", code)
 	}
-	if code := CmdAdd(ctx, []string{"--dry-run", "claude", "main"}); code != constants.ExitUsage {
+	if code := cmdAdd(ctx, []string{"--dry-run", "claude", "main"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("--dry-run without --no-login must be a usage error, got %d", code)
 	}
 }

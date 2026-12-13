@@ -18,24 +18,24 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-// CmdAccount manages captured account lifecycle:
+// cmdAccount manages captured account lifecycle:
 //
 //	kae account rm <tool> <account> [--force] [--dry-run]
 //	kae account rename <tool> <old> <new> [--dry-run]
 //	kae account set-identity <tool> <account> <value> [--dry-run]
 //
 // (kae accounts, plural, lists them.)
-func CmdAccount(ctx context.Context, args []string) int {
+func cmdAccount(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) == 0 {
 		return usageLine("account rm|rename|set-identity ...")
 	}
 	switch args[0] {
 	case "rm", "remove":
-		return cmdAccountRm(ctx, args[1:])
+		return cmdAccountRm(ctx, args[1:], newApp)
 	case "rename", "mv":
-		return cmdAccountRename(ctx, args[1:])
+		return cmdAccountRename(ctx, args[1:], newApp)
 	case "set-identity":
-		return cmdAccountSetIdentity(ctx, args[1:])
+		return cmdAccountSetIdentity(ctx, args[1:], newApp)
 	case "add", "new", "create":
 		return noSubcommand("account", args[0], "rm, rename, set-identity", msgf("to register an account, run: kae add <tool> <account>"))
 	case "list", "ls":
@@ -56,7 +56,7 @@ type accountRmReport struct {
 	ActiveCleared   bool                      `json:"active_cleared"`
 }
 
-func cmdAccountRm(ctx context.Context, args []string) int {
+func cmdAccountRm(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	force := false
 	opts, ok := parseCommon("account rm", flags, true, func(fs *flag.FlagSet) {
@@ -340,7 +340,7 @@ type accountRenameReport struct {
 	ActiveUpdated   bool                      `json:"active_updated"`
 }
 
-func cmdAccountRename(ctx context.Context, args []string) int {
+func cmdAccountRename(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("account rename", flags, true, nil)
 	if !ok {
@@ -697,7 +697,7 @@ type accountSetIdentityReport struct {
 // per-account identity to kae (agy on current Antigravity resolves the account
 // from an opaque keychain token server-side and never writes it to disk), so
 // auto-detection records nothing; this lets the user set it explicitly.
-func cmdAccountSetIdentity(ctx context.Context, args []string) int {
+func cmdAccountSetIdentity(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("account set-identity", flags, true, nil)
 	if !ok {

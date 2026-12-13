@@ -341,7 +341,7 @@ func TestQuotaHistoryAccountThroughRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := captureStdout(t, func() int {
-		return Root([]string{"quota", "history", "--account", "codex/main", "--json"})
+		return root([]string{"quota", "history", "--account", "codex/main", "--json"}, testNewApp)
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	report := decodeReport[quotaAccountHistory](t, out, "quota_account_history_report")
@@ -350,12 +350,12 @@ func TestQuotaHistoryAccountThroughRoot(t *testing.T) {
 		strings.Contains(out, quotaTokenCanary) || strings.Contains(out, quotaIdentityCanary) {
 		t.Fatalf("account history = %s", out)
 	}
-	code, out = captureStdout(t, func() int { return CmdComplete(t.Context(), []string{"quota-accounts"}) })
+	code, out = captureStdout(t, func() int { return cmdComplete(t.Context(), []string{"quota-accounts"}, testNewApp) })
 	if code != constants.ExitOK || strings.TrimSpace(out) != "codex/main" {
 		t.Fatalf("quota-accounts completion = %d %q", code, out)
 	}
 	// The unscoped history keeps its ordinary shape.
-	code, out = captureStdout(t, func() int { return Root([]string{"quota", "history", "--json"}) })
+	code, out = captureStdout(t, func() int { return root([]string{"quota", "history", "--json"}, testNewApp) })
 	mustExit(t, constants.ExitOK, code, out)
 	validateReport(t, out, "quota_history_report")
 	for _, tc := range []struct {
@@ -368,7 +368,7 @@ func TestQuotaHistoryAccountThroughRoot(t *testing.T) {
 		{[]string{"quota", "history", "--account", "codex/../main", "--json"}, constants.ExitUsage},
 		{[]string{"quota", "list", "--tool", "codex", "--account", "codex/main", "--json"}, constants.ExitUsage},
 	} {
-		code, out := captureStdout(t, func() int { return Root(tc.args) })
+		code, out := captureStdout(t, func() int { return root(tc.args, testNewApp) })
 		mustExit(t, tc.exit, code, out)
 		if tc.exit != constants.ExitUsage {
 			validateReport(t, out, "error_report")

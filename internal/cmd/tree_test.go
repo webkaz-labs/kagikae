@@ -532,7 +532,7 @@ func TestTreeRefusesCodexAndConflictingFlags(t *testing.T) {
 		{"-i", "-t"},
 		{"-s", "-i", "-t"},
 	} {
-		if code := CmdPin(context.Background(), args); code != constants.ExitUsage {
+		if code := cmdPin(context.Background(), args, testNewApp); code != constants.ExitUsage {
 			t.Errorf("kae pin %v must be a usage error, got %d", args, code)
 		}
 	}
@@ -549,10 +549,10 @@ func TestTreeFlagIsPinsAlone(t *testing.T) {
 			t.Errorf("`kae %s` must not offer -t, got %v", cmd, got)
 		}
 	}
-	if code := CmdUse(context.Background(), []string{"-t", "main"}); code != constants.ExitUsage {
+	if code := cmdUse(context.Background(), []string{"-t", "main"}, testNewApp); code != constants.ExitUsage {
 		t.Errorf("kae use -t must exit 64, got %d", code)
 	}
-	if code := CmdRun(context.Background(), []string{"-t", "claude", "main", "--", "true"}); code != constants.ExitUsage {
+	if code := cmdRun(context.Background(), []string{"-t", "claude", "main", "--", "true"}, testNewApp); code != constants.ExitUsage {
 		t.Errorf("kae run -t must exit 64, got %d", code)
 	}
 }

@@ -21,7 +21,7 @@ const (
 
 const miseInitSynopsis = "mise init [--profile NAME] [--auto] [--write]"
 
-// CmdMise generates project-local mise integration — the auth-mode tasks and
+// cmdMise generates project-local mise integration — the auth-mode tasks and
 // the opt-in enter hook:
 //
 //	kae mise init [--profile NAME] [-P NAME] [--auto] [--write]
@@ -31,9 +31,9 @@ const miseInitSynopsis = "mise init [--profile NAME] [--auto] [--write]"
 // modified. --auto adds a [hooks.enter] entry running `kae use --auto --quiet`. The
 // former isolation modes (home/overlay/bond/pin) are gone: bind a directory
 // with `kae pin -s|-i|-t`, which owns its own mise fragment.
-func CmdMise(ctx context.Context, args []string) int {
+func cmdMise(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) != 0 && args[0] == "shared-login" {
-		return cmdMiseSharedLogin(args[1:])
+		return cmdMiseSharedLogin(args[1:], newApp)
 	}
 	if len(args) == 0 || args[0] != "init" {
 		return usageLine(miseInitSynopsis + " | kae " + miseSharedLoginSynopsis)

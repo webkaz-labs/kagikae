@@ -27,7 +27,7 @@ func placeUsage(verb string) string {
 	return verb + " [pin|repo|kae|<tool> | -s <tool> | -i <tool> <account>] [--project|--below|--home] [--root] [--at N | --pick]"
 }
 
-func CmdOpen(ctx context.Context, args []string) int {
+func cmdOpen(ctx context.Context, args []string, newApp func(string) *App) int {
 	opts, req, code := parseNavigateArgs("open", args)
 	if code != constants.ExitOK {
 		return code
@@ -43,7 +43,7 @@ func runOpen(ctx context.Context, app *App, opts commonOpts, req lsRequest) int 
 	return app.openPlace(ctx, opts, path)
 }
 
-func CmdCdPath(ctx context.Context, args []string) int {
+func cmdCdPath(ctx context.Context, args []string, newApp func(string) *App) int {
 	opts, req, code := parseNavigateArgs("cd", args)
 	if code != constants.ExitOK {
 		return code

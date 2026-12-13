@@ -70,7 +70,7 @@ func claudeChromeSelector(profile *reloginChromeProfile, account string) string 
 // reviewedClaudeBrowserSelection rechecks a reviewed global Overview login at
 // the opener: the configuration must still match the review and select the
 // Chrome profile that the login was given. Launches without the target pass.
-func reviewedClaudeBrowserSelection(ctx context.Context, getenv func(string) string, selector string) bool {
+func reviewedClaudeBrowserSelection(ctx context.Context, getenv func(string) string, selector string, newApp func(string) *App) bool {
 	target := getenv(claudeChromeReviewTargetEnv)
 	if target == "" {
 		return true
@@ -112,7 +112,7 @@ func (app *App) clearClaudeLoginBrowserEnv(tool string) []string {
 
 // claudeBrowserRequest handles the one-URL invocation Claude makes through
 // BROWSER, including after kae run has replaced itself with the Claude process.
-func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
+func claudeBrowserRequest(ctx context.Context, args []string, newApp func(string) *App) (int, bool) {
 	metadata := os.Getenv(claudeChromeProfileEnv)
 	directory, _, mapped := strings.Cut(metadata, "\n")
 	if runtime.GOOS != "darwin" || !mapped || len(args) != 1 ||
@@ -133,7 +133,7 @@ func claudeBrowserRequest(ctx context.Context, args []string) (int, bool) {
 		if !matched {
 			configPath = ""
 		}
-		if err != nil || !reviewedClaudeBrowserSelection(ctx, os.Getenv, directory) ||
+		if err != nil || !reviewedClaudeBrowserSelection(ctx, os.Getenv, directory, newApp) ||
 			openClaudeLoginProfile(ctx, home, directory, raw, configPath) != nil {
 			warnf("could not open the selected Chrome profile for Claude login")
 			return constants.ExitUnsupported, true

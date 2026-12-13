@@ -66,7 +66,7 @@ func TestRunTargetArgs(t *testing.T) {
 func TestCompletionGenerates(t *testing.T) {
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		code, out := captureStdout(t, func() int {
-			return CmdCompletion(context.Background(), []string{shell})
+			return cmdCompletion(context.Background(), []string{shell}, testNewApp)
 		})
 		mustExit(t, constants.ExitOK, code, out)
 		// The script is dynamic: it delegates to `kae __complete` instead of
@@ -81,10 +81,10 @@ func TestCompletionGenerates(t *testing.T) {
 	}
 
 	// Unsupported shell and a missing argument are usage errors.
-	if code, _ := captureStdout(t, func() int { return CmdCompletion(context.Background(), []string{"pwsh"}) }); code != constants.ExitUsage {
+	if code, _ := captureStdout(t, func() int { return cmdCompletion(context.Background(), []string{"pwsh"}, testNewApp) }); code != constants.ExitUsage {
 		t.Fatalf("unsupported shell must exit usage, got %d", code)
 	}
-	if code, _ := captureStdout(t, func() int { return CmdCompletion(context.Background(), nil) }); code != constants.ExitUsage {
+	if code, _ := captureStdout(t, func() int { return cmdCompletion(context.Background(), nil, testNewApp) }); code != constants.ExitUsage {
 		t.Fatalf("missing shell arg must exit usage, got %d", code)
 	}
 }

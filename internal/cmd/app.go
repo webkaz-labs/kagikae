@@ -21,6 +21,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
@@ -144,6 +145,19 @@ type App struct {
 // recorded in ConfigErr; diagnostic metadata listings and doctor can report it
 // without requiring a usable config.
 func newApp(configPath string) *App {
+	if newAppReached != nil {
+		newAppReached()
+	}
+	return newAppWithProc(configPath, runner.ProcLocal{})
+}
+
+// newAppReached is nil in production. The test binary sets it to fail loudly: a
+// test builds its App through a factory it passes in, never through newApp,
+// whose Proc runs real programs (TestMain).
+var newAppReached func()
+
+// newAppWithProc is newApp over the runner its adapters run programs through.
+func newAppWithProc(configPath string, run proc.Runner) *App {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = os.Getenv("HOME")
@@ -170,7 +184,7 @@ func newApp(configPath string) *App {
 			LookupEnv: os.LookupEnv,
 			LookPath:  exec.LookPath,
 			WorkDir:   callerDir(),
-			Proc:      runner.ProcLocal{},
+			Proc:      run,
 		},
 		Now:         time.Now,
 		usageClient: newUsageClient(),

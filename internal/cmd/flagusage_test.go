@@ -158,17 +158,17 @@ func TestFlagValueErrorsAreLocalizedAndEnglishInJSONMode(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		code, stderr := captureStderr(t, func() int { return Root(c.args) })
+		code, stderr := captureStderr(t, func() int { return root(c.args, testNewApp) })
 		if first, _, _ := strings.Cut(stderr, "\n"); code != constants.ExitUsage || first != c.ja {
-			t.Errorf("Root(%q): exit %d, first line %q, want %q", c.args, code, first, c.ja)
+			t.Errorf("root(%q, testNewApp): exit %d, first line %q, want %q", c.args, code, first, c.ja)
 		}
 		jsonArgs := append(slices.Clone(c.args[:1]), append([]string{"--json"}, c.args[1:]...)...)
-		code, stderr = captureStderr(t, func() int { return Root(jsonArgs) })
+		code, stderr = captureStderr(t, func() int { return root(jsonArgs, testNewApp) })
 		if first, _, _ := strings.Cut(stderr, "\n"); code != constants.ExitUsage || first != c.en {
-			t.Errorf("Root(%q): exit %d, first line %q, want %q", jsonArgs, code, first, c.en)
+			t.Errorf("root(%q, testNewApp): exit %d, first line %q, want %q", jsonArgs, code, first, c.en)
 		}
 		if !strings.Contains(stderr, "\nUsage of "+c.args[0]+":\n") {
-			t.Errorf("Root(%q): the usage block must stay English:\n%s", jsonArgs, stderr)
+			t.Errorf("root(%q, testNewApp): the usage block must stay English:\n%s", jsonArgs, stderr)
 		}
 	}
 }
@@ -178,7 +178,7 @@ func TestFlagValueErrorsAreLocalizedAndEnglishInJSONMode(t *testing.T) {
 // keeping its description on the same line, and English in JSON mode.
 func TestUsageBlockPrintsTheCatalogsFlagDescriptions(t *testing.T) {
 	l10ntest.UseJapanese(t)
-	code, stderr := captureStderr(t, func() int { return Root([]string{"use", "-h"}) })
+	code, stderr := captureStderr(t, func() int { return root([]string{"use", "-h"}, testNewApp) })
 	if code != constants.ExitUsage {
 		t.Errorf("use -h: exit %d, want %d", code, constants.ExitUsage)
 	}
@@ -192,7 +192,7 @@ func TestUsageBlockPrintsTheCatalogsFlagDescriptions(t *testing.T) {
 			t.Errorf("use -h: the usage block lacks %q:\n%s", want, stderr)
 		}
 	}
-	_, stderr = captureStderr(t, func() int { return Root([]string{"use", "--json", "-h"}) })
+	_, stderr = captureStderr(t, func() int { return root([]string{"use", "--json", "-h"}, testNewApp) })
 	if !strings.Contains(stderr, "\n  -P string\n    \talias for --profile\n") {
 		t.Errorf("use --json -h: the descriptions must stay English:\n%s", stderr)
 	}

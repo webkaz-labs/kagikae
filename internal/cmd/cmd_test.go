@@ -12,14 +12,14 @@ import (
 )
 
 func TestRootUnknownCommand(t *testing.T) {
-	if got := Root([]string{"missing"}); got != constants.ExitUsage {
+	if got := root([]string{"missing"}, testNewApp); got != constants.ExitUsage {
 		t.Fatalf("expected usage exit, got %d", got)
 	}
 }
 
 func TestRootVersionAliases(t *testing.T) {
 	for _, alias := range [][]string{{"version"}, {"--version"}, {"-v"}} {
-		got, output := captureStdout(t, func() int { return Root(alias) })
+		got, output := captureStdout(t, func() int { return root(alias, testNewApp) })
 		if got != constants.ExitOK {
 			t.Fatalf("%v: expected ok exit, got %d", alias, got)
 		}
@@ -31,7 +31,7 @@ func TestRootVersionAliases(t *testing.T) {
 
 func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
 	for _, args := range [][]string{{"version", "--json"}, {"version", "--format", "json"}} {
-		exit, output := captureStdout(t, func() int { return Root(args) })
+		exit, output := captureStdout(t, func() int { return root(args, testNewApp) })
 		if exit != constants.ExitOK {
 			t.Fatalf("%v: expected ok exit, got %d", args, exit)
 		}
@@ -65,7 +65,7 @@ func helpGolden(t *testing.T) string {
 func TestRootHelpAliases(t *testing.T) {
 	golden := helpGolden(t)
 	for _, alias := range []string{"help", "--help", "-h"} {
-		got, output := captureStdout(t, func() int { return Root([]string{alias}) })
+		got, output := captureStdout(t, func() int { return root([]string{alias}, testNewApp) })
 		if got != constants.ExitOK {
 			t.Fatalf("expected ok exit for %s, got %d", alias, got)
 		}
@@ -79,7 +79,7 @@ func TestRootHelpInJapaneseKeepsSynopsesAndJSONModeStaysEnglish(t *testing.T) {
 	l10ntest.UseJapanese(t)
 	golden := helpGolden(t)
 	for _, alias := range []string{"help", "--help", "-h"} {
-		got, output := captureStdout(t, func() int { return Root([]string{alias}) })
+		got, output := captureStdout(t, func() int { return root([]string{alias}, testNewApp) })
 		if got != constants.ExitOK {
 			t.Fatalf("expected ok exit for %s, got %d", alias, got)
 		}
@@ -110,7 +110,7 @@ func TestRootHelpInJapaneseKeepsSynopsesAndJSONModeStaysEnglish(t *testing.T) {
 			t.Errorf("%s: Japanese help still holds English descriptions:\n%s", alias, output)
 		}
 	}
-	got, output := captureStdout(t, func() int { return Root([]string{"--help", "--json"}) })
+	got, output := captureStdout(t, func() int { return root([]string{"--help", "--json"}, testNewApp) })
 	if got != constants.ExitOK || output != golden {
 		t.Fatalf("JSON mode help: exit %d, want the English golden:\n%s", got, output)
 	}

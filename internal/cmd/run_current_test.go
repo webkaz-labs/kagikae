@@ -123,7 +123,7 @@ func TestCurrentCodexLaunchUsesPrivateLogin(t *testing.T) {
 		code := 0
 		var out, stderr string
 		withStdin(t, "", func() {
-			code, out, stderr = captureBoth(t, func() int { return CmdRun(ctx, args) })
+			code, out, stderr = captureBoth(t, func() int { return cmdRun(ctx, args, testNewApp) })
 		})
 		return code, out + stderr
 	}
@@ -185,7 +185,7 @@ func TestSharedLoginShellForwardsArgumentsAndExit(t *testing.T) {
 				t.Skip(shell + " is unavailable")
 			}
 			code, script := captureStdout(t, func() int {
-				return CmdCompletion(t.Context(), []string{shell, "--shared-login"})
+				return cmdCompletion(t.Context(), []string{shell, "--shared-login"}, testNewApp)
 			})
 			mustExit(t, constants.ExitOK, code, script)
 			if shell == "zsh" {

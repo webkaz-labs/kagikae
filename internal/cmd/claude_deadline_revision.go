@@ -105,7 +105,7 @@ func (app *App) boundedClaudeStoreRevision(ctx context.Context, configured, name
 
 // The legacy Keychain and OS account lookups are synchronous. Run them in a
 // disposable process and keep the request and item metadata on private pipes.
-func runClaudeDeadlineRevision(ctx context.Context, args []string) int {
+func runClaudeDeadlineRevision(ctx context.Context, args []string, newApp func(string) *App) int {
 	if runtime.GOOS != "darwin" || len(args) != 0 {
 		return constants.ExitUnsupported
 	}

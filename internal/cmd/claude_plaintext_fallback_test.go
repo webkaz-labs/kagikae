@@ -425,7 +425,7 @@ func TestClaudeStatuslineLeavesAPlaintextFallbackUnattributed(t *testing.T) {
 			if tc.runAccount != "" {
 				values[constants.EnvKaeClaudeRunAccount] = claudeRunScope(tc.runAccount, env.Getenv)
 			}
-			report, held := claudeLaunchAttribution(t.Context(), p, env, "", 0, time.Now(), nil)
+			report, held := claudeLaunchAttribution(t.Context(), p, env, "", 0, time.Now(), nil, testNewApp)
 			defer held.Release()
 			if report.Scope != tc.wantScope || report.Reason != tc.wantReason {
 				t.Fatalf("scope = %q, reason = %q, want %q, %q", report.Scope, report.Reason, tc.wantScope, tc.wantReason)

@@ -315,7 +315,7 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 					return ""
 				}}
 				got, err := claudeStatusline(ctx, app.Paths, childEnv,
-					[]byte(`{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`), time.Unix(1799990000, 0))
+					[]byte(`{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`), time.Unix(1799990000, 0), testNewApp)
 				if got != "5h 27% (2h46m)" || err != nil {
 					t.Fatalf("statusline = %q, %v", got, err)
 				}

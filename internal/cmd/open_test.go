@@ -231,7 +231,7 @@ func TestNavigateUsageErrors(t *testing.T) {
 		{"open", "claude", "--current"},
 		{cdPathCommand, "--pins"},
 	} {
-		code, stderr := captureStderr(t, func() int { return Root(args) })
+		code, stderr := captureStderr(t, func() int { return root(args, testNewApp) })
 		if code != constants.ExitUsage || stderr == "" {
 			t.Fatalf("%v = %d %q, want a usage error", args, code, stderr)
 		}

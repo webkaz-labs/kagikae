@@ -569,7 +569,7 @@ func TestDesktopAppsSeamIsTheHolders(t *testing.T) {
 	f := newResidentFixture(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	app := newApp("")
+	app := testNewApp("")
 	if got, want := app.desktopAppIDs(f.holder), f.holder.DesktopApps(); !slices.Equal(got, want) {
 		t.Errorf("production desktop apps = %q, want the holder's %q", got, want)
 	}

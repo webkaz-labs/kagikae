@@ -124,7 +124,7 @@ func TestAutoUseRefusesMissingIsolationAndBusyWriter(t *testing.T) {
 
 func TestAutoUseArgumentExclusions(t *testing.T) {
 	for _, args := range [][]string{{"--auto", "-s"}, {"--auto", "--shared=false"}, {"--auto", "--isolated=false"}, {"--auto", "-i"}, {"--auto", "main"}, {"--auto", "claude", "main"}} {
-		code, out := captureStdout(t, func() int { return CmdUse(context.Background(), args) })
+		code, out := captureStdout(t, func() int { return cmdUse(context.Background(), args, testNewApp) })
 		mustExit(t, constants.ExitUsage, code, out)
 	}
 	if !strings.Contains(strings.Join(flagCompletions("use"), " "), "--auto") {

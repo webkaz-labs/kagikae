@@ -168,7 +168,7 @@ func TestCompleteBackendErrors(t *testing.T) {
 
 func TestCompleteBackendHiddenFromHelp(t *testing.T) {
 	// __complete must not appear in `kae help` or in the completionCommands set.
-	_, help := captureStdout(t, func() int { return Root([]string{"help"}) })
+	_, help := captureStdout(t, func() int { return root([]string{"help"}, testNewApp) })
 	if strings.Contains(help, "__complete") {
 		t.Fatalf("__complete leaked into help:\n%s", help)
 	}
@@ -221,7 +221,7 @@ func TestCompletionScriptsCompleteCompanion(t *testing.T) {
 //
 // What it still cannot see, and neither can subcommandVerbs: a command dropped
 // from completionCommands *and* from this map, since nothing machine-checks
-// either against Root(). Adding that check by dispatching each command is not
+// either against Root. Adding that check by dispatching each command is not
 // safe in a unit test — several commands reach newApp before a bad flag stops
 // them, which would read the real environment. The remedy for the shape neither
 // table sees is a test naming the verb literally, the way
@@ -382,7 +382,7 @@ func completionCaseBlocks(t *testing.T, shell, script string) map[string]string 
 // It is the parity guard's source of truth: when you add a subcommand group (or
 // a verb), add it here and TestSubcommandCompletionParity forces the matching
 // case into bash, zsh, and fish. Keep in lockstep with each command's dispatcher
-// (e.g. CmdCompanion) and the script case blocks in completion.go.
+// (e.g. cmdCompanion) and the script case blocks in completion.go.
 //
 // Being opt-in cuts the other way too, and no guard covers it: deleting an entry
 // takes that group's sub-verb run out of the assertions with it, silently.

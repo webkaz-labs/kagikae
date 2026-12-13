@@ -108,7 +108,7 @@ func TestReloginDueRequiresDryRunAndNoTargets(t *testing.T) {
 		{"--due", "--dry-run", "--verify-browser", "--json"},
 		{"claude", "main", "--due", "--dry-run", "--json"},
 	} {
-		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+		code, out, stderr := captureBoth(t, func() int { return cmdRelogin(t.Context(), args, testNewApp) })
 		mustExit(t, constants.ExitUsage, code, out+stderr)
 		if !strings.Contains(out, "kae relogin --due --dry-run") {
 			t.Fatalf("missing dry-run guidance for %v", args)
@@ -121,7 +121,7 @@ func TestReloginRejectsFlagsAfterSeparator(t *testing.T) {
 		{"--json", "--", "--due", "--dry-run"},
 		{"--json", "--due", "--dry-run", "--", "--scope", "global"},
 	} {
-		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+		code, out, stderr := captureBoth(t, func() int { return cmdRelogin(t.Context(), args, testNewApp) })
 		mustExit(t, constants.ExitUsage, code, out+stderr)
 		if !strings.Contains(out, "unexpected relogin arguments after --") {
 			t.Fatalf("missing separator diagnostic for %v", args)

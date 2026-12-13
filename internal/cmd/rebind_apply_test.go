@@ -117,7 +117,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 					{"pin", "--json", "--dry-run", "claude", "side"},
 					{"pin", "--json", "--expect-plan", strings.Repeat("0", 64), "claude", "side"},
 				} {
-					code, out := captureStdout(t, func() int { return Root(args) })
+					code, out := captureStdout(t, func() int { return root(args, testNewApp) })
 					mustExit(t, tc.exit, code, out)
 					if strings.Contains(out, "/unrelated") || strings.Contains(out, "GH_TOKEN") {
 						t.Fatal("validation echoed fixture values")
@@ -155,7 +155,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 			}
 
 			code, out = captureStdout(t, func() int {
-				return Root([]string{"pin", "--json", "--dry-run", "claude", "side"})
+				return root([]string{"pin", "--json", "--dry-run", "claude", "side"}, testNewApp)
 			})
 			mustExit(t, constants.ExitOK, code, out)
 			preview := decodeReport[rebindPreview](t, out, "pin_preview_report")
@@ -167,7 +167,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 			account := "side"
 			var extraFlags []string
 			applyCLI := true
-			load := func() *App { return newApp("") }
+			load := func() *App { return testNewApp("") }
 			var afterScaffold map[string]pinPreviewEntry
 			swapped := false
 			switch tc.name {
@@ -210,7 +210,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 						writeFile(t, app.ConfigPath, newConfig)
 						afterScaffold = pinPreviewTree(t, app.Env.Home, parent)
 					}
-					return newApp("")
+					return testNewApp("")
 				}
 			case "busy existing lock":
 				pinLock, err := app.acquirePinLock(dir)
@@ -249,7 +249,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 				if !applyCLI {
 					return runGuardedRebind(ctx, load, "claude", account, digest)
 				}
-				return Root(append([]string{"pin", "--json", "--expect-plan=" + digest, "claude", account}, extraFlags...))
+				return root(append([]string{"pin", "--json", "--expect-plan=" + digest, "claude", account}, extraFlags...), testNewApp)
 			})
 			mustExit(t, tc.exit, code, out)
 			report := decodeReport[rebindApplyReport](t, out, "pin_apply_report")
@@ -327,7 +327,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 				}
 				beforeReplay := pinPreviewTree(t, app.Env.Home, parent)
 				replayCode, replay := captureStdout(t, func() int {
-					return Root([]string{"pin", "--json", "--expect-plan", digest, "claude", "side"})
+					return root([]string{"pin", "--json", "--expect-plan", digest, "claude", "side"}, testNewApp)
 				})
 				mustExit(t, constants.ExitUnsafeRefused, replayCode, replay)
 				if !maps.Equal(beforeReplay, pinPreviewTree(t, app.Env.Home, parent)) {

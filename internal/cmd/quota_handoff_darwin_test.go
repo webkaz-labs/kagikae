@@ -24,7 +24,7 @@ func TestQuotaHandoffProcess(t *testing.T) {
 		return
 	}
 	if target, ok := strings.CutPrefix(action, "switch-"); ok {
-		os.Exit(CmdUse(t.Context(), []string{"-s", "--json", "--no-restart", "codex", target}))
+		os.Exit(cmdUse(t.Context(), []string{"-s", "--json", "--no-restart", "codex", target}, testNewApp))
 	}
 	switch action {
 	case "delegate-parent-check":
@@ -39,11 +39,11 @@ func TestQuotaHandoffProcess(t *testing.T) {
 			t.Fatal("CLI accepted a socket owned by a process other than its parent")
 		}
 	case "watch":
-		os.Exit(CmdQuota(t.Context(), []string{"watch", "--include-local-usage", "--json", "--refresh-stdin"}))
+		os.Exit(cmdQuota(t.Context(), []string{"watch", "--include-local-usage", "--json", "--refresh-stdin"}, testNewApp))
 	case "local":
-		os.Exit(CmdQuota(t.Context(), []string{"watch", "--local-only", "--json", "--refresh-stdin"}))
+		os.Exit(cmdQuota(t.Context(), []string{"watch", "--local-only", "--json", "--refresh-stdin"}, testNewApp))
 	case "fallback":
-		os.Exit(CmdLs(t.Context(), []string{"account", "--cached-only", "--json"}))
+		os.Exit(cmdLs(t.Context(), []string{"account", "--cached-only", "--json"}, testNewApp))
 	default:
 		t.Fatalf("unexpected synthetic action %q", action)
 	}

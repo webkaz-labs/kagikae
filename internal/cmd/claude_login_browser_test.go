@@ -142,7 +142,7 @@ func TestClaudeBrowserRequestUsesMappedProfileForLogin(t *testing.T) {
 			}
 			return "", 0
 		}
-		if code := Root([]string{tc.url}); code != 0 || !called {
+		if code := root([]string{tc.url}, testNewApp); code != 0 || !called {
 			t.Fatalf("browser request returned %d, called = %t", code, called)
 		}
 	}
@@ -151,7 +151,7 @@ func TestClaudeBrowserRequestUsesMappedProfileForLogin(t *testing.T) {
 		return "", 1
 	}
 	t.Setenv(claudeChromeProfileEnv, "..\n/opt/kae")
-	if code := Root([]string{login}); code == 0 {
+	if code := root([]string{login}, testNewApp); code == 0 {
 		t.Fatal("browser request accepted an invalid profile")
 	}
 }

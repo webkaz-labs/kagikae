@@ -51,7 +51,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 	preview := func(t *testing.T) reloginPreview {
 		t.Helper()
 		code, out, stderr := captureBoth(t, func() int {
-			return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--dry-run", "--json"})
+			return cmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--dry-run", "--json"}, testNewApp)
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
 		var report reloginPreview
@@ -122,24 +122,24 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		}
 		env := map[string]string{reviewedChromeProfileEnv: reviewed.ChromeReviewID, claudeChromeReviewTargetEnv: "main\n" + configPath}
 		getenv := func(key string) string { return env[key] }
-		if !reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 2") {
+		if !reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 2", testNewApp) {
 			t.Fatal("the opener refused the reviewed profile")
 		}
-		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 3") {
+		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 3", testNewApp) {
 			t.Fatal("the opener accepted a profile the review did not cover")
 		}
 		writeConfigFile(t, app, namedClaudeReloginConfig+strings.Replace(browser, "Profile 2", "Profile 3", 1))
-		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 3") {
+		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 3", testNewApp) {
 			t.Fatal("the opener accepted a mapping changed after the review")
 		}
 		// The reviewed child may open only the recognized approval page.
 		t.Setenv(claudeChromeProfileEnv, "Profile 2\n"+mustExecutable(t))
 		t.Setenv(claudeChromeReviewTargetEnv, env[claudeChromeReviewTargetEnv])
-		if code, handled := claudeBrowserRequest(t.Context(), []string{"https://example.com/unrecognized"}); !handled || code != constants.ExitUnsupported {
+		if code, handled := claudeBrowserRequest(t.Context(), []string{"https://example.com/unrecognized"}, testNewApp); !handled || code != constants.ExitUnsupported {
 			t.Fatalf("an unrecognized reviewed URL reached the default browser: %d %v", code, handled)
 		}
 		delete(env, reviewedChromeProfileEnv)
-		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 2") {
+		if reviewedClaudeBrowserSelection(t.Context(), getenv, "Profile 2", testNewApp) {
 			t.Fatal("the opener accepted a target without its review")
 		}
 	})
@@ -281,7 +281,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 					return login(ctx, extraEnv, name, args...)
 				})
 				code, out, stderr := captureBoth(t, func() int {
-					return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+					return cmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"}, testNewApp)
 				})
 				// kae cannot observe the opener Claude starts, so no Chrome stage
 				// appears; a launched attempt reports only dispatch and return.
@@ -346,7 +346,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		enable(t)
 		t.Setenv(reviewedChromeProfileEnv, preview(t).ChromeReviewID)
 		stubOrdinaryClaudeReadback(t, "fixture-owner", dated(24*time.Hour), dated(27*24*time.Hour))
-		app = newApp(app.ConfigPath)
+		app = testNewApp(app.ConfigPath)
 		const capturedProfile = `{"accountUuid":"main-uuid","emailAddress":"main-uuid@example.com","organizationUuid":"org-1","profileFetchedAt":123}`
 		base := testBackend(t, app)
 		store := &claudeReviewedCaptureBackend{Backend: base}
@@ -387,7 +387,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 1, nil })
 		ctx, stages := recordOperationStages(t.Context())
 		code, out, stderr := captureBoth(t, func() int {
-			return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+			return cmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"}, testNewApp)
 		})
 		mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
 		if out != failedReviewedLoginWire {
@@ -443,7 +443,7 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 				return tc.launch(cancel)
 			})
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+				return cmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"}, testNewApp)
 			})
 			if !launched || code == constants.ExitOK {
 				t.Fatalf("launched %v, exit %d: %s%s", launched, code, out, stderr)

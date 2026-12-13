@@ -29,7 +29,7 @@ type quotaHistoryRevocationError struct{ error }
 
 func (e quotaHistoryRevocationError) Unwrap() error { return e.error }
 
-func CmdQuota(ctx context.Context, args []string) int {
+func cmdQuota(ctx context.Context, args []string, newApp func(string) *App) int {
 	for i := 0; i+1 < len(args); i++ {
 		switch args[i] {
 		case "--config", "-config", "--format", "-format", "--tool", "-tool", "--account", "-account":

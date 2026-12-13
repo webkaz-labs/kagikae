@@ -780,7 +780,7 @@ func TestLsCachedOnlyThroughRoot(t *testing.T) {
 				return nil, nil
 			})
 			t.Cleanup(func() { http.DefaultTransport = oldTransport })
-			code, out := captureStdout(t, func() int { return Root([]string{"ls", "account", "--cached-only", "--json"}) })
+			code, out := captureStdout(t, func() int { return root([]string{"ls", "account", "--cached-only", "--json"}, testNewApp) })
 			var report lsReport
 			if code != constants.ExitOK || json.Unmarshal([]byte(out), &report) != nil || len(report.Accounts) != 1 || report.Accounts[0].Usage == nil {
 				t.Fatalf("code=%d %s", code, out)
@@ -849,7 +849,7 @@ func TestOverviewUsageFlagsRejectBeforeIO(t *testing.T) {
 		{"quota", "watch", "--local-only", "--refresh-stdin"},
 		{"quota", "watch", "--json", "--refresh-stdin"},
 	} {
-		code, stdout, stderr := captureBoth(t, func() int { return Root(args) })
+		code, stdout, stderr := captureBoth(t, func() int { return root(args, testNewApp) })
 		if code != constants.ExitUsage || strings.Contains(stdout, quotaTokenCanary) || strings.Contains(stderr, quotaTokenCanary) {
 			t.Fatalf("args=%v code=%d stdout=%s stderr=%s", args, code, stdout, stderr)
 		}
@@ -875,7 +875,7 @@ func TestQuotaWatchAcceptsSharedFileAccount(t *testing.T) {
 		{"quota", "--codex-shared-file=main", "watch", "--include-local-usage", "--json"},
 		{"quota", "watch", "--codex-shared-file=main", "--include-local-usage", "--full-inventory", "--json"},
 	} {
-		code, out := captureStdout(t, func() int { return Root(args) })
+		code, out := captureStdout(t, func() int { return root(args, testNewApp) })
 		if code != constants.ExitLockBusy || !strings.Contains(out, quotaBusy) {
 			t.Fatalf("args=%v code=%d out=%s", args, code, out)
 		}

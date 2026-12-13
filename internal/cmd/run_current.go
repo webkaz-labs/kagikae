@@ -9,7 +9,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, mode string, positionals, args []string) int {
+func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, mode string, positionals, args []string, newApp func(string) *App) int {
 	if len(positionals) != 1 || (positionals[0] != constants.ToolClaude && positionals[0] != constants.ToolCodex) ||
 		mode != runModeDefault || opts.DryRun || flags.profile != "" || flags.resume != nil || flags.replace ||
 		flags.status || flags.pid != nil || flags.thread != nil || flags.noPrompt || flags.terminalLocal || len(flags.passEnv) != 0 {

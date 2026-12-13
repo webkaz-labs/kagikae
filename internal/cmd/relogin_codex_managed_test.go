@@ -313,7 +313,7 @@ func TestNamedCodexReloginTargetsSharedConfigWithGlobalAccount(t *testing.T) {
 		SchemaVersion: constants.SchemaVersion, Active: map[string]string{constants.ToolCodex: "main"},
 	})
 	exit, output, _ := captureBoth(t, func() int {
-		return CmdRelogin(t.Context(), []string{"codex", "main", "--json"})
+		return cmdRelogin(t.Context(), []string{"codex", "main", "--json"}, testNewApp)
 	})
 	if exit != constants.ExitNotFound || !strings.Contains(output, `"reason": "scope_unavailable"`) ||
 		!strings.Contains(output, "run kae relogin codex") {
@@ -336,7 +336,7 @@ func TestNamedCodexReloginTargetsSharedConfigWithGlobalAccount(t *testing.T) {
 		{[]string{"codex", "main", "--scope", "global", "--json"}, constants.ExitUsage, `"error_code": "usage"`},
 		{[]string{"codex", "main", "--dry-run", "--json"}, constants.ExitUsage, `"reason": "ambiguous_scope"`},
 	} {
-		exit, output, _ := captureBoth(t, func() int { return CmdRelogin(t.Context(), tc.args) })
+		exit, output, _ := captureBoth(t, func() int { return cmdRelogin(t.Context(), tc.args, testNewApp) })
 		if exit != tc.code || !strings.Contains(output, tc.field) {
 			t.Fatalf("named relogin did not reach the scoped preflight: %d %s", exit, output)
 		}

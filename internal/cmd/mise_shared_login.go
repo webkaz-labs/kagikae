@@ -78,7 +78,7 @@ type miseSharedLoginReport struct {
 	Enabled       bool `json:"enabled"`
 }
 
-func cmdMiseSharedLogin(args []string) int {
+func cmdMiseSharedLogin(args []string, newApp func(string) *App) int {
 	flags, actions := splitArgs(args)
 	opts, ok := parseCommon("mise shared-login", flags, false, nil)
 	if !ok {

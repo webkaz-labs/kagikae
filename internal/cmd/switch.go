@@ -45,7 +45,7 @@ type switchReport struct {
 	Results       reportschema.List[switchResult] `json:"results"`
 }
 
-// CmdUse switches now, in global scope (alias: kae u):
+// cmdUse switches now, in global scope (alias: kae u):
 //
 //	kae use [-s|-i] [-P <profile>]      bare: resolve the profile, apply it
 //	                                    idempotently (the folded `apply`)
@@ -59,7 +59,7 @@ type switchReport struct {
 // warns that it is changing global state (pinnedGlobalScope). --shared/-s (the
 // default) switches the real home in place; --isolated/-i points every terminal
 // at a per-account private home via a kae-owned global mise fragment.
-func CmdUse(ctx context.Context, args []string) int {
+func cmdUse(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args, "--profile", "P")
 	opts, uf, ok := parseUseFlags(flags)
 	if !ok {

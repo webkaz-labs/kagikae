@@ -116,7 +116,7 @@ func TestAppTerminalSeam(t *testing.T) {
 	if _, ok := app.terminal(); !ok {
 		t.Fatal("an injected terminal was ignored")
 	}
-	if newApp("").openTerminal == nil {
+	if testNewApp("").openTerminal == nil {
 		t.Fatal("production App has no terminal opener")
 	}
 }

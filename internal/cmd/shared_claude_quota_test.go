@@ -73,7 +73,7 @@ func TestClaudeIsolatedStatuslineReplayStaysDisplayOnly(t *testing.T) {
 		input := fmt.Sprintf(`{"session_id":%q,"rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d}}}`, step.session, step.percent, reset.Unix())
 		code, display := captureStdout(t, func() int {
 			exit := constants.ExitError
-			withStdin(t, input, func() { exit = CmdStatusline(t.Context(), []string{tool}) })
+			withStdin(t, input, func() { exit = cmdStatusline(t.Context(), []string{tool}, testNewApp) })
 			return exit
 		})
 		if code != constants.ExitOK || !strings.Contains(display, fmt.Sprintf("%d%%", step.percent)) {

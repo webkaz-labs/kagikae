@@ -26,7 +26,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
-// CmdRelogin drives a tool's own login flow into the store the current
+// cmdRelogin drives a tool's own login flow into the store the current
 // directory is bound to, then harvests the result back into that account's
 // snapshot:
 //
@@ -42,10 +42,6 @@ import (
 // login inside a bound directory is only captured back the next time a bind or a
 // sweep runs, so until then `kae use <tool> <account>` applies the older copy
 // globally; this captures it back at the moment it is newest.
-func CmdRelogin(ctx context.Context, args []string) int {
-	return cmdRelogin(ctx, args, newApp)
-}
-
 func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args, "--scope", "--browser-login", "--automatic")
 	var scope, browserLogin, automatic *string
@@ -260,7 +256,7 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 	return runRelogin(ctx, app, opts, explicitTool)
 }
 
-// runRelogin is CmdRelogin with the App injected, the split CmdPin/runPin use so
+// runRelogin is cmdRelogin with the App injected, the split cmdPin/runPin use so
 // tests drive it against a temp HOME.
 func runRelogin(ctx context.Context, app *App, opts commonOpts, explicitTool string) int {
 	return runReloginFor(ctx, app, opts, explicitTool, "", "")

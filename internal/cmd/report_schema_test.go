@@ -433,10 +433,10 @@ func TestReportsValidateInEmptyState(t *testing.T) {
 			chdirTemp(t)
 			isolateProcessEnv(t, testApp(t, nil))
 			if tc.initialized {
-				code, out := captureStdout(t, func() int { return Root([]string{"init", "--json"}) })
+				code, out := captureStdout(t, func() int { return root([]string{"init", "--json"}, testNewApp) })
 				mustExit(t, constants.ExitOK, code, out)
 			}
-			code, out := captureStdout(t, func() int { return Root(tc.args) })
+			code, out := captureStdout(t, func() int { return root(tc.args, testNewApp) })
 			mustExit(t, tc.exit, code, out)
 			validateReport(t, out, tc.def)
 		})

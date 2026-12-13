@@ -1410,7 +1410,7 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	}
 	validateReport(t, out, "error_report")
 	for _, args := range [][]string{nil, {"unknown"}, {"watch", "extra"}, {"clear"}, {"clear", "--yes=false"}, {"clear", "--dry-run=false"}, {"history", "--dry-run"}, {"watch", "--dry-run"}, {"history", "--dry-run=false"}, {"watch", "--dry-run=false"}} {
-		if code, _ := captureStdout(t, func() int { return CmdQuota(t.Context(), args) }); code != constants.ExitUsage {
+		if code, _ := captureStdout(t, func() int { return cmdQuota(t.Context(), args, testNewApp) }); code != constants.ExitUsage {
 			t.Fatalf("args=%v code=%d", args, code)
 		}
 	}
@@ -2023,7 +2023,7 @@ func TestQuotaClearDryRun(t *testing.T) {
 					}
 					t.Cleanup(l.Release)
 				}
-				code, out := captureStdout(t, func() int { return CmdQuota(t.Context(), tc.args) })
+				code, out := captureStdout(t, func() int { return cmdQuota(t.Context(), tc.args, testNewApp) })
 				if code != constants.ExitOK {
 					t.Fatalf("args=%v code=%d output=%s", tc.args, code, out)
 				}
@@ -2081,7 +2081,7 @@ func TestQuotaClearDryRunRejectsSymlinkDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := captureStdout(t, func() int {
-		return CmdQuota(t.Context(), []string{"clear", "--dry-run", "--json"})
+		return cmdQuota(t.Context(), []string{"clear", "--dry-run", "--json"}, testNewApp)
 	})
 	failure := decodeReport[errorReport](t, out, "error_report")
 	if code != constants.ExitError || failure.Message != "cannot clear quota history" || strings.Contains(out, contents) || strings.Contains(out, target) {

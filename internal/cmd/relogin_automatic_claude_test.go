@@ -66,7 +66,7 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 	}
 
 	code, output := captureStdout(t, func() int {
-		return CmdRelogin(t.Context(), []string{"--automatic", "status", "claude", "--json"})
+		return cmdRelogin(t.Context(), []string{"--automatic", "status", "claude", "--json"}, testNewApp)
 	})
 	report := decodeReport[claudeAutomaticReport](t, output, "relogin_automatic_claude_report")
 	if code != 0 ||
@@ -84,7 +84,7 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			code, _ := captureStdout(t, func() int {
-				return CmdRelogin(t.Context(), append([]string{"--automatic", "enable-first-use"}, tc.args...))
+				return cmdRelogin(t.Context(), append([]string{"--automatic", "enable-first-use"}, tc.args...), testNewApp)
 			})
 			if code != tc.exit {
 				t.Fatalf("initial consent exit = %d, want %d", code, tc.exit)
@@ -92,11 +92,11 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 		})
 	}
 	t.Setenv("PATH", os.Getenv("PATH"))
-	if code := Root([]string{automaticClaudeServiceCommand, "/trusted/claude"}); code != constants.ExitOK {
+	if code := root([]string{automaticClaudeServiceCommand, "/trusted/claude"}, testNewApp); code != constants.ExitOK {
 		t.Fatalf("worker outside the login session should exit without an attempt: exit %d", code)
 	}
 	code, output = captureStdout(t, func() int {
-		return CmdRelogin(t.Context(), []string{"--automatic", "status", "--json"})
+		return cmdRelogin(t.Context(), []string{"--automatic", "status", "--json"}, testNewApp)
 	})
 	legacy := decodeReport[automaticReloginReport](t, output, "relogin_automatic_report")
 	if code != 0 || legacy.Status != "unsupported" || legacy.Running || legacy.PendingBrowserAccounts != nil {
@@ -107,7 +107,7 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 	code, output = captureStdout(t, func() int {
 		var status int
 		status, stderr = captureStderr(t, func() int {
-			return CmdRelogin(t.Context(), []string{"--automatic", "enable", "claude"})
+			return cmdRelogin(t.Context(), []string{"--automatic", "enable", "claude"}, testNewApp)
 		})
 		return status
 	})

@@ -11,14 +11,14 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-// CmdEdit opens the config file in the user's editor and re-validates it:
+// cmdEdit opens the config file in the user's editor and re-validates it:
 //
 //	kae edit
 //
 // Editor resolution: $VISUAL, then $EDITOR, then vi. A missing config is
 // pointed at kae init instead of editing an empty file; an invalid result
 // exits 2 with the parse error so the mistake is visible immediately.
-func CmdEdit(ctx context.Context, args []string) int {
+func cmdEdit(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("edit", flags, false, nil)
 	if !ok {

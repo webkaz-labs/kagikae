@@ -735,7 +735,7 @@ func TestKaeManagedHomeKindClassifiesSegments(t *testing.T) {
 
 func TestUnpinDeletesFragment(t *testing.T) {
 	app := overlayTestApp(t)
-	// CmdUnpin constructs its own App, so isolate the process environment as well
+	// cmdUnpin constructs its own App, so isolate the process environment as well
 	// as the App used to create the fixture. A temp App alone left unpin taking a
 	// lock below the operator's real XDG_STATE_HOME.
 	t.Setenv("HOME", app.Env.Home)
@@ -751,14 +751,14 @@ func TestUnpinDeletesFragment(t *testing.T) {
 		t.Fatalf("fragment not written: %v", err)
 	}
 
-	code, out := captureStdout(t, func() int { return CmdUnpin(context.Background(), nil) })
+	code, out := captureStdout(t, func() int { return cmdUnpin(context.Background(), nil, testNewApp) })
 	mustExit(t, constants.ExitOK, code, out)
 	if _, err := os.Stat(fragmentRelPath); !os.IsNotExist(err) {
 		t.Fatal("unpin must delete the fragment")
 	}
 
 	// A second unpin with neither a fragment nor a legacy block is not_found.
-	code, out = captureStdout(t, func() int { return CmdUnpin(context.Background(), nil) })
+	code, out = captureStdout(t, func() int { return cmdUnpin(context.Background(), nil, testNewApp) })
 	mustExit(t, constants.ExitNotFound, code, out)
 }
 

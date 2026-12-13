@@ -66,7 +66,7 @@ func registerUninstallFlags(fs *flag.FlagSet, dirs *[]string) {
 	})
 }
 
-func CmdUninstall(ctx context.Context, args []string) int {
+func cmdUninstall(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, pos := splitArgs(args, "--dir")
 	var dirs []string
 	opts, ok := parseCommon("uninstall", flags, true, func(fs *flag.FlagSet) {

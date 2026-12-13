@@ -142,7 +142,7 @@ func TestDeviceCodeReloginNeedsExplicitCodexAccountAndTerminal(t *testing.T) {
 		{[]string{"codex", "main", "--device-code"}, constants.ReloginReasonDeviceCodeTerminalRequired},
 	} {
 		code, stdout := captureStdout(t, func() int {
-			return CmdRelogin(t.Context(), append([]string{"--json"}, tc.args...))
+			return cmdRelogin(t.Context(), append([]string{"--json"}, tc.args...), testNewApp)
 		})
 		if code != constants.ExitUsage || !strings.Contains(stdout, tc.want) {
 			t.Errorf("%v: exit %d, stdout %q", tc.args, code, stdout)

@@ -170,7 +170,7 @@ func TestRunPassEnvFlags(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.toml")
 			writeFile(t, path, "[tools.codex]\nterminal_local = \"never\"\n")
 			args := append([]string{"--json", "--config", path}, tc.args...)
-			code, out := captureStdout(t, func() int { return CmdRun(context.Background(), args) })
+			code, out := captureStdout(t, func() int { return cmdRun(context.Background(), args, testNewApp) })
 			if code != constants.ExitUsage || !strings.Contains(out, tc.want) || strings.Contains(out, "fixture-secret") {
 				t.Fatalf("unexpected exit %d and output %s", code, out)
 			}
@@ -191,7 +191,7 @@ func TestRunConnectionStatusRejectsInvalidArguments(t *testing.T) {
 		{[]string{"--connection-status", "codex", "side", "--terminal-local"}, "accepts no launch options or child command"},
 		{[]string{"--connection-status", "codex", "side", "--", "codex"}, "accepts no launch options or child command"},
 	} {
-		code, out := captureStdout(t, func() int { return CmdRun(context.Background(), append([]string{"--json"}, tc.args...)) })
+		code, out := captureStdout(t, func() int { return cmdRun(context.Background(), append([]string{"--json"}, tc.args...), testNewApp) })
 		if code != constants.ExitUsage || !strings.Contains(out, tc.want) {
 			t.Errorf("%q returned %d and %s", tc.args, code, out)
 		}
@@ -224,7 +224,7 @@ func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 		{[]string{"codex", "side", "--resume", thread, "--", "codex"}, "unsupported_option"},
 		{[]string{"claude", "side", "--resume", thread, "--"}, "unsupported_option"},
 	} {
-		code, out := captureStdout(t, func() int { return CmdRun(t.Context(), append([]string{"--json"}, tc.args...)) })
+		code, out := captureStdout(t, func() int { return cmdRun(t.Context(), append([]string{"--json"}, tc.args...), testNewApp) })
 		report := decodeReport[errorReport](t, out, "error_report")
 		if code != constants.ExitUsage || report.ErrorCode != "usage" || report.Reason != tc.reason ||
 			strings.Contains(out, "-flag") || strings.Contains(out, "../side") {
@@ -244,14 +244,14 @@ func TestRunResumePreviewRedactsInvalidFlagValue(t *testing.T) {
 		{"--format=json", "--format=private-value-canary"},
 	} {
 		args := append([]string{"run", "--dry-run", "--resume", thread, "codex", "side"}, flags...)
-		code, out, stderr := captureBoth(t, func() int { return Root(args) })
+		code, out, stderr := captureBoth(t, func() int { return root(args, testNewApp) })
 		report := decodeReport[errorReport](t, out, "error_report")
 		if code != constants.ExitUsage || stderr != "" || report.ErrorCode != "usage" || strings.Contains(out, "private-value-canary") {
 			t.Errorf("%q returned %d, stdout %s, stderr %s", args, code, out, stderr)
 		}
 	}
 	args := []string{"run", "--pass-env", "--resume", "--json", invalid, "codex", "side"}
-	code, out, stderr := captureBoth(t, func() int { return Root(args) })
+	code, out, stderr := captureBoth(t, func() int { return root(args, testNewApp) })
 	if code != constants.ExitUsage || out != "" || !strings.Contains(stderr, "Usage of run:") {
 		t.Fatalf("ordinary run parse error returned %d, stdout %s, stderr %s", code, out, stderr)
 	}
@@ -268,7 +268,7 @@ func TestRunResumeDoesNotFallThroughPreviewFlags(t *testing.T) {
 		{args: []string{"--dry-run", "--format=json", "--format=text", "--resume", "invalid", "codex", "side"}, reason: constants.RunReasonInvalidResumeID},
 	} {
 		args := append([]string{"run"}, tc.args...)
-		code, stdout, stderr := captureBoth(t, func() int { return Root(args) })
+		code, stdout, stderr := captureBoth(t, func() int { return root(args, testNewApp) })
 		report := decodeReport[errorReport](t, stdout, "error_report")
 		if code != constants.ExitUsage || stderr != "" || report.ErrorCode != "usage" || report.Reason != tc.reason {
 			t.Errorf("%q returned %d, stdout %s, stderr %s", args, code, stdout, stderr)
@@ -300,7 +300,7 @@ func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 		return 0, nil
 	})
 	code, out, stderr := captureBoth(t, func() int {
-		return CmdRun(t.Context(), []string{"--dry-run", "--json", "--no-prompt", "--resume", id, "claude", "side"})
+		return cmdRun(t.Context(), []string{"--dry-run", "--json", "--no-prompt", "--resume", id, "claude", "side"}, testNewApp)
 	})
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	preview := decodeReport[runResumePreview](t, out, "run_resume_preview_report")
@@ -312,7 +312,7 @@ func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 		t.Fatalf("preview prepared the destination home: %v", err)
 	}
 	code, out, stderr = captureBoth(t, func() int {
-		return CmdRun(t.Context(), []string{"--json", "--no-prompt", "--resume", id, "claude", "side"})
+		return cmdRun(t.Context(), []string{"--json", "--no-prompt", "--resume", id, "claude", "side"}, testNewApp)
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 	var report errorReport
@@ -348,7 +348,7 @@ func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 				}
 				return 23, nil
 			})
-			code, out, stderr := captureBoth(t, func() int { return CmdRun(t.Context(), tc.args) })
+			code, out, stderr := captureBoth(t, func() int { return cmdRun(t.Context(), tc.args, testNewApp) })
 			mustExit(t, 23, code, out+stderr)
 		})
 	}
@@ -408,7 +408,7 @@ func TestRunExplicitSharedHint(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.toml")
 	writeFile(t, config, "version = 1\n")
 	code, out := captureStdout(t, func() int {
-		return CmdRun(t.Context(), []string{"--config", config, "--json", "-s", "claude"})
+		return cmdRun(t.Context(), []string{"--config", config, "--json", "-s", "claude"}, testNewApp)
 	})
 	mustExit(t, constants.ExitNotFound, code, out)
 	if !strings.Contains(out, "kae run -s claude ") {
@@ -456,7 +456,7 @@ func TestRunClaudeSharedConfig(t *testing.T) {
 		}
 		got, err := claudeStatusline(ctx, app.Paths, adapter.Env{Home: app.Env.Home, Getenv: func(key string) string {
 			return env[key]
-		}}, []byte(`{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`), time.Unix(1799990000, 0))
+		}}, []byte(`{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`), time.Unix(1799990000, 0), testNewApp)
 		if err != nil || got != "5h 27% (2h46m)" {
 			t.Fatalf("statusline = %q, %v", got, err)
 		}
@@ -892,7 +892,7 @@ func TestRunModeRemoved(t *testing.T) {
 		{"--mode", "env", "claude", "main", "--", "true"},
 		{"--config", "--resume", "--mode=shared", "claude", "side"},
 	} {
-		code, out := captureStderr(t, func() int { return CmdRun(t.Context(), args) })
+		code, out := captureStderr(t, func() int { return cmdRun(t.Context(), args, testNewApp) })
 		if code != constants.ExitUsage || !strings.Contains(out, "--mode was removed") {
 			t.Fatalf("run %q must point at -s/-i/--env, got %d: %s", args, code, out)
 		}

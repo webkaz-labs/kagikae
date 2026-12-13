@@ -35,8 +35,8 @@ type captureReport struct {
 }
 
 // runCapture snapshots the current live auth state into an account; the
-// CLI surface is kae add --no-login (CmdAdd). tool must already be canonical
-// (CmdAdd resolves the prefix and validates it); explicitName is the given
+// CLI surface is kae add --no-login (cmdAdd). tool must already be canonical
+// (cmdAdd resolves the prefix and validates it); explicitName is the given
 // account name, or "" to auto-detect it from the live login identity.
 func runCapture(ctx context.Context, app *App, opts commonOpts, tool, explicitName string) int {
 	report, err := buildCapture(ctx, app, opts, tool, explicitName)

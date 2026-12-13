@@ -40,10 +40,16 @@ const (
 
 // Root dispatches the command line.
 func Root(args []string) int {
+	return root(args, newApp)
+}
+
+// root is Root with the App factory its commands build from, so a test passes one
+// whose Env.Proc is guarded.
+func root(args []string, newApp func(string) *App) int {
 	ctx, closeProgress := operationStageContext(context.Background())
 	defer closeProgress()
 	selectLanguage(args)
-	if code, ok := claudeBrowserRequest(ctx, args); ok {
+	if code, ok := claudeBrowserRequest(ctx, args, newApp); ok {
 		return code
 	}
 	if len(args) == 0 {
@@ -52,7 +58,7 @@ func Root(args []string) int {
 			return code
 		}
 		defer leave()
-		return cmdStatus(ctx, nil, true)
+		return cmdStatus(ctx, nil, true, newApp)
 	}
 	if args[0] == "--help" || args[0] == "-h" {
 		printHelp()
@@ -67,11 +73,11 @@ func Root(args []string) int {
 	}
 	defer leave()
 	if strings.HasPrefix(args[0], "-") {
-		return CmdStatus(ctx, args)
+		return cmdStatus(ctx, args, false, newApp)
 	}
 	switch args[0] {
 	case claudeDeadlineRevisionCommand:
-		return runClaudeDeadlineRevision(ctx, args[1:])
+		return runClaudeDeadlineRevision(ctx, args[1:], newApp)
 	case claudeadapter.StoreQuotaWorkerCommand:
 		if len(args) != 1 {
 			return constants.ExitUsage
@@ -79,41 +85,41 @@ func Root(args []string) int {
 		signal.Ignore(syscall.SIGPIPE, syscall.SIGHUP, syscall.SIGINT)
 		return claudeadapter.ServeStoreQuotaWorker(os.Stdin, os.Stdout)
 	case "__chrome-profiles":
-		return cmdChromeProfiles(ctx, args[1:])
+		return cmdChromeProfiles(ctx, args[1:], newApp)
 	case "__install":
-		return CmdInstall(args[1:])
+		return cmdInstall(args[1:], newApp)
 	case "init":
-		return CmdInit(ctx, args[1:])
+		return cmdInit(ctx, args[1:], newApp)
 	case "edit":
-		return CmdEdit(ctx, args[1:])
+		return cmdEdit(ctx, args[1:], newApp)
 	case "doctor", "d":
-		return CmdDoctor(ctx, args[1:])
+		return cmdDoctor(ctx, args[1:], newApp)
 	case "add":
-		return CmdAdd(ctx, args[1:])
+		return cmdAdd(ctx, args[1:], newApp)
 	case "use", "u":
-		return CmdUse(ctx, args[1:])
+		return cmdUse(ctx, args[1:], newApp)
 	case "pin", "p":
-		return CmdPin(ctx, args[1:])
+		return cmdPin(ctx, args[1:], newApp)
 	case "unpin":
-		return CmdUnpin(ctx, args[1:])
+		return cmdUnpin(ctx, args[1:], newApp)
 	case "uninstall":
-		return CmdUninstall(ctx, args[1:])
+		return cmdUninstall(ctx, args[1:], newApp)
 	case automaticReloginServiceCommand:
-		return runAutomaticReloginService(ctx, args[1:])
+		return runAutomaticReloginService(ctx, args[1:], newApp)
 	case automaticClaudeServiceCommand:
-		return runClaudeAutomaticService(ctx, args[1:])
+		return runClaudeAutomaticService(ctx, args[1:], newApp)
 	case "relogin":
-		return CmdRelogin(ctx, args[1:])
+		return cmdRelogin(ctx, args[1:], newApp)
 	case "apply":
 		return CmdApply(ctx, args[1:])
 	case "run", "r":
-		return CmdRun(ctx, args[1:])
+		return cmdRun(ctx, args[1:], newApp)
 	case "env":
-		return CmdEnv(ctx, args[1:])
+		return cmdEnv(ctx, args[1:], newApp)
 	case "companion":
-		return CmdCompanion(ctx, args[1:])
+		return cmdCompanion(ctx, args[1:], newApp)
 	case "mise":
-		return CmdMise(ctx, args[1:])
+		return cmdMise(ctx, args[1:], newApp)
 	// Folded into the use/pin × -s/-i surface in v0.7.2;
 	// the pointers stay for one release.
 	case "bond":
@@ -132,11 +138,11 @@ func Root(args []string) int {
 	case "current":
 		return usageError("kae %s was removed in %s; run: kae (the bare status summary)", args[0], "v0.5.0")
 	case "accounts":
-		return CmdAccounts(ctx, args[1:])
+		return cmdAccounts(ctx, args[1:], newApp)
 	case "ls":
-		return CmdLs(ctx, args[1:])
+		return cmdLs(ctx, args[1:], newApp)
 	case "open":
-		return CmdOpen(ctx, args[1:])
+		return cmdOpen(ctx, args[1:], newApp)
 	// The kae shell function (completion.go) handles cd itself; the binary only
 	// sees it without the function.
 	case "cd":
@@ -144,36 +150,36 @@ func Root(args []string) int {
 	// Hidden: the path the kae shell function's cd moves to (open.go). Omitted
 	// from `kae help` and from completionCommands, like __complete.
 	case cdPathCommand:
-		return CmdCdPath(ctx, args[1:])
+		return cmdCdPath(ctx, args[1:], newApp)
 	case "account":
-		return CmdAccount(ctx, args[1:])
+		return cmdAccount(ctx, args[1:], newApp)
 	case "profile":
-		return CmdProfile(ctx, args[1:])
+		return cmdProfile(ctx, args[1:], newApp)
 	case "status", "s":
-		return CmdStatus(ctx, args[1:])
+		return cmdStatus(ctx, args[1:], false, newApp)
 	case "preservation":
-		return CmdPreservation(ctx, args[1:])
+		return cmdPreservation(ctx, args[1:], newApp)
 	case "backup":
-		return CmdBackup(ctx, args[1:])
+		return cmdBackup(ctx, args[1:], newApp)
 	case "sessions":
-		return CmdSessions(ctx, args[1:])
+		return cmdSessions(ctx, args[1:], newApp)
 	case "quota":
-		return CmdQuota(ctx, args[1:])
+		return cmdQuota(ctx, args[1:], newApp)
 	case "statusline":
-		return CmdStatusline(ctx, args[1:])
+		return cmdStatusline(ctx, args[1:], newApp)
 	case "rollback":
-		return CmdRollback(ctx, args[1:])
+		return cmdRollback(ctx, args[1:], newApp)
 	case "completion":
-		return CmdCompletion(ctx, args[1:])
+		return cmdCompletion(ctx, args[1:], newApp)
 	// Hidden shell-completion backend (complete.go): omitted from `kae help`
 	// and from completionCommands; consumed by generated shell scripts and the
 	// mise `complete run="…"` directives.
 	case "__complete":
-		return CmdComplete(ctx, args[1:])
+		return cmdComplete(ctx, args[1:], newApp)
 	// Hidden credential helper invoked by the companion mise exec() template to
 	// resolve a token at env-eval time (companion.go). Not in `kae help`.
 	case "__companion-token":
-		return CmdCompanionToken(ctx, args[1:])
+		return cmdCompanionToken(ctx, args[1:], newApp)
 	case "schema":
 		return CmdSchema(args[1:])
 	case "version":

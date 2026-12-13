@@ -34,7 +34,7 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 		return 0, nil
 	})
 	code, out, stderr := captureBoth(t, func() int {
-		return CmdRun(t.Context(), []string{"--dry-run", "--json", "--terminal-local", "--resume", strings.ToUpper(thread), "codex", "side"})
+		return cmdRun(t.Context(), []string{"--dry-run", "--json", "--terminal-local", "--resume", strings.ToUpper(thread), "codex", "side"}, testNewApp)
 	})
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	var preview map[string]any
@@ -54,7 +54,7 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 		return 7, nil
 	})
 	code, out, stderr = captureBoth(t, func() int {
-		return CmdRun(t.Context(), []string{"--resume", strings.ToUpper(thread), "codex", "side"})
+		return cmdRun(t.Context(), []string{"--resume", strings.ToUpper(thread), "codex", "side"}, testNewApp)
 	})
 	mustExit(t, 7, code, out+stderr)
 
@@ -64,7 +64,7 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 	})
 	withStdin(t, "", func() {
 		code, out := captureStdout(t, func() int {
-			return CmdRun(t.Context(), []string{"--json", "--terminal-local", "--resume", thread, "codex", "side"})
+			return cmdRun(t.Context(), []string{"--json", "--terminal-local", "--resume", thread, "codex", "side"}, testNewApp)
 		})
 		mustExit(t, constants.ExitUsage, code, out)
 		var report errorReport
@@ -118,7 +118,7 @@ secret_ref = "codex/side/auth"
 				}
 			}
 			code, out, stderr := captureBoth(t, func() int {
-				return Root([]string{"run", "--dry-run", "--json", "--resume", thread, "codex", "side"})
+				return root([]string{"run", "--dry-run", "--json", "--resume", thread, "codex", "side"}, testNewApp)
 			})
 			if code != tc.want || stderr != "" ||
 				strings.Contains(out, "private-value-canary") || strings.Contains(out, "codex/main/auth") || strings.Contains(out, app.Env.Home) {

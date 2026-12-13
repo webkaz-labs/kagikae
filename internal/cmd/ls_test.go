@@ -426,7 +426,7 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 		}
 	}
 	args := []string{"ls", "account", "--json"}
-	code, out := captureStdout(t, func() int { return Root(args) })
+	code, out := captureStdout(t, func() int { return root(args, testNewApp) })
 	mustExit(t, constants.ExitOK, code, out)
 	empty := decodeReport[lsReport](t, out, "ls_account_report")
 	if len(empty.GlobalIsolated) != 0 ||
@@ -452,7 +452,7 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 		{"tool ls", []string{"ls", "claude", "--json"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			code, out := captureStdout(t, func() int { return Root(tc.args) })
+			code, out := captureStdout(t, func() int { return root(tc.args, testNewApp) })
 			mustExit(t, constants.ExitOK, code, out)
 			if !tc.want {
 				if strings.Contains(out, "global_isolated") || strings.Contains(out, "global_selection") || strings.Contains(out, "relogin_warning_store") {
@@ -478,7 +478,7 @@ func TestLsAccountGlobalSelection(t *testing.T) {
 	}
 
 	writeFile(t, app.Paths.StateFile(), "{")
-	code, out = captureStdout(t, func() int { return Root(args) })
+	code, out = captureStdout(t, func() int { return root(args, testNewApp) })
 	mustExit(t, constants.ExitError, code, out)
 	if failure := decodeReport[errorReport](t, out, "error_report"); failure.ErrorCode != constants.ErrorCode(constants.ExitError) {
 		t.Fatalf("malformed state must remain an error: %s", out)
@@ -785,7 +785,7 @@ func TestInventoryRefusesAnAccountFileForAnotherTool(t *testing.T) {
 				isolateProcessEnv(t, app)
 				writeFile(t, filepath.Join(app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"),
 					fmt.Sprintf("version = 1\ntool = %q\naccount = \"main\"\ndriver = \"file\"\n", tool))
-				code, out := captureStdout(t, func() int { return Root(tc.args) })
+				code, out := captureStdout(t, func() int { return root(tc.args, testNewApp) })
 				mustExit(t, constants.ExitError, code, out)
 				if tc.json {
 					validateReport(t, out, "error_report")

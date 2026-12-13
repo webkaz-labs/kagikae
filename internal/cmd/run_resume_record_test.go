@@ -25,7 +25,7 @@ func previewResumeRecord(t *testing.T, app *App, args ...string) (store, record 
 		return 0, nil
 	})
 	code, out, stderr := captureBoth(t, func() int {
-		return CmdRun(t.Context(), append([]string{"--dry-run", "--json"}, args...))
+		return cmdRun(t.Context(), append([]string{"--dry-run", "--json"}, args...), testNewApp)
 	})
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	var preview map[string]any
@@ -60,7 +60,7 @@ func resumeRecordApp(t *testing.T, tool string, tc resumeRecordCase) *App {
 	t.Helper()
 	app := testApp(t, nil)
 	isolateProcessEnv(t, app)
-	// CmdRun reads the process environment.
+	// cmdRun reads the process environment.
 	for name, value := range tc.env {
 		t.Setenv(name, value)
 	}
@@ -353,7 +353,7 @@ func TestRunResumePreviewTextReportsRecord(t *testing.T) {
 			app := resumeRecordApp(t, constants.ToolClaude, resumeRecordCase{})
 			tc.setup(t, filepath.Join(app.Env.Home, ".claude", "projects", project, id+".jsonl"))
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRun(t.Context(), []string{"--dry-run", "--resume", id, "claude", "side"})
+				return cmdRun(t.Context(), []string{"--dry-run", "--resume", id, "claude", "side"}, testNewApp)
 			})
 			mustExit(t, constants.ExitOK, code, out+stderr)
 			if !strings.Contains(out+stderr, tc.want) ||

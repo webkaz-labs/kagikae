@@ -328,7 +328,7 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 			t.Setenv(constants.EnvKaeAccount, tc.label)
 			t.Setenv("CODEX_HOME", tc.home)
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), tc.args)
+				return cmdRelogin(t.Context(), tc.args, testNewApp)
 			})
 			mustExit(t, tc.exit, code, out+stderr)
 			var report reloginPreview
@@ -355,7 +355,7 @@ func TestReloginFromCodexSharedRun(t *testing.T) {
 	t.Setenv(constants.EnvKaeAccount, "codex/side")
 	t.Setenv("CODEX_HOME", side)
 	code, out, stderr := captureBoth(t, func() int {
-		return CmdRelogin(t.Context(), []string{"codex", "--dry-run", "--json"})
+		return cmdRelogin(t.Context(), []string{"codex", "--dry-run", "--json"}, testNewApp)
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 	if !strings.Contains(out, `"reason": "scope_unavailable"`) {
@@ -388,7 +388,7 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 		{[]string{"codex", "--scope="}, constants.ExitUsage},
 		{[]string{"codex", "..", "--dry-run"}, constants.ExitUsage},
 	} {
-		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), tc.args) })
+		code, out, stderr := captureBoth(t, func() int { return cmdRelogin(t.Context(), tc.args, testNewApp) })
 		mustExit(t, tc.exit, code, out+stderr)
 		if tc.exit == constants.ExitOK && (!strings.Contains(out, `"scope": "global"`) || strings.Contains(out, "chrome_profile")) {
 			t.Fatalf("wrong preview from unconfigured CLI: %s", out)
@@ -397,18 +397,18 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 	saveReloginPreviewFixture(t, app, "codex", &state.State{
 		SchemaVersion: constants.SchemaVersion, Active: map[string]string{"codex": "main", "cursor": "side"},
 	})
-	code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), []string{"--dry-run", "--json"}) })
+	code, out, stderr := captureBoth(t, func() int { return cmdRelogin(t.Context(), []string{"--dry-run", "--json"}, testNewApp) })
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	if !strings.Contains(out, `"tool": "codex"`) {
 		t.Fatalf("an active Cursor account must not affect preview selection: %s", out)
 	}
-	code, out, stderr = captureBoth(t, func() int { return CmdRelogin(t.Context(), []string{"claude", "--dry-run", "--json"}) })
+	code, out, stderr = captureBoth(t, func() int { return cmdRelogin(t.Context(), []string{"claude", "--dry-run", "--json"}, testNewApp) })
 	mustExit(t, constants.ExitNotFound, code, out+stderr)
 	if stderr != "" || !strings.Contains(out, `"reason": "scope_unavailable"`) || strings.Contains(out, "kae add") {
 		t.Fatalf("expected read-only guidance for an absent global tool, got stdout %s and stderr %s", out, stderr)
 	}
 	code, out, stderr = captureBoth(t, func() int {
-		return CmdRelogin(t.Context(), []string{"codex", "main", "extra", "--dry-run", "--json"})
+		return cmdRelogin(t.Context(), []string{"codex", "main", "extra", "--dry-run", "--json"}, testNewApp)
 	})
 	mustExit(t, constants.ExitUsage, code, out+stderr)
 	if stderr != "" || !strings.Contains(out, `"schema_version": 1`) {
@@ -422,7 +422,7 @@ func TestReloginPreviewCommandParsing(t *testing.T) {
 		if preview {
 			args = append(args, "--dry-run")
 		}
-		code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+		code, out, stderr := captureBoth(t, func() int { return cmdRelogin(t.Context(), args, testNewApp) })
 		mustExit(t, constants.ExitUsage, code, out+stderr)
 		failure := decodeReport[errorReport](t, out, "error_report")
 		if stderr != "" || failure.Reason != "relogin_tool_required" ||
@@ -446,7 +446,7 @@ main = "work"
 	}
 	writeFile(t, filepath.Join(root, "Profile 2", "Preferences"), canary)
 	writeConfigFile(t, app, applyFixtureConfig+browserConfig)
-	code, out, stderr = captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+	code, out, stderr = captureBoth(t, func() int { return cmdRelogin(t.Context(), args, testNewApp) })
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	var preview reloginPreview
 	wantStatus := "unsupported"
@@ -463,7 +463,7 @@ main = "work"
 	}
 
 	writeFile(t, app.ConfigPath, applyFixtureConfig+strings.Replace(browserConfig, "Profile 2", canary, 1))
-	code, out, stderr = captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+	code, out, stderr = captureBoth(t, func() int { return cmdRelogin(t.Context(), args, testNewApp) })
 	mustExit(t, constants.ExitInvalidConfig, code, out+stderr)
 	if strings.Contains(out+stderr, canary) {
 		t.Fatalf("invalid config echoed a private selector: %s%s", out, stderr)
@@ -519,13 +519,13 @@ main = "work"
 					t.Fatal(err)
 				}
 			}
-			current := newApp(app.ConfigPath)
+			current := testNewApp(app.ConfigPath)
 			preview := current.reloginPreview(t.Context(), constants.ToolCodex, "main", reloginTarget{scope: constants.ReloginScopeSharedRun})
 			if len(preview.ChromeReviewID) != 64 {
 				t.Fatal("shared-config preview did not return a Chrome review identifier")
 			}
 			t.Setenv(reviewedChromeProfileEnv, preview.ChromeReviewID)
-			if err := newApp(app.ConfigPath).checkReviewedChromeProfile(t.Context(), constants.ToolCodex, "main"); err != nil {
+			if err := testNewApp(app.ConfigPath).checkReviewedChromeProfile(t.Context(), constants.ToolCodex, "main"); err != nil {
 				t.Fatalf("unchanged target rejected: %v", err)
 			}
 			switch change {
@@ -542,7 +542,7 @@ main = "work"
 				replaceDir(t, profile)
 			}
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), []string{"codex", "main", "--scope", "shared-config", "--json"})
+				return cmdRelogin(t.Context(), []string{"codex", "main", "--scope", "shared-config", "--json"}, testNewApp)
 			})
 			mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 			if !strings.Contains(out, `"reason": "browser_profile_changed"`) || strings.Contains(out+stderr, preview.ChromeReviewID) {

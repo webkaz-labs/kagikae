@@ -337,7 +337,7 @@ func TestStatuslineRecordsOnlyRealHomeSharedSessions(t *testing.T) {
 					t.Fatal(err)
 				}
 				input = []byte(`{"session_id":"s-1"}`)
-				if _, err := claudeStatusline(context.Background(), p, env, input, app.Now()); err != nil {
+				if _, err := claudeStatusline(context.Background(), p, env, input, app.Now(), testNewApp); err != nil {
 					t.Fatal(err)
 				}
 				records, ok := claudeadapter.ReadStatuslineSessions(p.StateDir)
@@ -346,7 +346,7 @@ func TestStatuslineRecordsOnlyRealHomeSharedSessions(t *testing.T) {
 				}
 				return
 			}
-			if _, err := claudeStatusline(context.Background(), p, env, input, app.Now()); err != nil {
+			if _, err := claudeStatusline(context.Background(), p, env, input, app.Now(), testNewApp); err != nil {
 				t.Fatal(err)
 			}
 			records, ok := claudeadapter.ReadStatuslineSessions(p.StateDir)
@@ -366,7 +366,7 @@ func TestStatuslineSummaryIgnoresSessionRecordFailures(t *testing.T) {
 	app := testAppAtHome(home, nil)
 	env := adapter.Env{Home: home, Getenv: func(string) string { return "" }, LookupEnv: func(string) (string, bool) { return "", false }}
 	input := claudeStatuslineInput("s-1", app.Now().Unix()+3600, app.Now().Unix()+86400)
-	before, err := claudeStatusline(context.Background(), app.Paths, env, input, app.Now())
+	before, err := claudeStatusline(context.Background(), app.Paths, env, input, app.Now(), testNewApp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestStatuslineSummaryIgnoresSessionRecordFailures(t *testing.T) {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	after, err := claudeStatusline(context.Background(), app.Paths, env, input, app.Now())
+	after, err := claudeStatusline(context.Background(), app.Paths, env, input, app.Now(), testNewApp)
 	if _, ok := claudeadapter.ReadStatuslineSessions(app.Paths.StateDir); ok {
 		t.Fatal("the record path was read")
 	}

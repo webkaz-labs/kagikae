@@ -10,7 +10,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/preservation"
 )
 
-// CmdComplete is the hidden shell-completion backend:
+// cmdComplete is the hidden shell-completion backend:
 //
 //	kae __complete <kind> [args]
 //
@@ -41,7 +41,7 @@ import (
 //   - valued-flags <command> — flags whose following word is a value
 //   - flags <command>  — a command's flags (--name / -n), from the same
 //     registrars the parser uses (flagspec.go), so the list never drifts
-func CmdComplete(_ context.Context, args []string) int {
+func cmdComplete(_ context.Context, args []string, newApp func(string) *App) int {
 	// commands and tools are compile-time constants, so the most frequent
 	// completion (word 1 → commands) skips newApp's config load entirely.
 	if len(args) > 0 {
@@ -89,9 +89,9 @@ func CmdComplete(_ context.Context, args []string) int {
 	return runComplete(newApp(""), args)
 }
 
-// runComplete is the testable core of CmdComplete (App injected so tests use a
+// runComplete is the testable core of cmdComplete (App injected so tests use a
 // temp-HOME app instead of the live environment). It handles the kinds that
-// read live state; CmdComplete short-circuits the constant kinds before it.
+// read live state; cmdComplete short-circuits the constant kinds before it.
 func runComplete(app *App, args []string) int {
 	if len(args) == 0 {
 		return constants.ExitUsage

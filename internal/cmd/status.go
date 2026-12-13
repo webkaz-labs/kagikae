@@ -86,11 +86,7 @@ type statusReport struct {
 	Profiles       reportschema.List[profileStatus]        `json:"profiles"`
 }
 
-func CmdStatus(ctx context.Context, args []string) int {
-	return cmdStatus(ctx, args, false)
-}
-
-func cmdStatus(ctx context.Context, args []string, offerRenewal bool) int {
+func cmdStatus(ctx context.Context, args []string, offerRenewal bool, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseFullCommand("status", flags)
 	if !ok {
@@ -493,7 +489,7 @@ type accountsReport struct {
 	Accounts      reportschema.List[accountItem] `json:"accounts"`
 }
 
-func CmdAccounts(ctx context.Context, args []string) int {
+func cmdAccounts(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseFullCommand("accounts", flags)
 	if !ok {

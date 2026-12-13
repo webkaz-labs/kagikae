@@ -68,6 +68,13 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 	}
 }
 
+// testNewApp is the App factory the tests hand to a command in place of newApp:
+// the same App, built from the config file and the environment, but answering
+// through runnertest.DefaultProc so the TestMain guard sees every program it runs.
+func testNewApp(configPath string) *App {
+	return newAppWithProc(configPath, runnertest.DefaultProc())
+}
+
 // dirCredFile is where a per-directory bind puts a tool's credential file:
 // the account's own credential store for a tool that can separate the two
 // (claude), the store directory itself otherwise.
@@ -659,7 +666,7 @@ func TestRollbackIgnoresPinnedConfigDir(t *testing.T) {
 	if err := backup.Save(app.Paths.BackupsDir(), meta); err != nil {
 		t.Fatal(err)
 	}
-	// A fresh App, as CmdRollback builds per process: the switch above already
+	// A fresh App, as cmdRollback builds per process: the switch above already
 	// normalized this app's scope, which would mask the env.
 	pinnedConfig := app.Paths.SharedDir("pin-id", "claude")
 	pinned := *app

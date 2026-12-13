@@ -154,7 +154,7 @@ func (app *App) setAutomaticRelogin(ctx context.Context, action string) error {
 	return agent.retire(ctx, app)
 }
 
-func runAutomaticReloginService(ctx context.Context, args []string) int {
+func runAutomaticReloginService(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) != 1 || !automaticReloginPath(args[0]) {
 		return constants.ExitUsage
 	}

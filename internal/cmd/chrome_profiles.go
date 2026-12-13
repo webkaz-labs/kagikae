@@ -28,7 +28,7 @@ type chromeProfilesReport struct {
 	MappingReadOnly        bool                      `json:"mapping_read_only,omitempty"`
 }
 
-func cmdChromeProfiles(ctx context.Context, args []string) int {
+func cmdChromeProfiles(ctx context.Context, args []string, newApp func(string) *App) int {
 	opts := commonOpts{Format: formatJSON}
 	if len(args) != 2 && len(args) != 4 {
 		return finish(opts, errf(constants.ExitUsage, "expected a tool and account, optionally with a Chrome profile selection and revision"))

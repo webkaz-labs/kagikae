@@ -185,10 +185,10 @@ GH_TOKEN = ""
 						stdout := os.Stdout
 						os.Stdout = readOnly
 						defer func() { os.Stdout = stdout }()
-						return Root(tc.argv)
+						return root(tc.argv, testNewApp)
 					}
 					var code int
-					code, out = captureStdout(t, func() int { return Root(tc.argv) })
+					code, out = captureStdout(t, func() int { return root(tc.argv, testNewApp) })
 					return code
 				})
 				mustExit(t, tc.exit, code, out)

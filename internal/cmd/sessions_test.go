@@ -23,7 +23,7 @@ import (
 func TestSessionsUsageRejectedBeforeEnvironmentAccess(t *testing.T) {
 	// Invalid command forms reject before app construction or IPC.
 	for _, args := range [][]string{nil, {"claude", "--source", "herdr"}, {"claude", "--source=managed_server"}, {"claude", "main"}, {"claude", "--dry-run"}, {"cursor"}, {"codex", "main"}, {"codex", "--dry-run"}, {"codex", "--isolated"}, {"codex", "--format", "yaml"}, {"codex", "--unknown"}} {
-		code, _ := captureStdout(t, func() int { return CmdSessions(context.Background(), args) })
+		code, _ := captureStdout(t, func() int { return cmdSessions(context.Background(), args, testNewApp) })
 		if code != constants.ExitUsage {
 			t.Fatalf("%v exited %d", args, code)
 		}
@@ -236,7 +236,7 @@ func TestSessionsCommonFlagsRemainCompatible(t *testing.T) {
 	t.Setenv("HOME", home)
 	configPath := filepath.Join(home, "missing-config.toml")
 	for _, flags := range [][]string{{"--format", "json", "--config", configPath, "--yes", "--no-color"}, {"--json", "--config=" + configPath, "--yes=false"}} {
-		code, out := captureStdout(t, func() int { return CmdSessions(context.Background(), append([]string{"codex"}, flags...)) })
+		code, out := captureStdout(t, func() int { return cmdSessions(context.Background(), append([]string{"codex"}, flags...), testNewApp) })
 		var report sessionsReport
 		if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.State != constants.SessionUnavailable || report.ActualAuth != constants.SessionUnknown {
 			t.Fatalf("common flags failed: %s", out)

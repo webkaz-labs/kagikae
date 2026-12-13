@@ -31,7 +31,7 @@ type rebindResult struct {
 	Accounts reportschema.Map[string, string] `json:"accounts"`
 }
 
-func guardedPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string, expected string) int {
+func guardedPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string, expected string, newApp func(string) *App) int {
 	if opts.Format != formatJSON {
 		return finish(opts, errf(constants.ExitUsage,
 			"usage: %s", toolName+" pin --json --expect-plan <digest> <tool> <account>"))

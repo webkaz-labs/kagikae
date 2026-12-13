@@ -88,7 +88,7 @@ func TestQuotaAccountViewThroughRoot(t *testing.T) {
 		{"no recommendation", []string{"pick", "--tool", "codex", "--json"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			code, out := captureStdout(t, func() int { return Root(append([]string{"quota"}, tc.args...)) })
+			code, out := captureStdout(t, func() int { return root(append([]string{"quota"}, tc.args...), testNewApp) })
 			mustExit(t, constants.ExitOK, code, out)
 			for _, canary := range []string{quotaIdentityCanary, quotaTokenCanary, app.Env.Home, "secret_ref", "source_path"} {
 				if strings.Contains(out, canary) {
@@ -172,7 +172,7 @@ func TestQuotaAccountViewRequiresToolAndJSON(t *testing.T) {
 		{"claude", "--tool", "claude", "--json"},
 		{"list", "--tool", "codex", "--local-only", "--json"},
 	} {
-		code, output := captureStdout(t, func() int { return CmdQuota(t.Context(), args) })
+		code, output := captureStdout(t, func() int { return cmdQuota(t.Context(), args, testNewApp) })
 		mustExit(t, constants.ExitUsage, code, output)
 	}
 }

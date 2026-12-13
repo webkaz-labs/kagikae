@@ -86,7 +86,7 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 					t.Fatal(err)
 				}
 				code, preview, stderr := captureBoth(t, func() int {
-					return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope, "--dry-run", "--json"})
+					return cmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope, "--dry-run", "--json"}, testNewApp)
 				})
 				mustExit(t, constants.ExitOK, code, preview+stderr)
 				if !strings.Contains(preview, `"apply_supported": true`) || strings.Contains(preview, credFile) || stderr != "" {
@@ -103,7 +103,7 @@ func TestNamedClaudeReloginUsesOfficialBrowserFlow(t *testing.T) {
 				readFile(t, credFile), `"claudeAiOauth":{`, `"claudeAiOauth":{"scopes":["user:inference"],`, 1,
 			))
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope})
+				return cmdRelogin(t.Context(), []string{"claude", "main", "--scope", scope}, testNewApp)
 			})
 			mustExit(t, constants.ExitOK, code, out+stderr)
 			want := []string{"claude", "auth", "login", "--claudeai"}
@@ -233,7 +233,7 @@ func TestNamedGlobalClaudeReloginKeepsTheWorkingLoginAnOpenSessionRefreshed(t *t
 				return tc.loginExit, nil
 			})
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(runCtx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal})
+				return cmdRelogin(runCtx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal}, testNewApp)
 			})
 			mustExit(t, tc.want, code, out+stderr)
 			if reads.reads != 0 {
@@ -401,7 +401,7 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 				args = append(args, "--json")
 			}
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), args)
+				return cmdRelogin(t.Context(), args, testNewApp)
 			})
 			if tc.wantRefusal {
 				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
@@ -434,7 +434,7 @@ func TestNamedGlobalClaudeReloginContinuesQuotaHistory(t *testing.T) {
 			if tc.dropProfile {
 				loginUser, loginOrg, loginToken = "side-uuid", "org-2", "fixture-foreign-login"
 				code, out, stderr = captureBoth(t, func() int {
-					return CmdRelogin(t.Context(), append(args, "--json"))
+					return cmdRelogin(t.Context(), append(args, "--json"), testNewApp)
 				})
 				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 				live := readFile(t, credFile)
@@ -476,7 +476,7 @@ func TestNamedGlobalClaudeJSONReloginRefusesTheInteractiveLogin(t *testing.T) {
 		return 1, nil
 	})
 	code, out, stderr := captureBoth(t, func() int {
-		return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+		return cmdRelogin(t.Context(), []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"}, testNewApp)
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 	if !strings.Contains(out, "Run kae relogin claude main --scope global without --json.") {
@@ -537,7 +537,7 @@ func TestNamedBoundClaudeReloginRequiresVerifiedCapture(t *testing.T) {
 			withInteractive(t, loginInto(t, constants.ToolClaude, reloggedToken, tc.uuid, now.Add(tc.lifetime), &seen))
 
 			code, out, stderr := captureBoth(t, func() int {
-				return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", "directory", "--json"})
+				return cmdRelogin(t.Context(), []string{"claude", "main", "--scope", "directory", "--json"}, testNewApp)
 			})
 			mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 			if !strings.Contains(out, `"error_code": "unsafe_refused"`) {
@@ -636,7 +636,7 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 			if tc.yes {
 				args = append(args, "--yes")
 			}
-			code, out, stderr := captureBoth(t, func() int { return CmdRelogin(t.Context(), args) })
+			code, out, stderr := captureBoth(t, func() int { return cmdRelogin(t.Context(), args, testNewApp) })
 			mustExit(t, tc.exit, code, out+stderr)
 			if strings.Contains(out+stderr, override) {
 				t.Fatal("a credential override reached the output")
@@ -657,7 +657,7 @@ func TestNamedClaudeReloginRetryKeepsGlobalTarget(t *testing.T) {
 	chdirTemp(t)
 	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 1, nil })
 	code, out, stderr := captureBoth(t, func() int {
-		return CmdRelogin(t.Context(), []string{"claude", "main", "--scope", "global"})
+		return cmdRelogin(t.Context(), []string{"claude", "main", "--scope", "global"}, testNewApp)
 	})
 	mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
 	if !strings.Contains(stderr, "kae relogin claude main --scope global") {

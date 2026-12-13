@@ -68,7 +68,7 @@ func toolBinary(tool string) string {
 	return tool
 }
 
-// CmdAdd registers an account:
+// cmdAdd registers an account:
 //
 //	kae add <tool> [<account>] [--restore]    official login flow + snapshot
 //	kae add --no-login <tool> [<account>]     snapshot the current live state
@@ -81,7 +81,7 @@ func toolBinary(tool string) string {
 // --restore) puts the previous login back. --no-login skips the flow and
 // snapshots whatever is live now (it supports --dry-run; the login flow does
 // not).
-func CmdAdd(ctx context.Context, args []string) int {
+func cmdAdd(ctx context.Context, args []string, newApp func(string) *App) int {
 	// --identity takes a value; splitArgs must not treat the value as a positional.
 	flags, positionals := splitArgs(args, "--identity")
 	opts, restore, noLogin, ok := parseAddFlags(flags)
@@ -135,7 +135,7 @@ func parseAddFlags(flags []string) (opts commonOpts, restore, noLogin, ok bool) 
 }
 
 // runLogin launches the official login flow and snapshots the result. tool is
-// already canonical (CmdAdd); explicitName is the given account name, or "" to
+// already canonical (cmdAdd); explicitName is the given account name, or "" to
 // auto-detect it. The name is resolved after the login flow exits, because the
 // login identity only becomes live once the flow completes.
 //

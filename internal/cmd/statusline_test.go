@@ -79,7 +79,7 @@ func TestClaudeStatuslineAccountRouting(t *testing.T) {
 				wantDir = p.AccountDir("claude", tc.wantAccount)
 				wantStatus = "matched"
 			}
-			report, held := claudeLaunchAttribution(t.Context(), p, env, "", 0, time.Now(), nil)
+			report, held := claudeLaunchAttribution(t.Context(), p, env, "", 0, time.Now(), nil, testNewApp)
 			defer held.Release()
 			if report.Account != tc.wantAccount || report.Scope != tc.wantScope || report.Reason != tc.wantReason ||
 				report.Status != wantStatus || report.dir != wantDir {
@@ -131,7 +131,7 @@ func TestClaudeLaunchDiagnosticThroughRoot(t *testing.T) {
 				t.Setenv(constants.EnvKaeClaudeRunAccount, claudeRunScope("main", os.Getenv))
 			}
 			code, stdout := captureStdout(t, func() int {
-				return Root([]string{"statusline", tool, "--diagnose", "--json"})
+				return root([]string{"statusline", tool, "--diagnose", "--json"}, testNewApp)
 			})
 			report := decodeReport[claudeLaunchReport](t, stdout, "statusline_diagnose_report")
 			if code != 0 ||
@@ -149,7 +149,7 @@ func TestClaudeLaunchDiagnosticThroughRoot(t *testing.T) {
 		})
 	}
 	_, stdout := captureStdout(t, func() int {
-		return Root([]string{"statusline", tool, "--diagnose"})
+		return root([]string{"statusline", tool, "--diagnose"}, testNewApp)
 	})
 	if !strings.Contains(stdout, "main matches the local login record") {
 		t.Fatalf("human diagnostic = %q", stdout)
@@ -473,7 +473,7 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 			if err := os.Remove(record); err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
-			summary, scope, err := claudeStatuslineSummary(t.Context(), p, env, claudeadapter.ParseStatuslineInput(tc.input), tc.now)
+			summary, scope, err := claudeStatuslineSummary(t.Context(), p, env, claudeadapter.ParseStatuslineInput(tc.input), tc.now, testNewApp)
 			if err != nil || summary == "" || scope != constants.ClaudeLaunchScopeAccountStore {
 				t.Fatalf("summary = %q, scope = %q, err = %v", summary, scope, err)
 			}
@@ -518,7 +518,7 @@ func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
 		stdin := os.Stdin
 		os.Stdin = f
 		defer func() { os.Stdin = stdin }()
-		code, stdout := captureStdout(t, func() int { return Root(append([]string{"statusline", tool}, args...)) })
+		code, stdout := captureStdout(t, func() int { return root(append([]string{"statusline", tool}, args...), testNewApp) })
 		return code, stdout, receivedAt.ReplaceAllString(readFile(t, filepath.Join(dir, "usage-exact.json")), "")
 	}
 	plainCode, plain, plainRecord := run()
@@ -533,7 +533,7 @@ func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
 		t.Fatalf("exit %d stdout %q record %q, want exit %d stdout %q record %q", code, stdout, record, plainCode, warning+"\n", plainRecord)
 	}
 	for _, args := range [][]string{{"--warning-only", "--diagnose"}, {"--warning-only", "--json"}, {"--warning-only", "--config", filepath.Join(t.TempDir(), "config.toml")}} {
-		if code, stdout := captureStdout(t, func() int { return Root(append([]string{"statusline", tool}, args...)) }); code != constants.ExitUsage || stdout != "" {
+		if code, stdout := captureStdout(t, func() int { return root(append([]string{"statusline", tool}, args...), testNewApp) }); code != constants.ExitUsage || stdout != "" {
 			t.Fatalf("%v: exit %d stdout %q, want usage error", args, code, stdout)
 		}
 	}

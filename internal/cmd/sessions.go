@@ -56,9 +56,9 @@ func buildSessionsReport(observation codex.SessionObservation) sessionsReport {
 	}, Sessions: rows}
 }
 
-// CmdSessions explicitly observes sessions from the selected existing source.
+// cmdSessions explicitly observes sessions from the selected existing source.
 // It does not share account, quota or health-check collection paths.
-func CmdSessions(ctx context.Context, args []string) int {
+func cmdSessions(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positional := splitArgs(args, "source")
 	var source string
 	var parsed *flag.FlagSet

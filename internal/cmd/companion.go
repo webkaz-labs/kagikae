@@ -17,7 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-// CmdCompanion manages a profile's companion-auth bindings (git/gh/cloud CLIs):
+// cmdCompanion manages a profile's companion-auth bindings (git/gh/cloud CLIs):
 //
 //	kae companion add <profile> <id> KEY=VALUE...   (non-secret knobs: git identity, config paths)
 //	kae companion add <profile> <id> KEY            (one secret/token knob; value read from stdin)
@@ -28,7 +28,7 @@ import (
 // companion.SecretRef and only a "" marker is written to config.toml; non-secret
 // knobs (git identity, config-dir paths) are written inline. See
 // docs/ADAPTERS-COMPANION.md.
-func CmdCompanion(ctx context.Context, args []string) int {
+func cmdCompanion(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) == 0 {
 		return usageLine("companion <add|rm|list> ...")
 	}
@@ -329,13 +329,13 @@ func runCompanionList(_ context.Context, app *App, opts commonOpts) int {
 	return constants.ExitOK
 }
 
-// CmdCompanionToken is the hidden credential helper the mise exec() template
+// cmdCompanionToken is the hidden credential helper the mise exec() template
 // invokes to resolve a token knob at environment-evaluation time. It prints the
 // raw secret to stdout — the one documented exception to "secrets never reach
 // stdout" (docs/SECURITY.md), a git-credential-helper-style seam used only by
 // mise, never on a human/JSON reporting path. Usage: kae __companion-token
 // <profile> <id> <knob>.
-func CmdCompanionToken(ctx context.Context, args []string) int {
+func cmdCompanionToken(ctx context.Context, args []string, newApp func(string) *App) int {
 	return companionToken(ctx, newApp(""), args)
 }
 

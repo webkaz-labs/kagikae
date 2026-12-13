@@ -18,9 +18,9 @@ func registerInstallFlags(fs *flag.FlagSet, destination, sourceKind, expectedVer
 	fs.StringVar(expectedSHA256, "expected-sha256", "", "stable placement: required staged SHA-256; replaces only an empty or receipt-owned destination")
 }
 
-// CmdInstall is the staged binary's hidden installer seam. Release transport and
+// cmdInstall is the staged binary's hidden installer seam. Release transport and
 // checksums are verified by the invoking installer before this binary is run.
-func CmdInstall(args []string) int {
+func cmdInstall(args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args, "--destination", "--source-kind", "--expected-version", "--expected-sha256")
 	var destination, sourceKind, expectedVersion, expectedSHA256 string
 	var parsed *flag.FlagSet

@@ -405,12 +405,12 @@ func TestPickFlagRules(t *testing.T) {
 		}
 	}
 	// ls does not pick, and open and cd take the flag on the command line.
-	code, stderr := captureStderr(t, func() int { return Root([]string{"ls", "--pick"}) })
+	code, stderr := captureStderr(t, func() int { return root([]string{"ls", "--pick"}, testNewApp) })
 	if code != constants.ExitUsage || !strings.Contains(stderr, "pick") {
 		t.Fatalf("kae ls --pick = %d %q", code, stderr)
 	}
 	for _, verb := range []string{"open", cdPathCommand} {
-		code, stderr := captureStderr(t, func() int { return Root([]string{verb, "claude", "--pick", "--at", "1"}) })
+		code, stderr := captureStderr(t, func() int { return root([]string{verb, "claude", "--pick", "--at", "1"}, testNewApp) })
 		if code != constants.ExitUsage || !strings.Contains(stderr, "--pick chooses a place") {
 			t.Fatalf("kae %s --pick --at = %d %q", verb, code, stderr)
 		}

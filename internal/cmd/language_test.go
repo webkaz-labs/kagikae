@@ -186,7 +186,7 @@ func TestUsageErrorsAreEnglishInJSONMode(t *testing.T) {
 	l10ntest.UseJapanese(t)
 	t.Cleanup(l10n.UseCatalogForTest(map[string]string{format: "不明なコマンドです: %s（kae help を参照）%s"}))
 
-	code, stderr := captureStderr(t, func() int { return Root([]string{"zzzzzz"}) })
+	code, stderr := captureStderr(t, func() int { return root([]string{"zzzzzz"}, testNewApp) })
 	if code != constants.ExitUsage || stderr != "不明なコマンドです: zzzzzz（kae help を参照）\n" {
 		t.Fatalf("human usage error: exit %d, %q", code, stderr)
 	}
@@ -195,9 +195,9 @@ func TestUsageErrorsAreEnglishInJSONMode(t *testing.T) {
 		{"zzzzzz", "--format=json"},
 		{"zzzzzz", "-format", "json"},
 	} {
-		code, stderr := captureStderr(t, func() int { return Root(args) })
+		code, stderr := captureStderr(t, func() int { return root(args, testNewApp) })
 		if code != constants.ExitUsage || stderr != "unknown command: zzzzzz (see kae help)\n" {
-			t.Errorf("Root(%q) must stay English: exit %d, %q", args, code, stderr)
+			t.Errorf("root(%q, testNewApp) must stay English: exit %d, %q", args, code, stderr)
 		}
 	}
 }
@@ -208,7 +208,7 @@ func TestEnglishPinHoldsForTheProcess(t *testing.T) {
 			t.Errorf("TestMain must clear %s, found %q", name, value)
 		}
 	}
-	code, stderr := captureStderr(t, func() int { return Root([]string{"zzzzzz"}) })
+	code, stderr := captureStderr(t, func() int { return root([]string{"zzzzzz"}, testNewApp) })
 	if code != constants.ExitUsage || !strings.HasPrefix(stderr, "unknown command: zzzzzz") {
 		t.Fatalf("exit %d, %q", code, stderr)
 	}
@@ -239,7 +239,7 @@ func stageOneCases(t *testing.T) []stageOneCase {
 		{
 			name: "unknown command",
 			run: func(t *testing.T) (int, string) {
-				return captureStderr(t, func() int { return Root([]string{"zzzzzz"}) })
+				return captureStderr(t, func() int { return root([]string{"zzzzzz"}, testNewApp) })
 			},
 			en: "unknown command: zzzzzz (see kae help)\n",
 			ja: "不明なコマンドです: zzzzzz（kae help を参照してください）\n",
@@ -247,7 +247,7 @@ func stageOneCases(t *testing.T) []stageOneCase {
 		{
 			name: "unknown command with a suggestion",
 			run: func(t *testing.T) (int, string) {
-				return captureStderr(t, func() int { return Root([]string{"statu"}) })
+				return captureStderr(t, func() int { return root([]string{"statu"}, testNewApp) })
 			},
 			en: "unknown command: statu (see kae help) — did you mean \"status\"?\n",
 			ja: "不明なコマンドです: statu（kae help を参照してください）。もしかして: \"status\"\n",
@@ -255,7 +255,7 @@ func stageOneCases(t *testing.T) []stageOneCase {
 		{
 			name: "removed command",
 			run: func(t *testing.T) (int, string) {
-				return captureStderr(t, func() int { return Root([]string{"login"}) })
+				return captureStderr(t, func() int { return root([]string{"login"}, testNewApp) })
 			},
 			en: "kae login was removed in v0.5.0; run: kae add <tool> <account>\n",
 			ja: "kae login は v0.5.0 で削除されました。kae add <tool> <account> を実行してください\n",
@@ -264,7 +264,7 @@ func stageOneCases(t *testing.T) []stageOneCase {
 			// The replacement's explanation is part of the format, not an English argument.
 			name: "removed command with an explained replacement",
 			run: func(t *testing.T) (int, string) {
-				return captureStderr(t, func() int { return Root([]string{"apply"}) })
+				return captureStderr(t, func() int { return root([]string{"apply"}, testNewApp) })
 			},
 			en: "kae apply was removed in v0.8.0; run: kae use [--quiet] (bare use resolves the profile)\n",
 			ja: "kae apply は v0.8.0 で削除されました。kae use [--quiet] を実行してください（引数なしの kae use がプロファイルを解決します）\n",
@@ -380,7 +380,7 @@ func TestStageOneErrorsStayEnglishUnderJSONAndKaeLangEn(t *testing.T) {
 	l10ntest.UseJapanese(t)
 
 	// --json: the usage error on stderr and the JSON message stay English.
-	code, stderr := captureStderr(t, func() int { return Root([]string{"statu", "--json"}) })
+	code, stderr := captureStderr(t, func() int { return root([]string{"statu", "--json"}, testNewApp) })
 	if code != constants.ExitUsage || stderr != suggestion {
 		t.Errorf("JSON-mode usage error: exit %d, %q", code, stderr)
 	}
@@ -401,7 +401,7 @@ func TestStageOneErrorsStayEnglishUnderJSONAndKaeLangEn(t *testing.T) {
 
 	// KAE_LANG=en outranks the Japanese the test selected.
 	t.Setenv(l10n.EnvVar, "en")
-	code, stderr = captureStderr(t, func() int { return Root([]string{"statu"}) })
+	code, stderr = captureStderr(t, func() int { return root([]string{"statu"}, testNewApp) })
 	if code != constants.ExitUsage || stderr != suggestion {
 		t.Errorf("KAE_LANG=en: exit %d, %q", code, stderr)
 	}

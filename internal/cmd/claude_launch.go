@@ -27,7 +27,7 @@ type claudeLaunchReport struct {
 	generation  time.Time
 }
 
-func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
+func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	var diagnose, warningOnly bool
 	opts, ok := parseCommon("statusline", flags, false, func(fs *flag.FlagSet) {
@@ -43,14 +43,14 @@ func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
 		return usageLine("statusline claude [--diagnose [--json] | --warning-only]")
 	}
 	if warningOnly {
-		return runClaudeStatusline(ctx, true)
+		return runClaudeStatusline(ctx, true, newApp)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return finish(opts, l10n.Errorf("cannot find the home directory"))
 	}
 	env := claudeProcessEnv(home)
-	report, held := claudeLaunchAttribution(ctx, paths.Resolve(env.Getenv, home), env, opts.ConfigPath, os.Getppid(), time.Now(), claudeAncestorStartedAt)
+	report, held := claudeLaunchAttribution(ctx, paths.Resolve(env.Getenv, home), env, opts.ConfigPath, os.Getppid(), time.Now(), claudeAncestorStartedAt, newApp)
 	held.Release()
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
@@ -60,7 +60,7 @@ func cmdClaudeLaunchDiagnostic(ctx context.Context, args []string) int {
 }
 
 func claudeLaunchAttribution(ctx context.Context, p paths.Paths, env adapter.Env, configPath string, parent int, now time.Time,
-	startedAt func(context.Context, int) claudeLaunchTime,
+	startedAt func(context.Context, int) claudeLaunchTime, newApp func(string) *App,
 ) (claudeLaunchReport, *lock.Lock) {
 	report := claudeLaunchReport{
 		SchemaVersion: constants.SchemaVersion, OK: true,
@@ -84,7 +84,7 @@ func claudeLaunchAttribution(ctx context.Context, p paths.Paths, env adapter.Env
 	}
 	var dir, digest string
 	prepare := func(name string) {
-		dir, digest, report.generation = claudeStatuslineAccount(ctx, p, name, configPath)
+		dir, digest, report.generation = claudeStatuslineAccount(ctx, p, name, configPath, newApp)
 	}
 	var held *lock.Lock
 	if scope == constants.ClaudeLaunchScopeDirectShared {

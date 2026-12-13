@@ -479,7 +479,7 @@ func (app *App) claudeConsent(ordinary bool) bool {
 		*cfg.ClaudeAutomaticLoginMaintenance && (!ordinary || cfg.ClaudeOrdinaryLoginObservation)
 }
 
-func runClaudeAutomaticService(ctx context.Context, args []string) int {
+func runClaudeAutomaticService(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) != 1 || !automaticReloginPath(args[0]) {
 		return constants.ExitUsage
 	}

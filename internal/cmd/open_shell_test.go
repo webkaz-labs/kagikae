@@ -35,7 +35,7 @@ func TestCdWithoutTheShellFunction(t *testing.T) {
 		{[]string{"claude", "--pick"}, `cd "$(kae ls claude --current)"`},
 		{[]string{"--format", "json", "claude", "--config", "/p q"}, `cd "$(kae ls claude --config '/p q' --current)"`},
 	} {
-		code, stderr := captureStderr(t, func() int { return Root(append([]string{"cd"}, tc.args...)) })
+		code, stderr := captureStderr(t, func() int { return root(append([]string{"cd"}, tc.args...), testNewApp) })
 		if code != constants.ExitUsage || !strings.Contains(stderr, tc.want) || !strings.Contains(stderr, "kae shell function") ||
 			!strings.Contains(stderr, "kae completion fish | source") {
 			t.Fatalf("kae cd %v = %d %q; want usage suggesting %s", tc.args, code, stderr, tc.want)
@@ -45,7 +45,7 @@ func TestCdWithoutTheShellFunction(t *testing.T) {
 
 // The hidden entry stays out of help and of the completion command list.
 func TestCdPathEntryIsHidden(t *testing.T) {
-	_, help := captureStdout(t, func() int { return Root([]string{"help"}) })
+	_, help := captureStdout(t, func() int { return root([]string{"help"}, testNewApp) })
 	if strings.Contains(help, cdPathCommand) {
 		t.Fatalf("%s leaked into help:\n%s", cdPathCommand, help)
 	}
@@ -196,11 +196,11 @@ func TestCompletionFileHoldsNoShellFunction(t *testing.T) {
 		if strings.Contains(script, marker) || !strings.Contains(completionEvalScript(shell), marker) {
 			t.Fatalf("%s: only the eval script may define the function", shell)
 		}
-		code, out := captureStdout(t, func() int { return CmdCompletion(context.Background(), []string{shell}) })
+		code, out := captureStdout(t, func() int { return cmdCompletion(context.Background(), []string{shell}, testNewApp) })
 		if code != constants.ExitOK || out != completionEvalScript(shell) {
 			t.Fatalf("kae completion %s must print the completion and the function", shell)
 		}
-		code, out = captureStdout(t, func() int { return CmdCompletion(context.Background(), []string{shell, "--no-function"}) })
+		code, out = captureStdout(t, func() int { return cmdCompletion(context.Background(), []string{shell, "--no-function"}, testNewApp) })
 		if code != constants.ExitOK || out != script {
 			t.Fatalf("kae completion %s --no-function must print the completion alone", shell)
 		}
@@ -239,7 +239,7 @@ func TestCompletionFileHoldsNoShellFunction(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"bash", "--install", "--no-function"}, {"--refresh", "--no-function"}} {
-		code, _ := captureStderr(t, func() int { return CmdCompletion(context.Background(), args) })
+		code, _ := captureStderr(t, func() int { return cmdCompletion(context.Background(), args, testNewApp) })
 		if code != constants.ExitUsage {
 			t.Fatalf("kae completion %v = %d, want usage", args, code)
 		}

@@ -242,7 +242,7 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 						saveOrdinaryClaudeRegistration(t, app, "side", "side", claudeOAuthAccount("fixture-side", "you@example.com"))
 						isolateProcessEnv(t, app)
 						code, out, stderr = captureBoth(t, func() int {
-							return CmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"})
+							return cmdRelogin(ctx, []string{"claude", "main", "--scope", constants.ReloginScopeGlobal, "--json"}, testNewApp)
 						})
 						mustExit(t, constants.ExitNotFound, code, out+stderr)
 						if launched || backupCount(t, app) != 0 ||

@@ -180,7 +180,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 				}
 			}
 			code, stdout, stderr := captureBoth(t, func() int {
-				return CmdQuota(context.Background(), []string{"claude", "--json"})
+				return cmdQuota(context.Background(), []string{"claude", "--json"}, testNewApp)
 			})
 			if invocations != tc.invocations || (code == 0) != (tc.reason == "") {
 				t.Fatalf("exit=%d calls=%d want %d calls", code, invocations, tc.invocations)

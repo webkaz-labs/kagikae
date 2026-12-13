@@ -143,12 +143,12 @@ func TestNounGroupsNameTheRealCommand(t *testing.T) {
 		run  func() int
 		want string
 	}{
-		{"account add", func() int { return CmdAccount(context.Background(), []string{"add"}) }, "kae add <tool> <account>"},
-		{"account list", func() int { return CmdAccount(context.Background(), []string{"list"}) }, "kae accounts"},
-		{"account ls", func() int { return CmdAccount(context.Background(), []string{"ls"}) }, "has no ls subcommand"},
-		{"profile add", func() int { return CmdProfile(context.Background(), []string{"add"}) }, "kae profile set <name> <tool> <account>"},
-		{"profile list", func() int { return CmdProfile(context.Background(), []string{"list"}) }, "kae status"},
-		{"profile ls", func() int { return CmdProfile(context.Background(), []string{"ls"}) }, "has no ls subcommand"},
+		{"account add", func() int { return cmdAccount(context.Background(), []string{"add"}, testNewApp) }, "kae add <tool> <account>"},
+		{"account list", func() int { return cmdAccount(context.Background(), []string{"list"}, testNewApp) }, "kae accounts"},
+		{"account ls", func() int { return cmdAccount(context.Background(), []string{"ls"}, testNewApp) }, "has no ls subcommand"},
+		{"profile add", func() int { return cmdProfile(context.Background(), []string{"add"}, testNewApp) }, "kae profile set <name> <tool> <account>"},
+		{"profile list", func() int { return cmdProfile(context.Background(), []string{"list"}, testNewApp) }, "kae status"},
+		{"profile ls", func() int { return cmdProfile(context.Background(), []string{"ls"}, testNewApp) }, "has no ls subcommand"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, stderr := captureStderr(t, tc.run)

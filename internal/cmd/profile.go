@@ -11,28 +11,28 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// CmdProfile manages [profiles] entries without hand-editing TOML:
+// cmdProfile manages [profiles] entries without hand-editing TOML:
 //
 //	kae profile save <name>                 snapshot the active accounts
 //	kae profile set <name> <tool> <account> set one tool mapping
 //	kae profile unset <name> <tool>         drop one tool mapping
 //	kae profile rm <name> [--force]         delete the whole profile
 //	kae profile default [<name>|--clear]    show or set default_profile
-func CmdProfile(ctx context.Context, args []string) int {
+func cmdProfile(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) == 0 {
 		return usageLine("profile save|set|unset|rm|default ...")
 	}
 	switch args[0] {
 	case "save":
-		return cmdProfileSave(ctx, args[1:])
+		return cmdProfileSave(ctx, args[1:], newApp)
 	case "set":
-		return cmdProfileSet(ctx, args[1:])
+		return cmdProfileSet(ctx, args[1:], newApp)
 	case "unset":
-		return cmdProfileUnset(ctx, args[1:])
+		return cmdProfileUnset(ctx, args[1:], newApp)
 	case "rm", "remove":
-		return cmdProfileRm(ctx, args[1:])
+		return cmdProfileRm(ctx, args[1:], newApp)
 	case "default":
-		return cmdProfileDefault(ctx, args[1:])
+		return cmdProfileDefault(ctx, args[1:], newApp)
 	case "add", "new", "create":
 		return noSubcommand("profile", args[0], "save, set, unset, rm, default",
 			msgf("to define a profile, run: kae profile set <name> <tool> <account> (or kae profile save <name> for the active accounts)"))
@@ -64,7 +64,7 @@ func finishProfile(opts commonOpts, report *profileReport, err error, printer fu
 	return constants.ExitOK
 }
 
-func cmdProfileSave(ctx context.Context, args []string) int {
+func cmdProfileSave(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("profile save", flags, true, nil)
 	if !ok {
@@ -135,7 +135,7 @@ func printProfileSave(r *profileReport) {
 	}
 }
 
-func cmdProfileSet(ctx context.Context, args []string) int {
+func cmdProfileSet(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("profile set", flags, true, nil)
 	if !ok {
@@ -187,7 +187,7 @@ func buildProfileSet(_ context.Context, app *App, opts commonOpts, name, tool, a
 	return report, nil
 }
 
-func cmdProfileUnset(ctx context.Context, args []string) int {
+func cmdProfileUnset(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	opts, ok := parseCommon("profile unset", flags, true, nil)
 	if !ok {
@@ -274,7 +274,7 @@ func printProfileUnset(r *profileReport) {
 	}
 }
 
-func cmdProfileRm(ctx context.Context, args []string) int {
+func cmdProfileRm(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	force := false
 	opts, ok := parseCommon("profile rm", flags, true, func(fs *flag.FlagSet) {
@@ -346,7 +346,7 @@ func printProfileRm(r *profileReport) {
 	reportf("Removed profile %s", r.Profile)
 }
 
-func cmdProfileDefault(ctx context.Context, args []string) int {
+func cmdProfileDefault(ctx context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	clear := false
 	opts, ok := parseCommon("profile default", flags, true, func(fs *flag.FlagSet) {

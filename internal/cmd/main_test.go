@@ -31,9 +31,9 @@ const (
 // append to, every subprocess seam starts fail-loud until a test opts in, and
 // HOME and the XDG roots never point at the operator's real state.
 // The fail-loud guard reaches the moved call sites (secret) only through an App
-// built by testAppAtHome, whose Env.Proc is runnertest.DefaultProc. An App from
-// newApp in a test runs runner.ProcLocal unguarded, so a test that reaches secret
-// must build its App through testAppAtHome.
+// whose Env.Proc is runnertest.DefaultProc: testAppAtHome and testNewApp build
+// one. newApp itself runs runner.ProcLocal unguarded, so it panics in a test
+// binary and a command takes its App factory from its caller.
 // osLaunchWithEnv is runner.LaunchWithEnv before TestMain stubs it, for the tests
 // that run a stand-in codex or no codex at all through it (standInCodex and
 // TestRestartThatCannotStart).
@@ -59,6 +59,8 @@ func TestMain(m *testing.M) {
 	// A Claude launch on macOS asks the real login Keychain otherwise; a test that
 	// covers that check replaces this stub itself.
 	checkLoginKeychain = func(context.Context) error { return nil }
+	// Production's App factory runs real programs; a test passes testNewApp.
+	newAppReached = func() { panic("newApp reached from a test: pass testNewApp to the command") }
 	// Assertions on human text assert the English rendering; neither KAE_LANG nor
 	// the developer's locale may reach them (docs/VALIDATION.md § Output language
 	// in tests). A test that renders Japanese calls l10ntest.UseJapanese.

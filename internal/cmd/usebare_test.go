@@ -146,7 +146,7 @@ func TestUseUsage(t *testing.T) {
 	// environment access). Bare use (zero positionals) is now valid (it folds
 	// the former apply), so it is exercised via runUseBare with a temp HOME, not
 	// here against the real environment.
-	if code := CmdUse(context.Background(), []string{"a", "b", "c"}); code != constants.ExitUsage {
+	if code := cmdUse(context.Background(), []string{"a", "b", "c"}, testNewApp); code != constants.ExitUsage {
 		t.Fatalf("kae use with three positionals must be a usage error, got %d", code)
 	}
 }

@@ -33,17 +33,17 @@ type claudeLaunchTime struct {
 	earliest time.Time
 }
 
-func CmdStatusline(ctx context.Context, args []string) int {
+func cmdStatusline(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) != 1 || args[0] != constants.ToolClaude {
-		return cmdClaudeLaunchDiagnostic(ctx, args)
+		return cmdClaudeLaunchDiagnostic(ctx, args, newApp)
 	}
-	return runClaudeStatusline(ctx, false)
+	return runClaudeStatusline(ctx, false, newApp)
 }
 
 // runClaudeStatusline answers one Claude statusline callback from stdin. With
 // warningOnly it prints the warning alone; the record and exit code are the
 // same.
-func runClaudeStatusline(ctx context.Context, warningOnly bool) int {
+func runClaudeStatusline(ctx context.Context, warningOnly bool, newApp func(string) *App) int {
 	input, err := io.ReadAll(io.LimitReader(os.Stdin, statuslineInputByteLimit+1))
 	if err != nil {
 		return finish(commonOpts{}, err)
@@ -56,7 +56,7 @@ func runClaudeStatusline(ctx context.Context, warningOnly bool) int {
 		return finish(commonOpts{}, l10n.Errorf("cannot find the home directory"))
 	}
 	env := claudeProcessEnv(home)
-	summary, warning, err := claudeStatuslineParts(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now())
+	summary, warning, err := claudeStatuslineParts(ctx, paths.Resolve(env.Getenv, home), env, input, time.Now(), newApp)
 	if err != nil {
 		return finish(commonOpts{}, err)
 	}
@@ -72,16 +72,16 @@ func runClaudeStatusline(ctx context.Context, warningOnly bool) int {
 // claudeStatusline is the statusline summary of one callback. After the
 // summary is decided it records the session (recordClaudeStatuslineSession),
 // which changes neither the summary nor the error.
-func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time) (string, error) {
-	summary, warning, err := claudeStatuslineParts(ctx, p, env, input, now)
+func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time, newApp func(string) *App) (string, error) {
+	summary, warning, err := claudeStatuslineParts(ctx, p, env, input, now, newApp)
 	return withStatuslineWarning(summary, warning), err
 }
 
 // claudeStatuslineParts is claudeStatusline with the summary and the warning
 // kept apart.
-func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time) (summary, warning string, err error) {
+func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time, newApp func(string) *App) (summary, warning string, err error) {
 	parsed := claudeadapter.ParseStatuslineInput(input)
-	summary, scope, err := claudeStatuslineSummary(ctx, p, env, parsed, now)
+	summary, scope, err := claudeStatuslineSummary(ctx, p, env, parsed, now, newApp)
 	if scope == "" && parsed.SessionID != "" {
 		// The usage reading had no destination to attribute.
 		_, scope = claudeStatuslineScope(p, env)
@@ -92,12 +92,12 @@ func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, 
 
 // claudeStatuslineSummary formats the summary; scope is the attribution's
 // launch scope, "" when the input had no usage to attribute.
-func claudeStatuslineSummary(ctx context.Context, p paths.Paths, env adapter.Env, input claudeadapter.StatuslineInput, now time.Time) (summary, scope string, err error) {
+func claudeStatuslineSummary(ctx context.Context, p paths.Paths, env adapter.Env, input claudeadapter.StatuslineInput, now time.Time, newApp func(string) *App) (summary, scope string, err error) {
 	var held *lock.Lock
 	defer func() { held.Release() }()
 	summary, err = formatStatuslineInput(input, now, func() claudeadapter.StatuslineDestination {
 		var attribution claudeLaunchReport
-		attribution, held = claudeLaunchAttribution(ctx, p, env, "", os.Getppid(), now, claudeAncestorStartedAt)
+		attribution, held = claudeLaunchAttribution(ctx, p, env, "", os.Getppid(), now, claudeAncestorStartedAt, newApp)
 		scope = attribution.Scope
 		if attribution.dir != "" && claudeStatuslineContradictsProvider(p, attribution.Account, attribution.generation, input.Windows(), now) {
 			return claudeadapter.StatuslineDestination{}
@@ -233,7 +233,7 @@ func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, stri
 	return name, constants.ClaudeLaunchScopeAccountStore
 }
 
-func claudeStatuslineAccount(ctx context.Context, p paths.Paths, name, configPath string) (string, string, time.Time) {
+func claudeStatuslineAccount(ctx context.Context, p paths.Paths, name, configPath string, newApp func(string) *App) (string, string, time.Time) {
 	if !config.ValidName(name) {
 		return "", "", time.Time{}
 	}

@@ -36,7 +36,7 @@ func commandCandidates() []string {
 	return candidates
 }
 
-// CmdCompletion emits a shell completion script and optionally installs it:
+// cmdCompletion emits a shell completion script and optionally installs it:
 //
 //	kae completion <bash|zsh|fish> [--install | --no-function | --shared-login]
 //
@@ -49,7 +49,7 @@ func commandCandidates() []string {
 // is registered interactively (completion_install.go): the shell's standard
 // completions dir (default; the completion alone), a global mise [hooks.enter]
 // (opt-in), or print-only (what the bare command prints).
-func CmdCompletion(_ context.Context, args []string) int {
+func cmdCompletion(_ context.Context, args []string, newApp func(string) *App) int {
 	flags, positionals := splitArgs(args)
 	var install, refresh, noFunction, sharedLogin bool
 	opts, ok := parseCommon("completion", flags, false, func(fs *flag.FlagSet) {

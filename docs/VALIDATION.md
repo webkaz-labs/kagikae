@@ -168,9 +168,21 @@ entry and compares values after a strict decode into the production type,
 rather than checking key presence, `null` against `[]` or key counts by hand;
 it still checks what the schema cannot say, such as an omitted empty array. The
 type comparison sees keys no test emits; validation sees values only in outputs
-a test produces. `TestPersistentKeySets` in `internal/cmd` and
-`internal/adapter/claude` pins persistent files' keys instead
-([DATA-MODEL.md](DATA-MODEL.md)).
+a test produces. `TestPersistentKeySets` in `internal/cmd`,
+`internal/adapter/claude` and `internal/runner` pins persistent files' keys
+instead ([DATA-MODEL.md](DATA-MODEL.md)).
+
+Upstream payloads kae reads have open, test-only schemas beside their adapter's
+tests, which kae neither embeds nor prints: the Claude statusline input
+(`internal/adapter/claude/testdata/statusline-input.schema.json`) and the Codex
+App Server replies (`internal/adapter/codex/testdata/app-server.schema.json`).
+Each names only the keys kae reads and leaves every object open, because
+upstream adds keys. `TestStatuslineInputSchema` and `TestAppServerSchema` hold
+each `$defs` entry's keys equal to those of the named decode types that read it,
+and validate the contract tests' fake payloads, including the replies the fake
+App Server scripts print. An open schema says nothing about the case or
+snake-case aliases and the values the adapters refuse; their own tests keep
+those.
 
 ### Output language in tests
 

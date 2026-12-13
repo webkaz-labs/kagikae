@@ -15,15 +15,15 @@ explicitly so source lookup never follows its Go workspace.
 | `go run ./cmd/distributionverify` | Trusted-spec distribution and installer checks | Go, gh, Packslip; execution modes are explicit |
 | `go run ./cmd/completionverify /absolute/spec.json` | Actual Bash/Zsh candidates and registration | Go, Bash, Zsh |
 | `go run ./cmd/docrefs /absolute/project` | Reference records for policy adapters | Go |
-| `go run ./cmd/externcheck [-require] /absolute/tree` | A bundled extern tree against its `MANIFEST.json`, then a scan for secrets, home paths and email addresses ([contract](../../docs/VALIDATION.md#bundled-extern-tree-check)) | Go |
+| `go run ./cmd/externcheck [-allow-absent] /absolute/tree` | A bundled extern tree against its `MANIFEST.json`, then a scan for secrets, home paths and email addresses ([contract](../../docs/VALIDATION.md#bundled-extern-tree-check)) | Go |
 
 [Maintenance guidance](../../docs/DOCUMENTATION.md) owns invocation details for
 reference, prose and formatting checks. [Distribution verification](../../docs/DISTRIBUTION-VERIFY.md)
 owns specs, execution/trust boundaries and shell observation limits. Those contracts
 are linked rather than copied here.
 
-The libraries `commandrun`, `distribution`, `completioncheck`, `docrefs` and
-`glossary` are importable by repository adapters. They do not import the application's
+The libraries `commandrun`, `distribution`, `completioncheck`, `docrefs`,
+`glossary` and `privacy` are importable by repository adapters. They do not import the application's
 packages. `portable` exercises foreign projects; product-specific document policies,
 real-document tests and release lifecycles remain under `scripts`. In particular,
 `scripts/check-docs.sh` adds required documents, the Documentation Map and coverage

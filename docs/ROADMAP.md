@@ -2158,16 +2158,16 @@ Slices, in order:
    and the fake both pass. The canned-response fake stays until the adapters move.
 4. **K3 — bundle.** Copy the generator's output into `internal/extern`; describe
    it in [ARCHITECTURE.md](ARCHITECTURE.md) § Package Layout then. In the same
-   commit, add `-require` to the `extern-check` task in `mise.toml` and to the
-   `Extern check` step in `.github/workflows/check.yml`, so that the K4 and K5
-   checks stop skipping and an absent bundle fails.
-5. **K4 — CI manifest check.** Partial: the check exists
-   ([VALIDATION.md](VALIDATION.md) § Bundled extern tree check) and runs in
-   `mise run check` and CI, but until K3 it reports a skip because there is no
-   tree to verify. It has been exercised only on test trees, not on the
-   generator's output; K3 runs it on the first real bundle.
-6. **K5 — distribution scan.** Partial, on the same terms as K4: the scan runs
-   with the manifest check and skips until K3.
+   commit, remove `-allow-absent` from the `extern-check` task in `mise.toml` and
+   from the `Extern check` step in `.github/workflows/check.yml`, so that an
+   absent bundle fails.
+5. **K4 — CI manifest check.** CI fails when the bundled tree differs from its
+   manifest ([VALIDATION.md](VALIDATION.md) § Bundled extern tree check). Closes
+   when K3 has removed `-allow-absent` and the check passes on the first bundle
+   the generator produced.
+6. **K5 — distribution scan.** Scan the bundled tree for secrets, private paths
+   and personal information before each sync is committed (the same command and
+   section as K4). Closes with K4.
 7. **K6 — sync procedure.** Document how a maintainer takes an upstream update:
    the generator's `--check`, the K4/K5 check and the gate. Waits for the
    generator's command line (dotfiles MM-1167).

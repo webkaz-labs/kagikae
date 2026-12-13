@@ -357,7 +357,9 @@ platform.
 Run `scripts/check-staged-privacy.sh` before committing. It rejects staged
 Python cache files and added text lines containing a literal macOS user home
 path. It reports the file without repeating the matched content. Use a
-relative path, a shell home shortcut, or a placeholder in examples.
+relative path, a shell home shortcut, or a placeholder in examples. The
+`tools/devtools/privacy` package holds the same home-path rule in Go for
+§ Bundled extern tree check; its test runs one case list through both.
 
 To run it with `git commit`, install it as the repository's executable
 `pre-commit` hook. With Git's default hook directory and no existing hook, run:
@@ -378,21 +380,32 @@ against its `MANIFEST.json`, then scans it for material that must not be
 distributed. It runs as the `extern-check` task in `mise run check` and as the
 `Extern check` step in `check.yml`. It reads only the tree and the format that
 dotfiles' `tools/extern/README.md` § Manifest defines; it never consults the
-private source. Run it before committing each sync of the bundle.
+private source. Run it before committing each sync of the bundle. The command
+lives in `tools/devtools` because the manifest format is not specific to kae:
+the tree to check is its argument.
 
 The manifest check fails when:
 
-- `MANIFEST.json` is not UTF-8 JSON, carries a key that format 1 does not define,
-  lacks `format`, `files` or `tree_sha256`, or is followed by more data;
-- `format` is not `1`;
+- `MANIFEST.json` is not UTF-8 JSON, is not one object, is followed by more data,
+  or lacks `format`, `files` or `tree_sha256`;
+- `format` is not `1`. It is read before any other key, so a later format fails
+  as an unknown format rather than as an unknown key;
+- a key, at the top level or in a `files` element, is not one format 1 defines,
+  differs from one only in letter case, or appears twice;
+- `module`, `import_prefix`, `source_commit` or `generator` is not a string, or
+  `packages` is not an array of strings. Their values are not checked, but a
+  wrong type means the generator is broken;
 - a `files` path breaks the component rule (each `/`-separated component starts
   with an ASCII letter, digit, `_` or `-` and contains only those and `.`), or
   the paths are not in strictly ascending byte order, which also refuses a duplicate;
 - a `sha256` or `tree_sha256` is not 64 lowercase hexadecimal digits;
 - the tree root, the manifest or any entry below the root is anything but a regular
-  file or a directory (a symlink, device, FIFO or socket);
+  file or a directory (a symlink, device, FIFO or socket). Each file is opened
+  without following a symlink and checked as regular on the open descriptor,
+  and the same bytes are hashed and scanned;
 - the tree's files other than the root `MANIFEST.json` differ from the `files`
-  paths in either direction (a `MANIFEST.json` in a subdirectory is an ordinary file);
+  paths in either direction (a `MANIFEST.json` in a subdirectory is an ordinary
+  file, and a file whose name breaks the component rule is unlisted);
 - a file's SHA-256 differs from its entry;
 - the SHA-256 of the `<sha256>  <path>` lines built from `files`, each ending in
   LF, differs from `tree_sha256`.
@@ -400,30 +413,37 @@ The manifest check fails when:
 It does not compare JSON bytes, does not check the values of `module`,
 `import_prefix`, `source_commit`, `packages` or `generator`, and records neither
 file modes nor empty directories. The generator's own `--check` remains the
-format's reference implementation.
+format's reference implementation. Errors name a `files` index or a position in
+the walk and the kind of violation, never the path text from the manifest or the disk.
 
 The scan reads every regular file in the tree, `MANIFEST.json` included, and
 reports the file, line and kind of each finding without repeating the matched text:
 
 - a private key block, or an AWS access key, GitHub, Slack, Anthropic or OpenAI
-  token, or Google API key in its published shape;
-- a home path, `/Users/<name>` other than `/Users/Shared`, or `/home/<name>`,
-  matched without regard to case as the staged privacy check matches;
+  token, or Google API key in its published shape, also when letters, digits or
+  `_` precede it;
+- a macOS home path, `/Users/<name>` other than `/Users/Shared`, by the rule
+  § Staged privacy check applies (one Go rule in `tools/devtools/privacy`, whose
+  test feeds the same cases to both, including names with non-ASCII bytes), and
+  a Linux home path `/home/<name>` with the same name rule. The staged check
+  omits `/home`, because the repository's own tests use `/home/<placeholder>`;
+  the bundle carries no tests;
 - an email address outside the reserved placeholder domains: `example.com`,
   `example.net`, `example.org` and their subdomains, and names under the `example`,
   `invalid`, `test` and `localhost` top-level domains.
 
 A clean scan does not show the tree free of personal information: it does not
-recognise names, token formats outside the list, or encoded text. Fix a finding
-upstream and take a new sync; the scan has no allowlist.
+recognise names, token formats outside the list, or encoded text. The scan fails
+closed: a false positive is deliberate, has no allowlist, and is fixed upstream
+before a new sync.
 
-Before the bundle exists, the command prints a line beginning `externcheck:
-SKIPPED` that says no manifest, file or scan check ran, and exits 0, so the gate
-stays green without presenting the absent tree as verified. A verified run
-instead names the file count and the tree hash it checked. With `-require` an
-absent tree fails; a path that exists but is not a directory fails either way.
-The gate entries omit `-require` until the bundle is committed (ROADMAP slice K3),
-which adds it to both, so a later deletion of the bundle fails rather than skips.
+The tree is required by default: an absent path fails, and a path that exists
+but is not a directory always fails. `-allow-absent` turns an absent tree into a
+line on stderr beginning `externcheck: SKIPPED` that says no manifest, file or
+scan check ran, with exit 0, so the gate stays green before the bundle exists
+without presenting the absent tree as verified. A verified run instead names the
+file count and the tree hash it checked. The gate entries pass `-allow-absent`
+until the bundle is committed; ROADMAP slice K3 removes it.
 
 ## Picker PTY suite
 

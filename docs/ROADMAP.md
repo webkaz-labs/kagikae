@@ -2140,13 +2140,12 @@ Slices, in order:
    `internal/testutil/runnertest` that checks name, arguments, `Dir`, an
    environment subset and stdin, and a conformance table that the local runner
    and the fake both pass. The canned-response fake stays until the adapters move.
-4. **K3–K5 — bundle, manifest check, distribution scan.** Done. `internal/extern`
-   holds the generator's output ([ARCHITECTURE.md](ARCHITECTURE.md) § Package
-   Layout); `extern-check` and the `Extern check` step fail on an absent bundle,
-   a manifest mismatch or a scan finding.
-5. **K6 — sync procedure.** Document how a maintainer takes an upstream update:
-   the generator's `--check`, the K4/K5 check and the gate.
-6. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
+4. **K3–K6 — bundle, manifest check, distribution scan, sync procedure.**
+   Done. `internal/extern` holds the generator's output ([ARCHITECTURE.md](ARCHITECTURE.md)
+   § Package Layout); `extern-check` and the `Extern check` step fail on an absent
+   bundle, a manifest mismatch or a scan finding, and a maintainer takes an
+   upstream update by [VALIDATION.md](VALIDATION.md) § Taking an upstream update.
+5. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
    `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the
    `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through
    `proc.Opener`. The exec guard, the lock and lease stdio, the terminal guard,

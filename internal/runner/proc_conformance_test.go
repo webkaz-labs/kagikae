@@ -26,7 +26,8 @@ func procRows() []procRow {
 	// A bare name, so the start looks it up on PATH and fails with ErrNotFound.
 	const missing = "kae-conformance-no-such-program"
 	// The program reads an argument, an environment entry and stdin, and
-	// answers on both streams with an exit code.
+	// answers on both streams with an exit code. Its environment names a PATH
+	// for cat rather than leave it to the shell's built-in default.
 	const script = `printf "$1$KAE_CONFORMANCE"; cat; printf err >&2; exit 3`
 	return []procRow{
 		{
@@ -57,11 +58,11 @@ func procRows() []procRow {
 			name: "fields reach the program",
 			req: proc.Request{
 				Name: "/bin/sh", Args: []string{"-c", script, "sh", "arg-"}, Dir: runner.SystemDir,
-				Env: []string{"KAE_CONFORMANCE=env-"}, Stdin: strings.NewReader("stdin"),
+				Env: []string{"KAE_CONFORMANCE=env-", "PATH=/usr/bin:/bin"}, Stdin: strings.NewReader("stdin"),
 			},
 			call: &runnertest.Call{
 				Name: "/bin/sh", Args: []string{"-c", script, "sh", "arg-"}, Dir: runner.SystemDir,
-				Env: []string{"KAE_CONFORMANCE=env-"}, Stdin: "stdin",
+				Env: []string{"KAE_CONFORMANCE=env-", "PATH=/usr/bin:/bin"}, Stdin: "stdin",
 				Reply: runnertest.Reply{Stdout: "arg-env-stdin", Stderr: "err", Code: 3},
 			},
 			check: func(t *testing.T, res proc.Result) {

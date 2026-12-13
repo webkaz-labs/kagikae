@@ -458,29 +458,25 @@ before a new sync.
 
 The tree is required: an absent path fails, and so does a path that exists but
 is not a directory. A verified run names the file count and the tree hash it
-checked. The gate task and the `Extern check` step pass no `-allow-absent`. The
-flag stays in the command for other trees, where it turns an absent tree into a
-line on stderr beginning `externcheck: SKIPPED` and exit 0.
+checked.
 
 ### Taking an upstream update
 
 `internal/extern` is generated and never edited by hand; a fix belongs upstream.
 When dotfiles announces a changed bundled file:
 
-1. From a clean dotfiles checkout of the commit to take (a detached worktree of
-   it, not the maintainer's working tree), run
-   `tools/extern/compare-kagikae.sh --out "$dest"` into a new or empty directory.
-   It needs Git, Go and Gitleaks and fails closed on its own scan. Do not use an
-   output of a failed run.
-2. Confirm the output with `tools/extern/bundle.sh --check --out "$dest"`.
-3. Replace the contents of `internal/extern` with the output and run
-   `go run ./tools/devtools/cmd/externcheck internal/extern`, which is the check
-   above and the distribution scan together.
-4. Review the diff for what no scan decides: personal names, private
-   repositories and paths. Anything found is fixed upstream, not edited here.
-5. Run `mise run check`, then commit the tree with `MANIFEST.json` in one commit.
-   The generator never edits this repository; an adapter's move onto
-   `proc.Runner` is a separate commit.
+1. Generate the tree as dotfiles' `tools/extern/README.md` describes for kagikae
+   (`compare-kagikae.sh --out`, then `bundle.sh --check`), from a clean checkout
+   of the commit to take, into a new or empty absolute directory.
+2. Replace the contents of `internal/extern` with the output and run
+   `go run ./tools/devtools/cmd/externcheck internal/extern`.
+3. Review the diff for what no scan decides: personal names, private
+   repositories and paths. Fix findings upstream, not here. The reviewer confirms
+   the tree is unedited by running
+   `compare-kagikae.sh <source_commit> <path>/MANIFEST.json` in a dotfiles
+   checkout and seeing exit 0.
+4. Run `mise run check`, then commit the tree with `MANIFEST.json` in one commit,
+   apart from any adapter move onto `proc.Runner`.
 
 ## Picker PTY suite
 

@@ -426,6 +426,14 @@ holds no native lease: `claude` started directly in a bound directory and
 previous generation in the record for a grace period, or counting a
 generation as referenced for a time window after a selection change.
 
+**承認（2026-12-13）:** 管理ログインを指すディレクトリでアカウント名なしの `kae relogin` は、そのディレクトリに結び付いたアカウントの管理ログインを、ロックを取って更新する（`kae relogin claude <account>` と同じ動き）。`kae preservation restore` は世代を上書きせず、断って指し直し方を案内する。
+
+**承認（2026-12-13）:** 管理ログインの共有を受けるアカウントを `kae account rename` で改名しても、共有の記録は新しい名前へ引き継ぎ、同じ管理ログインを参照し続ける。
+
+**承認（2026-12-13）:** 共有の記録を持つ状態ファイルは版の印を上げ、記録を知らない古い kae には読ませない（古い kae は「新しい kae が書いた」と断って止まる）。
+
+**承認（2026-12-13）:** 古い世代は、世代を切り替えてから一定期間は参照中とみなして残し、期間が過ぎてから消す。期間の長さは設計で決めて docs に書く。
+
 Codex's managed launches and App Server already use the same account home.
 Test whether the other managed entry points can use that engine while
 preserving their settings, working directory and session semantics. Keep

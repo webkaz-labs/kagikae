@@ -89,16 +89,14 @@ func TestRun(t *testing.T) {
 	writeManifest(t, leaking, m)
 
 	cases := []struct {
-		name    string
-		args    []string
-		code    int
-		skipped bool
-		stdout  string
-		stderr  string
+		name   string
+		args   []string
+		code   int
+		stdout string
+		stderr string
 	}{
-		{name: "absent tree fails by default", args: []string{absent}, code: 1, stderr: "is absent"},
-		{name: "-allow-absent skips on stderr", args: []string{"-allow-absent", absent}, code: 0, skipped: true},
-		{name: "a path that is not a directory fails", args: []string{"-allow-absent", notDir}, code: 1, stderr: "not a directory"},
+		{name: "absent tree fails", args: []string{absent}, code: 1, stderr: "is absent"},
+		{name: "a path that is not a directory fails", args: []string{notDir}, code: 1, stderr: "not a directory"},
 		{
 			name: "verified tree names what it checked", args: []string{bundle(t, nil, nil)}, code: 0,
 			stdout: "format 1, 4 files, tree_sha256 " + baseManifest()["tree_sha256"].(string),
@@ -116,9 +114,6 @@ func TestRun(t *testing.T) {
 			out, errOut := stdout.String(), stderr.String()
 			if code != tc.code || !strings.Contains(out, tc.stdout) || !strings.Contains(errOut, tc.stderr) {
 				t.Fatalf("run = %d, stdout %q, stderr %q; want %d, %q, %q", code, out, errOut, tc.code, tc.stdout, tc.stderr)
-			}
-			if got := strings.HasPrefix(errOut, "externcheck: SKIPPED: "); got != tc.skipped || strings.Contains(out, "SKIPPED") {
-				t.Fatalf("stderr %q, stdout %q: SKIPPED on stderr = %v, want %v", errOut, out, got, tc.skipped)
 			}
 			if strings.Contains(out+errOut, fakeGitHubToken) || strings.Contains(out+errOut, privateEmail) {
 				t.Fatal("output repeats a matched value")

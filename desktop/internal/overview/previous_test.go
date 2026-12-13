@@ -287,6 +287,12 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 		{"ja-450", 450, 1, true}, {"en-450", 450, 1, false}, {"ja-360-large", 360, 1.5, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The UI renders device-local dates, so the expected dates are the local
+			// dates of the fixture instants rather than their UTC dates.
+			const dayLayout = "2006-01-02"
+			observedDay := testNow.Add(-48 * time.Hour).Local().Format(dayLayout)
+			resetDay7 := testNow.Add(-24 * time.Hour).Local().Format(dayLayout)
+			resetDay5 := testNow.Add(-time.Hour).Local().Format(dayLayout)
 			a := testApp()
 			a.Japanese = tc.japanese
 			a.live = true
@@ -323,7 +329,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				}
 				if strings.Contains(node.Description, "%") || !strings.Contains(node.Description, a.text("previousPeriodHint")) ||
 					!strings.Contains(node.Description, "5h: "+a.text("recordedReset")) || !strings.Contains(node.Description, "7d: "+a.text("recordedReset")) ||
-					!strings.Contains(node.Description, "2026-11-15") {
+					!strings.Contains(node.Description, observedDay) {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
 				}
 				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+" · "); hasEstimate != (row.Tool == "claude") {
@@ -338,7 +344,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			if strings.Contains(texts, "≈") {
 				t.Fatalf("elapsed rows must keep weekly estimates in their help: %s", texts)
 			}
-			if strings.Contains(texts, "2026-11-15") || strings.Contains(texts, "2026-11-16") || tt.HasText(a.text("noReading")) {
+			if strings.Contains(texts, resetDay7) || strings.Contains(texts, resetDay5) || tt.HasText(a.text("noReading")) {
 				t.Fatal("collapsed history repeats full dates or current no-reading placeholder", texts)
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-compact", tt.Image())
@@ -350,7 +356,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			}
 			openAccountReadingDetails(t, a, tt)
 			texts = strings.Join(tt.Texts(), " ")
-			for _, want := range []string{"2026-11-14", "2026-11-15", "2026-11-16", a.text("sourceCache"), a.text("recordedReset")} {
+			for _, want := range []string{observedDay, resetDay7, resetDay5, a.text("sourceCache"), a.text("recordedReset")} {
 				if !strings.Contains(texts, want) {
 					t.Fatalf("expanded detail lost full source/original date %q: %s", want, texts)
 				}

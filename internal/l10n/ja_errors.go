@@ -147,6 +147,8 @@ var jaErrors = map[string]string{
 	"the subprocess request names no program":                                                           "サブプロセスの要求に実行するプログラムがありません",
 	"the subprocess request has no working directory":                                                   "サブプロセスの要求に作業ディレクトリがありません",
 	"the subprocess working directory is not an absolute path":                                          "サブプロセスの作業ディレクトリが絶対パスではありません",
+	"the subprocess request inherits kae's working directory":                                           "サブプロセスの要求が kae の作業ディレクトリを引き継いでいます",
+	"the subprocess output or input was cut short":                                                      "サブプロセスの出力または入力が途中で切れました",
 	"the current directory no longer exists; change to an existing directory and run the command again": "カレントディレクトリが存在しなくなっています。存在するディレクトリに移動してから、もう一度コマンドを実行してください",
 	"could not establish the run lock guard":                                                            "起動ロックを維持する処理を開始できませんでした",
 	"shared configuration resolves to private storage":                                                  "共有元の設定がアカウント専用の保存先を指しています",

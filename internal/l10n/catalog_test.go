@@ -47,6 +47,7 @@ const (
 	modulePath = "github.com/webkaz-labs/kagikae"
 	cmdPkg     = modulePath + "/internal/cmd"
 	l10nPkg    = modulePath + "/internal/l10n"
+	externPkg  = modulePath + "/internal/extern"
 )
 
 // formatSinks are the functions whose format argument must be a constant in the
@@ -206,7 +207,14 @@ func runScan() (*scan, error) {
 	return s, nil
 }
 
+// inModule says p is kae's own code. The bundled extern tree is generated and
+// never edited (docs/VALIDATION.md § Bundled extern tree check), so its English
+// errors are not kae's messages: a call site reading one passes it on as a
+// program's stderr, as it does the errors of the standard library.
 func inModule(p listedPackage) bool {
+	if p.ImportPath == externPkg || strings.HasPrefix(p.ImportPath, externPkg+"/") {
+		return false
+	}
 	return !p.Standard && (p.ImportPath == modulePath || strings.HasPrefix(p.ImportPath, modulePath+"/"))
 }
 

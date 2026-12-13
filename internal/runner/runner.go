@@ -66,11 +66,16 @@ func (r Request) Check() error {
 // prepare gives cmd req's directory and its whole environment with PWD=Dir.
 func prepare(cmd *exec.Cmd, req Request) {
 	cmd.Dir = req.Dir
-	env := slices.DeleteFunc(slices.Clone(req.Env), func(entry string) bool {
+	cmd.Env = withPWD(req.Env, req.Dir)
+}
+
+// withPWD is env with its PWD entries replaced by PWD=dir. It is never nil:
+// a nil Env would inherit kae's.
+func withPWD(env []string, dir string) []string {
+	env = slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
 		return strings.HasPrefix(entry, "PWD=")
 	})
-	// Non-nil even when empty: a nil Env would inherit kae's.
-	cmd.Env = append(env, "PWD="+req.Dir)
+	return append(env, "PWD="+dir)
 }
 
 // Result is what a run left. Code is the exit code, -1 when the child did not

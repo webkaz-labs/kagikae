@@ -430,9 +430,9 @@ generation as referenced for a time window after a selection change.
 
 **承認（2026-12-13）:** `kae account rename` は、`claude_managed_bindings` の記録（global と束縛ディレクトリの両方）の `account` を新しい名前へ引き継ぎ、改名したアカウントは同じ管理ログインを参照し続ける。
 
-**承認（2026-12-13）:** `claude_managed_bindings` の記録を持つ `state.json` は、報告の `schema_version` とは別に持つ状態の版を上げる。拒否が効くのはこの版の確認を実装した kae からで、確認を持たない既存の古い kae は引き続き記録を落とす（[DATA-MODEL.md](DATA-MODEL.md) § State を参照）。
+**承認（2026-12-13）:** `claude_managed_bindings` の記録を持つ `state.json` は、報告の `schema_version` とは別に持つ状態の版を上げ、記録を知らない古い kae には読ませない（新しい kae が書いたと断って止まる）。拒否が効くのはこの版の確認を実装した kae からで、確認を持たない既存の古い kae は引き続き記録を落とす（[DATA-MODEL.md](DATA-MODEL.md) § State を参照）。
 
-**承認（2026-12-13）:** 古い世代の扱いは、切り替えてから一定の時間窓のあいだ参照中とみなす方式に決める。期間の長さは設計で決めて docs に書く。この承認は方式だけを決め、世代（Keychain の項目とディレクトリ）を削除する起動条件と対象は、削除を実装するスライスで docs に書いたうえで別途承認を取る。
+**承認（2026-12-13）:** 古い世代の扱いは、切り替えてから一定の時間窓のあいだ参照中とみなして残し、期間が過ぎてから消す。期間の長さは設計で決めて docs に書く。世代（Keychain の項目とディレクトリ）を削除する起動条件と対象は、削除を実装するスライスで docs に書いたうえで別途承認を取る。
 
 Codex's managed launches and App Server already use the same account home.
 Test whether the other managed entry points can use that engine while

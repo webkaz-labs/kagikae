@@ -2229,9 +2229,8 @@ Alongside the slices:
   check.
 - Move `kae status --json`'s pinned mode (`Pinned.Mode`) to `reportedPinMode`
   when S2 covers status, so it too leaves out an unrecognized recorded mode.
-- Bind the fixed-vocabulary fields still typed as plain strings
-  (`previous_period.supersedes`, `claude_source`, `codex_source`) to enum types and
-  `$ref`s, or record why each stays open.
+- Bind `period_segment.source`, the union of the quota history sample's
+  `claude_source` and `codex_source` tokens, to an enum type and `$ref`.
 - Pin the Codex connection record's keys (`runner.codexConnectionRecord`) in a
   golden beside `internal/runner`'s tests.
 

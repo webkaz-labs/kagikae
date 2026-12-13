@@ -89,10 +89,7 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 		return managed, nil, err
 	}
 	managed = claudeManagedCredential{native: native, lease: lease}
-	managed.sharedRunDir, err = native.claudeLoginHome(account)
-	if err == nil {
-		managed.generation, err = native.selectedClaudeNativeGeneration(managed.sharedRunDir)
-	}
+	managed.sharedRunDir, managed.generation, err = native.selectedClaudeLoginGeneration(account)
 	managed.dir = managed.generation.path
 	if err == nil && managed.dir == "" {
 		err = sharedLoginRequired(constants.ToolClaude, account)

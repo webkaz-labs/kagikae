@@ -170,11 +170,7 @@ func (app *App) claudeBrowserApprovalPending(ctx context.Context, name, target s
 	if ctx.Err() != nil || profile == nil || !profile.Dedicated || profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent || !app.reloginProfileStillSelected(profile) {
 		return false
 	}
-	loginHome, err := app.claudeLoginHome(name)
-	if err != nil {
-		return false
-	}
-	previous, err := app.selectedClaudeNativeHome(loginHome)
+	_, previous, err := app.selectedClaudeLoginHome(name)
 	if err != nil || previous == "" {
 		return false
 	}

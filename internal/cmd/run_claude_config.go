@@ -33,11 +33,7 @@ import (
 func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, target runTarget, child []string, relink bool) int {
 	home := app.Paths.ClaudeSharedRunDir(target.Account)
 	if relink && opts.DryRun {
-		loginHome, err := app.claudeLoginHome(target.Account)
-		if err != nil {
-			return finish(opts, err)
-		}
-		selected, err := app.selectedClaudeNativeHome(loginHome)
+		_, selected, err := app.selectedClaudeLoginHome(target.Account)
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -94,11 +90,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	// Resolved under the account's native lease, which a rename of the
 	// account holds exclusively: a renamed account's login stays where its
 	// earlier name made it (docs/ADAPTERS.md § Managed login source).
-	nativeShared, err := nativeApp.claudeLoginHome(target.Account)
-	if err != nil {
-		return finish(opts, err)
-	}
-	selected, err := nativeApp.selectedClaudeNativeHome(nativeShared)
+	nativeShared, selected, err := nativeApp.selectedClaudeLoginHome(target.Account)
 	if err != nil {
 		return finish(opts, err)
 	}

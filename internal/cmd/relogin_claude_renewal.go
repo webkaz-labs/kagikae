@@ -129,11 +129,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 	}
 	name := selected.Name
 	// A renamed account renews the login its earlier name made, in place.
-	shared, selectionErr := app.claudeLoginHome(name)
-	var generation guardedSourceRoot
-	if selectionErr == nil {
-		generation, selectionErr = app.selectedClaudeNativeGeneration(shared)
-	}
+	shared, generation, selectionErr := app.selectedClaudeLoginGeneration(name)
 	unavailable := errf(constants.ExitUnsafeRefused, "cannot verify the selected Claude Keychain login for renewal").
 		withReason(constants.ReloginReasonUnavailable)
 	if authorize != nil && (!authorize(ctx) || app.checkClaudeConfiguredData(configured.DataDir) != nil) {

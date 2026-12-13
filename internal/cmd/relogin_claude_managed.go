@@ -66,11 +66,7 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 	if err := app.requireConfig(); err != nil {
 		return "", err
 	}
-	loginHome, err := app.claudeLoginHome(name)
-	if err != nil {
-		return "", err
-	}
-	selected, err := app.selectedClaudeNativeHome(loginHome)
+	_, selected, err := app.selectedClaudeLoginHome(name)
 	if err != nil || selected == "" {
 		return "", err
 	}
@@ -109,20 +105,16 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, fore
 	}
 	// The login replaced is the one the account uses now, which a rename can
 	// leave under an earlier name; the new one goes under the account's own.
-	shared := app.Paths.ClaudeSharedRunDir(name)
-	loginHome, err := app.claudeLoginHome(name)
+	ownHome := app.Paths.ClaudeSharedRunDir(name)
+	_, previous, err = app.selectedClaudeLoginHome(name)
 	if err != nil {
 		return "", err
 	}
-	previous, err = app.selectedClaudeNativeHome(loginHome)
-	if err != nil {
-		return "", err
-	}
-	if _, _, err := app.claudeNativeRootLocation(shared); err != nil {
+	if _, _, err := app.claudeNativeRootLocation(ownHome); err != nil {
 		return "", err
 	}
 	if foreground {
-		if err := app.prepareClaudeReloginSettings(ctx, shared, previous, ""); err != nil {
+		if err := app.prepareClaudeReloginSettings(ctx, ownHome, previous, ""); err != nil {
 			return "", err
 		}
 	}
@@ -182,12 +174,8 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	}
 	defer native.Release()
 	exclusiveAccountLeases = true
-	shared := app.Paths.ClaudeSharedRunDir(name)
-	loginHome, err := app.claudeLoginHome(name)
-	if err != nil {
-		return err
-	}
-	current, err := app.selectedClaudeNativeHome(loginHome)
+	ownHome := app.Paths.ClaudeSharedRunDir(name)
+	loginHome, current, err := app.selectedClaudeLoginHome(name)
 	if err != nil {
 		return err
 	}
@@ -198,8 +186,8 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	// The selector the new generation is published into is the account's own;
 	// after a rename it differs from the one the login replaced.
 	ownPrevious := previous
-	if loginHome != shared {
-		if ownPrevious, err = app.selectedClaudeNativeHome(shared); err != nil {
+	if loginHome != ownHome {
+		if ownPrevious, err = app.selectedClaudeNativeHome(ownHome); err != nil {
 			return err
 		}
 	}
@@ -307,7 +295,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		if loadErr != nil || app.claudeSnapshotIdentityDigest(ctx, saved) == "" {
 			return claudeadapter.BrowserLoginIdentity{}, errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace")
 		}
-		created, err := app.createClaudeLoginGeneration(shared, legacy, reviewedSelector)
+		created, err := app.createClaudeLoginGeneration(ownHome, legacy, reviewedSelector)
 		if err != nil {
 			return claudeadapter.BrowserLoginIdentity{}, err
 		}
@@ -465,7 +453,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	applied = true
 	// Still under both exclusive account leases: bindings that opted into the
 	// managed login follow the new selection (docs/ADAPTERS.md § Managed login source).
-	selectedHome, selectedErr := app.selectedClaudeNativeHome(shared)
+	selectedHome, selectedErr := app.selectedClaudeNativeHome(ownHome)
 	if selectedErr != nil {
 		selectedHome = ""
 	}
@@ -512,11 +500,7 @@ func (app *App) observeBusyScheduledClaudeDeadline(ctx context.Context, name str
 		return
 	}
 	defer native.Release()
-	shared, err := app.claudeLoginHome(name)
-	if err != nil {
-		return
-	}
-	home, err := app.selectedClaudeNativeHome(shared)
+	shared, home, err := app.selectedClaudeLoginHome(name)
 	if err != nil || home == "" {
 		return
 	}

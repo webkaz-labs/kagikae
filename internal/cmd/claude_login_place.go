@@ -62,14 +62,40 @@ func claudeLoginStateForDisplay(p paths.Paths) *state.State {
 	return st
 }
 
-// claudeLoginHome is the shared-run home that holds account's managed login,
-// through the recorded place.
+// claudeLoginHomeIn is the shared-run home under p that holds account's
+// managed login, through the place st records. A caller that already holds st
+// uses it; the App methods below read st themselves.
+func claudeLoginHomeIn(p paths.Paths, st *state.State, account string) string {
+	return p.ClaudeSharedRunDir(claudeLoginPlace(st, account))
+}
+
+// claudeLoginHome is claudeLoginHomeIn against the current state.
 func (app *App) claudeLoginHome(account string) (string, error) {
 	st, err := app.loadClaudeLoginState()
 	if err != nil {
 		return "", err
 	}
-	return app.Paths.ClaudeSharedRunDir(claudeLoginPlace(st, account)), nil
+	return claudeLoginHomeIn(app.Paths, st, account), nil
+}
+
+// selectedClaudeLoginHome is the home holding account's managed login and the
+// generation its selector names there, "" when none is selected.
+func (app *App) selectedClaudeLoginHome(account string) (loginHome, selected string, err error) {
+	if loginHome, err = app.claudeLoginHome(account); err != nil {
+		return "", "", err
+	}
+	selected, err = app.selectedClaudeNativeHome(loginHome)
+	return loginHome, selected, err
+}
+
+// selectedClaudeLoginGeneration is selectedClaudeLoginHome with the selected
+// generation's guarded root.
+func (app *App) selectedClaudeLoginGeneration(account string) (loginHome string, generation guardedSourceRoot, err error) {
+	if loginHome, err = app.claudeLoginHome(account); err != nil {
+		return "", guardedSourceRoot{}, err
+	}
+	generation, err = app.selectedClaudeNativeGeneration(loginHome)
+	return loginHome, generation, err
 }
 
 // claudeManagedLineOwner is the account whose managed login line names a

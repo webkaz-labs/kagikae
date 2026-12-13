@@ -526,11 +526,7 @@ func reloginManagedDirAt(root, dataDir, dir string) bool {
 
 func (app *App) reloginClaudeSharedTarget(name string) (reloginTarget, error) {
 	home := app.Paths.ClaudeSharedRunDir(name)
-	loginHome, err := app.claudeLoginHome(name)
-	if err != nil {
-		return reloginTarget{}, err
-	}
-	selected, err := app.selectedClaudeNativeHome(loginHome)
+	_, selected, err := app.selectedClaudeLoginHome(name)
 	if err != nil {
 		return reloginTarget{}, err
 	}

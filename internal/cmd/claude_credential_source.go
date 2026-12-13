@@ -52,7 +52,7 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 	var generation guardedSourceRoot
 	canonical, err := app.canonicalClaudeApp(ctx)
 	if err == nil {
-		generation, err = canonical.selectedClaudeNativeGeneration(canonical.Paths.ClaudeSharedRunDir(claudeLoginPlace(st, account)))
+		generation, err = canonical.selectedClaudeNativeGeneration(claudeLoginHomeIn(canonical.Paths, st, account))
 	}
 	// A data directory that does not exist yet holds no managed login either.
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -468,7 +468,7 @@ func (app *App) selectedManagedLogin(ctx context.Context, st *state.State, accou
 	if err != nil {
 		return "", err
 	}
-	return canonical.selectedClaudeNativeHome(canonical.Paths.ClaudeSharedRunDir(claudeLoginPlace(st, account)))
+	return canonical.selectedClaudeNativeHome(claudeLoginHomeIn(canonical.Paths, st, account))
 }
 
 // The remedies the managed-login messages name.

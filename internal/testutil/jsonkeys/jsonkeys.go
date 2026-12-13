@@ -1,16 +1,21 @@
 // Package jsonkeys lists the keys an encoder writes for a Go type, for tests
 // that pin a persistent file's key set as a golden or compare a type with a
-// JSON Schema (docs/VALIDATION.md § Report schema checks). Stdlib only; it reads
-// struct tags and never encodes a value.
+// JSON Schema (docs/VALIDATION.md § Report schema checks). It reads struct tags
+// and never encodes a value.
 package jsonkeys
 
 import (
+	"bytes"
 	"encoding"
 	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
+	"testing"
 	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 // Field is one struct field as an encoder writes it.
@@ -58,18 +63,24 @@ func Fields(t reflect.Type, tag string) []Field {
 	return fields
 }
 
-// reportListPackage holds reportschema.List and Map, which encode as an array
-// and an object.
-const reportListPackage = "github.com/webkaz-labs/kagikae/internal/reportschema"
-
 var (
+	// reportschema.List and Map encode themselves only to write nil as [] or
+	// {}; any instance shares their package path and generic name.
+	reportList        = reflect.TypeFor[reportschema.List[struct{}]]()
+	reportMap         = reflect.TypeFor[reportschema.Map[string, struct{}]]()
 	timeType          = reflect.TypeFor[time.Time]()
 	jsonMarshalerType = reflect.TypeFor[json.Marshaler]()
 	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]()
 )
 
-// Deref follows pointers to the type a value is encoded as.
-func Deref(t reflect.Type) reflect.Type {
+// sameGeneric reports whether t instantiates the generic type of instance.
+func sameGeneric(t, instance reflect.Type) bool {
+	generic := func(t reflect.Type) string { name, _, _ := strings.Cut(t.Name(), "["); return name }
+	return t.Kind() == instance.Kind() && t.PkgPath() == instance.PkgPath() && generic(t) == generic(instance)
+}
+
+// deref follows pointers to the type a value is encoded as.
+func deref(t reflect.Type) reflect.Type {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -80,15 +91,13 @@ func Deref(t reflect.Type) reflect.Type {
 // custom (the type encodes itself, so its keys are not visible here), array,
 // map, object, integer, number, string or bool.
 func Kind(t reflect.Type) string {
-	t = Deref(t)
+	t = deref(t)
 	switch {
 	case t == timeType:
 		return "time"
-	case t.Kind() == reflect.Slice && t.PkgPath() == reportListPackage:
-		// reportschema.List and Map encode themselves only to write nil as
-		// [] or {}.
+	case sameGeneric(t, reportList):
 		return "array"
-	case t.Kind() == reflect.Map && t.PkgPath() == reportListPackage:
+	case sameGeneric(t, reportMap):
 		return "map"
 	case t.Implements(jsonMarshalerType) || reflect.PointerTo(t).Implements(jsonMarshalerType),
 		t.Implements(textMarshalerType) || reflect.PointerTo(t).Implements(textMarshalerType):
@@ -115,9 +124,9 @@ func Kind(t reflect.Type) string {
 func describe(t reflect.Type) string {
 	switch kind := Kind(t); kind {
 	case "array":
-		return "array[" + describe(Deref(t).Elem()) + "]"
+		return "array[" + describe(deref(t).Elem()) + "]"
 	case "map":
-		return "map{" + describe(Deref(t).Elem()) + "}"
+		return "map{" + describe(deref(t).Elem()) + "}"
 	default:
 		return kind
 	}
@@ -130,7 +139,7 @@ func Paths(t reflect.Type, tag string) []string {
 	var lines []string
 	var walk func(t reflect.Type, prefix string, open map[reflect.Type]bool)
 	walk = func(t reflect.Type, prefix string, open map[reflect.Type]bool) {
-		t = Deref(t)
+		t = deref(t)
 		switch Kind(t) {
 		case "array":
 			walk(t.Elem(), prefix+"[]", open)
@@ -181,4 +190,23 @@ func Golden(files []File) string {
 		}
 	}
 	return golden.String()
+}
+
+// UpdateEnv set to 1 rewrites a key-set golden from the types.
+const UpdateEnv = "KAE_UPDATE_PERSISTENT_KEYS"
+
+// CheckGolden fails unless the golden at path equals Golden(files); with
+// UpdateEnv=1 it rewrites the golden first.
+func CheckGolden(t testing.TB, path string, files []File) {
+	t.Helper()
+	want := []byte(Golden(files))
+	if os.Getenv(UpdateEnv) == "1" {
+		if err := os.WriteFile(path, want, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("%s differs from the types (rerun with %s=1): %v", path, UpdateEnv, err)
+	}
 }

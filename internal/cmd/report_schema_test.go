@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -31,22 +32,19 @@ var reportSchemas = struct {
 	sync.Mutex
 	compiler *jsonschema.Compiler
 	byDef    map[string]*jsonschema.Schema
-	doc      map[string]any
 }{byDef: map[string]*jsonschema.Schema{}}
 
-// reportSchemaDoc is the schema document as plain JSON values.
-func reportSchemaDoc(t testing.TB) map[string]any {
+// reportSchemaDefs names the document's $defs entries, sorted. The compiled
+// schema does not list them, so this reads the raw document.
+func reportSchemaDefs(t testing.TB) []string {
 	t.Helper()
-	reportSchemas.Lock()
-	defer reportSchemas.Unlock()
-	if reportSchemas.doc == nil {
-		var doc map[string]any
-		if err := json.Unmarshal(reportschema.Document, &doc); err != nil {
-			t.Fatalf("kae-1.json: %v", err)
-		}
-		reportSchemas.doc = doc
+	var doc struct {
+		Defs map[string]json.RawMessage `json:"$defs"`
 	}
-	return reportSchemas.doc
+	if err := json.Unmarshal(reportschema.Document, &doc); err != nil {
+		t.Fatalf("kae-1.json: %v", err)
+	}
+	return sortedKeys(doc.Defs)
 }
 
 // reportSchema compiles the $defs entry def once per process.
@@ -122,169 +120,177 @@ func decodeReport[T any](t testing.TB, raw, def string) T {
 	return value
 }
 
-// schemaNode resolves a JSON pointer inside the schema document.
-func schemaNode(t testing.TB, pointer string) map[string]any {
-	t.Helper()
-	var node any = reportSchemaDoc(t)
-	for _, part := range strings.Split(strings.TrimPrefix(pointer, "#/"), "/") {
-		object, ok := node.(map[string]any)
-		if !ok {
-			t.Fatalf("%s: %q is not inside an object", pointer, part)
-		}
-		node, ok = object[strings.ReplaceAll(strings.ReplaceAll(part, "~1", "/"), "~0", "~")]
-		if !ok {
-			t.Fatalf("%s: no %q", pointer, part)
-		}
+// resolve follows $ref to the schema that holds the keywords.
+func resolve(s *jsonschema.Schema) *jsonschema.Schema {
+	for s.Ref != nil {
+		s = s.Ref
 	}
-	object, ok := node.(map[string]any)
-	if !ok {
-		t.Fatalf("%s is not a schema object", pointer)
-	}
-	return object
+	return s
 }
 
-// deref follows $ref and a nullable anyOf to the schema that describes a value,
-// and merges an allOf composite into one object: the properties and required
-// keys of every branch.
-func deref(t testing.TB, node map[string]any) map[string]any {
-	t.Helper()
-	for {
-		if ref, ok := node["$ref"].(string); ok {
-			node = schemaNode(t, ref)
-			continue
+// schemaTypes names the JSON types s admits: its type, or the type of its const
+// or enum values, across the branches of an anyOf; an allOf composite is an
+// object.
+func schemaTypes(s *jsonschema.Schema) map[string]bool {
+	s = resolve(s)
+	accepts := map[string]bool{}
+	for _, branch := range s.AnyOf {
+		for kind := range schemaTypes(branch) {
+			accepts[kind] = true
 		}
-		if allOf, ok := node["allOf"].([]any); ok {
-			props, required := map[string]any{}, []any{}
-			for _, branch := range allOf {
-				part := deref(t, branch.(map[string]any))
-				partProps, _ := part["properties"].(map[string]any)
-				for key, value := range partProps {
-					props[key] = value
-				}
-				partRequired, _ := part["required"].([]any)
-				required = append(required, partRequired...)
-			}
-			return map[string]any{"type": "object", "properties": props, "required": required}
-		}
-		if anyOf, ok := node["anyOf"].([]any); ok {
-			var kept []map[string]any
-			for _, branch := range anyOf {
-				if b := branch.(map[string]any); b["type"] != "null" {
-					kept = append(kept, b)
-				}
-			}
-			if len(kept) == 1 {
-				node = kept[0]
-				continue
-			}
-		}
-		return node
 	}
+	if len(s.AllOf) > 0 {
+		accepts["object"] = true
+	}
+	if s.Types != nil {
+		for _, kind := range s.Types.ToStrings() {
+			accepts[kind] = true
+		}
+	}
+	var values []any
+	if s.Enum != nil {
+		values = s.Enum.Values
+	}
+	if s.Const != nil {
+		values = append(values, *s.Const)
+	}
+	for _, value := range values {
+		switch value.(type) {
+		case string:
+			accepts["string"] = true
+		case bool:
+			accepts["boolean"] = true
+		default:
+			accepts["integer"] = true
+		}
+	}
+	return accepts
+}
+
+// valueSchema is the schema that describes a non-null value: s resolved, past a
+// nullable anyOf.
+func valueSchema(s *jsonschema.Schema) *jsonschema.Schema {
+	s = resolve(s)
+	if len(s.AnyOf) == 2 {
+		for i, branch := range s.AnyOf {
+			if types := schemaTypes(branch); len(types) == 1 && types["null"] {
+				return valueSchema(s.AnyOf[1-i])
+			}
+		}
+	}
+	return s
+}
+
+// objectKeys merges the properties and required keys of s and its allOf
+// branches, as unevaluatedProperties sees them.
+func objectKeys(s *jsonschema.Schema) (map[string]*jsonschema.Schema, []string) {
+	s = resolve(s)
+	props, required := maps.Clone(s.Properties), slices.Clone(s.Required)
+	if props == nil {
+		props = map[string]*jsonschema.Schema{}
+	}
+	for _, branch := range s.AllOf {
+		branchProps, branchRequired := objectKeys(branch)
+		maps.Copy(props, branchProps)
+		required = append(required, branchRequired...)
+	}
+	return props, required
+}
+
+// schemaPath is s's location inside the document.
+func schemaPath(s *jsonschema.Schema) string {
+	return strings.TrimPrefix(s.Location, reportSchemaID)
 }
 
 // TestReportSchemaIsClosed holds the decision that every struct object in the
 // schema is closed and every map constrains its values (docs/CLI.md § kae schema
 // Semantics): properties with additionalProperties false; an allOf composite
-// with unevaluatedProperties false, whose open parts (properties alone, like an
-// embedded Go struct) appear only as its branches; or a map whose values have a
-// schema. required names only declared properties.
+// with unevaluatedProperties false whose branches are open parts (a $defs
+// entry with properties alone, used only as an allOf branch) or add required
+// keys alone; or a map whose values have a schema. required names only
+// declared properties, a node with properties or allOf is an object, and an
+// anyOf is one schema or null.
 func TestReportSchemaIsClosed(t *testing.T) {
-	defs := reportSchemaDoc(t)["$defs"].(map[string]any)
-	// Where each def is referenced: as an allOf branch or anywhere else.
-	branchRefs, otherRefs := map[string]bool{}, map[string]bool{}
-	var refs func(node any, branch bool)
-	refs = func(node any, branch bool) {
-		switch value := node.(type) {
-		case []any:
-			for _, item := range value {
-				refs(item, branch)
-			}
-		case map[string]any:
-			if ref, ok := value["$ref"].(string); ok {
-				if branch {
-					branchRefs[ref] = true
-				} else {
-					otherRefs[ref] = true
-				}
-			}
-			for key, child := range value {
-				refs(child, key == "allOf")
+	var all []*jsonschema.Schema
+	seen := map[*jsonschema.Schema]bool{}
+	branchRefs, otherRefs := map[*jsonschema.Schema]bool{}, map[*jsonschema.Schema]bool{}
+	var collect func(s *jsonschema.Schema, branch bool)
+	collect = func(s *jsonschema.Schema, branch bool) {
+		if s.Ref != nil {
+			if branch {
+				branchRefs[s.Ref] = true
+			} else {
+				otherRefs[s.Ref] = true
 			}
 		}
-	}
-	refs(reportSchemaDoc(t), false)
-	var walk func(path string, node any)
-	walk = func(path string, node any) {
-		switch value := node.(type) {
-		case []any:
-			for i, item := range value {
-				walk(path+"/"+strconv.Itoa(i), item)
+		if seen[s] {
+			return
+		}
+		seen[s] = true
+		all = append(all, s)
+		children := slices.Concat(s.AnyOf, s.OneOf, slices.Collect(maps.Values(s.Properties)))
+		for _, child := range append(children, s.Ref, s.Items2020, s.Not, s.UnevaluatedProperties) {
+			if child != nil {
+				collect(child, false)
 			}
-		case map[string]any:
-			if value["type"] == "object" {
-				additional, ok := value["additionalProperties"]
-				_, properties := value["properties"]
-				_, composite := value["allOf"]
+		}
+		if values, ok := s.AdditionalProperties.(*jsonschema.Schema); ok {
+			collect(values, false)
+		}
+		for _, child := range s.AllOf {
+			collect(child, true)
+		}
+	}
+	for _, def := range reportSchemaDefs(t) {
+		collect(reportSchema(t, def), false)
+	}
+	openPart := func(s *jsonschema.Schema) bool {
+		return s.AdditionalProperties == nil && len(s.Properties) > 0 && len(s.AllOf) == 0
+	}
+	for _, s := range all {
+		path, isObject := schemaPath(s), s.Types != nil && slices.Contains(s.Types.ToStrings(), "object")
+		if (len(s.Properties) > 0 || len(s.AllOf) > 0) && !isObject {
+			t.Errorf("%s: properties or allOf without type object", path)
+		}
+		if len(s.AnyOf) > 0 && (len(s.AnyOf) != 2 || !schemaTypes(s)["null"] || len(schemaTypes(s)) != 2) {
+			t.Errorf("%s: an anyOf must be one type and null", path)
+		}
+		if !isObject {
+			continue
+		}
+		props, _ := objectKeys(s)
+		for _, branch := range append(slices.Clone(s.AllOf), s) {
+			for _, name := range branch.Required {
+				if _, ok := props[name]; !ok {
+					t.Errorf("%s: required %q is not a property", path, name)
+				}
+			}
+		}
+		additional, hasAdditional := s.AdditionalProperties, s.AdditionalProperties != nil
+		switch {
+		case len(s.AllOf) > 0:
+			closed := s.UnevaluatedProperties != nil && s.UnevaluatedProperties.Bool != nil && !*s.UnevaluatedProperties.Bool
+			if !closed || hasAdditional || len(s.Properties) > 0 {
+				t.Errorf("%s: an allOf composite must set unevaluatedProperties false and declare its keys only in its branches", path)
+			}
+			for _, branch := range s.AllOf {
 				switch {
-				case composite:
-					if value["unevaluatedProperties"] != false || ok || properties {
-						t.Errorf("%s: an allOf composite must set unevaluatedProperties false and declare its keys only in its branches", path)
-					}
-					// A branch is an open part or only adds required keys: a
-					// closed branch would refuse its siblings' keys.
-					merged := deref(t, value)["properties"].(map[string]any)
-					for _, branch := range value["allOf"].([]any) {
-						branch := branch.(map[string]any)
-						ref, isRef := branch["$ref"].(string)
-						target, _ := defs[strings.TrimPrefix(ref, "#/$defs/")].(map[string]any)
-						_, closed := target["additionalProperties"]
-						_, composite := target["allOf"]
-						switch {
-						case isRef && (len(branch) != 1 || target == nil || closed || composite):
-							t.Errorf("%s: allOf branch %s is not an open part", path, ref)
-						case !isRef && (len(branch) != 1 || branch["required"] == nil):
-							t.Errorf("%s: an inline allOf branch may only add required keys", path)
-						}
-						for _, name := range asStrings(branch["required"]) {
-							if _, ok := merged[name]; !ok {
-								t.Errorf("%s: required %q is not a property", path, name)
-							}
-						}
-					}
-				case !ok && properties:
-					if _, def := defs[strings.TrimPrefix(path, "#/$defs/")]; !def || otherRefs[path] || !branchRefs[path] {
-						t.Errorf("%s: an open object must be a $defs entry used only as an allOf branch", path)
-					}
-				case !ok:
-					t.Errorf("%s: an object without additionalProperties", path)
-				case properties && additional != false:
-					t.Errorf("%s: an object with properties must set additionalProperties to false", path)
-				}
-				props, _ := value["properties"].(map[string]any)
-				for _, name := range asStrings(value["required"]) {
-					if _, ok := props[name]; !ok {
-						t.Errorf("%s: required %q is not a property", path, name)
-					}
+				case branch.Ref != nil && !openPart(branch.Ref):
+					t.Errorf("%s: allOf branch %s is not an open part", path, schemaPath(branch.Ref))
+				case branch.Ref == nil && (len(branch.Required) == 0 || branch.Types != nil || len(branch.Properties) > 0):
+					t.Errorf("%s: an inline allOf branch may only add required keys", path)
 				}
 			}
-			for _, key := range sortedKeys(value) {
-				walk(path+"/"+key, value[key])
+		case openPart(s):
+			if !strings.HasPrefix(path, "#/$defs/") || strings.Count(path, "/") != 2 || otherRefs[s] || !branchRefs[s] {
+				t.Errorf("%s: an open object must be a $defs entry used only as an allOf branch", path)
 			}
+		case !hasAdditional:
+			t.Errorf("%s: an object without additionalProperties", path)
+		case len(s.Properties) > 0 && additional != false:
+			t.Errorf("%s: an object with properties must set additionalProperties to false", path)
 		}
 	}
-	walk("#", reportSchemaDoc(t))
-	for _, def := range sortedKeys(reportSchemaDoc(t)["$defs"].(map[string]any)) {
-		reportSchema(t, def)
-	}
-}
-
-func asStrings(value any) []string {
-	items, _ := value.([]any)
-	out := make([]string, 0, len(items))
-	for _, item := range items {
-		out = append(out, item.(string))
-	}
-	return out
 }
 
 // reportSchemaTypes maps each report the schema covers to the Go type that
@@ -345,55 +351,6 @@ func TestReportsValidateInEmptyState(t *testing.T) {
 	}
 }
 
-// schemaAccepts names the JSON types a schema node admits: its type, or the
-// type of its const or enum values, across the branches of an anyOf.
-func schemaAccepts(t testing.TB, node map[string]any) map[string]bool {
-	t.Helper()
-	for {
-		ref, ok := node["$ref"].(string)
-		if !ok {
-			break
-		}
-		node = schemaNode(t, ref)
-	}
-	accepts := map[string]bool{}
-	if anyOf, ok := node["anyOf"].([]any); ok {
-		for _, branch := range anyOf {
-			for kind := range schemaAccepts(t, branch.(map[string]any)) {
-				accepts[kind] = true
-			}
-		}
-		return accepts
-	}
-	if _, ok := node["allOf"]; ok {
-		accepts["object"] = true
-		return accepts
-	}
-	if kind, ok := node["type"].(string); ok {
-		accepts[kind] = true
-	}
-	values := asAny(node["enum"])
-	if constant, ok := node["const"]; ok {
-		values = append(values, constant)
-	}
-	for _, value := range values {
-		switch value.(type) {
-		case string:
-			accepts["string"] = true
-		case bool:
-			accepts["boolean"] = true
-		case float64:
-			accepts["integer"] = true
-		}
-	}
-	return accepts
-}
-
-func asAny(value any) []any {
-	items, _ := value.([]any)
-	return items
-}
-
 // leafSchemaType is the schema type a Go leaf kind (jsonkeys.Kind) encodes as.
 var leafSchemaType = map[string]string{
 	"time": "string", "integer": "integer", "number": "number", "string": "string", "bool": "boolean",
@@ -413,8 +370,8 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 	for _, report := range reportSchemaTypes {
 		covered[report.def] = true
 	}
-	for name, def := range reportSchemaDoc(t)["$defs"].(map[string]any) {
-		if description, _ := def.(map[string]any)["description"].(string); strings.HasPrefix(description, "kae ") && !covered[name] {
+	for _, name := range reportSchemaDefs(t) {
+		if description := reportSchema(t, name).Description; strings.HasPrefix(description, "kae ") && !covered[name] {
 			t.Errorf("#/$defs/%s describes %q but has no reportSchemaTypes row", name, description)
 		}
 	}
@@ -423,16 +380,15 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 		node string
 	}
 	seen := map[visit]bool{}
-	var check func(path string, typ reflect.Type, node map[string]any)
-	check = func(path string, typ reflect.Type, node map[string]any) {
+	var check func(path string, typ reflect.Type, raw *jsonschema.Schema)
+	check = func(path string, typ reflect.Type, raw *jsonschema.Schema) {
 		for typ.Kind() == reflect.Pointer {
 			typ = typ.Elem()
 		}
-		raw := node
-		node = deref(t, node)
+		node := valueSchema(raw)
 		switch kind := jsonkeys.Kind(typ); kind {
 		case "time", "integer", "number", "string", "bool":
-			accepts := schemaAccepts(t, raw)
+			accepts := schemaTypes(raw)
 			want := leafSchemaType[kind]
 			if want == "integer" && accepts["number"] && !accepts["integer"] {
 				t.Errorf("%s: Go %s is an integer; the schema admits any number", path, typ)
@@ -444,19 +400,25 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			if !accepts[want] || others > 0 {
 				t.Errorf("%s: Go %s encodes as %s; the schema admits %v", path, typ, want, sortedKeys(accepts))
 			}
-			if kind == "time" && node["format"] != "date-time" {
+			if kind == "time" && (node.Format == nil || node.Format.Name != "date-time") {
 				t.Errorf("%s: Go %s is a time; the schema has no date-time format", path, typ)
 			}
-			// An enum is a named token type whose Tokens are exactly the enum,
-			// so the compiler keeps any other value out of the field.
+			// An enum is a named token type whose Tokens are exactly the enum:
+			// typed constants and constants.Parse or Must values stay inside
+			// it; an untyped constant or literal is review's to catch.
 			enum, isEnum := reflect.Zero(typ).Interface().(constants.Enum)
-			switch _, hasEnum := node["enum"]; {
+			switch hasEnum := node.Enum != nil; {
 			case hasEnum && !isEnum:
 				t.Errorf("%s: the schema has an enum; Go %s is not a constants.Enum type", path, typ)
 			case isEnum && !hasEnum:
 				t.Errorf("%s: Go %s is an enum type; the schema has no enum", path, typ)
 			case isEnum:
-				got, want := asStrings(node["enum"]), slices.Clone(enum.Tokens())
+				var got []string
+				for _, value := range node.Enum.Values {
+					token, _ := value.(string)
+					got = append(got, token)
+				}
+				want := slices.Clone(enum.Tokens())
 				slices.Sort(got)
 				slices.Sort(want)
 				if !slices.Equal(got, want) {
@@ -464,15 +426,14 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 				}
 			}
 		case "array":
-			items, ok := node["items"].(map[string]any)
-			if node["type"] != "array" || !ok {
+			if !schemaTypes(node)["array"] || node.Items2020 == nil {
 				t.Errorf("%s: Go %s is an array; the schema is not", path, typ)
 				return
 			}
-			check(path+"[]", typ.Elem(), items)
+			check(path+"[]", typ.Elem(), node.Items2020)
 		case "map":
-			values, ok := node["additionalProperties"].(map[string]any)
-			if node["type"] != "object" || !ok {
+			values, ok := node.AdditionalProperties.(*jsonschema.Schema)
+			if !schemaTypes(node)["object"] || !ok {
 				t.Errorf("%s: Go %s is a map; the schema is not", path, typ)
 				return
 			}
@@ -483,11 +444,11 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 				return
 			}
 			seen[key] = true
-			props, _ := node["properties"].(map[string]any)
+			props, required := objectKeys(node)
 			var goKeys []string
 			for _, field := range jsonkeys.Fields(typ, "json") {
 				goKeys = append(goKeys, field.Key)
-				if sub, ok := props[field.Key].(map[string]any); ok {
+				if sub, ok := props[field.Key]; ok {
 					check(path+"."+field.Key, field.Type, sub)
 				}
 			}
@@ -503,7 +464,6 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			if err := json.Unmarshal(zero, &always); err != nil {
 				t.Fatal(err)
 			}
-			required := asStrings(node["required"])
 			slices.Sort(required)
 			required = slices.Compact(required)
 			if alwaysKeys := sortedKeys(always); !slices.Equal(alwaysKeys, required) {
@@ -512,14 +472,16 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 			// The zero value shows what a nil slice, map or pointer writes:
 			// null needs a nullable schema; reportschema.List writes [].
 			for key, value := range always {
-				if sub, ok := props[key].(map[string]any); ok && string(value) == "null" && !schemaAccepts(t, sub)["null"] {
+				if sub, ok := props[key]; ok && string(value) == "null" && !schemaTypes(sub)["null"] {
 					t.Errorf("%s.%s (%s): a nil value writes null, which the schema refuses; use reportschema.List or admit null", path, key, typ)
 				}
 			}
+		default:
+			t.Errorf("%s: Go %s is a %s value, which the schema comparison cannot see into", path, typ, kind)
 		}
 	}
 	for _, report := range reportSchemaTypes {
-		check(report.def, report.typ, schemaNode(t, "#/$defs/"+report.def))
+		check(report.def, report.typ, reportSchema(t, report.def))
 	}
 }
 

@@ -1,5 +1,6 @@
 # state.json (state.State, json)
 schema_version integer
+state_version? integer
 active_profile? string
 active map{string}
 synced? map{string}

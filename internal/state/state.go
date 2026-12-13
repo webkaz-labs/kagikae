@@ -13,9 +13,33 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
+// State versions of state.json, kept apart from the report schema_version
+// (docs/DATA-MODEL.md § State). A file without a mark is version 1; Save marks
+// a file VersionManagedBindings while it holds claude_managed_bindings records,
+// so a kae that knows no such version refuses the file instead of dropping
+// them on its next write.
+type Version int
+
+const (
+	// VersionManagedBindings marks a file holding managed-binding records.
+	VersionManagedBindings Version = 2
+	// MaxVersion is the newest state version this kae reads.
+	MaxVersion = VersionManagedBindings
+)
+
+// versionFor is the state version st's content needs; 0 is unmarked.
+func versionFor(st *State) Version {
+	if len(st.ClaudeManagedBindings) > 0 {
+		return VersionManagedBindings
+	}
+	return 0
+}
+
 // State is the persisted content of state.json.
 type State struct {
-	SchemaVersion int               `json:"schema_version"`
+	SchemaVersion int `json:"schema_version"`
+	// StateVersion is the file's state version; Save derives it.
+	StateVersion  Version           `json:"state_version,omitempty"`
 	ActiveProfile string            `json:"active_profile,omitempty"`
 	Active        map[string]string `json:"active"`
 	// Synced records, per tool, the account whose private home the global mise
@@ -154,18 +178,32 @@ func Load(path string) (*State, error) {
 	if err := json.Unmarshal(data, st); err != nil {
 		return nil, l10n.Errorf("parse state: %w", err)
 	}
+	if err := CheckVersion(st); err != nil {
+		return nil, err
+	}
 	if st.Active == nil {
 		st.Active = map[string]string{}
 	}
 	return st, nil
 }
 
-// Save writes state.json atomically (0600 under a 0700 dir).
+// CheckVersion refuses a state a newer kae wrote.
+func CheckVersion(st *State) error {
+	if st.StateVersion > MaxVersion {
+		return l10n.Errorf("state.json was written by a newer kae (state version %d); upgrade kae to use it", st.StateVersion)
+	}
+	return nil
+}
+
+// Save writes state.json atomically (0600 under a 0700 dir), marking the
+// state version its content needs.
 func Save(path string, st *State) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return l10n.Errorf("create state dir: %w", err)
 	}
-	data, err := patch.EncodeJSON(st)
+	marked := *st
+	marked.StateVersion = versionFor(st)
+	data, err := patch.EncodeJSON(&marked)
 	if err != nil {
 		return err
 	}

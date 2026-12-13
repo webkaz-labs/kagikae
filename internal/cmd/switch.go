@@ -569,6 +569,11 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 		return finish(opts, err)
 	}
 	defer releaseLocks(lifecycleLocks)
+	managed, release, err := app.claudeGlobalStaysManaged(ctx, supported)
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer release()
 
 	st, err := app.mutateSyncedAndFragment(func() error {
 		be, err := app.secretBackend()
@@ -587,6 +592,9 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 		}
 		for _, r := range report.Results {
 			st.Synced[r.Tool] = r.Account
+		}
+		if record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingGlobal]; ok && managed.Account == record.Account {
+			setClaudeManagedBinding(st, constants.ClaudeManagedBindingGlobal, managed)
 		}
 		return true
 	})

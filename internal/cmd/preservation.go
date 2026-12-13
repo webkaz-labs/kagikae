@@ -250,6 +250,9 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 		if err != nil {
 			return finish(opts, preservationError(err))
 		}
+		if err := app.refuseClaudeManagedRestore(record.Origin); err != nil {
+			return finish(opts, err)
+		}
 		release, err := app.acquirePreservationOriginLease(record.Origin)
 		if err != nil {
 			return finish(opts, err)
@@ -269,6 +272,11 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 		}
 		err = store.WithRestore(ctx, id, func(session *preservation.RestoreSession) error {
 			current, sp, err := app.resolvePreservationOrigin(ctx, record.Origin)
+			if err == nil {
+				if refused := app.refuseClaudeManagedRestore(current); refused != nil {
+					return refused
+				}
+			}
 			if err != nil || current != record.Origin || session.Record.Origin != record.Origin {
 				return errf(constants.ExitUnsafeRefused, "the original binding or credential location changed or cannot be confirmed; no credential was restored")
 			}
@@ -338,6 +346,23 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 		reportf("Completed preservation restore for %s", id)
 	}
 	return constants.ExitOK
+}
+
+// refuseClaudeManagedRestore refuses a restore into a bound directory whose
+// Claude credential line names a generation of a managed login: kae never
+// overwrites a generation, and it says how to renew that login or to point the
+// directory back at the account's credential store (docs/CLI.md § kae
+// preservation).
+func (app *App) refuseClaudeManagedRestore(origin preservation.Origin) error {
+	if origin.Tool != constants.ToolClaude || origin.Directory == "" {
+		return nil
+	}
+	account := claudeManagedLineAccount(app.Paths, origin.CredDir)
+	if account == "" {
+		return nil
+	}
+	return errf(constants.ExitUnsafeRefused, "%s uses the managed Claude login of claude/%s, which kae preservation restore never overwrites; no credential was restored. To renew that login, run: cd %s && kae relogin claude; to point the directory back at the account's credential store, run kae unpin there and bind it again with kae pin <profile>",
+		origin.Directory, account, origin.Directory)
 }
 
 func preservationRestoreWriteError(err error) error {

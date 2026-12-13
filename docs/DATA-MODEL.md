@@ -589,8 +589,17 @@ The optional `claude_managed_bindings` maps each Claude binding that uses the
 is `global` for the global isolated binding and the pin id for a bound
 directory. A record has the Claude `account`, the `login_dir` its fragment
 exports, and the bound `dir` for a directory. The global record applies only
-while `synced` names its account. An older kae that rewrites `state.json`
-drops this field, and the bound directories' fragments still name the
+while `synced` names its account. `kae account rename` moves the `account` of
+every record of the old name to the new one and keeps `login_dir`.
+
+`state_version` is the state file's own version, separate from the report
+`schema_version`. kae writes `2` while `claude_managed_bindings` holds a
+record and omits the field otherwise, which reads as `1`. A kae that checks it
+refuses a file with a higher version, saying a newer kae wrote it, so it
+cannot drop records it does not know. The strict readers of quota sources and
+managed renewal treat such a file as unsafe. Releases that predate the check
+read the file anyway: an older kae that rewrites `state.json` drops this field
+and the version mark, and the bound directories' fragments still name the
 generation. For the global binding, an older kae's write of `synced`
 regenerates the fragment with the credential store line. Any other older-kae
 state write leaves the fragment naming the generation, so the global fragment

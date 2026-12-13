@@ -5,6 +5,7 @@ const (
 	ClaudeLaunchStatusUnavailable = "unavailable"
 
 	ClaudeLaunchScopeAccountStore    = "account_store"
+	ClaudeLaunchScopeManagedLogin    = "managed_login"
 	ClaudeLaunchScopeTemporaryShared = "temporary_shared"
 	ClaudeLaunchScopeDirectShared    = "direct_shared"
 	ClaudeLaunchScopeUnmanaged       = "unmanaged_store"

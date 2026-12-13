@@ -49,6 +49,8 @@ func TestClaudeStatuslineAccountRouting(t *testing.T) {
 		{"run -s inside a pin", pinHome, p.CredStoreDir("claude", "side"), "main", "main", "main", "temporary_shared", "identity_matches"},
 		{"pin -s", pinHome, p.CredStoreDir("claude", "side"), "", "side", "side", "account_store", "identity_matches"},
 		{"run -i", isolated, p.CredStoreDir("claude", "side"), "", "side", "side", "account_store", "identity_matches"},
+		{"pin on the managed login", pinHome, filepath.Join(claudeNativeStoreRoot(p.ClaudeSharedRunDir("side")), managedSourceFirst), "", "side", "side", "managed_login", "identity_matches"},
+		{"use -i on the managed login", isolated, filepath.Join(claudeNativeStoreRoot(p.ClaudeSharedRunDir("side")), managedSourceFirst), "", "main", "", "managed_login", "identity_mismatch"},
 		{"old pin child after rebind", pinHome, p.CredStoreDir("claude", "side"), "", "main", "", "account_store", "identity_mismatch"},
 		{"ordinary shared home without launch ownership", "", "", "", "main", "", "direct_shared", "shared_selection_unavailable"},
 		{"unmanaged credential location", isolated, filepath.Join(home, "side"), "", "side", "", "unmanaged_store", "unmanaged_credential_store"},

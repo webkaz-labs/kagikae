@@ -206,6 +206,22 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 		return finish(opts, err)
 	}
 	defer preparation.Release()
+	// A binding that already uses the account's managed login stays on it and
+	// adopts the selected generation, under the native lease held until the
+	// record is written.
+	var managedAccount, managedDir string
+	for i, e := range entries {
+		if e.Warning != "" || !app.claudePinStaysManaged(e.Tool, e.Account, prevBinding) {
+			continue
+		}
+		entry, release, err := app.claudeManagedAdoption(ctx, e.Account)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer release()
+		entries[i].CredDir = entry.dir
+		managedAccount, managedDir = e.Account, entry.dir
+	}
 	if err := app.recordPinnedDir(pinID, absDir); err != nil {
 		return finish(opts, err)
 	}
@@ -244,6 +260,7 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	if err := writeDirFragment(renderDirFragment(profileName, mode, entries, companionLines, redactions)); err != nil {
 		return finish(opts, err)
 	}
+	app.warnClaudePinSource(absDir, managedAccount, managedDir)
 	// The binding is in place, so any store this directory used before and does not
 	// use now is unreachable: a mode toggle moves every tool to the other
 	// mechanism's config dir, and a re-pin to another account re-keys the credential

@@ -119,6 +119,18 @@ func deleteClaudeManagedBinding(st *state.State, key string) {
 	}
 }
 
+// renameClaudeManagedBindings carries every managed-binding record of
+// oldName, global and per directory, to newName. The generation each record
+// names is unchanged (docs/ADAPTERS.md § Managed login source).
+func renameClaudeManagedBindings(st *state.State, oldName, newName string) {
+	for key, record := range st.ClaudeManagedBindings {
+		if record.Account == oldName {
+			record.Account = newName
+			st.ClaudeManagedBindings[key] = record
+		}
+	}
+}
+
 // claudeManagedAdoption is the shared start of an opt-in: it takes the
 // account's native lease shared, which a selection change holds exclusively,
 // and resolves the selected generation under it. The caller releases the lease.
@@ -206,6 +218,77 @@ func (app *App) adoptClaudeManagedGlobal(ctx context.Context, account string) er
 		return refused
 	}
 	return err
+}
+
+// claudePinStaysManaged reports whether a bind of tool/account over prev, the
+// binding it replaces, keeps the managed login source: prev already names a
+// generation of that account's managed login. Re-running kae pin then adopts
+// the selected generation (docs/ADAPTERS.md § Managed login source).
+func (app *App) claudePinStaysManaged(tool, account string, prev fragmentInfo) bool {
+	return tool == constants.ToolClaude && prev.Accounts[tool] == account && app.isClaudeManagedLine(account, prev.CredDirs[tool])
+}
+
+// recordClaudePinSource brings the managed-binding record of absDir in line
+// with the credential line a bind just wrote: loginDir is the generation of a
+// binding that stays managed, and "" drops a record left by an earlier opt-in.
+// The caller holds the directory's pin lock and, for a managed binding, the
+// native lease the generation was resolved under.
+func (app *App) recordClaudePinSource(absDir, account, loginDir string) error {
+	key := paths.PinID(absDir)
+	if loginDir == "" {
+		st, err := app.loadState()
+		if err != nil {
+			return nil // a state kae cannot read names no record to drop
+		}
+		if _, ok := st.ClaudeManagedBindings[key]; !ok {
+			return nil
+		}
+	}
+	_, err := app.mutateState(func(st *state.State) {
+		if loginDir == "" {
+			deleteClaudeManagedBinding(st, key)
+			return
+		}
+		setClaudeManagedBinding(st, key, state.ClaudeManagedBinding{Account: account, LoginDir: loginDir, Dir: absDir})
+	})
+	return err
+}
+
+// warnClaudePinSource is recordClaudePinSource for a bind whose fragment is
+// already written: a record kae could not update is a warning, because every
+// reader of managed bindings also reads the fragment.
+func (app *App) warnClaudePinSource(absDir, account, loginDir string) {
+	if err := app.recordClaudePinSource(absDir, account, loginDir); err != nil {
+		warnf("kae could not update its record of the managed Claude login %s uses: %v", absDir, err)
+	}
+}
+
+// claudeGlobalStaysManaged is claudePinStaysManaged for kae use -i: when the
+// global record names the Claude account the switch selects again, it resolves
+// the selected generation under the shared native lease, which the caller
+// releases after the synced write. The record is otherwise left to the synced
+// seam, which drops it for another account.
+func (app *App) claudeGlobalStaysManaged(ctx context.Context, targets []runTarget) (state.ClaudeManagedBinding, func(), error) {
+	none := func() {}
+	st, err := app.loadState()
+	if err != nil {
+		return state.ClaudeManagedBinding{}, none, err
+	}
+	record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingGlobal]
+	if !ok || st.Synced[constants.ToolClaude] != record.Account {
+		return state.ClaudeManagedBinding{}, none, nil
+	}
+	for _, target := range targets {
+		if target.Tool != constants.ToolClaude || target.Account != record.Account {
+			continue
+		}
+		entry, release, err := app.claudeManagedAdoption(ctx, record.Account)
+		if err != nil {
+			return state.ClaudeManagedBinding{}, none, err
+		}
+		return state.ClaudeManagedBinding{Account: record.Account, LoginDir: entry.dir}, release, nil
+	}
+	return state.ClaudeManagedBinding{}, none, nil
 }
 
 // claudeManagedStale is a binding a re-render left behind: its bound directory
@@ -309,7 +392,7 @@ func (app *App) rerenderClaudeManagedPin(key string, record state.ClaudeManagedB
 	}
 	info := parseDirFragment(string(data))
 	current := info.CredDirs[tool]
-	if info.Accounts[tool] != record.Account || !sameClaudeLoginRoot(current, selected) {
+	if info.Accounts[tool] != record.Account || claudeManagedLineAccount(app.Paths, current) != record.Account {
 		return app.forgetClaudeManagedBinding(key, record)
 	}
 	if err := writeCredentialLine(path, string(data), current, selected); err != nil {
@@ -338,14 +421,44 @@ func (app *App) forgetClaudeManagedBinding(key string, record state.ClaudeManage
 // claudeManagedLineAccount returns the account whose managed login generation
 // dir names, or "" when dir is not a managed line: the credential value a
 // binding that opted into the managed source exports. kae renders it with the
-// canonical data directory, and the configured spelling is accepted as well.
-// Readers of rendered fragments classify a credential value through this
-// (docs/ADAPTERS.md § Managed login source).
+// canonical data directory, and every spelling that resolves to the configured
+// data directory is accepted. Readers of rendered fragments classify a
+// credential value through this (docs/ADAPTERS.md § Managed login source).
 func claudeManagedLineAccount(p paths.Paths, dir string) string {
-	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !validClaudeNativeStoreName(filepath.Base(dir)) {
+	return claudeManagedLineAccountIn(p, dir, func(root string) bool {
+		return root == p.DataDir || sameResolvedDir(root, p.DataDir)
+	})
+}
+
+// claudeManagedLineAccountIn is claudeManagedLineAccount with the check of the
+// data directory spelling dir starts with supplied by the caller: managed
+// renewal checks it against the data directory handle it holds.
+func claudeManagedLineAccountIn(p paths.Paths, dir string, dataDir func(root string) bool) string {
+	if !literalBindingPath(dir) || filepath.Clean(dir) != dir || !validClaudeNativeStoreName(filepath.Base(dir)) {
 		return ""
 	}
-	return claudeSharedRunAccount(p, dir)
+	nativeRoot := filepath.Dir(dir)
+	shared := filepath.Dir(nativeRoot)
+	account := filepath.Base(filepath.Dir(shared))
+	if !config.ValidName(account) || nativeRoot != claudeNativeStoreRoot(shared) {
+		return ""
+	}
+	relative, err := filepath.Rel(p.DataDir, p.ClaudeSharedRunDir(account))
+	if err != nil || !filepath.IsLocal(relative) {
+		return ""
+	}
+	root, ok := strings.CutSuffix(shared, string(filepath.Separator)+relative)
+	if !ok || !filepath.IsAbs(root) || !dataDir(root) {
+		return ""
+	}
+	return account
+}
+
+// sameResolvedDir reports whether two spellings resolve to one directory.
+func sameResolvedDir(a, b string) bool {
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
 }
 
 // isClaudeManagedLine reports whether dir is a managed line naming a generation
@@ -354,10 +467,11 @@ func (app *App) isClaudeManagedLine(account, dir string) bool {
 	return account != "" && claudeManagedLineAccount(app.Paths, dir) == account
 }
 
-// sameClaudeLoginRoot reports whether dir is a generation beside selected, that
-// is, a generation of the same account's managed login.
-func sameClaudeLoginRoot(dir, selected string) bool {
-	return dir != "" && filepath.Dir(dir) == filepath.Dir(selected) && validClaudeNativeStoreName(filepath.Base(dir))
+// sameClaudeGeneration reports whether two managed lines name one generation
+// of one account, in any spelling of the data directory.
+func sameClaudeGeneration(p paths.Paths, a, b string) bool {
+	account := claudeManagedLineAccount(p, a)
+	return account != "" && filepath.Base(a) == filepath.Base(b) && claudeManagedLineAccount(p, b) == account
 }
 
 // writeCredentialLine replaces the one Claude credential line of a
@@ -401,11 +515,11 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 	for _, s := range stale {
 		switch {
 		case s.recordLag:
-			warnf("%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced", s.binding, account)
+			warnf("%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: cd %s && kae pin claude %s", s.binding, account, s.binding, account)
 		case s.binding == constants.ClaudeManagedBindingGlobal:
-			warnf("the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it", account)
+			warnf("the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: kae use -i claude %s", account, account)
 		default:
-			warnf("%s still names the previous managed Claude login of claude/%s; kae could not update it", s.binding, account)
+			warnf("%s still names the previous managed Claude login of claude/%s; kae could not update it; to adopt the selected login, run: cd %s && kae pin claude %s", s.binding, account, s.binding, account)
 		}
 	}
 }
@@ -430,7 +544,7 @@ func (app *App) claudeGenerationReferenced(ctx context.Context, account, loginDi
 		return true
 	}
 	for _, record := range st.ClaudeManagedBindings {
-		if record.LoginDir == loginDir {
+		if sameClaudeGeneration(app.Paths, record.LoginDir, loginDir) {
 			return true
 		}
 	}
@@ -448,7 +562,7 @@ func (app *App) claudeGenerationReferenced(ctx context.Context, account, loginDi
 		if err != nil {
 			return true
 		}
-		if exists && fragment.CredDirs[tool] == loginDir {
+		if exists && sameClaudeGeneration(app.Paths, fragment.CredDirs[tool], loginDir) {
 			return true
 		}
 	}
@@ -461,5 +575,5 @@ func (app *App) claudeGenerationReferenced(ctx context.Context, account, loginDi
 		return true
 	}
 	env, err := globalMiseEnv(isolated)
-	return err != nil || env[credentialEnvVar(tool)] == loginDir
+	return err != nil || sameClaudeGeneration(app.Paths, env[credentialEnvVar(tool)], loginDir)
 }

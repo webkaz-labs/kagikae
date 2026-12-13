@@ -118,6 +118,8 @@ func formatClaudeLaunchReport(report claudeLaunchReport) string {
 	switch report.Scope {
 	case constants.ClaudeLaunchScopeAccountStore:
 		scope = l10n.Sprintf("managed account store")
+	case constants.ClaudeLaunchScopeManagedLogin:
+		scope = l10n.Sprintf("managed login")
 	case constants.ClaudeLaunchScopeTemporaryShared:
 		scope = l10n.Sprintf("temporary shared launch")
 	case constants.ClaudeLaunchScopeDirectShared:

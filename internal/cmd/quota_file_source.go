@@ -174,7 +174,7 @@ func (app *App) resolveQuotaFileSource(ctx context.Context, tick *state.State, k
 	case err != nil:
 		return quotaFileSource{}, err
 	default:
-		if err := json.Unmarshal(current, &recorded, json.RejectUnknownMembers(mode != quotaFileIsolated)); err != nil || recorded.SchemaVersion != constants.SchemaVersion {
+		if err := json.Unmarshal(current, &recorded, json.RejectUnknownMembers(mode != quotaFileIsolated)); err != nil || recorded.SchemaVersion != constants.SchemaVersion || state.CheckVersion(&recorded) != nil {
 			return quotaFileSource{}, quotaSourceUnsafe
 		}
 	}

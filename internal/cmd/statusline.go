@@ -211,6 +211,9 @@ func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, stri
 	if credDir == "" {
 		return "", constants.ClaudeLaunchScopeDirectShared
 	}
+	if name := claudeManagedLineAccount(p, credDir); name != "" {
+		return name, constants.ClaudeLaunchScopeManagedLogin
+	}
 	name = filepath.Base(credDir)
 	if p.CredStoreDir(constants.ToolClaude, name) != credDir {
 		return "", constants.ClaudeLaunchScopeUnmanaged

@@ -354,8 +354,12 @@ func (app *App) resolveReloginTarget(ctx context.Context, tool, name, requested 
 		if target.scope == "" {
 			continue
 		}
-		if target.credDir != "" && slices.ContainsFunc(candidates, func(candidate reloginTarget) bool {
-			return candidate.credDir == target.credDir
+		if slices.ContainsFunc(candidates, func(candidate reloginTarget) bool {
+			if target.credDir != "" {
+				return candidate.credDir == target.credDir
+			}
+			// A directory on the managed login resolves to the shared-config target.
+			return target.scope == constants.ReloginScopeSharedRun && candidate == target
 		}) {
 			continue
 		}
@@ -416,8 +420,15 @@ func (app *App) reloginBoundTarget(dir, tool, name string, bound fragmentInfo) (
 	}
 	home, ok := app.boundStoreDir(paths.PinID(dir), tool, bound)
 	cred := bound.CredDirs[tool]
-	if !ok || bound.HomeDirs[tool] != home || !app.reloginManagedDir(home) ||
-		(cred != "" && (cred != app.credStoreDir(tool, name) || !app.reloginManagedDir(cred))) {
+	if !ok || bound.HomeDirs[tool] != home || !app.reloginManagedDir(home) {
+		return reloginTarget{}, fs.ErrInvalid
+	}
+	// A directory whose credential line names a generation of the account's
+	// managed login has no store of its own: its login is the managed one.
+	if tool == constants.ToolClaude && app.isClaudeManagedLine(name, cred) {
+		return reloginTarget{scope: constants.ReloginScopeSharedRun, lock: claudeSharedRunLockName(name)}, nil
+	}
+	if cred != "" && (cred != app.credStoreDir(tool, name) || !app.reloginManagedDir(cred)) {
 		return reloginTarget{}, fs.ErrInvalid
 	}
 	return reloginTarget{scope: constants.ReloginScopeDirectory, credDir: cred, lock: pinLockName(dir)}, nil

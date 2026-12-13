@@ -731,7 +731,9 @@ session arguments and connection rules still apply.
 Each invocation uses the tool's current global selection from `kae use`.
 It enters the same shared-config launcher as the corresponding named run.
 A configured tool home, an activated Pin, or an activated independent home keeps
-its own selection. Open another managed session from an ordinary terminal so the
+its own selection. That holds as well when the shell's Claude credential
+variable names a generation of an account's
+[managed login](ADAPTERS.md#managed-login-source). Open another managed session from an ordinary terminal so the
 launcher acquires its own lease. For a recorded Pin or independent selection
 without the applicable shell activation, the command asks you to activate it
 before launch. With mise, load the configuration using `mise activate` for your
@@ -1920,6 +1922,9 @@ harvests a newer attributable credential from the retained old home before
 copying the account. Other tools still retain the home, but do not harvest it.
 Rename does not migrate or delete that old home, its sessions, or its
 path-derived keychain item.
+For claude, rename also gives every `claude_managed_bindings` record of
+`<old>` the account `<new>` ([DATA-MODEL.md](DATA-MODEL.md) § State). The
+generation each record names is unchanged.
 
 Rename also refuses if the global fragment cannot be read or does not exactly
 match the fragment derived from `state.json synced`. This is the crash boundary
@@ -2439,6 +2444,14 @@ Contract:
   it on purpose) is **not** pinned for this purpose: what is bound comes from the mise
   fragment, so it gets the global form, which writes nothing into that store.
 - The bound store not being there → exit `7`, naming `kae pin <tool> <account>`.
+- A bound directory whose Claude credential line names a generation of its
+  account's [managed login](ADAPTERS.md#managed-login-source) has no store of
+  its own. `kae relogin` there renews that login as
+  `kae relogin claude <account> --scope shared-config` does, under the account's
+  native lease, and the named form counts the directory as that shared-config
+  target. A line naming another account's generation is refused (exit `10`)
+  before any login starts. The global isolated home on a managed login keeps the
+  global form.
   kae recomputes the store path from a hash of the directory's *current* path, while
   what the tool reads there is the literal value the fragment exports; a directory
   that moved keeps its fragment and gets a different hash, so logging in would create
@@ -3459,6 +3472,14 @@ same lease so the recovery copy survives an in-progress relogin.
 If Codex holds the native `auth.lock` at commit time, restore exits `4`
 and leaves the credential in place. A preservation record created before
 the contention remains available.
+
+Restore never writes a generation of a Claude
+[managed login](ADAPTERS.md#managed-login-source). When the record or the
+directory's current Claude credential line names one, restore refuses (exit
+`10`), including with `--dry-run`, and names the two ways forward:
+`kae relogin claude` in that directory renews the managed login, and
+`kae unpin` followed by `kae pin <profile>` binds the directory to the account's
+credential store again.
 
 A missing directory, changed mapping, changed driver/address, or a mapping
 kae cannot verify causes refusal. This compares the current mapping and does
@@ -5525,6 +5546,7 @@ exits 0 with `ok: true` even when the evidence is unavailable.
 | `scope` | Evidence checked |
 |---|---|
 | `account_store` | Inherited managed per-account credential directory |
+| `managed_login` | Inherited generation of the account's [managed login](ADAPTERS.md#managed-login-source), in any spelling of kae's data directory |
 | `temporary_shared` | Inherited `kae run -s` account bound to this scope |
 | `direct_shared` | Recorded shared selection for this scope and the calling Claude process's start time |
 | `unmanaged_store` | Credential directory outside the managed per-account layout |
@@ -5935,7 +5957,7 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `companion_token_drift`, `identity_drift`, `upstream_version`, `pin_stale`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
-`plaintext_fallback`, `keychain_interaction`.
+`plaintext_fallback`, `keychain_interaction`, `managed_binding`.
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account
@@ -5948,7 +5970,8 @@ binding, and `credential_superseded` once per bound directory that a newer copy
 overtook. A bound directory whose Claude credential names a managed login
 generation of its own account is left out of the bound `credential_stale`, `credential_expiring`
 and `credential_superseded` findings
-([ADAPTERS.md](ADAPTERS.md) § Managed login source).
+([ADAPTERS.md](ADAPTERS.md) § Managed login source). `managed_binding` and the
+managed login's own deadline findings below report it instead.
 Consumers must read the list, not index it by code.
 
 Credential-health checks (warn-level):
@@ -6015,6 +6038,14 @@ Credential-health checks (warn-level):
   The same lead-time notice is emitted at switch time next to the stale one
   (stderr, before the write, surviving `--quiet`), but it is **not** counted in
   the "N tools need a re-login before use" roll-up: that switch works today.
+- `managed_binding`: a bound directory whose Claude credential line names a
+  generation of its account's managed login that is no longer selected, with
+  the remedy `cd <dir> && kae pin claude <account>`, or whose account has no
+  selected managed login, with `kae relogin claude <account> --scope shared-config`.
+  A directory on the selected generation is judged instead by that login's dated
+  deadline observation, once per account: `credential_stale` or
+  `credential_expiring` naming `the managed Claude login of claude/<account>
+  bound to <dir>` and `cd <dir> && kae relogin claude`. No Keychain item is read.
 - `credential_unsplit`: a bound directory still keeps its own copy of an account's
   credential, because it was bound before kae gave each account one shared
   credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store). Every

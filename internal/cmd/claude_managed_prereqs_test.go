@@ -1,0 +1,308 @@
+package cmd
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/preservation"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+)
+
+// managedPinFixture is a directory pinned to claude/main through kae pin that
+// opted into main's managed login while its first generation was selected,
+// with a second generation selected afterwards. It returns the directory and
+// the canonical path of each generation.
+func managedPinFixture(t *testing.T) (app *App, dir, first, second string) {
+	t.Helper()
+	app = overlayTestApp(t)
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		captureClaude(t, app, "main", mainToken)
+	})
+	first = canonicalPath(t, seedClaudeGeneration(t, app, "main", managedSourceFirst, true))
+	dir = pinHere(t, app, modeShared)
+	if err := app.adoptClaudeManagedPin(t.Context(), dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	second = canonicalPath(t, seedClaudeGeneration(t, app, "main", managedSourceSecond, true))
+	return app, dir, first, second
+}
+
+func canonicalPath(t *testing.T, path string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
+func managedRecord(t *testing.T, app *App, key string) (state.ClaudeManagedBinding, bool) {
+	t.Helper()
+	st, err := app.loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, ok := st.ClaudeManagedBindings[key]
+	return record, ok
+}
+
+// Re-running kae pin, in either form, keeps an opted-in binding on the managed
+// login and moves it to the selected generation; binding another account
+// returns the directory to that account's credential store.
+func TestRePinAdoptsTheSelectedGeneration(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		account string
+		run     func(app *App) int
+	}{
+		{"kae pin <tool> <account>", "main", func(app *App) int {
+			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main", false)
+		}},
+		{"kae pin <profile>", "main", func(app *App) int {
+			return runPin(t.Context(), app, commonOpts{Format: formatText}, "main", modeShared, false)
+		}},
+		{"another account", "side", func(app *App) int {
+			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, dir, _, second := managedPinFixture(t)
+			runner.With(&runnertest.Fake{Code: 0}, func() {
+				if tc.account != "main" {
+					captureClaude(t, app, tc.account, sideToken)
+				}
+				code, out := captureStdout(t, func() int { return tc.run(app) })
+				mustExit(t, constants.ExitOK, code, out)
+			})
+			record, recorded := managedRecord(t, app, paths.PinID(dir))
+			got := mustFragmentAt(t, dir).CredDirs[constants.ToolClaude]
+			if tc.account != "main" {
+				if got != app.credStoreDir(constants.ToolClaude, tc.account) || recorded {
+					t.Fatalf("a re-bind to another account kept the managed source: %s, %+v", got, record)
+				}
+				return
+			}
+			if got != second || record != (state.ClaudeManagedBinding{Account: "main", LoginDir: second, Dir: dir}) {
+				t.Fatalf("fragment names %s, record %+v; want %s", got, record, second)
+			}
+		})
+	}
+}
+
+// A binding on the credential store is not moved to the managed login by a
+// re-pin, and a record left behind by an earlier opt-in is dropped.
+func TestRePinLeavesAStoreBindingOnTheStore(t *testing.T) {
+	app, dir, _, _ := managedPinFixture(t)
+	store := app.credStoreDir(constants.ToolClaude, "main")
+	path := filepath.Join(dir, fragmentRelPath)
+	writeFile(t, path, strings.Replace(readFile(t, path), fragmentCredDir(t, dir), store, 1))
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		code, out := captureStdout(t, func() int {
+			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main", false)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	})
+	if got := fragmentCredDir(t, dir); got != store {
+		t.Fatalf("a store binding moved to %s", got)
+	}
+	if record, ok := managedRecord(t, app, paths.PinID(dir)); ok {
+		t.Fatalf("the stale record survived: %+v", record)
+	}
+}
+
+// Re-running kae use -i for the account the global record names adopts the
+// selected generation; the fragment follows the record.
+func TestUseIsolatedAdoptsTheSelectedGeneration(t *testing.T) {
+	app := overlayTestApp(t)
+	ctx := t.Context()
+	opts := commonOpts{Format: formatText}
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		captureClaude(t, app, "main", mainToken)
+	})
+	seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, opts, constants.ToolClaude, "main") })
+		mustExit(t, constants.ExitOK, code, out)
+	})
+	if err := app.adoptClaudeManagedGlobal(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	second := canonicalPath(t, seedClaudeGeneration(t, app, "main", managedSourceSecond, true))
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, opts, constants.ToolClaude, "main") })
+		mustExit(t, constants.ExitOK, code, out)
+	})
+	record, ok := managedRecord(t, app, constants.ClaudeManagedBindingGlobal)
+	if !ok || record.LoginDir != second {
+		t.Fatalf("global record = %+v, want %s", record, second)
+	}
+	global := readFile(t, app.Paths.MiseGlobalFragmentFile())
+	if !strings.Contains(global, `CLAUDE_SECURESTORAGE_CONFIG_DIR = "`+second+`"`) {
+		t.Fatalf("global fragment does not name the selected generation:\n%s", global)
+	}
+}
+
+// The warnings of a re-render that left a binding behind name the command that
+// adopts the selected login, and do not change the exit code.
+func TestClaudeManagedRerenderWarningsNameTheRemedy(t *testing.T) {
+	app, dir, _, second := managedPinFixture(t)
+	if err := os.Rename(dir, dir+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	code, stderr := captureStderr(t, func() int {
+		app.warnClaudeManagedRerender("main", second)
+		return constants.ExitOK
+	})
+	if code != constants.ExitOK || !strings.Contains(stderr, "to adopt the selected login, run: cd "+dir+" && kae pin claude main") {
+		t.Fatalf("exit %d, warning %q", code, stderr)
+	}
+}
+
+// Unnamed kae relogin in a directory on the managed login renews that login
+// as the named shared-config relogin does; a generation of another account is
+// refused before any login starts.
+func TestUnnamedReloginInAManagedDirectory(t *testing.T) {
+	app, dir, _, _ := managedPinFixture(t)
+	bound, _, err := readReloginBinding(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := app.reloginBoundTarget(dir, constants.ToolClaude, "main", bound)
+	if err != nil || target != (reloginTarget{scope: constants.ReloginScopeSharedRun, lock: claudeSharedRunLockName("main")}) {
+		t.Fatalf("bound target = %+v, %v", target, err)
+	}
+	// The directory and the shared-config scope are one candidate; the fixture's
+	// account is also the global active one.
+	if _, err := app.resolveReloginTarget(t.Context(), constants.ToolClaude, "main", ""); err == nil || !strings.Contains(err.Error(), "(shared-config, global)") {
+		t.Fatalf("named target: %v", err)
+	}
+	// The managed renewal refuses off macOS, which shows the dispatch reached it.
+	code, out := captureStdout(t, func() int { return runRelogin(t.Context(), app, commonOpts{Format: formatJSON}, "") })
+	if code != constants.ExitUnsupported || !strings.Contains(out, "requires macOS") {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+
+	path := filepath.Join(dir, fragmentRelPath)
+	other := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("side")), managedSourceFirst)
+	writeFile(t, path, strings.Replace(readFile(t, path), fragmentCredDir(t, dir), other, 1))
+	code, out = captureStdout(t, func() int { return runRelogin(t.Context(), app, commonOpts{Format: formatJSON}, "") })
+	if code != constants.ExitUnsafeRefused {
+		t.Fatalf("another account's generation: exit %d: %s", code, out)
+	}
+}
+
+// Restore never writes a generation; it names how to renew the managed login
+// or point the directory back at the credential store.
+func TestPreservationRestoreRefusesAManagedGeneration(t *testing.T) {
+	app, dir, _, second := managedPinFixture(t)
+	origin := preservation.Origin{Directory: dir, Tool: constants.ToolClaude, BoundAccount: "main", CredDir: second}
+	err := app.refuseClaudeManagedRestore(origin)
+	if exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), "cd "+dir+" && kae relogin claude") ||
+		!strings.Contains(err.Error(), "kae unpin") || strings.Contains(err.Error(), mainToken) {
+		t.Fatalf("refusal = %v", err)
+	}
+	origin.CredDir = app.credStoreDir(constants.ToolClaude, "main")
+	if err := app.refuseClaudeManagedRestore(origin); err != nil {
+		t.Fatalf("a store binding was refused: %v", err)
+	}
+}
+
+// doctor reports a managed binding on a previous generation, and one whose
+// account has no selected managed login.
+func TestDoctorReportsAManagedBinding(t *testing.T) {
+	app, dir, _, second := managedPinFixture(t)
+	checks := app.managedBindingChecks(t.Context(), app.boundDirStores())
+	if len(checks) != 1 || checks[0].Code != constants.CheckManagedBinding ||
+		!strings.Contains(checks[0].Message.Error(), "cd "+dir+" && kae pin claude main") {
+		t.Fatalf("previous generation: %+v", checks)
+	}
+	if err := app.adoptClaudeManagedPin(t.Context(), dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if checks := app.managedBindingChecks(t.Context(), app.boundDirStores()); len(checks) != 0 {
+		t.Fatalf("a binding on the selected generation without a dated deadline: %+v", checks)
+	}
+	if err := os.Remove(filepath.Join(filepath.Dir(second), claudeNativeSelectorName)); err != nil {
+		t.Fatal(err)
+	}
+	checks = app.managedBindingChecks(t.Context(), app.boundDirStores())
+	if len(checks) != 1 || !strings.Contains(checks[0].Message.Error(), "kae relogin claude main --scope shared-config") {
+		t.Fatalf("no selection: %+v", checks)
+	}
+}
+
+func TestManagedLoginDeadlineCheck(t *testing.T) {
+	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	bound := boundDirStore{Dir: "/work/side-project", Tool: constants.ToolClaude, Account: "main", Managed: true}
+	for _, tc := range []struct {
+		name     string
+		deadline time.Time
+		state    constants.ClaudeLoginState
+		want     string
+	}{
+		{"past", now.Add(-time.Hour), constants.ClaudeLoginDated, constants.CheckCredentialStale},
+		{"within the lead time", now.Add(3 * 24 * time.Hour), constants.ClaudeLoginDated, constants.CheckCredentialExpiring},
+		{"far", now.Add(25 * 24 * time.Hour), constants.ClaudeLoginDated, ""},
+		{"undated", time.Time{}, constants.ClaudeLoginDateNotReported, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			check, ok := managedLoginDeadlineCheck(bound, &claudeLoginObservation{State: tc.state, LatestExpiresAt: tc.deadline}, now)
+			if ok != (tc.want != "") || check.Code != tc.want {
+				t.Fatalf("check = %+v, %t", check, ok)
+			}
+			if ok && !strings.Contains(check.Message.Error(), "cd /work/side-project && kae relogin claude") {
+				t.Fatalf("remedy missing: %s", check.Message.Error())
+			}
+		})
+	}
+}
+
+// kae run --current in a shell whose credential variable names a generation
+// starts the tool as in any bound shell rather than refusing it as a managed
+// launch path; a shared-run home still refuses.
+func TestRunCurrentAcceptsAManagedLine(t *testing.T) {
+	app := managedSourceApp(t)
+	generation := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
+	for _, tc := range []struct {
+		name, home string
+		refused    bool
+	}{
+		{"bound shell", app.Paths.SharedDir("0000000000000000", constants.ToolClaude), false},
+		{"shared-config launch", app.Paths.ClaudeSharedRunDir("main"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{isolationEnvVar(constants.ToolClaude): tc.home, credentialEnvVar(constants.ToolClaude): generation}
+			scoped := *app
+			scoped.Env.Getenv = func(key string) string { return env[key] }
+			name, err := scoped.currentRunAccount(t.Context(), constants.ToolClaude)
+			if (exitOf(err) == constants.ExitUnsafeRefused) != tc.refused || name != "" {
+				t.Fatalf("account %q, err %v", name, err)
+			}
+		})
+	}
+}
+
+// kae account rename carries every managed-binding record to the new name.
+func TestAccountRenameCarriesManagedBindings(t *testing.T) {
+	app, dir, first, _ := managedPinFixture(t)
+	if _, err := app.mutateState(func(st *state.State) {
+		setClaudeManagedBinding(st, constants.ClaudeManagedBindingGlobal, state.ClaudeManagedBinding{Account: "main", LoginDir: first})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt"); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{paths.PinID(dir), constants.ClaudeManagedBindingGlobal} {
+		if record, ok := managedRecord(t, app, key); !ok || record.Account != "alt" || record.LoginDir != first {
+			t.Fatalf("record %s = %+v", key, record)
+		}
+	}
+}

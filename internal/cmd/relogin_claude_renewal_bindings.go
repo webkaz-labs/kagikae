@@ -132,7 +132,7 @@ func (app *App) claudeRenewalGlobalDir(ctx context.Context, configured paths.Pat
 	if !source.current(ctx) || (err != nil && !errors.Is(err, fs.ErrNotExist)) {
 		return "", quotaSourceUnsafe
 	}
-	if err == nil && (json.Unmarshal(raw, recorded) != nil || recorded.SchemaVersion != constants.SchemaVersion) {
+	if err == nil && (json.Unmarshal(raw, recorded) != nil || recorded.SchemaVersion != constants.SchemaVersion || state.CheckVersion(recorded) != nil) {
 		return "", quotaSourceUnsafe
 	}
 	path := configured.MiseGlobalFragmentFile()
@@ -182,9 +182,9 @@ func (app *App) claudeRenewalCredentialLine(cred, name string) bool {
 	if app.claudeRenewalBindingPath(cred, app.Paths.CredStoreDir(tool, name)) {
 		return true
 	}
-	generation := filepath.Base(cred)
-	return validClaudeNativeStoreName(generation) &&
-		app.claudeRenewalBindingPath(cred, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name)), generation))
+	return claudeManagedLineAccountIn(app.Paths, cred, func(root string) bool {
+		return app.checkClaudeConfiguredData(root) == nil
+	}) == name
 }
 
 func resolveClaudeMiseFragment(ctx context.Context, path string) (string, error) {

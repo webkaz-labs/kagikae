@@ -38,6 +38,12 @@ func TestClaudeManagedLineAccount(t *testing.T) {
 	generation := func(p paths.Paths, account, name string) string {
 		return filepath.Join(claudeNativeStoreRoot(p.ClaudeSharedRunDir(account)), name)
 	}
+	// A spelling that is neither the configured nor the canonical one, which
+	// managed renewal already accepted.
+	thirdSpelling := filepath.Join(app.Env.Home, "third-data")
+	if err := os.Symlink(canonicalData, thirdSpelling); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, dir, want string
 	}{
@@ -51,6 +57,7 @@ func TestClaudeManagedLineAccount(t *testing.T) {
 		{"relative", filepath.Join("isolation", "global", "claude", "main", ".shared-run", ".native-login", managedSourceFirst), ""},
 		{"another tool", filepath.Join(canonical.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), ".shared-run", ".native-login", managedSourceFirst), ""},
 		{"another data directory", generation(paths.Paths{DataDir: filepath.Join(app.Env.Home, "other")}, "main", managedSourceFirst), ""},
+		{"third spelling", generation(paths.Paths{DataDir: thirdSpelling}, "main", managedSourceFirst), "main"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := claudeManagedLineAccount(app.Paths, tc.dir); got != tc.want {

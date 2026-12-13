@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -164,6 +165,15 @@ func (app *App) planRebind(tool, accountName string) (rebindPlan, error) {
 	}
 	nextHome := mode.storeDir(app.Paths, pinID, tool, accountName)
 	nextCredential := app.credStoreDir(tool, accountName)
+	if app.claudePinStaysManaged(tool, accountName, info) {
+		// Read without the native lease: the apply resolves it again under the
+		// lease, and a selection change in between changes the review digest.
+		entry, _, err := app.resolveCredentialEntry(context.Background(), tool, accountName, credentialSourceManaged)
+		if err != nil {
+			return rebindPlan{}, err
+		}
+		nextCredential = entry.dir
+	}
 	exportHome := ""
 	if mode.configMovesWithAccount() {
 		exportHome = nextHome

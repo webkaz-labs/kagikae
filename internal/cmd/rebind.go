@@ -105,14 +105,24 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	// shared this *is* SharedDir, and where it says isolated the shared dir is not a reader
 	// either — the two answers coincide. Written down rather than tested (measured
 	// unkillable, 2026-08-08).
-	nextConfig := mode.storeDir(app.Paths, pinID, tool, accountName)
-	app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, tool, info,
-		map[string]bindDirs{tool: {Config: nextConfig, Cred: app.credStoreDir(tool, accountName)}})
-
 	// The credential entry moves in **every** mode, because the account selects the
 	// store: a shared-mode re-bind keeps one config dir and still has to point the
-	// credential at the new account's own store.
+	// credential at the new account's own store. A binding that already uses the
+	// account's managed login stays on it and adopts the selected generation, under
+	// the native lease held until the record is written.
 	credDir := app.credStoreDir(tool, accountName)
+	managedDir := ""
+	if app.claudePinStaysManaged(tool, accountName, info) {
+		entry, release, err := app.claudeManagedAdoption(ctx, accountName)
+		if err != nil {
+			return err
+		}
+		defer release()
+		credDir, managedDir = entry.dir, entry.dir
+	}
+	nextConfig := mode.storeDir(app.Paths, pinID, tool, accountName)
+	app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, tool, info,
+		map[string]bindDirs{tool: {Config: nextConfig, Cred: credDir}})
 	// One question, one answer, before the prepare: assembling it per branch is how the two
 	// bind paths came to encode the polarity as an empty literal in one arm and an
 	// expression in the other (modeLabelStale).
@@ -163,6 +173,10 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 		if err := rebindFragment(tool, accountName, envDir, credDir, profile, companionLines, redactions); err != nil {
 			return l10n.Errorf("update %s: %w", fragmentRelPath, err)
 		}
+	}
+
+	if tool == constants.ToolClaude {
+		app.warnClaudePinSource(absDir, accountName, managedDir)
 	}
 
 	// In isolated mode the store is keyed by account, so the previous account's dir

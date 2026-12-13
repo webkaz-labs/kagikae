@@ -315,6 +315,9 @@ const (
 	CheckPlaintextFallback = "plaintext_fallback"
 	// CheckKeychainInteraction: kae's read of Claude's Keychain item got exit 36.
 	CheckKeychainInteraction = "keychain_interaction"
+	// CheckManagedBinding: a binding on an account's managed Claude login names
+	// a generation that is no longer selected, or the account has none selected.
+	CheckManagedBinding = "managed_binding"
 )
 
 // Credential freshness states, the `credential` field of a `kae ls` /

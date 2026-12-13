@@ -5,7 +5,9 @@ package l10n
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
 	// claude_credential_source.go.
-	"the managed Claude binding record %s is invalid":                                       "管理対象の Claude ログインを指す固定の内容の記録 %s が不正です",
+	"the managed Claude binding record %s is invalid": "管理対象の Claude ログインを指す固定の内容の記録 %s が不正です",
+	"%s uses the managed Claude login of claude/%s, which kae preservation restore never overwrites; no credential was restored. To renew that login, run: cd %s && kae relogin claude; to point the directory back at the account's credential store, run kae unpin there and bind it again with kae pin <profile>": "%s は claude/%s の管理ログインを使っています。kae preservation restore は管理ログインを上書きしないため、認証情報を戻していません。そのログインを更新するには cd %s && kae relogin claude を実行してください。ディレクトリをアカウントの認証ストアに戻すには、そこで kae unpin を実行してから kae pin <profile> で固定し直してください",
+	"state.json was written by a newer kae (state version %d); upgrade kae to use it":       "state.json は新しい kae が書いたものです（状態の版 %d）。使うには kae を更新してください",
 	"only a Claude account can use a managed login as its credential source":                "管理対象のログインを認証情報の参照先にできるのは Claude のアカウントだけです",
 	"%s is not bound to %s/%s; run kae pin there first":                                     "%s は %s/%s に固定されていません。先にそのディレクトリで kae pin を実行してください",
 	"the global isolated Claude home is not selected for %s/%s; run kae use -i %s %s first": "グローバル独立環境の Claude ホームは %s/%s を選んでいません。先に kae use -i %s %s を実行してください",

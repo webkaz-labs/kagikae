@@ -48,7 +48,11 @@ func (app *App) currentRunAccount(ctx context.Context, tool string) (string, err
 	}
 	home := app.Env.Getenv(isolationEnvVar(tool))
 	credential := app.Env.Getenv(credentialEnvVar(tool))
-	if tool == constants.ToolClaude && (app.isClaudeSharedLaunchPath(home) || app.isClaudeSharedLaunchPath(credential)) {
+	// A generation of an account's managed login in the credential variable is
+	// the managed line an opted-in binding exports, not a managed launch path
+	// (docs/ADAPTERS.md § Managed login source).
+	managedLine := tool == constants.ToolClaude && claudeManagedLineAccount(app.Paths, credential) != ""
+	if tool == constants.ToolClaude && (app.isClaudeSharedLaunchPath(home) || (!managedLine && app.isClaudeSharedLaunchPath(credential))) {
 		return "", errf(constants.ExitUnsafeRefused, "start another managed %s session from an ordinary shell", "Claude")
 	}
 	if home != "" || credential != "" {

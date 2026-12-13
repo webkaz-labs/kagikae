@@ -573,6 +573,9 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 	// the pre-lock copy can be older than a concurrent switch, and renaming on
 	// it would point the active binding at an account nobody selected.
 	if _, err := app.mutateState(func(st *state.State) {
+		if tool == constants.ToolClaude {
+			renameClaudeManagedBindings(st, oldName, newName)
+		}
 		report.ActiveUpdated = st.Active[tool] == oldName
 		if !report.ActiveUpdated {
 			return

@@ -1581,10 +1581,21 @@ kept. A missing directory, a busy pin lock, an unreadable fragment or a
 failed fragment write leaves the binding on the earlier generation, and kae
 names it in a warning without changing the exit code. When only the record
 cannot be written, the fragment already names the selected generation while
-the record still names the earlier one, and kae warns that the record lags. A
-later adoption of that binding brings fragment and record to the selected
-generation. Managed renewal replaces the item of the selected generation in
+the record still names the earlier one, and kae warns that the record lags.
+Each warning names the adoption that catches the binding up: `kae pin claude
+<account>` in that directory, or `kae use -i claude <account>` for the global
+binding. Re-running `kae pin`, in either form, over a directory whose fragment
+names a generation of the account it binds keeps the managed source: under
+the shared native lease it renders the selected generation and records it.
+A binding whose fragment names the credential store, or another account, gets
+the credential store, and a record left for the directory is dropped. `kae
+use -i` of the account the global record names does the same for the global
+binding. Managed renewal replaces the item of the selected generation in
 place and re-renders nothing.
+
+`kae account rename` gives every record of the old name the new account name
+and keeps the generation it names. The managed login stays where the old name
+placed it, because its Keychain item is named from the generation path.
 
 A generation other than the selected one stays referenced while a binding
 record names it, or a bound directory's fragment or the global fragment
@@ -1600,10 +1611,12 @@ lease rather than the native lease. Either can still use a generation the check
 reports as unreferenced.
 
 A managed line is a credential value that names a generation of the binding's
-own account, in the configured or the canonical spelling of kae's data
-directory. These readers of rendered fragments recognize one, and
-[ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence) tracks the
-rest:
+own account, under any spelling of kae's data directory that resolves to the
+configured one. One helper owns that rule for every reader below; managed
+renewal checks each spelling against the data directory handle it holds.
+Spellings stay distinct where Claude hashes them: renewal compares a binding
+that spells the renewed generation differently as a separate item. These
+readers of rendered fragments recognize one:
 
 - managed renewal does not compare a binding that exports the generation it
   renews, because that binding shares the renewed login. A line naming another
@@ -1622,7 +1635,19 @@ rest:
   global binding returns to when its record is dropped;
 - `kae doctor` leaves a managed binding out of the bound-credential
   freshness and supersession checks. The generation is a separate login, and
-  kae reads its item only through managed renewal's verified silent read;
+  kae reads its item only through managed renewal's verified silent read.
+  It reports the binding instead: a previous generation or no selected login
+  as `managed_binding`, and the selected login's dated deadline
+  ([CLI.md](CLI.md) § `kae doctor --json`);
+- the re-render, and the retention check, which counts a generation as
+  referenced under any spelling;
+- unnamed `kae relogin` in a bound directory renews the managed login of the
+  bound account under its native lease, and `kae preservation restore` there
+  refuses rather than write a generation ([CLI.md](CLI.md) § kae relogin
+  Semantics, § kae preservation Semantics);
+- `kae run --current` takes a shell whose credential variable names a
+  generation as a bound shell rather than a managed launch, and the statusline
+  attributes it to the generation's account with the `managed_login` scope;
 - a global command hides a managed line as it hides a credential store path
   (§ Real-home resolution);
 - the isolated quota file source accepts a global fragment whose managed line

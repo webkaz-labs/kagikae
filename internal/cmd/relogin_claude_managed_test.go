@@ -365,9 +365,8 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				previous = filepath.Join(root, fixtureClaudeNativeStoreName)
 				if tc.scheduled == "" {
 					writeFile(t, filepath.Join(previous, ".credentials.json"), "outgoing provider login")
-				} else {
-					writeFile(t, filepath.Join(previous, ".claude.json"), `{"oauthAccount":`+record+`}`)
 				}
+				writeFile(t, filepath.Join(previous, ".claude.json"), `{"oauthAccount":`+record+`}`)
 				writeFile(t, filepath.Join(root, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
 				var err error
 				previous, err = filepath.EvalSymlinks(previous)

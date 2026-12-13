@@ -405,7 +405,7 @@ func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
 	}
 
 	// A login of its own moves the binding under the new name.
-	own := canonicalPath(t, seedClaudeGeneration(t, app, "alt", managedSourceFirst, true))
+	own := canonicalPath(t, seedClaudeGenerationAs(t, app, "alt", "main", managedSourceFirst, true))
 	app.warnClaudeManagedRerender("alt", own)
 	if got := fragmentCredDir(t, dir); got != own {
 		t.Fatalf("re-render named %s, want %s", got, own)
@@ -488,7 +488,7 @@ func TestRenewalAcceptsABindingMovedWithoutRePin(t *testing.T) {
 		move func(t *testing.T, app *App) string
 	}{
 		{"moved to the own login", func(t *testing.T, app *App) string {
-			own := canonicalPath(t, seedClaudeGeneration(t, app, "alt", managedSourceFirst, true))
+			own := canonicalPath(t, seedClaudeGenerationAs(t, app, "alt", "main", managedSourceFirst, true))
 			app.warnClaudeManagedRerender("alt", own)
 			return own
 		}},

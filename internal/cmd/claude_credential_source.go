@@ -65,6 +65,12 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 	if generation.path == "" {
 		return envDir{}, false, claudeManagedLoginRequired(account)
 	}
+	// The generation must sign in as the account, as a launch requires: a
+	// name freed after a rename can hold generations of the account that
+	// used it before.
+	if err := canonical.verifyClaudeHomeOwner(ctx, account, generation.path); err != nil {
+		return envDir{}, false, err
+	}
 	return envDir{credentialEnvVar(tool), generation.path}, true, nil
 }
 

@@ -8,10 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	accountpkg "github.com/webkaz-labs/kagikae/internal/account"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 const (
@@ -31,18 +35,45 @@ func managedSourceApp(t *testing.T) *App {
 }
 
 // seedClaudeGeneration creates a private generation of account's managed login
-// and, when selected, points the selector at it.
+// signed in as the account captureClaude registers under that name, registers
+// that account when nothing is captured under the name yet and, when selected,
+// points the selector at it.
 func seedClaudeGeneration(t *testing.T, app *App, account, name string, selected bool) string {
 	t.Helper()
-	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(account))
+	accountDir := app.Paths.AccountDir(constants.ToolClaude, account)
+	if _, found, err := accountpkg.Load(accountDir); err != nil {
+		t.Fatal(err)
+	} else if !found {
+		if err := accountpkg.Save(accountDir, accountpkg.Account{
+			Tool: constants.ToolClaude, Name: account, CapturedAt: app.Now(),
+			ClaudeIdentityDigest: claudeadapter.OAuthIdentityDigest([]byte(fixtureClaudeOAuth(account))),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return seedClaudeGenerationAs(t, app, account, account, name, selected)
+}
+
+// seedClaudeGenerationAs is seedClaudeGeneration under the shared-run home of
+// place, signed in as the account captured under the name identity, without
+// registering anything.
+func seedClaudeGenerationAs(t *testing.T, app *App, place, identity, name string, selected bool) string {
+	t.Helper()
+	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(place))
 	dir := filepath.Join(root, name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	writeFile(t, filepath.Join(dir, claudeRunConfigName), `{"oauthAccount":`+fixtureClaudeOAuth(identity)+`}`)
 	if selected {
 		writeFile(t, filepath.Join(root, claudeNativeSelectorName), name+"\n")
 	}
 	return dir
+}
+
+// fixtureClaudeOAuth is the oauthAccount captureClaude records for name.
+func fixtureClaudeOAuth(name string) string {
+	return claudeOAuthAccount(name+"-uuid", name+"-uuid@example.com")
 }
 
 // seedClaudePin binds a new directory to claude/account with the ordinary
@@ -540,5 +571,19 @@ func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
 	if err != nil || !strings.Contains(global.content, `CLAUDE_CONFIG_DIR = "`+filepath.Join(alias, "isolation", "global", "claude", "main")+`"`) ||
 		!strings.Contains(global.content, `CLAUDE_SECURESTORAGE_CONFIG_DIR = "`+selected+`"`) {
 		t.Fatalf("global fragment = %q, %v", global.content, err)
+	}
+}
+
+// A name freed after a rename can still hold the generations the earlier
+// account made there; adoption refuses one that signs in as another account,
+// as a launch does.
+func TestManagedSourceRefusesAnotherAccountsGeneration(t *testing.T) {
+	app := overlayTestApp(t)
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		captureClaude(t, app, "side", sideToken)
+	})
+	seedClaudeGenerationAs(t, app, "side", "main", managedSourceFirst, true)
+	if _, _, err := app.resolveCredentialEntry(t.Context(), constants.ToolClaude, "side", credentialSourceManaged); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("adopted another account's generation: %v", err)
 	}
 }

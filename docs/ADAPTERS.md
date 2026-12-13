@@ -1561,7 +1561,10 @@ source exports the generation of the account's
 as the exact path. Claude derives the Keychain service from a hash of that
 path, so a stable link cannot stand in for the generation. An account with no
 selected managed login refuses the opt-in with `managed_login_required` and is
-not given its credential store instead. Which commands offer the opt-in is
+not given its credential store instead. As a shared-config launch does, the
+opt-in refuses (exit `10`) a selected generation whose configuration signs in
+as another account than the one captured under the name: a name freed after
+a rename can still hold the earlier account's generations. Which commands offer the opt-in is
 tracked in [ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence).
 
 `state.json` records each opted-in binding with the generation its fragment

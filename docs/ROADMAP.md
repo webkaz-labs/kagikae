@@ -2185,8 +2185,7 @@ Slices, in order:
 
 **承認（2026-12-13）:** 作業ディレクトリに意味のないツール（`security`、`secret-tool`、`osascript`、`launchctl`、`open -b`）には `Dir` として `/` を渡す。
 
-The same rule covers the other system tools kae runs for itself, not only the
-five named; `runner.SystemDir`'s comment keeps the one list.
+**承認（2026-12-13）:** 上の `/` は、kae が自分のために動かす作業ディレクトリに意味のない OS の道具すべてに広げる（`getconf`、`ps`、`pgrep`、`lsof`、URL を開く `open`、`open -n -a` を含む）。一覧は `runner.SystemDir` のコメントが持つ。
 
 **承認（2026-12-13）:** extern の kagikae 側の作業はこの台帳で追い、dotfiles の段 2 を待たずに K0〜K2 の準備を進める。
 

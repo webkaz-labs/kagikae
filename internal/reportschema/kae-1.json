@@ -366,12 +366,7 @@
           "type": "string"
         },
         "mode": {
-          "type": "string",
-          "enum": [
-            "shared",
-            "isolated",
-            "tree"
-          ]
+          "$ref": "#/$defs/pin_mode"
         },
         "accounts": {
           "type": "object",
@@ -482,6 +477,51 @@
           }
         }
       }
+    },
+    "check_code": {
+      "type": "string",
+      "enum": [
+        "binary_present",
+        "auth_present",
+        "driver",
+        "env_conflict",
+        "credential_store",
+        "secret_backend",
+        "config_valid",
+        "unsupported",
+        "file_mode",
+        "credential_stale",
+        "credential_expiring",
+        "credential_superseded",
+        "secret_orphan",
+        "secret_missing",
+        "companion_missing",
+        "companion_binary",
+        "companion_drift",
+        "companion_token_drift",
+        "identity_drift",
+        "identity_record_invalid",
+        "upstream_version",
+        "pin_stale",
+        "pin_index_incomplete",
+        "active_orphan",
+        "credential_unsplit",
+        "resident_drift",
+        "credential_account_conflict",
+        "credential_owner_mismatch",
+        "plaintext_fallback",
+        "keychain_interaction",
+        "managed_binding"
+      ]
+    },
+    "check_status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "warn",
+        "error",
+        "skipped"
+      ]
     },
     "chrome_profiles_report": {
       "description": "kae __chrome-profiles <tool> <account> [<selection> <revision>], which always writes JSON.",
@@ -816,49 +856,10 @@
           "type": "string"
         },
         "code": {
-          "type": "string",
-          "enum": [
-            "binary_present",
-            "auth_present",
-            "driver",
-            "env_conflict",
-            "credential_store",
-            "secret_backend",
-            "config_valid",
-            "unsupported",
-            "file_mode",
-            "credential_stale",
-            "credential_expiring",
-            "credential_superseded",
-            "secret_orphan",
-            "secret_missing",
-            "companion_missing",
-            "companion_binary",
-            "companion_drift",
-            "companion_token_drift",
-            "identity_drift",
-            "identity_record_invalid",
-            "upstream_version",
-            "pin_stale",
-            "pin_index_incomplete",
-            "active_orphan",
-            "credential_unsplit",
-            "resident_drift",
-            "credential_account_conflict",
-            "credential_owner_mismatch",
-            "plaintext_fallback",
-            "keychain_interaction",
-            "managed_binding"
-          ]
+          "$ref": "#/$defs/check_code"
         },
         "status": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "warn",
-            "error",
-            "skipped"
-          ]
+          "$ref": "#/$defs/check_status"
         },
         "message": {
           "type": "string"
@@ -962,23 +963,7 @@
           "const": false
         },
         "error_code": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "invalid_config",
-            "auth_missing",
-            "lock_busy",
-            "unsupported",
-            "cli_missing",
-            "not_found",
-            "permission",
-            "secret_store",
-            "unsafe_refused",
-            "auth_unchanged",
-            "usage",
-            "cancelled"
-          ]
+          "$ref": "#/$defs/report_error_code"
         },
         "message": {
           "type": "string"
@@ -1773,12 +1758,7 @@
           "type": "boolean"
         },
         "outcome": {
-          "type": "string",
-          "enum": [
-            "refused",
-            "applied",
-            "indeterminate"
-          ]
+          "$ref": "#/$defs/rebind_outcome"
         },
         "directory": {
           "type": "string"
@@ -1790,31 +1770,10 @@
           "type": "string"
         },
         "mode": {
-          "type": "string",
-          "enum": [
-            "shared",
-            "isolated",
-            "tree"
-          ]
+          "$ref": "#/$defs/pin_mode"
         },
         "error_code": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "invalid_config",
-            "auth_missing",
-            "lock_busy",
-            "unsupported",
-            "cli_missing",
-            "not_found",
-            "permission",
-            "secret_store",
-            "unsafe_refused",
-            "auth_unchanged",
-            "usage",
-            "cancelled"
-          ]
+          "$ref": "#/$defs/report_error_code"
         },
         "message": {
           "type": "string"
@@ -1823,6 +1782,14 @@
           "$ref": "#/$defs/rebind_result"
         }
       }
+    },
+    "pin_mode": {
+      "type": "string",
+      "enum": [
+        "shared",
+        "isolated",
+        "tree"
+      ]
     },
     "pin_preview_report": {
       "description": "kae pin --dry-run --json <tool> <account>: a re-bind preview.",
@@ -1866,12 +1833,7 @@
           "type": "string"
         },
         "mode": {
-          "type": "string",
-          "enum": [
-            "shared",
-            "isolated",
-            "tree"
-          ]
+          "$ref": "#/$defs/pin_mode"
         },
         "before_profile": {
           "type": "string"
@@ -1908,16 +1870,19 @@
           "type": "string"
         },
         "mode": {
-          "type": "string",
-          "enum": [
-            "shared",
-            "isolated",
-            "tree",
-            "sync",
-            "auth"
-          ]
+          "$ref": "#/$defs/place_mode"
         }
       }
+    },
+    "place_mode": {
+      "type": "string",
+      "enum": [
+        "shared",
+        "isolated",
+        "tree",
+        "sync",
+        "auth"
+      ]
     },
     "place_row": {
       "description": "A place: a directory kae ls lists and numbers.",
@@ -1985,14 +1950,7 @@
           ]
         },
         "mode": {
-          "type": "string",
-          "enum": [
-            "shared",
-            "isolated",
-            "tree",
-            "sync",
-            "auth"
-          ]
+          "$ref": "#/$defs/place_mode"
         },
         "account": {
           "type": "string"
@@ -2938,6 +2896,14 @@
         }
       }
     },
+    "rebind_outcome": {
+      "type": "string",
+      "enum": [
+        "refused",
+        "applied",
+        "indeterminate"
+      ]
+    },
     "rebind_result": {
       "type": "object",
       "additionalProperties": false,
@@ -2951,12 +2917,7 @@
           "type": "string"
         },
         "mode": {
-          "type": "string",
-          "enum": [
-            "shared",
-            "isolated",
-            "tree"
-          ]
+          "$ref": "#/$defs/pin_mode"
         },
         "accounts": {
           "type": "object",
@@ -3377,6 +3338,25 @@
           "$ref": "#/$defs/claude_renewal_rejection"
         }
       }
+    },
+    "report_error_code": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "error",
+        "invalid_config",
+        "auth_missing",
+        "lock_busy",
+        "unsupported",
+        "cli_missing",
+        "not_found",
+        "permission",
+        "secret_store",
+        "unsafe_refused",
+        "auth_unchanged",
+        "usage",
+        "cancelled"
+      ]
     },
     "resident_entry": {
       "type": "object",

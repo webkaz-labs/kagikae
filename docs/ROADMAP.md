@@ -2228,6 +2228,9 @@ Alongside the slices:
   comparison and the Markdown example check.
 - Move `kae status --json`'s pinned mode (`Pinned.Mode`) to `reportedPinMode`
   when S2 covers status, so it too leaves out an unrecognized recorded mode.
+- Bind the fixed-vocabulary fields still typed as plain strings
+  (`previous_period.supersedes`, `claude_source`, `codex_source`) to enum types and
+  `$ref`s, or record why each stays open.
 - Pin the Codex connection record's keys (`runner.codexConnectionRecord`) in a
   golden beside `internal/runner`'s tests.
 

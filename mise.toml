@@ -154,9 +154,15 @@ description = "Check that scripts/check-docs.sh still detects what it exists to 
 shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = "bash scripts/check-docs-selftest.sh"
 
+[tasks.extern-check]
+hide = true
+description = "Verify internal/extern against its MANIFEST.json and scan it (docs/VALIDATION.md § Bundled extern tree check); a stated skip until the bundle exists"
+shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
+run = "go run ./tools/devtools/cmd/externcheck internal/extern"
+
 [tasks.check]
 description = "Run the standard local validation suite"
-depends = ["lint", "test", "vet", "mod-verify", "build", "smoke-selftest", "smoke-selftest-mutations-fast", "docs-check", "docs-check-selftest", "tmpwork-selftest", "tui-e2e-fast"]
+depends = ["lint", "test", "vet", "mod-verify", "build", "smoke-selftest", "smoke-selftest-mutations-fast", "docs-check", "docs-check-selftest", "tmpwork-selftest", "tui-e2e-fast", "extern-check"]
 
 # Deliberately not a dependency of `check`. What a report does and does not mean is
 # tools/devtools/cmd/docscan/main.go's header, which is the one copy of it.

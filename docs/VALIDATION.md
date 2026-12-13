@@ -146,11 +146,14 @@ report's Go type has the schema's keys, `required` exactly where the encoder
 always writes the key, each leaf's JSON type (a time is a `date-time` string),
 and `null` admitted wherever a nil value encodes as `null`; that every report
 `$defs` entry has a Go type; and that the annotated `docs/CLI.md` examples
-validate. Types carry the rest: a field whose schema has an enum must have a
-`constants.Enum` type whose `Tokens` equal the enum, so the compiler keeps other
-values out, and an always-written list or map uses `reportschema.List` or `Map`,
-which encode nil as `[]` or `{}`. The type check cannot see an empty string a
-producer converts into a token type; `TestReportsValidateInEmptyState` validates
+validate. It walks the compiled schema (`*jsonschema.Schema`) and reads the raw
+document only for the `$defs` names. Types carry the rest: a field whose schema
+has an enum must have a `constants.Enum` type whose `Tokens` equal the enum, and
+an always-written list or map uses `reportschema.List` or `Map`, which encode
+nil as `[]` or `{}`. The compiler binds typed constants and values from
+`constants.Parse` or `constants.Must`, which panics on a string outside the
+type; it does not catch an untyped constant or a literal assigned to the field,
+nor an empty string, which `Must` keeps as the unset value; `TestReportsValidateInEmptyState` validates
 each report a command builds with no accounts, bindings or history, except
 `kae quota claude|codex`, `kae quota watch` and `kae quota history --account`,
 which need a reading, a stream or a captured account and are validated by their

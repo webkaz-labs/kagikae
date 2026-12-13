@@ -15,9 +15,15 @@ git -c core.quotePath=true diff --cached --no-color --no-ext-diff --no-textconv 
     !in_hunk && /^\+\+\+ / { file = substr($0, 5); next }
     /^@@ / { in_hunk = 1; next }
     in_hunk && /^\+/ {
-      line = tolower(substr($0, 2))
-      gsub(/\/users\/shared([^[:alnum:]_.\200-\377-]|$)/, "", line)
-      if (line ~ /\/users\/[[:alnum:]_\200-\377][[:alnum:]_.\200-\377-]*/) {
+      # Scan the home paths left to right and skip only an exact /users/shared,
+      # the shared directory; any other name, including one after it, is a hit.
+      rest = tolower(substr($0, 2))
+      hit = 0
+      while (match(rest, /\/users\/[[:alnum:]_\200-\377][[:alnum:]_.\200-\377-]*/)) {
+        if (substr(rest, RSTART, RLENGTH) != "/users/shared") { hit = 1; break }
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+      if (hit) {
         if (!reported[file]++) {
           label = file
           if (tolower(label) ~ /\/users\//) {

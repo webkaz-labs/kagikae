@@ -33,6 +33,9 @@ var macHomeCases = []struct {
 	{u + "/Shared.x", true},
 	{u + "/Shareds", true},
 	{u + "/Shared/cache " + u + "/bob", true},
+	{u + "/Shared" + u + "/bob", true},
+	{u + u + "/Shared", true},
+	{u + "/Shared" + u + "/Shared", false},
 	{u + "/Shared/cache", false},
 	{u + "/shared", false},
 	{u + "/Shared", false},
@@ -60,7 +63,14 @@ func TestStagedPrivacyCheckAgrees(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := t.TempDir()
-	env := append(os.Environ(), "HOME="+t.TempDir(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	// 外の repository を指す GIT_DIR などを持ち込まない（go test を git hook から走らせた場合など）。
+	var env []string
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, "GIT_") {
+			env = append(env, e)
+		}
+	}
+	env = append(env, "HOME="+t.TempDir(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
 	git := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", args...)

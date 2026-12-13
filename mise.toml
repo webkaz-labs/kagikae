@@ -1,5 +1,5 @@
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 node = "26.14.0"
 goreleaser = "2.20.3"
 shellcheck = "0.12.0"

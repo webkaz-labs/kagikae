@@ -48,7 +48,7 @@ CLI だけ導入する場合は `mise run install --cli-only` を使います。
 
 ## Development and preview windows
 
-Requires Go 1.27.4 and a supported desktop (macOS, Windows or Linux with GTK 3).
+Requires Go 1.27.5 and a supported desktop (macOS, Windows or Linux with GTK 3).
 From this directory:
 
 ```sh

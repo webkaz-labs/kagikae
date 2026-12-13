@@ -16,12 +16,9 @@ func releaseSpec(tag, commit string) distribution.Spec {
 		if strings.HasPrefix(p[3], "arm64") {
 			arch = "aarch64"
 		}
-		a := distribution.Artifact{Name: name, OS: p[2], Arch: arch, Binary: "kae", Members: []string{"kae", "LICENSE", "README.md"}}
+		a := distribution.Artifact{Name: name, OS: p[2], Arch: arch, Binary: "kae", Members: archiveMembers(tag)}
 		if p[2] == "linux" {
 			a.Libc = "gnu"
-		}
-		for _, shell := range []string{"bash", "zsh", "fish"} {
-			a.Members = append(a.Members, "completions/kae."+shell)
 		}
 		s.Artifacts = append(s.Artifacts, a)
 	}

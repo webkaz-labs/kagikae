@@ -2144,10 +2144,6 @@ Slices, in order:
    the owned stdio through `proc.Opener`. The exec guard, the lock and lease
    stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
    `QueryWithEnv` stay kae's. Open:
-   - **Release archive.** kae links `proc` now: before the next release tag,
-     ship `internal/extern/LICENSE` in the archive through `files` in
-     `.goreleaser.yaml`, and add it to `scripts/releaseverify`'s member lists
-     for the releases that carry it.
    - **The carrier into adapters.** `secret` gets its runner from `cmd` through
      `Resolve`. How an adapter or `keychain`'s functions get one (an
      `adapter.Env` field, a constructor, or an `App` field in place of `cmd`'s

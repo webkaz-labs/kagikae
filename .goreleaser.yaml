@@ -45,6 +45,10 @@ archives:
     files:
       - README.md
       - LICENSE
+      # The MIT license of the bundled extern tree, which the binary links; its
+      # path is kept, so it sits apart from kae's own LICENSE.
+      # scripts/releaseverify's archiveMembers pins it from the release after v0.25.0.
+      - internal/extern/LICENSE
       - src: .release-completions/kae.bash
         dst: completions
         strip_parent: true

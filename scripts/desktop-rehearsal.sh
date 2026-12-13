@@ -52,6 +52,7 @@ files="$out/release-files"
 home="$out/home"
 mkdir -m 700 -- "$out/stage" "$out/bin" "$home" "$home/runtime" "$files"
 mkdir -- "$files/completions"
+mkdir -p -- "$files/internal/extern"
 
 kae="$files/kae"
 # Keep in step with .goreleaser.yaml builds: CGO disabled, -trimpath, -s -w.
@@ -77,12 +78,14 @@ version="${BASH_REMATCH[1]}"
 # Keep in step with scripts/release-completions.sh and .goreleaser.yaml's
 # archive members.
 cp -- LICENSE README.md "$files/"
+cp -- internal/extern/LICENSE "$files/internal/extern/"
 for shell in bash zsh fish; do
   run_kae completion "$shell" --no-function > "$files/completions/kae.$shell"
 done
 archive="$out/kae_${version}_darwin_arm64.tar.gz"
 COPYFILE_DISABLE=1 /usr/bin/tar -C "$files" -czf "$archive" \
-  kae LICENSE README.md completions/kae.bash completions/kae.zsh completions/kae.fish
+  kae LICENSE README.md completions/kae.bash completions/kae.zsh completions/kae.fish \
+  internal/extern/LICENSE
 sha_line="$(/usr/bin/shasum -a 256 "$archive")"
 archive_digest="${sha_line%% *}"
 

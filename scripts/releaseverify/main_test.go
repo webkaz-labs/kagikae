@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -339,5 +340,22 @@ func TestCurlFixtureRejectsUnknownURL(t *testing.T) {
 	b, err := os.ReadFile(output)
 	if err != nil || string(b) != "verified" {
 		t.Fatalf("download changed: %q %v", b, err)
+	}
+}
+
+// Each release's archive holds the members it was published with: the
+// completions from v0.21.0 and the extern license after v0.25.0.
+func TestArchiveMembersFollowTheRelease(t *testing.T) {
+	base := []string{"kae", "LICENSE", "README.md"}
+	completions := []string{"completions/kae.bash", "completions/kae.zsh", "completions/kae.fish"}
+	for tag, want := range map[string][]string{
+		"v0.20.3": base,
+		"v0.25.0": append(slices.Clone(base), completions...),
+		"v0.25.1": append(append(slices.Clone(base), completions...), "internal/extern/LICENSE"),
+		"v1.0.0":  append(append(slices.Clone(base), completions...), "internal/extern/LICENSE"),
+	} {
+		if got := archiveMembers(tag); !slices.Equal(got, want) {
+			t.Errorf("archiveMembers(%s) = %q, want %q", tag, got, want)
+		}
 	}
 }

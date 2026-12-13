@@ -411,8 +411,9 @@ verified.
 build from the checkout, on Apple Silicon macOS. It builds the CLI with the
 `.goreleaser.yaml` flags and gives it an ad-hoc signature once
 (`codesign --sign -`: no identity, no Developer ID, not accepted by
-Gatekeeper as a download). It packs those bytes with LICENSE, README and the
-completions from that binary into `kae_X.Y.Z_darwin_arm64.tar.gz`; the binary
+Gatekeeper as a download). It packs those bytes with LICENSE, README, the
+completions from that binary and the bundled extern tree's
+`internal/extern/LICENSE` into `kae_X.Y.Z_darwin_arm64.tar.gz`; the binary
 must report exactly `kae vX.Y.Z`. `desktop/native/index/build.sh --release
 X.Y.Z` builds the MyGo app around the same file. `--desktop-stage`,
 `--desktop-declaration` and `--desktop-launcher` then run in order, and the

@@ -110,6 +110,27 @@ func releaseFrom(tag string, from [3]uint64) bool {
 	return ok && slices.Compare(got[:], from[:]) >= 0
 }
 
+// externLicenseFrom is the first release whose archive carries the bundled
+// extern tree's MIT license, internal/extern/LICENSE (the first after v0.25.0,
+// whose binary links internal/extern/proc).
+var externLicenseFrom = [3]uint64{0, 25, 1}
+
+// archiveMembers is every member of a CLI archive of tag, in .goreleaser.yaml's
+// order: the binary, LICENSE and README.md; the completions from the first
+// signed-distribution release; the extern license from externLicenseFrom.
+func archiveMembers(tag string) []string {
+	members := []string{"kae", "LICENSE", "README.md"}
+	if packslipRelease(tag) {
+		for _, shell := range []string{"bash", "zsh", "fish"} {
+			members = append(members, "completions/kae."+shell)
+		}
+	}
+	if releaseFrom(tag, externLicenseFrom) {
+		members = append(members, "internal/extern/LICENSE")
+	}
+	return members
+}
+
 func archiveName(tag, system, arch string) string {
 	return fmt.Sprintf("kae_%s_%s_%s.tar.gz", tag[1:], system, arch)
 }
@@ -132,16 +153,9 @@ func archivesFor(tag string) ([]string, error) {
 }
 
 func readArchive(path string, binary bool) ([]byte, error) {
-	modern := false
-	parts := strings.Split(filepath.Base(path), "_")
-	if len(parts) == 4 {
-		modern = packslipRelease("v" + parts[1])
-	}
-	members := map[string]bool{"kae": true, "LICENSE": true, "README.md": true}
-	if modern {
-		for _, shell := range []string{"bash", "zsh", "fish"} {
-			members["completions/kae."+shell] = true
-		}
+	members := map[string]bool{}
+	for _, member := range archiveMembers(archiveTag(path)) {
+		members[member] = true
 	}
 	selected := ""
 	if binary {
@@ -150,17 +164,19 @@ func readArchive(path string, binary bool) ([]byte, error) {
 	return distribution.ReadArchive(path, members, selected)
 }
 
+// archiveTag is the tag an archive named kae_<version>_<os>_<arch> belongs to,
+// "" for another name.
+func archiveTag(path string) string {
+	if parts := strings.Split(filepath.Base(path), "_"); len(parts) == 4 {
+		return "v" + parts[1]
+	}
+	return ""
+}
+
 func verifyArchives(dir string, names []string) (map[string]string, error) {
 	artifacts := make([]distribution.Artifact, 0, len(names))
 	for _, name := range names {
-		parts := strings.Split(name, "_")
-		members := []string{"kae", "LICENSE", "README.md"}
-		if len(parts) == 4 && packslipRelease("v"+parts[1]) {
-			for _, shell := range []string{"bash", "zsh", "fish"} {
-				members = append(members, "completions/kae."+shell)
-			}
-		}
-		artifacts = append(artifacts, distribution.Artifact{Name: name, Members: members})
+		artifacts = append(artifacts, distribution.Artifact{Name: name, Members: archiveMembers(archiveTag(name))})
 	}
 	return distribution.VerifiedArchiveDigests(dir, artifacts)
 }

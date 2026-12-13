@@ -142,7 +142,7 @@ two properties, including redaction of credential-bearing diagnostics.
 code; the decisions it holds are [CLI.md](CLI.md) § kae schema Semantics. It
 checks that every struct object is closed and every map constrains its values,
 with each `allOf` branch an open part or `required` keys alone; that each
-covered report's Go type has the schema's keys, `required` exactly where the
+report's Go type has the schema's keys, `required` exactly where the
 encoder always writes the key, each leaf's JSON type (a time is a `date-time`
 string), and `null` admitted wherever a nil value, or a pointer to a nil slice
 or map, encodes as `null`; that every report `$defs` entry has a Go type; and
@@ -159,6 +159,9 @@ validates the reports a command builds with no accounts, bindings or history.
 A report that needs a reading, a stream, a captured account, a binding or a
 tool's process is validated by its command's own tests; `kae __install`'s
 receipt, which needs a staged binary, is held by the type comparison alone.
+`TestTokenFieldsAreBound` finds token fields by name only (`tool`, `status`,
+`*_reason` and the like): a plain string field so named must be bound or
+listed as unbound, and a token field with another name escapes it.
 The `depguard` rule in
 `.golangci.yml` refuses the validator
 (`github.com/santhosh-tekuri/jsonschema/v6`) in non-test files; it sees direct

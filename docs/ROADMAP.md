@@ -2223,17 +2223,11 @@ Alongside the slices:
   `internal/cmd/report_schema_test.go` the validate, NDJSON and strict-decode
   helpers, the closed check, the Go type comparison and the Markdown example
   check.
-- Bind the remaining fixed-vocabulary fields to enum types in
-  `internal/constants` and their schema entries, as `doctor_check` and the pin
-  reports are: each report's `tool` (a `const` where one tool prints it), the
-  `driver`, `scope`, `status`, `state` and `reason` of the relogin, session and
-  statusline reports, the switch report's `session_adoption`, `switch_action`
-  `kind` and `resident_entry` `kind`/`observed`/`outcome`, `uninstall_item`,
-  `backup_item.reason`, `list_issue.code`, `profile_report.action`,
-  `install_report` `source`/`status`, `codex_connection_row.route`,
-  `version_report.contract` and `doctor_report.secret_backend`. Until then the
-  schema types them as strings and the prose in [CLI.md](CLI.md) lists their
-  values.
+- Bind the token fields still typed as plain strings to enum types in
+  `internal/constants` and their schema entries. `unboundTokenFields` in
+  `internal/cmd/report_schema_test.go` lists them, and `TestTokenFieldsAreBound`
+  fails a token-named string field missing from it; the item is done when the
+  list is empty.
 
 ### Approval — JSON report schema (2026-12-13)
 

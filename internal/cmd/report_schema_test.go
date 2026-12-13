@@ -665,3 +665,169 @@ func TestSchemaCommandPrintsTheSchema(t *testing.T) {
 		}
 	}
 }
+
+// tokenFieldName matches the property names that carry a fixed vocabulary in
+// kae's reports: a field so named and typed as a plain string must be bound to
+// an enum, a const or a $ref, or be listed below.
+var tokenFieldName = regexp.MustCompile(`^(tool|status|state|scope|reason|source|driver|kind|route|action|outcome|code|mode|observed|contract|stage|occupancy|method)$|_(status|state|reason|kind|mode|source|scope|code|adoption|backend)$`)
+
+// freeTokenNamedFields are fields tokenFieldName matches that hold no fixed
+// vocabulary.
+var freeTokenNamedFields = map[string]string{
+	"doctor_check/properties/tool": "a tool, a companion id or empty: the check's subject",
+}
+
+// unboundTokenFields are the token fields still typed as plain strings
+// (docs/ROADMAP.md § JSON report schema). Binding one removes it here.
+var unboundTokenFields = []string{
+	"account_rename_report/properties/tool",
+	"account_rm_report/properties/tool",
+	"account_row/properties/driver",
+	"account_set_identity_report/properties/tool",
+	"adoption_summary/properties/state",
+	"backup_item/properties/reason",
+	"capture_result/properties/tool",
+	"capture_result/properties/driver",
+	"chrome_profiles_report/properties/tool",
+	"claude_registry_row/properties/status",
+	"claude_registry_state/properties/state",
+	"codex_connection_row/properties/route",
+	"codex_session_row/properties/status",
+	"codex_startup/properties/stage",
+	"doctor_report/properties/secret_backend",
+	"env_profile_item/properties/tool",
+	"error_report/properties/reason",
+	"global_isolate_result/properties/tool",
+	"herdr_session/properties/herdr_status",
+	"herdr_session_reference/properties/source",
+	"herdr_session_reference/properties/kind",
+	"install_report/properties/source",
+	"install_report/properties/status",
+	"list_issue/properties/code",
+	"pin_apply_report/properties/tool",
+	"pin_preview_report/properties/tool",
+	"preservation_item/properties/tool",
+	"preservation_item/properties/state",
+	"preserved_selection/properties/tool",
+	"profile_report/properties/action",
+	"quota_pick_finding/properties/reason",
+	"quota_watch_account/properties/unavailable_reason",
+	"relogin_automatic_claude_report/properties/status",
+	"relogin_automatic_claude_report/properties/reason",
+	"relogin_automatic_report/properties/status",
+	"relogin_chrome_profile/properties/directory_status",
+	"relogin_claude_global_report/properties/tool",
+	"relogin_claude_global_report/properties/scope",
+	"relogin_claude_global_report/properties/status",
+	"relogin_claude_managed_report/properties/tool",
+	"relogin_claude_managed_report/properties/scope",
+	"relogin_claude_managed_report/properties/status",
+	"relogin_codex_report/properties/tool",
+	"relogin_codex_report/properties/scope",
+	"relogin_codex_report/properties/method",
+	"relogin_codex_report/properties/status",
+	"relogin_due_row/properties/tool",
+	"relogin_due_row/properties/scope_state",
+	"relogin_due_row/properties/scope",
+	"relogin_due_row/properties/occupancy",
+	"relogin_preview_report/properties/tool",
+	"relogin_preview_report/properties/scope",
+	"relogin_preview_report/properties/occupancy",
+	"relogin_preview_report/properties/reason",
+	"relogin_verification_report/properties/tool",
+	"relogin_verification_report/properties/status",
+	"relogin_watch_row/properties/tool",
+	"relogin_watch_row/properties/status",
+	"relogin_watch_row/properties/scope",
+	"relogin_watch_row/properties/managed_renewal_status",
+	"resident_entry/properties/kind",
+	"resident_entry/properties/observed",
+	"resident_entry/properties/outcome",
+	"restored_item/properties/tool",
+	"run_resume_preview_report/properties/tool",
+	"run_resume_preview_report/properties/route",
+	"session_adoption_row/properties/state",
+	"session_adoption_row/properties/reason",
+	"sessions_claude_report/properties/tool",
+	"sessions_claude_report/properties/source",
+	"sessions_claude_report/properties/scope",
+	"sessions_claude_report/properties/state",
+	"sessions_codex_report/properties/tool",
+	"sessions_codex_report/properties/source",
+	"sessions_codex_report/properties/scope",
+	"sessions_codex_report/properties/state",
+	"sessions_herdr_report/properties/tool",
+	"sessions_herdr_report/properties/source",
+	"sessions_herdr_report/properties/scope",
+	"sessions_herdr_report/properties/state",
+	"statusline_diagnose_report/properties/status",
+	"statusline_diagnose_report/properties/scope",
+	"statusline_diagnose_report/properties/reason",
+	"switch_action/properties/kind",
+	"switch_result/properties/tool",
+	"switch_result/properties/driver",
+	"switch_result/properties/session_adoption",
+	"tool_status/properties/tool",
+	"tool_status/properties/driver",
+	"uninstall_item/properties/kind",
+	"uninstall_item/properties/action",
+	"uninstall_item/properties/outcome",
+	"uninstall_item/properties/reason",
+	"version_report/properties/contract",
+	"window_conflict/properties/reason",
+}
+
+// TestTokenFieldsAreBound fails a token-named string field that is neither
+// bound nor listed, and a listed field that is now bound or gone.
+func TestTokenFieldsAreBound(t *testing.T) {
+	var document struct {
+		Defs map[string]any `json:"$defs"`
+	}
+	if err := json.Unmarshal(reportschema.Document, &document); err != nil {
+		t.Fatal(err)
+	}
+	var unbound []string
+	var walk func(node any, path string)
+	walk = func(node any, path string) {
+		object, ok := node.(map[string]any)
+		if !ok {
+			return
+		}
+		properties, _ := object["properties"].(map[string]any)
+		for name, value := range properties {
+			field := path + "/properties/" + name
+			if leaf, ok := value.(map[string]any); ok && leaf["type"] == "string" && tokenFieldName.MatchString(name) &&
+				leaf["enum"] == nil && leaf["const"] == nil && leaf["format"] == nil && leaf["pattern"] == nil {
+				unbound = append(unbound, field)
+			}
+			walk(value, field)
+		}
+		for _, key := range []string{"items", "additionalProperties"} {
+			walk(object[key], path+"/"+key)
+		}
+		for _, key := range []string{"anyOf", "allOf"} {
+			branches, _ := object[key].([]any)
+			for i, branch := range branches {
+				walk(branch, path+"/"+key+"/"+strconv.Itoa(i))
+			}
+		}
+	}
+	for name, def := range document.Defs {
+		walk(def, name)
+	}
+	for _, field := range unbound {
+		if _, free := freeTokenNamedFields[field]; !free && !slices.Contains(unboundTokenFields, field) {
+			t.Errorf("%s is a token field with no enum: bind it, or list it in unboundTokenFields", field)
+		}
+	}
+	for _, field := range unboundTokenFields {
+		if !slices.Contains(unbound, field) {
+			t.Errorf("%s is bound or gone: remove it from unboundTokenFields", field)
+		}
+	}
+	for field := range freeTokenNamedFields {
+		if !slices.Contains(unbound, field) {
+			t.Errorf("%s is bound or gone: remove it from freeTokenNamedFields", field)
+		}
+	}
+}

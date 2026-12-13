@@ -2142,10 +2142,9 @@ Slices, in order:
    `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through
    `proc.Opener`. The exec guard, the lock and lease stdio, the terminal guard,
    the Codex connection policy, `LaunchWithEnv` and `QueryWithEnv` stay kae's.
-   K7 also owns the release archive: once kae links `proc`, ship
-   `internal/extern/LICENSE` in it (`files` in `.goreleaser.yaml`).
-
-   K7 also owns these K1–K2 leftovers:
+   K7 also owns the release archive (once kae links `proc`, ship
+   `internal/extern/LICENSE` in it through `files` in `.goreleaser.yaml`) and
+   these K1–K2 leftovers:
    - **Positional seams.** `QueryBounded` and the owned and leased stdio entry
      points still take `dir` apart from a `Request`, and `ExecInteractive` (the
      exec guard) takes no directory; move each when its adapter moves.

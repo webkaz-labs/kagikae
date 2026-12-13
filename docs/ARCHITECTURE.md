@@ -115,8 +115,8 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   and isolation details.
 - All subprocess calls (`security`, `secret-tool`, binary detection, the
   `kae open` opener) go through `internal/runner`. Production code never calls
-  `exec.Command` directly, except the bundled `internal/extern/proc`, the one
-  other place that starts processes. A program kae starts and does not read — the opener
+  `exec.Command` directly, except the bundled `internal/extern/proc`. A program
+  kae starts and does not read — the opener
   (`open` / `xdg-open`) — goes through `runner.Launch`: stdin and stdout to the
   null device, stderr to kae's, and a wait for the opener process only; a runner
   without `Launch` (a test double) answers through `Run`.

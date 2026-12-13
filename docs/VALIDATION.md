@@ -473,8 +473,9 @@ When dotfiles announces a changed bundled file:
 3. Review the diff for what no scan decides: personal names, private
    repositories and paths. Fix findings upstream, not here. The reviewer confirms
    the tree is unedited by running
-   `compare-kagikae.sh <source_commit> <path>/MANIFEST.json` in a dotfiles
-   checkout and seeing exit 0.
+   `compare-kagikae.sh <source_commit> <absolute path>/MANIFEST.json` in a
+   dotfiles checkout of `source_commit`, with jq installed: 0 is a match, 1 a
+   mismatch and 2 means it could not compare.
 4. Run `mise run check`, then commit the tree with `MANIFEST.json` in one commit,
    apart from any adapter move onto `proc.Runner`.
 

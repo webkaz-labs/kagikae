@@ -459,7 +459,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			return errReviewedChromeProfileChanged()
 		}
 	}
-	if err := app.activateClaudeNativeHome(ctx, configuredData, name, ownPrevious, generation, workspace, candidateInfo, authorize); err != nil {
+	if err := app.activateClaudeNativeHome(ctx, configuredData, name, ownPrevious, previous, generation, workspace, candidateInfo, authorize); err != nil {
 		return err
 	}
 	applied = true

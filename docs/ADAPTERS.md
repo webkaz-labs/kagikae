@@ -1608,7 +1608,8 @@ the re-login preview and managed renewal of the new name resolve its login
 through the same place; renewal refreshes the generation in place. One rule
 holds for every reader: a recorded place wins over the account's own name. The
 next `kae relogin claude <new> --scope shared-config` makes a generation under
-the new name, drops the place, then re-renders the bindings onto it; a binding
+the new name, inheriting the settings of the login it replaces under the old
+name, drops the place, then re-renders the bindings onto it; a binding
 the re-render leaves on the earlier place stays attributed to the account
 through its record, which names that exact generation. While the place is
 recorded, capturing an account under the old name (checked before the backup

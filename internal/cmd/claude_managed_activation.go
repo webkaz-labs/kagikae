@@ -21,8 +21,11 @@ import (
 
 // activateClaudeNativeHome publishes the generation verified by the official
 // login under enrollment's lifecycle reader and both exclusive account
-// leases. The previous selection and the registered identity must still match.
-func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, name, previous, generation, verifiedWorkspace string, staged os.FileInfo, authorize func(context.Context) bool) error {
+// leases. previous is the selection of name's own selector, which must still
+// match; replaced is the login the account used until now, which a rename can
+// leave under an earlier name, and the new generation inherits its settings.
+// The registered identity must still match.
+func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, name, previous, replaced, generation, verifiedWorkspace string, staged os.FileInfo, authorize func(context.Context) bool) error {
 	const tool = constants.ToolClaude
 	refused := errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 		withReason(constants.ReloginReasonUnavailable)
@@ -89,7 +92,7 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, na
 	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
 		return err
 	}
-	if err := app.prepareClaudeReloginSettings(ctx, shared, previous, home); err != nil {
+	if err := app.prepareClaudeReloginSettings(ctx, shared, replaced, home); err != nil {
 		return err
 	}
 	if claudeadapter.CheckNativeConfigStore(ctx, app.Env, home) != nil || ctx.Err() != nil {

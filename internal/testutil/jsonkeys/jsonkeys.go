@@ -31,7 +31,12 @@ type Field struct {
 
 // Fields lists the keys the encoder named by tag ("json" or "toml") writes for a
 // struct, with anonymous untagged structs flattened into their parent.
-func Fields(t reflect.Type, tag string) []Field {
+func Fields(t reflect.Type, tag string) []Field { return structFields(t, tag, false) }
+
+// structFields is Fields; with skipFallback it leaves out a map carrying
+// encoding/json/v2's embed option, which holds a decode type's unknown members
+// and names no key of its own.
+func structFields(t reflect.Type, tag string, skipFallback bool) []Field {
 	var fields []Field
 	for i := range t.NumField() {
 		field := t.Field(i)
@@ -40,9 +45,7 @@ func Fields(t reflect.Type, tag string) []Field {
 			continue
 		}
 		name, options, _ := strings.Cut(value, ",")
-		// A map with encoding/json/v2's embed option holds the unknown members;
-		// it names no key of its own.
-		if slices.Contains(strings.Split(options, ","), "embed") && deref(field.Type).Kind() == reflect.Map {
+		if skipFallback && slices.Contains(strings.Split(options, ","), "embed") && deref(field.Type).Kind() == reflect.Map {
 			continue
 		}
 		if field.Anonymous && name == "" {
@@ -51,7 +54,7 @@ func Fields(t reflect.Type, tag string) []Field {
 				embedded = embedded.Elem()
 			}
 			if embedded.Kind() == reflect.Struct {
-				fields = append(fields, Fields(embedded, tag)...)
+				fields = append(fields, structFields(embedded, tag, skipFallback)...)
 				continue
 			}
 		}
@@ -139,7 +142,10 @@ func describe(t reflect.Type) string {
 // Paths lists every key path the encoder named by tag can write for t, one line
 // per key: `a.b[].c{}.d kind`, with `?` after a key whose tag carries omitempty
 // or omitzero and a container's element kinds in the kind.
-func Paths(t reflect.Type, tag string) []string {
+func Paths(t reflect.Type, tag string) []string { return paths(t, tag, false) }
+
+// paths is Paths, passing skipFallback to structFields.
+func paths(t reflect.Type, tag string, skipFallback bool) []string {
 	var lines []string
 	var walk func(t reflect.Type, prefix string, open map[reflect.Type]bool)
 	walk = func(t reflect.Type, prefix string, open map[reflect.Type]bool) {
@@ -155,7 +161,7 @@ func Paths(t reflect.Type, tag string) []string {
 				return
 			}
 			open[t] = true
-			for _, field := range Fields(t, tag) {
+			for _, field := range structFields(t, tag, skipFallback) {
 				path := field.Key
 				if prefix != "" {
 					path = prefix + "." + field.Key

@@ -55,9 +55,7 @@
       ],
       "properties": {
         "used_percentage": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 100
+          "type": "number"
         },
         "resets_at": {
           "description": "Unix seconds.",

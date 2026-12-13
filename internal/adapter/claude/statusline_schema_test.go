@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -38,11 +39,26 @@ func TestStatuslineInputSchemaMatchesDecodeTypes(t *testing.T) {
 }
 
 // TestStatuslineInputFixturesMatchSchema validates the inputs of the statusline
-// contract cases.
+// contract cases, and their rate_limits and windows against their own entries.
 func TestStatuslineInputFixturesMatchSchema(t *testing.T) {
-	var inputs []string
+	var inputs, limits, windows []string
 	for _, tc := range usageFromStatuslineCases {
 		inputs = append(inputs, tc.input)
+		var doc struct {
+			RateLimits map[string]json.RawMessage `json:"rate_limits"`
+		}
+		if err := json.Unmarshal([]byte(tc.input), &doc); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(doc.RateLimits)
+		limits = append(limits, string(raw))
+		for _, window := range doc.RateLimits {
+			windows = append(windows, string(window))
+		}
 	}
-	jsonkeys.CheckUpstreamFixtures(t, []jsonkeys.Fixtures{{Def: "statusline_input", Values: inputs}}, validateStatusline)
+	jsonkeys.CheckUpstreamFixtures(t, statuslineInputSchema, []jsonkeys.Fixtures{
+		{Def: "statusline_input", Values: inputs},
+		{Def: "rate_limits", Values: limits},
+		{Def: "rate_window", Values: windows},
+	}, validateStatusline)
 }

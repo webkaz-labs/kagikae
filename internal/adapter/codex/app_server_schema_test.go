@@ -47,12 +47,21 @@ func TestAppServerSchemaMatchesDecodeTypes(t *testing.T) {
 	})
 }
 
+// Only internal/cmd's resident browser tests fake the running server's
+// initialize userAgent and getAuthStatus replies
+// (relogin_codex_resident_browser_test.go); these are copies of those replies.
+const (
+	applyInitializeResult = `{"userAgent":"kagikae-terminal/0.172.0 (fixture)"}`
+	applyAuthStatus       = `{"authMethod":"chatgpt","authToken":"fixture-access","requiresOpenaiAuth":true}`
+)
+
 // TestAppServerFixturesMatchSchema validates the replies the contract tests'
-// fakes give, including every reply the fake App Server scripts print. No
-// fixture in this package answers initialize with a userAgent or getAuthStatus.
+// fakes give, including every reply the fake App Server scripts print, and
+// fails for a schema entry no fixture covers.
 func TestAppServerFixturesMatchSchema(t *testing.T) {
-	jsonkeys.CheckUpstreamFixtures(t, []jsonkeys.Fixtures{
-		{Def: "initialize_result", Values: []string{quotaInitializeResult, loginInitializeResult}},
+	jsonkeys.CheckUpstreamFixtures(t, appServerSchema, []jsonkeys.Fixtures{
+		{Def: "initialize_result", Values: []string{quotaInitializeResult, loginInitializeResult, applyInitializeResult}},
+		{Def: "auth_status_result", Values: []string{applyAuthStatus}},
 		{Def: "account_read_result", Values: []string{
 			accountReadResult(fixtureAccount), string(adoptionAnswer("fixture-user", fixtureAccount)),
 			managedPrincipal, managedSignedOutAccount,

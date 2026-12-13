@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/webkaz-labs/kagikae/blob/main/internal/adapter/codex/testdata/app-server.schema.json",
-  "description": "The keys kae reads of the Codex App Server's results and notifications (docs/ADAPTERS.md § Codex CLI and § Resident processes), one $defs entry per method. Open: upstream adds keys, and kae ignores every key not named here. A test-only document; kae does not embed it.",
+  "description": "The keys kae reads of the Codex App Server's results and notifications (docs/ADAPTERS.md § Codex CLI and § Resident processes), one $defs entry per method, with types and nullability from `codex app-server generate-json-schema` (codex-cli 0.177.3) where it describes the reply. Open: upstream adds keys, and kae ignores every key not named here. A test-only document; kae does not embed it.",
   "$defs": {
     "initialize_result": {
       "description": "initialize",
@@ -69,7 +69,14 @@
       "type": "object",
       "properties": {
         "accountId": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "ordinaryUsageAllowed": {
           "type": [
@@ -112,7 +119,10 @@
           "type": "integer"
         },
         "windowDurationMins": {
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "resetsAt": {
           "description": "Unix seconds.",
@@ -121,7 +131,10 @@
             "null"
           ]
         }
-      }
+      },
+      "required": [
+        "usedPercent"
+      ]
     },
     "config_read_result": {
       "description": "config/read",
@@ -166,10 +179,24 @@
                 "type": "boolean"
               },
               "userId": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "selectedWorkspaceAccountId": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -231,7 +258,14 @@
       "type": "object",
       "properties": {
         "loginId": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "success": {
           "type": "boolean"
@@ -246,7 +280,10 @@
             }
           ]
         }
-      }
+      },
+      "required": [
+        "success"
+      ]
     }
   }
 }

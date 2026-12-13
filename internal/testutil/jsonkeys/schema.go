@@ -49,7 +49,7 @@ func SchemaMismatches(document []byte, defs map[string][]Source) ([]string, erro
 		}
 		var read []string
 		for _, source := range sources {
-			for _, line := range Paths(source.typ, "json") {
+			for _, line := range paths(source.typ, "json", true) {
 				path, _, _ := strings.Cut(line, " ")
 				read = append(read, source.prefix+strings.TrimSuffix(path, "?"))
 			}
@@ -150,13 +150,29 @@ type Fixtures struct {
 }
 
 // CheckUpstreamFixtures fails t for each value validate refuses against its
-// entry, and for an entry given no values.
-func CheckUpstreamFixtures(t testing.TB, fixtures []Fixtures, validate func(def, value string) error) {
+// entry, and for each $defs entry of the schema at path that no value covers.
+func CheckUpstreamFixtures(t testing.TB, path string, fixtures []Fixtures, validate func(def, value string) error) {
 	t.Helper()
+	document, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Defs map[string]json.RawMessage `json:"$defs"`
+	}
+	if err := json.Unmarshal(document, &doc); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	uses := map[string]int{}
 	for _, set := range fixtures {
-		if len(set.Values) == 0 {
-			t.Errorf("#/$defs/%s: no fixtures", set.Def)
+		uses[set.Def] += len(set.Values)
+	}
+	for def := range doc.Defs {
+		if uses[def] == 0 {
+			t.Errorf("%s: no fixture validates #/$defs/%s", path, def)
 		}
+	}
+	for _, set := range fixtures {
 		for _, value := range set.Values {
 			if err := validate(set.Def, value); err != nil {
 				t.Errorf("fixture does not match #/$defs/%s: %v\n%s", set.Def, err, value)

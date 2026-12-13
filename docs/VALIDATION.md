@@ -180,13 +180,15 @@ Each names only the keys kae reads, with upstream's types and nullability, and
 leaves every object open, because upstream adds keys. Each adapter's
 `…SchemaMatchesDecodeTypes` test holds every `$defs` entry's keys equal to those
 of the named decode types that read it and refuses a closed object; its
-`…FixturesMatchSchema` test validates a table of fake payloads that names every
-entry at least once (`internal/testutil/jsonkeys/schema.go`). The table holds
-the statusline contract cases, every reply the fake App Server scripts and the
-managed refresh fake give, and, for the `initialize` and `getAuthStatus` replies
-only `internal/cmd`'s resident browser tests fake, copies of those replies. An
-open schema says nothing about the case or snake-case aliases and the values the
-adapters refuse; their own tests keep those.
+`…FixturesMatchSchema` test validates a table of fake payloads and fails for an
+entry no fixture validates (`internal/testutil/jsonkeys/schema.go`). The table
+holds the statusline contract cases and every reply the fake App Server scripts
+and the managed refresh fake give, and it fails when a script prints a reply it
+does not list. The running server's `initialize` and `getAuthStatus` replies,
+which only `internal/cmd`'s resident browser test fakes, are validated in that
+test file, which the Codex table names for `getAuthStatus`. An open schema says
+nothing about the case or snake-case aliases and the values the adapters refuse;
+their own tests keep those.
 
 ### Output language in tests
 

@@ -28,20 +28,18 @@ func (app *App) claudeRenewalComparisonDirs(ctx context.Context, configured path
 		return nil, err
 	}
 	dirs := []string{configured.CredStoreDir(tool, name), app.Paths.CredStoreDir(tool, name)}
-	// A rename leaves the earlier name's store item, which may still hold a
-	// grant of the same login.
-	recorded, err := app.loadClaudeLoginState()
+	// One strict read of state.json serves the global binding, the login
+	// place and every bound directory's record.
+	global, recorded, err := app.claudeRenewalGlobalDir(ctx, configured)
 	if err != nil {
 		return nil, err
 	}
+	// A rename leaves the earlier name's store item, which may still hold a
+	// grant of the same login.
 	if place := claudeLoginPlace(recorded, name); place != name {
 		dirs = append(dirs, configured.CredStoreDir(tool, place), app.Paths.CredStoreDir(tool, place))
 	}
-	pins, err := app.claudeRenewalPinDirs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	global, err := app.claudeRenewalGlobalDir(ctx, configured)
+	pins, err := app.claudeRenewalPinDirs(ctx, recorded)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +50,7 @@ func (app *App) claudeRenewalComparisonDirs(ctx context.Context, configured path
 	return slices.DeleteFunc(dirs, func(dir string) bool { return dir == selected }), nil
 }
 
-func (app *App) claudeRenewalPinDirs(ctx context.Context) ([]string, error) {
+func (app *App) claudeRenewalPinDirs(ctx context.Context, recorded *state.State) ([]string, error) {
 	const tool = constants.ToolClaude
 	source := quotaSourceFile{root: app.claudeNativeData, allowMissingParent: true}
 	index := filepath.Join(app.Paths.IsolationDir(), "dir")
@@ -121,7 +119,7 @@ func (app *App) claudeRenewalPinDirs(ctx context.Context) ([]string, error) {
 		}
 		if cred == "" { // pre-split binding
 			cred = binding.HomeDirs[tool]
-		} else if !app.claudeRenewalCredentialLine(cred, name) {
+		} else if !app.claudeRenewalCredentialLine(recorded, pin, name, cred) {
 			return nil, quotaSourceUnsafe
 		}
 		dirs = append(dirs, cred)
@@ -129,25 +127,27 @@ func (app *App) claudeRenewalPinDirs(ctx context.Context) ([]string, error) {
 	return dirs, ctx.Err()
 }
 
-func (app *App) claudeRenewalGlobalDir(ctx context.Context, configured paths.Paths) (string, error) {
+// claudeRenewalGlobalDir is the credential line of the global binding, and
+// the state.json it read strictly with the global fragment.
+func (app *App) claudeRenewalGlobalDir(ctx context.Context, configured paths.Paths) (string, *state.State, error) {
 	const tool = constants.ToolClaude
 	root, err := resolveCodexWatchRetryDir(ctx, configured.StateDir)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	recorded := state.New()
 	source := quotaSourceFile{allowMissingParent: true}
 	raw, err := source.read(ctx, filepath.Join(root, filepath.Base(configured.StateFile())), false)
 	if !source.current(ctx) || (err != nil && !errors.Is(err, fs.ErrNotExist)) {
-		return "", quotaSourceUnsafe
+		return "", nil, quotaSourceUnsafe
 	}
 	if err == nil && (json.Unmarshal(raw, recorded) != nil || recorded.SchemaVersion != constants.SchemaVersion) {
-		return "", quotaSourceUnsafe
+		return "", nil, quotaSourceUnsafe
 	}
 	path := configured.MiseGlobalFragmentFile()
 	target, err := resolveClaudeMiseFragment(ctx, path)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	fragment := quotaSourceFile{allowMissingParent: true}
 	raw, err = fragment.read(ctx, target, false)
@@ -155,38 +155,41 @@ func (app *App) claudeRenewalGlobalDir(ctx context.Context, configured paths.Pat
 	currentState, stateErr := resolveCodexWatchRetryDir(ctx, configured.StateDir)
 	if resolveErr != nil || current != target || stateErr != nil || currentState != root ||
 		!source.current(ctx) || !fragment.current(ctx) || (err != nil && !errors.Is(err, fs.ErrNotExist)) {
-		return "", quotaSourceUnsafe
+		return "", nil, quotaSourceUnsafe
 	}
 	isolated, _, _, err := splitGlobalMise(string(raw))
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	env, err := globalMiseEnv(isolated)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	name, synced := recorded.Synced[tool]
 	home, hasHome := env[isolationEnvVar(tool)]
 	cred, hasCred := env[credentialEnvVar(tool)]
 	if !synced && !hasHome && !hasCred {
-		return "", nil
+		return "", recorded, nil
 	}
 	if !config.ValidFileName(name) || !app.claudeRenewalBindingPath(home, app.Paths.GlobalIsolatedHomeDir(tool, name)) {
-		return "", quotaSourceUnsafe
+		return "", nil, quotaSourceUnsafe
 	}
 	if !hasCred {
-		return home, nil
+		return home, recorded, nil
 	}
-	if !app.claudeRenewalCredentialLine(cred, name) {
-		return "", quotaSourceUnsafe
+	if !app.claudeRenewalCredentialLine(recorded, constants.ClaudeManagedBindingGlobal, name, cred) {
+		return "", nil, quotaSourceUnsafe
 	}
-	return cred, nil
+	return cred, recorded, nil
 }
 
-// claudeRenewalCredentialLine reports whether cred, a binding's credential
-// line, names name's credential store or a generation of name's managed login,
-// under any spelling of the verified data root.
-func (app *App) claudeRenewalCredentialLine(cred, name string) bool {
+// claudeRenewalCredentialLine reports whether cred, the credential line of
+// the binding recorded under key whose fragment names name, names name's
+// credential store or a generation of a managed login that binding uses, under
+// any spelling of the verified data root. The attribution is the one every
+// other reader uses (claudeBoundManagedAccountAt), so a line a re-render moved
+// while the fragment still names an earlier name stays name's.
+func (app *App) claudeRenewalCredentialLine(recorded *state.State, key, name, cred string) bool {
 	const tool = constants.ToolClaude
 	if app.claudeRenewalBindingPath(cred, app.Paths.CredStoreDir(tool, name)) {
 		return true
@@ -194,12 +197,7 @@ func (app *App) claudeRenewalCredentialLine(cred, name string) bool {
 	place := claudeManagedLinePlaceIn(app.Paths, cred, func(root string) bool {
 		return app.checkClaudeConfiguredData(root) == nil
 	})
-	if place == "" || place == name {
-		return place != ""
-	}
-	// A login a rename left under an earlier name is still name's.
-	recorded, err := app.loadClaudeLoginState()
-	return err == nil && claudeLoginOwner(recorded, place) == name
+	return claudeBoundManagedAccountAt(recorded, key, name, cred, place) != ""
 }
 
 func resolveClaudeMiseFragment(ctx context.Context, path string) (string, error) {

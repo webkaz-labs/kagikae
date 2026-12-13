@@ -374,8 +374,8 @@ func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
 	if target, err := app.reloginClaudeSharedTarget("alt"); err != nil || target.scope != constants.ReloginScopeSharedRun {
 		t.Fatalf("shared-config target of alt = %+v, %v", target, err)
 	}
-	if !app.claudeRenewalCredentialLine(first, "alt") || app.claudeRenewalCredentialLine(first, "side") {
-		t.Fatal("renewal did not attribute the old-name generation to alt alone")
+	if !app.claudeRenewalCredentialLine(st, key, "main", first) || app.claudeRenewalCredentialLine(st, key, "side", first) {
+		t.Fatal("renewal did not attribute the old-name generation to the binding bound as main alone")
 	}
 	env := map[string]string{credentialEnvVar(constants.ToolClaude): first}
 	if name, scope := claudeScopedStatuslineAccount(app.Paths, adapter.Env{Getenv: func(key string) string { return env[key] }}); name != "alt" || scope != constants.ClaudeLaunchScopeManagedLogin {
@@ -471,6 +471,56 @@ func TestUnreadableStateRefusesManagedDecisions(t *testing.T) {
 	}
 }
 
+// Managed renewal accepts a bound directory whose fragment still names the
+// account's earlier name: after the account's own login moved its line without
+// a re-pin, and when the line stayed on the earlier place after the place was
+// dropped. Both are attributed through the directory's record.
+func TestRenewalAcceptsABindingMovedWithoutRePin(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		move func(t *testing.T, app *App) string
+	}{
+		{"moved to the own login", func(t *testing.T, app *App) string {
+			own := canonicalPath(t, seedClaudeGeneration(t, app, "alt", managedSourceFirst, true))
+			app.warnClaudeManagedRerender("alt", own)
+			return own
+		}},
+		{"left on the earlier place", func(t *testing.T, app *App) string {
+			if err := app.dropClaudeLoginPlace("alt"); err != nil {
+				t.Fatal(err)
+			}
+			return ""
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, dir, first, _ := managedPinFixture(t)
+			if _, err := buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt"); err != nil {
+				t.Fatal(err)
+			}
+			line := tc.move(t, app)
+			if line == "" {
+				line = first
+			}
+			bound, _, err := readReloginBinding(t.Context(), dir)
+			if err != nil || bound.Accounts[constants.ToolClaude] != "main" || bound.CredDirs[constants.ToolClaude] != line {
+				t.Fatalf("fixture: %+v, %v; want main on %s", bound, err, line)
+			}
+			native, err := app.withCanonicalClaudeData(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, recorded, err := native.claudeRenewalGlobalDir(t.Context(), native.Paths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dirs, err := native.claudeRenewalPinDirs(t.Context(), recorded)
+			if err != nil || len(dirs) != 1 || dirs[0] != line {
+				t.Fatalf("pin dirs = %q, %v", dirs, err)
+			}
+		})
+	}
+}
+
 // A rename back to the name the login lives under needs no place, and a bound
 // directory whose fragment names that name again needs no BoundAs.
 func TestRenameBackReleasesTheLoginPlace(t *testing.T) {
@@ -500,7 +550,7 @@ func TestRenewalGlobalReaderRefusesANewerStateVersion(t *testing.T) {
 		t.Run(strconv.Itoa(tc.version), func(t *testing.T) {
 			app := overlayTestApp(t)
 			writeFile(t, app.Paths.StateFile(), fmt.Sprintf(`{"schema_version":%d,"state_version":%d,"active":{}}`, constants.SchemaVersion, tc.version))
-			if _, err := app.claudeRenewalGlobalDir(t.Context(), app.Paths); !errors.Is(err, tc.want) {
+			if _, _, err := app.claudeRenewalGlobalDir(t.Context(), app.Paths); !errors.Is(err, tc.want) {
 				t.Fatalf("global dir error = %v, want %v", err, tc.want)
 			}
 		})

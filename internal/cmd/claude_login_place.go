@@ -93,11 +93,16 @@ func (app *App) claudeManagedLineOwner(line string) (string, error) {
 // otherwise the owner of the place in its path. The fragment must name that
 // account or, after a rename, the name the record says it is still bound as.
 func claudeBoundManagedAccount(p paths.Paths, st *state.State, pinID, fragmentAccount, line string) string {
-	place := claudeManagedLinePlace(p, line)
+	return claudeBoundManagedAccountAt(st, pinID, fragmentAccount, line, claudeManagedLinePlace(p, line))
+}
+
+// claudeBoundManagedAccountAt is claudeBoundManagedAccount for the binding
+// recorded under key, with line's place already parsed by the caller.
+func claudeBoundManagedAccountAt(st *state.State, key, fragmentAccount, line, place string) string {
 	if place == "" || fragmentAccount == "" {
 		return ""
 	}
-	record, recorded := st.ClaudeManagedBindings[pinID]
+	record, recorded := st.ClaudeManagedBindings[key]
 	owner := claudeLoginOwner(st, place)
 	if recorded && record.LoginDir == line {
 		owner = record.Account

@@ -775,16 +775,19 @@ func TestLsPinsPublishesTheStoreEachBindingNames(t *testing.T) {
 // publishing a tool outside the schema.
 func TestInventoryRefusesAnAccountFileForAnotherTool(t *testing.T) {
 	for _, tool := range []string{"Claude", ""} {
-		for _, args := range [][]string{{"ls"}, {"ls", "--json"}, {"status", "--json"}} {
-			t.Run(fmt.Sprintf("%q %s", tool, strings.Join(args, " ")), func(t *testing.T) {
+		for _, tc := range []struct {
+			args []string
+			json bool
+		}{{[]string{"ls", "--json"}, true}, {[]string{"status", "--json"}, true}} {
+			t.Run(fmt.Sprintf("%q %s", tool, strings.Join(tc.args, " ")), func(t *testing.T) {
 				chdirTemp(t)
 				app := testApp(t, nil)
 				isolateProcessEnv(t, app)
 				writeFile(t, filepath.Join(app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"),
 					fmt.Sprintf("version = 1\ntool = %q\naccount = \"main\"\ndriver = \"file\"\n", tool))
-				code, out := captureStdout(t, func() int { return Root(args) })
+				code, out := captureStdout(t, func() int { return Root(tc.args) })
 				mustExit(t, constants.ExitError, code, out)
-				if slices.Contains(args, "--json") {
+				if tc.json {
 					validateReport(t, out, "error_report")
 					if !strings.Contains(out, "does not match its directory") {
 						t.Fatalf("the error must name the mismatch: %s", out)

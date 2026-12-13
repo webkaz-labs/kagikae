@@ -202,6 +202,22 @@ func schemaPath(s *jsonschema.Schema) string {
 	return strings.TrimPrefix(s.Location, reportSchemaID)
 }
 
+// unwalkedKeyword reports a subschema keyword the closed check's walk does not
+// follow, so a node behind it would escape the check.
+func unwalkedKeyword(s *jsonschema.Schema) bool {
+	return s.PatternProperties != nil || s.PropertyNames != nil || s.If != nil || s.Then != nil || s.Else != nil ||
+		s.Dependencies != nil || s.DependentSchemas != nil || s.DynamicRef != nil || s.RecursiveRef != nil ||
+		s.PrefixItems != nil || s.Contains != nil || s.ContentSchema != nil ||
+		s.Items != nil || s.AdditionalItems != nil || s.UnevaluatedItems != nil
+}
+
+// isOnlyRef reports a $ref with no sibling keyword: an allOf branch that adds
+// one would constrain the part only where that branch uses it.
+func isOnlyRef(s *jsonschema.Schema) bool {
+	return s.Types == nil && len(s.Properties) == 0 && len(s.Required) == 0 && len(s.AllOf) == 0 && len(s.AnyOf) == 0 &&
+		s.Enum == nil && s.Const == nil && s.AdditionalProperties == nil && s.UnevaluatedProperties == nil
+}
+
 // TestReportSchemaIsClosed holds the decision that every struct object in the
 // schema is closed and every map constrains its values (docs/CLI.md § kae schema
 // Semantics): properties with additionalProperties false; an allOf composite
@@ -249,11 +265,7 @@ func TestReportSchemaIsClosed(t *testing.T) {
 	}
 	for _, s := range all {
 		path, isObject := schemaPath(s), s.Types != nil && slices.Contains(s.Types.ToStrings(), "object")
-		// The walk follows the keywords the schema uses; any other subschema
-		// keyword would hide nodes from it.
-		if s.PatternProperties != nil || s.PropertyNames != nil || s.If != nil || s.Then != nil || s.Else != nil ||
-			s.DependentSchemas != nil || s.PrefixItems != nil || s.Contains != nil || s.ContentSchema != nil ||
-			s.Items != nil && s.Items != any(s.Items2020) || s.AdditionalItems != nil || s.UnevaluatedItems != nil {
+		if unwalkedKeyword(s) {
 			t.Errorf("%s: a subschema keyword the closed check does not walk", path)
 		}
 		if (len(s.Properties) > 0 || len(s.AllOf) > 0) && !isObject {
@@ -282,9 +294,7 @@ func TestReportSchemaIsClosed(t *testing.T) {
 			}
 			for _, branch := range s.AllOf {
 				switch {
-				case branch.Ref != nil && (!openPart(branch.Ref) || branch.Types != nil || len(branch.Properties) > 0 ||
-					len(branch.Required) > 0 || len(branch.AllOf) > 0 || len(branch.AnyOf) > 0 || branch.Enum != nil || branch.Const != nil ||
-					branch.AdditionalProperties != nil || branch.UnevaluatedProperties != nil):
+				case branch.Ref != nil && (!openPart(branch.Ref) || !isOnlyRef(branch)):
 					t.Errorf("%s: allOf branch %s is not an open part alone", path, schemaPath(branch.Ref))
 				case branch.Ref == nil && (len(branch.Required) == 0 || branch.Types != nil || len(branch.Properties) > 0):
 					t.Errorf("%s: an inline allOf branch may only add required keys", path)
@@ -397,7 +407,7 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 		}
 		node := valueSchema(raw)
 		// A non-nil pointer to a nil slice or map writes null too, which the
-		// zero-value check below cannot see.
+		// object case's zero-value check cannot see.
 		if zero, err := json.Marshal(reflect.Zero(typ).Interface()); pointer && err == nil && string(zero) == "null" && !schemaTypes(raw)["null"] {
 			t.Errorf("%s: a pointer to a nil Go %s writes null, which the schema refuses", path, typ)
 		}

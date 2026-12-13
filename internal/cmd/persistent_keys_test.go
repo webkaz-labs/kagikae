@@ -21,7 +21,7 @@ const persistentKeysFile = "testdata/persistent-keys.golden"
 // package owns, so a renamed, removed or retyped key shows in review as a golden
 // change (docs/DATA-MODEL.md). These files have no JSON Schema; reports do.
 func TestPersistentKeySets(t *testing.T) {
-	golden.Check(t, persistentKeysFile, "KAE_UPDATE_PERSISTENT_KEYS", []byte(jsonkeys.Golden([]jsonkeys.File{
+	golden.Check(t, persistentKeysFile, jsonkeys.UpdateEnv, jsonkeys.Golden([]jsonkeys.File{
 		{Name: "state.json", Type: reflect.TypeFor[state.State](), Tag: "json"},
 		{Name: "usage-cache.json", Type: reflect.TypeFor[usageCache](), Tag: "json"},
 		{Name: "managed-codex-usage.json", Type: reflect.TypeFor[managedCodexUsageFile](), Tag: "json"},
@@ -34,5 +34,5 @@ func TestPersistentKeySets(t *testing.T) {
 		{Name: "config.toml", Type: reflect.TypeFor[config.Config](), Tag: "toml"},
 		{Name: "account.toml", Type: reflect.TypeFor[account.Account](), Tag: "toml"},
 		{Name: "env profile", Type: reflect.TypeFor[envprofile.Profile](), Tag: "toml"},
-	})))
+	}))
 }

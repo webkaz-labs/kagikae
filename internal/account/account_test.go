@@ -75,6 +75,26 @@ func TestLoadMissing(t *testing.T) {
 	}
 }
 
+// A recorded tool other than the directory's, empty included, is an error like
+// a file that does not parse (docs/DATA-MODEL.md § Account Snapshot Metadata).
+func TestLoadRefusesAToolOtherThanItsDirectory(t *testing.T) {
+	for _, tool := range []string{"Claude", "", "codex"} {
+		t.Run(tool, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "claude", "main")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			content := "version = 1\ntool = \"" + tool + "\"\naccount = \"main\"\n"
+			if err := os.WriteFile(filepath.Join(dir, "account.toml"), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, found, err := Load(dir); err == nil || found || !strings.Contains(err.Error(), "does not match its directory") {
+				t.Fatalf("Load = found %v, err %v; want the mismatch refused", found, err)
+			}
+		})
+	}
+}
+
 func TestListCanonicalOrder(t *testing.T) {
 	root := t.TempDir()
 	for _, pair := range [][2]string{{"agy", "main"}, {"claude", "zeta"}, {"claude", "alpha"}} {

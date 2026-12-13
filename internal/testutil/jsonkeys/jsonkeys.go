@@ -5,6 +5,7 @@
 package jsonkeys
 
 import (
+	"bytes"
 	"encoding"
 	"encoding/json"
 	"fmt"
@@ -174,9 +175,12 @@ type File struct {
 	Tag  string
 }
 
+// UpdateEnv set to 1 rewrites a key-set golden from the types.
+const UpdateEnv = "KAE_UPDATE_PERSISTENT_KEYS"
+
 // Golden renders the key paths of each file, one section per file.
-func Golden(files []File) string {
-	var golden strings.Builder
+func Golden(files []File) []byte {
+	var golden bytes.Buffer
 	for i, file := range files {
 		if i > 0 {
 			golden.WriteString("\n")
@@ -186,5 +190,5 @@ func Golden(files []File) string {
 			golden.WriteString(line + "\n")
 		}
 	}
-	return golden.String()
+	return golden.Bytes()
 }

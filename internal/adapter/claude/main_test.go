@@ -1,35 +1,23 @@
-//go:build darwin
-
 package claude
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-// TestMain lets this test binary act as the processes of a managed-store
-// read: the leased-stdio guard, the detached worker and a fake Claude Code
-// client installed under the name "claude".
+// TestMain lets this test binary act as the leased-stdio guard on every
+// platform: runClaudeToCompletion re-executes the binary as the guard, and a
+// binary that ran its tests instead would re-run the suite in every child.
+// On darwin it also acts as the other processes of a managed-store read
+// (testProcess).
 func TestMain(m *testing.M) {
 	if code, handled := runner.ExecLockGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}
-	if filepath.Base(os.Args[0]) == "claude" {
-		os.Exit(fakeClaudeClient(os.Args[1:]))
-	}
-	if os.Getenv(storeWorkerProcessEnv) == "1" {
-		if os.Getenv(storeWorkerShortEnv) == "1" {
-			storeRefreshSettle, storeRefreshPoll, storeQuotaReplyLimit, storeQuotaExitLimit = 100*time.Millisecond, 10*time.Millisecond, 5*time.Second, 200*time.Millisecond
-		}
-		exitOnTeardown(os.Getenv(storeWorkerTeardownEnv))
-		os.Exit(ServeStoreQuotaWorker(os.Stdin, os.Stdout))
-	}
-	if root := os.Getenv(storeCallerProcessEnv); root != "" {
-		os.Exit(storeCallerProcess(root))
+	if code, handled := testProcess(); handled {
+		os.Exit(code)
 	}
 	os.Exit(m.Run())
 }

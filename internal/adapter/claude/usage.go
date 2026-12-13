@@ -3,6 +3,7 @@ package claude
 import (
 	"encoding/json"
 	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"net/http"
 	"os"
@@ -47,23 +48,51 @@ func usageFromStatusline(data []byte) (usageExactSnapshot, []usagelimit.Window, 
 	return in.snapshot, in.windows, in.usage
 }
 
+// statuslineInput, statuslineRateLimits and statuslineWindow are what kae
+// reads of Claude's statusline input; every other key is ignored.
+// testdata/statusline-input.schema.json documents the same keys for upstream's
+// shape, and TestStatuslineInputSchema keeps the two in step. Each window
+// decodes on its own, so one malformed window leaves the other readable. The
+// document decodes with encoding/json, whose names match case-insensitively.
+type statuslineInput struct {
+	SessionID  json.RawMessage `json:"session_id"`
+	RateLimits json.RawMessage `json:"rate_limits"`
+}
+
+type statuslineRateLimits struct {
+	FiveHour jsontext.Value `json:"five_hour"`
+	SevenDay jsontext.Value `json:"seven_day"`
+}
+
+type statuslineWindow struct {
+	UsedPercentage jsontext.Value `json:"used_percentage"`
+	ResetsAt       jsontext.Value `json:"resets_at"`
+}
+
+// decodeStatuslineMember decodes rate_limits or one of its windows as a decode
+// into a map[string]json.RawMessage reads it: names match exactly, the last of
+// duplicate names wins and invalid UTF-8 is kept.
+func decodeStatuslineMember(data []byte, v any) error {
+	return jsonv2.Unmarshal(data, v, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+}
+
 // usageFromRateLimits reads the statusline input's rate_limits member.
-func usageFromRateLimits(rateLimits json.RawMessage) (usageExactSnapshot, []usagelimit.Window, bool) {
+func usageFromRateLimits(rateLimits []byte) (usageExactSnapshot, []usagelimit.Window, bool) {
 	if len(rateLimits) == 0 || string(rateLimits) == "null" {
 		return usageExactSnapshot{}, nil, false
 	}
-	var limits map[string]json.RawMessage
-	if err := json.Unmarshal(rateLimits, &limits); err != nil || limits == nil {
+	var limits statuslineRateLimits
+	if err := decodeStatuslineMember(rateLimits, &limits); err != nil {
 		return usageExactSnapshot{}, nil, false
 	}
 
 	record := usageExactSnapshot{SchemaVersion: 2}
 	var windows []usagelimit.Window
-	if window, exact, ok := parseStatuslineWindow(limits["five_hour"], constants.UsageWindowFiveHour, 300); ok {
+	if window, exact, ok := parseStatuslineWindow(limits.FiveHour, constants.UsageWindowFiveHour, 300); ok {
 		record.FiveHour = exact
 		windows = append(windows, window)
 	}
-	if window, exact, ok := parseStatuslineWindow(limits["seven_day"], constants.UsageWindowSevenDay, 10080); ok {
+	if window, exact, ok := parseStatuslineWindow(limits.SevenDay, constants.UsageWindowSevenDay, 10080); ok {
 		record.SevenDay = exact
 		windows = append(windows, window)
 	}
@@ -78,21 +107,21 @@ type usageExactSnapshot struct {
 	SevenDay      *usageExactWindow  `json:"sevenDay,omitempty"`
 }
 
-func parseStatuslineWindow(data json.RawMessage, id string, minutes int) (usagelimit.Window, *usageExactWindow, bool) {
+func parseStatuslineWindow(data jsontext.Value, id string, minutes int) (usagelimit.Window, *usageExactWindow, bool) {
 	if len(data) == 0 || string(data) == "null" {
 		return usagelimit.Window{}, nil, false
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
+	var fields statuslineWindow
+	if err := decodeStatuslineMember(data, &fields); err != nil {
 		return usagelimit.Window{}, nil, false
 	}
-	used, ok := usagelimit.ParsePercent(fields["used_percentage"])
+	used, ok := usagelimit.ParsePercent(fields.UsedPercentage)
 	if !ok {
 		return usagelimit.Window{}, nil, false
 	}
 	exact := &usageExactWindow{UsedPercent: used}
 	window := usagelimit.Window{ID: id, UsedPercent: used, Minutes: minutes}
-	if raw := fields["resets_at"]; len(raw) > 0 && string(raw) != "null" {
+	if raw := fields.ResetsAt; len(raw) > 0 && string(raw) != "null" {
 		var number json.Number
 		if err := json.Unmarshal(raw, &number); err != nil {
 			return usagelimit.Window{}, nil, false

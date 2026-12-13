@@ -139,10 +139,7 @@ func (in StatuslineInput) Windows() []usagelimit.Window { return slices.Clone(in
 // ParseStatuslineInput reads the rate windows and the session_id of Claude's
 // statusline input; everything else in it is ignored.
 func ParseStatuslineInput(data []byte) StatuslineInput {
-	var doc struct {
-		SessionID  json.RawMessage `json:"session_id"`
-		RateLimits json.RawMessage `json:"rate_limits"`
-	}
+	var doc statuslineInput
 	var in StatuslineInput
 	if json.Unmarshal(data, &doc) != nil {
 		return in

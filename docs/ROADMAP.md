@@ -2144,15 +2144,25 @@ Slices, in order:
    the owned stdio through `proc.Opener`. The exec guard, the lock and lease
    stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
    `QueryWithEnv` stay kae's. Open:
-   - **The carrier into adapters.** `secret` gets its runner from `cmd` through
-     `Resolve`. How an adapter or `keychain`'s functions get one (an
-     `adapter.Env` field, a constructor, or an `App` field in place of `cmd`'s
-     `procRunner` variable) is decided with the `keychain` move.
-   - **The bridge in `cmd`'s tests.** `cmd`'s `TestMain` sets `procRunner` to
+   - **The carrier into adapters.** The single carrier is `adapter.Env.Proc`:
+     a program reaches a process only through `Env.Proc`, with no `App` field,
+     no context-carried runner and no package variable. `keychain` becomes a
+     value type built from it (`keychain.Keychain{Run}` through `Env.Keychain()`),
+     `artifact`'s live read and apply take the keychain as a parameter, and the
+     `checkLoginKeychain` variable goes. A nil runner refuses with a named
+     error and never falls back to `runner.ProcLocal`. Slice order: K7b puts
+     `Proc` on `Env` and removes `cmd`'s `procRunner`; K7c makes `keychain` a
+     value and gives `artifact` the parameter; K7d replaces the test
+     simulators below.
+   - **The bridge in `cmd`'s tests.** `cmd`'s test Apps set `Env.Proc` to
      `runnertest.DefaultProc`, which answers through `runner.Default`, so its
      fail-loud guard and the stateful `security` doubles serve `secret` and the
-     unmoved `keychain` calls alike. Replace it with a `proc.Runner` double once
-     `keychain` has moved.
+     unmoved `keychain` calls alike. After the `keychain` move every `security`
+     call is on `proc`, but `cmd`'s tests still install `security` simulators
+     through `runner.With`; replacing those with per-`App` `proc.Runner` doubles
+     is its own slice (K7d). `runnertest.DefaultProc` goes when the last unmoved
+     `runner.Run` callers (`desktopapp`, `adapter/cursor`, the `cmd` git and
+     mise calls) do.
    - **Positional seams.** `QueryBounded` and the owned and leased stdio entry
      points still take `dir` apart from a `Request`, and `ExecInteractive` (the
      exec guard) takes no directory; move each when its adapter moves.

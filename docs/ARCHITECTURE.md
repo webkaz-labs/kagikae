@@ -119,7 +119,7 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   `kae open` opener) go through `internal/runner`. Production code never calls
   `exec.Command` directly, except the bundled `internal/extern/proc`. The call
   sites moved onto `proc.Runner` (the `secret` backends) are handed one by their
-  constructor (`secret.Resolve`, given `cmd`'s `procRunner`), build their request
+  constructor (`secret.Resolve`, given `Env.Proc` by `cmd`), build their request
   with `runner.ProcCommand` and read the `proc.Result` itself, with
   `runner.ProcFailure` naming why a run left no exit to read (its comment lists
   each reading). Production's runner is `runner.ProcLocal`, `proc.Local` under

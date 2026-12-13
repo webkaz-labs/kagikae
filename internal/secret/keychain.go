@@ -21,15 +21,18 @@ func (b keychainBackend) Get(ctx context.Context, key string) ([]byte, bool, err
 	if err := validateKey(key); err != nil {
 		return nil, false, err
 	}
-	stdout, stderr, code := runner.RunProc(ctx, b.run, runner.ProcCommand(runner.SystemDir, "security",
+	res := b.run.Run(ctx, runner.ProcCommand(runner.SystemDir, "security",
 		"find-generic-password", "-s", Service, "-a", key, "-w"))
-	if code != 0 {
-		if strings.Contains(stderr, keychain.NotFoundMarker) {
+	if err := runner.ProcFailure(res); err != nil {
+		return nil, false, l10n.Errorf("security find-generic-password failed: %w", err)
+	}
+	if res.Code != 0 {
+		if strings.Contains(res.Stderr, keychain.NotFoundMarker) {
 			return nil, false, nil
 		}
-		return nil, false, l10n.Errorf("security find-generic-password failed (exit %d)", code)
+		return nil, false, l10n.Errorf("security find-generic-password failed (exit %d)", res.Code)
 	}
-	value, err := decodePayload(BackendKeychain, key, stdout)
+	value, err := decodePayload(BackendKeychain, key, res.Stdout)
 	if err != nil {
 		return nil, false, err
 	}
@@ -40,10 +43,13 @@ func (b keychainBackend) Set(ctx context.Context, key string, value []byte) erro
 	if err := validateKey(key); err != nil {
 		return err
 	}
-	_, stderr, code := runner.RunProc(ctx, b.run, runner.ProcCommand(runner.SystemDir, "security",
+	res := b.run.Run(ctx, runner.ProcCommand(runner.SystemDir, "security",
 		"add-generic-password", "-U", "-s", Service, "-a", key, "-w", encodePayload(value)))
-	if code != 0 {
-		return l10n.Errorf("security add-generic-password failed (exit %d): %s", code, runner.Snippet(stderr))
+	if err := runner.ProcFailure(res); err != nil {
+		return l10n.Errorf("security add-generic-password failed: %w", err)
+	}
+	if res.Code != 0 {
+		return l10n.Errorf("security add-generic-password failed (exit %d): %s", res.Code, runner.Snippet(res.Stderr))
 	}
 	return nil
 }
@@ -52,10 +58,13 @@ func (b keychainBackend) Delete(ctx context.Context, key string) error {
 	if err := validateKey(key); err != nil {
 		return err
 	}
-	_, stderr, code := runner.RunProc(ctx, b.run, runner.ProcCommand(runner.SystemDir, "security",
+	res := b.run.Run(ctx, runner.ProcCommand(runner.SystemDir, "security",
 		"delete-generic-password", "-s", Service, "-a", key))
-	if code != 0 && !strings.Contains(stderr, keychain.NotFoundMarker) {
-		return l10n.Errorf("security delete-generic-password failed (exit %d)", code)
+	if err := runner.ProcFailure(res); err != nil {
+		return l10n.Errorf("security delete-generic-password failed: %w", err)
+	}
+	if res.Code != 0 && !strings.Contains(res.Stderr, keychain.NotFoundMarker) {
+		return l10n.Errorf("security delete-generic-password failed (exit %d)", res.Code)
 	}
 	return nil
 }

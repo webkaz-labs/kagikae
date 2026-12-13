@@ -9,17 +9,21 @@ import (
 
 // This file is kae's policy over extern's proc for the call sites that have
 // moved onto proc.Runner (docs/ROADMAP.md § Shared subprocess library
-// (extern)): the request they build, the runner production hands them, and how
-// they read its Result.
+// (extern)): the request they build, the runner production hands them, and the
+// failures they read from its Result.
 
 // ErrInheritedDir refuses a proc request for proc.DirInherit: kae names every
 // child's working directory and inherits none.
 var ErrInheritedDir = l10n.Errorf("the subprocess request inherits kae's working directory")
 
-// ErrIncompleteOutput is RunProc's error for a child whose captured output or
+// ErrIncompleteOutput is ProcFailure's error for a child whose captured output or
 // input was cut short: past the output limit, or pipes still held when the
 // wait for them ran out.
 var ErrIncompleteOutput = l10n.Errorf("the subprocess output or input was cut short")
+
+// ErrStopped is ProcFailure's error for a child that a signal, a stop or a
+// timeout ended before it exited by itself.
+var ErrStopped = l10n.Errorf("the subprocess was stopped before it exited")
 
 // CheckProc is nil for a proc request kae starts, or the refusal: proc's
 // Check, and ErrInheritedDir.
@@ -55,26 +59,28 @@ func (ProcLocal) Run(ctx context.Context, req proc.Request) proc.Result {
 	return proc.Local{}.Run(ctx, req)
 }
 
-// RunProc runs req through r and answers in Run's (stdout, stderr, code) form,
-// so a moved call site reads its result as before:
+// ProcFailure is nil for a run whose child exited by itself with its streams
+// whole, whatever its exit code: the caller reads Code, Stdout and Stderr. It is
+// otherwise why the run gives no exit to read, wrapped so errors.Is reaches it:
 //
-//   - Err set (a refusal, a start that failed, proc.ErrNotFound among them, a
-//     ctx done before the start, a failed stdin read): code 1, Err as stderr.
-//   - Output or input cut short (Overflow, PipesCut, StdinCut): code 1,
-//     ErrIncompleteOutput as stderr. A truncated stdout must not read as a
-//     whole one, nor a child that may have read part of its input as done.
-//   - Otherwise Code with the captured streams; a child ended by a signal, a
-//     stop or a timeout has Code -1, as Local's.
-func RunProc(ctx context.Context, r proc.Runner, req proc.Request) (stdout, stderr string, code int) {
-	return procAnswer(r.Run(ctx, req))
-}
-
-func procAnswer(res proc.Result) (string, string, int) {
+//   - Err (a refusal such as ErrInheritedDir, a start that failed with
+//     proc.ErrNotFound among others, a ctx done before the start, a failed
+//     stdin read), as it is.
+//   - ErrIncompleteOutput for output or input cut short (Overflow, PipesCut,
+//     StdinCut), with the captured stderr: a truncated stdout must not read as
+//     a whole one, nor a child that may have read part of its input as done.
+//   - ErrStopped for a child a signal, a stop or a timeout ended.
+func ProcFailure(res proc.Result) error {
 	switch {
 	case res.Err != nil:
-		return res.Stdout, res.Err.Error(), 1
+		return res.Err
 	case res.Overflow, res.PipesCut, res.StdinCut:
-		return res.Stdout, ErrIncompleteOutput.Error(), 1
+		if stderr := Snippet(res.Stderr); stderr != "" {
+			return l10n.Errorf("%w; its stderr: %s", ErrIncompleteOutput, stderr)
+		}
+		return ErrIncompleteOutput
+	case res.Signaled, res.Stopped:
+		return ErrStopped
 	}
-	return res.Stdout, res.Stderr, res.Code
+	return nil
 }

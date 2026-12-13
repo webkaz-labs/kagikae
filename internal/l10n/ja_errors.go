@@ -144,11 +144,13 @@ var jaErrors = map[string]string{
 	"Claude --settings with --shared-config requires valid permission rules":                      "--shared-config で渡す Claude の --settings には有効な権限ルールを指定してください",
 	"Claude --settings must follow a complete argument":                                           "直前の Claude オプションの値を指定してから --settings を指定してください",
 	// runner: Request.Check and the working directory a command resolves at its entry.
-	"the subprocess request names no program":                                                           "サブプロセスの要求に実行するプログラムがありません",
-	"the subprocess request has no working directory":                                                   "サブプロセスの要求に作業ディレクトリがありません",
-	"the subprocess working directory is not an absolute path":                                          "サブプロセスの作業ディレクトリが絶対パスではありません",
-	"the subprocess request inherits kae's working directory":                                           "サブプロセスの要求が kae の作業ディレクトリを引き継いでいます",
-	"the subprocess output or input was cut short":                                                      "サブプロセスの出力または入力が途中で切れました",
+	"the subprocess request names no program":                  "サブプロセスの要求に実行するプログラムがありません",
+	"the subprocess request has no working directory":          "サブプロセスの要求に作業ディレクトリがありません",
+	"the subprocess working directory is not an absolute path": "サブプロセスの作業ディレクトリが絶対パスではありません",
+	"the subprocess request inherits kae's working directory":  "サブプロセスの要求が kae の作業ディレクトリを引き継いでいます",
+	"the subprocess output or input was cut short":             "サブプロセスの出力または入力が途中で切れました",
+	"%w; its stderr: %s":                          "%w。標準エラー出力: %s",
+	"the subprocess was stopped before it exited": "サブプロセスは終了する前に停止されました",
 	"the current directory no longer exists; change to an existing directory and run the command again": "カレントディレクトリが存在しなくなっています。存在するディレクトリに移動してから、もう一度コマンドを実行してください",
 	"could not establish the run lock guard":                                                            "起動ロックを維持する処理を開始できませんでした",
 	"shared configuration resolves to private storage":                                                  "共有元の設定がアカウント専用の保存先を指しています",
@@ -863,6 +865,13 @@ var jaErrors = map[string]string{
 	"secret-tool store failed (exit %d): %s":                                                                      "secret-tool store が失敗しました（終了コード %d）: %s",
 	"secret-tool clear failed (exit %d): %s":                                                                      "secret-tool clear が失敗しました（終了コード %d）: %s",
 	"secret-tool search failed (exit %d): %s":                                                                     "secret-tool search が失敗しました（終了コード %d）: %s",
+	"security find-generic-password failed: %w":                                                                   "security find-generic-password が失敗しました: %w",
+	"security add-generic-password failed: %w":                                                                    "security add-generic-password が失敗しました: %w",
+	"security delete-generic-password failed: %w":                                                                 "security delete-generic-password が失敗しました: %w",
+	"secret-tool lookup failed: %w":                                                                               "secret-tool lookup が失敗しました: %w",
+	"secret-tool store failed: %w":                                                                                "secret-tool store が失敗しました: %w",
+	"secret-tool clear failed: %w":                                                                                "secret-tool clear が失敗しました: %w",
+	"secret-tool search failed: %w":                                                                               "secret-tool search が失敗しました: %w",
 
 	// internal/patch: atomic writes, and diagnostics of a malformed JSON or
 	// JSONC document a tool wrote, which reach a person inside the artifact and

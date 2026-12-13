@@ -21,15 +21,18 @@ func (b libsecretBackend) Get(ctx context.Context, key string) ([]byte, bool, er
 	if err := validateKey(key); err != nil {
 		return nil, false, err
 	}
-	stdout, stderr, code := runner.RunProc(ctx, b.run, runner.ProcCommand(runner.SystemDir, "secret-tool",
+	res := b.run.Run(ctx, runner.ProcCommand(runner.SystemDir, "secret-tool",
 		"lookup", "service", Service, "key", key))
-	if code != 0 {
-		if strings.TrimSpace(stderr) == "" {
+	if err := runner.ProcFailure(res); err != nil {
+		return nil, false, l10n.Errorf("secret-tool lookup failed: %w", err)
+	}
+	if res.Code != 0 {
+		if strings.TrimSpace(res.Stderr) == "" {
 			return nil, false, nil
 		}
-		return nil, false, l10n.Errorf("secret-tool lookup failed (exit %d): %s", code, runner.Snippet(stderr))
+		return nil, false, l10n.Errorf("secret-tool lookup failed (exit %d): %s", res.Code, runner.Snippet(res.Stderr))
 	}
-	value, err := decodePayload(BackendLibsecret, key, stdout)
+	value, err := decodePayload(BackendLibsecret, key, res.Stdout)
 	if err != nil {
 		return nil, false, err
 	}
@@ -43,9 +46,12 @@ func (b libsecretBackend) Set(ctx context.Context, key string, value []byte) err
 	req := runner.ProcCommand(runner.SystemDir, "secret-tool",
 		"store", "--label", Service+"/"+key, "service", Service, "key", key)
 	req.Stdin = strings.NewReader(encodePayload(value))
-	_, stderr, code := runner.RunProc(ctx, b.run, req)
-	if code != 0 {
-		return l10n.Errorf("secret-tool store failed (exit %d): %s", code, runner.Snippet(stderr))
+	res := b.run.Run(ctx, req)
+	if err := runner.ProcFailure(res); err != nil {
+		return l10n.Errorf("secret-tool store failed: %w", err)
+	}
+	if res.Code != 0 {
+		return l10n.Errorf("secret-tool store failed (exit %d): %s", res.Code, runner.Snippet(res.Stderr))
 	}
 	return nil
 }
@@ -54,10 +60,13 @@ func (b libsecretBackend) Delete(ctx context.Context, key string) error {
 	if err := validateKey(key); err != nil {
 		return err
 	}
-	_, stderr, code := runner.RunProc(ctx, b.run, runner.ProcCommand(runner.SystemDir, "secret-tool",
+	res := b.run.Run(ctx, runner.ProcCommand(runner.SystemDir, "secret-tool",
 		"clear", "service", Service, "key", key))
-	if code != 0 && strings.TrimSpace(stderr) != "" {
-		return l10n.Errorf("secret-tool clear failed (exit %d): %s", code, runner.Snippet(stderr))
+	if err := runner.ProcFailure(res); err != nil {
+		return l10n.Errorf("secret-tool clear failed: %w", err)
+	}
+	if res.Code != 0 && strings.TrimSpace(res.Stderr) != "" {
+		return l10n.Errorf("secret-tool clear failed (exit %d): %s", res.Code, runner.Snippet(res.Stderr))
 	}
 	return nil
 }
@@ -68,16 +77,19 @@ func (b libsecretBackend) Delete(ctx context.Context, key string) error {
 // value leaks (docs/SECURITY.md). A non-zero exit with empty stderr means no
 // items are stored.
 func (b libsecretBackend) Keys(ctx context.Context) ([]string, error) {
-	stdout, stderr, code := runner.RunProc(ctx, b.run, runner.ProcCommand(runner.SystemDir, "secret-tool",
+	res := b.run.Run(ctx, runner.ProcCommand(runner.SystemDir, "secret-tool",
 		"search", "--all", "service", Service))
-	if code != 0 {
-		if strings.TrimSpace(stderr) == "" {
+	if err := runner.ProcFailure(res); err != nil {
+		return nil, l10n.Errorf("secret-tool search failed: %w", err)
+	}
+	if res.Code != 0 {
+		if strings.TrimSpace(res.Stderr) == "" {
 			return nil, nil
 		}
-		return nil, l10n.Errorf("secret-tool search failed (exit %d): %s", code, runner.Snippet(stderr))
+		return nil, l10n.Errorf("secret-tool search failed (exit %d): %s", res.Code, runner.Snippet(res.Stderr))
 	}
 	var keys []string
-	for line := range strings.SplitSeq(stdout, "\n") {
+	for line := range strings.SplitSeq(res.Stdout, "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "attribute.key = "); ok {
 			keys = append(keys, v)
 		}

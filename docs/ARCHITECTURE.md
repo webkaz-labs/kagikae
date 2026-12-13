@@ -120,10 +120,13 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
   `exec.Command` directly, except the bundled `internal/extern/proc`. The call
   sites moved onto `proc.Runner` (the `secret` backends) are handed one by their
   constructor (`secret.Resolve`, given `cmd`'s `procRunner`), build their request
-  with `runner.ProcCommand` and read the result through `runner.RunProc`;
-  production's is `runner.ProcLocal`, `proc.Local` under the directory and
-  environment rules below ([ROADMAP.md](ROADMAP.md) § Shared subprocess library
-  (extern) tracks the moves). A program
+  with `runner.ProcCommand` and read the `proc.Result` itself, with
+  `runner.ProcFailure` naming why a run left no exit to read (its comment lists
+  each reading). Production's runner is `runner.ProcLocal`, `proc.Local` under
+  the directory and environment rules below; `TestProcRunnerConformance` holds
+  `runnertest.Proc`, the test doubles' `proc.Runner` face, to it
+  ([ROADMAP.md](ROADMAP.md) § Shared subprocess library (extern) tracks the
+  moves). A program
   kae starts and does not read — the opener
   (`open` / `xdg-open`) — goes through `runner.Launch`: stdin and stdout to the
   null device, stderr to kae's, and a wait for the opener process only; a runner

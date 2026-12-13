@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -108,6 +110,15 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 			_, err := libsecretBackend{run: runnertest.Proc(failing)}.Keys(ctx)
 			return err
 		}, "secret-tool search failed (exit 1): boom", "secret-tool search が失敗しました（終了コード 1）: boom"},
+		{"libsecret lookup cut short", func() error {
+			_, _, err := libsecretBackend{run: answer(proc.Result{Code: 1, PipesCut: true, Stderr: "boom\n"})}.Get(ctx, "claude")
+			return err
+		}, "secret-tool lookup failed: the subprocess output or input was cut short; its stderr: boom",
+			"secret-tool lookup が失敗しました: サブプロセスの出力または入力が途中で切れました。標準エラー出力: boom"},
+		{"keychain delete stopped", func() error {
+			return keychainBackend{run: answer(proc.Result{Code: -1, Signaled: true, Signal: 9})}.Delete(ctx, "claude")
+		}, "security delete-generic-password failed: the subprocess was stopped before it exited",
+			"security delete-generic-password が失敗しました: サブプロセスは終了する前に停止されました"},
 	}
 	l10ntest.UseJapanese(t)
 	for _, tc := range cases {
@@ -116,5 +127,32 @@ func TestSecretErrorsRenderInJapanese(t *testing.T) {
 	_, err := Resolve(BackendAuto, "linux", dir, lookPathMissing, nil)
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("errors.Is must still find ErrUnavailable under Japanese: %v", err)
+	}
+}
+
+// answer is a proc.Runner whose every run left res: the facts no runner.Runner
+// double can produce.
+type answer proc.Result
+
+func (a answer) Run(context.Context, proc.Request) proc.Result { return proc.Result(a) }
+
+// A run that gave no exit to read is an error errors.Is reaches, never a
+// missing item, even when its stderr says the item could not be found.
+func TestOSStoresReadAFailedRunAsAnError(t *testing.T) {
+	ctx := context.Background()
+	missing := answer(proc.Result{Code: -1, NotStarted: true, Err: proc.ErrNotFound})
+	if _, _, err := (keychainBackend{run: missing}).Get(ctx, "claude"); !errors.Is(err, proc.ErrNotFound) {
+		t.Errorf("keychain get with no security: %v, want ErrNotFound", err)
+	}
+	cut := answer(proc.Result{Code: 44, PipesCut: true, Stderr: "security: could not be found"})
+	if _, found, err := (keychainBackend{run: cut}).Get(ctx, "claude"); found || !errors.Is(err, runner.ErrIncompleteOutput) {
+		t.Errorf("keychain get cut short: found=%v err=%v, want ErrIncompleteOutput", found, err)
+	}
+	if err := (keychainBackend{run: cut}).Delete(ctx, "claude"); !errors.Is(err, runner.ErrIncompleteOutput) {
+		t.Errorf("keychain delete cut short: %v, want ErrIncompleteOutput", err)
+	}
+	stopped := answer(proc.Result{Code: -1, Signaled: true, Signal: 9})
+	if keys, err := (libsecretBackend{run: stopped}).Keys(ctx); keys != nil || !errors.Is(err, runner.ErrStopped) {
+		t.Errorf("libsecret search stopped: keys=%v err=%v, want ErrStopped", keys, err)
 	}
 }

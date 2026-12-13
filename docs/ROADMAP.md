@@ -2137,19 +2137,12 @@ Slices, in order:
    `internal/testutil/runnertest` that checks name, arguments, `Dir`, an
    environment subset and stdin, and a conformance table that the local runner
    and the fake both pass. The canned-response fake stays until the adapters move.
-4. **K7 and later — move adapters onto `proc.Runner`, one at a time.** `secret`
-   has moved: its OS-store backends run through the `proc.Runner` that
-   `secret.Resolve` is given, `cmd`'s `procRunner` (`runner.ProcLocal` in
-   production). The next moves reuse the seam in `internal/runner`:
-   `ProcCommand` builds the request, `ProcLocal` is `proc.Local` under kae's
-   policy (`CheckProc` refuses `proc.DirInherit`, and the child gets `PWD=Dir`
-   as `Local` gives it), and `RunProc` reads a `proc.Result` in `Run`'s
-   `(stdout, stderr, code)` form. `runnertest.Proc` gives a runner double the
-   `proc.Runner` face, and `TestProcRunnerConformance` holds it to `ProcLocal`.
-   Still to move: `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and
-   mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and the owned
-   stdio through `proc.Opener`. The exec guard, the lock and lease stdio, the
-   terminal guard, the Codex connection policy, `LaunchWithEnv` and
+4. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
+   `secret` (the seam it uses is in [ARCHITECTURE.md](ARCHITECTURE.md)
+   § Layering). Still to move: `keychain`, `desktopapp`, `adapter/cursor`, the
+   `cmd` git and mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and
+   the owned stdio through `proc.Opener`. The exec guard, the lock and lease
+   stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
    `QueryWithEnv` stay kae's. Open:
    - **Release archive.** kae links `proc` now: before the next release tag,
      ship `internal/extern/LICENSE` in the archive through `files` in
@@ -2157,7 +2150,8 @@ Slices, in order:
      for the releases that carry it.
    - **The carrier into adapters.** `secret` gets its runner from `cmd` through
      `Resolve`. How an adapter or `keychain`'s functions get one (an
-     `adapter.Env` field or a constructor) is decided with the `keychain` move.
+     `adapter.Env` field, a constructor, or an `App` field in place of `cmd`'s
+     `procRunner` variable) is decided with the `keychain` move.
    - **The bridge in `cmd`'s tests.** `cmd`'s `TestMain` sets `procRunner` to
      `runnertest.DefaultProc`, which answers through `runner.Default`, so its
      fail-loud guard and the stateful `security` doubles serve `secret` and the
@@ -2176,16 +2170,14 @@ Slices, in order:
      built at run time, a call through an injected `runner.Runner` or
      `proc.Runner`, and a `proc.Request` literal are not checked beyond
      `Request.Check` and `runner.CheckProc`.
-   - **Divergences from `proc`.** For a moved call site they are settled: the
-     refusals are `proc`'s and `runner.ErrInheritedDir`, a missing program is
-     `proc.ErrNotFound` in `Err`, `ProcLocal` keeps `PWD=Dir`, and `RunProc`
-     reads `Overflow`, `PipesCut` and `StdinCut` as a failure
-     (`runner.ErrIncompleteOutput`) and a signal or stop as code -1. kae's own
-     `Request` and `Result` keep the older shape until their call sites move.
-     `runner.Environ` stays a kae policy over `proc.FilterEnv` (kae's
-     environment with entries replaced or removed). `Launch` and
-     `LaunchWithEnv` have no `proc.Runner` counterpart: they return before the
-     program's descendants and do not capture output.
+   - **Divergences of the unmoved call sites.** kae's own `Result` lacks
+     `Signaled`, `TimedOut`, `Stopped`, `PipesCut`, `StdinCut`, `Overflow` and
+     `Elapsed`; its `Request` lacks `Stdout`/`Stderr` writers, `Timeout`,
+     `OutputLimit`, `Group` and `ExtraFiles`. Its refusals are its own errors,
+     not `proc`'s, and a missing program is the start's error rather than
+     `proc.ErrNotFound`. `Launch` and `LaunchWithEnv` have no `proc.Runner`
+     counterpart: they return before the program's descendants and do not
+     capture output.
 
 **承認（2026-12-13）:** 作業ディレクトリに意味のないツール（`security`、`secret-tool`、`osascript`、`launchctl`、`open -b`）には `Dir` として `/` を渡す。
 

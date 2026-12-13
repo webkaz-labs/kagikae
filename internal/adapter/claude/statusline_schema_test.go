@@ -1,9 +1,6 @@
 package claude
 
 import (
-	"bytes"
-	"os"
-	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -17,46 +14,35 @@ import (
 // It is open, test-only and not embedded in kae.
 const statuslineInputSchema = "testdata/statusline-input.schema.json"
 
-var statuslineSchema = sync.OnceValues(func() (*jsonschema.Schema, error) {
-	return jsonschema.NewCompiler().Compile(statuslineInputSchema + "#/$defs/statusline_input")
-})
+var statuslineCompiler = sync.OnceValue(jsonschema.NewCompiler)
 
-// validateStatuslineInput fails unless a fixture is upstream's statusline
-// input as the schema documents it.
-func validateStatuslineInput(t *testing.T, input string) {
-	t.Helper()
-	schema, err := statuslineSchema()
+// validateStatusline checks value against #/$defs/def.
+func validateStatusline(def, value string) error {
+	schema, err := statuslineCompiler().Compile(statuslineInputSchema + "#/$defs/" + def)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	value, err := jsonschema.UnmarshalJSON(strings.NewReader(input))
-	if err == nil {
-		err = schema.Validate(value)
-	}
+	instance, err := jsonschema.UnmarshalJSON(strings.NewReader(value))
 	if err != nil {
-		t.Fatalf("fixture is not a statusline input: %v\n%s", err, input)
+		return err
 	}
+	return schema.Validate(instance)
 }
 
-// TestStatuslineInputSchema holds the decode types and the schema to the same
-// keys, and the schema open.
-func TestStatuslineInputSchema(t *testing.T) {
-	document, err := os.ReadFile(statuslineInputSchema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(document, []byte(`"additionalProperties": false`)) {
-		t.Error("the schema must stay open: upstream adds keys")
-	}
-	mismatches, err := jsonkeys.SchemaMismatches(document, "json", map[string][]jsonkeys.Source{
-		"statusline_input": {{Type: reflect.TypeFor[statuslineInput]()}},
-		"rate_limits":      {{Type: reflect.TypeFor[statuslineRateLimits]()}},
-		"rate_window":      {{Type: reflect.TypeFor[statuslineWindow]()}},
+func TestStatuslineInputSchemaMatchesDecodeTypes(t *testing.T) {
+	jsonkeys.CheckUpstreamTypes(t, statuslineInputSchema, map[string][]jsonkeys.Source{
+		"statusline_input": {jsonkeys.Src[statuslineInput]()},
+		"rate_limits":      {jsonkeys.Src[statuslineRateLimits]()},
+		"rate_window":      {jsonkeys.Src[statuslineWindow]()},
 	})
-	if err != nil {
-		t.Fatal(err)
+}
+
+// TestStatuslineInputFixturesMatchSchema validates the inputs of the statusline
+// contract cases.
+func TestStatuslineInputFixturesMatchSchema(t *testing.T) {
+	var inputs []string
+	for _, tc := range usageFromStatuslineCases {
+		inputs = append(inputs, tc.input)
 	}
-	for _, mismatch := range mismatches {
-		t.Error(mismatch)
-	}
+	jsonkeys.CheckUpstreamFixtures(t, []jsonkeys.Fixtures{{Def: "statusline_input", Values: inputs}}, validateStatusline)
 }

@@ -19,21 +19,33 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
+// The replies the managed refresh fake answers with; TestAppServerFixtures
+// validates each against the App Server schema.
+const (
+	// account/read
+	managedPrincipal        = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}`
+	managedSignedOutAccount = `{"account":null,"requiresOpenaiAuth":true}`
+	// accountSession/list
+	managedSignedOutSessions = `{"activeSessionId":null,"sessions":[]}`
+)
+
+// managedSession is an accountSession/list reply naming one active session.
+func managedSession(owner, user, workspace string) string {
+	return fmt.Sprintf(`{"activeSessionId":%q,"sessions":[{"sessionId":%q,"isActive":true,"userId":%q,"selectedWorkspaceAccountId":%q}]}`,
+		owner, owner, user, workspace)
+}
+
 func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 	const user, workspace, grant = "fixture-user", "fixture-workspace", "managed"
-	const principal = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}`
 	claims := ownerClaims{user: user, workspace: workspace}
 	bearer := makeJWT(`{"exp":1800000000,"https://api.openai.com/auth":{"chatgpt_user_id":"fixture-user","chatgpt_account_id":"fixture-workspace"}}`)
 	stored := fmt.Appendf(nil, `{"auth_mode":"chatgpt","tokens":{"id_token":%q,"access_token":%q,"account_id":%q,"login_owner_id":%q}}`, claims.jwt(), bearer, workspace, grant)
 	session := func(owner, user, workspace string) jsontext.Value {
-		return jsontext.Value(fmt.Sprintf(`{"activeSessionId":%q,"sessions":[{"sessionId":%q,"isActive":true,"userId":%q,"selectedWorkspaceAccountId":%q}]}`,
-			owner, owner, user, workspace))
+		return jsontext.Value(managedSession(owner, user, workspace))
 	}
 	active := session(grant, user, workspace)
-	signedOut := jsontext.Value(`{"activeSessionId":null,"sessions":[]}`)
-	signedOutAccount := jsontext.Value(`{"account":null,"requiresOpenaiAuth":true}`)
-	validateAppServer(t, "account_read_result", principal, string(signedOutAccount))
-	validateAppServer(t, "account_session_list_result", string(active), string(signedOut))
+	signedOut := jsontext.Value(managedSignedOutSessions)
+	signedOutAccount := jsontext.Value(managedSignedOutAccount)
 	for _, tc := range []struct {
 		name                   string
 		initial, before, after jsontext.Value
@@ -65,9 +77,9 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 					if tc.account != nil {
 						return tc.account, nil
 					}
-					return jsontext.Value(principal), nil
+					return jsontext.Value(managedPrincipal), nil
 				case 4:
-					return jsontext.Value(principal), nil
+					return jsontext.Value(managedPrincipal), nil
 				case 7:
 					if tc.initial != nil {
 						return tc.initial, nil
@@ -98,6 +110,21 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 	}
 }
 
+// The replies officialQuotaFixture prints, by method; TestAppServerFixtures
+// validates each against the App Server schema. Its account/updated
+// notification is one kae skips unread.
+const (
+	quotaInitializeResult = `{}`
+	// account/read, before and after the quota read; quotaExtraResult is a
+	// second reply to the last one.
+	quotaTrialAccount    = `{"account":{"type":"chatgpt"},"userId":"trial-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}`
+	quotaSwitchedAccount = `{"account":{"type":"chatgpt"},"userId":"other-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}`
+	quotaExtraResult     = `{"fixture":"PRIVATE"}`
+	// account/rateLimits/read
+	quotaTrialLimits = `{"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}`
+	quotaTrialDenied = `{"ordinaryUsageAllowed":false,"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}`
+)
+
 const officialQuotaFixture = `#!/bin/sh
 [ "$#" -eq 7 ] &&
 [ "$1" = app-server ] && [ "$2" = --listen ] && [ "$3" = stdio:// ] &&
@@ -111,28 +138,28 @@ expect() {
     printf '%s\n' "$1" >> requests
 }
 expect initialize '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}'
-printf '%s\n' '{"id":1,"result":{}}'
+printf '%s\n' '{"id":1,"result":` + quotaInitializeResult + `}'
 expect initialized '{"method":"initialized"}'
 expect before '{"id":2,"method":"account/read","params":{"refreshToken":false}}'
 printf '%s\n' '{"method":"account/updated","params":{"type":"chatgpt"},"metadata":{"source":"fixture"}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"account":{"type":"chatgpt"},"userId":"trial-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":` + quotaTrialAccount + `}'
 expect quota '{"id":3,"method":"account/rateLimits/read"}'
 if [ "$KAE_FIXTURE_MODE" = stall ]; then
     IFS= read -r request
     exit 83
 fi
 case "$KAE_FIXTURE_MODE" in
-denied*) printf '%s\n' '{"id":3,"result":{"ordinaryUsageAllowed":false,"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}}' ;;
-*) printf '%s\n' '{"id":3,"result":{"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}}' ;;
+denied*) printf '%s\n' '{"id":3,"result":` + quotaTrialDenied + `}' ;;
+*) printf '%s\n' '{"id":3,"result":` + quotaTrialLimits + `}' ;;
 esac
 expect after '{"id":4,"method":"account/read","params":{"refreshToken":false}}'
-after_user=trial-user
 if [ "$KAE_FIXTURE_MODE" = denied-switched ]; then
-    after_user=other-user
+    printf '%s\n' '{"id":4,"result":` + quotaSwitchedAccount + `}'
+else
+    printf '%s\n' '{"id":4,"result":` + quotaTrialAccount + `}'
 fi
-printf '%s\n' '{"id":4,"result":{"account":{"type":"chatgpt"},"userId":"'"$after_user"'","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}}'
 if [ "$KAE_FIXTURE_MODE" = duplicate ]; then
-    printf '%s\n' '{"id":4,"result":{"fixture":"PRIVATE"}}'
+    printf '%s\n' '{"id":4,"result":` + quotaExtraResult + `}'
 fi
 printf '%s\n' 'PRIVATE' >&2
 if IFS= read -r request; then

@@ -1,0 +1,166 @@
+package jsonkeys
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// An upstream schema documents the keys kae reads of a payload another program
+// writes (docs/VALIDATION.md § Report schema checks). It stays open, and each
+// $defs entry names exactly the keys of the decode types that read it. The
+// validator stays out of this package (depguard), so a caller passes its own.
+
+// Source is a decode type that reads a $defs entry, at Prefix inside it.
+type Source struct {
+	prefix string
+	typ    reflect.Type
+}
+
+// Src is a decode type that reads a whole $defs entry.
+func Src[T any]() Source { return Source{typ: reflect.TypeFor[T]()} }
+
+// SrcAt is a decode type that reads the object at key path at inside a $defs
+// entry, such as "workspaceRouting".
+func SrcAt[T any](at string) Source { return Source{prefix: at + ".", typ: reflect.TypeFor[T]()} }
+
+// SchemaMismatches lists how an upstream schema document departs from the
+// decode types that read it under the json tag: an object closed by
+// additionalProperties or unevaluatedProperties false, a $defs entry without
+// sources or sources without an entry, and an entry whose key paths differ from
+// the union of its sources' key paths. It does not follow $ref, so a referenced
+// entry is compared with its own sources.
+func SchemaMismatches(document []byte, defs map[string][]Source) ([]string, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(document, &doc); err != nil {
+		return nil, err
+	}
+	mismatches := closedObjects(doc, "#")
+	entries, _ := doc["$defs"].(map[string]any)
+	for name, schema := range entries {
+		sources, ok := defs[name]
+		if !ok {
+			mismatches = append(mismatches, fmt.Sprintf("#/$defs/%s has no decode type", name))
+			continue
+		}
+		var read []string
+		for _, source := range sources {
+			for _, line := range Paths(source.typ, "json") {
+				path, _, _ := strings.Cut(line, " ")
+				read = append(read, source.prefix+strings.TrimSuffix(path, "?"))
+			}
+		}
+		slices.Sort(read)
+		read = slices.Compact(read)
+		if named := schemaKeyPaths(schema); !slices.Equal(named, read) {
+			mismatches = append(mismatches, fmt.Sprintf("#/$defs/%s names %v; its decode types read %v", name, named, read))
+		}
+	}
+	for name := range defs {
+		if _, ok := entries[name]; !ok {
+			mismatches = append(mismatches, fmt.Sprintf("no #/$defs/%s", name))
+		}
+	}
+	slices.Sort(mismatches)
+	return mismatches, nil
+}
+
+// closedObjects lists the schema locations under node that refuse unknown
+// keys, which an upstream schema must not: upstream adds keys.
+func closedObjects(node any, at string) []string {
+	var closed []string
+	switch node := node.(type) {
+	case map[string]any:
+		for _, keyword := range []string{"additionalProperties", "unevaluatedProperties"} {
+			if node[keyword] == false {
+				closed = append(closed, fmt.Sprintf("%s sets %s false; an upstream schema stays open", at, keyword))
+			}
+		}
+		for key, child := range node {
+			closed = append(closed, closedObjects(child, at+"/"+key)...)
+		}
+	case []any:
+		for i, child := range node {
+			closed = append(closed, closedObjects(child, fmt.Sprintf("%s/%d", at, i))...)
+		}
+	}
+	return closed
+}
+
+// schemaKeyPaths lists the key paths schema names in Paths' form, through
+// properties, items, additionalProperties and the branches of anyOf, oneOf and
+// allOf, without following $ref.
+func schemaKeyPaths(schema any) []string {
+	var keys []string
+	var walk func(node any, prefix string)
+	walk = func(node any, prefix string) {
+		object, _ := node.(map[string]any)
+		properties, _ := object["properties"].(map[string]any)
+		for key, child := range properties {
+			path := key
+			if prefix != "" {
+				path = prefix + "." + key
+			}
+			keys = append(keys, path)
+			walk(child, path)
+		}
+		if items, ok := object["items"]; ok {
+			walk(items, prefix+"[]")
+		}
+		if values, ok := object["additionalProperties"].(map[string]any); ok {
+			walk(values, prefix+"{}")
+		}
+		for _, keyword := range []string{"anyOf", "oneOf", "allOf"} {
+			branches, _ := object[keyword].([]any)
+			for _, branch := range branches {
+				walk(branch, prefix)
+			}
+		}
+	}
+	walk(schema, "")
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
+
+// CheckUpstreamTypes fails t for each of SchemaMismatches' findings on the
+// upstream schema at path.
+func CheckUpstreamTypes(t testing.TB, path string, defs map[string][]Source) {
+	t.Helper()
+	document, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mismatches, err := SchemaMismatches(document, defs)
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	for _, mismatch := range mismatches {
+		t.Errorf("%s: %s", path, mismatch)
+	}
+}
+
+// Fixtures are a test's fake payloads that must match one $defs entry.
+type Fixtures struct {
+	Def    string
+	Values []string
+}
+
+// CheckUpstreamFixtures fails t for each value validate refuses against its
+// entry, and for an entry given no values.
+func CheckUpstreamFixtures(t testing.TB, fixtures []Fixtures, validate func(def, value string) error) {
+	t.Helper()
+	for _, set := range fixtures {
+		if len(set.Values) == 0 {
+			t.Errorf("#/$defs/%s: no fixtures", set.Def)
+		}
+		for _, value := range set.Values {
+			if err := validate(set.Def, value); err != nil {
+				t.Errorf("fixture does not match #/$defs/%s: %v\n%s", set.Def, err, value)
+			}
+		}
+	}
+}

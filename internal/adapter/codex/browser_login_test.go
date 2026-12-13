@@ -11,6 +11,30 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
+// The replies browserLoginFixture prints, by method; TestAppServerFixtures
+// validates each against the App Server schema.
+const (
+	loginInitializeResult = `{}`
+	// config/read
+	loginConfigKeyring = `{"config":{"cli_auth_credentials_store":"keyring","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}`
+	loginConfigFile    = `{"config":{"cli_auth_credentials_store":"file","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}`
+	// account/read, before and after the login
+	loginAccountOccupied    = `{"account":{"type":"chatgpt"}}`
+	loginAccountEmpty       = `{"account":null,"workspaceRouting":null}`
+	loginAccountNoWorkspace = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":null}`
+	loginAccount            = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}`
+	// account/login/start; loginDeviceCodeStart is a printf format taking the
+	// verification URL and the user code.
+	loginDeviceCodeStart = `{"type":"chatgptDeviceCode","loginId":"fixture-login","verificationUrl":"%s","userCode":"%s"}`
+	loginStartForeignURL = `{"type":"chatgpt","loginId":"fixture-login","authUrl":"https://example.com/private"}`
+	loginStart           = `{"type":"chatgpt","loginId":"fixture-login","authUrl":"` + browserLoginFixtureURL + `"}`
+	// account/login/completed params
+	loginOtherSucceeded = `{"loginId":"other-login","success":true,"error":null}`
+	loginFailed         = `{"loginId":"fixture-login","success":false,"error":"PRIVATE"}`
+	loginOtherFailed    = `{"loginId":"other-login","success":false,"error":"PRIVATE"}`
+	loginSucceeded      = `{"loginId":"fixture-login","success":true,"error":null}`
+)
+
 const (
 	browserLoginFixtureURL = "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=fixture"
 	browserLoginFixture    = `#!/bin/sh
@@ -26,26 +50,26 @@ expect() {
     IFS= read -r request && [ "$request" = "$1" ] || exit 82
 }
 expect '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_browser_login","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}'
-printf '%s\n' '{"id":1,"result":{}}'
+printf '%s\n' '{"id":1,"result":` + loginInitializeResult + `}'
 expect '{"method":"initialized"}'
 expect '{"id":2,"method":"config/read","params":{"includeLayers":false}}'
 if [ "$KAE_FIXTURE_MODE" = managed-store ]; then
-    printf '%s\n' '{"id":2,"result":{"config":{"cli_auth_credentials_store":"keyring","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}}'
+    printf '%s\n' '{"id":2,"result":` + loginConfigKeyring + `}'
     if IFS= read -r request; then
         : > unexpected
     fi
     exit 0
 fi
-printf '%s\n' '{"id":2,"result":{"config":{"cli_auth_credentials_store":"file","chatgpt_base_url":"https://chatgpt.com/backend-api/"}}}'
+printf '%s\n' '{"id":2,"result":` + loginConfigFile + `}'
 expect '{"id":3,"method":"account/read","params":{"refreshToken":false}}'
 if [ "$KAE_FIXTURE_MODE" = occupied ]; then
-    printf '%s\n' '{"id":3,"result":{"account":{"type":"chatgpt"}}}'
+    printf '%s\n' '{"id":3,"result":` + loginAccountOccupied + `}'
     if IFS= read -r request; then
         : > unexpected
     fi
     exit 0
 fi
-printf '%s\n' '{"id":3,"result":{"account":null,"workspaceRouting":null}}'
+printf '%s\n' '{"id":3,"result":` + loginAccountEmpty + `}'
 if [ "$KAE_FIXTURE_LOGIN_TYPE" = device-code ]; then
     expect '{"id":4,"method":"account/login/start","params":{"type":"chatgptDeviceCode"}}'
     case "$KAE_FIXTURE_MODE" in
@@ -58,40 +82,40 @@ if [ "$KAE_FIXTURE_LOGIN_TYPE" = device-code ]; then
         long-code) code='ABCD-123456' ;;
         *) code='ABCD-1234' ;;
     esac
-    printf '{"id":4,"result":{"type":"chatgptDeviceCode","loginId":"fixture-login","verificationUrl":"%s","userCode":"%s"}}\n' "$address" "$code"
+    printf '{"id":4,"result":` + loginDeviceCodeStart + `}\n' "$address" "$code"
 else
     expect '{"id":4,"method":"account/login/start","params":{"type":"chatgpt"}}'
     if [ "$KAE_FIXTURE_MODE" = rejected-url ]; then
-        printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"https://example.com/private"}}'
+        printf '%s\n' '{"id":4,"result":` + loginStartForeignURL + `}'
         exit 0
     fi
-    printf '%s\n' '{"id":4,"result":{"type":"chatgpt","loginId":"fixture-login","authUrl":"` + browserLoginFixtureURL + `"}}'
+    printf '%s\n' '{"id":4,"result":` + loginStart + `}'
 fi
 case "$KAE_FIXTURE_MODE" in
     wrong-id)
-        printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"other-login","success":true,"error":null}}'
-        printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":false,"error":"PRIVATE"}}'
+        printf '%s\n' '{"method":"account/login/completed","params":` + loginOtherSucceeded + `}'
+        printf '%s\n' '{"method":"account/login/completed","params":` + loginFailed + `}'
         if IFS= read -r request; then
             : > unexpected
         fi
         exit 0
         ;;
     provider-failure)
-        printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":false,"error":"PRIVATE"}}'
+        printf '%s\n' '{"method":"account/login/completed","params":` + loginFailed + `}'
         exit 0
         ;;
 esac
-printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"other-login","success":false,"error":"PRIVATE"}}'
-printf '%s\n' '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":true,"error":null}}'
+printf '%s\n' '{"method":"account/login/completed","params":` + loginOtherFailed + `}'
+printf '%s\n' '{"method":"account/login/completed","params":` + loginSucceeded + `}'
 expect '{"id":5,"method":"account/read","params":{"refreshToken":false}}'
 if [ "${KAE_FIXTURE_CHECK_WAIT-}" = yes ] && [ ! -f wait-finished ]; then
     : > early-readback
     exit 84
 fi
 if [ "$KAE_FIXTURE_MODE" = unknown-workspace ]; then
-    printf '%s\n' '{"id":5,"result":{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":null}}'
+    printf '%s\n' '{"id":5,"result":` + loginAccountNoWorkspace + `}'
 else
-    printf '%s\n' '{"id":5,"result":{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}}'
+    printf '%s\n' '{"id":5,"result":` + loginAccount + `}'
 fi
 if IFS= read -r request; then
     : > unexpected

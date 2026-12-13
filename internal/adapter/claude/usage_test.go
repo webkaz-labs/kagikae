@@ -17,32 +17,34 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
+// usageFromStatuslineCases are statusline inputs Claude writes, with the
+// windows each yields; TestStatuslineInputFixturesMatchSchema validates them.
+var usageFromStatuslineCases = []struct {
+	name       string
+	input      string
+	wantFormat string
+	wantKeys   []string
+}{
+	{
+		name:       "both windows ignores unrelated fields",
+		input:      `{"session_id":"SECRET-SESSION","transcript_path":"SECRET-PATH","rate_limits":{"five_hour":{"used_percentage":42.5,"resets_at":1800000000},"seven_day":{"used_percentage":80,"resets_at":1800003600}},"other":"SECRET-OTHER"}`,
+		wantFormat: "5h 42% · 7d 80%", wantKeys: []string{"fiveHour", "sevenDay"},
+	},
+	{
+		name:       "one window",
+		input:      `{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1800000000}}}`,
+		wantFormat: "5h 12%", wantKeys: []string{"fiveHour"},
+	},
+	{
+		name:       "one window with missing reset",
+		input:      `{"rate_limits":{"seven_day":{"used_percentage":12}}}`,
+		wantFormat: "7d 12%", wantKeys: []string{"sevenDay"},
+	},
+}
+
 func TestUsageFromStatusline(t *testing.T) {
-	tests := []struct {
-		name       string
-		input      string
-		wantFormat string
-		wantKeys   []string
-	}{
-		{
-			name:       "both windows ignores unrelated fields",
-			input:      `{"session_id":"SECRET-SESSION","transcript_path":"SECRET-PATH","rate_limits":{"five_hour":{"used_percentage":42.5,"resets_at":1800000000},"seven_day":{"used_percentage":80,"resets_at":1800003600}},"other":"SECRET-OTHER"}`,
-			wantFormat: "5h 42% · 7d 80%", wantKeys: []string{"fiveHour", "sevenDay"},
-		},
-		{
-			name:       "one window",
-			input:      `{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1800000000}}}`,
-			wantFormat: "5h 12%", wantKeys: []string{"fiveHour"},
-		},
-		{
-			name:       "one window with missing reset",
-			input:      `{"rate_limits":{"seven_day":{"used_percentage":12}}}`,
-			wantFormat: "7d 12%", wantKeys: []string{"sevenDay"},
-		},
-	}
-	for _, tc := range tests {
+	for _, tc := range usageFromStatuslineCases {
 		t.Run(tc.name, func(t *testing.T) {
-			validateStatuslineInput(t, tc.input)
 			body, windows, ok := UsageFromStatusline([]byte(tc.input))
 			if !ok || usagelimit.Format(windows) != tc.wantFormat {
 				t.Fatalf("windows = %v, ok=%v", windows, ok)

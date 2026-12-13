@@ -691,6 +691,14 @@ func TestSchemaCommandPrintsTheSchema(t *testing.T) {
 // an enum, a const or a $ref, or be listed below.
 var tokenFieldName = regexp.MustCompile(`^(tool|status|state|scope|reason|source|driver|kind|route|action|outcome|code|mode|observed|contract|stage|occupancy|method)$|_(status|state|reason|kind|mode|source|scope|code|adoption|backend)$`)
 
+// tokenFieldPaths are token fields whose names tokenFieldName misses.
+var tokenFieldPaths = []string{
+	"doctor_report/properties/platform", // runtime.GOOS of a build kae ships
+	"relogin_preview_report/properties/evidence",
+	"uninstall_report/properties/discovery",
+	"uninstall_report/properties/integrations",
+}
+
 // freeTokenNamedFields are fields tokenFieldName matches that hold no fixed
 // vocabulary.
 var freeTokenNamedFields = map[string]string{
@@ -700,6 +708,11 @@ var freeTokenNamedFields = map[string]string{
 // unboundTokenFields are the token fields still typed as plain strings
 // (docs/ROADMAP.md § JSON report schema). Binding one removes it here.
 var unboundTokenFields = []string{
+	"codex_connection_thread/properties/turn_state",
+	"doctor_report/properties/platform",
+	"relogin_preview_report/properties/evidence",
+	"uninstall_report/properties/discovery",
+	"uninstall_report/properties/integrations",
 	"account_rename_report/properties/tool",
 	"account_rm_report/properties/tool",
 	"account_row/properties/driver",
@@ -797,8 +810,10 @@ var unboundTokenFields = []string{
 	"window_conflict/properties/reason",
 }
 
-// TestTokenFieldsAreBound fails a token-named string field that is neither
-// bound nor listed, and a listed field that is now bound or gone.
+// TestTokenFieldsAreBound fails a token field, one tokenFieldName matches or
+// tokenFieldPaths names, that is a plain string (or a plain string or null)
+// and neither bound nor listed, and a listed field that is now bound or gone.
+// It reads the raw document, where a field's path is its place in the file.
 func TestTokenFieldsAreBound(t *testing.T) {
 	var document struct {
 		Defs map[string]any `json:"$defs"`
@@ -806,7 +821,31 @@ func TestTokenFieldsAreBound(t *testing.T) {
 	if err := json.Unmarshal(reportschema.Document, &document); err != nil {
 		t.Fatal(err)
 	}
-	var unbound []string
+	plainString := func(node any) bool {
+		leaf, ok := node.(map[string]any)
+		return ok && leaf["type"] == "string" && leaf["enum"] == nil && leaf["const"] == nil &&
+			leaf["format"] == nil && leaf["pattern"] == nil
+	}
+	// unboundLeaf is a plain string, or an anyOf of a plain string and null.
+	unboundLeaf := func(node any) bool {
+		if plainString(node) {
+			return true
+		}
+		object, _ := node.(map[string]any)
+		branches, _ := object["anyOf"].([]any)
+		texts, others := 0, 0
+		for _, branch := range branches {
+			switch {
+			case plainString(branch):
+				texts++
+			case reflect.DeepEqual(branch, map[string]any{"type": "null"}):
+			default:
+				others++
+			}
+		}
+		return texts == 1 && others == 0
+	}
+	var unbound, fields []string
 	var walk func(node any, path string)
 	walk = func(node any, path string) {
 		object, ok := node.(map[string]any)
@@ -816,8 +855,8 @@ func TestTokenFieldsAreBound(t *testing.T) {
 		properties, _ := object["properties"].(map[string]any)
 		for name, value := range properties {
 			field := path + "/properties/" + name
-			if leaf, ok := value.(map[string]any); ok && leaf["type"] == "string" && tokenFieldName.MatchString(name) &&
-				leaf["enum"] == nil && leaf["const"] == nil && leaf["format"] == nil && leaf["pattern"] == nil {
+			fields = append(fields, field)
+			if (tokenFieldName.MatchString(name) || slices.Contains(tokenFieldPaths, field)) && unboundLeaf(value) {
 				unbound = append(unbound, field)
 			}
 			walk(value, field)
@@ -843,6 +882,11 @@ func TestTokenFieldsAreBound(t *testing.T) {
 	for _, field := range unboundTokenFields {
 		if !slices.Contains(unbound, field) {
 			t.Errorf("%s is bound or gone: remove it from unboundTokenFields", field)
+		}
+	}
+	for _, field := range tokenFieldPaths {
+		if !slices.Contains(fields, field) {
+			t.Errorf("%s is gone: remove it from tokenFieldPaths", field)
 		}
 	}
 	for field := range freeTokenNamedFields {

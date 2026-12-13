@@ -148,8 +148,9 @@ string), and `null` admitted wherever a nil value, or a pointer to a nil slice
 or map, encodes as `null`; that every report `$defs` entry has a Go type; and
 that the annotated `docs/CLI.md` examples validate, every ```` ```json ````
 block under its § JSON Reports carrying a schema marker or a
-`<!-- schema: none, ... -->` reason. It walks the compiled schema
-(`*jsonschema.Schema`) and reads the raw document only for the `$defs` names.
+`<!-- schema: none, ... -->` reason. The type comparison walks the compiled schema (`*jsonschema.Schema`)
+and reads the raw document only for the `$defs` names; the token-field check
+below walks the raw document, where a field's path is its place in the file.
 Types carry the rest: a field whose schema has an enum must have a
 `constants.Enum` type whose `Tokens` equal the enum, and an always-written list
 or map uses `reportschema.List` or `Map`, which encode nil as `[]` or `{}`. The
@@ -161,9 +162,11 @@ validates the reports a command builds with no accounts, bindings or history.
 A report that needs a reading, a stream, a captured account, a binding or a
 tool's process is validated by its command's own tests; `kae __install`'s
 receipt, which needs a staged binary, is held by the type comparison alone.
-`TestTokenFieldsAreBound` finds token fields by name only (`tool`, `status`,
-`*_reason` and the like): a plain string field so named must be bound or
-listed as unbound, and a token field with another name escapes it.
+`TestTokenFieldsAreBound` finds token fields by name (`tool`, `status`,
+`*_reason` and the like) and by a short list of paths for those the names miss:
+such a field typed as a plain string, or as a plain string or `null`, must be
+bound or listed as unbound. A new token field whose name the rule misses
+escapes it until it is added to the path list.
 The `depguard` rule in
 `.golangci.yml` refuses the validator
 (`github.com/santhosh-tekuri/jsonschema/v6`) in non-test files; it sees direct

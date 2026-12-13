@@ -277,6 +277,10 @@ func TestReportSchemaIsClosed(t *testing.T) {
 	}
 	for _, s := range all {
 		path, isObject := schemaPath(s), s.Types != nil && slices.Contains(s.Types.ToStrings(), "object")
+		if s.Types != nil && len(s.Types.ToStrings()) > 1 {
+			// The token-field walk reads a nullable value only as an anyOf.
+			t.Errorf("%s: more than one type; write a nullable value as an anyOf with null", path)
+		}
 		if unwalkedKeyword(s) {
 			t.Errorf("%s: a subschema keyword the closed check does not walk", path)
 		}

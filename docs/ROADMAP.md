@@ -397,28 +397,19 @@ The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's
 credential source, records the bindings that opt in, re-renders them when the
 selection changes and defines which generations stay referenced. No command
-offers the opt-in yet, and kae removes no generation. Before Pin, `use -i` and
-`run -i` refer to the managed login by default:
+offers the opt-in yet, and kae removes no generation. The prerequisites the
+2026-12-13 decisions below settled are in the owning docs. Before Pin, `use -i`
+and `run -i` refer to the managed login by default, these remain open:
 
-- define what `kae relogin` without an account and `kae preservation restore`
-  do in a directory whose fragment names a generation: today both take the
-  generation as the directory's credential and can write it without holding
-  the native lease. `kae doctor` also reports nothing about a managed binding's
-  login yet ([Managed login source](ADAPTERS.md#managed-login-source));
-- `kae run` without an account and the statusline scope read the shell's
-  credential variable: in an opted-in shell a generation path reads as a
-  managed launch path, so `kae run` refuses and the statusline reports an
-  unmanaged scope;
-- the readers disagree on spelling: renewal accepts any verified spelling of
-  the data directory, the others only the configured and canonical ones;
-- re-running `kae pin` and `kae use -i` must adopt the selected generation,
-  and the re-render warning should then name that remedy;
-- `kae account rename` drops the record today and the fragment returns to the
-  credential store (decided below);
-- a mixed install (decided below): an older kae drops the record, which
-  leaves the global fragment out of step with state until the next write of
-  `synced`, and its Codex quota reads stop as unsafe on the unknown field
-  ([DATA-MODEL.md](DATA-MODEL.md) § State).
+- what `kae relogin` without an account does for the global isolated binding
+  on a managed login: it keeps the global form today, which the decision below
+  leaves undecided;
+- a renamed account keeps its records, but the managed login stays under the
+  old name's path, because its Keychain item is named from the generation
+  path. The new name has no selection of its own, readers attribute the
+  generation to the old name, and the next re-render or re-pin of that
+  binding returns it to the credential store. Decide how a renamed account
+  reaches the same managed login.
 
 Before any generation is removed, resolve use of a previous generation that
 holds no native lease: `claude` started directly in a bound directory and

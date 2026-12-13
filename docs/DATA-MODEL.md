@@ -337,10 +337,11 @@ pointer = "/oauthAccount"
 secret_ref = "claude/main/oauth_account"
 ```
 
-`tool` names the `<tool>` directory the file sits in. A file whose `tool` is
-empty or names another tool is unreadable, like one that does not parse: the
-command that reads it fails with that file named rather than report the account
-under a tool kae does not know.
+`tool` names the `<tool>` directory the file sits in. Reading a file whose `tool`
+is empty or names another tool is an error, as for a file that does not parse.
+An inventory command (`kae ls`, `kae status`) fails with that file named; a
+best-effort reader, such as a freshness or statusline check, treats the account
+as absent.
 
 `[artifacts.oauth_account]` (claude only) is claude's identity cache, not a
 credential — it is switched so the UI and `kae add` report the applied account

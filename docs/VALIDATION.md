@@ -423,7 +423,9 @@ the walk or, for a `files` entry, its index, with the kind of violation.
 The scan reads every regular file in the tree, `MANIFEST.json` included, and
 reports the file, line and kind of each finding without repeating the matched text.
 It also matches each file's path; a finding in a path, or in the content of a
-file whose path matches, names the file by its position in the walk. It looks for:
+file whose path matches, names the file by its position in the walk, as it does a
+file whose name breaks the component rule. A path is matched with the tree root as
+`/`, so `home/<name>/` right under the root counts as a home path. It looks for:
 
 - a private key block, or an AWS access key, GitHub, Slack, Anthropic or OpenAI
   token, or Google API key in its published shape, also when letters, digits or

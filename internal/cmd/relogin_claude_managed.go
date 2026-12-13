@@ -154,7 +154,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			}
 		}()
 	}
-	previous, err := app.checkManagedClaudeRelogin(ctx, name, scheduled == nil)
+	replaced, err := app.checkManagedClaudeRelogin(ctx, name, scheduled == nil)
 	if err != nil {
 		return err
 	}
@@ -179,15 +179,15 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	if err != nil {
 		return err
 	}
-	if current != previous {
+	if current != replaced {
 		return errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 			withReason(constants.ReloginReasonUnavailable)
 	}
 	// The selector the new generation is published into is the account's own;
 	// after a rename it differs from the one the login replaced.
-	ownPrevious := previous
+	previous := replaced
 	if loginHome != ownHome {
-		if ownPrevious, err = app.selectedClaudeNativeHome(ownHome); err != nil {
+		if previous, err = app.selectedClaudeNativeHome(ownHome); err != nil {
 			return err
 		}
 	}
@@ -196,7 +196,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	if scheduled != nil {
 		profile = app.reloginChromeProfile(constants.ToolClaude, name)
 		browserEligible := app.scheduledClaudeProfileCurrent(profile)
-		observed, err = app.observeScheduledClaudeDeadline(ctx, name, previous, scheduled)
+		observed, err = app.observeScheduledClaudeDeadline(ctx, name, replaced, scheduled)
 		if err != nil {
 			return err
 		}
@@ -359,7 +359,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	var authorize func(context.Context) bool
 	var previousDeadline time.Time
 	if scheduled != nil {
-		browserSchedule, err = app.prepareScheduledClaudeBrowser(ctx, name, previous, profile, observed)
+		browserSchedule, err = app.prepareScheduledClaudeBrowser(ctx, name, replaced, profile, observed)
 		if err != nil {
 			return err
 		}
@@ -447,7 +447,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			return errReviewedChromeProfileChanged()
 		}
 	}
-	if err := app.activateClaudeNativeHome(ctx, configuredData, name, ownPrevious, previous, generation, workspace, candidateInfo, authorize); err != nil {
+	if err := app.activateClaudeNativeHome(ctx, configuredData, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, generation, workspace, candidateInfo, authorize); err != nil {
 		return err
 	}
 	applied = true

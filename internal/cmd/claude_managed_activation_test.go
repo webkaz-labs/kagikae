@@ -8,44 +8,32 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
 const (
-	activationIdentity = `{"accountUuid":"fixture-user","emailAddress":"you@example.com","organizationUuid":"fixture-org"}`
-	previousName       = "store-00000000000000000000000000000000"
-	nextName           = "store-11111111111111111111111111111111"
+	previousName = "store-00000000000000000000000000000000"
+	nextName     = "store-11111111111111111111111111111111"
 )
 
 // activationFixture registers claude/main and returns an app that passes the
-// launch checks of activation, with the identity digest of the fixture login.
+// launch checks of activation, with the identity digest of claude/main.
 func activationFixture(t *testing.T) (*App, string) {
 	t.Helper()
 	app := testApp(t, nil)
 	app.Env.LookPath = managedClaudeFixtureLookPath
 	t.Chdir(t.TempDir())
-	digest := claudeadapter.OAuthIdentityDigest([]byte(activationIdentity))
-	if err := account.Save(app.Paths.AccountDir(constants.ToolClaude, "main"), account.Account{
-		Tool: constants.ToolClaude, Name: "main", ClaudeIdentityDigest: digest, CapturedAt: app.Now(),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return app, digest
+	registerClaudeIdentity(t, app, "main")
+	return app, claudeadapter.OAuthIdentityDigest([]byte(fixtureClaudeOAuth("main")))
 }
 
-// seedActivationGeneration creates generation under the managed login root of
-// place, signed in as the fixture identity, and returns its path.
+// seedActivationGeneration creates an unselected generation under the managed
+// login root of place, signed in as claude/main, and returns its path.
 func seedActivationGeneration(t *testing.T, app *App, place, generation string) string {
 	t.Helper()
-	dir := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(place)), generation)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(dir, ".claude.json"), `{"oauthAccount":`+activationIdentity+`}`)
-	return dir
+	return seedClaudeGenerationAs(t, app, place, "main", generation, false)
 }
 
 func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
@@ -56,6 +44,9 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	for _, generation := range []string{previousName, nextName} {
 		seedActivationGeneration(t, app, name, generation)
 	}
+	// The login replaced lives under another name, so swapping it with the
+	// own selection fails the selection check.
+	replaced := seedActivationGeneration(t, app, "alt", previousName)
 	writeFile(t, filepath.Join(root, previousName, ".credentials.json"), "previous store")
 	writeFile(t, filepath.Join(root, nextName, ".credentials.json"), "new store")
 	writeFile(t, filepath.Join(root, claudeNativeSelectorName), previousName+"\n")
@@ -64,13 +55,13 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	if err != nil || filepath.Base(previous) != previousName {
 		t.Fatalf("previous selection = %q, error = %v", previous, err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, previous, nextName, "different workspace", nil, nil); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, nextName, "different workspace", nil, nil); err == nil {
 		t.Fatal("accepted activation without workspace confirmation")
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, previous, nextName, digest, nil, nil); err != nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, nextName, digest, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, previous, previous, previousName, digest, nil, nil); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: previous, Replaced: replaced}, previousName, digest, nil, nil); err == nil {
 		t.Fatal("accepted stale activation after the selected path changed")
 	}
 	selected, err := app.selectedClaudeNativeHome(shared)
@@ -80,7 +71,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 	originalSync := patch.SyncFile
 	t.Cleanup(func() { patch.SyncFile = originalSync })
 	patch.SyncFile = func(*os.File) error { return errors.New("simulated interruption") }
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, selected, previousName, digest, nil, nil); err == nil {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil, nil); err == nil {
 		t.Fatal("accepted activation after a failed write")
 	}
 	unchanged, err := app.selectedClaudeNativeHome(shared)
@@ -92,7 +83,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		consent = false
 		return originalSync(file)
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, selected, previousName, digest, nil,
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil,
 		func(context.Context) bool { return consent }); err == nil {
 		t.Fatal("accepted activation after automatic maintenance consent was revoked")
 	}
@@ -111,7 +102,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		cancel()
 		return nil
 	}
-	if err := app.activateClaudeNativeHome(ctx, app.Paths.DataDir, name, selected, selected, previousName, digest, nil, nil); !errors.Is(err, context.Canceled) {
+	if err := app.activateClaudeNativeHome(ctx, app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("activation canceled during selector sync returned %v", err)
 	}
 	if unchanged, err := app.selectedClaudeNativeHome(shared); err != nil || unchanged != selected {
@@ -142,7 +133,7 @@ func TestActivateClaudeNativeHomePreservesThePreviousStore(t *testing.T) {
 		writeFile(t, filepath.Join(root, claudeNativeSelectorName), nextName+"\n")
 		return nil
 	}
-	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, selected, selected, previousName, digest, nil, nil); exitOf(err) != constants.ExitUnsafeRefused {
+	if err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: selected, Replaced: replaced}, previousName, digest, nil, nil); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("activation returned %v after its root changed", err)
 	}
 	for _, dir := range []string{root, displaced} {
@@ -188,7 +179,7 @@ func TestActivationInheritsFromTheReplacedLogin(t *testing.T) {
 			}
 			next := seedActivationGeneration(t, app, name, nextName)
 			writeFile(t, filepath.Join(next, ".credentials.json"), "new store")
-			err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, own, replaced, nextName, digest, nil, nil)
+			err := app.activateClaudeNativeHome(t.Context(), app.Paths.DataDir, name, claudeActivationBase{OwnSelected: own, Replaced: replaced}, nextName, digest, nil, nil)
 			refused := err != nil && exitOf(err) == constants.ExitUnsafeRefused && strings.Contains(err.Error(), "local change")
 			if refused != tc.wantRefused || !tc.wantRefused && err != nil {
 				t.Fatalf("activation = %v", err)

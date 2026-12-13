@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 // globalSelection is the recorded global selection a switch for the tool
@@ -89,6 +90,6 @@ func (report *quotaSnapshot) setAccountDecisions() {
 		}
 		rows = append(rows, selectionCandidate{string(row.Tool), row.Account, row.Active != nil && *row.Active})
 	}
-	selections := globalSelections(rows, isolated)
+	selections := reportschema.List[globalSelection](globalSelections(rows, isolated))
 	report.GlobalSelection = &selections
 }

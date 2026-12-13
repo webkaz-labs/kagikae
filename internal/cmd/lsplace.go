@@ -330,7 +330,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	if opts.Format == formatJSON {
 		report.GlobalIsolated = globalIsolatedStatuses(app, loaded.st.Synced)
 		report.setAccountDecisions(loaded.st.Synced)
-		plaintext := claudeKeychainOnlyFallbacks(app, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account })
+		plaintext := reportschema.List[string](claudeKeychainOnlyFallbacks(app, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account }))
 		report.ClaudePlaintextFallback = &plaintext
 		return encodeJSON(report)
 	}

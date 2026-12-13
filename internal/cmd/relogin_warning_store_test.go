@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 func TestReloginWarningStore(t *testing.T) {
@@ -41,15 +42,15 @@ func TestQuotaSnapshotReloginWarningStores(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		selection string
-		isolated  *[]globalIsolatedStatus
+		isolated  *reportschema.List[globalIsolatedStatus]
 		phase     string
 		want      string
 	}{
-		{"known selection", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{}, string(constants.QuotaPhaseComplete), string(constants.ReloginWarningStoreManaged)},
-		{"isolated selection", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "main"}}, string(constants.QuotaPhaseComplete), string(constants.ReloginWarningStoreSaved)},
+		{"known selection", string(constants.QuotaSelectionKnown), &reportschema.List[globalIsolatedStatus]{}, string(constants.QuotaPhaseComplete), string(constants.ReloginWarningStoreManaged)},
+		{"isolated selection", string(constants.QuotaSelectionKnown), &reportschema.List[globalIsolatedStatus]{{Tool: constants.ToolClaude, Account: "main"}}, string(constants.QuotaPhaseComplete), string(constants.ReloginWarningStoreSaved)},
 		{"unknown selection", string(constants.QuotaSelectionUnknown), nil, string(constants.QuotaPhaseComplete), ""},
 		// The baseline is written before the managed-login lookup.
-		{"baseline", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{}, string(constants.QuotaPhaseBaseline), ""},
+		{"baseline", string(constants.QuotaSelectionKnown), &reportschema.List[globalIsolatedStatus]{}, string(constants.QuotaPhaseBaseline), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := quotaSnapshot{SelectionState: constants.QuotaSelectionState(tc.selection), GlobalIsolated: tc.isolated, Phase: constants.QuotaPhase(tc.phase), Accounts: []quotaAccount{

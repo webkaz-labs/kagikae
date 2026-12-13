@@ -21,20 +21,20 @@ import (
 )
 
 type quotaSnapshot struct {
-	SchemaVersion     int                             `json:"schema_version"`
-	Phase             constants.QuotaPhase            `json:"phase,omitempty"`
-	RefreshProjection bool                            `json:"refresh_projection,omitempty"`
-	Event             constants.QuotaEvent            `json:"event"`
-	ObservedAt        time.Time                       `json:"observed_at"`
-	Accounts          reportschema.List[quotaAccount] `json:"accounts"`
-	SharedClaudeUsage *usageJSON                      `json:"shared_claude_usage,omitempty"`
-	SelectionState    constants.QuotaSelectionState   `json:"selection_state"`
-	GlobalIsolated    *[]globalIsolatedStatus         `json:"global_isolated,omitempty"`
-	GlobalSelection   *[]globalSelection              `json:"global_selection,omitempty"`
-	LaunchCandidates  *quotaLaunchCandidates          `json:"launch_candidates,omitempty"`
+	SchemaVersion     int                                      `json:"schema_version"`
+	Phase             constants.QuotaPhase                     `json:"phase,omitempty"`
+	RefreshProjection bool                                     `json:"refresh_projection,omitempty"`
+	Event             constants.QuotaEvent                     `json:"event"`
+	ObservedAt        time.Time                                `json:"observed_at"`
+	Accounts          reportschema.List[quotaAccount]          `json:"accounts"`
+	SharedClaudeUsage *usageJSON                               `json:"shared_claude_usage,omitempty"`
+	SelectionState    constants.QuotaSelectionState            `json:"selection_state"`
+	GlobalIsolated    *reportschema.List[globalIsolatedStatus] `json:"global_isolated,omitempty"`
+	GlobalSelection   *reportschema.List[globalSelection]      `json:"global_selection,omitempty"`
+	LaunchCandidates  *quotaLaunchCandidates                   `json:"launch_candidates,omitempty"`
 	// ClaudePlaintextFallback is set by quotaInventory for every snapshot
 	// (claudeKeychainOnlyFallbacks).
-	ClaudePlaintextFallback *[]string `json:"claude_plaintext_fallback,omitempty"`
+	ClaudePlaintextFallback *reportschema.List[string] `json:"claude_plaintext_fallback,omitempty"`
 	// ClaudePlaintextMoves is set on the complete snapshot of a scheduled tick
 	// that decided about a plaintext Claude credential (watchClaudePlaintextMoves).
 	ClaudePlaintextMoves []claudePlaintextMove `json:"claude_plaintext_moves,omitempty"`
@@ -1320,13 +1320,13 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 	if err != nil {
 		return report, nil, nil, l10n.Errorf("cannot read quota accounts")
 	}
-	plaintext := claudeKeychainOnlyFallbacks(app, captured, accountToolName)
+	plaintext := reportschema.List[string](claudeKeychainOnlyFallbacks(app, captured, accountToolName))
 	report.ClaudePlaintextFallback = &plaintext
 	st, err := app.loadState()
 	report.SelectionState = constants.QuotaSelectionUnknown
 	if err == nil {
 		report.SelectionState = constants.QuotaSelectionKnown
-		isolated := globalIsolatedStatuses(app, st.Synced)
+		isolated := reportschema.List[globalIsolatedStatus](globalIsolatedStatuses(app, st.Synced))
 		report.GlobalIsolated = &isolated
 	}
 	return report, captured, st, nil

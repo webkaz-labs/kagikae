@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -17,11 +18,11 @@ func TestRefreshProjectionCarriesScheduledDiagnosis(t *testing.T) {
 			Windows: []usagelimit.Window{{ID: constants.UsageWindowFiveHour, UsedPercent: 30, ResetsAt: scheduledAt.Add(3 * time.Hour), Minutes: 300}},
 		}
 	}
-	selection := func(account string) *[]globalSelection {
+	selection := func(account string) *reportschema.List[globalSelection] {
 		if constants.GlobalSelectionMode(account) == constants.GlobalSelectionUnknown {
-			return &[]globalSelection{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionUnknown}}
+			return &reportschema.List[globalSelection]{{Tool: constants.ToolClaude, Mode: constants.GlobalSelectionUnknown}}
 		}
-		return &[]globalSelection{{Tool: constants.ToolClaude, Mode: "shared", Account: account}}
+		return &reportschema.List[globalSelection]{{Tool: constants.ToolClaude, Mode: "shared", Account: account}}
 	}
 	snapshot := func(at time.Time, row quotaAccount, account string, rows ...quotaAccount) quotaSnapshot {
 		return quotaSnapshot{
@@ -127,7 +128,7 @@ func TestRefreshProjectionCarriesUnverifiedFileLogin(t *testing.T) {
 	}
 	scheduled := quotaSnapshot{
 		Phase: constants.QuotaPhaseComplete, ObservedAt: at, SelectionState: constants.QuotaSelectionKnown,
-		GlobalSelection: &[]globalSelection{{Tool: constants.ToolCodex, Mode: "isolated"}}, Accounts: []quotaAccount{row},
+		GlobalSelection: &reportschema.List[globalSelection]{{Tool: constants.ToolCodex, Mode: "isolated"}}, Accounts: []quotaAccount{row},
 	}
 	projected := row
 	projected.State, projected.LiveFileStatus = "", ""

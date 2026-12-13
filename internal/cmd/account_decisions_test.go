@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 func TestGlobalSelections(t *testing.T) {
@@ -64,16 +65,16 @@ func TestQuotaSnapshotGlobalSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		selection string
-		isolated  *[]globalIsolatedStatus
+		isolated  *reportschema.List[globalIsolatedStatus]
 		phase     string
 		want      *[]globalSelection
 	}{
 		{
-			"complete", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{{Tool: constants.ToolClaude, Account: "main"}}, string(constants.QuotaPhaseComplete),
+			"complete", string(constants.QuotaSelectionKnown), &reportschema.List[globalIsolatedStatus]{{Tool: constants.ToolClaude, Account: "main"}}, string(constants.QuotaPhaseComplete),
 			&[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionIsolated, "main"}},
 		},
 		{
-			"baseline", string(constants.QuotaSelectionKnown), &[]globalIsolatedStatus{}, string(constants.QuotaPhaseBaseline),
+			"baseline", string(constants.QuotaSelectionKnown), &reportschema.List[globalIsolatedStatus]{}, string(constants.QuotaPhaseBaseline),
 			&[]globalSelection{{constants.ToolClaude, constants.GlobalSelectionShared, "main"}},
 		},
 		{"unknown selection", string(constants.QuotaSelectionUnknown), nil, string(constants.QuotaPhaseComplete), nil},

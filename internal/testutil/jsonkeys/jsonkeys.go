@@ -58,6 +58,10 @@ func Fields(t reflect.Type, tag string) []Field {
 	return fields
 }
 
+// reportListPackage holds reportschema.List and Map, which encode as an array
+// and an object.
+const reportListPackage = "github.com/webkaz-labs/kagikae/internal/reportschema"
+
 var (
 	timeType          = reflect.TypeFor[time.Time]()
 	jsonMarshalerType = reflect.TypeFor[json.Marshaler]()
@@ -80,6 +84,12 @@ func Kind(t reflect.Type) string {
 	switch {
 	case t == timeType:
 		return "time"
+	case t.Kind() == reflect.Slice && t.PkgPath() == reportListPackage:
+		// reportschema.List and Map encode themselves only to write nil as
+		// [] or {}.
+		return "array"
+	case t.Kind() == reflect.Map && t.PkgPath() == reportListPackage:
+		return "map"
 	case t.Implements(jsonMarshalerType) || reflect.PointerTo(t).Implements(jsonMarshalerType),
 		t.Implements(textMarshalerType) || reflect.PointerTo(t).Implements(textMarshalerType):
 		return "custom"

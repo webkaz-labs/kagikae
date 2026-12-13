@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -21,13 +22,13 @@ import (
 // It reuses the existing accountItem / profileStatus row shapes (docs/CLI.md);
 // read-only, no new state.
 type lsReport struct {
-	SchemaVersion     int           `json:"schema_version"`
-	Accounts          []accountItem `json:"accounts"`
-	SharedClaudeUsage *usageJSON    `json:"shared_claude_usage,omitempty"`
+	SchemaVersion     int                            `json:"schema_version"`
+	Accounts          reportschema.List[accountItem] `json:"accounts"`
+	SharedClaudeUsage *usageJSON                     `json:"shared_claude_usage,omitempty"`
 	ordinaryClaudeLoginEstimate
-	Profiles        []profileStatus        `json:"profiles"`
-	GlobalIsolated  []globalIsolatedStatus `json:"global_isolated"`
-	GlobalSelection []globalSelection      `json:"global_selection"`
+	Profiles        reportschema.List[profileStatus]        `json:"profiles"`
+	GlobalIsolated  reportschema.List[globalIsolatedStatus] `json:"global_isolated"`
+	GlobalSelection reportschema.List[globalSelection]      `json:"global_selection"`
 	// ClaudePlaintextFallback is set by `kae ls account --json` alone
 	// (claudeKeychainOnlyFallbacks).
 	ClaudePlaintextFallback *[]string `json:"claude_plaintext_fallback,omitempty"`
@@ -70,7 +71,7 @@ type boundDir struct {
 	Profile   string            `json:"profile"`        // empty for an ad-hoc account set
 	Mode      constants.PinMode `json:"mode,omitempty"` // shared | isolated | tree; absent when unrecognized
 	// Accounts is every tool the directory binds, in either mode (fragmentInfo).
-	Accounts map[string]string `json:"accounts"`
+	Accounts reportschema.Map[string, string] `json:"accounts"`
 	// Stores maps each bound tool to the config store this directory's binding
 	// names for it, so a reader can reach it without deriving a pin-id from the
 	// path. JSON only (docs/CLI.md § `kae ls --pins --json`) — the human table
@@ -88,8 +89,8 @@ type boundDir struct {
 // right now, from anywhere. `kae status` answers for the current directory only,
 // which is the wrong question with one worktree per agent.
 type pinsReport struct {
-	SchemaVersion    int        `json:"schema_version"`
-	BoundDirectories []boundDir `json:"bound_directories"`
+	SchemaVersion    int                         `json:"schema_version"`
+	BoundDirectories reportschema.List[boundDir] `json:"bound_directories"`
 }
 
 // CmdLs lists places and accounts (docs/CLI.md § kae ls Semantics): bare, every

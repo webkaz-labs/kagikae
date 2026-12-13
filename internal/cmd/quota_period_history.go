@@ -8,6 +8,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -18,12 +19,12 @@ const quotaPeriodMaxPoints = 2048
 // quotaAccountHistory is the account-scoped report of kae quota history
 // --account. Native account details draw the same report.
 type quotaAccountHistory struct {
-	SchemaVersion   int                 `json:"schema_version"`
-	Tool            constants.QuotaTool `json:"tool"`
-	Account         string              `json:"account"`
-	EvaluatedAt     time.Time           `json:"evaluated_at"`
-	QuotaGeneration string              `json:"quota_generation,omitempty"`
-	Periods         []quotaPeriodWindow `json:"periods"`
+	SchemaVersion   int                                  `json:"schema_version"`
+	Tool            constants.QuotaTool                  `json:"tool"`
+	Account         string                               `json:"account"`
+	EvaluatedAt     time.Time                            `json:"evaluated_at"`
+	QuotaGeneration string                               `json:"quota_generation,omitempty"`
+	Periods         reportschema.List[quotaPeriodWindow] `json:"periods"`
 }
 
 // quotaPeriodWindow holds one standard window's current reset period, the
@@ -40,16 +41,16 @@ type quotaPeriodWindow struct {
 // segment ends at a gap, a decrease, a source change or an observation with
 // another reset, so a consumer never joins unobserved or incompatible data.
 type quotaPeriodRecord struct {
-	ResetsAt           time.Time            `json:"resets_at"`
-	Truncated          bool                 `json:"truncated,omitempty"`
-	Segments           []quotaPeriodSegment `json:"segments"`
+	ResetsAt           time.Time                             `json:"resets_at"`
+	Truncated          bool                                  `json:"truncated,omitempty"`
+	Segments           reportschema.List[quotaPeriodSegment] `json:"segments"`
 	points             int
 	firstLimitBySource map[string]time.Time
 }
 
 type quotaPeriodSegment struct {
-	Source string                     `json:"source,omitempty"`
-	Points []usagelimit.ForecastPoint `json:"points"`
+	Source string                                      `json:"source,omitempty"`
+	Points reportschema.List[usagelimit.ForecastPoint] `json:"points"`
 }
 
 // quotaPreviousScenario adds the preceding period's later observed increments

@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -59,10 +60,10 @@ type pinnedStatus struct {
 
 // profileStatus is one defined profile with its mapping.
 type profileStatus struct {
-	Name     string            `json:"name"`
-	Label    string            `json:"label,omitempty"`
-	Accounts map[string]string `json:"accounts"`
-	Active   bool              `json:"active"`
+	Name     string                           `json:"name"`
+	Label    string                           `json:"label,omitempty"`
+	Accounts reportschema.Map[string, string] `json:"accounts"`
+	Active   bool                             `json:"active"`
 }
 
 // globalIsolatedStatus is one tool whose global mise fragment points it at a

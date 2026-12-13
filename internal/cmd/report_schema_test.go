@@ -477,14 +477,7 @@ func TestReportSchemaMatchesGoTypes(t *testing.T) {
 // form in its own tests is the evidence for these; docs/ROADMAP.md
 // § JSON report schema tracks proving them. A new field the scan cannot prove
 // fails until it is reviewed here.
-var unprovenNonNil = map[string]bool{
-	"cmd.bareLsReport.Accounts": true, "cmd.boundDir.Accounts": true, "cmd.groupLsReport.Places": true,
-	"cmd.lsReport.Accounts": true, "cmd.lsReport.GlobalIsolated": true, "cmd.lsReport.GlobalSelection": true,
-	"cmd.officialCodexQuotaReport.Windows": true, "cmd.profileStatus.Accounts": true, "cmd.quotaAccount.Forecasts": true,
-	"cmd.quotaAccountList.Accounts": true, "cmd.quotaHistory.Samples": true, "cmd.quotaPeriodRecord.Segments": true,
-	"cmd.quotaPeriodSegment.Points": true, "cmd.quotaSnapshot.Accounts": true, "cmd.toolLsReport.Accounts": true,
-	"cmd.toolLsReport.Places": true, "cmd.toolPlacesReport.Places": true, "cmd.usageJSON.Windows": true,
-}
+var unprovenNonNil = map[string]bool{}
 
 // TestReportSchemaEnumsMatchConstants holds each schema enum equal to the
 // internal/constants tokens a report writes there: constants own the tokens, the

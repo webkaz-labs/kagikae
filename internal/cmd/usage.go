@@ -19,6 +19,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
@@ -222,15 +223,15 @@ type usageObservation struct {
 
 // usageJSON is the additive `usage` object on account and status rows.
 type usageJSON struct {
-	StatuslineFallback *statuslineFallback         `json:"statusline_fallback,omitempty"`
-	PreviousVerified   bool                        `json:"previous_verified,omitempty"`
-	Conflicts          []usagelimit.WindowConflict `json:"window_conflicts,omitempty"`
-	Source             constants.UsageSource       `json:"source"`
-	ObservedAt         string                      `json:"observed_at,omitempty"`
-	Windows            []usagelimit.Window         `json:"windows"`
-	Observation        *usageObservation           `json:"observation,omitempty"`
-	FreshUntil         string                      `json:"fresh_until,omitempty"`
-	DisplayFreshUntil  string                      `json:"display_fresh_until,omitempty"`
+	StatuslineFallback *statuslineFallback                  `json:"statusline_fallback,omitempty"`
+	PreviousVerified   bool                                 `json:"previous_verified,omitempty"`
+	Conflicts          []usagelimit.WindowConflict          `json:"window_conflicts,omitempty"`
+	Source             constants.UsageSource                `json:"source"`
+	ObservedAt         string                               `json:"observed_at,omitempty"`
+	Windows            reportschema.List[usagelimit.Window] `json:"windows"`
+	Observation        *usageObservation                    `json:"observation,omitempty"`
+	FreshUntil         string                               `json:"fresh_until,omitempty"`
+	DisplayFreshUntil  string                               `json:"display_fresh_until,omitempty"`
 	cacheOrigin        string
 	recordedAt         time.Time
 	observedAt         time.Time

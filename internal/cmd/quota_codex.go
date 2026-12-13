@@ -11,16 +11,17 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 type officialCodexQuotaReport struct {
-	SchemaVersion int                 `json:"schema_version"`
-	Tool          string              `json:"tool"`
-	Account       string              `json:"account"`
-	ReceivedAt    time.Time           `json:"received_at"`
-	Windows       []usagelimit.Window `json:"windows"`
+	SchemaVersion int                                  `json:"schema_version"`
+	Tool          string                               `json:"tool"`
+	Account       string                               `json:"account"`
+	ReceivedAt    time.Time                            `json:"received_at"`
+	Windows       reportschema.List[usagelimit.Window] `json:"windows"`
 	// OrdinaryUsageAllowed is present only when the verified response states it.
 	OrdinaryUsageAllowed *bool `json:"ordinary_usage_allowed,omitempty"`
 }

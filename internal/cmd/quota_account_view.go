@@ -9,15 +9,16 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 type quotaAccountList struct {
-	SchemaVersion int                 `json:"schema_version"`
-	Tool          constants.QuotaTool `json:"tool"`
-	EvaluatedAt   time.Time           `json:"evaluated_at"`
-	Accounts      []quotaAccountView  `json:"accounts"`
+	SchemaVersion int                                 `json:"schema_version"`
+	Tool          constants.QuotaTool                 `json:"tool"`
+	EvaluatedAt   time.Time                           `json:"evaluated_at"`
+	Accounts      reportschema.List[quotaAccountView] `json:"accounts"`
 }
 
 type quotaAccountView struct {
@@ -28,15 +29,15 @@ type quotaAccountView struct {
 	Credential         constants.QuotaCredential    `json:"credential"`
 	ReloginBy          string                       `json:"relogin_by,omitempty"`
 	// ReloginWarningStore names the store whose credential decides blocked.
-	ReloginWarningStore    constants.ReloginWarningStore `json:"relogin_warning_store,omitempty"`
-	SharedLoginObservation *claudeLoginObservation       `json:"shared_config_login_observation,omitempty"`
-	Source                 constants.QuotaAccountSource  `json:"source"`
-	Delivery               constants.UsageDelivery       `json:"delivery,omitempty"`
-	ObservedAt             time.Time                     `json:"observed_at,omitzero"`
-	AppServerReceivedAt    time.Time                     `json:"app_server_received_at,omitzero"`
-	RecordedAt             time.Time                     `json:"recorded_at,omitzero"`
-	FileUpdatedAt          time.Time                     `json:"file_updated_at,omitzero"`
-	Windows                []quotaAccountWindow          `json:"windows"`
+	ReloginWarningStore    constants.ReloginWarningStore         `json:"relogin_warning_store,omitempty"`
+	SharedLoginObservation *claudeLoginObservation               `json:"shared_config_login_observation,omitempty"`
+	Source                 constants.QuotaAccountSource          `json:"source"`
+	Delivery               constants.UsageDelivery               `json:"delivery,omitempty"`
+	ObservedAt             time.Time                             `json:"observed_at,omitzero"`
+	AppServerReceivedAt    time.Time                             `json:"app_server_received_at,omitzero"`
+	RecordedAt             time.Time                             `json:"recorded_at,omitzero"`
+	FileUpdatedAt          time.Time                             `json:"file_updated_at,omitzero"`
+	Windows                reportschema.List[quotaAccountWindow] `json:"windows"`
 
 	QuotaGeneration       string                `json:"quota_generation,omitempty"`
 	QuotaPreviousPeriods  []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`

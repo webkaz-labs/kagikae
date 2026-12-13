@@ -7,30 +7,31 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 type quotaLaunchCandidates struct {
-	EvaluatedAt time.Time             `json:"evaluated_at"`
-	Tools       []quotaLaunchToolPick `json:"tools"`
+	EvaluatedAt time.Time                              `json:"evaluated_at"`
+	Tools       reportschema.List[quotaLaunchToolPick] `json:"tools"`
 }
 
 type quotaLaunchToolPick struct {
-	Tool          constants.QuotaTool          `json:"tool"`
-	Status        constants.QuotaPickStatus    `json:"status"`
-	RecheckAt     time.Time                    `json:"recheck_at,omitzero"`
-	RecheckTiming constants.QuotaRecheckTiming `json:"recheck_timing,omitempty"`
-	Accounts      []quotaLaunchAccount         `json:"accounts"`
+	Tool          constants.QuotaTool                   `json:"tool"`
+	Status        constants.QuotaPickStatus             `json:"status"`
+	RecheckAt     time.Time                             `json:"recheck_at,omitzero"`
+	RecheckTiming constants.QuotaRecheckTiming          `json:"recheck_timing,omitempty"`
+	Accounts      reportschema.List[quotaLaunchAccount] `json:"accounts"`
 }
 
 type quotaLaunchAccount struct {
-	Account         string                       `json:"account"`
-	QuotaGeneration string                       `json:"quota_generation,omitempty"`
-	Eligible        bool                         `json:"eligible"`
-	ValidUntil      time.Time                    `json:"valid_until,omitzero"`
-	Source          constants.QuotaAccountSource `json:"source"`
-	ObservedAt      time.Time                    `json:"observed_at,omitzero"`
-	Windows         []quotaAccountWindow         `json:"windows"`
+	Account         string                                `json:"account"`
+	QuotaGeneration string                                `json:"quota_generation,omitempty"`
+	Eligible        bool                                  `json:"eligible"`
+	ValidUntil      time.Time                             `json:"valid_until,omitzero"`
+	Source          constants.QuotaAccountSource          `json:"source"`
+	ObservedAt      time.Time                             `json:"observed_at,omitzero"`
+	Windows         reportschema.List[quotaAccountWindow] `json:"windows"`
 	quotaPickFinding
 }
 

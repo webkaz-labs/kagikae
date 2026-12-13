@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -202,7 +203,7 @@ func TestOfficialClaudeQuotaCommand(t *testing.T) {
 			if code == 0 {
 				got := decodeReport[officialClaudeQuotaReport](t, stdout, "quota_claude_report")
 				short := officialClaudeQuotaWindow{ID: "five_hour", UsedPercent: 33, Minutes: 300}
-				var windows []officialClaudeQuotaWindow
+				var windows reportschema.List[officialClaudeQuotaWindow]
 				switch resetOverride {
 				case "":
 					short.ResetsAt = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)

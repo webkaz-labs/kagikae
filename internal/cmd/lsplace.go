@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 // lsFlags holds the listing flags and the place selection flags that open and cd
@@ -268,34 +269,34 @@ func runLsRequest(ctx context.Context, app *App, opts commonOpts, req lsRequest)
 type bareLsReport struct {
 	SharedClaudeUsage *usageJSON `json:"shared_claude_usage,omitempty"`
 	ordinaryClaudeLoginEstimate
-	SchemaVersion int             `json:"schema_version"`
-	Accounts      []accountItem   `json:"accounts"`
-	Profiles      []profileStatus `json:"profiles"`
-	Places        []placeRow      `json:"places"`
+	SchemaVersion int                              `json:"schema_version"`
+	Accounts      reportschema.List[accountItem]   `json:"accounts"`
+	Profiles      reportschema.List[profileStatus] `json:"profiles"`
+	Places        reportschema.List[placeRow]      `json:"places"`
 }
 
 // toolLsReport is `kae ls <tool> --json`: that tool's accounts and places.
 type toolLsReport struct {
 	SharedClaudeUsage *usageJSON `json:"shared_claude_usage,omitempty"`
 	ordinaryClaudeLoginEstimate
-	SchemaVersion int                `json:"schema_version"`
-	Tool          constants.ToolName `json:"tool"`
-	Accounts      []accountItem      `json:"accounts"`
-	Places        []placeRow         `json:"places"`
+	SchemaVersion int                            `json:"schema_version"`
+	Tool          constants.ToolName             `json:"tool"`
+	Accounts      reportschema.List[accountItem] `json:"accounts"`
+	Places        reportschema.List[placeRow]    `json:"places"`
 }
 
 // toolPlacesReport omits account data for the places-only projection.
 type toolPlacesReport struct {
-	SchemaVersion int                `json:"schema_version"`
-	Tool          constants.ToolName `json:"tool"`
-	Places        []placeRow         `json:"places"`
+	SchemaVersion int                         `json:"schema_version"`
+	Tool          constants.ToolName          `json:"tool"`
+	Places        reportschema.List[placeRow] `json:"places"`
 }
 
 // groupLsReport is `kae ls repo|kae --json`.
 type groupLsReport struct {
-	SchemaVersion int               `json:"schema_version"`
-	Group         constants.LsGroup `json:"group"`
-	Places        []placeRow        `json:"places"`
+	SchemaVersion int                         `json:"schema_version"`
+	Group         constants.LsGroup           `json:"group"`
+	Places        reportschema.List[placeRow] `json:"places"`
 }
 
 // placeReport is `--current` / `--at` with --json: the path printed, and the

@@ -9,14 +9,15 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 type officialClaudeQuotaReport struct {
-	SchemaVersion int                         `json:"schema_version"`
-	Tool          string                      `json:"tool"`
-	ReceivedAt    time.Time                   `json:"received_at"`
-	Windows       []officialClaudeQuotaWindow `json:"windows"`
+	SchemaVersion int                                          `json:"schema_version"`
+	Tool          string                                       `json:"tool"`
+	ReceivedAt    time.Time                                    `json:"received_at"`
+	Windows       reportschema.List[officialClaudeQuotaWindow] `json:"windows"`
 }
 
 type officialClaudeQuotaWindow struct {

@@ -14,23 +14,24 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
 type quotaSnapshot struct {
-	SchemaVersion     int                           `json:"schema_version"`
-	Phase             constants.QuotaPhase          `json:"phase,omitempty"`
-	RefreshProjection bool                          `json:"refresh_projection,omitempty"`
-	Event             constants.QuotaEvent          `json:"event"`
-	ObservedAt        time.Time                     `json:"observed_at"`
-	Accounts          []quotaAccount                `json:"accounts"`
-	SharedClaudeUsage *usageJSON                    `json:"shared_claude_usage,omitempty"`
-	SelectionState    constants.QuotaSelectionState `json:"selection_state"`
-	GlobalIsolated    *[]globalIsolatedStatus       `json:"global_isolated,omitempty"`
-	GlobalSelection   *[]globalSelection            `json:"global_selection,omitempty"`
-	LaunchCandidates  *quotaLaunchCandidates        `json:"launch_candidates,omitempty"`
+	SchemaVersion     int                             `json:"schema_version"`
+	Phase             constants.QuotaPhase            `json:"phase,omitempty"`
+	RefreshProjection bool                            `json:"refresh_projection,omitempty"`
+	Event             constants.QuotaEvent            `json:"event"`
+	ObservedAt        time.Time                       `json:"observed_at"`
+	Accounts          reportschema.List[quotaAccount] `json:"accounts"`
+	SharedClaudeUsage *usageJSON                      `json:"shared_claude_usage,omitempty"`
+	SelectionState    constants.QuotaSelectionState   `json:"selection_state"`
+	GlobalIsolated    *[]globalIsolatedStatus         `json:"global_isolated,omitempty"`
+	GlobalSelection   *[]globalSelection              `json:"global_selection,omitempty"`
+	LaunchCandidates  *quotaLaunchCandidates          `json:"launch_candidates,omitempty"`
 	// ClaudePlaintextFallback is set by quotaInventory for every snapshot
 	// (claudeKeychainOnlyFallbacks).
 	ClaudePlaintextFallback *[]string `json:"claude_plaintext_fallback,omitempty"`
@@ -46,25 +47,25 @@ type quotaSnapshot struct {
 }
 
 type quotaAccount struct {
-	Tool                   constants.ToolName                   `json:"tool"`
-	Account                string                               `json:"account"`
-	Active                 *bool                                `json:"active,omitempty"`
-	Credential             constants.CredentialState            `json:"credential,omitempty"`
-	ReloginBy              string                               `json:"relogin_by,omitempty"`
-	SharedLoginObservation *claudeLoginObservation              `json:"shared_config_login_observation,omitempty"`
-	SharedConfigLoginAt    time.Time                            `json:"shared_config_login_at,omitzero"`
-	ReloginWarningStore    constants.ReloginWarningStore        `json:"relogin_warning_store,omitempty"`
-	State                  constants.QuotaWatchState            `json:"state"`
-	UnavailableReason      string                               `json:"unavailable_reason,omitempty"`
-	RequestAuthentication  constants.QuotaRequestAuthentication `json:"request_authentication,omitempty"`
-	ManagedLogin           constants.QuotaManagedLogin          `json:"managed_login,omitempty"`
-	LiveFileStatus         constants.QuotaLiveFileStatus        `json:"live_file_status,omitempty"`
-	SampledSnapshotAt      string                               `json:"sampled_snapshot_at,omitempty"`
-	Usage                  *usageJSON                           `json:"usage,omitempty"`
-	Forecasts              []usagelimit.Forecast                `json:"forecasts"`
-	QuotaHistory           []usagelimit.Forecast                `json:"quota_history,omitempty"`
-	QuotaGeneration        string                               `json:"quota_generation,omitempty"`
-	QuotaPreviousPeriods   []quotaPreviousPeriod                `json:"quota_previous_periods,omitzero"`
+	Tool                   constants.ToolName                     `json:"tool"`
+	Account                string                                 `json:"account"`
+	Active                 *bool                                  `json:"active,omitempty"`
+	Credential             constants.CredentialState              `json:"credential,omitempty"`
+	ReloginBy              string                                 `json:"relogin_by,omitempty"`
+	SharedLoginObservation *claudeLoginObservation                `json:"shared_config_login_observation,omitempty"`
+	SharedConfigLoginAt    time.Time                              `json:"shared_config_login_at,omitzero"`
+	ReloginWarningStore    constants.ReloginWarningStore          `json:"relogin_warning_store,omitempty"`
+	State                  constants.QuotaWatchState              `json:"state"`
+	UnavailableReason      string                                 `json:"unavailable_reason,omitempty"`
+	RequestAuthentication  constants.QuotaRequestAuthentication   `json:"request_authentication,omitempty"`
+	ManagedLogin           constants.QuotaManagedLogin            `json:"managed_login,omitempty"`
+	LiveFileStatus         constants.QuotaLiveFileStatus          `json:"live_file_status,omitempty"`
+	SampledSnapshotAt      string                                 `json:"sampled_snapshot_at,omitempty"`
+	Usage                  *usageJSON                             `json:"usage,omitempty"`
+	Forecasts              reportschema.List[usagelimit.Forecast] `json:"forecasts"`
+	QuotaHistory           []usagelimit.Forecast                  `json:"quota_history,omitempty"`
+	QuotaGeneration        string                                 `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods   []quotaPreviousPeriod                  `json:"quota_previous_periods,omitzero"`
 
 	generation               string
 	launchEvidence           *quotaLaunchEvidence

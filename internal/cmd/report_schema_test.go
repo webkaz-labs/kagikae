@@ -237,7 +237,8 @@ func isOnlyRef(s *jsonschema.Schema) bool {
 // entry with properties alone, used only as an allOf branch) or add required
 // keys alone; or a map whose values have a schema. required names only
 // declared properties, a node with properties or allOf is an object, and an
-// anyOf is one schema or null.
+// anyOf is one schema or null. A node has at most one type, so null is an
+// anyOf branch.
 func TestReportSchemaIsClosed(t *testing.T) {
 	var all []*jsonschema.Schema
 	seen := map[*jsonschema.Schema]bool{}
@@ -684,7 +685,7 @@ func TestSchemaCommandPrintsTheSchema(t *testing.T) {
 }
 
 // tokenFieldName matches the property names that carry a fixed vocabulary in
-// kae's reports: a field so named and typed as a plain string must be bound to
+// kae's reports: a field so named and typed as a plain or nullable string must be bound to
 // an enum, a const or a $ref, or be listed below.
 var tokenFieldName = regexp.MustCompile(`^(tool|status|state|scope|reason|source|driver|kind|route|action|outcome|code|mode|observed|contract|stage|occupancy|method)$|_(status|state|reason|kind|mode|source|scope|code|adoption|backend)$`)
 
@@ -702,7 +703,7 @@ var freeTokenNamedFields = map[string]string{
 	"doctor_check/properties/tool": "a tool, a companion id or empty: the check's subject",
 }
 
-// unboundTokenFields are the token fields still typed as plain strings
+// unboundTokenFields are the token fields still typed as plain or nullable strings
 // (docs/ROADMAP.md § JSON report schema). Binding one removes it here.
 var unboundTokenFields = []string{
 	"account_rename_report/properties/tool",

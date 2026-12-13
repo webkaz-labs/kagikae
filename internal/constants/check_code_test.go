@@ -67,7 +67,7 @@ func TestCheckCodesListsEveryCheckConstant(t *testing.T) {
 		}
 	}
 	if len(declared) == 0 || len(listed) == 0 {
-		t.Fatalf("found %d Check constants and %d listed codes", len(declared), len(listed))
+		t.Fatalf("found %d check-code constants and %d listed codes", len(declared), len(listed))
 	}
 	for _, name := range declared {
 		if !slices.Contains(listed, name) {
@@ -75,7 +75,7 @@ func TestCheckCodesListsEveryCheckConstant(t *testing.T) {
 		}
 	}
 	if len(listed) != len(declared) {
-		t.Errorf("checkCodes lists %d names for %d Check constants", len(listed), len(declared))
+		t.Errorf("checkCodes lists %d names for %d check-code constants", len(listed), len(declared))
 	}
 }
 

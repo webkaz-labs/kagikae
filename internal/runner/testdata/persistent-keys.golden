@@ -1,0 +1,10 @@
+# Codex connection record (runner.codexConnectionRecord, json)
+Birth object
+Birth.Seconds integer
+Birth.Fraction integer
+Connections array[object]
+Connections[].pid integer
+Connections[].route string
+Connections[].thread_id? string
+Connections[].controller? bool
+ServerGeneration? string

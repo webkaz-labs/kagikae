@@ -2198,15 +2198,11 @@ Slices, in order:
 
 ## JSON report schema
 
-`internal/reportschema/kae-1.json` is the shape source for the reports
-[CLI.md](CLI.md) § kae schema Semantics lists as covered, published by
-`kae schema --json`; persistent files keep key-set goldens
-([DATA-MODEL.md](DATA-MODEL.md)). Remaining slices, in order:
+`internal/reportschema/kae-1.json` is the shape source for every JSON report
+([CLI.md](CLI.md) § kae schema Semantics), published by `kae schema --json`;
+persistent files keep key-set goldens ([DATA-MODEL.md](DATA-MODEL.md)).
+Remaining slices, in order:
 
-- **S2** — cover every remaining `--json` report (status, accounts, doctor,
-  switch and apply, pin, backup, rollback, env, relogin, sessions, statusline,
-  preservation, companion, run, version), replace their tests' hand-written
-  shape assertions with validation, and annotate their `docs/CLI.md` examples.
 - **S3** — round-trip a sample of each covered report: decode the validated
   output into the production type, re-encode it and compare.
 - **S4** — the Codex App Server replies read outside the quota, login and
@@ -2227,10 +2223,17 @@ Alongside the slices:
   `internal/cmd/report_schema_test.go` the validate, NDJSON and strict-decode
   helpers, the closed check, the Go type comparison and the Markdown example
   check.
-- Move `kae status --json`'s pinned mode (`Pinned.Mode`) to `reportedPinMode`
-  when S2 covers status, so it too leaves out an unrecognized recorded mode.
-- Bind `period_segment.source`, the union of the quota history sample's
-  `claude_source` and `codex_source` tokens, to an enum type and `$ref`.
+- Bind the remaining fixed-vocabulary fields to enum types in
+  `internal/constants` and their schema entries, as `doctor_check` and the pin
+  reports are: each report's `tool` (a `const` where one tool prints it), the
+  `driver`, `scope`, `status`, `state` and `reason` of the relogin, session and
+  statusline reports, the switch report's `session_adoption`, `switch_action`
+  `kind` and `resident_entry` `kind`/`observed`/`outcome`, `uninstall_item`,
+  `backup_item.reason`, `list_issue.code`, `profile_report.action`,
+  `install_report` `source`/`status`, `codex_connection_row.route`,
+  `version_report.contract` and `doctor_report.secret_backend`. Until then the
+  schema types them as strings and the prose in [CLI.md](CLI.md) lists their
+  values.
 
 ### Approval — JSON report schema (2026-12-13)
 

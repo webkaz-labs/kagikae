@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `kae schema --json` now describes every JSON report kae prints, not only the
+  error object and the `kae quota` and `kae ls` reports.
+
 - Bindings on a Claude managed login: `kae doctor --json` adds the check code
   `managed_binding` for a bound directory that names a previous generation,
   another spelling of the selected one, or an account with no selected login,

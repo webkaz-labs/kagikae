@@ -155,10 +155,11 @@ compiler binds typed constants and values from `constants.Parse` or
 `constants.Must`, which panics on a string outside the type; it does not catch
 an untyped constant or a literal assigned to the field, nor an empty string,
 which `Must` keeps as the unset value; `TestReportsValidateInEmptyState`
-validates each report a command builds with no accounts, bindings or history,
-except `kae quota claude|codex`, `kae quota watch` and
-`kae quota history --account`, which need a reading, a stream or a captured
-account and are validated by their own tests. The `depguard` rule in
+validates the reports a command builds with no accounts, bindings or history.
+A report that needs a reading, a stream, a captured account, a binding or a
+tool's process is validated by its command's own tests; `kae __install`'s
+receipt, which needs a staged binary, is held by the type comparison alone.
+The `depguard` rule in
 `.golangci.yml` refuses the validator
 (`github.com/santhosh-tekuri/jsonschema/v6`) in non-test files; it sees direct
 imports only.

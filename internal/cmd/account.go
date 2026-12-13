@@ -440,13 +440,14 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		return nil, err
 	}
 	defer cfgLock.Release()
-	// The old name's native lease, a try held exclusively until the state
-	// commit, excludes every launch, adoption, renewal and enrollment that
-	// resolved the old name's login and has not written back yet: each holds
-	// that lease, shared or exclusively, until its record write. Taken before
-	// any change, so a busy lease refuses a rename that changed nothing.
+	// The old and new names' native leases, tries held exclusively until the
+	// state commit, exclude every launch, adoption, renewal and enrollment
+	// that resolved either name's login and has not written back yet: each
+	// holds its account's lease, shared or exclusively, until its record write.
+	// Taken before any change, so a busy lease refuses a rename that changed
+	// nothing.
 	if tool == constants.ToolClaude {
-		lease, err := app.claudeRenameLease(ctx, oldName)
+		lease, err := app.claudeRenameLease(ctx, oldName, newName)
 		if err != nil {
 			return nil, err
 		}

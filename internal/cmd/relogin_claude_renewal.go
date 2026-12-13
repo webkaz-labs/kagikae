@@ -182,6 +182,10 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		if ctx.Err() != nil || app.checkClaudeConfiguredData(configured.DataDir) != nil {
 			return false
 		}
+		// Resolved again under the native lease a rename takes exclusively.
+		if loginHome, err := app.claudeLoginHome(name); err != nil || loginHome != shared {
+			return false
+		}
 		current, err := app.selectedClaudeNativeGeneration(shared)
 		if err != nil || current.path != home || !generation.matches(current.dir) {
 			return false

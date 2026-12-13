@@ -64,9 +64,13 @@ func claudeLoginStateForDisplay(p paths.Paths) *state.State {
 
 // claudeLoginHomeIn is the shared-run home under p that holds account's
 // managed login, through the place st records. A caller that already holds st
-// uses it; the App methods below read st themselves.
-func claudeLoginHomeIn(p paths.Paths, st *state.State, account string) string {
-	return p.ClaudeSharedRunDir(claudeLoginPlace(st, account))
+// uses it; the App methods below read st themselves. A name another account's
+// login lives under is refused: its home holds that account's login.
+func claudeLoginHomeIn(p paths.Paths, st *state.State, account string) (string, error) {
+	if err := claudeLoginPlaceTaken(st, constants.ToolClaude, account); err != nil {
+		return "", err
+	}
+	return p.ClaudeSharedRunDir(claudeLoginPlace(st, account)), nil
 }
 
 // claudeLoginHome is claudeLoginHomeIn against the current state.
@@ -75,7 +79,7 @@ func (app *App) claudeLoginHome(account string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return claudeLoginHomeIn(app.Paths, st, account), nil
+	return claudeLoginHomeIn(app.Paths, st, account)
 }
 
 // selectedClaudeLoginHome is the home holding account's managed login and the
@@ -168,10 +172,11 @@ func renameClaudeLogin(st *state.State, oldName, newName string, loginExists boo
 	pruneClaudeLoginPlaces(st)
 }
 
-// claudeRenameLease takes oldName's native lease exclusively, as a try, for a
-// rename's state commit. A data directory that does not exist yet holds no
-// managed login to exclude.
-func (app *App) claudeRenameLease(ctx context.Context, oldName string) (func(), error) {
+// claudeRenameLease takes the native leases of oldName and newName
+// exclusively, as tries, for a rename's state commit: a holder of either has
+// resolved a login the rename moves the record of. A data directory that does
+// not exist yet holds no managed login to exclude.
+func (app *App) claudeRenameLease(ctx context.Context, oldName, newName string) (func(), error) {
 	canonical, err := app.withCanonicalClaudeData(ctx)
 	if errors.Is(err, fs.ErrNotExist) {
 		return func() {}, nil
@@ -179,11 +184,19 @@ func (app *App) claudeRenameLease(ctx context.Context, oldName string) (func(), 
 	if err != nil {
 		return nil, err
 	}
-	lease, err := canonical.acquireClaudeNativeLease(ctx, oldName, false, false)
+	oldLease, err := canonical.acquireClaudeNativeLease(ctx, oldName, false, false)
 	if err != nil {
 		return nil, err
 	}
-	return lease.Release, nil
+	newLease, err := canonical.acquireClaudeNativeLease(ctx, newName, false, false)
+	if err != nil {
+		oldLease.Release()
+		return nil, err
+	}
+	return func() {
+		newLease.Release()
+		oldLease.Release()
+	}, nil
 }
 
 // claudeLoginPlaceHolds reports whether the shared-run home of place holds a

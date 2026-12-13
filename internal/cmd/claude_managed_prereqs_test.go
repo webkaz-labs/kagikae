@@ -431,17 +431,24 @@ func TestAccountRenameKeepsTheManagedLoginReachable(t *testing.T) {
 // dry run refuses a name another account's login lives under.
 func TestAccountRenameRefusals(t *testing.T) {
 	app, _, _, _ := managedPinFixture(t)
-	lease, err := app.acquireClaudeNativeLease(t.Context(), "main", true, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt")
-	lease.Release()
-	if exitOf(err) != constants.ExitLockBusy {
-		t.Fatalf("rename under a held lease: %v", err)
+	for _, held := range []string{"main", "alt"} {
+		lease, err := app.acquireClaudeNativeLease(t.Context(), held, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt")
+		lease.Release()
+		if exitOf(err) != constants.ExitLockBusy {
+			t.Fatalf("rename under a held %s lease: %v", held, err)
+		}
 	}
 	if _, err := buildAccountRename(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main", "alt"); err != nil {
 		t.Fatal(err)
+	}
+	// The old name's home holds alt's login, so it resolves to no login of
+	// its own.
+	if _, err := app.claudeLoginHome("main"); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("login home of the old name: %v", err)
 	}
 	runner.With(&runnertest.Fake{Code: 0}, func() {
 		captureClaude(t, app, "side", sideToken)

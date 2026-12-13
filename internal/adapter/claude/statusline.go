@@ -141,6 +141,8 @@ func (in StatuslineInput) Windows() []usagelimit.Window { return slices.Clone(in
 func ParseStatuslineInput(data []byte) StatuslineInput {
 	var doc statuslineInput
 	var in StatuslineInput
+	// encoding/json matches these top-level names case-insensitively; the
+	// rate_limits members match exactly (decodeRateLimitsMember).
 	if json.Unmarshal(data, &doc) != nil {
 		return in
 	}

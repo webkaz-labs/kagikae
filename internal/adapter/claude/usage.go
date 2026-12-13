@@ -52,8 +52,7 @@ func usageFromStatusline(data []byte) (usageExactSnapshot, []usagelimit.Window, 
 // reads of Claude's statusline input; every other key is ignored.
 // testdata/statusline-input.schema.json documents the same keys for upstream's
 // shape, and TestStatuslineInputSchema keeps the two in step. Each window
-// decodes on its own, so one malformed window leaves the other readable. The
-// document decodes with encoding/json, whose names match case-insensitively.
+// decodes on its own, so one malformed window leaves the other readable.
 type statuslineInput struct {
 	SessionID  json.RawMessage `json:"session_id"`
 	RateLimits json.RawMessage `json:"rate_limits"`
@@ -69,10 +68,10 @@ type statuslineWindow struct {
 	ResetsAt       jsontext.Value `json:"resets_at"`
 }
 
-// decodeStatuslineMember decodes rate_limits or one of its windows as a decode
+// decodeRateLimitsMember decodes rate_limits or one of its windows as a decode
 // into a map[string]json.RawMessage reads it: names match exactly, the last of
 // duplicate names wins and invalid UTF-8 is kept.
-func decodeStatuslineMember(data []byte, v any) error {
+func decodeRateLimitsMember(data []byte, v any) error {
 	return jsonv2.Unmarshal(data, v, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 }
 
@@ -82,7 +81,7 @@ func usageFromRateLimits(rateLimits []byte) (usageExactSnapshot, []usagelimit.Wi
 		return usageExactSnapshot{}, nil, false
 	}
 	var limits statuslineRateLimits
-	if err := decodeStatuslineMember(rateLimits, &limits); err != nil {
+	if err := decodeRateLimitsMember(rateLimits, &limits); err != nil {
 		return usageExactSnapshot{}, nil, false
 	}
 
@@ -112,7 +111,7 @@ func parseStatuslineWindow(data jsontext.Value, id string, minutes int) (usageli
 		return usagelimit.Window{}, nil, false
 	}
 	var fields statuslineWindow
-	if err := decodeStatuslineMember(data, &fields); err != nil {
+	if err := decodeRateLimitsMember(data, &fields); err != nil {
 		return usagelimit.Window{}, nil, false
 	}
 	used, ok := usagelimit.ParsePercent(fields.UsedPercentage)

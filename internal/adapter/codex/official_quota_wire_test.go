@@ -110,9 +110,7 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 	}
 }
 
-// The replies officialQuotaFixture prints, by method;
-// TestAppServerFixturesMatchSchema validates each against the App Server schema.
-// Its account/updated notification is one kae skips unread.
+// The replies officialQuotaFixture prints, by method.
 const (
 	quotaInitializeResult = `{}`
 	// account/read, before and after the quota read. quotaExtraResult is a
@@ -121,12 +119,16 @@ const (
 	quotaTrialAccount    = `{"account":{"type":"chatgpt"},"userId":"trial-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}`
 	quotaSwitchedAccount = `{"account":{"type":"chatgpt"},"userId":"other-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}`
 	quotaExtraResult     = `{"fixture":"PRIVATE"}`
+	// quotaUpdatedNotice is a notification the exchange skips unread.
+	quotaUpdatedNotice = `{"method":"account/updated","params":{"type":"chatgpt"},"metadata":{"source":"fixture"}}`
 	// account/rateLimits/read
 	quotaTrialLimits = `{"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}`
 	quotaTrialDenied = `{"ordinaryUsageAllowed":false,"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}`
 )
 
-const officialQuotaFixture = `#!/bin/sh
+// officialQuotaFixture prints every reply through the reply helpers
+// (app_server_schema_test.go).
+var officialQuotaFixture = `#!/bin/sh
 [ "$#" -eq 7 ] &&
 [ "$1" = app-server ] && [ "$2" = --listen ] && [ "$3" = stdio:// ] &&
 [ "$4" = -c ] && [ "$5" = 'chatgpt_base_url="https://chatgpt.com/backend-api/"' ] &&
@@ -139,28 +141,28 @@ expect() {
     printf '%s\n' "$1" >> requests
 }
 expect initialize '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}'
-printf '%s\n' '{"id":1,"result":` + quotaInitializeResult + `}'
+` + replyLine(`"id":1`, "initialize_result", quotaInitializeResult) + `
 expect initialized '{"method":"initialized"}'
 expect before '{"id":2,"method":"account/read","params":{"refreshToken":false}}'
-printf '%s\n' '{"method":"account/updated","params":{"type":"chatgpt"},"metadata":{"source":"fixture"}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":` + quotaTrialAccount + `}'
+` + unvalidatedLine(quotaUpdatedNotice) + `
+` + replyLine(`"jsonrpc":"2.0","id":2`, "account_read_result", quotaTrialAccount) + `
 expect quota '{"id":3,"method":"account/rateLimits/read"}'
 if [ "$KAE_FIXTURE_MODE" = stall ]; then
     IFS= read -r request
     exit 83
 fi
 case "$KAE_FIXTURE_MODE" in
-denied*) printf '%s\n' '{"id":3,"result":` + quotaTrialDenied + `}' ;;
-*) printf '%s\n' '{"id":3,"result":` + quotaTrialLimits + `}' ;;
+denied*) ` + replyLine(`"id":3`, "rate_limits_read_result", quotaTrialDenied) + ` ;;
+*) ` + replyLine(`"id":3`, "rate_limits_read_result", quotaTrialLimits) + ` ;;
 esac
 expect after '{"id":4,"method":"account/read","params":{"refreshToken":false}}'
 if [ "$KAE_FIXTURE_MODE" = denied-switched ]; then
-    printf '%s\n' '{"id":4,"result":` + quotaSwitchedAccount + `}'
+    ` + replyLine(`"id":4`, "account_read_result", quotaSwitchedAccount) + `
 else
-    printf '%s\n' '{"id":4,"result":` + quotaTrialAccount + `}'
+    ` + replyLine(`"id":4`, "account_read_result", quotaTrialAccount) + `
 fi
 if [ "$KAE_FIXTURE_MODE" = duplicate ]; then
-    printf '%s\n' '{"id":4,"result":` + quotaExtraResult + `}'
+    ` + unvalidatedLine(`{"id":4,"result":`+quotaExtraResult+`}`) + `
 fi
 printf '%s\n' 'PRIVATE' >&2
 if IFS= read -r request; then

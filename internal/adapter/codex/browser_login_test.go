@@ -11,8 +11,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
-// The replies browserLoginFixture prints, by method;
-// TestAppServerFixturesMatchSchema validates each against the App Server schema.
+// The replies browserLoginFixture prints, by method.
 const (
 	loginInitializeResult = `{}`
 	// config/read
@@ -35,9 +34,11 @@ const (
 	loginSucceeded      = `{"loginId":"fixture-login","success":true,"error":null}`
 )
 
-const (
-	browserLoginFixtureURL = "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=fixture"
-	browserLoginFixture    = `#!/bin/sh
+const browserLoginFixtureURL = "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=fixture"
+
+// browserLoginFixture prints every reply through the reply helpers
+// (app_server_schema_test.go).
+var browserLoginFixture = `#!/bin/sh
 [ "$#" -eq 11 ] &&
 [ "$1" = app-server ] && [ "$2" = --listen ] && [ "$3" = stdio:// ] &&
 [ "$4" = -c ] && [ "$5" = 'chatgpt_base_url="https://chatgpt.com/backend-api/"' ] &&
@@ -50,26 +51,26 @@ expect() {
     IFS= read -r request && [ "$request" = "$1" ] || exit 82
 }
 expect '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_browser_login","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}'
-printf '%s\n' '{"id":1,"result":` + loginInitializeResult + `}'
+` + replyLine(`"id":1`, "initialize_result", loginInitializeResult) + `
 expect '{"method":"initialized"}'
 expect '{"id":2,"method":"config/read","params":{"includeLayers":false}}'
 if [ "$KAE_FIXTURE_MODE" = managed-store ]; then
-    printf '%s\n' '{"id":2,"result":` + loginConfigKeyring + `}'
+    ` + replyLine(`"id":2`, "config_read_result", loginConfigKeyring) + `
     if IFS= read -r request; then
         : > unexpected
     fi
     exit 0
 fi
-printf '%s\n' '{"id":2,"result":` + loginConfigFile + `}'
+` + replyLine(`"id":2`, "config_read_result", loginConfigFile) + `
 expect '{"id":3,"method":"account/read","params":{"refreshToken":false}}'
 if [ "$KAE_FIXTURE_MODE" = occupied ]; then
-    printf '%s\n' '{"id":3,"result":` + loginAccountOccupied + `}'
+    ` + replyLine(`"id":3`, "account_read_result", loginAccountOccupied) + `
     if IFS= read -r request; then
         : > unexpected
     fi
     exit 0
 fi
-printf '%s\n' '{"id":3,"result":` + loginAccountEmpty + `}'
+` + replyLine(`"id":3`, "account_read_result", loginAccountEmpty) + `
 if [ "$KAE_FIXTURE_LOGIN_TYPE" = device-code ]; then
     expect '{"id":4,"method":"account/login/start","params":{"type":"chatgptDeviceCode"}}'
     case "$KAE_FIXTURE_MODE" in
@@ -82,47 +83,46 @@ if [ "$KAE_FIXTURE_LOGIN_TYPE" = device-code ]; then
         long-code) code='ABCD-123456' ;;
         *) code='ABCD-1234' ;;
     esac
-    printf '{"id":4,"result":` + loginDeviceCodeFormat + `}\n' "$address" "$code"
+    ` + formatReplyLine(`"id":4`, "login_start_result", loginDeviceCodeFormat, "https://auth.openai.com/codex/device", "ABCD-1234") + ` "$address" "$code"
 else
     expect '{"id":4,"method":"account/login/start","params":{"type":"chatgpt"}}'
     if [ "$KAE_FIXTURE_MODE" = rejected-url ]; then
-        printf '%s\n' '{"id":4,"result":` + loginStartForeignURL + `}'
+        ` + replyLine(`"id":4`, "login_start_result", loginStartForeignURL) + `
         exit 0
     fi
-    printf '%s\n' '{"id":4,"result":` + loginStart + `}'
+    ` + replyLine(`"id":4`, "login_start_result", loginStart) + `
 fi
 case "$KAE_FIXTURE_MODE" in
     wrong-id)
-        printf '%s\n' '{"method":"account/login/completed","params":` + loginOtherSucceeded + `}'
-        printf '%s\n' '{"method":"account/login/completed","params":` + loginFailed + `}'
+        ` + noticeLine("account/login/completed", "login_completed_params", loginOtherSucceeded) + `
+        ` + noticeLine("account/login/completed", "login_completed_params", loginFailed) + `
         if IFS= read -r request; then
             : > unexpected
         fi
         exit 0
         ;;
     provider-failure)
-        printf '%s\n' '{"method":"account/login/completed","params":` + loginFailed + `}'
+        ` + noticeLine("account/login/completed", "login_completed_params", loginFailed) + `
         exit 0
         ;;
 esac
-printf '%s\n' '{"method":"account/login/completed","params":` + loginOtherFailed + `}'
-printf '%s\n' '{"method":"account/login/completed","params":` + loginSucceeded + `}'
+` + noticeLine("account/login/completed", "login_completed_params", loginOtherFailed) + `
+` + noticeLine("account/login/completed", "login_completed_params", loginSucceeded) + `
 expect '{"id":5,"method":"account/read","params":{"refreshToken":false}}'
 if [ "${KAE_FIXTURE_CHECK_WAIT-}" = yes ] && [ ! -f wait-finished ]; then
     : > early-readback
     exit 84
 fi
 if [ "$KAE_FIXTURE_MODE" = unknown-workspace ]; then
-    printf '%s\n' '{"id":5,"result":` + loginAccountNoWorkspace + `}'
+    ` + replyLine(`"id":5`, "account_read_result", loginAccountNoWorkspace) + `
 else
-    printf '%s\n' '{"id":5,"result":` + loginAccount + `}'
+    ` + replyLine(`"id":5`, "account_read_result", loginAccount) + `
 fi
 if IFS= read -r request; then
     : > unexpected
     exit 83
 fi
 `
-)
 
 func TestVerifyBrowserLogin(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "codex")

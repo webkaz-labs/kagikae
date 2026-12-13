@@ -60,5 +60,5 @@ func TestStatuslineInputFixturesMatchSchema(t *testing.T) {
 		{Def: "statusline_input", Values: inputs},
 		{Def: "rate_limits", Values: limits},
 		{Def: "rate_window", Values: windows},
-	}, nil, validateStatusline)
+	}, validateStatusline)
 }

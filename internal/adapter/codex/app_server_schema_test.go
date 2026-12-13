@@ -2,7 +2,7 @@ package codex
 
 import (
 	"fmt"
-	"regexp"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex/codextest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/jsonkeys"
 )
 
@@ -49,69 +50,60 @@ func TestAppServerSchemaMatchesDecodeTypes(t *testing.T) {
 	})
 }
 
-// The replies each fake App Server script prints, one value per printf line;
-// TestAppServerFixturesMatchSchema holds the counts to the scripts.
-var (
-	quotaScriptReplies = []jsonkeys.Fixture{
-		{Def: "initialize_result", Values: []string{quotaInitializeResult}},
-		{Def: "account_read_result", Values: []string{quotaTrialAccount, quotaSwitchedAccount, quotaTrialAccount, quotaExtraResult}},
-		{Def: "rate_limits_read_result", Values: []string{quotaTrialDenied, quotaTrialLimits}},
-	}
-	// quotaScriptUnread counts the script's notifications kae skips unread:
-	// account/updated.
-	quotaScriptUnread  = 1
-	loginScriptReplies = []jsonkeys.Fixture{
-		{Def: "initialize_result", Values: []string{loginInitializeResult}},
-		{Def: "config_read_result", Values: []string{loginConfigKeyring, loginConfigFile}},
-		{Def: "account_read_result", Values: []string{loginAccountOccupied, loginAccountEmpty, loginAccountNoWorkspace, loginAccount}},
-		{Def: "login_start_result", Values: []string{
-			fmt.Sprintf(loginDeviceCodeFormat, "https://auth.openai.com/codex/device", "ABCD-1234"), loginStartForeignURL, loginStart,
-		}},
-		{Def: "login_completed_params", Values: []string{loginOtherSucceeded, loginFailed, loginFailed, loginOtherFailed, loginSucceeded}},
-	}
-)
+// scriptReplies collects, by $defs entry, every reply the fake App Server
+// scripts print through replyLine, noticeLine and formatReplyLine;
+// TestAppServerFixturesMatchSchema validates each.
+var scriptReplies = map[string][]string{}
 
-// scriptReplyLine is a script line that prints a JSON reply.
-var scriptReplyLine = regexp.MustCompile(`printf (?:'%s\\n' )?'\{`)
+func scriptReply(def, value string) {
+	scriptReplies[def] = append(scriptReplies[def], value)
+}
 
-func replyCount(fixtures []jsonkeys.Fixture) int {
-	count := 0
-	for _, set := range fixtures {
-		count += len(set.Values)
-	}
-	return count
+// replyLine is a script line printing the reply {header,"result":value}, where
+// header holds the reply's id members.
+func replyLine(header, def, value string) string {
+	scriptReply(def, value)
+	return `printf '%s\n' '{` + header + `,"result":` + value + `}'`
+}
+
+// noticeLine is a script line printing the notification method with params.
+func noticeLine(method, def, params string) string {
+	scriptReply(def, params)
+	return `printf '%s\n' '{"method":"` + method + `","params":` + params + `}'`
+}
+
+// formatReplyLine is replyLine for a result the script fills in at run time:
+// the line is a printf format, to be followed by its shell arguments, and the
+// result format filled with sample is what the table validates.
+func formatReplyLine(header, def, format string, sample ...any) string {
+	scriptReply(def, fmt.Sprintf(format, sample...))
+	return `printf '{` + header + `,"result":` + format + `}\n'`
+}
+
+// unvalidatedLine is a script line printing message, which no schema entry
+// describes: a notification kae skips unread, or a reply on a failure path.
+func unvalidatedLine(message string) string {
+	return `printf '%s\n' '` + message + `'`
 }
 
 // TestAppServerFixturesMatchSchema validates the replies the contract tests'
-// fakes give, every reply the fake App Server scripts print included, and
-// fails for a schema entry no fixture covers. Only internal/cmd's resident
-// browser test fakes getAuthStatus, and validates it there.
+// fakes give, and fails for a schema entry no fixture covers.
 func TestAppServerFixturesMatchSchema(t *testing.T) {
-	for _, script := range []struct {
-		name    string
-		text    string
-		replies int
-	}{
-		{"officialQuotaFixture", officialQuotaFixture, replyCount(quotaScriptReplies) + quotaScriptUnread},
-		{"browserLoginFixture", browserLoginFixture, replyCount(loginScriptReplies)},
-	} {
-		if lines := len(scriptReplyLine.FindAllStringIndex(script.text, -1)); lines != script.replies {
-			t.Errorf("%s prints %d replies; its table lists %d", script.name, lines, script.replies)
-		}
-	}
-	fixtures := append(slices.Clone(quotaScriptReplies), loginScriptReplies...)
-	fixtures = append(fixtures,
-		jsonkeys.Fixture{Def: "account_read_result", Values: []string{
+	fixtures := []jsonkeys.Fixture{
+		{Def: "initialize_result", Values: []string{fmt.Sprintf(codextest.RunningHelloFormat, "0.177.3")}},
+		{Def: "auth_status_result", Values: []string{fmt.Sprintf(codextest.RunningAuthStatusFormat, "fixture-access")}},
+		{Def: "account_read_result", Values: []string{
 			accountReadResult(fixtureAccount), string(adoptionAnswer("fixture-user", fixtureAccount)),
 			managedPrincipal, managedSignedOutAccount,
 		}},
-		jsonkeys.Fixture{Def: "rate_limits_read_result", Values: []string{
+		{Def: "rate_limits_read_result", Values: []string{
 			`{` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaSevenDay + `,"secondary":` + officialQuotaFiveHour + `},"rateLimitsByLimitId":{"metadata":{}}}`,
 		}},
-		jsonkeys.Fixture{Def: "rate_limit_window", Values: []string{officialQuotaFiveHour, officialQuotaSevenDay}},
-		jsonkeys.Fixture{Def: "account_session_list_result", Values: []string{managedSession("managed", "fixture-user", "fixture-workspace"), managedSignedOutSessions}},
-	)
-	jsonkeys.CheckUpstreamFixtures(t, appServerSchema, fixtures, map[string]string{
-		"auth_status_result": "../../cmd/relogin_codex_resident_browser_test.go",
-	}, validateAppServer)
+		{Def: "rate_limit_window", Values: []string{officialQuotaFiveHour, officialQuotaSevenDay}},
+		{Def: "account_session_list_result", Values: []string{managedSession("managed", "fixture-user", "fixture-workspace"), managedSignedOutSessions}},
+	}
+	for _, def := range slices.Sorted(maps.Keys(scriptReplies)) {
+		fixtures = append(fixtures, jsonkeys.Fixture{Def: def, Values: scriptReplies[def]})
+	}
+	jsonkeys.CheckUpstreamFixtures(t, appServerSchema, fixtures, validateAppServer)
 }

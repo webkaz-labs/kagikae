@@ -2231,8 +2231,6 @@ Alongside the slices:
   when S2 covers status, so it too leaves out an unrecognized recorded mode.
 - Bind `period_segment.source`, the union of the quota history sample's
   `claude_source` and `codex_source` tokens, to an enum type and `$ref`.
-- Pin the Codex connection record's keys (`runner.codexConnectionRecord`) in a
-  golden beside `internal/runner`'s tests.
 
 ### Approval — JSON report schema (2026-12-13)
 

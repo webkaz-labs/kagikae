@@ -9,7 +9,8 @@ retries, the Claude Keychain access record, the installation receipt, backup and
 preservation metadata and the TOML config, account and env files as
 `internal/cmd/testdata/persistent-keys.golden`, and the statusline session
 records and `usage-exact.json` as
-`internal/adapter/claude/testdata/persistent-keys.golden`. Each key records its
+`internal/adapter/claude/testdata/persistent-keys.golden`, and the Codex
+connection record as `internal/runner/testdata/persistent-keys.golden`. Each key records its
 kind after following pointers, with a list's or map's element kind, so a renamed,
 removed or retyped key shows in review; a type that encodes itself is recorded
 as `custom`, without its contents.

@@ -23,11 +23,11 @@ const (
 	loginAccountEmpty       = `{"account":null,"workspaceRouting":null}`
 	loginAccountNoWorkspace = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":null}`
 	loginAccount            = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}`
-	// account/login/start; loginDeviceCodeStart is a printf format taking the
+	// account/login/start; loginDeviceCodeFormat is a printf format taking the
 	// verification URL and the user code.
-	loginDeviceCodeStart = `{"type":"chatgptDeviceCode","loginId":"fixture-login","verificationUrl":"%s","userCode":"%s"}`
-	loginStartForeignURL = `{"type":"chatgpt","loginId":"fixture-login","authUrl":"https://example.com/private"}`
-	loginStart           = `{"type":"chatgpt","loginId":"fixture-login","authUrl":"` + browserLoginFixtureURL + `"}`
+	loginDeviceCodeFormat = `{"type":"chatgptDeviceCode","loginId":"fixture-login","verificationUrl":"%s","userCode":"%s"}`
+	loginStartForeignURL  = `{"type":"chatgpt","loginId":"fixture-login","authUrl":"https://example.com/private"}`
+	loginStart            = `{"type":"chatgpt","loginId":"fixture-login","authUrl":"` + browserLoginFixtureURL + `"}`
 	// account/login/completed params
 	loginOtherSucceeded = `{"loginId":"other-login","success":true,"error":null}`
 	loginFailed         = `{"loginId":"fixture-login","success":false,"error":"PRIVATE"}`
@@ -82,7 +82,7 @@ if [ "$KAE_FIXTURE_LOGIN_TYPE" = device-code ]; then
         long-code) code='ABCD-123456' ;;
         *) code='ABCD-1234' ;;
     esac
-    printf '{"id":4,"result":` + loginDeviceCodeStart + `}\n' "$address" "$code"
+    printf '{"id":4,"result":` + loginDeviceCodeFormat + `}\n' "$address" "$code"
 else
     expect '{"id":4,"method":"account/login/start","params":{"type":"chatgpt"}}'
     if [ "$KAE_FIXTURE_MODE" = rejected-url ]; then

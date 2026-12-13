@@ -2,6 +2,8 @@ package codex
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -47,37 +49,69 @@ func TestAppServerSchemaMatchesDecodeTypes(t *testing.T) {
 	})
 }
 
-// Only internal/cmd's resident browser tests fake the running server's
-// initialize userAgent and getAuthStatus replies
-// (relogin_codex_resident_browser_test.go); these are copies of those replies.
-const (
-	applyInitializeResult = `{"userAgent":"kagikae-terminal/0.172.0 (fixture)"}`
-	applyAuthStatus       = `{"authMethod":"chatgpt","authToken":"fixture-access","requiresOpenaiAuth":true}`
+// The replies each fake App Server script prints, one value per printf line;
+// TestAppServerFixturesMatchSchema holds the counts to the scripts.
+var (
+	quotaScriptReplies = []jsonkeys.Fixture{
+		{Def: "initialize_result", Values: []string{quotaInitializeResult}},
+		{Def: "account_read_result", Values: []string{quotaTrialAccount, quotaSwitchedAccount, quotaTrialAccount, quotaExtraResult}},
+		{Def: "rate_limits_read_result", Values: []string{quotaTrialDenied, quotaTrialLimits}},
+	}
+	// quotaScriptUnread counts the script's notifications kae skips unread:
+	// account/updated.
+	quotaScriptUnread  = 1
+	loginScriptReplies = []jsonkeys.Fixture{
+		{Def: "initialize_result", Values: []string{loginInitializeResult}},
+		{Def: "config_read_result", Values: []string{loginConfigKeyring, loginConfigFile}},
+		{Def: "account_read_result", Values: []string{loginAccountOccupied, loginAccountEmpty, loginAccountNoWorkspace, loginAccount}},
+		{Def: "login_start_result", Values: []string{
+			fmt.Sprintf(loginDeviceCodeFormat, "https://auth.openai.com/codex/device", "ABCD-1234"), loginStartForeignURL, loginStart,
+		}},
+		{Def: "login_completed_params", Values: []string{loginOtherSucceeded, loginFailed, loginFailed, loginOtherFailed, loginSucceeded}},
+	}
 )
 
+// scriptReplyLine is a script line that prints a JSON reply.
+var scriptReplyLine = regexp.MustCompile(`printf (?:'%s\\n' )?'\{`)
+
+func replyCount(fixtures []jsonkeys.Fixture) int {
+	count := 0
+	for _, set := range fixtures {
+		count += len(set.Values)
+	}
+	return count
+}
+
 // TestAppServerFixturesMatchSchema validates the replies the contract tests'
-// fakes give, including every reply the fake App Server scripts print, and
-// fails for a schema entry no fixture covers.
+// fakes give, every reply the fake App Server scripts print included, and
+// fails for a schema entry no fixture covers. Only internal/cmd's resident
+// browser test fakes getAuthStatus, and validates it there.
 func TestAppServerFixturesMatchSchema(t *testing.T) {
-	jsonkeys.CheckUpstreamFixtures(t, appServerSchema, []jsonkeys.Fixtures{
-		{Def: "initialize_result", Values: []string{quotaInitializeResult, loginInitializeResult, applyInitializeResult}},
-		{Def: "auth_status_result", Values: []string{applyAuthStatus}},
-		{Def: "account_read_result", Values: []string{
+	for _, script := range []struct {
+		name    string
+		text    string
+		replies int
+	}{
+		{"officialQuotaFixture", officialQuotaFixture, replyCount(quotaScriptReplies) + quotaScriptUnread},
+		{"browserLoginFixture", browserLoginFixture, replyCount(loginScriptReplies)},
+	} {
+		if lines := len(scriptReplyLine.FindAllStringIndex(script.text, -1)); lines != script.replies {
+			t.Errorf("%s prints %d replies; its table lists %d", script.name, lines, script.replies)
+		}
+	}
+	fixtures := append(slices.Clone(quotaScriptReplies), loginScriptReplies...)
+	fixtures = append(fixtures,
+		jsonkeys.Fixture{Def: "account_read_result", Values: []string{
 			accountReadResult(fixtureAccount), string(adoptionAnswer("fixture-user", fixtureAccount)),
 			managedPrincipal, managedSignedOutAccount,
-			quotaTrialAccount, quotaSwitchedAccount, quotaExtraResult,
-			loginAccountOccupied, loginAccountEmpty, loginAccountNoWorkspace, loginAccount,
 		}},
-		{Def: "rate_limits_read_result", Values: []string{
-			quotaTrialLimits, quotaTrialDenied,
+		jsonkeys.Fixture{Def: "rate_limits_read_result", Values: []string{
 			`{` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaSevenDay + `,"secondary":` + officialQuotaFiveHour + `},"rateLimitsByLimitId":{"metadata":{}}}`,
 		}},
-		{Def: "rate_limit_window", Values: []string{officialQuotaFiveHour, officialQuotaSevenDay}},
-		{Def: "config_read_result", Values: []string{loginConfigKeyring, loginConfigFile}},
-		{Def: "account_session_list_result", Values: []string{managedSession("managed", "fixture-user", "fixture-workspace"), managedSignedOutSessions}},
-		{Def: "login_start_result", Values: []string{
-			fmt.Sprintf(loginDeviceCodeStart, "https://auth.openai.com/codex/device", "ABCD-1234"), loginStartForeignURL, loginStart,
-		}},
-		{Def: "login_completed_params", Values: []string{loginOtherSucceeded, loginFailed, loginOtherFailed, loginSucceeded}},
+		jsonkeys.Fixture{Def: "rate_limit_window", Values: []string{officialQuotaFiveHour, officialQuotaSevenDay}},
+		jsonkeys.Fixture{Def: "account_session_list_result", Values: []string{managedSession("managed", "fixture-user", "fixture-workspace"), managedSignedOutSessions}},
+	)
+	jsonkeys.CheckUpstreamFixtures(t, appServerSchema, fixtures, map[string]string{
+		"auth_status_result": "../../cmd/relogin_codex_resident_browser_test.go",
 	}, validateAppServer)
 }

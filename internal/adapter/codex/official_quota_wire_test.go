@@ -115,8 +115,9 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 // Its account/updated notification is one kae skips unread.
 const (
 	quotaInitializeResult = `{}`
-	// account/read, before and after the quota read; quotaExtraResult is a
-	// second reply to the last one.
+	// account/read, before and after the quota read. quotaExtraResult is a
+	// failure-path fixture: a second reply to the last read, which the exchange
+	// refuses.
 	quotaTrialAccount    = `{"account":{"type":"chatgpt"},"userId":"trial-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}`
 	quotaSwitchedAccount = `{"account":{"type":"chatgpt"},"userId":"other-user","workspaceRouting":{"chatgptAccountId":"trial-workspace","backendOrigin":"https://chatgpt.com"}}`
 	quotaExtraResult     = `{"fixture":"PRIVATE"}`

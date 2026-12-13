@@ -24,8 +24,8 @@ type Source struct {
 // Src is a decode type that reads a whole $defs entry.
 func Src[T any]() Source { return Source{typ: reflect.TypeFor[T]()} }
 
-// SrcAt is a decode type that reads the object at key path at inside a $defs
-// entry, such as "workspaceRouting".
+// SrcAt is a decode type that reads the object at key path at, given without a
+// trailing dot (such as "workspaceRouting"), inside a $defs entry.
 func SrcAt[T any](at string) Source { return Source{prefix: at + ".", typ: reflect.TypeFor[T]()} }
 
 // SchemaMismatches lists how an upstream schema document departs from the
@@ -126,32 +126,8 @@ func schemaKeyPaths(schema any) []string {
 	return slices.Compact(keys)
 }
 
-// CheckUpstreamTypes fails t for each of SchemaMismatches' findings on the
-// upstream schema at path.
-func CheckUpstreamTypes(t testing.TB, path string, defs map[string][]Source) {
-	t.Helper()
-	document, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mismatches, err := SchemaMismatches(document, defs)
-	if err != nil {
-		t.Fatalf("%s: %v", path, err)
-	}
-	for _, mismatch := range mismatches {
-		t.Errorf("%s: %s", path, mismatch)
-	}
-}
-
-// Fixtures are a test's fake payloads that must match one $defs entry.
-type Fixtures struct {
-	Def    string
-	Values []string
-}
-
-// CheckUpstreamFixtures fails t for each value validate refuses against its
-// entry, and for each $defs entry of the schema at path that no value covers.
-func CheckUpstreamFixtures(t testing.TB, path string, fixtures []Fixtures, validate func(def, value string) error) {
+// loadDefs reads the schema document at path and names its $defs entries.
+func loadDefs(t testing.TB, path string) ([]byte, map[string]json.RawMessage) {
 	t.Helper()
 	document, err := os.ReadFile(path)
 	if err != nil {
@@ -163,15 +139,33 @@ func CheckUpstreamFixtures(t testing.TB, path string, fixtures []Fixtures, valid
 	if err := json.Unmarshal(document, &doc); err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
-	uses := map[string]int{}
-	for _, set := range fixtures {
-		uses[set.Def] += len(set.Values)
+	return document, doc.Defs
+}
+
+// CheckUpstreamTypes fails t for each of SchemaMismatches' findings on the
+// upstream schema at path.
+func CheckUpstreamTypes(t testing.TB, path string, defs map[string][]Source) {
+	t.Helper()
+	document, _ := loadDefs(t, path)
+	mismatches, err := SchemaMismatches(document, defs)
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
 	}
-	for def := range doc.Defs {
-		if uses[def] == 0 {
-			t.Errorf("%s: no fixture validates #/$defs/%s", path, def)
-		}
+	for _, mismatch := range mismatches {
+		t.Errorf("%s: %s", path, mismatch)
 	}
+}
+
+// Fixture is a test's fake payloads that must match one $defs entry.
+type Fixture struct {
+	Def    string
+	Values []string
+}
+
+// CheckUpstreamValues fails t for each value validate refuses against its
+// entry.
+func CheckUpstreamValues(t testing.TB, fixtures []Fixture, validate func(def, value string) error) {
+	t.Helper()
 	for _, set := range fixtures {
 		for _, value := range set.Values {
 			if err := validate(set.Def, value); err != nil {
@@ -179,4 +173,31 @@ func CheckUpstreamFixtures(t testing.TB, path string, fixtures []Fixtures, valid
 			}
 		}
 	}
+}
+
+// CheckUpstreamFixtures is CheckUpstreamValues that also fails for each $defs
+// entry of the schema at path that no value covers. elsewhere maps an entry
+// whose fixtures live in another package to the test file, relative to the
+// caller's directory, that validates it; that file must name the entry.
+func CheckUpstreamFixtures(t testing.TB, path string, fixtures []Fixture, elsewhere map[string]string, validate func(def, value string) error) {
+	t.Helper()
+	_, defs := loadDefs(t, path)
+	uses := map[string]int{}
+	for _, set := range fixtures {
+		uses[set.Def] += len(set.Values)
+	}
+	for def, file := range elsewhere {
+		data, err := os.ReadFile(file)
+		if err != nil || !strings.Contains(string(data), `"`+def+`"`) {
+			t.Errorf("%s does not validate #/$defs/%s: %v", file, def, err)
+			continue
+		}
+		uses[def]++
+	}
+	for def := range defs {
+		if uses[def] == 0 {
+			t.Errorf("%s: no fixture validates #/$defs/%s", path, def)
+		}
+	}
+	CheckUpstreamValues(t, fixtures, validate)
 }

@@ -14,16 +14,50 @@ import (
 	"testing"
 	"time"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/jsonkeys"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
 const stockBrowserFixtureOwner = "10000000-0000-4000-8000-000000000001"
+
+// The running server's replies the fake below gives that no codex package test
+// fakes; TestResidentBrowserRepliesMatchAppServerSchema validates them.
+const (
+	// initialize, taking the server version.
+	residentHelloFormat = `{"userAgent":"kagikae-terminal/%s (fixture)"}`
+	// getAuthStatus, taking the access token.
+	residentAuthStatusFormat = `{"authMethod":"chatgpt","authToken":%q,"requiresOpenaiAuth":true}`
+)
+
+// appServerSchema is the codex adapter's open App Server reply schema
+// (docs/VALIDATION.md § Report schema checks).
+const appServerSchema = "../adapter/codex/testdata/app-server.schema.json"
+
+func TestResidentBrowserRepliesMatchAppServerSchema(t *testing.T) {
+	compiler := jsonschema.NewCompiler()
+	jsonkeys.CheckUpstreamValues(t, []jsonkeys.Fixture{
+		{Def: "initialize_result", Values: []string{fmt.Sprintf(residentHelloFormat, "0.172.0")}},
+		{Def: "auth_status_result", Values: []string{fmt.Sprintf(residentAuthStatusFormat, "fixture-access")}},
+	}, func(def, value string) error {
+		schema, err := compiler.Compile(appServerSchema + "#/$defs/" + def)
+		if err != nil {
+			return err
+		}
+		instance, err := jsonschema.UnmarshalJSON(strings.NewReader(value))
+		if err != nil {
+			return err
+		}
+		return schema.Validate(instance)
+	})
+}
 
 func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 	for _, tc := range []struct {
@@ -352,7 +386,7 @@ func serveStockBrowserFixture(peer *wsrpctest.Peer, mode, oldAccess, newAccess s
 	case "unsupported":
 		version = "0.171.0"
 	}
-	hello := `{"id":1,"result":{"userAgent":"kagikae-terminal/` + version + ` (fixture)"}}`
+	hello := `{"id":1,"result":` + fmt.Sprintf(residentHelloFormat, version) + `}`
 	if hot && mode == "malformed" {
 		hello = `{"id":1,"result":{}}`
 	}
@@ -425,7 +459,7 @@ func serveStockBrowserFixture(peer *wsrpctest.Peer, mode, oldAccess, newAccess s
 		return err
 	}
 	authStatus := func(id int, token string) string {
-		return fmt.Sprintf(`{"id":%d,"result":{"authMethod":"chatgpt","authToken":%q,"requiresOpenaiAuth":true}}`, id, token)
+		return fmt.Sprintf(`{"id":%d,"result":`+residentAuthStatusFormat+`}`, id, token)
 	}
 	if mode == "already-loaded" {
 		if err := send(authStatus(3, newAccess)); err != nil {

@@ -56,9 +56,9 @@ func TestStatuslineInputFixturesMatchSchema(t *testing.T) {
 			windows = append(windows, string(window))
 		}
 	}
-	jsonkeys.CheckUpstreamFixtures(t, statuslineInputSchema, []jsonkeys.Fixtures{
+	jsonkeys.CheckUpstreamFixtures(t, statuslineInputSchema, []jsonkeys.Fixture{
 		{Def: "statusline_input", Values: inputs},
 		{Def: "rate_limits", Values: limits},
 		{Def: "rate_window", Values: windows},
-	}, validateStatusline)
+	}, nil, validateStatusline)
 }

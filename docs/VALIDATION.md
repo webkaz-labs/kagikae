@@ -417,11 +417,13 @@ It does not compare JSON bytes, does not check the values of `module`,
 file modes nor empty directories. The generator's own `--check` remains the
 format's reference implementation. An error prints a path only when the path
 meets the component rule, which limits it to ASCII letters, digits, `.`, `_` and
-`-`; for any other name it gives the position in the walk or, for a `files`
-entry, its index, with the kind of violation.
+`-`, and no scan rule matches it; for any other name it gives the position in
+the walk or, for a `files` entry, its index, with the kind of violation.
 
 The scan reads every regular file in the tree, `MANIFEST.json` included, and
-reports the file, line and kind of each finding without repeating the matched text:
+reports the file, line and kind of each finding without repeating the matched text.
+It also matches each file's path; a finding in a path, or in the content of a
+file whose path matches, names the file by its position in the walk. It looks for:
 
 - a private key block, or an AWS access key, GitHub, Slack, Anthropic or OpenAI
   token, or Google API key in its published shape, also when letters, digits or

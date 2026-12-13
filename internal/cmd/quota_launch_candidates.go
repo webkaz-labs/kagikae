@@ -24,13 +24,13 @@ type quotaLaunchToolPick struct {
 }
 
 type quotaLaunchAccount struct {
-	Account         string               `json:"account"`
-	QuotaGeneration string               `json:"quota_generation,omitempty"`
-	Eligible        bool                 `json:"eligible"`
-	ValidUntil      time.Time            `json:"valid_until,omitzero"`
-	Source          string               `json:"source"`
-	ObservedAt      time.Time            `json:"observed_at,omitzero"`
-	Windows         []quotaAccountWindow `json:"windows"`
+	Account         string                       `json:"account"`
+	QuotaGeneration string                       `json:"quota_generation,omitempty"`
+	Eligible        bool                         `json:"eligible"`
+	ValidUntil      time.Time                    `json:"valid_until,omitzero"`
+	Source          constants.QuotaAccountSource `json:"source"`
+	ObservedAt      time.Time                    `json:"observed_at,omitzero"`
+	Windows         []quotaAccountWindow         `json:"windows"`
 	quotaPickFinding
 }
 
@@ -162,7 +162,7 @@ func (report *quotaSnapshot) projectLaunchCandidates(now time.Time) {
 		for _, row := range pick.Explanations {
 			candidate := quotaLaunchAccount{
 				Account: row.Account, QuotaGeneration: row.QuotaGeneration, Eligible: row.MinRemainingPercent > 0,
-				Source: string(row.Source), ObservedAt: row.evidenceAt(), Windows: row.Windows, quotaPickFinding: row.quotaPickFinding,
+				Source: row.Source, ObservedAt: row.evidenceAt(), Windows: row.Windows, quotaPickFinding: row.quotaPickFinding,
 			}
 			if candidate.Eligible {
 				candidate.ValidUntil = row.validUntil

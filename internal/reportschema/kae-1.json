@@ -325,13 +325,23 @@
     },
     "launch_account": {
       "type": "object",
-      "additionalProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/launch_account_fields"
+        },
+        {
+          "$ref": "#/$defs/quota_pick_finding"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "launch_account_fields": {
+      "type": "object",
       "required": [
         "account",
         "eligible",
         "source",
-        "windows",
-        "reason"
+        "windows"
       ],
       "properties": {
         "account": {
@@ -347,7 +357,7 @@
           "$ref": "#/$defs/timestamp"
         },
         "source": {
-          "type": "string"
+          "$ref": "#/$defs/quota_account_source"
         },
         "observed_at": {
           "$ref": "#/$defs/timestamp"
@@ -357,27 +367,6 @@
           "items": {
             "$ref": "#/$defs/quota_account_window"
           }
-        },
-        "reason": {
-          "type": "string"
-        },
-        "min_remaining_percent": {
-          "type": "number"
-        },
-        "required_windows": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/window_id"
-          }
-        },
-        "limiting_window": {
-          "$ref": "#/$defs/window_id"
-        },
-        "recheck_at": {
-          "$ref": "#/$defs/timestamp"
-        },
-        "permission_observed_at": {
-          "$ref": "#/$defs/timestamp"
         }
       }
     },
@@ -413,7 +402,11 @@
           "$ref": "#/$defs/quota_tool"
         },
         "status": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "selected",
+            "no_eligible_account"
+          ]
         },
         "recheck_at": {
           "$ref": "#/$defs/timestamp"
@@ -1181,7 +1174,7 @@
       "type": "object",
       "allOf": [
         {
-          "$ref": "#/$defs/window"
+          "$ref": "#/$defs/window_fields"
         },
         {
           "required": [
@@ -1794,25 +1787,12 @@
     },
     "window": {
       "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "used_percent"
-      ],
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/window_id"
-        },
-        "used_percent": {
-          "type": "number"
-        },
-        "resets_at": {
-          "$ref": "#/$defs/timestamp"
-        },
-        "minutes": {
-          "type": "integer"
+      "allOf": [
+        {
+          "$ref": "#/$defs/window_fields"
         }
-      }
+      ],
+      "unevaluatedProperties": false
     },
     "window_conflict": {
       "type": "object",
@@ -1840,6 +1820,27 @@
         },
         "unconfirmed_reading": {
           "$ref": "#/$defs/callback_reading"
+        }
+      }
+    },
+    "window_fields": {
+      "type": "object",
+      "required": [
+        "id",
+        "used_percent"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/window_id"
+        },
+        "used_percent": {
+          "type": "number"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "minutes": {
+          "type": "integer"
         }
       }
     },

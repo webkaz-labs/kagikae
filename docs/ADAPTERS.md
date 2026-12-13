@@ -1608,20 +1608,25 @@ and `kae uninstall` attribute a generation under the old name to the renamed
 account through these records, so the binding stays on the managed login.
 Shared-config launch, quota, deadline observation, deadline revision, resume,
 the re-login preview and managed renewal of the new name resolve its login
-through the same place; renewal refreshes the generation in place. One rule
-holds for every reader: a recorded place wins over the account's own name. The
-next `kae relogin claude <new> --scope shared-config` makes a generation under
-the new name, inheriting the settings of the login it replaces under the old
-name, drops the place, then re-renders the bindings onto it; a binding
-the re-render leaves on the earlier place stays attributed to the account
-through its record, which names that exact generation. While the place is
-recorded, capturing an account under the old name (checked before the backup
-and the browser login), or renaming another account to it, also in a dry run,
-is refused (exit `10`), so two accounts never share one login; renaming the
+through the same place; `kae relogin claude <new> --renew-managed` refreshes
+the generation in place and keeps the place. One rule holds for every reader:
+a recorded place wins over the account's own name. Every login that publishes
+a generation under the new name drops the place: the named
+`kae relogin claude <new> --scope shared-config`, unnamed `kae relogin` in a
+directory bound to that login, and scheduled browser renewal. Each makes the
+generation under the new name, inheriting the settings of the login it
+replaces under the old name, drops the place, then re-renders the bindings
+onto it; a binding the re-render leaves on the earlier place stays attributed
+to the account through its record, which names that exact generation. While
+the place is recorded, capturing an account under the old name, or renaming
+another account to it, also in a dry run, is refused (exit `10`), so two
+accounts never share one login; a named `kae add claude <old>` refuses before
+the backup and the browser login, and every capture checks again before it
+saves. The old name resolves to no managed login of its own. Renaming the
 account back drops the place. A rename after the account's own login records
-the place again, pointing at the newer login. The rename holds the old name's
-native lease across its state commit and refuses with `lock_busy` while a
-launch, adoption or renewal holds it. `kae account rm` drops the removed
+the place again, pointing at the newer login. The rename holds the native
+leases of the old and the new name across its state commit and refuses with
+`lock_busy` while a launch, adoption or renewal holds either. `kae account rm` drops the removed
 account's place. A command that decides or writes from these records refuses
 (exit `10`) when kae cannot read `state.json`; the statusline and doctor's text
 attribute a line by the name in its path instead.

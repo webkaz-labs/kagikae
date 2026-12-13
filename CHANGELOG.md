@@ -18,12 +18,16 @@
 - `kae account rename claude` keeps a managed login reachable: the login stays
   under the old name, `state.json` records it as the new name's place
   (`claude_login_places`, and `bound_as` on directory records). Launch, quota,
-  deadline observation and renewal of the new name use that login, and the new
-  name's next `kae relogin claude <new> --scope shared-config` moves its
-  bindings. Until then, capturing or renaming another account to the old name
-  exits `10`, also under `--dry-run`. The rename exits `4` while a launch,
-  adoption or renewal of the old name holds its native lease. Commands that
-  decide from these records exit `10` when `state.json` cannot be read.
+  deadline observation and renewal of the new name use that login. The new
+  name's next login that makes a generation under it (the named shared-config
+  relogin, unnamed `kae relogin` in a bound directory, or scheduled browser
+  renewal) moves its bindings and drops the place. Until then, capturing or
+  renaming another account to the old name exits `10`, also under
+  `--dry-run`; a named `kae add` refuses before its backup and browser login.
+  The rename exits `4` while a launch, adoption or renewal of either name
+  holds its native lease. Commands that decide from these records exit `10`
+  when `state.json` cannot be read. Adopting a managed login exits `10` when
+  its selected generation signs in as another account.
 
 - `state.json` carries `state_version` `2` while it holds managed-binding
   records or login places. kae refuses a file with a higher version; kae v0.25.0 and earlier

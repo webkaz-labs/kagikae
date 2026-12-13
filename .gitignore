@@ -7,3 +7,4 @@ kae
 /test/tui/node_modules/
 __pycache__/
 *.pyc
+/tools/devtools/cmd/externcheck/externcheck

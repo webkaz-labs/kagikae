@@ -47,6 +47,8 @@ var jaErrors = map[string]string{
 	"Claude is disabled": "Claude は無効です",
 	"the managed Claude login of claude/%s still lives under the name %s; to free the name, run: %s":                                "claude/%s の管理ログインはまだ %s の名前の下にあります。この名前を空けるには %s を実行してください",
 	"cannot read kae's state to resolve the managed Claude login: %v":                                                               "管理ログインの場所を確かめるための kae の状態を読めません: %v",
+	"kae cannot verify which account the managed Claude login selected for claude/%s signs in as; to enroll its own, run: %s":       "claude/%s に選択中の管理ログインがどのアカウントでサインインしているか確認できません。このアカウント自身のログインを登録するには %s を実行してください",
+	"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s":                       "claude/%s に選択中の管理ログインは別のアカウントでサインインしています。このアカウント自身のログインを登録するには %s を実行してください",
 	"no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one":                            "共有実行用の Claude ログインが未登録です。kae relogin claude %s --scope shared-config で登録してください",
 	"cannot verify the selected Claude Keychain login for renewal":                                                                  "選択した Claude キーチェーン認証がリフレッシュの条件を満たすか確認できません",
 	"Claude Code is renewing the login for %s; retry shortly":                                                                       "Claude Code が %s のログインをリフレッシュしています。少し待ってから再試行してください",

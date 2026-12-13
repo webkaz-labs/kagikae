@@ -13,9 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 const (
@@ -31,27 +29,30 @@ func managedSourceApp(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testAppAtHome(home, nil)
+	app := testAppAtHome(home, nil)
+	registerClaudeIdentity(t, app, "main")
+	return app
 }
 
 // seedClaudeGeneration creates a private generation of account's managed login
-// signed in as the account captureClaude registers under that name, registers
-// that account when nothing is captured under the name yet and, when selected,
-// points the selector at it.
+// signed in as the account captureClaude (or registerClaudeIdentity) records
+// under that name and, when selected, points the selector at it. It registers
+// nothing: a test that adopts the generation registers the account first.
 func seedClaudeGeneration(t *testing.T, app *App, account, name string, selected bool) string {
 	t.Helper()
-	accountDir := app.Paths.AccountDir(constants.ToolClaude, account)
-	if _, found, err := accountpkg.Load(accountDir); err != nil {
-		t.Fatal(err)
-	} else if !found {
-		if err := accountpkg.Save(accountDir, accountpkg.Account{
-			Tool: constants.ToolClaude, Name: account, CapturedAt: app.Now(),
-			ClaudeIdentityDigest: claudeadapter.OAuthIdentityDigest([]byte(fixtureClaudeOAuth(account))),
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return seedClaudeGenerationAs(t, app, account, account, name, selected)
+}
+
+// registerClaudeIdentity saves claude/name's metadata with the identity
+// fixtureClaudeOAuth gives it, as a capture records it, without a snapshot.
+func registerClaudeIdentity(t *testing.T, app *App, name string) {
+	t.Helper()
+	if err := accountpkg.Save(app.Paths.AccountDir(constants.ToolClaude, name), accountpkg.Account{
+		Tool: constants.ToolClaude, Name: name, CapturedAt: app.Now(),
+		ClaudeIdentityDigest: claudeadapter.OAuthIdentityDigest([]byte(fixtureClaudeOAuth(name))),
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // seedClaudeGenerationAs is seedClaudeGeneration under the shared-run home of
@@ -240,6 +241,7 @@ func TestClaudeManagedAdoptionRefusesWithoutABinding(t *testing.T) {
 func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
+	registerClaudeIdentity(t, app, "side")
 	first := seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
 	sideLogin := seedClaudeGeneration(t, app, "side", managedSourceFirst, true)
 
@@ -539,6 +541,7 @@ func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
 	}
 	app.Paths.DataDir = alias
 	ctx := t.Context()
+	registerClaudeIdentity(t, app, "main")
 	seedClaudeGeneration(t, app, "main", managedSourceFirst, true)
 	syncClaude(t, app, "main")
 	if err := app.adoptClaudeManagedGlobal(ctx, "main"); err != nil {
@@ -574,16 +577,49 @@ func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
 	}
 }
 
-// A name freed after a rename can still hold the generations the earlier
-// account made there; adoption refuses one that signs in as another account,
-// as a launch does.
-func TestManagedSourceRefusesAnotherAccountsGeneration(t *testing.T) {
-	app := overlayTestApp(t)
-	runner.With(&runnertest.Fake{Code: 0}, func() {
-		captureClaude(t, app, "side", sideToken)
-	})
-	seedClaudeGenerationAs(t, app, "side", "main", managedSourceFirst, true)
-	if _, _, err := app.resolveCredentialEntry(t.Context(), constants.ToolClaude, "side", credentialSourceManaged); exitOf(err) != constants.ExitUnsafeRefused {
-		t.Fatalf("adopted another account's generation: %v", err)
+// Adoption refuses a selected generation that does not sign in as the
+// account: a name freed after a rename can still hold the generations the
+// earlier account made there. Both refusals name the enrollment. A preview
+// reads no secret backend, so it leaves a capture without a recorded digest to
+// the apply.
+func TestManagedAdoptionChecksTheIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// digest records the identity digest in the capture's metadata.
+		digest      bool
+		identity    string
+		want        string
+		previewPass bool
+	}{
+		{name: "another account", digest: true, identity: "main", want: "signs in as another account"},
+		{name: "no recorded digest", identity: "side", want: "cannot verify which account", previewPass: true},
+		{name: "the account itself", digest: true, identity: "side"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := managedSourceApp(t)
+			if tc.digest {
+				registerClaudeIdentity(t, app, "side")
+			} else if err := accountpkg.Save(app.Paths.AccountDir(constants.ToolClaude, "side"), accountpkg.Account{
+				Tool: constants.ToolClaude, Name: "side", CapturedAt: app.Now(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			dir := seedClaudeGenerationAs(t, app, "side", tc.identity, managedSourceFirst, true)
+			_, release, err := app.claudeManagedAdoption(t.Context(), "side")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				release()
+				return
+			}
+			if exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), tc.want) ||
+				!strings.Contains(err.Error(), "kae relogin claude side --scope shared-config") {
+				t.Fatalf("adoption: %v", err)
+			}
+			if err := app.checkClaudeAdoptionIdentity(t.Context(), "side", dir, false); (err == nil) != tc.previewPass {
+				t.Fatalf("preview check: %v", err)
+			}
+		})
 	}
 }

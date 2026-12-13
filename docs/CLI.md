@@ -344,7 +344,12 @@ matches.
   generation under the account's shared native lease. That `use -i` fails
   rather than fall back to the credential store: with exit `10`
   (`managed_login_required`) when the account has no selected managed login,
-  and with exit `4` (`lock_busy`) while a selection change holds the lease.
+  with exit `10` naming `kae relogin claude <account> --scope shared-config`
+  when the selected generation signs in as another account or kae cannot
+  verify its account, and with exit `4` (`lock_busy`) while a selection change
+  holds the lease. Re-running `kae pin` over an opted-in directory refuses the
+  same way; its `--dry-run` reads no secret backend and leaves a capture
+  without a recorded identity digest to the apply.
 
 **Resident processes (codex).** codex's managed daemon, the ChatGPT desktop app and
 long-running codex sessions may keep using their previous account after kae rewrites

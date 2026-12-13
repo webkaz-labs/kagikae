@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -65,13 +66,41 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 	if generation.path == "" {
 		return envDir{}, false, claudeManagedLoginRequired(account)
 	}
-	// The generation must sign in as the account, as a launch requires: a
-	// name freed after a rename can hold generations of the account that
-	// used it before.
-	if err := canonical.verifyClaudeHomeOwner(ctx, account, generation.path); err != nil {
-		return envDir{}, false, err
-	}
 	return envDir{credentialEnvVar(tool), generation.path}, true, nil
+}
+
+// checkClaudeAdoptionIdentity refuses adopting home, a selected generation of
+// account's managed login, unless its configuration signs in as the account
+// captured under the name: a name freed after a rename can hold generations of
+// the account that used it before. The capture's recorded digest needs no
+// secret backend; only a capture without one needs the backend, which
+// readBackend allows. A preview passes false and leaves that capture to the
+// apply's check, so a preview never opens the backend.
+func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home string, readBackend bool) error {
+	unverified := errf(constants.ExitUnsafeRefused,
+		"kae cannot verify which account the managed Claude login selected for claude/%s signs in as; to enroll its own, run: %s",
+		account, claudeManagedEnrollCommand(account))
+	captured, err := app.readAccountMetadata(ctx, constants.ToolClaude, account)
+	if err != nil || captured.Tool != constants.ToolClaude || captured.Name != account {
+		return unverified
+	}
+	expected := captured.ClaudeIdentityDigest
+	if expected == "" {
+		if !readBackend {
+			return nil
+		}
+		expected = app.claudeSnapshotIdentityDigest(ctx, captured)
+	}
+	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
+	if expected == "" || actual == "" {
+		return unverified
+	}
+	if actual != expected {
+		return errf(constants.ExitUnsafeRefused,
+			"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s",
+			account, claudeManagedEnrollCommand(account))
+	}
+	return nil
 }
 
 func claudeManagedLoginRequired(account string) error {
@@ -149,6 +178,9 @@ func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envD
 		return envDir{}, nil, err
 	}
 	entry, _, err := canonical.resolveCredentialEntry(ctx, constants.ToolClaude, account, credentialSourceManaged)
+	if err == nil {
+		err = canonical.checkClaudeAdoptionIdentity(ctx, account, entry.dir, true)
+	}
 	if err != nil {
 		lease.Release()
 		return envDir{}, nil, err

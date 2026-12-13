@@ -32,6 +32,8 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 	active := session(grant, user, workspace)
 	signedOut := jsontext.Value(`{"activeSessionId":null,"sessions":[]}`)
 	signedOutAccount := jsontext.Value(`{"account":null,"requiresOpenaiAuth":true}`)
+	validateAppServer(t, "account_read_result", principal, string(signedOutAccount))
+	validateAppServer(t, "account_session_list_result", string(active), string(signedOut))
 	for _, tc := range []struct {
 		name                   string
 		initial, before, after jsontext.Value

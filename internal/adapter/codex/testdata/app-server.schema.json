@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/webkaz-labs/kagikae/blob/main/internal/adapter/codex/testdata/app-server.schema.json",
+  "description": "The keys kae reads of the Codex App Server's results and notifications (docs/ADAPTERS.md § Codex CLI and § Resident processes), one $defs entry per method. Open: upstream adds keys, and kae ignores every key not named here. A test-only document; kae does not embed it.",
+  "$defs": {
+    "initialize_result": {
+      "description": "initialize",
+      "type": "object",
+      "properties": {
+        "userAgent": {
+          "type": "string"
+        }
+      }
+    },
+    "account_read_result": {
+      "description": "account/read",
+      "type": "object",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "userId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requiresOpenaiAuth": {
+          "type": "boolean"
+        },
+        "workspaceRouting": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "chatgptAccountId": {
+                  "type": "string"
+                },
+                "backendOrigin": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "rate_limits_read_result": {
+      "description": "account/rateLimits/read",
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "type": "string"
+        },
+        "ordinaryUsageAllowed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "rateLimits": {
+          "type": "object",
+          "properties": {
+            "primary": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rate_limit_window"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "secondary": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rate_limit_window"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "rate_limit_window": {
+      "description": "A window of account/rateLimits/read's rateLimits.",
+      "type": "object",
+      "properties": {
+        "usedPercent": {
+          "type": "integer"
+        },
+        "windowDurationMins": {
+          "type": "integer"
+        },
+        "resetsAt": {
+          "description": "Unix seconds.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "config_read_result": {
+      "description": "config/read",
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "object",
+          "properties": {
+            "cli_auth_credentials_store": {
+              "type": "string"
+            },
+            "chatgpt_base_url": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "account_session_list_result": {
+      "description": "accountSession/list",
+      "type": "object",
+      "properties": {
+        "activeSessionId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "isActive": {
+                "type": "boolean"
+              },
+              "userId": {
+                "type": "string"
+              },
+              "selectedWorkspaceAccountId": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "auth_status_result": {
+      "description": "getAuthStatus",
+      "type": "object",
+      "properties": {
+        "authMethod": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authToken": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requiresOpenaiAuth": {
+          "type": "boolean"
+        }
+      }
+    },
+    "login_start_result": {
+      "description": "account/login/start",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "loginId": {
+          "type": "string"
+        },
+        "authUrl": {
+          "type": "string"
+        },
+        "verificationUrl": {
+          "type": "string"
+        },
+        "userCode": {
+          "type": "string"
+        }
+      }
+    },
+    "login_completed_params": {
+      "description": "The account/login/completed notification's params.",
+      "type": "object",
+      "properties": {
+        "loginId": {
+          "type": "string"
+        },
+        "success": {
+          "type": "boolean"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

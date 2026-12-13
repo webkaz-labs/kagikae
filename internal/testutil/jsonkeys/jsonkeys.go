@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,11 @@ func Fields(t reflect.Type, tag string) []Field {
 			continue
 		}
 		name, options, _ := strings.Cut(value, ",")
+		// A map with encoding/json/v2's embed option holds the unknown members;
+		// it names no key of its own.
+		if slices.Contains(strings.Split(options, ","), "embed") && deref(field.Type).Kind() == reflect.Map {
+			continue
+		}
 		if field.Anonymous && name == "" {
 			embedded := field.Type
 			if embedded.Kind() == reflect.Pointer {
@@ -191,4 +197,87 @@ func Golden(files []File) []byte {
 		}
 	}
 	return golden.Bytes()
+}
+
+// Source is a decode type that reads the keys at Prefix (empty, or a key path
+// ending in ".") of a JSON Schema entry.
+type Source struct {
+	Prefix string
+	Type   reflect.Type
+}
+
+// SchemaMismatches compares each $defs entry of a JSON Schema document with
+// the decode types that read it, for a schema documenting what kae reads of an
+// upstream payload: the entry's key paths must equal the union of its sources'
+// key paths under tag. It does not follow $ref, so a referenced entry is
+// compared with its own sources, and every entry must have sources.
+func SchemaMismatches(document []byte, tag string, defs map[string][]Source) ([]string, error) {
+	var doc struct {
+		Defs map[string]any `json:"$defs"`
+	}
+	if err := json.Unmarshal(document, &doc); err != nil {
+		return nil, err
+	}
+	var mismatches []string
+	for name, schema := range doc.Defs {
+		sources, ok := defs[name]
+		if !ok {
+			mismatches = append(mismatches, fmt.Sprintf("#/$defs/%s has no decode type", name))
+			continue
+		}
+		var read []string
+		for _, source := range sources {
+			for _, line := range Paths(source.Type, tag) {
+				path, _, _ := strings.Cut(line, " ")
+				read = append(read, source.Prefix+strings.TrimSuffix(path, "?"))
+			}
+		}
+		slices.Sort(read)
+		read = slices.Compact(read)
+		if named := schemaKeyPaths(schema); !slices.Equal(named, read) {
+			mismatches = append(mismatches, fmt.Sprintf("#/$defs/%s names %v; its decode types read %v", name, named, read))
+		}
+	}
+	for name := range defs {
+		if _, ok := doc.Defs[name]; !ok {
+			mismatches = append(mismatches, fmt.Sprintf("no #/$defs/%s", name))
+		}
+	}
+	slices.Sort(mismatches)
+	return mismatches, nil
+}
+
+// schemaKeyPaths lists the key paths schema names in Paths' form, through
+// properties, items, additionalProperties and the branches of anyOf, oneOf and
+// allOf, without following $ref.
+func schemaKeyPaths(schema any) []string {
+	var keys []string
+	var walk func(node any, prefix string)
+	walk = func(node any, prefix string) {
+		object, _ := node.(map[string]any)
+		properties, _ := object["properties"].(map[string]any)
+		for key, child := range properties {
+			path := key
+			if prefix != "" {
+				path = prefix + "." + key
+			}
+			keys = append(keys, path)
+			walk(child, path)
+		}
+		if items, ok := object["items"]; ok {
+			walk(items, prefix+"[]")
+		}
+		if values, ok := object["additionalProperties"].(map[string]any); ok {
+			walk(values, prefix+"{}")
+		}
+		for _, keyword := range []string{"anyOf", "oneOf", "allOf"} {
+			branches, _ := object[keyword].([]any)
+			for _, branch := range branches {
+				walk(branch, prefix)
+			}
+		}
+	}
+	walk(schema, "")
+	slices.Sort(keys)
+	return slices.Compact(keys)
 }

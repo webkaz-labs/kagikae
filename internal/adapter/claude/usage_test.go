@@ -42,6 +42,7 @@ func TestUsageFromStatusline(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			validateStatuslineInput(t, tc.input)
 			body, windows, ok := UsageFromStatusline([]byte(tc.input))
 			if !ok || usagelimit.Format(windows) != tc.wantFormat {
 				t.Fatalf("windows = %v, ok=%v", windows, ok)
@@ -77,6 +78,8 @@ func TestUsageFromStatuslineRejectsInvalidPayload(t *testing.T) {
 		`{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":-1}}}`,
 		`{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":1000000000000}}}`,
 		`{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":1e100}}}`,
+		`{"rate_limits":{"FIVE_HOUR":{"used_percentage":10}}}`,
+		`{"rate_limits":{"five_hour":{"Used_Percentage":10}}}`,
 	} {
 		if _, _, ok := UsageFromStatusline([]byte(input)); ok {
 			t.Errorf("accepted invalid payload %s", input)

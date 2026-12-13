@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/webkaz-labs/kagikae/blob/main/internal/adapter/claude/testdata/statusline-input.schema.json",
+  "description": "The keys kae reads of the JSON Claude Code writes to a statusline command's stdin (docs/ADAPTERS.md, docs/CLI.md § Claude statusline input). Open: upstream adds keys, and kae ignores every key not named here. A test-only document; kae does not embed it.",
+  "$defs": {
+    "statusline_input": {
+      "description": "The whole stdin document.",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "rate_limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rate_limits"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "rate_limits": {
+      "description": "Either window may be absent or null.",
+      "type": "object",
+      "properties": {
+        "five_hour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rate_window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seven_day": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rate_window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "rate_window": {
+      "type": "object",
+      "required": [
+        "used_percentage"
+      ],
+      "properties": {
+        "used_percentage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "resets_at": {
+          "description": "Unix seconds.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

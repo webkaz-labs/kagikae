@@ -4261,7 +4261,7 @@
           "$ref": "#/$defs/schema_version"
         },
         "tool": {
-          "type": "string"
+          "const": "kae"
         },
         "version": {
           "type": "string"

@@ -11,8 +11,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
-// The replies browserLoginFixture prints, by method; TestAppServerFixtures
-// validates each against the App Server schema.
+// The replies browserLoginFixture prints, by method;
+// TestAppServerFixturesMatchSchema validates each against the App Server schema.
 const (
 	loginInitializeResult = `{}`
 	// config/read

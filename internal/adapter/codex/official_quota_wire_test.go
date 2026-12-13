@@ -19,8 +19,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
 
-// The replies the managed refresh fake answers with; TestAppServerFixtures
-// validates each against the App Server schema.
+// The replies the managed refresh fake answers with;
+// TestAppServerFixturesMatchSchema validates each against the App Server schema.
 const (
 	// account/read
 	managedPrincipal        = `{"account":{"type":"chatgpt"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}`
@@ -110,9 +110,9 @@ func TestManagedCodexRefreshRecordsBeforeRequest(t *testing.T) {
 	}
 }
 
-// The replies officialQuotaFixture prints, by method; TestAppServerFixtures
-// validates each against the App Server schema. Its account/updated
-// notification is one kae skips unread.
+// The replies officialQuotaFixture prints, by method;
+// TestAppServerFixturesMatchSchema validates each against the App Server schema.
+// Its account/updated notification is one kae skips unread.
 const (
 	quotaInitializeResult = `{}`
 	// account/read, before and after the quota read; quotaExtraResult is a

@@ -7,8 +7,9 @@ import (
 
 // The App Server results and notifications kae decodes, one type per reader.
 // testdata/app-server.schema.json documents the same keys for upstream's
-// shape, and TestAppServerSchema keeps the two in step. Each Other collects the
-// members kae does not read, so a reader can refuse a case or snake-case alias.
+// shape, and TestAppServerSchemaMatchesDecodeTypes keeps the two in step. Each
+// Other collects the members kae does not read, so a reader can refuse a case
+// or snake-case alias.
 
 // initializeResult is what the browser apply reads of an initialize result.
 type initializeResult struct {

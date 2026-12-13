@@ -51,8 +51,9 @@ func usageFromStatusline(data []byte) (usageExactSnapshot, []usagelimit.Window, 
 // statuslineInput, statuslineRateLimits and statuslineWindow are what kae
 // reads of Claude's statusline input; every other key is ignored.
 // testdata/statusline-input.schema.json documents the same keys for upstream's
-// shape, and TestStatuslineInputSchema keeps the two in step. Each window
-// decodes on its own, so one malformed window leaves the other readable.
+// shape, and TestStatuslineInputSchemaMatchesDecodeTypes keeps the two in
+// step. Each window decodes on its own, so one malformed window leaves the
+// other readable.
 type statuslineInput struct {
 	SessionID  json.RawMessage `json:"session_id"`
 	RateLimits json.RawMessage `json:"rate_limits"`

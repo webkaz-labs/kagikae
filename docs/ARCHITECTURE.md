@@ -599,8 +599,10 @@ waits, so the crossing cannot deadlock.
 
 Re-running `kae pin` over an opted-in directory takes the pin lock, the
 account's store preparation lease, the shared native lease, then the state
-lock; the preparation lease waits at most a bounded time and the native lease
-is a try, so it crosses enrollment the same way. `kae use -i` that keeps the
+lock. The preparation lease retries a try for up to five seconds and then
+refuses with `lock_busy`; the native lease is a single try. Neither waits on
+the other side indefinitely, so it crosses enrollment the same way. `kae use
+-i` that keeps the
 global binding on the managed login takes the shared native lease after the
 lifecycle locks and writes the record through the synced seam. Unnamed `kae
 relogin` in a directory on the managed login takes no pin lock: it runs the

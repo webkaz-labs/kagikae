@@ -2139,21 +2139,28 @@ Slices, in order:
    and the fake both pass. The canned-response fake stays until the adapters move.
 4. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
    `secret` (the seam it uses is in [ARCHITECTURE.md](ARCHITECTURE.md)
-   § Layering). Still to move: `keychain`, `desktopapp`, `adapter/cursor`, the
+   § Layering) and `adapter.Env.Proc` as the carrier. Still to move: `keychain`, `desktopapp`, `adapter/cursor`, the
    `cmd` git and mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and
    the owned stdio through `proc.Opener`. The exec guard, the lock and lease
    stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
    `QueryWithEnv` stay kae's. Open:
-   - **The carrier into adapters.** The single carrier is `adapter.Env.Proc`:
-     a program reaches a process only through `Env.Proc`, with no `App` field,
-     no context-carried runner and no package variable. `keychain` becomes a
-     value type built from it (`keychain.Keychain{Run}` through `Env.Keychain()`),
-     `artifact`'s live read and apply take the keychain as a parameter, and the
-     `checkLoginKeychain` variable goes. A nil runner refuses with a named
-     error and never falls back to `runner.ProcLocal`. Slice order: K7b puts
-     `Proc` on `Env` and removes `cmd`'s `procRunner`; K7c makes `keychain` a
-     value and gives `artifact` the parameter; K7d replaces the test
-     simulators below.
+   - **The carrier into adapters (K7c, K7d).** The single carrier is
+     `adapter.Env.Proc`: after the moves a program reaches a process only
+     through `Env.Proc`, with no `App` field, no context-carried runner and no
+     package variable. K7c makes `keychain` a value type built from it
+     (`keychain.Keychain{Run}` through `Env.Keychain()`), has `artifact`'s live
+     read and apply take the keychain as a parameter, and removes the
+     `checkLoginKeychain` variable. A nil runner refuses with a named error and
+     never falls back to `runner.ProcLocal`. K7c's first step: before `keychain`
+     moves onto `Env.Proc`, the `Cmd*` entries that tests drive take their App
+     from a factory (as `cmdRelogin(ctx, args, func(string) *App)` does), so
+     tests pass `testAppAtHome`; an App from `newApp` in a test would reach the
+     real `security`. K7c then re-checks the ad-hoc `adapter.Env` literals that
+     carry no `Proc` once `Env.Keychain()` reads it: `quota_file_source.go`
+     (~199), `run_claude_config.go` (~745), `run_codex_config.go` (~522),
+     `quota_codex_route.go` (~178), `adapter/claude/store_quota_worker.go`
+     (~175) and `adapter/claude/native_config_login.go` (~519). K7d replaces the
+     test simulators below.
    - **The bridge in `cmd`'s tests.** `cmd`'s test Apps set `Env.Proc` to
      `runnertest.DefaultProc`, which answers through `runner.Default`, so its
      fail-loud guard and the stateful `security` doubles serve `secret` and the

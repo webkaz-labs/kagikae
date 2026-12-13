@@ -202,9 +202,9 @@ func appEntry(observed, outcome string) residentEntry {
 
 // wantAppResidents requires a codex switch report with no daemon to carry the
 // app entry between the daemon's and the sessions'.
-func wantAppResidents(t *testing.T, stdout, observed, outcome string) {
+func wantAppResidents(t *testing.T, stdout, def, observed, outcome string) {
 	t.Helper()
-	wantCodexResidents(t, stdout,
+	wantCodexResidents(t, stdout, def,
 		daemonEntry(constants.ResidentObservedAbsent, constants.ResidentOutcomeNone),
 		appEntry(observed, outcome), sessionEntry)
 }
@@ -319,7 +319,7 @@ func TestUseChatGPTAppConsent(t *testing.T) {
 			}
 			stdout, stderr := f.use(t, context.Background(), tc.opts, constants.ToolCodex, "main")
 			if tc.opts.Format == formatJSON {
-				wantAppResidents(t, stdout, constants.ResidentObservedRunning, tc.outcome)
+				wantAppResidents(t, stdout, "switch_report", constants.ResidentObservedRunning, tc.outcome)
 			}
 			if term != nil && term.out.Len() != 0 {
 				t.Errorf("prompted: %q", term.out.String())
@@ -400,7 +400,7 @@ func TestUseChatGPTAppRecheckBeforeTheQuit(t *testing.T) {
 			chatgpt := f.withChatGPT(t)
 			chatgpt.recheck = tc.recheck
 			stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON, Yes: true}, constants.ToolCodex, "main")
-			wantAppResidents(t, stdout, tc.observed, tc.outcome)
+			wantAppResidents(t, stdout, "switch_report", tc.observed, tc.outcome)
 			chatgpt.wantCalls(t, "query", "query")
 			requireLines(t, stderr, appNoticeAheadYes, tc.line)
 			if strings.Contains(stderr, appNoteRelaunched) {
@@ -423,13 +423,14 @@ func TestUseChatGPTAppSuppressed(t *testing.T) {
 		name    string
 		opts    commonOpts
 		run     func(context.Context, *App, commonOpts) int
+		def     string // the report the command prints
 		outcome string
 		line    string
 	}{
-		{"no-restart", commonOpts{NoRestart: true, Yes: true}, explicit, constants.ResidentOutcomeOptedOut, appWarnOptedOut},
-		{"auto with yes", commonOpts{ResidentHook: true, Yes: true}, hook, constants.ResidentOutcomeWarned, appWarnHook},
-		{"dry-run with yes", commonOpts{DryRun: true, Yes: true}, explicit, constants.ResidentOutcomePlanned, appNoticePlanned},
-		{"dry-run no-restart", commonOpts{DryRun: true, NoRestart: true, Yes: true}, explicit, constants.ResidentOutcomeOptedOut, appWarnOptedOut},
+		{"no-restart", commonOpts{NoRestart: true, Yes: true}, explicit, "switch_report", constants.ResidentOutcomeOptedOut, appWarnOptedOut},
+		{"auto with yes", commonOpts{ResidentHook: true, Yes: true}, hook, "apply_report", constants.ResidentOutcomeWarned, appWarnHook},
+		{"dry-run with yes", commonOpts{DryRun: true, Yes: true}, explicit, "switch_report", constants.ResidentOutcomePlanned, appNoticePlanned},
+		{"dry-run no-restart", commonOpts{DryRun: true, NoRestart: true, Yes: true}, explicit, "switch_report", constants.ResidentOutcomeOptedOut, appWarnOptedOut},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
@@ -439,7 +440,7 @@ func TestUseChatGPTAppSuppressed(t *testing.T) {
 			opts.Format = formatJSON
 			code, stdout, stderr := captureBoth(t, func() int { return tc.run(context.Background(), f.app, opts) })
 			mustExit(t, constants.ExitOK, code, stdout+stderr)
-			wantAppResidents(t, stdout, constants.ResidentObservedRunning, tc.outcome)
+			wantAppResidents(t, stdout, tc.def, constants.ResidentObservedRunning, tc.outcome)
 			chatgpt.wantCalls(t, "query")
 			if term.out.Len() != 0 {
 				t.Errorf("prompted: %q", term.out.String())
@@ -476,7 +477,7 @@ func TestUseChatGPTAppQuitOutcomes(t *testing.T) {
 			chatgpt := f.withChatGPT(t)
 			tc.set(chatgpt)
 			stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON, Yes: true}, constants.ToolCodex, "main")
-			wantAppResidents(t, stdout, constants.ResidentObservedRunning, tc.outcome)
+			wantAppResidents(t, stdout, "switch_report", constants.ResidentObservedRunning, tc.outcome)
 			if got := slices.Contains(chatgpt.calls, "open"); got != tc.open {
 				t.Errorf("open ran = %v, want %v (calls %q)", got, tc.open, chatgpt.calls)
 			}
@@ -510,7 +511,7 @@ func TestUseChatGPTAppUnknown(t *testing.T) {
 			chatgpt := f.withChatGPT(t)
 			tc.set(f.app, chatgpt)
 			stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON, Yes: true}, constants.ToolCodex, "main")
-			wantAppResidents(t, stdout, constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned)
+			wantAppResidents(t, stdout, "switch_report", constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned)
 			chatgpt.wantCalls(t, "query")
 			// Said once, before the write: an app kae cannot tell about owes no quit.
 			if n := strings.Count(stderr, appWarnUnknown+"\n"); n != 1 {

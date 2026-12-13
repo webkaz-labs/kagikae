@@ -224,24 +224,20 @@ func (f *residentFixture) use(t *testing.T, ctx context.Context, opts commonOpts
 	return stdout, stderr
 }
 
-// wantCodexResidents requires the JSON report's codex result to carry exactly
-// want.
-func wantCodexResidents(t *testing.T, stdout string, want ...residentEntry) {
+// wantCodexResidents requires the JSON report, an entry of def (switch, bare
+// use or capture), to carry exactly want in its codex result.
+func wantCodexResidents(t *testing.T, stdout, def string, want ...residentEntry) {
 	t.Helper()
-	if got := codexResidents(t, stdout, residentReportDefs...)[constants.ToolCodex]; !reflect.DeepEqual(got, want) {
+	if got := codexResidents(t, stdout, def)[constants.ToolCodex]; !reflect.DeepEqual(got, want) {
 		t.Errorf("codex residents = %+v, want %+v", got, want)
 	}
 }
 
-// residentReportDefs are the reports that carry residents: switch, bare use and
-// capture. A helper shared by their tests accepts any of them.
-var residentReportDefs = []string{"switch_report", "apply_report", "capture_report"}
-
-// codexResidents decodes a switch report (explicit or bare) and returns the
-// residents of each tool's result.
-func codexResidents(t *testing.T, out string, defs ...string) map[string][]residentEntry {
+// codexResidents validates a report against def (switch, bare use or capture)
+// and returns the residents of each tool's result.
+func codexResidents(t *testing.T, out, def string) map[string][]residentEntry {
 	t.Helper()
-	validateReportAs(t, out, defs...)
+	validateReport(t, out, def)
 	var report struct {
 		Results []struct {
 			Tool      string          `json:"tool"`
@@ -262,10 +258,10 @@ func codexResidents(t *testing.T, out string, defs ...string) map[string][]resid
 // session_adoption want when the switch applied, and to have no
 // session_adoption key at all in a preview (want ""), not even an empty one
 // (docs/CLI.md, the switch report).
-func wantCodexAdoption(t *testing.T, stdout string, want string) {
+func wantCodexAdoption(t *testing.T, stdout, def, want string) {
 	applied := want != ""
 	t.Helper()
-	validateReportAs(t, stdout, residentReportDefs...)
+	validateReport(t, stdout, def)
 	var report struct {
 		Results []struct {
 			Tool            string `json:"tool"`
@@ -354,9 +350,9 @@ func TestUseRestartsADaemonHoldingAnotherAccount(t *testing.T) {
 	if f.liveAccountID(t) != residentMain {
 		t.Fatal("the switch did not apply main")
 	}
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
 	// The fixture's logins carry no user claims, so no login to compare.
-	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnverified)
+	wantCodexAdoption(t, stdout, "switch_report", constants.SwitchSessionAdoptionUnverified)
 	if f.restartCount() != 1 {
 		t.Fatalf("restarted %d times, want once", f.restartCount())
 	}
@@ -414,7 +410,7 @@ func TestUseRestartsADaemonHoldingNoAccount(t *testing.T) {
 				// --no-restart does not connect: the socket reads present.
 				observed = constants.ResidentObservedPresent
 			}
-			wantCodexResidents(t, stdout, daemonEntry(observed, tc.outcome), sessionEntry)
+			wantCodexResidents(t, stdout, "switch_report", daemonEntry(observed, tc.outcome), sessionEntry)
 			if f.restartCount() != tc.restarts {
 				t.Errorf("restarted %d times, want %d", f.restartCount(), tc.restarts)
 			}
@@ -433,8 +429,8 @@ func TestUseComparesTheDaemonWithTheTargetSnapshot(t *testing.T) {
 	f := newResidentFixture(t)
 	f.withDaemon(t, residentMain)
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedMatches, constants.ResidentOutcomeNone), sessionEntry)
-	wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnverified)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedMatches, constants.ResidentOutcomeNone), sessionEntry)
+	wantCodexAdoption(t, stdout, "switch_report", constants.SwitchSessionAdoptionUnverified)
 	if daemonLines(stderr) != "" {
 		t.Errorf("a matching daemon printed a notice:\n%s", stderr)
 	}
@@ -453,8 +449,8 @@ func TestUseWithoutADaemonOrAnAccountChange(t *testing.T) {
 		if tc.session {
 			want = append(want, sessionEntry)
 		}
-		wantCodexResidents(t, stdout, want...)
-		wantCodexAdoption(t, stdout, constants.SwitchSessionAdoptionUnverified)
+		wantCodexResidents(t, stdout, "switch_report", want...)
+		wantCodexAdoption(t, stdout, "switch_report", constants.SwitchSessionAdoptionUnverified)
 		if strings.Contains(stderr, warnSession) != tc.session {
 			t.Errorf("use codex %s: session warning present = %v, want %v:\n%s",
 				tc.target, !tc.session, tc.session, stderr)
@@ -489,19 +485,20 @@ func TestUseSuppressesTheRestart(t *testing.T) {
 		name    string
 		opts    commonOpts
 		run     func(ctx context.Context, app *App, opts commonOpts) int
+		def     string // the report the command prints
 		outcome string
 		line    string
 	}
 	for _, tc := range []suppression{
-		{"no-restart", commonOpts{NoRestart: true}, explicit, constants.ResidentOutcomeOptedOut, warnOptedOut},
-		{"no-restart bare", commonOpts{NoRestart: true, Yes: true}, bare, constants.ResidentOutcomeOptedOut, warnOptedOut},
-		{"auto", commonOpts{ResidentHook: true}, hook, constants.ResidentOutcomeWarned, warnHook},
-		{"auto with yes", commonOpts{ResidentHook: true, Yes: true}, hook, constants.ResidentOutcomeWarned, warnHook},
-		{"dry-run", commonOpts{DryRun: true, Yes: true}, explicit, constants.ResidentOutcomePlanned, noticePlanned},
-		{"dry-run auto", commonOpts{DryRun: true, ResidentHook: true}, hook, constants.ResidentOutcomeWarned, warnHook},
+		{"no-restart", commonOpts{NoRestart: true}, explicit, "switch_report", constants.ResidentOutcomeOptedOut, warnOptedOut},
+		{"no-restart bare", commonOpts{NoRestart: true, Yes: true}, bare, "apply_report", constants.ResidentOutcomeOptedOut, warnOptedOut},
+		{"auto", commonOpts{ResidentHook: true}, hook, "apply_report", constants.ResidentOutcomeWarned, warnHook},
+		{"auto with yes", commonOpts{ResidentHook: true, Yes: true}, hook, "apply_report", constants.ResidentOutcomeWarned, warnHook},
+		{"dry-run", commonOpts{DryRun: true, Yes: true}, explicit, "switch_report", constants.ResidentOutcomePlanned, noticePlanned},
+		{"dry-run auto", commonOpts{DryRun: true, ResidentHook: true}, hook, "apply_report", constants.ResidentOutcomeWarned, warnHook},
 		// --no-restart wins over the hook shape.
-		{"auto no-restart", commonOpts{ResidentHook: true, NoRestart: true}, hook, constants.ResidentOutcomeOptedOut, warnOptedOut},
-		{"dry-run no-restart", commonOpts{DryRun: true, NoRestart: true}, explicit, constants.ResidentOutcomeOptedOut, warnOptedOut},
+		{"auto no-restart", commonOpts{ResidentHook: true, NoRestart: true}, hook, "apply_report", constants.ResidentOutcomeOptedOut, warnOptedOut},
+		{"dry-run no-restart", commonOpts{DryRun: true, NoRestart: true}, explicit, "switch_report", constants.ResidentOutcomeOptedOut, warnOptedOut},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, format := range []string{formatJSON, formatText} {
@@ -527,12 +524,12 @@ func TestUseSuppressesTheRestart(t *testing.T) {
 					t.Errorf("%s: announced a restart:\n%s", format, stderr)
 				}
 				if format == formatJSON {
-					wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedPresent, tc.outcome), sessionEntry)
+					wantCodexResidents(t, stdout, tc.def, daemonEntry(constants.ResidentObservedPresent, tc.outcome), sessionEntry)
 					adoption := constants.SwitchSessionAdoptionUnverified
 					if opts.DryRun {
 						adoption = ""
 					}
-					wantCodexAdoption(t, stdout, adoption)
+					wantCodexAdoption(t, stdout, tc.def, adoption)
 				}
 				if n := f.daemon.accepted.Load(); n != 0 {
 					t.Errorf("%s: connected to the daemon %d time(s) in a run that cannot restart it", format, n)
@@ -592,7 +589,7 @@ func TestProfileSwitchReconcilesOnce(t *testing.T) {
 	if got := codexResidents(t, stdout, "switch_report")[constants.ToolClaude]; len(got) != 0 {
 		t.Errorf("claude residents = %+v, want []", got)
 	}
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
 	if f.restartCount() != 1 {
 		t.Errorf("restarted %d times, want once", f.restartCount())
 	}
@@ -640,7 +637,7 @@ func TestRestartFailureKeepsTheSwitch(t *testing.T) {
 	f.withDaemon(t, residentSide)
 	f.stubRestart(t, func(*restartCall) int { return 3 })
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartFailed), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartFailed), sessionEntry)
 	if !strings.Contains(stderr, warnFailed+"\n") {
 		t.Errorf("stderr lacks the failure warning:\n%s", stderr)
 	}
@@ -687,7 +684,7 @@ func TestRestartIsJudgedByItsReport(t *testing.T) {
 			// The restarted daemon still answers the old account: only the report counts.
 			f.stubRestart(t, func(*restartCall) int { before = d.accepted.Load(); return 0 })
 			stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-			wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, tc.outcome), sessionEntry)
+			wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, tc.outcome), sessionEntry)
 			if got := d.accepted.Load(); got != before {
 				t.Errorf("connected to the daemon %d time(s) after the restart", got-before)
 			}
@@ -720,7 +717,7 @@ func TestUnknownDaemonOnlyWarns(t *testing.T) {
 		}
 		opts.Format = formatJSON
 		stdout, stderr := f.use(t, context.Background(), opts, constants.ToolCodex, "main")
-		wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned), sessionEntry)
+		wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned), sessionEntry)
 		if !strings.Contains(stderr, warnUnknown+"\n") {
 			t.Errorf("%+v: stderr lacks the unknown warning:\n%s", opts, stderr)
 		}
@@ -1009,7 +1006,7 @@ func TestRestartLeftRunningAtTheLimit(t *testing.T) {
 		return "", -1, runner.ErrStillRunning
 	}
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartPending), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartPending), sessionEntry)
 	const want = "kae: warning: codex: codex app-server daemon restart did not finish in time, so kae left it running and stopped waiting; it may be waiting for running tasks to finish before it restarts the managed daemon; the switch is kept; if the managed daemon does not restart, run: codex app-server daemon restart\n"
 	if !strings.Contains(stderr, want) {
 		t.Errorf("stderr lacks %q:\n%s", want, stderr)
@@ -1048,7 +1045,7 @@ func TestRestartExitingZeroAfterTheLimitIsRestarted(t *testing.T) {
 		return inner(ctx, req)
 	}
 	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
 }
 
 // Through the real runner, a restart command that leaves a process running (as
@@ -1067,7 +1064,7 @@ func TestRestartDoesNotWaitForWhatItLeavesRunning(t *testing.T) {
 	report := strings.TrimSuffix(restartedReport(f.holder.ResidentDaemon(f.app.Env).Socket), "\n")
 	standInCodex(t, "#!/bin/sh\nprintf '%s\\n' '"+report+"'\nsleep 10 &\nexit 0\n")
 	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
 }
 
 // Through the real runner, a restart command still running at the limit is not
@@ -1100,7 +1097,7 @@ func TestRestartStillRunningAtTheLimitKeepsRunning(t *testing.T) {
 	if waited <= 0 || waited > 700*time.Millisecond {
 		t.Errorf("kae waited %v for the restart, want about the 100ms limit", waited)
 	}
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartPending), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartPending), sessionEntry)
 	if !pathAppears(marker, 5*time.Second) {
 		t.Fatal("the restart command did not go on after kae stopped waiting for it")
 	}
@@ -1143,7 +1140,7 @@ func TestRestartThatCannotStart(t *testing.T) {
 	runner.LaunchWithEnv = osLaunchWithEnv
 	t.Cleanup(func() { runner.LaunchWithEnv = saved })
 	stdout, stderr := f.use(t, context.Background(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartFailed), sessionEntry)
+	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestartFailed), sessionEntry)
 	if !strings.Contains(stderr, "kae: warning: codex: could not run codex app-server daemon restart (") ||
 		!strings.Contains(stderr, "); the switch is kept, and the managed daemon may not be using the live account yet; to retry, run: codex app-server daemon restart\n") {
 		t.Errorf("stderr lacks the could-not-run warning:\n%s", stderr)
@@ -1190,7 +1187,7 @@ func TestUseAutoIsTheHookShapeWithoutTheFlag(t *testing.T) {
 		return runUseAuto(context.Background(), f.app, commonOpts{Format: formatJSON}, "main", true)
 	})
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
-	wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedPresent, constants.ResidentOutcomeWarned), sessionEntry)
+	wantCodexResidents(t, stdout, "apply_report", daemonEntry(constants.ResidentObservedPresent, constants.ResidentOutcomeWarned), sessionEntry)
 	if !strings.Contains(stderr, warnHook+"\n") || strings.Contains(stderr, noticeRestart) {
 		t.Errorf("stderr is not the hook's warning:\n%s", stderr)
 	}
@@ -1250,7 +1247,7 @@ func TestRunsThatCannotRestartDoNotConnect(t *testing.T) {
 		opts.Format = formatJSON
 		// side is live: switching to side changes nothing.
 		stdout, stderr := f.use(t, context.Background(), opts, constants.ToolCodex, "side")
-		wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedPresent, constants.ResidentOutcomeNone))
+		wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedPresent, constants.ResidentOutcomeNone))
 		if daemonLines(stderr) != "" {
 			t.Errorf("%+v: a present daemon with no account change printed:\n%s", opts, stderr)
 		}

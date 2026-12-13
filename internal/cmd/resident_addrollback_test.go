@@ -285,7 +285,7 @@ func TestAddNoLoginLeavesTheDaemonAlone(t *testing.T) {
 					t.Errorf("%s: warned about sessions though the account is unchanged:\n%s", format, stderr)
 				}
 				if format == formatJSON {
-					wantCodexResidents(t, stdout, []residentEntry{}...)
+					wantCodexResidents(t, stdout, "capture_report", []residentEntry{}...)
 				}
 				assertNoResidentPII(t, stdout, stderr)
 			}

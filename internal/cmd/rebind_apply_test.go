@@ -160,7 +160,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 			mustExit(t, constants.ExitOK, code, out)
 			preview := decodeReport[rebindPreview](t, out, "pin_preview_report")
 			if len(preview.ReviewDigest) != 64 {
-				t.Fatalf("preview = %s, decode err = %v", out, err)
+				t.Fatalf("preview = %s", out)
 			}
 
 			digest := preview.ReviewDigest

@@ -25,7 +25,7 @@ import (
 )
 
 // The report schema (internal/reportschema/kae-1.json) owns the shape of every
-// report it covers; tests validate a report against its $defs entry and compare
+// JSON report; tests validate a report against its $defs entry and compare
 // values through a strict decode into the production type.
 
 const reportSchemaID = "https://github.com/webkaz-labs/kagikae/blob/main/internal/reportschema/kae-1.json"
@@ -78,19 +78,9 @@ func reportSchema(t testing.TB, def string) *jsonschema.Schema {
 }
 
 // validateReport fails unless raw is one JSON value that #/$defs/def accepts.
-func validateReport(t testing.TB, raw, def string) {
-	t.Helper()
-	value, err := jsonschema.UnmarshalJSON(strings.NewReader(raw))
-	if err != nil {
-		t.Fatalf("report is not one JSON value: %v\n%s", err, raw)
-	}
-	if err := reportSchema(t, def).Validate(value); err != nil {
-		t.Fatalf("report does not match #/$defs/%s: %v\n%s", def, err, raw)
-	}
-}
+func validateReport(t testing.TB, raw, def string) { t.Helper(); validateReportAs(t, raw, def) }
 
-// validateReportAs validates raw against the first of defs it matches, for a
-// helper that several commands' reports share; it fails with every mismatch.
+// validateReportAs fails unless raw is one JSON value that one of defs accepts.
 func validateReportAs(t testing.TB, raw string, defs ...string) {
 	t.Helper()
 	value, err := jsonschema.UnmarshalJSON(strings.NewReader(raw))
@@ -105,7 +95,7 @@ func validateReportAs(t testing.TB, raw string, defs ...string) {
 		}
 		failures = append(failures, fmt.Sprintf("#/$defs/%s: %v", def, err))
 	}
-	t.Fatalf("report matches none of its reports:\n%s\n%s", strings.Join(failures, "\n"), raw)
+	t.Fatalf("report matches none of %v:\n%s\n%s", defs, strings.Join(failures, "\n"), raw)
 }
 
 // validateValue validates a report a test built without printing it, such as
@@ -344,7 +334,7 @@ func TestReportSchemaIsClosed(t *testing.T) {
 	}
 }
 
-// reportSchemaTypes maps each report the schema covers to the Go type that
+// reportSchemaTypes maps each report in the schema to the Go type that
 // encodes it. TestReportSchemaMatchesGoTypes walks both.
 var reportSchemaTypes = []struct {
 	def string
@@ -409,11 +399,11 @@ var reportSchemaTypes = []struct {
 	{"mise_shared_login_report", reflect.TypeFor[miseSharedLoginReport]()},
 }
 
-// TestReportsValidateInEmptyState runs each covered report's command with no
-// accounts, bindings or history: the state where a producer leaves lists empty
-// and optional values unset. quota claude and codex need a provider reading,
-// quota watch is a stream and an account history needs a captured account, so
-// their own tests validate them (docs/VALIDATION.md § Report schema checks).
+// TestReportsValidateInEmptyState runs the commands that print a report with
+// no accounts, bindings or history: the state where a producer leaves lists
+// empty and optional values unset. A report that needs a reading, a stream, a
+// captured account, a binding or a tool's process is validated by its
+// command's own tests (docs/VALIDATION.md § Report schema checks).
 func TestReportsValidateInEmptyState(t *testing.T) {
 	for _, tc := range []struct {
 		def  string
@@ -463,8 +453,8 @@ var leafSchemaType = map[string]string{
 	"time": "string", "integer": "integer", "number": "number", "string": "string", "bool": "boolean",
 }
 
-// TestReportSchemaMatchesGoTypes compares, object by object, each covered
-// report's Go type with its schema: the same keys; required exactly where the
+// TestReportSchemaMatchesGoTypes compares, object by object, each report's Go
+// type with its schema: the same keys; required exactly where the
 // encoder always writes the key (measured by encoding a zero value); the JSON
 // type of every leaf (a time is a date-time string); every enum held by a
 // constants.Enum type whose Tokens equal it; and null admitted wherever the
@@ -646,6 +636,36 @@ func TestCLIJSONExamplesMatchSchema(t *testing.T) {
 	}
 	if found == 0 {
 		t.Fatal("no annotated example in docs/CLI.md; the marker or the file moved")
+	}
+	checkJSONReportsMarkers(t, lines)
+}
+
+// notAReportMarker precedes a ```json block under § JSON Reports that shows
+// another program's file rather than a kae report.
+var notAReportMarker = regexp.MustCompile(`^<!-- schema: none, [^>]+ -->$`)
+
+// checkJSONReportsMarkers requires every ```json block under CLI.md § JSON
+// Reports to follow a schema marker, so a new example is validated or says
+// why it is not a report.
+func checkJSONReportsMarkers(t *testing.T, lines []string) {
+	t.Helper()
+	start := slices.Index(lines, "## JSON Reports")
+	if start < 0 {
+		t.Fatal("docs/CLI.md has no § JSON Reports")
+	}
+	blocks := 0
+	for i := start + 1; i < len(lines) && !strings.HasPrefix(lines[i], "## "); i++ {
+		if lines[i] != "```json" {
+			continue
+		}
+		blocks++
+		previous := strings.TrimSpace(lines[i-1])
+		if !schemaExampleMarker.MatchString(previous) && !notAReportMarker.MatchString(previous) {
+			t.Errorf("CLI.md:%d: a ```json block under § JSON Reports needs a schema marker", i+1)
+		}
+	}
+	if blocks == 0 {
+		t.Fatal("no ```json block under docs/CLI.md § JSON Reports; the section moved")
 	}
 }
 

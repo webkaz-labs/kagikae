@@ -179,7 +179,7 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 			opts.Format = formatJSON
 			stdout, stderr := f.use(t, context.Background(), opts, constants.ToolCodex, "main")
 			if tc.unowned {
-				wantCodexResidents(t, stdout, daemonEntry(constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned), sessionEntry)
+				wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned), sessionEntry)
 			}
 			if got, _ := switchAdoptionOf(t, stdout, constants.ToolCodex); got != tc.want {
 				t.Fatalf("session_adoption %q, want %q: %s", got, tc.want, stdout)

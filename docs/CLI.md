@@ -5399,6 +5399,7 @@ switch in progress, can still hold a fresh reading.
 To opt in, set Claude Code's `statusLine` command to `kae statusline claude` in
 the settings file for the intended config directory. For example:
 
+<!-- schema: none, Claude Code's settings -->
 ```json
 {
   "statusLine": {

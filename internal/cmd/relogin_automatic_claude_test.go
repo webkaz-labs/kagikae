@@ -71,7 +71,7 @@ func TestClaudeAutomaticStatusAndPendingChoice(t *testing.T) {
 	report := decodeReport[claudeAutomaticReport](t, output, "relogin_automatic_claude_report")
 	if code != 0 ||
 		report.Reason != "unsupported_environment" || report.Running || strings.Contains(output, app.Env.Home) {
-		t.Fatalf("isolated CLI status: exit %d, %s (%v)", code, output, err)
+		t.Fatalf("isolated CLI status: exit %d, %s", code, output)
 	}
 	for _, tc := range []struct {
 		label string

@@ -261,16 +261,21 @@ func TestFullLeavesJSONUnchanged(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)
 	seedIdentityAccount(t, app)
+	defs := map[string]string{
+		"status": "status_report", "accounts": "accounts_report", "ls": "ls_report", "ls claude": "ls_tool_report",
+	}
 	for name, run := range accountTableRunners(context.Background(), app) {
+		def, ok := defs[name]
+		if !ok {
+			t.Fatalf("%s has no report entry", name)
+		}
 		code, plain := captureStdout(t, func() int { return run(commonOpts{Format: formatJSON}) })
 		mustExit(t, constants.ExitOK, code, plain)
 		_, full := captureStdout(t, func() int { return run(commonOpts{Format: formatJSON, Full: true}) })
 		if plain != full {
 			t.Errorf("%s --json changed with --full:\n%s\nvs\n%s", name, plain, full)
 		}
-		validateReport(t, plain, map[string]string{
-			"status": "status_report", "accounts": "accounts_report", "ls": "ls_report", "ls claude": "ls_tool_report",
-		}[name])
+		validateReport(t, plain, def)
 		if !strings.Contains(plain, `"identity": "main-uuid@example.com"`) {
 			t.Errorf("%s --json must keep identity:\n%s", name, plain)
 		}

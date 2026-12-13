@@ -118,13 +118,14 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 	})
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
 	if !human {
-		validateReportAs(t, stdout, "switch_report", "apply_report")
-		var report switchReport
-		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
-			t.Fatal(err)
+		var results []switchResult
+		if target == "" {
+			results = decodeReport[bareUseReport](t, stdout, "apply_report").Results
+		} else {
+			results = decodeReport[switchReport](t, stdout, "switch_report").Results
 		}
 		adoptionUnverified := false
-		for _, result := range report.Results {
+		for _, result := range results {
 			if result.Tool == constants.ToolCodex {
 				adoptionUnverified = result.Applied && result.SessionAdoption == constants.SwitchSessionAdoptionUnverified
 			}

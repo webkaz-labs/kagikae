@@ -724,7 +724,7 @@ func TestRelinkClaudeSharedConfigKeepsLocalEdits(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	preview := decodeReport[claudeRelinkReport](t, out, "run_relink_report")
 	if !preview.DryRun || !slices.Equal(preview.Items, []string{"settings.json", "agents"}) || preview.BackupDir != "" {
-		t.Fatalf("unexpected relink preview: %s, %v", out, err)
+		t.Fatalf("unexpected relink preview: %s", out)
 	}
 	if readFile(t, local) != `{"theme":"light"}` {
 		t.Fatal("dry-run modified the local override")

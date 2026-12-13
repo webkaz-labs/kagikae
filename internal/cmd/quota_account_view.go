@@ -237,7 +237,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		}
 	}
 	if credential.staleAt(now) {
-		row.Credential = constants.Must[constants.QuotaCredential](string(constants.CredentialStale))
+		row.Credential = constants.QuotaCredentialStale
 	}
 	if decision.staleAt(now) {
 		row.Status = constants.QuotaBlocked

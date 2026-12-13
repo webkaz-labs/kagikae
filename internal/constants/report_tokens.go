@@ -67,7 +67,10 @@ func (QuotaTool) Tokens() []string { return Strings[QuotaTool](ToolClaude, ToolC
 // QuotaCredential is a quota row's credential: a CredentialState, or unknown.
 type QuotaCredential string
 
-const QuotaCredentialUnknown QuotaCredential = "unknown"
+const (
+	QuotaCredentialStale   QuotaCredential = "stale"
+	QuotaCredentialUnknown QuotaCredential = "unknown"
+)
 
 func (QuotaCredential) Tokens() []string {
 	return append(CredentialState("").Tokens(), string(QuotaCredentialUnknown))

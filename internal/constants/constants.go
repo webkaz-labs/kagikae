@@ -233,22 +233,6 @@ func (CheckStatus) Tokens() []string {
 	return Strings[CheckStatus](StatusOK, StatusWarn, StatusError, StatusSkipped)
 }
 
-// CheckCode is a doctor check's code.
-type CheckCode string
-
-func (CheckCode) Tokens() []string {
-	return Strings[CheckCode](
-		CheckBinaryPresent, CheckAuthPresent, CheckDriver, CheckEnvConflict,
-		CheckCredentialStore, CheckSecretBackend, CheckConfigValid, CheckUnsupported,
-		CheckFileMode, CheckCredentialStale, CheckCredentialExpiring, CheckCredentialSuperseded,
-		CheckSecretOrphan, CheckSecretMissing, CheckCompanionMissing, CheckCompanionBinary,
-		CheckCompanionDrift, CheckCompanionTokenDrift, CheckIdentityDrift, CheckIdentityRecordInvalid,
-		CheckUpstreamVersion, CheckPinStale, CheckPinIndexIncomplete, CheckActiveOrphan,
-		CheckCredentialUnsplit, CheckResidentDrift, CheckCredentialAccountConflict, CheckCredentialOwnerMismatch,
-		CheckPlaintextFallback, CheckKeychainInteraction, CheckManagedBinding,
-	)
-}
-
 // Check status tokens for doctor and warnings.
 const (
 	StatusOK      = "ok"
@@ -257,24 +241,64 @@ const (
 	StatusSkipped = "skipped"
 )
 
+// CheckCode is a doctor check's code. checkCodes lists every one; a test
+// fails a Check constant it leaves out.
+type CheckCode string
+
+func (CheckCode) Tokens() []string { return Strings(checkCodes...) }
+
+var checkCodes = []CheckCode{
+	CheckBinaryPresent,
+	CheckAuthPresent,
+	CheckDriver,
+	CheckEnvConflict,
+	CheckCredentialStore,
+	CheckSecretBackend,
+	CheckConfigValid,
+	CheckUnsupported,
+	CheckFileMode,
+	CheckCredentialStale,
+	CheckCredentialExpiring,
+	CheckCredentialSuperseded,
+	CheckSecretOrphan,
+	CheckSecretMissing,
+	CheckCompanionMissing,
+	CheckCompanionBinary,
+	CheckCompanionDrift,
+	CheckCompanionTokenDrift,
+	CheckIdentityDrift,
+	CheckIdentityRecordInvalid,
+	CheckUpstreamVersion,
+	CheckPinStale,
+	CheckPinIndexIncomplete,
+	CheckActiveOrphan,
+	CheckCredentialUnsplit,
+	CheckResidentDrift,
+	CheckCredentialAccountConflict,
+	CheckCredentialOwnerMismatch,
+	CheckPlaintextFallback,
+	CheckKeychainInteraction,
+	CheckManagedBinding,
+}
+
 // Doctor check codes.
 const (
-	CheckBinaryPresent   = "binary_present"
-	CheckAuthPresent     = "auth_present"
-	CheckDriver          = "driver"
-	CheckEnvConflict     = "env_conflict"
-	CheckCredentialStore = "credential_store"
-	CheckSecretBackend   = "secret_backend"
-	CheckConfigValid     = "config_valid"
-	CheckUnsupported     = "unsupported"
-	CheckFileMode        = "file_mode"
-	CheckCredentialStale = "credential_stale"
+	CheckBinaryPresent   CheckCode = "binary_present"
+	CheckAuthPresent     CheckCode = "auth_present"
+	CheckDriver          CheckCode = "driver"
+	CheckEnvConflict     CheckCode = "env_conflict"
+	CheckCredentialStore CheckCode = "credential_store"
+	CheckSecretBackend   CheckCode = "secret_backend"
+	CheckConfigValid     CheckCode = "config_valid"
+	CheckUnsupported     CheckCode = "unsupported"
+	CheckFileMode        CheckCode = "file_mode"
+	CheckCredentialStale CheckCode = "credential_stale"
 	// CheckCredentialExpiring: a captured snapshot still works but will need an
 	// interactive re-login within the lead time. Deliberately its own code rather
 	// than a second band of credential_stale: that code means "cannot open a
 	// session", and a consumer filtering on it to find broken accounts must not
 	// start matching accounts that are fine for another five days.
-	CheckCredentialExpiring = "credential_expiring"
+	CheckCredentialExpiring CheckCode = "credential_expiring"
 	// CheckCredentialSuperseded: another copy of one account's credential refreshed
 	// later than the copy in a bound directory, and for a tool whose refresh token
 	// rotates single-use that means the one in the directory can no longer refresh.
@@ -282,65 +306,65 @@ const (
 	// more: the two read *different* fields, so a superseded copy reports `ok` on
 	// every freshness surface — the deadline they judge by (refreshTokenExpiresAt)
 	// is exactly what invalidation does not move.
-	CheckCredentialSuperseded = "credential_superseded"
-	CheckSecretOrphan         = "secret_orphan"
+	CheckCredentialSuperseded CheckCode = "credential_superseded"
+	CheckSecretOrphan         CheckCode = "secret_orphan"
 	// CheckSecretMissing: the mirror of secret_orphan — a snapshot declares a
 	// stored payload the secret backend does not have, so applying that account
 	// cannot restore the artifact. Its own code because it needs no enumeration:
 	// it looks up the refs one snapshot names, so unlike secret_orphan it works on
 	// the darwin keychain too.
-	CheckSecretMissing    = "secret_missing"
-	CheckCompanionMissing = "companion_missing" // a bound token knob has no stored secret
-	CheckCompanionBinary  = "companion_binary"  // a bound companion's CLI is not in PATH
-	CheckCompanionDrift   = "companion_drift"   // live git identity differs from the bound one
+	CheckSecretMissing    CheckCode = "secret_missing"
+	CheckCompanionMissing CheckCode = "companion_missing" // a bound token knob has no stored secret
+	CheckCompanionBinary  CheckCode = "companion_binary"  // a bound companion's CLI is not in PATH
+	CheckCompanionDrift   CheckCode = "companion_drift"   // live git identity differs from the bound one
 	// CheckCompanionTokenDrift: the live login a bound token resolves to differs
 	// from the companion's expected_login. opt-in (it needs a network call).
-	CheckCompanionTokenDrift = "companion_token_drift"
+	CheckCompanionTokenDrift CheckCode = "companion_token_drift"
 	// CheckIdentityDrift: a tool's live identity-only artifact no longer names the
 	// account kae applied — someone or something outside kae rewrote it. Offline:
 	// stored against live, compared on the spec's IdentityKeys (the keys that name
 	// the account) and not byte-wise, since the tool renews the rest on its own.
-	CheckIdentityDrift = "identity_drift"
+	CheckIdentityDrift CheckCode = "identity_drift"
 	// CheckIdentityRecordInvalid: a recorded identity payload is not an account record.
-	CheckIdentityRecordInvalid = "identity_record_invalid"
+	CheckIdentityRecordInvalid CheckCode = "identity_record_invalid"
 	// CheckUpstreamVersion: the installed tool is a newer major/minor than the
 	// version its adapter's behaviour assumptions were verified against.
-	CheckUpstreamVersion = "upstream_version"
+	CheckUpstreamVersion CheckCode = "upstream_version"
 	// CheckPinStale: a directory bound with `kae pin` no longer exists, or binds
 	// an account that no longer does.
-	CheckPinStale = "pin_stale"
+	CheckPinStale CheckCode = "pin_stale"
 	// CheckPinIndexIncomplete: one or more bound directories could not be
 	// enumerated, so absence from the index is not evidence of no readers.
-	CheckPinIndexIncomplete = "pin_index_incomplete"
+	CheckPinIndexIncomplete CheckCode = "pin_index_incomplete"
 	// CheckActiveOrphan: kae cannot confirm the account state.json records as
 	// active — no snapshot by that name, one whose metadata will not parse, or a
 	// state file it cannot read at all.
-	CheckActiveOrphan = "active_orphan"
+	CheckActiveOrphan CheckCode = "active_orphan"
 	// CheckCredentialUnsplit: a bound directory still keeps its own copy of an
 	// account's credential, because it was bound before kae gave each account one
 	// shared credential store. Every such copy is invalidated the moment any other
 	// binding of that account refreshes, so this is the migration prompt: re-run
 	// `kae pin` in that directory.
-	CheckCredentialUnsplit = "credential_unsplit"
+	CheckCredentialUnsplit CheckCode = "credential_unsplit"
 	// CheckResidentDrift: a tool's managed daemon for the real home holds another
 	// account than the live credential, or kae cannot read which one it holds.
 	// A local probe of the daemon's socket, not an offline comparison.
-	CheckResidentDrift = "resident_drift"
+	CheckResidentDrift CheckCode = "resident_drift"
 	// CheckCredentialAccountConflict: the live login or a saved snapshot carries
 	// one account's tokens under another account's record (codex today). Offline:
 	// it reads the payload, never the network.
-	CheckCredentialAccountConflict = "credential_account_conflict"
+	CheckCredentialAccountConflict CheckCode = "credential_account_conflict"
 	// CheckCredentialOwnerMismatch: a claude snapshot's saved credential names
 	// another account than the snapshot's own identity record, so the owner
 	// comparison declines that account's own later logins. Offline.
-	CheckCredentialOwnerMismatch = "credential_owner_mismatch"
+	CheckCredentialOwnerMismatch CheckCode = "credential_owner_mismatch"
 	// CheckPlaintextFallback: Claude's plaintext fallback beside its Keychain store.
-	CheckPlaintextFallback = "plaintext_fallback"
+	CheckPlaintextFallback CheckCode = "plaintext_fallback"
 	// CheckKeychainInteraction: kae's read of Claude's Keychain item got exit 36.
-	CheckKeychainInteraction = "keychain_interaction"
+	CheckKeychainInteraction CheckCode = "keychain_interaction"
 	// CheckManagedBinding: a binding on an account's managed Claude login names
 	// a generation that is no longer selected, or the account has none selected.
-	CheckManagedBinding = "managed_binding"
+	CheckManagedBinding CheckCode = "managed_binding"
 )
 
 // Credential freshness states, the `credential` field of a `kae ls` /

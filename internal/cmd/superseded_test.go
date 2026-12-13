@@ -70,10 +70,10 @@ type boundCopy struct{ Dir, StoreDir, CredFile string }
 
 // findChecks is findCheck for a code that is legitimately emitted more than once —
 // one per bound directory here — so a test can assert *which* subjects it named.
-func findChecks(report *doctorReport, code string) []string {
+func findChecks(report *doctorReport, code constants.CheckCode) []string {
 	msgs := []string{}
 	for _, c := range report.Checks {
-		if string(c.Code) == code {
+		if c.Code == code {
 			msgs = append(msgs, c.Message.Error())
 		}
 	}

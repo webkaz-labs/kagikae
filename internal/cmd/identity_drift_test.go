@@ -417,7 +417,7 @@ func TestDoctorIdentityRecordMissingIsNotInvalidOrDrift(t *testing.T) {
 			if _, found := findCheck(report, constants.CheckSecretMissing); !found {
 				t.Fatal("missing payload must retain secret_missing")
 			}
-			for _, code := range []string{constants.CheckIdentityRecordInvalid, constants.CheckIdentityDrift} {
+			for _, code := range []constants.CheckCode{constants.CheckIdentityRecordInvalid, constants.CheckIdentityDrift} {
 				if msg, found := findCheck(report, code); found {
 					t.Errorf("missing payload duplicated as %s: %s", code, msg)
 				}

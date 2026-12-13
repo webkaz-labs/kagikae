@@ -1,5 +1,7 @@
 package cmd
 
+import "github.com/webkaz-labs/kagikae/internal/constants"
+
 // Reports hold their messages as l10n.Msg, which encodes to a string and
 // deliberately has no UnmarshalText. A test that reads a --json report back
 // decodes into these wire forms, which shadow the message fields with strings:
@@ -21,10 +23,10 @@ type doctorReportWire struct {
 }
 
 type checkWire struct {
-	Tool    string `json:"tool"`
-	Code    string `json:"code"`
-	Status  string `json:"status"`
-	Message string `json:"message"`
+	Tool    string              `json:"tool"`
+	Code    constants.CheckCode `json:"code"`
+	Status  string              `json:"status"`
+	Message string              `json:"message"`
 }
 
 type switchReportWire struct {

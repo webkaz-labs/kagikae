@@ -300,17 +300,17 @@ func TestRunSharedDeclinesTwoToolsAtOnce(t *testing.T) {
 
 // doctorConflictRows runs doctor --json for codex and returns the
 // credential_account_conflict rows, failing on any personal data in the output.
-func doctorConflictRows(t *testing.T, app *App) []struct{ Tool, Code, Status, Message string } {
+func doctorConflictRows(t *testing.T, app *App) []doctorRow {
 	t.Helper()
 	_, stdout, stderr := captureBoth(t, func() int {
 		return runDoctor(context.Background(), app, commonOpts{Format: formatJSON}, constants.ToolCodex)
 	})
 	report := decodeReport[doctorReportWire](t, stdout, "doctor_report")
 	assertNoConflictPII(t, stdout+stderr)
-	var rows []struct{ Tool, Code, Status, Message string }
+	var rows []doctorRow
 	for _, c := range report.Checks {
 		if c.Code == constants.CheckCredentialAccountConflict {
-			rows = append(rows, struct{ Tool, Code, Status, Message string }(c))
+			rows = append(rows, doctorRow(c))
 		}
 	}
 	return rows

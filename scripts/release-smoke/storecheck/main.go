@@ -95,7 +95,7 @@ func check(args []string) error {
 		}
 		count := 0
 		for _, row := range report.Checks {
-			if row.Code != constants.CheckCredentialUnsplit {
+			if row.Code != string(constants.CheckCredentialUnsplit) {
 				continue
 			}
 			count++

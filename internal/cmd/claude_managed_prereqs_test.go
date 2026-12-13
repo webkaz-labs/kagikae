@@ -287,7 +287,7 @@ func TestManagedLoginDeadlineCheck(t *testing.T) {
 		name     string
 		deadline time.Time
 		state    constants.ClaudeLoginState
-		want     string
+		want     constants.CheckCode
 	}{
 		{"past", now.Add(-time.Hour), constants.ClaudeLoginDated, constants.CheckCredentialStale},
 		{"within the lead time", now.Add(3 * 24 * time.Hour), constants.ClaudeLoginDated, constants.CheckCredentialExpiring},
@@ -296,7 +296,7 @@ func TestManagedLoginDeadlineCheck(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			check, ok := managedLoginDeadlineCheck(bound, &claudeLoginObservation{State: tc.state, LatestExpiresAt: tc.deadline}, now)
-			if ok != (tc.want != "") || string(check.Code) != tc.want {
+			if ok != (tc.want != "") || check.Code != tc.want {
 				t.Fatalf("check = %+v, %t", check, ok)
 			}
 			if ok && !strings.Contains(check.Message.Error(), "cd /work/side-project && kae relogin claude") {

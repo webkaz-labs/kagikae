@@ -42,8 +42,8 @@ func TestDoctorRendersAnAdapterRefusalInTheSelectedLanguage(t *testing.T) {
 	code, stdout = doctor(t, formatJSON)
 	var report struct {
 		Checks []struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
+			Code    constants.CheckCode `json:"code"`
+			Message string              `json:"message"`
 		} `json:"checks"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {

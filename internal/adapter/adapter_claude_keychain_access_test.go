@@ -13,9 +13,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
-func claudeDoctorCheck(checks []adapter.Check, code string) (adapter.Check, bool) {
+func claudeDoctorCheck(checks []adapter.Check, code constants.CheckCode) (adapter.Check, bool) {
 	for _, check := range checks {
-		if string(check.Code) == code {
+		if check.Code == code {
 			return check, true
 		}
 	}

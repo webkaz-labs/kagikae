@@ -20,7 +20,7 @@ import (
 )
 
 // findCheck returns the first check with the given code, or false.
-func findCheck(report *doctorReport, code string) (string, bool) {
+func findCheck(report *doctorReport, code constants.CheckCode) (string, bool) {
 	if m, ok := findCheckMessage(report.Checks, code); ok {
 		return m.Error(), true
 	}
@@ -29,9 +29,9 @@ func findCheck(report *doctorReport, code string) (string, bool) {
 
 // findCheckMessage returns the message of the first check with the given code,
 // or false.
-func findCheckMessage(checks []adapter.Check, code string) (l10n.Msg, bool) {
+func findCheckMessage(checks []adapter.Check, code constants.CheckCode) (l10n.Msg, bool) {
 	for _, c := range checks {
-		if string(c.Code) == code {
+		if c.Code == code {
 			return c.Message, true
 		}
 	}
@@ -256,7 +256,8 @@ func TestCredentialFreshnessMessagesNeverCarryTheToken(t *testing.T) {
 	opts := commonOpts{Format: formatText}
 
 	for _, tc := range []struct {
-		name, oauth, wantCode string
+		name, oauth string
+		wantCode    constants.CheckCode
 	}{
 		// No refresh token, so the access-token expiry is the deadline and this really
 		// does classify as expiring. With a refresh token it would read ok, and this

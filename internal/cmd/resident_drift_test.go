@@ -50,7 +50,7 @@ func TestDoctorResidentDriftSocketHalfOnlyUnderYes(t *testing.T) {
 		if connected != yes {
 			t.Errorf("--yes=%v: connected to the daemon = %v", yes, connected)
 		}
-		reported := strings.Contains(stdout, constants.CheckResidentDrift)
+		reported := strings.Contains(stdout, string(constants.CheckResidentDrift))
 		if reported != yes {
 			t.Errorf("--yes=%v: resident_drift reported = %v:\n%s%s", yes, reported, stdout, stderr)
 		}

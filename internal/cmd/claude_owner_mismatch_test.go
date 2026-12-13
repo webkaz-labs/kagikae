@@ -42,12 +42,16 @@ func saveClaudeCredentialOf(t *testing.T, app *App, accountName, user, org strin
 }
 
 // doctorRow is one check as `kae doctor --json` prints it.
-type doctorRow struct{ Tool, Code, Status, Message string }
+type doctorRow struct {
+	Tool            string
+	Code            constants.CheckCode
+	Status, Message string
+}
 
 func doctorRowsOf(checks []adapter.Check) []doctorRow {
 	rows := make([]doctorRow, 0, len(checks))
 	for _, c := range checks {
-		rows = append(rows, doctorRow{c.Tool, string(c.Code), string(c.Status), c.Message.Error()})
+		rows = append(rows, doctorRow{c.Tool, c.Code, string(c.Status), c.Message.Error()})
 	}
 	return rows
 }

@@ -33,12 +33,12 @@ const (
 
 // credentialChecks returns doctor's credential_stale / credential_expiring
 // messages for claude.
-func credentialChecks(t *testing.T, app *App) map[string][]string {
+func credentialChecks(t *testing.T, app *App) map[constants.CheckCode][]string {
 	t.Helper()
-	out := map[string][]string{}
+	out := map[constants.CheckCode][]string{}
 	for _, c := range buildDoctor(context.Background(), app, constants.ToolClaude, doctorOptIns{}).Checks {
 		if c.Code == constants.CheckCredentialStale || c.Code == constants.CheckCredentialExpiring {
-			out[string(c.Code)] = append(out[string(c.Code)], c.Message.Error())
+			out[c.Code] = append(out[c.Code], c.Message.Error())
 		}
 	}
 	return out
@@ -68,19 +68,19 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 		snapshot   func(now time.Time) string // claudeAiOauth object captured as main
 		live       func(now time.Time) string // claudeAiOauth object left live afterwards
 		mutate     func(t *testing.T, app *App)
-		liveState  constants.CredentialState // status live_credential
-		snapState  constants.CredentialState // status credential
-		code       string                    // the live doctor finding, "" for none
-		want       []string                  // in that finding
-		cell       constants.CredentialState // the status Credential cell
-		findingsOf map[string]int            // credential checks by code
+		liveState  constants.CredentialState   // status live_credential
+		snapState  constants.CredentialState   // status credential
+		code       constants.CheckCode         // the live doctor finding, "" for none
+		want       []string                    // in that finding
+		cell       constants.CredentialState   // the status Credential cell
+		findingsOf map[constants.CheckCode]int // credential checks by code
 	}{
 		{
 			name: "live tombstone, fresh snapshot", snapshot: fresh, live: tombstone,
 			liveState: constants.CredentialStale, snapState: constants.CredentialOK,
 			code: constants.CheckCredentialStale,
 			want: []string{liveMarker + " is stale", "failed token refresh", "run: kae relogin claude"},
-			cell: "re-login now (live login)", findingsOf: map[string]int{constants.CheckCredentialStale: 1},
+			cell: "re-login now (live login)", findingsOf: map[constants.CheckCode]int{constants.CheckCredentialStale: 1},
 		},
 		{
 			name: "live expiring, fresh snapshot", snapshot: fresh,
@@ -88,23 +88,23 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 			liveState: constants.CredentialExpiring, snapState: constants.CredentialOK,
 			code: constants.CheckCredentialExpiring,
 			want: []string{liveMarker + " needs an interactive re-login in 3 day(s)", "run: kae relogin claude"},
-			cell: "3 day(s) left (live login)", findingsOf: map[string]int{constants.CheckCredentialExpiring: 1},
+			cell: "3 day(s) left (live login)", findingsOf: map[constants.CheckCode]int{constants.CheckCredentialExpiring: 1},
 		},
 		{
 			name: "live fresh", snapshot: fresh,
 			live:      func(now time.Time) string { return endOfLifeClaudeCred(now, 20*24*time.Hour, liveSecretToken) },
 			liveState: constants.CredentialOK, snapState: constants.CredentialOK,
-			cell: constants.CredentialOK, findingsOf: map[string]int{},
+			cell: constants.CredentialOK, findingsOf: map[constants.CheckCode]int{},
 		},
 		{
 			name: "stale snapshot with a fresh live login", snapshot: tombstone, live: fresh,
 			liveState: constants.CredentialOK, snapState: constants.CredentialStale,
-			cell: "saved login stale", findingsOf: map[string]int{constants.CheckCredentialStale: 1},
+			cell: "saved login stale", findingsOf: map[constants.CheckCode]int{constants.CheckCredentialStale: 1},
 		},
 		{
 			name: "stale snapshot and stale live login", snapshot: tombstone, live: tombstone,
 			liveState: constants.CredentialStale, snapState: constants.CredentialStale,
-			cell: "re-login now (live login)", findingsOf: map[string]int{constants.CheckCredentialStale: 1},
+			cell: "re-login now (live login)", findingsOf: map[constants.CheckCode]int{constants.CheckCredentialStale: 1},
 		},
 		{
 			// One login nearing one deadline is one finding, not two.
@@ -112,7 +112,7 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 			snapshot:  func(now time.Time) string { return endOfLifeClaudeCred(now, 3*24*time.Hour, "a") },
 			live:      func(now time.Time) string { return endOfLifeClaudeCred(now, 3*24*time.Hour, "a") },
 			liveState: constants.CredentialExpiring, snapState: constants.CredentialExpiring,
-			cell: "3 day(s) left", findingsOf: map[string]int{constants.CheckCredentialExpiring: 1},
+			cell: "3 day(s) left", findingsOf: map[constants.CheckCode]int{constants.CheckCredentialExpiring: 1},
 		},
 		{
 			// The live half needs no secret backend; with none every snapshot counts as
@@ -121,7 +121,7 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 			mutate:    func(_ *testing.T, app *App) { app.Config.Security.SecretBackend = "unavailable-for-test" },
 			liveState: constants.CredentialStale, snapState: "",
 			code: constants.CheckCredentialStale, want: []string{liveMarker + " is stale"},
-			cell: "re-login now (live login)", findingsOf: map[string]int{constants.CheckCredentialStale: 1},
+			cell: "re-login now (live login)", findingsOf: map[constants.CheckCode]int{constants.CheckCredentialStale: 1},
 		},
 		{
 			name: "live login record names a different account", snapshot: fresh,
@@ -130,7 +130,7 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 				writeFile(t, filepath.Join(app.Env.Home, ".claude.json"),
 					`{"oauthAccount":`+claudeOAuthAccount("side-uuid", "you@example.com")+`}`)
 			},
-			snapState: constants.CredentialOK, cell: constants.CredentialOK, findingsOf: map[string]int{},
+			snapState: constants.CredentialOK, cell: constants.CredentialOK, findingsOf: map[constants.CheckCode]int{},
 		},
 		{
 			// In global isolated mode the tool runs on a private home, so the real
@@ -144,7 +144,7 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 				}
 			},
 			liveState: "", snapState: constants.CredentialOK,
-			cell: constants.CredentialOK, findingsOf: map[string]int{},
+			cell: constants.CredentialOK, findingsOf: map[constants.CheckCode]int{},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -161,7 +161,7 @@ func TestActiveAccountLiveCredential(t *testing.T) {
 			}
 
 			checks := credentialChecks(t, app)
-			for _, code := range []string{constants.CheckCredentialStale, constants.CheckCredentialExpiring} {
+			for _, code := range []constants.CheckCode{constants.CheckCredentialStale, constants.CheckCredentialExpiring} {
 				if len(checks[code]) != tc.findingsOf[code] {
 					t.Fatalf("%s findings: %q, want %d", code, checks[code], tc.findingsOf[code])
 				}

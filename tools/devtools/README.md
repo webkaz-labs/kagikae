@@ -15,7 +15,7 @@ explicitly so source lookup never follows its Go workspace.
 | `go run ./cmd/distributionverify` | Trusted-spec distribution and installer checks | Go, gh, Packslip; execution modes are explicit |
 | `go run ./cmd/completionverify /absolute/spec.json` | Actual Bash/Zsh candidates and registration | Go, Bash, Zsh |
 | `go run ./cmd/docrefs /absolute/project` | Reference records for policy adapters | Go |
-| `go run ./cmd/externcheck [-allow-absent] /absolute/tree` | A bundled extern tree against its `MANIFEST.json`, then a scan for secrets, home paths and email addresses ([contract](../../docs/VALIDATION.md#bundled-extern-tree-check)) | Go |
+| `go run ./cmd/externcheck [-allow-absent] /absolute/tree` | A bundled extern tree against its `MANIFEST.json`, then a scan for secrets, home paths and email addresses ([contract](../../docs/VALIDATION.md#bundled-extern-tree-check)) | Go (unix) |
 
 [Maintenance guidance](../../docs/DOCUMENTATION.md) owns invocation details for
 reference, prose and formatting checks. [Distribution verification](../../docs/DISTRIBUTION-VERIFY.md)

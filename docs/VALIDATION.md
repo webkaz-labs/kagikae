@@ -400,9 +400,11 @@ The manifest check fails when:
   the paths are not in strictly ascending byte order, which also refuses a duplicate;
 - a `sha256` or `tree_sha256` is not 64 lowercase hexadecimal digits;
 - the tree root, the manifest or any entry below the root is anything but a regular
-  file or a directory (a symlink, device, FIFO or socket). Each file is opened
-  without following a symlink and checked as regular on the open descriptor,
-  and the same bytes are hashed and scanned;
+  file or a directory (a symlink, device, FIFO or socket). The tree is walked
+  once; each file is opened with `O_NOFOLLOW` and `O_NONBLOCK` and checked as
+  regular on the open descriptor, and the same bytes are hashed and scanned.
+  `O_NOFOLLOW` covers only the last path component: a directory replaced by a
+  symlink after the walk listed it is still followed when it is read;
 - the tree's files other than the root `MANIFEST.json` differ from the `files`
   paths in either direction (a `MANIFEST.json` in a subdirectory is an ordinary
   file, and a file whose name breaks the component rule is unlisted);
@@ -413,8 +415,10 @@ The manifest check fails when:
 It does not compare JSON bytes, does not check the values of `module`,
 `import_prefix`, `source_commit`, `packages` or `generator`, and records neither
 file modes nor empty directories. The generator's own `--check` remains the
-format's reference implementation. Errors name a `files` index or a position in
-the walk and the kind of violation, never the path text from the manifest or the disk.
+format's reference implementation. An error prints a path only when the path
+meets the component rule, which limits it to ASCII letters, digits, `.`, `_` and
+`-`; for any other name it gives the position in the walk or, for a `files`
+entry, its index, with the kind of violation.
 
 The scan reads every regular file in the tree, `MANIFEST.json` included, and
 reports the file, line and kind of each finding without repeating the matched text:

@@ -7572,7 +7572,7 @@ branch.
 These procedures check the four live premises that
 [ROADMAP.md](ROADMAP.md) § Per-account credential store convergence names
 before launches converge on the managed login, and the settings reference
-form that must be tried before `kae use` and `kae run -s` are decided. Each procedure records its
+form behind the `kae use` and `kae run -s` decision. Each procedure records its
 result under itself, with the kae revision, the Claude Code version and the
 date. A fixture or test cited here does not replace a live result for the part
 it leaves open.
@@ -7855,6 +7855,15 @@ replacement written by that launch. This is the shape a converged Pin or
 - **Approval:** a person runs steps 2–5 with the production item; step 4
   spends the refresh grant.
 
+On 2026-12-13, with the person's approval, an agent ran steps 2–5 for `side`
+with the installed kae `d1265d4f` and Claude Code 2.1.346. A's interactive
+`kae run claude side` answered three turns without a sign-in prompt, and B's
+`claude -p` answered before and after the expiry, both exiting 0. A renewed
+the login about two minutes before the expiry; B's second run used the
+renewed login and A's later turns completed. The item at `S` changed with
+that renewal, the per-account item's `mdat` did not, no `.credentials.json`
+appeared, and no dialog was reported. The premise passes.
+
 ### Refresh lock for a launch without a kae lease
 
 Premise: a launch from an activated Pin or `use -i` shell holds no kae
@@ -7913,6 +7922,16 @@ the preview neither waits on nor reads Claude's lock.
   inconclusive; record `$first` and repeat in a later window.
 - **Approval:** a person runs every step. Step 2 needs a renewal window and
   B's renewal spends the refresh grant.
+
+On 2026-12-14, with the person's approval, an agent ran the procedure with
+Claude Code 2.1.346; no kae process was in B's ancestry. B started an
+interactive `claude` through `env` at 00:59:38 JST, just after the selected
+login's expiry. At 00:59:42 the watcher's first listing with the lock showed
+`.oauth_refresh.lock` (an empty directory) and `.oauth_refresh.lock.owner`
+in `G`. The login's expiry moved forward about eight hours with both
+identifiers present. No `.credentials.json` appeared in `G` or `C`, the
+per-account item's `mdat` did not change, and no Keychain dialog or sign-in
+prompt appeared. B quit during Claude's first-run screens. The premise passes.
 
 ### Managed login named in Claude's user settings
 
@@ -8033,6 +8052,12 @@ lists it, so the entry neither applies there nor is refused.
   file that every ordinary Claude launch reads, step 6 creates a real binding
   for `alt`, steps 3 and 6 can spend the managed refresh grant, step 4 can
   spend `side`'s saved login grant, and step 6 can spend `alt`'s.
+
+Not run. On 2026-12-14 the person decided the `kae use` and `kae run -s`
+target without this procedure ([ROADMAP.md](ROADMAP.md) § Per-account
+credential store convergence), so the production Keychain result and both
+effects on kae's routes remain untested. Use the procedure when a report
+from those routes calls the decision into question.
 
 ## Keychain preflight outside the login session (2026-12-11)
 

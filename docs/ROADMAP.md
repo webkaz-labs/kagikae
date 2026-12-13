@@ -321,8 +321,6 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-11）:** kae を経ない素の `claude` も収束の対象にする。別アカウントへの `/login` による差し替わりは防がず、次の kae の起動が上の持ち主確認で検知して知らせる。
 
-**承認（2026-12-11）:** `kae use` と `kae run -s` の到達形は、Claude の設定の env で `CLAUDE_SECURESTORAGE_CONFIG_DIR` を管理ログインに向ける参照の形を実機で試してから決める。
-
 **承認（2026-12-13）:** `/usr/bin/security` の時間上限つき読み取りを、持ち主の確認に加えて、管理ログインの更新で Claude Code が使う Keychain の領域の確認にも使ってよい。条件は 2026-12-11 の承認と同じ（ダイアログ・timeout・失敗は unverified として判定を進めない）。
 
 **承認（2026-12-13）:** 管理ログインの更新判定で行う、選んだ管理ログインの項目の読み取り（持ち主の確認、置き換えの確認、認証が空になったかの判定、更新されなかったかの判定）は、すべて `/usr/bin/security` の時間上限つき読み取りを使ってよい。条件は 2026-12-11 の承認と同じ。
@@ -330,6 +328,8 @@ scopes. Retain saved captures for recovery.
 **承認（2026-12-13）:** 既存の per-account store を export するピンの移行は、`use -i`・`run -i` は次の準備で自動、Pin は `kae pin` の再実行で移り、加えて dry-run つきの一括移行コマンドを用意する。旧 store は復旧用に残し、`unpin --purge` だけが消す。
 
 **承認（2026-12-13）:** 移植する `kae run -i --managed-login` は opt-in として docs に書き、Pin・`use -i`・`run -i` が既定で管理ログインを参照する段（S3）で取り除く。
+
+**承認（2026-12-14）:** `kae use` と `kae run -s` の到達形は、本番の Keychain での前提確認（[ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)）を行わず、Claude の設定の env で管理ログインへ向ける参照の形に決める。実装には、どのログインが要求を受けて更新されたかを後から確かめられる記録を含め、使って問題が出たら再検討する。
 
 The live procedures for these premises are in
 [ACCEPTANCE.md](ACCEPTANCE.md#per-account-credential-store-convergence--live-premises).

@@ -70,6 +70,21 @@ func TestUsageFromStatusline(t *testing.T) {
 	}
 }
 
+// The rate_limits members decode as a map[string]json.RawMessage did: the last
+// of duplicate names wins and invalid UTF-8 in a member kae ignores is kept.
+func TestRateLimitsMembersReadLikeAMap(t *testing.T) {
+	for _, tc := range []struct{ name, input, want string }{
+		{"duplicate window", `{"rate_limits":{"five_hour":{"used_percentage":99},"five_hour":{"used_percentage":12}}}`, "5h 12%"},
+		{"duplicate percentage", `{"rate_limits":{"five_hour":{"used_percentage":99,"used_percentage":12}}}`, "5h 12%"},
+		{"invalid UTF-8 beside a window", "{\"rate_limits\":{\"note\":\"\xff\",\"five_hour\":{\"used_percentage\":12}}}", "5h 12%"},
+		{"invalid UTF-8 inside a window", "{\"rate_limits\":{\"five_hour\":{\"note\":\"\xff\",\"used_percentage\":12}}}", "5h 12%"},
+	} {
+		if _, windows, ok := UsageFromStatusline([]byte(tc.input)); !ok || usagelimit.Format(windows) != tc.want {
+			t.Errorf("%s: windows = %v, ok = %v; want %s", tc.name, windows, ok, tc.want)
+		}
+	}
+}
+
 func TestUsageFromStatuslineRejectsInvalidPayload(t *testing.T) {
 	for _, input := range []string{
 		`{`, `{}`, `{"rate_limits":null}`, `{"rate_limits":[]}`,

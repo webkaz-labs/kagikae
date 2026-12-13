@@ -1320,14 +1320,12 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 	if err != nil {
 		return report, nil, nil, l10n.Errorf("cannot read quota accounts")
 	}
-	plaintext := reportschema.List[string](claudeKeychainOnlyFallbacks(app, captured, accountToolName))
-	report.ClaudePlaintextFallback = &plaintext
+	report.ClaudePlaintextFallback = reportschema.ListPtr(claudeKeychainOnlyFallbacks(app, captured, accountToolName))
 	st, err := app.loadState()
 	report.SelectionState = constants.QuotaSelectionUnknown
 	if err == nil {
 		report.SelectionState = constants.QuotaSelectionKnown
-		isolated := reportschema.List[globalIsolatedStatus](globalIsolatedStatuses(app, st.Synced))
-		report.GlobalIsolated = &isolated
+		report.GlobalIsolated = reportschema.ListPtr(globalIsolatedStatuses(app, st.Synced))
 	}
 	return report, captured, st, nil
 }

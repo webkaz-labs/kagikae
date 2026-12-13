@@ -90,6 +90,5 @@ func (report *quotaSnapshot) setAccountDecisions() {
 		}
 		rows = append(rows, selectionCandidate{string(row.Tool), row.Account, row.Active != nil && *row.Active})
 	}
-	selections := reportschema.List[globalSelection](globalSelections(rows, isolated))
-	report.GlobalSelection = &selections
+	report.GlobalSelection = reportschema.ListPtr(globalSelections(rows, isolated))
 }

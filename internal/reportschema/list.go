@@ -17,6 +17,13 @@ func (l List[T]) MarshalJSON() ([]byte, error) {
 	return encodeNoEscape([]T(l))
 }
 
+// ListPtr is a pointer to items as a List, for an optional report list that,
+// once present, still writes [] when empty.
+func ListPtr[T any](items []T) *List[T] {
+	list := List[T](items)
+	return &list
+}
+
 // Map is an object of values in a JSON report. It encodes a nil map as {}.
 type Map[K comparable, V any] map[K]V
 

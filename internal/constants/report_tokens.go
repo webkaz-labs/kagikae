@@ -68,7 +68,7 @@ func (QuotaTool) Tokens() []string { return Strings[QuotaTool](ToolClaude, ToolC
 type QuotaCredential string
 
 const (
-	QuotaCredentialStale   QuotaCredential = "stale"
+	QuotaCredentialStale                   = QuotaCredential(CredentialStale)
 	QuotaCredentialUnknown QuotaCredential = "unknown"
 )
 

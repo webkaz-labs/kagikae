@@ -185,8 +185,9 @@ changes anything, with `the current directory no longer exists; change to an
 existing directory and run the command again` (in JSON mode, as the `message`
 of the error report). Change to an existing directory and run it again. Any
 other failure to resolve the directory (a parent that cannot be read, for
-example) is not refused at the start: each command handles it as its own
-contract says. `kae unpin` then still removes the fragment, without the pin
+example) refuses the same way, with `resolve the current directory:` and the
+cause. The one exception is `kae unpin`, the escape hatch: when the directory
+exists but cannot be resolved, it still removes the fragment, without the pin
 lock and with a warning, and refuses `--purge`, which needs the absolute path.
 
 ## kae use Semantics

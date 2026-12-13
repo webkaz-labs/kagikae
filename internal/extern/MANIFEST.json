@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "module": "github.com/webkaz-labs/extern",
+  "import_prefix": "github.com/webkaz-labs/kagikae/internal/extern",
+  "source_commit": "3bab65af97a81a76527f7ebfa07452c3319412a4",
+  "packages": [
+    "proc",
+    "proc/internal/capture",
+    "proc/internal/writer"
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "db381fd790be95687441176453e8f58747fb44deb770eaf9c2fd9dad98af1756"
+    },
+    {
+      "path": "proc/group_unix.go",
+      "sha256": "b97a0beaa9d3af4fad00379daf27e47d00c0271434a3a12190f612709838a260"
+    },
+    {
+      "path": "proc/group_windows.go",
+      "sha256": "84bf4e15e25c51e1e2f9b195cc6b4893132c2df64c8302355b278a1213a70bb1"
+    },
+    {
+      "path": "proc/internal/capture/capture.go",
+      "sha256": "3804fa59b24bdc59471b2812539174bc333808de7249045b451f5d86341dbe03"
+    },
+    {
+      "path": "proc/internal/writer/writer.go",
+      "sha256": "a294188a31d0cd5c05983c77ece4f8e60ce82f00ce8ca9c7c60283c79e962d28"
+    },
+    {
+      "path": "proc/local.go",
+      "sha256": "10de7247ede5f51e617cb52102dbdd4f380a291f6764652bde0dd99ac430b712"
+    },
+    {
+      "path": "proc/open.go",
+      "sha256": "107a5a9a64cf89b9f9ca6a6d6b52714f804cf0ebf5cfeebd78012f4a350cc6e6"
+    },
+    {
+      "path": "proc/proc.go",
+      "sha256": "1349ae9090c9a09e2893f0cb8472cdc39b9f9ed3698e1700ad6cbde49b652a72"
+    }
+  ],
+  "tree_sha256": "638bc0f66ca9d2101048230b2beb2adbbc91724fdf60e6d62293d15399f174aa",
+  "generator": "bundle 1"
+}

@@ -456,13 +456,11 @@ recognise names, token formats outside the list, or encoded text. The scan fails
 closed: a false positive is deliberate, has no allowlist, and is fixed upstream
 before a new sync.
 
-The tree is required by default: an absent path fails, and a path that exists
-but is not a directory always fails. `-allow-absent` turns an absent tree into a
-line on stderr beginning `externcheck: SKIPPED` that says no manifest, file or
-scan check ran, with exit 0, so the gate stays green before the bundle exists
-without presenting the absent tree as verified. A verified run instead names the
-file count and the tree hash it checked. The gate entries pass `-allow-absent`
-until the bundle is committed; ROADMAP slice K3 removes it.
+The tree is required: an absent path fails, and so does a path that exists but
+is not a directory. A verified run names the file count and the tree hash it
+checked. The gate task and the `Extern check` step pass no `-allow-absent`. The
+flag stays in the command for other trees, where it turns an absent tree into a
+line on stderr beginning `externcheck: SKIPPED` and exit 0.
 
 ## Picker PTY suite
 

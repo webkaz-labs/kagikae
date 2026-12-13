@@ -152,9 +152,8 @@ reproducible upgrade inputs and the existing-check workflow before adding anothe
 detector. Continue to maintain the current release if no bounded improvement
 qualifies; this ordering does not relax the research gates below.
 
-Preparing kae for the shared subprocess library runs alongside these priorities
-under § Shared subprocess library (extern); its later slices wait on the dotfiles
-side.
+Moving kae onto the shared subprocess library runs alongside these priorities
+under § Shared subprocess library (extern).
 
 After the current priorities, the remaining lanes follow in this order.
 Each entry retains its own prerequisites.
@@ -2128,9 +2127,8 @@ kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and
 notifies kagikae when a bundled file changes upstream.
 
-**Dependencies.** K3, K6 and later wait for the rest of the dotfiles stage 2, then
-for the stage 6 generator. K0–K2 need neither; K4 and K5 needed only the manifest
-format and are in place before K3.
+**Dependencies.** K7 and later move kae's call sites onto `proc.Runner`; each
+waits for its adapter's turn, not for dotfiles.
 
 Slices, in order:
 
@@ -2142,22 +2140,13 @@ Slices, in order:
    `internal/testutil/runnertest` that checks name, arguments, `Dir`, an
    environment subset and stdin, and a conformance table that the local runner
    and the fake both pass. The canned-response fake stays until the adapters move.
-4. **K3 — bundle.** Copy the generator's output into `internal/extern`; describe
-   it in [ARCHITECTURE.md](ARCHITECTURE.md) § Package Layout then. In the same
-   commit, remove `-allow-absent` from the `extern-check` task in `mise.toml` and
-   from the `Extern check` step in `.github/workflows/check.yml`, so that an
-   absent bundle fails.
-5. **K4 — CI manifest check.** CI fails when the bundled tree differs from its
-   manifest ([VALIDATION.md](VALIDATION.md) § Bundled extern tree check). Closes
-   when K3 has removed `-allow-absent` and the check passes on the first bundle
-   the generator produced.
-6. **K5 — distribution scan.** Scan the bundled tree for secrets, private paths
-   and personal information before each sync is committed (the same command and
-   section as K4). Closes with K4.
-7. **K6 — sync procedure.** Document how a maintainer takes an upstream update:
-   the generator's `--check`, the K4/K5 check and the gate. Waits for the
-   generator's command line (dotfiles MM-1167).
-8. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
+4. **K3–K5 — bundle, manifest check, distribution scan.** Done. `internal/extern`
+   holds the generator's output ([ARCHITECTURE.md](ARCHITECTURE.md) § Package
+   Layout); `extern-check` and the `Extern check` step fail on an absent bundle,
+   a manifest mismatch or a scan finding.
+5. **K6 — sync procedure.** Document how a maintainer takes an upstream update:
+   the generator's `--check`, the K4/K5 check and the gate.
+6. **K7 and later — move adapters onto `proc.Runner`, one at a time:** `secret`,
    `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the
    `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio through
    `proc.Opener`. The exec guard, the lock and lease stdio, the terminal guard,

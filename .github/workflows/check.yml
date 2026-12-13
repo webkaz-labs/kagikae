@@ -68,7 +68,7 @@ jobs:
 
       # docs/VALIDATION.md § Bundled extern tree check.
       - name: Extern check
-        run: go run ./tools/devtools/cmd/externcheck -allow-absent internal/extern
+        run: go run ./tools/devtools/cmd/externcheck internal/extern
 
       - name: Docs check
         run: bash scripts/check-docs.sh

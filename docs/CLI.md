@@ -5066,7 +5066,7 @@ Persistent files have no schema ([DATA-MODEL.md](DATA-MODEL.md)).
 It covers every JSON report kae prints: the error object, each report this
 document describes, each line of `kae quota watch --json` and
 `kae relogin --watch --json`, and the internal `kae __install` and
-`kae __chrome-profiles` replies. The prose here still owns what the schema cannot
+`kae __chrome-profiles` replies. The prose here owns what the schema cannot
 say, such as when a field is present and what its values mean. A
 `<!-- schema: #/$defs/X -->` line before an example below names the entry a test
 validates that example against.
@@ -5112,7 +5112,8 @@ validates that example against.
 matching the per-tool accounts; it is `null` when neither resolves. `pinned`
 is `null` outside bound directories; inside one it reflects the exported
 `KAE_PROFILE` and the environment inferred from where the tools' env vars point
-(`shared`, `isolated`, `tree`, or `auth` when only the profile is exported). The bound
+(`shared`, `isolated`, `tree`, `sync` for a global isolated home, or `auth`
+when only the profile is exported). The bound
 account shown for each tool is the real per-tool account (resolved from the
 isolated path or the recorded shared-dir account), never a stale profile label.
 `profiles` lists every defined profile (name ascending) with its mapping and an

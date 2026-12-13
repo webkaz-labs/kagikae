@@ -2203,7 +2203,7 @@ Slices, in order:
 persistent files keep key-set goldens ([DATA-MODEL.md](DATA-MODEL.md)).
 Remaining slices, in order:
 
-- **S3** — round-trip a sample of each covered report: decode the validated
+- **S3** — round-trip a sample of each report: decode the validated
   output into the production type, re-encode it and compare.
 - **S4** — the Codex App Server replies read outside the quota, login and
   browser-apply exchanges still have no schema: the session observer's

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/webkaz-labs/kagikae/blob/main/internal/reportschema/kae-1.json",
   "title": "kae JSON reports, schema_version 1",
-  "description": "Closed shapes of kae's --json reports. Every object rejects unknown keys here; readers must still decode tolerantly, because a later kae may add a key without changing schema_version. Each report is a $defs entry whose description names its command.",
+  "description": "Closed shapes of kae's --json reports. A struct object rejects unknown keys and a map constrains its values; readers must still decode tolerantly, because a later kae may add a key without changing schema_version. Each report is a $defs entry whose description names its command.",
   "$defs": {
     "account_row": {
       "description": "A captured account, as kae accounts and kae ls list it.",
@@ -115,6 +115,7 @@
       }
     },
     "callback_reading": {
+      "description": "A statusline callback's reading that a window conflict holds aside; the same keys as forecast_point, kept apart because it is evidence for a conflict, not a sampled observation.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -264,6 +265,7 @@
       }
     },
     "forecast_point": {
+      "description": "One sampled usage observation in a forecast trend or a quota period segment.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -402,21 +404,13 @@
           "$ref": "#/$defs/quota_tool"
         },
         "status": {
-          "type": "string",
-          "enum": [
-            "selected",
-            "no_eligible_account"
-          ]
+          "$ref": "#/$defs/quota_pick_status"
         },
         "recheck_at": {
           "$ref": "#/$defs/timestamp"
         },
         "recheck_timing": {
-          "type": "string",
-          "enum": [
-            "known",
-            "incomplete"
-          ]
+          "$ref": "#/$defs/quota_recheck_timing"
         },
         "accounts": {
           "type": "array",
@@ -1386,11 +1380,7 @@
           "$ref": "#/$defs/timestamp"
         },
         "status": {
-          "type": "string",
-          "enum": [
-            "selected",
-            "no_eligible_account"
-          ]
+          "$ref": "#/$defs/quota_pick_status"
         },
         "selected": {
           "anyOf": [
@@ -1409,11 +1399,7 @@
           "$ref": "#/$defs/timestamp"
         },
         "recheck_timing": {
-          "type": "string",
-          "enum": [
-            "known",
-            "incomplete"
-          ]
+          "$ref": "#/$defs/quota_recheck_timing"
         },
         "explanations": {
           "type": "array",
@@ -1422,6 +1408,20 @@
           }
         }
       }
+    },
+    "quota_pick_status": {
+      "description": "A pick's outcome.",
+      "enum": [
+        "selected",
+        "no_eligible_account"
+      ]
+    },
+    "quota_recheck_timing": {
+      "description": "Whether every time-dependent account's reset is known (known) or one is missing_reset (incomplete).",
+      "enum": [
+        "known",
+        "incomplete"
+      ]
     },
     "quota_tool": {
       "type": "string",

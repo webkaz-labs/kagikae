@@ -52,32 +52,23 @@ func hasPrivateEmail(line []byte) bool {
 	return false
 }
 
-// secret の形は前に英数字や "_" が付いても拾う（環境変数名に続く値など）。
-var secretShapes = []struct {
-	kind string
-	re   *regexp.Regexp
-}{
-	{"private key block", regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)},
-	{"AWS access key id", regexp.MustCompile(`(?:AKIA|ASIA)[0-9A-Z]{16}`)},
-	{"GitHub token", regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}`)},
-	{"Slack token", regexp.MustCompile(`xox[abposr]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}`)},
+// scanRules は束ねた木の配布前の検査。secret の形は前に英数字や "_" が付いても拾う
+// （環境変数名に続く値など）。macOS の home path は staged privacy check と同じ規則
+// （privacy.MacHome）で、束は試験を含まないので /home も見る。
+var scanRules = []scanRule{
+	{kind: "private key block", match: regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`).Match},
+	{kind: "AWS access key id", match: regexp.MustCompile(`(?:AKIA|ASIA)[0-9A-Z]{16}`).Match},
+	{kind: "GitHub token", match: regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}`).Match},
+	{kind: "Slack token", match: regexp.MustCompile(`xox[abposr]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}`).Match},
 	// 汎用の sk- は区切りの無い 32 文字以上だけを見る（"disk-" などの語に続く kebab の文を拾わない）。
-	{"Anthropic or OpenAI API key", regexp.MustCompile(`sk-(?:ant-[A-Za-z0-9_-]{20,}|proj-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{32,})`)},
-	{"Google API key", regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`)},
+	{
+		kind:  "Anthropic or OpenAI API key",
+		match: regexp.MustCompile(`sk-(?:ant-[A-Za-z0-9_-]{20,}|proj-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{32,})`).Match,
+	},
+	{kind: "Google API key", match: regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`).Match},
+	{kind: "private home path", match: func(l []byte) bool { return privacy.MacHome(l) || privacy.LinuxHome(l) }},
+	{kind: "email address outside the placeholder domains", match: hasPrivateEmail},
 }
-
-// scanRules は束ねた木の配布前の検査。macOS の home path は staged privacy check と
-// 同じ規則（privacy.MacHome）で、束は試験を含まないので /home も見る。
-var scanRules = func() []scanRule {
-	var rules []scanRule
-	for _, s := range secretShapes {
-		rules = append(rules, scanRule{kind: s.kind, match: s.re.Match})
-	}
-	return append(rules,
-		scanRule{kind: "private home path", match: func(l []byte) bool { return privacy.MacHome(l) || privacy.LinuxHome(l) }},
-		scanRule{kind: "email address outside the placeholder domains", match: hasPrivateEmail},
-	)
-}()
 
 // scanContent は data の各行に scanRules を当てる。
 func scanContent(path string, data []byte) []finding {

@@ -168,10 +168,13 @@ func readObject(dec *json.Decoder, where string, known map[string]bool) (map[str
 	return fields, nil
 }
 
-// decodeValue は raw を v の型で読む。null は型の違いとして拒む（Unmarshal は null を
-// 黙って零値にする）。
+// isNull は raw が JSON の null かを返す。Unmarshal は null を黙って零値にするので、
+// 型の違いとして先に拒む。
+func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
+
+// decodeValue は raw を v の型で読む。null は拒む。
 func decodeValue(raw json.RawMessage, where string, v any) error {
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+	if isNull(raw) {
 		return fmt.Errorf("%w: %s is null", errDecode, where)
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
@@ -228,7 +231,7 @@ func parseManifest(data []byte) (manifest, error) {
 		}
 	}
 
-	tree, err := requiredDigest(top, "tree_sha256", "tree_sha256")
+	tree, err := requiredDigest(top, "tree_sha256")
 	if err != nil {
 		return manifest{}, err
 	}
@@ -247,33 +250,34 @@ func parseManifest(data []byte) (manifest, error) {
 	return manifest{Files: files, TreeSHA256: tree}, nil
 }
 
-// requiredString は object の key を、在って文字列であるものとして読む。where は誤りの文で使う名前。
-func requiredString(fields map[string]json.RawMessage, where, key string) (string, error) {
-	raw, ok := fields[key]
+// requiredString は label が指す値を、在って文字列であるものとして読む。label は誤りの文に
+// 書く名前（"tree_sha256" や "files[3].path"）で、最後の "." の後が fields の key。
+func requiredString(fields map[string]json.RawMessage, label string) (string, error) {
+	raw, ok := fields[label[strings.LastIndexByte(label, '.')+1:]]
 	if !ok {
-		return "", fmt.Errorf("%w: %s is absent", errDecode, where)
+		return "", fmt.Errorf("%w: %s is absent", errDecode, label)
 	}
 	var s string
-	if err := decodeValue(raw, where, &s); err != nil {
+	if err := decodeValue(raw, label, &s); err != nil {
 		return "", err
 	}
 	return s, nil
 }
 
-func requiredDigest(fields map[string]json.RawMessage, where, key string) (digest, error) {
-	s, err := requiredString(fields, where, key)
+func requiredDigest(fields map[string]json.RawMessage, label string) (digest, error) {
+	s, err := requiredString(fields, label)
 	if err != nil {
 		return "", err
 	}
 	d, err := parseDigest(s)
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", where, err)
+		return "", fmt.Errorf("%w (%s)", err, label)
 	}
 	return d, nil
 }
 
 func parseFiles(raw json.RawMessage) ([]fileEntry, error) {
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+	if isNull(raw) {
 		return nil, fmt.Errorf("%w: files is null", errDecode)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -291,15 +295,15 @@ func parseFiles(raw json.RawMessage) ([]fileEntry, error) {
 		if err != nil {
 			return nil, err
 		}
-		pathText, err := requiredString(fields, where+".path", "path")
+		pathText, err := requiredString(fields, where+".path")
 		if err != nil {
 			return nil, err
 		}
 		p, err := parseRelPath(pathText)
 		if err != nil {
-			return nil, fmt.Errorf("%s.path: %w", where, err)
+			return nil, fmt.Errorf("%w (%s.path)", err, where)
 		}
-		d, err := requiredDigest(fields, where+".sha256", "sha256")
+		d, err := requiredDigest(fields, where+".sha256")
 		if err != nil {
 			return nil, err
 		}

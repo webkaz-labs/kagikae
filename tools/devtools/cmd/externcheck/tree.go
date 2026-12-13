@@ -18,11 +18,10 @@ type inspection struct {
 	findings  []finding
 }
 
-// diskFile は木の中の通常の file 1 つ。pos は歩いた順の位置で、誤りの文が
-// path の文字列の代わりに使う。
+// diskFile は名前が component rule に合う、木の中の通常の file 1 つ。
 type diskFile struct {
-	pos    int
 	digest digest
+	label  string // 歩いた順の位置
 }
 
 // inspect は README § Manifest の照合の段落を root の木に当て、同じ walk で走査もする。
@@ -35,27 +34,44 @@ func inspect(root string) (inspection, error) {
 	if !info.IsDir() {
 		return inspection{}, fmt.Errorf("%w: the root is not a directory", errTree)
 	}
-
 	var in inspection
 	var errs []error
-	var m *manifest
+	m, err := readManifest(root, &in)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	onDisk, walkErrs := walk(root, &in)
+	errs = append(errs, walkErrs...)
+	if m != nil {
+		errs = append(errs, compare(*m, onDisk)...)
+		in.manifest = *m
+	}
+	in.verifyErr = errors.Join(errs...)
+	return in, nil
+}
+
+// readManifest は根の MANIFEST.json を読み、走査し、解析する。
+func readManifest(root string, in *inspection) (*manifest, error) {
 	data, err := readRegular(filepath.Join(root, manifestName))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		errs = append(errs, fmt.Errorf("%w: no %s at the root", errTree, manifestName))
+		return nil, fmt.Errorf("%w: no %s at the root", errTree, manifestName)
 	case err != nil:
-		errs = append(errs, fmt.Errorf("%s: %w", manifestName, err))
-	default:
-		in.scanned++
-		in.findings = append(in.findings, scanContent(manifestName, data)...)
-		if parsed, err := parseManifest(data); err != nil {
-			errs = append(errs, err)
-		} else {
-			m = &parsed
-		}
+		return nil, fmt.Errorf("%w (%s)", err, manifestName)
 	}
+	in.scanned++
+	in.findings = append(in.findings, scanContent(manifestName, data)...)
+	m, err := parseManifest(data)
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
 
+// walk は根の下を 1 回歩き、通常の file を読んで走査し、名前が規則に合うものの hash を返す。
+func walk(root string, in *inspection) (map[relPath]diskFile, []error) {
 	onDisk := map[relPath]diskFile{}
+	var errs []error
 	pos := 0
 	walkErr := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -74,58 +90,61 @@ func inspect(root string) (inspection, error) {
 			return nil
 		}
 		pos++
+		label := fmt.Sprintf("walk entry %d", pos)
+		name, nameErr := parseRelPath(rel)
 		if !d.Type().IsRegular() {
-			errs = append(errs, fmt.Errorf("%w: walk entry %d is %s", errNotRegular, pos, d.Type()))
+			errs = append(errs, fmt.Errorf("%w: %s is %s", errNotRegular, label, d.Type()))
 			return nil
 		}
 		data, err := readRegular(p)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("walk entry %d: %w", pos, err))
+			errs = append(errs, fmt.Errorf("%w (%s)", err, label))
 			return nil
 		}
 		in.scanned++
 		in.findings = append(in.findings, scanContent(rel, data)...)
-		name, err := parseRelPath(rel)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%w: walk entry %d (its name: %v)", errUnlisted, pos, err))
+		if nameErr != nil {
+			errs = append(errs, fmt.Errorf("%w: %s (its name: %v)", errUnlisted, label, nameErr))
 			return nil
 		}
-		onDisk[name] = diskFile{pos: pos, digest: newDigest(data)}
+		onDisk[name] = diskFile{digest: newDigest(data), label: label}
 		return nil
 	})
 	if walkErr != nil {
 		errs = append(errs, fmt.Errorf("%w: %v", errTree, withoutPath(walkErr)))
 	}
+	return onDisk, errs
+}
 
-	if m != nil {
-		listed := map[relPath]bool{}
-		for i, f := range m.Files.entries {
-			listed[f.Path] = true
-			got, ok := onDisk[f.Path]
-			switch {
-			case !ok:
-				errs = append(errs, fmt.Errorf("%w: files[%d]", errMissing, i))
-			case got.digest != f.SHA256:
-				errs = append(errs, fmt.Errorf("%w: files[%d]", errContent, i))
-			}
+// compare は files と disk の file の集合・各 hash・木全体の hash を照らす。
+func compare(m manifest, onDisk map[relPath]diskFile) []error {
+	var errs []error
+	listed := map[relPath]bool{}
+	for i, f := range m.Files.entries {
+		listed[f.Path] = true
+		label := fmt.Sprintf("files[%d]", i)
+		got, ok := onDisk[f.Path]
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Errorf("%w: %s", errMissing, label))
+		case got.digest != f.SHA256:
+			errs = append(errs, fmt.Errorf("%w: %s", errContent, label))
 		}
-		var unlisted []int
-		for name, f := range onDisk {
-			if !listed[name] {
-				unlisted = append(unlisted, f.pos)
-			}
-		}
-		slices.Sort(unlisted)
-		for _, pos := range unlisted {
-			errs = append(errs, fmt.Errorf("%w: walk entry %d", errUnlisted, pos))
-		}
-		if got := treeHash(m.Files); got != m.TreeSHA256 {
-			errs = append(errs, fmt.Errorf("%w: computed %s", errTreeHash, got))
-		}
-		in.manifest = *m
 	}
-	in.verifyErr = errors.Join(errs...)
-	return in, nil
+	var unlisted []relPath
+	for name := range onDisk {
+		if !listed[name] {
+			unlisted = append(unlisted, name)
+		}
+	}
+	slices.Sort(unlisted)
+	for _, name := range unlisted {
+		errs = append(errs, fmt.Errorf("%w: %s", errUnlisted, onDisk[name].label))
+	}
+	if got := treeHash(m.Files); got != m.TreeSHA256 {
+		errs = append(errs, fmt.Errorf("%w: computed %s", errTreeHash, got))
+	}
+	return errs
 }
 
 // withoutPath は *fs.PathError から path を外し、操作の誤りだけを残す。誤りの文が

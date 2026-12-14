@@ -51,7 +51,8 @@ kae の独立環境のフォルダが別の場所へのシンボリックリン�
 設定が管理ログインを指している間、通常の Claude はグローバルのログインを読まないので、切り替えはそれをどのアカウントのスナップショットにも取り込みません。管理ログインもスナップショットには取り込みません。
 `kae rollback` は、切り替えの前の値を書き戻します。値が無かった場合は空の値を書き、通常のログインに戻します。`kae run -s` と `kae add` のバックアップも同じ値を記録するので、それらに戻すときもその時点の値を書き戻します。
 設定がすでに記録の値のままなら、そのままにします。書き戻す値が管理ログインなら、そのアカウントがいま選んでいる管理ログインに向けます。再ログインで選択が変わっていることがあるためです。選んでいる管理ログインが無ければ終了コード 10 で止まり、`kae relogin claude <account>` を案内します。
-設定が管理ログインを指している間も、`kae add`（新しいアカウントと `--restore`）と `kae relogin claude <account> --scope global` のログインはグローバルのログインに入ります。kae がログインに `--settings` で空の値を渡すためです。
+設定が管理ログインを指している間も、新しいアカウントの `kae add` のログインはグローバルのログインに入ります。kae がログインに `--settings` で空の値を渡すためです。
+この間、通常の端末が使わないグローバルのログインを更新する操作（固定したディレクトリの外での `kae relogin claude`、`kae relogin claude <account> --scope global`、`kae add --restore claude`）は、何もせずに終了コード 10（`ordinary_uses_managed_login`）で止まり、`kae relogin claude <account>` を案内します。
 起動中の Claude は項目を消しても最後の値を使い続けるため、消さずに値を書き換えます。
 
 固定したディレクトリと独立環境のホームはアカウントごとの認証ストアを読み、Claude はそこでログインをリフレッシュします。
@@ -756,7 +757,7 @@ Claude の認証情報の参照先が管理ログインの世代になってい�
 Claude のローカルのログイン記録が、そのアカウントの保存済み記録と食い違う場合、
 `kae status` と `kae doctor` は利用中の認証の期限をそのアカウントに表示しません。
 
-Claude の `/login` を直接使う場合は、kae の現在のアカウント（`kae ls` で有効なアカウント）でログインしてください。
+Claude の `/login` を直接使う場合は、kae の現在のアカウント（`kae ls` で有効なアカウント。`kae statusline claude` を設定していれば statusline の先頭にも `kae:main` の形で出ます）でログインしてください。現在のアカウントでの `/login` でもかまいませんが、アカウントを確かめてから選ぶ `kae relogin claude <account>` を勧めます。
 別のアカウントでログインすると、`kae ls`・`kae status`・`kae use` の警告、`kae doctor` の `current_login_other_account`、
 通常の端末の statusline（`kae statusline claude` を設定している場合）がそれを知らせ、`kae relogin claude <現在のアカウント>` を案内します。
 kae は自動では元に戻しません。比べるのは実ホームの `~/.claude.json` が記録するアカウントだけで、認証情報やキーチェーンは読みません。

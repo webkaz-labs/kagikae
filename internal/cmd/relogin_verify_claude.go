@@ -165,6 +165,14 @@ func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return app.resolveClaudeMiseBinary(ctx, binary)
+}
+
+// resolveClaudeMiseBinary returns the executable a claude found at binary runs:
+// binary itself, or for a mise shim the tool mise resolves in the caller's
+// environment. A shim mise cannot resolve is an error; without mise on PATH the
+// shim is returned as it is.
+func (app *App) resolveClaudeMiseBinary(ctx context.Context, binary string) (string, error) {
 	if filepath.Base(filepath.Dir(binary)) != "shims" {
 		return binary, nil
 	}

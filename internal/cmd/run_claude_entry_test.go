@@ -12,8 +12,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
@@ -24,9 +26,17 @@ import (
 const testClaudeRecordEnv = "KAE_TEST_CLAUDE_RECORD"
 
 // standInClaude is a directory holding a claude that appends each start to the
-// file named by testClaudeRecordEnv: its arguments and its credential variable.
+// file named by testClaudeRecordEnv: its arguments, its credential variable and
+// its CLAUDE_CONFIG_DIR.
 type standInClaude struct {
 	bin, record string
+}
+
+// claudeStart is one recorded start of the stand-in.
+type claudeStart struct {
+	args               []string
+	cred, config       string
+	configSet, credSet bool
 }
 
 func newStandInClaude(t *testing.T) standInClaude {
@@ -36,44 +46,45 @@ func newStandInClaude(t *testing.T) standInClaude {
 	if err := os.MkdirAll(s.bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	cred, config := claudeadapter.EnvSecureStorageDir, isolationEnvVar(constants.ToolClaude)
 	script := "#!/bin/sh\n{ echo '--call'; for a in \"$@\"; do printf 'arg:%s\\n' \"$a\"; done; " +
-		"printf 'cred:%s\\n' \"$" + claudeadapter.EnvSecureStorageDir + "\"; } >> \"$" + testClaudeRecordEnv + "\"\n"
+		"[ -n \"$" + "{" + cred + "+set}\" ] && printf 'cred:%s\\n' \"$" + cred + "\"; " +
+		"[ -n \"$" + "{" + config + "+set}\" ] && printf 'config:%s\\n' \"$" + config + "\"; " +
+		"true; } >> \"$" + testClaudeRecordEnv + "\"\n"
 	writeExecutable(t, filepath.Join(s.bin, "claude"), script)
 	t.Setenv(testClaudeRecordEnv, s.record)
 	return s
 }
 
-func writeExecutable(t *testing.T, path, script string) {
-	t.Helper()
-	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // path is a PATH with the stand-in first and the system tools after it.
 func (s standInClaude) path() string { return s.bin + ":/usr/bin:/bin" }
 
-// calls returns every recorded start: its arguments and credential variable.
-func (s standInClaude) calls(t *testing.T) (args [][]string, creds []string) {
+// starts returns every recorded start.
+func (s standInClaude) starts(t *testing.T) []claudeStart {
 	t.Helper()
 	data, err := os.ReadFile(s.record)
 	if os.IsNotExist(err) {
-		return nil, nil
+		return nil
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	var starts []claudeStart
 	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
-		switch {
-		case line == "--call":
-			args, creds = append(args, []string{}), append(creds, "")
-		case strings.HasPrefix(line, "arg:"):
-			args[len(args)-1] = append(args[len(args)-1], strings.TrimPrefix(line, "arg:"))
-		case strings.HasPrefix(line, "cred:"):
-			creds[len(creds)-1] = strings.TrimPrefix(line, "cred:")
+		if line == "--call" {
+			starts = append(starts, claudeStart{args: []string{}})
+			continue
+		}
+		last := &starts[len(starts)-1]
+		if v, ok := strings.CutPrefix(line, "arg:"); ok {
+			last.args = append(last.args, v)
+		} else if v, ok := strings.CutPrefix(line, "cred:"); ok {
+			last.cred, last.credSet = v, true
+		} else if v, ok := strings.CutPrefix(line, "config:"); ok {
+			last.config, last.configSet = v, true
 		}
 	}
-	return args, creds
+	return starts
 }
 
 // withPath gives app the PATH a run resolves the real claude on.
@@ -87,7 +98,7 @@ func withPath(app *App, path string) {
 	}
 }
 
-// runReal runs kae run -s claude main (target, name) with a real child process.
+// runReal runs kae run -s (target, name) with a real child process.
 func runReal(t *testing.T, app *App, target, name string, child []string) (code int, out, stderr string) {
 	t.Helper()
 	saved := runner.RunInteractive
@@ -106,6 +117,14 @@ func noSecrets(t *testing.T, output string) {
 			t.Errorf("the output carries a token: %q", output)
 		}
 	}
+}
+
+// withoutSettings is a start's arguments without kae's --settings and its value.
+func withoutSettings(args []string) []string {
+	if i := slices.Index(args, "--settings"); i >= 0 && i+1 < len(args) {
+		return slices.Delete(slices.Clone(args), i, i+2)
+	}
+	return args
 }
 
 // After kae use claude side, a claude that a shell (or the shell's own shell)
@@ -130,20 +149,20 @@ func TestRunSharedClaudeEntryReachesAClaudeTheChildStarts(t *testing.T) {
 				code, out, stderr := runReal(t, f.app, constants.ToolClaude, "main", tc.child)
 				mustExit(t, constants.ExitOK, code, out+stderr)
 				noSecrets(t, out+stderr)
-				args, creds := claude.calls(t)
-				if len(args) != 1 {
-					t.Fatalf("claude started %d times, want once: %q", len(args), args)
+				starts := claude.starts(t)
+				if len(starts) != 1 {
+					t.Fatalf("claude started %d times, want once: %+v", len(starts), starts)
 				}
-				dir, _, _ := settingsEnv(t, args[0])
+				dir, _, _ := settingsEnv(t, starts[0].args)
 				want := f.generation(t, "main")
 				if canonicalPath(t, dir) != want {
 					t.Errorf("claude got --settings naming %s, want main's managed login %s", dir, want)
 				}
-				if canonicalPath(t, creds[0]) != want {
-					t.Errorf("claude's %s = %q, want %s", claudeadapter.EnvSecureStorageDir, creds[0], want)
+				if !starts[0].credSet || canonicalPath(t, starts[0].cred) != want {
+					t.Errorf("claude's %s = %q, want %s", claudeadapter.EnvSecureStorageDir, starts[0].cred, want)
 				}
-				if rest := slices.DeleteFunc(slices.Clone(args[0]), func(a string) bool { return a == "--settings" || strings.HasPrefix(a, "{") }); !slices.Equal(rest, []string{"--print", "hi"}) {
-					t.Errorf("claude's own arguments changed: %q", args[0])
+				if rest := withoutSettings(starts[0].args); !slices.Equal(rest, []string{"--print", "hi"}) {
+					t.Errorf("claude's own arguments changed: %q", starts[0].args)
 				}
 				if after := f.global(t); after != before {
 					t.Errorf("the run changed the global login:\n%s\nwas\n%s", after, before)
@@ -164,24 +183,24 @@ func TestRunSharedClaudeEntryMergesTheSettingsOfTheClaudeItStarts(t *testing.T) 
 		own := `{"model":"opus","env":{"KAE_TEST_OWN":"kept"}}`
 		code, out, stderr := runReal(t, f.app, constants.ToolClaude, "main", []string{"sh", "-c", `claude --settings "$0"`, own})
 		mustExit(t, constants.ExitOK, code, out+stderr)
-		args, _ := claude.calls(t)
-		if len(args) != 1 {
-			t.Fatalf("claude started %d times, want once: %q", len(args), args)
+		starts := claude.starts(t)
+		if len(starts) != 1 {
+			t.Fatalf("claude started %d times, want once: %+v", len(starts), starts)
 		}
-		dir, _, doc := settingsEnv(t, args[0])
+		dir, _, doc := settingsEnv(t, starts[0].args)
 		if canonicalPath(t, dir) != f.generation(t, "main") {
 			t.Errorf("the merged settings name %s, want main's managed login", dir)
 		}
 		var childEnv map[string]string
 		if _, ok := doc["model"]; !ok || json.Unmarshal(doc["env"], &childEnv) != nil || childEnv["KAE_TEST_OWN"] != "kept" {
-			t.Errorf("the claude's own settings were dropped: %q", args[0])
+			t.Errorf("the claude's own settings were dropped: %q", starts[0].args)
 		}
 
 		const canary = "kae-test-settings-canary"
 		code, out, stderr = runReal(t, f.app, constants.ToolClaude, "main", []string{"sh", "-c", `claude --settings "$0"`, `{"env":"` + canary + `"}`})
 		mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-		if args, _ := claude.calls(t); len(args) != 1 {
-			t.Errorf("claude started with settings kae could not merge: %q", args)
+		if starts := claude.starts(t); len(starts) != 1 {
+			t.Errorf("claude started with settings kae could not merge: %+v", starts)
 		}
 		if !strings.Contains(stderr, "cannot add its Claude login") || strings.Contains(out+stderr, canary) {
 			t.Errorf("the refusal must say what failed without the value: %q", out+stderr)
@@ -189,26 +208,17 @@ func TestRunSharedClaudeEntryMergesTheSettingsOfTheClaudeItStarts(t *testing.T) 
 	})
 }
 
-// entryFixture is the entry kae writes, and the stand-in claude beside it.
-func entryFixture(t *testing.T) (entry string, claude standInClaude) {
+// entryFixture is the entry kae writes for app, and the stand-in claude.
+func entryFixture(t *testing.T) (app *App, entry string, claude standInClaude) {
 	t.Helper()
-	app := testApp(t, nil)
-	dir, err := app.ensureClaudeRunEntry()
-	if err != nil {
+	app = testApp(t, nil)
+	if err := app.ensureClaudeRunEntry(); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(dir)
-	if err != nil || info.Mode().Perm() != 0o700 {
-		t.Fatalf("the entry directory = %v (%v), want mode 0700", info, err)
-	}
-	// Written once: a second call leaves the same script.
-	if again, err := app.ensureClaudeRunEntry(); err != nil || again != dir {
-		t.Fatalf("a second preparation = %q, %v", again, err)
-	}
-	return filepath.Join(dir, "claude"), newStandInClaude(t)
+	return app, filepath.Join(app.Paths.ClaudeRunEntryDir(), "claude"), newStandInClaude(t)
 }
 
-// startEntry runs the entry with exactly env, as a process outside kae run would.
+// startEntry runs the entry with exactly env, as a process outside kae would.
 func startEntry(t *testing.T, entry string, env []string, args ...string) (int, string) {
 	t.Helper()
 	cmd := exec.Command(entry, args...)
@@ -223,51 +233,298 @@ func startEntry(t *testing.T, entry string, env []string, args ...string) (int, 
 	return 0, string(out)
 }
 
-// Without the mark of a run, the entry starts the next claude on PATH with the
-// arguments unchanged.
+// markEnv is the environment a run's child hands the entry: the entry first on
+// PATH, then path, and the mark for login and executable under the run pid.
+func markEnv(entry, path, login, executable string, pid int, extra ...string) []string {
+	return append([]string{
+		"PATH=" + filepath.Dir(entry) + ":" + path, testClaudeRecordEnv + "=" + os.Getenv(testClaudeRecordEnv),
+		constants.EnvKaeClaudeRunLogin + "=" + login, constants.EnvKaeClaudeRunExecutable + "=" + executable,
+		constants.EnvKaeClaudeRunPID + "=" + strconv.Itoa(pid),
+	}, extra...)
+}
+
+// endedPID is the pid of a process that has exited.
+func endedPID(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command("/bin/sh", "-c", "exit 0")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	return cmd.Process.Pid
+}
+
+// Without the mark of a running run, the entry starts the next claude on PATH
+// with the arguments unchanged and without the mark: no mark at all, or the mark
+// of a run that has ended (a terminal multiplexer started inside it outlives it).
 func TestClaudeRunEntryWithoutARunPassesThrough(t *testing.T) {
-	entry, claude := entryFixture(t)
-	path := filepath.Dir(entry) + ":" + claude.path()
-	code, out := startEntry(t, entry, []string{"PATH=" + path, testClaudeRecordEnv + "=" + claude.record}, "--resume", "abc", "--settings", "x")
-	mustExit(t, constants.ExitOK, code, out)
-	args, _ := claude.calls(t)
-	if len(args) != 1 || !slices.Equal(args[0], []string{"--resume", "abc", "--settings", "x"}) {
-		t.Errorf("claude got %q, want the arguments unchanged", args)
+	for _, tc := range []struct {
+		name string
+		env  func(t *testing.T, entry string, claude standInClaude) []string
+	}{
+		{"no mark", func(_ *testing.T, entry string, claude standInClaude) []string {
+			return []string{"PATH=" + filepath.Dir(entry) + ":" + claude.path(), testClaudeRecordEnv + "=" + claude.record}
+		}},
+		{"ended run", func(t *testing.T, entry string, claude standInClaude) []string {
+			return markEnv(entry, claude.path(), t.TempDir(), filepath.Join(claude.bin, "claude"), endedPID(t))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, entry, claude := entryFixture(t)
+			code, out := startEntry(t, entry, tc.env(t, entry, claude), "--resume", "abc", "--settings", "x")
+			mustExit(t, constants.ExitOK, code, out)
+			starts := claude.starts(t)
+			if len(starts) != 1 || !slices.Equal(starts[0].args, []string{"--resume", "abc", "--settings", "x"}) || starts[0].credSet {
+				t.Errorf("claude started as %+v, want the arguments unchanged and no login", starts)
+			}
+		})
 	}
 }
 
 // The entry never starts itself: not when it is the only claude on PATH, not when
-// the run's executable names it, and not when the claude it started starts the
-// entry again in the same process.
+// the run's executable names it, and not when a claude on PATH starts claude by
+// name again, with or without exec.
 func TestClaudeRunEntryDoesNotStartItself(t *testing.T) {
-	entry, claude := entryFixture(t)
+	_, entry, claude := entryFixture(t)
 	dir := filepath.Dir(entry)
 
 	code, out := startEntry(t, entry, []string{"PATH=" + dir + ":/usr/bin:/bin"})
 	mustExit(t, constants.ExitUnsupported, code, out)
 
 	login := t.TempDir()
-	code, out = startEntry(t, entry, []string{
-		"PATH=" + dir + ":" + claude.path(), testClaudeRecordEnv + "=" + claude.record,
-		constants.EnvKaeClaudeRunLogin + "=" + login, constants.EnvKaeClaudeRunExecutable + "=" + entry,
-	}, "--print", "hi")
+	code, out = startEntry(t, entry, markEnv(entry, claude.path(), login, entry, os.Getpid()), "--print", "hi")
 	mustExit(t, constants.ExitOK, code, out)
-	if args, _ := claude.calls(t); len(args) != 1 || !slices.Contains(args[0], "--print") {
-		t.Errorf("the entry must start the claude after it on PATH: %q", args)
-	} else if got, _, _ := settingsEnv(t, args[0]); got != login {
+	if starts := claude.starts(t); len(starts) != 1 || !slices.Contains(starts[0].args, "--print") {
+		t.Errorf("the entry must start the claude after it on PATH: %+v", starts)
+	} else if got, _, _ := settingsEnv(t, starts[0].args); got != login {
 		t.Errorf("claude got --settings naming %q, want %q", got, login)
 	}
 
-	// A wrapper that execs claude by name reaches the entry again in its own process.
-	wrapper := filepath.Join(t.TempDir(), "claude")
-	writeExecutable(t, wrapper, "#!/bin/sh\nexec claude \"$@\"\n")
-	code, out = startEntry(t, entry, []string{
-		"PATH=" + dir + ":" + filepath.Dir(wrapper) + ":/usr/bin:/bin",
-		constants.EnvKaeClaudeRunLogin + "=" + login, constants.EnvKaeClaudeRunExecutable + "=" + wrapper,
-	})
+	for _, wrapper := range []string{"exec claude \"$@\"", "claude \"$@\""} {
+		t.Run(wrapper, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "claude")
+			writeExecutable(t, path, "#!/bin/sh\n"+wrapper+"\n")
+			code, out := startEntry(t, entry, markEnv(entry, filepath.Dir(path)+":/usr/bin:/bin", login, path, os.Getpid()))
+			mustExit(t, constants.ExitUnsafeRefused, code, out)
+			if !strings.Contains(out, "starts claude by name again") {
+				t.Errorf("the loop must be named: %q", out)
+			}
+		})
+	}
+}
+
+// The entry treats CLAUDE_CONFIG_DIR as a claude child of the run has it: one that
+// names kae's own Claude home stops the start with exit 10, any other is left out.
+func TestClaudeRunEntryLeavesOutOrRefusesClaudeConfigDir(t *testing.T) {
+	app, entry, claude := entryFixture(t)
+	login := t.TempDir()
+	config := isolationEnvVar(constants.ToolClaude)
+	home := "HOME=" + app.Env.Home
+
+	code, out := startEntry(t, entry, markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), os.Getpid(),
+		home, config+"="+app.Paths.IsolatedConfigDir("0123456789abcdef", constants.ToolClaude, "side")))
 	mustExit(t, constants.ExitUnsafeRefused, code, out)
-	if !strings.Contains(out, "again through the entry") {
-		t.Errorf("the loop must be named: %q", out)
+	if starts := claude.starts(t); len(starts) != 0 {
+		t.Fatalf("claude started under kae's isolated home: %+v", starts)
+	}
+
+	code, out = startEntry(t, entry, markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), os.Getpid(),
+		home, config+"="+t.TempDir()))
+	mustExit(t, constants.ExitOK, code, out)
+	starts := claude.starts(t)
+	if len(starts) != 1 || starts[0].configSet || starts[0].cred != login {
+		t.Errorf("claude started as %+v, want no %s and the run's login", starts, config)
+	}
+}
+
+// What ensureClaudeRunEntry finds where the entry goes: it makes or repairs what
+// is kae's and refuses what it cannot trust, and leaves a correct script alone.
+func TestEnsureClaudeRunEntryChecksItsDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prepare func(t *testing.T, dir string)
+		owner   int
+		refuse  bool
+	}{
+		{name: "absent"},
+		{name: "wider mode", prepare: func(t *testing.T, dir string) {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "other script", prepare: func(t *testing.T, dir string) {
+			mkdirPrivate(t, dir)
+			writeExecutable(t, filepath.Join(dir, "claude"), "#!/bin/sh\nexec /elsewhere/claude \"$@\"\n")
+		}},
+		{name: "script mode", prepare: func(t *testing.T, dir string) {
+			mkdirPrivate(t, dir)
+			writeExecutable(t, filepath.Join(dir, "claude"), "x")
+			if err := os.Chmod(filepath.Join(dir, "claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "script link", prepare: func(t *testing.T, dir string) {
+			mkdirPrivate(t, dir)
+			if err := os.Symlink("/bin/sh", filepath.Join(dir, "claude")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "directory link", refuse: true, prepare: func(t *testing.T, dir string) {
+			target := t.TempDir()
+			if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, dir); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "regular file", refuse: true, prepare: func(t *testing.T, dir string) {
+			if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, dir, "not a directory")
+		}},
+		{name: "other owner", refuse: true, owner: os.Geteuid() + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			dir := app.Paths.ClaudeRunEntryDir()
+			if tc.prepare != nil {
+				tc.prepare(t, dir)
+			}
+			if tc.owner != 0 {
+				saved := claudeRunEntryOwner
+				claudeRunEntryOwner = func() int { return tc.owner }
+				t.Cleanup(func() { claudeRunEntryOwner = saved })
+			}
+			err := app.ensureClaudeRunEntry()
+			if tc.refuse {
+				if exitOf(err) != constants.ExitUnsafeRefused {
+					t.Fatalf("ensure = %v, want exit 10", err)
+				}
+				if _, err := os.Lstat(filepath.Join(dir, "claude")); err == nil {
+					t.Error("kae wrote its script into a directory it refused")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			kae, err := claudeRunEntryKae()
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantEntry(t, dir, string(claudeRunEntryScript(kae, dir)))
+
+			// A correct script is left alone: aged, it keeps its modification time.
+			old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+			script := filepath.Join(dir, "claude")
+			if err := os.Chtimes(script, old, old); err != nil {
+				t.Fatal(err)
+			}
+			if err := app.ensureClaudeRunEntry(); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Stat(script); err != nil || !info.ModTime().Equal(old) {
+				t.Errorf("a correct script was rewritten: %v (%v)", info, err)
+			}
+		})
+	}
+}
+
+func mkdirPrivate(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// wantEntry checks that dir is a 0700 directory holding the script want, a 0700
+// regular file.
+func wantEntry(t *testing.T, dir, want string) {
+	t.Helper()
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		t.Fatalf("the entry directory = %v (%v), want a 0700 directory", info, err)
+	}
+	script := filepath.Join(dir, "claude")
+	info, err := os.Lstat(script)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o700 {
+		t.Fatalf("the entry script = %v (%v), want a 0700 file", info, err)
+	}
+	if got := readFile(t, script); got != want {
+		t.Errorf("the entry script = %q, want %q", got, want)
+	}
+}
+
+// kae leaves the entry when it starts inside a run's child: it drops the mark and
+// the entry directory, so what it looks up and starts on its own (a managed
+// launch, an isolated run, a relogin) is the real claude without the outer
+// run's login, and it keeps the mark for kae run --current claude.
+func TestLeaveClaudeRunEntryKeepsTheOuterRunOutOfKae(t *testing.T) {
+	_, entry, claude := entryFixture(t)
+	dir := filepath.Dir(entry)
+	path := dir + ":" + claude.path()
+	t.Setenv("PATH", path)
+	for _, entry := range markEnv(entry, claude.path(), "/outer-login", entry, os.Getpid(), claudeRunEntryDepthEnv+"=2") {
+		key, value, _ := strings.Cut(entry, "=")
+		if key != "PATH" {
+			t.Setenv(key, value)
+		}
+	}
+	mark := leaveClaudeRunEntry(dir)
+	if mark.login != "/outer-login" || mark.path != path || !mark.active() {
+		t.Errorf("the kept mark = %+v", mark)
+	}
+	for _, key := range claudeRunMarkEnv {
+		if _, set := os.LookupEnv(key); set {
+			t.Errorf("kae kept %s", key)
+		}
+		if _, set := envValue(runner.Environ(), key); set {
+			t.Errorf("a child kae starts inherits %s", key)
+		}
+	}
+	if got := os.Getenv("PATH"); got != claude.path() {
+		t.Errorf("PATH = %q, want %q", got, claude.path())
+	}
+	if found, err := exec.LookPath("claude"); err != nil || found != filepath.Join(claude.bin, "claude") {
+		t.Errorf("kae finds claude at %q (%v), want the real one", found, err)
+	}
+}
+
+// An isolated run inside a run's child starts its claude without the outer
+// run's mark once kae has left the entry.
+func TestRunIsolatedInsideARunCarriesNoOuterLogin(t *testing.T) {
+	_, entry, claude := entryFixture(t)
+	t.Setenv("PATH", filepath.Dir(entry)+":"+claude.path())
+	t.Setenv(constants.EnvKaeClaudeRunLogin, "/outer-login")
+	t.Setenv(constants.EnvKaeClaudeRunExecutable, entry)
+	t.Setenv(constants.EnvKaeClaudeRunPID, strconv.Itoa(os.Getpid()))
+	leaveClaudeRunEntry(filepath.Dir(entry))
+
+	app := applyTestApp(t, nil)
+	var full []string
+	saved := runner.RunInteractive
+	runner.RunInteractive = func(_ context.Context, req runner.Request) (int, error) {
+		full = req.Env
+		return constants.ExitOK, nil
+	}
+	t.Cleanup(func() { runner.RunInteractive = saved })
+	code, out := captureStdout(t, func() int {
+		return runRun(context.Background(), app, commonOpts{Format: formatJSON}, runModeIsolated, "claude", "main", []string{"claude"})
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	if full == nil {
+		t.Fatal("the isolated child did not start")
+	}
+	for _, key := range claudeRunMarkEnv {
+		if v, set := envValue(full, key); set {
+			t.Errorf("the isolated child inherits %s=%q from the outer run", key, v)
+		}
+	}
+	if v, _ := envValue(full, "PATH"); strings.Contains(v, filepath.Dir(entry)) {
+		t.Errorf("the isolated child's PATH = %q, want no entry", v)
 	}
 }
 
@@ -276,16 +533,17 @@ func TestClaudeRunEntryDoesNotStartItself(t *testing.T) {
 func TestRunCurrentClaudeInsideARunStartsThroughTheEntry(t *testing.T) {
 	claude := newStandInClaude(t)
 	real := filepath.Join(claude.bin, "claude")
-	app := testApp(t, map[string]string{
-		"PATH": claude.path(), constants.EnvKaeClaudeRunLogin: "/login", constants.EnvKaeClaudeRunExecutable: real,
-	})
-	var argv []string
-	saved := execClaude
-	execClaude = func(path string, args []string, _ []string) error {
-		argv = append([]string{path}, args[1:]...)
-		return nil
+	app := testApp(t, map[string]string{"PATH": claude.path()})
+	saved := inheritedClaudeRun
+	inheritedClaudeRun = claudeRunMark{login: "/login", executable: real, pid: strconv.Itoa(os.Getpid()), path: claude.path()}
+	t.Cleanup(func() { inheritedClaudeRun = saved })
+	var argv, env []string
+	savedExec := execClaude
+	execClaude = func(path string, args []string, environ []string) error {
+		argv, env = append([]string{path}, args[1:]...), environ
+		return os.ErrInvalid
 	}
-	t.Cleanup(func() { execClaude = saved })
+	t.Cleanup(func() { execClaude = savedExec })
 	// The stand-in exec returns, so the command reports a failed start; the real
 	// one does not return.
 	captureBoth(t, func() int {
@@ -298,36 +556,40 @@ func TestRunCurrentClaudeInsideARunStartsThroughTheEntry(t *testing.T) {
 	if dir, _, _ := settingsEnv(t, argv); dir != "/login" {
 		t.Errorf("claude got --settings naming %q, want the run's login", dir)
 	}
-	if !slices.Contains(argv, "--print") {
-		t.Errorf("claude's own arguments were dropped: %q", argv)
+	if !slices.Equal(withoutSettings(argv[1:]), []string{"--print", "hi"}) {
+		t.Errorf("claude's own arguments changed: %q", argv)
+	}
+	// The mark goes on to that claude's own descendants.
+	if v, _ := envValue(env, constants.EnvKaeClaudeRunLogin); v != "/login" {
+		t.Errorf("claude's %s = %q, want the run's login", constants.EnvKaeClaudeRunLogin, v)
 	}
 }
 
 // The run resolves the real claude past the entry directory, even when the PATH
-// kae itself runs under has the entry first (kae run -s inside a run's child).
-func TestClaudeRunEntryEnvResolvesTheRealClaude(t *testing.T) {
-	app := testApp(t, nil)
-	claude := newStandInClaude(t)
-	dir, err := app.ensureClaudeRunEntry()
-	if err != nil {
-		t.Fatal(err)
-	}
+// it reads has the entry first.
+func TestPrepareClaudeRunEntryResolvesTheRealClaude(t *testing.T) {
+	app, entry, claude := entryFixture(t)
+	dir := filepath.Dir(entry)
 	withPath(app, dir+":"+claude.path())
-	env, err := app.claudeRunEntryEnv(context.Background(), "/login")
+	prepared, err := app.prepareClaudeRunEntry(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	env := prepared.env("/login", 42)
 	if v, _ := envValue(env, constants.EnvKaeClaudeRunExecutable); v != filepath.Join(claude.bin, "claude") {
 		t.Errorf("%s = %q, want the stand-in", constants.EnvKaeClaudeRunExecutable, v)
 	}
 	if v, _ := envValue(env, "PATH"); !strings.HasPrefix(v, dir+":") {
 		t.Errorf("PATH = %q, want the entry directory first", v)
 	}
+	if v, _ := envValue(env, constants.EnvKaeClaudeRunPID); v != "42" {
+		t.Errorf("%s = %q, want the run's pid", constants.EnvKaeClaudeRunPID, v)
+	}
 
 	// No claude on PATH: nothing for the entry to start, so no entry.
 	withPath(app, "/nonexistent")
-	if env, err := app.claudeRunEntryEnv(context.Background(), "/login"); err != nil || env != nil {
-		t.Errorf("without a claude the run adds %q (%v), want nothing", env, err)
+	if prepared, err := app.prepareClaudeRunEntry(context.Background()); err != nil || prepared.env("/login", 42) != nil {
+		t.Errorf("without a claude the run adds %+v (%v), want nothing", prepared, err)
 	}
 }
 
@@ -338,7 +600,7 @@ func TestRunSharedClaudeProfileStartsAnotherChild(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		f := newRunClaudeFixture(t, env, "main", "side")
 		wantClaudeReference(t, f.app, "side")
-		f.app.Config.Profiles["work"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "main"}}
+		f.app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "main"}}
 		claude := newStandInClaude(t)
 		withPath(f.app, claude.path())
 		before := f.global(t)
@@ -349,7 +611,7 @@ func TestRunSharedClaudeProfileStartsAnotherChild(t *testing.T) {
 			return 0, nil
 		})
 		code, out, stderr := captureBoth(t, func() int {
-			return runRun(context.Background(), f.app, commonOpts{Format: formatText}, runModeShared, "all", "work", []string{"codex"})
+			return runRun(context.Background(), f.app, commonOpts{Format: formatText}, runModeShared, "all", "main", []string{"codex"})
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
 		if !slices.Equal(started, []string{"codex"}) {
@@ -358,6 +620,9 @@ func TestRunSharedClaudeProfileStartsAnotherChild(t *testing.T) {
 		want := f.generation(t, "main")
 		if v, ok := envValue(childEnv, constants.EnvKaeClaudeRunLogin); !ok || canonicalPath(t, v) != want {
 			t.Errorf("the child's %s = %q, want %s", constants.EnvKaeClaudeRunLogin, v, want)
+		}
+		if v, _ := envValue(childEnv, constants.EnvKaeClaudeRunPID); v != strconv.Itoa(os.Getpid()) {
+			t.Errorf("the child's %s = %q, want the run's pid", constants.EnvKaeClaudeRunPID, v)
 		}
 		if v, _ := envValue(childEnv, "PATH"); !strings.HasPrefix(v, f.app.Paths.ClaudeRunEntryDir()+":") {
 			t.Errorf("the child's PATH = %q, want kae's entry first", v)
@@ -402,4 +667,12 @@ func TestRunSharedClaudeWarnsWhenTheIdentityChanged(t *testing.T) {
 			t.Errorf("a run that changed nothing warned: %q", stderr)
 		}
 	})
+}
+
+func writeExecutable(t *testing.T, path, script string) {
+	t.Helper()
+	writeFile(t, path, script)
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
 }

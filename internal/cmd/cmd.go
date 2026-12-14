@@ -62,6 +62,9 @@ func root(args []string, newApp func(string) *App) int {
 	ctx, closeProgress := operationStageContext(context.Background())
 	defer closeProgress()
 	selectLanguage(args)
+	if len(args) == 0 || args[0] != claudeRunEntryCommand {
+		inheritedClaudeRun = leaveClaudeRunEntry(claudeRunEntryDirOf(os.Getenv))
+	}
 	if code, ok := claudeBrowserRequest(ctx, args, newApp); ok {
 		return code
 	}

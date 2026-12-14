@@ -209,7 +209,18 @@ func withClaudeCredentialSettings(child []string, credDir string, named bool) ([
 	if !named || len(child) == 0 || filepath.Base(child[0]) != toolBinary(constants.ToolClaude) {
 		return child, nil
 	}
-	at, end, value, err := findClaudeSettingsArg(child)
+	args, err := withClaudeLoginSettings(child[1:], credDir)
+	if err != nil {
+		return nil, err
+	}
+	return append([]string{child[0]}, args...), nil
+}
+
+// withClaudeLoginSettings is withClaudeCredentialSettings for claude's arguments
+// alone, without the executable: what kae's claude entry merges for a claude it
+// starts.
+func withClaudeLoginSettings(args []string, credDir string) ([]string, error) {
+	at, end, value, err := findClaudeSettingsArg(args)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +230,7 @@ func withClaudeCredentialSettings(child []string, credDir string, named bool) ([
 			return nil, err
 		}
 	} else {
-		at, end = 1, 1
+		at, end = 0, 0
 	}
 	// Merged into the child's own env entries, which it keeps.
 	env := map[string]json.RawMessage{}
@@ -238,15 +249,15 @@ func withClaudeCredentialSettings(child []string, credDir string, named bool) ([
 	if err != nil {
 		return nil, err
 	}
-	return slices.Replace(slices.Clone(child), at, end, "--settings", string(merged)), nil
+	return slices.Replace(slices.Clone(args), at, end, "--settings", string(merged)), nil
 }
 
-// findClaudeSettingsArg finds the one --settings of a claude child before the
-// prompt separator: the index of its first argument, the index past its value
-// and the value; at is -1 without one.
+// findClaudeSettingsArg finds the one --settings in claude's arguments (without
+// the executable) before the prompt separator: the index of its first argument,
+// the index past its value and the value; at is -1 without one.
 func findClaudeSettingsArg(child []string) (at, end int, value string, err error) {
 	at = -1
-	for i := 1; i < len(child) && child[i] != "--"; i++ {
+	for i := 0; i < len(child) && child[i] != "--"; i++ {
 		flag, inline, hasInline := strings.Cut(child[i], "=")
 		if flag != "--settings" {
 			continue

@@ -890,6 +890,14 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	if err != nil {
 		return 0, err
 	}
+	// kae's claude entry for a claude the child starts by name, prepared before the
+	// locks: resolving a mise shim runs mise.
+	var entry claudeRunEntry
+	if claudeTarget != "" {
+		if entry, err = app.prepareClaudeRunEntry(ctx); err != nil {
+			return 0, err
+		}
+	}
 
 	be, err := app.secretBackend()
 	if err != nil {
@@ -931,11 +939,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		if childCmd, err = withClaudeCredentialSettings(childCmd, loginDir, true); err != nil {
 			return 0, err
 		}
-		entryEnv, err := app.claudeRunEntryEnv(ctx, loginDir)
-		if err != nil {
-			return 0, err
-		}
-		childEnv = append(childEnv, entryEnv...)
+		childEnv = append(childEnv, entry.env(loginDir, os.Getpid())...)
 		credential := credentialEnvVar(constants.ToolClaude)
 		scope := claudeRunScope(claudeTarget, func(key string) string {
 			if key == credential {
@@ -1148,10 +1152,13 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// /login in another terminal, so it puts back either.
 	identityChanged := false
 	if identitySpecs != nil {
-		if after, _, err := readLiveValues(ctx, app.Env.Keychain(), identitySpecs); err != nil || !sameLiveValues(identityBefore, after) {
+		after, _, err := readLiveValues(ctx, app.Env.Keychain(), identitySpecs)
+		changed := err != nil || !sameLiveValues(identityBefore, after)
+		if changed {
 			restore[constants.ToolClaude] = true
-			identityChanged = err == nil && identityBefore != nil
 		}
+		// Worth a warning only when both reads succeeded.
+		identityChanged = changed && err == nil && identityBefore != nil
 	}
 	if err := app.restoreOwnBackup(ctx, be, meta, restore); err != nil {
 		return 0, errf(exitOf(err),
@@ -1163,9 +1170,9 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		infof("previous auth state restored (backup %s)", meta.ID)
 	}
 	if identityChanged {
-		// A claude that did not start through kae's entry, such as one started by
-		// absolute path, ran on the global login; kae cannot see it while it runs.
-		warnf("the account in ~/.claude.json changed while the child ran and kae wrote it back; a claude started by absolute path or without kae's entry first on PATH runs on the global login, not on claude/%s", claudeTarget)
+		// kae cannot tell which process changed it: a claude that bypassed kae's
+		// entry, claude itself or another writer.
+		warnf("the account in ~/.claude.json changed while the child ran and kae wrote it back; a claude that bypassed kae's entry (started by absolute path, for example) may have run on the global login instead of claude/%s, or claude itself may have rewritten it", claudeTarget)
 	}
 
 	if runErr != nil && !errors.Is(runErr, context.Canceled) {

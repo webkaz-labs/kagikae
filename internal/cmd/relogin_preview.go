@@ -24,17 +24,18 @@ var reloginScopes = []string{
 }
 
 type reloginPreview struct {
-	SchemaVersion  int                   `json:"schema_version"`
-	Tool           string                `json:"tool"`
-	Account        string                `json:"account"`
-	Scope          string                `json:"scope"`
-	Occupancy      string                `json:"occupancy"`
-	Evidence       string                `json:"evidence,omitempty"`
-	IsolationBusy  bool                  `json:"isolation_busy,omitempty"`
-	ApplySupported bool                  `json:"apply_supported,omitempty"`
-	Reason         string                `json:"reason,omitempty"`
-	ChromeProfile  *reloginChromeProfile `json:"chrome_profile,omitempty"`
-	ChromeReviewID string                `json:"chrome_review_id,omitempty"`
+	SchemaVersion  int                       `json:"schema_version"`
+	Tool           string                    `json:"tool"`
+	Account        string                    `json:"account"`
+	Scope          string                    `json:"scope"`
+	Occupancy      string                    `json:"occupancy"`
+	Evidence       string                    `json:"evidence,omitempty"`
+	IsolationBusy  bool                      `json:"isolation_busy,omitempty"`
+	ApplySupported bool                      `json:"apply_supported,omitempty"`
+	Reason         string                    `json:"reason,omitempty"`
+	Conflicts      []reloginSettingsConflict `json:"conflicts,omitempty"`
+	ChromeProfile  *reloginChromeProfile     `json:"chrome_profile,omitempty"`
+	ChromeReviewID string                    `json:"chrome_review_id,omitempty"`
 }
 
 type reloginTarget struct {
@@ -174,6 +175,7 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 			var refused *cmdError
 			if errors.As(err, &refused) && refused.reason == constants.ReloginReasonClaudeSettingsConflict {
 				report.Reason = refused.reason
+				report.Conflicts = refused.conflicts
 			}
 			report.ApplySupported = err == nil && ctx.Err() == nil &&
 				(unavailable == nil || exitOf(unavailable) == constants.ExitNotFound)
@@ -292,6 +294,7 @@ func printReloginPreview(opts commonOpts, report reloginPreview) int {
 	}
 	if report.Reason == constants.ReloginReasonClaudeSettingsConflict {
 		reportMessage(claudeReloginSettingsConflict())
+		printReloginConflictHints(os.Stdout, report.Conflicts)
 		return constants.ExitOK
 	}
 	if report.Occupancy == constants.ReloginOccupancyInUse {

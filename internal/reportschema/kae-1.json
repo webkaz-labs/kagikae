@@ -976,6 +976,40 @@
         },
         "codex_startup": {
           "$ref": "#/$defs/codex_startup"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_settings_conflict"
+          }
+        }
+      }
+    },
+    "relogin_settings_conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "item"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "shared_link",
+            "shared_source",
+            "private_setting",
+            "unreadable_config"
+          ]
+        },
+        "item": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
         }
       }
     },
@@ -3245,6 +3279,12 @@
         },
         "chrome_review_id": {
           "type": "string"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_settings_conflict"
+          }
         }
       }
     },

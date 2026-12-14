@@ -651,6 +651,7 @@ type cmdError struct {
 	msg          *l10n.Error
 	reason       string
 	codexStartup *codexStartupFailure
+	conflicts    []reloginSettingsConflict
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -709,6 +710,7 @@ type errorReport struct {
 	Reason         string                    `json:"reason,omitempty"`
 	PreservationID string                    `json:"preservation_id,omitempty"`
 	CodexStartup   *codexStartupFailure      `json:"codex_startup,omitempty"`
+	Conflicts      []reloginSettingsConflict `json:"conflicts,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -725,9 +727,11 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		var classified *cmdError
 		var reason string
 		var startup *codexStartupFailure
+		var conflicts []reloginSettingsConflict
 		if errors.As(err, &classified) {
 			reason = classified.reason
 			startup = classified.codexStartup
+			conflicts = classified.conflicts
 		}
 		if reason == "" && exit == constants.ExitLockBusy {
 			reason = opts.lockBusyReason
@@ -740,10 +744,14 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			Reason:         reason,
 			PreservationID: preservationID,
 			CodexStartup:   startup,
+			Conflicts:      conflicts,
 		})
 		return exit
 	}
 	fmt.Fprintln(os.Stderr, "kae:", l10n.Render(err))
+	if classified := (*cmdError)(nil); errors.As(err, &classified) {
+		printReloginConflictHints(os.Stderr, classified.conflicts)
+	}
 	if preservationID != "" {
 		infof("Restore the previous shared-config login with: kae preservation restore %s", preservationID)
 	}

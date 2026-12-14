@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -625,7 +626,7 @@ func checkReloginPreview(t *testing.T, app *App, tool, requested string, exit in
 		SchemaVersion: 1, Tool: tool, Account: "main", Scope: scope, Occupancy: occupancy, Evidence: evidence,
 		IsolationBusy: len(isolationBusy) > 0 && isolationBusy[0],
 	}
-	if stderr != "" || json.Unmarshal([]byte(stdout), &report) != nil || report != want {
+	if stderr != "" || json.Unmarshal([]byte(stdout), &report) != nil || !reflect.DeepEqual(report, want) {
 		t.Fatalf("expected %+v, got stdout %s and stderr %s", want, stdout, stderr)
 	}
 	return stdout

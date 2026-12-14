@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -150,9 +151,11 @@ func samePrivateClaudeNativeDir(held, current *os.File) bool {
 		a.Dev == b.Dev && a.Ino == b.Ino
 }
 
-func claudeReloginSettingsConflict() *cmdError {
-	return errf(constants.ExitUnsafeRefused, "Claude private settings differ from the new store; the previous login remains selected").
+func claudeReloginSettingsConflict(conflicts ...reloginSettingsConflict) *cmdError {
+	err := errf(constants.ExitUnsafeRefused, "Claude private settings differ from the new store; the previous login remains selected").
 		withReason(constants.ReloginReasonClaudeSettingsConflict)
+	err.conflicts = conflicts
+	return err
 }
 
 func (app *App) checkClaudeReloginSharedLinks(previous string) error {
@@ -168,10 +171,10 @@ func (app *App) checkClaudeReloginSharedLinks(previous string) error {
 			// with an unresolvable target could silently lose shared settings.
 			if _, err := os.Lstat(source); err == nil {
 				if _, err := filepath.EvalSymlinks(source); err != nil {
-					return claudeReloginSettingsConflict()
+					return claudeReloginSettingsConflict(reloginSettingsConflict{Kind: constants.ReloginConflictSharedSource, Item: name})
 				}
 			} else if !os.IsNotExist(err) {
-				return claudeReloginSettingsConflict()
+				return claudeReloginSettingsConflict(reloginSettingsConflict{Kind: constants.ReloginConflictSharedSource, Item: name})
 			}
 		}
 		_, override, stale, err := claudeSharedEntry(source, filepath.Join(previous, name))
@@ -179,8 +182,10 @@ func (app *App) checkClaudeReloginSharedLinks(previous string) error {
 			return claudeReloginSettingsConflict()
 		}
 		if override || stale {
-			return errf(constants.ExitUnsafeRefused, "Claude shared setting %s has a local change; the previous login remains selected", name).
+			refused := errf(constants.ExitUnsafeRefused, "Claude shared setting %s has a local change; the previous login remains selected", name).
 				withReason(constants.ReloginReasonClaudeSettingsConflict)
+			refused.conflicts = []reloginSettingsConflict{{Kind: constants.ReloginConflictSharedLink, Item: name}}
+			return refused
 		}
 	}
 	return nil
@@ -201,6 +206,10 @@ func (app *App) prepareClaudeReloginSettings(ctx context.Context, shared, previo
 	if err != nil {
 		return err
 	}
+	carried, err := claudeReloginCarryTrust(oldDoc, oldJournal)
+	if err != nil {
+		return err
+	}
 	targetHome := home
 	if targetHome == "" {
 		targetHome = previous
@@ -214,9 +223,20 @@ func (app *App) prepareClaudeReloginSettings(ctx context.Context, shared, previo
 	if err != nil {
 		return err
 	}
-	updated, pending, final, err := mergeClaudeRunSettings(local, desired, journal)
-	if err != nil || !claudeReloginPreservesSettings(oldDoc, updated, oldJournal, final, desired) {
+	seeded, err := carried.applyTo(local)
+	if err != nil {
 		return claudeReloginSettingsConflict()
+	}
+	updated, pending, final, err := mergeClaudeRunSettings(seeded, desired, journal)
+	if err != nil {
+		return claudeReloginSettingsConflict()
+	}
+	lost, err := claudeReloginLostSettings(oldDoc, updated, oldJournal, final, desired)
+	if err != nil {
+		return claudeReloginSettingsConflict()
+	}
+	if len(lost) != 0 {
+		return claudeReloginSettingsConflict(claudeReloginPrivateConflicts(lost, filepath.Join(previous, claudeRunConfigName))...)
 	}
 	if home == "" {
 		return nil
@@ -228,32 +248,40 @@ func readClaudeReloginSettings(home string) ([]byte, claudeRunInheritance, error
 	if home == "" {
 		return []byte("{}"), nil, nil
 	}
-	local, err := readClaudeRunConfig(filepath.Join(home, claudeRunConfigName))
+	configPath := filepath.Join(home, claudeRunConfigName)
+	local, err := readClaudeRunConfig(configPath)
 	if err != nil {
-		return nil, nil, claudeReloginSettingsConflict()
+		return nil, nil, claudeReloginSettingsConflict(reloginSettingsConflict{
+			Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunConfigName, Path: configPath,
+		})
 	}
-	journal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
+	journalPath := filepath.Join(home, claudeRunInheritanceName)
+	journal, err := readClaudeRunInheritance(journalPath)
 	if err != nil {
-		return nil, nil, claudeReloginSettingsConflict()
+		return nil, nil, claudeReloginSettingsConflict(reloginSettingsConflict{
+			Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunInheritanceName, Path: journalPath,
+		})
 	}
 	return local, journal, nil
 }
 
-func claudeReloginPreservesSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal claudeRunInheritance, desired map[string]json.RawMessage) bool {
+// claudeReloginLostSettings returns the pointers of outgoing private settings
+// the new store would not hold. An error means a document could not be read.
+func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal claudeRunInheritance, desired map[string]json.RawMessage) ([]string, error) {
 	before, err := patch.ParseJSONPointerDocument(oldDoc)
 	if err != nil {
-		return false
+		return nil, err
 	}
 	after, err := patch.ParseJSONPointerDocument(nextDoc)
 	if err != nil {
-		return false
+		return nil, err
 	}
 	var old struct {
 		Projects   map[string]struct{}        `json:"projects"`
 		MCPServers map[string]json.RawMessage `json:"mcpServers"`
 	}
-	if json.Unmarshal(oldDoc, &old) != nil {
-		return false
+	if err := json.Unmarshal(oldDoc, &old); err != nil {
+		return nil, err
 	}
 	pointers := map[string]struct{}{
 		"/hasCompletedOnboarding": {},
@@ -273,22 +301,30 @@ func claudeReloginPreservesSettings(oldDoc, nextDoc []byte, oldJournal, nextJour
 	for pointer := range oldJournal {
 		pointers[pointer] = struct{}{}
 	}
-	for pointer := range pointers {
+	var lost []string
+	for _, pointer := range slices.Sorted(maps.Keys(pointers)) {
 		value, exists, err := before.Get(pointer)
 		next, retained, nextErr := after.Get(pointer)
 		inherited := exists && slices.Contains(oldJournal[pointer], claudeRunValueDigest(value))
-		if err != nil || nextErr != nil || !exists && len(oldJournal[pointer]) != 0 {
-			return false
+		if err != nil {
+			return nil, err
+		}
+		if nextErr != nil {
+			return nil, nextErr
+		}
+		if !exists && len(oldJournal[pointer]) != 0 {
+			lost = append(lost, pointer)
+			continue
 		}
 		// A previously inherited acceptance can be withdrawn by the shared source.
 		if inherited && string(value) == "true" && strings.HasPrefix(pointer, "/projects/") && !retained && desired[pointer] == nil {
 			continue
 		}
 		if exists && (!bytes.Equal(value, next) || inherited != slices.Contains(nextJournal[pointer], claudeRunValueDigest(next))) {
-			return false
+			lost = append(lost, pointer)
 		}
 	}
-	return true
+	return lost, nil
 }
 
 // Publish relative to the verified directory, after rechecking its binding.

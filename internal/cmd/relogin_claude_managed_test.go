@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +89,8 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		selected, inferred          bool
 		supported, busy, oldCapture bool
 		exit                        int
+		conflicts                   []string // "kind:item[:count]"
+		hidden                      []string // must not appear in the output
 	}{
 		{name: "explicit first enrollment", supported: true},
 		{name: "selected login", selected: true, supported: true},
@@ -145,25 +148,36 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		{name: "malformed shared source at first enrollment", exit: constants.ExitNotFound, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"theme":`)
 		}},
-		{name: "first enrollment with private settings", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+		{name: "selected login with private trust outside the current project", selected: true, supported: true, change: func(t *testing.T, app *App) {
+			writeReloginPrivateTrustFixture(t, app, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName))
+		}},
+		{
+			name: "workspace settings that cannot carry are counted, not named", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict,
+			conflicts: []string{"private_setting:workspace_disabled_mcp_servers:2", "private_setting:mcp_server"}, hidden: []string{"secret-workspace", "secret-server", "other-workspace"},
+			change: func(t *testing.T, app *App) {
+				writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName),
+					`{"mcpServers":{"secret-server":{"command":"x"}},"projects":{"/secret-workspace":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]},"/other-workspace":{"disabledMcpServers":["b"]}}}`)
+			},
+		},
+		{name: "first enrollment with private settings", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"private_setting:theme"}, hidden: []string{"light"}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"theme":"light"}`)
 		}},
-		{name: "selected login with private settings", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+		{name: "selected login with private settings", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"private_setting:theme"}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName), `{"theme":"light"}`)
 		}},
-		{name: "shared source link loop", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+		{name: "shared source link loop", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"shared_source:CLAUDE.md"}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
 			if err := os.Symlink("CLAUDE.md", filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "dangling shared source link", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+		{name: "dangling shared source link", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"shared_source:CLAUDE.md"}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
 			if err := os.Symlink("missing.md", filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "explicit private onboarding preference", reason: constants.ReloginReasonClaudeSettingsConflict, change: func(t *testing.T, app *App) {
+		{name: "explicit private onboarding preference", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"private_setting:onboarding"}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"hasCompletedOnboarding":true}`)
 			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"hasCompletedOnboarding":false}`)
 		}},
@@ -225,12 +239,32 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			var result struct {
 				Tool, Account, Scope, Occupancy, Reason string
 				ApplySupported                          *bool `json:"apply_supported"`
+				Conflicts                               []struct {
+					Kind, Item, Path string
+					Count            int
+				}
 			}
 			if stderr != "" || json.Unmarshal([]byte(stdout), &result) != nil {
 				t.Fatalf("preview stdout=%q stderr=%q", stdout, stderr)
 			}
-			if tc.reason == constants.ReloginReasonClaudeSettingsConflict && strings.Contains(stdout, "light") {
-				t.Fatalf("preview disclosed the private preference: %s", stdout)
+			var gotConflicts []string
+			for _, c := range result.Conflicts {
+				entry := c.Kind + ":" + c.Item
+				if c.Count != 0 {
+					entry += ":" + strconv.Itoa(c.Count)
+				}
+				if constants.ReloginConflictKind(c.Kind) == constants.ReloginConflictPrivateSetting && !strings.HasSuffix(c.Path, claudeRunConfigName) {
+					t.Fatalf("private setting conflict names no configuration path: %s", stdout)
+				}
+				gotConflicts = append(gotConflicts, entry)
+			}
+			if !slices.Equal(slices.Sorted(slices.Values(gotConflicts)), slices.Sorted(slices.Values(tc.conflicts))) {
+				t.Fatalf("conflicts = %v, want %v: %s", gotConflicts, tc.conflicts, stdout)
+			}
+			for _, secret := range tc.hidden {
+				if strings.Contains(stdout, secret) {
+					t.Fatalf("preview disclosed %q: %s", secret, stdout)
+				}
 			}
 			if (tc.exit == constants.ExitOK && result.Reason != tc.reason) ||
 				tc.supported && (result.ApplySupported == nil || !*result.ApplySupported) ||
@@ -281,7 +315,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "canceled after approval", cancel: true, reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "canceled first login", cancel: true, virgin: true, reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "local settings file without shared counterpart", localLinkOverride: true, reason: constants.ReloginReasonClaudeSettingsConflict},
-		{name: "private trust outside the current project", trust: true, reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "private trust outside the current project is carried", trust: true},
 		{name: "cleared local trust cannot be restored implicitly", trustDeclined: true, reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "missing private config still protects removed trust", removedTrust: true, reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "private preferences require preservation", localSettings: true, reason: constants.ReloginReasonClaudeSettingsConflict},
@@ -385,6 +419,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			}
 			sharedSource := filepath.Join(app.Env.Home, claudeRunConfigName)
 			var projects []string
+			var trustFixture []string
 			if tc.inheritedTrust {
 				for range 2 {
 					dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -419,8 +454,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir(name), "settings.json"), `{"theme":"light"}`)
 			}
 			if tc.trust {
-				writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir(name), claudeRunConfigName),
-					`{"projects":{"/another-project":{"hasTrustDialogAccepted":true}}}`)
+				trustFixture = writeReloginPrivateTrustFixture(t, app, filepath.Join(app.Paths.ClaudeSharedRunDir(name), claudeRunConfigName))
 			}
 			if tc.trustDeclined {
 				workspaces := claudeRunWorkspaces(t.Context())
@@ -812,6 +846,20 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					}
 				}
 			}
+			if tc.trust {
+				journal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
+				if err != nil {
+					t.Fatal(err)
+				}
+				doc := []byte(readFile(t, filepath.Join(home, claudeRunConfigName)))
+				for _, workspace := range trustFixture {
+					pointer := claudeRunTrustPointer(workspace)
+					value, exists, err := patch.GetPointer(doc, pointer)
+					if err != nil || !exists || string(value) != "true" || len(journal[pointer]) != 0 {
+						t.Fatalf("private trust %s was not carried as a local value: %s, %v, journal %v", workspace, value, err, journal[pointer])
+					}
+				}
+			}
 			if tc.virgin {
 				target, err := app.reloginClaudeSharedTarget(name)
 				if err != nil || target.scope != "" {
@@ -832,5 +880,57 @@ func managedClaudeFixtureLookPath(key string) (string, error) {
 		return "/usr/bin/security", nil
 	default:
 		return "", os.ErrNotExist
+	}
+}
+
+// writeReloginPrivateTrustFixture writes the three private trust records of
+// the outgoing store that a relogin must carry: (a) an existing directory the
+// shared source also accepts, (b) a removed directory the shared source also
+// accepts, and (c) a removed directory only the outgoing store records.
+func writeReloginPrivateTrustFixture(t *testing.T, app *App, outgoing string) []string {
+	t.Helper()
+	existing, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	workspaces := []string{existing, filepath.Join(root, "removed-shared"), filepath.Join(root, "removed-private")}
+	accepted := func(dir string) string {
+		return mustClaudeRunJSON(t, dir) + `:{"hasTrustDialogAccepted":true}`
+	}
+	writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"projects":{`+accepted(workspaces[0])+","+accepted(workspaces[1])+`}}`)
+	writeFile(t, outgoing, `{"projects":{`+strings.Join([]string{accepted(workspaces[0]), accepted(workspaces[1]), accepted(workspaces[2])}, ",")+`}}`)
+	return workspaces
+}
+
+func TestReloginConflictHintsNameTheStepAndKeepSecretsOut(t *testing.T) {
+	conflicts := []reloginSettingsConflict{
+		{Kind: constants.ReloginConflictPrivateSetting, Item: "workspace_trust", Count: 2, Path: "/data/main/.claude.json"},
+		{Kind: constants.ReloginConflictSharedLink, Item: "settings.json"},
+		{Kind: constants.ReloginConflictSharedSource, Item: "CLAUDE.md"},
+		{Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunInheritanceName, Path: "/data/main/" + claudeRunInheritanceName},
+	}
+	err := claudeReloginSettingsConflict(conflicts...)
+	code, stdout, stderr := captureBoth(t, func() int { return finish(commonOpts{Format: formatText}, err) })
+	if code != constants.ExitUnsafeRefused || stdout != "" {
+		t.Fatalf("text refusal: code %d stdout %q", code, stdout)
+	}
+	for _, want := range []string{
+		"Blocking setting: private_setting workspace_trust (2)",
+		"remove the item from /data/main/.claude.json, then retry",
+		"Blocking setting: shared_link settings.json",
+		"kae run --relink-shared-config claude <account>",
+		"Repair the shared source CLAUDE.md under the real home",
+		"Repair /data/main/" + claudeRunInheritanceName + " so it is a JSON object",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("text refusal lacks %q:\n%s", want, stderr)
+		}
+	}
+	code, stdout, stderr = captureBoth(t, func() int { return finish(commonOpts{Format: formatJSON}, err) })
+	report := decodeReport[errorReport](t, stdout, "error_report")
+	if code != constants.ExitUnsafeRefused || stderr != "" || report.Reason != constants.ReloginReasonClaudeSettingsConflict ||
+		!slices.Equal(report.Conflicts, conflicts) {
+		t.Fatalf("JSON refusal: code %d report %+v stderr %q", code, report, stderr)
 	}
 }

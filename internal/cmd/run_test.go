@@ -450,7 +450,7 @@ func TestRunClaudeSharedConfig(t *testing.T) {
 		got, err := claudeStatusline(ctx, app.Paths, adapter.Env{Home: app.Env.Home, Getenv: func(key string) string {
 			return env[key]
 		}}, []byte(`{"rate_limits":{"five_hour":{"used_percentage":27,"resets_at":1800000000}}}`), time.Unix(1799990000, 0), testNewApp)
-		if err != nil || got != "5h 27% (2h46m)" {
+		if err != nil || got != "kae:side · 5h 27% (2h46m)" {
 			t.Fatalf("statusline = %q, %v", got, err)
 		}
 		return 7, nil

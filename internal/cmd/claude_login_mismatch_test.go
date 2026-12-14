@@ -126,8 +126,8 @@ func TestClaudeLoginMismatchInReports(t *testing.T) {
 	}
 }
 
-// The ordinary terminal's statusline shows the finding after its summary
-// and still exits 0; a launch kae made under another scope does not.
+// The ordinary terminal's statusline names kae's current account and shows
+// the finding after its summary.
 func TestClaudeStatuslineReportsAnotherAccountsLogin(t *testing.T) {
 	app, _, side, _ := loginMismatchFixture(t)
 	isolateProcessEnv(t, app)
@@ -135,8 +135,13 @@ func TestClaudeStatuslineReportsAnotherAccountsLogin(t *testing.T) {
 	signInRealHome(t, app, side)
 	env := app.Env
 	env.Getenv = func(string) string { return "" }
-	_, warning, err := claudeStatuslineParts(context.Background(), app.Paths, env, []byte(`{"session_id":"s1"}`), time.Now(), sameProc(app))
+	summary, warning, err := claudeStatuslineParts(context.Background(), app.Paths, env, []byte(`{"session_id":"s1"}`), time.Now(), sameProc(app))
 	if err != nil || !strings.Contains(warning, "signed in as side, not main") {
 		t.Fatalf("warning %q, err %v", warning, err)
+	}
+	// The statusline always names kae's current account first, so a /login
+	// is made as that account.
+	if !strings.HasPrefix(summary, "kae:main") {
+		t.Fatalf("summary %q does not name the current account", summary)
 	}
 }

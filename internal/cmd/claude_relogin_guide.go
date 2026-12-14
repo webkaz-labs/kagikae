@@ -24,6 +24,28 @@ func accountReloginCommand(tool, account string) []string {
 	return claudeReloginArgv(account)
 }
 
+// refuseUnreadClaudeGlobalLogin refuses a login into the global Claude item
+// (kae relogin claude outside a bound directory, its --scope global form and
+// kae add --restore claude) while the real user settings name a managed login:
+// the ordinary terminal reads that login, so the global one would renew
+// nothing it uses (docs/CLI.md § Recovery guidance). A settings file kae
+// cannot read refuses nothing here; the login's own checks still apply.
+func (app *App) refuseUnreadClaudeGlobalLogin(account string) error {
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil || !ref.Present || claudeManagedLinePlace(app.Paths, ref.Value) == "" {
+		return nil
+	}
+	if account == "" {
+		account = app.activeAccounts()[constants.ToolClaude]
+	}
+	if account == "" {
+		return errf(constants.ExitUnsafeRefused, "ordinary Claude terminals use a managed login, not the global login this would update; to sign in again, run: kae relogin claude <account>").
+			withReason(constants.ReloginReasonOrdinaryUsesManagedLogin)
+	}
+	return errf(constants.ExitUnsafeRefused, "ordinary Claude terminals use the managed login of each account, not the global login this would update; %s", claudeReloginGuide(account)).
+		withReason(constants.ReloginReasonOrdinaryUsesManagedLogin).withClaudeRelogin(account)
+}
+
 // claudeReloginCommand is claudeReloginArgv as the command line a message names.
 func claudeReloginCommand(account string) string {
 	return strings.Join(claudeReloginArgv(account), " ")

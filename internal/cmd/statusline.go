@@ -87,6 +87,9 @@ func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, 
 		_, scope = claudeStatuslineScope(p, env)
 	}
 	recordClaudeStatuslineSession(p, env, scope, parsed, now)
+	if label := claudeStatuslineAccountLabel(p, env); label != "" {
+		summary = withStatuslineWarning(label, summary)
+	}
 	warning = claudeStatuslineWarning(ctx, p, env, now)
 	if warning == "" && claudeRealHomeSharedSession(env, scope) {
 		// A /login as another account shows in the ordinary terminal's next

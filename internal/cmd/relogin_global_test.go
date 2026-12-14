@@ -102,34 +102,33 @@ func TestGlobalReloginKeepsTheNewLoginOfTheActiveAccount(t *testing.T) {
 	}
 }
 
-// After the re-login a switch away and back keeps the new login: the switch away
-// saves it into main's snapshot, not the copy the snapshot held before it, and
-// neither switch writes over the global login, since a claude switch points the
-// user settings at the managed login instead (docs/CLI.md § kae use Semantics).
-func TestGlobalReloginSurvivesASwitchRoundTrip(t *testing.T) {
+// After a switch the user settings name main's managed login, which the
+// ordinary terminal reads, so the global re-login is refused before it starts
+// and names the one re-login instead (docs/CLI.md § Recovery guidance).
+func TestGlobalReloginRefusedUnderTheReference(t *testing.T) {
 	app := expiredActiveMain(t)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
-	// side exists before the re-login; capturing it moves active, so switch back.
 	seedClaude(t, app, sideToken, "side-uuid")
 	mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
 	seedManagedLoginsOf(t, app, "main", "side")
 	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
-	seedClaudeOAuth(t, app, `{"accessToken":"","refreshToken":"","expiresAt":0}`)
-
-	withInteractive(t, claudeLoginAs(t, app, reloggedToken, "main-uuid", &[]string{}))
+	live := claudeCreds(t, app)
+	backups := backupCount(t, app)
+	ran := false
+	login := claudeLoginAs(t, app, reloggedToken, "main-uuid", &[]string{})
+	withInteractive(t, func(ctx context.Context, env []string, name string, args ...string) (int, error) {
+		ran = true
+		return login(ctx, env, name, args...)
+	})
 	code, stderr := captureStderr(t, func() int { return runRelogin(ctx, app, opts, constants.ToolClaude) })
-	mustExit(t, constants.ExitOK, code, stderr)
-
-	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "side"), "switch side")
-	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main again")
-	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, reloggedToken) {
-		t.Fatalf("the switch away must save the re-logged token into main's snapshot: %s", got)
+	mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+	if ran || backupCount(t, app) != backups || claudeCreds(t, app) != live {
+		t.Fatalf("the refused re-login changed something: ran=%v", ran)
 	}
-	if got := claudeCreds(t, app); !strings.Contains(got, reloggedToken) {
-		t.Fatalf("the round trip must leave the re-logged global login in place: %s", got)
+	if !strings.Contains(stderr, "kae relogin claude main") {
+		t.Fatalf("the refusal must name the one re-login: %q", stderr)
 	}
-	wantClaudeReference(t, app, "main")
 }
 
 func runCaptureQuiet(t *testing.T, app *App, name string) int {
@@ -332,12 +331,15 @@ func TestGlobalReloginIgnoresAnotherToolsGlobalIsolation(t *testing.T) {
 // refused before the backup and the login, naming the active re-login; for an
 // account that is not active it still captures and puts the active login back.
 func TestAddRestoreFollowsActiveness(t *testing.T) {
+	// Under the user settings reference both are refused before the login:
+	// --restore renews the global login, which the ordinary terminal no
+	// longer reads.
 	for _, tc := range []struct {
 		target  string
 		refused bool
 	}{
 		{target: "main", refused: true},
-		{target: "side"},
+		{target: "side", refused: true},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -361,11 +363,11 @@ func TestAddRestoreFollowsActiveness(t *testing.T) {
 				t.Fatalf("main's login must be live and active afterwards: %s", claudeCreds(t, app))
 			}
 			if tc.refused {
-				mustExit(t, constants.ExitUsage, code, stderr)
+				mustExit(t, constants.ExitUnsafeRefused, code, stderr)
 				if ran || backupCount(t, app) != backups {
 					t.Fatalf("nothing may run or be backed up: ran=%v", ran)
 				}
-				if !strings.Contains(stderr, "kae relogin claude") {
+				if !strings.Contains(stderr, "kae relogin claude "+tc.target) {
 					t.Errorf("the refusal must name the active re-login: %q", stderr)
 				}
 				return

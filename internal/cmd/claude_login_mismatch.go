@@ -63,6 +63,23 @@ func claudeCurrentLoginMismatch(p paths.Paths, home string) (claudeLoginMismatch
 	return mismatch, true
 }
 
+// claudeStatuslineAccountLabel is the account a Claude statusline names first
+// (docs/CLI.md § Claude statusline input): the launch's own account, or kae's
+// current Claude account for an ordinary real-home session, so a /login is
+// made as the right one. "" when neither is known.
+func claudeStatuslineAccountLabel(p paths.Paths, env adapter.Env) string {
+	name, scope := claudeStatuslineScope(p, env)
+	if name == "" && claudeRealHomeSharedSession(env, scope) {
+		if st, err := state.Load(p.StateFile()); err == nil && st.Synced[constants.ToolClaude] == "" {
+			name = st.Active[constants.ToolClaude]
+		}
+	}
+	if name == "" {
+		return ""
+	}
+	return "kae:" + name
+}
+
 // message is the situation and the one re-login, for text output.
 func (m claudeLoginMismatch) message() message {
 	if m.SignedInAs != "" {

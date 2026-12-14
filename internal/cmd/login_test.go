@@ -133,18 +133,21 @@ func TestRecoveryWithoutLoginSupport(t *testing.T) {
 }
 
 // While the real user settings name a managed login, the official login kae starts
-// for kae add (new or --restore) would write into that login, which kae neither
-// compares nor captures. The child gets --settings with the empty value, which
-// selects the global login item; without the entry it gets its arguments as they are.
+// for kae add would write into that login, which kae neither compares nor
+// captures. The child gets --settings with the empty value, which selects the
+// global login item; without the entry it gets its arguments as they are.
+// --restore is refused there before any login: the ordinary terminal reads the
+// managed login, so the global one it renews is unused.
 func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		reference bool
 		restore   bool
+		refused   bool
 	}{
 		{name: "no reference"},
 		{name: "reference", reference: true},
-		{name: "reference with --restore", reference: true, restore: true},
+		{name: "reference with --restore", reference: true, restore: true, refused: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, credsPath := newLoginTestApp(t, nil)
@@ -164,6 +167,13 @@ func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 			code, out := captureStdout(t, func() int {
 				return runLogin(context.Background(), app, commonOpts{Format: formatText}, "claude", "side", tc.restore)
 			})
+			if tc.refused {
+				mustExit(t, constants.ExitUnsafeRefused, code, out)
+				if args != nil {
+					t.Fatalf("the refused login ran: %q", args)
+				}
+				return
+			}
 			mustExit(t, constants.ExitOK, code, out)
 			if !tc.reference {
 				if !slices.Equal(args, loginCommand(constants.ToolClaude)) {

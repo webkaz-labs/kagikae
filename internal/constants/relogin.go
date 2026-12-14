@@ -101,12 +101,16 @@ const (
 	ReloginReasonOwnershipUnverified          = "ownership_unverified"
 	ReloginReasonOwnershipMismatch            = "ownership_mismatch"
 
-	ReloginReasonPreparedUnavailable        = "prepared_login_unavailable"
-	ReloginReasonPreparedChanged            = "prepared_login_changed"
-	ReloginReasonPreparedRetryable          = "prepared_login_retryable"
-	ReloginReasonManagedRefreshUnconfirmed  = "managed_refresh_unconfirmed"
-	ReloginReasonManagedReauthUnconfirmed   = "managed_reauth_unconfirmed"
-	ReloginReasonManagedLoginRequired       = "managed_login_required"
+	ReloginReasonPreparedUnavailable       = "prepared_login_unavailable"
+	ReloginReasonPreparedChanged           = "prepared_login_changed"
+	ReloginReasonPreparedRetryable         = "prepared_login_retryable"
+	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"
+	ReloginReasonManagedReauthUnconfirmed  = "managed_reauth_unconfirmed"
+	ReloginReasonManagedLoginRequired      = "managed_login_required"
+	// ReloginReasonOrdinaryUsesManagedLogin: a login into the global Claude
+	// item while the real user settings name a managed login, which the
+	// ordinary terminal reads instead.
+	ReloginReasonOrdinaryUsesManagedLogin   = "ordinary_uses_managed_login"
 	ReloginReasonManagedKeychainUnverified  = "managed_keychain_unverified"
 	ReloginReasonManagedNamespaceUnverified = "managed_namespace_unverified"
 

@@ -18,6 +18,10 @@ func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, m
 	}
 	tool := positionals[0]
 	app := newApp(opts.ConfigPath)
+	if mark := inheritedClaudeRun(ctx); tool == constants.ToolClaude && mark.active() {
+		// Inside a claude kae run -s child: start claude as kae's entry does.
+		return finish(opts, startClaudeThroughEntry(app.Paths.ClaudeRunEntryDir(), args, mark, app.Env.Getenv, app.isKaeManagedHomeOverride))
+	}
 	name, err := app.currentRunAccount(ctx, tool)
 	if err != nil {
 		return finish(opts, err)
@@ -28,7 +32,7 @@ func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, m
 		if err := app.prepareClaudeLaunch(ctx, tool); err != nil {
 			return finish(opts, err)
 		}
-		return launchSharedConfigChild(ctx, opts, nil, nil, child)
+		return launchSharedConfigChild(ctx, opts, tool, nil, nil, child)
 	}
 	opts.RunExistingLogin = true
 	return runRun(ctx, app, opts, runModeSharedConfig, tool, name, child)

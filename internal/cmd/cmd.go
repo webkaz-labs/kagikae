@@ -62,6 +62,9 @@ func root(args []string, newApp func(string) *App) int {
 	ctx, closeProgress := operationStageContext(context.Background())
 	defer closeProgress()
 	selectLanguage(args)
+	if len(args) == 0 || args[0] != claudeRunEntryCommand {
+		ctx = withInheritedClaudeRun(ctx, leaveClaudeRunEntry(func() string { return osPaths().ClaudeRunEntryDir() }))
+	}
 	if code, ok := claudeBrowserRequest(ctx, args, newApp); ok {
 		return code
 	}
@@ -89,6 +92,10 @@ func root(args []string, newApp func(string) *App) int {
 		return cmdStatus(ctx, args, false, newApp)
 	}
 	switch args[0] {
+	// Hidden: kae's claude entry on the PATH of a claude run -s child
+	// (run_claude_entry.go). Not in `kae help` or completionCommands.
+	case claudeRunEntryCommand:
+		return cmdClaudeRunEntry(args[1:])
 	case claudeDeadlineRevisionCommand:
 		return runClaudeDeadlineRevision(ctx, args[1:], newApp)
 	case claudeadapter.StoreQuotaWorkerCommand:

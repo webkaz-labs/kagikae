@@ -190,7 +190,7 @@ func TestCodexTUIPassEnvStaysInItsOwnExecutor(t *testing.T) {
 	t.Setenv(constants.CodexExecutorURLEnv, "ambient")
 
 	first := codexTUITerminalManifest(socket, "codex", nil)
-	firstClient, firstExecutor := codexTUITerminalEnvs(nil, passEnv)
+	firstClient, firstExecutor := codexTUITerminalEnvs(t.Context(), nil, passEnv)
 	server := codexTUIServerEnv(nil, true, passEnv)
 	for _, name := range []string{selected, empty} {
 		if !slices.Contains(server, name) || !slices.Contains(firstClient, name) {
@@ -207,7 +207,7 @@ func TestCodexTUIPassEnvStaysInItsOwnExecutor(t *testing.T) {
 	}
 
 	t.Setenv(selected, "second-terminal")
-	_, secondExecutor := codexTUITerminalEnvs(nil, passEnv)
+	_, secondExecutor := codexTUITerminalEnvs(t.Context(), nil, passEnv)
 	if !slices.Contains(firstExecutor, selected+"=first-terminal") || !slices.Contains(secondExecutor, selected+"=second-terminal") || slices.Contains(secondExecutor, selected+"=first-terminal") {
 		t.Fatal("terminal executors did not get independent values")
 	}

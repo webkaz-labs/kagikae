@@ -165,6 +165,19 @@ func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return app.resolveClaudeMiseBinary(ctx, binary)
+}
+
+// resolveClaudeMiseBinary is resolveMiseBinary for claude.
+func (app *App) resolveClaudeMiseBinary(ctx context.Context, binary string) (string, error) {
+	return app.resolveMiseBinary(ctx, binary, (claude.Claude{}).Binary())
+}
+
+// resolveMiseBinary returns the executable that tool, found at binary, runs:
+// binary itself, or for a mise shim the tool mise resolves in the caller's
+// environment. A shim mise cannot resolve is an error; without mise on PATH the
+// shim is returned as it is.
+func (app *App) resolveMiseBinary(ctx context.Context, binary, tool string) (string, error) {
 	if filepath.Base(filepath.Dir(binary)) != "shims" {
 		return binary, nil
 	}
@@ -172,10 +185,16 @@ func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
 	if err != nil || !filepath.IsAbs(mise) {
 		return binary, nil
 	}
-	return resolveClaudeMiseShim(ctx, binary, mise)
+	return resolveMiseShim(ctx, binary, mise, tool)
 }
 
 func resolveClaudeMiseShim(ctx context.Context, binary, mise string) (string, error) {
+	return resolveMiseShim(ctx, binary, mise, (claude.Claude{}).Binary())
+}
+
+// resolveMiseShim returns the executable mise resolves for tool, whose shim is
+// binary, in the caller's environment.
+func resolveMiseShim(ctx context.Context, binary, mise, tool string) (string, error) {
 	shim, err := os.Stat(binary)
 	if err != nil {
 		return "", err
@@ -188,7 +207,7 @@ func resolveClaudeMiseShim(ctx context.Context, binary, mise string) (string, er
 	// HOME, where a mise shim cannot find the installed tool.
 	lookupCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	output, code := runner.QueryBounded(lookupCtx, callerDir(), mise, "which", (claude.Claude{}).Binary())
+	output, code := runner.QueryBounded(lookupCtx, callerDir(), mise, "which", tool)
 	resolved := strings.TrimSpace(output)
 	if code != 0 || !filepath.IsAbs(resolved) || strings.ContainsAny(resolved, "\r\n") {
 		return "", os.ErrNotExist

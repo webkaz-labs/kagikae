@@ -155,6 +155,12 @@ Once no Claude uses the file, the app's quota watch has kae move it into a
 preservation record, and the Overview says so with the `kae preservation restore`
 command that puts it back. To act sooner, run `kae doctor` and follow its
 plaintext Claude credential steps.
+When Claude's own `/login` signed the ordinary terminal in as another account
+than kae's current one, that account's row shows **Signed in as side** (or
+**Signed in as another account** for an account kae has not registered), its
+details offer **Re-login as main** to copy `kae relogin claude main`, and the
+icon's tooltip and menu add a line. kae changes nothing back; see
+[Claude login of another account](../docs/CLI.md#claude-login-of-another-account).
 These settings persist across restarts.
 
 The All filter shows the registered account count. Scroll the Overview to see
@@ -504,6 +510,10 @@ followed by `kae relogin --automatic enable claude` for Claude (or **Turn off
 automatic renewal**, then enable). Below each status, Settings lists the job's
 last check of every account: its name, result and time, and for Claude the
 login deadline.
+When a job stopped, waits for approval in Chrome, or found an account that
+needs re-login, the menu bar icon's tooltip and its menu add one line each,
+with the command that fixes it (for a Claude account, `kae relogin claude
+<account>`). There is no macOS notification.
 Per-account re-login deadlines stay in account details.
 See [Automatic login maintenance](../docs/CLI.md#automatic-login-maintenance).
 
@@ -1248,6 +1258,9 @@ CLI が Claude の更新はオフでジョブの削除が未完了と報告す�
 Claude は `kae relogin --automatic disable claude` の後に `kae relogin --automatic enable claude`
 （または「自動更新をオフにする」の後に有効化）です。
 状態の下には、ジョブがアカウントごとに最後に確認した結果を、名前・結果・時刻（Claude はログイン期限も）で 1 行ずつ表示します。
+ジョブが停止した、Chrome での承認を待っている、再ログインが必要なアカウントを見つけた、のいずれかの場合は、
+メニューバーのアイコンのツールチップとメニューに、直すコマンド（Claude のアカウントは `kae relogin claude <account>`）とともに 1 行ずつ表示します。
+macOS の通知は出しません。
 アカウントごとの再ログイン期限は詳細で確認できます。
 
 対応する CLI では、概要の Claude 見出しにある情報アイコンから「共有利用枠の記録」を開けます。
@@ -1430,6 +1443,10 @@ CLI に接続した Claude と Codex では、全体の選択にかかわらず�
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
 Claude では、CLI が示す再ログインのコマンド `kae relogin claude <account>` を「コマンドをコピー」とともに 1 行で表示し、
 旧形式の専用ストアに固定したディレクトリ内で実行するコマンドも表示します。
+Claude の `/login` で kae の現在のアカウントとは別のアカウントにログインした場合は、そのアカウントの行に
+「side でログイン中」（kae に登録していないアカウントなら「別のアカウントでログイン中」）と表示し、
+詳細の「main で再ログイン」で `kae relogin claude main` をコピーできます。メニューバーのツールチップとメニューにも 1 行表示します。
+kae は元に戻す操作をしません。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 案内の「保存先を確認」で共有実行用認証の保存先を確認します。
 専用プロファイルがまだない場合は、再ログインの操作で準備できます。

@@ -490,6 +490,16 @@ Acceptance checks:
   email. A report with an unknown token, an account name that cannot be a
   switch target, a repeated account, or `job_stopped_reason` without
   `job_stopped_at` is unreadable.
+  When the last status reads show something the job could not fix, the menu
+  bar tooltip and the tray menu add one line each, and macOS notifications are
+  not used: a stopped job with its resume command, an account waiting for
+  browser approval (`pending_browser_accounts`), and an account whose last
+  check needs a person (`relogin_needed`). A Claude account line ends with the
+  row's `relogin_command` under the exact-match rule; a Codex account line
+  names the account only. Lines name the provider and account, never an
+  email or path. The tokens that need a person are one table, so a new
+  check result or reason adds a row there. The lines follow the last status
+  read, which a hidden tray does not repeat.
   When only Claude consent is pending, show its scope and background effect
   alongside the choices at compact width. When both choices are pending,
   show the short shared background note. Keep these choices in the scrolling
@@ -713,7 +723,7 @@ Acceptance checks:
   resident without stopping an enabled collector. Closing the management window
   also leaves collection independent of window visibility. Quit stops the owned watch and waits for exit;
   settings deletion also waits before clear and prevents a concurrent restart.
-  The tray menu provides Open and Quit. An explicit `--window` mode
+  The tray menu provides Open and Quit, after any notice lines. An explicit `--window` mode
   provides an ordinary preview window. No login-item installation is included.
   Check the actual tray click, outside-click dismissal, reopen and Quit on the
   desktop; headless renders cannot establish this lifecycle.
@@ -785,6 +795,20 @@ paths, and a report without the field shows no warning. A string list that is no
 distinct absolute paths of `.credentials.json` is dropped the same way; the rest
 of the listing or snapshot is still used. A session without Keychain access gets
 no warning, because the app itself runs in the macOS login session.
+
+When the latest account listing reports
+[`claude_login_mismatch`](../docs/CLI.md#claude-login-of-another-account), the
+row of its `account` (kae's current Claude account) shows a warning badge:
+"Signed in as side" (「side でログイン中」) when `signed_in_as` names a registered
+account, otherwise "Signed in as another account" (「別のアカウントでログイン中」).
+The row's details repeat it with **Re-login as main** (「main で再ログイン」), which
+copies the finding's `relogin_command`. The menu bar tooltip adds one line for
+it. The finding is used only when `tool` is `claude`, `account` and
+`signed_in_as` are names that can be switch targets and differ, and the row
+exists; the copy action appears only when `relogin_command` is exactly
+`kae relogin claude` followed by `account`. The tray menu shows the same line. The app shows no email address or
+provider ID, and changes nothing back. Each listing replaces the finding, and a
+listing without the field clears it; a watch snapshot keeps the last one.
 
 When a watch snapshot reports a `claude_plaintext_moves` entry with outcome
 `moved`, show one compact notice above the account list: "Moved a plaintext

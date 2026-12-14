@@ -46,19 +46,22 @@ func TestBrowserReloginReportsRunningServerReauthentication(t *testing.T) {
 }
 
 // A Claude shared-config update renews the managed launches' login only, so its panel
-// says ordinary terminals are not fixed by it; a global update and Codex say nothing.
+// says ordinary terminals are not fixed by it, unless the user settings name that
+// login and ordinary terminals use it too; a global update and Codex say nothing.
 func TestBrowserReloginSharedConfigStatesOrdinaryTerminalsAreUnchanged(t *testing.T) {
 	for _, tc := range []struct {
 		row   Account
 		scope string
-		want  bool
+		want  string
 	}{
-		{Account{Tool: "claude", Name: "main"}, browserSharedScope, true},
-		{Account{Tool: "claude", Name: "main"}, browserGlobalScope, false},
-		{Account{Tool: "codex", Name: "main"}, browserSharedScope, false},
+		{Account{Tool: "claude", Name: "main"}, browserSharedScope, "reloginClaudeSharedConfigOrdinaryUnchanged"},
+		{Account{Tool: "claude", Name: "main", UserSettingsReference: true}, browserSharedScope, "reloginClaudeSharedConfigOrdinaryFollows"},
+		{Account{Tool: "claude", Name: "main"}, browserGlobalScope, ""},
+		{Account{Tool: "claude", Name: "main", UserSettingsReference: true}, browserGlobalScope, ""},
+		{Account{Tool: "codex", Name: "main"}, browserSharedScope, ""},
 	} {
-		if got := claudeSharedConfigNotice(tc.row, tc.scope) != ""; got != tc.want {
-			t.Errorf("%s %s: notice %v, want %v", tc.row.Tool, tc.scope, got, tc.want)
+		if got := claudeSharedConfigNotice(tc.row, tc.scope); got != tc.want {
+			t.Errorf("%s %s reference=%v: notice %q, want %q", tc.row.Tool, tc.scope, tc.row.UserSettingsReference, got, tc.want)
 		}
 	}
 	for _, japanese := range []bool{false, true} {

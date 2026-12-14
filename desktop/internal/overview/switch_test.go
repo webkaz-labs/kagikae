@@ -349,9 +349,10 @@ func TestSwitchShowsManagedLoginRequired(t *testing.T) {
 	view := ui.NewTester(func(c *ui.Context) {
 		a.switchOperation(c, false, nil)
 	}, 450, 420)
-	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:"+reason)); !ok ||
-		!strings.Contains(a.text("switchReason:"+reason), "--scope shared-config") {
-		t.Fatal("a switch to an account without a managed login must show the enrollment command")
+	want := a.switchManagedLoginText("side")
+	if _, ok := view.AccessByRole(ui.RoleStatus, want); !ok ||
+		!strings.Contains(want, "kae relogin claude side --scope shared-config") {
+		t.Fatalf("a switch to an account without a managed login must show the enrollment command of that account: %v", view.Texts())
 	}
 }
 

@@ -313,6 +313,10 @@ identity = "you@example.com"  # optional: the raw detected login identity
 captured_at = 2026-06-11T01:23:45Z
 quota_lineage = [2026-06-01T08:00:00Z]  # optional: § Quota history
 
+[claude_store_harvest]         # optional, claude only: a switch that harvested and stopped
+expires_at = 2026-06-11T09:23:45Z    # the harvested login's access expiry
+harvested_at = 2026-06-11T01:23:45Z  # the captured_at the harvest wrote
+
 [artifacts.claude_ai_oauth]
 kind = "keychain"              # json-pointer | file | keychain
 # The recorded target is the name resolved at capture time, not a constant:
@@ -338,6 +342,14 @@ target = "~/.claude.json"
 pointer = "/oauthAccount"
 secret_ref = "claude/main/oauth_account"
 ```
+
+`[claude_store_harvest]` (claude only, optional) marks a later login that a switch
+harvested from the account's credential store and then refused to copy to the global
+login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
+account store). It holds the harvested login's access expiry and the `captured_at`
+the harvest wrote, never anything derived from a credential value. The mark applies
+while both still match the snapshot; a forced switch removes it, and any later capture
+leaves it inert.
 
 `tool` names the `<tool>` directory the file sits in. Reading a file whose `tool`
 is empty or names another tool is an error, as for a file that does not parse.

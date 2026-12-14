@@ -1395,7 +1395,9 @@ Keyboard focus follows Preview through the read status to the plan disclosure.
 A failed read returns that position to Preview. The Account view announces the
 failure and any recognized reason together. A Claude switch or preview that the CLI
 stops because the account's credential store holds a later login reads as a stopped
-switch that names the terminal commands to continue. In either switch view, Escape
+switch that names the terminal commands to continue. A preview cannot tell whether
+an earlier switch already saved that login, so its wording covers both: kae keeps the
+later login in the saved login, saving it first when it is not there yet. In either switch view, Escape
 closes expanded plan details and returns focus to their disclosure. The reviewed
 plan remains ready for Apply.
 In the Account view, activating the focused Apply button moves focus to the

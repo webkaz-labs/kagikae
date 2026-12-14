@@ -422,16 +422,21 @@ it. So the check harvests the later login into T's snapshot, which keeps the sna
 current for recovery, and does not copy it on, because the global login and the store
 would then hold one login and the first of them to refresh signs the other out. It stops
 with exit 10 before the switch's backup. `--force` copies the later login anyway and
-warns; a global sign-in of T's own (`kae relogin claude T --scope global`) then ends the
-shared login.
+warns; once that switch has made T active, a global sign-in of T's own
+(`kae relogin claude T --scope global`) ends the shared login.
 
 **The stop outlasts the harvest.** Once the later login is in the snapshot, the store
 holds the snapshot's own login, which on its own only warns. So the harvest leaves a
-mark on T's account metadata: a digest of the harvested refresh token, never the token.
-While T's snapshot still holds that refresh token, every later switch to T stops the same
-way, `--auto`, the Desktop app and `kae run -s` included. `--force` copies the login and
-clears the mark. A global sign-in of T's own replaces the snapshot with another login,
-which no longer matches the mark, so the switch then proceeds.
+mark on T's account metadata: the harvested login's access expiry and the capture time
+the harvest gave the snapshot, nothing derived from a credential value
+([DATA-MODEL.md](DATA-MODEL.md) § Account Snapshot Metadata). While T's snapshot still
+has both, and T's store holds a login of T that kae could read, every later switch to T
+stops the same way, `--dry-run`, `--auto`, the Desktop app and `kae run -s` included. A
+store that is empty or unreadable does not stop on the mark. `--force` copies the login
+and clears the mark once the switch has saved its state. Any later capture of T, such as
+`kae add --restore claude T` before the switch or a global sign-in of T's own after a
+forced one, gives the snapshot another capture time, so the mark no longer matches and
+the switch proceeds; the stale mark stays until the next `--force` and is harmless.
 
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers

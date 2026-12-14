@@ -312,11 +312,15 @@ matches.
   snapshot's own login warns the same way without stopping. A later login kae cannot
   attribute, or a store kae could not check, warns and applies the snapshot as before.
   `--dry-run` reads the store, saves nothing, and stops the same way. A switch that
-  saved the later login keeps stopping, also without `--force`, until `--force` copies it
-  or a global sign-in of the account's own replaces the snapshot; the refusal's JSON
-  carries no field for whether the save succeeded, so an agent reads
-  `results[].account_store.harvested` from `kae use --dry-run --json` after it. The
-  credential's recorded owner must also match the snapshot's before kae saves it.
+  saved the later login keeps stopping, `--dry-run` included, until `--force` copies it
+  or the snapshot holds another login. Before the switch, `--force` and
+  `kae add --restore claude <account>` (a capture of the account's live login) are
+  the ways on; `kae relogin claude <account> --scope global` works on the active
+  account, so it ends the shared login after a forced switch. The refusal's JSON
+  carries no field for whether the save succeeded: its `message` says `kae saved it
+  there` or `kae could not save it there`, and `kae use --dry-run --force --json`
+  reports `results[].account_store.harvested`. The credential's recorded owner must
+  also match the snapshot's before kae saves it.
   Every form above that switches does this, `--auto` included; `kae run -s` stops the same way before its
   backup and names `kae run -i <tool> <account>` instead of `--force`.
   [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account
@@ -6703,8 +6707,8 @@ something to report (§ kae use Semantics, **The target's account store**): `sta
 `newer` (a later login, applied only under `--force`), `same_login` (the snapshot's own
 login), `unattributed` (a later login kae cannot attribute) or `unknown` (kae could not
 enumerate the store's readers or read its copy); `readers` counts the bound directories
-and isolated homes that read the store; `harvested` says the switch saved a later login
-into the snapshot. The field is absent when there was nothing to report. Adding it kept
+and isolated homes that read the store; `harvested` says the snapshot holds the later
+login a switch saved, this one or an earlier one that stopped. The field is absent when there was nothing to report. Adding it kept
 `schema_version` at `1`.
 
 `adopted` and `not_adopted` come only from a later reading by

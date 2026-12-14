@@ -334,27 +334,63 @@ func ReadPlaintextAttribution(path string) (OAuthCredentialAttribution, bool) {
 	return ParseOAuthCredentialAttribution(data)
 }
 
+// fileState is what opening a file for a bounded read found.
+type fileState int
+
+const (
+	fileRead fileState = iota
+	// fileAbsent: nothing exists at the path.
+	fileAbsent
+	// fileUnreadable: anything else that is not a readable regular file within
+	// the bound, including a symlink at the path.
+	fileUnreadable
+)
+
+// openRegularFile opens path without following a symlink at path and requires
+// a regular file.
+func openRegularFile(path string) (*os.File, os.FileInfo, fileState) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		if errors.Is(err, unix.ENOENT) {
+			return nil, nil, fileAbsent
+		}
+		return nil, nil, fileUnreadable
+	}
+	f := os.NewFile(uintptr(fd), path)
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		return nil, nil, fileUnreadable
+	}
+	return f, info, fileRead
+}
+
 // readBoundedRegularFile reads a regular file of at most limit bytes without
 // following a symlink at path, with the FileInfo of the file it read.
 func readBoundedRegularFile(path string, limit int64) ([]byte, os.FileInfo, bool) {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return nil, nil, false
+	data, info, state := readBoundedFile(path, limit)
+	return data, info, state == fileRead
+}
+
+// readBoundedFile is readBoundedRegularFile for a caller that must tell a
+// missing file from an unreadable one.
+func readBoundedFile(path string, limit int64) ([]byte, os.FileInfo, fileState) {
+	f, info, state := openRegularFile(path)
+	if state != fileRead {
+		return nil, nil, state
 	}
-	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, nil, false
+	if info.Size() > limit {
+		return nil, nil, fileUnreadable
 	}
 	// The limited read is the bound for a file that grew after the stat: it
 	// reads one byte past the limit to see it.
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil || int64(len(data)) > limit {
 		clear(data)
-		return nil, nil, false
+		return nil, nil, fileUnreadable
 	}
-	return data, info, true
+	return data, info, fileRead
 }
 
 // CanAttributeLocalLogin checks that the environment uses a known Claude login namespace.

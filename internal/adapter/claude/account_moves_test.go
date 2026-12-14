@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// Fictional identifiers: the same-organization pair is main and main2, the
-// other organization's account is side.
+// Fictional identifiers: main and main2 share an organization, side does not.
 const (
 	acctMain       = "11111111-1111-4111-8111-111111111111"
 	acctMain2      = "22222222-2222-4222-8222-222222222222"
@@ -20,13 +19,29 @@ const (
 	keyMainToMain2 = "login:" + acctMain + ":" + orgShared + ">login:" + acctMain2 + ":" + orgShared
 )
 
-func writeClaudeJSON(t *testing.T, doc string) string {
+func writeTempFile(t *testing.T, name, content string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), ".claude.json")
-	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// unreadablePaths are a symlink to a valid file, a directory and a missing
+// path, none of which a reader may take content from.
+func unreadablePaths(t *testing.T, validContent string) map[string]string {
+	t.Helper()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte(validContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	return map[string]string{"symlink": link, "directory": dir}
 }
 
 func partyOf(t *testing.T, account, org string) AccountParty {
@@ -49,12 +64,9 @@ func TestReadAccountMoveApprovals(t *testing.T) {
 "projects":{"/code/main-app":{"approvedAccountMoves":{"` + keyMainToSide + `":true}}},
 "approvedAccountMovesX":{"` + keyMainToSide + `":true},
 "approvedAccountMoves":{"` + keyMainToMain2 + `":true,"` + keyMainToSide + `":true}}`
-		got := ReadAccountMoveApprovals(writeClaudeJSON(t, doc))
-		if !got.Known {
-			t.Fatal("a file in the observed form read as unknown")
-		}
-		if len(got.Moves()) != 2 {
-			t.Fatalf("moves = %v, want two", got.Moves())
+		got := ReadAccountMoveApprovals(writeTempFile(t, ".claude.json", doc))
+		if !got.Known || len(got.Moves()) != 2 {
+			t.Fatalf("got %+v, want two known moves", got)
 		}
 		for _, move := range []AccountMove{{main, main2}, {main, side}} {
 			if !got.Approved(move) {
@@ -71,9 +83,9 @@ func TestReadAccountMoveApprovals(t *testing.T) {
 
 	t.Run("an absent key or file is a known empty set", func(t *testing.T) {
 		for name, path := range map[string]string{
-			"no key":  writeClaudeJSON(t, `{"projects":{}}`),
+			"no key":  writeTempFile(t, ".claude.json", `{"projects":{}}`),
 			"no file": filepath.Join(t.TempDir(), "absent.json"),
-			"empty":   writeClaudeJSON(t, `{"approvedAccountMoves":{}}`),
+			"empty":   writeTempFile(t, ".claude.json", `{"approvedAccountMoves":{}}`),
 		} {
 			got := ReadAccountMoveApprovals(path)
 			if !got.Known || len(got.Moves()) != 0 || got.Approved(AccountMove{main, side}) {
@@ -82,15 +94,8 @@ func TestReadAccountMoveApprovals(t *testing.T) {
 		}
 	})
 
-	t.Run("normalizes upper-case identifiers", func(t *testing.T) {
-		upper := "login:" + strings.ToUpper(acctMain) + ":" + strings.ToUpper(orgShared) +
-			">login:" + strings.ToUpper(acctSide) + ":" + strings.ToUpper(orgOther)
-		got := ReadAccountMoveApprovals(writeClaudeJSON(t, `{"approvedAccountMoves":{"`+upper+`":true}}`))
-		if !got.Known || !got.Approved(AccountMove{main, side}) {
-			t.Fatalf("got %+v, want main to side approved", got)
-		}
-	})
-
+	upper := strings.ToUpper(keyMainToSide)
+	upper = strings.Replace(upper, "LOGIN:", "login:", 2)
 	for name, doc := range map[string]string{
 		"value false":             `{"approvedAccountMoves":{"` + keyMainToSide + `":false}}`,
 		"value string true":       `{"approvedAccountMoves":{"` + keyMainToSide + `":"true"}}`,
@@ -98,6 +103,7 @@ func TestReadAccountMoveApprovals(t *testing.T) {
 		"value null":              `{"approvedAccountMoves":{"` + keyMainToSide + `":null}}`,
 		"key without the arrow":   `{"approvedAccountMoves":{"login:` + acctMain + ":" + orgShared + `":true}}`,
 		"key with a non-uuid":     `{"approvedAccountMoves":{"login:main:` + orgShared + ">login:" + acctSide + ":" + orgOther + `":true}}`,
+		"key with upper-case hex": `{"approvedAccountMoves":{"` + upper + `":true}}`,
 		"key with a prefix":       `{"approvedAccountMoves":{"x` + keyMainToSide + `":true}}`,
 		"key with a suffix":       `{"approvedAccountMoves":{"` + keyMainToSide + `:extra":true}}`,
 		"key with three parties":  `{"approvedAccountMoves":{"` + keyMainToSide + ">login:" + acctMain2 + ":" + orgShared + `":true}}`,
@@ -111,7 +117,7 @@ func TestReadAccountMoveApprovals(t *testing.T) {
 		"empty file":              ``,
 	} {
 		t.Run("unknown: "+name, func(t *testing.T) {
-			got := ReadAccountMoveApprovals(writeClaudeJSON(t, doc))
+			got := ReadAccountMoveApprovals(writeTempFile(t, ".claude.json", doc))
 			if got.Known || got.Approved(AccountMove{main, side}) || len(got.Moves()) != 0 {
 				t.Fatalf("got %+v, want unknown", got)
 			}
@@ -119,20 +125,9 @@ func TestReadAccountMoveApprovals(t *testing.T) {
 	}
 
 	t.Run("unknown: a symlink, a directory and an oversize file", func(t *testing.T) {
-		dir := t.TempDir()
-		target := filepath.Join(dir, "target.json")
-		if err := os.WriteFile(target, []byte(`{"approvedAccountMoves":{}}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		link := filepath.Join(dir, "link.json")
-		if err := os.Symlink(target, link); err != nil {
-			t.Fatal(err)
-		}
-		big := filepath.Join(dir, "big.json")
-		if err := os.WriteFile(big, []byte(`{"pad":"`+strings.Repeat("x", accountMovesFileLimit)+`"}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		for name, path := range map[string]string{"symlink": link, "directory": dir, "oversize": big} {
+		paths := unreadablePaths(t, `{"approvedAccountMoves":{}}`)
+		paths["oversize"] = writeTempFile(t, "big.json", `{"pad":"`+strings.Repeat("x", accountMovesFileLimit)+`"}`)
+		for name, path := range paths {
 			if got := ReadAccountMoveApprovals(path); got.Known {
 				t.Errorf("%s read as known: %+v", name, got)
 			}
@@ -140,32 +135,42 @@ func TestReadAccountMoveApprovals(t *testing.T) {
 	})
 }
 
-func TestAccountMoveKey(t *testing.T) {
+func TestAccountPartyAndKey(t *testing.T) {
 	main := partyOf(t, acctMain, orgShared)
-	side := partyOf(t, acctSide, orgOther)
 	main2 := partyOf(t, acctMain2, orgShared)
+	side := partyOf(t, acctSide, orgOther)
 
-	identity := ParseOAuthAccountIdentity([]byte(`{"accountUuid":"` + acctMain + `","emailAddress":"you@example.com","organizationUuid":"` + orgShared + `"}`))
-	fromSnapshot, ok := AccountPartyFromIdentity(identity)
-	if !ok || fromSnapshot != main {
-		t.Fatalf("AccountPartyFromIdentity = %+v, %v; want %+v", fromSnapshot, ok, main)
+	identity := func(doc string) (AccountParty, bool) {
+		return AccountPartyFromIdentity(ParseOAuthAccountIdentity([]byte(doc)))
 	}
-	if _, ok := AccountPartyFromIdentity(ParseOAuthAccountIdentity([]byte(`{"accountUuid":"` + acctMain + `","emailAddress":"you@example.com"}`))); ok {
-		t.Error("an identity without an organization produced a party")
-	}
-	if _, ok := AccountPartyFromIdentity(OAuthAccountIdentity{User: "main", Organization: orgShared}); ok {
-		t.Error("a non-UUID account produced a party")
+	for name, tc := range map[string]struct {
+		doc  string
+		want bool
+	}{
+		"snapshot identity":       {`{"accountUuid":"` + acctMain + `","emailAddress":"you@example.com","organizationUuid":"` + orgShared + `"}`, true},
+		"no organization":         {`{"accountUuid":"` + acctMain + `","emailAddress":"you@example.com"}`, false},
+		"account not a uuid":      {`{"accountUuid":"main","emailAddress":"you@example.com","organizationUuid":"` + orgShared + `"}`, false},
+		"upper-case organization": {`{"accountUuid":"` + acctMain + `","emailAddress":"you@example.com","organizationUuid":"` + strings.ToUpper(orgShared) + `"}`, false},
+	} {
+		got, ok := identity(tc.doc)
+		if ok != tc.want || (ok && got != main) {
+			t.Errorf("%s: got %+v, %v; want ok=%v", name, got, ok, tc.want)
+		}
 	}
 
-	key, ok := AccountMove{From: main, To: side}.Key()
-	if !ok || key != keyMainToSide {
-		t.Errorf("Key = %q, %v; want %q", key, ok, keyMainToSide)
-	}
-	if _, ok := (AccountMove{From: main, To: AccountParty{Account: acctSide}}).Key(); ok {
-		t.Error("a move to a party without an organization produced a key")
-	}
-	if !(AccountMove{From: main, To: main2}).SameOrganization() || (AccountMove{From: main, To: side}).SameOrganization() {
-		t.Error("SameOrganization does not follow the organization")
+	for name, tc := range map[string]struct {
+		move    AccountMove
+		wantKey string
+		sameOrg bool
+	}{
+		"across organizations": {AccountMove{main, side}, keyMainToSide, false},
+		"within one":           {AccountMove{main, main2}, keyMainToMain2, true},
+		"no organization":      {AccountMove{main, AccountParty{Account: acctSide}}, "", false},
+	} {
+		key, _ := tc.move.Key()
+		if key != tc.wantKey || tc.move.SameOrganization() != tc.sameOrg {
+			t.Errorf("%s: Key = %q, SameOrganization = %v; want %q, %v", name, key, tc.move.SameOrganization(), tc.wantKey, tc.sameOrg)
+		}
 	}
 }
 
@@ -177,96 +182,55 @@ func ownerLine(account, org string) string {
 	return string(line)
 }
 
-func writeTranscript(t *testing.T, content string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "44444444-4444-4444-8444-444444444444.jsonl")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func TestReadSessionOwner(t *testing.T) {
 	main := partyOf(t, acctMain, orgShared)
 	side := partyOf(t, acctSide, orgOther)
+	const name = "44444444-4444-4444-8444-444444444444.jsonl"
 	filler := strings.Repeat(`{"type":"assistant","message":"`+strings.Repeat("x", 1000)+`"}`+"\n", 3000) // about 3 MiB
+	user := `{"type":"user"}` + "\n"
 
-	t.Run("takes the last owner line", func(t *testing.T) {
-		path := writeTranscript(t, ownerLine(acctMain, orgShared)+"\n"+`{"type":"user"}`+"\n"+ownerLine(acctSide, orgOther)+"\n"+`{"type":"user"}`+"\n")
-		got, ok := ReadSessionOwner(path)
-		if !ok || got.Party != side || got.Via != "login" {
-			t.Fatalf("got %+v, %v; want side via login", got, ok)
+	// The only owner line sits past both windows, in the middle.
+	var middle strings.Builder
+	placed := false
+	for middle.Len() < 3<<20 {
+		middle.WriteString(`{"type":"user","message":"` + strings.Repeat("y", 100) + `"}` + "\n")
+		if !placed && middle.Len() > 1<<20+500 {
+			middle.WriteString(ownerLine(acctMain, orgShared) + "\n")
+			placed = true
 		}
-	})
-	t.Run("finds a line only in the head of a long transcript", func(t *testing.T) {
-		got, ok := ReadSessionOwner(writeTranscript(t, ownerLine(acctMain, orgShared)+"\n"+filler))
-		if !ok || got.Party != main {
-			t.Fatalf("got %+v, %v; want main", got, ok)
-		}
-	})
-	t.Run("prefers the tail of a long transcript", func(t *testing.T) {
-		got, ok := ReadSessionOwner(writeTranscript(t, ownerLine(acctMain, orgShared)+"\n"+filler+ownerLine(acctSide, orgOther)+"\n"))
-		if !ok || got.Party != side {
-			t.Fatalf("got %+v, %v; want side", got, ok)
-		}
-	})
-	t.Run("never decodes a line cut by a window edge", func(t *testing.T) {
-		// The only owner line sits past both windows, in the middle.
-		pad := strings.Repeat("y", 100)
-		var b strings.Builder
-		placed := false
-		for b.Len() < 3<<20 {
-			b.WriteString(`{"type":"user","message":"` + pad + `"}` + "\n")
-			if !placed && b.Len() > 1<<20+500 {
-				b.WriteString(ownerLine(acctMain, orgShared) + "\n")
-				placed = true
-			}
-		}
-		if got, ok := ReadSessionOwner(writeTranscript(t, b.String())); ok {
-			t.Fatalf("an owner line outside both windows was read: %+v", got)
-		}
-	})
-	t.Run("an owner marker inside another line is not an owner", func(t *testing.T) {
-		quoted := `{"type":"user","message":"\"session-owner\" accountUuid ` + acctSide + `"}`
-		got, ok := ReadSessionOwner(writeTranscript(t, ownerLine(acctMain, orgShared)+"\n"+quoted+"\n"))
-		if !ok || got.Party != main {
-			t.Fatalf("got %+v, %v; want main", got, ok)
-		}
-	})
-	t.Run("a line that is not an object is not an owner line", func(t *testing.T) {
-		got, ok := ReadSessionOwner(writeTranscript(t, ownerLine(acctMain, orgShared)+"\n"+`["session-owner"]`+"\n"))
-		if !ok || got.Party != main {
-			t.Fatalf("got %+v, %v; want main", got, ok)
-		}
-	})
-	t.Run("a transcript without an owner has none", func(t *testing.T) {
-		if got, ok := ReadSessionOwner(writeTranscript(t, `{"type":"user"}`+"\n")); ok {
-			t.Fatalf("got %+v", got)
-		}
-	})
-	for name, line := range map[string]string{
-		"account not a uuid": `{"type":"session-owner","accountUuid":"main","organizationUuid":"` + orgShared + `","via":"login"}`,
-		"no organization":    `{"type":"session-owner","accountUuid":"` + acctMain + `","via":"login"}`,
-		"no via":             `{"type":"session-owner","accountUuid":"` + acctMain + `","organizationUuid":"` + orgShared + `"}`,
-		"via not a token":    `{"type":"session-owner","accountUuid":"` + acctMain + `","organizationUuid":"` + orgShared + `","via":"Log In"}`,
-		"account not string": `{"type":"session-owner","accountUuid":7,"organizationUuid":"` + orgShared + `","via":"login"}`,
+	}
+
+	for name_, tc := range map[string]struct {
+		transcript string
+		want       AccountParty
+		wantOK     bool
+	}{
+		"the last owner line wins":                {ownerLine(acctMain, orgShared) + "\n" + user + ownerLine(acctSide, orgOther) + "\n" + user, side, true},
+		"a line only in the head of a long one":   {ownerLine(acctMain, orgShared) + "\n" + filler, main, true},
+		"the tail of a long transcript":           {ownerLine(acctMain, orgShared) + "\n" + filler + ownerLine(acctSide, orgOther) + "\n", side, true},
+		"a line outside both windows is not read": {middle.String(), AccountParty{}, false},
+		"a marker inside another line":            {ownerLine(acctMain, orgShared) + "\n" + `{"type":"user","tag":"session-owner","accountUuid":"` + acctSide + `"}` + "\n", main, true},
+		"a line that is not an object":            {ownerLine(acctMain, orgShared) + "\n" + `["session-owner"]` + "\n", main, true},
+		"no owner line":                           {user, AccountParty{}, false},
+		// An earlier valid line must not stand in for an invalid latest one.
+		"account not a uuid":   {ownerLine(acctMain, orgShared) + "\n" + `{"type":"session-owner","accountUuid":"main","organizationUuid":"` + orgShared + `","via":"login"}` + "\n", AccountParty{}, false},
+		"no organization":      {ownerLine(acctMain, orgShared) + "\n" + `{"type":"session-owner","accountUuid":"` + acctMain + `","via":"login"}` + "\n", AccountParty{}, false},
+		"no via":               {ownerLine(acctMain, orgShared) + "\n" + `{"type":"session-owner","accountUuid":"` + acctMain + `","organizationUuid":"` + orgShared + `"}` + "\n", AccountParty{}, false},
+		"via not a token":      {ownerLine(acctMain, orgShared) + "\n" + `{"type":"session-owner","accountUuid":"` + acctMain + `","organizationUuid":"` + orgShared + `","via":"Log In"}` + "\n", AccountParty{}, false},
+		"account not a string": {ownerLine(acctMain, orgShared) + "\n" + `{"type":"session-owner","accountUuid":7,"organizationUuid":"` + orgShared + `","via":"login"}` + "\n", AccountParty{}, false},
 	} {
-		t.Run("unknown: "+name, func(t *testing.T) {
-			// An earlier valid line must not stand in for an invalid latest one.
-			path := writeTranscript(t, ownerLine(acctMain, orgShared)+"\n"+line+"\n")
-			if got, ok := ReadSessionOwner(path); ok {
-				t.Fatalf("got %+v, want unknown", got)
+		t.Run(name_, func(t *testing.T) {
+			got, ok := ReadSessionOwner(writeTempFile(t, name, tc.transcript))
+			if ok != tc.wantOK || (ok && (got.Party != tc.want || got.Via != "login")) {
+				t.Fatalf("got %+v, %v; want %+v ok=%v", got, ok, tc.want, tc.wantOK)
 			}
 		})
 	}
-	t.Run("unknown: a symlink, a directory and a missing file", func(t *testing.T) {
-		dir := t.TempDir()
-		target := writeTranscript(t, ownerLine(acctMain, orgShared)+"\n")
-		link := filepath.Join(dir, "link.jsonl")
-		if err := os.Symlink(target, link); err != nil {
-			t.Fatal(err)
-		}
-		for name, path := range map[string]string{"symlink": link, "directory": dir, "missing": filepath.Join(dir, "absent.jsonl")} {
+
+	t.Run("a symlink, a directory and a missing file have no owner", func(t *testing.T) {
+		paths := unreadablePaths(t, ownerLine(acctMain, orgShared)+"\n")
+		paths["missing"] = filepath.Join(t.TempDir(), "absent.jsonl")
+		for name, path := range paths {
 			if got, ok := ReadSessionOwner(path); ok {
 				t.Errorf("%s read an owner: %+v", name, got)
 			}

@@ -331,6 +331,30 @@ func testSwitchShowsTypedCodexTurnRefusal(t *testing.T, reason string) {
 	}
 }
 
+// A claude account without a managed login stops every switch to it, previews and
+// runs that restart nothing included, so the refusal always names the enrollment.
+func TestSwitchShowsManagedLoginRequired(t *testing.T) {
+	const reason = "managed_login_required"
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"` + reason + `"}`)}, nil
+	})
+	for _, tc := range []struct{ restart, preview bool }{{false, false}, {true, false}, {false, true}} {
+		target := switchTarget{Tool: "claude", Account: "side", Restart: tc.restart}
+		got := a.Switcher.execute(t.Context(), target, tc.preview)
+		if got.ErrorCode != reason || got.Confirmed || got.Applied {
+			t.Fatalf("restart=%v preview=%v: unexpected result %+v", tc.restart, tc.preview, got)
+		}
+	}
+	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "side"}, ErrorCode: reason}
+	view := ui.NewTester(func(c *ui.Context) {
+		a.switchOperation(c, false, nil)
+	}, 450, 420)
+	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:"+reason)); !ok ||
+		!strings.Contains(a.text("switchReason:"+reason), "--scope shared-config") {
+		t.Fatal("a switch to an account without a managed login must show the enrollment command")
+	}
+}
+
 func TestManagedSwitchWaitRequiresCLIObservation(t *testing.T) {
 	updates := make(chan func(), 8)
 	started := make(chan func(runner.OperationStage), 1)

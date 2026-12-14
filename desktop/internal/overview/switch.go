@@ -130,9 +130,10 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 	if raw.ExitCode != 0 {
 		if !*report.OK {
 			result.ErrorCode = switchErrorCode(report.ErrorCode)
-			// A typed refusal is shown as a stopped switch: the codex turn wait, only for a
-			// run that may restart.
-			typed := switchRefusalLabel(report.Reason) != "" && target.Restart && !preview
+			// A typed refusal is shown as a stopped switch: the codex turn wait only for a
+			// run that may restart, and a claude account without a managed login always.
+			typed := switchRefusalLabel(report.Reason) != "" &&
+				(report.Reason == "managed_login_required" || target.Restart && !preview)
 			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
 				result.ErrorCode = report.Reason
 			}
@@ -180,7 +181,8 @@ func reportedSessionAdoption(applied bool, value string) string {
 
 func switchRefusalLabel(code string) string {
 	switch code {
-	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started":
+	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started",
+		"managed_login_required":
 		return "switchReason:" + code
 	}
 	return ""

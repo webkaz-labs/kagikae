@@ -570,6 +570,7 @@ var messages = map[string][2]string{
 	"switchReason:codex_turn_status_unavailable": {"Switch stopped. Could not verify Codex turn status.", "Codex のターン状態を確認できず、切り替えを中止しました。"},
 	"switchReason:codex_turn_wait_canceled":      {"Switch canceled while checking Codex turns.", "Codex のターン確認中に切り替えを中止しました。"},
 	"switchReason:codex_turn_started":            {"Switch stopped. A Codex turn started. Try again when it finishes.", "Codex のターンが始まったため切り替えを中止しました。ターンが完了したら、もう一度お試しください。"},
+	"switchReason:managed_login_required":        {"Switch stopped. This account has no managed login. Enroll one with kae relogin claude <account> --scope shared-config.", "このアカウントには管理ログインがないため、切り替えを中止しました。kae relogin claude <アカウント> --scope shared-config で登録してください。"},
 	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. Ordinary terminals (the global login) are not fixed by it; to fix them, update from the row of the globally selected account.", "管理起動用のログインの更新です。通常の端末（全体）のログインは直りません。全体を直すには、全体で選択中のアカウントの行から更新してください。"},
 
 	"switchApplying":       {"Switch running. Closing or hiding this view does not cancel it. Quit is available after it finishes.", "切替を実行中です。この画面を閉じたり隠したりしても中止しません。完了後に終了できます。"},

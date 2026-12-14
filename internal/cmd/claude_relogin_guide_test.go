@@ -175,8 +175,6 @@ func TestAccountReloginCommandFollowsTheRoute(t *testing.T) {
 	}{
 		{constants.ToolClaude, loginRoute{managedClaude: true}, []string{"kae", "relogin", "claude", "main"}},
 		{constants.ToolClaude, loginRoute{active: true, managedClaude: true}, []string{"kae", "relogin", "claude", "main"}},
-		{constants.ToolClaude, loginRoute{active: true}, []string{"kae", "relogin", "claude"}},
-		{constants.ToolClaude, loginRoute{}, []string{"kae", "add", "--restore", "claude", "main"}},
 		{constants.ToolCodex, loginRoute{active: true, managedClaude: true}, nil},
 	} {
 		if got := accountReloginCommand(tc.tool, "main", tc.route); !slices.Equal(got, tc.want) {

@@ -378,7 +378,11 @@ func runAccountEnv(targets []runTarget) string {
 	return constants.EnvKaeAccount + "=" + targets[0].Tool + "/" + targets[0].Account
 }
 
-func launchSharedConfigChild(ctx context.Context, opts commonOpts, env []string, locks []*lock.Lock, child []string) int {
+// launchSharedConfigChild starts the child of a launch that points tool at a
+// login. A launch that does not point claude hands the child the claude entry
+// of a run kae is inside (keepClaudeRun).
+func launchSharedConfigChild(ctx context.Context, opts commonOpts, tool string, env []string, locks []*lock.Lock, child []string) int {
+	env = keepClaudeRun(ctx, env, tool == constants.ToolClaude)
 	if opts.RunExec {
 		return finish(opts, runner.ExecInteractive(ctx, env, locks, child[0], child[1:]...))
 	}

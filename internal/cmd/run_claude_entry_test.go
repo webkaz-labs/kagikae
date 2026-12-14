@@ -771,30 +771,153 @@ func TestKeepClaudeRunHandsTheOuterRunToOtherChildren(t *testing.T) {
 		t.Errorf("the mark of an ended run was handed on: %q", got)
 	}
 
-	// kae run --current codex in that child: codex gets the run's mark and entry.
-	t.Chdir(t.TempDir())
-	app := testApp(t, nil)
-	var childEnv []string
-	withInteractive(t, func(_ context.Context, extraEnv []string, _ string, _ ...string) (int, error) {
-		childEnv = extraEnv
-		return 0, nil
-	})
-	code, out, stderr := captureBoth(t, func() int {
-		return runCurrentArgs(ctx, commonOpts{Format: formatText}, runFlagValues{}, runModeDefault,
-			[]string{constants.ToolCodex}, nil, func(string) *App { return app })
-	})
-	mustExit(t, constants.ExitOK, code, out+stderr)
-	if v, _ := envValue(childEnv, constants.EnvKaeClaudeRunLogin); v != "/outer-login" {
-		t.Errorf("codex's %s = %q, want the outer run's login", constants.EnvKaeClaudeRunLogin, v)
+	// The executor of a terminal-local Codex connection runs the session's
+	// commands in this terminal, so it gets them; the client gets them where it
+	// starts (launchSharedConfigChild).
+	client, executor := codexTUITerminalEnvs(ctx, own, nil)
+	if !slices.Equal(client, own) {
+		t.Errorf("the terminal-local client's own entries = %q, want %q", client, own)
 	}
-	if v, _ := envValue(childEnv, "PATH"); v != path {
-		t.Errorf("codex's PATH = %q, want %q with the entry", v, path)
+	if v, _ := envValue(executor, constants.EnvKaeClaudeRunLogin); v != "/outer-login" {
+		t.Errorf("the executor's %s = %q, want the outer run's login", constants.EnvKaeClaudeRunLogin, v)
+	}
+	if v, _ := envValue(executor, "PATH"); v != path {
+		t.Errorf("the executor's PATH = %q, want %q with the entry", v, path)
 	}
 }
 
-// The entry script calls kae by the name on PATH when that runs this executable:
-// a link to it, or a mise shim mise resolves to it. Any other kae on PATH does not
-// count.
+// Each launch a kae command inside a running run's child starts without pointing
+// claude at a login of its own hands its child that run's mark and entry, reached
+// through root as the kae shell function or a nested kae command reaches it:
+// kae run -s codex side -- zsh is the example docs/CLI.md names.
+func TestRootHandsTheOuterRunToOtherChildren(t *testing.T) {
+	captureCodex := func(t *testing.T, app *App) {
+		for _, name := range []string{"main", "side"} {
+			seedCodex(t, app, "codex-"+name+"-token")
+			code, out := captureStdout(t, func() int { return runCapture(t.Context(), app, commonOpts{Format: formatText}, "codex", name) })
+			mustExit(t, constants.ExitOK, code, out)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		setup func(t *testing.T, app *App)
+	}{
+		{"run current codex", []string{"run", "--current", "codex"}, nil},
+		{"run -s", []string{"run", "-s", "codex", "side", "--", "zsh"}, captureCodex},
+		{"run -i", []string{"run", "-i", "codex", "side", "--", "zsh"}, captureCodex},
+		{"run --env", []string{"run", "--env", "codex", "ci", "--", "zsh"}, func(t *testing.T, app *App) {
+			code, out := captureStdout(t, func() int {
+				return runEnvSet(t.Context(), app, commonOpts{Format: formatText}, []string{"codex", "ci", "OPENAI_ORG_ID=org-test"})
+			})
+			mustExit(t, constants.ExitOK, code, out)
+		}},
+		{"edit", []string{"edit"}, func(t *testing.T, app *App) { writeFile(t, app.ConfigPath, "") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			// The entry under the data directory root resolves from this process's
+			// environment, which TestMain isolates.
+			outer := testNewApp("")
+			if err := outer.ensureClaudeRunEntry(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			entry := filepath.Join(outer.Paths.ClaudeRunEntryDir(), "claude")
+			claude := newStandInClaude(t)
+			app := testApp(t, nil)
+			if tc.setup != nil {
+				tc.setup(t, app)
+			}
+			setOuterRun(t, entry, claude)
+			var childEnv []string
+			started := false
+			withInteractive(t, func(_ context.Context, extraEnv []string, _ string, _ ...string) (int, error) {
+				childEnv, started = extraEnv, true
+				return 0, nil
+			})
+			code, out, stderr := captureBoth(t, func() int { return root(tc.args, func(string) *App { return app }) })
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if !started {
+				t.Fatalf("kae %q started no child", tc.args)
+			}
+			if v, _ := envValue(childEnv, constants.EnvKaeClaudeRunLogin); v != "/outer-login" {
+				t.Errorf("the child's %s = %q, want the outer run's login", constants.EnvKaeClaudeRunLogin, v)
+			}
+			if v, _ := envValue(childEnv, "PATH"); v != filepath.Dir(entry)+":"+claude.path() {
+				t.Errorf("the child's PATH = %q, want the entry first", v)
+			}
+		})
+	}
+}
+
+// A claude launch kae starts inside a running run's child points claude at its
+// own account, so its child does not get the outer run's mark.
+func TestClaudeLaunchInsideARunCarriesNoOuterLogin(t *testing.T) {
+	app := applyTestApp(t, nil)
+	chdirTemp(t)
+	_, entry, claude := entryFixture(t)
+	path := filepath.Dir(entry) + ":" + claude.path()
+	ctx := withInheritedClaudeRun(t.Context(), claudeRunMark{
+		login: "/outer-login", executable: filepath.Join(claude.bin, "claude"), run: claudeRunProcess(os.Getpid()), path: path,
+	})
+	var childEnv []string
+	started := false
+	withInteractive(t, func(_ context.Context, extraEnv []string, _ string, _ ...string) (int, error) {
+		childEnv, started = extraEnv, true
+		return constants.ExitOK, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(ctx, app, commonOpts{Format: formatJSON}, runModeSharedConfig, "claude", "main", nil)
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if !started {
+		t.Fatal("the claude launch started no child")
+	}
+	if v, set := envValue(childEnv, constants.EnvKaeClaudeRunLogin); set {
+		t.Errorf("the claude launch's child got %s=%q from the outer run", constants.EnvKaeClaudeRunLogin, v)
+	}
+	if v, _ := envValue(childEnv, "PATH"); strings.Contains(v, filepath.Dir(entry)) {
+		t.Errorf("the claude launch's child PATH = %q, want no entry", v)
+	}
+}
+
+// The entry script starts the first kae it lists that exists, and the last one
+// when none before it does.
+func TestClaudeRunEntryScriptFallsBack(t *testing.T) {
+	bin := t.TempDir()
+	record := filepath.Join(bin, "record")
+	recorder := func(name string) string {
+		path := filepath.Join(bin, name)
+		writeExecutable(t, path, "#!/bin/sh\nprintf '"+name+" %s\\n' \"$*\" >> '"+record+"'\n")
+		return path
+	}
+	first, second := recorder("first"), recorder("second")
+	missing := filepath.Join(bin, "missing")
+	for _, tc := range []struct {
+		kaes []string
+		want string
+	}{
+		{[]string{first, second}, "first"},
+		{[]string{missing, second}, "second"},
+		{[]string{first}, "first"},
+	} {
+		if err := os.Remove(record); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		script := filepath.Join(bin, "claude")
+		writeExecutable(t, script, string(claudeRunEntryScript(tc.kaes, "/entry dir")))
+		if out, err := exec.Command(script, "--print", "hi").CombinedOutput(); err != nil {
+			t.Fatalf("the script failed: %v %s", err, out)
+		}
+		if got, want := readFile(t, record), tc.want+" "+claudeRunEntryCommand+" /entry dir --print hi\n"; got != want {
+			t.Errorf("with %q the script ran %q, want %q", tc.kaes, got, want)
+		}
+	}
+}
+
+// The entry script calls kae by the name on PATH when that is a link to this
+// executable, and this executable before a mise shim mise resolves to it. Any
+// other kae on PATH, a shim mise resolves elsewhere included, does not count.
 func TestClaudeRunEntryKaePrefersASteadyName(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
@@ -812,26 +935,29 @@ func TestClaudeRunEntryKaePrefersASteadyName(t *testing.T) {
 	if err := os.Symlink(mise, filepath.Join(shims, "kae")); err != nil {
 		t.Fatal(err)
 	}
-	saved := runner.QueryBounded
-	runner.QueryBounded = func(_ context.Context, _ string, name string, args ...string) (string, int) {
-		if name == mise && slices.Equal(args, []string{"which", "kae"}) {
-			return self + "\n", 0
-		}
-		t.Errorf("unexpected query %s %q", name, args)
-		return "", 1
-	}
-	t.Cleanup(func() { runner.QueryBounded = saved })
 	other := filepath.Join(t.TempDir(), "kae")
 	writeExecutable(t, other, "#!/bin/sh\n")
+	shim := filepath.Join(shims, "kae")
 	for _, tc := range []struct {
-		name, onPath, want string
+		name, onPath, resolves string
+		want                   []string
 	}{
-		{"link", link, link},
-		{"mise shim", filepath.Join(shims, "kae"), filepath.Join(shims, "kae")},
-		{"another kae", other, self},
-		{"none", "", self},
+		{"link", link, "", []string{link}},
+		{"mise shim", shim, self, []string{self, shim}},
+		{"mise shim to another kae", shim, other, []string{self}},
+		{"another kae", other, "", []string{self}},
+		{"none", "", "", []string{self}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			saved := runner.QueryBounded
+			runner.QueryBounded = func(_ context.Context, _ string, name string, args ...string) (string, int) {
+				if name == mise && slices.Equal(args, []string{"which", "kae"}) && tc.resolves != "" {
+					return tc.resolves + "\n", 0
+				}
+				t.Errorf("unexpected query %s %q", name, args)
+				return "", 1
+			}
+			t.Cleanup(func() { runner.QueryBounded = saved })
 			app := testApp(t, nil)
 			app.Env.LookPath = func(name string) (string, error) {
 				switch {
@@ -842,7 +968,7 @@ func TestClaudeRunEntryKaePrefersASteadyName(t *testing.T) {
 				}
 				return "", os.ErrNotExist
 			}
-			if got, err := app.claudeRunEntryKae(t.Context()); err != nil || got != tc.want {
+			if got, err := app.claudeRunEntryKae(t.Context()); err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("the entry calls %q (%v), want %q", got, err, tc.want)
 			}
 		})

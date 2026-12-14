@@ -49,7 +49,7 @@ func runEdit(ctx context.Context, app *App, opts commonOpts) int {
 	}
 	// $VISUAL/$EDITOR may carry arguments ("code --wait"); split on spaces.
 	parts := strings.Fields(editor)
-	code, err := runner.RunInteractive(ctx, runner.Request{Name: parts[0], Args: append(parts[1:], app.ConfigPath), Dir: callerDir(), Env: runner.Environ()})
+	code, err := runner.RunInteractive(ctx, runner.Request{Name: parts[0], Args: append(parts[1:], app.ConfigPath), Dir: callerDir(), Env: runner.Environ(keepClaudeRun(ctx, nil, false)...)})
 	if err != nil {
 		return finish(opts, l10n.Errorf("launch editor %s: %w", parts[0], err))
 	}

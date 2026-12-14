@@ -32,7 +32,7 @@ func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, m
 		if err := app.prepareClaudeLaunch(ctx, tool); err != nil {
 			return finish(opts, err)
 		}
-		return launchSharedConfigChild(ctx, opts, keepClaudeRun(ctx, nil, tool == constants.ToolClaude), nil, child)
+		return launchSharedConfigChild(ctx, opts, tool, nil, nil, child)
 	}
 	opts.RunExistingLogin = true
 	return runRun(ctx, app, opts, runModeSharedConfig, tool, name, child)

@@ -178,36 +178,48 @@ func pathWithout(pathList, dir string) (string, bool) {
 	return strings.Join(kept, string(os.PathListSeparator)), true
 }
 
-// claudeRunEntryScript is the entry script for the kae executable at kae and the
-// entry directory dir.
-func claudeRunEntryScript(kae, dir string) []byte {
-	return []byte("#!/bin/sh\n" +
-		"# Written by kae run -s (docs/CLI.md § kae run Semantics); kae rewrites it.\n" +
-		"exec " + shellSingleQuote(kae) + " " + claudeRunEntryCommand + " " + shellSingleQuote(dir) + " \"$@\"\n")
+// claudeRunEntryScript is the entry script for the entry directory dir that
+// starts the first of kaes that exists, the last one regardless.
+func claudeRunEntryScript(kaes []string, dir string) []byte {
+	script := "#!/bin/sh\n" +
+		"# Written by kae run -s (docs/CLI.md § kae run Semantics); kae rewrites it.\n"
+	call := func(kae string) string {
+		return "exec " + shellSingleQuote(kae) + " " + claudeRunEntryCommand + " " + shellSingleQuote(dir) + " \"$@\""
+	}
+	for _, kae := range kaes[:len(kaes)-1] {
+		script += "if [ -x " + shellSingleQuote(kae) + " ]; then " + call(kae) + "; fi\n"
+	}
+	return []byte(script + call(kaes[len(kaes)-1]) + "\n")
 }
 
-// claudeRunEntryKae is the kae path the entry script calls: the kae on PATH when
-// it runs this executable under a name that outlives an upgrade (a link, or a
-// mise shim that mise resolves to it), otherwise this executable.
-func (app *App) claudeRunEntryKae(ctx context.Context) (string, error) {
+// claudeRunEntryKae is the kae paths the entry script tries, in order: the kae
+// on PATH when it is a link to this executable, a name that outlives an
+// upgrade; this executable and then the kae on PATH when that is a mise shim
+// mise resolves to this executable, since the shim resolves per directory and
+// may reach another kae where the child starts claude; otherwise this
+// executable.
+func (app *App) claudeRunEntryKae(ctx context.Context) ([]string, error) {
 	self, err := os.Executable()
 	if err != nil || !filepath.IsAbs(self) {
-		return "", errf(constants.ExitUnsupported, "could not find the kae executable for its claude entry")
+		return nil, errf(constants.ExitUnsupported, "could not find the kae executable for its claude entry")
 	}
 	onPath, err := app.Env.LookPath("kae")
 	if err != nil || !filepath.IsAbs(onPath) || onPath == self {
-		return self, nil
+		return []string{self}, nil
 	}
 	runs, err := app.resolveMiseBinary(ctx, onPath, "kae")
 	if err != nil {
-		return self, nil
+		return []string{self}, nil
 	}
 	a, errA := os.Stat(runs)
 	b, errB := os.Stat(self)
-	if errA == nil && errB == nil && os.SameFile(a, b) {
-		return onPath, nil
+	switch {
+	case errA != nil || errB != nil || !os.SameFile(a, b):
+		return []string{self}, nil
+	case runs != onPath:
+		return []string{self, onPath}, nil
 	}
-	return self, nil
+	return []string{onPath}, nil
 }
 
 // ensureClaudeRunEntry makes the entry directory and its claude script. It
@@ -239,11 +251,11 @@ func (app *App) ensureClaudeRunEntry(ctx context.Context) error {
 			return refusal
 		}
 	}
-	kae, err := app.claudeRunEntryKae(ctx)
+	kaes, err := app.claudeRunEntryKae(ctx)
 	if err != nil {
 		return err
 	}
-	script := claudeRunEntryScript(kae, dir)
+	script := claudeRunEntryScript(kaes, dir)
 	path := filepath.Join(dir, toolBinary(constants.ToolClaude))
 	if current, err := os.Lstat(path); err == nil && current.Mode().IsRegular() && current.Mode().Perm() == 0o700 {
 		if data, err := os.ReadFile(path); err == nil && bytes.Equal(data, script) {

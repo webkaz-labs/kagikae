@@ -93,8 +93,8 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	if len(a.limitEvents(now)) != 0 || !view.HasText(a.text("forecastHistoryTitle")) || !view.HasText("7d · 50% 使用") {
 		t.Fatalf("Outlook did not show recorded trends separately from the live queue: %v", view.Texts())
 	}
-	saved, ok := view.Access("7d · 50% 使用")
-	if !ok || strings.Contains(saved.Description, guide) {
+	saved, ok := view.AccessByRole(ui.RoleButton, "claude / main")
+	if !ok || !strings.Contains(saved.Description, "7d · 50% 使用") || strings.Contains(saved.Description, guide) {
 		t.Fatalf("even-use detail guide appeared on the saved Outlook summary: %+v", saved)
 	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "saved-outlook-ja-450", view.Image())
@@ -182,5 +182,48 @@ func TestQuotaDetailsSavedTrendRequiresConsistentResets(t *testing.T) {
 				t.Fatalf("saved trend has the wrong guide description: %+v", item)
 			}
 		})
+	}
+}
+
+func TestSavedOutlookCardOpensAccountDetailsAndReturns(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	last := now.Add(-90 * time.Minute)
+	stamp := func(at time.Time) string { return at.Format(time.RFC3339Nano) }
+	reset := now.Add(3 * time.Hour)
+	raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","quota_generation":%q,"quota_history":[
+		{"id":"seven_day","minutes":10080,"state":"unstable","basis":"client_response","resets_at":%q,
+		"trend":[{"observed_at":%q,"used_percent":83},{"observed_at":%q,"used_percent":83},{"observed_at":%q,"used_percent":84}]}]}]}`,
+		stamp(last.Add(-time.Hour)), stamp(reset), stamp(last.Add(-20*time.Minute)), stamp(last.Add(-10*time.Minute)), stamp(last))
+	inventory, err := decodeAccountInventory([]byte(raw))
+	if err != nil || len(inventory.accounts) != 1 {
+		t.Fatal(err)
+	}
+	a := testApp()
+	a.live = true
+	a.Accounts = inventory.accounts
+	a.Now = func() time.Time { return now }
+	a.toggleForecast()
+	tt := ui.NewTester(a.View, 450, 500)
+	if len(a.limitEvents(now)) != 0 || !tt.HasText(a.text("forecastHistoryTitle")) {
+		t.Fatalf("setup did not show a saved card without a live event: %v", tt.Texts())
+	}
+	const card = "claude / main"
+	if err := tt.Click(card); err != nil {
+		t.Fatalf("saved card is not a control: %v %v", err, tt.Texts())
+	}
+	const back = "Back to quota outlook"
+	if !tt.HasText(a.text("details")+": claude/main") || !tt.Focused(back) {
+		t.Fatalf("saved card did not open the account details: %v", tt.Texts())
+	}
+	if err := tt.Click(back); err != nil {
+		t.Fatal(err)
+	}
+	button, _ := tt.AccessByRole(ui.RoleButton, card)
+	if !a.forecastOpen || a.forecastDetail.event != "" || !button.Focused {
+		t.Fatalf("return did not restore the saved card: %+v %v", button, tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText(a.text("details") + ": claude/main") {
+		t.Fatalf("keyboard activation did not open the account details: %v", tt.Texts())
 	}
 }

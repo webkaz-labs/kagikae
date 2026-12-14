@@ -27,6 +27,7 @@ type limitEvent struct {
 const (
 	forecastEventPrefix    = "forecast-event:"
 	forecastEstimatePrefix = "forecast-estimate:"
+	forecastSavedPrefix    = "forecast-saved:"
 )
 
 func forecastEventKey(account string, reading *Reading, w Window) string {
@@ -166,6 +167,10 @@ func (a *App) revealForecastEvent(events []limitEvent) {
 	}
 	a.forecastRevealKey = ""
 	a.focusTarget = "forecast"
+	if strings.HasPrefix(event, forecastSavedPrefix) {
+		a.focusTarget = event
+		return
+	}
 	for i, candidate := range events {
 		if candidate.key == event {
 			a.forecastList.ScrollIntoView(i)

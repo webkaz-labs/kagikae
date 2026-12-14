@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -126,19 +127,44 @@ func (a *App) savedQuotaOutlook(c *ui.Context) {
 	ui.Text(c, a.text("forecastHistoryTitle")).Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	ui.Scroll(c.Key("saved-quota-outlook")).FillWidth().Grow(1).Children(func() {
 		for _, row := range rows {
-			ui.Column(c.Key(row.key())).FillWidth().Padding(t.Space(1.5)).Gap(t.Space(.75)).Radius(t.Radius).
-				Background(t.Surface).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-					toolIdentity(c, row.Tool)
-					ui.Text(c, row.Name).Bold().FontSize(t.Rem(.85))
+			key := forecastSavedPrefix + row.key()
+			route := forecastDetailRoute{account: row.key(), event: key}
+			button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).
+				Label(strings.Replace(row.key(), "/", " / ", 1)).Description(a.savedQuotaSummary(row)+" · "+a.text("forecastOpenAccount")).
+				FocusBind(&a.focusTarget, key).OnClick(func() {
+				a.forecastDetail = route
+				a.focusTarget = "back"
+			})
+			if button.Hovered() {
+				button.Background(t.SurfaceHover)
+			}
+			button.Children(func() {
+				ui.Column(c).FillWidth().Gap(t.Space(.75)).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+						toolIdentity(c, row.Tool)
+						ui.Text(c, row.Name).Bold().FontSize(t.Rem(.85))
+					})
+					for _, entry := range row.QuotaHistory {
+						w := Window{ID: entry.ID, Minutes: entry.Minutes}
+						a.quotaHistoryPeriod(c.Key(entry.ID), w, entry, quotaChartSpan{})
+					}
 				})
-				for _, entry := range row.QuotaHistory {
-					w := Window{ID: entry.ID, Minutes: entry.Minutes}
-					a.quotaHistoryPeriod(c.Key(entry.ID), w, entry, quotaChartSpan{})
-				}
 			})
 		}
 	})
+}
+
+// savedQuotaSummary names each saved period with its last usage for the card's accessible description.
+func (a *App) savedQuotaSummary(row Account) string {
+	parts := make([]string, 0, len(row.QuotaHistory))
+	for _, entry := range row.QuotaHistory {
+		if len(entry.Trend) == 0 {
+			continue
+		}
+		last := entry.Trend[len(entry.Trend)-1]
+		parts = append(parts, windowName(Window{ID: entry.ID, Minutes: entry.Minutes})+" · "+usagePercent(last.used)+" "+a.text("used"))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quotaChartSpan) {

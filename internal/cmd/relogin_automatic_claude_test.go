@@ -530,6 +530,11 @@ func automaticClaudeFixture(t *testing.T) (*App, automaticAgentBinding) {
 		t.Skip("secure automatic job paths require a trusted temporary directory")
 	}
 	app := testAppAtHome(home, nil)
+	// Keep executable discovery inside the fixture home.
+	app.Env.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	saved := automaticToolSystemDirs
+	automaticToolSystemDirs = nil
+	t.Cleanup(func() { automaticToolSystemDirs = saved })
 	writeFile(t, app.ConfigPath, "version = 1\n")
 	mkdirs(t, filepath.Join(home, "Library"))
 	binding := automaticAgentBinding{kae: filepath.Join(home, "kae"), toolPath: filepath.Join(home, "claude")}

@@ -44,12 +44,6 @@ type automaticAgentBinding struct {
 	toolPath string
 }
 
-func (binding automaticAgentBinding) valid() bool {
-	return binding.kae != "" && binding.toolPath != "" &&
-		resolveAutomaticExecutable(binding.kae, false) == binding.kae &&
-		resolveAutomaticExecutable(binding.toolPath, true) == binding.toolPath
-}
-
 func newAutomaticReloginAgent(home string) automaticReloginAgent {
 	return newReloginAgent(home, automaticReloginLabel, automaticReloginServiceCommand, reloginWatchLock, 0)
 }
@@ -189,14 +183,56 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 	return binding, a.replaceCodexBinding(ctx, app, binding, old, replacing)
 }
 
+// automaticToolSystemDirs are the stable system install directories that
+// enable and the worker search after PATH and ~/.local/bin.
+var automaticToolSystemDirs = []string{"/opt/homebrew/bin", "/usr/local/bin"}
+
 func (app *App) automaticToolExecutable(tool string) string {
-	path, _ := app.Env.LookPath(tool)
-	for _, candidate := range []string{path, filepath.Join(app.Env.Home, ".local", "bin", tool), filepath.Join("/opt/homebrew/bin", tool), filepath.Join("/usr/local/bin", tool)} {
+	return automaticToolIn(app.Env.LookPath, app.Env.Home, tool)
+}
+
+// automaticToolIn returns the first trusted executable for tool on PATH, in
+// ~/.local/bin or in automaticToolSystemDirs.
+func automaticToolIn(lookPath func(string) (string, error), home, tool string) string {
+	path, _ := lookPath(tool)
+	candidates := []string{path, filepath.Join(home, ".local", "bin", tool)}
+	for _, dir := range automaticToolSystemDirs {
+		candidates = append(candidates, filepath.Join(dir, tool))
+	}
+	for _, candidate := range candidates {
 		if resolved := resolveAutomaticToolExecutable(candidate, tool); resolved != "" {
 			return resolved
 		}
 	}
 	return ""
+}
+
+// automaticToolNow returns the executable a job registered with binding
+// uses now. It searches again where enable searches, with the same trust
+// check, and falls back to the registered path while that still passes. It
+// returns "" when kae itself is no longer trusted or no executable passes:
+// only enable can repair such a registration.
+func automaticToolNow(ctx context.Context, lookPath func(string) (string, error), home, tool string, binding automaticAgentBinding) string {
+	if binding.kae == "" || resolveAutomaticExecutable(binding.kae, false) != binding.kae {
+		return ""
+	}
+	found := automaticToolIn(lookPath, home, tool)
+	if tool == constants.ToolClaude {
+		found = claudeAutomaticToolIn(ctx, lookPath, home)
+	}
+	if found != "" {
+		return found
+	}
+	if binding.toolPath != "" && resolveAutomaticExecutable(binding.toolPath, true) == binding.toolPath {
+		return binding.toolPath
+	}
+	return ""
+}
+
+// automaticToolCurrent reports whether path, an executable automaticToolNow
+// returned, still passes the trust check.
+func automaticToolCurrent(path string) bool {
+	return path != "" && resolveAutomaticExecutable(path, true) == path
 }
 
 func resolveAutomaticToolExecutable(candidate, tool string) string {

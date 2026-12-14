@@ -142,7 +142,8 @@ func (estimate ordinaryClaudeLoginEstimate) withoutAccount() ordinaryClaudeLogin
 
 // Use the matching registration metadata to label the official date for display.
 // A verified re-login reminder separately requires the current grant to match the saved one.
-func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automaticAgentBinding) ordinaryClaudeLoginEstimate {
+// binary is the Claude executable the job registered with binding uses now.
+func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automaticAgentBinding, binary string) ordinaryClaudeLoginEstimate {
 	if !app.claudeOrdinaryObservationConsented() {
 		return ordinaryClaudeLoginEstimate{}
 	}
@@ -156,14 +157,16 @@ func (app *App) ordinaryClaudeStoreDeadline(ctx context.Context, binding automat
 		return ordinaryClaudeLoginEstimate{}
 	}
 	agent := newAutomaticClaudeAgent(app.Env.Home)
-	binary := binding.toolPath
+	if !automaticToolCurrent(binary) {
+		return ordinaryClaudeLoginEstimate{}
+	}
 	executable, err := os.Stat(binary)
 	if err != nil {
 		return ordinaryClaudeLoginEstimate{}
 	}
 	bindingCurrent := func() bool {
 		current, err := agent.read()
-		if err != nil || current != binding || !binding.valid() {
+		if err != nil || current != binding || resolveAutomaticExecutable(binding.kae, false) != binding.kae || !automaticToolCurrent(binary) {
 			return false
 		}
 		info, err := os.Stat(binary)

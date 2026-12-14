@@ -86,7 +86,7 @@ func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginRepor
 		report.Status = constants.ReloginAutomaticEnabled
 		agent := newAutomaticReloginAgent(app.Env.Home)
 		switch binding, err := agent.read(); {
-		case err == nil && binding.valid():
+		case err == nil && automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolCodex, binding) != "":
 			report.Running, _ = agent.loaded(ctx, binding)
 		case err == nil:
 			report.Reason = constants.ReloginAutomaticJobBindingStale
@@ -218,7 +218,11 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 	if err != nil || resolveAutomaticExecutable(executable, false) != binding.kae || toolPath != binding.toolPath {
 		return constants.ExitUnsafeRefused
 	}
-	if !binding.valid() {
+	// The worker looks for Codex again before each use instead of keeping
+	// the versioned path it was enabled with.
+	lookPath, home := app.Env.LookPath, app.Env.Home
+	codexNow := func() string { return automaticToolNow(ctx, lookPath, home, constants.ToolCodex, binding) }
+	if codexNow() == "" {
 		// launchd restarts this job only after a failed exit, and a restart
 		// cannot repair the binding. Record the stop and exit successfully.
 		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
@@ -232,10 +236,10 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 	}
 	app.Env.LookPath = func(name string) (string, error) {
 		if name == constants.ToolCodex {
-			if resolveAutomaticExecutable(binding.toolPath, true) != binding.toolPath {
-				return "", os.ErrNotExist
+			if path := codexNow(); path != "" {
+				return path, nil
 			}
-			return binding.toolPath, nil
+			return "", os.ErrNotExist
 		}
 		path := resolveAutomaticExecutable(filepath.Join("/usr/bin", name), false)
 		if path == "" {
@@ -252,13 +256,13 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 		return err == nil && os.SameFile(initialKae, currentKae)
 	}
 	code := runReloginWatchWithConsent(ctx, app, commonOpts{}, ticker.C, func() bool {
-		return imageCurrent() && binding.valid() && consented()
+		return imageCurrent() && codexNow() != "" && consented()
 	})
-	if code == constants.ExitOK && ctx.Err() == nil && binding.valid() && !imageCurrent() && consented() {
+	if code == constants.ExitOK && ctx.Err() == nil && codexNow() != "" && !imageCurrent() && consented() {
 		// launchd starts the new image after the previous watch released its lease.
 		return constants.ExitError
 	}
-	if code == constants.ExitOK && ctx.Err() == nil && !binding.valid() && consented() {
+	if code == constants.ExitOK && ctx.Err() == nil && codexNow() == "" && consented() {
 		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
 	}
 	return code

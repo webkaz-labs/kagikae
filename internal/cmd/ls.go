@@ -363,11 +363,11 @@ func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) ordinaryCla
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
 	agent := newAutomaticClaudeAgent(app.Env.Home)
-	status := claudeAutomaticStatus(ctx, agent, app.Config.ClaudeAutomaticLoginMaintenance, scheduledClaudeAutomaticPass)
+	status := app.claudeAutomaticStatus(ctx, agent, app.Config.ClaudeAutomaticLoginMaintenance, scheduledClaudeAutomaticPass)
 	if status.Status != constants.ReloginAutomaticActive {
 		return ordinaryClaudeLoginEstimate{}
 	}
-	return app.ordinaryClaudeStoreDeadline(ctx, status.binding)
+	return app.ordinaryClaudeStoreDeadline(ctx, status.binding, status.toolPath)
 }
 
 func printLsReport(app *App, report *lsReport, opts commonOpts) {

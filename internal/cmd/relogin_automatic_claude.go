@@ -38,6 +38,8 @@ type claudeAutomaticReport struct {
 	ordinaryClaudeLoginEstimate
 	OrdinaryStoreObservationAllowed bool `json:"ordinary_store_observation_allowed,omitempty"`
 	binding                         automaticAgentBinding
+	// toolPath is the Claude executable an active job uses now.
+	toolPath string
 }
 
 func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action string) int {
@@ -124,7 +126,7 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 	}
 	deadlineMode := app.Env.Getenv(constants.ClaudeOrdinaryStoreDeadlineEnv)
 	if opts.Format != formatJSON || deadlineMode == "1" || deadlineMode == constants.ClaudeOrdinaryStoreDeadlineWithAccount {
-		report.ordinaryClaudeLoginEstimate = app.ordinaryClaudeStoreDeadline(ctx, report.binding).forOutput(opts, deadlineMode)
+		report.ordinaryClaudeLoginEstimate = app.ordinaryClaudeStoreDeadline(ctx, report.binding, report.toolPath).forOutput(opts, deadlineMode)
 	} else if deadlineMode == constants.ClaudeOrdinaryStoreDeadlineEligibility {
 		report.OrdinaryStoreObservationAllowed = true
 	}
@@ -149,26 +151,44 @@ func (app *App) claudeAutomaticExecutablesAvailable(ctx context.Context, executa
 }
 
 func (app *App) claudeAutomaticToolExecutable(ctx context.Context) string {
-	if direct := app.automaticToolExecutable(constants.ToolClaude); direct != "" {
+	return claudeAutomaticToolIn(ctx, app.Env.LookPath, app.Env.Home)
+}
+
+// claudeAutomaticToolIn finds a trusted Claude executable like
+// automaticToolIn, then through a mise shim: the one on PATH, else mise's
+// default shim directory, resolved with mise which by a trusted mise from PATH,
+// ~/.local/bin or automaticToolSystemDirs. A shim or mise itself never counts.
+func claudeAutomaticToolIn(ctx context.Context, lookPath func(string) (string, error), home string) string {
+	if direct := automaticToolIn(lookPath, home, constants.ToolClaude); direct != "" {
 		return direct
 	}
-	shim, err := app.claudeBrowserPath()
-	if err != nil || filepath.Base(filepath.Dir(shim)) != "shims" {
+	shim, err := lookPath(constants.ToolClaude)
+	if err != nil || !filepath.IsAbs(shim) || filepath.Base(filepath.Dir(shim)) != "shims" {
+		shim = filepath.Join(home, ".local", "share", "mise", "shims", constants.ToolClaude)
+	}
+	if _, err := os.Stat(shim); err != nil {
 		return ""
 	}
-	mise, err := app.Env.LookPath("mise")
-	if err != nil {
-		return ""
+	path, _ := lookPath("mise")
+	candidates := []string{path, filepath.Join(home, ".local", "bin", "mise")}
+	for _, dir := range automaticToolSystemDirs {
+		candidates = append(candidates, filepath.Join(dir, "mise"))
 	}
-	mise = resolveAutomaticExecutable(mise, true)
-	if mise == "" {
-		return ""
+	for _, candidate := range candidates {
+		mise := resolveAutomaticExecutable(candidate, true)
+		if mise == "" {
+			continue
+		}
+		direct, err := resolveClaudeMiseShim(ctx, shim, mise)
+		if err != nil {
+			return ""
+		}
+		// A mise that is not the shim's dispatcher returns the shim itself.
+		if resolved := resolveAutomaticToolExecutable(direct, constants.ToolClaude); resolved != "" {
+			return resolved
+		}
 	}
-	direct, err := resolveClaudeMiseShim(ctx, shim, mise)
-	if err != nil {
-		return ""
-	}
-	return resolveAutomaticToolExecutable(direct, constants.ToolClaude)
+	return ""
 }
 
 func (report claudeAutomaticReport) message() message {
@@ -275,7 +295,7 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 	current := cfg.ClaudeAutomaticLoginMaintenance
 	agent := newAutomaticClaudeAgent(app.Env.Home)
 	if firstUse && current != nil {
-		return claudeAutomaticStatus(ctx, agent, current, pass), constants.ExitOK
+		return app.claudeAutomaticStatus(ctx, agent, current, pass), constants.ExitOK
 	}
 	save := func(enabled bool) bool {
 		if current != nil && *current == enabled && (enabled || !app.Config.ClaudeOrdinaryLoginObservation) {
@@ -337,6 +357,11 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			return report, exitOf(err)
 		}
 		replacing := err == nil
+		if replacing && old.kae == binding.kae {
+			// Passes look for Claude again, so a registration of the same kae
+			// stays valid when only the Claude path differs.
+			binding = old
+		}
 		if replacing && old != binding {
 			report.Reason = constants.ReloginAutomaticJobBindingChanged
 			return report, constants.ExitUnsafeRefused
@@ -357,7 +382,8 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			return report, exitOf(err)
 		}
 		info, err := os.Stat(binding.kae)
-		if err != nil || !os.SameFile(image, info) || !binding.valid() {
+		if err != nil || !os.SameFile(image, info) ||
+			automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding) == "" {
 			report.Reason = constants.ReloginAutomaticExecutableUntrusted
 			return report, constants.ExitUnsupported
 		}
@@ -412,10 +438,10 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		report.Status = constants.ReloginAutomaticActive
 		return report, constants.ExitOK
 	}
-	return claudeAutomaticStatus(ctx, agent, current, pass), constants.ExitOK
+	return app.claudeAutomaticStatus(ctx, agent, current, pass), constants.ExitOK
 }
 
-func claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, choice *bool, pass claudeAutomaticPass) (report claudeAutomaticReport) {
+func (app *App) claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, choice *bool, pass claudeAutomaticPass) (report claudeAutomaticReport) {
 	report.SchemaVersion = constants.SchemaVersion
 	report.Status = constants.ReloginAutomaticUnsupported
 	switch {
@@ -440,13 +466,14 @@ func claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, cho
 			}
 		case err != nil:
 			report.Reason = constants.ReloginAutomaticJobUnverified
-		case !binding.valid():
+		case automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding) == "":
 			report.Reason = constants.ReloginAutomaticJobBindingStale
 		default:
 			report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
 			if report.Reason == "" {
 				report.Status = constants.ReloginAutomaticActive
 				report.binding = binding
+				report.toolPath = automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding)
 			}
 		}
 	}
@@ -545,7 +572,10 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 		return exitOf(err)
 	}
 	defer held.Release()
-	if saved, err := agent.read(); err == nil && saved == binding && !binding.valid() {
+	// Each pass looks for Claude again instead of keeping the versioned path
+	// it was enabled with.
+	claudeNow := automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding)
+	if saved, err := agent.read(); err == nil && saved == binding && claudeNow == "" {
 		// The job runs on a fixed interval, so a failed exit starts no
 		// extra runs; it shows in launchd's last exit status.
 		return app.stopAutomaticJob(ctx, constants.ToolClaude, constants.ExitUnsupported)
@@ -558,8 +588,8 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 		if name == "security" {
 			return "/usr/bin/security", nil
 		}
-		if name == constants.ToolClaude && resolveAutomaticExecutable(binding.toolPath, true) == binding.toolPath {
-			return binding.toolPath, nil
+		if name == constants.ToolClaude && automaticToolCurrent(claudeNow) {
+			return claudeNow, nil
 		}
 		return "", os.ErrNotExist
 	}
@@ -569,7 +599,8 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 			return false
 		}
 		info, err := os.Stat(binding.kae)
-		return err == nil && os.SameFile(image, info) && binding.valid() && app.claudeAutomaticConsented() && ctx.Err() == nil
+		return err == nil && os.SameFile(image, info) && resolveAutomaticExecutable(binding.kae, false) == binding.kae &&
+			automaticToolCurrent(claudeNow) && app.claudeAutomaticConsented() && ctx.Err() == nil
 	}
 	if !allowed() {
 		return constants.ExitOK

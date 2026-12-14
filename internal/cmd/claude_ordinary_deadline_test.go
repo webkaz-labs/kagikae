@@ -411,7 +411,7 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 				}
 				return claude.LoginDeadline{Reported: true, Latest: want}, nil
 			}
-			report := claudeAutomaticReport{binding: binding, automaticReloginReport: automaticReloginReport{
+			report := claudeAutomaticReport{binding: binding, toolPath: binding.toolPath, automaticReloginReport: automaticReloginReport{
 				SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
 			}}
 			app.setOrdinaryClaudeReloginStatus(t.Context(), &report, commonOpts{Format: formatJSON})

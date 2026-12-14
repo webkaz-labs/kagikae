@@ -869,7 +869,9 @@ from refreshing tokens concurrently. Therefore:
 - simultaneous different accounts for one tool are unsupported in shared
   mode (documented; isolated mode via `use -i` / `run -i` is the supported
   path for parallel sessions);
-- `kae run -s` recaptures refreshed credentials into the account snapshot
+- a claude `kae run -s` changes no shared login: its child reads the account's
+  managed login through `--settings` ([CLI.md](CLI.md) § kae run Semantics);
+- for other tools, `kae run -s` recaptures refreshed credentials into the account snapshot
   before restoring the previous state, so a token refresh during the child run is
   not lost — except where kae cannot show the live state is that account's, which
   is a refusal rather than a gap: a child that logged in as somebody else, one that

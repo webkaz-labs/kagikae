@@ -400,7 +400,7 @@ Re-run `kae pin` when `kae doctor` reports a legacy per-directory copy.
 # open Claude with another login while keeping your usual settings and sessions:
 kae run claude side           # changes only this Claude launch
 kae run -i claude side         # ⇒ runs `claude` in an isolated home
-kae run -s claude side         # temporarily switch the shared login, then restore it
+kae run -s claude side         # real home, side's managed login for this Claude only
 
 # run a specific command with the selected account's private login:
 kae run codex main -- codex exec "go test ./..."

@@ -421,9 +421,9 @@ login ([CLI.md](CLI.md) § kae use Semantics), through the writer, its `real-hom
 record, the copies without the entry in kae-owned configuration directories, the
 `--settings` override of shared-config launches and the readers that treat it as
 kae's ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). It records the selected
-generation's item revision after the write. Still open: `kae run -s` copies the
-snapshot for its child, and `kae ls --full` and `kae doctor` do not yet show the last
-updated login. The live acceptance of the reference
+generation's item revision after the write. A claude `kae run -s` points its child
+alone at the managed login through `--settings` and changes no global login. Still
+open: `kae ls --full` and `kae doctor` do not yet show the last updated login. The live acceptance of the reference
 ([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)) is a
 person's `kae use` after installation.
 
@@ -3460,8 +3460,8 @@ Alongside the slices:
   directory the user is standing in, which is the case with a person present to say
   which store is authoritative.
   A switch now reads its target account's own credential store, one store per account
-  since the per-account store, and harvests a later login from it; `kae run -s` stops
-  rather than copy an overtaken snapshot, and `kae use` copies none ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking
+  since the per-account store, and harvests a later login from it; neither `kae use`
+  nor a claude `kae run -s` copies the snapshot to the global login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking
   the switch target's account store). What stays open is a bound directory whose
   credential still lives in its own per-directory store (`credential_unsplit`): a
   switch does not read those, because that would be a `security` call per such

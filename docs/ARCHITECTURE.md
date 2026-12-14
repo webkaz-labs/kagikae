@@ -419,7 +419,7 @@ Between steps 3 and 4, a claude switch checks the target account's own credentia
 store ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
 account store): a later login there is harvested into the target's snapshot.
 `--dry-run` runs the same check without the harvest. `kae run -s` runs it between
-taking its locks and its backup, and stops there on a later login.
+taking its locks and its backup. Neither stops on a later login.
 
 A claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics). After
 step 2 it takes the target account's shared native lease and resolves and checks the
@@ -439,7 +439,12 @@ returns before step 2 (no locks, no backup).
 
 ## Run Transaction (`run -s`, the real-home mode)
 
-`kae run -s` extends the switch transaction around a child process.
+`kae run -s` extends the switch transaction around a child process. A claude target
+applies nothing: after the locks it takes the account's shared native lease and checks
+the selected managed login as a switch does, points the child alone at it
+(`--settings` and the child's environment), backs up only the identity artifacts, and
+after the child writes the identity back only when it changed and recaptures nothing
+([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool.
 `kae run claude <account>` defaults to the process-scoped launch described in
 [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.
 

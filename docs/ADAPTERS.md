@@ -1542,8 +1542,8 @@ What follows from that, and what a change here must keep:
   only — a globally isolated home is never in that state for longer than one command;
 - **a switch to the account reads it before writing the global login.** Its readers
   refresh it in place, so it can hold a later login than the account's snapshot, and
-  `kae use` and `kae run -s` harvest that login and stop rather than copy an overtaken
-  snapshot ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
+  `kae use` and `kae run -s` harvest that login into the snapshot; neither copies the
+  snapshot to the global login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
   account store);
 - **`CLAUDE_SECURESTORAGE_CONFIG_DIR=""` is deliberately not built.** It collapses
   every config dir onto claude's one global item, so `kae use <other>` would silently
@@ -1711,9 +1711,9 @@ the 2026-12-14 fixture). An ordinary `claude` started without kae therefore
 follows a `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the
 real Claude home's `settings.json`. That entry is the reference through
 which `kae use` points it at a generation of the account's managed login
-([CLI.md](CLI.md) § kae use Semantics); `kae run -s` still copies a
-snapshot ([ROADMAP.md](ROADMAP.md) § Per-account credential store
-convergence). A running Claude, open conversations included, reads a changed
+([CLI.md](CLI.md) § kae use Semantics), and `kae run -s` points its child
+alone at that managed login through `--settings` (§ kae run Semantics in
+[CLI.md](CLI.md)). A running Claude, open conversations included, reads a changed
 value at its next turn. When the entry is removed, a running Claude keeps the
 last value, so kae changes the reference only by writing another value: a
 restore (a failed switch, `kae rollback`) writes the value its backup
@@ -2007,8 +2007,9 @@ credential contents.
 The macOS explicit file path keeps the lease exclusive. Covered binding
 operations such as `kae pin` return `lock_busy` while the lease is held.
 
-`kae run -s` uses the real home, holds the per-tool lock for the full child run,
-and restores the previous login.
+`kae run -s` uses the real home and holds the per-tool lock for the full child run.
+For claude it changes no global login and its child reads the managed login
+through `--settings`; other tools have their previous login restored.
 
 ### Claude shared-config launch
 

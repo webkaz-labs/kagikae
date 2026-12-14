@@ -313,10 +313,6 @@ identity = "you@example.com"  # optional: the raw detected login identity
 captured_at = 2026-06-11T01:23:45Z
 quota_lineage = [2026-06-01T08:00:00Z]  # optional: § Quota history
 
-[claude_store_harvest]         # optional, claude only: a switch that harvested and stopped
-expires_at = 2026-06-11T09:23:45Z    # the harvested login's access expiry
-harvested_at = 2026-06-11T01:23:45Z  # the captured_at the harvest wrote
-
 [artifacts.claude_ai_oauth]
 kind = "keychain"              # json-pointer | file | keychain
 # The recorded target is the name resolved at capture time, not a constant:
@@ -343,14 +339,10 @@ pointer = "/oauthAccount"
 secret_ref = "claude/main/oauth_account"
 ```
 
-`[claude_store_harvest]` (claude only, optional) marks a later login that a switch
-harvested from the account's credential store and then refused to copy to the global
-login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
-account store). It holds the harvested login's access expiry and the `captured_at`
-the harvest wrote, never anything derived from a credential value. The mark applies
-while both still match the snapshot and the store holds that login. A `--force` switch
-that stopped on a later login removes it; any later capture leaves it inert until a
-later harvest replaces it.
+A `[claude_store_harvest]` table an earlier kae wrote, which marked a later login a
+switch harvested and then refused to copy, is ignored and dropped at the next save:
+no claude route copies a snapshot to the global login any more
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account store).
 
 `tool` names the `<tool>` directory the file sits in. Reading a file whose `tool`
 is empty or names another tool is an error, as for a file that does not parse.
@@ -640,9 +632,11 @@ reads that reject unknown state members stop as unsafe.
 
 The optional `claude_shared_selection` records the time of the last Claude
 shared selection and a scope identifier derived from its account and environment.
-The statusline uses it for later direct launches. It also records recent
-temporary shared `run -s` intervals. An ordinary Claude process launched or
-running during one cannot claim the shared account. Linux uses the boot-time
+The statusline uses it for later direct launches. Its `temporary_runs` are the
+intervals during which a `run -s` of an earlier kae copied a claude login into the
+global login; a claude `run -s` now changes no global login and adds none. An
+ordinary Claude process launched or running during a recorded one cannot claim the
+shared account. Linux uses the boot-time
 clock and boot identifier for these comparisons. Account-owned statusline
 windows are stored at `accounts/claude/<account>/usage-exact.json` with an
 opaque owner tag tied to Claude's account and organization identity. A token

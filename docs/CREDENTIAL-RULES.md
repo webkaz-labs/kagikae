@@ -406,48 +406,32 @@ Any other case keeps the switch's earlier behavior: the switch's backup, taken b
 holds the live copy, and the switch-away recapture decides about it. A refreshed tool
 is left out of that recapture, whose refusal would otherwise name a backup and a remedy
 for a login kae has kept. Every form of `kae use` that applies a snapshot shares this
-seam, `--auto` included. `kae run -s` does not recapture its target: its post-child
-restore writes back the backup taken before its apply, so the live login is not lost,
-but until then the child and every Claude process reading the live store run on T's
-snapshot.
+seam, `--auto` included. `kae run -s` does not recapture its target: it leaves the
+global login as it is and runs its child on T's managed login (§ Checking the switch
+target's account store).
 
 ## Checking the switch target's account store
 
-**A switch to claude account T reads T's own credential store before it writes, and a
-route that copies T's snapshot into the global login stops when that store holds a later
-login of T than T's snapshot.** Every directory bound to T and T's isolated homes read
-that store, and Claude refreshes it in place, so it can overtake the snapshot at any
-time. Copying an overtaken snapshot to the global login writes a login the server has
-already invalidated, and every terminal that reads the global login fails at its next
-refresh.
+**A switch to claude account T, and `kae run -s` of T, read T's own credential store
+before they act and file a later login of T into T's snapshot; neither stops on it.**
+Every directory bound to T and T's isolated homes read that store, and Claude
+refreshes it in place, so it can overtake the snapshot at any time. The harvest keeps
+the snapshot current for recovery.
 
-**Where the stop applies.** `kae use` copies no snapshot: it points the global login at
-T's managed login by reference ([CLI.md](CLI.md) § kae use Semantics), an
-independently issued login. It still harvests a later login into T's snapshot and
-marks it, below, and never stops on it. `kae use -i`, `kae run -i` and bound
-directories read the store itself and copy nothing, so they have no stop. `kae run -s`
-still copies the snapshot into the global login for its child, so the stop and the
-mark below hold for it alone.
+**No claude route copies the snapshot into the global login.** `kae use` points the
+global login at T's managed login by reference ([CLI.md](CLI.md) § kae use Semantics),
+and `kae run -s` points its child alone at that managed login ([CLI.md](CLI.md)
+§ kae run Semantics); both are independently issued logins. A later login in the store
+mattered only to a copy: the global login and the store would then hold one login, and
+the first of them to refresh signs the other out. So a later login stops nothing and
+leaves no mark, and `kae use -i`, `kae run -i` and bound directories, which read the
+store itself, have nothing to check.
 
 The harvests above are safe because the store they read is the one about to be written
 or one about to lose its readers. A switch's store is neither: its readers keep reading
-it. So the check harvests the later login into T's snapshot, which keeps the snapshot
-current for recovery, and `kae run -s` does not copy it on, because the global login and
-the store would then hold one login and the first of them to refresh signs the other
-out. It stops with exit 10 before its backup and names `kae run -i`, which reads the
-store without a copy.
-
-**The stop outlasts the harvest.** Once the later login is in the snapshot, the store
-holds the snapshot's own login, which on its own only warns. So the harvest, by
-`kae use` as well, leaves a mark on T's account metadata: the harvested login's access
-expiry and the capture time the harvest gave the snapshot, nothing derived from a
-credential value ([DATA-MODEL.md](DATA-MODEL.md) § Account Snapshot Metadata). While T's
-snapshot still has both, and T's store holds that same login as kae reads it, every
-later `kae run -s` of T stops the same way. A store that is empty, unreadable or holds
-another login does not stop on the mark. Any later capture of T, such as
-`kae add --restore claude T`, gives the snapshot another capture time, so the mark no
-longer matches and `kae run -s` proceeds. The stale mark is harmless and stays until a
-later harvest replaces it.
+it. Filing its later login into the snapshot is safe for another reason: neither a
+switch nor `kae run -s` applies a claude snapshot to the global login, so the snapshot
+holding the store's login puts no second live copy anywhere.
 
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers
@@ -457,8 +441,6 @@ snapshot's (`CompareOwner`, as § Recapturing the switch target's own live login
 it), because a reader's identity cache can be a label kae itself wrote at a bind. A later
 copy kae cannot attribute, or whose recorded owner differs, is reported and left in
 place; a copy that the readers attribute to another account is not reported.
-A store that holds the snapshot's own login, the state a bind leaves, does not stop
-`kae run -s`: it warns that the global login and the store will share one login.
 The account's managed login is an independently issued login and is not harvested.
 
 ## When a refusal destroys instead of preserving
@@ -467,7 +449,7 @@ The account's managed login is an independently issued login and is not harveste
 not.** The attribution and ordering guards read the same predicates on both sides of a
 seam whose consequences invert. `dirIdentityConfirms` and `liveLoginMatchesBackup`
 decline to *overwrite* or *delete*, so refusing keeps what exists. The two recaptures
-(`kae use`'s switch-away and `kae run -s`'s post-child pass, through
+(`kae use`'s switch-away and `kae run -s`'s post-child pass, which copies codex alone, through
 `keepSnapshotIdentity`, `liveOwnerDiffers`, `recaptureWouldDowngrade` and
 `credentialConflicted`) decline
 to *preserve*, and their caller then overwrites
@@ -528,7 +510,9 @@ for the three wordings.
 
 ## A restore is not unconditional
 
-**A restore is not unconditional, and the two paths answer differently.** `run -s`
+**A restore is not unconditional, and the two paths answer differently.** (`run -s`
+copies codex alone; a claude child runs on the managed login and leaves the global login
+as it is, § Checking the switch target's account store.) `run -s`
 restores a dead or un-orderable recorded copy rather than skipping — otherwise the
 account it applied for one child stays in the real home for good — while `kae rollback`
 reports one and restores anyway. Ordering never establishes *whose* login two copies

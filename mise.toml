@@ -137,10 +137,11 @@ description = "Stage an ad-hoc signed Apple Silicon Desktop release from this ch
 run = "bash scripts/desktop-rehearsal.sh"
 
 [tasks.release-smoke]
-description = "Run saved completion and per-account store smoke checks serially"
+description = "Run saved completion, per-account store and (on macOS) Claude relogin smoke checks serially"
 run = """
 bash scripts/smoke-run.sh '## Shell completion for'
 bash scripts/smoke-run.sh '## Switching a per-account credential store'
+if [ "$(uname -s)" = Darwin ]; then bash scripts/smoke-run.sh '## Claude shared-config relogin CLI fixture'; fi
 """
 
 [tasks.docs-check]

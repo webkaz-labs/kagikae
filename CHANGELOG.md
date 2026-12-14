@@ -78,8 +78,9 @@
     its own shows that label first. A `/login` as another account than kae's
     current one adds a warning to the ordinary terminal's statusline and to
     the stderr of `kae ls`, `kae status` and `kae use`, naming
-    `kae relogin claude <account>`, followed by `kae use claude <account>`
-    while the real Claude user settings name no credential directory.
+    `kae relogin claude <account>`, followed, on macOS, by
+    `kae use claude <account>` while the real Claude user settings name no
+    credential directory.
   - The automatic job's worker exits `0` (Codex) or `5` (Claude) when it
     stops on a stale executable binding. The Codex stop clears on the job's
     next pass or `kae relogin --automatic enable`.

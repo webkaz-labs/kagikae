@@ -707,8 +707,9 @@ isolated home when the saved token expires. See
 
 "at this pace, about … until the limit" is a conditional estimate from eligible
 responses, with a stable reset and at least three points spanning twenty minutes.
-A cache replay adds no point. Changes in credentials, scope,
-reset or pace can prevent a number; a successful response does not prove a new
+A cache replay adds no point. Changes in credentials, scope or
+reset can prevent a number, and an uneven pace shows a rough estimate instead;
+a successful response does not prove a new
 provider measurement or predict the next burst. Watch shows a window's forecast
 or why it is unavailable beside its usage. A recorded 100% window with a known
 future reset shows the countdown and local date, weekday, time and UTC offset,

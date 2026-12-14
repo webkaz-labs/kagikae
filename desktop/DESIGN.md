@@ -1163,6 +1163,11 @@ response and a matching reset time. The period tooltip and account's accessible
 description use the same validated approximate outlook or observed flat trend
 as the detail when available. In the detail, an App Server reading received
 without a forecast says the outlook for that reading is unavailable.
+The outlook also lists the CLI's rough estimate for an uneven pace (an
+`unstable` forecast with `rough.limit_at` before its reset) under the same
+fresh-response and matching-reset checks. The row and the next-estimate action
+label it rough with the existing rough wording and basis, and the row opens
+its account detail like other estimates.
 If the filtered outlook has no events, report unverified reset continuity
 first, then an elapsed estimate from a fresh response, then warmup. Otherwise
 show a common reason when the current windows all report flat usage, unstable

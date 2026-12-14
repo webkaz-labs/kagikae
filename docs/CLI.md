@@ -4426,8 +4426,11 @@ The account-scoped period report is `kae quota history --account`
 trend's twelve-point limit.
 
 Forecasts with projected trend or history can include a `rough` object when
-the primary state is `insufficient_history` or `unstable` and the validated
-endpoints show increasing consumption over at least five minutes. The object
+the primary state is `insufficient_history` and the validated trend endpoints
+show increasing consumption over at least five minutes, or when the state is
+`unstable` only because the adjacent-rate spread exceeds the endpoint pace.
+An `unstable` rough estimate uses the estimator's endpoint pace; an invalid
+or decreasing percentage has none. The object
 is present when the CLI has a rough estimate. `reset_at` alone means reset first. `limit_at` gives the estimated arrival time when it precedes
 `reset_at`. The timestamps are UTC RFC3339Nano. The estimate uses the original
 last observation and the earliest applicable reset. This object keeps the
@@ -4525,8 +4528,11 @@ in each adjacent change: each rate's range spans that change plus or minus one
 point over its interval, and the spread is the gap between the highest range
 minimum and the lowest range maximum. A slow window reported in whole percent,
 such as 83, 83 and 84% ten minutes apart, keeps a numeric result; a burst, stop
-or acceleration beyond that resolution is `unstable`. A latest observation
-fifteen minutes old or older is stale.
+or acceleration beyond that resolution and the endpoint pace is `unstable`
+with a rough estimate at the endpoint pace (`rough` above). Human quota text
+shows that estimate, labeled rough, in place of the `unstable` reason until
+its response is fifteen minutes old. A latest
+observation fifteen minutes old or older is stale.
 These are initial estimation rules, not a prediction-accuracy guarantee; a new
 burst, stop or acceleration can change the result immediately.
 
@@ -4551,7 +4557,7 @@ usage, is never `numeric`.
 | `missing_reset` | No usable reset deadline while usage is above 0% |
 | `reset_continuity_unknown` | Deadlines are discontinuous or the earliest applicable reset has passed |
 | `reset_first` | The applicable reset deadline occurs before or at the projected crossing or the required whole-second ETA |
-| `unstable` | Percentage/rate changes are invalid, decreasing or too uneven |
+| `unstable` | Percentage/rate changes are invalid, decreasing or too uneven; too uneven alone keeps a rough estimate |
 | `clock_reversed` | Response times repeat or move backward, or the client clock moves backward |
 
 `kae quota history [--json]` reads retained statistics; it does not request usage

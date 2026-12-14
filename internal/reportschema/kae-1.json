@@ -3137,6 +3137,9 @@
         "ordinary_relogin_account": {
           "type": "string"
         },
+        "ordinary_relogin_command": {
+          "$ref": "#/$defs/relogin_command"
+        },
         "ordinary_relogin_generation": {
           "$ref": "#/$defs/timestamp"
         },

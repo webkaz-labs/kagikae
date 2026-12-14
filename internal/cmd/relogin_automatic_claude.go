@@ -32,7 +32,10 @@ var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPas
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
-	OrdinaryReloginAccount    string    `json:"ordinary_relogin_account,omitempty"`
+	OrdinaryReloginAccount string `json:"ordinary_relogin_account,omitempty"`
+	// OrdinaryReloginCommand is the re-login ordinaryRelogin names, so that
+	// readers copy it instead of composing one.
+	OrdinaryReloginCommand    []string  `json:"ordinary_relogin_command,omitempty"`
 	OrdinaryReloginGeneration time.Time `json:"ordinary_relogin_generation,omitzero"`
 	OrdinaryObservation       string    `json:"ordinary_observation,omitempty"`
 	ordinaryClaudeLoginEstimate
@@ -139,7 +142,7 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 	if name, generation := app.ordinaryClaudeReloginDue(ctx); name != "" &&
 		(!withGeneration || !generation.IsZero()) && app.claudeOrdinaryObservationConsented() {
 		report.OrdinaryReloginAccount = name
-		report.ordinaryRelogin = app.ordinaryClaudeReloginGuide(name)
+		report.OrdinaryReloginCommand, report.ordinaryRelogin = app.ordinaryClaudeRelogin(name)
 		if withGeneration {
 			report.OrdinaryReloginGeneration = generation
 		}

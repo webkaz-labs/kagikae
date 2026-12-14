@@ -83,7 +83,7 @@ func TestQuotaSnapshotGlobalSelection(t *testing.T) {
 			report := quotaSnapshot{SelectionState: constants.QuotaSelectionState(tc.selection), GlobalIsolated: tc.isolated, Phase: constants.QuotaPhase(tc.phase), Accounts: []quotaAccount{
 				{Tool: constants.ToolClaude, Account: "main", Active: new(true)},
 			}}
-			report.setAccountDecisions()
+			report.setAccountDecisions(true)
 			if (report.GlobalSelection == nil) != (tc.want == nil) || tc.want != nil && !slices.Equal(*report.GlobalSelection, *tc.want) {
 				t.Fatalf("selection = %+v, want %+v", report.GlobalSelection, tc.want)
 			}

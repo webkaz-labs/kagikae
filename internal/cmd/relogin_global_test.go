@@ -143,14 +143,71 @@ func TestGlobalReloginRefusedUnderTheReference(t *testing.T) {
 	// An ordinary sign-in reminder names the re-login that renews the login
 	// the ordinary terminal reads: the managed one under the reference, the
 	// global one without it.
-	if got := app.ordinaryClaudeReloginGuide("main").Error(); !strings.Contains(got, "run: kae relogin claude main") {
-		t.Errorf("reminder under the reference: %q", got)
+	if argv, guide := app.ordinaryClaudeRelogin("main"); !strings.Contains(guide.Error(), "run: kae relogin claude main") ||
+		!slices.Equal(argv, []string{"kae", "relogin", "claude", "main"}) {
+		t.Errorf("reminder under the reference: %q %q", argv, guide.Error())
 	}
 	if err := os.Remove(app.claudeUserSettingsPath()); err != nil {
 		t.Fatal(err)
 	}
-	if got := app.ordinaryClaudeReloginGuide("main").Error(); !strings.HasSuffix(got, "run: kae relogin claude") {
-		t.Errorf("reminder without the reference: %q", got)
+	if argv, guide := app.ordinaryClaudeRelogin("main"); !strings.HasSuffix(guide.Error(), "run: kae relogin claude") ||
+		!slices.Equal(argv, []string{"kae", "relogin", "claude"}) {
+		t.Errorf("reminder without the reference: %q %q", argv, guide.Error())
+	}
+}
+
+// While the user settings name a managed login, the named re-login keeps
+// selecting it where that re-login cannot run, and says why: the global login
+// it would otherwise pick is refused (docs/CLI.md § Named Claude relogin).
+// The messages and relogin_command name it too.
+func TestNamedClaudeReloginKeepsTheManagedLoginUnderTheReference(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  func(*App)
+		exit int
+		why  string
+	}{
+		{"linux", func(app *App) { app.Env.GOOS = "linux" }, constants.ExitUnsupported, "requires macOS"},
+		{"authentication override", func(app *App) {
+			getenv := app.Env.Getenv
+			app.Env.Getenv = func(key string) string {
+				if key == "CLAUDE_CODE_USE_BEDROCK" {
+					return "1"
+				}
+				return getenv(key)
+			}
+		}, constants.ExitUnsafeRefused, "remove the Claude authentication overrides"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := expiredActiveMain(t)
+			seedClaude(t, app, sideToken, "side-uuid")
+			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+			seedManagedLoginsOf(t, app, "main", "side")
+			mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
+			app.Env.GOOS, app.Env.LookPath = "darwin", managedClaudeFixtureLookPath
+			tc.env(app)
+			if app.claudeManagedReloginAvailable() || !app.ordinaryClaudeReadsManagedLogin() {
+				t.Fatal("the fixture should name a managed login where its re-login cannot run")
+			}
+			ctx := t.Context()
+			for _, name := range []string{"main", "side"} {
+				if scope, err := app.namedClaudeReloginScope(ctx, name, ""); scope != constants.ReloginScopeSharedRun || err != nil {
+					t.Fatalf("%s: scope = %q, %v", name, scope, err)
+				}
+				route := app.loginRoute(constants.ToolClaude, name == "main")
+				if got := accountReloginCommand(constants.ToolClaude, name, route); !slices.Equal(got, claudeReloginArgv(name)) {
+					t.Errorf("%s: relogin_command %q", name, got)
+				}
+				if got := accountLoginRemedy(constants.ToolClaude, name, route).Error(); !strings.HasSuffix(got, claudeReloginCommand(name)) {
+					t.Errorf("%s: remedy %q", name, got)
+				}
+			}
+			_, err := app.checkManagedClaudeRelogin(ctx, "side", true)
+			if got := fmt.Sprint(err); exitOf(err) != tc.exit || !strings.Contains(got, "ordinary Claude terminals read the managed login") ||
+				!strings.Contains(got, tc.why) {
+				t.Fatalf("refusal = exit %d %q", exitOf(err), got)
+			}
+		})
 	}
 }
 

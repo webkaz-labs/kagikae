@@ -52,12 +52,14 @@ func globalSelections(rows []selectionCandidate, isolated map[string]string) []g
 	return out
 }
 
-func (report *lsReport) setAccountDecisions(isolated map[string]string) {
+// managedClaude is claudeNamedReloginSelectsManaged, which picks each Claude
+// row's relogin_command (accountReloginCommand).
+func (report *lsReport) setAccountDecisions(isolated map[string]string, managedClaude bool) {
 	rows := make([]selectionCandidate, 0, len(report.Accounts))
 	for i := range report.Accounts {
 		item := &report.Accounts[i]
 		item.ReloginWarningStore = reloginWarningStore(string(item.Tool), item.Account, item.SharedConfigLoginAt, isolated)
-		item.ReloginCommand = accountReloginCommand(string(item.Tool), item.Account)
+		item.ReloginCommand = accountReloginCommand(string(item.Tool), item.Account, loginRoute{active: item.Active, managedClaude: managedClaude})
 		rows = append(rows, selectionCandidate{string(item.Tool), item.Account, item.Active})
 	}
 	report.GlobalSelection = globalSelections(rows, isolated)
@@ -77,8 +79,9 @@ func (report *quotaSnapshot) isolatedSelections() (isolated map[string]string, k
 }
 
 // An unknown selection leaves both decisions absent. A baseline precedes the
-// managed-login lookup, so it carries only the selection.
-func (report *quotaSnapshot) setAccountDecisions() {
+// managed-login lookup, so it carries only the selection. managedClaude is as
+// lsReport.setAccountDecisions takes it.
+func (report *quotaSnapshot) setAccountDecisions(managedClaude bool) {
 	isolated, known := report.isolatedSelections()
 	if !known {
 		return
@@ -88,7 +91,8 @@ func (report *quotaSnapshot) setAccountDecisions() {
 		row := &report.Accounts[i]
 		if report.Phase != constants.QuotaPhaseBaseline {
 			row.ReloginWarningStore = reloginWarningStore(string(row.Tool), row.Account, row.SharedConfigLoginAt, isolated)
-			row.ReloginCommand = accountReloginCommand(string(row.Tool), row.Account)
+			row.ReloginCommand = accountReloginCommand(string(row.Tool), row.Account,
+				loginRoute{active: row.Active != nil && *row.Active, managedClaude: managedClaude})
 		}
 		rows = append(rows, selectionCandidate{string(row.Tool), row.Account, row.Active != nil && *row.Active})
 	}

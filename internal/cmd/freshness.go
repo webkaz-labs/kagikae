@@ -118,9 +118,9 @@ func (app *App) snapshotFreshnessWarning(ctx context.Context, be secret.Backend,
 	cred := credentialStateAt(info, now)
 	switch cred.State {
 	case constants.CredentialStale:
-		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, app.loginRoute(active))), cred.State, nil
+		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, app.loginRoute(acc.Tool, active))), cred.State, nil
 	case constants.CredentialExpiring:
-		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, app.loginRoute(active))), cred.State, nil
+		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, app.loginRoute(acc.Tool, active))), cred.State, nil
 	}
 	return message{}, cred.State, nil
 }
@@ -823,7 +823,7 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 	// The three guards read the same snapshot payloads; read each once.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
-	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, route: app.loginRoute(active)}
+	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, route: app.loginRoute(plan.Tool, active)}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) ||
 		!ownerCheckedAgainstProfile && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
 		return refusal
@@ -1048,15 +1048,20 @@ func reloginRemedy(tool string) message {
 type loginRoute struct {
 	// active: the account is its tool's active one (globalLoginRemedy).
 	active bool
-	// managedClaude: the named Claude relogin renews the account's managed
-	// login here (claudeManagedReloginAvailable). Without it a Claude remedy
-	// names the global login, as every other tool's does.
+	// managedClaude: the named Claude relogin selects the account's managed
+	// login here (claudeNamedReloginSelectsManaged). Without it a Claude
+	// remedy names the global login, as every other tool's does.
 	managedClaude bool
 }
 
-// loginRoute is the route of an account whose active-ness the caller knows.
-func (app *App) loginRoute(active bool) loginRoute {
-	return loginRoute{active: active, managedClaude: app.claudeManagedReloginAvailable()}
+// loginRoute is the route of a tool's account whose active-ness the caller
+// knows. Only a Claude route looks up the managed relogin.
+func (app *App) loginRoute(tool string, active bool) loginRoute {
+	route := loginRoute{active: active}
+	if tool == constants.ToolClaude {
+		route.managedClaude = app.claudeNamedReloginSelectsManaged()
+	}
+	return route
 }
 
 // accountLoginRemedy is the login for accountName as a remedy clause, chosen by

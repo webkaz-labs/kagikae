@@ -143,11 +143,11 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	if tool == constants.ToolClaude && scope == "" {
 		// The preview infers what the named relogin would run, and refuses
 		// where it would refuse.
-		scopes, scopesErr := app.namedClaudeReloginScopes(ctx)
+		scopes, forced, scopesErr := app.namedClaudeReloginScopes(ctx)
 		if scopesErr != nil {
 			return finish(opts, scopesErr)
 		}
-		if len(scopes) == 1 {
+		if forced {
 			scope = scopes[0]
 			target, err = app.resolveReloginTarget(ctx, tool, name, scope)
 		} else {

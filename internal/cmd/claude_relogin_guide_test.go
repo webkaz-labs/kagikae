@@ -85,21 +85,62 @@ func TestClaudeReloginWithoutTheManagedRoute(t *testing.T) {
 			if scope, err := app.namedClaudeReloginScope(t.Context(), "main", ""); scope != "" || err != nil {
 				t.Fatalf("scope = %q, %v; want the earlier inference", scope, err)
 			}
+			// The text and the JSON relogin_command name the same global login.
 			for _, row := range []struct {
 				active bool
 				want   string
+				argv   []string
 			}{
-				{true, "run: kae relogin claude (captures"},
-				{false, "run: kae add --restore claude main"},
+				{true, "run: kae relogin claude (captures", []string{"kae", "relogin", "claude"}},
+				{false, "run: kae add --restore claude main", []string{"kae", "add", "--restore", "claude", "main"}},
 			} {
-				route := app.loginRoute(row.active)
+				route := app.loginRoute(constants.ToolClaude, row.active)
 				for _, m := range []message{accountLoginRemedy(constants.ToolClaude, "main", route), globalLoginRemedy(constants.ToolClaude, "main", route)} {
 					if got := m.Error(); !strings.Contains(got, row.want) || strings.Contains(got, "kae relogin claude main") {
 						t.Errorf("active=%v: %q", row.active, got)
 					}
 				}
+				if got := accountReloginCommand(constants.ToolClaude, "main", route); !slices.Equal(got, row.argv) {
+					t.Errorf("active=%v: relogin_command %q, want %q", row.active, got, row.argv)
+				}
 			}
 		})
+	}
+}
+
+// kae ls account --json names the same global login per row where the
+// managed re-login cannot run, so a reader that runs relogin_command does not
+// hit the exit a named form would (docs/CLI.md § kae ls Semantics).
+func TestLsReloginCommandOnLinux(t *testing.T) {
+	app := expiredActiveMain(t)
+	seedClaude(t, app, sideToken, "side-uuid")
+	mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+	app.Env.GOOS = "linux"
+	code, out := captureStdout(t, func() int { return runLsAccount(t.Context(), app, commonOpts{Format: formatJSON}) })
+	mustExit(t, constants.ExitOK, code, out)
+	var report struct {
+		Accounts []struct {
+			Account        string   `json:"account"`
+			Active         bool     `json:"active"`
+			ReloginCommand []string `json:"relogin_command"`
+		} `json:"accounts"`
+	}
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatal(err)
+	}
+	active := 0
+	for _, row := range report.Accounts {
+		want := []string{"kae", "add", "--restore", "claude", row.Account}
+		if row.Active {
+			active++
+			want = []string{"kae", "relogin", "claude"}
+		}
+		if !slices.Equal(row.ReloginCommand, want) {
+			t.Errorf("%s (active %v): relogin_command %q, want %q", row.Account, row.Active, row.ReloginCommand, want)
+		}
+	}
+	if len(report.Accounts) != 2 || active != 1 {
+		t.Fatalf("want one active and one other row: %s", out)
 	}
 }
 
@@ -124,11 +165,22 @@ func TestClaudeReloginCommandInErrorReports(t *testing.T) {
 	}
 }
 
-func TestAccountReloginCommandIsClaudeOnly(t *testing.T) {
-	if got := accountReloginCommand(constants.ToolClaude, "main"); !slices.Equal(got, []string{"kae", "relogin", "claude", "main"}) {
-		t.Fatalf("claude row command = %q", got)
-	}
-	if got := accountReloginCommand(constants.ToolCodex, "main"); got != nil {
-		t.Fatalf("codex row command = %q", got)
+// An account row's relogin_command is the re-login its messages name
+// (accountLoginRemedy), and only Claude rows carry one.
+func TestAccountReloginCommandFollowsTheRoute(t *testing.T) {
+	for _, tc := range []struct {
+		tool  string
+		route loginRoute
+		want  []string
+	}{
+		{constants.ToolClaude, loginRoute{managedClaude: true}, []string{"kae", "relogin", "claude", "main"}},
+		{constants.ToolClaude, loginRoute{active: true, managedClaude: true}, []string{"kae", "relogin", "claude", "main"}},
+		{constants.ToolClaude, loginRoute{active: true}, []string{"kae", "relogin", "claude"}},
+		{constants.ToolClaude, loginRoute{}, []string{"kae", "add", "--restore", "claude", "main"}},
+		{constants.ToolCodex, loginRoute{active: true, managedClaude: true}, nil},
+	} {
+		if got := accountReloginCommand(tc.tool, "main", tc.route); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %+v: %q, want %q", tc.tool, tc.route, got, tc.want)
+		}
 	}
 }

@@ -15,13 +15,19 @@ func claudeReloginArgv(account string) []string {
 	return []string{"kae", "relogin", constants.ToolClaude, account}
 }
 
-// accountReloginCommand is the relogin_command of an account row: the Claude
-// re-login for a Claude account, and nothing for other tools.
-func accountReloginCommand(tool, account string) []string {
-	if tool != constants.ToolClaude {
+// accountReloginCommand is the relogin_command of an account row: for a Claude
+// account the re-login its messages name, chosen by route as
+// accountLoginRemedy chooses it, and nothing for other tools.
+func accountReloginCommand(tool, account string, route loginRoute) []string {
+	switch {
+	case tool != constants.ToolClaude:
 		return nil
+	case route.managedClaude:
+		return claudeReloginArgv(account)
+	case route.active:
+		return []string{"kae", "relogin", constants.ToolClaude}
 	}
-	return claudeReloginArgv(account)
+	return []string{"kae", "add", "--restore", constants.ToolClaude, account}
 }
 
 // refuseUnreadClaudeGlobalLogin refuses a login into the global Claude item
@@ -53,15 +59,16 @@ func (app *App) ordinaryClaudeReadsManagedLogin() bool {
 	return err == nil && ref.Present && claudeManagedLinePlace(app.Paths, ref.Value) != ""
 }
 
-// ordinaryClaudeReloginGuide is the re-login an ordinary sign-in reminder for
-// account names: the one Claude re-login while the ordinary terminal reads a
-// managed login, otherwise the global re-login of the active account, which
-// the ordinary terminal reads (docs/CLI.md § Recovery guidance).
-func (app *App) ordinaryClaudeReloginGuide(account string) message {
+// ordinaryClaudeRelogin is the re-login an ordinary sign-in reminder for
+// account names, as an argument vector and as a remedy clause: the one Claude
+// re-login while the ordinary terminal reads a managed login, otherwise the
+// global re-login of the active account, which the ordinary terminal reads
+// (docs/CLI.md § Recovery guidance, § Automatic login maintenance).
+func (app *App) ordinaryClaudeRelogin(account string) ([]string, message) {
 	if app.ordinaryClaudeReadsManagedLogin() {
-		return claudeReloginGuide(account)
+		return claudeReloginArgv(account), claudeReloginGuide(account)
 	}
-	return msgf("to sign in again outside a bound directory, run: kae relogin claude")
+	return []string{"kae", "relogin", constants.ToolClaude}, msgf("to sign in again outside a bound directory, run: kae relogin claude")
 }
 
 // claudeReloginCommand is claudeReloginArgv as the command line a message names.

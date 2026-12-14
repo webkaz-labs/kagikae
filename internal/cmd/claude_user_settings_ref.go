@@ -92,6 +92,14 @@ func (app *App) claudeUserSettingsReferenced() bool {
 	return err != nil || ref.Present && ref.Value != ""
 }
 
+// ordinaryClaudeReadsManagedLogin reports whether the real user settings name
+// one of kae's managed logins, which the ordinary terminal then reads instead
+// of the global login. Settings kae cannot read count as no.
+func (app *App) ordinaryClaudeReadsManagedLogin() bool {
+	ref, err := app.readClaudeUserSettingsRef()
+	return err == nil && ref.Present && claudeManagedLinePlace(app.Paths, ref.Value) != ""
+}
+
 // claudeUserSettingsReferenceAccount is the account whose managed login the real
 // user settings name while kae's real-home record names it too, so ordinary
 // terminals use it and its managed login moves with the account's selection. It

@@ -1064,16 +1064,26 @@ func (app *App) loginRoute(tool string, active bool) loginRoute {
 	return route
 }
 
-// accountLoginRemedy is the login for accountName as a remedy clause, chosen by
-// route as globalLoginRemedy says. Only for a tool with a login command.
+// accountLoginRemedy is the login for accountName as a remedy clause
+// (accountLogin).
 func accountLoginRemedy(tool, accountName string, route loginRoute) message {
-	if tool == constants.ToolClaude && route.managedClaude {
-		return claudeReloginGuide(accountName)
+	_, clause := accountLogin(tool, accountName, route)
+	return clause
+}
+
+// accountLogin is the login for accountName, chosen by route as
+// globalLoginRemedy says, as an argument vector and as a remedy clause from one
+// branch, so the command a report carries and the one its message names stay
+// the same. Only for a tool with a login command.
+func accountLogin(tool, accountName string, route loginRoute) ([]string, message) {
+	switch {
+	case tool == constants.ToolClaude && route.managedClaude:
+		return claudeReloginArgv(accountName), claudeReloginGuide(accountName)
+	case route.active:
+		return []string{"kae", "relogin", tool}, reloginRemedy(tool)
 	}
-	if route.active {
-		return reloginRemedy(tool)
-	}
-	return msgf("to log in as that account, run: kae add --restore %s %s (captures the new login and restores the previous live state)", tool, accountName)
+	return []string{"kae", "add", "--restore", tool, accountName},
+		msgf("to log in as that account, run: kae add --restore %s %s (captures the new login and restores the previous live state)", tool, accountName)
 }
 
 // globalLoginRemedy names the login for one account snapshot. A Claude account

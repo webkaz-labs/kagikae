@@ -16,18 +16,14 @@ func claudeReloginArgv(account string) []string {
 }
 
 // accountReloginCommand is the relogin_command of an account row: for a Claude
-// account the re-login its messages name, chosen by route as
-// accountLoginRemedy chooses it, and nothing for other tools.
+// account the re-login its messages name (accountLogin), and nothing for other
+// tools.
 func accountReloginCommand(tool, account string, route loginRoute) []string {
-	switch {
-	case tool != constants.ToolClaude:
+	if tool != constants.ToolClaude {
 		return nil
-	case route.managedClaude:
-		return claudeReloginArgv(account)
-	case route.active:
-		return []string{"kae", "relogin", constants.ToolClaude}
 	}
-	return []string{"kae", "add", "--restore", constants.ToolClaude, account}
+	argv, _ := accountLogin(tool, account, route)
+	return argv
 }
 
 // refuseUnreadClaudeGlobalLogin refuses a login into the global Claude item
@@ -49,14 +45,6 @@ func (app *App) refuseUnreadClaudeGlobalLogin(account string) error {
 	}
 	return errf(constants.ExitUnsafeRefused, "ordinary Claude terminals use the managed login of each account, not the global login this would update; %s", claudeReloginGuide(account)).
 		withReason(constants.ReloginReasonOrdinaryUsesManagedLogin).withClaudeRelogin(account)
-}
-
-// ordinaryClaudeReadsManagedLogin reports whether the real user settings name
-// one of kae's managed logins, which the ordinary terminal then reads instead
-// of the global login. Settings kae cannot read count as no.
-func (app *App) ordinaryClaudeReadsManagedLogin() bool {
-	ref, err := app.readClaudeUserSettingsRef()
-	return err == nil && ref.Present && claudeManagedLinePlace(app.Paths, ref.Value) != ""
 }
 
 // ordinaryClaudeRelogin is the re-login an ordinary sign-in reminder for

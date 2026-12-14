@@ -26,7 +26,7 @@ import (
 type autoStoreKeychain struct{ payload string }
 
 func (f *autoStoreKeychain) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, f.answer, f.answerInput)
+	return runnertest.AnswerProc(ctx, req, f.answer, nil)
 }
 
 func (f *autoStoreKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -40,10 +40,6 @@ func (f *autoStoreKeychain) answer(_ context.Context, name string, args ...strin
 		return f.payload + "\n", "", 0
 	}
 	return "attributes", "", 0
-}
-
-func (f *autoStoreKeychain) answerInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
-	return f.answer(ctx, name, args...)
 }
 
 // The login is the one event that can move where a store's credential lives, so the
@@ -118,7 +114,7 @@ type recordingKeychain struct {
 }
 
 func (f *recordingKeychain) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, f.answer, f.answerInput)
+	return runnertest.AnswerProc(ctx, req, f.answer, nil)
 }
 
 func (f *recordingKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -130,10 +126,6 @@ func (f *recordingKeychain) answer(_ context.Context, name string, args ...strin
 		return f.payload + "\n", "", 0
 	}
 	return "attributes", "", 0
-}
-
-func (f *recordingKeychain) answerInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
-	return f.answer(ctx, name, args...)
 }
 
 // argValue returns the value following flag in argv.

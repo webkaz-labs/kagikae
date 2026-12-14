@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -262,7 +263,7 @@ type fakeRunner struct {
 }
 
 func (f *fakeRunner) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, f.answer, f.answerInput)
+	return runnertest.AnswerProc(ctx, req, f.answer, nil)
 }
 
 func (f *fakeRunner) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -308,10 +309,6 @@ func (f *fakeRunner) answer(_ context.Context, name string, args ...string) (str
 		return "", "", 0
 	}
 	return "", "unexpected args", 1
-}
-
-func (f *fakeRunner) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return f.answer(ctx, name, args...)
 }
 
 func TestKeychainKindRoundTrip(t *testing.T) {
@@ -615,7 +612,7 @@ func flagVal(args []string, flag string) string {
 }
 
 func (f *acctFakeRunner) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, f.answer, f.answerInput)
+	return runnertest.AnswerProc(ctx, req, f.answer, nil)
 }
 
 func (f *acctFakeRunner) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -645,18 +642,27 @@ func (f *acctFakeRunner) answer(_ context.Context, name string, args ...string) 
 		return "", "", 0
 	case "delete-generic-password":
 		if account == "" {
-			// A service-only delete removes *a* matching item regardless of account,
+			// A service-only delete removes a matching item regardless of account,
 			// which is the real CLI's behaviour and the hazard under a service holding
 			// several legitimate items. Modelled (rather than reported as not-found) so
-			// a regression to that form fails a test instead of passing silently.
+			// a regression to that form fails a test instead of passing silently; the
+			// double removes every item of the service, in key order, so the outcome
+			// does not depend on map iteration.
+			var matched []string
 			for k := range f.items {
 				if strings.HasPrefix(k, service+"\x00") {
-					delete(f.items, k)
-					f.writes = append(f.writes, "delete:"+k)
-					return "", "", 0
+					matched = append(matched, k)
 				}
 			}
-			return "", "security: ... could not be found ...", 44
+			if len(matched) == 0 {
+				return "", "security: ... could not be found ...", 44
+			}
+			slices.Sort(matched)
+			for _, k := range matched {
+				delete(f.items, k)
+				f.writes = append(f.writes, "delete:"+k)
+			}
+			return "", "", 0
 		}
 		key := acctKey(service, account)
 		if _, ok := f.items[key]; !ok {
@@ -667,10 +673,6 @@ func (f *acctFakeRunner) answer(_ context.Context, name string, args ...string) 
 		return "", "", 0
 	}
 	return "", "unexpected args", 1
-}
-
-func (f *acctFakeRunner) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return f.answer(ctx, name, args...)
 }
 
 // TestKeychainMatchAccountScopesToAccount covers agy's gemini/antigravity item:

@@ -142,7 +142,7 @@ type geminiSim struct {
 func (k *geminiSim) key(service, account string) string { return service + "\x00" + account }
 
 func (k *geminiSim) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, k.answer, k.answerInput)
+	return runnertest.AnswerProc(ctx, req, k.answer, nil)
 }
 
 func (k *geminiSim) answer(_ context.Context, _ string, args ...string) (string, string, int) {
@@ -171,10 +171,6 @@ func (k *geminiSim) answer(_ context.Context, _ string, args ...string) (string,
 		return "", "", 0
 	}
 	return "", "", 0
-}
-
-func (k *geminiSim) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return k.answer(ctx, name, args...)
 }
 
 // On macOS, agy capture/use round-trip through the gemini/antigravity

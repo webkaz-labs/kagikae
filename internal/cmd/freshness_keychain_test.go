@@ -44,7 +44,7 @@ func valueAfter(args []string, flag string) string {
 }
 
 func (k *keychainSim) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, k.answer, k.answerInput)
+	return runnertest.AnswerProc(ctx, req, k.answer, nil)
 }
 
 func (k *keychainSim) answer(_ context.Context, _ string, args ...string) (string, string, int) {
@@ -94,10 +94,6 @@ func (k *keychainSim) answer(_ context.Context, _ string, args ...string) (strin
 	return "", "", 0
 }
 
-func (k *keychainSim) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return k.answer(ctx, name, args...)
-}
-
 func TestKeychainSimRejectsUnscopedDelete(t *testing.T) {
 	sim := &keychainSim{payload: "fixture-payload", account: "main", present: true}
 	kc := keychain.Keychain{Run: sim}
@@ -125,7 +121,7 @@ type cursorKeychainSim struct {
 }
 
 func (k *cursorKeychainSim) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, k.answer, k.answerInput)
+	return runnertest.AnswerProc(ctx, req, k.answer, nil)
 }
 
 func (k *cursorKeychainSim) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -172,10 +168,6 @@ func (c cursorAgentLoggedIn) Run(ctx context.Context, req runner.Request) runner
 		return runner.Result{Stdout: "Logged in as you@example.com\n"}
 	}
 	return c.next.Run(ctx, req)
-}
-
-func (k *cursorKeychainSim) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
-	return k.answer(ctx, name, args...)
 }
 
 // Acceptance: a single switch performs at most one keychain payload read for

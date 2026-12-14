@@ -361,7 +361,7 @@ type serviceKeychain struct {
 }
 
 func (k *serviceKeychain) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, k.answer, k.answerInput)
+	return runnertest.AnswerProc(ctx, req, k.answer, nil)
 }
 
 func (k *serviceKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -379,10 +379,6 @@ func (k *serviceKeychain) answer(_ context.Context, name string, args ...string)
 		return payload + "\n", "", 0
 	}
 	return "keychain: \"login\"\nattributes:\n    \"acct\"<blob>=\"me\"\n", "", 0
-}
-
-func (k *serviceKeychain) answerInput(ctx context.Context, _, name string, args ...string) (string, string, int) {
-	return k.answer(ctx, name, args...)
 }
 
 func (k *serviceKeychain) take() int {

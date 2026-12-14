@@ -67,16 +67,19 @@
     settings name a managed login; elsewhere it keeps the earlier inference,
     and the re-login messages and `relogin_command` name the global login
     (`kae relogin claude` for the active account,
-    `kae add --restore claude <account>` otherwise). While the real Claude
-    user settings name no managed login, the messages for the active account
+    `kae add --restore claude <account>` otherwise). Where that relogin
+    renews the managed login and the real Claude user settings name no
+    credential directory, the messages for the active account
     add `kae use claude <account>` after that re-login; `relogin_command`
     stays the re-login.
   - Text output: a Claude statusline now starts with `kae:<account>`, the
     launch's account or, in an ordinary terminal, kae's current Claude
-    account, whenever kae knows it, so a statusline that combines kae's with its own shows that label first.
-    A `/login` as another account than kae's current one adds a warning to
-    the ordinary terminal's statusline and to the stderr of `kae ls`,
-    `kae status` and `kae use`, naming `kae relogin claude <account>`.
+    account, whenever kae knows it, so a statusline that combines kae's with
+    its own shows that label first. A `/login` as another account than kae's
+    current one adds a warning to the ordinary terminal's statusline and to
+    the stderr of `kae ls`, `kae status` and `kae use`, naming
+    `kae relogin claude <account>`, followed by `kae use claude <account>`
+    while the real Claude user settings name no credential directory.
   - The automatic job's worker exits `0` (Codex) or `5` (Claude) when it
     stops on a stale executable binding. The Codex stop clears on the job's
     next pass or `kae relogin --automatic enable`.
@@ -87,8 +90,8 @@
   earlier, including the kae an older app bundles
   (`kagikae.app/Contents/Helpers/kae`), read that file and drop the record when
   they rewrite `state.json`; a later relogin then no longer moves the reference,
-  and ordinary terminals stay on the old login. After the update, ordinary
-  Claude terminals still read the global login: run
+  and ordinary terminals stay on the old login. On macOS, after the update,
+  ordinary Claude terminals still read the global login: run
   `kae relogin claude <current account>` once, then
   `kae use claude <current account>`, so that they read the account's managed
   login. An automatic re-login job finds Codex and Claude again on each run but

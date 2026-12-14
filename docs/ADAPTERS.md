@@ -2078,6 +2078,12 @@ Kae copies those fields into the private configuration while preserving local
 values. Launch and relogin retain previously inherited workspace trust while
 the shared source still confirms it. Relogin uses the outgoing store's
 inheritance records to revalidate trust for workspaces beyond the current one.
+Relogin also carries the outgoing store's private workspace trust
+(`hasTrustDialogAccepted: true` with no inheritance record, for any workspace)
+into the new store. It moves whether or not the workspace directory still
+exists or the shared source has the record, and kae does not prune it. Any other
+private setting that the new store would not hold stops relogin with
+`claude_settings_conflict`.
 Per-workspace disabled MCP servers are omitted. If a shared
 value is withdrawn while an account is active, a new launch returns
 `lock_busy` until it can apply the change exclusively.

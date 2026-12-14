@@ -200,12 +200,15 @@ Acceptance checks:
   The card fits its contents up to the space available in the lower half. It
   leaves the provider and account visible in the heading, with Switch options
   when available. Put remaining capacity, the reset and the eligible estimate
-  in each period card. Without an eligible estimate, the card shows a short
-  state word or an info icon; the full reason is its tooltip and accessibility
-  description and is listed in the estimate-and-response disclosure. Show the two periods side by side at standard text size
-  when they fit, and stack them at narrower widths or larger text sizes. A
-  single observation is a dated point in the corresponding card. A replay with
-  matching saved history uses the dated saved points. Keep provenance and
+  in each period card. Without an eligible estimate, a reason that comes from a
+  failed, refreshing, waiting, inactive or stale reading stays visible as a
+  short word in the warning color, such as "Reading failed" (「取得失敗」) or
+  "Refreshing" (「更新中」); any other reason is a short state word or an info
+  icon. The full reason is the tooltip and accessibility description and is
+  listed in the estimate-and-response disclosure. Show the two periods side by
+  side at standard text size when they fit, and stack them at narrower widths
+  or larger text sizes. A single observation is a dated point in the
+  corresponding card. A replay with matching saved history uses the dated saved points. Keep provenance and
   credential evidence available on demand. Close the card with Escape or a
   click outside it, including on the selected row. The outside click only
   dismisses the card. Focus returns
@@ -1197,11 +1200,15 @@ segment for each window with its recorded time. A single reading has a dot and
 a short status. Any historical estimate uses the observation as its time origin
 and appears separately from current forecasts. When the reset-period chart below
 shows the same window, the chart already plots those readings: omit the saved
-segment and put its historical estimate on one line under that chart. The period
-card then leaves out its short unavailable state, so the period shows a single
-estimate statement; the reason stays in the card's tooltip, accessibility
-description and the estimate-and-response disclosure. When there are no live events,
-Outlook shows saved segments under their own heading. When every period of an
+segment and put its historical estimate on one line under that chart, only when
+the saved segment ends in the chart's reset period. The estimate's tooltip
+gives its recording time. The period card then leaves out its short
+unavailable state, so the period shows a single estimate statement; the reason
+stays in the card's tooltip, accessibility description and the
+estimate-and-response disclosure. A rejected authentication or a reason from a
+failed, refreshing, waiting, inactive or stale reading is not folded and keeps
+its warning word. When there are no live events, Outlook shows saved segments
+under their own heading. When every period of an
 account shares the same recording minute, its saved card shows that time once
 beside the account name; otherwise each period keeps its own. The card's
 accessibility description keeps each period's time. Each account's saved
@@ -1245,8 +1252,9 @@ previous period and the highest pace. "If the previous period repeats" (「前�
 the previous readings end; it is text only, changes no estimate or pick, and
 disappears once its starting reading is fifteen minutes old. It stays visible
 in a short form, such as "Previous pace: limit 20:30–20:40" (「前回ペース:
-20:30〜20:40 に上限」), that omits the date on the current local day; its
-tooltip and accessibility description give the full sentence. The
+20:30〜20:40 に上限」), that omits the date on the current local day and
+the end's date when it falls on the start's day; its tooltip and accessibility
+description give the full sentence. The
 chart has no live-trend point limit and appears only in account details, so
 overview rows keep their height.
 

@@ -61,9 +61,10 @@
 
 - Native account details and the quota outlook repeat less text. A charted
   period's saved estimate sits under its chart instead of on a second saved
-  line. An unavailable reason is a short word or info icon beside its period,
-  and the reasons and an unknown response time move into Estimate and response
-  details. The previous-period legend and the "Previous pace" line are shorter,
+  line. An unavailable reason is a short word or info icon beside its period;
+  a failed, refreshing, waiting, inactive or stale reading keeps a short word in
+  the warning color. The reasons and an unknown response time move into Estimate
+  and response details. The previous-period legend and the "Previous pace" line are shorter,
   with the full sentence in the tooltip and for assistive technology. An outlook
   card shows a shared recording time once.
 

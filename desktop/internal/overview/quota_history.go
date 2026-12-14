@@ -128,12 +128,10 @@ func (a *App) savedQuotaOutlook(c *ui.Context) {
 	ui.Scroll(c.Key("saved-quota-outlook")).FillWidth().Grow(1).Children(func() {
 		for _, row := range rows {
 			key := forecastSavedPrefix + row.key()
-			route := forecastDetailRoute{account: row.key(), event: key}
 			button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).
 				Label(strings.Replace(row.key(), "/", " / ", 1)).Description(a.savedQuotaSummary(row)+" · "+a.text("forecastOpenAccount")).
 				FocusBind(&a.focusTarget, key).OnClick(func() {
-				a.forecastDetail = route
-				a.focusTarget = "back"
+				a.openForecastDetail(forecastDetailRoute{account: row.key(), event: key})
 			})
 			if button.Hovered() {
 				button.Background(t.SurfaceHover)
@@ -154,7 +152,8 @@ func (a *App) savedQuotaOutlook(c *ui.Context) {
 	})
 }
 
-// savedQuotaSummary names each saved period with its last usage for the card's accessible description.
+// savedQuotaSummary gives each saved period's usage, estimate, recording time and
+// trend for the card's accessible description, which replaces its inner texts.
 func (a *App) savedQuotaSummary(row Account) string {
 	parts := make([]string, 0, len(row.QuotaHistory))
 	for _, entry := range row.QuotaHistory {
@@ -162,20 +161,37 @@ func (a *App) savedQuotaSummary(row Account) string {
 			continue
 		}
 		last := entry.Trend[len(entry.Trend)-1]
-		parts = append(parts, windowName(Window{ID: entry.ID, Minutes: entry.Minutes})+" · "+usagePercent(last.used)+" "+a.text("used"))
+		label := windowName(Window{ID: entry.ID, Minutes: entry.Minutes}) + " · " + usagePercent(last.used) + " " + a.text("used")
+		parts = append(parts, strings.Join([]string{
+			label, a.historicalQuotaEstimate(entry, last.at),
+			fmt.Sprintf(a.text("forecastHistoryRecorded"), last.at.Local().Format("01/02 15:04")), a.quotaHistoryDescription(entry),
+		}, " · "))
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, "; ")
+}
+
+// savedOutlookCardShown reports whether the saved Outlook draws this card now.
+func (a *App) savedOutlookCardShown(event string, events []limitEvent) bool {
+	return a.live && len(events) == 0 && slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool {
+		return len(row.QuotaHistory) != 0 && forecastSavedPrefix+row.key() == event
+	})
+}
+
+func isSavedForecastEvent(event string) bool { return strings.HasPrefix(event, forecastSavedPrefix) }
+
+func (a *App) quotaHistoryDescription(f Forecast) string {
+	hint := a.quotaTrendHint(f.Trend)
+	if hint == "" {
+		hint = a.text("forecastHistoryOne")
+	}
+	return a.fullResetTime(f.Trend[len(f.Trend)-1].at) + " · " + hint
 }
 
 func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quotaChartSpan) {
 	t := c.Theme()
 	last := f.Trend[len(f.Trend)-1]
 	timeLabel := a.fullResetTime(last.at)
-	hint := a.quotaTrendHint(f.Trend)
-	if hint == "" {
-		hint = a.text("forecastHistoryOne")
-	}
-	description := timeLabel + " · " + hint
+	description := a.quotaHistoryDescription(f)
 	chartDescription := a.quotaChartDescription(description, guide)
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 		group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Tooltip(chartDescription)

@@ -149,6 +149,11 @@ func (a *App) openForecastEstimate(event string) {
 	a.forecastReturnEvent = event
 }
 
+func (a *App) openForecastDetail(route forecastDetailRoute) {
+	a.forecastDetail = route
+	a.focusTarget = "back"
+}
+
 func (a *App) returnToForecast() {
 	a.cancelAccountDetailChecks()
 	a.forecastRevealKey = a.forecastDetail.event
@@ -160,15 +165,17 @@ func (a *App) revealForecastEvent(events []limitEvent) {
 	if event == "" {
 		if strings.HasPrefix(a.focusTarget, forecastEventPrefix) && !slices.ContainsFunc(events, func(candidate limitEvent) bool {
 			return candidate.key == a.focusTarget
-		}) {
+		}) || isSavedForecastEvent(a.focusTarget) && !a.savedOutlookCardShown(a.focusTarget, events) {
 			a.focusTarget = "forecast"
 		}
 		return
 	}
 	a.forecastRevealKey = ""
 	a.focusTarget = "forecast"
-	if strings.HasPrefix(event, forecastSavedPrefix) {
-		a.focusTarget = event
+	if isSavedForecastEvent(event) {
+		if a.savedOutlookCardShown(event, events) {
+			a.focusTarget = event
+		}
 		return
 	}
 	for i, candidate := range events {
@@ -241,8 +248,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			}
 			key := e.key
 			open := func() {
-				a.forecastDetail = forecastDetailRoute{account: e.account, event: key, windowLabel: windowLabel}
-				a.focusTarget = "back"
+				a.openForecastDetail(forecastDetailRoute{account: e.account, event: key, windowLabel: windowLabel})
 			}
 			button := ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Label(name).Description(value+" · "+hint+" · "+a.text("forecastOpenAccount")).
 				FocusBind(&a.focusTarget, key).OnClick(open)

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -46,7 +45,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 		periods = append(periods, period{window: w, eta: eta, rank: rank, selected: selected})
 	}
 	slices.SortStableFunc(periods, func(x, y period) int { return cmp.Compare(x.rank, y.rank) })
-	if fromOutlook && !strings.HasPrefix(a.forecastDetail.event, forecastSavedPrefix) && (len(periods) == 0 || !periods[0].selected) {
+	if fromOutlook && !isSavedForecastEvent(a.forecastDetail.event) && (len(periods) == 0 || !periods[0].selected) {
 		ui.Text(c, a.forecastDetail.windowLabel+" · "+a.text("forecastSelectionLost")).
 			FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 	}

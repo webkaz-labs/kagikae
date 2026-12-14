@@ -517,7 +517,7 @@ as a dot. A saved estimate describes the pace at the observation time. With
 flat usage or too few readings, the view gives the corresponding status. When
 there are no live events, Outlook shows the saved trends separately; select an
 account's card there to open its details, and the **Outlook** arrow or Escape
-returns to the card.
+returns to the card, or to the clock when the card is gone.
 For a current 5h or 7d window, account details also chart every saved reading of
 that reset period, with the previous period dashed at the same elapsed time.
 Choose Cumulative for usage percent or Pace for the observed rate in percentage
@@ -1234,7 +1234,7 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 アカウントの詳細には利用枠の推移を小さなグラフで表示します。新しい応答から推移を出せないときは、
 保存済みの実測を記録時刻と一緒に表示します。記録が1件なら点で示します。
 保存済みの予測は観測時点の目安です。横ばい、または実測不足の枠にはその状態を表示します。
-現在の上限到達や予測がない場合は、「上限の見通し」にも保存済みの推移を表示します。アカウントのカードを選ぶと詳細が開き、「上限の見通し」の矢印か Escape でカードに戻ります。
+現在の上限到達や予測がない場合は、「上限の見通し」にも保存済みの推移を表示します。アカウントのカードを選ぶと詳細が開き、「見通し」の矢印か Escape でカードに戻ります。カードが無くなっていれば時計に戻ります。
 現在の 5h と 7d の枠では、そのリセット期間の保存済みの実測をすべてグラフにし、前回の期間を同じ経過時間に破線で重ねます。
 「累積」は使用率、「ペース」は1時間あたりの増加（ポイント/時）を示し、7d は「直近24時間」に拡大できます。
 グラフにフォーカスして矢印キーを使うか、ポインタを合わせると、1件の実測の時刻と値を正確に表示します。

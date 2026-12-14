@@ -2415,6 +2415,28 @@ names and these comparisons were inspected, not values. A changed shape drops
 records, so rows and counts disappear rather than being misattributed.
 Compare the key set again when Claude Code moves to a new minor release.
 
+**Claude account-move approvals and conversation owner.** On 2026-12-14 Claude
+Code 2.1.346 on macOS bound each conversation to the account and organization
+it started as. The record of an approved move is the top-level object
+`approvedAccountMoves` of the config directory's `.claude.json` (`~/.claude.json`
+for an ordinary launch). Its keys have the form
+`login:<accountUuid>:<organizationUuid>>login:<accountUuid>:<organizationUuid>`,
+the first pair being where the conversation started and the second the login
+it would move to, and its values are `true`. The key is directed, so a pair and
+its reverse are two keys. A person's choice of "Continue, and don't ask again"
+wrote one in the real home. The owner of a conversation is a
+`{"type":"session-owner","accountUuid","organizationUuid","sessionId","via"}`
+line in `projects/<project>/<sessionId>.jsonl`, repeated through the
+conversation; `via` was `login`. Only key names, the key shape and counts
+were inspected; no identifiers were recorded. Whether a shared-config
+conversation stores an approval in its own `.claude.json` is not confirmed:
+after the observations, the real home held one approval and the two
+per-account stores none. kae's reader
+([SECURITY.md](SECURITY.md) § Claude conversation owner and account-move
+approvals) treats any other shape as unknown. Compare these shapes again when
+Claude Code moves to a new minor release. The table above is unchanged:
+this observation is not a trial of the managed paths it names.
+
 **cursor is deliberately exempt.** Its date version parses as a triple, so the
 comparison reads the *month* as the minor: the first build of any new month is
 "past" the verified one, and doctor would warn every month about a tool built

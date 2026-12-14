@@ -8117,6 +8117,37 @@ observation backs the
 and does not establish the hardening checks listed in
 [ROADMAP.md](ROADMAP.md) § Managed Claude sessions left open.
 
+## Claude conversation account binding (2026-12-14)
+
+Claude Code 2.1.346 on macOS, observed with a build of `e50d544b`. Accounts are
+`main` and `main2` (one organization) and `side` (another organization).
+
+- At 15:38 JST a global switch from `main2` to `main` left an open
+  conversation running. Its next send stopped at the account choice, and the
+  pair, same organization, offered a fourth choice, "Continue, and don't ask
+  again" for the move. A person's choice of that kind is what writes an entry
+  of `approvedAccountMoves`; the real home held one at 16:05 (§ Claude
+  account-move approvals and conversation owner in
+  [ADAPTERS.md](ADAPTERS.md#verified-upstream-versions)).
+- Between 16:06 and 16:11 JST, `kae run claude main` (shared-config) created a
+  conversation. Its transcript held three `session-owner` lines with the keys
+  `accountUuid`, `organizationUuid`, `sessionId`, `type` and `via`.
+  `kae run --resume <id> claude side` then stopped at startup, before any
+  request, with `This session belongs to another account`. The "Started as"
+  line named no account because `side`'s store had no record of `main`. The
+  choices were exit, change login and copy the conversation to `side` and
+  continue. The persistent approval was not offered for this
+  cross-organization pair.
+- At 16:05 the real home held one `approvedAccountMoves` entry; the `main`
+  store and the `side` store held none.
+
+Not observed: whether the opposite direction needs its own approval, whether a
+same-account relogin stops, and where a same-organization approval chosen in a
+shared-config conversation is stored. This observation backs the
+[2026-12-14 approval](ROADMAP.md#approval--claude-conversation-account-binding-2026-12-14)
+for reading approvals. It establishes no writing, no switch-time check and no
+resume check.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

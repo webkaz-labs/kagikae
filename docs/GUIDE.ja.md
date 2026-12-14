@@ -321,6 +321,12 @@ statusline の記録が無いセッションは、新しいログインを使っ
 アカウントの身元は判定せず、利用枠の窓のリセット時刻が切替先と一致したかだけを使います。
 判定の規則は [CLI.md](CLI.md) § Session adoption after a switch を参照してください。
 
+Claude Code 2.1.346 以降は、会話が開始時のアカウントと組織に固定されます。
+共有切替の後、許可のない組の会話は、次のリクエストを送る前に「This session belongs to another account」の選択で止まり、
+選ぶまで「次のリクエスト待ち」のままです。観測では、「今後は確認しない」という永続の許可を選べたのは同じ組織のアカウント同士だけでした。
+別アカウントでの再開（`kae run --resume`）も、起動時に同じ選択で止まります。
+kae は現時点で、この許可を読み取る部品までを持ち、書き込みや切替前の判定はまだありません。
+
 Herdr 内で動く現在の Codex は、`kae sessions codex --source herdr` でも手動で参照できます。
 継承したペイン・ソケットと想定セッション ID を照合し、一致しなければ取得不能にします。
 状態は Herdr の報告で、Codex server の活動やログイン先は推定しません。通常起動の native アプリには、
@@ -452,6 +458,7 @@ kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <�
 
 スレッド ID は Codex の終了時に表示されます。
 詳しくは [別アカウントでの再開](CLI.md#resume-a-conversation-under-another-account) を参照してください。
+Claude Code 2.1.346 以降では、別アカウントでの再開は起動時の選択で止まる場合があります。kae は再開の前にはこれを判定しません。
 `-- codex -c check_for_update_on_startup=false` など、起動時の更新確認や
 モデル切り替え通知、承認とサンドボックスの一部の設定も起動ごとに指定できます。
 `kae statusline claude` がアカウントを照合できると、利用枠をそのアカウントに

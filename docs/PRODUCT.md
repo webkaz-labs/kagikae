@@ -500,10 +500,22 @@ is the safe direction.
   fixed client to a global slot that can switch to a different account.
 - For Claude clients that use the effective global shared store, apply the
   selected login to that store as soon as the switch is validated. Keep the
-  running client and conversation open. The target is for the next provider
-  request to use the new login in place. A request already sent keeps its
+  running client and conversation open. A request already sent keeps its
   original authorization. The shared write and the client's adoption can occur
   at different times. Show the session as pending until adoption is observed.
+- Claude Code 2.1.346 and later binds a conversation to the account and
+  organization it started as. After a switch, such a conversation does not
+  send its next request under the new login: it stops before sending, at a
+  choice made by the person (observed 2026-12-14,
+  [ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+  Only a pair of accounts in the same organization offered a persistent
+  approval in the observations; a pair across organizations offered none.
+  Such a conversation is pending until the person chooses. Resuming a
+  conversation under another account stops the same way, at startup. The
+  stored approvals are upstream's, in the record
+  [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions describes. Kae reads
+  them and does not yet write them; the work order is in
+  [ROADMAP.md](ROADMAP.md) § Current work order.
 - For Codex clients connected to the eligible shared daemon, including ordinary
   launches, let the active turn finish under the previous account and reattach
   the same conversation in the same terminal when supported. Use the resume
@@ -532,7 +544,7 @@ is the safe direction.
 | Quota detail guide | Compare the guide with observations on the same axes. Cover one observation without a forecast, a reset boundary, an unknown period, light and dark appearances, and an accessible explanation. |
 | Proactive renewal from ordinary launch | For each tool on a supported platform, start an ordinary client without shell integration. With maintenance enabled, exercise the actual scheduled renewal before expiry and verify the new deadline or credential in the store that client reads. Verify that later provider requests from the ordinary client and an eligible managed or bound client sharing its login use the renewed credential without a second sign-in. In a fixture, the provider can reject the previous credential to distinguish adoption from cached authentication. For Claude, verify automated official approval where permission and consent allow it, and a one-time Chrome handoff when it cannot complete. Exercise both surfaces on the same job and continuation after restart. |
 | Renew or re-login | Open the mapped browser from CLI and Overview for ordinary and managed stores. Verify natural renewal and later turns on existing sessions, including overlapping same-account clients. Exercise real Keychain where used, browser approval, cancellation, wrong user or organization, ambiguous scope and a busy store. Verify persistence and readback before success. |
-| Switch with ongoing work | Verify the upstream default in a new direct launch after a shared global switch. For Claude, verify next-request adoption in an open file-backed client. Measure adoption with the real Keychain, and verify that a delayed session stays pending until adoption is confirmed. Check that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Switch the default from `main` to `side` while a named or pinned `main` session keeps using `main`, even if it shared the previous default login. Check same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
+| Switch with ongoing work | Verify the upstream default in a new direct launch after a shared global switch. For Claude, verify the stop before sending for an unapproved account pair and next-request adoption for an approved or same-account one in an open file-backed client. Measure adoption with the real Keychain, and verify that a delayed session stays pending until adoption is confirmed. Check that a request already sent retains its original authorization. For Codex shared-daemon clients, check that the original account finishes the turn and the new account serves the next turn. Switch the default from `main` to `side` while a named or pinned `main` session keeps using `main`, even if it shared the previous default login. Check same-organization and supported cross-organization switches, direct `--no-daemon` resume, and the desktop confirmation when applicable. |
 
 ## Product Boundaries
 

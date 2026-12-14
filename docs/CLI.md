@@ -1100,6 +1100,14 @@ With `--json`, an invalid UUID or incompatible target or option combination
 exits `64` with `error_code` set to `usage`. The `reason` is
 `invalid_resume_id` for an invalid UUID or `unsupported_option` for a conflicting invocation.
 
+Claude Code 2.1.346 and later binds a conversation to the account and
+organization it started as. Resuming it under another account stops at
+startup, before any request, at a choice made by the person; the observed
+choices were exit, change login and copy the conversation to the new account.
+A persistent approval was offered only for an account pair in one organization
+([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+`kae run --resume` does not check this before launching.
+
 Add `--dry-run --json` to inspect the resume target and route from a registered
 account's snapshot metadata without opening the provider, reading credential
 contents, or preparing the target store. The schema-version-1 object contains
@@ -4664,7 +4672,7 @@ or turn that settled it.
 
 | `state` | Meaning and next action |
 |---|---|
-| `pending` | The new login is applied and no response of this conversation since the switch is attributed yet. Send the next input. A Keychain store can take tens of seconds to reach Claude. |
+| `pending` | The new login is applied and no response of this conversation since the switch is attributed yet. Send the next input. A Keychain store can take tens of seconds to reach Claude. Claude Code 2.1.346 and later also stops a conversation that started as another account at a choice before it sends (`This session belongs to another account`), and that wait reads as `pending` too: kae does not tell the two apart yet. |
 | `adopted` | A response that started after the switch was attributed to the new login. |
 | `not_adopted` | Codex only: a turn that started after the switch completed under the previous login. Restart the daemon or resume the conversation. A Claude conversation still on the previous login stays `pending`. |
 | `unknown` | The evidence cannot tell the logins apart. Check the account the conversation uses. |

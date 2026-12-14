@@ -56,6 +56,16 @@ stage 3 of the docs scan, filed below.
    prototype that bounds these cases (it refuses to capture and stops the
    route) is on branch `feat/opus-stock-claude-scheduled-renewal`
    (`d8d6e92f`).
+   Then answer Claude's conversation binding under the
+   [2026-12-14 approval](#approval--claude-conversation-account-binding-2026-12-14),
+   in this order, each after the reader of approvals and conversation owners
+   that exists: the explicit command that writes approvals; the check in
+   `kae use claude` before it switches; the check for a resume under another
+   account; the per-candidate stop count and approval command in the five
+   places; and a distinct `owner_confirmation` reason for a conversation held
+   at the choice, in place of the `pending` it reads as now. First confirm
+   whether the opposite direction needs its own approval, whether a same-account
+   relogin stops, and where a shared-config conversation keeps an approval.
 3. Keep [attributed quota history](PRODUCT.md#target-behavior-for-account-quota-refresh)
    through a verified re-login. Compare the chart and forecast before and
    after renewal. Cover a different account or organization under the same
@@ -1413,6 +1423,38 @@ interaction and acceptance checks.
 provider while a managed client holds that account's shared lease, as the
 scheduled `kae quota watch` tick already does. The checks in § Managed Claude
 sessions left open remain as hardening, not as a precondition.
+
+### Approval — Claude conversation account binding (2026-12-14)
+
+Context: Claude Code 2.1.346 binds a conversation to the account and organization
+it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+
+1. **Approved (2026-12-14):** kae writes a persistent approval only through an
+   explicit command that covers every directed pair of registered Claude
+   accounts, shows the pairs it would write and asks for confirmation first.
+   Approvals a person made in Claude's own screen are read as the same record.
+   The record is upstream's undocumented format, so kae stops when the format
+   differs from the one it expects.
+2. **Approved (2026-12-14):** `kae use claude <account>` stops when an open
+   conversation would stop at the choice, reporting how many and the command
+   that creates the approval. An explicit force option switches anyway.
+3. **Approved (2026-12-14):** every place that offers switch candidates shows,
+   per candidate, how many conversations a global switch would stop and the
+   approval command: `kae quota pick` (agent JSON and `--explain`),
+   `kae quota watch` `launch_candidates`, the candidates of `kae use`, the
+   Native global switch and `kae ls`. The order of `pick` and
+   `launch_candidates` does not change, because a new launch is not stopped.
+4. **Approved (2026-12-14):** the approvals kae writes cover pairs in one
+   organization by default. A pair across organizations is shown on the
+   confirmation screen and written only with a separate option.
+5. **Approved (2026-12-14):** a resume under another account
+   (`kae run --resume … claude <account>`) is checked before launching: the
+   dry-run JSON reports the stop and the approval command, and without an
+   approval the resume stops unless forced.
+6. **Approved (2026-12-14):** the first slice covers the observation of a live
+   machine, the policy documents, and the reader of approvals and of the
+   conversation owner with its format check. Writing, the switch check, the
+   candidates and the resume check come after it.
 
 ### Approval — external conversation resume (2026-12-10)
 

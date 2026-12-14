@@ -3259,7 +3259,11 @@ even when the account is also used globally or in a bound directory.
   approval without opening Chrome again.
 - **After the clients close.** The command applies a valid pending approval
   or attempts official renewal of an independent login using a short-lived
-  App Server and the same managed store. The server is stopped before the
+  App Server and the same managed store. A login counts as independent only
+  when the saved capture and the ordinary `auth.json` both record
+  `login_owner_id`; otherwise the command refuses with `ownership_unverified`
+  and `--browser-login prepare` followed by `--browser-login apply` renews the
+  store. The server is stopped before the
   command releases its lease. If a fresh approval is needed, macOS opens the
   configured Chrome profile and applies the verified login in the same command.
   On macOS, this command and `--browser-login apply` can clear a leftover

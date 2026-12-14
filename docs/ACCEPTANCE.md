@@ -2550,7 +2550,7 @@ running conversation, Keychain adoption timing and the Desktop chart were
 outside this check.
 
 On the same day, stock Codex 0.177.3 renewed the idle shared-config login of
-`side` with a build of `2826511c`. Plain `kae relogin codex side` refused with
+`side` with a build of `2826511c`. Plain `kae relogin codex side` refused with exit `10` and
 `ownership_unverified` because neither the saved capture nor the ordinary
 `~/.codex/auth.json` recorded `login_owner_id`. `--browser-login prepare`
 then opened the mapped Chrome profile and reported `prepared`. After the
@@ -2559,8 +2559,8 @@ person approved the login, `--browser-login apply` reported `applied` with a
 shared App Server. After that client exited, `kae run --resume <thread>
 codex side` ran `codex --no-daemon resume` and completed another turn in the
 same conversation. `kae quota list` then reported a weekly-only reading for
-`side`. The ordinary default daemon of the globally selected account was
-outside this check.
+`side`. Whether a later plain relogin would pass was not checked. The ordinary
+default daemon of the globally selected account was outside this check.
 
 The bundled CLI's cached account JSON was also fed into the native account
 decoder in a headless test. The available windows and reset times reached

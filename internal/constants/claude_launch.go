@@ -32,3 +32,12 @@ const ClaudeManagedBindingGlobal = "global"
 // that points an ordinary claude at a managed login. Neither a pin id nor
 // ClaudeManagedBindingGlobal takes this value.
 const ClaudeManagedBindingRealHome = "real-home"
+
+// The kae routes that record a managed login item's revision in
+// claude-login-revisions.json when they publish its deadline observation
+// (docs/DATA-MODEL.md § Claude login revisions).
+const (
+	ClaudeRevisionObserverRelogin = "relogin"
+	ClaudeRevisionObserverWatch   = "relogin_watch"
+	ClaudeRevisionObserverLaunch  = "launch"
+)

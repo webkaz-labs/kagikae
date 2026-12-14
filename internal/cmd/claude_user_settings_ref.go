@@ -36,7 +36,10 @@ func (app *App) claudeUserSettingsPath() string {
 // readClaudeUserSettingsRef reads the credential directory entry of the real
 // Claude user settings. An absent file has no entry.
 func (app *App) readClaudeUserSettingsRef() (claudeUserSettingsRef, error) {
-	path := app.claudeUserSettingsPath()
+	return readClaudeUserSettingsRefAt(app.claudeUserSettingsPath())
+}
+
+func readClaudeUserSettingsRefAt(path string) (claudeUserSettingsRef, error) {
 	data, err := readClaudeSettingsFile(path, quotaSourceFileLimit)
 	if os.IsNotExist(err) {
 		return claudeUserSettingsRef{}, nil
@@ -58,20 +61,20 @@ func claudeUserSettingsRefOf(path string, data []byte) (claudeUserSettingsRef, e
 }
 
 // claudeRealHomeRefLine reports whether credential, the Claude credential
-// variable of a process without an isolation variable, is the value of the
-// reference in the real user settings under home: the ordinary global Claude
-// following kae's reference, not a bound shell.
-func claudeRealHomeRefLine(home, credential string) bool {
+// variable of a process without an isolation variable, is the reference in
+// the real user settings under home, or the value the real-home record says it
+// replaced: the ordinary global Claude following kae's reference, not a bound
+// shell. A running Claude keeps the replaced value until its next turn.
+func claudeRealHomeRefLine(p paths.Paths, home, credential string) bool {
 	if credential == "" || home == "" {
 		return false
 	}
-	path := filepath.Join(home, ".claude", claudeUserSettingsName)
-	data, err := readClaudeSettingsFile(path, quotaSourceFileLimit)
-	if err != nil {
-		return false
+	ref, err := readClaudeUserSettingsRefAt(filepath.Join(home, ".claude", claudeUserSettingsName))
+	if err == nil && ref.Present && ref.Value == credential {
+		return true
 	}
-	ref, err := claudeUserSettingsRefOf(path, data)
-	return err == nil && ref.Present && ref.Value == credential
+	record, ok := claudeLoginStateForDisplay(p).ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]
+	return ok && credential == record.Previous && claudeManagedLinePlace(p, credential) != ""
 }
 
 // claudeUserSettingsNamed reports whether the real user settings name a
@@ -138,7 +141,7 @@ func (app *App) writeClaudeUserSettingsRef(account, loginDir string) error {
 
 func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
 	path := app.claudeUserSettingsPath()
-	file, mode, err := readOwnedClaudeUserSettings(path)
+	file, err := readOwnedClaudeUserSettings(path)
 	if err != nil {
 		return err
 	}
@@ -173,7 +176,7 @@ func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
 	}); err != nil {
 		return err
 	}
-	if err := replaceClaudeUserSettings(file, next, mode); err != nil {
+	if err := replaceClaudeUserSettings(file, next); err != nil {
 		return err
 	}
 	if failed, err := app.renderClaudeSettingsCopies(); err != nil || len(failed) > 0 {
@@ -184,50 +187,49 @@ func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
 
 // replaceClaudeUserSettings writes next over the settings file read as file,
 // after reading it again: integration.ErrChanged when it changed meanwhile.
-func replaceClaudeUserSettings(file integration.File, next []byte, mode os.FileMode) error {
+// An existing file keeps its mode; a new one is private.
+func replaceClaudeUserSettings(file integration.File, next []byte) error {
 	if file.Exists {
-		if err := file.Apply(next); err != nil && !errors.Is(err, integration.ErrChanged) {
+		err := file.Apply(next)
+		if err != nil && !errors.Is(err, integration.ErrChanged) {
 			return l10n.Errorf("write %s: %w", file.Path, err)
-		} else if err != nil {
-			return err
 		}
-		return nil
+		return err
 	}
 	if _, err := os.Lstat(file.Path); !os.IsNotExist(err) {
 		return integration.ErrChanged
 	}
-	if err := patch.WriteFileAtomic(file.Path, next, mode); err != nil {
+	if err := patch.WriteFileAtomic(file.Path, next, 0o600); err != nil {
 		return l10n.Errorf("write %s: %w", file.Path, err)
 	}
 	return nil
 }
 
-// readOwnedClaudeUserSettings reads the real user settings for a write and
-// returns the mode to keep. An absent file is returned as not existing, with
-// the mode a new file takes.
-func readOwnedClaudeUserSettings(path string) (integration.File, os.FileMode, error) {
+// readOwnedClaudeUserSettings reads the real user settings for a write. An
+// absent file is returned as not existing.
+func readOwnedClaudeUserSettings(path string) (integration.File, error) {
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		if _, err := os.Stat(filepath.Dir(path)); err != nil {
-			return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "the Claude home %s does not exist", filepath.Dir(path))
+			return integration.File{}, errf(constants.ExitUnsafeRefused, "the Claude home %s does not exist", filepath.Dir(path))
 		}
-		return integration.File{Path: path}, 0o600, nil
+		return integration.File{Path: path}, nil
 	}
 	if err != nil {
-		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
+		return integration.File{}, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is a link; kae does not write through it", path)
+		return integration.File{}, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is a link; kae does not write through it", path)
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !info.Mode().IsRegular() || !ok || int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 {
-		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is not a regular file of the current user with one link", path)
+		return integration.File{}, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is not a regular file of the current user with one link", path)
 	}
 	file, err := integration.Read(path)
-	if err != nil || !file.Exists || len(file.Content) > quotaSourceFileLimit {
-		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
+	if err != nil || !file.Exists {
+		return integration.File{}, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
 	}
-	return file, info.Mode().Perm(), nil
+	return file, nil
 }
 
 // setClaudeUserSettingsRef returns data with the credential directory entry
@@ -284,20 +286,20 @@ func (app *App) realHomeRefChecks(ctx context.Context) []adapter.Check {
 	}
 	recorded := claudeLoginStateForDisplay(app.Paths)
 	account := claudeLoginOwner(recorded, place)
-	selected, _ := app.selectedManagedLogin(ctx, recorded, account)
+	selected, err := app.selectedManagedLogin(ctx, recorded, account)
+	var msg message
 	switch {
+	case err != nil:
+		// A selection kae cannot read says nothing about the reference.
+		return nil
 	case selected == "":
-		return []adapter.Check{{
-			Tool: constants.ToolClaude, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
-			Message: msgf("the Claude user settings use the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s",
-				account, claudeManagedEnrollCommand(account)),
-		}}
-	case selected != ref.Value:
-		return []adapter.Check{{
-			Tool: constants.ToolClaude, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
-			Message: msgf("the Claude user settings do not name the selected managed Claude login of claude/%s as kae renders it; to point them at it, run: %s",
-				account, claudeManagedUseCommand(account)),
-		}}
+		msg = msgf("the Claude user settings use the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s",
+			account, claudeManagedEnrollCommand(account))
+	case !sameClaudeGeneration(app.Paths, selected, ref.Value):
+		msg = msgf("the Claude user settings do not name the selected managed Claude login of claude/%s as kae renders it; to point them at it, run: %s",
+			account, claudeManagedUseCommand(account))
+	default:
+		return nil
 	}
-	return nil
+	return []adapter.Check{{Tool: constants.ToolClaude, Code: constants.CheckManagedBinding, Status: constants.StatusWarn, Message: msg}}
 }

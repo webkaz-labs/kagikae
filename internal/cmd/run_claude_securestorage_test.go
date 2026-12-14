@@ -118,33 +118,62 @@ func TestClaudeSharedConfigLaunchCopiesUserSettings(t *testing.T) {
 	}
 }
 
-// A shared-config home prepared before the reference, in a home whose path
-// is not resolved (macOS /var is a link to /private/var), links the real
-// settings under another spelling; the reference write still turns that link
-// into a copy, so a session started before it stays on its own directory.
+// A shared-config home prepared before the reference can link the real
+// settings under another spelling of the home (an unresolved link in its path,
+// such as macOS /var). The reference write still turns that link into a copy,
+// so a session started before it stays on its own directory, and a link left
+// pointing at a deleted real file does not stop the write. The other spelling
+// is a link the test makes, so the rows hold on every OS.
 func TestUserSettingsRefReachesASharedConfigLinkUnderAnotherSpelling(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatJSON}
-	seedClaude(t, app, sideToken, "side")
-	mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
-	writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"model":"opus"}`)
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return constants.ExitOK, nil })
-	code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
-	mustExit(t, constants.ExitOK, code, out)
-	dest := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
-	if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("prepared settings = %v, %v; want a link before the reference", info, err)
-	}
-	dir := seedClaudeGeneration(t, app, "side", "side", managedSourceFirst, true)
-	if err := app.writeClaudeUserSettingsRef("side", dir); err != nil {
-		t.Fatal(err)
-	}
-	if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink != 0 {
-		t.Fatalf("settings = %v, %v; want a copy after the reference", info, err)
-	}
-	if got := readFile(t, dest); strings.Contains(got, "SECURESTORAGE") || !strings.Contains(got, "opus") {
-		t.Fatalf("copy = %s", got)
+	for _, tc := range []struct {
+		name       string
+		deleteReal bool
+		want       string
+	}{
+		{"real file present", false, "opus"},
+		{"real file deleted", true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			ctx := context.Background()
+			opts := commonOpts{Format: formatJSON}
+			seedClaude(t, app, sideToken, "side")
+			mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
+			real := filepath.Join(app.Env.Home, ".claude", "settings.json")
+			writeFile(t, real, `{"model":"opus"}`)
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return constants.ExitOK, nil })
+			code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
+			mustExit(t, constants.ExitOK, code, out)
+			dest := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
+			if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink == 0 {
+				t.Fatalf("prepared settings = %v, %v; want a link before the reference", info, err)
+			}
+			alias := filepath.Join(t.TempDir(), "alias")
+			if err := os.Symlink(filepath.Dir(real), alias); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(dest); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(alias, "settings.json"), dest); err != nil {
+				t.Fatal(err)
+			}
+			if tc.deleteReal {
+				if err := os.Remove(real); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dir := seedClaudeGeneration(t, app, "side", "side", managedSourceFirst, true)
+			if err := app.writeClaudeUserSettingsRef("side", dir); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink != 0 {
+				t.Fatalf("settings = %v, %v; want a copy after the reference", info, err)
+			}
+			if got := readFile(t, dest); strings.Contains(got, "SECURESTORAGE") || !strings.Contains(got, tc.want) {
+				t.Fatalf("copy = %s", got)
+			}
+		})
 	}
 }
 

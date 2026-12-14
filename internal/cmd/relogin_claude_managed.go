@@ -468,7 +468,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			return err == nil && current == *approvedRevision
 		}
 		owner := app.claudeDeadlineOwner(ctx, successorCapture, candidateHome)
-		app.saveClaudeLoginDeadline(ctx, successorCapture, candidateHome, *approvedRevision, successorDeadline, successorCheckedAt, owner, verifySelected)
+		app.saveClaudeLoginDeadline(ctx, successorCapture, candidateHome, *approvedRevision, successorDeadline, successorCheckedAt, owner, constants.ClaudeRevisionObserverRelogin, verifySelected)
 	}
 	return nil
 }

@@ -48,7 +48,7 @@ func (app *App) currentRunAccount(ctx context.Context, tool string) (string, err
 	}
 	home := app.Env.Getenv(isolationEnvVar(tool))
 	credential := app.Env.Getenv(credentialEnvVar(tool))
-	if tool == constants.ToolClaude && home == "" && claudeRealHomeRefLine(app.Env.Home, credential) {
+	if tool == constants.ToolClaude && home == "" && claudeRealHomeRefLine(app.Paths, app.Env.Home, credential) {
 		// A shell inside an ordinary Claude inherits kae's user settings
 		// reference; it is the global Claude, not a bound shell.
 		credential = ""

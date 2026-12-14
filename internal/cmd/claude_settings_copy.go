@@ -378,6 +378,9 @@ func claudeSettingsLinkReaches(dest, target, source string) (reaches, known bool
 		return true, true
 	}
 	linked, err := os.Stat(dest)
+	if errors.Is(err, os.ErrNotExist) {
+		return claudeSettingsDanglingLinkReaches(target, source)
+	}
 	if err != nil {
 		return false, false
 	}
@@ -386,4 +389,23 @@ func claudeSettingsLinkReaches(dest, target, source string) (reaches, known bool
 		return false, errors.Is(err, os.ErrNotExist)
 	}
 	return os.SameFile(linked, real), true
+}
+
+// claudeSettingsDanglingLinkReaches settles a link to nothing: with the real
+// file absent, the link reaches it when the link's directory resolves to the
+// real file's directory, so a deleted real file does not leave kae refusing
+// every write behind a link that relinking cannot remove.
+func claudeSettingsDanglingLinkReaches(target, source string) (reaches, known bool) {
+	if _, err := os.Lstat(source); !errors.Is(err, os.ErrNotExist) {
+		return false, false
+	}
+	want, err := preservationFileTarget(source)
+	if err != nil {
+		return false, false
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if err != nil {
+		return false, false
+	}
+	return filepath.Join(parent, filepath.Base(target)) == want, true
 }

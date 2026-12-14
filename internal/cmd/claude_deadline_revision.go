@@ -238,5 +238,5 @@ func (proof claudeSelectedLogin) saveDeadline(ctx context.Context, app *App, con
 	current := func(ctx context.Context) bool {
 		return proof.current(ctx, app, configured, observedAt)
 	}
-	app.saveClaudeLoginDeadline(ctx, proof.capture, home, proof.revision, deadline, observedAt, proof.owner, current)
+	app.saveClaudeLoginDeadline(ctx, proof.capture, home, proof.revision, deadline, observedAt, proof.owner, constants.ClaudeRevisionObserverLaunch, current)
 }

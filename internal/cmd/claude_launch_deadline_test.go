@@ -281,13 +281,13 @@ func TestClaudeDeadlineKeepsNewerSameBinding(t *testing.T) {
 	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: now.Add(-time.Minute)}
 	newer := claude.LoginDeadline{Reported: true, Latest: now.Add(time.Hour)}
 	writeOlder := func() {
-		pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true}, now.Add(-time.Second), owner,
+		pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true}, now.Add(-time.Second), owner, constants.ClaudeRevisionObserverLaunch,
 			func(context.Context) bool {
 				t.Error("older writer reached publish")
 				return true
 			})
 	}
-	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, newer, now, owner, func(context.Context) bool {
+	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, newer, now, owner, constants.ClaudeRevisionObserverLaunch, func(context.Context) bool {
 		writeOlder()
 		return true
 	})
@@ -302,7 +302,7 @@ func TestClaudeDeadlineKeepsNewerSameBinding(t *testing.T) {
 	}
 
 	wallClock = now.Add(-15 * time.Second)
-	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true}, wallClock, owner,
+	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true}, wallClock, owner, constants.ClaudeRevisionObserverLaunch,
 		func(context.Context) bool { return true })
 	raw, err = os.ReadFile(filepath.Join(filepath.Dir(home), claudeDeadlineFile))
 	receipt, end, valid = decodeClaudeDeadlineReceipt(raw)

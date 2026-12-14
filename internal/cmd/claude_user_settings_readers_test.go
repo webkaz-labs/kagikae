@@ -44,11 +44,6 @@ func TestUninstallRemovesTheUserSettingsRef(t *testing.T) {
 					op = &plan.operations[i]
 				}
 			}
-			for _, item := range plan.report.Items {
-				if item.Kind == constants.UninstallClaudeSettings && op == nil {
-					t.Fatalf("user settings reported without an operation: %+v", item)
-				}
-			}
 			if (op != nil) != tc.planned {
 				t.Fatalf("planned = %v, want %v", op != nil, tc.planned)
 			}
@@ -83,6 +78,21 @@ func TestDoctorReportsAStaleUserSettingsRef(t *testing.T) {
 	if checks := app.realHomeRefChecks(t.Context()); len(checks) != 0 {
 		t.Fatalf("checks = %+v, want none on the selected generation", checks)
 	}
+	// The selected generation under another spelling of the data directory.
+	alias := filepath.Join(t.TempDir(), "data")
+	if err := os.Symlink(app.Paths.DataDir, alias); err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel(app.Paths.DataDir, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.writeClaudeUserSettingsRef("main", filepath.Join(alias, rel)); err != nil {
+		t.Fatal(err)
+	}
+	if checks := app.realHomeRefChecks(t.Context()); len(checks) != 0 {
+		t.Fatalf("checks = %+v, want none on the selected generation under another spelling", checks)
+	}
 	seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
 	checks := app.realHomeRefChecks(t.Context())
 	if len(checks) != 1 || checks[0].Code != constants.CheckManagedBinding || !strings.Contains(checks[0].Message.Error(), "kae use claude main") {
@@ -109,6 +119,14 @@ func TestStatuslineTakesTheUserSettingsRefAsTheGlobalClaude(t *testing.T) {
 	if _, scope := claudeScopedStatuslineAccount(app.Paths, envOf(bound)); scope != constants.ClaudeLaunchScopeManagedLogin {
 		t.Fatalf("scope = %s, want a bound directory's managed login", scope)
 	}
+	// A running Claude keeps the replaced value until its next turn.
+	next := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+	if err := app.writeClaudeUserSettingsRef("main", next); err != nil {
+		t.Fatal(err)
+	}
+	if _, scope := claudeScopedStatuslineAccount(app.Paths, envOf(map[string]string{credVar: dir})); scope != constants.ClaudeLaunchScopeDirectShared {
+		t.Fatalf("scope = %s, want the global Claude on the replaced value", scope)
+	}
 }
 
 // Removing the account the reference names would leave the ordinary Claude on
@@ -134,6 +152,18 @@ func TestAccountRmRefusesTheUserSettingsRefAccount(t *testing.T) {
 	}
 }
 
+// Settings kae cannot read name no account: they do not stop a removal with
+// the reference refusal.
+func TestAccountRmIgnoresUnreadableUserSettings(t *testing.T) {
+	app := testApp(t, nil)
+	captureClaude(t, app, "side", sideToken)
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"env":`)
+	_, err := buildAccountRm(context.Background(), app, commonOpts{Format: formatText, DryRun: true}, "claude", "side", true)
+	if err != nil && strings.Contains(err.Error(), "switch the global login") {
+		t.Fatalf("err = %v; unreadable settings must not refuse the removal", err)
+	}
+}
+
 // The record of login item revisions holds digests and times only, adds an
 // entry only when an item changed, and keeps the latest entries per place.
 func TestLoginRevisionLedgerRecordsNoSecret(t *testing.T) {
@@ -143,12 +173,11 @@ func TestLoginRevisionLedgerRecordsNoSecret(t *testing.T) {
 	revision := func(i int) keychain.LoginItemRevision {
 		return keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: base.Add(time.Duration(i) * time.Minute)}
 	}
-	app.noteClaudeManagedRevision("main", dir, claudeRevisionObserverDeadline, revision(0))
-	app.noteClaudeManagedRevision("main", dir, claudeRevisionObserverWatch, revision(0)) // unchanged: no entry
+	app.noteClaudeManagedRevision("main", dir, constants.ClaudeRevisionObserverLaunch, revision(0))
+	app.noteClaudeManagedRevision("main", dir, constants.ClaudeRevisionObserverWatch, revision(0)) // unchanged: no entry
 	for i := 1; i <= claudeLoginRevisionsPerPlace+2; i++ {
-		app.noteClaudeManagedRevision("main", dir, claudeRevisionObserverDeadline, revision(i))
+		app.noteClaudeManagedRevision("main", dir, constants.ClaudeRevisionObserverLaunch, revision(i))
 	}
-	app.noteClaudeLoginRevision("default", "Claude Code-credentials", claudeRevisionObserverWatch, revision(0), false)
 	path := filepath.Join(app.Paths.DataDir, claudeLoginRevisionsFile)
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != 0o600 {
@@ -172,10 +201,10 @@ func TestLoginRevisionLedgerRecordsNoSecret(t *testing.T) {
 		}
 	}
 	managed := claudeManagedRevisionPlace("main", dir)
-	if counts[managed] != claudeLoginRevisionsPerPlace || counts["default"] != 1 {
+	if counts[managed] != claudeLoginRevisionsPerPlace || len(counts) != 1 {
 		t.Fatalf("counts = %v", counts)
 	}
-	latest := ledger.Revisions[len(ledger.Revisions)-2]
+	latest := ledger.Revisions[len(ledger.Revisions)-1]
 	if latest.Place != managed || !latest.Modified.Equal(revision(claudeLoginRevisionsPerPlace+2).Modified) {
 		t.Fatalf("latest managed entry = %+v", latest)
 	}

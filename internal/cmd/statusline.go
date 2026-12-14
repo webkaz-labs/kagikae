@@ -223,7 +223,7 @@ func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, stri
 	if credDir == "" {
 		return "", constants.ClaudeLaunchScopeDirectShared
 	}
-	if env.Getenv(isolationEnvVar(constants.ToolClaude)) == "" && claudeRealHomeRefLine(env.Home, credDir) {
+	if env.Getenv(isolationEnvVar(constants.ToolClaude)) == "" && claudeRealHomeRefLine(p, env.Home, credDir) {
 		// The ordinary Claude follows kae's user settings reference.
 		return "", constants.ClaudeLaunchScopeDirectShared
 	}

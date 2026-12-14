@@ -23,19 +23,12 @@ const (
 	claudeLoginRevisionsVersion  = 1
 )
 
-// The routes that observe a Claude login item's revision.
-const (
-	claudeRevisionObserverDeadline = "deadline_check"
-	claudeRevisionObserverWatch    = "relogin_watch"
-)
-
 type claudeLoginRevision struct {
 	Place      string    `json:"place"`
 	Service    string    `json:"service"`
 	Modified   time.Time `json:"modified"`
 	ObservedAt time.Time `json:"observed_at"`
 	Observer   string    `json:"observer"`
-	KaeWrote   bool      `json:"kae_wrote"`
 }
 
 type claudeLoginRevisions struct {
@@ -56,20 +49,17 @@ func claudeServiceDigest(service string) string {
 }
 
 // noteClaudeManagedRevision records revision as the managed login generation
-// home of account, as observer saw it.
+// home of account, as observer saw it. It adds an entry only when the place's
+// modification time or service differs from its latest entry, and keeps the
+// latest claudeLoginRevisionsPerPlace entries of each place. It is a record
+// only: a busy lock, an unreadable file or a failed write skips the entry
+// silently. Only routes that write call it.
 func (app *App) noteClaudeManagedRevision(account, home, observer string, revision keychain.LoginItemRevision) {
-	app.noteClaudeLoginRevision(claudeManagedRevisionPlace(account, home),
-		claudeadapter.NativeConfigKeychainNamespace(home), observer, revision, false)
-}
-
-// noteClaudeLoginRevision adds an entry for place when its modification time
-// or service differs from the place's latest entry, keeping the latest
-// claudeLoginRevisionsPerPlace entries of each place. It is a record only: a
-// busy lock, an unreadable file or a failed write skips the entry silently.
-func (app *App) noteClaudeLoginRevision(place, service, observer string, revision keychain.LoginItemRevision, kaeWrote bool) {
-	if place == "" || revision.Modified.IsZero() || app.Paths.DataDir == "" {
+	if revision.Modified.IsZero() || app.Paths.DataDir == "" {
 		return
 	}
+	place := claudeManagedRevisionPlace(account, home)
+	service := claudeadapter.NativeConfigKeychainNamespace(home)
 	held, err := app.acquireNamedLock(lockNameClaudeLoginRevisions, "another kae process is recording a Claude login revision")
 	if err != nil {
 		return
@@ -82,7 +72,7 @@ func (app *App) noteClaudeLoginRevision(place, service, observer string, revisio
 	}
 	entry := claudeLoginRevision{
 		Place: place, Service: claudeServiceDigest(service), Modified: revision.Modified.UTC(),
-		ObservedAt: app.Now().UTC(), Observer: observer, KaeWrote: kaeWrote,
+		ObservedAt: app.Now().UTC(), Observer: observer,
 	}
 	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
 		if r := ledger.Revisions[i]; r.Place == place {

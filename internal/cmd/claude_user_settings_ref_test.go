@@ -144,12 +144,12 @@ func TestUserSettingsRefRefusesAnEmptyLoginDir(t *testing.T) {
 // replace reports the change, and the writer starts over.
 func TestUserSettingsRefReplaceNoticesAChangedFile(t *testing.T) {
 	_, path := userSettingsApp(t, `{"model":"opus"}`)
-	file, mode, err := readOwnedClaudeUserSettings(path)
+	file, err := readOwnedClaudeUserSettings(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, path, `{"model":"sonnet"}`)
-	if err := replaceClaudeUserSettings(file, []byte(`{"model":"opus","env":{}}`), mode); !errors.Is(err, integration.ErrChanged) {
+	if err := replaceClaudeUserSettings(file, []byte(`{"model":"opus","env":{}}`)); !errors.Is(err, integration.ErrChanged) {
 		t.Fatalf("err = %v, want the change reported", err)
 	}
 	if got := readFile(t, path); got != `{"model":"sonnet"}` {

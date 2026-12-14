@@ -378,8 +378,9 @@ func (app *App) claudeGlobalStaysManaged(ctx context.Context, targets []runTarge
 	return state.ClaudeManagedBinding{}, none, nil
 }
 
-// claudeManagedStale is a binding a re-render left behind: its bound directory
-// constants.ClaudeManagedBindingGlobal or constants.ClaudeManagedBindingRealHome, and whether only its record lags a
+// claudeManagedStale is a binding a re-render left behind: a bound
+// directory's pin id, constants.ClaudeManagedBindingGlobal or
+// constants.ClaudeManagedBindingRealHome, and whether only its record lags a
 // fragment that already names the selected generation.
 type claudeManagedStale struct {
 	binding   string

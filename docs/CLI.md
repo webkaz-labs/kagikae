@@ -2814,6 +2814,14 @@ for Codex. Add `claude` after the action for Claude.
 `kae relogin --automatic status` reads the setting and job status.
 The Claude variant can also read the ordinary login deadline.
 
+What the job does fits in one sentence per tool, which the text status prints.
+For Claude: kae signs each Claude account in again with its own Chrome profile
+from 7 days before its login ends. When approval is needed, it waits for you.
+For Codex: kae renews a Codex login when its access token expires within 5
+minutes, using the account's own Chrome profile when the browser is needed.
+When approval is needed, it waits for you. The Claude half needs an initialized
+dedicated Chrome profile, as described below.
+
 The job uses the same Codex eligibility checks as [Login maintenance watch](#login-maintenance-watch).
 Claude login deadlines remain available in the menu-bar app and foreground
 watch. Provider browser approval takes place in the official sign-in flow.
@@ -2821,16 +2829,41 @@ The background job requires the default macOS login home, kagikae roots,
 and global Codex home, plus installed kae and Codex executables. On disable,
 an in-progress renewal can finish. Run disable again once it finishes to
 remove a remaining job, including before `kae uninstall`. If an update
-moves one of the executables, enable again to bind the current installed
-paths. When a previous version is still running, disable it before enabling
-the new version. An in-place kae update restarts the worker after its current
+moves or removes one of the executables the job was enabled with, the job
+stops. Status reports `job_binding_stale` and prints the command that resumes
+it. For Codex, enable again to bind the current installed paths. When a
+previous version is still running, disable it before enabling the new version.
+A worker that finds its binding stale records `job_binding_stale` in its check
+record, writes one line to standard error and exits. The Codex worker exits 0:
+launchd restarts it only after a failed exit, and a restart cannot repair the
+binding. The Claude pass exits 5 (`unsupported`): its fixed interval starts no
+extra runs, and launchd keeps the failure as the job's last exit status. An in-place kae update restarts the worker after its current
 renewal settles. The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,
 `kae relogin --watch` remains available as a foreground command.
 
 With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
-`running` reports the observed user job. Set `KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1`
+`running` reports the observed user job. An `enabled` report whose job is
+bound to a kae or Codex executable that is now missing or untrusted adds
+`reason` `job_binding_stale`, with `running` false.
+
+Both reports carry the job's check record when one exists. Each pass
+overwrites the row of every account it checked. `last_checks` lists one row
+per registered account with `account`, `checked_at`, `result` and the
+optional `reason` and `login_expires_at`. `result` is the watch status that
+account's last pass reached, in the vocabulary of
+[Login maintenance watch](#login-maintenance-watch): `not_due`, `refreshed`,
+`refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`.
+`reason` is `browser_profile_not_ready` when a Claude login ends within seven
+days and the account has no initialized dedicated Chrome profile.
+`login_expires_at` is the Claude shared-config login deadline the pass read
+through official Claude Code. Codex rows have none: the Codex check reads the
+access token deadline, not the end of the sign-in. `job_stopped_reason`
+(`job_binding_stale`) and `job_stopped_at` keep the job's last stop until its
+next completed pass. Rows of accounts no longer registered are left out. The
+text status prints one line per row. The record's file is listed in
+[DATA-MODEL.md](DATA-MODEL.md) § Directory Layout (XDG). Set `KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1`
 on a JSON status read for the optional `pending_browser_accounts` array.
 It lists accounts whose recorded browser handoff still matches the selected
 login and Chrome profile. The Claude
@@ -2865,8 +2898,13 @@ job file, `job_binding_missing` for a loaded label without its file, or
 `job_unverified` if registration could not be checked.
 `active` means the job and its interval are verified in the user session.
 `running` is true only during an observed pass. `unsupported` gives a
-reason such as `unsupported_environment`, `executable_untrusted`, or
-`job_not_registered`. Status is read-only and exits 0. Each pass selects
+reason such as `unsupported_environment`, `executable_untrusted`,
+`job_not_registered` or `job_binding_stale`. `job_binding_stale` means
+the choice is on but the job is bound to a kae or Claude executable that is
+now missing or untrusted, for example after mise removed the Claude version
+the job was enabled with. Enable refuses a job bound to another installation,
+so resume with `kae relogin --automatic disable claude`, then
+`kae relogin --automatic enable claude`. Status is read-only and exits 0. Each pass selects
 one registered Claude account in rotation. For a previously enrolled
 shared-config store whose owner and path match, the job checks the sign-in
 deadline through official Claude Code. The check can run while a managed

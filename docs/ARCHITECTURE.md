@@ -577,6 +577,10 @@ The retry record lock lives next to the record in the state directory and is tak
 inside the Codex tool lock. It serializes updates across runtime directories
 through durable publication. Eligibility and foreground reporting may read
 the atomic record without the retry lock.
+The automatic jobs' check records share `relogin-automatic-checks` next to
+them in the state directory. A worker takes it after a pass has released its
+other locks, or before any lock when it records a stale binding; status reads
+the atomic record without it.
 
 A per-tool reader/writer lock named `isolation-<tool>` guards account-keyed
 global-isolation paths. `run -i` takes the shared side before materializing the

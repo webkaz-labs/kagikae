@@ -42,6 +42,7 @@ as `custom`, without its contents.
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
 | scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |
 | scheduled Claude renewal cursor | canonical data directory `claude-renewal-cursor` |
+| automatic job check records | state directory `relogin-automatic-claude.json` and `relogin-automatic-codex.json`, with the adjacent `relogin-automatic-checks.lock` |
 | quota history | `${XDG_STATE_HOME:-~/.local/state}/kagikae/quota/history.json` — usage statistics only; see § Quota history |
 | managed Codex quota display cache | state directory `managed-codex-usage.json` |
 | Claude statusline session records | state directory `claude-sessions.json`, with the adjacent `claude-sessions.json.lock`; see § State |
@@ -70,6 +71,18 @@ The scheduled Claude cursor contains the last dispatched account name.
 The scheduler writes it privately before dispatch under an adjacent lock.
 Each pass starts with the first name after that label in the current
 inventory and wraps when needed, including when the previous account was removed.
+
+Each automatic job keeps its last result per account in its tool's check
+record, a private, atomically published JSON object capped at 64 KiB. It has
+`schema_version`, an `accounts` array and, after the job stopped, a
+`job_stopped_reason` with `job_stopped_at`. An account row has `account`,
+`checked_at`, `result` and the optional `reason` and `login_expires_at`;
+[Automatic login maintenance](CLI.md#automatic-login-maintenance) defines the
+values. A completed pass replaces the rows of the accounts it checked, drops the
+rows of accounts no longer registered and clears the stop, so the record does
+not grow beyond the registered accounts. The record holds account names, tokens
+and times only: no credential, email address or path. A missing or invalid
+record shows no checks; the next pass starts it again.
 
 ## Installation receipts
 

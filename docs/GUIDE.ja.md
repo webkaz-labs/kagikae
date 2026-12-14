@@ -756,6 +756,11 @@ Claude の認証情報の参照先が管理ログインの世代になってい�
 Claude のローカルのログイン記録が、そのアカウントの保存済み記録と食い違う場合、
 `kae status` と `kae doctor` は利用中の認証の期限をそのアカウントに表示しません。
 
+Claude の `/login` を直接使う場合は、kae の現在のアカウント（`kae ls` で有効なアカウント）でログインしてください。
+別のアカウントでログインすると、`kae ls`・`kae status`・`kae use` の警告、`kae doctor` の `current_login_other_account`、
+通常の端末の statusline（`kae statusline claude` を設定している場合）がそれを知らせ、`kae relogin claude <現在のアカウント>` を案内します。
+kae は自動では元に戻しません。比べるのは実ホームの `~/.claude.json` が記録するアカウントだけで、認証情報やキーチェーンは読みません。
+
 | 状況 | 次の操作 |
 |---|---|
 | 稼働中の共有 Codex の認証を更新したい | 共有実行環境の中では `kae relogin` または `kae relogin codex`、アカウントを指定する場合は `kae relogin codex <account>` を実行します。ブラウザ承認が保存されたと表示されたら、接続中の端末を閉じてアカウントを指定して再実行します |

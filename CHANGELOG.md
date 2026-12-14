@@ -11,7 +11,9 @@
     the managed-login observation state `rejected`; in
     `kae relogin --automatic status [claude] --json`, `last_checks` (with
     the check reasons `browser_profile_not_ready` and `login_rejected`),
-    `job_stopped_reason` and `job_stopped_at`, and an enumerated `reason`.
+    `job_stopped_reason` and `job_stopped_at`, an enumerated `reason`, and in
+    the Claude report `ordinary_relogin_command`, the re-login the ordinary
+    sign-in reminder names.
   - Exit codes: while the real Claude user settings name a managed login,
     `kae relogin claude` outside a bound directory, its `--scope global`
     form and `kae add --restore claude` exit `10`
@@ -20,10 +22,14 @@
     `10`.
   - `kae relogin claude <account>` without `--scope` outside a bound
     directory now renews the account's managed login, and enrolls the first
-    one, on macOS where that relogin can run; elsewhere it keeps the earlier
-    inference.
+    one, on macOS where that relogin can run and wherever the real Claude user
+    settings name a managed login; elsewhere it keeps the earlier inference,
+    and the re-login messages and `relogin_command` name the global login
+    (`kae relogin claude` for the active account,
+    `kae add --restore claude <account>` otherwise).
   - The automatic job's worker exits `0` (Codex) or `5` (Claude) when it
-    stops on a stale executable binding.
+    stops on a stale executable binding. The Codex stop clears on the job's
+    next pass or `kae relogin --automatic enable`.
 
 - `kae schema --json` now describes every JSON report kae prints, not only the
   error object and the `kae quota` and `kae ls` reports.

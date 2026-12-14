@@ -1633,7 +1633,7 @@ verify both in the tool and its environment before login or capture.
 
 | Situation | Next step |
 |---|---|
-| Claude login expired, expiring or missing, any registered account | Outside a bound directory, run `kae relogin claude <account>` and approve as that account. Claude's own `/login` as kae's current account (the statusline and `kae ls` name it) also works; the kae command is recommended because it checks the account before it selects the login. While the real Claude user settings name a managed login, kae refuses the Claude logins into the global item that the ordinary terminal no longer reads: `kae relogin claude` outside a bound directory (also the ordinary sign-in reminder's continuation), its `--scope global` form and `kae add --restore claude`. Each exits `10` (`unsafe_refused`) with reason `ordinary_uses_managed_login` before any backup, lock or login, naming `kae relogin claude <account>` (also as `relogin_command`). `kae add claude <account>` without `--restore` still registers an account through the global item. With no reference (after a rollback), run `kae use claude <account>` first so the ordinary terminal reads the managed login. It renews the account's managed login, which every Claude using the account reads, ordinary terminals included, and enrolls the first one. Whether the account is active does not change the command. Kae names this one command in every Claude re-login message, and JSON reports that name it carry it as `relogin_command`, an argument vector (account rows, and errors such as `managed_login_required`). A directory bound to its own store (not the managed login) is the bound-directory row below. |
+| Claude login expired, expiring or missing, any registered account | Outside a bound directory, run `kae relogin claude <account>` and approve as that account. Claude's own `/login` as kae's current account (the statusline and `kae ls` name it) also works; the kae command is recommended because it checks the account before it selects the login. While the real Claude user settings name a managed login, kae refuses the Claude logins into the global item that the ordinary terminal no longer reads: `kae relogin claude` outside a bound directory (also the ordinary sign-in reminder's continuation), its `--scope global` form and `kae add --restore claude`. Each exits `10` (`unsafe_refused`) with reason `ordinary_uses_managed_login` before any backup, lock or login, naming `kae relogin claude <account>` (also as `relogin_command`). `kae add claude <account>` without `--restore` still registers an account through the global item. With no reference (after a rollback), run `kae use claude <account>` first so the ordinary terminal reads the managed login. It renews the account's managed login, which every Claude using the account reads, ordinary terminals included, and enrolls the first one. Whether the account is active does not change the command. Kae names this one command in every Claude re-login message, and JSON reports that name it carry it as `relogin_command`, an argument vector (account rows, and errors such as `managed_login_required`). Where the managed relogin cannot run and the real user settings name no managed login (§ Named Claude relogin), the messages and an account row's `relogin_command` name the global login instead: `kae relogin claude` for the active account, `kae add --restore claude <account>` otherwise. A directory bound to its own store (not the managed login) is the bound-directory row below. |
 | Other tool: global snapshot stale or expiring, account active | Confirm the account and intended global store outside a bound directory, stop other sessions using its credential, then run `kae relogin <tool>`. Select that account in the official login flow; kae captures it and keeps it live. Do not use `--restore` here: it would put the account's own older copy back, so kae refuses it. |
 | Other tool: global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
 | Snapshot, payload or recorded identity missing/invalid | Verify that the live tool is logged into the intended account in the global store before `kae add --no-login <tool> <account>`. Capture records that login; it does not renew expired authentication. If logged out, first take the login path above. |
@@ -1794,9 +1794,11 @@ including off macOS, outside the Keychain driver and with Claude disabled.
 `kae doctor` names whose login a file holds, and § Recovery guidance gives the
 cleanup.
 
-Each Claude account row's `relogin_command` is the argument vector of
-`kae relogin claude <account>` (§ Recovery guidance); readers run it rather
-than composing one. Each account row's `relogin_warning_store` names the
+Each Claude account row's `relogin_command` is the argument vector of the
+re-login the row's messages name: `kae relogin claude <account>`, or where the
+managed relogin cannot run (§ Named Claude relogin) `kae relogin claude` for
+the active account and `kae add --restore claude <account>` otherwise
+(§ Recovery guidance); readers run it rather than composing one. Each account row's `relogin_warning_store` names the
 store whose health decides that row's re-login warning. `managed_login` marks
 a Claude account whose selected provider-owned login
 (`shared_config_login_at`) serves its launches, unless that account is the
@@ -2905,7 +2907,8 @@ bound to a kae or Codex executable that is now missing or untrusted adds
 `reason` `job_binding_stale`, with `running` false. Because the stopped
 worker exited 0, it stays stopped after Codex returns: while the check record
 holds the stop and the job is not running, the report keeps that reason and
-the text status keeps the resume command.
+the text status keeps the resume command. The next pass of the job, with or
+without Codex accounts, and `kae relogin --automatic enable` clear the stop.
 
 Both reports carry the job's check record when one exists. Each pass
 overwrites the row of every account it checked. `last_checks` lists one row
@@ -3012,11 +3015,12 @@ It names the current ordinary registration only while the reminder applies.
 Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=3` to also receive the optional
 `ordinary_relogin_generation` registration timestamp with the account. The
 menu-bar app checks both fields against its current inventory before offering
-the command for that registration. The text status names the re-login that
-renews the login ordinary terminals read: `kae relogin claude <account>` while
-the real user settings name a managed login, otherwise `kae relogin claude`
-outside a bound directory, which the menu-bar app copies while the reminder
-is due.
+the command for that registration. With the account, the report carries
+`ordinary_relogin_command`, the argument vector of the re-login that renews the
+login ordinary terminals read: `kae relogin claude <account>` while the real
+user settings name a managed login, otherwise `kae relogin claude` outside a
+bound directory. The text status names the same command, and the menu-bar app
+copies it while the reminder is due.
 The managed-store browser handoff remains in `pending_browser_accounts`.
 
 The text status, account listings and the menu-bar status read can also show
@@ -3274,11 +3278,16 @@ using the account reads, the ordinary terminal included. It does so for the
 globally selected account too and enrolls the first managed login when the
 account has none. This holds where the managed relogin can run: on macOS,
 without the Claude authentication overrides or system-managed settings it
-refuses. Elsewhere, Linux included, the form infers among every scope as
+refuses. It also holds wherever the real user settings name a managed login,
+which the ordinary terminal then reads and whose global counterpart kae
+refuses (§ Recovery guidance): where the managed relogin cannot run, the form
+exits with what stops it, such as the authentication overrides to remove.
+Elsewhere, Linux included, the form infers among every scope as
 before, so for the globally selected account it is the global relogin, and
-kae's Claude re-login messages name the global login (`kae relogin claude`
-for the active account, `kae add --restore claude <account>` otherwise)
-instead of a relogin that would exit 5. In a bound directory the name must match its verified
+kae's Claude re-login messages and the account rows' `relogin_command` name
+the global login (`kae relogin claude` for the active account,
+`kae add --restore claude <account>` otherwise) instead of a relogin that
+would exit 5. In a bound directory the name must match its verified
 binding, and the form never infers the global store there either.
 For directory and global relogin, the current store selection must match the
 registered account name. In a bound directory, the name must match its

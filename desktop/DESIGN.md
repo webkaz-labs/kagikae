@@ -605,9 +605,10 @@ Acceptance checks:
   `relogin_command` from the CLI. The app copies it only when it is exactly
   `kae relogin claude` followed by the row's account name, shows no copy
   action otherwise, and never composes the command itself. For a verified
-  ordinary reminder it copies the CLI's ordinary re-login, `kae relogin claude`,
-  which renews the global login ordinary terminals read without a managed-login
-  reference ([CLI.md](../docs/CLI.md) § Automatic login maintenance). Surface it directly for a
+  ordinary reminder it copies the status report's `ordinary_relogin_command`
+  instead, only when it is exactly `kae relogin claude` or that command followed
+  by the reminder's account, and shows no copy action otherwise
+  ([CLI.md](../docs/CLI.md) § Automatic login maintenance). Surface it directly for a
   verified ordinary reminder or when browser re-login is unavailable. Otherwise
   put it under **Other sign-in options**. Copying writes the command to the
   clipboard. The CLI checks the active account when the user runs it.

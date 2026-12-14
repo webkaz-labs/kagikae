@@ -766,7 +766,7 @@ kae は自動では元に戻しません。比べるのは実ホームの `~/.cl
 | 状況 | 次の操作 |
 |---|---|
 | 稼働中の共有 Codex の認証を更新したい | 共有実行環境の中では `kae relogin` または `kae relogin codex`、アカウントを指定する場合は `kae relogin codex <account>` を実行します。ブラウザ承認が保存されたと表示されたら、接続中の端末を閉じてアカウントを指定して再実行します |
-| Claude アカウントに再ログインしたい（有効かどうかを問わない） | 固定したディレクトリの外で `kae relogin claude <account>` を実行し、そのアカウントで承認します。そのアカウントの管理ログインを更新し、無ければ登録します。通常の端末を含め、そのアカウントを使うすべての Claude がこのログインを使います。kae が案内する Claude の再ログインはこの 1 つで、JSON では `relogin_command` に入ります。管理ログインの再ログインが動かない環境（Linux や、Claude の認証の上書きがある環境）では、これまでどおり有効なアカウントはグローバルのログインに再ログインし、案内もグローバルのログイン（有効なアカウントは `kae relogin claude`、それ以外は `kae add --restore claude <account>`）を示します |
+| Claude アカウントに再ログインしたい（有効かどうかを問わない） | 固定したディレクトリの外で `kae relogin claude <account>` を実行し、そのアカウントで承認します。そのアカウントの管理ログインを更新し、無ければ登録します。通常の端末を含め、そのアカウントを使うすべての Claude がこのログインを使います。kae が案内する Claude の再ログインはこの 1 つで、JSON では `relogin_command` に入ります。管理ログインの再ログインが動かない環境（Linux や、Claude の認証の上書きがある環境）で、Claude のユーザー設定が管理ログインを指していないときは、これまでどおり有効なアカウントはグローバルのログインに再ログインし、案内と JSON の `relogin_command` もグローバルのログイン（有効なアカウントは `kae relogin claude`、それ以外は `kae add --restore claude <account>`）を示します。ユーザー設定が管理ログインを指している間は、通常の端末がそのログインを使い、グローバルのログインへの再ログインは拒否されるので、こうした環境でも管理ログインの再ログインを選び、外すべき認証の上書きなど止まった理由を示します |
 | Claude 以外で、グローバルで有効なアカウントに再ログインしたい | 固定したディレクトリの外で、対応ツールの `kae relogin <tool>`（新しいログインをそのまま使います） |
 | Claude 以外で、グローバルで有効でない保存済みアカウントに再ログインしたい | 対応ツールで `kae add --restore <tool> <account>`（ログインの後、有効なアカウントのログインに戻します。有効なアカウントには使えません） |
 | 固定ディレクトリのアカウントに再ログインしたい | その場所で `kae status` を確認し、対応する `kae relogin <tool>`。Claude の参照先が管理ログインのディレクトリでは、`kae relogin claude <account> --scope shared-config` と同じく管理ログインを更新します |
@@ -1191,7 +1191,7 @@ Claude では、kae はログインの期限の 7 日前から、各アカウン
 状態表示には、アカウントごとの最後の確認の結果（`--json` では `last_checks`）も出ます。
 更新で、有効にしたときの kae・Codex・Claude の実行ファイルが消えると、ジョブは止まります。
 状態表示は止まっていること（`--json` では `job_binding_stale`）と再開のコマンドを示します。
-Codex のジョブは止まると再起動されないので、あとで Codex を入れ直しても、再開するまで止まったことと再開のコマンドを示し続けます。
+Codex のジョブは止まると再起動されないので、あとで Codex を入れ直しても、再開するまで止まったことと再開のコマンドを示し続けます。ジョブの次の確認（Codex のアカウントが無くても）か `kae relogin --automatic enable` で、この表示は消えます。
 Codex は `kae relogin --automatic enable` で再開します。Claude は
 `kae relogin --automatic disable claude` のあとに `kae relogin --automatic enable claude` を実行します。
 アップデートで Codex や Claude の版が変わっても、ジョブは有効にしたときと同じ場所（`PATH`、`~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、Claude は mise も）を毎回探し直し、有効にしたときと同じ信頼の検査を通ったものだけを使うので、登録し直す必要はありません。止まるのは、kae 自体が移動したときか、検査を通る実行ファイルが見つからないときだけです。
@@ -1208,6 +1208,7 @@ Claude が認証を更新した後などで案内がまだ有効か確認でき�
 登録名を指定した再ログインのコマンドが表示されたら、そのとおり実行してください（`--config` を
 指定していた場合は同じ `--config` を付けます）。状態確認だけが案内された場合は、
 `kae relogin --automatic status claude` で状態を確かめてからアカウントを選んでください。
+案内が出ている間、状態表示は通常の端末が使うログインを更新する再ログイン（ユーザー設定が管理ログインを指している間は `kae relogin claude <account>`、それ以外は固定していないディレクトリでの `kae relogin claude`）を示し、`--json` では `ordinary_relogin_command` に入ります。メニューバーはこのコマンドをコピーします。
 メニューバーからは、アカウントと保存先を指定したコマンドをコピーできます。
 `kae ls`、`kae ls claude`、`kae relogin --automatic status claude` と概要の
 再ログイン一覧には、公式 CLI が返す通常起動の期限目安も表示します。これは既定の認証ストアに対する表示です。

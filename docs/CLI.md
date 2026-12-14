@@ -1491,7 +1491,13 @@ the result into the account, and makes it active — or restores the previous lo
 `--restore`. While the real Claude user settings name a managed login (§ kae use
 Semantics), the Claude login gets `--settings` with the empty value of that entry,
 which selects the global login item, so the login lands where kae compares and
-captures it and not in the managed login the settings name. If the flow exits
+captures it and not in the managed login the settings name. Ordinary Claude
+keeps the login a non-empty value names, so a `kae add claude <account>` without
+`--restore` for an account other than the active one captures the login and then
+restores the pre-login backup, identity included, instead of making the account
+active, and names `kae relogin claude <account> --scope shared-config`, which
+enrolls the account's managed login, and `kae use claude <account>`. An empty
+value selects the global login item, so the account becomes active as usual. If the flow exits
 without changing the live auth state (login refused, window closed, already
 cancelled), kae refuses to capture and exits `11` (`auth_unchanged`) instead
 of recording a duplicate of the previous account. The message first asks the
@@ -1762,6 +1768,13 @@ tool's global isolated selection. `saved_credential` marks every other row,
 judged by `credential` and `relogin_by`. The field is absent when the
 recorded selection is unreadable and in a watch `baseline`, which is written
 before the managed-login lookup. An absent value supplies no warning target.
+
+A Claude row carries `user_settings_reference: true` when the real Claude user
+settings name a generation of that account's managed login (§ kae use Semantics),
+so ordinary terminals use the managed login and a shared-config relogin of the
+account also renews theirs. The field is absent otherwise, including when the
+entry is absent, holds the empty value or a value that is not a managed login,
+or the settings cannot be read. Adding it kept `schema_version` at `1`.
 
 The report also includes `global_selection`, with one entry per listed tool containing
 `tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the
@@ -4310,6 +4323,8 @@ Account `active` then describes the shared active selection, and
 selections. Known none is `[]`. Known-selection snapshots also include
 `global_selection`. Complete snapshots include each row's
 `relogin_warning_store`. Both fields follow `kae ls account --json`.
+A known-selection snapshot also carries each row's `user_settings_reference` as
+`kae ls account --json` does.
 A state read or parse failure yields `selection_state: "unknown"` and omits the
 selection fields, each row's `active` flag and warning target.
 Every snapshot carries `claude_plaintext_fallback` as `kae ls account --json`

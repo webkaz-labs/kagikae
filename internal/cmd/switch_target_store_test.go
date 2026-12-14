@@ -256,7 +256,7 @@ func TestRunSharedAndUseAutoCheckTheTargetAccountStore(t *testing.T) {
 				if got := f.live(t); !strings.Contains(got, sideToken) {
 					t.Errorf("the child must not see a copy in the global login: %s", got)
 				}
-				if dir, _ := settingsEnv(t, append([]string{name}, args...)); canonicalPath(t, dir) != mainLogin {
+				if dir, _, _ := settingsEnv(t, append([]string{name}, args...)); canonicalPath(t, dir) != mainLogin {
 					t.Errorf("the child's --settings name %s, want main's managed login %s over side's reference", dir, mainLogin)
 				}
 				return 0, nil

@@ -83,14 +83,19 @@ func stubManagedAuthStatus(t *testing.T, binary, generation string) *int {
 // childEnvGetter reads one variable from a child's extra environment.
 func childEnvGetter(env []string) func(string) string {
 	return func(key string) string {
-		for _, entry := range env {
-			name, value, _ := strings.Cut(entry, "=")
-			if name == key {
-				return value
-			}
-		}
-		return ""
+		value, _ := envValue(env, key)
+		return value
 	}
+}
+
+// envValue is the value env sets for key and whether it sets key at all.
+func envValue(env []string, key string) (string, bool) {
+	for _, entry := range env {
+		if value, ok := strings.CutPrefix(entry, key+"="); ok {
+			return value, true
+		}
+	}
+	return "", false
 }
 
 // stubManagedKeychain answers the Keychain item checks of the fictional

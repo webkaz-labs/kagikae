@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -172,14 +171,7 @@ func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 				}
 				return
 			}
-			var settings struct {
-				Env map[string]*string `json:"env"`
-			}
-			i := slices.Index(args, "--settings")
-			if i < 0 || i+1 >= len(args) || json.Unmarshal([]byte(args[i+1]), &settings) != nil {
-				t.Fatalf("the login got no --settings: %q", args)
-			}
-			if v := settings.Env[claudeadapter.EnvSecureStorageDir]; v == nil || *v != "" {
+			if v, set, _ := settingsEnv(t, args); !set || v != "" {
 				t.Fatalf("the login's --settings must set %s to the empty value: %q", claudeadapter.EnvSecureStorageDir, args)
 			}
 			if args[0] != "claude" || args[len(args)-1] != "/login" {

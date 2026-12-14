@@ -85,7 +85,6 @@ type runChild struct {
 }
 
 // run runs the child under kae run -s claude main; body, when set, runs as the child.
-
 func (f runClaudeFixture) run(t *testing.T, opts commonOpts, child []string, body func()) (code int, out, stderr string, got *runChild) {
 	t.Helper()
 	got = &runChild{}
@@ -103,9 +102,10 @@ func (f runClaudeFixture) run(t *testing.T, opts commonOpts, child []string, bod
 	return code, out, stderr, got
 }
 
-// settingsEnv reads the CLAUDE_SECURESTORAGE_CONFIG_DIR a --settings argument carries
-// and the other top-level keys of that document.
-func settingsEnv(t *testing.T, args []string) (dir string, doc map[string]json.RawMessage) {
+// settingsEnv reads the CLAUDE_SECURESTORAGE_CONFIG_DIR a --settings argument carries,
+// whether its env sets it (an empty value selects the global login item), and the
+// other top-level keys of that document.
+func settingsEnv(t *testing.T, args []string) (dir string, set bool, doc map[string]json.RawMessage) {
 	t.Helper()
 	i := slices.Index(args, "--settings")
 	if i < 0 || i+1 >= len(args) {
@@ -114,11 +114,14 @@ func settingsEnv(t *testing.T, args []string) (dir string, doc map[string]json.R
 	if err := json.Unmarshal([]byte(args[i+1]), &doc); err != nil {
 		t.Fatalf("--settings is not JSON: %v: %s", err, args[i+1])
 	}
-	var env map[string]string
-	if err := json.Unmarshal(doc["env"], &env); err != nil {
+	var env map[string]*string
+	if err := json.Unmarshal(doc["env"], &env); err != nil || env == nil {
 		t.Fatalf("--settings has no env object: %s", args[i+1])
 	}
-	return env[claudeadapter.EnvSecureStorageDir], doc
+	if value := env[claudeadapter.EnvSecureStorageDir]; value != nil {
+		return *value, true, doc
+	}
+	return "", false, doc
 }
 
 // oauthAccountOf is the oauthAccount object of a ~/.claude.json document.
@@ -131,15 +134,6 @@ func oauthAccountOf(t *testing.T, doc string) string {
 		t.Fatalf("no oauthAccount in %s (%v)", doc, err)
 	}
 	return string(parsed.OAuthAccount)
-}
-
-func envValue(env []string, key string) (string, bool) {
-	for _, entry := range env {
-		if value, ok := strings.CutPrefix(entry, key+"="); ok {
-			return value, true
-		}
-	}
-	return "", false
 }
 
 // The claude child reads the account's managed login through --settings and the
@@ -164,7 +158,7 @@ func TestRunSharedClaudePointsOnlyTheChildAtTheManagedLogin(t *testing.T) {
 					t.Fatal("the child did not start")
 				}
 				want := f.generation(t, "main")
-				dir, _ := settingsEnv(t, got.args)
+				dir, _, _ := settingsEnv(t, got.args)
 				if got.args[0] != "claude" || canonicalPath(t, dir) != want {
 					t.Fatalf("the child got %q, want --settings naming main's managed login %s", got.args, want)
 				}
@@ -298,7 +292,7 @@ func TestRunSharedClaudeKeepsTheChildsOwnSettings(t *testing.T) {
 		own := `{"permissions":{"allow":["Bash(ls)"]},"model":"opus","env":{"KAE_TEST_OWN":"kept"}}`
 		code, out, stderr, got := f.run(t, commonOpts{Format: formatText}, []string{"claude", "--settings", own, "--resume", "abc"}, nil)
 		mustExit(t, constants.ExitOK, code, out+stderr)
-		dir, doc := settingsEnv(t, got.args)
+		dir, _, doc := settingsEnv(t, got.args)
 		if canonicalPath(t, dir) != f.generation(t, "main") {
 			t.Errorf("the merged settings name %s, want main's managed login", dir)
 		}

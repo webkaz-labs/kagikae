@@ -652,6 +652,7 @@ type cmdError struct {
 	reason       string
 	codexStartup *codexStartupFailure
 	conflicts    []reloginSettingsConflict
+	account      string // names the commands that clear conflicts
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -723,12 +724,13 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		return constants.ExitOK
 	}
 	exit := exitOf(err)
+	var classified *cmdError
+	isClassified := errors.As(err, &classified)
 	if opts.Format == formatJSON {
-		var classified *cmdError
 		var reason string
 		var startup *codexStartupFailure
 		var conflicts []reloginSettingsConflict
-		if errors.As(err, &classified) {
+		if isClassified {
 			reason = classified.reason
 			startup = classified.codexStartup
 			conflicts = classified.conflicts
@@ -749,8 +751,8 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		return exit
 	}
 	fmt.Fprintln(os.Stderr, "kae:", l10n.Render(err))
-	if classified := (*cmdError)(nil); errors.As(err, &classified) {
-		printReloginConflictHints(os.Stderr, classified.conflicts)
+	if isClassified {
+		printReloginConflictHints(os.Stderr, classified.account, classified.conflicts)
 	}
 	if preservationID != "" {
 		infof("Restore the previous shared-config login with: kae preservation restore %s", preservationID)

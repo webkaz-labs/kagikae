@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -89,8 +88,10 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		selected, inferred          bool
 		supported, busy, oldCapture bool
 		exit                        int
-		conflicts                   []string // "kind:item[:count]"
-		hidden                      []string // must not appear in the output
+		conflicts                   []reloginSettingsConflict // Path is checked apart
+		hidden                      []string                  // must not appear in any output
+		text                        []string                  // lines the text preview prints
+		fix                         func(*testing.T, *App)    // the documented step; the preview must then pass
 	}{
 		{name: "explicit first enrollment", supported: true},
 		{name: "selected login", selected: true, supported: true},
@@ -153,31 +154,66 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		}},
 		{
 			name: "workspace settings that cannot carry are counted, not named", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict,
-			conflicts: []string{"private_setting:workspace_disabled_mcp_servers:2", "private_setting:mcp_server"}, hidden: []string{"secret-workspace", "secret-server", "other-workspace"},
+			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "mcp_server"}, {Kind: constants.ReloginConflictPrivateSetting, Item: "workspace_disabled_mcp_servers", Count: 2}}, hidden: []string{"secret-workspace", "secret-server", "other-workspace"},
+			text: []string{"Blocking item: private_setting mcp_server", "Blocking item: private_setting workspace_disabled_mcp_servers (2)", "remove the item from"},
 			change: func(t *testing.T, app *App) {
 				writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName),
 					`{"mcpServers":{"secret-server":{"command":"x"}},"projects":{"/secret-workspace":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]},"/other-workspace":{"disabledMcpServers":["b"]}}}`)
 			},
 		},
-		{name: "first enrollment with private settings", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"private_setting:theme"}, hidden: []string{"light"}, change: func(t *testing.T, app *App) {
+		{
+			name: "inherited theme changed by the shared source", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict,
+			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictInherited, Item: "theme"}},
+			text:      []string{"Blocking item: inherited_setting theme", "kae run claude main once"},
+			change: func(t *testing.T, app *App) {
+				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
+				writeFile(t, filepath.Join(store, claudeRunConfigName), `{"theme":"dark"}`)
+				writeFile(t, filepath.Join(store, claudeRunInheritanceName), `{"/theme":["`+claudeRunValueDigest(json.RawMessage(`"dark"`))+`"]}`)
+				writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"theme":"light"}`)
+			},
+			fix: func(t *testing.T, app *App) {
+				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
+				if err := app.inheritClaudeRunSettings(t.Context(), store, true); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "inherited theme deleted from the outgoing store", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict,
+			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictRemovedInherited, Item: "theme"}},
+			text:      []string{"Blocking item: removed_inherited_setting theme", "no kae step releases it"},
+			change: func(t *testing.T, app *App) {
+				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
+				writeFile(t, filepath.Join(store, claudeRunInheritanceName), `{"/theme":["-"]}`)
+			},
+		},
+		{
+			name: "outgoing projects is not an object", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, hidden: []string{`"projects"`},
+			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunConfigName}},
+			text:      []string{"Blocking item: unreadable_config .claude.json", "so that kae can read it"},
+			change: func(t *testing.T, app *App) {
+				writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName), `{"projects":[]}`)
+			},
+		},
+		{name: "first enrollment with private settings", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "theme"}}, hidden: []string{"light"}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"theme":"light"}`)
 		}},
-		{name: "selected login with private settings", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"private_setting:theme"}, change: func(t *testing.T, app *App) {
+		{name: "selected login with private settings", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "theme"}}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName), `{"theme":"light"}`)
 		}},
-		{name: "shared source link loop", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"shared_source:CLAUDE.md"}, change: func(t *testing.T, app *App) {
+		{name: "shared source link loop", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictSharedSource, Item: "CLAUDE.md"}}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
 			if err := os.Symlink("CLAUDE.md", filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "dangling shared source link", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"shared_source:CLAUDE.md"}, change: func(t *testing.T, app *App) {
+		{name: "dangling shared source link", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictSharedSource, Item: "CLAUDE.md"}}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
 			if err := os.Symlink("missing.md", filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "explicit private onboarding preference", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []string{"private_setting:onboarding"}, change: func(t *testing.T, app *App) {
+		{name: "explicit private onboarding preference", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "onboarding"}}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"hasCompletedOnboarding":true}`)
 			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"hasCompletedOnboarding":false}`)
 		}},
@@ -232,48 +268,66 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			if tc.inferred {
 				scope = ""
 			}
-			code, stdout, stderr := captureBoth(t, func() int {
-				return runReloginPreview(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, "claude", "main", scope)
-			})
-			mustExit(t, tc.exit, code, stdout+stderr)
-			var result struct {
-				Tool, Account, Scope, Occupancy, Reason string
-				ApplySupported                          *bool `json:"apply_supported"`
-				Conflicts                               []struct {
-					Kind, Item, Path string
-					Count            int
+			preview := func(t *testing.T, wantReason string, wantSupported bool, conflicts []reloginSettingsConflict) {
+				t.Helper()
+				code, stdout, stderr := captureBoth(t, func() int {
+					return runReloginPreview(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, "claude", "main", scope)
+				})
+				mustExit(t, tc.exit, code, stdout+stderr)
+				var result struct {
+					Tool, Account, Scope, Occupancy, Reason string
+					ApplySupported                          *bool                     `json:"apply_supported"`
+					Conflicts                               []reloginSettingsConflict `json:"conflicts"`
+				}
+				if stderr != "" || json.Unmarshal([]byte(stdout), &result) != nil {
+					t.Fatalf("preview stdout=%q stderr=%q", stdout, stderr)
+				}
+				// The outgoing store's files are named; a shared setting is not.
+				for i, c := range result.Conflicts {
+					wantPath := c.Kind != constants.ReloginConflictSharedLink && c.Kind != constants.ReloginConflictSharedSource
+					if wantPath != (strings.HasSuffix(c.Path, claudeRunConfigName) || strings.HasSuffix(c.Path, claudeRunInheritanceName)) {
+						t.Fatalf("conflict %+v has the wrong path: %s", c, stdout)
+					}
+					result.Conflicts[i].Path = ""
+				}
+				if !slices.Equal(result.Conflicts, conflicts) {
+					t.Fatalf("conflicts = %+v, want %+v: %s", result.Conflicts, conflicts, stdout)
+				}
+				for _, secret := range tc.hidden {
+					if strings.Contains(stdout, secret) {
+						t.Fatalf("preview disclosed %q: %s", secret, stdout)
+					}
+				}
+				if (tc.exit == constants.ExitOK && result.Reason != wantReason) ||
+					wantSupported && (result.ApplySupported == nil || !*result.ApplySupported) ||
+					!wantSupported && result.ApplySupported != nil {
+					t.Fatalf("unexpected capability: %s", stdout)
+				}
+				if tc.exit == constants.ExitOK && (result.Tool != "claude" || result.Account != "main" ||
+					result.Scope != "shared-config" || (result.Occupancy == "in_use") != tc.busy) {
+					t.Fatalf("unexpected exact preview: %s", stdout)
 				}
 			}
-			if stderr != "" || json.Unmarshal([]byte(stdout), &result) != nil {
-				t.Fatalf("preview stdout=%q stderr=%q", stdout, stderr)
-			}
-			var gotConflicts []string
-			for _, c := range result.Conflicts {
-				entry := c.Kind + ":" + c.Item
-				if c.Count != 0 {
-					entry += ":" + strconv.Itoa(c.Count)
+			preview(t, tc.reason, tc.supported, tc.conflicts)
+			if len(tc.text) != 0 {
+				code, stdout, stderr := captureBoth(t, func() int {
+					return runReloginPreview(t.Context(), app, commonOpts{Format: formatText, DryRun: true}, "claude", "main", scope)
+				})
+				mustExit(t, constants.ExitOK, code, stdout+stderr)
+				for _, want := range tc.text {
+					if !strings.Contains(stdout, want) {
+						t.Fatalf("text preview lacks %q:\n%s", want, stdout)
+					}
 				}
-				if constants.ReloginConflictKind(c.Kind) == constants.ReloginConflictPrivateSetting && !strings.HasSuffix(c.Path, claudeRunConfigName) {
-					t.Fatalf("private setting conflict names no configuration path: %s", stdout)
-				}
-				gotConflicts = append(gotConflicts, entry)
-			}
-			if !slices.Equal(slices.Sorted(slices.Values(gotConflicts)), slices.Sorted(slices.Values(tc.conflicts))) {
-				t.Fatalf("conflicts = %v, want %v: %s", gotConflicts, tc.conflicts, stdout)
-			}
-			for _, secret := range tc.hidden {
-				if strings.Contains(stdout, secret) {
-					t.Fatalf("preview disclosed %q: %s", secret, stdout)
+				for _, secret := range tc.hidden {
+					if strings.Contains(stdout+stderr, secret) {
+						t.Fatalf("text preview disclosed %q:\n%s%s", secret, stdout, stderr)
+					}
 				}
 			}
-			if (tc.exit == constants.ExitOK && result.Reason != tc.reason) ||
-				tc.supported && (result.ApplySupported == nil || !*result.ApplySupported) ||
-				!tc.supported && result.ApplySupported != nil {
-				t.Fatalf("unexpected capability: %s", stdout)
-			}
-			if tc.exit == constants.ExitOK && (result.Tool != "claude" || result.Account != "main" ||
-				result.Scope != "shared-config" || (result.Occupancy == "in_use") != tc.busy) {
-				t.Fatalf("unexpected exact preview: %s", stdout)
+			if tc.fix != nil {
+				tc.fix(t, app)
+				preview(t, "", true, nil)
 			}
 			if !tc.selected && tc.exit == constants.ExitOK && tc.reason == "" {
 				if _, err := os.Lstat(shared); !errors.Is(err, os.ErrNotExist) {
@@ -903,25 +957,33 @@ func writeReloginPrivateTrustFixture(t *testing.T, app *App, outgoing string) []
 	return workspaces
 }
 
-func TestReloginConflictHintsNameTheStepAndKeepSecretsOut(t *testing.T) {
+// The text and JSON refusals render every kind with its step; the preview
+// table above pins the same output against real fixtures.
+func TestReloginConflictRefusalRendersEveryKind(t *testing.T) {
 	conflicts := []reloginSettingsConflict{
 		{Kind: constants.ReloginConflictPrivateSetting, Item: "workspace_trust", Count: 2, Path: "/data/main/.claude.json"},
+		{Kind: constants.ReloginConflictInherited, Item: "theme", Path: "/data/main/.claude.json"},
+		{Kind: constants.ReloginConflictRemovedInherited, Item: "theme", Path: "/data/main/.claude.json"},
 		{Kind: constants.ReloginConflictSharedLink, Item: "settings.json"},
 		{Kind: constants.ReloginConflictSharedSource, Item: "CLAUDE.md"},
 		{Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunInheritanceName, Path: "/data/main/" + claudeRunInheritanceName},
 	}
 	err := claudeReloginSettingsConflict(conflicts...)
+	err.account = "main"
 	code, stdout, stderr := captureBoth(t, func() int { return finish(commonOpts{Format: formatText}, err) })
 	if code != constants.ExitUnsafeRefused || stdout != "" {
 		t.Fatalf("text refusal: code %d stdout %q", code, stdout)
 	}
 	for _, want := range []string{
-		"Blocking setting: private_setting workspace_trust (2)",
+		"Blocking item: private_setting workspace_trust (2)",
 		"remove the item from /data/main/.claude.json, then retry",
-		"Blocking setting: shared_link settings.json",
-		"kae run --relink-shared-config claude <account>",
+		"Blocking item: inherited_setting theme",
+		"run kae run claude main once",
+		"no kae step releases it",
+		"Blocking item: shared_link settings.json",
+		"kae run --relink-shared-config claude main",
 		"Repair the shared source CLAUDE.md under the real home",
-		"Repair /data/main/" + claudeRunInheritanceName + " so it is a JSON object",
+		"Repair /data/main/" + claudeRunInheritanceName + " so that kae can read it",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("text refusal lacks %q:\n%s", want, stderr)
@@ -932,5 +994,31 @@ func TestReloginConflictHintsNameTheStepAndKeepSecretsOut(t *testing.T) {
 	if code != constants.ExitUnsafeRefused || stderr != "" || report.Reason != constants.ReloginReasonClaudeSettingsConflict ||
 		!slices.Equal(report.Conflicts, conflicts) {
 		t.Fatalf("JSON refusal: code %d report %+v stderr %q", code, report, stderr)
+	}
+}
+
+func TestClaudeRunCarriedTrustKeepsWhatTheNewStoreHolds(t *testing.T) {
+	const pointer = "/projects/~1work/hasTrustDialogAccepted"
+	carried := claudeRunCarriedTrust{pointer}
+	for _, tc := range []struct{ name, doc, want string }{
+		{"absent", `{}`, `true`},
+		{"declined in the new store", `{"projects":{"/work":{"hasTrustDialogAccepted":false}}}`, `false`},
+		{"already accepted", `{"projects":{"/work":{"hasTrustDialogAccepted":true}}}`, `true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next, err := carried.applyTo([]byte(tc.doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			value, _, err := patch.GetPointer(next, pointer)
+			if err != nil || string(value) != tc.want {
+				t.Fatalf("value = %s, %v; want %s", value, err, tc.want)
+			}
+			// A differing value is a loss the relogin reports, not overwrites.
+			losses, err := claudeReloginLostSettings([]byte(`{"projects":{"/work":{"hasTrustDialogAccepted":true}}}`), next, nil, nil, nil)
+			if err != nil || (tc.want == "false") != (len(losses) == 1 && losses[0].Pointer == pointer && !losses[0].Inherited) {
+				t.Fatalf("losses = %+v, %v", losses, err)
+			}
+		})
 	}
 }

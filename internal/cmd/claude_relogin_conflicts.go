@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
-	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
 // reloginSettingsConflict names one blocker of a Claude shared-config relogin
@@ -24,72 +22,39 @@ type reloginSettingsConflict struct {
 	Path  string                        `json:"path,omitempty"`
 }
 
-// claudeReloginCarriedTrust holds the outgoing store's private workspace trust,
-// which relogin copies into the new store instead of treating as lost.
-type claudeReloginCarriedTrust []string
-
-// claudeReloginCarryTrust collects every accepted workspace trust in the
-// outgoing document that no inheritance record covers. The workspace need not
-// exist or appear in the shared source.
-func claudeReloginCarryTrust(oldDoc []byte, oldJournal claudeRunInheritance) (claudeReloginCarriedTrust, error) {
-	var old struct {
-		Projects map[string]json.RawMessage `json:"projects"`
-	}
-	if err := json.Unmarshal(oldDoc, &old); err != nil {
-		return nil, err
-	}
-	before, err := patch.ParseJSONPointerDocument(oldDoc)
-	if err != nil {
-		return nil, err
-	}
-	var carried claudeReloginCarriedTrust
-	for workspace := range old.Projects {
-		pointer := claudeRunTrustPointer(workspace)
-		value, exists, err := before.Get(pointer)
-		if err != nil {
-			return nil, err
-		}
-		if exists && string(value) == "true" && !slices.Contains(oldJournal[pointer], claudeRunValueDigest(value)) {
-			carried = append(carried, pointer)
-		}
-	}
-	slices.Sort(carried)
-	return carried, nil
+// claudeReloginLoss is an outgoing setting the new store would not hold.
+// Inherited marks a value kae inherited (an inheritance record covers it);
+// Removed marks one the outgoing store deleted after that.
+type claudeReloginLoss struct {
+	Pointer            string
+	Inherited, Removed bool
 }
 
-// applyTo writes the carried acceptances into doc, keeping any value doc holds.
-func (c claudeReloginCarriedTrust) applyTo(doc []byte) ([]byte, error) {
-	if len(c) == 0 {
-		return doc, nil
+// claudeReloginLossConflicts groups losses by kind and setting class.
+func claudeReloginLossConflicts(losses []claudeReloginLoss, configPath string) []reloginSettingsConflict {
+	type key struct {
+		kind constants.ReloginConflictKind
+		item string
 	}
-	editor, err := patch.ParseJSONPointerDocument(doc)
-	if err != nil {
-		return nil, err
-	}
-	for _, pointer := range c {
-		if _, exists, err := editor.Get(pointer); err != nil {
-			return nil, err
-		} else if exists {
-			continue
+	counts := make(map[key]int)
+	for _, loss := range losses {
+		kind := constants.ReloginConflictPrivateSetting
+		switch {
+		case loss.Removed:
+			kind = constants.ReloginConflictRemovedInherited
+		case loss.Inherited:
+			kind = constants.ReloginConflictInherited
 		}
-		if err := editor.Edit(pointer, json.RawMessage("true")); err != nil {
-			return nil, err
-		}
+		counts[key{kind, claudeReloginSettingClass(loss.Pointer)}]++
 	}
-	return editor.Bytes()
-}
-
-// claudeReloginPrivateConflicts groups lost pointers by setting class.
-func claudeReloginPrivateConflicts(lost []string, configPath string) []reloginSettingsConflict {
-	counts := make(map[string]int)
-	for _, pointer := range lost {
-		counts[claudeReloginSettingClass(pointer)]++
-	}
-	conflicts := make([]reloginSettingsConflict, 0, len(counts))
-	for _, item := range slices.Sorted(maps.Keys(counts)) {
-		conflict := reloginSettingsConflict{Kind: constants.ReloginConflictPrivateSetting, Item: item, Path: configPath}
-		if counts[item] > 1 {
-			conflict.Count = counts[item]
+	keys := slices.SortedFunc(maps.Keys(counts), func(a, b key) int {
+		return strings.Compare(string(a.kind)+" "+a.item, string(b.kind)+" "+b.item)
+	})
+	conflicts := make([]reloginSettingsConflict, 0, len(keys))
+	for _, k := range keys {
+		conflict := reloginSettingsConflict{Kind: k.kind, Item: k.item, Path: configPath}
+		if counts[k] > 1 {
+			conflict.Count = counts[k]
 		}
 		conflicts = append(conflicts, conflict)
 	}
@@ -115,31 +80,37 @@ func claudeReloginSettingClass(pointer string) string {
 }
 
 // printReloginConflictHints writes one line per blocker, then the step that
-// clears each kind once.
-func printReloginConflictHints(w io.Writer, conflicts []reloginSettingsConflict) {
+// clears each kind once. account fills the commands the steps name.
+func printReloginConflictHints(w io.Writer, account string, conflicts []reloginSettingsConflict) {
 	var steps []string
 	for _, c := range conflicts {
 		item := c.Item
 		if c.Count > 1 {
 			item = fmt.Sprintf("%s (%d)", item, c.Count)
 		}
-		fmt.Fprintln(w, l10n.Sprintf("  Blocking setting: %s %s", c.Kind, item))
+		fmt.Fprintln(w, "  "+l10n.Sprintf("Blocking item: %s %s", c.Kind, item))
 		var step string
 		switch c.Kind {
 		case constants.ReloginConflictSharedLink:
-			step = l10n.Sprintf("  Back up the local change and relink it with: kae run --relink-shared-config claude <account>")
+			step = l10n.Sprintf("Back up the local change and relink it with: kae run --relink-shared-config claude %s", account)
 		case constants.ReloginConflictSharedSource:
-			step = l10n.Sprintf("  Repair the shared source %s under the real home, then retry", c.Item)
+			step = l10n.Sprintf("Repair the shared source %s under the real home, then retry", c.Item)
 		case constants.ReloginConflictPrivateSetting:
-			step = l10n.Sprintf("  The new store would not hold it; remove the item from %s, then retry", c.Path)
+			step = l10n.Sprintf("The new store would not hold it; remove the item from %s, then retry", c.Path)
+		case constants.ReloginConflictInherited:
+			step = l10n.Sprintf("The shared source changed it; run kae run claude %s once so the previous store takes the shared value, then retry", account)
+		case constants.ReloginConflictRemovedInherited:
+			step = l10n.Sprintf("A setting kae inherited was deleted from the previous store; no kae step releases it, so the previous login stays selected")
 		case constants.ReloginConflictUnreadableConfig:
-			step = l10n.Sprintf("  Repair %s so it is a JSON object, then retry", c.Path)
+			if c.Path != "" {
+				step = l10n.Sprintf("Repair %s so that kae can read it, then retry", c.Path)
+			}
 		}
 		if step != "" && !slices.Contains(steps, step) {
 			steps = append(steps, step)
 		}
 	}
 	for _, step := range steps {
-		fmt.Fprintln(w, step)
+		fmt.Fprintln(w, "  "+step)
 	}
 }

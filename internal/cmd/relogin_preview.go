@@ -294,7 +294,7 @@ func printReloginPreview(opts commonOpts, report reloginPreview) int {
 	}
 	if report.Reason == constants.ReloginReasonClaudeSettingsConflict {
 		reportMessage(claudeReloginSettingsConflict())
-		printReloginConflictHints(os.Stdout, report.Conflicts)
+		printReloginConflictHints(os.Stdout, report.Account, report.Conflicts)
 		return constants.ExitOK
 	}
 	if report.Occupancy == constants.ReloginOccupancyInUse {

@@ -138,9 +138,11 @@ const (
 	ReloginConflictSharedLink       ReloginConflictKind = "shared_link"
 	ReloginConflictSharedSource     ReloginConflictKind = "shared_source"
 	ReloginConflictPrivateSetting   ReloginConflictKind = "private_setting"
+	ReloginConflictInherited        ReloginConflictKind = "inherited_setting"
+	ReloginConflictRemovedInherited ReloginConflictKind = "removed_inherited_setting"
 	ReloginConflictUnreadableConfig ReloginConflictKind = "unreadable_config"
 )
 
 func (ReloginConflictKind) Tokens() []string {
-	return Strings(ReloginConflictSharedLink, ReloginConflictSharedSource, ReloginConflictPrivateSetting, ReloginConflictUnreadableConfig)
+	return Strings(ReloginConflictSharedLink, ReloginConflictSharedSource, ReloginConflictPrivateSetting, ReloginConflictInherited, ReloginConflictRemovedInherited, ReloginConflictUnreadableConfig)
 }

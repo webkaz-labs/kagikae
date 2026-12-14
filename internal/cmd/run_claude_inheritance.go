@@ -411,3 +411,66 @@ func claudeRunPrimaryWorktree(ctx context.Context, cwd, root string) string {
 	}
 	return ""
 }
+
+// claudeRunDocWorkspaces lists the workspaces of doc's projects object.
+func claudeRunDocWorkspaces(doc []byte) ([]string, error) {
+	var fields struct {
+		Projects map[string]json.RawMessage `json:"projects"`
+	}
+	if err := json.Unmarshal(doc, &fields); err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(fields.Projects)), nil
+}
+
+// claudeRunCarriedTrust holds the trust pointers a relogin copies from the
+// outgoing store into the new one.
+type claudeRunCarriedTrust []string
+
+// claudeRunCarryTrust collects every accepted workspace trust in the outgoing
+// document that no inheritance record covers. The workspace need not exist or
+// appear in the shared source.
+func claudeRunCarryTrust(oldDoc []byte, oldJournal claudeRunInheritance) (claudeRunCarriedTrust, error) {
+	workspaces, err := claudeRunDocWorkspaces(oldDoc)
+	if err != nil {
+		return nil, err
+	}
+	before, err := patch.ParseJSONPointerDocument(oldDoc)
+	if err != nil {
+		return nil, err
+	}
+	var carried claudeRunCarriedTrust
+	for _, workspace := range workspaces {
+		pointer := claudeRunTrustPointer(workspace)
+		value, exists, err := before.Get(pointer)
+		if err != nil {
+			return nil, err
+		}
+		if exists && string(value) == "true" && !slices.Contains(oldJournal[pointer], claudeRunValueDigest(value)) {
+			carried = append(carried, pointer)
+		}
+	}
+	return carried, nil
+}
+
+// applyTo writes the carried acceptances into doc, keeping any value doc holds.
+func (c claudeRunCarriedTrust) applyTo(doc []byte) ([]byte, error) {
+	if len(c) == 0 {
+		return doc, nil
+	}
+	editor, err := patch.ParseJSONPointerDocument(doc)
+	if err != nil {
+		return nil, err
+	}
+	for _, pointer := range c {
+		if _, exists, err := editor.Get(pointer); err != nil {
+			return nil, err
+		} else if exists {
+			continue
+		}
+		if err := editor.Edit(pointer, json.RawMessage("true")); err != nil {
+			return nil, err
+		}
+	}
+	return editor.Bytes()
+}

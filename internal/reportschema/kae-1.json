@@ -999,6 +999,8 @@
             "shared_link",
             "shared_source",
             "private_setting",
+            "inherited_setting",
+            "removed_inherited_setting",
             "unreadable_config"
           ]
         },

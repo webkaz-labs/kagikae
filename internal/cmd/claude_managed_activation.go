@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -177,9 +178,12 @@ func (app *App) checkClaudeReloginSharedLinks(previous string) error {
 				return claudeReloginSettingsConflict(reloginSettingsConflict{Kind: constants.ReloginConflictSharedSource, Item: name})
 			}
 		}
-		_, override, stale, err := claudeSharedEntry(source, filepath.Join(previous, name))
+		entry := filepath.Join(previous, name)
+		_, override, stale, err := claudeSharedEntry(source, entry)
 		if err != nil {
-			return claudeReloginSettingsConflict()
+			return claudeReloginSettingsConflict(reloginSettingsConflict{
+				Kind: constants.ReloginConflictUnreadableConfig, Item: name, Path: entry,
+			})
 		}
 		if override || stale {
 			refused := errf(constants.ExitUnsafeRefused, "Claude shared setting %s has a local change; the previous login remains selected", name).
@@ -191,8 +195,18 @@ func (app *App) checkClaudeReloginSharedLinks(previous string) error {
 	return nil
 }
 
-// With no candidate yet, compare against the settings a fresh store would inherit.
+// prepareClaudeReloginSettings refuses a settings conflict with the commands to
+// clear it naming the account.
 func (app *App) prepareClaudeReloginSettings(ctx context.Context, shared, previous, home string) error {
+	err := app.checkClaudeReloginSettings(ctx, shared, previous, home)
+	if refused := (*cmdError)(nil); errors.As(err, &refused) {
+		refused.account = claudeSharedRunAccount(app.Paths, shared)
+	}
+	return err
+}
+
+// With no candidate yet, compare against the settings a fresh store would inherit.
+func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous, home string) error {
 	if previous == "" {
 		previous = shared
 	}
@@ -202,13 +216,19 @@ func (app *App) prepareClaudeReloginSettings(ctx context.Context, shared, previo
 	if err := validateClaudeAuthSettings(ctx, app.realToolHome(constants.ToolClaude), app.Env.Home, claudeAuthNative); err != nil {
 		return err
 	}
-	oldDoc, oldJournal, err := readClaudeReloginSettings(previous)
+	oldDoc, oldJournal, err := readClaudeReloginSettings(previous, true)
 	if err != nil {
 		return err
 	}
-	carried, err := claudeReloginCarryTrust(oldDoc, oldJournal)
+	outgoingConfig := filepath.Join(previous, claudeRunConfigName)
+	unreadable := func(path string) *cmdError {
+		return claudeReloginSettingsConflict(reloginSettingsConflict{
+			Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunConfigName, Path: path,
+		})
+	}
+	carried, err := claudeRunCarryTrust(oldDoc, oldJournal)
 	if err != nil {
-		return err
+		return unreadable(outgoingConfig)
 	}
 	targetHome := home
 	if targetHome == "" {
@@ -219,24 +239,26 @@ func (app *App) prepareClaudeReloginSettings(ctx context.Context, shared, previo
 		return err
 	}
 	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), oldJournal)
-	local, journal, err := readClaudeReloginSettings(home)
+	local, journal, err := readClaudeReloginSettings(home, false)
 	if err != nil {
 		return err
 	}
+	// The new store is discarded on failure, so a fault found while changing it
+	// names no path.
 	seeded, err := carried.applyTo(local)
 	if err != nil {
-		return claudeReloginSettingsConflict()
+		return unreadable("")
 	}
 	updated, pending, final, err := mergeClaudeRunSettings(seeded, desired, journal)
 	if err != nil {
-		return claudeReloginSettingsConflict()
+		return unreadable("")
 	}
 	lost, err := claudeReloginLostSettings(oldDoc, updated, oldJournal, final, desired)
 	if err != nil {
-		return claudeReloginSettingsConflict()
+		return unreadable(outgoingConfig)
 	}
 	if len(lost) != 0 {
-		return claudeReloginSettingsConflict(claudeReloginPrivateConflicts(lost, filepath.Join(previous, claudeRunConfigName))...)
+		return claudeReloginSettingsConflict(claudeReloginLossConflicts(lost, outgoingConfig)...)
 	}
 	if home == "" {
 		return nil
@@ -244,30 +266,34 @@ func (app *App) prepareClaudeReloginSettings(ctx context.Context, shared, previo
 	return saveClaudeRunSettings(home, local, updated, journal, pending, final)
 }
 
-func readClaudeReloginSettings(home string) ([]byte, claudeRunInheritance, error) {
+// readClaudeReloginSettings reads a store's configuration and inheritance
+// record. Only the outgoing store's files are named in a refusal: a candidate
+// store is discarded on failure.
+func readClaudeReloginSettings(home string, outgoing bool) ([]byte, claudeRunInheritance, error) {
 	if home == "" {
 		return []byte("{}"), nil, nil
 	}
-	configPath := filepath.Join(home, claudeRunConfigName)
-	local, err := readClaudeRunConfig(configPath)
-	if err != nil {
-		return nil, nil, claudeReloginSettingsConflict(reloginSettingsConflict{
-			Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunConfigName, Path: configPath,
-		})
+	unreadable := func(item string) *cmdError {
+		conflict := reloginSettingsConflict{Kind: constants.ReloginConflictUnreadableConfig, Item: item}
+		if outgoing {
+			conflict.Path = filepath.Join(home, item)
+		}
+		return claudeReloginSettingsConflict(conflict)
 	}
-	journalPath := filepath.Join(home, claudeRunInheritanceName)
-	journal, err := readClaudeRunInheritance(journalPath)
+	local, err := readClaudeRunConfig(filepath.Join(home, claudeRunConfigName))
 	if err != nil {
-		return nil, nil, claudeReloginSettingsConflict(reloginSettingsConflict{
-			Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunInheritanceName, Path: journalPath,
-		})
+		return nil, nil, unreadable(claudeRunConfigName)
+	}
+	journal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
+	if err != nil {
+		return nil, nil, unreadable(claudeRunInheritanceName)
 	}
 	return local, journal, nil
 }
 
-// claudeReloginLostSettings returns the pointers of outgoing private settings
-// the new store would not hold. An error means a document could not be read.
-func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal claudeRunInheritance, desired map[string]json.RawMessage) ([]string, error) {
+// claudeReloginLostSettings returns the outgoing settings the new store would
+// not hold. An error means a document could not be read.
+func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal claudeRunInheritance, desired map[string]json.RawMessage) ([]claudeReloginLoss, error) {
 	before, err := patch.ParseJSONPointerDocument(oldDoc)
 	if err != nil {
 		return nil, err
@@ -277,10 +303,13 @@ func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal c
 		return nil, err
 	}
 	var old struct {
-		Projects   map[string]struct{}        `json:"projects"`
 		MCPServers map[string]json.RawMessage `json:"mcpServers"`
 	}
 	if err := json.Unmarshal(oldDoc, &old); err != nil {
+		return nil, err
+	}
+	workspaces, err := claudeRunDocWorkspaces(oldDoc)
+	if err != nil {
 		return nil, err
 	}
 	pointers := map[string]struct{}{
@@ -293,7 +322,7 @@ func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal c
 			pointers["/mcpServers/"+claudeRunPointerEscape.Replace(name)] = struct{}{}
 		}
 	}
-	for workspace := range old.Projects {
+	for _, workspace := range workspaces {
 		prefix := "/projects/" + claudeRunPointerEscape.Replace(workspace)
 		pointers[prefix+"/disabledMcpServers"] = struct{}{}
 		pointers[claudeRunTrustPointer(workspace)] = struct{}{}
@@ -301,7 +330,7 @@ func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal c
 	for pointer := range oldJournal {
 		pointers[pointer] = struct{}{}
 	}
-	var lost []string
+	var lost []claudeReloginLoss
 	for _, pointer := range slices.Sorted(maps.Keys(pointers)) {
 		value, exists, err := before.Get(pointer)
 		next, retained, nextErr := after.Get(pointer)
@@ -313,7 +342,7 @@ func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal c
 			return nil, nextErr
 		}
 		if !exists && len(oldJournal[pointer]) != 0 {
-			lost = append(lost, pointer)
+			lost = append(lost, claudeReloginLoss{Pointer: pointer, Inherited: true, Removed: true})
 			continue
 		}
 		// A previously inherited acceptance can be withdrawn by the shared source.
@@ -321,7 +350,7 @@ func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal c
 			continue
 		}
 		if exists && (!bytes.Equal(value, next) || inherited != slices.Contains(nextJournal[pointer], claudeRunValueDigest(next))) {
-			lost = append(lost, pointer)
+			lost = append(lost, claudeReloginLoss{Pointer: pointer, Inherited: inherited})
 		}
 	}
 	return lost, nil

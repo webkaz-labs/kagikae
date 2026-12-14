@@ -1835,6 +1835,11 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 		a.browserReloginScope(a.Accounts[1], true) != browserSharedScope {
 		t.Fatal("only the Overview panel of the selected global account reviews the ordinary login")
 	}
+	referenced := main
+	referenced.UserSettingsReference = true
+	if a.browserReloginScope(referenced, true) != browserSharedScope {
+		t.Fatal("the selected global account whose managed login the user settings name must default to shared-config")
+	}
 	a.claudeRenewal.report.pendingBrowserAccounts = []string{"main"}
 	if a.browserReloginScope(main, true) != browserSharedScope {
 		t.Fatal("the ordinary review took over a pending managed approval")

@@ -302,11 +302,7 @@ func (app *App) claudeRealHomeRefNames(st *state.State, account string) bool {
 		return true
 	}
 	ref, err := app.readClaudeUserSettingsRef()
-	if err != nil || !ref.Present {
-		return false
-	}
-	place := claudeManagedLinePlace(app.Paths, ref.Value)
-	return place != "" && claudeLoginOwner(st, place) == account
+	return err == nil && claudeManagedLineAccountIn(app.Paths, st, ref.Value) == account
 }
 
 // The account rm and rename refusals while global isolated mode is involved. Each

@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- `kae use claude <account>` switches by reference. It no longer copies the saved
+  login into the global Keychain item; it writes the
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry in the `env` of
+  `~/.claude/settings.json` to the account's selected managed login, which
+  ordinary Claude and open conversations use from their next turn. An account
+  with no selected managed login exits `10` (`managed_login_required`, naming
+  `kae relogin claude <account> --scope shared-config`); one whose managed login
+  signs in as another account or cannot be checked exits `10`
+  (`ownership_mismatch`, `ownership_unverified`). `--dry-run` lists the settings
+  entry in `actions`, and claude results add `results[].account_store`. Backups
+  and `kae rollback` record and restore the entry. While the entry names a
+  managed login, a claude `kae run -s` child runs on the account's managed login
+  through `--settings`, merged with a `--settings` the command already has; one kae
+  cannot merge, and any child other than `claude` (profile runs included),
+  exits `10`. `kae account rm claude` exits `10` for the account the entry or
+  kae's record names, even with `--force`. While the entry holds a non-empty
+  value, or the settings cannot be read, `kae add claude <account>` without
+  `--restore` for an inactive account restores the previous login instead of
+  making it active and names `kae relogin claude <account> --scope shared-config`
+  and `kae use claude <account>`. `kae uninstall` lists the entry as
+  `kind: "claude_user_settings"`.
+
+- `kae ls account --json` and `kae quota watch` rows add
+  `user_settings_reference: true` for the claude account whose managed login the
+  user settings name and kae's `real-home` record names.
+
+- Update the CLI and the app together. `state.json` moves to `state_version` `3`
+  for the `real-home` record of the switch by reference. kae v0.25.0 and
+  earlier, including the kae an older app bundles
+  (`kagikae.app/Contents/Helpers/kae`), read that file and drop the record when
+  they rewrite `state.json`; a later relogin then no longer moves the reference,
+  and ordinary terminals stay on the old login. An automatic re-login job keeps
+  the executable path it was enabled with, so after the update run
+  `kae relogin --automatic disable` and `enable` again (with `claude` after the
+  action for Claude) when the job names an older kae.
+
 - `kae schema --json` now describes every JSON report kae prints, not only the
   error object and the `kae quota` and `kae ls` reports.
 
@@ -36,7 +72,8 @@
   holds its native lease. Commands that decide from these records exit `10`
   when `state.json` cannot be read.
 
-- `state.json` carries `state_version` `2` while it holds managed-binding
+- `state.json` carries `state_version` `3` while it holds the `real-home`
+  managed-binding record and `2` while it holds other managed-binding
   records or login places. kae refuses a file with a higher version; kae v0.25.0 and earlier
   read the file and drop the records when they rewrite it.
 

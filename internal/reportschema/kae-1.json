@@ -141,6 +141,9 @@
         "relogin_warning_store": {
           "$ref": "#/$defs/relogin_warning_store"
         },
+        "user_settings_reference": {
+          "type": "boolean"
+        },
         "usage": {
           "$ref": "#/$defs/usage"
         },
@@ -2856,6 +2859,9 @@
         },
         "relogin_warning_store": {
           "$ref": "#/$defs/relogin_warning_store"
+        },
+        "user_settings_reference": {
+          "type": "boolean"
         },
         "state": {
           "type": "string",

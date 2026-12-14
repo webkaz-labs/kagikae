@@ -959,7 +959,7 @@ Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
 A Claude account without a managed login stops the preview and Apply with
 `managed_login_required`, and the switch screen names
-`kae relogin claude <account> --scope shared-config`.
+`kae relogin claude <account> --scope shared-config` with the target account's name.
 For isolated, select the environment in the review and preview again. The command
 uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
 Target, environment, and restart policy changes require another preview. A preview

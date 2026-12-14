@@ -84,6 +84,8 @@ type statusReport struct {
 	GlobalIsolated reportschema.List[globalIsolatedStatus] `json:"global_isolated"`
 	Tools          reportschema.List[toolStatus]           `json:"tools"`
 	Profiles       reportschema.List[profileStatus]        `json:"profiles"`
+	// ClaudeLoginMismatch is as in kae ls account --json.
+	ClaudeLoginMismatch *claudeLoginMismatch `json:"claude_login_mismatch,omitempty"`
 }
 
 func cmdStatus(ctx context.Context, args []string, offerRenewal bool, newApp func(string) *App) int {
@@ -113,10 +115,14 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 	for i := range report.Tools {
 		report.Tools[i].Usage = report.Tools[i].Usage.withoutFutureQuotaEvidence(now).withFreshness(now)
 	}
+	report.ClaudeLoginMismatch = app.claudeLoginMismatchReport()
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
 	printStatusReport(app, report, opts)
+	if m := report.ClaudeLoginMismatch; m != nil {
+		warnMessage(m.message())
+	}
 	return constants.ExitOK
 }
 

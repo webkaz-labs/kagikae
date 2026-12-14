@@ -1704,6 +1704,41 @@ Keep damaged or unexpected entries while investigating, rather than deleting the
 to clear a warning. An entry digest is an anonymous filename reference, not an
 account or a restore ID. Human list guidance remains on stderr; JSON retains the diagnostic codes without adding action fields.
 
+### Claude login of another account
+
+Claude's own `/login` writes where the ordinary terminal's Claude reads, and
+kae does not stop it. A `/login` as kae's current Claude account is the same
+renewal as `kae relogin claude <account>`. A `/login` as another account
+leaves the current account's login with that other account until it is
+renewed; kae reports it and changes nothing back.
+
+Kae compares the account the real home's `~/.claude.json` records
+(`oauthAccount`) with the identity digest captured for kae's current Claude
+account. The comparison reads that file and kae's own metadata only: no
+credential, no Keychain item and no secret backend. It is skipped while Claude
+has a global isolated selection, when the current account has no captured
+digest, and when the file records no account or cannot be read. Whether
+Claude rewrites `oauthAccount` when its `/login` writes the managed login
+the user settings name has not been measured; the comparison sees only what
+the file records.
+
+When the two differ, kae names the registered account that matches the
+recorded one, or says "another account" for an account kae has not
+registered, and ends with the one re-login for the current account
+(§ Recovery guidance). It never prints the email address or provider IDs.
+The finding appears in:
+
+- `kae ls` and `kae status` as a warning on stderr after the report, and
+  `kae use` after a switch that includes Claude. Warnings do not change the
+  exit code.
+- `kae ls account --json` and `kae status --json` as
+  `claude_login_mismatch`: `tool`, `account` (kae's current account),
+  `signed_in_as` (only for a registered account) and `relogin_command`.
+  The desktop app reads it from its account listing.
+- `kae doctor` as `current_login_other_account` (§ `kae doctor --json`).
+- The Claude statusline of an ordinary real-home session
+  (§ Claude statusline input).
+
 ## kae ls Semantics
 
 `kae ls` lists **places** — directories a user wants to reach — beside the
@@ -5695,7 +5730,11 @@ the settings file for the intended config directory. For example:
 ```
 
 This command reads Claude Code's JSON from stdin and prints valid 5-hour and
-7-day rate-limit windows. On macOS under the Keychain driver, including a
+7-day rate-limit windows. In an ordinary real-home session it appends a short
+warning such as `signed in as side, not main; run kae relogin claude main` when
+the real home's Claude records another account than kae's current one
+([Claude login of another account](#claude-login-of-another-account)); the
+Keychain warnings below take its place when they apply. On macOS under the Keychain driver, including a
 driver chosen in the configuration, it appends a short warning when a
 `plaintext_fallback` file exists for the launch (§ `kae doctor --json`) or
 when this session cannot use the login Keychain. The file is checked by
@@ -6283,7 +6322,8 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `companion_token_drift`, `identity_drift`, `upstream_version`, `pin_stale`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
-`plaintext_fallback`, `keychain_interaction`, `managed_binding`.
+`plaintext_fallback`, `keychain_interaction`, `managed_binding`,
+`current_login_other_account`.
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account
@@ -6497,6 +6537,11 @@ Credential-health checks (warn-level):
   it. The message names the tool, or the snapshot and its relogin remedy, and no id or
   email. The live finding tells the user to log in again as the account they mean to
   use; kae repairs neither.
+- `current_login_other_account`: the real home's `~/.claude.json` records another
+  account than kae's current Claude account, as after a `/login` as that account
+  ([Claude login of another account](#claude-login-of-another-account)). Warn once,
+  with `relogin_command`; honor the tool filter. Offline; it reads no credential
+  and needs no secret backend.
 - `credential_owner_mismatch`: a claude snapshot's saved credential names another
   account than the snapshot's own identity record: its account id differs, or its
   organization id differs from the one the record holds. The state arises when a

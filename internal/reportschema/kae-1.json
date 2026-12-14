@@ -584,7 +584,8 @@
         "credential_owner_mismatch",
         "plaintext_fallback",
         "keychain_interaction",
-        "managed_binding"
+        "managed_binding",
+        "current_login_other_account"
       ]
     },
     "check_status": {
@@ -936,6 +937,9 @@
         },
         "message": {
           "type": "string"
+        },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
         }
       }
     },
@@ -1585,6 +1589,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "claude_login_mismatch": {
+          "$ref": "#/$defs/claude_login_mismatch"
         }
       }
     },
@@ -3466,6 +3473,29 @@
         }
       }
     },
+    "claude_login_mismatch": {
+      "description": "The real home's Claude signs in as another account than kae's current one (docs/CLI.md § Claude login of another account).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account"
+      ],
+      "properties": {
+        "tool": {
+          "const": "claude"
+        },
+        "account": {
+          "type": "string"
+        },
+        "signed_in_as": {
+          "type": "string"
+        },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
+        }
+      }
+    },
     "relogin_command": {
       "description": "The kae command, as an argument vector, that signs the account in again (docs/CLI.md § Recovery guidance).",
       "type": "array",
@@ -4015,6 +4045,9 @@
           "items": {
             "$ref": "#/$defs/profile_row"
           }
+        },
+        "claude_login_mismatch": {
+          "$ref": "#/$defs/claude_login_mismatch"
         }
       }
     },

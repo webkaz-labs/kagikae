@@ -602,6 +602,10 @@ an omitted callback while the response is fresh or retained. These projections
 require a matching future reset and keep the original response time.
 Apart from the real-home shared session record above, no session identifier or
 input payload is retained.
+For a real-home shared session it also reads the real home's `~/.claude.json`
+(at most 8 MiB, regular file, no link followed) to compare the account it
+records with kae's current Claude account; the result is shown and not kept
+([CLI.md](CLI.md) § Claude login of another account).
 The command never edits Claude settings or hooks. The user opts in by configuring
 their statusline and must compose an existing custom statusline themselves. The
 payload carries no account identity. For direct launches, the bridge takes a

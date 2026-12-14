@@ -82,6 +82,8 @@ var jaReports = map[string]string{
 	"The saved login record is unavailable.":                          "保存済みのアカウント記録を確認できません。",
 	"The local login record is unavailable.":                          "端末内のアカウント記録を確認できません。",
 	"plaintext Claude login found; run kae doctor":                    "平文の Claude のログインがあります。kae doctor を確認してください",
+	"signed in as %s, not %s; run kae relogin claude %s":              "%[2]s ではなく %[1]s でログイン中です。kae relogin claude %[3]s を実行してください",
+	"signed in as another account, not %s; run kae relogin claude %s": "%s ではない別のアカウントでログイン中です。kae relogin claude %s を実行してください",
 	"no Keychain access in this session; run kae doctor":              "このセッションではキーチェーンを使えません。kae doctor を確認してください",
 	"A plaintext Claude credential exists beside the Keychain store.": "キーチェーンの保存先とは別に、平文の Claude の認証情報があります。",
 	"The local and saved login records disagree.":                     "端末内のアカウント記録と保存済みのアカウント記録が一致しません。",

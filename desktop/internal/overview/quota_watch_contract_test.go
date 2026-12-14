@@ -260,6 +260,10 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 	if row.key() != name || row.Active != w.active || row.QuotaState != w.state || !row.QuotaGeneration.Equal(start) {
 		fail("row %s active=%t state=%q generation=%v, want active=%t state %q", row.key(), row.Active, row.QuotaState, row.QuotaGeneration, w.active, w.state)
 	}
+	// On macOS the CLI names the re-login the app copies.
+	if row.Tool == "claude" && claudeReloginCommand(row) != "kae relogin claude "+row.Name {
+		fail("relogin_command %q is not the named re-login the app copies", row.ReloginCommand)
+	}
 	if w.windows == nil {
 		if row.Usage != nil {
 			fail("unexpected reading %+v", row.Usage)

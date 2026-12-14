@@ -27,6 +27,7 @@ func TestPersistentKeySets(t *testing.T) {
 		{Name: "managed-codex-usage.json", Type: reflect.TypeFor[managedCodexUsageFile](), Tag: "json"},
 		{Name: "quota history", Type: reflect.TypeFor[quotaHistory](), Tag: "json"},
 		{Name: "relogin-watch-retry.json and relogin-watch-browser.json", Type: reflect.TypeFor[codexWatchRetries](), Tag: "json"},
+		{Name: "relogin-automatic-claude.json and relogin-automatic-codex.json", Type: reflect.TypeFor[automaticCheckRecord](), Tag: "json"},
 		{Name: "claude-keychain-access-<session>.json", Type: reflect.TypeFor[claudeKeychainAccess](), Tag: "json"},
 		{Name: "installation receipt", Type: reflect.TypeFor[installation.Receipt](), Tag: "json"},
 		{Name: "backup metadata", Type: reflect.TypeFor[backup.Meta](), Tag: "json"},

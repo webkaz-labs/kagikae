@@ -481,6 +481,55 @@ func TestAddRestoreFollowsActiveness(t *testing.T) {
 	}
 }
 
+// A kae add without a name that turns out to be the active account writes the
+// global login the ordinary terminal does not read under the reference, as
+// the named form refused before it starts would have: kae captures it, puts
+// the previous login back and names the one re-login (docs/CLI.md § kae add
+// Semantics). Without the reference the new login stays live.
+func TestAddWithoutANameOfTheActiveAccountUnderTheReference(t *testing.T) {
+	for _, reference := range []bool{true, false} {
+		t.Run(fmt.Sprintf("reference=%v", reference), func(t *testing.T) {
+			app := testApp(t, nil)
+			// The name a login without one detects is its email's local part.
+			seedClaude(t, app, mainToken, "main")
+			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "main"), "capture main")
+			seedClaude(t, app, sideToken, "side-uuid")
+			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+			seedManagedLoginsOf(t, app, "main", "side")
+			mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
+			if !reference {
+				if err := os.Remove(app.claudeUserSettingsPath()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			live := claudeCreds(t, app)
+			withInteractive(t, claudeLoginAs(t, app, reloggedToken, "main", &[]string{}))
+			code, out, stderr := captureBoth(t, func() int {
+				return runLogin(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "", false)
+			})
+			mustExit(t, constants.ExitOK, code, stderr)
+			if activeClaude(t, app) != "main" {
+				t.Fatalf("main must stay active: %q", out)
+			}
+			if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, reloggedToken) {
+				t.Fatalf("main must hold the new login: %s", got)
+			}
+			if !reference {
+				if !strings.Contains(claudeCreds(t, app), reloggedToken) || !strings.Contains(out, "now active") {
+					t.Fatalf("without the reference the new login stays live: %q", out)
+				}
+				return
+			}
+			if claudeCreds(t, app) != live {
+				t.Fatalf("the previous global login must be back: %s", claudeCreds(t, app))
+			}
+			if !strings.Contains(out, "restored the previous login") || !strings.Contains(out, "run: kae relogin claude main") {
+				t.Errorf("must restore and name the one re-login: %q", out)
+			}
+		})
+	}
+}
+
 // R3: a login that is another account than an existing snapshot records is not
 // captured under that name, and the live login goes back to the pre-login one
 // with or without --restore. Each form is a row; codex carries its identity inside

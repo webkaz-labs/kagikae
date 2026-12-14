@@ -1052,16 +1052,37 @@ type loginRoute struct {
 	// login here (claudeNamedReloginSelectsManaged). Without it a Claude
 	// remedy names the global login, as every other tool's does.
 	managedClaude bool
+	// moveOrdinary: the account is active and its managed relogin is named,
+	// but the real user settings name no credential directory, as right after
+	// an upgrade, so ordinary terminals read the global login. The remedy then
+	// adds kae use claude, which points them at the managed login the relogin
+	// renewed; the command it names stays the one re-login.
+	moveOrdinary bool
 }
 
 // loginRoute is the route of a tool's account whose active-ness the caller
-// knows. Only a Claude route looks up the managed relogin.
+// knows (loginRoutes).
 func (app *App) loginRoute(tool string, active bool) loginRoute {
-	route := loginRoute{active: active}
-	if tool == constants.ToolClaude {
-		route.managedClaude = app.claudeNamedReloginSelectsManaged()
+	return app.loginRoutes()(tool, active)
+}
+
+// loginRoutes returns the route of an account by its tool and active-ness.
+// Only a Claude route looks up the managed relogin, once, on the first Claude
+// route, so a caller without one leaves the Claude home unread.
+func (app *App) loginRoutes() func(tool string, active bool) loginRoute {
+	claude := sync.OnceValues(func() (managed, ordinaryGlobal bool) {
+		managed = app.claudeNamedReloginSelectsManaged()
+		// A value kae did not write, or settings kae cannot read, keep
+		// ordinary terminals where they are: kae use claude would replace it.
+		return managed, managed && !app.claudeUserSettingsReferenced()
+	})
+	return func(tool string, active bool) loginRoute {
+		if tool != constants.ToolClaude {
+			return loginRoute{active: active}
+		}
+		managed, ordinaryGlobal := claude()
+		return loginRoute{active: active, managedClaude: managed, moveOrdinary: active && ordinaryGlobal}
 	}
-	return route
 }
 
 // accountLoginRemedy is the login for accountName as a remedy clause
@@ -1078,7 +1099,7 @@ func accountLoginRemedy(tool, accountName string, route loginRoute) message {
 func accountLogin(tool, accountName string, route loginRoute) ([]string, message) {
 	switch {
 	case tool == constants.ToolClaude && route.managedClaude:
-		return claudeReloginArgv(accountName), claudeReloginGuide(accountName)
+		return claudeReloginArgv(accountName), claudeManagedReloginGuide(accountName, route.moveOrdinary)
 	case route.active:
 		return []string{"kae", "relogin", tool}, reloginRemedy(tool)
 	}
@@ -1098,7 +1119,7 @@ func globalLoginRemedy(tool, accountName string, route loginRoute) message {
 		// The managed login is the one every Claude using the account reads,
 		// and its relogin checks the account itself (docs/CLI.md § Recovery
 		// guidance).
-		return claudeReloginGuide(accountName)
+		return claudeManagedReloginGuide(accountName, route.moveOrdinary)
 	}
 	if loginCommand(tool) != nil {
 		return msgf("confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s",

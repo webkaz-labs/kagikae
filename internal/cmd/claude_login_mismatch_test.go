@@ -142,6 +142,64 @@ func TestClaudeLoginMismatchInReports(t *testing.T) {
 	}
 }
 
+// On macOS with no credential directory in the real user settings, ordinary
+// terminals read the global login the /login wrote, so the notice and the
+// statusline add kae use claude after the one re-login, which stays the
+// command a report carries. A value kae did not write, and another platform,
+// add nothing (docs/CLI.md § Claude login of another account).
+func TestClaudeLoginMismatchAddsTheSwitchWithoutTheReference(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		goos     string
+		settings string
+		move     bool
+	}{
+		{name: "no settings", goos: "darwin", move: true},
+		{name: "empty value", goos: "darwin", settings: `{"env":{"` + claudeadapter.EnvSecureStorageDir + `":""}}`, move: true},
+		{name: "own value", goos: "darwin", settings: `{"env":{"` + claudeadapter.EnvSecureStorageDir + `":"/elsewhere"}}`},
+		{name: "linux", goos: "linux"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _, side, _ := loginMismatchFixture(t)
+			isolateProcessEnv(t, app)
+			t.Setenv(constants.EnvKaeClaudeDriver, "")
+			signInRealHome(t, app, side)
+			if tc.settings != "" {
+				writeFile(t, app.claudeUserSettingsPath(), tc.settings)
+			}
+			app.Env.GOOS, app.Env.LookPath = tc.goos, managedClaudeFixtureLookPath
+			env := app.Env
+			env.Getenv = func(string) string { return "" }
+			_, warning, err := claudeStatuslineParts(context.Background(), app.Paths, env, []byte(`{"session_id":"s1"}`), time.Now(), sameProc(app))
+			if err != nil || !strings.Contains(warning, "run kae relogin claude main") ||
+				strings.Contains(warning, "then kae use claude main") != tc.move {
+				t.Fatalf("statusline warning %q, err %v", warning, err)
+			}
+			report := app.claudeLoginMismatchReport()
+			if report == nil || !slices.Equal(report.ReloginCommand, claudeReloginArgv("main")) {
+				t.Fatalf("report %+v", report)
+			}
+			want := func(t *testing.T, text string) {
+				t.Helper()
+				if !strings.Contains(text, claudeReloginCommand("main")) || strings.Contains(text, claudeManagedUseCommand("main")) != tc.move {
+					t.Errorf("text %q", text)
+				}
+			}
+			want(t, l10n.Render(report.message()))
+			want(t, report.statusline())
+			t.Run("ja", func(t *testing.T) {
+				l10ntest.UseJapanese(t)
+				for _, text := range []string{l10n.Render(report.message()), report.statusline()} {
+					want(t, text)
+					if !strings.Contains(text, "実行") {
+						t.Errorf("not localized: %q", text)
+					}
+				}
+			})
+		})
+	}
+}
+
 // The ordinary terminal's statusline names kae's current account and shows
 // the finding after its summary.
 func TestClaudeStatuslineReportsAnotherAccountsLogin(t *testing.T) {

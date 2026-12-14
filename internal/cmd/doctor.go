@@ -259,7 +259,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	report.Checks = append(report.Checks, app.claudePlaintextFallbackChecks(ctx, be, err, toolFilter)...)
 	// Reported against the snapshot half's verdicts, so it says only what that half
 	// does not; with no backend every snapshot counts as unknown.
-	report.Checks = append(report.Checks, liveCredentialChecks(lives, activeSnapshots, app.Now(), app.claudeNamedReloginSelectsManaged())...)
+	report.Checks = append(report.Checks, liveCredentialChecks(lives, activeSnapshots, app.Now(), app.loginRoutes())...)
 	if err == nil {
 		// Recorded identity validity and live identity drift both need the backend
 		// and honor the tool filter; validity includes inactive accounts.
@@ -407,9 +407,9 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	activeStates := map[string]constants.CredentialState{}
 	st, stErr := app.loadState()
 	active := activeOf(st, stErr)
-	managedClaude := app.claudeNamedReloginSelectsManaged()
+	routes := app.loginRoutes()
 	route := func(acc account.Account) loginRoute {
-		return loginRoute{active: isActive(active, acc), managedClaude: managedClaude}
+		return routes(acc.Tool, isActive(active, acc))
 	}
 	accounts, err := account.List(app.Paths.AccountsDir())
 	// Stale rows wait for the managed-login check, which starts its timeout

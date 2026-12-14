@@ -1346,7 +1346,11 @@ global mise config, `conf.d/kagikae.toml`, and the shared login registration
 (`kind: "mise_shell_aliases"`), and the `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry
 kae wrote into the real Claude user settings (`kind: "claude_user_settings"`,
 an `edit` that removes only that entry; a value kae did not write is left
-alone, [ADAPTERS.md](ADAPTERS.md#user-settings-reference)). Exact generated content is eligible
+alone, [ADAPTERS.md](ADAPTERS.md#user-settings-reference)). After that edit a new
+ordinary `claude` reads the default login item again, which kae no longer keeps
+current once `kae use` points at managed logins, and a running Claude keeps the
+last value until it restarts; the `real-home` record and kae's copies in its
+configuration directories stay with the rest of kae's data. Exact generated content is eligible
 for removal; modified, symlinked, missing-directory or inaccessible targets remain
 unresolved. Unregistered projects and custom shell rc code require manual inspection.
 The user-owned `conf.d/kagikae-install.toml` recipe is reported for manual removal
@@ -2020,10 +2024,11 @@ or when the generated global fragment is unreadable or differs from
 children and terminals, run `kae use -s <tool> <account>` to tear down or
 reconcile global isolation, then switch away or intentionally retry removal
 with `--force`. For claude, removal also refuses, with or without `--dry-run`
-and not bypassed by `--force`, while the reference kae wrote into the real
-Claude user settings, or its `real-home` record, names the account
-([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): switch the global login
-to another account first. A real removal also takes the exclusive per-tool isolation
+and not bypassed by `--force`, while the real Claude user settings name a
+generation of the account's managed login, or kae's `real-home` record names
+the account ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): switch the
+global login to another account, or remove that `env` entry, first. A settings
+file kae cannot read does not stop the removal. A real removal also takes the exclusive per-tool isolation
 lifecycle lock before the tool, config, and state locks. A concurrent `run -i`
 child or `use -i` operation therefore returns `lock_busy` (exit `4`) without a
 write. Dry-run remains lock-free and does not promise the later real run will

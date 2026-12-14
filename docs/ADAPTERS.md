@@ -1752,7 +1752,9 @@ Copies are rendered:
 
 - before each write of the reference, from the document about to be written.
   A link to the real file or a copy kae cannot replace refuses the write, and
-  so does a link it cannot resolve;
+  so does a link it cannot resolve. A link to nothing counts as a link to the
+  real file when the real file is absent and the link's own directory resolves
+  to the real home, so a deleted real file does not stop the write;
 - after each write of the reference, from the written file;
 - whenever kae prepares one of those directories: `kae pin` and a
   shared-config launch's preparation. The global isolated home of
@@ -1789,13 +1791,18 @@ Other readers treat the reference as kae's generated content:
   selected one, or an account with no selected managed login, as
   `managed_binding`;
 - the statusline and `kae run --current` take a Claude process whose
-  credential variable equals the reference, with no isolation variable, as
-  the ordinary global Claude, not as a bound shell;
+  credential variable equals the reference, or the value the `real-home`
+  record says it replaced, with no isolation variable, as the ordinary global
+  Claude, not as a bound shell: a running Claude keeps the replaced value until
+  its next turn;
 - `kae account rm claude <account>` refuses (exit `10`, not bypassed by
-  `--force`) while the reference or its record names the account;
-- kae records when each managed login item it observes last changed in
+  `--force`) while the readable reference or its record names the account;
+  switching the global login to another account or removing the entry by hand
+  lifts it;
+- kae records when a managed login item changed in
   `claude-login-revisions.json` ([DATA-MODEL.md](DATA-MODEL.md) § Claude
-  login revisions), without any credential value.
+  login revisions) when a writing route publishes its deadline observation,
+  without any credential value.
 
 ### Per-directory shared bind (`kae pin -s`)
 

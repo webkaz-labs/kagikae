@@ -108,6 +108,17 @@ type codexProcessBirth struct {
 	Fraction uint64
 }
 
+// ProcessBirth is pid's start time as text, owned by this user: what tells a
+// running process from a later one that reuses its pid. It fails for a process
+// that is gone, belongs to another user, or on a platform without the read.
+func ProcessBirth(pid int) (string, error) {
+	identity, err := readCodexProcessIdentity(pid)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatUint(identity.Birth.Seconds, 10) + "." + strconv.FormatUint(identity.Birth.Fraction, 10), nil
+}
+
 type codexProcessIdentity struct {
 	Birth  codexProcessBirth
 	Parent int

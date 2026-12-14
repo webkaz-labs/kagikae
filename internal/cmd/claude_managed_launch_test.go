@@ -225,7 +225,8 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
-			ctx := t.Context()
+			// 外側の kae run の中という設定にし、claude を対象にする起動が外側の印を子へ戻さないことも確かめる
+			ctx := withInheritedClaudeRun(t.Context(), claudeRunMark{login: "/outer-login", executable: "/x/claude", run: claudeRunProcess(os.Getpid()), path: "/entry:/bin"})
 			opts := commonOpts{Format: formatJSON}
 			seedClaude(t, app, mainToken, "main")
 			expiresAt := app.Now().Add(time.Hour)

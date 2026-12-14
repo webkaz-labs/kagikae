@@ -564,11 +564,22 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			msgf("Captured %s/%s; it is the active account, so the new login stays live instead of restoring its previous copy (kept in backup %s)",
 				tool, accountName, meta.ID)
 	}
-	if restore {
+	// Ordinary Claude keeps the login a non-empty user settings entry names, not
+	// the global item this login wrote, so making another account active would
+	// leave the active record and the identity naming it while requests go out
+	// as the referenced login (docs/CLI.md § kae add Semantics).
+	referenced := tool == constants.ToolClaude && !restore && !req.activeOnly && accountName != active &&
+		app.claudeUserSettingsReferenced()
+	if restore || referenced {
 		if err := app.restoreOwnBackup(ctx, be, meta, nil); err != nil {
 			return finish(opts, errf(exitOf(err),
 				"captured %s/%s but restoring the previous login failed: %v; run: kae rollback --to %s",
 				tool, accountName, err, meta.ID)), nil, message{}
+		}
+		if referenced {
+			return constants.ExitOK, backupCredential(be, meta, tool),
+				msgf("Captured %s/%s and restored the previous login; ordinary claude uses the login the Claude user settings name, so to use %s/%s run: %s, then: %s",
+					tool, accountName, tool, accountName, claudeReloginCommand(accountName), claudeManagedUseCommand(accountName))
 		}
 		return constants.ExitOK, backupCredential(be, meta, tool),
 			msgf("Captured %s/%s and restored the previous login", tool, accountName)

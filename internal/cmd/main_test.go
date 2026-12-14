@@ -46,6 +46,10 @@ func TestMain(m *testing.M) {
 	if code, handled := runner.ExecLockGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	// kae's claude entry runs the test binary as kae (run_claude_entry_test.go).
+	if len(os.Args) > 1 && os.Args[1] == claudeRunEntryCommand {
+		os.Exit(cmdClaudeRunEntry(os.Args[2:]))
+	}
 	// These variables select a repository independently of the process cwd. Clear
 	// them for the process, not only for the probe below: ensureGitExcluded uses
 	// real git during tests and would otherwise mutate the caller-selected repo.

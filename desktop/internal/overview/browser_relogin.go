@@ -191,9 +191,11 @@ func (r *browserRelogin) reviewedScope() string {
 
 // browserReloginScope selects the store a guide reviews. The Overview panel of
 // the recorded active global Claude or Codex account asks the CLI to review its
-// ordinary login; the preview decides what it can do. A pending or saved
-// shared-config approval takes precedence, and Management stays on
-// shared-config. A running operation keeps its own scope.
+// ordinary login; the preview decides what it can do. A Claude account whose
+// managed login the user settings name stays on shared-config, whose update
+// ordinary terminals also use. A pending or saved shared-config approval takes
+// precedence, and Management stays on shared-config. A running operation keeps
+// its own scope.
 func (a *App) browserReloginScope(row Account, inline bool) string {
 	if !inline || row.Tool != "claude" && row.Tool != "codex" {
 		return browserSharedScope
@@ -214,17 +216,24 @@ func (a *App) browserReloginScope(row Account, inline bool) string {
 	if action != nil && a.browserReloginReviewCurrent(action, true) {
 		return action.reviewedScope()
 	}
+	if row.Tool == "claude" && row.UserSettingsReference {
+		return browserSharedScope
+	}
 	return browserGlobalScope
 }
 
 // claudeSharedConfigNotice is the note a Claude shared-config update carries: it
-// renews the managed launches' login, and ordinary terminals keep reading the global
-// login, which only an update of the global row reaches.
+// renews the managed launches' login, which ordinary terminals also use while the
+// user settings name it; otherwise they keep reading the global login, which only
+// an update of the global row reaches.
 func claudeSharedConfigNotice(row Account, scope string) string {
-	if row.Tool == "claude" && scope == browserSharedScope {
-		return "reloginClaudeSharedConfigOrdinaryUnchanged"
+	switch {
+	case row.Tool != "claude" || scope != browserSharedScope:
+		return ""
+	case row.UserSettingsReference:
+		return "reloginClaudeSharedConfigOrdinaryFollows"
 	}
-	return ""
+	return "reloginClaudeSharedConfigOrdinaryUnchanged"
 }
 
 // reloginScopeText names the reviewed store for outcomes shared by both scopes.

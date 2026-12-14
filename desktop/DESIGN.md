@@ -579,9 +579,12 @@ Acceptance checks:
   either command keeps recovery guidance for that account and suspends sign-in
   actions for the rest of the app session. The guide asks the user to check
   the managed login and shows the preservation ID when available.
-  A Claude update of the shared-config login states that it renews the managed
-  launches' login only, and that ordinary terminals, which read the global login,
-  are fixed from the globally selected account's row.
+  A Claude update of the shared-config login of a row the CLI reports with
+  `user_settings_reference: true` states that ordinary terminals also use that
+  login, because the real Claude user settings name it. For any other Claude row
+  it states that it renews the managed launches' login only, and that ordinary
+  terminals, which read the global login, are fixed from the globally selected
+  account's row.
   A successful Codex update that reports `method: "app_server_reauth"` also
   states that the running Codex server loaded the new login, and that use in
   later session requests is unverified. Other successful updates show only
@@ -614,7 +617,8 @@ Acceptance checks:
   clipboard. The CLI checks the active account when the user runs it.
   For the selected global shared Claude account, the Overview panel's
   explicit review uses `--scope global --dry-run --json` instead of
-  shared-config; an ordinary reminder is not required, because a credentials
+  shared-config unless its row carries `user_settings_reference: true`, whose
+  shared-config update also reaches ordinary terminals; an ordinary reminder is not required, because a credentials
   file beside the default item suppresses it. A pending or saved shared-config
   approval takes precedence over that review, and Management stays on
   shared-config. A finished Management result does not choose the Overview
@@ -1472,11 +1476,7 @@ Apply. The plan-details disclosure carries shared-mode file actions or isolated
 paths, the full advisory and the repeat-preview action.
 Keyboard focus follows Preview through the read status to the plan disclosure.
 A failed read returns that position to Preview. The Account view announces the
-failure and any recognized reason together. A Claude switch or preview that the CLI
-stops because the account's credential store holds a later login reads as a stopped
-switch that names the terminal commands to continue. A preview cannot tell whether
-an earlier switch already saved that login, so its wording covers both: kae keeps
-the later login in the saved login, saving it first when it is not there yet. In
+failure and any recognized reason together. In
 either switch view, Escape closes expanded plan details and returns focus to their
 disclosure. The reviewed
 plan remains ready for Apply.

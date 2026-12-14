@@ -144,6 +144,9 @@
         "relogin_command": {
           "$ref": "#/$defs/relogin_command"
         },
+        "user_settings_reference": {
+          "type": "boolean"
+        },
         "usage": {
           "$ref": "#/$defs/usage"
         },
@@ -2873,6 +2876,9 @@
         },
         "relogin_command": {
           "$ref": "#/$defs/relogin_command"
+        },
+        "user_settings_reference": {
+          "type": "boolean"
         },
         "state": {
           "type": "string",

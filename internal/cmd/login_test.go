@@ -136,32 +136,42 @@ func TestRecoveryWithoutLoginSupport(t *testing.T) {
 // for kae add would write into that login, which kae neither compares nor
 // captures. The child gets --settings with the empty value, which selects the
 // global login item; without the entry it gets its arguments as they are.
-// --restore is refused there before any login: the ordinary terminal reads the
-// managed login, so the global one it renews is unused.
+// Ordinary Claude keeps following the named login, so kae add of another account
+// restores the previous login and identity instead of making it active: the active
+// record, the reference and the identity keep naming one account. --restore is
+// refused there before any login: the ordinary terminal reads the managed login,
+// so the global one it renews is unused.
 func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		reference bool
-		restore   bool
-		refused   bool
+		name       string
+		reference  bool
+		restore    bool
+		refused    bool
+		wantActive string
 	}{
-		{name: "no reference"},
-		{name: "reference", reference: true},
+		{name: "no reference", wantActive: "side"},
+		{name: "reference", reference: true, wantActive: "main"},
 		{name: "reference with --restore", reference: true, restore: true, refused: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, credsPath := newLoginTestApp(t, nil)
+			if err := app.saveActive(map[string]string{"claude": "main"}, ""); err != nil {
+				t.Fatal(err)
+			}
+			var dir string
 			if tc.reference {
 				enrollClaudeManagedLogin(t, app, "main")
-				dir := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst)
+				dir = filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst)
 				if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
 					t.Fatal(err)
 				}
 			}
+			identityPath := filepath.Join(app.Env.Home, ".claude.json")
 			var args []string
 			withInteractive(t, func(_ context.Context, _ []string, name string, rest ...string) (int, error) {
 				args = append([]string{name}, rest...)
 				swapToPersonalToken(t)(credsPath)
+				writeFile(t, identityPath, `{"oauthAccount":`+fixtureClaudeOAuth("side")+`}`)
 				return 0, nil
 			})
 			code, out := captureStdout(t, func() int {
@@ -175,17 +185,34 @@ func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 				return
 			}
 			mustExit(t, constants.ExitOK, code, out)
+			st, err := app.loadState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := st.Active["claude"]; got != tc.wantActive {
+				t.Fatalf("active claude account = %q, want %q: %s", got, tc.wantActive, out)
+			}
+			if identity := readFile(t, identityPath); !strings.Contains(identity, tc.wantActive+"-uuid") {
+				t.Fatalf("the identity must name the active account %s: %s", tc.wantActive, identity)
+			}
+			if _, found, err := account.Load(app.Paths.AccountDir("claude", "side")); err != nil || !found {
+				t.Fatalf("claude/side must be captured (found=%v err=%v)", found, err)
+			}
 			if !tc.reference {
 				if !slices.Equal(args, loginCommand(constants.ToolClaude)) {
 					t.Fatalf("the login got %q, want %q", args, loginCommand(constants.ToolClaude))
 				}
 				return
 			}
+			wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Value: dir, Present: true}, "kae add")
 			if v, set, _ := settingsEnv(t, args); !set || v != "" {
 				t.Fatalf("the login's --settings must set %s to the empty value: %q", claudeadapter.EnvSecureStorageDir, args)
 			}
 			if args[0] != "claude" || args[len(args)-1] != "/login" {
 				t.Fatalf("the login command changed: %q", args)
+			}
+			if !tc.restore && (!strings.Contains(out, claudeReloginCommand("side")) || !strings.Contains(out, claudeManagedUseCommand("side"))) {
+				t.Fatalf("kae add must name the managed login enrollment and kae use of claude/side: %s", out)
 			}
 		})
 	}

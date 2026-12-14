@@ -172,7 +172,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)
 	}
-	return launchSharedConfigChild(ctx, opts, env, locks, child)
+	return launchSharedConfigChild(ctx, opts, constants.ToolClaude, env, locks, child)
 }
 
 func claudeSharedRunArgs(child []string) ([]string, error) {

@@ -383,6 +383,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		row.managedLogin = codexLoginObservation{}
 		row.SharedLoginObservation = nil
 		row.ReloginWarningStore = ""
+		row.UserSettingsReference = false
 		row.ReloginBy = time.Time{}
 		row.Forecasts = nil
 	}

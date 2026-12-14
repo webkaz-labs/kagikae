@@ -62,7 +62,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 		if !plan.Confirmed {
 			ui.Column(c.Key("switch-preview-error")).FillWidth().Role(ui.RoleAlert).Children(func() {
 				ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
-				a.switchReasonView(c, plan.ErrorCode)
+				a.switchReasonView(c, plan.ErrorCode, plan.Target.Account)
 			})
 		} else {
 			if target.Mode == switchIsolated {
@@ -211,7 +211,21 @@ func (a *App) switchStageLabel(fallback string) string {
 	return fallback
 }
 
+// switchReasonText is a stopped switch's reason for code, "" for a code without
+// one. The managed-login refusal names account in its enrollment command.
+func (a *App) switchReasonText(code, account string) string {
+	reason := a.text("switchReason:" + code)
+	if code == switchManagedLoginRequired {
+		reason = fmt.Sprintf(reason, account)
+	}
+	return reason
+}
+
 func (a *App) switchStatusText(c *ui.Context, label string) string {
+	// A refusal label comes from the result's own code (switchRefusalLabel).
+	if result := a.switchResult; result != nil && label != "" && label == switchRefusalLabel(result.ErrorCode) {
+		return a.switchReasonText(result.ErrorCode, result.Target.Account)
+	}
 	if label != "switchWaitingTurns" || a.switchTurnWaitSince.IsZero() {
 		return a.text(label)
 	}
@@ -290,7 +304,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			status("switchUnknown")
 		}
 		if !result.Confirmed {
-			a.switchReasonView(c, result.ErrorCode)
+			a.switchReasonView(c, result.ErrorCode, result.Target.Account)
 		}
 		if result.Confirmed {
 			a.switchResidentView(c, result, applied && hasReadAction)
@@ -367,8 +381,10 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	}
 }
 
-func (a *App) switchReasonView(c *ui.Context, code string) {
-	reason := a.text("switchReason:" + code)
+// switchReasonView names a stopped switch's reason; the managed-login refusal
+// names the target account in its enrollment command.
+func (a *App) switchReasonView(c *ui.Context, code, account string) {
+	reason := a.switchReasonText(code, account)
 	if reason == "" {
 		reason = a.text("switchReasonUnknown")
 	} else {

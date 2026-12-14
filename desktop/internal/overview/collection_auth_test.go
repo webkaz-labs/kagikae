@@ -1110,3 +1110,27 @@ func TestSavedExpiryEvidenceKeepsUnverifiedRowsNeutral(t *testing.T) {
 		t.Fatalf("hover must show the saved expiry evidence: %v", view.Texts())
 	}
 }
+
+// The CLI marks the claude row whose managed login the user settings name in the
+// listing and in watch snapshots; both reach the overview row.
+func TestUserSettingsReferenceReachesTheRow(t *testing.T) {
+	for _, want := range []bool{false, true} {
+		fields := ""
+		if want {
+			fields = `,"user_settings_reference":true`
+		}
+		listing, err := decodeAccountInventory([]byte(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main"` + fields + `}]}`))
+		if err != nil || len(listing.accounts) != 1 || listing.accounts[0].UserSettingsReference != want {
+			t.Fatalf("listing reference=%v: %+v %v", want, listing.accounts, err)
+		}
+		snapshot, err := decodeQuota(quotaAuthFixture(t, fields))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := testApp()
+		a.applyQuota(snapshot)
+		if len(a.Accounts) != 1 || a.Accounts[0].UserSettingsReference != want {
+			t.Fatalf("watch reference=%v: %+v", want, a.Accounts)
+		}
+	}
+}

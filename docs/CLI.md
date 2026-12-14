@@ -925,14 +925,71 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   anything is written. Claude
   prefers `--settings` over the real user settings and the process environment
   ([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
-  Any other child cannot take `--settings`, and an `env` entry for that variable in the
-  real user settings wins over the process environment, so while those settings name
-  one (§ kae use Semantics) kae refuses such a child with exit `10` before anything is
-  written and names `kae run -s claude <account> -- claude …` and `kae run claude
-  <account> -- <cmd…>`; without that entry the variable reaches the child and its
-  descendants. A switch never removes that entry, only rewrites its value, so after
-  the first `kae use claude` this refusal applies to every such child of a target that
-  includes claude, a profile run such as `kae run -s -P <profile> -- codex` included.
+  Any other child (a shell, codex, a wrapper, a profile run such as `kae run -s -P
+  <profile> -- codex`) starts as given, and a `claude` that it or a descendant starts
+  by name runs on the same login, although an `env` entry for that variable in the
+  real user settings (§ kae use Semantics) wins over the process environment. Before
+  it takes its locks kae resolves the real `claude` on the `PATH` without its entry
+  directory (for a mise shim, as the managed launch does) and makes its claude entry:
+  `run-entry/` under the data directory, which holds only `claude`, a script that
+  calls kae. The script names the kae on `PATH` when that is a link to this
+  executable, since that name outlives an upgrade. When it is a mise shim that mise
+  resolves to this executable, the script starts this executable while it exists
+  and the shim only after it is gone, since a shim resolves per directory and a
+  project that pins another kae would otherwise reach that one. Otherwise the
+  script names this executable. Two kae processes that see different `PATH`s
+  rewrite it in turn, each write whole. It puts that directory first on the
+  child's `PATH` and marks the child's environment with `KAE_CLAUDE_RUN_LOGIN`
+  (the login), `KAE_CLAUDE_RUN_EXECUTABLE` (the real `claude`) and
+  `KAE_CLAUDE_RUN_PID` (the run's process: its pid and, where kae can read it, its
+  start time, so a later process that reuses the pid does not keep the mark
+  applying). Under a mark whose run is still running, the entry `claude` merges
+  the same `--settings` into its arguments as above, sets
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` to the login and starts the real executable in
+  its place. A `CLAUDE_CONFIG_DIR` that names a kae-owned Claude home stops that
+  `claude` with exit `10`, since that home keeps its own login (a `claude` child of
+  the run gets that value left out instead); the user's own value stays, as it
+  does for a `claude` child; a `--settings` kae cannot merge stops
+  that `claude` with exit `10`. Without a mark, or after its run has ended (a
+  terminal multiplexer server started in the child outlives it), the entry starts the
+  first other `claude` on `PATH` with its arguments unchanged and without the mark.
+  It never starts itself: a `claude` on `PATH` that starts `claude` by name again
+  reaches the entry once more each time, and after 16 entries in one chain of
+  processes the entry stops with exit `10`. The kae shell function's `claude` (`kae
+  run --current claude`) does what the entry does while a running run's mark is set.
+  Every other kae command run in the child leaves the entry: it removes the mark from
+  its own environment and the entry directory from its `PATH`, so a `claude` kae
+  starts or checks on its own (a launch of another account, an isolated run, a
+  relogin) is the real one and does not carry the outer run's login. A child such a
+  command starts (the child of a run or of `kae run --current`, the executor of a
+  terminal-local Codex connection, the editor of `kae edit`) gets the mark and the
+  entry back while the run is still running, unless that command points claude at a
+  login of its own (a claude target or a claude launch), whose mark then applies:
+  the kae shell function's `codex` and a nested `kae run -s codex <account> --
+  zsh` hand them on, so a `claude` started below them still runs on the run's
+  login. A Codex app server that kae shares between terminals does not take them,
+  since they would reach the other terminals' sessions: an interactive `codex` on
+  the shared connection (not terminal-local, as with `tools.codex.terminal_local =
+  "never"` or a Codex before 0.172.0) runs its commands in that server, so a
+  `claude` they start runs on the login the real user settings name. On the
+  terminal-local connection each terminal's executor runs them and takes the mark.
+  kae changes no
+  global `PATH` or shell configuration: only the child's environment carries the
+  entry, and a `claude` child gets it too, so a `claude` its tools start runs on the
+  same login. With no `claude` on `PATH` kae adds no entry; when mise cannot resolve
+  its shim kae adds none and warns. The entry is reached only through `PATH`: a
+  `claude` started by absolute path, under a `PATH` without the entry, or in an
+  interactive shell whose startup files put another `claude` before the entry runs
+  on the login the real user settings name (the kae shell function's `claude` still
+  reaches the run's login). A wrapper `claude` ahead of the real one on `PATH`
+  is what kae resolves as the real `claude`, so when it starts `claude` by name
+  again, even after it removes its own directory from `PATH`, the entry starts the
+  wrapper again each time until the 16-entry stop; such a wrapper has to start the
+  real `claude` by its path. A bypass is not detected while it runs. When the identity
+  record of `~/.claude.json` changed during the run, kae writes it back as below and
+  warns after the child that a `claude` that bypassed the entry may have run on the
+  global login, or that `claude` itself may have rewritten the record. The warning
+  does not change the exit code.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
   `kae relogin claude <account>`, as a switch does. kae checks
@@ -1491,7 +1548,14 @@ the result into the account, and makes it active — or restores the previous lo
 `--restore`. While the real Claude user settings name a managed login (§ kae use
 Semantics), the Claude login gets `--settings` with the empty value of that entry,
 which selects the global login item, so the login lands where kae compares and
-captures it and not in the managed login the settings name. Under a managed-login reference kae refuses the Claude logins into the global item that the ordinary terminal no longer reads: `kae relogin claude` outside a bound directory (also the ordinary sign-in reminder's continuation), its `--scope global` form and `kae add --restore claude`. Each exits `10` (`unsafe_refused`) with reason `ordinary_uses_managed_login` before any backup, lock or login, naming `kae relogin claude <account>` (also as `relogin_command`). `kae add claude <account>` without `--restore` still registers an account through the global item. If the flow exits
+captures it and not in the managed login the settings name. Ordinary Claude
+keeps the login a non-empty value names, so while the entry holds one, or the
+settings cannot be read, a `kae add claude <account>` without
+`--restore` for an account other than the active one captures the login and then
+restores the pre-login backup, identity included, instead of making the account
+active, and names `kae relogin claude <account>`, which
+enrolls the account's managed login, and `kae use claude <account>`. An empty
+value selects the global login item, so the account becomes active as usual. Under a managed-login reference kae refuses the Claude logins into the global item that the ordinary terminal no longer reads: `kae relogin claude` outside a bound directory (also the ordinary sign-in reminder's continuation), its `--scope global` form and `kae add --restore claude`. Each exits `10` (`unsafe_refused`) with reason `ordinary_uses_managed_login` before any backup, lock or login, naming `kae relogin claude <account>` (also as `relogin_command`). `kae add claude <account>` without `--restore` still registers an account through the global item. If the flow exits
 without changing the live auth state (login refused, window closed, already
 cancelled), kae refuses to capture and exits `11` (`auth_unchanged`) instead
 of recording a duplicate of the previous account. The message first asks the
@@ -1806,6 +1870,14 @@ tool's global isolated selection. `saved_credential` marks every other row,
 judged by `credential` and `relogin_by`. The field is absent when the
 recorded selection is unreadable and in a watch `baseline`, which is written
 before the managed-login lookup. An absent value supplies no warning target.
+
+A Claude row carries `user_settings_reference: true` when the real Claude user
+settings name a generation of that account's managed login (§ kae use Semantics)
+and kae's `real-home` record names the account, so ordinary terminals use the managed login and a shared-config relogin of the
+account also renews theirs. The field is absent otherwise, including when the
+entry is absent, holds the empty value or a value that is not a managed login,
+the settings cannot be read, or the record is missing or names another account,
+as after an older kae rewrote `state.json` ([DATA-MODEL.md](DATA-MODEL.md) § State). Adding it kept `schema_version` at `1`.
 
 The report also includes `global_selection`, with one entry per listed tool containing
 `tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the
@@ -4458,6 +4530,8 @@ Account `active` then describes the shared active selection, and
 selections. Known none is `[]`. Known-selection snapshots also include
 `global_selection`. Complete snapshots include each row's
 `relogin_warning_store` and, for Claude, `relogin_command`. These fields follow `kae ls account --json`.
+A known-selection snapshot also carries each row's `user_settings_reference` as
+`kae ls account --json` does.
 A state read or parse failure yields `selection_state: "unknown"` and omits the
 selection fields, each row's `active` flag and warning target.
 Every snapshot carries `claude_plaintext_fallback` as `kae ls account --json`

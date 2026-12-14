@@ -128,6 +128,17 @@ const EnvKaeClaudeDriver = "KAE_CLAUDE_DRIVER"
 
 const EnvKaeClaudeRunAccount = "KAE_CLAUDE_RUN_ACCOUNT"
 
+// EnvKaeClaudeRunLogin, EnvKaeClaudeRunExecutable and EnvKaeClaudeRunPID mark
+// the child of a claude kae run -s for kae's claude entry: the managed login a
+// claude it starts runs on, the real claude the run resolved, and the run's
+// process, without which the mark no longer applies (docs/CLI.md § kae run
+// Semantics).
+const (
+	EnvKaeClaudeRunLogin      = "KAE_CLAUDE_RUN_LOGIN"
+	EnvKaeClaudeRunExecutable = "KAE_CLAUDE_RUN_EXECUTABLE"
+	EnvKaeClaudeRunPID        = "KAE_CLAUDE_RUN_PID"
+)
+
 // EnvKaeAccount labels an explicit kae run target for the child process.
 // It is informational and must not be used to authorize or attribute a read.
 const EnvKaeAccount = "KAE_ACCOUNT"

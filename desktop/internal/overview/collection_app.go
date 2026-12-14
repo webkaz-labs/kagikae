@@ -124,6 +124,7 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 			SharedConfigLoginAt:    source.SharedConfigLoginAt,
 			ReloginWarningStore:    source.ReloginWarningStore,
 			ReloginCommand:         source.ReloginCommand,
+			UserSettingsReference:  source.UserSettingsReference,
 			SharedLoginObservation: source.SharedLoginObservation,
 			Usage:                  source.Usage, Forecasts: source.Forecasts, QuotaHistory: source.QuotaHistory,
 			QuotaGeneration:      source.QuotaGeneration,

@@ -366,6 +366,11 @@ func splitAtDashDash(args []string) (kaeArgs, childCmd []string) {
 	return args, nil
 }
 
+// targetsClaude reports whether a launch of targets points claude at a login.
+func targetsClaude(targets []runTarget) bool {
+	return slices.ContainsFunc(targets, func(t runTarget) bool { return t.Tool == constants.ToolClaude })
+}
+
 func runAccountEnv(targets []runTarget) string {
 	if len(targets) != 1 {
 		return constants.EnvKaeAccount
@@ -373,7 +378,11 @@ func runAccountEnv(targets []runTarget) string {
 	return constants.EnvKaeAccount + "=" + targets[0].Tool + "/" + targets[0].Account
 }
 
-func launchSharedConfigChild(ctx context.Context, opts commonOpts, env []string, locks []*lock.Lock, child []string) int {
+// launchSharedConfigChild starts the child of a launch that points tool at a
+// login. A launch that does not point claude hands the child the claude entry
+// of a run kae is inside (keepClaudeRun).
+func launchSharedConfigChild(ctx context.Context, opts commonOpts, tool string, env []string, locks []*lock.Lock, child []string) int {
+	env = keepClaudeRun(ctx, env, tool == constants.ToolClaude)
 	if opts.RunExec {
 		return finish(opts, runner.ExecInteractive(ctx, env, locks, child[0], child[1:]...))
 	}
@@ -487,7 +496,7 @@ func (app *App) runEnvChild(ctx context.Context, opts commonOpts, targets []runT
 		extraEnv = append(extraEnv, app.clearClaudeLoginBrowserEnv(tgt.Tool)...)
 		extraEnv = append(extraEnv, entries...)
 	}
-	extraEnv = append(extraEnv, runAccountEnv(targets))
+	extraEnv = keepClaudeRun(ctx, append(extraEnv, runAccountEnv(targets)), targetsClaude(targets))
 	code, err := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(extraEnv...)})
 	if err != nil {
 		return finish(opts, l10n.Errorf("run %s: %w", childCmd[0], err))
@@ -600,6 +609,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 	if len(launchLocks) > 0 {
 		ctx = runner.WithRunLocks(ctx, launchLocks...)
 	}
+	extraEnv = keepClaudeRun(ctx, extraEnv, targetsClaude(targets))
 	code, err := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(extraEnv...)})
 	if managed.active() {
 		// Still under the leases: the session may have signed the shared
@@ -890,6 +900,14 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	if err != nil {
 		return 0, err
 	}
+	// kae's claude entry for a claude the child starts by name, prepared before the
+	// locks: resolving a mise shim runs mise.
+	var entry claudeRunEntry
+	if claudeTarget != "" {
+		if entry, err = app.prepareClaudeRunEntry(ctx); err != nil {
+			return 0, err
+		}
+	}
 
 	be, err := app.secretBackend()
 	if err != nil {
@@ -925,9 +943,13 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	var identitySpecs []artifact.Spec
 	if loginDir != "" {
 		identitySpecs = plans[slices.IndexFunc(plans, func(plan toolPlan) bool { return plan.Reference != "" })].Specs
-		if childCmd, err = app.runClaudeReferenceChild(childCmd, claudeTarget, loginDir); err != nil {
+		// A claude child takes the login through --settings, which wins over the real
+		// user settings. Any other child starts as given, and a claude it starts by
+		// name reaches the login through kae's claude entry on its PATH.
+		if childCmd, err = withClaudeCredentialSettings(childCmd, loginDir, true); err != nil {
 			return 0, err
 		}
+		childEnv = append(childEnv, entry.env(loginDir, os.Getpid())...)
 		credential := credentialEnvVar(constants.ToolClaude)
 		scope := claudeRunScope(claudeTarget, func(key string) string {
 			if key == credential {
@@ -965,6 +987,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		appliedTools[plan.Tool] = true
 	}
 
+	childEnv = keepClaudeRun(ctx, childEnv, claudeTarget != "")
 	childCode, runErr := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(childEnv...)})
 
 	// Coalesce the live reads that follow — the recapture, the restore decision and its
@@ -1138,10 +1161,15 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// when it changed during the run: writing it unchanged could race another writer of
 	// the file. kae cannot tell the child's change from another writer's, such as a
 	// /login in another terminal, so it puts back either.
+	identityChanged := false
 	if identitySpecs != nil {
-		if after, _, err := readLiveValues(ctx, app.Env.Keychain(), identitySpecs); err != nil || !sameLiveValues(identityBefore, after) {
+		after, _, err := readLiveValues(ctx, app.Env.Keychain(), identitySpecs)
+		changed := err != nil || !sameLiveValues(identityBefore, after)
+		if changed {
 			restore[constants.ToolClaude] = true
 		}
+		// Worth a warning only when both reads succeeded.
+		identityChanged = changed && err == nil && identityBefore != nil
 	}
 	if err := app.restoreOwnBackup(ctx, be, meta, restore); err != nil {
 		return 0, errf(exitOf(err),
@@ -1151,6 +1179,11 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	app.pruneBackups(ctx, be)
 	if len(restore) > 0 {
 		infof("previous auth state restored (backup %s)", meta.ID)
+	}
+	if identityChanged {
+		// kae cannot tell which process changed it: a claude that bypassed kae's
+		// entry, claude itself or another writer.
+		warnf("the account in ~/.claude.json changed while the child ran and kae wrote it back; a claude that bypassed kae's entry (started by absolute path, for example) may have run on the global login instead of claude/%s, or claude itself may have rewritten it", claudeTarget)
 	}
 
 	if runErr != nil && !errors.Is(runErr, context.Canceled) {

@@ -131,6 +131,7 @@ type quotaAccount struct {
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at,omitzero"`
 	ReloginWarningStore    string                  `json:"relogin_warning_store,omitempty"`
 	ReloginCommand         []string                `json:"relogin_command,omitempty"`
+	UserSettingsReference  bool                    `json:"user_settings_reference,omitempty"`
 	State                  string                  `json:"state"`
 	UnavailableReason      string                  `json:"unavailable_reason,omitempty"`
 	SampledSnapshotAt      time.Time               `json:"sampled_snapshot_at,omitzero"`

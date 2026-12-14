@@ -1123,10 +1123,7 @@ func pathAppears(path string, within time.Duration) bool {
 func standInCodex(t *testing.T, script string) {
 	t.Helper()
 	bin := t.TempDir()
-	writeFile(t, filepath.Join(bin, "codex"), script)
-	if err := os.Chmod(filepath.Join(bin, "codex"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	writeExecutable(t, filepath.Join(bin, "codex"), script)
 	t.Setenv("PATH", bin+":/bin:/usr/bin")
 	saved := runner.LaunchWithEnv
 	runner.LaunchWithEnv = osLaunchWithEnv

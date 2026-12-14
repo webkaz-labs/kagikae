@@ -66,7 +66,7 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 
 	scope := app.codexConnectionScope(target.Account)
 	if launch.terminal {
-		clientEnv, executorEnv := codexTUITerminalEnvs(env, launch.passEnv)
+		clientEnv, executorEnv := codexTUITerminalEnvs(ctx, env, launch.passEnv)
 		argv, stop, err := launch.connectTerminal(startup, socket, cwd, roots, scope, executorEnv)
 		if err != nil {
 			return finish(opts, codexStartupAttachError(startup, err))
@@ -75,7 +75,7 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 		if err := codexStartupBeforeClient(startup, stopStartup); err != nil {
 			return finish(opts, err)
 		}
-		return launchSharedConfigChild(ctx, opts, clientEnv, append(lifecycle, client), argv)
+		return launchSharedConfigChild(ctx, opts, constants.ToolCodex, clientEnv, append(lifecycle, client), argv)
 	}
 
 	attachCtx, cancel := context.WithTimeout(startup, 20*time.Second)
@@ -90,7 +90,7 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	}
 	locks := append(lifecycle, client)
 	return launchSharedConfigChild(runner.WithInitializedCodexSharedConnection(ctx, scope, generation, locks...),
-		opts, env, locks, argv)
+		opts, constants.ToolCodex, env, locks, argv)
 }
 
 func codexStartupAttachError(ctx context.Context, err error) error {
@@ -429,9 +429,12 @@ func codexTUIEnv(home string, target runTarget) []string {
 	return []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
 }
 
-func codexTUITerminalEnvs(env, passEnv []string) (client, executor []string) {
+// codexTUITerminalEnvs is the environment of a terminal-local Codex client and
+// of its executor, which runs the session's commands in this terminal and so
+// gets the claude entry of a run kae is inside (keepClaudeRun).
+func codexTUITerminalEnvs(ctx context.Context, env, passEnv []string) (client, executor []string) {
 	client = append(slices.Clone(env), passEnv...)
-	executor = slices.Clone(client)
+	executor = keepClaudeRun(ctx, slices.Clone(client), false)
 	for _, key := range passEnv {
 		if value, found := os.LookupEnv(key); found {
 			executor = append(executor, key+"="+value)

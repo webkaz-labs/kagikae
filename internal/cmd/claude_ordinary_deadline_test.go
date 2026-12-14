@@ -345,7 +345,7 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, capture account.Acco
 }
 
 func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
-	for _, scenario := range []string{"verified store", "legacy date only", "changed item", "changed binding", "changed organization", "missing organization", "no opt-in", "eligibility", "revoked eligibility"} {
+	for _, scenario := range []string{"verified store", "empty settings entry", "legacy date only", "changed item", "changed binding", "changed organization", "missing organization", "no opt-in", "eligibility", "revoked eligibility"} {
 		t.Run(scenario, func(t *testing.T) {
 			app, binding := automaticClaudeFixture(t)
 			app.Env.GOOS = "darwin"
@@ -363,6 +363,12 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 				identity = strings.Replace(identity, "org-1", "", 1)
 			}
 			capture := saveOrdinaryClaudeRegistration(t, app, "main", "main", identity)
+			if scenario == "empty settings entry" {
+				// A rollback past the first switch by reference leaves the empty
+				// value, which selects this default login.
+				writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`)
+			}
+			verified := scenario == "verified store" || scenario == "empty settings entry"
 			app.Env.Getenv = func(key string) string {
 				switch scenario {
 				case "no opt-in":
@@ -439,12 +445,12 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 			} else if providerCalls != 1 || report.OrdinaryObservation != constants.ClaudeOrdinaryObservationSnapshot {
 				t.Fatalf("ordinary diagnostic changed, calls %d: %s", providerCalls, raw)
 			}
-			if report.OrdinaryStoreGeneration.Equal(capture.CapturedAt) != (scenario == "verified store") ||
-				(report.OrdinaryStoreAccount == capture.Name) != (scenario == "verified store") ||
-				(bytes.Contains(raw, []byte(`"ordinary_store_account":"main"`)) != (scenario == "verified store")) {
+			if report.OrdinaryStoreGeneration.Equal(capture.CapturedAt) != verified ||
+				(report.OrdinaryStoreAccount == capture.Name) != verified ||
+				(bytes.Contains(raw, []byte(`"ordinary_store_account":"main"`)) != verified) {
 				t.Fatalf("estimate was attributed without matching identity and opt-in: %s", raw)
 			}
-			if scenario == "verified store" || scenario == "legacy date only" || scenario == "missing organization" {
+			if verified || scenario == "legacy date only" || scenario == "missing organization" {
 				if !report.OrdinaryStoreDeadline.Equal(want) {
 					t.Fatalf("did not report the default store deadline: %s", raw)
 				}

@@ -199,49 +199,6 @@ func TestRunSharedClaudeNeedsAManagedLogin(t *testing.T) {
 	})
 }
 
-// A child that is not claude reads the real user settings, whose env wins over the
-// process environment, so kae cannot point it at the managed login while they name a
-// login directory. Without that entry the environment variable does.
-func TestRunSharedClaudeRefusesAnotherChildUnderTheUserSettings(t *testing.T) {
-	bash := []string{"bash", "-c", "true"}
-	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
-		f := newRunClaudeFixture(t, env, "main", "side")
-		before := f.global(t)
-		code, out, stderr, got := f.run(t, commonOpts{Format: formatText}, bash, nil)
-		mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-		if got.started {
-			t.Fatal("the child started under settings that would override its environment")
-		}
-		if !strings.Contains(stderr, claudeadapter.EnvSecureStorageDir) {
-			t.Errorf("the refusal must name the setting: %q", stderr)
-		}
-		if after := f.global(t); after != before {
-			t.Errorf("a refused run wrote something:\n%s\nwas\n%s", after, before)
-		}
-
-		// The settings name nothing: the child starts and carries the variable.
-		if err := os.Remove(f.app.claudeUserSettingsPath()); err != nil {
-			t.Fatal(err)
-		}
-		before = f.global(t)
-		code, out, stderr, got = f.run(t, commonOpts{Format: formatText}, bash, nil)
-		mustExit(t, constants.ExitOK, code, out+stderr)
-		if !got.started || !slices.Equal(got.args, bash) {
-			t.Fatalf("the child = %q (started: %v), want it untouched: %q", got.args, got.started, bash)
-		}
-		want := f.generation(t, "main")
-		if v, ok := envValue(got.env, claudeadapter.EnvSecureStorageDir); !ok || canonicalPath(t, v) != want {
-			t.Errorf("the child's %s = %q (set: %v), want %s", claudeadapter.EnvSecureStorageDir, v, ok, want)
-		}
-		if _, ok := envValue(got.env, constants.EnvKaeClaudeRunAccount); !ok {
-			t.Errorf("the child lacks %s: %q", constants.EnvKaeClaudeRunAccount, got.env)
-		}
-		if after := f.global(t); after != before {
-			t.Errorf("the run wrote the global login:\n%s\nwas\n%s", after, before)
-		}
-	})
-}
-
 // ~/.claude.json holds the identity ordinary claude shows. A child that rewrites it
 // gets it back from the backup; a child that leaves it alone does not see the file
 // written at all.

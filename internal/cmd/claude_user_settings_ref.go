@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -81,6 +82,42 @@ func claudeRealHomeRefLine(p paths.Paths, home, credential string) bool {
 func (app *App) claudeUserSettingsNamed() bool {
 	ref, err := app.readClaudeUserSettingsRef()
 	return err != nil || ref.Present
+}
+
+// claudeUserSettingsReferenced reports whether the real user settings point
+// ordinary Claude past the global login item: an entry with a non-empty value.
+// A file kae cannot read counts as one.
+func (app *App) claudeUserSettingsReferenced() bool {
+	ref, err := app.readClaudeUserSettingsRef()
+	return err != nil || ref.Present && ref.Value != ""
+}
+
+// claudeUserSettingsReferenceAccount is the account whose managed login the real
+// user settings name while kae's real-home record names it too, so ordinary
+// terminals use it and its managed login moves with the account's selection. It
+// is "" when rows, read through key as (tool, account), list no claude account,
+// which leaves the Claude home unread; when the entry is absent, empty, no
+// managed login or unreadable; and when the record is missing or names another
+// account, as after an older kae rewrote state.json.
+func claudeUserSettingsReferenceAccount[T any](app *App, st *state.State, rows []T, key func(T) (string, string)) string {
+	if !slices.ContainsFunc(rows, func(row T) bool { tool, _ := key(row); return tool == constants.ToolClaude }) {
+		return ""
+	}
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil {
+		return ""
+	}
+	account := claudeManagedLineAccountIn(app.Paths, st, ref.Value)
+	if record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]; account == "" || !ok || record.Account != account {
+		return ""
+	}
+	return account
+}
+
+// userSettingsReferenceRow reports whether a listed row is the referenced claude
+// account (claudeUserSettingsReferenceAccount).
+func userSettingsReferenceRow(tool constants.ToolName, account, referenced string) bool {
+	return tool == constants.ToolClaude && referenced != "" && account == referenced
 }
 
 // claudeKaeReferenceFile is the real user settings file while its credential

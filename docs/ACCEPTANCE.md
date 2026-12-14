@@ -2535,6 +2535,20 @@ account with an active shared lease had previously reported
 observation while a managed session holds a lease. Credential replacement and
 adoption were outside this observation.
 
+On 2026-12-14, Claude Code 2.1.346 on macOS completed one official shared-config
+relogin for `main` with a build of `7d626c16`. The outgoing store held
+private workspace trust outside the current directory, which earlier builds
+refused with `claude_settings_conflict`. The preview then reported
+`apply_supported: true`. The apply opened the dedicated Chrome profile,
+selected a new store and reported `status: "applied"`. The new store held the
+outgoing store's five accepted workspaces plus the trial directory. The cached listing reported the new
+`shared_config_login_at`, and the `kae ls` login estimate moved to a later date. A foreground `kae run claude
+main` then completed one short live request, and its statusline showed the
+same quota windows as before. The next `kae quota list` reading kept the account's
+`quota_generation` and later reported a `dated` login observation. A
+running conversation, Keychain adoption timing and the Desktop chart were
+outside this check.
+
 The bundled CLI's cached account JSON was also fed into the native account
 decoder in a headless test. The available windows and reset times reached
 the Overview and account detail. Both selected and nonselected

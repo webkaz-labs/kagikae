@@ -426,6 +426,12 @@ type statuslineFallback struct {
 	currentOnly       bool
 }
 
+// supersededBy reports whether the fallback's period had ended by the time of
+// a verified receipt, so the receipt describes the period after it.
+func (f statuslineFallback) supersededBy(responseAt time.Time) bool {
+	return !f.ResetsAt.IsZero() && !f.ResetsAt.After(responseAt)
+}
+
 func (u *usageJSON) withCurrentStatuslineFallback(now time.Time) *usageJSON {
 	if u == nil || u.StatuslineFallback == nil {
 		return u
@@ -635,13 +641,17 @@ func currentClaudeStatuslineComparison(entry usageEntry, local usageView, now ti
 	if replay, ok := reconcileClaudeProviderReading(entry, local, now); ok {
 		if entry.ResponseAt.After(local.ObservedAt) && entry.ResponseAt.After(local.statuslineFileAt) {
 			for _, window := range usagelimit.Fresh(entry.Windows, now) {
-				if window.ResetsAt.IsZero() &&
-					!slices.ContainsFunc(local.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) &&
-					(replay.statuslineFallback == nil || replay.statuslineFallback.ID != window.ID || supersedesElapsedFallback(entry, *replay.statuslineFallback, now)) {
-					replay.Windows = append(replay.Windows, window)
-					if replay.statuslineFallback != nil && replay.statuslineFallback.ID == window.ID {
-						replay.statuslineFallback = nil
-					}
+				if !window.ResetsAt.IsZero() ||
+					slices.ContainsFunc(local.Windows, func(w usagelimit.Window) bool { return w.ID == window.ID }) {
+					continue
+				}
+				sameFallback := replay.statuslineFallback != nil && replay.statuslineFallback.ID == window.ID
+				if sameFallback && !replay.statuslineFallback.supersededBy(entry.ResponseAt) {
+					continue
+				}
+				replay.Windows = append(replay.Windows, window)
+				if sameFallback {
+					replay.statuslineFallback = nil
 				}
 			}
 			replay.Windows = usagelimit.Normalize(replay.Windows)
@@ -655,13 +665,6 @@ func currentClaudeStatuslineComparison(entry usageEntry, local usageView, now ti
 		return &claudeQuotaDisplay{reading: local}
 	}
 	return nil
-}
-
-// supersedesElapsedFallback reports whether a verified receipt newer than an
-// omitted window's last callback replaces that callback's elapsed period: the
-// receipt describes the period after it.
-func supersedesElapsedFallback(entry usageEntry, fallback statuslineFallback, now time.Time) bool {
-	return fallback.ResetElapsed(now) && entry.ResponseAt.After(fallback.ObservedAt)
 }
 
 func reconcileClaudeProviderReading(entry usageEntry, local usageView, now time.Time) (usageView, bool) {

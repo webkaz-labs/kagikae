@@ -5536,10 +5536,11 @@ They use the newer receipt for its matching window even when the latest
 callback includes both windows. Matching reset times allows one second of
 difference. When that comparison uses a fresh verified receipt newer than the
 callback, the receipt can also show a window whose reset is unknown if the
-callback has no reading for that window, and it replaces an elapsed
-`statusline_fallback` of that window so the row stays `sampled`. A remaining statusline window can
-keep its own time in `statusline_fallback`, including an elapsed window in
-the desktop overview.
+callback has no current reading for that window. Such a receipt window
+replaces an elapsed `statusline_fallback` of the same window, so a retained
+watch row stays `sampled`. A remaining statusline window can keep its own
+time in `statusline_fallback`, including an elapsed window in the desktop
+overview.
 Quota picks and forecasts keep using their primary observations.
 A local callback can
 also omit a window. When its earlier reading belongs to the same registration

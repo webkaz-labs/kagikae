@@ -142,8 +142,6 @@ func TestClaudeLoginMismatchInReports(t *testing.T) {
 	}
 }
 
-// The ordinary terminal's statusline names kae's current account and shows
-// the finding after its summary.
 // On macOS with no credential directory in the real user settings, ordinary
 // terminals read the global login the /login wrote, so the notice and the
 // statusline add kae use claude after the one re-login, which stays the
@@ -202,6 +200,8 @@ func TestClaudeLoginMismatchAddsTheSwitchWithoutTheReference(t *testing.T) {
 	}
 }
 
+// The ordinary terminal's statusline names kae's current account and shows
+// the finding after its summary.
 func TestClaudeStatuslineReportsAnotherAccountsLogin(t *testing.T) {
 	app, _, side, _ := loginMismatchFixture(t)
 	isolateProcessEnv(t, app)

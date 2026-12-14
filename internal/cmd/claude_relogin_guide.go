@@ -69,3 +69,14 @@ func claudeReloginCommand(account string) string {
 func claudeReloginGuide(account string) message {
 	return msgf("to sign in again, run: kae relogin claude %s", account)
 }
+
+// claudeManagedReloginGuide is claudeReloginGuide for the managed re-login of
+// the active account. With moveOrdinary (loginRoute.moveOrdinary) it adds the
+// switch that points ordinary terminals at the managed login it renews.
+func claudeManagedReloginGuide(account string, moveOrdinary bool) message {
+	if moveOrdinary {
+		return msgf("to sign in again, run: %s, then, so ordinary terminals use that login, run: %s",
+			claudeReloginCommand(account), claudeManagedUseCommand(account))
+	}
+	return claudeReloginGuide(account)
+}

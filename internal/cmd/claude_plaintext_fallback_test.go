@@ -463,10 +463,12 @@ func TestSwitchWarnsOfPlaintextClaudeCredential(t *testing.T) {
 			app.Env.GOOS = "darwin"
 			ctx := context.Background()
 			for _, name := range []string{"main", "side"} {
+				writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), claudeIdentityFile(name+"-uuid"))
 				if code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, name) }); code != constants.ExitOK {
 					t.Fatalf("capture %s: %s", name, out)
 				}
 			}
+			seedManagedLoginsOf(t, app, "main", "side")
 			path, want := filepath.Join(app.Env.Home, ".claude", ".credentials.json"), "~/.claude/.credentials.json"
 			if tc.store != "" {
 				path = filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, tc.store), ".credentials.json")

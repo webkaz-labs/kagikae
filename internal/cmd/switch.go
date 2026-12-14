@@ -212,6 +212,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if err != nil {
 		return nil, err
 	}
+	// A claude plan applies by reference; one that cannot fails before anything is
+	// locked or written.
+	if err := app.planClaudeReferences(ctx, plans); err != nil {
+		return nil, err
+	}
 
 	report := &switchReport{
 		SchemaVersion: constants.SchemaVersion,
@@ -238,11 +243,16 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	for i, plan := range plans {
 		res := switchResult{
 			Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
-			Applied: !opts.DryRun, Actions: app.actionsOf(plan.Specs),
+			Applied: !opts.DryRun, Actions: app.actionsOf(referenceApplyPlan(plan).Specs),
 			Warnings: plan.Warnings,
 		}
+		if plan.Reference != "" {
+			res.Actions = append(res.Actions, app.claudeReferenceAction())
+		}
 		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		if opts.DryRun && beErr == nil {
+		// A reference plan does not apply its snapshot, so the snapshot's freshness
+		// says nothing about what goes live.
+		if opts.DryRun && beErr == nil && plan.Reference == "" {
 			snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, isActive(active, plan.Meta))
 		}
 		report.Results = append(report.Results, res)
@@ -293,6 +303,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 	defer releaseLocks(locks)
+	releaseLeases, err := app.adoptClaudeReferences(ctx, plans)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseLeases()
 
 	// Validate every target before the transaction's first write. In particular,
 	// recaptureActiveBeforeSwitch can rewrite the active account's snapshot; when
@@ -325,7 +340,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 	withAccountStore(report.Results, plans, checks)
-	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonSwitch)
+	applied := make([]toolPlan, len(plans))
+	for i, plan := range plans {
+		applied[i] = referenceApplyPlan(plan)
+	}
+	meta, err := app.createBackup(ctx, be, applied, st, constants.BackupReasonSwitch)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +363,9 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// The warnings are printed here, after the lock and the backup but before the
 	// first live-store write, so each describes the snapshot the switch now applies.
 	for i, plan := range plans {
-		snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, true)
+		if plan.Reference == "" {
+			snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, true)
+		}
 	}
 	warnBeforeApply(report.Results, withFreshness(report.Results, snapFresh))
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
@@ -353,8 +374,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	writesBegin := app.Now()
 
 	appliedTools := map[string]bool{}
-	for _, plan := range plans {
-		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
+	for _, plan := range applied {
+		if err := app.applyPlan(ctx, be, plan); err != nil {
 			appliedTools[plan.Tool] = true // partially-applied tool needs restore too
 			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
 				return nil, doubleFailure(msgf("switch %s", plan.Tool), err, restoreErr, meta.ID)
@@ -378,6 +399,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	}
 	// --force copied each later login, so the stop it skipped ends with the switch.
 	app.clearForcedStoreHarvests(plans, checks)
+	for _, plan := range plans {
+		if plan.Reference != "" {
+			app.noteClaudeReferenceRevision(ctx, plan.Account, plan.Reference, constants.ClaudeRevisionObserverUse)
+		}
+	}
 	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)
 	return report, nil

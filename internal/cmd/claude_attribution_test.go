@@ -51,15 +51,19 @@ func seedClaudeAttribution(t *testing.T, env targetRecaptureEnv) {
 		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, acc.name) })
 		mustExit(t, constants.ExitOK, code, out)
 	}
+	seedManagedLoginsOf(t, app, "main", "side")
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "side") })
 	mustExit(t, constants.ExitOK, code, out)
 }
 
 // checkClaudeAttribution asserts one recapture's outcome on claude/side: declined
-// with the outside-login reason and the live login kept in the named backup, or
-// recaptured.
-func checkClaudeAttribution(t *testing.T, app *App, tc claudeAttributionCase, stderr, remedyScope string) {
+// with the outside-login reason, or recaptured. A declined login stays where it
+// was: a switch by reference leaves the global item unwritten (docs/CLI.md § kae
+// use Semantics), so live still holds it; a run -s copy overwrites it, so the named
+// backup holds it (remedyScope names that backup's scope; "" for a switch).
+func checkClaudeAttribution(t *testing.T, env targetRecaptureEnv, tc claudeAttributionCase, stderr, remedyScope string) {
 	t.Helper()
+	app := env.app
 	const reason = "the live claude identity is not the one kae applied for claude/side; " +
 		"claude was probably logged in again outside kae; snapshot claude/side left unchanged"
 	for _, pii := range []string{"stranger-uuid", "side-uuid", "main-uuid", "@example.com", claudeOutsideToken} {
@@ -80,6 +84,18 @@ func checkClaudeAttribution(t *testing.T, app *App, tc claudeAttributionCase, st
 	if !strings.Contains(stderr, reason) {
 		t.Errorf("expected the outside-login refusal naming claude/side: %q", stderr)
 	}
+	if !strings.Contains(snapshot, sideToken) || strings.Contains(snapshot, claudeOutsideToken) {
+		t.Errorf("an outside login was filed under claude/side: %s", snapshot)
+	}
+	if remedyScope == "" {
+		if !strings.Contains(env.readLive(), claudeOutsideToken) {
+			t.Error("a switch by reference must leave the declined login in the global item")
+		}
+		if strings.Contains(stderr, "preserved only in backup") {
+			t.Errorf("a switch by reference backs up no login, so it must not name a backup for it: %q", stderr)
+		}
+		return
+	}
 	id := backupIDFromWarning(t, stderr)
 	if !strings.Contains(stderr, "preserved only in backup "+id+" ("+remedyScope+") — "+
 		"to keep it as its own account, run: kae rollback --to "+id+", then kae add --no-login claude <account>\n") {
@@ -87,9 +103,6 @@ func checkClaudeAttribution(t *testing.T, app *App, tc claudeAttributionCase, st
 	}
 	if !backupHolds(t, app, id, constants.ToolClaude, claudeOutsideToken) {
 		t.Errorf("backup %s does not hold the declined login", id)
-	}
-	if !strings.Contains(snapshot, sideToken) || strings.Contains(snapshot, claudeOutsideToken) {
-		t.Errorf("an outside login was filed under claude/side: %s", snapshot)
 	}
 }
 
@@ -102,11 +115,13 @@ func TestSwitchAwayComparesTheClaudeCredentialOwner(t *testing.T) {
 			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
 				app, ctx, opts := env.app, context.Background(), commonOpts{Format: formatText}
 				seedClaudeAttribution(t, env)
+				// The global item is live only while the user settings select it.
+				pointClaudeSettingsAtTheOrdinaryLogin(t, app)
 				env.setLive(tc.liveClaude(app.Now()), "")
 
 				code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
 				mustExit(t, constants.ExitOK, code, out+stderr)
-				checkClaudeAttribution(t, app, tc, stderr, "restoring it reverts this whole switch")
+				checkClaudeAttribution(t, env, tc, stderr, "")
 			})
 		})
 	}
@@ -127,7 +142,7 @@ func TestRunSharedComparesTheClaudeCredentialOwner(t *testing.T) {
 					return runRun(ctx, app, opts, runModeShared, constants.ToolClaude, "side", []string{"claude"})
 				})
 				mustExit(t, constants.ExitOK, code, out+stderr)
-				checkClaudeAttribution(t, app, tc, stderr,
+				checkClaudeAttribution(t, env, tc, stderr,
 					"that backup covers only the tools whose recapture kae declined")
 			})
 		})

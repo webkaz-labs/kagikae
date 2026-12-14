@@ -242,6 +242,7 @@ func TestLiveCredentialLeavesInactiveAccountsAlone(t *testing.T) {
 	chdirTemp(t)
 	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
 	captureClaudeAt(t, app, "side", sideToken, app.Now().Add(time.Hour))
+	enrollClaudeManagedLogin(t, app, "side", "side")
 	seedClaude(t, app, "", "zeta-uuid")
 	seedClaudeOAuth(t, app, `{"accessToken":"old","refreshToken":"","expiresAt":1577836800000}`)
 	mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "zeta"), "capture zeta")

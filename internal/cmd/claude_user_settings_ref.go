@@ -93,12 +93,10 @@ func claudeUserSettingsRefOwned(p paths.Paths, st *state.State, ref claudeUserSe
 	if !ref.Present {
 		return true
 	}
-	if ref.Value == "" {
-		return false
-	}
-	if claudeManagedLinePlace(p, ref.Value) != "" {
+	if ref.Value != "" && claudeManagedLinePlace(p, ref.Value) != "" {
 		return true
 	}
+	// An empty value is kae's only as the record names it: a restore wrote it.
 	record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]
 	return ok && (ref.Value == record.LoginDir || ref.Value == record.Previous)
 }
@@ -123,6 +121,13 @@ func (app *App) writeClaudeUserSettingsRef(account, loginDir string) error {
 	if loginDir == "" {
 		return errf(constants.ExitUnsafeRefused, "kae has no managed Claude login of claude/%s to name in the user settings", account)
 	}
+	return app.writeClaudeUserSettingsValue(account, loginDir)
+}
+
+// writeClaudeUserSettingsValue is writeClaudeUserSettingsRef for any value: a
+// restore writes the empty value, which selects the ordinary login, with no
+// account.
+func (app *App) writeClaudeUserSettingsValue(account, loginDir string) error {
 	held, err := app.acquireNamedLock(lockNameClaudeUserSettings, "another kae process is updating the Claude user settings; retry shortly")
 	if err != nil {
 		return err
@@ -139,11 +144,22 @@ func (app *App) writeClaudeUserSettingsRef(account, loginDir string) error {
 	}
 }
 
-func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
+// claudeUserSettingsWrite is a checked write of the reference: the file as read,
+// the entry it holds and the document that names the new value.
+type claudeUserSettingsWrite struct {
+	file    integration.File
+	current claudeUserSettingsRef
+	next    []byte
+}
+
+// planClaudeUserSettingsWrite reads the real user settings and checks that kae may
+// set the reference to loginDir: the file is kae's to write and its entry holds a
+// value kae wrote. It writes nothing.
+func (app *App) planClaudeUserSettingsWrite(loginDir string) (claudeUserSettingsWrite, error) {
 	path := app.claudeUserSettingsPath()
 	file, err := readOwnedClaudeUserSettings(path)
 	if err != nil {
-		return err
+		return claudeUserSettingsWrite{}, err
 	}
 	data := file.Content
 	if !file.Exists {
@@ -151,21 +167,30 @@ func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
 	}
 	current, err := claudeUserSettingsRefOf(path, data)
 	if err != nil {
-		return err
+		return claudeUserSettingsWrite{}, err
 	}
 	st, err := app.loadState()
 	if err != nil {
-		return err
+		return claudeUserSettingsWrite{}, err
 	}
 	if !claudeUserSettingsRefOwned(app.Paths, st, current) {
-		return errf(constants.ExitUnsafeRefused,
+		return claudeUserSettingsWrite{}, errf(constants.ExitUnsafeRefused,
 			"the Claude user settings %s name %s with a value kae did not write; remove that env entry, then run the command again",
 			path, claudeadapter.EnvSecureStorageDir)
 	}
 	next, err := setClaudeUserSettingsRef(path, data, loginDir)
 	if err != nil {
+		return claudeUserSettingsWrite{}, err
+	}
+	return claudeUserSettingsWrite{file: file, current: current, next: next}, nil
+}
+
+func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
+	write, err := app.planClaudeUserSettingsWrite(loginDir)
+	if err != nil {
 		return err
 	}
+	file, current, next := write.file, write.current, write.next
 	if failed, err := app.renderClaudeSettingsCopiesFor(next); err != nil || len(failed) > 0 {
 		return claudeSettingsCopiesFailed(failed, err)
 	}

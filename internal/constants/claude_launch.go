@@ -40,4 +40,5 @@ const (
 	ClaudeRevisionObserverRelogin = "relogin"
 	ClaudeRevisionObserverWatch   = "relogin_watch"
 	ClaudeRevisionObserverLaunch  = "launch"
+	ClaudeRevisionObserverUse     = "use"
 )

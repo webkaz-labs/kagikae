@@ -1,0 +1,174 @@
+package cmd
+
+// A claude switch applies by reference: it points the real user settings at the
+// target account's managed login instead of copying the snapshot's credential
+// (docs/CLI.md § kae use Semantics, docs/ADAPTERS.md § User settings reference).
+
+import (
+	"context"
+
+	"github.com/webkaz-labs/kagikae/internal/backup"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+)
+
+// referenceApplyPlan is what a plan writes and backs up: a reference plan keeps
+// only its identity artifacts, since the user settings reference stands in for
+// the credential. A copying plan is returned as it is.
+func referenceApplyPlan(plan toolPlan) toolPlan {
+	if plan.Reference == "" {
+		return plan
+	}
+	narrowed := plan
+	narrowed.Specs = nil
+	for _, sp := range plan.Specs {
+		if sp.IdentityOnly {
+			narrowed.Specs = append(narrowed.Specs, sp)
+		}
+	}
+	return narrowed
+}
+
+// planClaudeReferences resolves the selected managed login of every claude plan
+// and checks that it signs in as the account and that kae may write the user
+// settings, before anything is locked or written. A capture that records no
+// identity digest is left to the check under the lease, so a preview never opens
+// the secret backend.
+func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) error {
+	for i, plan := range plans {
+		if plan.Tool != constants.ToolClaude {
+			continue
+		}
+		entry, err := app.resolveClaudeAdoption(ctx, plan.Account, claudeIdentityRecorded)
+		if err != nil {
+			return err
+		}
+		if _, err := app.planClaudeUserSettingsWrite(entry.dir); err != nil {
+			return err
+		}
+		plans[i].Reference = entry.dir
+		plans[i].RecordsReference = true
+	}
+	return nil
+}
+
+// adoptClaudeReferences takes each reference plan's shared native lease, which a
+// selection change holds exclusively, and resolves and checks the generation
+// again under it, so the re-render of a selection change cannot run between this
+// check and the write. The returned release ends the leases.
+func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (func(), error) {
+	var releases []func()
+	release := func() {
+		for _, r := range releases {
+			r()
+		}
+	}
+	for i, plan := range plans {
+		if plan.Reference == "" {
+			continue
+		}
+		entry, done, err := app.claudeManagedAdoption(ctx, plan.Account)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		releases = append(releases, done)
+		plans[i].Reference = entry.dir
+	}
+	return release, nil
+}
+
+// globalLoginUnread reports whether a switch leaves the global login item out of its
+// recaptures (docs/CLI.md § kae use Semantics): a reference plan whose user settings
+// already name a login. Ordinary claude then reads that login, not the global item,
+// and ~/.claude.json names the account the reference selects, so neither says whose
+// login the global item holds. An absent entry or the empty value a restore writes
+// selects the global item, which is then live; a settings file kae cannot read
+// counts as naming a login.
+func (app *App) globalLoginUnread(plan toolPlan) bool {
+	if plan.Reference == "" {
+		return false
+	}
+	ref, err := app.readClaudeUserSettingsRef()
+	return err != nil || ref.Value != ""
+}
+
+// applyPlan writes plan's artifacts and, for a reference plan, then points the user
+// settings at its generation.
+func (app *App) applyPlan(ctx context.Context, be secret.Backend, plan toolPlan) error {
+	if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
+		return err
+	}
+	if plan.Reference == "" {
+		return nil
+	}
+	return app.writeClaudeUserSettingsRef(plan.Account, plan.Reference)
+}
+
+// claudeUserSettingsForBackup is the reference as a backup records it; nil when
+// kae cannot read the settings, so the backup restores no reference.
+func (app *App) claudeUserSettingsForBackup() *backup.SettingsRef {
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil {
+		return nil
+	}
+	return &backup.SettingsRef{Present: ref.Present, Value: ref.Value}
+}
+
+// restoreClaudeUserSettingsRef writes recorded back as the reference. A running
+// Claude keeps the last value of a removed entry, so an entry recorded as absent
+// comes back as the empty value, which selects the ordinary login; an absent entry
+// that is still absent is left alone. onlyKae leaves a value kae did not write as it
+// is instead of refusing.
+func (app *App) restoreClaudeUserSettingsRef(recorded backup.SettingsRef, onlyKae bool) error {
+	current, err := app.readClaudeUserSettingsRef()
+	if err != nil {
+		if onlyKae {
+			return nil
+		}
+		return err
+	}
+	want := ""
+	if recorded.Present {
+		want = recorded.Value
+	}
+	if !current.Present && !recorded.Present || current.Present && current.Value == want {
+		return nil
+	}
+	if onlyKae {
+		st, err := app.loadState()
+		if err != nil || !claudeUserSettingsRefOwned(app.Paths, st, current) {
+			return nil
+		}
+	}
+	return app.writeClaudeUserSettingsValue(app.claudeManagedLineAccount(want), want)
+}
+
+// claudeManagedLineAccount is the account whose managed login generation value
+// names, "" for any other value.
+func (app *App) claudeManagedLineAccount(value string) string {
+	if value == "" {
+		return ""
+	}
+	place := claudeManagedLinePlace(app.Paths, value)
+	if place == "" {
+		return ""
+	}
+	return claudeLoginOwner(claudeLoginStateForDisplay(app.Paths), place)
+}
+
+// claudeReferenceAction is the report's action for the user settings entry a
+// reference plan writes.
+func (app *App) claudeReferenceAction() action {
+	return action{Kind: constants.KindJSONPointer, Target: app.displayPath(app.claudeUserSettingsPath()), Pointer: claudeUserSettingsCredentialPointer}
+}
+
+// noteClaudeReferenceRevision records the item revision of home, the generation a
+// reference plan wrote, as observer saw it after the write. It is a record only.
+func (app *App) noteClaudeReferenceRevision(ctx context.Context, account, home, observer string) {
+	proof := app.beginClaudeLaunchDeadline(ctx, app.Paths.DataDir, account, home)
+	if proof == nil {
+		return
+	}
+	app.noteClaudeManagedRevision(account, home, observer, proof.revision)
+}

@@ -68,6 +68,18 @@ type Meta struct {
 	Tools         []string          `json:"tools"`
 	ActiveBefore  map[string]string `json:"active_before"`
 	Artifacts     []ArtifactRecord  `json:"artifacts"`
+	// ClaudeUserSettings is the Claude user settings reference as the backup found
+	// it, recorded by a transaction that writes it (docs/DATA-MODEL.md § Backups).
+	// nil in a backup whose transaction left the reference alone, and in one
+	// written before the field existed.
+	ClaudeUserSettings *SettingsRef `json:"claude_user_settings,omitempty"`
+}
+
+// SettingsRef is one user settings entry: whether it was present and its value.
+// The value is a login directory path, not a secret.
+type SettingsRef struct {
+	Present bool   `json:"present"`
+	Value   string `json:"value,omitempty"`
 }
 
 // SecretRef builds the secret-backend key for one backed-up artifact.

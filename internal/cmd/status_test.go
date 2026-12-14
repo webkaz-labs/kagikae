@@ -134,6 +134,7 @@ func TestStatusShowsActiveAccountIdentity(t *testing.T) {
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("capture: %s", out)
 	}
+	enrollClaudeManagedLogins(t, app, "main")
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("switch: %s", out)
 	}
@@ -173,6 +174,7 @@ func seedIdentityAccount(t *testing.T, app *App) {
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("capture: %s", out)
 	}
+	enrollClaudeManagedLogins(t, app, "main")
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("switch: %s", out)
 	}

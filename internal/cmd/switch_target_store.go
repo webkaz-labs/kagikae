@@ -100,7 +100,8 @@ func (app *App) checkTargetAccountStores(ctx context.Context, be secret.Backend,
 	for i, plan := range plans {
 		check := app.checkTargetAccountStore(ctx, be, plan, mode.harvest)
 		checks[i] = check
-		if check == nil || check.State != constants.AccountStoreNewer {
+		// A reference plan copies no login, so a later one in the store stops nothing.
+		if check == nil || check.State != constants.AccountStoreNewer || plan.Reference != "" {
 			continue
 		}
 		if !mode.force {
@@ -162,7 +163,7 @@ func (app *App) markStoreHarvest(plan toolPlan, expiresAt time.Time) {
 // saved its state: a switch that fails before then restores the backup and keeps it.
 func (app *App) clearForcedStoreHarvests(plans []toolPlan, checks []*accountStoreCheck) {
 	for i, check := range checks {
-		if check != nil && check.State == constants.AccountStoreNewer {
+		if check != nil && check.State == constants.AccountStoreNewer && plans[i].Reference == "" {
 			app.markStoreHarvest(plans[i], time.Time{})
 		}
 	}
@@ -243,6 +244,10 @@ func withAccountStore(results []switchResult, plans []toolPlan, checks []*accoun
 			continue
 		}
 		results[i].AccountStore = check
+		// Each warning describes a copy, which a reference plan does not make.
+		if plans[i].Reference != "" {
+			continue
+		}
 		if w := check.warning(plans[i]); !w.Empty() {
 			results[i].Warnings = append(results[i].Warnings, w)
 		}

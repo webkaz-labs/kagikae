@@ -26,11 +26,26 @@ import (
 func TestJSONBytesDoNotDependOnTheLanguage(t *testing.T) {
 	chdirTemp(t)
 	app := testApp(t, nil)
-	seedIdentityAccount(t, app)
-	// A snapshot with two days left makes `use` warn that it needs a re-login.
-	seedClaudeOAuth(t, app, endOfLifeClaudeCred(app.Now(), 48*time.Hour, sideToken))
+	// seedIdentityAccount's claude/main, with the managed login its switch points
+	// the user settings at.
+	seedClaude(t, app, mainToken, "main-uuid")
 	if code, out := captureStdout(t, func() int {
-		return runCapture(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side")
+		return runCapture(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+	}); code != constants.ExitOK {
+		t.Fatalf("capture: %s", out)
+	}
+	seedManagedLoginsOf(t, app, "main")
+	if code, out := captureStdout(t, func() int {
+		return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+	}); code != constants.ExitOK {
+		t.Fatalf("switch: %s", out)
+	}
+	// A snapshot with two days left makes `use` warn that it needs a re-login. It is
+	// codex's: a claude switch points at the managed login and gives no snapshot
+	// warning (docs/CLI.md § kae use Semantics).
+	seedCodex(t, app, jwtWithExp(app.Now().Add(48*time.Hour)))
+	if code, out := captureStdout(t, func() int {
+		return runCapture(context.Background(), app, commonOpts{Format: formatText}, constants.ToolCodex, "side")
 	}); code != constants.ExitOK {
 		t.Fatalf("capture: %s", out)
 	}
@@ -53,9 +68,9 @@ func TestJSONBytesDoNotDependOnTheLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	side, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "side"))
+	side, found, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, "side"))
 	if err != nil || !found {
-		t.Fatalf("claude/side: found %v, err %v", found, err)
+		t.Fatalf("codex/side: found %v, err %v", found, err)
 	}
 	useWarning, _, err := app.snapshotFreshnessWarning(ctx, be, side, true)
 	if err != nil {
@@ -80,7 +95,7 @@ func TestJSONBytesDoNotDependOnTheLanguage(t *testing.T) {
 		{"doctor", func() int { return runDoctor(ctx, app, json, "claude") }, "kae use claude <account>"},
 		{"status", func() int { return runStatus(ctx, app, json) }, `"warnings"`},
 		{"use", func() int {
-			return runSwitch(ctx, app, commonOpts{Format: formatJSON, DryRun: true}, "claude", "side")
+			return runSwitch(ctx, app, commonOpts{Format: formatJSON, DryRun: true}, constants.ToolCodex, "side")
 		}, "needs an interactive re-login"},
 	}
 	for _, tc := range cases {

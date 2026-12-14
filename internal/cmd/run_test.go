@@ -395,10 +395,8 @@ func TestRunAuthTransaction(t *testing.T) {
 		t.Fatalf("previous state not restored: %s", live)
 	}
 	// Refreshed credential recaptured into the main snapshot.
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	if live := readFile(t, credsPath); !strings.Contains(live, refreshedToken) {
-		t.Fatalf("refreshed token not recaptured: %s", live)
+	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, refreshedToken) {
+		t.Fatalf("refreshed token not recaptured: %s", got)
 	}
 }
 
@@ -1072,11 +1070,19 @@ func TestLoginCapturesAndRestores(t *testing.T) {
 	if live := readFile(t, credsPath); !strings.Contains(live, sideToken) {
 		t.Fatalf("previous login not restored: %s", live)
 	}
-	// captured snapshot is applyable
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
+	// captured snapshot is applyable: run -s copies it into the live store (a claude
+	// switch points at the managed login instead, docs/CLI.md § kae use Semantics)
+	applied := ""
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		applied = readFile(t, credsPath)
+		return 0, nil
+	})
+	code, out = captureStdout(t, func() int {
+		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
+	})
 	mustExit(t, constants.ExitOK, code, out)
-	if live := readFile(t, credsPath); !strings.Contains(live, newToken) {
-		t.Fatalf("captured login not applied: %s", live)
+	if !strings.Contains(applied, newToken) {
+		t.Fatalf("captured login not applied: %s", applied)
 	}
 }
 

@@ -39,9 +39,12 @@ func TestSwitchAwayRecaptureKeepsTheQuotaLineageOfTheSameAccount(t *testing.T) {
 					env.setLive(liveClaude("sk-ant-oat01-"+acc, acc+"-uuid", now.Add(2*time.Hour), now.Add(27*24*time.Hour)), acc+"-uuid")
 					code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, acc) })
 					mustExit(t, constants.ExitOK, code, out)
+					enrollClaudeManagedLogin(t, app, acc, acc)
 				}
 				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
 				mustExit(t, constants.ExitOK, code, out)
+				// The global item is live only while the user settings select it.
+				pointClaudeSettingsAtTheOrdinaryLogin(t, app)
 				before, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
 				if err != nil {
 					t.Fatal(err)
@@ -99,9 +102,11 @@ func TestTargetRecaptureAndAddKeepTheQuotaLineageOfTheSameAccount(t *testing.T) 
 					env.setLive(liveClaude("sk-ant-oat01-"+acc, acc+"-uuid", now.Add(2*time.Hour), now.Add(27*24*time.Hour)), acc+"-uuid")
 					code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, acc) })
 					mustExit(t, constants.ExitOK, code, out)
+					enrollClaudeManagedLogin(t, app, acc, acc)
 				}
 				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "side") })
 				mustExit(t, constants.ExitOK, code, out)
+				pointClaudeSettingsAtTheOrdinaryLogin(t, app)
 				before, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
 				if err != nil {
 					t.Fatal(err)

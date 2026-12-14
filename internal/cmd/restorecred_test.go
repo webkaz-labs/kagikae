@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
-	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
@@ -267,6 +266,7 @@ func TestSwitchAwayKeepsASnapshotNewerThanTheLiveStore(t *testing.T) {
 	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 
 	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 2*time.Hour))
+	enrollClaudeManagedLogin(t, app, "side", "side")
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 3*time.Hour))
 	// What a rollback leaves: an older copy of main's own login in the live store,
 	// with main's identity cache still beside it (so attribution confirms and only
@@ -303,15 +303,18 @@ func TestRollbackWarnsWhenTheSnapshotHoldsALaterCopy(t *testing.T) {
 	// nothing about attribution and the snapshot branch would have been chosen either way
 	// (review finding, measured 2026-08-05).
 	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 4*time.Hour))
+	enrollClaudeManagedLogin(t, app, "side", "side")
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	// Backs up the live main login and switches away, so active_before names main.
+	// A backup that recorded the live main login, so active_before names main, and
+	// then a switch away.
+	recorded := backupClaudeCredential(t, app)
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") })
 	mustExit(t, constants.ExitOK, code, out)
 	// A bound directory refreshed main and the harvest brought that copy back.
 	writeSnapshotPayload(t, app, constants.ToolClaude, "main",
 		claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
 
-	code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
+	code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, recorded.ID) })
 	if code != constants.ExitOK {
 		t.Fatalf("rollback must still happen: %d (%s)", code, stderr)
 	}
@@ -335,10 +338,8 @@ func TestRollbackWarnsWhenTheLiveStoreHoldsALaterCopy(t *testing.T) {
 	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	// A re-apply of the same account: the backup it takes records main both as the
-	// active account and as the credential.
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
+	// The backup records main both as the active account and as the credential.
+	backupClaudeCredential(t, app)
 	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
 
 	code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
@@ -369,8 +370,7 @@ func TestRollbackPrefersTheLiveStoreWhenItIsTheNewestCopy(t *testing.T) {
 	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 1*time.Hour))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
+	backupClaudeCredential(t, app)
 	// A bound directory's copy was harvested back, and the real home then refreshed
 	// past it — three distinct deadlines, so the two candidates cannot tie.
 	writeSnapshotPayload(t, app, constants.ToolClaude, "main",
@@ -400,8 +400,7 @@ func TestRollbackPrefersTheSnapshotWhenItIsTheNewestCopy(t *testing.T) {
 	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 1*time.Hour))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
+	backupClaudeCredential(t, app)
 	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 2*time.Hour)))
 	writeSnapshotPayload(t, app, constants.ToolClaude, "main",
 		claudeOAuthPayload(rolledBackToken, expiryIn(app, 3*time.Hour)))
@@ -499,6 +498,7 @@ func TestSwitchAwayKeepsAUsableSnapshotOverATombstone(t *testing.T) {
 	now := app.Now()
 
 	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 2*time.Hour))
+	enrollClaudeManagedLogin(t, app, "side", "side")
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
 	// Blank tokens with both deadlines already past: usable-looking structure, nothing
 	// left to authenticate or refresh with.
@@ -616,14 +616,8 @@ func TestRunSharedRestoresAStoreWithNoUsableCredential(t *testing.T) {
 func TestReadRecordedCredentialRefusesAnErroringBackend(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	meta, found, err := backup.Latest(app.Paths.BackupsDir())
-	if err != nil || !found {
-		t.Fatalf("no backup was taken: found=%v err=%v", found, err)
-	}
+	meta := backupClaudeCredential(t, app)
 
 	// Positive first: through a working backend the same backup reads as both present and
 	// orderable, so a false below cannot come from the fixture being wrong.

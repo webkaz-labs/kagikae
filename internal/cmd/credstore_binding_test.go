@@ -269,6 +269,8 @@ func TestGlobalScopeHidesBothHalvesOfABinding(t *testing.T) {
 				}
 				configDir = filepath.Join(isolation, relative)
 			}
+			// After the isolation root is in place: the managed login lives under it.
+			seedManagedLoginsOf(t, app, "side")
 			credentialDir := bindingPaths.CredStoreDir(tool, "main")
 			mkdirs(t, configDir, credentialDir)
 			wantHome := filepath.Join(home, ".claude")
@@ -311,6 +313,31 @@ func TestGlobalScopeHidesBothHalvesOfABinding(t *testing.T) {
 			if got := switchApp.realToolHome(tool); got != wantHome {
 				t.Errorf("real tool home = %q, want %q", got, wantHome)
 			}
+			// kae run -s copies the credential and the identity through the plan of the
+			// global scope, so both halves must name the real home.
+			runApp := testAppAtHome(home, env)
+			runApp.applyGlobalScope()
+			plan, err := runApp.planTool(t.Context(), tool, "side")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []action{
+				{Kind: constants.KindJSONPointer, Target: wantCredential, Pointer: "/claudeAiOauth"},
+				{Kind: constants.KindJSONPointer, Target: wantIdentity, Pointer: "/oauthAccount"},
+			} {
+				if got := runApp.actionsOf(plan.Specs); !slices.Contains(got, want) {
+					t.Errorf("the global scope planned %+v, want %+v among them", got, want)
+				}
+			}
+			// The managed login lives under the isolation root, so a relocated root
+			// leaves no login kae can verify, and the switch refuses before it plans.
+			if tc.isolationAlias {
+				_, err := buildSwitch(t.Context(), switchApp, commonOpts{DryRun: true}, tool, "side")
+				if exitOf(err) != constants.ExitUnsafeRefused {
+					t.Fatalf("switch over a relocated isolation root = %v, want exit %d", err, constants.ExitUnsafeRefused)
+				}
+				return
+			}
 			var report *switchReport
 			_, stderr := captureStderr(t, func() int {
 				report, err = buildSwitch(t.Context(), switchApp, commonOpts{DryRun: true}, tool, "side")
@@ -322,9 +349,13 @@ func TestGlobalScopeHidesBothHalvesOfABinding(t *testing.T) {
 			if strings.Count(stderr, "this directory is bound (shared);") != wantWarning {
 				t.Errorf("expected %d shared binding warnings, got %q", wantWarning, stderr)
 			}
+			// A claude switch writes the identity and points the user settings of the
+			// same home at the managed login; it copies no credential (docs/CLI.md § kae
+			// use Semantics).
+			wantSettings := switchApp.displayPath(filepath.Join(wantHome, claudeUserSettingsName))
 			want := []action{
-				{Kind: constants.KindJSONPointer, Target: wantCredential, Pointer: "/claudeAiOauth"},
 				{Kind: constants.KindJSONPointer, Target: wantIdentity, Pointer: "/oauthAccount"},
+				{Kind: constants.KindJSONPointer, Target: wantSettings, Pointer: claudeUserSettingsCredentialPointer},
 			}
 			if len(report.Results) != 1 || !slices.Equal(report.Results[0].Actions, want) {
 				t.Fatalf("switch planned the wrong stores: %+v, want actions %+v", report.Results, want)

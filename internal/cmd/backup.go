@@ -267,7 +267,13 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	}
 	// rollback is itself a live mutation: back up the current state first so
 	// it stays reversible.
-	preMeta, err := app.createBackup(ctx, be, plansFromBackupMeta(meta, current), st, constants.BackupReasonRollback)
+	// The rollback can write the Claude user settings reference (rollbackTo), so its own
+	// backup records it.
+	prePlans := plansFromBackupMeta(meta, current)
+	for i := range prePlans {
+		prePlans[i].RecordsReference = prePlans[i].Tool == constants.ToolClaude
+	}
+	preMeta, err := app.createBackup(ctx, be, prePlans, st, constants.BackupReasonRollback)
 	if err != nil {
 		return nil, err
 	}

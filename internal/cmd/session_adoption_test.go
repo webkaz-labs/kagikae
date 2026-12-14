@@ -239,22 +239,17 @@ func restartWithoutPIDRecord(t *testing.T, f *residentFixture) func(*restartCall
 
 // switched_at is taken before the switch writes its first credential store,
 // so a value of the new login cannot be first seen before it. The clock notes
-// the first tick at which a live Claude store file has changed.
+// the first tick at which a live Claude store file has changed; the user
+// settings, which name the new login, are one of them.
 func TestUseClaudeSwitchedAtPrecedesTheStoreWrites(t *testing.T) {
-	f := newResidentFixture(t)
+	f := newClaudeResidentFixture(t)
 	home := f.app.Env.Home
-	var live []string
-	for _, path := range []string{filepath.Join(home, ".claude", ".credentials.json"), filepath.Join(home, ".claude.json")} {
-		if _, err := os.Stat(path); err == nil {
-			live = append(live, path)
-		}
-	}
-	if len(live) == 0 {
-		t.Fatal("the fixture has no live Claude store file")
-	}
+	live := []string{filepath.Join(home, ".claude", ".credentials.json"), filepath.Join(home, ".claude.json"), f.app.claudeUserSettingsPath()}
 	initial := map[string]string{}
 	for _, path := range live {
-		initial[path] = readFile(t, path)
+		// A file the fixture has not written reads as empty, so its creation counts.
+		data, _ := os.ReadFile(path)
+		initial[path] = string(data)
 	}
 	var mu sync.Mutex
 	var tick time.Duration
@@ -558,7 +553,7 @@ func TestUseClaudeRecordsSessionReceipt(t *testing.T) {
 	} {
 		recorded := tc.recorded
 		t.Run(tc.name, func(t *testing.T) {
-			f := newResidentFixture(t)
+			f := newClaudeResidentFixture(t)
 			f.app.claudeRegistry = func() claudeadapter.RegistryReading { return tc.registry }
 			now := f.app.Now()
 			if recorded {
@@ -609,7 +604,7 @@ func TestUseClaudeRecordsSessionReceipt(t *testing.T) {
 }
 
 func TestUseClaudePreviewOmitsAdoptionAndWritesNoReceipt(t *testing.T) {
-	f := newResidentFixture(t)
+	f := newClaudeResidentFixture(t)
 	stdout, _ := f.use(t, context.Background(), commonOpts{Format: formatJSON, DryRun: true}, constants.ToolClaude, "main")
 	if _, present := switchAdoptionOf(t, stdout, constants.ToolClaude); present {
 		t.Fatalf("preview carries session_adoption: %s", stdout)

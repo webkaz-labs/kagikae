@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -138,6 +139,13 @@ type toolPlan struct {
 	// switch-time freshness warning.
 	Meta     account.Account
 	Warnings []message
+	// Reference is the managed login generation a claude switch points the user
+	// settings at instead of copying the snapshot's credential; "" for a plan that
+	// copies (docs/CLI.md § kae use Semantics).
+	Reference string
+	// RecordsReference makes the backup of this plan record the Claude user
+	// settings reference, because the transaction may write it.
+	RecordsReference bool
 }
 
 // planTool resolves adapter, driver, and artifact specs for one tool.
@@ -308,6 +316,9 @@ func (app *App) createBackup(ctx context.Context, be secret.Backend, plans []too
 			})
 		}
 	}
+	if slices.ContainsFunc(plans, func(plan toolPlan) bool { return plan.RecordsReference }) {
+		meta.ClaudeUserSettings = app.claudeUserSettingsForBackup()
+	}
 	if err := backup.Save(app.Paths.BackupsDir(), meta); err != nil {
 		return meta, l10n.Errorf("save backup metadata: %w", err)
 	}
@@ -355,6 +366,9 @@ func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.
 			return err
 		}
 	}
+	if meta.ClaudeUserSettings != nil && (only == nil || only[constants.ToolClaude]) {
+		return app.restoreClaudeUserSettingsRef(*meta.ClaudeUserSettings, false)
+	}
 	return nil
 }
 
@@ -399,6 +413,12 @@ func (app *App) rollbackTo(ctx context.Context, be secret.Backend, meta backup.M
 	}
 	if err := clearUnrecordedIdentity(ctx, app.Env.Keychain(), meta, current); err != nil {
 		return l10n.Errorf("clear a stale identity cache: %w", err)
+	}
+	// A claude backup without the field restored the global login item of a switch
+	// that copied it, which ordinary claude reads only while the user settings name no
+	// other login: point a reference kae wrote back at the ordinary login.
+	if meta.ClaudeUserSettings == nil && slices.Contains(meta.Tools, constants.ToolClaude) {
+		return app.restoreClaudeUserSettingsRef(backup.SettingsRef{}, true)
 	}
 	return nil
 }

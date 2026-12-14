@@ -2155,18 +2155,20 @@ Slices, in order:
      `cmd.RootWithProc` with a runner of its own that answers the Keychain's
      `security` calls; it stubs `runner`'s package seams for the programs that
      have not moved. The ad-hoc `adapter.Env` literals that carry no `Proc`
-     (`resolveQuotaFileSource`, `checkClaudeAuthSettingsFiles`,
+     (for example `resolveQuotaFileSource`, `checkClaudeAuthSettingsFiles`,
      `codexSharedFileSpecAt`, `codexQuotaResidentWriter`, and `adapter/claude`'s
-     `storeLoginRouteVerified` and `NativeConfigKeychainNamespace`) read no
-     Keychain item: they derive a path, an environment judgement or a name. A new
+     `storeLoginRouteVerified` and `NativeConfigKeychainNamespace`, and the `App`
+     literal of `relogin_verify_browser.go`) read no Keychain item: they derive
+     a path, an environment judgement or a name. A new
      use of `Env.Keychain()` on one of them refuses with `keychain.ErrNoRunner`.
      K7d replaces the test simulators below.
    - **The bridge in `cmd`'s tests.** `cmd`'s test Apps set `Env.Proc` to a
      `testProc` over `runnertest.DefaultProc`, which answers through
      `runner.Default`, so its fail-loud guard and the stateful `security`
      doubles serve `secret` and `keychain` alike; `testProc` itself answers
-     `security show-keychain-info` (usable unless `stubLoginKeychain` says
-     otherwise). `cmd`'s tests still install `security` simulators through
+     `security show-keychain-info` (usable unless a test sets the package
+     variable `loginKeychainAnswer`, as `stubLoginKeychain` does; K7d removes it,
+     and no test that calls `t.Parallel` may use it). `cmd`'s tests still install `security` simulators through
      `runner.With`; replacing those with per-`App` `proc.Runner` doubles
      is its own slice (K7d). `runnertest.DefaultProc` goes when the last unmoved
      `runner.Run` callers (`desktopapp`, `adapter/cursor`, the `cmd` git and

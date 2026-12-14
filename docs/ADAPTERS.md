@@ -431,7 +431,8 @@ Two more consequences of kae switching a field claude maintains only lazily:
   ([CLI.md](CLI.md) § kae use / § kae run Semantics).
 
 The macOS driver reads and writes the keychain through the `security` CLI via
-the runner seam. The captured keychain item is stored and restored
+`Env.Keychain()`, which runs it through `Env.Proc`
+([ARCHITECTURE.md](ARCHITECTURE.md) § Layering). The captured keychain item is stored and restored
 **verbatim** — the pointer `/claudeAiOauth` is only a structure guard (the
 payload must parse as a JSON object containing it; otherwise the driver
 refuses), never an extraction-and-re-encode path. Claude Code stores compact,

@@ -491,7 +491,7 @@ Backends:
 | Backend | Platform | Mechanism |
 |---------|----------|-----------|
 | `keychain` | macOS | `security` CLI generic passwords (via `Env.Proc`) |
-| `libsecret` | Linux | `secret-tool` (via runner) |
+| `libsecret` | Linux | `secret-tool` (via `Env.Proc`) |
 | `file` | any (opt-in) | plaintext JSON under `data/secrets/`, file mode `0600` |
 
 `auto` resolves to `keychain` on macOS, `libsecret` on Linux when

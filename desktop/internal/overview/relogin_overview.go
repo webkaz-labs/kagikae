@@ -49,25 +49,28 @@ func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
 }
 
 func (a *App) preferOrdinaryClaudeRelogin(row Account) bool {
-	return a.ordinaryClaudeReloginDue(row) && !a.reloginApprovalPending(row) &&
+	return a.ordinaryClaudeReloginDue(row) && claudeReloginCommand(row) != "" && !a.reloginApprovalPending(row) &&
 		a.browserReloginFor(row.key(), a.browserReloginScope(row, true)) == nil
 }
 
 func (a *App) canCopyInlineClaudeGlobalRelogin(row Account) bool {
+	if !a.canCopyClaudeRelogin(row) {
+		return false
+	}
 	if a.ordinaryClaudeReloginDue(row) {
 		return true
 	}
 	// A completed global review that cannot update here, or a refused global
 	// Apply, routes to the terminal.
 	if action := a.browserReloginFor(row.key(), browserGlobalScope); action != nil &&
-		action.cancel == nil && a.browserReloginReviewCurrent(action, true) && a.canCopyClaudeGlobalRelogin(row) &&
+		action.cancel == nil && a.browserReloginReviewCurrent(action, true) &&
 		(action.mode == "preview" && a.browserReloginApplyMode(row, true) == "" || action.status == "reloginGlobalClaudeTerminalOnly") {
 		return true
 	}
 	if action := a.browserReloginFor(row.key(), browserSharedScope); action != nil && action.status == "reloginBrowserApplyUnknown" {
 		return false
 	}
-	return a.canCopyClaudeGlobalRelogin(row) && !a.ordinaryClaudeRowDeadline(row).IsZero()
+	return !a.ordinaryClaudeRowDeadline(row).IsZero()
 }
 
 func (a *App) closeInlineRelogin() {

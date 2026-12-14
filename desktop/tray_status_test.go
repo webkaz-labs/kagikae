@@ -22,6 +22,17 @@ func TestTrayTooltipAddsStatusLines(t *testing.T) {
 	}
 }
 
+func TestTrayMenuListsNoticesAboveOpenAndQuit(t *testing.T) {
+	notice := "claude/main2: Re-login needed · kae relogin claude main2"
+	items := trayMenu([]string{notice}, "Open", "Quit", func() {}).Items()
+	if len(items) != 5 || items[0].Label != notice || !items[0].Disabled || items[2].Label != "Open" || items[4].Label != "Quit" {
+		t.Fatalf("tray menu with a notice: %+v", items)
+	}
+	if items := trayMenu(nil, "Open", "Quit", func() {}).Items(); len(items) != 3 || items[0].Label != "Open" {
+		t.Fatalf("tray menu without notices: %+v", items)
+	}
+}
+
 func TestTrayQuotaReadSchedulesBoundedChecks(t *testing.T) {
 	var read trayQuotaRead
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)

@@ -25,6 +25,8 @@ type accountResult struct {
 	sharedClaudeUsage  *Reading
 	isolatedSelections map[string]string
 	claudePlaintext    []string
+	// claudeLoginMismatch is the listing's claude_login_mismatch, or nil.
+	claudeLoginMismatch *claudeLoginMismatch
 }
 type (
 	managementScope  struct{ Account, Tool, Project string }

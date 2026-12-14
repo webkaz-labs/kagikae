@@ -62,6 +62,7 @@ type App struct {
 	sharedClaudeOpen          bool
 	isolatedSelections        map[string]string
 	claudePlaintext           []string
+	claudeLoginMismatch       *claudeLoginMismatch
 	claudePlaintextMovedFiles []claudePlaintextMovedFile
 	collectionWarning         bool
 	collectionCancel          context.CancelFunc
@@ -441,6 +442,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 		var sharedClaudeUsage *Reading
 		var isolatedSelections map[string]string
 		var claudePlaintext []string
+		var claudeLoginMismatch *claudeLoginMismatch
 		partial := false
 		if live && reader != nil {
 			read := reader.accounts
@@ -452,6 +454,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 			sharedClaudeUsage = result.sharedClaudeUsage
 			isolatedSelections = result.isolatedSelections
 			claudePlaintext = result.claudePlaintext
+			claudeLoginMismatch = result.claudeLoginMismatch
 		} else {
 			rows, err = source(ctx)
 		}
@@ -494,6 +497,7 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				}
 				a.reconcile()
 				a.setClaudePlaintext(claudePlaintext)
+				a.setClaudeLoginMismatch(claudeLoginMismatch)
 			}
 			cancel()
 		})

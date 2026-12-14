@@ -350,7 +350,8 @@ func TestSwitchShowsManagedLoginRequired(t *testing.T) {
 		a.switchOperation(c, false, nil)
 	}, 450, 420)
 	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:"+reason)); !ok ||
-		!strings.Contains(a.text("switchReason:"+reason), "--scope shared-config") {
+		!strings.Contains(a.text("switchReason:"+reason), "kae relogin claude <account>.") ||
+		strings.Contains(a.text("switchReason:"+reason), "--scope") {
 		t.Fatal("a switch to an account without a managed login must show the enrollment command")
 	}
 }

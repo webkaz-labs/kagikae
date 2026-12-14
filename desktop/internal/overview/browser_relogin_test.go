@@ -1378,8 +1378,8 @@ func globalClaudeApp(t *testing.T, run func(context.Context, runner.ReadRequest)
 	a := switchApp(t, run)
 	t.Cleanup(a.Close)
 	a.Accounts = []Account{
-		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: quotaRecordTime{Time: testNow.Add(-time.Hour)}},
-		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: quotaRecordTime{Time: testNow.Add(-time.Hour)}, ReloginCommand: claudeCommand("main")},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", ReloginCommand: claudeCommand("side")},
 	}
 	return a
 }
@@ -1624,7 +1624,7 @@ func TestOrdinaryClaudeBrowserReloginKeepsTerminalFallback(t *testing.T) {
 			j.view.HasText(j.a.text("reloginBrowserContinueChrome")) || !j.a.CanQuit() {
 			t.Fatal("a refused global Apply hid the terminal route", j.view.Texts())
 		}
-		if err := j.view.Click(copyLabel(j.a)); err != nil || j.view.Clipboard() != "kae relogin claude main --scope global" {
+		if err := j.view.Click(copyLabel(j.a)); err != nil || j.view.Clipboard() != "kae relogin claude main" {
 			t.Fatal("the terminal command was not available", err, j.view.Clipboard())
 		}
 	})

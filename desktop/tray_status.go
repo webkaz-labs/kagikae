@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -32,6 +33,10 @@ type desktopTrayStatus struct {
 	deadline    time.Time
 	quotaRead   trayQuotaRead
 	closed      bool
+	// notices are the app's menu bar lines; noticesChanged rebuilds a tray
+	// menu that is set once rather than built per popup.
+	notices        []string
+	noticesChanged func([]string)
 }
 
 func (s *desktopTrayStatus) update() {
@@ -53,7 +58,14 @@ func (s *desktopTrayStatus) update() {
 	if s.waiting {
 		waiting = s.waitingTip
 	}
-	tip := trayTooltip(s.defaultTip, s.app.ClaudePlaintextNotice(), quota.Description, waiting)
+	notices := s.app.MenuBarNotices()
+	tip := trayTooltip(s.defaultTip, append(notices, quota.Description, waiting)...)
+	if !slices.Equal(notices, s.notices) {
+		s.notices = notices
+		if s.noticesChanged != nil {
+			s.noticesChanged(notices)
+		}
+	}
 	if tip != s.lastTooltip {
 		s.tray.SetToolTip(tip)
 		s.lastTooltip = tip
@@ -65,8 +77,25 @@ func (s *desktopTrayStatus) update() {
 	s.updateDeadline(next)
 }
 
+// trayMenu lists the app's notices as disabled lines above Open and Quit.
+func trayMenu(notices []string, open, quit string, show func()) *mygo.Menu {
+	items := make([]*mygo.MenuItem, 0, len(notices)+4)
+	for _, notice := range notices {
+		items = append(items, &mygo.MenuItem{Label: notice, Disabled: true})
+	}
+	if len(notices) > 0 {
+		items = append(items, mygo.Separator())
+	}
+	items = append(items,
+		&mygo.MenuItem{Label: open, Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+		mygo.Separator(),
+		&mygo.MenuItem{Label: quit, Role: mygo.RoleQuit},
+	)
+	return mygo.NewMenu(items)
+}
+
 // trayTooltip is the app line followed by each non-empty status line: the
-// plaintext Claude login warning, the quota description and the wait notice.
+// app's notices (desktop/DESIGN.md), the quota description and the wait notice.
 func trayTooltip(app string, lines ...string) string {
 	tip := app
 	for _, line := range lines {

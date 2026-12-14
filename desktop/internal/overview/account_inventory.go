@@ -212,6 +212,7 @@ func (a *App) applyAccountInventory(result accountResult, observedAt time.Time) 
 	a.managementCLI = true
 	a.reconcile()
 	a.setClaudePlaintext(result.claudePlaintext)
+	a.setClaudeLoginMismatch(result.claudeLoginMismatch)
 	if refreshWatch && a.requestWatchRefresh() {
 		a.watchHoldRefresh = holdFor
 	}

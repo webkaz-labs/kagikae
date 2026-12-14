@@ -236,6 +236,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 				a.managementCLI = true
 				a.reconcile()
 				a.setClaudePlaintext(result.claudePlaintext)
+				a.setClaudeLoginMismatch(result.claudeLoginMismatch)
 				if origin == overviewReadForeground || reopen {
 					a.refreshAutomaticRenewal()
 				}

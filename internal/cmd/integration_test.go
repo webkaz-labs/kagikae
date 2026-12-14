@@ -20,7 +20,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 const (
@@ -94,7 +93,7 @@ func (p *testProc) Run(ctx context.Context, req proc.Request) proc.Result {
 		return proc.Result{}
 	}
 	if p.next == nil {
-		return runnertest.DefaultProc().Run(ctx, req)
+		panicUnstubbedRunner("Env.Proc", req.Name, req.Args)
 	}
 	return p.next.Run(ctx, req)
 }

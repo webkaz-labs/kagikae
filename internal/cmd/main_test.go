@@ -30,9 +30,9 @@ const (
 // t.TempDir must never land inside a repository whose info/exclude a pin can
 // append to, every subprocess seam starts fail-loud until a test opts in, and
 // HOME and the XDG roots never point at the operator's real state.
-// The fail-loud guard reaches the moved call sites (secret, keychain) only through
-// an App whose Env.Proc is a testProc over runnertest.DefaultProc: testAppAtHome and
-// testNewApp build one.
+// The moved call sites (secret, keychain) reach no guard of runner.Default: an App's
+// Env.Proc is a testProc, which refuses every call but the login Keychain check until
+// the test installs a double with useProc. testAppAtHome and testNewApp build one.
 // osLaunchWithEnv is runner.LaunchWithEnv before TestMain stubs it, for the tests
 // that run a stand-in codex or no codex at all through it (standInCodex and
 // TestRestartThatCannotStart).
@@ -533,6 +533,27 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 				t.Fatalf("security -w value was removed without a visible redaction marker: %q", got)
 			}
 		})
+	}
+}
+
+// An App's Env.Proc refuses a call no test installed a double for, as the
+// runner.Default guard does, and never prints a security -w value; only the
+// login Keychain check is answered without a double.
+func TestTestProcRefusesAnUnansweredCallWithoutLeakingPayloads(t *testing.T) {
+	const secretValue = "fixture-secret-must-not-appear"
+	app := testApp(t, nil)
+	got := recoveredPanic(t, func() {
+		app.Env.Proc.Run(context.Background(), runner.ProcCommand(runner.SystemDir, "security",
+			"add-generic-password", "-s", "svc", "-w", secretValue))
+	})
+	if !strings.Contains(got, "Env.Proc") || !strings.Contains(got, "add-generic-password") || !strings.Contains(got, "[redacted]") {
+		t.Fatalf("panic does not identify the seam, argv and the redaction: %q", got)
+	}
+	if strings.Contains(got, secretValue) {
+		t.Fatalf("panic leaked a security -w value: %q", got)
+	}
+	if res := app.Env.Proc.Run(context.Background(), runner.ProcCommand(runner.SystemDir, "security", "show-keychain-info")); res.Code != 0 || res.NotStarted {
+		t.Fatalf("the login Keychain check must be answered without a double: %+v", res)
 	}
 }
 

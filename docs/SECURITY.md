@@ -1571,8 +1571,10 @@ following a final symlink, requires a regular file, and reads at most the first
 and last 1 MiB. Decode only lines whose `type` is `session-owner`, and from
 them only `accountUuid`, `organizationUuid` and `via`; every other field and
 every other line is discarded unread. The last such line of the tail window
-wins, else the last of the head window. A UUID that is not in the form above
-makes that line unknown. The result is never printed or persisted by the read.
+wins, else the last of the head window, and a winning line whose UUIDs are not
+in the form above or whose `via` is not a short lower-case token reads as
+unknown rather than falling back to an earlier line. The result is never
+printed or persisted by the read.
 
 ### Herdr session observation
 

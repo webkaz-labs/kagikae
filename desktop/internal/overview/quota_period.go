@@ -317,10 +317,7 @@ func (a *App) quotaPeriodFor(row Account, w Window) (quotaPeriodSeries, bool) {
 		!fetch.generation.Equal(row.QuotaGeneration.Time) || w.ResetsAt.IsZero() {
 		return quotaPeriodSeries{}, false
 	}
-	var tolerance time.Duration // the CLI's projection uses the same tolerance
-	if row.Tool == "claude" {
-		tolerance = time.Second
-	}
+	tolerance := quotaResetTolerance(row)
 	for _, s := range fetch.series {
 		if windowKey(s.ID, s.Minutes) != windowKey(w.ID, w.Minutes) {
 			continue
@@ -374,7 +371,8 @@ func quotaPeriodTime(at time.Time) string { return at.Local().Format("01/02 15:0
 
 // quotaPeriodShortTime drops the date when at falls on the same local day as ref.
 func quotaPeriodShortTime(at, ref time.Time) string {
-	if y, m, d := at.Local().Date(); ref.Local().Year() == y && ref.Local().Month() == m && ref.Local().Day() == d {
+	ay, am, ad := at.Local().Date()
+	if ry, rm, rd := ref.Local().Date(); ay == ry && am == rm && ad == rd {
 		return at.Local().Format("15:04")
 	}
 	return quotaPeriodTime(at)
@@ -414,7 +412,9 @@ func (s quotaPeriodSeries) selections(view quotaChartSpan) []quotaPeriodSelectio
 	return out
 }
 
-func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, now time.Time) {
+// quotaPeriodCharts draws the reset-period charts; estimates holds, by window
+// key, the saved estimate each chart carries under it.
+func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, now time.Time, estimates map[string]savedEstimate) {
 	if !slices.ContainsFunc(current, func(w Window) bool {
 		return (w.ID == "five_hour" || w.ID == "seven_day") && !w.ResetsAt.IsZero()
 	}) {
@@ -451,7 +451,6 @@ func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, no
 					a.text("quotaPeriodCumulative"), a.text("quotaPeriodPace")).Label(a.text("quotaPeriodView"))
 			})
 		})
-		estimates := a.chartedSavedEstimates(row, current, now)
 		for _, s := range shown {
 			a.quotaPeriodChart(c.Key("quota-period:"+s.ID), s, now, estimates[windowKey(s.ID, s.Minutes)])
 		}
@@ -473,7 +472,8 @@ func (a *App) quotaPeriodDescription(s quotaPeriodSeries, view quotaChartSpan, c
 		text += "\n" + a.text("quotaPeriodOmitted")
 	}
 	if s.previous != nil {
-		text += "\n" + a.quotaPeriodPreviousLabel(s)
+		_, full := a.quotaPeriodPreviousLegend(s)
+		text += "\n" + full
 	}
 	if !pace {
 		return text + "\n" + a.text("quotaEvenUseGuide")
@@ -484,16 +484,13 @@ func (a *App) quotaPeriodDescription(s quotaPeriodSeries, view quotaChartSpan, c
 	return text + "\n" + fmt.Sprintf(a.text("quotaPeriodPaceBasis"), fmt.Sprintf(a.text("quotaPeriodRateUnit"), quotaPeriodPaceNumber(s.peakRate)))
 }
 
-// quotaPeriodPreviousLegend is the visible short form of quotaPeriodPreviousLabel.
-func (a *App) quotaPeriodPreviousLegend(s quotaPeriodSeries) string {
+// quotaPeriodPreviousLegend gives the previous period's visible short legend,
+// which omits the end's date on the start's day, and its full sentence.
+func (a *App) quotaPeriodPreviousLegend(s quotaPeriodSeries) (short, full string) {
 	end := s.previous.resetsAt
 	start := end.Add(-s.length())
-	return fmt.Sprintf(a.text("quotaPeriodPreviousShort"), quotaPeriodTime(start), quotaPeriodShortTime(end, start))
-}
-
-func (a *App) quotaPeriodPreviousLabel(s quotaPeriodSeries) string {
-	end := s.previous.resetsAt
-	return fmt.Sprintf(a.text("quotaPeriodPrevious"), quotaPeriodTime(end.Add(-s.length())), quotaPeriodTime(end))
+	return fmt.Sprintf(a.text("quotaPeriodPreviousShort"), quotaPeriodTime(start), quotaPeriodShortTime(end, start)),
+		fmt.Sprintf(a.text("quotaPeriodPrevious"), quotaPeriodTime(start), quotaPeriodTime(end))
 }
 
 // quotaPeriodScenarioFreshness matches the CLI: the scenario starts from a
@@ -698,8 +695,8 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 				ui.Text(c, readout).FontSize(small).AccessHidden(true)
 			}
 			if s.previous != nil {
-				ui.Text(c, a.quotaPeriodPreviousLegend(s)).FontSize(small).TextColor(t.TextMuted).
-					AccessHidden(true).Tooltip(a.quotaPeriodPreviousLabel(s))
+				short, full := a.quotaPeriodPreviousLegend(s)
+				ui.Text(c, short).FontSize(small).TextColor(t.TextMuted).AccessHidden(true).Tooltip(full)
 			}
 		})
 		if saved.text != "" {

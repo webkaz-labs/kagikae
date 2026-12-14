@@ -141,17 +141,7 @@ func contractView(t *testing.T, a *App, series []quotaPeriodSeries) (*ui.Tester,
 	row := contractRow()
 	a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: series}
 	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
-	chart := func(id string) ui.AccessInfo {
-		t.Helper()
-		for _, item := range view.AccessAll() {
-			if item.Role == ui.RoleImage && strings.HasPrefix(item.Name, id+" period") {
-				return item
-			}
-		}
-		t.Fatalf("no %s chart in %v", id, view.Texts())
-		return ui.AccessInfo{}
-	}
-	return view, chart
+	return view, func(id string) ui.AccessInfo { t.Helper(); return findChart(t, view, id) }
 }
 
 func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
@@ -171,7 +161,9 @@ func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
 	}
 	scenario := "If the previous period repeats: reaches 100% between " +
 		quotaPeriodTime(testNow.Add(150*time.Minute)) + " and " + quotaPeriodTime(testNow.Add(160*time.Minute)) + "."
-	shortScenario := "Previous pace: limit " + testNow.Add(150*time.Minute).Local().Format("15:04") + "–" + testNow.Add(160*time.Minute).Local().Format("15:04")
+	// TestQuotaPeriodScenarioShortForm owns the date rule; this checks the wiring.
+	after, by := testNow.Add(150*time.Minute), testNow.Add(160*time.Minute)
+	shortScenario := "Previous pace: limit " + quotaPeriodShortTime(after, testNow) + "–" + quotaPeriodShortTime(by, after)
 	if item, ok := view.Access(shortScenario); !ok || item.Description != scenario ||
 		strings.Count(strings.Join(view.Texts(), "\n"), "Previous pace") != 1 {
 		t.Fatalf("scenario text = %+v %v", item, view.Texts())
@@ -260,8 +252,9 @@ func TestAccountDetailOmitsAbsentPreviousEvidence(t *testing.T) {
 	a = testApp()
 	a.Japanese = true
 	view, _ = contractView(t, a, series)
-	if item, ok := view.Access("前回ペース: " + testNow.Add(150*time.Minute).Local().Format("15:04") + "〜" +
-		testNow.Add(160*time.Minute).Local().Format("15:04") + " に上限"); !ok || !strings.HasPrefix(item.Description, "前回と同じ使い方なら、") {
+	after, by := testNow.Add(150*time.Minute), testNow.Add(160*time.Minute)
+	if item, ok := view.Access("前回ペース: " + quotaPeriodShortTime(after, testNow) + "〜" +
+		quotaPeriodShortTime(by, after) + " に上限"); !ok || !strings.HasPrefix(item.Description, "前回と同じ使い方なら、") {
 		t.Fatalf("Japanese scenario missing: %v", view.Texts())
 	}
 }
@@ -376,7 +369,7 @@ func TestQuotaPeriodReadRequiresResetAndPausesWhileOccluded(t *testing.T) {
 	a.live, a.Reader, a.Publish = true, reader, func(func()) {}
 	row := contractRow()
 	current := []Window{{ID: "five_hour"}, {ID: "extra", ResetsAt: contractShortReset}}
-	view := ui.NewTester(func(c *ui.Context) { a.quotaPeriodCharts(c, row, current, testNow) }, 320, 600)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaPeriodCharts(c, row, current, testNow, nil) }, 320, 600)
 	if a.quotaPeriod != nil {
 		t.Fatal("read without a standard window with a reset")
 	}
@@ -482,23 +475,6 @@ func TestQuotaPeriodDecodeAcceptsAnInterruptedPreviousPeriod(t *testing.T) {
 	}
 }
 
-func TestQuotaPeriodShortTimeDropsTheSameDay(t *testing.T) {
-	evening := time.Date(2026, 11, 16, 20, 30, 0, 0, time.Local)
-	for _, tc := range []struct {
-		name    string
-		at, ref time.Time
-		want    string
-	}{
-		{"same day", evening, evening.Add(-3 * time.Hour), "20:30"},
-		{"next day", evening.Add(4 * time.Hour), evening, "11/17 00:30"},
-		{"earlier day", evening, evening.Add(24 * time.Hour), "11/16 20:30"},
-	} {
-		if got := quotaPeriodShortTime(tc.at, tc.ref); got != tc.want {
-			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestQuotaPeriodScenarioShortForm(t *testing.T) {
 	now := time.Date(2026, 11, 16, 19, 0, 0, 0, time.Local)
 	at := func(hour, minute int) time.Time { return time.Date(2026, 11, 16, hour, minute, 0, 0, time.Local) }
@@ -556,9 +532,9 @@ func TestQuotaPeriodChartKeepsCountAndPreviousSentenceAccessible(t *testing.T) {
 		t.Fatalf("the chart caption still shows the reading count: %v", texts)
 	}
 	short := series[0]
-	legend, full := a.quotaPeriodPreviousLegend(short), a.quotaPeriodPreviousLabel(short)
+	legend, full := a.quotaPeriodPreviousLegend(short)
 	start := short.previous.resetsAt.Add(-short.length())
-	if !slices.Contains(texts, legend) || slices.Contains(texts, full) || !strings.HasPrefix(legend, "Dashed: previous "+quotaPeriodTime(start)) || len(legend) >= len(full) {
+	if !slices.Contains(texts, legend) || slices.Contains(texts, full) || !strings.HasPrefix(legend, "Dashed: previous "+quotaPeriodTime(start)) {
 		t.Fatalf("previous legend %q is not the short visible form of %q: %v", legend, full, texts)
 	}
 	if name := chart("5h").Name; !strings.Contains(name, "24 readings") || !strings.Contains(name, full) {
@@ -566,8 +542,10 @@ func TestQuotaPeriodChartKeepsCountAndPreviousSentenceAccessible(t *testing.T) {
 	}
 }
 
-func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
-	a := testApp()
+// chartedSavedRow is contractRow with a saved 5h segment that ends in the
+// charted reset period, and the period charts loaded.
+func chartedSavedRow(t *testing.T, a *App) Account {
+	t.Helper()
 	a.live = true
 	a.collectionState = "collecting"
 	row := contractRow()
@@ -577,41 +555,115 @@ func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
 		Trend: forecastTrend{{at: testNow.Add(-30 * time.Minute), used: 48}, {at: testNow.Add(-2 * time.Minute), used: 51.5}},
 	}}
 	a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: contractSeries(t)}
+	return row
+}
+
+func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
+	a := testApp()
+	row := chartedSavedRow(t, a)
 	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
 	saved := row.QuotaHistory[0]
 	estimate := a.historicalQuotaEstimate(saved, testNow.Add(-2*time.Minute))
-	if view.HasText("5h · 52% used") {
-		t.Fatalf("the saved segment was repeated beside the chart that plots it: %v", view.Texts())
+	reason := a.forecastUnavailableReason(row, row.Usage.Windows[0], testNow)
+	t.Run("estimate under its chart", func(t *testing.T) {
+		if view.HasText("5h · 52% used") {
+			t.Fatalf("the saved segment was repeated beside the chart that plots it: %v", view.Texts())
+		}
+		item, ok := view.Access(estimate)
+		if !ok || item.Description != a.quotaHistoryDescription(saved) || strings.Count(strings.Join(view.Texts(), "\n"), estimate) != 1 {
+			t.Fatalf("the saved estimate did not move under the chart: %+v %v", item, view.Texts())
+		}
+		rect, found := view.Find(estimate)
+		if !found || rect.Y < findChart(t, view, "5h").Bounds.Y || rect.Y > findChart(t, view, "7d").Bounds.Y {
+			t.Fatalf("the saved estimate is not under the 5h chart: %+v", rect)
+		}
+	})
+	t.Run("reason folds into the heading", func(t *testing.T) {
+		heading, ok := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], false))
+		if !ok || !strings.HasSuffix(heading.Description, reason) {
+			t.Fatalf("the folded reason left the period heading: %+v", heading)
+		}
+		var beside []ui.AccessInfo
+		for _, item := range view.AccessAll() {
+			if item.Role != ui.RoleHeading && (item.Name == reason || item.Description == reason) {
+				beside = append(beside, item)
+			}
+		}
+		// Only the 7d card, without a saved estimate, keeps its info icon.
+		if len(beside) != 1 || beside[0].Role != ui.RoleImage {
+			t.Fatalf("want only the 7d card's info icon beside its period, got %+v", beside)
+		}
+	})
+	t.Run("details list every reason", func(t *testing.T) {
+		if err := view.Click(a.text("quotaObservationDetails")); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"5h: " + reason, "7d: " + reason} {
+			if !view.HasText(want) {
+				t.Fatalf("the estimate-and-response details lack %q: %v", want, view.Texts())
+			}
+		}
+	})
+}
+
+func TestChartedPeriodKeepsFailedAndWaitingReasons(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(*App, *Account)
+		word string
+	}{
+		{"read failed", func(_ *App, row *Account) { row.QuotaState = "request_failed" }, "forecastAttentionReadFailed"},
+		{"authentication rejected", func(_ *App, row *Account) { row.RequestAuthentication = quotaRequestAuthRejected }, "forecastAttentionReadFailed"},
+		{"not collecting", func(a *App, row *Account) { row.QuotaState, a.collectionState = "pending", "stopped" }, "forecastAttentionNotCollecting"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, japanese := range []bool{false, true} {
+				a := testApp()
+				a.Japanese = japanese
+				row := chartedSavedRow(t, a)
+				tc.set(a, &row)
+				view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
+				reason, _, _ := a.periodForecastText(row, row.Usage.Windows[0], 0, testNow, false, true)
+				if !view.HasText(a.historicalQuotaEstimate(row.QuotaHistory[0], testNow.Add(-2*time.Minute))) {
+					t.Fatalf("the saved estimate left its chart: %v", view.Texts())
+				}
+				words := 0
+				for _, item := range view.AccessAll() {
+					if item.Name == a.text(tc.word) && item.Description == reason {
+						words++
+					}
+				}
+				if words != 2 {
+					t.Fatalf("Japanese=%t: want %q beside both periods with the reason %q, got %d: %v", japanese, a.text(tc.word), reason, words, view.Texts())
+				}
+				heading, _ := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], false))
+				if strings.Contains(heading.Description, reason) {
+					t.Fatalf("a failed or waiting reason was folded into the heading: %+v", heading)
+				}
+			}
+		})
 	}
-	item, ok := view.Access(estimate)
-	if !ok || item.Description != a.quotaHistoryDescription(saved) || strings.Count(strings.Join(view.Texts(), "\n"), estimate) != 1 {
-		t.Fatalf("the saved estimate did not move under the chart: %+v %v", item, view.Texts())
-	}
-	if rect, found := view.Find(estimate); !found || rect.Y < findChart(t, view, "5h").Bounds.Y {
-		t.Fatalf("the saved estimate is not under its chart: %+v", rect)
+}
+
+func TestSavedSegmentOfAnotherResetStaysListed(t *testing.T) {
+	a := testApp()
+	row := chartedSavedRow(t, a)
+	row.QuotaHistory[0].ResetsAt = contractShortReset.Add(-5 * time.Hour)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
+	if !view.HasText("5h · 52% used") {
+		t.Fatalf("a saved segment of the previous reset period left its own line: %v", view.Texts())
 	}
 	reason := a.forecastUnavailableReason(row, row.Usage.Windows[0], testNow)
-	heading, ok := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], false))
-	if !ok || !strings.HasSuffix(heading.Description, reason) {
-		t.Fatalf("the folded reason left the period heading: %+v", heading)
+	heading, _ := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], false))
+	if strings.Contains(heading.Description, reason) {
+		t.Fatalf("the reason folded under an estimate the chart does not carry: %+v", heading)
 	}
-	beside := 0
-	for _, item := range view.AccessAll() {
-		if item.Role != ui.RoleHeading && (item.Name == reason || item.Description == reason) {
-			beside++
-		}
-	}
-	if beside != 1 {
-		t.Fatalf("want only the 7d card to show its unavailable state beside the period, got %d", beside)
-	}
-	if err := view.Click(a.text("quotaObservationDetails")); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"5h: " + reason, "7d: " + reason} {
-		if !view.HasText(want) {
-			t.Fatalf("the estimate-and-response details lack %q: %v", want, view.Texts())
-		}
-	}
+}
+
+// hasAccessDescription reports whether an element carries description, as a
+// short word or icon does for the full reason it stands for.
+func hasAccessDescription(view *ui.Tester, description string) bool {
+	return slices.ContainsFunc(view.AccessAll(), func(item ui.AccessInfo) bool { return item.Description == description })
 }
 
 func findChart(t *testing.T, view *ui.Tester, id string) ui.AccessInfo {

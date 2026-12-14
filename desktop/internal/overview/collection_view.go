@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -30,7 +29,11 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 		// reason is the estimate label, or the unavailable reason when the
 		// period has neither an estimate nor a current-trend note.
 		reason string
-		note   forecastNote
+		// attention is the short word of a failed, waiting or stale reason.
+		attention string
+		note      forecastNote
+		// noEstimate marks a period with neither an estimate nor a note.
+		noEstimate bool
 		// folded marks a period whose saved estimate sits under its chart.
 		folded bool
 	}
@@ -53,16 +56,17 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 		}
 		p := period{window: w, eta: eta, rank: rank, selected: selected}
 		if showForecasts {
-			p.reason, p.note = a.periodForecastText(row, w, eta, now, old, reachedObservation)
+			p.reason, p.attention, p.note = a.periodForecastText(row, w, eta, now, old, reachedObservation)
+			p.noEstimate = eta == 0 && p.note.label == ""
 			_, saved := savedEstimates[windowKey(w.ID, w.Minutes)]
-			p.folded = eta == 0 && p.note.label == "" && saved
+			p.folded = p.noEstimate && p.attention == "" && saved
 		}
 		periods = append(periods, p)
 	}
 	slices.SortStableFunc(periods, func(x, y period) int { return cmp.Compare(x.rank, y.rank) })
 	var unavailable []string
 	for _, p := range periods {
-		if p.eta == 0 && p.note.label == "" && p.reason != "" {
+		if p.noEstimate {
 			unavailable = append(unavailable, windowName(p.window)+": "+p.reason)
 		}
 	}
@@ -114,18 +118,22 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 					}
 					description := chartDescription
 					if p.folded {
-						description = strings.TrimPrefix(description+"\n"+p.reason, "\n")
+						if description != "" {
+							description += "\n"
+						}
+						description += p.reason
 					}
+					described := hint != "" || p.folded
 					group := ui.Row(c).MaxWidthPercent(100).Wrap().AlignItems(ui.Center).Gap(t.Space(1))
 					if sideBySide {
 						group.FillWidth()
 					}
-					if hint != "" || p.folded {
+					if described {
 						group.Tooltip(description)
 					}
 					group.Children(func() {
 						label := ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).TextColor(meterColor(c, w, a.quotaReadingHeld(row)))
-						if hint != "" || p.folded {
+						if described {
 							label.Description(description)
 						}
 						if hint != "" {
@@ -134,13 +142,12 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 					})
 				}
 				forecast := func() {
-					reason := p.reason
 					if p.eta > 0 && !fromOutlook {
 						event := forecastEventKey(accountKey, row.Usage, w)
 						key := forecastEstimatePrefix + event
 						hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastOverview") + " · " + a.text("conditionalPace")
-						actionButtonBase(c.Key(key), "clock", reason, true).Padding(t.Space(.75), t.Space(1)).
-							Label(reason+" · "+windowName(w)).Description(hint).Tooltip(hint).
+						actionButtonBase(c.Key(key), "clock", p.reason, true).Padding(t.Space(.75), t.Space(1)).
+							Label(p.reason+" · "+windowName(w)).Description(hint).Tooltip(hint).
 							FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 						return
 					}
@@ -154,27 +161,26 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 						}
 						return
 					}
+					// Without an estimate, the full reason is the tooltip, the accessible
+					// description and a line in the estimate-and-response disclosure.
+					if p.attention != "" {
+						ui.Text(c, p.attention).FontSize(t.Rem(.8)).TextColor(t.Warning).Description(p.reason).Tooltip(p.reason)
+						return
+					}
 					if p.folded {
-						// The saved estimate under the chart speaks for this period; the
-						// reason stays in the heading's description and the disclosure.
+						// The saved estimate under the chart speaks for this period.
 						return
 					}
 					if p.eta == 0 {
-						// The full reason is the tooltip, the accessible description and a
-						// line in the estimate-and-response disclosure.
 						if label := a.compactForecastLabel(a.currentForecastState(row, w, now, old)); label != "" {
-							ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(reason).Tooltip(reason)
+							ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(p.reason).Tooltip(p.reason)
 							return
 						}
-						statusIcon, tone := "info", t.TextMuted
-						if row.RequestAuthentication == quotaRequestAuthRejected {
-							statusIcon, tone = "warning", t.Warning
-						}
-						ui.Icon(c, actionIcons[statusIcon]).Size(14, 14).Role(ui.RoleImage).
-							TextColor(tone).Label(reason).Tooltip(reason)
+						ui.Icon(c, actionIcons["info"]).Size(14, 14).Role(ui.RoleImage).
+							TextColor(t.TextMuted).Label(p.reason).Tooltip(p.reason)
 						return
 					}
-					ui.Text(c, reason).FontSize(t.Rem(.8)).TextColor(t.Text).
+					ui.Text(c, p.reason).FontSize(t.Rem(.8)).TextColor(t.Text).
 						Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
 				}
 				reset := func() {
@@ -218,7 +224,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 			}
 		}
 	}
-	a.quotaPeriodCharts(c, row, current, now)
+	a.quotaPeriodCharts(c, row, current, now, savedEstimates)
 	a.quotaHistoryDetails(c, row, now, current)
 	if row.QuotaState == "" {
 		return
@@ -247,21 +253,23 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 }
 
 // periodForecastText gives a period's estimate label; without one, the current
-// trend's note, or else the reason no estimate is shown.
-func (a *App) periodForecastText(row Account, w Window, eta time.Duration, now time.Time, old, reached bool) (string, forecastNote) {
+// trend's note, or else the reason no estimate is shown with the short word of
+// a failed, waiting or stale reason.
+func (a *App) periodForecastText(row Account, w Window, eta time.Duration, now time.Time, old, reached bool) (reason, attention string, note forecastNote) {
 	if label := a.forecastEstimateLabel(eta); label != "" {
-		return label, forecastNote{}
+		return label, "", forecastNote{}
 	}
 	if note := a.currentForecastNote(row, w, now, old); note.label != "" {
-		return "", note
+		return "", "", note
 	}
 	switch {
 	case w.Used >= 100 && reached:
-		return a.text("forecast_reached"), forecastNote{}
+		return a.text("forecast_reached"), "", forecastNote{}
 	case row.RequestAuthentication == quotaRequestAuthRejected:
-		return a.text("forecast_read_failed"), forecastNote{}
+		return a.text("forecast_read_failed"), a.text("forecastAttentionReadFailed"), forecastNote{}
 	}
-	return a.forecastUnavailableReason(row, w, now), forecastNote{}
+	reason, attention = a.forecastUnavailable(row, w, now)
+	return reason, attention, forecastNote{}
 }
 
 func (a *App) quotaCapacity(w Window, old bool) string {
@@ -354,10 +362,9 @@ func (a *App) quotaObservationDetails(c *ui.Context, hasPeriods bool, row Accoun
 			if hasPeriods {
 				ui.Text(c, a.text("conditionalPace")).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			}
-			for _, line := range append([]string{stamp, unknown}, unavailable...) {
-				if line != "" {
-					ui.Text(c, line).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-				}
+			lines := slices.DeleteFunc([]string{stamp, unknown}, func(s string) bool { return s == "" })
+			for _, line := range append(lines, unavailable...) {
+				ui.Text(c, line).FillWidth().FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			}
 		}).FillWidth().Gap(t.Space(1))
 	})

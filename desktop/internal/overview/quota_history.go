@@ -83,15 +83,12 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 		ui.Text(c, a.text("forecastHistoryEmpty")).FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 		return
 	}
-	var resetTolerance time.Duration
-	if row.Tool == "claude" {
-		resetTolerance = time.Second
-	}
+	resetTolerance := quotaResetTolerance(row)
 	for _, f := range periods {
 		w := Window{ID: f.ID, Minutes: f.Minutes}
 		key := windowKey(w.ID, w.Minutes)
 		// The card or the chart already shows this segment; a chart carries its estimate.
-		if a.currentCardCovers(row, f, current, at, now) || a.chartedWindow(row, current, key) {
+		if a.savedSegmentPlacement(row, f, current, at, now) != savedListed {
 			continue
 		}
 		// ResetsAt can be an earlier bound for the estimate.
@@ -123,21 +120,59 @@ func (a *App) currentCardCovers(row Account, f Forecast, current []Window, at, n
 	})
 }
 
-// chartedWindow reports whether the reset-period chart plots this current window.
-func (a *App) chartedWindow(row Account, current []Window, key string) bool {
+// quotaResetTolerance is how far a reset may move and stay the same period;
+// the CLI's projection uses the same tolerance.
+func quotaResetTolerance(row Account) time.Duration {
+	if row.Tool == "claude" {
+		return time.Second
+	}
+	return 0
+}
+
+// savedPlacement is where account details show a saved segment.
+type savedPlacement int
+
+const (
+	// savedListed draws the segment on its own line.
+	savedListed savedPlacement = iota
+	// savedCovered leaves it to the period card, which already shows it.
+	savedCovered
+	// savedCharted leaves it to the reset-period chart, with its estimate under it.
+	savedCharted
+)
+
+// savedSegmentPlacement decides where the detail shows f. The chart takes it
+// only when it plots f's window and f ends in the chart's reset period.
+func (a *App) savedSegmentPlacement(row Account, f Forecast, current []Window, at, now time.Time) savedPlacement {
+	if a.currentCardCovers(row, f, current, at, now) {
+		return savedCovered
+	}
+	key := windowKey(f.ID, f.Minutes)
 	i := slices.IndexFunc(current, func(shown Window) bool { return windowKey(shown.ID, shown.Minutes) == key })
 	if i < 0 {
-		return false
+		return savedListed
 	}
-	_, ok := a.quotaPeriodFor(row, current[i])
-	return ok
+	if _, ok := a.quotaPeriodFor(row, current[i]); !ok {
+		return savedListed
+	}
+	tolerance := quotaResetTolerance(row)
+	if reset := f.latestReset(); !reset.IsZero() {
+		if delta := reset.Sub(current[i].ResetsAt); delta >= -tolerance && delta <= tolerance {
+			return savedCharted
+		}
+	}
+	return savedListed
 }
 
 // savedEstimate is a saved segment's estimate at its last observation.
 type savedEstimate struct{ text, description string }
 
+func (a *App) savedEstimateOf(f Forecast) savedEstimate {
+	return savedEstimate{a.historicalQuotaEstimate(f, f.Trend[len(f.Trend)-1].at), a.quotaHistoryDescription(f)}
+}
+
 // chartedSavedEstimates gives, by window key, the estimate of each saved segment
-// that the detail would list but whose window the reset-period chart plots.
+// that the reset-period chart takes over from the detail's saved lines.
 func (a *App) chartedSavedEstimates(row Account, current []Window, now time.Time) map[string]savedEstimate {
 	if !a.live || !expectsOverviewPeriods(row) {
 		return nil
@@ -145,14 +180,13 @@ func (a *App) chartedSavedEstimates(row Account, current []Window, now time.Time
 	at, _ := row.quotaDetailObservation(now)
 	var estimates map[string]savedEstimate
 	for _, f := range row.QuotaHistory {
-		key := windowKey(f.ID, f.Minutes)
-		if len(f.Trend) == 0 || a.currentCardCovers(row, f, current, at, now) || !a.chartedWindow(row, current, key) {
+		if len(f.Trend) == 0 || a.savedSegmentPlacement(row, f, current, at, now) != savedCharted {
 			continue
 		}
 		if estimates == nil {
 			estimates = map[string]savedEstimate{}
 		}
-		estimates[key] = savedEstimate{a.historicalQuotaEstimate(f, f.Trend[len(f.Trend)-1].at), a.quotaHistoryDescription(f)}
+		estimates[windowKey(f.ID, f.Minutes)] = a.savedEstimateOf(f)
 	}
 	return estimates
 }
@@ -178,17 +212,17 @@ func (a *App) savedQuotaOutlook(c *ui.Context) {
 			if button.Hovered() {
 				button.Background(t.SurfaceHover)
 			}
+			sharedAt, shared := sharedHistoryRecordedAt(row.QuotaHistory)
 			button.Children(func() {
 				ui.Column(c).FillWidth().Gap(t.Space(.75)).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 						toolIdentity(c, row.Tool)
 						ui.Text(c, row.Name).Bold().FontSize(t.Rem(.85)).Grow(1)
-						if at, ok := sharedHistoryRecordedAt(row.QuotaHistory); ok {
-							ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), at.Local().Format("01/02 15:04"))).
+						if shared {
+							ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), quotaPeriodTime(sharedAt))).
 								FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 						}
 					})
-					_, shared := sharedHistoryRecordedAt(row.QuotaHistory)
 					for _, entry := range row.QuotaHistory {
 						w := Window{ID: entry.ID, Minutes: entry.Minutes}
 						a.quotaHistoryPeriod(c.Key(entry.ID), w, entry, quotaChartSpan{}, !shared)
@@ -211,7 +245,7 @@ func (a *App) savedQuotaSummary(row Account) string {
 		label := windowName(Window{ID: entry.ID, Minutes: entry.Minutes}) + " · " + usagePercent(last.used) + " " + a.text("used")
 		parts = append(parts, strings.Join([]string{
 			label, a.historicalQuotaEstimate(entry, last.at),
-			fmt.Sprintf(a.text("forecastHistoryRecorded"), last.at.Local().Format("01/02 15:04")), a.quotaHistoryDescription(entry),
+			fmt.Sprintf(a.text("forecastHistoryRecorded"), quotaPeriodTime(last.at)), a.quotaHistoryDescription(entry),
 		}, " · "))
 	}
 	return strings.Join(parts, "; ")
@@ -257,8 +291,8 @@ func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quot
 	t := c.Theme()
 	last := f.Trend[len(f.Trend)-1]
 	timeLabel := a.fullResetTime(last.at)
-	description := a.quotaHistoryDescription(f)
-	chartDescription := a.quotaChartDescription(description, guide)
+	estimate := a.savedEstimateOf(f)
+	chartDescription := a.quotaChartDescription(estimate.description, guide)
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 		group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Tooltip(chartDescription)
 		group.Children(func() {
@@ -266,10 +300,9 @@ func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quot
 			ui.Text(c, label).Bold().FontSize(t.Rem(.85)).Description(chartDescription)
 			quotaSparkline(c, f.Trend, true, guide)
 		})
-		reference := a.historicalQuotaEstimate(f, last.at)
-		ui.Text(c, reference).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(description)
+		ui.Text(c, estimate.text).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(estimate.description)
 		if recorded {
-			ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), last.at.Local().Format("01/02 15:04"))).
+			ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), quotaPeriodTime(last.at))).
 				FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(timeLabel)
 		}
 	})

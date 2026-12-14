@@ -607,23 +607,25 @@ func TestQuotaProjectionAndConditionalEstimate(t *testing.T) {
 func TestForecastExplanationLocalSuppression(t *testing.T) {
 	for _, tc := range []struct {
 		name, en, ja string
+		// attention is the i18n key of the short word the detail keeps visible.
+		attention string
 	}{
-		{"stopped", "No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},
-		{"demo", "No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},
-		{"loading", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},
-		{"failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
-		{"pending", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません"},
-		{"request_failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません"},
-		{"cache_replay", "No new provider response", "新しい応答なし"},
-		{"unavailable", "Saved reading", "保存済みの記録"},
-		{"cache", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
-		{"stale", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
-		{"future", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
-		{"missing-timing", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません"},
-		{"elapsed", "Estimated time passed. Waiting for a new reading.", "予測時刻を経過。次の取得待ち"},
-		{"reset-first", "At this pace, reset comes first", "このペースでは先にリセットされる見込みです"},
-		{"reset-first-old-period", "Reset continuity unknown", "リセットの連続性を確認できません"},
-		{"reached", "Reached at observation", "観測時に上限到達"},
+		{"stopped", "No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません", "forecastAttentionNotCollecting"},
+		{"demo", "No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません", "forecastAttentionNotCollecting"},
+		{"loading", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません", "forecastAttentionRefreshing"},
+		{"failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません", "forecastAttentionReadFailed"},
+		{"pending", "Refreshing readings; no numerical estimate", "記録を更新中のため数値の予測は表示しません", "forecastAttentionRefreshing"},
+		{"request_failed", "Reading failed; no numerical estimate", "記録の取得に失敗したため数値の予測は表示しません", "forecastAttentionReadFailed"},
+		{"cache_replay", "No new provider response", "新しい応答なし", "quotaRowReplay"},
+		{"unavailable", "Saved reading", "保存済みの記録", "forecastAttentionUnavailable"},
+		{"cache", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません", "staleCompact"},
+		{"stale", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません", "staleCompact"},
+		{"future", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません", "staleCompact"},
+		{"missing-timing", "Estimate expired or response time unavailable", "予測が古いか、応答時刻を確認できません", "staleCompact"},
+		{"elapsed", "Estimated time passed. Waiting for a new reading.", "予測時刻を経過。次の取得待ち", "forecastAttentionWaiting"},
+		{"reset-first", "At this pace, reset comes first", "このペースでは先にリセットされる見込みです", ""},
+		{"reset-first-old-period", "Reset continuity unknown", "リセットの連続性を確認できません", ""},
+		{"reached", "Reached at observation", "観測時に上限到達", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snapshot, err := decodeQuota(quotaFixture(t))
@@ -680,8 +682,12 @@ func TestForecastExplanationLocalSuppression(t *testing.T) {
 				if got := a.numericForecast(row, w, now); got != "" {
 					t.Fatalf("invented numeric forecast: %q", got)
 				}
-				if got := a.forecastUnavailableReason(row, w, now); got != want {
-					t.Fatalf("Japanese=%t: explanation=%q, want %q", ja, got, want)
+				wantAttention := ""
+				if tc.attention != "" {
+					wantAttention = a.text(tc.attention)
+				}
+				if got, attention := a.forecastUnavailable(row, w, now); got != want || attention != wantAttention {
+					t.Fatalf("Japanese=%t: explanation=%q %q, want %q %q", ja, got, attention, want, wantAttention)
 				}
 			}
 		})
@@ -786,7 +792,7 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			if !tc.outlook {
 				a.openDetail(row.key())
 				tt.Frame()
-				if !tt.HasText(a.text("forecastEstimateElapsed")) {
+				if !hasAccessDescription(tt, a.text("forecastEstimateElapsed")) {
 					t.Fatal("account details did not explain the elapsed estimate")
 				}
 				fresh, err := decodeQuota(quotaFixture(t))
@@ -1585,14 +1591,14 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 }
 
 func TestQuotaFallbackWithoutForecasts(t *testing.T) {
-	for _, tc := range []struct{ phase, state, collection, reason string }{
-		{"baseline", "pending", "starting", "forecast_refreshing"},
-		{"complete", "sampled", "collecting", "forecastAppServerUnavailable"},
-		{"complete", "request_failed", "collecting", "forecast_read_failed"},
-		{"complete", "unavailable", "collecting", "quotaRetainedLocal"},
-		{"complete", "cache_replay", "collecting", "quotaRowReplay"},
-		{"complete", "cooldown", "collecting", "quotaRowCooldown"},
-		{"complete", "clock_reversed", "collecting", "forecast_clock_reversed"},
+	for _, tc := range []struct{ phase, state, collection, reason, attention string }{
+		{"baseline", "pending", "starting", "forecast_refreshing", "forecastAttentionRefreshing"},
+		{"complete", "sampled", "collecting", "forecastAppServerUnavailable", ""},
+		{"complete", "request_failed", "collecting", "forecast_read_failed", "forecastAttentionReadFailed"},
+		{"complete", "unavailable", "collecting", "quotaRetainedLocal", "forecastAttentionUnavailable"},
+		{"complete", "cache_replay", "collecting", "quotaRowReplay", "quotaRowReplay"},
+		{"complete", "cooldown", "collecting", "quotaRowCooldown", "forecastAttentionWaiting"},
+		{"complete", "clock_reversed", "collecting", "forecast_clock_reversed", "forecastAttentionClockReversed"},
 	} {
 		t.Run(tc.phase+"-"+tc.state, func(t *testing.T) {
 			snapshot, err := decodeQuota(quotaFixture(t))
@@ -1625,8 +1631,12 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 					t.Fatalf("missing quota status = %q", got)
 				}
 			}
-			if got := a.forecastUnavailableReason(row, row.Usage.Windows[0], snapshot.ObservedAt); got != a.text(tc.reason) {
-				t.Fatalf("%s with empty forecasts: %q", tc.state, got)
+			wantAttention := ""
+			if tc.attention != "" {
+				wantAttention = a.text(tc.attention)
+			}
+			if got, attention := a.forecastUnavailable(row, row.Usage.Windows[0], snapshot.ObservedAt); got != a.text(tc.reason) || attention != wantAttention {
+				t.Fatalf("%s with empty forecasts: %q %q", tc.state, got, attention)
 			}
 			if tc.state == "sampled" {
 				later := snapshot.ObservedAt.Add(forecastFreshness)

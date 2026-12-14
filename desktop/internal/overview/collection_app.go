@@ -626,35 +626,71 @@ func (a *App) awaitingSharedForecast(row Account) bool {
 }
 
 func (a *App) forecastUnavailableReason(row Account, w Window, now time.Time) string {
+	reason, _ := a.forecastUnavailable(row, w, now)
+	return reason
+}
+
+// forecastAttention maps a failed, refreshing, waiting, inactive or stale
+// reading to the short word that keeps it visible beside the period.
+var forecastAttention = map[string]string{
+	"read_failed":    "forecastAttentionReadFailed",
+	"refreshing":     "forecastAttentionRefreshing",
+	"waiting":        "forecastAttentionWaiting",
+	"not_collecting": "forecastAttentionNotCollecting",
+	"stale":          "staleCompact",
+	"unavailable":    "forecastAttentionUnavailable",
+	"replay":         "quotaRowReplay",
+	"clock_reversed": "forecastAttentionClockReversed",
+}
+
+// forecastUnavailable gives the reason no estimate is shown and, when that
+// reason comes from a failed, waiting or stale reading, its short word for
+// the detail; other reasons give no word and may fold.
+func (a *App) forecastUnavailable(row Account, w Window, now time.Time) (reason, attention string) {
+	reasonFor := func(key, kind string) (string, string) {
+		if word, ok := forecastAttention[kind]; ok {
+			return a.text(key), a.text(word)
+		}
+		return a.text(key), ""
+	}
 	if row.RequestAuthentication == quotaRequestAuthRejected {
-		return a.text("quotaRowAuthRejected")
+		return reasonFor("quotaRowAuthRejected", "read_failed")
 	}
 	if a.awaitingSharedForecast(row) {
-		return a.text("forecastAwaitingShared")
+		return reasonFor("forecastAwaitingShared", "waiting")
 	}
 	if label := a.providerQuotaStateLabel(row); label != "" {
-		return label
+		kind := "unavailable"
+		switch row.QuotaState {
+		case "cache_replay":
+			kind = "replay"
+		case "cooldown":
+			kind = "waiting"
+		case "clock_reversed":
+			kind = "clock_reversed"
+		}
+		return label, a.text(forecastAttention[kind])
 	}
 	switch row.QuotaState {
 	case "request_failed":
-		return a.text("forecast_read_failed")
+		return reasonFor("forecast_read_failed", "read_failed")
 	case "pending":
 		if a.failed {
-			return a.text("forecast_read_failed")
+			return reasonFor("forecast_read_failed", "read_failed")
 		}
 		if a.collectionState == "starting" || a.collectionState == "collecting" {
-			return a.text("forecast_refreshing")
+			return reasonFor("forecast_refreshing", "refreshing")
 		}
-		return a.text("forecast_not_collecting")
+		return reasonFor("forecast_not_collecting", "not_collecting")
 	}
 	if f := windowForecast(row, w); f.State != "" {
 		if !f.ResetsAt.IsZero() && !f.ResetsAt.Equal(w.ResetsAt) {
-			return a.text("forecast_reset_continuity_unknown")
+			return reasonFor("forecast_reset_continuity_unknown", "")
 		}
 		state := f.State
 		if state == "numeric" {
 			if a.forecastElapsed(row, w, now) {
-				return a.text("forecastEstimateElapsed")
+				return reasonFor("forecastEstimateElapsed", "waiting")
 			}
 			state = "stale"
 			switch {
@@ -666,12 +702,12 @@ func (a *App) forecastUnavailableReason(row Account, w Window, now time.Time) st
 				state = "read_failed"
 			}
 		}
-		return a.text("forecast_" + state)
+		return reasonFor("forecast_"+state, state)
 	}
 	if row.Usage != nil && row.Usage.Source == "app_server" {
-		return a.text("forecastAppServerUnavailable")
+		return reasonFor("forecastAppServerUnavailable", "")
 	}
-	return a.text("forecast_insufficient_history")
+	return reasonFor("forecast_insufficient_history", "")
 }
 
 func forecastETALabel(remaining time.Duration) string {

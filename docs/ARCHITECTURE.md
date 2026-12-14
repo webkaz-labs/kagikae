@@ -445,8 +445,8 @@ returns before step 2 (no locks, no backup).
 applies nothing: after the locks it takes the account's shared native lease and checks
 the selected managed login as a switch does, points the child alone at it
 (`--settings` and the child's environment, with kae's claude entry, made before the
-locks, first on the child's `PATH` for a `claude` a descendant starts), backs up only the identity artifacts, and
-after the child writes the identity back only when it changed, warning then, and
+locks, first on the child's `PATH` for a `claude` a descendant starts), backs up
+only the identity artifacts, and after the child writes the identity back only when it changed, warning then, and
 recaptures nothing ([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool.
 `kae run claude <account>` defaults to the process-scoped launch described in
 [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.

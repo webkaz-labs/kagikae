@@ -1798,7 +1798,8 @@ registered, and ends with the one re-login for the current account
 (§ Recovery guidance). On macOS, while the real user settings name no
 credential directory, the message and the statusline then add
 `kae use claude <account>`, which moves the ordinary terminal to the managed
-login that re-login renews; `relogin_command` stays the re-login. It never prints the email address or provider IDs.
+login that re-login renews; `relogin_command` stays the re-login. It never
+prints the email address or provider IDs.
 The finding appears in:
 
 - `kae ls` and `kae status` as a warning on stderr after the report, and

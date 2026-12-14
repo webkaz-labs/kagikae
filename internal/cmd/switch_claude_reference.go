@@ -9,7 +9,9 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // referenceApplyPlan is what a plan writes and backs up: a reference plan keeps
@@ -169,14 +171,20 @@ func (app *App) restoreClaudeUserSettingsRef(ctx context.Context, recorded backu
 // claudeManagedLineAccount is the account whose managed login generation value
 // names, "" for any other value.
 func (app *App) claudeManagedLineAccount(value string) string {
+	return claudeManagedLineAccountIn(app.Paths, claudeLoginStateForDisplay(app.Paths), value)
+}
+
+// claudeManagedLineAccountIn is claudeManagedLineAccount through the login places
+// st records, for a caller that already holds st.
+func claudeManagedLineAccountIn(p paths.Paths, st *state.State, value string) string {
 	if value == "" {
 		return ""
 	}
-	place := claudeManagedLinePlace(app.Paths, value)
+	place := claudeManagedLinePlace(p, value)
 	if place == "" {
 		return ""
 	}
-	return claudeLoginOwner(claudeLoginStateForDisplay(app.Paths), place)
+	return claudeLoginOwner(st, place)
 }
 
 // claudeReferenceAction is the report's action for the user settings entry a

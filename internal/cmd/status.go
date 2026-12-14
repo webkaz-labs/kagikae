@@ -475,7 +475,7 @@ type accountItem struct {
 	SharedConfigLoginAt    time.Time                     `json:"shared_config_login_at,omitzero"`
 	ReloginWarningStore    constants.ReloginWarningStore `json:"relogin_warning_store,omitempty"`
 	// UserSettingsReference marks the claude account whose managed login the
-	// real Claude user settings name (App.claudeUserSettingsReferenceAccount).
+	// real Claude user settings name (claudeUserSettingsReferenceAccount).
 	UserSettingsReference bool `json:"user_settings_reference,omitempty"`
 	// Usage is this account's subscription windows. Additive and omitempty.
 	// Absent means kae has no reading, never that the account is under its

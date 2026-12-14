@@ -53,13 +53,13 @@ func globalSelections(rows []selectionCandidate, isolated map[string]string) []g
 }
 
 // referenced is the account whose managed login the real Claude user settings
-// name (App.claudeUserSettingsReferenceAccount), "" for none.
+// name (claudeUserSettingsReferenceAccount), "" for none.
 func (report *lsReport) setAccountDecisions(isolated map[string]string, referenced string) {
 	rows := make([]selectionCandidate, 0, len(report.Accounts))
 	for i := range report.Accounts {
 		item := &report.Accounts[i]
 		item.ReloginWarningStore = reloginWarningStore(string(item.Tool), item.Account, item.SharedConfigLoginAt, isolated)
-		item.UserSettingsReference = item.Tool == constants.ToolClaude && item.Account == referenced && referenced != ""
+		item.UserSettingsReference = userSettingsReferenceRow(item.Tool, item.Account, referenced)
 		rows = append(rows, selectionCandidate{string(item.Tool), item.Account, item.Active})
 	}
 	report.GlobalSelection = globalSelections(rows, isolated)
@@ -91,7 +91,7 @@ func (report *quotaSnapshot) setAccountDecisions() {
 		if report.Phase != constants.QuotaPhaseBaseline {
 			row.ReloginWarningStore = reloginWarningStore(string(row.Tool), row.Account, row.SharedConfigLoginAt, isolated)
 		}
-		row.UserSettingsReference = row.Tool == constants.ToolClaude && row.Account == report.userSettingsAccount && report.userSettingsAccount != ""
+		row.UserSettingsReference = userSettingsReferenceRow(row.Tool, row.Account, report.userSettingsAccount)
 		rows = append(rows, selectionCandidate{string(row.Tool), row.Account, row.Active != nil && *row.Active})
 	}
 	report.GlobalSelection = reportschema.ListPtr(globalSelections(rows, isolated))

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -465,50 +466,72 @@ func TestClaudeAuthChecksLeaveOutKaesReference(t *testing.T) {
 }
 
 // Listings and quota watch rows mark the claude account whose managed login the
-// real user settings name: its shared-config update also renews ordinary
-// terminals. No entry, the empty value and a value that is not a managed login
-// mark no row.
+// real user settings name while kae's real-home record names it too: its
+// shared-config update also renews ordinary terminals. No entry, the empty value,
+// a value that is not a managed login and a reference without the record, as an
+// older kae leaves when it rewrites state.json, mark no row; neither does an
+// inventory without a claude account, which leaves the settings unread.
 func TestUserSettingsReferenceMarksTheNamedAccountRow(t *testing.T) {
+	writeReference := func(t *testing.T, app *App, _ string) {
+		dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+		if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, tc := range []struct {
-		name  string
-		write func(t *testing.T, app *App, path string)
-		want  string
+		name       string
+		write      func(t *testing.T, app *App, path string)
+		claudeRows bool
+		want       string
 	}{
-		{"no entry", func(*testing.T, *App, string) {}, ""},
-		{"the empty value", func(t *testing.T, app *App, _ string) { pointClaudeSettingsAtTheOrdinaryLogin(t, app) }, ""},
+		{"no entry", func(*testing.T, *App, string) {}, true, ""},
+		{"the empty value", func(t *testing.T, app *App, _ string) { pointClaudeSettingsAtTheOrdinaryLogin(t, app) }, true, ""},
 		{"a value the user wrote", func(t *testing.T, _ *App, path string) {
 			writeFile(t, path, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/elsewhere"}}`)
-		}, ""},
-		{"a managed login", func(t *testing.T, app *App, _ string) {
+		}, true, ""},
+		{"a managed login without kae's record", func(t *testing.T, app *App, path string) {
 			dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
-			if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+			value, err := json.Marshal(dir)
+			if err != nil {
 				t.Fatal(err)
 			}
-		}, "main"},
+			writeFile(t, path, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":`+string(value)+`}}`)
+		}, true, ""},
+		{"a managed login", writeReference, true, "main"},
+		{"an inventory without claude", writeReference, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, path := userSettingsApp(t, "")
 			tc.write(t, app, path)
-			// The watch reads the settings only for an inventory with a claude account.
-			if err := account.Save(app.Paths.AccountDir(constants.ToolClaude, "main"), account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now()}); err != nil {
+			if !tc.claudeRows {
+				if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := account.Save(app.Paths.AccountDir(constants.ToolClaude, "main"), account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now()}); err != nil {
 				t.Fatal(err)
 			}
-			if got := app.claudeUserSettingsReferenceAccount(); got != tc.want {
-				t.Fatalf("reference account = %q, want %q", got, tc.want)
-			}
-			report, _, _, err := app.quotaInventory(t.Context(), app.Now())
+			report, _, st, err := app.quotaInventory(t.Context(), app.Now())
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, name := range []string{"main", "side"} {
-				report.Accounts = append(report.Accounts, quotaAccount{Tool: constants.ToolClaude, Account: name})
+			if report.userSettingsAccount != tc.want {
+				t.Fatalf("watch reference account = %q, want %q", report.userSettingsAccount, tc.want)
 			}
-			report.Accounts = append(report.Accounts, quotaAccount{Tool: constants.ToolCodex, Account: "main"})
+			listing := lsReport{Accounts: []accountItem{{Tool: constants.ToolCodex, Account: "main"}}}
+			if tc.claudeRows {
+				listing.Accounts = []accountItem{
+					{Tool: constants.ToolClaude, Account: "main"}, {Tool: constants.ToolClaude, Account: "side"}, {Tool: constants.ToolCodex, Account: "main"},
+				}
+			}
+			for _, row := range listing.Accounts {
+				report.Accounts = append(report.Accounts, quotaAccount{Tool: row.Tool, Account: row.Account})
+			}
 			report.setAccountDecisions()
-			listing := lsReport{Accounts: []accountItem{
-				{Tool: constants.ToolClaude, Account: "main"}, {Tool: constants.ToolClaude, Account: "side"}, {Tool: constants.ToolCodex, Account: "main"},
-			}}
-			listing.setAccountDecisions(nil, app.claudeUserSettingsReferenceAccount())
+			referenced := claudeUserSettingsReferenceAccount(app, st, listing.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account })
+			if referenced != tc.want {
+				t.Fatalf("listing reference account = %q, want %q", referenced, tc.want)
+			}
+			listing.setAccountDecisions(nil, referenced)
 			for i := range listing.Accounts {
 				want := tc.want != "" && i == 0
 				if listing.Accounts[i].UserSettingsReference != want || report.Accounts[i].UserSettingsReference != want {

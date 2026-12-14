@@ -154,6 +154,10 @@ type ClaudeRenewalRejection struct {
 	AccessExpiresAt time.Time `json:"access_expires_at"`
 	LoginEndsAt     time.Time `json:"login_ends_at,omitzero"`
 	IdentityDigest  string    `json:"identity_digest"`
+	// Binding ties the rejection to the selected login and item revision it
+	// was seen on (docs/DATA-MODEL.md § State); empty when kae could not
+	// read them.
+	Binding string `json:"binding,omitempty"`
 }
 
 type ClaudeTemporaryRun struct {

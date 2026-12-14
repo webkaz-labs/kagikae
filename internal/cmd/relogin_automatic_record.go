@@ -162,8 +162,11 @@ func printAutomaticChecks(tool string, checks []automaticAccountCheck) {
 			reportf("Last check of %s/%s at %s: %s, login ends %s", tool, check.Account, checked, label,
 				check.LoginExpiresAt.Local().Format(localLoginDeadlineLayout))
 		}
-		if check.Reason == constants.ReloginAutomaticBrowserProfileNotReady {
+		switch check.Reason {
+		case constants.ReloginAutomaticBrowserProfileNotReady:
 			reportf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, check.Account)
+		case constants.ReloginAutomaticLoginRejected:
+			reportMessage(claudeLoginRejectedMessage(check.Account))
 		}
 	}
 }

@@ -126,6 +126,7 @@ var jaReports = map[string]string{
 	"Claude access-token renewal is due for claude/%s.":        "claude/%s のアクセストークンはリフレッシュの対象です。",
 	"Claude renewal for %s [%s]":                               "Claude のリフレッシュ %s（%s）",
 	"The provider rejected the Claude login for claude/%s; %s": "提供元が claude/%s の Claude ログインを拒否しました。%s",
+	"The login of claude/%s is no longer valid; %s":            "claude/%s のログインは無効になっています。%s",
 
 	"codex sessions (Herdr current caller pane), observed %s: %s; actual login: unknown": "codex セッション（Herdr の呼び出し元ペイン）、確認時刻 %s: %s。実際のログイン: 不明",
 	"session reference (%s): %s": "セッション参照（%s）: %s",
@@ -181,6 +182,7 @@ var jaReports = map[string]string{
 	"No date reported":          "日付の報告なし",
 	"No check recorded":         "確認記録なし",
 	"Could not verify":          "確認できず",
+	"No longer valid":           "無効",
 	"snapshot auth: %s":         "スナップショットの認証: %s",
 	"Would clear quota history": "利用枠の記録を削除する予定です",
 	"quota history cleared":     "利用枠の記録を削除しました",

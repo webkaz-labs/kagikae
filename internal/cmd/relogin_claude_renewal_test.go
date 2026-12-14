@@ -23,6 +23,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -795,6 +796,13 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			}
 			// Only state.json keeps the identity digest of a rejected grant.
 			identityDigest := claude.OAuthIdentityDigest([]byte(identity))
+			// The rejection is bound to the selected login's item revision.
+			previousProbe := probeClaudeLoginRevision
+			t.Cleanup(func() { probeClaudeLoginRevision = previousProbe })
+			rejectedRevision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: app.Now().Add(-time.Minute).Truncate(time.Second)}
+			probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
+				return rejectedRevision, nil
+			}
 			checkRejectionRecord := func(want *claudeRenewalRejection) {
 				t.Helper()
 				st, err := app.loadState()
@@ -803,7 +811,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 				}
 				got, found := st.ClaudeRenewalRejections[name]
 				if found != (want != nil) || want != nil && (got.IdentityDigest != identityDigest || !got.At.Equal(app.Now().UTC()) ||
-					!got.AccessExpiresAt.Equal(want.AccessExpiresAt) || !got.LoginEndsAt.Equal(want.LoginEndsAt)) {
+					!got.AccessExpiresAt.Equal(want.AccessExpiresAt) || !got.LoginEndsAt.Equal(want.LoginEndsAt) || got.Binding == "") {
 					t.Fatalf("wrong rejection state %+v", st.ClaudeRenewalRejections)
 				}
 			}

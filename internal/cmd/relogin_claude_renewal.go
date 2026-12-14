@@ -320,7 +320,13 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		// Claude Code signed the login out after the provider rejected the
 		// grant. Leave the store as it is for the browser route.
 		rejected := &claudeRenewalRejection{AccessExpiresAt: before.AccessExpiresAt(), LoginEndsAt: before.LoginEndsAt()}
-		app.recordClaudeRenewalRejection(name, rejected, expectedIdentity)
+		binding := ""
+		if owner := app.claudeDeadlineOwner(ctx, capture, home); owner != "" {
+			if revision, err := probeClaudeLoginRevision(app, ctx, configured.DataDir, name, owner); err == nil && !revision.Modified.IsZero() {
+				binding = claudeLoginRejectedBinding(owner, revision)
+			}
+		}
+		app.recordClaudeRenewalRejection(name, rejected, expectedIdentity, binding)
 		return claudeRenewalOutcome{Status: constants.ReloginWatchReloginNeeded, Rejected: rejected}, nil
 	}
 	if namespaceVerified(ctx) && verify(ctx, true) {
@@ -335,13 +341,14 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 
 // recordClaudeRenewalRejection keeps the latest rejection for name in
 // state.json, with the identity digest the reports leave out.
-func (app *App) recordClaudeRenewalRejection(name string, rejected *claudeRenewalRejection, identity string) {
+func (app *App) recordClaudeRenewalRejection(name string, rejected *claudeRenewalRejection, identity, binding string) {
 	_, err := app.mutateState(func(st *state.State) {
 		if st.ClaudeRenewalRejections == nil {
 			st.ClaudeRenewalRejections = map[string]state.ClaudeRenewalRejection{}
 		}
 		st.ClaudeRenewalRejections[name] = state.ClaudeRenewalRejection{
 			At: app.Now().UTC(), AccessExpiresAt: rejected.AccessExpiresAt, LoginEndsAt: rejected.LoginEndsAt, IdentityDigest: identity,
+			Binding: binding,
 		}
 	})
 	if err != nil {

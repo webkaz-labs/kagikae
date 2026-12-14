@@ -313,6 +313,13 @@ func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account
 	if home == "" {
 		return nil, nil
 	}
+	if app.claudeRejectionRecorded(capture.Name) {
+		owner := pinned.claudeDeadlineOwner(ctx, capture, home)
+		if revision, err := probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner); owner != "" && err == nil &&
+			app.claudeLoginRejected(capture.Name, owner, revision) {
+			return &claudeLoginObservation{State: constants.ClaudeLoginRejected}, nil
+		}
+	}
 	file := quotaSourceFile{root: pinned.claudeNativeData, maxBytes: claudeDeadlineReceiptLimit}
 	raw, err := file.read(ctx, filepath.Join(filepath.Dir(home), claudeDeadlineFile), true)
 	if errors.Is(err, os.ErrNotExist) {

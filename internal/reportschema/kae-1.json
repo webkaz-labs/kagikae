@@ -1512,7 +1512,8 @@
             "dated",
             "date_not_reported",
             "not_observed",
-            "unverified"
+            "unverified",
+            "rejected"
           ]
         },
         "reason": {
@@ -3080,7 +3081,8 @@
         "reason": {
           "type": "string",
           "enum": [
-            "browser_profile_not_ready"
+            "browser_profile_not_ready",
+            "login_rejected"
           ]
         },
         "login_expires_at": {

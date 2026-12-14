@@ -440,6 +440,12 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 		rows = append(rows, row)
 	}
 	printAccountTable(cols, rows, opts.Full, color)
+	for _, item := range items {
+		if item.Tool == constants.ToolClaude && item.SharedLoginObservation != nil &&
+			item.SharedLoginObservation.State == constants.ClaudeLoginRejected {
+			reportMessage(claudeLoginRejectedMessage(item.Account))
+		}
+	}
 	// The estimate uses the local identity record. A named account hint
 	// requires matching the grant.
 	if slices.ContainsFunc(items, ordinary.matches) && !ordinary.OrdinaryStoreDeadline.After(now.Add(reloginLeadTime)) {
@@ -479,6 +485,8 @@ func managedLoginEstimateCell(observation *claudeLoginObservation, now time.Time
 		return l10n.Sprintf("No check recorded")
 	case constants.ClaudeLoginUnverified:
 		return l10n.Sprintf("Could not verify")
+	case constants.ClaudeLoginRejected:
+		return l10n.Sprintf("No longer valid")
 	default:
 		return ""
 	}

@@ -25,7 +25,7 @@ const (
 type ClaudeLoginState string
 
 func (ClaudeLoginState) Tokens() []string {
-	return Strings(ClaudeLoginDated, ClaudeLoginDateNotReported, ClaudeLoginNotObserved, ClaudeLoginUnverified)
+	return Strings(ClaudeLoginDated, ClaudeLoginDateNotReported, ClaudeLoginNotObserved, ClaudeLoginUnverified, ClaudeLoginRejected)
 }
 
 const (
@@ -33,6 +33,9 @@ const (
 	ClaudeLoginDateNotReported ClaudeLoginState = "date_not_reported"
 	ClaudeLoginNotObserved     ClaudeLoginState = "not_observed"
 	ClaudeLoginUnverified      ClaudeLoginState = "unverified"
+	// ClaudeLoginRejected: the provider rejected the selected login and it
+	// has not been replaced since.
+	ClaudeLoginRejected ClaudeLoginState = "rejected"
 )
 
 const (

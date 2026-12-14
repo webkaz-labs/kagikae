@@ -37,8 +37,12 @@ type ReloginAutomaticCheckReason string
 // the job to use.
 const ReloginAutomaticBrowserProfileNotReady ReloginAutomaticCheckReason = "browser_profile_not_ready"
 
+// ReloginAutomaticLoginRejected: the provider rejected the selected login
+// before its deadline, so the pass treated it as due for browser re-login.
+const ReloginAutomaticLoginRejected ReloginAutomaticCheckReason = "login_rejected"
+
 func (ReloginAutomaticCheckReason) Tokens() []string {
-	return Strings(ReloginAutomaticBrowserProfileNotReady)
+	return Strings(ReloginAutomaticBrowserProfileNotReady, ReloginAutomaticLoginRejected)
 }
 
 // ReloginAutomaticCheckResult is the watch status a scheduled pass recorded

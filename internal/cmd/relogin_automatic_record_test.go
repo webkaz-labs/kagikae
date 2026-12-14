@@ -26,13 +26,13 @@ func TestAutomaticCheckRecordKeepsOneRowPerRegisteredAccount(t *testing.T) {
 	ctx := t.Context()
 	app.recordAutomaticChecks(ctx, constants.ToolClaude, []string{"main", "main2", "side"}, []automaticAccountCheck{
 		{Account: "side", CheckedAt: now, Result: constants.ReloginWatchRetryLater},
-		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, expires, now),
+		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, expires, false, now),
 	})
 	app.recordAutomaticStop(ctx, constants.ToolClaude, constants.ReloginAutomaticStopBindingStale)
 	now = now.Add(time.Minute)
 	// side is no longer registered; main2's row is replaced and the stop cleared.
 	app.recordAutomaticChecks(ctx, constants.ToolClaude, []string{"main", "main2"}, []automaticAccountCheck{
-		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, expires, now),
+		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, expires, false, now),
 	})
 	raw := readFile(t, filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolClaude)))
 	if strings.Count(raw, `"account"`) != 1 || strings.Contains(raw, "side") || strings.Contains(raw, "job_stopped") ||
@@ -101,7 +101,7 @@ func TestClaudeAutomaticCheckNamesMissingBrowserProfile(t *testing.T) {
 		{constants.ReloginWatchUnavailable, now.Add(24 * time.Hour), "", false},
 		{"", time.Time{}, "", false},
 	} {
-		check := claudeAutomaticCheck("main", tc.status, tc.expires, now)
+		check := claudeAutomaticCheck("main", tc.status, tc.expires, false, now)
 		if check.Reason != tc.reason || check.LoginExpiresAt.IsZero() == tc.dated || !validToken(check.Result) {
 			t.Errorf("%s %v: %+v", tc.status, tc.expires, check)
 		}

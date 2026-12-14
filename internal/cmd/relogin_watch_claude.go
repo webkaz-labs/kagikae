@@ -62,8 +62,8 @@ func scheduledClaudeBrowserPassWithConsent(ctx context.Context, app *App, allowe
 	var checks []automaticAccountCheck
 	report, err := app.scheduledClaudeAccountPass(ctx, func(context.Context) bool { return allowed() },
 		func(ctx context.Context, pinned *App, configured paths.Paths, acc account.Account, allowed func(context.Context) bool) reloginWatchRow {
-			row, expires := pinned.claudeBrowserPassAccount(ctx, configured, acc, allowed, accountConsented)
-			checks = append(checks, claudeAutomaticCheck(acc.Name, row.ManagedRenewalStatus, expires, app.Now()))
+			row, expires, rejected := pinned.claudeBrowserPassAccount(ctx, configured, acc, allowed, accountConsented)
+			checks = append(checks, claudeAutomaticCheck(acc.Name, row.ManagedRenewalStatus, expires, rejected, app.Now()))
 			return row
 		})
 	if err == nil {
@@ -79,12 +79,16 @@ func scheduledClaudeBrowserPassWithConsent(ctx context.Context, app *App, allowe
 // claudeAutomaticCheck is the recorded result of one account's scheduled
 // pass. A login due within the browser lead time that the pass left alone
 // lacked an initialized dedicated Chrome profile.
-func claudeAutomaticCheck(name, status string, expires, now time.Time) automaticAccountCheck {
+func claudeAutomaticCheck(name, status string, expires time.Time, rejected bool, now time.Time) automaticAccountCheck {
 	check := automaticAccountCheck{
 		Account: name, CheckedAt: now.UTC(),
 		Result: constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
 	}
 	if check.Result == constants.ReloginWatchUnavailable {
+		return check
+	}
+	if rejected {
+		check.Reason = constants.ReloginAutomaticLoginRejected
 		return check
 	}
 	if !expires.IsZero() {
@@ -100,14 +104,14 @@ func claudeAutomaticCheck(name, status string, expires, now time.Time) automatic
 // returns its row with the login deadline it observed, if any.
 func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.Paths, acc account.Account,
 	allowed func(context.Context) bool, accountConsented func(context.Context, string) bool,
-) (row reloginWatchRow, expires time.Time) {
+) (row reloginWatchRow, expires time.Time, rejected bool) {
 	if app.claudeOrdinaryObservationConsented() {
 		app.observeOrdinaryClaudeDeadline(ctx, configured.DataDir, acc, func(ctx context.Context) bool {
 			return allowed(ctx) && app.claudeOrdinaryObservationConsented()
 		})
 	}
 	if refreshed, done := app.claudeBrowserPassRenewal(ctx, configured, acc, allowed, accountConsented); done {
-		return refreshed, time.Time{}
+		return refreshed, time.Time{}, false
 	}
 	row = watchClaudeSnapshot(acc.Name, credentialState{})
 	row.Scope = constants.ReloginScopeSharedRun
@@ -143,7 +147,7 @@ func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.P
 	}
 	err := app.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
 	row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
-	return row, expires
+	return row, expires, schedule.rejected
 }
 
 // claudeBrowserPassRenewal tries a managed renewal before the browser route

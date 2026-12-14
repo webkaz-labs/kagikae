@@ -65,20 +65,28 @@ func TestClaudeReloginGuideMovesOrdinaryTerminalsWithoutTheReference(t *testing.
 	if !app.claudeManagedReloginAvailable() || app.ordinaryClaudeReadsManagedLogin() {
 		t.Fatal("the fixture should start with the managed route and no reference")
 	}
-	const move = "kae use claude "
+	move := claudeManagedUseCommand("")
 	check := func(t *testing.T, account string, active, wantMove bool) {
 		t.Helper()
 		route := app.loginRoute(constants.ToolClaude, active)
-		for _, m := range []message{accountLoginRemedy(constants.ToolClaude, account, route), globalLoginRemedy(constants.ToolClaude, account, route)} {
-			en := l10n.Render(m)
-			ja := func() string { l10ntest.UseJapanese(t); return l10n.Render(m) }()
-			for _, text := range []string{en, ja} {
-				if !strings.Contains(text, "kae relogin claude "+account) || strings.Contains(text, move) != wantMove ||
-					wantMove && !strings.Contains(text, move+account) {
-					t.Errorf("%s active=%v: %q", account, active, text)
+		messages := []message{accountLoginRemedy(constants.ToolClaude, account, route), globalLoginRemedy(constants.ToolClaude, account, route)}
+		// English first: UseJapanese lasts until the subtest that called it ends.
+		checkTexts := func(t *testing.T, lang string) {
+			t.Helper()
+			for _, m := range messages {
+				text := l10n.Render(m)
+				if !strings.Contains(text, claudeReloginCommand(account)) || strings.Contains(text, move) != wantMove ||
+					wantMove && !strings.Contains(text, claudeManagedUseCommand(account)) ||
+					lang == "ja" && !strings.Contains(text, "を実行") {
+					t.Errorf("%s %s active=%v: %q", lang, account, active, text)
 				}
 			}
 		}
+		checkTexts(t, "en")
+		t.Run("ja", func(t *testing.T) {
+			l10ntest.UseJapanese(t)
+			checkTexts(t, "ja")
+		})
 		if got := accountReloginCommand(constants.ToolClaude, account, route); !slices.Equal(got, claudeReloginArgv(account)) {
 			t.Errorf("%s: relogin_command %q", account, got)
 		}

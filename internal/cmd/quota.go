@@ -715,6 +715,12 @@ func quotaUsageParts(windows []usagelimit.Window, forecasts []usagelimit.Forecas
 }
 
 func quotaForecastText(f usagelimit.Forecast, now time.Time) string {
+	if rough, ok := f.RoughAt(now); ok {
+		if rough.LimitAt.IsZero() {
+			return l10n.Sprintf("rough pace: reset comes first")
+		}
+		return l10n.Sprintf("rough estimate: about %s until the limit", usagelimit.CompactDuration(rough.LimitAt.Sub(now)))
+	}
 	if f.State != constants.ForecastNumeric || f.SecondsToLimit == nil {
 		return forecastStateText(f.State)
 	}

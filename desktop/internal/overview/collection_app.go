@@ -516,6 +516,22 @@ func (a *App) forecastExpectedAt(row Account, w Window, now time.Time) time.Time
 	return expectedAt
 }
 
+// roughForecastExpectedAt is the CLI's rough limit time for an uneven pace,
+// under the same response and reset checks as forecastExpectedAt.
+func (a *App) roughForecastExpectedAt(row Account, w Window, now time.Time) time.Time {
+	if w.Used >= 100 || row.QuotaState != "sampled" || !a.currentQuotaResponse(row, now) {
+		return time.Time{}
+	}
+	f := windowForecast(row, w)
+	rough := f.Rough
+	if f.State != "unstable" || f.Basis != "client_response" || !f.ResetsAt.Equal(w.ResetsAt) || !f.ResetsAt.After(now) ||
+		rough.LimitAt.IsZero() || rough.ResetAt.After(f.ResetsAt) || !rough.LimitAt.Before(rough.ResetAt) ||
+		!rough.LimitAt.After(row.Usage.Observation.At) {
+		return time.Time{}
+	}
+	return rough.LimitAt
+}
+
 func (a *App) forecastElapsed(row Account, w Window, now time.Time) bool {
 	expectedAt := a.forecastExpectedAt(row, w, now)
 	return !expectedAt.IsZero() && !expectedAt.After(now)

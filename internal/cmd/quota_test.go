@@ -2792,3 +2792,35 @@ func TestProviderQuotaWatchSurvivesElapsedClaudeReading(t *testing.T) {
 		t.Fatalf("state=%s samples=%d err=%v", report.Accounts[0].State, len(samples), err)
 	}
 }
+
+func TestQuotaForecastTextShowsRoughEstimateForUnevenPace(t *testing.T) {
+	start := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	series := func(values ...float64) []usagelimit.Sample {
+		samples := make([]usagelimit.Sample, len(values))
+		for i, value := range values {
+			samples[i] = usagelimit.Sample{At: start.Add(time.Duration(i) * 10 * time.Minute), Window: usagelimit.Window{
+				ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: value, ResetsAt: start.Add(5 * time.Hour),
+			}}
+		}
+		return samples
+	}
+	last := start.Add(20 * time.Minute)
+	for _, tc := range []struct {
+		name   string
+		values []float64
+		now    time.Time
+		want   string
+	}{
+		{"uneven", []float64{10, 40, 40}, last, "rough estimate: about 40m until the limit"},
+		{"uneven-aged", []float64{10, 40, 40}, last.Add(10 * time.Minute), "rough estimate: about 30m until the limit"},
+		{"uneven-expired", []float64{10, 40, 40}, last.Add(usagelimit.ForecastMaxAge), "no steady usage pace in recent readings"},
+		{"decrease", []float64{40, 20, 30}, last, "no steady usage pace in recent readings"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := usagelimit.Estimate(series(tc.values...), last)
+			if got := quotaForecastText(f, tc.now); got != tc.want {
+				t.Fatalf("text = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

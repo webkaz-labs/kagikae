@@ -31,19 +31,25 @@ type Forecast struct {
 	Trend          []ForecastPoint          `json:"trend,omitempty"`
 	Rough          *RoughForecast           `json:"rough,omitempty"`
 	responseAt     time.Time
+	rough          RoughForecast
 	limitAt        time.Time
 	resetBound     time.Time
 }
 
 // RoughForecast supplements a warmup or uneven forecast without changing its state.
+// An uneven forecast's estimate uses the estimator's endpoint pace; a warmup's
+// uses the projected trend.
 type RoughForecast struct {
 	ResetAt time.Time `json:"reset_at,omitzero"`
 	LimitAt time.Time `json:"limit_at,omitzero"`
 }
 
 func (f Forecast) RoughEstimate() RoughForecast {
-	if f.Basis != constants.UsageTimeBasisClientResponse || len(f.Trend) < 2 ||
-		(f.State != constants.ForecastInsufficientHistory && f.State != constants.ForecastUnstable) {
+	if f.State == constants.ForecastUnstable {
+		// Only an adjacent-rate spread has one; a decrease or invalid reading does not.
+		return f.rough
+	}
+	if f.Basis != constants.UsageTimeBasisClientResponse || len(f.Trend) < 2 || f.State != constants.ForecastInsufficientHistory {
 		return RoughForecast{}
 	}
 	first, last := f.Trend[0], f.Trend[len(f.Trend)-1]
@@ -69,6 +75,17 @@ const (
 	ForecastMaxAge = 15 * time.Minute
 )
 
+// RoughAt is an uneven forecast's rough estimate while its response is
+// current evidence and the estimate has not elapsed.
+func (f Forecast) RoughAt(now time.Time) (RoughForecast, bool) {
+	rough := f.RoughEstimate()
+	if f.State != constants.ForecastUnstable || rough.ResetAt.IsZero() || f.responseAt.IsZero() || now.Before(f.responseAt) ||
+		now.Sub(f.responseAt) >= ForecastMaxAge || !rough.ResetAt.After(now) || !rough.LimitAt.IsZero() && !rough.LimitAt.After(now) {
+		return RoughForecast{}, false
+	}
+	return rough, true
+}
+
 // RemainingAt ages an in-process estimate for display without changing its report values.
 func (f Forecast) RemainingAt(now time.Time) time.Duration {
 	if f.State != constants.ForecastNumeric || f.responseAt.IsZero() || now.Before(f.responseAt) ||
@@ -79,10 +96,11 @@ func (f Forecast) RemainingAt(now time.Time) time.Duration {
 }
 
 // Estimate uses the nearest endpoint at least twenty minutes before the last
-// response, with at least three distinct responses. Adjacent rates may spread
-// by up to the endpoint pace after allowing one percent of reporting resolution
-// in each change. Reset continuity is exact;
+// response, with at least three distinct responses. Reset continuity is exact;
 // a relative reset that moves between responses is unavailable for estimation.
+// Adjacent rates may spread by up to the endpoint pace after allowing one
+// percent of reporting resolution in each change; a wider spread is unstable
+// with a rough estimate at the endpoint pace.
 func Estimate(samples []Sample, now time.Time) Forecast {
 	return EstimateWithResetRange(samples, now, 0)
 }
@@ -182,19 +200,25 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 			f.State = constants.ForecastUnstable
 			return f
 		}
-		seconds := samples[i].At.Sub(samples[i-1].At).Seconds()
-		highestFloor = math.Max(highestFloor, (delta-forecastPercentStep)/seconds)
-		lowestCeiling = math.Min(lowestCeiling, (delta+forecastPercentStep)/seconds)
+		interval := samples[i].At.Sub(samples[i-1].At).Seconds()
+		highestFloor = math.Max(highestFloor, (delta-forecastPercentStep)/interval)
+		lowestCeiling = math.Min(lowestCeiling, (delta+forecastPercentStep)/interval)
 	}
 	if rate <= 0 {
 		f.State = constants.ForecastFlat
 		return f
 	}
+	seconds := (100 - w.UsedPercent) / rate
 	if highestFloor-lowestCeiling > rate {
-		f.State = constants.ForecastUnstable
+		f.State, f.responseAt = constants.ForecastUnstable, last.At
+		if !reset.IsZero() {
+			f.rough.ResetAt = reset
+			if seconds < reset.Sub(last.At).Seconds() {
+				f.rough.LimitAt = last.At.Add(time.Duration(seconds * float64(time.Second)))
+			}
+		}
 		return f
 	}
-	seconds := (100 - w.UsedPercent) / rate
 	if seconds >= reset.Sub(last.At).Seconds() {
 		f.State = constants.ForecastResetFirst
 		return f

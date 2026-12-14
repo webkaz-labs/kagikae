@@ -21,7 +21,9 @@ type limitEvent struct {
 	eta      time.Duration
 	key      string
 	recorded bool
-	trend    forecastTrend
+	// rough marks the CLI's rough estimate for an uneven pace.
+	rough bool
+	trend forecastTrend
 }
 
 const (
@@ -58,13 +60,18 @@ func (a *App) limitEvents(now time.Time) []limitEvent {
 		currentUsage := a.currentOutlookUsage(row, now)
 		for _, w := range currentWindows(row, now) {
 			var eta time.Duration
+			rough := false
 			if response {
 				eta = a.remainingForecast(row, w, now)
+				if eta == 0 {
+					eta = max(0, a.roughForecastExpectedAt(row, w, now).Sub(now))
+					rough = eta > 0
+				}
 			}
 			reached := currentUsage && w.Used == 100 && (response || !w.ResetsAt.IsZero())
 			if reached || eta > 0 {
 				account := row.key()
-				event := limitEvent{account: account, window: w, eta: eta, key: forecastEventKey(account, row.Usage, w), recorded: recorded}
+				event := limitEvent{account: account, window: w, eta: eta, key: forecastEventKey(account, row.Usage, w), recorded: recorded, rough: rough}
 				if eta > 0 {
 					event.trend = a.currentQuotaTrend(row, w, now)
 				}
@@ -225,6 +232,10 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			windowLabel := windowName(e.window)
 			name := strings.Replace(e.account, "/", " / ", 1) + " · " + windowLabel
 			value, hint, color := a.forecastEstimateLabel(e.eta), a.text("conditionalPace"), t.Text
+			if e.rough {
+				value, _ = a.roughQuotaLimitLabel(e.eta, e.window.ResetsAt.Sub(now))
+				hint = a.text("forecastRoughBasis")
+			}
 			usage := usagePercent(e.window.Used)
 			if e.eta == 0 {
 				reset := a.text("resetUnknown")
@@ -283,7 +294,11 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 	t := c.Theme()
 	window := windowName(event.window)
-	value := a.text("forecastNext") + " " + forecastETALabel(event.eta) + " · " + window
+	eta := forecastETALabel(event.eta)
+	if event.rough {
+		eta, _ = a.roughQuotaLimitLabel(event.eta, event.window.ResetsAt.Sub(a.Now()))
+	}
+	value := a.text("forecastNext") + " " + eta + " · " + window
 	account := strings.Replace(event.account, "/", " / ", 1)
 	label := value + " · " + account
 	hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastAtCurrentPace")

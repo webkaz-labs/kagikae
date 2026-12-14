@@ -1216,3 +1216,52 @@ func TestForecastUnknownResetSelectionFollowsItsResponse(t *testing.T) {
 		t.Fatal("return from the original response focused a different response")
 	}
 }
+
+func TestOutlookListsRoughEstimateForUnevenPace(t *testing.T) {
+	for _, rough := range []bool{true, false} {
+		snapshot, err := decodeQuota(quotaFixture(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := testApp()
+		a.applyQuota(snapshot)
+		a.collectionState = "collecting"
+		now := snapshot.ObservedAt.Add(time.Minute)
+		a.Now = func() time.Time { return now }
+		a.Reader = &Reader{}
+		row := &a.Accounts[0]
+		w := row.Usage.Windows[0]
+		f := Forecast{ID: w.ID, Minutes: w.Minutes, State: "unstable", Basis: "client_response", ResetsAt: w.ResetsAt}
+		if rough {
+			// A decrease or invalid reading leaves the CLI's rough object out.
+			f.Rough = roughForecast{ResetAt: w.ResetsAt, LimitAt: row.Usage.Observation.At.Add(w.ResetsAt.Sub(row.Usage.Observation.At) / 2)}
+		}
+		row.Forecasts = []Forecast{f}
+		events := a.limitEvents(now)
+		if !rough {
+			if len(events) != 0 {
+				t.Fatalf("unstable forecast without a rough estimate listed: %+v", events)
+			}
+			continue
+		}
+		if len(events) != 1 || !events[0].rough || events[0].eta != f.Rough.LimitAt.Sub(now) {
+			t.Fatalf("events = %+v, want one rough estimate", events)
+		}
+		tt := ui.NewTester(a.View, 420, 650)
+		if err := tt.Click(a.text("forecastOverview")); err != nil {
+			t.Fatal(err)
+		}
+		const event = "claude / main · 5h"
+		button, found := tt.AccessByRole(ui.RoleButton, event)
+		if !found || !strings.Contains(button.Description, a.text("forecastRoughBasis")) ||
+			!strings.Contains(button.Description, "Rough limit") || strings.Contains(button.Description, a.text("conditionalPace")) {
+			t.Fatalf("rough outlook row = %+v", button)
+		}
+		if err := tt.Click(event); err != nil {
+			t.Fatal(err)
+		}
+		if a.forecastDetail.event != events[0].key || a.forecastDetail.account != "claude/main" {
+			t.Fatalf("rough outlook row did not open its detail: %+v", a.forecastDetail)
+		}
+	}
+}

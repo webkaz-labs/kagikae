@@ -84,6 +84,8 @@ var jaReports = map[string]string{
 	"The local login record is unavailable.":                          "端末内のアカウント記録を確認できません。",
 	"plaintext Claude login found; run kae doctor":                    "平文の Claude のログインがあります。kae doctor を確認してください",
 	"signed in as %s, not %s; run %s":                                 "%[2]s ではなく %[1]s でログイン中です。%[3]s を実行してください",
+	"signed in as %s, not %s; run %s, then %s":                        "%[2]s ではなく %[1]s でログイン中です。%[3]s を実行してから %[4]s を実行してください",
+	"signed in as another account, not %s; run %s, then %s":           "%s ではない別のアカウントでログイン中です。%s を実行してから %s を実行してください",
 	"signed in as another account, not %s; run %s":                    "%s ではない別のアカウントでログイン中です。%s を実行してください",
 	"no Keychain access in this session; run kae doctor":              "このセッションではキーチェーンを使えません。kae doctor を確認してください",
 	"A plaintext Claude credential exists beside the Keychain store.": "キーチェーンの保存先とは別に、平文の Claude の認証情報があります。",

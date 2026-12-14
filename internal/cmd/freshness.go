@@ -1053,8 +1053,8 @@ type loginRoute struct {
 	// remedy names the global login, as every other tool's does.
 	managedClaude bool
 	// moveOrdinary: the account is active and its managed relogin is named,
-	// but the real user settings name no managed login, as right after an
-	// upgrade, so ordinary terminals read the global login. The remedy then
+	// but the real user settings name no credential directory, as right after
+	// an upgrade, so ordinary terminals read the global login. The remedy then
 	// adds kae use claude, which points them at the managed login the relogin
 	// renewed; the command it names stays the one re-login.
 	moveOrdinary bool
@@ -1072,7 +1072,9 @@ func (app *App) loginRoute(tool string, active bool) loginRoute {
 func (app *App) loginRoutes() func(tool string, active bool) loginRoute {
 	claude := sync.OnceValues(func() (managed, ordinaryGlobal bool) {
 		managed = app.claudeNamedReloginSelectsManaged()
-		return managed, managed && !app.ordinaryClaudeReadsManagedLogin()
+		// A value kae did not write, or settings kae cannot read, keep
+		// ordinary terminals where they are: kae use claude would replace it.
+		return managed, managed && !app.claudeUserSettingsReferenced()
 	})
 	return func(tool string, active bool) loginRoute {
 		if tool != constants.ToolClaude {

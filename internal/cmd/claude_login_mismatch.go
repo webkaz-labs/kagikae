@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"path/filepath"
 	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -24,6 +25,9 @@ type claudeLoginMismatch struct {
 	// absent for an account kae has not registered, which is never named.
 	SignedInAs     string   `json:"signed_in_as,omitempty"`
 	ReloginCommand []string `json:"relogin_command,omitempty"`
+	// moveOrdinary is loginRoute.moveOrdinary of the current account: the
+	// text adds kae use claude after the re-login, which stays the command.
+	moveOrdinary bool
 }
 
 // claudeCurrentLoginMismatch compares the account recorded in the real home's
@@ -77,6 +81,11 @@ func claudeStatuslineIdentity(p paths.Paths, env adapter.Env, name, scope string
 		if st, err := state.Load(p.StateFile()); err == nil && st.Synced[constants.ToolClaude] == "" {
 			name = st.Active[constants.ToolClaude]
 			if m, ok := claudeCurrentLoginMismatch(p, env.Home, st); ok && claudeStatuslineToolEnabled(p) {
+				// Read only, as the rest of the callback: the user settings,
+				// no Keychain. The platform stands in for the managed relogin
+				// check (loginRoutes), which needs the launch environment.
+				m.moveOrdinary = env.GOOS == "darwin" &&
+					!claudeUserSettingsReferencedAt(filepath.Join(env.Home, ".claude", claudeUserSettingsName))
 				warning = m.statusline()
 			}
 		}
@@ -97,14 +106,21 @@ func claudeStatuslineToolEnabled(p paths.Paths) bool {
 
 // message is the situation and the one re-login, for text output.
 func (m claudeLoginMismatch) message() message {
+	guide := claudeManagedReloginGuide(m.Account, m.moveOrdinary)
 	if m.SignedInAs != "" {
-		return msgf("Claude is signed in as claude/%s, not kae's current account claude/%s; %s", m.SignedInAs, m.Account, claudeReloginGuide(m.Account))
+		return msgf("Claude is signed in as claude/%s, not kae's current account claude/%s; %s", m.SignedInAs, m.Account, guide)
 	}
-	return msgf("Claude is signed in as another account than kae's current account claude/%s; %s", m.Account, claudeReloginGuide(m.Account))
+	return msgf("Claude is signed in as another account than kae's current account claude/%s; %s", m.Account, guide)
 }
 
 // statusline is the short form a Claude statusline appends.
 func (m claudeLoginMismatch) statusline() string {
+	if m.moveOrdinary {
+		if m.SignedInAs != "" {
+			return l10n.Sprintf("signed in as %s, not %s; run %s, then %s", m.SignedInAs, m.Account, claudeReloginCommand(m.Account), claudeManagedUseCommand(m.Account))
+		}
+		return l10n.Sprintf("signed in as another account, not %s; run %s, then %s", m.Account, claudeReloginCommand(m.Account), claudeManagedUseCommand(m.Account))
+	}
 	if m.SignedInAs != "" {
 		return l10n.Sprintf("signed in as %s, not %s; run %s", m.SignedInAs, m.Account, claudeReloginCommand(m.Account))
 	}
@@ -132,6 +148,7 @@ func (app *App) claudeLoginMismatchReport() *claudeLoginMismatch {
 	if !ok {
 		return nil
 	}
+	m.moveOrdinary = app.loginRoute(constants.ToolClaude, true).moveOrdinary
 	return &m
 }
 

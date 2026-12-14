@@ -88,7 +88,13 @@ func (app *App) claudeUserSettingsNamed() bool {
 // ordinary Claude past the global login item: an entry with a non-empty value.
 // A file kae cannot read counts as one.
 func (app *App) claudeUserSettingsReferenced() bool {
-	ref, err := app.readClaudeUserSettingsRef()
+	return claudeUserSettingsReferencedAt(app.claudeUserSettingsPath())
+}
+
+// claudeUserSettingsReferencedAt is claudeUserSettingsReferenced for the user
+// settings file at path, for a caller without an App such as the statusline.
+func claudeUserSettingsReferencedAt(path string) bool {
+	ref, err := readClaudeUserSettingsRefAt(path)
 	return err != nil || ref.Present && ref.Value != ""
 }
 

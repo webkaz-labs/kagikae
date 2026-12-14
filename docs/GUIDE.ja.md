@@ -1192,6 +1192,8 @@ Claude では、kae はログインの期限の 7 日前から、各アカウン
 状態表示は止まっていること（`--json` では `job_binding_stale`）と再開のコマンドを示します。
 Codex は `kae relogin --automatic enable` で再開します。Claude は
 `kae relogin --automatic disable claude` のあとに `kae relogin --automatic enable claude` を実行します。
+アップデートで Codex や Claude の版が変わっても、ジョブは有効にしたときと同じ場所（`PATH`、`~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、Claude は mise も）を毎回探し直し、有効にしたときと同じ信頼の検査を通ったものだけを使うので、登録し直す必要はありません。止まるのは、kae 自体が移動したときか、検査を通る実行ファイルが見つからないときだけです。
+提供元がログインを拒否したことを kae が記録した場合は、期限の 7 日前と同じ扱いでブラウザーでの再ログインに進み、`kae ls` と状態表示に「claude/main のログインは無効になっています」と `kae relogin claude main` の案内が出ます。今この記録を残すのは、管理ログインの更新（`--renew-managed`）が Claude Code のサインアウトを見たときだけで、利用枠の読み取りからは記録しません。
 
 通常起動の `claude` の期限も案内できます。管理起動だけの自動更新を以前に有効に
 した場合は、同じ有効化コマンドをもう一度実行すると、通常起動の期限確認も有効になります。

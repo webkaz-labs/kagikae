@@ -602,7 +602,13 @@ The optional `claude_renewal_rejections` keeps, per Claude account name, the
 latest managed renewal the provider rejected: when kae saw it (`at`), the access
 expiry and sign-in deadline read before the attempt (`access_expires_at`,
 `login_ends_at` when known) and the registration's `identity_digest`. It holds
-no token. Reports carry the same values without the digest.
+no token. Reports carry the same values without the digest. The optional
+`binding` is a digest of the selected login it was seen on: the account's
+selected generation and its selector publication, and that login's Keychain
+item revision. While the same login is selected and unchanged, listings show
+it as rejected and the scheduled Claude pass treats it as due for browser
+re-login; another selected generation or a rewritten item ends that. No
+path or credential goes into the digest's record.
 
 The optional `claude_managed_bindings` maps each Claude binding that uses the
 [managed login source](ADAPTERS.md#managed-login-source) to its record. The key

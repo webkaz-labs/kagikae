@@ -2908,7 +2908,10 @@ account's last pass reached, in the vocabulary of
 [Login maintenance watch](#login-maintenance-watch): `not_due`, `refreshed`,
 `refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`.
 `reason` is `browser_profile_not_ready` when a Claude login ends within seven
-days and the account has no initialized dedicated Chrome profile.
+days and the account has no initialized dedicated Chrome profile, and
+`login_rejected` when the pass found a recorded provider rejection of the
+selected login; the text status then says the login is no longer valid and
+names `kae relogin claude <account>`.
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. Codex rows have none: the Codex check reads the
 access token deadline, not the end of the sign-in. `job_stopped_reason`
@@ -2965,7 +2968,12 @@ deadline through official Claude Code. The check can run while a managed
 session holds shared leases, before a dedicated Chrome profile is set up
 or while a browser attempt is on hold. Browser
 renewal requires an initialized dedicated Chrome profile and a verified
-deadline within seven days. The job uses the official browser login, checks
+deadline within seven days, or a recorded provider rejection of the
+selected login (the `rejected` state of the
+managed login estimate in
+[Claude shared-config relogin](#claude-shared-config-relogin)), which counts
+as due before its deadline. A rejected login skips the official status
+read. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
 the same account is idle and maintenance remains enabled. When the browser
 requires user action, the job waits for named relogin and skips repeat
@@ -3436,6 +3444,14 @@ clock rollback produces `unverified` with no check times.
 `dated` includes `observed_at` and `latest_expires_at` in RFC 3339 UTC.
 `date_not_reported` includes the observation time when the official client
 returned `null`. `not_observed` means the selected store has no observation.
+`rejected` means the provider rejected the selected login and the same
+login is still selected: kae recorded the rejection with the selected
+generation's publication and Keychain item revision, and a newly selected
+generation or a sign-in that rewrites the item ends it. The listing shows
+**No longer valid** in the cell and, after the table, that the account's
+login is no longer valid with `kae relogin claude <account>`. Today only a
+managed renewal that sees Claude Code sign the login out records a rejection
+(see `--renew-managed` below); quota reads do not observe one.
 `unverified` means the stored observation or its current binding could not
 be verified. Its optional `reason` can be `shared_selection_unverified`
 (could not verify the selected account or login route), `observation_unusable`

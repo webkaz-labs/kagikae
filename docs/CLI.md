@@ -915,7 +915,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
 - `-s` (the default for profiles and other tools), **for claude**: the child alone runs
   on the account's selected managed login, and kae changes nothing the global login or
   open conversations read: not the real user settings, the global login item or
-  `~/.claude.json`. kae passes a `claude` child `--settings` whose `env` names that
+  `~/.claude.json`, which kae writes back only when it changed during the run. kae passes a `claude` child `--settings` whose `env` names that
   login in `CLAUDE_SECURESTORAGE_CONFIG_DIR`, and sets the same variable in the
   child's environment. A `--settings` the command already has, as `--settings <value>`
   or `--settings=<value>` with inline JSON or a settings file path, is read and merged

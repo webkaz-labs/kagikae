@@ -412,6 +412,13 @@ artifact specs; it also
 annotates a stale switch target (snapshot past `expiresAt` with no refresh
 token) with a warning, the same `internal/freshness` predicate `doctor` uses.
 
+Between steps 3 and 4, a claude switch checks the target account's own credential
+store ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
+account store): a later login there is harvested into the target's snapshot and the
+transaction stops before the backup unless `--force` is given. `--dry-run` runs the
+same check without the harvest. `kae run -s` runs it between taking its locks and its
+backup.
+
 `kae use <profile>` / `kae use <tool> <account>` (explicit positional) enters
 this transaction directly. Bare `kae use` (no positional, the folded `apply`)
 prepends a lock-free belief check — state.json against the resolved profile

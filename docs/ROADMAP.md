@@ -3443,12 +3443,13 @@ Alongside the slices:
   it wherever a copy is about to be destroyed, and `kae relogin` applies it for the
   directory the user is standing in, which is the case with a person present to say
   which store is authoritative.
-  What stays open is an **unprompted** recapture: nothing walks every bound store on a
-  switch to pull the newest in. It would need every store read on every `kae use`
-  (a `security` call per bound directory), and it would still be a write kae performs
-  on evidence nobody asked it to gather. `kae add --no-login <tool> <account>
-  --from-dir <dir>` — the user naming the authoritative store — remains the explicit
-  form if it is ever wanted.
+  A switch now reads its target account's own credential store, one store per account
+  since the per-account store, harvests a later login from it and stops rather than
+  copy an overtaken snapshot ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking
+  the switch target's account store). What stays open is a bound directory whose
+  credential still lives in its own per-directory store (`credential_unsplit`): a
+  switch does not read those, because that would be a `security` call per such
+  directory. Re-running `kae pin` there moves it to the account's store.
 - **TUI**: an interactive mode (profiles/accounts browser, pin status,
   config maintenance) on top of the stable JSON surface, so daily
   switching does not require remembering flags. Candidate once the

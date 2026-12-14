@@ -1540,6 +1540,11 @@ What follows from that, and what a change here must keep:
   in and nothing for a user to act on, while a bound directory is only re-materialized
   when the user asks. It follows that `credential_unsplit` reports bound directories
   only — a globally isolated home is never in that state for longer than one command;
+- **a switch to the account reads it before writing the global login.** Its readers
+  refresh it in place, so it can hold a later login than the account's snapshot, and
+  `kae use` and `kae run -s` harvest that login and stop rather than copy an overtaken
+  snapshot ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
+  account store);
 - **`CLAUDE_SECURESTORAGE_CONFIG_DIR=""` is deliberately not built.** It collapses
   every config dir onto claude's one global item, so `kae use <other>` would silently
   change what a bound directory runs while its fragment and identity still name the

@@ -407,6 +407,35 @@ restore writes back the backup taken before its apply, so the live login is not 
 but until then the child and every Claude process reading the live store run on T's
 snapshot.
 
+## Checking the switch target's account store
+
+**A switch to claude account T reads T's own credential store before it writes the
+global login, and stops when that store holds a later login of T than T's snapshot.**
+Every directory bound to T and T's isolated homes read that store, and Claude refreshes
+it in place, so it can overtake the snapshot at any time. Copying an overtaken snapshot
+to the global login writes a login the server has already invalidated, and every
+terminal that reads the global login fails at its next refresh.
+
+The harvests above are safe because the store they read is the one about to be written
+or one about to lose its readers. A switch's store is neither: its readers keep reading
+it. So the check harvests the later login into T's snapshot, which keeps the snapshot
+current for recovery, and does not copy it on, because the global login and the store
+would then hold one login and the first of them to refresh signs the other out. It stops
+with exit 10 before the switch's backup. `--force` copies the later login anyway and
+warns; a global sign-in of T's own (`kae relogin claude T --scope global`) then ends the
+shared login.
+
+The check follows the rules above: the readers come from the bindings and the isolated
+homes, an enumeration kae could not complete is reported rather than guessed, the readers
+attribute the copy (§ Never harvest a copy you cannot attribute), and `supersedes` orders
+it. A later copy kae cannot attribute is reported and left in place, and the switch
+applies the snapshot as before; a copy that belongs to another account is not reported.
+A store that holds the snapshot's own login, the state a bind leaves, does not stop the
+switch: it warns that the global login and the store will share one login.
+`kae run -s` runs the same check before its backup and names `kae run -i`, which reads
+the store without a copy, instead of `--force`. The account's managed login is an
+independently issued login and is not harvested.
+
 ## When a refusal destroys instead of preserving
 
 **A refusal is conservative only where something else holds the copy; a recapture's is

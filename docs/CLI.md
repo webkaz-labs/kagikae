@@ -299,6 +299,22 @@ matches.
   switch target's own live login owns the conditions. `--dry-run` does not simulate
   it, so a dry-run can show a stale-snapshot warning the real switch would not.
 
+  **The target's account store.** Before its backup, a claude switch reads the target
+  account's own credential store, which the account's bound directories and isolated
+  homes read and refresh. When that store holds a later login of the account than its
+  snapshot, the switch saves it into the snapshot, writes nothing else, and exits `10`
+  with reason `account_store_newer`; the message names `kae use claude <account>
+  --force` and `kae relogin claude <account> --scope global`. `--force` copies the
+  later login to the global login and warns that the places reading the store hold the
+  same login, so the first of them to refresh signs the others out. A store holding the
+  snapshot's own login warns the same way without stopping. A later login kae cannot
+  attribute, or a store kae could not check, warns and applies the snapshot as before.
+  `--dry-run` reads the store, saves nothing, and stops the same way. Every form above
+  that switches does this, `--auto` included; `kae run -s` stops the same way before its
+  backup and names `kae run -i <tool> <account>` instead of `--force`.
+  [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account
+  store owns the conditions.
+
   If the account being switched **to** needs a re-login (expired with no usable
   refresh token, or emptied by the tool), kae warns and still proceeds; a snapshot
   whose refresh token is still usable proceeds silently — the tool self-refreshes.
@@ -6654,6 +6670,15 @@ it, the field is absent, which differs from `0`.
 Human output adds a line with the count under the same condition.
 A `pending` result is decided by the statusline records alone and has no
 `open_sessions`.
+
+A claude result adds `account_store` when the target account's credential store had
+something to report (§ kae use Semantics, **The target's account store**): `state` is
+`newer` (a later login, applied only under `--force`), `same_login` (the snapshot's own
+login), `unattributed` (a later login kae cannot attribute) or `unknown` (kae could not
+enumerate the store's readers or read its copy); `readers` counts the bound directories
+and isolated homes that read the store; `harvested` says the switch saved a later login
+into the snapshot. The field is absent when there was nothing to report. Adding it kept
+`schema_version` at `1`.
 
 `adopted` and `not_adopted` come only from a later reading by
 § Session adoption after a switch; the switch finishes before any later request.

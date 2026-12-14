@@ -462,3 +462,55 @@ func TestClaudeAuthChecksLeaveOutKaesReference(t *testing.T) {
 		}
 	})
 }
+
+// Listings and quota watch rows mark the claude account whose managed login the
+// real user settings name: its shared-config update also renews ordinary
+// terminals. No entry, the empty value and a value that is not a managed login
+// mark no row.
+func TestUserSettingsReferenceMarksTheNamedAccountRow(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		write func(t *testing.T, app *App, path string)
+		want  string
+	}{
+		{"no entry", func(*testing.T, *App, string) {}, ""},
+		{"the empty value", func(t *testing.T, app *App, _ string) { pointClaudeSettingsAtTheOrdinaryLogin(t, app) }, ""},
+		{"a value the user wrote", func(t *testing.T, _ *App, path string) {
+			writeFile(t, path, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/elsewhere"}}`)
+		}, ""},
+		{"a managed login", func(t *testing.T, app *App, _ string) {
+			dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+			if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+				t.Fatal(err)
+			}
+		}, "main"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, path := userSettingsApp(t, "")
+			tc.write(t, app, path)
+			if got := app.claudeUserSettingsReferenceAccount(); got != tc.want {
+				t.Fatalf("reference account = %q, want %q", got, tc.want)
+			}
+			report, _, _, err := app.quotaInventory(t.Context(), app.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"main", "side"} {
+				report.Accounts = append(report.Accounts, quotaAccount{Tool: constants.ToolClaude, Account: name})
+			}
+			report.Accounts = append(report.Accounts, quotaAccount{Tool: constants.ToolCodex, Account: "main"})
+			report.setAccountDecisions()
+			listing := lsReport{Accounts: []accountItem{
+				{Tool: constants.ToolClaude, Account: "main"}, {Tool: constants.ToolClaude, Account: "side"}, {Tool: constants.ToolCodex, Account: "main"},
+			}}
+			listing.setAccountDecisions(nil, app.claudeUserSettingsReferenceAccount())
+			for i := range listing.Accounts {
+				want := tc.want != "" && i == 0
+				if listing.Accounts[i].UserSettingsReference != want || report.Accounts[i].UserSettingsReference != want {
+					t.Fatalf("row %s/%s: listing %v, watch %v, want %v", listing.Accounts[i].Tool, listing.Accounts[i].Account,
+						listing.Accounts[i].UserSettingsReference, report.Accounts[i].UserSettingsReference, want)
+				}
+			}
+		})
+	}
+}

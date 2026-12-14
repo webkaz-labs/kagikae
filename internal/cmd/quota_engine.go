@@ -39,6 +39,9 @@ type quotaSnapshot struct {
 	// that decided about a plaintext Claude credential (watchClaudePlaintextMoves).
 	ClaudePlaintextMoves []claudePlaintextMove `json:"claude_plaintext_moves,omitempty"`
 
+	// userSettingsAccount is App.claudeUserSettingsReferenceAccount when the
+	// selection is known; setAccountDecisions marks its row.
+	userSettingsAccount  string
 	cacheUnreadable      bool
 	clockReversed        bool
 	managedFallback      map[toolAccount]managedCodexReceipt
@@ -55,6 +58,7 @@ type quotaAccount struct {
 	SharedLoginObservation *claudeLoginObservation                `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time                              `json:"shared_config_login_at,omitzero"`
 	ReloginWarningStore    constants.ReloginWarningStore          `json:"relogin_warning_store,omitempty"`
+	UserSettingsReference  bool                                   `json:"user_settings_reference,omitempty"`
 	State                  constants.QuotaWatchState              `json:"state"`
 	UnavailableReason      string                                 `json:"unavailable_reason,omitempty"`
 	RequestAuthentication  constants.QuotaRequestAuthentication   `json:"request_authentication,omitempty"`
@@ -1327,6 +1331,7 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 	if err == nil {
 		report.SelectionState = constants.QuotaSelectionKnown
 		report.GlobalIsolated = reportschema.ListPtr(globalIsolatedStatuses(app, st.Synced))
+		report.userSettingsAccount = app.claudeUserSettingsReferenceAccount()
 	}
 	return report, captured, st, nil
 }

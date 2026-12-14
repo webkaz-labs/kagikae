@@ -91,6 +91,21 @@ func (app *App) claudeUserSettingsReferenced() bool {
 	return err != nil || ref.Present && ref.Value != ""
 }
 
+// claudeUserSettingsReferenceAccount is the account whose managed login the real
+// user settings name, so ordinary terminals use it: "" while the entry is
+// absent, empty or no managed login, or the file cannot be read.
+func (app *App) claudeUserSettingsReferenceAccount() string {
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil || ref.Value == "" {
+		return ""
+	}
+	place := claudeManagedLinePlace(app.Paths, ref.Value)
+	if place == "" {
+		return ""
+	}
+	return claudeLoginOwner(claudeLoginStateForDisplay(app.Paths), place)
+}
+
 // claudeKaeReferenceFile is the real user settings file while its credential
 // directory entry holds a value kae wrote, "" otherwise: the entry the
 // authentication override checks of kae's own launches leave out

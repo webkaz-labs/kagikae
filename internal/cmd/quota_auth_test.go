@@ -349,10 +349,9 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 			if code != constants.ExitOK || strings.Contains(raw, "PRIVATE-KEYCHAIN-ERROR") || strings.Contains(raw, ref) {
 				t.Fatalf("unsafe or failed stream: exit=%d output=%s", code, raw)
 			}
-			if !tc.localOnly && (fake.Name != "security" ||
-				!slices.Equal(fake.Args, []string{"find-generic-password", "-s", "kagikae", "-a", ref, "-w"}) ||
+			if !tc.localOnly && (!slices.Equal(fake.Args(), []string{"find-generic-password", "-s", "kagikae", "-a", ref, "-w"}) ||
 				len(counter.gets) != 1) {
-				t.Fatalf("unexpected Keychain reads: %s %v, counts %v", fake.Name, fake.Args, counter.gets)
+				t.Fatalf("unexpected Keychain reads: %v, counts %v", fake.Calls, counter.gets)
 			}
 			if tc.human {
 				var headings []string

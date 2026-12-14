@@ -61,8 +61,8 @@ func TestSpecFromRecordLegacyReplaceWithoutAccountRefused(t *testing.T) {
 	if !errors.Is(err, artifact.ErrUnsafe) {
 		t.Fatalf("err = %v, want ErrUnsafe", err)
 	}
-	if fake.Name != "" {
-		t.Fatalf("the refusal must not touch the keychain, ran %q %v", fake.Name, fake.Args)
+	if len(fake.Calls) != 0 {
+		t.Fatalf("the refusal must not touch the keychain, ran %q", fake.Calls)
 	}
 }
 
@@ -106,8 +106,8 @@ func TestApplySnapshotRefusesMissingArtifactBeforeAnyWrite(t *testing.T) {
 	if code := exitOf(err); code != constants.ExitUnsafeRefused {
 		t.Fatalf("exit code = %d, want %d", code, constants.ExitUnsafeRefused)
 	}
-	if fake.Name != "" {
-		t.Fatalf("the refusal must precede every write, ran %q %v", fake.Name, fake.Args)
+	if len(fake.Calls) != 0 {
+		t.Fatalf("the refusal must precede every write, ran %q", fake.Calls)
 	}
 }
 
@@ -135,8 +135,8 @@ func TestApplySnapshotRefusesMissingStoredPayloadBeforeAnyWrite(t *testing.T) {
 	if code := exitOf(err); code != constants.ExitUnsafeRefused {
 		t.Fatalf("exit code = %d, want %d", code, constants.ExitUnsafeRefused)
 	}
-	if fake.Name != "" {
-		t.Fatalf("the refusal must precede every write, ran %q %v", fake.Name, fake.Args)
+	if len(fake.Calls) != 0 {
+		t.Fatalf("the refusal must precede every write, ran %q", fake.Calls)
 	}
 }
 

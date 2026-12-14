@@ -49,8 +49,8 @@ func TestWriteDirCredentialRefusesGlobalKeychainStore(t *testing.T) {
 	}
 	// Refused before anything ran: no read, no write, and above all no delete of
 	// the global item.
-	if fake.Name != "" {
-		t.Fatalf("refusal must not touch the keychain, ran %q %v", fake.Name, fake.Args)
+	if len(fake.Calls) != 0 {
+		t.Fatalf("refusal must not touch the keychain, ran %q", fake.Calls)
 	}
 }
 
@@ -79,12 +79,12 @@ func TestWriteDirCredentialWritesDirScopedKeychainStore(t *testing.T) {
 	// tool's home at. Both are asserted: the item claude reads is the one named after
 	// the credential variable, and writing to the config dir's name instead would put
 	// the credential where nothing looks for it.
-	args := strings.Join(fake.Args, " ")
+	args := strings.Join(fake.Args(), " ")
 	if !strings.Contains(args, sha8Of(app.credStoreDir(constants.ToolClaude, "main"))) {
-		t.Fatalf("credential not written to the account's credential item: %v", fake.Args)
+		t.Fatalf("credential not written to the account's credential item: %v", fake.Calls)
 	}
 	if strings.Contains(args, sha8Of(credDir)) {
-		t.Fatalf("credential written to the config dir's item instead: %v", fake.Args)
+		t.Fatalf("credential written to the config dir's item instead: %v", fake.Calls)
 	}
 	if _, err := os.Stat(dirCredFile(app, constants.ToolClaude, "main", credDir)); !os.IsNotExist(err) {
 		t.Fatalf("superseded plaintext copy not removed: %v", err)
@@ -485,8 +485,8 @@ func TestPrepareBondWarnsOnGlobalStoreAndKeepsBinding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a global credential store must warn, not fail the bind: %v", err)
 	}
-	if fake.Name != "" {
-		t.Fatalf("the global keychain item must be left alone, ran %q %v", fake.Name, fake.Args)
+	if len(fake.Calls) != 0 {
+		t.Fatalf("the global keychain item must be left alone, ran %q", fake.Calls)
 	}
 	// The bond dir is still built, so the tool's non-auth state is isolated.
 	if _, statErr := os.Lstat(filepath.Join(bondDir, "config.toml")); statErr != nil {

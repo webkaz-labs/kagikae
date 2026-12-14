@@ -131,7 +131,7 @@ func TestClaudeIsolatedLaunchPreservesKeychainFallback(t *testing.T) {
 	if code := exitOf(err); code != constants.ExitUnsafeRefused {
 		t.Fatalf("prepare exited %d, want %d", code, constants.ExitUnsafeRefused)
 	}
-	if missing.Name != "security" || !slices.Contains(missing.Args, "find-generic-password") {
+	if !slices.Contains(missing.Args(), "find-generic-password") {
 		t.Fatal("the missing Keychain item must be checked without writing credentials")
 	}
 	if readFile(t, path) != fallback || snapshotPayload(t, app, be, tool, name) != before {

@@ -877,10 +877,10 @@ func TestUnpinPurgeRemovesTheItemAndPlainUnpinDoesNot(t *testing.T) {
 			// The delete, not any call naming the item: the sweep *reads* the store before
 			// deciding, and that read carries the same service name — so matching on the
 			// name alone reported a deletion that had not happened.
-			args := strings.Join(fake.Args, " ")
+			args := strings.Join(fake.Args(), " ")
 			deleted := strings.Contains(args, "delete-generic-password") && strings.Contains(args, sha8Of(sweptDir))
 			if deleted != purge {
-				t.Fatalf("purge=%v: item deleted=%v (ran %q %v)", purge, deleted, fake.Name, fake.Args)
+				t.Fatalf("purge=%v: item deleted=%v (ran %q)", purge, deleted, fake.Calls)
 			}
 		})
 	}

@@ -194,8 +194,8 @@ func TestAdapterErrorsRenderInJapanese(t *testing.T) {
 				var err error
 				env.Proc = fake
 				_, err = codexAdapter.Identity(context.Background(), env)
-				if fake.Name != "security" || len(fake.Args) == 0 || fake.Args[0] != "find-generic-password" {
-					t.Errorf("ran %s %q, want security find-generic-password", fake.Name, fake.Args)
+				if len(fake.Calls) == 0 || fake.Args()[0] != "find-generic-password" {
+					t.Errorf("ran %q, want security find-generic-password", fake.Calls)
 				}
 				return env.Home, err
 			},

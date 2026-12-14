@@ -33,8 +33,8 @@ func TestClaudeDoctorNamesAKeychainWithoutUserInteraction(t *testing.T) {
 		var checks []adapter.Check
 		env.Proc = fake
 		checks = claudeAdapter.Doctor(context.Background(), env)
-		if fake.Name != "security" || len(fake.Args) == 0 || fake.Args[0] != "find-generic-password" {
-			t.Fatalf("exit %d: unexpected command %s %v", tc.code, fake.Name, fake.Args)
+		if len(fake.Calls) == 0 || fake.Args()[0] != "find-generic-password" {
+			t.Fatalf("exit %d: unexpected command %v", tc.code, fake.Calls)
 		}
 		if auth, ok := claudeDoctorCheck(checks, constants.CheckAuthPresent); !ok || auth.Status != constants.StatusError {
 			t.Fatalf("exit %d: auth_present should still report the failed read: %+v", tc.code, checks)

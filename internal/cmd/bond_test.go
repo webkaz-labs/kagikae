@@ -514,12 +514,12 @@ func TestPrepareBondDarwinWritesPerDirKeychainItem(t *testing.T) {
 	}
 
 	wantService := claude.KeychainService + "-" + sha8Of(app.credStoreDir(constants.ToolClaude, "main"))
-	if fake.Name != "security" {
-		t.Fatalf("keychain write did not go through the security CLI: %q", fake.Name)
+	if len(fake.Calls) == 0 {
+		t.Fatal("keychain write did not go through the security CLI")
 	}
-	args := strings.Join(fake.Args, " ")
+	args := strings.Join(fake.Args(), " ")
 	if !strings.Contains(args, "add-generic-password") || !strings.Contains(args, wantService) {
-		t.Fatalf("credential was not written to the per-directory item %q: %v", wantService, fake.Args)
+		t.Fatalf("credential was not written to the per-directory item %q: %v", wantService, fake.Calls)
 	}
 	if _, err := os.Stat(filepath.Join(bondDir, ".credentials.json")); !os.IsNotExist(err) {
 		t.Error("the superseded plaintext copy must be removed once the keychain item holds the credential")

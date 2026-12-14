@@ -262,8 +262,8 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 				return
 			}
 			mustExit(t, constants.ExitAuthUnchanged, code, out+stderr)
-			if !launched || fake.Name != "security" || !slices.Contains(fake.Args, claude.KeychainService) {
-				t.Fatalf("ordinary Keychain login was not attempted: %s %v", fake.Name, fake.Args)
+			if !launched || len(fake.Calls) == 0 || !slices.Contains(fake.Args(), claude.KeychainService) {
+				t.Fatalf("ordinary Keychain login was not attempted: %q", fake.Calls)
 			}
 		})
 	}

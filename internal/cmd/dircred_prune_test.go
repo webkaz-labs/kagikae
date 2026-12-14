@@ -66,12 +66,12 @@ func TestPruneDirCredentialsRemovesSupersededItem(t *testing.T) {
 	useProc(app, fake)
 	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{bound: true}, fragmentInfo{}, false)
 
-	args := strings.Join(fake.Args, " ")
+	args := strings.Join(fake.Args(), " ")
 	if !strings.Contains(args, "delete-generic-password") || !strings.Contains(args, sha8Of(stale)) {
-		t.Fatalf("the superseded item was not deleted: %q %v", fake.Name, fake.Args)
+		t.Fatalf("the superseded item was not deleted: %q", fake.Calls)
 	}
 	if strings.Contains(args, sha8Of(bound)) {
-		t.Fatalf("the bound store's item must survive: %v", fake.Args)
+		t.Fatalf("the bound store's item must survive: %v", fake.Calls)
 	}
 	if len(lines) != 1 || !strings.Contains(lines[0].Error(), stale) {
 		t.Fatalf("the removal must be reported: %v", lines)
@@ -105,8 +105,8 @@ func TestPruneDirCredentialsKeepsARevokedLookingCopyWithALiveDeadline(t *testing
 					map[string]bool{bound: true}, fragmentInfo{}, false)
 				return 0
 			})
-			if strings.Contains(strings.Join(fake.Args, " "), "delete-generic-password") {
-				t.Fatalf("a copy kae cannot judge must be kept, not deleted: %v", fake.Args)
+			if strings.Contains(strings.Join(fake.Args(), " "), "delete-generic-password") {
+				t.Fatalf("a copy kae cannot judge must be kept, not deleted: %v", fake.Calls)
 			}
 			if len(lines) != 0 {
 				t.Fatalf("nothing was removed, so nothing may be reported as removed: %v", lines)
@@ -282,8 +282,8 @@ func TestPruneDirCredentialsSkipsBoundAndUnbindableStores(t *testing.T) {
 	useProc(app, fake)
 	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{claudeStore: true}, fragmentInfo{}, false)
 
-	if fake.Name != "" {
-		t.Fatalf("nothing was superseded, yet the keychain was touched: %q %v", fake.Name, fake.Args)
+	if len(fake.Calls) != 0 {
+		t.Fatalf("nothing was superseded, yet the keychain was touched: %q", fake.Calls)
 	}
 	if len(lines) != 0 {
 		t.Fatalf("nothing to report: %v", lines)
@@ -301,8 +301,8 @@ func TestPruneDirCredentialsHonorsToolFilter(t *testing.T) {
 	fake := &runnertest.SecurityFake{Code: 0}
 	useProc(app, fake)
 	app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, constants.ToolCodex, nil, fragmentInfo{}, false)
-	if strings.Contains(strings.Join(fake.Args, " "), sha8Of(claudeStore)) {
-		t.Fatalf("a sibling tool's store must be out of scope: %v", fake.Args)
+	if strings.Contains(strings.Join(fake.Args(), " "), sha8Of(claudeStore)) {
+		t.Fatalf("a sibling tool's store must be out of scope: %v", fake.Calls)
 	}
 }
 
@@ -322,8 +322,8 @@ func TestPruneDirCredentialsReportsNothingWhenNoItemExists(t *testing.T) {
 	if len(lines) != 0 {
 		t.Fatalf("an absent item must not be reported as removed: %v", lines)
 	}
-	if args := strings.Join(fake.Args, " "); strings.Contains(args, "delete-generic-password") {
-		t.Fatalf("nothing to delete, yet a delete ran: %v", fake.Args)
+	if args := strings.Join(fake.Args(), " "); strings.Contains(args, "delete-generic-password") {
+		t.Fatalf("nothing to delete, yet a delete ran: %v", fake.Calls)
 	}
 }
 
@@ -654,8 +654,8 @@ func TestDirCredentialFreshnessRefusesGlobalKeychainStore(t *testing.T) {
 	if ok {
 		t.Fatal("a store kae cannot bind per directory must not be judged")
 	}
-	if fake.Name != "" {
-		t.Fatalf("the refusal must happen before the keychain is touched, ran %q %v", fake.Name, fake.Args)
+	if len(fake.Calls) != 0 {
+		t.Fatalf("the refusal must happen before the keychain is touched, ran %q", fake.Calls)
 	}
 }
 
@@ -679,8 +679,8 @@ func TestDirCredentialFreshnessReadsTheDirScopedItem(t *testing.T) {
 	if !ok || !info.Known {
 		t.Fatalf("a dir-scoped store must be judged, got %+v (ok=%v)", info, ok)
 	}
-	if !strings.Contains(strings.Join(fake.Args, " "), sha8Of(credDir)) {
-		t.Fatalf("freshness read the wrong item (not this directory's): %v", fake.Args)
+	if !strings.Contains(strings.Join(fake.Args(), " "), sha8Of(credDir)) {
+		t.Fatalf("freshness read the wrong item (not this directory's): %v", fake.Calls)
 	}
 	// And the payload it read is the one that decided the verdict.
 	if !needsRelogin(info, app.Now()) {
@@ -719,9 +719,9 @@ func TestPurgeIsTheWayOutForACredentialKaeCannotJudge(t *testing.T) {
 					map[string]bool{bound: true}, fragmentInfo{}, tc.purging)
 				return 0
 			})
-			deleted := strings.Contains(strings.Join(fake.Args, " "), "delete-generic-password")
+			deleted := strings.Contains(strings.Join(fake.Args(), " "), "delete-generic-password")
 			if deleted != tc.wantDeleted {
-				t.Fatalf("deleted=%v want %v (args %v, stderr %q)", deleted, tc.wantDeleted, fake.Args, stderr)
+				t.Fatalf("deleted=%v want %v (args %v, stderr %q)", deleted, tc.wantDeleted, fake.Calls, stderr)
 			}
 			if !strings.Contains(stderr, tc.wantSays) {
 				t.Errorf("want stderr to contain %q: %q", tc.wantSays, stderr)

@@ -1,8 +1,10 @@
-// Package runnertest provides the shared runner.Runner test double used by every
-// package that stubs subprocess output (cmd, adapter, keychain, secret), and
-// Proc, which gives a double the proc.Runner face for a call site moved onto
-// proc.Runner. Tests needing stateful command simulation define their own fakes
-// instead.
+// Package runnertest provides the shared test doubles of subprocess calls used
+// by every package that stubs them (cmd, adapter, artifact, keychain, secret):
+// the runner.Runner doubles Expect, Fake and Answer, and for a call site moved
+// onto proc.Runner Proc (a runner.Runner double with the proc.Runner face),
+// SecurityFake (one canned reply for security) and AnswerProc (a stateful
+// simulator written as answers). Tests needing stateful command simulation
+// define their own simulators and adapt them with Answer or AnswerProc.
 package runnertest
 
 import (

@@ -150,10 +150,10 @@ func TestRollbackIsSilentWhenTheBackupRecordedNoCredential(t *testing.T) {
 	}
 }
 
-// The skip is per tool, and every other test drives `restore` with a single entry —
-// so nothing pinned that a skipped claude leaves codex's own restore alone. Measured:
-// turning the loop's `continue` into a `break` survived the whole suite without this.
-func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
+// A profile run copies codex and runs claude on its managed login: the restore puts
+// codex back and leaves the global claude login as the child left it, since kae never
+// wrote it, and still reports the restore it made.
+func TestRunSharedRestoresCodexBesideAClaudeChildOnTheManagedLogin(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
@@ -173,7 +173,7 @@ func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
 	writeFile(t, codexAuth, `{"tokens":{"access_token":"codex-main-token"}}`)
 
 	withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-		// Only claude refreshes. codex is left as the child found it.
+		// The child changes both live logins.
 		writeFile(t, claudeCreds, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
 		writeFile(t, codexAuth, `{"tokens":{"access_token":"codex-CHILD-token"}}`)
 		return 0, nil
@@ -185,82 +185,18 @@ func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
 		t.Fatalf("run failed: %d (%s)", code, stderr)
 	}
 	if live := readFile(t, claudeCreds); !strings.Contains(live, refreshedToken) {
-		t.Fatalf("claude's refreshed copy was not kept: %s", live)
+		t.Fatalf("the restore wrote the global claude login kae never applied: %s", live)
 	}
 	if got := readFile(t, codexAuth); !strings.Contains(got, "codex-main-token") {
-		t.Fatalf("codex was not restored while claude was skipped: %s", got)
+		t.Fatalf("codex was not restored beside claude: %s", got)
 	}
-	// Something *was* restored, so the line is earned — and it must not be suppressed
-	// just because another tool was skipped.
+	// codex was restored, so the line is earned.
 	if !strings.Contains(stderr, "previous auth state restored") {
 		t.Fatalf("codex's restore must be reported: %q", stderr)
 	}
 }
 
-// The decision as a **set**, asserted for both orderings of the same two tools. The
-// command-level test above can only ever present them in the order constants.Tools puts
-// them in, and a `continue` mistakenly written as `break` is invisible whenever the
-// skipped tool happens to come last — so that test pinned the loop by accident of
-// ordering, and a reorder would have reopened it silently (measured 2026-08-05).
-func TestToolsToRestoreSkipsTheSupersededToolInEitherOrder(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	seedCodex(t, app, "codex-main-token")
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-
-	be := testBackend(t, app)
-	claudePlan, err := app.planTool(ctx, constants.ToolClaude, "main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	codexPlan, err := app.planTool(ctx, constants.ToolCodex, "main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	st, err := app.loadState()
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.Active[constants.ToolClaude] = "main"
-	st.Active[constants.ToolCodex] = "main"
-	meta, err := app.createBackup(ctx, be, []toolPlan{claudePlan, codexPlan}, st, "run")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Only claude's live copy moves past what the backup recorded, so only claude may be
-	// skipped — whichever position it holds in the slice.
-	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-
-	for _, order := range [][]toolPlan{
-		{claudePlan, codexPlan},
-		{codexPlan, claudePlan},
-	} {
-		name := order[0].Tool + "-first"
-		t.Run(name, func(t *testing.T) {
-			var restore map[string]bool
-			_, stderr := captureStderr(t, func() int {
-				restore = app.toolsToRestore(ctx, be, meta, order)
-				return 0
-			})
-			if restore[constants.ToolClaude] {
-				t.Fatalf("claude's superseded restore must be skipped: %v (%s)", restore, stderr)
-			}
-			if !restore[constants.ToolCodex] {
-				t.Fatalf("codex must still be restored: %v (%s)", restore, stderr)
-			}
-			if len(restore) != 1 {
-				t.Fatalf("exactly one tool should be restored: %v", restore)
-			}
-		})
-	}
-}
-
-// The rollback warning's live branch needs attribution just as much as run -s's skip:
+// The rollback warning's live branch needs attribution:
 // a *later* copy in the live store may be a different account's, and naming it as
 // "newer than what this backup recorded for claude/main" would point the user at
 // somebody else's token. Measured: dropping the attribution call survived the suite.

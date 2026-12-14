@@ -525,7 +525,9 @@ points per hour, and Last 24h to zoom a 7d chart. Focus the chart and use the
 arrow keys, or point at it, to read one observation's time and rounded value.
 "If the previous period repeats" shows when usage would reach 100%, or where the
 previous readings end, if this period follows the previous one; it is not a
-forecast. Gaps, decreases and source changes are not joined.
+forecast. The chart shows it briefly, such as "Previous pace: limit 20:30–20:40";
+hover or assistive technology gives the full sentence. A saved estimate for a
+charted period appears under its chart instead of on a separate saved line. Gaps, decreases and source changes are not joined.
 `kae quota history --account <tool>/<account> --json` gives the same report.
 
 Add `--quota-local-only` to use local records and the saved CLI cache for quota
@@ -664,8 +666,9 @@ the reset weekday and time beside the recorded percentage. For current readings,
 the reset tooltip and account details also show the countdown in both modes.
 An elapsed ETA never changes a reading into 100%.
 In the default mode, **Estimate and response details** shows the estimate's
-assumptions and recorded response time. An unavailable reason remains beside its
-period. With focus on the expanded disclosure, Escape closes it first.
+assumptions and recorded response time, or that the response time is unknown,
+and lists each period's unavailable reason. Beside the period, the reason is a
+short word or an info icon with the full text in its tooltip. With focus on the expanded disclosure, Escape closes it first.
 The clock icon opens **Quota outlook** for the current tool and account search.
 When a current estimate is available, the clock in the account list shows the
 shortest one. The estimate tooltip identifies the account and window and
@@ -1239,6 +1242,8 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 「累積」は使用率、「ペース」は1時間あたりの増加（ポイント/時）を示し、7d は「直近24時間」に拡大できます。
 グラフにフォーカスして矢印キーを使うか、ポインタを合わせると、1件の実測の時刻と値を正確に表示します。
 「前回と同じ使い方なら」は、今回が前回と同じように進んだ場合に 100% に達する時間帯、または前回の観測が終わる時点の使用率を示します。予測ではありません。
+グラフの下には「前回ペース: 20:30〜20:40 に上限」のように短く表示し、ポインタを重ねるか読み上げで全文を確認できます。
+グラフがある枠の保存済みの予測は、別の行ではなくそのグラフの下に表示します。
 間隔の空き、減少、取得経路の変化はつなげません。同じ内容は `kae quota history --account <tool>/<account> --json` で確認できます。
 
 `--quota-local-only` を追加すると、端末内の記録と CLI のキャッシュから利用枠を表示します。
@@ -1333,8 +1338,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
 どちらのモードでも、アカウント一覧では 100% の枠に曜日付きのリセット表示を優先します。
 目安の時間が過ぎても使用率は変えません。
-通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻を確認できます。
-予測できない理由は該当する期間の横に表示します。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
+通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻（不明な場合はその旨）、期間ごとの予測できない理由を確認できます。
+期間の横には理由を短い語か情報アイコンで示し、ポインタを重ねると全文を確認できます。展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
 予測があると一覧の時計に「~1h」のように最短の目安を表示します。
 ポインタを重ねると、対象のアカウントと利用枠に加え、今のペースが続く場合の目安だと確認できます。
 予測がないときは、端末内モードでも、上限に達した枠のうち最も近いリセットまでの時間を表示します。

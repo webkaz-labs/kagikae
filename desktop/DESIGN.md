@@ -200,7 +200,9 @@ Acceptance checks:
   The card fits its contents up to the space available in the lower half. It
   leaves the provider and account visible in the heading, with Switch options
   when available. Put remaining capacity, the reset and the eligible estimate
-  in each period card. Show the two periods side by side at standard text size
+  in each period card. Without an eligible estimate, the card shows a short
+  state word or an info icon; the full reason is its tooltip and accessibility
+  description and is listed in the estimate-and-response disclosure. Show the two periods side by side at standard text size
   when they fit, and stack them at narrower widths or larger text sizes. A
   single observation is a dated point in the corresponding card. A replay with
   matching saved history uses the dated saved points. Keep provenance and
@@ -1193,8 +1195,16 @@ presentation.
 When the live trend is unavailable, account details show the latest saved
 segment for each window with its recorded time. A single reading has a dot and
 a short status. Any historical estimate uses the observation as its time origin
-and appears separately from current forecasts. When there are no live events,
-Outlook shows saved segments under their own heading. Each account's saved
+and appears separately from current forecasts. When the reset-period chart below
+shows the same window, the chart already plots those readings: omit the saved
+segment and put its historical estimate on one line under that chart. The period
+card then leaves out its short unavailable state, so the period shows a single
+estimate statement; the reason stays in the card's tooltip, accessibility
+description and the estimate-and-response disclosure. When there are no live events,
+Outlook shows saved segments under their own heading. When every period of an
+account shares the same recording minute, its saved card shows that time once
+beside the account name; otherwise each period keeps its own. The card's
+accessibility description keeps each period's time. Each account's saved
 card opens that account's details and returns to Outlook like a limit event.
 This display is available during startup and in local-only
 mode. A gap, reset discontinuity or consumption decrease separates segments.
@@ -1214,8 +1224,12 @@ plots each adjacent pair's increase divided by its elapsed time, in percentage
 points per hour, as a step across that interval. Its scale rounds the highest
 current or previous pace up to 1, 2 or 5 times a power of ten. The current
 period is solid; the previous period is dashed and placed at the same elapsed
-time with the same verified source. A line under the chart names its dates;
-without previous evidence neither the line nor the dashed series appears.
+time with the same verified source. A short legend beside the readout under
+the chart names its dates, omitting the end date when it matches the start; its
+tooltip and the chart's accessible label give the full sentence. Without
+previous evidence neither the legend nor the dashed series appears. The caption
+above the chart names only the window; the reading count stays in the chart's
+accessible label and tooltip.
 Lines stay within the CLI's segments. In Cumulative a single-point segment is a dot, and a
 ring marks where a gap, decrease or source change restarts the line, because a
 long range can draw the break less than a pixel wide. Pace omits the
@@ -1229,7 +1243,10 @@ its reading count and first and last usage, the whole period's breaks, omitted e
 previous period and the highest pace. "If the previous period repeats" (「前回と
 同じ使い方なら」) states the CLI's crossing interval, or the projected usage where
 the previous readings end; it is text only, changes no estimate or pick, and
-disappears once its starting reading is fifteen minutes old. The
+disappears once its starting reading is fifteen minutes old. It stays visible
+in a short form, such as "Previous pace: limit 20:30–20:40" (「前回ペース:
+20:30〜20:40 に上限」), that omits the date on the current local day; its
+tooltip and accessibility description give the full sentence. The
 chart has no live-trend point limit and appears only in account details, so
 overview rows keep their height.
 
@@ -1237,9 +1254,12 @@ The detail identifies a missing 5h or 7d window when a fresh Codex reading inclu
 the other standard window and still has a current period to display. Check the
 window IDs supplied by the CLI before filtering expired periods in the view.
 The notice describes the displayed reading, including a retained projection.
-The estimate-and-response disclosure explains the same-pace condition and shows
-the recorded client response time in local time. An explicit unknown-time notice
-stays visible. While the expanded disclosure has focus, Escape closes it first.
+The estimate-and-response disclosure explains the same-pace condition, shows
+the recorded client response time in local time or states that it is unknown,
+and lists each period's unavailable reason. The collapsed trigger carries the
+unknown-time notice as its tooltip and accessibility description, so it is
+reachable without expanding. While the expanded disclosure has focus, Escape
+closes it first.
 Group usage and reset by window in account details, with estimates or provider
 outcomes in the default mode. In the standard order, reached windows come first,
 followed by valid estimates in order of remaining time. A shared reading keeps one original

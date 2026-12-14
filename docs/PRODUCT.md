@@ -324,7 +324,9 @@ make small changes in a weekly period easier to inspect.
 
 The previous-period scenario starts at the latest fresh current observation
 and adds the increments observed later in the preceding period. Present it as
-“If the previous period repeats” alongside the current forecast. Stop at
+“If the previous period repeats” alongside the current forecast. A compact
+display may shorten the visible label to “Previous pace” when the full wording
+stays available on demand. Stop at
 missing continuity or unverifiable boundaries and at a previous observation
 that first reaches 100%. Report a crossing only within the interval that
 contains it. If the available tail is incomplete, show the projected usage

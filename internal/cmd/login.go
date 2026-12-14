@@ -573,11 +573,21 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	// as the referenced login (docs/CLI.md § kae add Semantics).
 	referenced := tool == constants.ToolClaude && !restore && !req.activeOnly && accountName != active &&
 		app.claudeUserSettingsReferenced()
-	if restore || referenced {
+	// A kae add without a name that turned out to be the active account wrote
+	// the global login the ordinary terminal no longer reads, as the named form
+	// refused up front would have (refuseUnreadClaudeGlobalLogin).
+	unreadActive := tool == constants.ToolClaude && !restore && !req.activeOnly && explicitName == "" &&
+		accountName == active && app.ordinaryClaudeReadsManagedLogin()
+	if restore || referenced || unreadActive {
 		if err := app.restoreOwnBackup(ctx, be, meta, nil); err != nil {
 			return finish(opts, errf(exitOf(err),
 				"captured %s/%s but restoring the previous login failed: %v; run: kae rollback --to %s",
 				tool, accountName, err, meta.ID)), nil, message{}
+		}
+		if unreadActive {
+			return constants.ExitOK, backupCredential(be, meta, tool),
+				msgf("Captured %s/%s and restored the previous login; ordinary Claude terminals use the managed login of each account, not the global login this login updated; %s",
+					tool, accountName, claudeReloginGuide(accountName))
 		}
 		if referenced && !app.claudeNamedReloginSelectsManaged() {
 			// Neither the managed login nor its switch runs here, and the

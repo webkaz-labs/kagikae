@@ -1867,11 +1867,19 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 	}
 }
 
-func TestQuotaDetailKeepsMissingResponseTimeVisible(t *testing.T) {
+func TestQuotaDetailFoldsMissingResponseTime(t *testing.T) {
 	a := testApp()
 	row := Account{Tool: "claude", Name: "main", QuotaState: "sampled", Usage: &Reading{Observation: &Observation{TimeBasis: "unknown"}}}
 	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 360, 500)
-	if !tt.HasText(a.text("responseTimeUnknown")) || tt.HasText(a.text("quotaObservationDetails")) || tt.HasText(a.text("conditionalPace")) {
-		t.Fatal("missing source time hidden or empty help offered without a period", tt.Texts())
+	notice := a.text("responseTimeUnknown")
+	help, ok := tt.Access(a.text("quotaObservationDetails"))
+	if !ok || help.Expanded || help.Description != notice || tt.HasText(notice) {
+		t.Fatalf("the unknown response time is not folded into the collapsed help: %+v %v", help, tt.Texts())
+	}
+	if err := tt.Click(a.text("quotaObservationDetails")); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(notice) || tt.HasText(a.text("conditionalPace")) {
+		t.Fatal("expanded help lost the notice or explained a pace without a period", tt.Texts())
 	}
 }

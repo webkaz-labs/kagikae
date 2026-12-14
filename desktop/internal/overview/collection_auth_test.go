@@ -813,7 +813,8 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			a.applyQuota(rolledBack)
 			view.Frame()
-			if !view.HasText(a.text("sourceCache")) || !view.HasText(a.text("responseTimeUnknown")) ||
+			help, _ := view.Access(a.text("quotaObservationDetails"))
+			if !view.HasText(a.text("sourceCache")) || help.Description != a.text("responseTimeUnknown") ||
 				view.HasText(a.text("sourceProvider")) || view.HasText(responseLabel) {
 				t.Fatal("a later render disguised a response after the snapshot as timely", view.Texts())
 			}

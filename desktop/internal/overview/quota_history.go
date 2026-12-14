@@ -90,13 +90,8 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 	for _, f := range periods {
 		w := Window{ID: f.ID, Minutes: f.Minutes}
 		key := windowKey(w.ID, w.Minutes)
-		if slices.ContainsFunc(current, func(shown Window) bool {
-			if windowKey(shown.ID, shown.Minutes) != key {
-				return false
-			}
-			return len(a.currentQuotaTrend(row, shown, now)) > 0 ||
-				!row.hasSavedDetailPoint(shown, now) && len(f.Trend) == 1 && f.Trend[0].at.Equal(at) && f.Trend[0].used == shown.Used
-		}) {
+		// The card or the chart already shows this segment; a chart carries its estimate.
+		if a.currentCardCovers(row, f, current, at, now) || a.chartedWindow(row, current, key) {
 			continue
 		}
 		// ResetsAt can be an earlier bound for the estimate.
@@ -111,8 +106,55 @@ func (a *App) quotaHistoryDetails(c *ui.Context, row Account, now time.Time, cur
 				w.ResetsAt = time.Time{}
 			}
 		}
-		a.quotaHistoryPeriod(c.Key("history:"+key), w, f, verifiedQuotaChartPeriod(w, f.Trend))
+		a.quotaHistoryPeriod(c.Key("history:"+key), w, f, verifiedQuotaChartPeriod(w, f.Trend), true)
 	}
+}
+
+// currentCardCovers reports whether the period card already shows f: a live
+// trend for its window, or the same single observation as its dated point.
+func (a *App) currentCardCovers(row Account, f Forecast, current []Window, at, now time.Time) bool {
+	key := windowKey(f.ID, f.Minutes)
+	return slices.ContainsFunc(current, func(shown Window) bool {
+		if windowKey(shown.ID, shown.Minutes) != key {
+			return false
+		}
+		return len(a.currentQuotaTrend(row, shown, now)) > 0 ||
+			!row.hasSavedDetailPoint(shown, now) && len(f.Trend) == 1 && f.Trend[0].at.Equal(at) && f.Trend[0].used == shown.Used
+	})
+}
+
+// chartedWindow reports whether the reset-period chart plots this current window.
+func (a *App) chartedWindow(row Account, current []Window, key string) bool {
+	i := slices.IndexFunc(current, func(shown Window) bool { return windowKey(shown.ID, shown.Minutes) == key })
+	if i < 0 {
+		return false
+	}
+	_, ok := a.quotaPeriodFor(row, current[i])
+	return ok
+}
+
+// savedEstimate is a saved segment's estimate at its last observation.
+type savedEstimate struct{ text, description string }
+
+// chartedSavedEstimates gives, by window key, the estimate of each saved segment
+// that the detail would list but whose window the reset-period chart plots.
+func (a *App) chartedSavedEstimates(row Account, current []Window, now time.Time) map[string]savedEstimate {
+	if !a.live || !expectsOverviewPeriods(row) {
+		return nil
+	}
+	at, _ := row.quotaDetailObservation(now)
+	var estimates map[string]savedEstimate
+	for _, f := range row.QuotaHistory {
+		key := windowKey(f.ID, f.Minutes)
+		if len(f.Trend) == 0 || a.currentCardCovers(row, f, current, at, now) || !a.chartedWindow(row, current, key) {
+			continue
+		}
+		if estimates == nil {
+			estimates = map[string]savedEstimate{}
+		}
+		estimates[key] = savedEstimate{a.historicalQuotaEstimate(f, f.Trend[len(f.Trend)-1].at), a.quotaHistoryDescription(f)}
+	}
+	return estimates
 }
 
 func (a *App) savedQuotaOutlook(c *ui.Context) {
@@ -140,11 +182,16 @@ func (a *App) savedQuotaOutlook(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(t.Space(.75)).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 						toolIdentity(c, row.Tool)
-						ui.Text(c, row.Name).Bold().FontSize(t.Rem(.85))
+						ui.Text(c, row.Name).Bold().FontSize(t.Rem(.85)).Grow(1)
+						if at, ok := sharedHistoryRecordedAt(row.QuotaHistory); ok {
+							ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), at.Local().Format("01/02 15:04"))).
+								FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+						}
 					})
+					_, shared := sharedHistoryRecordedAt(row.QuotaHistory)
 					for _, entry := range row.QuotaHistory {
 						w := Window{ID: entry.ID, Minutes: entry.Minutes}
-						a.quotaHistoryPeriod(c.Key(entry.ID), w, entry, quotaChartSpan{})
+						a.quotaHistoryPeriod(c.Key(entry.ID), w, entry, quotaChartSpan{}, !shared)
 					}
 				})
 			})
@@ -187,7 +234,26 @@ func (a *App) quotaHistoryDescription(f Forecast) string {
 	return a.fullResetTime(f.Trend[len(f.Trend)-1].at) + " · " + hint
 }
 
-func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quotaChartSpan) {
+// sharedHistoryRecordedAt gives the recording minute every saved period ends at,
+// so the Outlook card can show it once.
+func sharedHistoryRecordedAt(history quotaOverviewHistory) (time.Time, bool) {
+	var at time.Time
+	for i, f := range history {
+		if len(f.Trend) == 0 {
+			return time.Time{}, false
+		}
+		last := f.Trend[len(f.Trend)-1].at.Truncate(time.Minute)
+		if i > 0 && !last.Equal(at) {
+			return time.Time{}, false
+		}
+		at = last
+	}
+	return at, len(history) > 0
+}
+
+// quotaHistoryPeriod draws one saved segment; recorded is false when the
+// Outlook card already shows its recording time.
+func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quotaChartSpan, recorded bool) {
 	t := c.Theme()
 	last := f.Trend[len(f.Trend)-1]
 	timeLabel := a.fullResetTime(last.at)
@@ -202,8 +268,10 @@ func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quot
 		})
 		reference := a.historicalQuotaEstimate(f, last.at)
 		ui.Text(c, reference).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(description)
-		ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), last.at.Local().Format("01/02 15:04"))).
-			FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(timeLabel)
+		if recorded {
+			ui.Text(c, fmt.Sprintf(a.text("forecastHistoryRecorded"), last.at.Local().Format("01/02 15:04"))).
+				FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(timeLabel)
+		}
 	})
 }
 

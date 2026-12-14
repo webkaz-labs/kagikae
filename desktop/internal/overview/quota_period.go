@@ -372,6 +372,14 @@ func quotaPeriodPaceNumber(v float64) string {
 
 func quotaPeriodTime(at time.Time) string { return at.Local().Format("01/02 15:04") }
 
+// quotaPeriodShortTime drops the date when at falls on the same local day as ref.
+func quotaPeriodShortTime(at, ref time.Time) string {
+	if y, m, d := at.Local().Date(); ref.Local().Year() == y && ref.Local().Month() == m && ref.Local().Day() == d {
+		return at.Local().Format("15:04")
+	}
+	return quotaPeriodTime(at)
+}
+
 // quotaPeriodSelection is a current observation the reader can step through,
 // with the pace of the interval that ends at it.
 type quotaPeriodSelection struct {
@@ -443,8 +451,9 @@ func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, no
 					a.text("quotaPeriodCumulative"), a.text("quotaPeriodPace")).Label(a.text("quotaPeriodView"))
 			})
 		})
+		estimates := a.chartedSavedEstimates(row, current, now)
 		for _, s := range shown {
-			a.quotaPeriodChart(c.Key("quota-period:"+s.ID), s, now)
+			a.quotaPeriodChart(c.Key("quota-period:"+s.ID), s, now, estimates[windowKey(s.ID, s.Minutes)])
 		}
 	})
 }
@@ -475,6 +484,13 @@ func (a *App) quotaPeriodDescription(s quotaPeriodSeries, view quotaChartSpan, c
 	return text + "\n" + fmt.Sprintf(a.text("quotaPeriodPaceBasis"), fmt.Sprintf(a.text("quotaPeriodRateUnit"), quotaPeriodPaceNumber(s.peakRate)))
 }
 
+// quotaPeriodPreviousLegend is the visible short form of quotaPeriodPreviousLabel.
+func (a *App) quotaPeriodPreviousLegend(s quotaPeriodSeries) string {
+	end := s.previous.resetsAt
+	start := end.Add(-s.length())
+	return fmt.Sprintf(a.text("quotaPeriodPreviousShort"), quotaPeriodTime(start), quotaPeriodShortTime(end, start))
+}
+
 func (a *App) quotaPeriodPreviousLabel(s quotaPeriodSeries) string {
 	end := s.previous.resetsAt
 	return fmt.Sprintf(a.text("quotaPeriodPrevious"), quotaPeriodTime(end.Add(-s.length())), quotaPeriodTime(end))
@@ -484,14 +500,19 @@ func (a *App) quotaPeriodPreviousLabel(s quotaPeriodSeries) string {
 // reading less than fifteen minutes old, and stops showing once that is past.
 const quotaPeriodScenarioFreshness = 15 * time.Minute
 
-func (a *App) quotaPeriodScenarioText(s quotaPeriodSeries, now time.Time) string {
+// quotaPeriodScenarioText gives the visible short form, which drops today's
+// date, and the full sentence for the tooltip and assistive technology.
+func (a *App) quotaPeriodScenarioText(s quotaPeriodSeries, now time.Time) (short, full string) {
 	if s.scenario == nil || now.Sub(s.scenario.anchorAt) >= quotaPeriodScenarioFreshness {
-		return ""
+		return "", ""
 	}
-	if !s.scenario.limitBy.IsZero() {
-		return fmt.Sprintf(a.text("quotaPeriodScenarioLimit"), quotaPeriodTime(s.scenario.limitAfter), quotaPeriodTime(s.scenario.limitBy))
+	if after, by := s.scenario.limitAfter, s.scenario.limitBy; !by.IsZero() {
+		return fmt.Sprintf(a.text("quotaPeriodScenarioLimitShort"), quotaPeriodShortTime(after, now), quotaPeriodShortTime(by, after)),
+			fmt.Sprintf(a.text("quotaPeriodScenarioLimit"), quotaPeriodTime(after), quotaPeriodTime(by))
 	}
-	return fmt.Sprintf(a.text("quotaPeriodScenarioThrough"), usagePercent(s.scenario.throughUsed), quotaPeriodTime(s.scenario.throughAt))
+	used, at := usagePercent(s.scenario.throughUsed), s.scenario.throughAt
+	return fmt.Sprintf(a.text("quotaPeriodScenarioThroughShort"), used, quotaPeriodShortTime(at, now)),
+		fmt.Sprintf(a.text("quotaPeriodScenarioThrough"), used, quotaPeriodTime(at))
 }
 
 func (a *App) quotaPeriodReadout(selection quotaPeriodSelection, pace bool) string {
@@ -523,7 +544,9 @@ func (a *App) selectQuotaPeriodPoint(id string, choice quotaPeriodSelection) {
 	a.quotaPeriodPoint[id] = choice.point.at
 }
 
-func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time) {
+// quotaPeriodChart draws one period; saved is the estimate of the saved segment
+// the chart replaces, shown on its own line.
+func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time, saved savedEstimate) {
 	t := c.Theme()
 	pace := a.quotaPeriodView == quotaPeriodPaceView
 	view := s.view(a.quotaPeriodRange == quotaPeriodRecentRange, now)
@@ -553,7 +576,8 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 	const inset = 3
 	var plotWidth float32
 	ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
-		ui.Text(c, windowName(Window{ID: s.ID})+" · "+fmt.Sprintf(a.text("quotaPeriodObservations"), len(choices))).
+		// The reading count is in the chart's accessible label and tooltip.
+		ui.Text(c, windowName(Window{ID: s.ID})).
 			FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 		ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
 			ui.Column(c).Height(height).Justify(ui.SpaceBetween).Shrink(0).AccessHidden(true).Children(func() {
@@ -668,14 +692,21 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 			}
 			ui.Text(c, end).FontSize(small).TextColor(t.TextMuted)
 		})
-		if readout != "" {
-			ui.Text(c, readout).FontSize(small).AccessHidden(true)
+		// The previous period's full sentence is in the chart's accessible label.
+		ui.Row(c).FillWidth().Wrap().Justify(ui.SpaceBetween).GapX(t.Space(1)).Children(func() {
+			if readout != "" {
+				ui.Text(c, readout).FontSize(small).AccessHidden(true)
+			}
+			if s.previous != nil {
+				ui.Text(c, a.quotaPeriodPreviousLegend(s)).FontSize(small).TextColor(t.TextMuted).
+					AccessHidden(true).Tooltip(a.quotaPeriodPreviousLabel(s))
+			}
+		})
+		if saved.text != "" {
+			ui.Text(c, saved.text).FontSize(small).TextColor(t.TextMuted).Description(saved.description).Tooltip(saved.description)
 		}
-		if s.previous != nil {
-			ui.Text(c, a.quotaPeriodPreviousLabel(s)).FontSize(small).TextColor(t.TextMuted)
-		}
-		if text := a.quotaPeriodScenarioText(s, now); text != "" {
-			ui.Text(c, text).FontSize(small)
+		if short, full := a.quotaPeriodScenarioText(s, now); short != "" {
+			ui.Text(c, short).FontSize(small).Description(full).Tooltip(full)
 		}
 	})
 }

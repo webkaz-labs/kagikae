@@ -59,6 +59,14 @@
   itself never connects to a daemon it restarted. Native shows the rows in the switch
   details.
 
+- Native account details and the quota outlook repeat less text. A charted
+  period's saved estimate sits under its chart instead of on a second saved
+  line. An unavailable reason is a short word or info icon beside its period,
+  and the reasons and an unknown response time move into Estimate and response
+  details. The previous-period legend and the "Previous pace" line are shorter,
+  with the full sentence in the tooltip and for assistive technology. An outlook
+  card shows a shared recording time once.
+
 - Native account details chart every saved reading of the current 5h or 7d
   reset period with the previous period dashed at the same elapsed time, in
   Cumulative and Pace (percentage points per hour) views. Seven-day charts

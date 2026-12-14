@@ -3,6 +3,7 @@ package overview
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -252,5 +253,40 @@ func TestSavedOutlookCardOpensAccountDetailsAndReturns(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSavedOutlookShowsASharedRecordingTimeOnce(t *testing.T) {
+	a := testApp()
+	a.live = true
+	at := testNow.Add(-2 * time.Minute)
+	period := func(id string, minutes int, points ...forecastTrendPoint) Forecast {
+		return Forecast{ID: id, Minutes: minutes, ResetsAt: testNow.Add(3 * time.Hour), Trend: forecastTrend(points)}
+	}
+	shared := Account{Tool: "claude", Name: "main", QuotaHistory: quotaOverviewHistory{
+		period("five_hour", 300, forecastTrendPoint{at: at.Add(-30 * time.Minute), used: 10}, forecastTrendPoint{at: at, used: 20}),
+		period("seven_day", 10080, forecastTrendPoint{at: at.Add(-time.Hour), used: 5}, forecastTrendPoint{at: at, used: 6}),
+	}}
+	split := Account{Tool: "codex", Name: "side", QuotaHistory: quotaOverviewHistory{
+		period("five_hour", 300, forecastTrendPoint{at: at.Add(-30 * time.Minute), used: 1}, forecastTrendPoint{at: at, used: 2}),
+		period("seven_day", 10080, forecastTrendPoint{at: at.Add(-90 * time.Minute), used: 1}, forecastTrendPoint{at: at.Add(-time.Hour), used: 2}),
+	}}
+	a.Accounts = []Account{shared, split}
+	a.toggleForecast()
+	view := ui.NewTester(a.View, 450, 600)
+	recorded := func(at time.Time) string {
+		return fmt.Sprintf(a.text("forecastHistoryRecorded"), at.Local().Format("01/02 15:04"))
+	}
+	texts := view.Texts()
+	count := func(s string) int {
+		return len(slices.DeleteFunc(slices.Clone(texts), func(text string) bool { return text != s }))
+	}
+	// One heading time for the shared card, and the split card's two rows keep theirs.
+	if count(recorded(at)) != 2 || count(recorded(at.Add(-time.Hour))) != 1 {
+		t.Fatalf("recording times were not folded per card: %v", texts)
+	}
+	card, ok := view.AccessByRole(ui.RoleButton, "claude / main")
+	if !ok || strings.Count(card.Description, recorded(at)) != 2 {
+		t.Fatalf("the shared card's description lost a period's recording time: %+v", card)
 	}
 }

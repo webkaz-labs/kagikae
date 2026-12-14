@@ -142,6 +142,8 @@ Usage:
                                       explain local Claude account attribution
   kae statusline claude --warning-only
                                       save quota windows and print only the warning
+  kae approve claude [--cross-organization] [--dry-run] [--yes] [--json]
+                                      let Claude conversations move between registered accounts
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the

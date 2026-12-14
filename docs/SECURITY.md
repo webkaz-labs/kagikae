@@ -1573,6 +1573,21 @@ and a winning line that is not in the observed form reads as unknown rather
 than falling back to an earlier line. The result is never printed or
 persisted by the read.
 
+The approvals writer (`kae approve claude` and the confirmation of
+`kae use claude <account>`) holds the claude tool lock and reads the file again
+under it, so the plan shown before the lock is never what is written. It adds
+members with the value `true` only: it never removes a member and never changes
+one, so an existing `false` (an unknown format) stops it rather than turning
+true. It writes nothing when the reading is unknown, the file is missing or a
+symlink, or a move is not between well-formed UUIDs. Outside
+`/approvedAccountMoves` the decoded document must be equal before and after,
+and every byte outside that member is kept. Because Claude Code writes the file
+without kae's lock, the file is compared with the version read just before the
+atomic replace, and a difference writes nothing. After the write the file must
+read back with every added key `true`. Output and errors carry labels only.
+A shared-config run inherits approvals member by member through the
+inheritance journal, which accepts only keys in the observed form.
+
 ### Herdr session observation
 
 The explicit `herdr` source is separate from the default managed-server source.

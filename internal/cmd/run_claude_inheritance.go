@@ -210,6 +210,16 @@ func claudeRunSettings(source []byte, workspaces []string, inherited claudeRunIn
 			disabledServers[name] = true
 		}
 	}
+	// Account-move approvals are inherited member by member, and only from a
+	// reading in the observed form (docs/SECURITY.md § Claude conversation
+	// owner and account-move approvals), so a conversation the real home may
+	// move between accounts can move the same way in a shared-config run.
+	if approvals := claudeadapter.ParseAccountMoveApprovals(source); approvals.Known {
+		for _, move := range approvals.Moves() {
+			key, _ := move.Key()
+			settings["/approvedAccountMoves/"+claudeRunPointerEscape.Replace(key)] = json.RawMessage("true")
+		}
+	}
 	var servers map[string]json.RawMessage
 	_ = json.Unmarshal(fields["mcpServers"], &servers)
 	for name, server := range servers {
@@ -261,6 +271,7 @@ func isClaudeRunInheritancePointer(pointer string) bool {
 	parts := strings.Split(pointer, "/")
 	return strings.HasPrefix(pointer, "/") &&
 		((len(parts) == 3 && parts[1] == "mcpServers" && parts[2] != "") ||
+			(len(parts) == 3 && parts[1] == "approvedAccountMoves" && claudeadapter.IsAccountMoveKey(parts[2])) ||
 			(len(parts) == 4 && parts[1] == "projects" &&
 				strings.HasPrefix(parts[2], "~1") && parts[3] == "hasTrustDialogAccepted"))
 }

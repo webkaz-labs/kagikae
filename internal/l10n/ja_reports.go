@@ -509,4 +509,13 @@ var jaReports = map[string]string{
 	"Would clear the directory's profile and companion bindings": "このディレクトリのプロファイルと周辺ツールの設定を解除する予定です",
 	"Would apply profile %s and its companion bindings":          "プロファイル %s とその周辺ツールの設定を反映する予定です",
 	"Selected the new Claude shared-config login for claude/%s.": "claude/%s の共有起動で使う新しいログインを選択しました。",
+
+	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
+	"Write these approvals to Claude's configuration? [y/N]: ":             "これらの許可を Claude の設定に書き込みますか [y/N]: ",
+	"Claude conversations may move between these accounts without asking:": "Claude の会話を、確認なしで次のアカウント間で移せるようにします:",
+	"  %s -> %s (different organizations)":                                 "  %s -> %s（組織が異なる）",
+	"  %s -> %s":                                                           "  %s -> %s",
+	"No account-move approval to write.":                                   "書き込むアカウント移動の許可はありません。",
+	"Would write %d account-move approvals.":                               "アカウント移動の許可を %d 件書き込む予定です。",
+	"Wrote %d account-move approvals.":                                     "アカウント移動の許可を %d 件書き込みました。",
 }

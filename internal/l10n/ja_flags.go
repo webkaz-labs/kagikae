@@ -115,4 +115,7 @@ var jaFlags = map[string]string{
 	"additional project directory to inspect (repeatable)":                                           "追加で調べるプロジェクトのディレクトリ（複数指定可）",
 
 	"apply one directory re-bind using a review digest from its preview": "変更予定を確認した値を使い、ディレクトリの 1 つのツールを固定し直す",
+
+	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
+	"also approve pairs whose accounts are in different organizations": "組織が異なるアカウントの組も許可する",
 }

@@ -111,6 +111,8 @@ func root(args []string, newApp func(string) *App) int {
 		return cmdAdd(ctx, args[1:], newApp)
 	case "use", "u":
 		return cmdUse(ctx, args[1:], newApp)
+	case "approve":
+		return cmdApprove(ctx, args[1:], newApp)
 	case "pin", "p":
 		return cmdPin(ctx, args[1:], newApp)
 	case "unpin":
@@ -458,6 +460,8 @@ const helpUsage = `Usage:
                                       explain local Claude account attribution
   kae statusline claude --warning-only
                                       save quota windows and print only the warning
+  kae approve claude [--cross-organization] [--dry-run] [--yes] [--json]
+                                      let Claude conversations move between registered accounts
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the

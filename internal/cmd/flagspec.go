@@ -262,6 +262,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 	"sessions":   {extra: func(fs *flag.FlagSet) { registerSessionsFlags(fs, new(string)) }},
 	"uninstall":  {dryRun: true, extra: func(fs *flag.FlagSet) { registerUninstallFlags(fs, new([]string)) }},
 	"add":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerAddFlags(fs, new(bool), new(bool), new(bool), new(string)) }},
+	"approve":    {dryRun: true, extra: func(fs *flag.FlagSet) { registerApproveFlags(fs, new(bool)) }},
 	"use":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerUseFlags(fs, new(useFlagValues)) }},
 	"status":     {extra: func(fs *flag.FlagSet) { registerFullFlag(fs, new(bool)) }},
 	"statusline": {extra: func(fs *flag.FlagSet) { registerStatuslineFlags(fs, new(bool), new(bool)) }},

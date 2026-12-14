@@ -283,6 +283,76 @@
         }
       }
     },
+    "approve_pair": {
+      "description": "One directed pair of registered Claude accounts, by label",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "cross_organization"
+      ],
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "cross_organization": {
+          "type": "boolean"
+        }
+      }
+    },
+    "approve_report": {
+      "description": "kae approve claude --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "pending",
+        "approved",
+        "cross_organization",
+        "without_organization"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "pending": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/approve_pair"
+          }
+        },
+        "approved": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/approve_pair"
+          }
+        },
+        "cross_organization": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/approve_pair"
+          }
+        },
+        "without_organization": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "backup_item": {
       "type": "object",
       "additionalProperties": false,

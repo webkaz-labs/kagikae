@@ -334,3 +334,56 @@ func mustClaudeRunJSON(t *testing.T, value string) string {
 	}
 	return string(encoded)
 }
+
+// Account-move approvals of the real home reach a shared-config run member by
+// member; the run's own approvals stay, and a reading in an unknown form
+// (a false member) is not inherited at all.
+func TestClaudeRunInheritsAccountMoveApprovals(t *testing.T) {
+	ctx := context.Background()
+	shared := t.TempDir()
+	app := testApp(t, map[string]string{"CLAUDE_CONFIG_DIR": shared})
+	home := t.TempDir()
+	chdirTo(t, filepath.Join(t.TempDir(), "workspace"))
+	const (
+		main  = "11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+		main2 = "22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+		side  = "33333333-3333-4333-8333-333333333333:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	)
+	shared2main := "login:" + main2 + ">login:" + main
+	main2shared := "login:" + main + ">login:" + main2
+	local2side := "login:" + main + ">login:" + side
+	source := filepath.Join(shared, ".claude.json")
+	target := filepath.Join(home, ".claude.json")
+	writeFile(t, target, `{"approvedAccountMoves":{"`+local2side+`":true}}`)
+	writeFile(t, source, `{"approvedAccountMoves":{"`+main2shared+`":true,"`+shared2main+`":true}}`)
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+		t.Fatal(err)
+	}
+	pointer := func(key string) string { return "/approvedAccountMoves/" + key }
+	assertClaudeRunFields(t, readFile(t, target), map[string]string{
+		pointer(main2shared): "true", pointer(shared2main): "true", pointer(local2side): "true",
+	})
+
+	writeFile(t, source, `{"approvedAccountMoves":{"`+main2shared+`":false}}`)
+	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+		t.Fatal(err)
+	}
+	assertClaudeRunFields(t, readFile(t, target), map[string]string{
+		pointer(main2shared): "", pointer(shared2main): "", pointer(local2side): "true",
+	})
+}
+
+func TestClaudeRunInheritancePointerAcceptsOnlyAccountMoveKeys(t *testing.T) {
+	const key = "login:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" +
+		">login:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	for pointer, want := range map[string]bool{
+		"/approvedAccountMoves/" + key:          true,
+		"/approvedAccountMoves":                 false,
+		"/approvedAccountMoves/login:x>login:y": false,
+		"/approvedAccountMoves/" + key + "/x":   false,
+	} {
+		if got := isClaudeRunInheritancePointer(pointer); got != want {
+			t.Errorf("isClaudeRunInheritancePointer(%q) = %v, want %v", pointer, got, want)
+		}
+	}
+}

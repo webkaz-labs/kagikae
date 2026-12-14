@@ -125,6 +125,12 @@ func ReadAccountMoveApprovals(path string) AccountMoveApprovals {
 	case fileUnreadable:
 		return AccountMoveApprovals{}
 	}
+	return ParseAccountMoveApprovals(data)
+}
+
+// ParseAccountMoveApprovals is ReadAccountMoveApprovals for the bytes of a
+// .claude.json that exists.
+func ParseAccountMoveApprovals(data []byte) AccountMoveApprovals {
 	if trimmed := bytes.TrimSpace(data); len(trimmed) == 0 || trimmed[0] != '{' {
 		return AccountMoveApprovals{}
 	}
@@ -151,6 +157,12 @@ func ReadAccountMoveApprovals(path string) AccountMoveApprovals {
 		}
 	}
 	return AccountMoveApprovals{Known: true, moves: moves}
+}
+
+// IsAccountMoveKey reports whether key is a member name of the observed
+// approvedAccountMoves form.
+func IsAccountMoveKey(key string) bool {
+	return moveKeyForm.MatchString(key)
 }
 
 // SessionOwner is the login a conversation started as.

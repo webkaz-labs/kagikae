@@ -255,6 +255,7 @@ var positionalCommands = map[string]bool{
 	"sessions":     true,  // codex
 	"quota":        true,  // watch/codex/claude/list/pick/history/clear
 	"statusline":   true,  // claude
+	"approve":      true,  // claude
 	"rollback":     false, // the backup id is --to's value, not a positional
 	"completion":   true,  // <bash|zsh|fish>
 	"schema":       false,
@@ -396,6 +397,7 @@ var subcommandVerbs = map[string][]string{
 	"preservation": {"list", "restore", "rm"},
 	"backup":       {"list"},
 	"sessions":     {"codex"},
+	"approve":      {"claude"},
 	"quota":        {"watch", "codex", "claude", "list", "pick", "history", "clear"},
 	"mise":         {"init"},
 	// Not sub-verbs but the same thing structurally: a fixed run inlined at the

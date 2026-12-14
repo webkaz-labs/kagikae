@@ -996,4 +996,16 @@ var jaErrors = map[string]string{
 	"Claude shared setting %s has a local change; the previous login remains selected":       "Claude の共有設定 %s にローカル変更があります。前の認証を引き続き使用します",
 	"Claude private settings differ from the new store; the previous login remains selected": "Claude の個別設定が新しい保存先と異なります。前の認証を引き続き使用します",
 	"could not verify the saved Claude account and workspace":                                "登録済みの Claude アカウントとワークスペースの一致を確認できませんでした",
+
+	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
+	"account-move approvals are not in a known format":                                                "アカウント移動の許可が既知の形式ではありません",
+	"no Claude configuration to record account-move approvals in":                                     "アカウント移動の許可を記録する Claude の設定がありません",
+	"the Claude configuration changed while approvals were being written":                             "許可の書き込み中に Claude の設定が変わりました",
+	"the written account-move approvals did not read back":                                            "書き込んだアカウント移動の許可を読み戻せませんでした",
+	"kae approve claude requires --yes outside an interactive terminal; inspect with --dry-run first": "対話できる端末の外では kae approve claude に --yes が必要です。先に --dry-run で確認してください",
+	"the approvals were not confirmed; nothing was written":                                           "許可が確認されなかったため、何も書き込んでいません",
+	"Claude's account-move approvals are not in a format kae knows; nothing was written":              "Claude のアカウント移動の許可が kae の知らない形式のため、何も書き込んでいません",
+	"Claude has no configuration file to record approvals in; start Claude once first":                "許可を記録する Claude の設定ファイルがありません。先に Claude を一度起動してください",
+	"Claude changed its configuration while kae was writing; nothing was written, retry shortly":      "書き込み中に Claude が設定を変更したため、何も書き込んでいません。少し待ってもう一度実行してください",
+	"the account-move approvals could not be written and verified":                                    "アカウント移動の許可を書き込んで確認できませんでした",
 }

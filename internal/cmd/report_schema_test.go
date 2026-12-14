@@ -384,6 +384,7 @@ var reportSchemaTypes = []struct {
 	{"run_connection_status_report", reflect.TypeFor[codexConnectionReport]()},
 	{"run_relink_report", reflect.TypeFor[claudeRelinkReport]()},
 	{"version_report", reflect.TypeFor[versionReport]()},
+	{"approve_report", reflect.TypeFor[approveReport]()},
 	{"account_rm_report", reflect.TypeFor[accountRmReport]()},
 	{"account_rename_report", reflect.TypeFor[accountRenameReport]()},
 	{"account_set_identity_report", reflect.TypeFor[accountSetIdentityReport]()},

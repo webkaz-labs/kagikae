@@ -13,7 +13,7 @@ import (
 // omitted to keep the list tidy). Surfaced through `kae __complete commands`.
 // Keep in lockstep with root().
 var completionCommands = []string{
-	"init", "edit", "doctor", "add", "use", "pin", "unpin", "uninstall", "relogin", "run", "env",
+	"init", "edit", "doctor", "add", "use", "approve", "pin", "unpin", "uninstall", "relogin", "run", "env",
 	"companion", "mise", "accounts", "ls", "open", "cd", "account", "profile", "status",
 	"backup", "preservation", "sessions", "quota", "statusline", "rollback", "completion", "schema", "version", "help",
 }
@@ -476,6 +476,11 @@ _kae() {
         COMPREPLY=( $(compgen -W "claude" -- "$cur") )
       fi
       ;;
+    approve)
+      if [ "$np" -eq 0 ]; then
+        COMPREPLY=( $(compgen -W "claude" -- "$cur") )
+      fi
+      ;;
     backup)
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "list" -- "$cur") )
@@ -710,6 +715,11 @@ _kae() {
       fi
       ;;
     statusline)
+      if (( np == 0 )); then
+        compadd -- claude
+      fi
+      ;;
+    approve)
       if (( np == 0 )); then
         compadd -- claude
       fi
@@ -970,6 +980,10 @@ function __kae_complete
                 printf '%s\n' watch codex claude list pick history clear
             end
         case statusline
+            if test $np -eq 0
+                printf '%s\n' claude
+            end
+        case approve
             if test $np -eq 0
                 printf '%s\n' claude
             end

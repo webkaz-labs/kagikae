@@ -1,0 +1,232 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/textui"
+)
+
+// Fictional identifiers: main and alt share an organization, side is in
+// another one and beta's saved login names none.
+const (
+	approveMainUUID = "11111111-1111-4111-8111-111111111111"
+	approveAltUUID  = "22222222-2222-4222-8222-222222222222"
+	approveSideUUID = "33333333-3333-4333-8333-333333333333"
+	approveBetaUUID = "44444444-4444-4444-8444-444444444444"
+	approveOrgA     = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	approveOrgB     = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+)
+
+func approveKey(fromUUID, fromOrg, toUUID, toOrg string) string {
+	return "login:" + fromUUID + ":" + fromOrg + ">login:" + toUUID + ":" + toOrg
+}
+
+// approveApp registers main, alt, side and beta, then leaves the real home's
+// .claude.json approving alt -> main only.
+func approveApp(t *testing.T) (*App, string) {
+	t.Helper()
+	app := testApp(t, nil)
+	ctx := context.Background()
+	config := filepath.Join(app.Env.Home, ".claude.json")
+	for _, acc := range []struct{ name, uuid, org string }{
+		{"main", approveMainUUID, approveOrgA},
+		{"alt", approveAltUUID, approveOrgA},
+		{"side", approveSideUUID, approveOrgB},
+		{"beta", approveBetaUUID, ""},
+	} {
+		writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
+			`{"claudeAiOauth":{"accessToken":"`+acc.name+`-token","subscriptionType":"max"}}`)
+		org := ""
+		if acc.org != "" {
+			org = `,"organizationUuid":"` + acc.org + `"`
+		}
+		writeFile(t, config, `{"oauthAccount":{"accountUuid":"`+acc.uuid+`","emailAddress":"you@example.com"`+org+`}}`)
+		code, out := captureStdout(t, func() int {
+			return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, acc.name)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	writeFile(t, config, `{"approvedAccountMoves":{"`+approveKey(approveAltUUID, approveOrgA, approveMainUUID, approveOrgA)+`":true},"theme":"dark"}`)
+	return app, config
+}
+
+func pairLabels(pairs []approvePair) string {
+	var labels []string
+	for _, pair := range pairs {
+		labels = append(labels, pair.From+">"+pair.To)
+	}
+	return strings.Join(labels, ",")
+}
+
+func TestApproveClaude(t *testing.T) {
+	mainToAlt := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
+	altToMain := approveKey(approveAltUUID, approveOrgA, approveMainUUID, approveOrgA)
+	mainToSide := approveKey(approveMainUUID, approveOrgA, approveSideUUID, approveOrgB)
+	for _, tc := range []struct {
+		name              string
+		opts              commonOpts
+		cross             bool
+		exit              int
+		pending, crossOut string
+		written, absent   []string
+	}{
+		{
+			name: "dry run plans the pairs in one organization and writes nothing",
+			opts: commonOpts{Format: formatJSON, DryRun: true}, exit: constants.ExitOK,
+			pending: "main>alt", crossOut: "alt>side,main>side,side>alt,side>main",
+			written: []string{altToMain}, absent: []string{mainToAlt},
+		},
+		{
+			name: "--yes writes the pairs in one organization",
+			opts: commonOpts{Format: formatJSON, Yes: true}, exit: constants.ExitOK,
+			pending: "main>alt", crossOut: "alt>side,main>side,side>alt,side>main",
+			written: []string{altToMain, mainToAlt}, absent: []string{mainToSide},
+		},
+		{
+			name: "--cross-organization adds the pairs across organizations",
+			opts: commonOpts{Format: formatJSON, Yes: true}, cross: true, exit: constants.ExitOK,
+			pending: "alt>side,main>alt,main>side,side>alt,side>main",
+			written: []string{altToMain, mainToAlt, mainToSide},
+		},
+		{
+			name: "without a terminal or --yes nothing is written",
+			opts: commonOpts{Format: formatJSON}, exit: constants.ExitUsage,
+			written: []string{altToMain}, absent: []string{mainToAlt},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, config := approveApp(t)
+			code, out := captureStdout(t, func() int {
+				return runApproveClaude(context.Background(), app, tc.opts, tc.cross)
+			})
+			mustExit(t, tc.exit, code, out)
+			for _, private := range []string{approveMainUUID, approveOrgA, "you@example.com"} {
+				if strings.Contains(out, private) {
+					t.Errorf("output names %q: %s", private, out)
+				}
+			}
+			if tc.exit == constants.ExitOK {
+				report := decodeReport[approveReport](t, out, "approve_report")
+				if got := pairLabels(report.Pending); got != tc.pending {
+					t.Errorf("pending = %s, want %s", got, tc.pending)
+				}
+				if got := pairLabels(report.CrossOrganization); got != tc.crossOut {
+					t.Errorf("cross_organization = %s, want %s", got, tc.crossOut)
+				}
+				if got := pairLabels(report.Approved); got != "alt>main" {
+					t.Errorf("approved = %s, want alt>main", got)
+				}
+				if strings.Join(report.WithoutOrganization, ",") != "beta" {
+					t.Errorf("without_organization = %v, want beta", report.WithoutOrganization)
+				}
+				if report.DryRun != tc.opts.DryRun {
+					t.Errorf("dry_run = %v", report.DryRun)
+				}
+			}
+			got := readFile(t, config)
+			for _, key := range tc.written {
+				if !strings.Contains(got, `"`+key+`": true`) && !strings.Contains(got, `"`+key+`":true`) {
+					t.Errorf("%s not approved in %s", key, got)
+				}
+			}
+			for _, key := range tc.absent {
+				if strings.Contains(got, key) {
+					t.Errorf("%s written in %s", key, got)
+				}
+			}
+			if !strings.Contains(got, `"theme":"dark"`) {
+				t.Errorf("another member changed: %s", got)
+			}
+		})
+	}
+}
+
+func TestApproveClaudeAsksOnTheTerminal(t *testing.T) {
+	mainToAlt := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
+	for _, tc := range []struct {
+		answer string
+		exit   int
+		write  bool
+	}{
+		{"y\n", constants.ExitOK, true},
+		{"n\n", constants.ExitUnsafeRefused, false},
+		{"\n", constants.ExitUnsafeRefused, false},
+	} {
+		t.Run(strings.TrimSpace(tc.answer), func(t *testing.T) {
+			app, config := approveApp(t)
+			term := &bytes.Buffer{}
+			term.WriteString(tc.answer)
+			app.openTerminal = func() (*textui.Terminal, bool) { return &textui.Terminal{}, true }
+			app.terminalIOForTest = term
+			code, out := captureStdout(t, func() int {
+				return runApproveClaude(context.Background(), app, commonOpts{Format: formatText}, false)
+			})
+			mustExit(t, tc.exit, code, out)
+			if !strings.Contains(out, "main -> alt") || strings.Contains(out, approveMainUUID) {
+				t.Errorf("the plan is not shown by label: %s", out)
+			}
+			if got := strings.Contains(readFile(t, config), mainToAlt); got != tc.write {
+				t.Errorf("written = %v, want %v", got, tc.write)
+			}
+		})
+	}
+}
+
+func TestApproveClaudeRefusesAnUnknownFormat(t *testing.T) {
+	app, config := approveApp(t)
+	const unknown = `{"approvedAccountMoves":{"something":false}}`
+	writeFile(t, config, unknown)
+	code, out := captureStdout(t, func() int {
+		return runApproveClaude(context.Background(), app, commonOpts{Format: formatJSON, Yes: true}, false)
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out)
+	if got := readFile(t, config); got != unknown {
+		t.Fatalf("file changed: %s", got)
+	}
+}
+
+// kae use claude <account> on a terminal offers the approval of the move from
+// the live account; any answer switches, and without a terminal it never asks.
+func TestUseClaudeOffersTheMoveApproval(t *testing.T) {
+	mainToAlt := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
+	for _, tc := range []struct {
+		name     string
+		terminal bool
+		answer   string
+		write    bool
+	}{
+		{"yes writes, then switches", true, "y\n", true},
+		{"no still switches", true, "n\n", false},
+		{"no terminal does not ask", false, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, config := approveApp(t)
+			writeFile(t, config, `{"oauthAccount":{"accountUuid":"`+approveMainUUID+`","emailAddress":"you@example.com","organizationUuid":"`+approveOrgA+`"},"theme":"dark"}`)
+			term := &bytes.Buffer{}
+			term.WriteString(tc.answer)
+			if tc.terminal {
+				app.openTerminal = func() (*textui.Terminal, bool) { return &textui.Terminal{}, true }
+				app.terminalIOForTest = term
+			}
+			code, out := captureStdout(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "alt")
+			})
+			mustExit(t, constants.ExitOK, code, out)
+			got := readFile(t, config)
+			if strings.Contains(got, mainToAlt) != tc.write {
+				t.Errorf("approval written = %v, want %v: %s", !tc.write, tc.write, got)
+			}
+			if !strings.Contains(got, approveAltUUID) {
+				t.Errorf("the switch to alt did not happen: %s", got)
+			}
+			if tc.terminal && !strings.Contains(out, "main -> alt") {
+				t.Errorf("the pair was not shown: %s", out)
+			}
+		})
+	}
+}

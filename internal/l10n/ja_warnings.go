@@ -411,4 +411,11 @@ var jaWarnings = map[string]string{
 	"%d tools need a re-login before use: %s": "使う前に再ログインが必要なツールが %d 個あります: %s",
 	// relogin_claude_renewal.go.
 	"could not record the rejected Claude renewal for claude/%s in the state file": "提供元が拒否した claude/%s の Claude のリフレッシュを状態ファイルに記録できませんでした",
+
+	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
+	"%d pairs across organizations were left out; add --cross-organization to include them": "組織をまたぐ %d 組は含めていません。含めるには --cross-organization を付けてください",
+	"claude/%s has no organization in its saved login, so no pair with it can be written":   "claude/%s は保存済みログインに組織がないため、このアカウントを含む組は書き込めません",
+
+	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
+	"the account-move approval was not written (%s); switching anyway": "アカウント移動の許可は書き込んでいません（%s）。切り替えは続けます",
 }

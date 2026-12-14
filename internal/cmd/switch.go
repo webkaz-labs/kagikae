@@ -125,6 +125,9 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 			app.nextQuotaHandoff = make(quotaHandoff)
 		}
 	}
+	if target == constants.ToolClaude && name != "" && !opts.DryRun && opts.Format != formatJSON {
+		app.offerClaudeMoveApproval(ctx, name)
+	}
 	report, err := buildSwitch(ctx, app, opts, target, name)
 	if err != nil {
 		return finish(opts, err)

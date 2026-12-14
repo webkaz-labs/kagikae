@@ -142,6 +142,8 @@ func claudeRenewalStatus(report automaticRenewalReport) string {
 		return "claudeRenewalScheduled"
 	case "job_not_registered":
 		return "claudeRenewalNotRegistered"
+	case claudeRenewalBindingStaleStatus:
+		return "claudeRenewalStopped"
 	case "config_missing":
 		return "claudeRenewalSetupRequired"
 	case "disabled":
@@ -172,6 +174,7 @@ func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 			case "job_binding_missing", "job_unverified":
 				a.renewalSettingsStatus(c, "claudeRenewalBindingMissing")
 			}
+			a.renewalDetails(c, r, "claude")
 		}
 	}, func() {
 		if action, label := claudeRenewalPrimaryAction(r); action != "" {
@@ -193,7 +196,7 @@ func claudeRenewalPrimaryAction(r *automaticRenewal) (action, label string) {
 		return "disable", "claudeRenewalRetryDisable"
 	}
 	switch r.report.status {
-	case "active":
+	case "active", claudeRenewalBindingStaleStatus:
 		return "disable", "automaticRenewalDisable"
 	case "job_not_registered":
 		return "enable", "claudeRenewalRegister"

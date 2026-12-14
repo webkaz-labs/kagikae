@@ -17,14 +17,39 @@ import (
 const automaticRenewalTimeout = 20 * time.Second
 
 type automaticRenewalReport struct {
-	status                          string
-	running                         bool
-	reason                          string
+	status  string
+	running bool
+	reason  string
+	// stopped: the CLI reported job_binding_stale, so the job is on but does
+	// nothing until it is enabled again; stoppedAt is when the job recorded it.
+	stopped                         bool
+	stoppedAt                       time.Time
+	lastChecks                      []automaticRenewalCheck
 	pendingBrowserAccounts          []string
 	ordinaryReloginAccount          string
 	ordinaryReloginGeneration       quotaRecordTime
 	ordinaryStore                   ordinaryClaudeStoreEstimate
 	ordinaryStoreObservationAllowed bool
+}
+
+// automaticRenewalCheck is one account's row of the job's check record
+// (docs/CLI.md § Automatic login maintenance): names, tokens and times only.
+type automaticRenewalCheck struct {
+	Account        string    `json:"account"`
+	CheckedAt      time.Time `json:"checked_at"`
+	Result         string    `json:"result"`
+	Reason         string    `json:"reason,omitempty"`
+	LoginExpiresAt time.Time `json:"login_expires_at,omitzero"`
+}
+
+const (
+	automaticJobBindingStale        = "job_binding_stale"
+	automaticCheckProfileNotReady   = "browser_profile_not_ready"
+	claudeRenewalBindingStaleStatus = "binding_stale"
+)
+
+var automaticCheckResults = []string{
+	"not_due", "refreshed", "refresh_unconfirmed", "renewal_due", "retry_later", "relogin_soon", "relogin_needed", "unavailable",
 }
 
 type ordinaryClaudeStoreEstimate struct {
@@ -106,7 +131,7 @@ func (a *App) ordinaryClaudeReloginDue(row Account) bool {
 	return !a.localQuotaOnly() && !renewal.failed && renewal.report.status == "active" &&
 		row.Name == renewal.report.ordinaryReloginAccount && !row.QuotaGeneration.IsZero() &&
 		row.QuotaGeneration.Equal(renewal.report.ordinaryReloginGeneration.Time) &&
-		a.canCopyClaudeGlobalRelogin(row) && sameAccountRegistration(row, claudeRegistration(a.Accounts, row.Name))
+		a.selectedClaudeGlobalAccount(row) && sameAccountRegistration(row, claudeRegistration(a.Accounts, row.Name))
 }
 
 func (a *App) retireReloginApproval(row Account) {
@@ -166,7 +191,8 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		}
 	case "disable":
 		canDisable := r.report.status == "enabled" || claude && (r.report.status == "active" ||
-			r.report.status == "job_not_registered" || r.report.claudeCleanupPending())
+			r.report.status == "job_not_registered" || r.report.status == claudeRenewalBindingStaleStatus ||
+			r.report.claudeCleanupPending())
 		if r.failed || !canDisable || a.collectionBusy {
 			return
 		}
@@ -244,7 +270,8 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 				r.failed = !ok && (!stableChanged || action == "status")
 				if ok {
 					if action != "status" {
-						report.pendingBrowserAccounts = r.report.pendingBrowserAccounts
+						// Only a status read carries the check record.
+						report.pendingBrowserAccounts, report.lastChecks = r.report.pendingBrowserAccounts, r.report.lastChecks
 						report.ordinaryStore = ordinaryClaudeStoreEstimate{}
 						r.ordinaryDeadlineReadAt = time.Time{}
 					} else if includeOrdinaryDeadline && report.status == "active" {
@@ -274,10 +301,14 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 }
 
 type automaticRenewalWire struct {
-	Schema                 int      `json:"schema_version"`
-	Status                 string   `json:"status"`
-	Running                *bool    `json:"running"`
-	PendingBrowserAccounts []string `json:"pending_browser_accounts,omitempty"`
+	Schema                 int                     `json:"schema_version"`
+	Status                 string                  `json:"status"`
+	Running                *bool                   `json:"running"`
+	PendingBrowserAccounts []string                `json:"pending_browser_accounts,omitempty"`
+	Reason                 string                  `json:"reason"`
+	LastChecks             []automaticRenewalCheck `json:"last_checks"`
+	JobStoppedReason       string                  `json:"job_stopped_reason"`
+	JobStoppedAt           time.Time               `json:"job_stopped_at"`
 }
 
 func decodeAutomaticRenewal(raw []byte) (automaticRenewalReport, bool) {
@@ -289,14 +320,13 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		return automaticRenewalReport{}, false
 	}
 	var wire automaticRenewalWire
-	var reason, ordinaryAccount string
+	var ordinaryAccount string
 	var ordinaryGeneration quotaRecordTime
 	var ordinaryStore ordinaryClaudeStoreEstimate
 	var ordinaryObservationAllowed bool
 	if claude {
 		var response struct {
 			automaticRenewalWire
-			Reason                          string         `json:"reason"`
 			OrdinaryReloginAccount          string         `json:"ordinary_relogin_account"`
 			OrdinaryReloginGeneration       jsontext.Value `json:"ordinary_relogin_generation"`
 			OrdinaryStoreDeadline           time.Time      `json:"ordinary_store_deadline"`
@@ -307,7 +337,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		if json.Unmarshal(raw, &response, json.RejectUnknownMembers(true)) != nil {
 			return automaticRenewalReport{}, false
 		}
-		wire, reason = response.automaticRenewalWire, response.Reason
+		wire = response.automaticRenewalWire
 		ordinaryAccount, ordinaryStore.deadline = response.OrdinaryReloginAccount, response.OrdinaryStoreDeadline
 		if response.OrdinaryReloginGeneration != nil &&
 			(ordinaryAccount == "" || json.Unmarshal(response.OrdinaryReloginGeneration, &ordinaryGeneration) != nil ||
@@ -341,6 +371,10 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 			return automaticRenewalReport{}, false
 		}
 	}
+	if !validAutomaticChecks(tool, wire.LastChecks) || (wire.JobStoppedReason == "") != wire.JobStoppedAt.IsZero() ||
+		wire.JobStoppedReason != "" && wire.JobStoppedReason != automaticJobBindingStale {
+		return automaticRenewalReport{}, false
+	}
 	if ordinaryAccount != "" && (wire.Status != "active" ||
 		!(switchTarget{Tool: "claude", Account: ordinaryAccount, Mode: switchIsolated}).eligible()) {
 		return automaticRenewalReport{}, false
@@ -348,9 +382,13 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 	if (!ordinaryStore.deadline.IsZero() || ordinaryObservationAllowed) && wire.Status != "active" {
 		return automaticRenewalReport{}, false
 	}
-	report, ok := decodeAutomaticRenewalStatus(wire, reason, claude)
+	report, ok := decodeAutomaticRenewalStatus(wire, claude)
 	if ok {
 		report.pendingBrowserAccounts = wire.PendingBrowserAccounts
+		report.lastChecks = wire.LastChecks
+		if report.stopped {
+			report.stoppedAt = wire.JobStoppedAt
+		}
 		report.ordinaryReloginAccount = ordinaryAccount
 		report.ordinaryReloginGeneration = ordinaryGeneration
 		report.ordinaryStore = ordinaryStore
@@ -359,7 +397,8 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 	return report, ok
 }
 
-func decodeAutomaticRenewalStatus(wire automaticRenewalWire, reason string, claude bool) (automaticRenewalReport, bool) {
+func decodeAutomaticRenewalStatus(wire automaticRenewalWire, claude bool) (automaticRenewalReport, bool) {
+	reason := wire.Reason
 	if claude {
 		switch wire.Status {
 		case "unconfigured":
@@ -382,12 +421,21 @@ func decodeAutomaticRenewalStatus(wire automaticRenewalWire, reason string, clau
 			}
 		case "unsupported":
 			if !*wire.Running {
-				if reason == "job_not_registered" {
+				switch reason {
+				case "job_not_registered":
 					return automaticRenewalReport{status: "job_not_registered"}, true
+				case automaticJobBindingStale:
+					return automaticRenewalReport{status: claudeRenewalBindingStaleStatus, reason: reason, stopped: true}, true
 				}
 				return automaticRenewalReport{status: "unsupported"}, true
 			}
 		}
+		return automaticRenewalReport{}, false
+	}
+	switch {
+	case reason == automaticJobBindingStale && wire.Status == "enabled" && !*wire.Running:
+		return automaticRenewalReport{status: wire.Status, reason: reason, stopped: true}, true
+	case reason != "":
 		return automaticRenewalReport{}, false
 	}
 	switch wire.Status {
@@ -396,6 +444,21 @@ func decodeAutomaticRenewalStatus(wire automaticRenewalWire, reason string, clau
 	default:
 		return automaticRenewalReport{}, false
 	}
+}
+
+// validAutomaticChecks accepts one row per account whose name could be a
+// switch target, with a known result token and an optional known reason.
+func validAutomaticChecks(tool string, checks []automaticRenewalCheck) bool {
+	seen := make(map[string]bool, len(checks))
+	for _, check := range checks {
+		if seen[check.Account] || !(switchTarget{Tool: tool, Account: check.Account, Mode: switchIsolated}).eligible() ||
+			check.CheckedAt.IsZero() || !slices.Contains(automaticCheckResults, check.Result) ||
+			check.Reason != "" && check.Reason != automaticCheckProfileNotReady {
+			return false
+		}
+		seen[check.Account] = true
+	}
+	return true
 }
 
 func (a *App) automaticRenewalConsent(c *ui.Context) {
@@ -459,6 +522,7 @@ func (a *App) codexRenewalSettings(c *ui.Context, busy bool) {
 	}
 	settingsRow(c.Key("settings-renewal-codex-row"), "Codex", 3, func() {
 		a.renewalSettingsStatus(c, state)
+		a.renewalDetails(c, r, "codex")
 	}, func() {
 		switch {
 		case r.failed:
@@ -515,10 +579,52 @@ func (a *App) renewalSettingsStatus(c *ui.Context, key string) {
 		if c.Preferences().HighContrast {
 			color = t.Text
 		}
+	case "claudeRenewalStopped":
+		label, icon, color, role = a.text("settingsRenewalJobStopped"), "warning", t.Warning, ui.RoleAlert
 	case "claudeRenewalSetupRequired", "claudeRenewalCleanupPending", "claudeRenewalBindingMissing":
 		icon, color, role = "warning", t.Warning, ui.RoleAlert
 	}
 	settingsStatus(c, full, label, icon, color, role)
+}
+
+// renewalDetails states what a provider's job does or, when it stopped, why
+// and how to resume it, then lists its last check of each account
+// (desktop/DESIGN.md). Lines name accounts
+// only; the report carries no email.
+func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
+	report := r.report
+	if r.request != nil || r.failed || !(report.status == "enabled" || report.status == "active" ||
+		report.status == "job_not_registered" || report.stopped) {
+		return
+	}
+	t := c.Theme()
+	line := func(text string) ui.Element { return ui.Text(c, text).FillWidth().FontSize(t.Rem(.8)) }
+	switch {
+	case report.stopped:
+		line(a.text("automaticRenewalStopped:" + tool))
+		if !report.stoppedAt.IsZero() {
+			line(fmt.Sprintf(a.text("automaticRenewalStoppedAt"), report.stoppedAt.Local().Format(localDateTimeMinutes)))
+		}
+		line(a.text("automaticRenewalResume:" + tool))
+	case report.status != "job_not_registered":
+		line(a.text("automaticRenewalJob:" + tool)).TextColor(t.TextMuted)
+	}
+	for _, check := range report.lastChecks {
+		line(a.automaticCheckLine(tool, check)).TextColor(t.TextMuted)
+	}
+}
+
+func (a *App) automaticCheckLine(tool string, check automaticRenewalCheck) string {
+	checked, result := check.CheckedAt.Local().Format(localDateTimeMinutes), a.text("automaticCheck:"+check.Result)
+	text := fmt.Sprintf(a.text("automaticRenewalLastCheck"), tool, check.Account, checked, result)
+	if !check.LoginExpiresAt.IsZero() {
+		text = fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), tool, check.Account, checked, result,
+			check.LoginExpiresAt.Local().Format(localDateTimeMinutes))
+	}
+	if check.Reason == automaticCheckProfileNotReady {
+		text += " " + a.text("automaticCheckProfileNotReady")
+	}
+	return text
 }
 
 func (a *App) renewalSettingsRetry(c *ui.Context, key, provider string) ui.Element {

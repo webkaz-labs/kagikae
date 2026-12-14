@@ -706,6 +706,7 @@ func TestClaudeAutomaticRenewalReportDistinguishesSetupAndRegistration(t *testin
 		{"unconfigured", "config_missing", "config_missing", "claudeRenewalSetupRequired", ""},
 		{"unsupported", "job_not_registered", "job_not_registered", "claudeRenewalNotRegistered", "enable"},
 		{"unsupported", "renewal_route_unavailable", "unsupported", "claudeRenewalUnavailable", ""},
+		{"unsupported", "job_binding_stale", claudeRenewalBindingStaleStatus, "claudeRenewalStopped", "disable"},
 	} {
 		raw := fmt.Appendf(nil, `{"schema_version":1,"status":%q,"running":false,"reason":%q}`, tc.status, tc.reason)
 		report, ok := decodeToolAutomaticRenewal(raw, true)

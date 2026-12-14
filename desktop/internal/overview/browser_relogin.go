@@ -1105,7 +1105,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		setup()
 	}
 	verifyAvailable := applyMode != browserApplyPrepared && (action == nil || !action.dedicatedMissing)
-	copyGlobal := a.canCopyClaudeGlobalRelogin(row) && !a.ordinaryClaudeReloginDue(row)
+	copyGlobal := a.canCopyClaudeRelogin(row) && !a.ordinaryClaudeReloginDue(row)
 	if !verifyAvailable && !setupAvailable && !copyGlobal {
 		return
 	}

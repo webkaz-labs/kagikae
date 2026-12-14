@@ -42,14 +42,25 @@ func TestManagementReloginGuideWithdrawsExpiredCodexLoginWhileIdle(t *testing.T)
 	}
 }
 
-func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
+// claudeCommand is the relogin_command the CLI reports for a Claude account.
+func claudeCommand(name string) []string { return []string{"kae", "relogin", "claude", name} }
+
+func withReloginCommand(row Account, argv ...string) Account {
+	row.ReloginCommand = argv
+	if argv == nil {
+		row.ReloginCommand = []string{}
+	}
+	return row
+}
+
+func TestClaudeGlobalReloginGuideCopiesCLICommand(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Error("copying the command invoked the runner")
 		return runner.ReadResult{}, errRead
 	})
 	a.Manage = func() {}
 	a.Publish = func(func()) { t.Error("copying published a CLI result") }
-	row := Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "expiring"}
+	row := Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "expiring", ReloginCommand: claudeCommand("side")}
 	a.Accounts = []Account{row}
 	view := ui.NewTester(a.View, 360, 600)
 	if err := view.Click(a.text("reloginGuide") + " · claude / side"); err != nil {
@@ -75,8 +86,8 @@ func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
 		t.Fatal("denied copy did not preserve the clipboard and show feedback", err, guide.Texts())
 	}
 	guide.FailClipboard(nil)
-	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "kae relogin claude side --scope global" || !guide.HasText(a.text("reloginClaudeGlobalCopied")) {
-		t.Fatal("the copy action did not copy the exact account and scope", err, guide.Clipboard(), guide.Texts())
+	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "kae relogin claude side" || !guide.HasText(a.text("reloginClaudeGlobalCopied")) {
+		t.Fatal("the copy action did not copy the CLI's relogin_command", err, guide.Clipboard(), guide.Texts())
 	}
 	a.setManagementSection(managementAccount)
 	a.ManagementAccount = row.key()
@@ -99,9 +110,20 @@ func TestClaudeGlobalReloginGuideCopiesExactScope(t *testing.T) {
 		{"unsafe name", "claude/side;true", []Account{{Tool: "claude", Name: "side;true", Active: true, GlobalMode: "shared"}}},
 		{"flag-like name", "claude/--yes", []Account{{Tool: "claude", Name: "--yes", Active: true, GlobalMode: "shared"}}},
 		{"other tool", "codex/side", []Account{{Tool: "codex", Name: "side", Active: true, GlobalMode: "shared"}}},
+		// The app copies only the CLI's command for this account, never one it composes.
+		{"no command", row.key(), []Account{withReloginCommand(row)}},
+		{"global scope", row.key(), []Account{withReloginCommand(row, "kae", "relogin", "claude", "side", "--scope", "global")}},
+		{"another account", row.key(), []Account{withReloginCommand(row, claudeCommand("main")...)}},
+		{"another tool", row.key(), []Account{withReloginCommand(row, "kae", "relogin", "codex", "side")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a.Accounts = tc.rows
+			rows := slices.Clone(tc.rows)
+			for i := range rows {
+				if rows[i].ReloginCommand == nil {
+					rows[i].ReloginCommand = []string{"kae", "relogin", rows[i].Tool, rows[i].Name}
+				}
+			}
+			a.Accounts = rows
 			if a.managementOrigin != reloginGuidePrefix+tc.key {
 				a.enterReloginGuide(tc.key, reloginFromOverview)
 			}
@@ -165,8 +187,8 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 	a.Japanese = true
 	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 	a.Accounts = []Account{
-		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: generation},
-		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: generation, ReloginCommand: claudeCommand("main")},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", ReloginCommand: claudeCommand("side")},
 	}
 	a.claudeRenewal.report = automaticRenewalReport{
 		status: "active", ordinaryReloginAccount: "main", ordinaryReloginGeneration: generation,
@@ -226,7 +248,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		if !view.Focused(a.text("reloginBrowserReview")) {
 			t.Fatal("the ordinary estimate displaced the managed primary action", view.Texts())
 		}
-		if err := view.Click(copyLabel); err != nil || view.Clipboard() != "kae relogin claude main --scope global" {
+		if err := view.Click(copyLabel); err != nil || view.Clipboard() != "kae relogin claude main" {
 			t.Fatal("the ordinary command was not available in the panel", err, view.Clipboard(), view.Texts())
 		}
 		a.Accounts[0].QuotaGeneration = quotaRecordTime{Time: testNow}
@@ -262,7 +284,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		t.Fatal("held Enter copied the ordinary command", view.Clipboard())
 	}
 	view.Key(0, ui.KeyEnter)
-	if view.Clipboard() != "kae relogin claude main --scope global" {
+	if view.Clipboard() != "kae relogin claude main" {
 		t.Fatal("Enter did not copy the ordinary command", view.Clipboard())
 	}
 }
@@ -379,6 +401,9 @@ func TestReloginGuideNavigation(t *testing.T) {
 			}
 			target.Credential = "expiring"
 			target.ReloginBy = time.Date(2026, 11, 20, 17, 48, 21, 0, time.Local)
+			if tc.tool == "claude" {
+				target.ReloginCommand = claudeCommand("side")
+			}
 			a.accountObservedAt = testNow
 			checked := "保存済み認証の確認時刻: " + testNow.Local().Format("2006-01-02 15:04:05")
 			opened := false
@@ -449,9 +474,27 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if !exists || !help.Expanded {
 				t.Fatal("terminal recovery disclosure did not expand")
 			}
-			for _, text := range []string{a.text("reloginChecks"), "kae status\nkae ls --pins", "kae relogin " + tc.tool, "kae add --restore " + tc.tool + " <account>"} {
+			// Claude has one re-login, the CLI's relogin_command, beside the
+			// command for a directory bound to an older per-account store.
+			want, absent := []string{"kae add --restore " + tc.tool + " <account>"}, []string{a.text("reloginCommandCopy")}
+			if tc.tool == "claude" {
+				want, absent = []string{"kae relogin claude side", a.text("reloginClaudeCommand")}, []string{"kae add --restore claude <account>", a.text("reloginGlobalCurrent")}
+			}
+			for _, text := range append([]string{a.text("reloginChecks"), "kae status\nkae ls --pins", "kae relogin " + tc.tool}, want...) {
 				if !management.HasText(text) {
 					t.Fatal("expanded terminal guidance missing", text, management.Texts())
+				}
+			}
+			for _, text := range absent {
+				if management.HasText(text) {
+					t.Fatal("expanded terminal guidance kept", text, management.Texts())
+				}
+			}
+			if tc.tool == "claude" {
+				management.SetClipboard("existing")
+				if err := management.Click(a.text("reloginCommandCopy")); err != nil || management.Clipboard() != "kae relogin claude side" ||
+					!management.HasText(a.text("reloginClaudeGlobalCopied")) {
+					t.Fatal("terminal recovery did not copy the CLI's relogin_command", err, management.Clipboard())
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), namePrefix+"-expanded", management.Image())
@@ -594,7 +637,8 @@ func TestReloginGuideRefresh(t *testing.T) {
 			a.ManagementAccount = "claude/main"
 			expires := a.Now().Add(30 * time.Minute)
 			snapshot := quotaSnapshot{ObservedAt: a.Now(), Accounts: []quotaAccount{
-				{Tool: "claude", Name: "main"}, {Tool: "claude", Name: "side", Credential: "expiring", ReloginBy: expires},
+				{Tool: "claude", Name: "main", ReloginCommand: claudeCommand("main")},
+				{Tool: "claude", Name: "side", Credential: "expiring", ReloginBy: expires, ReloginCommand: claudeCommand("side")},
 			}}
 			a.applyQuota(snapshot)
 			overview := ui.NewTester(a.View, 360, 600)
@@ -620,8 +664,8 @@ func TestReloginGuideRefresh(t *testing.T) {
 			a.applyQuota(snapshot)
 			management.Frame()
 			writeTestPNG(t, os.Getenv("KAE_RELOGIN_GUIDE_RENDER_DIR"), "refreshed-"+tc.name, management.Image())
-			if !management.HasText(command) || !management.HasText("kae add --restore claude <account>") {
-				t.Fatal("refresh removed the opened recovery instructions")
+			if !management.HasText(command) || !management.HasText("kae relogin claude side") {
+				t.Fatal("refresh removed the opened recovery instructions", management.Texts())
 			}
 			if !management.HasText(a.text("reloginScope")) || management.HasText(deadline) {
 				t.Fatal("refreshed guide lost its scope or retained an expiring-only deadline")

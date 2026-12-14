@@ -90,7 +90,7 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 	const badge = "Ordinary est. 12/19"
 	const header = "Claude · " + deadline
 	main, side := a.Accounts[0], a.Accounts[1]
-	if !a.canCopyClaudeGlobalRelogin(main) || a.ordinaryClaudeReloginDue(main) || a.reloginApprovalPending(main) {
+	if !a.selectedClaudeGlobalAccount(main) || a.ordinaryClaudeReloginDue(main) || a.reloginApprovalPending(main) {
 		t.Fatal("the named estimate changed re-login action eligibility")
 	}
 	if label, description, dated := a.quotaAuthLabel(main); label != badge || !strings.HasPrefix(description, deadline) || !dated {

@@ -394,7 +394,7 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 		saved := a.text("authSnapshot") + ": " + a.credentialSummary(row)
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 			a.managementAccountMarks(c, row, saved)
-			if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeGlobalRelogin(row) || a.reloginGuideAvailable(row) {
+			if browser := a.canBrowserRelogin(row); browser || a.canCopyClaudeRelogin(row) || a.reloginGuideAvailable(row) {
 				label := "reloginGuide"
 				if browser {
 					label = "reloginBrowserOpenGuide"
@@ -470,7 +470,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 			return
 		}
 	}
-	if a.ordinaryClaudeReloginDue(row) || (!a.canBrowserRelogin(row) && a.canCopyClaudeGlobalRelogin(row)) {
+	if a.canCopyClaudeRelogin(row) && (a.ordinaryClaudeReloginDue(row) || !a.canBrowserRelogin(row)) {
 		a.claudeGlobalReloginView(c, row, false)
 	}
 	a.sessionDisclosure(c, "management-relogin-cli-help", a.text("reloginCLIHelp"), &a.managementReloginHelpOpen)
@@ -481,21 +481,75 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	ui.Text(c, a.text("reloginVerifyStore")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
 	ui.Text(c, a.text("reloginChecks")).FillWidth().FontSize(t.Rem(.85))
 	ui.Text(c, "kae status\nkae ls --pins").FillWidth().Font(commandFont).FontSize(t.Rem(.85))
-	for _, path := range []struct{ label, command string }{
-		{"reloginGlobalCurrent", "kae relogin " + row.Tool},
-		{"reloginGlobalSaved", "kae add --restore " + row.Tool + " <account>"},
-		{"reloginBound", "kae relogin " + row.Tool},
-	} {
-		ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
+	type recoveryCommand struct {
+		label, command string
+		copy           bool
+	}
+	commands := []recoveryCommand{
+		{"reloginGlobalCurrent", "kae relogin " + row.Tool, false},
+		{"reloginGlobalSaved", "kae add --restore " + row.Tool + " <account>", false},
+		{"reloginBound", "kae relogin " + row.Tool, false},
+	}
+	if row.Tool == "claude" {
+		// Claude has one re-login, the CLI's relogin_command; only a directory
+		// bound to an older per-account store keeps its own command.
+		commands = commands[2:]
+		if command := claudeReloginCommand(row); command != "" {
+			commands = slices.Insert(commands, 0, recoveryCommand{"reloginClaudeCommand", command, true})
+		}
+	}
+	for _, path := range commands {
+		section := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).Background(t.Surface)
+		feedback := ui.Local(section, "copy", func() string { return "" })
+		section.Children(func() {
 			ui.Text(c, a.text(path.label)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			ui.Text(c, path.command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+			if !path.copy {
+				return
+			}
+			actionButton(c.Key("relogin-command-copy"), "copy", a.text("reloginCommandCopy"), true).AlignSelf(ui.Start).
+				HandleInput(ignoreRepeatedActivation).Disabled(a.mutationRunning()).OnClick(func() {
+				if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+row.key() || a.mutationRunning() ||
+					claudeReloginCommand(row) != path.command {
+					return
+				}
+				c.WriteClipboardThen(path.command, func(err error) {
+					*feedback = "reloginClaudeGlobalCopied"
+					if err != nil {
+						*feedback = "reloginClaudeGlobalCopyFailed"
+					}
+				})
+			})
+			if *feedback != "" {
+				ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+			}
 		})
 	}
 	ui.Text(c, a.text("reloginOfficial")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 
-func (a *App) canCopyClaudeGlobalRelogin(row Account) bool {
+// selectedClaudeGlobalAccount reports the recorded active Claude account of
+// the shared global selection.
+func (a *App) selectedClaudeGlobalAccount(row Account) bool {
 	return row.Tool == "claude" && a.selectedGlobalAccount(row)
+}
+
+// canCopyClaudeRelogin reports whether the panels of the selected global
+// Claude account can offer the CLI's re-login command.
+func (a *App) canCopyClaudeRelogin(row Account) bool {
+	return a.selectedClaudeGlobalAccount(row) && claudeReloginCommand(row) != ""
+}
+
+// claudeReloginCommand is the CLI's relogin_command for a Claude row as one
+// command line. It is empty unless the argument vector is exactly the named
+// re-login of the row's account: the app never composes the command itself
+// (desktop/DESIGN.md).
+func claudeReloginCommand(row Account) string {
+	if row.Tool != "claude" || !(switchTarget{Tool: row.Tool, Account: row.Name, Mode: switchIsolated}).eligible() ||
+		!slices.Equal(row.ReloginCommand, []string{"kae", "relogin", "claude", row.Name}) {
+		return ""
+	}
+	return strings.Join(row.ReloginCommand, " ")
 }
 
 // selectedGlobalAccount reports the recorded active account of the shared
@@ -532,10 +586,11 @@ func (a *App) claudeGlobalReloginView(c *ui.Context, row Account, inline bool) {
 			if inline {
 				current = a.inlineReloginKey == row.key() && a.canCopyInlineClaudeGlobalRelogin(row)
 			}
-			if !current || a.mutationRunning() || !a.canCopyClaudeGlobalRelogin(row) {
+			command := claudeReloginCommand(row)
+			if !current || a.mutationRunning() || !a.canCopyClaudeRelogin(row) {
 				return
 			}
-			c.WriteClipboardThen("kae relogin claude "+row.Name+" --scope global", func(err error) {
+			c.WriteClipboardThen(command, func(err error) {
 				*feedback = "reloginClaudeGlobalCopied"
 				if err != nil {
 					*feedback = "reloginClaudeGlobalCopyFailed"

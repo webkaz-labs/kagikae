@@ -291,6 +291,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 					r.report.pendingBrowserAccounts = nil
 				}
 			}
+			a.notifyMenuBarQuotaChanged()
 			if claude {
 				a.restoreClaudeRenewalFocus(r)
 			} else if (stableChanged || ok && report.status != "pending") && (a.focusTarget == "renewal-accept" || a.focusTarget == "renewal-decline" || a.focusTarget == "renewal-retry") {

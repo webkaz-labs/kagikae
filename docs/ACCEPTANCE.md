@@ -2624,6 +2624,20 @@ configuration directory, or in either project settings file, left the request
 on the process's directory. This checks request routing with fictional
 credentials only.
 
+On 2026-12-14, stock Claude Code 2.1.346 repeated that setup with three
+credential directories, a sandbox that denied the Keychain and a loopback
+custom endpoint. At start, `--settings` won over the user settings, and the
+user settings won over the process environment. This held for `--settings`
+given as inline JSON and as a file. A `--settings` value without `env` left
+the user settings in effect. One running `-p --input-format stream-json`
+process then received turns while the user settings changed between them.
+When the value changed to another directory, the next turn used that
+directory's login. When the key was removed, the process stayed on the last
+value and did not return to the process environment. With `--settings`, the
+process kept the `--settings` directory through a change of the user
+settings. This checks precedence and live rereading with fictional
+credentials only.
+
 A 2026-12-07 follow-up used a broker to map stock Claude Code 2.1.332's
 default logical Keychain service to one item in a disposable macOS Keychain.
 Creating the disposable Keychain left the default and search list unchanged.

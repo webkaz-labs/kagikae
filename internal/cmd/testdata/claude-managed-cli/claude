@@ -2,7 +2,7 @@
 umask 077
 case "$*" in
     --version)
-        printf '%s\n' '2.1.332 (Claude Code)'
+        printf '%s\n' '2.1.339 (Claude Code)'
         ;;
     'auth login --claudeai')
         [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ] || exit 7

@@ -2191,8 +2191,10 @@ second binary uses the same CLI entrypoint with a synthetic Claude executable
 and local substitutes for Keychain and Chrome. The fixture applies the login
 and runs the next launch with onboarding and workspace trust checks. The
 child reports the exact selected directory after reading the fixture credential.
-The commands run without terminal input. Export the existing Go cache paths
-before invoking the smoke runner so builds reuse them.
+The commands run without terminal input, with the file driver kept through the
+cleared environment so the launch does not probe the Keychain. The synthetic
+executable reports the minimum supported release. Export the existing Go cache
+paths before invoking the smoke runner so builds reuse them.
 
 ```bash
 test "$(uname -s)" = Darwin
@@ -2208,7 +2210,7 @@ chmod 600 "$XDG_DATA_HOME/kagikae/accounts/claude/main/account.toml"
 cd "$TMPDIR"
 workspace="$(pwd -P)"
 jq -n --arg workspace "$workspace" '{hasCompletedOnboarding:true,projects:{($workspace):{hasTrustDialogAccepted:true}}}' > "$HOME/.claude.json"
-fixture_cli() { env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$TMPDIR:/usr/bin:/bin" USER=main XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$@" </dev/null; }
+fixture_cli() { env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH="$TMPDIR:/usr/bin:/bin" USER=main XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" KAE_CLAUDE_DRIVER=file "$@" </dev/null; }
 fixture_cli "$TMPDIR/kae" relogin claude main --json --scope shared-config --dry-run >preview.json 2>preview.stderr
 test ! -s preview.stderr
 jq -e 'select((.chrome_review_id | test("^[0-9a-f]{64}$")) and (del(.chrome_review_id) == {schema_version:1,tool:"claude",account:"main",scope:"shared-config",occupancy:"unknown",apply_supported:true,chrome_profile:{alias:"work",directory:"Profile 2",directory_status:"directory_present"}}))' preview.json

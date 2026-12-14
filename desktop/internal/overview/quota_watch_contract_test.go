@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -26,6 +27,9 @@ type watchContractForecast struct {
 	seconds                int64
 	roughLimit, roughReset time.Time
 	trend                  int
+	// noLiveTrend marks a forecast whose trend the detail chart does not draw
+	// live, as for a window that has reached its limit.
+	noLiveTrend bool
 }
 
 type watchContractAdvice struct {
@@ -34,6 +38,10 @@ type watchContractAdvice struct {
 	required         []string
 	minRemaining     float64
 	validUntil       time.Time
+	recheck          time.Time
+	// detail is the fixed start of the details text in Japanese; the times
+	// that follow are local.
+	detail string
 }
 
 // watchContractHistory is the latest overview segment for one window.
@@ -79,6 +87,7 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 	at := func(k int) time.Time { return start.Add(time.Duration(k) * 10 * time.Minute) }
 	claudeShort, claudeWeek := start.Add(3*time.Hour), start.Add(50*time.Hour)
 	codexWeek, codexShort, codexNextShort := start.Add(100*time.Hour), start.Add(15*time.Minute), start.Add(5*time.Hour+15*time.Minute)
+	codexAltReset := start.Add(2 * time.Hour)
 	both := []string{"five_hour", "seven_day"}
 	weekly := []string{"seven_day"}
 	expected := func(k int) []watchContractRow {
@@ -133,6 +142,30 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 			}[k],
 			advice: watchContractAdvice{eligible: true, reason: "selected", limiting: "seven_day", required: weekly, minRemaining: 75 - f, validUntil: at(k + 1)},
 		}
+		// An exhausted five-hour window is no candidate and names when to check
+		// again; at 20 minutes its reset is unknown, so there is nothing to check.
+		codexAlt := watchContractRow{
+			tool: "codex", name: "alt", state: "sampled", observedAt: at(k), response: at(k),
+			windows: []watchContractWindow{{"five_hour", 100, codexAltReset}, {"seven_day", 40, codexWeek}}, current: both,
+			history: []watchContractHistory{{"five_hour", k + 1, at(k), 100, codexAltReset}, {"seven_day", k + 1, at(k), 40, codexWeek}},
+			menu:    [2]MenuBarQuotaGauge{{true, 100}, {true, 40}},
+			forecasts: [][]watchContractForecast{
+				{{id: "five_hour", state: "reached"}, {id: "seven_day", state: "insufficient_history"}},
+				{{id: "five_hour", state: "reached", trend: 2, noLiveTrend: true}, {id: "seven_day", state: "insufficient_history", trend: 2}},
+				{{id: "five_hour", state: "reset_continuity_unknown"}, {id: "seven_day", state: "flat", trend: 3}},
+				{{id: "five_hour", state: "reset_continuity_unknown"}, {id: "seven_day", state: "flat", trend: 3}},
+			}[k],
+			advice: watchContractAdvice{reason: "exhausted", limiting: "five_hour", required: both, recheck: codexAltReset, detail: "利用枠を使い切りました (5h) · 利用枠の取得 "},
+		}
+		if k == 2 {
+			codexAlt.windows[0].reset = time.Time{}
+			codexAlt.history[0] = watchContractHistory{"five_hour", 1, at(k), 100, time.Time{}}
+			codexAlt.advice = watchContractAdvice{reason: "missing_reset", limiting: "five_hour", required: both, detail: "利用枠のリセット時刻は不明 (5h) · 利用枠の取得 "}
+		}
+		if k == 3 {
+			codexAlt.history[0].points = 1
+		}
+		rows = append(rows, codexAlt)
 		codexSide := watchContractRow{tool: "codex", name: "side"}
 		switch k {
 		case 0, 1:
@@ -202,7 +235,7 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 
 func checkWatchContractBaseline(t *testing.T, a *App, snapshot quotaSnapshot, start time.Time) {
 	t.Helper()
-	if snapshot.Phase != "baseline" || len(a.Accounts) != 5 {
+	if snapshot.Phase != "baseline" || len(a.Accounts) != 6 {
 		t.Fatalf("baseline: phase=%q rows=%d", snapshot.Phase, len(a.Accounts))
 	}
 	for _, row := range a.Accounts {
@@ -305,6 +338,9 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 		points := 0
 		if i := slices.IndexFunc(w.forecasts, func(f watchContractForecast) bool { return f.id == window.ID }); i >= 0 {
 			points = w.forecasts[i].trend
+			if w.forecasts[i].noLiveTrend {
+				points = 0
+			}
 		}
 		if got := len(a.currentQuotaTrend(row, window, now)); got != points {
 			fail("live %s trend has %d points, want %d", window.ID, got, points)
@@ -330,8 +366,14 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 	}
 	advice := row.launchAdvice
 	if advice == nil || advice.Eligible == nil || *advice.Eligible != w.advice.eligible || advice.Reason != w.advice.reason ||
-		advice.Limiting != w.advice.limiting || !slices.Equal(advice.Required, w.advice.required) || !advice.ValidUntil.Equal(w.advice.validUntil) {
+		advice.Limiting != w.advice.limiting || !slices.Equal(advice.Required, w.advice.required) || !advice.ValidUntil.Equal(w.advice.validUntil) || !advice.RecheckAt.Equal(w.advice.recheck) {
 		fail("launch advice %+v, want %+v", advice, w.advice)
+	}
+	if w.advice.detail != "" {
+		detail := a.launchAdviceDetail(advice)
+		if !strings.HasPrefix(detail, w.advice.detail) || strings.Contains(detail, " · "+strings.Split(a.text("launchRecheck"), " %s")[0]+" ") != !w.advice.recheck.IsZero() {
+			fail("launch advice details %q, want start %q and a next check %t", detail, w.advice.detail, !w.advice.recheck.IsZero())
+		}
 	}
 	if w.advice.eligible {
 		if advice.MinRemaining == nil || *advice.MinRemaining != w.advice.minRemaining || row.currentLaunchAdvice(now) != advice {

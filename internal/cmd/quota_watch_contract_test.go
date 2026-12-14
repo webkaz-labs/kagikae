@@ -59,6 +59,7 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 		{constants.ToolClaude, "main"},
 		{constants.ToolClaude, "side"},
 		{constants.ToolClaude, "alt"},
+		{constants.ToolCodex, "alt"},
 		{constants.ToolCodex, "main"},
 		{constants.ToolCodex, "side"},
 	} {
@@ -86,7 +87,7 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 		return fmt.Sprintf(`{"used_percent":%g,"limit_window_seconds":%d,"reset_at":%d}`, used, seconds, reset.Unix())
 	}
 	shortReset, weekReset := start.Add(3*time.Hour), start.Add(50*time.Hour)
-	codexWeekReset, codexShortReset := start.Add(100*time.Hour), start.Add(15*time.Minute)
+	codexWeekReset, codexShortReset, codexAltReset := start.Add(100*time.Hour), start.Add(15*time.Minute), start.Add(2*time.Hour)
 	app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		i := tick()
 		_, claudeName, _ := strings.Cut(req.Header.Get("Authorization"), quotaTokenCanary+"-")
@@ -99,6 +100,14 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 			status, body = http.StatusInternalServerError, "failure"
 		case claudeName == "side":
 			body = claude(40+2*float64(i), 60+float64(i), shortReset, weekReset)
+		case codexName == "alt":
+			// Exhausted five-hour window with a reset; at 20 minutes the reset
+			// is unknown.
+			short := codexWindow(100, 18000, codexAltReset)
+			if i == 2 {
+				short = `{"used_percent":100,"limit_window_seconds":18000}`
+			}
+			body = `{"rate_limit":{"primary_window":` + short + `,"secondary_window":` + codexWindow(40, 604800, codexWeekReset) + `}}`
 		case codexName == "main":
 			body = `{"rate_limit":{"primary_window":` + codexWindow(25+float64(i), 604800, codexWeekReset) + `}}`
 		case codexName == "side" && i == 2:
@@ -215,10 +224,12 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 			Tools []struct {
 				Tool     string `json:"tool"`
 				Accounts []struct {
-					Account  string   `json:"account"`
-					Eligible bool     `json:"eligible"`
-					Limiting string   `json:"limiting_window"`
-					Required []string `json:"required_windows"`
+					Account   string    `json:"account"`
+					Eligible  bool      `json:"eligible"`
+					Limiting  string    `json:"limiting_window"`
+					Required  []string  `json:"required_windows"`
+					Reason    string    `json:"reason"`
+					RecheckAt time.Time `json:"recheck_at"`
 				} `json:"accounts"`
 			} `json:"tools"`
 		} `json:"launch_candidates"`
@@ -263,7 +274,7 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 					found["Codex reading with both windows"] = true
 				}
 			}
-			if u != nil && slices.ContainsFunc(u.Windows, func(w window) bool { return !w.ResetsAt.After(s.ObservedAt) }) {
+			if u != nil && slices.ContainsFunc(u.Windows, func(w window) bool { return !w.ResetsAt.IsZero() && !w.ResetsAt.After(s.ObservedAt) }) {
 				found["elapsed window"] = true
 			}
 			for _, f := range r.Forecasts {
@@ -278,6 +289,12 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 		if s.LaunchCandidates != nil {
 			for _, tool := range s.LaunchCandidates.Tools {
 				for _, a := range tool.Accounts {
+					if tool.Tool == constants.ToolCodex && a.Account == "alt" && a.Reason == constants.QuotaPickExhausted && !a.RecheckAt.IsZero() {
+						found["exhausted launch candidate with a next check"] = true
+					}
+					if tool.Tool == constants.ToolCodex && a.Account == "alt" && a.Reason == constants.QuotaPickMissingReset && a.RecheckAt.IsZero() {
+						found["missing-reset launch candidate"] = true
+					}
 					if tool.Tool == constants.ToolCodex && a.Account == "main" && a.Eligible &&
 						a.Limiting == constants.UsageWindowSevenDay && slices.Equal(a.Required, []string{constants.UsageWindowSevenDay}) {
 						found["Codex weekly-only launch candidate"] = true
@@ -291,6 +308,7 @@ func quotaWatchContractCases(t *testing.T, stream []byte) []string {
 		"active Claude reading", "inactive Claude reading",
 		"failed request kept its reading", "recovered after failure", "unavailable without a reading",
 		"Codex weekly-only reading", "Codex weekly-only launch candidate", "Codex reading with both windows",
+		"exhausted launch candidate with a next check", "missing-reset launch candidate",
 		"elapsed window", "numeric forecast", "rough forecast", "overview history",
 	} {
 		if !found[name] {

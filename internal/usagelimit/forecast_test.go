@@ -15,8 +15,24 @@ func clearResets(s []Sample) time.Time {
 	return s[len(s)-1].At
 }
 
+// weekly moves the samples into a seven-day window that resets a week after the first one.
+func weekly(s []Sample) time.Time {
+	reset := s[0].At.Add(7 * 24 * time.Hour)
+	for i := range s {
+		s[i].Window.ID, s[i].Window.Minutes, s[i].Window.ResetsAt = constants.UsageWindowSevenDay, 10080, reset
+	}
+	return s[len(s)-1].At
+}
+
 func TestEstimateConditionalPace(t *testing.T) {
 	start := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	// seconds_to_limit of each numeric row
+	wantETA := map[string]int64{
+		"steady":                          4200,
+		"weekly-whole-percent-step":       19200,
+		"weekly-whole-percent-staircase":  117600,
+		"weekly-quantized-spread-at-pace": 28800,
+	}
 	for _, tc := range []struct {
 		name   string
 		values []float64
@@ -24,6 +40,13 @@ func TestEstimateConditionalPace(t *testing.T) {
 		change func([]Sample) time.Time
 	}{
 		{"steady", []float64{10, 20, 30}, string(constants.ForecastNumeric), nil},
+		// Whole-percent readings of a slow weekly window: the adjacent spread stays within one percentage point.
+		{"weekly-whole-percent-step", []float64{83, 83, 84}, string(constants.ForecastNumeric), weekly},
+		{"weekly-whole-percent-staircase", []float64{0, 0, 1, 1, 2}, string(constants.ForecastNumeric), weekly},
+		{"weekly-quantized-spread-at-pace", []float64{0, 0, 4}, string(constants.ForecastNumeric), weekly},
+		{"weekly-quantized-spread-over-pace", []float64{0, 0, 5}, string(constants.ForecastUnstable), weekly},
+		{"weekly-jump", []float64{83, 83, 90}, string(constants.ForecastUnstable), weekly},
+		{"weekly-stop", []float64{80, 85, 85}, string(constants.ForecastUnstable), weekly},
 		{"burst-stop", []float64{10, 40, 40}, string(constants.ForecastUnstable), nil},
 		{"accelerate", []float64{10, 15, 40}, string(constants.ForecastUnstable), nil},
 		{"flat", []float64{10, 10, 10}, string(constants.ForecastFlat), nil},
@@ -90,12 +113,12 @@ func TestEstimateConditionalPace(t *testing.T) {
 				t.Fatalf("state=%s want=%s forecast=%+v", got.State, tc.state, got)
 			}
 			if constants.ForecastState(tc.state) == constants.ForecastNumeric {
-				if got.SecondsToLimit == nil || *got.SecondsToLimit != 4200 {
-					t.Fatalf("ETA=%v want 4200", got.SecondsToLimit)
+				if got.SecondsToLimit == nil || *got.SecondsToLimit != wantETA[tc.name] {
+					t.Fatalf("ETA=%v want %d", got.SecondsToLimit, wantETA[tc.name])
 				}
 				replay := Estimate(samples, now.Add(time.Minute))
-				if remaining := replay.RemainingAt(now.Add(5 * time.Minute)); remaining != 65*time.Minute {
-					t.Fatalf("remaining after replay = %s, want 65m", remaining)
+				if remaining, want := replay.RemainingAt(now.Add(5*time.Minute)), time.Duration(wantETA[tc.name]-5*60)*time.Second; remaining != want {
+					t.Fatalf("remaining after replay = %s, want %s", remaining, want)
 				}
 				if remaining := replay.RemainingAt(now.Add(ForecastMaxAge)); remaining != 0 {
 					t.Fatalf("remaining at response expiry = %s, want 0", remaining)

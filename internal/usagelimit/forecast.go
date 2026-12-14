@@ -61,6 +61,10 @@ func (f Forecast) RoughEstimate() RoughForecast {
 
 const (
 	forecastSpan = 20 * time.Minute
+	// forecastPercentStep is the providers' reporting resolution. Each adjacent
+	// change can be off by up to one step, so a slow window that steps by one
+	// percent between flat readings is not uneven.
+	forecastPercentStep = 1.0
 	// ForecastMaxAge bounds use of a response as current forecast evidence.
 	ForecastMaxAge = 15 * time.Minute
 )
@@ -75,7 +79,9 @@ func (f Forecast) RemainingAt(now time.Time) time.Duration {
 }
 
 // Estimate uses the nearest endpoint at least twenty minutes before the last
-// response, with at least three distinct responses. Reset continuity is exact;
+// response, with at least three distinct responses. Adjacent rates may spread
+// by up to the endpoint pace after allowing one percent of reporting resolution
+// in each change. Reset continuity is exact;
 // a relative reset that moves between responses is unavailable for estimation.
 func Estimate(samples []Sample, now time.Time) Forecast {
 	return EstimateWithResetRange(samples, now, 0)
@@ -167,21 +173,24 @@ func EstimateWithResetRange(samples []Sample, now time.Time, tolerance time.Dura
 		return f
 	}
 	rate := (w.UsedPercent - samples[0].Window.UsedPercent) / last.At.Sub(samples[0].At).Seconds()
-	minRate, maxRate := math.Inf(1), math.Inf(-1)
+	// Each adjacent rate is a range widened by the reporting resolution; the
+	// spread is how far the ranges fail to overlap.
+	highestFloor, lowestCeiling := math.Inf(-1), math.Inf(1)
 	for i := 1; i < len(samples); i++ {
 		delta := samples[i].Window.UsedPercent - samples[i-1].Window.UsedPercent
 		if delta < 0 {
 			f.State = constants.ForecastUnstable
 			return f
 		}
-		r := delta / samples[i].At.Sub(samples[i-1].At).Seconds()
-		minRate, maxRate = math.Min(minRate, r), math.Max(maxRate, r)
+		seconds := samples[i].At.Sub(samples[i-1].At).Seconds()
+		highestFloor = math.Max(highestFloor, (delta-forecastPercentStep)/seconds)
+		lowestCeiling = math.Min(lowestCeiling, (delta+forecastPercentStep)/seconds)
 	}
 	if rate <= 0 {
 		f.State = constants.ForecastFlat
 		return f
 	}
-	if maxRate-minRate > rate {
+	if highestFloor-lowestCeiling > rate {
 		f.State = constants.ForecastUnstable
 		return f
 	}

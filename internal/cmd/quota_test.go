@@ -1361,9 +1361,9 @@ func TestQuotaWatchCancellationAndHistoryLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, _ = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
+	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
 	l.Release()
-	if code != constants.ExitLockBusy {
+	if code != constants.ExitLockBusy || !strings.Contains(out, quotaBusy) {
 		t.Fatalf("clear raced writer: %d", code)
 	}
 	code, out = captureStdout(t, func() int { return runQuotaHistory(app, commonOpts{Format: formatJSON}, true) })
@@ -1405,7 +1405,7 @@ func TestQuotaWatchNDJSONAndGrammar(t *testing.T) {
 	}
 	code, out = captureStdout(t, func() int { return runQuotaWatch(t.Context(), app, commonOpts{Format: formatJSON}, ticks) })
 	l.Release()
-	if code != constants.ExitLockBusy || strings.Count(out, "\n") != 1 {
+	if code != constants.ExitLockBusy || strings.Count(out, "\n") != 1 || !strings.Contains(out, quotaWatchBusy) {
 		t.Fatalf("invalid terminal NDJSON failure: %d %s", code, out)
 	}
 	validateReport(t, out, "error_report")

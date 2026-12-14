@@ -21,8 +21,9 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json [--explain] | history [--json] | history --account TOOL/ACCOUNT --json | clear [--yes|--dry-run] [--json]"
-	quotaBusy     = "quota collection is running; stop it and wait before clearing history"
+	quotaSynopsis  = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json [--explain] | history [--json] | history --account TOOL/ACCOUNT --json | clear [--yes|--dry-run] [--json]"
+	quotaBusy      = "quota collection is running; stop it and wait before clearing history"
+	quotaWatchBusy = "another quota watch is already running; wait for it to stop or use the running watch"
 )
 
 type quotaHistoryRevocationError struct{ error }
@@ -213,7 +214,7 @@ func (d quotaWatchDisplay) apply(report *quotaSnapshot, samples []quotaHistorySa
 
 func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, ticks <-chan time.Time, mode quotaFlags, refresh *quotaRefreshInput) int {
 	ctx = withHumanQuotaOutput(ctx, opts)
-	l, err := app.acquireNamedLock("quota-history", quotaBusy)
+	l, err := app.acquireNamedLock("quota-history", quotaWatchBusy)
 	if err != nil {
 		return finishWatch(opts, err)
 	}

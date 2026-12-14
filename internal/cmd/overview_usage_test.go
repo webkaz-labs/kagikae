@@ -876,7 +876,7 @@ func TestQuotaWatchAcceptsSharedFileAccount(t *testing.T) {
 		{"quota", "watch", "--codex-shared-file=main", "--include-local-usage", "--full-inventory", "--json"},
 	} {
 		code, out := captureStdout(t, func() int { return root(args, testNewApp) })
-		if code != constants.ExitLockBusy || !strings.Contains(out, quotaBusy) {
+		if code != constants.ExitLockBusy || !strings.Contains(out, quotaWatchBusy) {
 			t.Fatalf("args=%v code=%d out=%s", args, code, out)
 		}
 	}

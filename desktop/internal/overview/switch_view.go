@@ -211,15 +211,20 @@ func (a *App) switchStageLabel(fallback string) string {
 	return fallback
 }
 
-// switchManagedLoginText is the managed-login refusal, whose enrollment command
-// names account.
-func (a *App) switchManagedLoginText(account string) string {
-	return fmt.Sprintf(a.text("switchReason:"+switchManagedLoginRequired), account)
+// switchReasonText is a stopped switch's reason for code, "" for a code without
+// one. The managed-login refusal names account in its enrollment command.
+func (a *App) switchReasonText(code, account string) string {
+	reason := a.text("switchReason:" + code)
+	if code == switchManagedLoginRequired {
+		reason = fmt.Sprintf(reason, account)
+	}
+	return reason
 }
 
 func (a *App) switchStatusText(c *ui.Context, label string) string {
-	if label == "switchReason:"+switchManagedLoginRequired && a.switchResult != nil {
-		return a.switchManagedLoginText(a.switchResult.Target.Account)
+	// A refusal label comes from the result's own code (switchRefusalLabel).
+	if result := a.switchResult; result != nil && label != "" && label == switchRefusalLabel(result.ErrorCode) {
+		return a.switchReasonText(result.ErrorCode, result.Target.Account)
 	}
 	if label != "switchWaitingTurns" || a.switchTurnWaitSince.IsZero() {
 		return a.text(label)
@@ -379,10 +384,7 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 // switchReasonView names a stopped switch's reason; the managed-login refusal
 // names the target account in its enrollment command.
 func (a *App) switchReasonView(c *ui.Context, code, account string) {
-	reason := a.text("switchReason:" + code)
-	if code == switchManagedLoginRequired {
-		reason = a.switchManagedLoginText(account)
-	}
+	reason := a.switchReasonText(code, account)
 	if reason == "" {
 		reason = a.text("switchReasonUnknown")
 	} else {

@@ -48,7 +48,7 @@ func TestBrowserReloginReportsRunningServerReauthentication(t *testing.T) {
 // A Claude shared-config update renews the managed launches' login only, so its panel
 // says ordinary terminals are not fixed by it, unless the user settings name that
 // login and ordinary terminals use it too; a global update and Codex say nothing.
-func TestBrowserReloginSharedConfigStatesOrdinaryTerminalsAreUnchanged(t *testing.T) {
+func TestBrowserReloginSharedConfigStatesWhetherOrdinaryTerminalsFollow(t *testing.T) {
 	for _, tc := range []struct {
 		row   Account
 		scope string

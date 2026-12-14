@@ -4514,8 +4514,8 @@ To stop collection, interrupt/terminate watch and wait for it to exit. Then
 `kae quota clear --yes [--json]` removes its history file and reports
 `{"schema_version":1,"ok":true}`. Without `--yes` or `--dry-run` it is usage error `64`.
 Watch and actual deletion share a dedicated nonblocking writer lock; a running watch
-makes deletion fail with `lock_busy`/`4`; a second watch started while one runs
-fails the same way, with a message that names the other watch. Clearing does not stop a process or clear the
+makes deletion fail with `lock_busy`/`4`; a second watch, or a clear while another
+clear runs, fails the same way with one message naming both. Clearing does not stop a process or clear the
 existing listing usage cache. A supervising UI must cancel and await its one
 watch process before clearing; it must not restart that process during deletion.
 

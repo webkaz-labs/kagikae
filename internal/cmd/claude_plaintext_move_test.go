@@ -13,6 +13,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -39,7 +40,7 @@ type plaintextMoveRun struct {
 
 // launchClaudeOverPlaintext runs a launch's Keychain check, answering answer,
 // with security answering the item lookup as itemCode.
-func launchClaudeOverPlaintext(t *testing.T, app *App, answer error, itemCode int) plaintextMoveRun {
+func launchClaudeOverPlaintext(t *testing.T, app *App, answer proc.Result, itemCode int) plaintextMoveRun {
 	t.Helper()
 	stubLoginKeychain(t, answer)
 	security := &recordingSecurity{Fake: runnertest.Fake{Code: itemCode}}
@@ -87,7 +88,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 	for _, tc := range []struct {
 		name, store, content string
 		age                  time.Duration // file age; 0 is written just now
-		answer               error
+		answer               proc.Result
 		itemCode             int
 		refreshHeld, busy    bool
 		restored, symlink    bool
@@ -113,8 +114,8 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		{name: "restored while the launch waited for the lock", content: datedClaudeCredential("zeta-uuid", "org-1", expired), restoredMeanwhile: true},
 		{name: "a symlink", content: datedClaudeCredential("zeta-uuid", "org-1", expired), symlink: true},
 		{name: "larger than the bound", content: strings.Repeat("x", claude.PlaintextFileLimit+1), age: 10 * time.Hour},
-		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errKeychainExit36},
-		{name: "a failed check", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: errors.New("security show-keychain-info failed (exit 51)")},
+		{name: "a session without Keychain access", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: keychainRefused},
+		{name: "a failed check", content: datedClaudeCredential("zeta-uuid", "org-1", expired), answer: keychainFailed},
 		{name: "a check that failed in the last minute", content: datedClaudeCredential("zeta-uuid", "org-1", expired), cachedUnknown: true},
 		{name: "a copy that cannot be saved only warns", content: datedClaudeCredential("zeta-uuid", "org-1", expired), noRoom: true, wantWarning: failed},
 	} {
@@ -181,7 +182,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				app.Config.Security.PreservationMaxBytes = 1
 			}
 			run := launchClaudeOverPlaintext(t, app, tc.answer, tc.itemCode)
-			if errors.Is(tc.answer, errKeychainExit36) != (run.err != nil) {
+			if (tc.answer.Code == 36) != (run.err != nil) {
 				t.Fatalf("launch error %v", run.err)
 			}
 			assertNoClaudeItemWrite(t, run.security)
@@ -223,7 +224,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				t.Fatalf("the renamed file stayed: %q", leftovers)
 			}
 			// A later launch finds nothing to move and says nothing.
-			if again := launchClaudeOverPlaintext(t, app, nil, 0); again.stderr != "" {
+			if again := launchClaudeOverPlaintext(t, app, keychainUsable, 0); again.stderr != "" {
 				t.Fatalf("a second launch warned: %q", again.stderr)
 			}
 		})
@@ -267,7 +268,7 @@ func TestClaudePlaintextMoveRaces(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			run := launchClaudeOverPlaintext(t, app, nil, 0)
+			run := launchClaudeOverPlaintext(t, app, keychainUsable, 0)
 			if run.err != nil || !strings.Contains(run.stderr, tc.wantWarning) {
 				t.Fatalf("err %v, stderr %q", run.err, run.stderr)
 			}
@@ -307,7 +308,7 @@ func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer held.Release()
-		launchClaudeOverPlaintext(t, app, nil, 0)
+		launchClaudeOverPlaintext(t, app, keychainUsable, 0)
 		if st, err := app.loadState(); err != nil || !claudePlaintextRestored(st, path) {
 			t.Fatalf("the mark of a path being restored was dropped: %v", err)
 		}
@@ -319,12 +320,12 @@ func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
 			t.Fatal(err)
 		}
 		// No file and no renamed file: nothing is due, and the mark still goes.
-		launchClaudeOverPlaintext(t, app, nil, 0)
+		launchClaudeOverPlaintext(t, app, keychainUsable, 0)
 		if st, err := app.loadState(); err != nil || claudePlaintextRestored(st, path) {
 			t.Fatalf("the mark of an absent path stayed: %v", err)
 		}
 		writeFile(t, path, datedClaudeCredential("zeta-uuid", "org-1", app.Now().Add(-time.Hour)))
-		run := launchClaudeOverPlaintext(t, app, nil, 0)
+		run := launchClaudeOverPlaintext(t, app, keychainUsable, 0)
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || !strings.Contains(run.stderr, "moved the plaintext Claude credential at") {
 			t.Fatalf("a file Claude wrote after the mark went was not moved: %v, stderr %q", err, run.stderr)
 		}
@@ -339,7 +340,7 @@ func TestClaudePlaintextMoveCleansUpAfterAnInterruption(t *testing.T) {
 	if _, err := app.markClaudePlaintextRestored(path); err != nil {
 		t.Fatal(err)
 	}
-	run := launchClaudeOverPlaintext(t, app, nil, 0)
+	run := launchClaudeOverPlaintext(t, app, keychainUsable, 0)
 	if _, err := os.Lstat(matching); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the matching renamed file stayed: %v", err)
 	}
@@ -398,14 +399,14 @@ func TestClaudePlaintextKeptDecisionIsRemembered(t *testing.T) {
 			}
 			var gets int
 			app.backendForTest = countingGetBackend{Backend: be, gets: &gets}
-			if first := launchClaudeOverPlaintext(t, app, nil, tc.itemCode); len(first.security.calls) == 0 {
+			if first := launchClaudeOverPlaintext(t, app, keychainUsable, tc.itemCode); len(first.security.calls) == 0 {
 				t.Fatalf("the first launch did not look up the item: %q", first.stderr)
 			}
 			if tc.change != nil {
 				tc.change(t, app, path)
 			}
 			gets = 0
-			again := launchClaudeOverPlaintext(t, app, nil, tc.itemCode)
+			again := launchClaudeOverPlaintext(t, app, keychainUsable, tc.itemCode)
 			if looked := len(again.security.calls) > 0 || gets > 0; looked != tc.wantLookup {
 				t.Fatalf("looked up again = %v (calls %q, %d reads), want %v", looked, again.security.calls, gets, tc.wantLookup)
 			}

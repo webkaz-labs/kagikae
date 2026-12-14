@@ -131,6 +131,18 @@ func TestKeychainWithoutRunnerRefuses(t *testing.T) {
 	var kc Keychain
 	plain := context.Background()
 	cached := WithReadCache(plain)
+	// Fill the cache through a Keychain that has a runner, so a zero Keychain
+	// could answer from it if it did not check its runner first.
+	full := Keychain{Run: &fixedProc{res: proc.Result{Stdout: "{}\n"}}}
+	if _, found, err := full.ReadItem(cached, "svc"); err != nil || !found {
+		t.Fatalf("filling the cache: %v %v", found, err)
+	}
+	if _, found, err := full.ReadItemForAccount(cached, "svc", "main"); err != nil || !found {
+		t.Fatalf("filling the cache: %v %v", found, err)
+	}
+	if _, found, err := full.ItemAccount(cached, "svc"); err != nil || !found {
+		t.Fatalf("filling the cache: %v %v", found, err)
+	}
 	calls := map[string]func(ctx context.Context) error{
 		"read":               func(ctx context.Context) error { _, _, err := kc.ReadItem(ctx, "svc"); return err },
 		"read for account":   func(ctx context.Context) error { _, _, err := kc.ReadItemForAccount(ctx, "svc", "main"); return err },

@@ -14,7 +14,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/extern/proc"
-	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -41,9 +40,9 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 		leftover      bool   // a renamed file no record matches
 		mode          int
 		optOut        bool
-		answers       []error // the Keychain checks in order; the last repeats
-		cachedUsable  bool    // the remembered answer of the last check is yes
-		historyFails  bool    // the tick cannot write quota history after it collected
+		answers       []proc.Result // the Keychain checks in order; the last repeats
+		cachedUsable  bool          // the remembered answer of the last check is yes
+		historyFails  bool          // the tick cannot write quota history after it collected
 		wantChecks    int
 		want          []claudePlaintextMove // Path "" is the file's path; preservation_id is checked apart
 	}{
@@ -59,13 +58,13 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 			name: "a leftover", leftover: true, wantChecks: 1,
 			want: []claudePlaintextMove{{Outcome: constants.ClaudePlaintextMoveLeftoverKept, Path: "aside"}},
 		},
-		{name: "a leftover without Keychain access", leftover: true, answers: []error{errKeychainExit36}, wantChecks: 1},
+		{name: "a leftover without Keychain access", leftover: true, answers: []proc.Result{keychainRefused}, wantChecks: 1},
 		{name: "not opted in", content: unused, optOut: true},
 		{name: "still in use", content: datedClaudeCredential("zeta-uuid", "org-1", now.Add(time.Hour))},
-		{name: "a session without Keychain access", content: unused, answers: []error{errKeychainExit36}, wantChecks: 1},
-		{name: "a failed check after a cached yes", content: unused, answers: []error{errors.New("timed out")}, cachedUsable: true, wantChecks: 1},
+		{name: "a session without Keychain access", content: unused, answers: []proc.Result{keychainRefused}, wantChecks: 1},
+		{name: "a failed check after a cached yes", content: unused, answers: []proc.Result{keychainFailed}, cachedUsable: true, wantChecks: 1},
 		// The first tick finds no usable Keychain; a refresh would find one.
-		{name: "a stdin refresh", content: unused, mode: plaintextWatchRefresh, answers: []error{errKeychainExit36, nil}, wantChecks: 1},
+		{name: "a stdin refresh", content: unused, mode: plaintextWatchRefresh, answers: []proc.Result{keychainRefused, keychainUsable}, wantChecks: 1},
 		{name: "human output", content: unused, mode: plaintextWatchHuman},
 		{name: "a tick whose quota history cannot be written", content: unused, historyFails: true},
 		{name: "without local usage", content: unused, mode: plaintextWatchNoLocalUsage},
@@ -102,21 +101,14 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				storeClaudeKeychainAccess(app.Paths, app.Env, claudeKeychainUsable, app.Now())
 			}
 			checks := 0
-			savedAnswer := loginKeychainAnswer
-			t.Cleanup(func() { loginKeychainAnswer = savedAnswer })
+			stubLoginKeychain(t, keychainUsable)
 			loginKeychainAnswer = func(context.Context) proc.Result {
-				answer := error(nil)
+				answer := keychainUsable
 				if len(tc.answers) != 0 {
 					answer = tc.answers[min(checks, len(tc.answers)-1)]
 				}
 				checks++
-				switch {
-				case answer == nil:
-					return proc.Result{}
-				case errors.Is(answer, keychain.ErrInteractionNotAllowed):
-					return proc.Result{Code: 36}
-				}
-				return proc.Result{Code: 51}
+				return answer
 			}
 			opts, flags := commonOpts{Format: formatJSON}, quotaFlags{includeLocalUsage: true}
 			ticks := make(chan time.Time)

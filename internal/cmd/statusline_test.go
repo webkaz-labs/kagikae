@@ -505,7 +505,7 @@ func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identity))
 	t.Setenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", app.Paths.CredStoreDir(tool, "main"))
-	stubLoginKeychain(t, errKeychainExit36)
+	stubLoginKeychain(t, keychainRefused)
 	input := filepath.Join(t.TempDir(), "input.json")
 	writeFile(t, input, `{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1893456000}}}`)
 	receivedAt := regexp.MustCompile(`"receivedAt":"[^"]*"`) // the callback's own time

@@ -14,19 +14,20 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/extern/proc"
-	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// errKeychainExit36 is a refusal of the login Keychain: stubLoginKeychain answers it with exit 36.
-var errKeychainExit36 = keychain.ErrInteractionNotAllowed
+// The answers of security show-keychain-info that a test gives stubLoginKeychain.
+var (
+	keychainUsable  = proc.Result{}
+	keychainRefused = proc.Result{Code: 36, Stderr: "User interaction is not allowed."}
+	keychainFailed  = proc.Result{Code: 51}
+)
 
-// stubLoginKeychain makes every test App's Keychain check answer as answer says
-// and counts its calls: nil is a usable Keychain, errKeychainExit36 a refusal
-// (exit 36), and any other error a failed check (exit 51) whose stderr is the
-// error's text.
-func stubLoginKeychain(t *testing.T, answer error) *int {
+// stubLoginKeychain makes every test App's Keychain check answer with answer
+// and counts its calls.
+func stubLoginKeychain(t *testing.T, answer proc.Result) *int {
 	t.Helper()
 	calls := 0
 	saved := loginKeychainAnswer
@@ -36,14 +37,7 @@ func stubLoginKeychain(t *testing.T, answer error) *int {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Error("the Keychain check runs without a deadline")
 		}
-		switch {
-		case answer == nil:
-			return proc.Result{}
-		case errors.Is(answer, keychain.ErrInteractionNotAllowed):
-			return proc.Result{Code: 36, Stderr: "User interaction is not allowed."}
-		}
-		detail := strings.TrimPrefix(answer.Error(), "security show-keychain-info failed (exit 51)")
-		return proc.Result{Code: 51, Stderr: strings.TrimPrefix(detail, ": ")}
+		return answer
 	}
 	return &calls
 }
@@ -64,7 +58,7 @@ func stubClaudeChild(t *testing.T) *int {
 func TestRequireClaudeKeychainAccess(t *testing.T) {
 	for _, tc := range []struct {
 		name, goos, driver string
-		answer             error
+		answer             proc.Result
 		wantCalls          int
 		wantExit           int
 		wantState          claudeKeychainAnswer
@@ -72,11 +66,11 @@ func TestRequireClaudeKeychainAccess(t *testing.T) {
 		tool               string
 	}{
 		{name: "usable", goos: "darwin", wantCalls: 1, wantState: claudeKeychainUsable},
-		{name: "exit 36 refuses", goos: "darwin", answer: errKeychainExit36, wantCalls: 1, wantExit: constants.ExitUnsafeRefused, wantState: claudeKeychainUnusable},
-		{name: "a failed check proceeds", goos: "darwin", answer: errors.New("security show-keychain-info failed (exit 51)"), wantCalls: 1, wantState: claudeKeychainUnknown},
+		{name: "exit 36 refuses", goos: "darwin", answer: keychainRefused, wantCalls: 1, wantExit: constants.ExitUnsafeRefused, wantState: claudeKeychainUnusable},
+		{name: "a failed check proceeds", goos: "darwin", answer: keychainFailed, wantCalls: 1, wantState: claudeKeychainUnknown},
 		{name: "linux keeps no Keychain", goos: "linux"},
 		{name: "file driver", goos: "darwin", driver: constants.DriverValueFile},
-		{name: "a recent failed check is not repeated", goos: "darwin", cachedUnknown: true, answer: errKeychainExit36},
+		{name: "a recent failed check is not repeated", goos: "darwin", cachedUnknown: true, answer: keychainRefused},
 		{name: "another tool", goos: "darwin", tool: constants.ToolCodex},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -125,7 +119,7 @@ func TestClaudeLaunchesStopWithoutKeychainAccess(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := plaintextFallbackApp(t, nil)
-			calls := stubLoginKeychain(t, errKeychainExit36)
+			calls := stubLoginKeychain(t, keychainRefused)
 			started := stubClaudeChild(t)
 			before, err := app.loadState()
 			if err != nil {
@@ -170,7 +164,7 @@ func TestRunCurrentClaudeStopsWithoutKeychainAccess(t *testing.T) {
 	isolateProcessEnv(t, app)
 	t.Setenv(constants.EnvKaeClaudeDriver, "")
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(app.Env.Home, "pinned"))
-	calls := stubLoginKeychain(t, errKeychainExit36)
+	calls := stubLoginKeychain(t, keychainRefused)
 	started := stubClaudeChild(t)
 	code, out := captureStdout(t, func() int { return root([]string{"run", "--current", "--json", "claude"}, testNewApp) })
 	if *calls != 1 || *started != 0 || code != constants.ExitUnsafeRefused || !strings.Contains(out, constants.RunReasonKeychainUnavailable) {
@@ -189,7 +183,7 @@ func TestClaudeStatuslineWarning(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		goos      string
-		answer    error
+		answer    proc.Result
 		plaintext bool
 		config    string
 		calls     []time.Duration // offsets of successive callbacks
@@ -198,15 +192,15 @@ func TestClaudeStatuslineWarning(t *testing.T) {
 		wantCalls int
 	}{
 		{name: "usable", goos: "darwin", calls: []time.Duration{0, 30 * time.Second}, wantCalls: 1},
-		{name: "unusable, cached", goos: "darwin", answer: errKeychainExit36, calls: []time.Duration{0, 59 * time.Second}, want: keychainWarning, wantCalls: 1},
-		{name: "unusable, expired", goos: "darwin", answer: errKeychainExit36, calls: []time.Duration{0, time.Minute}, want: keychainWarning, wantCalls: 2},
-		{name: "another session", goos: "darwin", answer: errKeychainExit36, calls: []time.Duration{0, time.Second}, session: []string{"a", "b"}, want: keychainWarning, wantCalls: 2},
-		{name: "parallel sessions keep their answers", goos: "darwin", answer: errKeychainExit36, calls: []time.Duration{0, time.Second, 2 * time.Second, 3 * time.Second}, session: []string{"a", "b", "a", "b"}, want: keychainWarning, wantCalls: 2},
-		{name: "configured file driver", goos: "darwin", answer: errKeychainExit36, plaintext: true, config: "[tools.claude]\ndriver = \"file\"\n", calls: []time.Duration{0}},
-		{name: "clock went back", goos: "darwin", answer: errKeychainExit36, calls: []time.Duration{0, -time.Second}, want: keychainWarning, wantCalls: 2},
-		{name: "failed check", goos: "darwin", answer: errors.New("timeout"), calls: []time.Duration{0, time.Second}, wantCalls: 1},
+		{name: "unusable, cached", goos: "darwin", answer: keychainRefused, calls: []time.Duration{0, 59 * time.Second}, want: keychainWarning, wantCalls: 1},
+		{name: "unusable, expired", goos: "darwin", answer: keychainRefused, calls: []time.Duration{0, time.Minute}, want: keychainWarning, wantCalls: 2},
+		{name: "another session", goos: "darwin", answer: keychainRefused, calls: []time.Duration{0, time.Second}, session: []string{"a", "b"}, want: keychainWarning, wantCalls: 2},
+		{name: "parallel sessions keep their answers", goos: "darwin", answer: keychainRefused, calls: []time.Duration{0, time.Second, 2 * time.Second, 3 * time.Second}, session: []string{"a", "b", "a", "b"}, want: keychainWarning, wantCalls: 2},
+		{name: "configured file driver", goos: "darwin", answer: keychainRefused, plaintext: true, config: "[tools.claude]\ndriver = \"file\"\n", calls: []time.Duration{0}},
+		{name: "clock went back", goos: "darwin", answer: keychainRefused, calls: []time.Duration{0, -time.Second}, want: keychainWarning, wantCalls: 2},
+		{name: "failed check", goos: "darwin", answer: keychainFailed, calls: []time.Duration{0, time.Second}, wantCalls: 1},
 		{name: "plaintext fallback", goos: "darwin", plaintext: true, calls: []time.Duration{0}, want: fallbackWarning},
-		{name: "linux", goos: "linux", answer: errKeychainExit36, plaintext: true, calls: []time.Duration{0}},
+		{name: "linux", goos: "linux", answer: keychainRefused, plaintext: true, calls: []time.Duration{0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -238,7 +232,7 @@ func TestClaudeStatuslineWarning(t *testing.T) {
 // The warning stays apart from a summary that contains its own separator.
 func TestClaudeStatuslinePartsKeepTheWarningApart(t *testing.T) {
 	app := testApp(t, nil)
-	stubLoginKeychain(t, errKeychainExit36)
+	stubLoginKeychain(t, keychainRefused)
 	env := app.Env
 	env.GOOS = "darwin"
 	input := []byte(`{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1893456000},"seven_day":{"used_percentage":30,"resets_at":1893556000}}}`)
@@ -265,7 +259,7 @@ func TestWithStatuslineWarning(t *testing.T) {
 // Input without usage still shows the warning alone.
 func TestClaudeStatuslineWarnsWithoutUsage(t *testing.T) {
 	app := testApp(t, nil)
-	stubLoginKeychain(t, errKeychainExit36)
+	stubLoginKeychain(t, keychainRefused)
 	env := app.Env
 	env.GOOS = "darwin"
 	summary, err := claudeStatusline(context.Background(), app.Paths, env, []byte(`{}`), time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC), testNewApp)
@@ -277,7 +271,7 @@ func TestClaudeStatuslineWarnsWithoutUsage(t *testing.T) {
 // The warning follows the usage on the statusline and keeps its exit code.
 func TestClaudeStatuslineAppendsTheWarning(t *testing.T) {
 	app := testApp(t, nil)
-	stubLoginKeychain(t, errKeychainExit36)
+	stubLoginKeychain(t, keychainRefused)
 	env := app.Env
 	env.GOOS = "darwin"
 	input := []byte(`{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1893456000}}}`)
@@ -298,7 +292,7 @@ func TestRunCurrentNamedClaudeAsksOnce(t *testing.T) {
 	isolateProcessEnv(t, app)
 	t.Setenv(constants.EnvKaeClaudeDriver, "")
 	// A usable answer lets the first check pass, so a second one would count.
-	calls := stubLoginKeychain(t, nil)
+	calls := stubLoginKeychain(t, keychainUsable)
 	stubClaudeChild(t)
 	code, out := captureStdout(t, func() int { return root([]string{"run", "--current", "--json", "claude"}, testNewApp) })
 	if *calls != 1 {
@@ -335,7 +329,7 @@ func TestClaudeLoginFlowsStopWithoutKeychainAccess(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			calls := stubLoginKeychain(t, errKeychainExit36)
+			calls := stubLoginKeychain(t, keychainRefused)
 			started := stubClaudeChild(t)
 			code, out := captureStdout(t, func() int { return root(args, testNewApp) })
 			after, err := app.loadState()
@@ -360,7 +354,7 @@ func TestClaudeKeychainCacheIgnoresUnknownAnswersAndPrunes(t *testing.T) {
 		return e
 	}
 	writeFile(t, claudeKeychainCachePath(app.Paths, "a"), `{"session":"a","checked_at":"2026-12-11T10:00:00Z","state":"maybe"}`)
-	calls := stubLoginKeychain(t, errKeychainExit36)
+	calls := stubLoginKeychain(t, keychainRefused)
 	if got := claudeKeychainState(context.Background(), app.Paths, session("a"), now); got != claudeKeychainUnusable || *calls != 1 {
 		t.Fatalf("unknown cached answer: got %q after %d checks", got, *calls)
 	}
@@ -382,7 +376,7 @@ func TestClaudeKeychainCacheIgnoresUnknownAnswersAndPrunes(t *testing.T) {
 func TestClaudeKeychainWarningAbbreviatesTheHome(t *testing.T) {
 	app := testApp(t, nil)
 	app.Env.GOOS = "darwin"
-	stubLoginKeychain(t, errors.New("security show-keychain-info failed (exit 51): "+filepath.Join(app.Env.Home, "Library", "Keychains")))
+	stubLoginKeychain(t, proc.Result{Code: 51, Stderr: filepath.Join(app.Env.Home, "Library", "Keychains")})
 	_, stderr := captureStderr(t, func() int {
 		if err := app.requireClaudeKeychainAccess(context.Background(), constants.ToolClaude); err != nil {
 			t.Fatal(err)

@@ -68,7 +68,7 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 }
 
 // testNewApp is the App factory the tests hand to a command in place of
-// productionApp: the same App, with runnertest.DefaultProc as its Env.Proc.
+// productionApp: the same App, with a testProc over runnertest.DefaultProc as its Env.Proc.
 func testNewApp(configPath string) *App {
 	return newAppWithProc(configPath, newTestProc())
 }

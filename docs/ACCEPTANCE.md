@@ -7986,10 +7986,13 @@ Premise for the `kae use` and `kae run -s` decision: an `env` entry for
 such an entry moves a request to the named directory's login with fictional
 credentials, and that `claude auth status` reports the cached identity rather
 than the login that served a request. This procedure records the production
-Keychain result and two effects on kae's routes. The shared-config launcher
-links `settings.json` from the normal Claude home and refuses this key in it
-(`checkClaudeAuthSettingsFiles`). A `kae pin -s` directory links the same
-file, so the entry would apply there over the binding's own variable. `kae run -i`
+Keychain result and two effects on kae's routes. Before the user settings reference, the shared-config launcher linked
+`settings.json` from the normal Claude home and refused this key in it, and a
+`kae pin -s` directory linked the same file, so the entry would have applied
+there over the binding's own variable. Kae-owned directories now hold a copy
+without the entry while the real file has one
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)); steps 4 and 6 check that
+on the real machine. `kae run -i`
 uses the isolated home's own `settings.json` unless `isolated_shared_items`
 lists it, so the entry neither applies there nor is refused.
 

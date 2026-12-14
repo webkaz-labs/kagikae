@@ -844,6 +844,12 @@ source and backend-read error policy.
   protect field order, spacing, comments, trailing commas, and the original
   trailing-newline state; duplicate-member tests keep reads and patches from
   choosing different values.
+- Claude applies the `env` of `settings.json` in its configuration directory
+  over the process environment. A kae-owned configuration directory that links
+  the real `settings.json` while it names `CLAUDE_SECURESTORAGE_CONFIG_DIR`
+  runs on that directory, not on the one its fragment or launcher exports. Link
+  the file only through `linkBindItem`, which renders a copy without the entry
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)).
 - `~/.claude.json` can be large and is rewritten by Claude Code itself; always
   re-read immediately before patching inside the lock, never reuse a value
   read earlier in the process. A tree store's `.claude.json` is the same case,

@@ -411,6 +411,12 @@ after the session exits
 other launches do not read the item yet. Real Keychain selection and
 overlapping renewal remain acceptance cases for this route.
 
+The user settings reference that `kae use` and `kae run -s` will write is in
+place without a caller: the writer, its `real-home` record, the copies
+without the entry in kae-owned configuration directories and the
+`--settings` override of shared-config launches
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)).
+
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's
 credential source, records the bindings that opt in, re-renders them when the

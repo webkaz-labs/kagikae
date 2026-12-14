@@ -593,7 +593,11 @@ exports, and the bound `dir` for a directory. A directory record has
 `bound_as` when the fragment still names an account's earlier name after
 `kae account rename`. The global record applies only while `synced` names its
 account. `kae account rename` moves the `account` of every record of the old
-name to the new one and keeps `login_dir`.
+name to the new one and keeps `login_dir`. The key `real-home` records the
+reference kae wrote into the real Claude home's user settings
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): `login_dir` is the value
+written and `previous` the value it replaced, both of which kae treats as its
+own.
 
 The optional `claude_login_places` maps a renamed Claude account to `from`, the
 account name whose shared-run home still holds its managed login
@@ -602,9 +606,10 @@ account's own login publishes a generation under its own name, when the
 account is renamed back to `from`, and when the account is removed.
 
 `state_version` is the state file's own version, separate from the report
-`schema_version`. kae writes `2` while `claude_managed_bindings` or
-`claude_login_places` holds an entry and omits the field otherwise, which reads
-as `1`. Decoding refuses a
+`schema_version`. kae writes `3` while `claude_managed_bindings` holds the
+`real-home` entry, which a kae that knows version `2` would take for a bound
+directory, `2` while `claude_managed_bindings` or `claude_login_places`
+holds another entry, and omits the field otherwise, which reads as `1`. Decoding refuses a
 higher version, saying a newer kae wrote it, so no command drops records it
 does not know; the strict readers of quota sources and managed renewal treat
 such a file as unsafe. kae v0.25.0 and earlier do not know the field and read

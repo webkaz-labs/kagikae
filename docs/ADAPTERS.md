@@ -1701,6 +1701,59 @@ readers of rendered fragments recognize one:
 - the isolated quota file source accepts a global fragment whose managed line
   follows the global record, and still reads the tool's own global home.
 
+#### User settings reference
+
+Claude applies the `env` of its user settings, `settings.json` in the
+configuration directory, over the process environment, and a `--settings`
+value over both ([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)).
+An ordinary `claude` started without kae therefore follows a
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the real
+Claude home's `settings.json`, and that entry is how `kae use` and
+`kae run -s` point it at a generation of the account's managed login. A
+running Claude reads a changed value at its next turn. When the entry is
+removed, a running Claude keeps the last value, so kae changes the reference
+only by writing another value.
+
+The writer refuses (exit `10`) a settings file that is a link, that is not a
+regular file of the current user, whose `env` is not an object, or whose
+entry holds a value kae did not write. A value kae wrote is the one the
+`real-home` record of `claude_managed_bindings` names, or the one that
+record replaced ([DATA-MODEL.md](DATA-MODEL.md) § State). An absent file is
+created with mode `0600`. The write keeps comments, formatting and the
+file's mode, and is atomic. The record is written before the file, naming
+the value it replaces, so a crash between the two leaves a value kae still
+owns. A selection change of the account re-renders the reference with the
+account's other bindings, and the retention check counts the generation the
+file names even when the record is lost.
+
+Every kae-owned Claude configuration directory that takes the real
+`settings.json` would otherwise take the entry over its own credential
+directory: a bound directory's shared, tree or isolated store, a global
+isolated home, a shared-config home and a managed login generation. While
+the real file has the entry, each of them holds a copy of it without the
+entry instead of a link, with a `settings.json.kae-copy` file beside it
+holding the copy's digest. A regular file whose digest does not match is a
+private override, which kae leaves as it is. When the real file has no entry,
+the copy turns back into the link.
+
+Copies are rendered:
+
+- before each write of the reference, from the document about to be written.
+  A link or copy kae cannot replace refuses the write;
+- after each write of the reference, from the written file;
+- whenever kae prepares one of those directories: `kae pin`, the preparation
+  of `kae use -i` and `kae run -i`, and a shared-config launch's preparation.
+  A preparation that has just linked the file reads the real file again, so a
+  reference written meanwhile turns the link into a copy.
+
+An edit the user makes to the real `settings.json` therefore reaches a copy at
+the next switch that writes the reference or the next preparation of that
+directory, not at once. Settings that Claude writes inside a bound directory
+stay in its copy and do not reach the real home. A shared-config launch whose
+child is `claude` also passes its credential directory in `--settings`,
+merged with the permission rules the caller supplied, while the real file
+names a credential directory.
+
 ### Per-directory shared bind (`kae pin -s`)
 
 Uses a *denylist*: every real-home entry is symlinked into the shared directory
@@ -2047,7 +2100,9 @@ new saved sessions use the shared directory. The launcher is for subscription
 login and checks the environment and local settings for known authentication
 overrides. A `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry, including an empty value,
 in the `env` of the configuration directory's `settings.json` is refused because
-Claude applies it over the launcher's value. `run -i` applies the same check
+Claude applies it over the launcher's value. The linked real file never
+reaches that check with the entry: the directory holds a copy without it
+(§ User settings reference). `run -i` applies the same check
 before it prepares the account store. Managed settings still follow Claude Code's own precedence.
 The resume preview's record lookup is in [SECURITY.md](SECURITY.md)
 § Resume record lookup.

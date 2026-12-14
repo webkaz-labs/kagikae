@@ -87,7 +87,16 @@ func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, 
 		_, scope = claudeStatuslineScope(p, env)
 	}
 	recordClaudeStatuslineSession(p, env, scope, parsed, now)
-	return summary, claudeStatuslineWarning(ctx, p, env, now), err
+	warning = claudeStatuslineWarning(ctx, p, env, now)
+	if warning == "" && claudeRealHomeSharedSession(env, scope) {
+		// A /login as another account shows in the ordinary terminal's next
+		// statusline; the statusline only reports it (docs/CLI.md § Claude
+		// statusline input).
+		if m, ok := claudeCurrentLoginMismatch(p, env.Home); ok {
+			warning = m.statusline()
+		}
+	}
+	return summary, warning, err
 }
 
 // claudeStatuslineSummary formats the summary; scope is the attribution's

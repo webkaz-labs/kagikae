@@ -32,6 +32,9 @@ type lsReport struct {
 	// ClaudePlaintextFallback is set by `kae ls account --json` alone
 	// (claudeKeychainOnlyFallbacks).
 	ClaudePlaintextFallback *reportschema.List[string] `json:"claude_plaintext_fallback,omitempty"`
+	// ClaudeLoginMismatch is set when the real home's Claude signs in as
+	// another account than kae's current one (claudeCurrentLoginMismatch).
+	ClaudeLoginMismatch *claudeLoginMismatch `json:"claude_login_mismatch,omitempty"`
 }
 
 func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bool) {
@@ -441,6 +444,11 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 	// requires matching the grant.
 	if slices.ContainsFunc(items, ordinary.matches) && !ordinary.OrdinaryStoreDeadline.After(now.Add(reloginLeadTime)) {
 		reportf("Ordinary Claude sign-in due. In the same shell, run claude auth login")
+	}
+	if slices.ContainsFunc(items, func(item accountItem) bool { return item.Tool == constants.ToolClaude }) {
+		if m := app.claudeLoginMismatchReport(); m != nil {
+			warnMessage(m.message())
+		}
 	}
 	printSubscriptionUsage(items, now, color, opts.Full)
 }

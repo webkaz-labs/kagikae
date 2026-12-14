@@ -267,6 +267,11 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 		report.Checks = append(report.Checks, app.identityRecordChecks(snapshotCtx, cached, toolFilter)...)
 		report.Checks = append(report.Checks, app.identityDriftChecks(snapshotCtx, cached, toolFilter)...)
 	}
+	if toolFilter == "" || toolFilter == constants.ToolClaude {
+		if m := app.claudeLoginMismatchReport(); m != nil {
+			report.Checks = append(report.Checks, m.check())
+		}
+	}
 
 	// An incomplete index affects shared credential attribution machine-wide,
 	// including when a tool filter omits the per-directory findings.

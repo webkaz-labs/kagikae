@@ -331,6 +331,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 		report.GlobalIsolated = globalIsolatedStatuses(app, loaded.st.Synced)
 		report.setAccountDecisions(loaded.st.Synced)
 		report.ClaudePlaintextFallback = reportschema.ListPtr(claudeKeychainOnlyFallbacks(app, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account }))
+		report.ClaudeLoginMismatch = app.claudeLoginMismatchReport()
 		return encodeJSON(report)
 	}
 	printLsReport(app, report, opts)

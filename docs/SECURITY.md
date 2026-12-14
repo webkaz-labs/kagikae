@@ -1567,7 +1567,7 @@ writer must stop on it. An error never carries a key, a UUID or file content.
 The owner read opens one conversation transcript without following a final
 symlink, requires a regular file, and reads at most the first and last 1 MiB.
 A line is parsed only when it contains the `session-owner` marker, and only its
-`type` and the owner fields in ADAPTERS leave the parser; other lines are not
+`type`, `accountUuid`, `organizationUuid` and `via` leave the parser; other lines are not
 parsed. The last owner line of the tail window wins, else of the head window,
 and a winning line that is not in the observed form reads as unknown rather
 than falling back to an earlier line. The result is never printed or

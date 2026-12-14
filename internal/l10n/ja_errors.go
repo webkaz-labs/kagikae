@@ -182,7 +182,7 @@ var jaErrors = map[string]string{
 	"--local-only cannot be combined with --include-local-usage":                                        "--local-only と --include-local-usage は同時に指定できません",
 	"--cached-only needs the account target without place selectors; run: kae ls account --cached-only": "--cached-only には場所の指定なしで account を指定してください。kae ls account --cached-only を実行してください",
 	"quota history exceeds the size limit":                                                              "利用枠の記録ファイルが容量の上限を超えています",
-	"quota history is in use by another quota watch or quota clear; wait for it to finish":              "利用枠の記録を別の監視または記録の削除が使用中です。終了を待ってください",
+	"quota history is in use by another quota watch or quota clear; wait for it to finish":              "別の quota watch または quota clear が利用枠の記録を使用しています。終了を待ってください",
 	"cannot read quota accounts":                                                                        "利用枠を取得するアカウントを読み込めません",
 	"cannot read quota history":                                                                         "利用枠の記録を読み込めません",
 	"cannot write quota history":                                                                        "利用枠の記録を書き込めません",

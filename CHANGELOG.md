@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- One Claude re-login. Update the CLI and the desktop app together: the app
+  reads the new fields and tokens below.
+  - JSON: `relogin_command` (an argument vector) on Claude account rows, on
+    errors such as `managed_login_required` and on doctor checks;
+    `claude_login_mismatch` in `kae ls account --json` and
+    `kae status --json`; the doctor check code `current_login_other_account`;
+    the managed-login observation state `rejected`; in
+    `kae relogin --automatic status [claude] --json`, `last_checks` (with
+    the check reasons `browser_profile_not_ready` and `login_rejected`),
+    `job_stopped_reason` and `job_stopped_at`, and an enumerated `reason`.
+  - Exit codes: while the real Claude user settings name a managed login,
+    `kae relogin claude` outside a bound directory, its `--scope global`
+    form and `kae add --restore claude` exit `10`
+    (`ordinary_uses_managed_login`) before any lock, backup or login. For the
+    active account this changes `kae add --restore claude` from exit `64` to
+    `10`.
+  - `kae relogin claude <account>` without `--scope` outside a bound
+    directory now renews the account's managed login, and enrolls the first
+    one, on macOS where that relogin can run; elsewhere it keeps the earlier
+    inference.
+  - The automatic job's worker exits `0` (Codex) or `5` (Claude) when it
+    stops on a stale executable binding.
+
 - `kae schema --json` now describes every JSON report kae prints, not only the
   error object and the `kae quota` and `kae ls` reports.
 

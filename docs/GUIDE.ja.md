@@ -761,11 +761,12 @@ Claude の `/login` を直接使う場合は、kae の現在のアカウント�
 別のアカウントでログインすると、`kae ls`・`kae status`・`kae use` の警告、`kae doctor` の `current_login_other_account`、
 通常の端末の statusline（`kae statusline claude` を設定している場合）がそれを知らせ、`kae relogin claude <現在のアカウント>` を案内します。
 kae は自動では元に戻しません。比べるのは実ホームの `~/.claude.json` が記録するアカウントだけで、認証情報やキーチェーンは読みません。
+組織を記録していない古い登録は、同じアカウントのどの組織のログインとも一致するものとして扱います。設定で Claude を無効にしている間は知らせません。
 
 | 状況 | 次の操作 |
 |---|---|
 | 稼働中の共有 Codex の認証を更新したい | 共有実行環境の中では `kae relogin` または `kae relogin codex`、アカウントを指定する場合は `kae relogin codex <account>` を実行します。ブラウザ承認が保存されたと表示されたら、接続中の端末を閉じてアカウントを指定して再実行します |
-| Claude アカウントに再ログインしたい（有効かどうかを問わない） | 固定したディレクトリの外で `kae relogin claude <account>` を実行し、そのアカウントで承認します。そのアカウントの管理ログインを更新し、無ければ登録します。通常の端末を含め、そのアカウントを使うすべての Claude がこのログインを使います。kae が案内する Claude の再ログインはこの 1 つで、JSON では `relogin_command` に入ります |
+| Claude アカウントに再ログインしたい（有効かどうかを問わない） | 固定したディレクトリの外で `kae relogin claude <account>` を実行し、そのアカウントで承認します。そのアカウントの管理ログインを更新し、無ければ登録します。通常の端末を含め、そのアカウントを使うすべての Claude がこのログインを使います。kae が案内する Claude の再ログインはこの 1 つで、JSON では `relogin_command` に入ります。管理ログインの再ログインが動かない環境（Linux や、Claude の認証の上書きがある環境）では、これまでどおり有効なアカウントはグローバルのログインに再ログインし、案内もグローバルのログイン（有効なアカウントは `kae relogin claude`、それ以外は `kae add --restore claude <account>`）を示します |
 | Claude 以外で、グローバルで有効なアカウントに再ログインしたい | 固定したディレクトリの外で、対応ツールの `kae relogin <tool>`（新しいログインをそのまま使います） |
 | Claude 以外で、グローバルで有効でない保存済みアカウントに再ログインしたい | 対応ツールで `kae add --restore <tool> <account>`（ログインの後、有効なアカウントのログインに戻します。有効なアカウントには使えません） |
 | 固定ディレクトリのアカウントに再ログインしたい | その場所で `kae status` を確認し、対応する `kae relogin <tool>`。Claude の参照先が管理ログインのディレクトリでは、`kae relogin claude <account> --scope shared-config` と同じく管理ログインを更新します |
@@ -1190,6 +1191,7 @@ Claude では、kae はログインの期限の 7 日前から、各アカウン
 状態表示には、アカウントごとの最後の確認の結果（`--json` では `last_checks`）も出ます。
 更新で、有効にしたときの kae・Codex・Claude の実行ファイルが消えると、ジョブは止まります。
 状態表示は止まっていること（`--json` では `job_binding_stale`）と再開のコマンドを示します。
+Codex のジョブは止まると再起動されないので、あとで Codex を入れ直しても、再開するまで止まったことと再開のコマンドを示し続けます。
 Codex は `kae relogin --automatic enable` で再開します。Claude は
 `kae relogin --automatic disable claude` のあとに `kae relogin --automatic enable claude` を実行します。
 アップデートで Codex や Claude の版が変わっても、ジョブは有効にしたときと同じ場所（`PATH`、`~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、Claude は mise も）を毎回探し直し、有効にしたときと同じ信頼の検査を通ったものだけを使うので、登録し直す必要はありません。止まるのは、kae 自体が移動したときか、検査を通る実行ファイルが見つからないときだけです。

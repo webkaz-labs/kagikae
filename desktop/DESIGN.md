@@ -486,15 +486,18 @@ Acceptance checks:
   shows the stopped Claude status too. Below the provider's status, Settings
   lists the report's `last_checks`, one line per account with its name, result
   and check time, the Claude login deadline when present, and a note when the
-  dedicated Chrome profile is not ready. Lines name accounts only, never an
-  email. A report with an unknown token, an account name that cannot be a
+  dedicated Chrome profile is not ready or the login is no longer valid
+  (`login_rejected`). Lines name accounts only, never an email. A check
+  `reason` the app does not know keeps its line without the note. A report
+  with an unknown result or other token, an account name that cannot be a
   switch target, a repeated account, or `job_stopped_reason` without
   `job_stopped_at` is unreadable.
   When the last status reads show something the job could not fix, the menu
   bar tooltip and the tray menu add one line each, and macOS notifications are
   not used: a stopped job with its resume command, an account waiting for
   browser approval (`pending_browser_accounts`), and an account whose last
-  check needs a person (`relogin_needed`). A Claude account line ends with the
+  check needs a person (`relogin_needed`, or a rejected login,
+  `login_rejected`). A Claude account line ends with the
   row's `relogin_command` under the exact-match rule; a Codex account line
   names the account only. Lines name the provider and account, never an
   email or path. The tokens that need a person are one table, so a new
@@ -601,7 +604,10 @@ Acceptance checks:
   mode also offers **Copy re-login command** for the account's
   `relogin_command` from the CLI. The app copies it only when it is exactly
   `kae relogin claude` followed by the row's account name, shows no copy
-  action otherwise, and never composes the command itself. Surface it directly for a
+  action otherwise, and never composes the command itself. For a verified
+  ordinary reminder it copies the CLI's ordinary re-login, `kae relogin claude`,
+  which renews the global login ordinary terminals read without a managed-login
+  reference ([CLI.md](../docs/CLI.md) § Automatic login maintenance). Surface it directly for a
   verified ordinary reminder or when browser re-login is unavailable. Otherwise
   put it under **Other sign-in options**. Copying writes the command to the
   clipboard. The CLI checks the active account when the user runs it.

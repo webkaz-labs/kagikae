@@ -1717,7 +1717,9 @@ Kae compares the account the real home's `~/.claude.json` records
 account. The comparison reads that file and kae's own metadata only: no
 credential, no Keychain item and no secret backend. It is skipped while Claude
 has a global isolated selection, when the current account has no captured
-digest, and when the file records no account or cannot be read. Whether
+digest, and when the file records no account or cannot be read. A capture
+that recorded no organization matches its account's login in any
+organization, since it cannot tell them apart. Whether
 Claude rewrites `oauthAccount` when its `/login` writes the managed login
 the user settings name has not been measured; the comparison sees only what
 the file records.
@@ -1738,6 +1740,8 @@ The finding appears in:
 - `kae doctor` as `current_login_other_account` (§ `kae doctor --json`).
 - The Claude statusline of an ordinary real-home session
   (§ Claude statusline input).
+
+Every surface reports it only while Claude is enabled in the configuration.
 
 ## kae ls Semantics
 
@@ -2898,7 +2902,10 @@ With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
 `running` reports the observed user job. An `enabled` report whose job is
 bound to a kae or Codex executable that is now missing or untrusted adds
-`reason` `job_binding_stale`, with `running` false.
+`reason` `job_binding_stale`, with `running` false. Because the stopped
+worker exited 0, it stays stopped after Codex returns: while the check record
+holds the stop and the job is not running, the report keeps that reason and
+the text status keeps the resume command.
 
 Both reports carry the job's check record when one exists. Each pass
 overwrites the row of every account it checked. `last_checks` lists one row
@@ -2908,9 +2915,11 @@ account's last pass reached, in the vocabulary of
 [Login maintenance watch](#login-maintenance-watch): `not_due`, `refreshed`,
 `refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`.
 `reason` is `browser_profile_not_ready` when a Claude login ends within seven
-days and the account has no initialized dedicated Chrome profile, and
+days and the account has no initialized dedicated Chrome profile (not when
+the profile is ready but background browser login is off), and
 `login_rejected` when the pass found a recorded provider rejection of the
-selected login; the text status then says the login is no longer valid and
+selected login and did not renew it (a `refreshed` or
+`refresh_unconfirmed` row carries no rejection); the text status then says the login is no longer valid and
 names `kae relogin claude <account>`.
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. Codex rows have none: the Codex check reads the
@@ -3003,7 +3012,11 @@ It names the current ordinary registration only while the reminder applies.
 Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=3` to also receive the optional
 `ordinary_relogin_generation` registration timestamp with the account. The
 menu-bar app checks both fields against its current inventory before offering
-the command for that registration.
+the command for that registration. The text status names the re-login that
+renews the login ordinary terminals read: `kae relogin claude <account>` while
+the real user settings name a managed login, otherwise `kae relogin claude`
+outside a bound directory, which the menu-bar app copies while the reminder
+is due.
 The managed-store browser handoff remains in `pending_browser_accounts`.
 
 The text status, account listings and the menu-bar status read can also show
@@ -3259,7 +3272,13 @@ Without `--scope`, the named form outside a bound directory selects the
 account's [managed login](#claude-shared-config-relogin), which every Claude
 using the account reads, the ordinary terminal included. It does so for the
 globally selected account too and enrolls the first managed login when the
-account has none. In a bound directory the name must match its verified
+account has none. This holds where the managed relogin can run: on macOS,
+without the Claude authentication overrides or system-managed settings it
+refuses. Elsewhere, Linux included, the form infers among every scope as
+before, so for the globally selected account it is the global relogin, and
+kae's Claude re-login messages name the global login (`kae relogin claude`
+for the active account, `kae add --restore claude <account>` otherwise)
+instead of a relogin that would exit 5. In a bound directory the name must match its verified
 binding, and the form never infers the global store there either.
 For directory and global relogin, the current store selection must match the
 registered account name. In a bound directory, the name must match its

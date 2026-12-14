@@ -1103,7 +1103,11 @@ macOS admin group under `/opt/homebrew` or `/usr/local`. A Claude
 candidate in a `shims` directory or named `mise` never counts. The mise
 route runs a `mise` that passed the same check, with `which claude` only,
 from the home directory with the worker's environment, and the path it
-prints goes through the check again. A worker never runs an executable that
+prints goes through the check again. A status read (`kae relogin --automatic
+status claude`, and `kae ls` or `kae status` while the ordinary deadline is
+observed) runs the same search once per read, from the caller's working
+directory with the caller's environment, so a project's mise configuration
+there can choose which Claude it reports. A worker never runs an executable that
 failed the check: with no candidate and no passing enabled path it records
 `job_binding_stale` and stops. The kae path is not searched again, because
 launchd starts the program the plist names.

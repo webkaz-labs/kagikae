@@ -56,7 +56,7 @@ func TestQuotaSnapshotReloginWarningStores(t *testing.T) {
 			report := quotaSnapshot{SelectionState: constants.QuotaSelectionState(tc.selection), GlobalIsolated: tc.isolated, Phase: constants.QuotaPhase(tc.phase), Accounts: []quotaAccount{
 				{Tool: constants.ToolClaude, Account: "main", SharedConfigLoginAt: selected},
 			}}
-			report.setAccountDecisions(true)
+			report.setAccountDecisions(func() bool { return true })
 			if got := report.Accounts[0].ReloginWarningStore; got != constants.ReloginWarningStore(tc.want) {
 				t.Fatalf("store = %q, want %q", got, tc.want)
 			}

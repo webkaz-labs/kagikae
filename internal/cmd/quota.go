@@ -205,7 +205,7 @@ func (app *App) quotaWatchDisplay(opts commonOpts, overview, previousPeriods boo
 
 func (d quotaWatchDisplay) apply(report *quotaSnapshot, samples []quotaHistorySample, historyReadable bool) {
 	if !d.human {
-		report.setAccountDecisions(d.managedClaude != nil && d.managedClaude())
+		report.setAccountDecisions(d.managedClaude)
 		report.addLiveRoughForecasts()
 	}
 	if d.previous {

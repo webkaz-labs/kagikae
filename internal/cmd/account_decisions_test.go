@@ -83,10 +83,23 @@ func TestQuotaSnapshotGlobalSelection(t *testing.T) {
 			report := quotaSnapshot{SelectionState: constants.QuotaSelectionState(tc.selection), GlobalIsolated: tc.isolated, Phase: constants.QuotaPhase(tc.phase), Accounts: []quotaAccount{
 				{Tool: constants.ToolClaude, Account: "main", Active: new(true)},
 			}}
-			report.setAccountDecisions(true)
+			report.setAccountDecisions(func() bool { return true })
 			if (report.GlobalSelection == nil) != (tc.want == nil) || tc.want != nil && !slices.Equal(*report.GlobalSelection, *tc.want) {
 				t.Fatalf("selection = %+v, want %+v", report.GlobalSelection, tc.want)
 			}
 		})
 	}
+}
+
+// A listing or watch without a claude row leaves the Claude home unread: the
+// managed-login lookup reads the real user settings off macOS.
+func TestAccountDecisionsWithoutClaudeRowsSkipTheManagedLookup(t *testing.T) {
+	unread := func() bool { t.Fatal("the decisions consulted the Claude user settings for Codex rows"); return false }
+	listing := lsReport{Accounts: []accountItem{{Tool: constants.ToolCodex, Account: "main", Active: true}}}
+	listing.setAccountDecisions(nil, "", unread)
+	snapshot := quotaSnapshot{
+		SelectionState: constants.QuotaSelectionKnown, GlobalIsolated: &reportschema.List[globalIsolatedStatus]{},
+		Phase: constants.QuotaPhaseComplete, Accounts: []quotaAccount{{Tool: constants.ToolCodex, Account: "main", Active: new(true)}},
+	}
+	snapshot.setAccountDecisions(unread)
 }

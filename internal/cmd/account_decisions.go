@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
@@ -55,13 +56,15 @@ func globalSelections(rows []selectionCandidate, isolated map[string]string) []g
 // referenced is the account whose managed login the real Claude user settings
 // name (claudeUserSettingsReferenceAccount), "" for none. managedClaude is
 // claudeNamedReloginSelectsManaged, which picks each Claude row's
-// relogin_command (accountReloginCommand).
-func (report *lsReport) setAccountDecisions(isolated map[string]string, referenced string, managedClaude bool) {
+// relogin_command (accountReloginCommand); it runs at most once, and only for
+// a listing with a claude row, so other listings leave the Claude home unread.
+func (report *lsReport) setAccountDecisions(isolated map[string]string, referenced string, managedClaude func() bool) {
+	managed := claudeRowRoute(managedClaude)
 	rows := make([]selectionCandidate, 0, len(report.Accounts))
 	for i := range report.Accounts {
 		item := &report.Accounts[i]
 		item.ReloginWarningStore = reloginWarningStore(string(item.Tool), item.Account, item.SharedConfigLoginAt, isolated)
-		item.ReloginCommand = accountReloginCommand(string(item.Tool), item.Account, loginRoute{active: item.Active, managedClaude: managedClaude})
+		item.ReloginCommand = accountReloginCommand(string(item.Tool), item.Account, managed(item.Tool, item.Active))
 		item.UserSettingsReference = userSettingsReferenceRow(item.Tool, item.Account, referenced)
 		rows = append(rows, selectionCandidate{string(item.Tool), item.Account, item.Active})
 	}
@@ -84,21 +87,30 @@ func (report *quotaSnapshot) isolatedSelections() (isolated map[string]string, k
 // An unknown selection leaves both decisions absent. A baseline precedes the
 // managed-login lookup, so it carries only the selection. managedClaude is as
 // lsReport.setAccountDecisions takes it.
-func (report *quotaSnapshot) setAccountDecisions(managedClaude bool) {
+func (report *quotaSnapshot) setAccountDecisions(managedClaude func() bool) {
 	isolated, known := report.isolatedSelections()
 	if !known {
 		return
 	}
+	managed := claudeRowRoute(managedClaude)
 	rows := make([]selectionCandidate, 0, len(report.Accounts))
 	for i := range report.Accounts {
 		row := &report.Accounts[i]
 		if report.Phase != constants.QuotaPhaseBaseline {
 			row.ReloginWarningStore = reloginWarningStore(string(row.Tool), row.Account, row.SharedConfigLoginAt, isolated)
-			row.ReloginCommand = accountReloginCommand(string(row.Tool), row.Account,
-				loginRoute{active: row.Active != nil && *row.Active, managedClaude: managedClaude})
+			row.ReloginCommand = accountReloginCommand(string(row.Tool), row.Account, managed(row.Tool, row.Active != nil && *row.Active))
 		}
 		row.UserSettingsReference = userSettingsReferenceRow(row.Tool, row.Account, report.userSettingsAccount)
 		rows = append(rows, selectionCandidate{string(row.Tool), row.Account, row.Active != nil && *row.Active})
 	}
 	report.GlobalSelection = reportschema.ListPtr(globalSelections(rows, isolated))
+}
+
+// claudeRowRoute builds each row's loginRoute, consulting managedClaude once,
+// on the first claude row.
+func claudeRowRoute(managedClaude func() bool) func(tool constants.ToolName, active bool) loginRoute {
+	managed := sync.OnceValue(managedClaude)
+	return func(tool constants.ToolName, active bool) loginRoute {
+		return loginRoute{active: active, managedClaude: tool == constants.ToolClaude && managed()}
+	}
 }

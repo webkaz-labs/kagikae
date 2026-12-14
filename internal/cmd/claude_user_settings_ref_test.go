@@ -526,12 +526,12 @@ func TestUserSettingsReferenceMarksTheNamedAccountRow(t *testing.T) {
 			for _, row := range listing.Accounts {
 				report.Accounts = append(report.Accounts, quotaAccount{Tool: row.Tool, Account: row.Account})
 			}
-			report.setAccountDecisions(true)
+			report.setAccountDecisions(func() bool { return true })
 			referenced := claudeUserSettingsReferenceAccount(app, st, listing.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account })
 			if referenced != tc.want {
 				t.Fatalf("listing reference account = %q, want %q", referenced, tc.want)
 			}
-			listing.setAccountDecisions(nil, referenced, true)
+			listing.setAccountDecisions(nil, referenced, func() bool { return true })
 			for i := range listing.Accounts {
 				want := tc.want != "" && i == 0
 				if listing.Accounts[i].UserSettingsReference != want || report.Accounts[i].UserSettingsReference != want {

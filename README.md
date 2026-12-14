@@ -747,7 +747,10 @@ tracked in [the native management sequence](docs/ROADMAP.md#native-management-se
 ## Safety Model
 
 - Shared switching patches only the declared authentication artifacts. Mixed-state
-  files use allowlisted JSON pointers rather than whole-file replacement.
+  files use allowlisted JSON pointers rather than whole-file replacement. A Claude
+  switch copies no saved login: it writes one `env` entry in
+  `~/.claude/settings.json` naming the account's managed login, which
+  `kae relogin claude <account> --scope shared-config` enrolls.
 - Secrets use macOS Keychain or Linux libsecret, or an explicitly selected file
   backend. Normal reports redact credential bytes; account names, identities and
   paths still need review before sharing.

@@ -345,7 +345,8 @@ normative allowlists live in [ADAPTERS.md](ADAPTERS.md).
 
 One cell of the scope × environment matrix ([PRODUCT.md](PRODUCT.md) § Switching
 Surface is the user-facing statement of it) maps to one mechanism: global shared =
-in-place credential patch; global isolated = `CLAUDE_CONFIG_DIR` / `CODEX_HOME` via
+in-place credential patch, and for claude the user settings reference to the account's
+managed login; global isolated = `CLAUDE_CONFIG_DIR` / `CODEX_HOME` via
 a kae-owned global mise fragment; per-dir shared =
 symlink-everything-but-credential; per-dir isolated = private config dir with
 opt-in shares; per-dir tree = one account-agnostic private config dir with opt-in
@@ -414,10 +415,19 @@ token) with a warning, the same `internal/freshness` predicate `doctor` uses.
 
 Between steps 3 and 4, a claude switch checks the target account's own credential
 store ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
-account store): a later login there is harvested into the target's snapshot and the
-transaction stops before the backup unless `--force` is given. `--dry-run` runs the
-same check without the harvest. `kae run -s` runs it between taking its locks and its
-backup.
+account store): a later login there is harvested into the target's snapshot.
+`--dry-run` runs the same check without the harvest. `kae run -s` runs it between
+taking its locks and its backup, and stops there on a later login.
+
+A claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics). After
+step 2 it takes the target account's shared native lease and resolves and checks the
+selected managed login generation, so a selection change cannot re-render the real-home
+reference between the check and the write; a refusal comes before step 4. Its
+artifacts in steps 4 and 6 are the identity artifacts alone, and the backup also
+records the user settings reference. Step 6 writes the identity, then the reference
+through the writer of [ADAPTERS.md](ADAPTERS.md#user-settings-reference), which takes
+its own lock and the state lock. Step 7 and `kae rollback` write the recorded
+reference back through the same writer. The lease is released with the tool locks.
 
 `kae use <profile>` / `kae use <tool> <account>` (explicit positional) enters
 this transaction directly. Bare `kae use` (no positional, the folded `apply`)

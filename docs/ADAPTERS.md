@@ -1710,12 +1710,16 @@ value over both
 the 2026-12-14 fixture). An ordinary `claude` started without kae therefore
 follows a `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the
 real Claude home's `settings.json`. That entry is the reference through
-which `kae use` and `kae run -s` are to point it at a generation of the
-account's managed login; which callers write it now is in
-[ROADMAP.md](ROADMAP.md) § Per-account credential store convergence. A
-running Claude reads a changed value at its next turn. When the entry is
-removed, a running Claude keeps the last value, so kae changes the reference
-only by writing another value.
+which `kae use` points it at a generation of the account's managed login
+([CLI.md](CLI.md) § kae use Semantics); `kae run -s` still copies a
+snapshot ([ROADMAP.md](ROADMAP.md) § Per-account credential store
+convergence). A running Claude, open conversations included, reads a changed
+value at its next turn. When the entry is removed, a running Claude keeps the
+last value, so kae changes the reference only by writing another value: a
+restore (a failed switch, `kae rollback`) writes the value its backup
+recorded, and an entry the backup recorded as absent comes back as an empty
+value, which selects the ordinary login. Only a restore writes the empty
+value; the `real-home` record then names it, and kae treats it as its own.
 
 The writer refuses (exit `10`) a settings file that is a link, that is not a
 regular file of the current user, that has another hard link, whose `env` is
@@ -1801,8 +1805,8 @@ Other readers treat the reference as kae's generated content:
   lifts it;
 - kae records when a managed login item changed in
   `claude-login-revisions.json` ([DATA-MODEL.md](DATA-MODEL.md) § Claude
-  login revisions) when a writing route publishes its deadline observation,
-  without any credential value.
+  login revisions) when a writing route publishes its deadline observation
+  and after `kae use` writes the reference, without any credential value.
 
 ### Per-directory shared bind (`kae pin -s`)
 

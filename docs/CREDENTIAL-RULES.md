@@ -409,35 +409,41 @@ snapshot.
 
 ## Checking the switch target's account store
 
-**A switch to claude account T reads T's own credential store before it writes the
-global login, and stops when that store holds a later login of T than T's snapshot.**
-Every directory bound to T and T's isolated homes read that store, and Claude refreshes
-it in place, so it can overtake the snapshot at any time. Copying an overtaken snapshot
-to the global login writes a login the server has already invalidated, and every
-terminal that reads the global login fails at its next refresh.
+**A switch to claude account T reads T's own credential store before it writes, and a
+route that copies T's snapshot into the global login stops when that store holds a later
+login of T than T's snapshot.** Every directory bound to T and T's isolated homes read
+that store, and Claude refreshes it in place, so it can overtake the snapshot at any
+time. Copying an overtaken snapshot to the global login writes a login the server has
+already invalidated, and every terminal that reads the global login fails at its next
+refresh.
+
+**Where the stop applies.** `kae use` copies no snapshot: it points the global login at
+T's managed login by reference ([CLI.md](CLI.md) § kae use Semantics), an
+independently issued login. It still harvests a later login into T's snapshot and
+marks it, below, and never stops on it. `kae use -i`, `kae run -i` and bound
+directories read the store itself and copy nothing, so they have no stop. `kae run -s`
+still copies the snapshot into the global login for its child, so the stop and the
+mark below hold for it alone.
 
 The harvests above are safe because the store they read is the one about to be written
 or one about to lose its readers. A switch's store is neither: its readers keep reading
 it. So the check harvests the later login into T's snapshot, which keeps the snapshot
-current for recovery, and does not copy it on, because the global login and the store
-would then hold one login and the first of them to refresh signs the other out. It stops
-with exit 10 before the switch's backup. `--force` copies the later login anyway and
-warns; once that switch has made T active, a global sign-in of T's own
-(`kae relogin claude T --scope global`) ends the shared login.
+current for recovery, and `kae run -s` does not copy it on, because the global login and
+the store would then hold one login and the first of them to refresh signs the other
+out. It stops with exit 10 before its backup and names `kae run -i`, which reads the
+store without a copy.
 
 **The stop outlasts the harvest.** Once the later login is in the snapshot, the store
-holds the snapshot's own login, which on its own only warns. So the harvest leaves a
-mark on T's account metadata: the harvested login's access expiry and the capture time
-the harvest gave the snapshot, nothing derived from a credential value
-([DATA-MODEL.md](DATA-MODEL.md) § Account Snapshot Metadata). While T's snapshot still
-has both, and T's store holds that same login as kae reads it, every later switch to T
-stops the same way, `--dry-run`, `--auto`, the Desktop app and `kae run -s` included. A
-store that is empty, unreadable or holds another login does not stop on the mark. `--force` copies the login
-and clears the mark once the switch has saved its state. Any later capture of T, such as
-`kae add --restore claude T` before the switch or a global sign-in of T's own after a
-forced one, gives the snapshot another capture time, so the mark no longer matches and
-the switch proceeds. The stale mark is harmless and stays until a later harvest
-replaces it or a `--force` switch that stopped on a later login clears it.
+holds the snapshot's own login, which on its own only warns. So the harvest, by
+`kae use` as well, leaves a mark on T's account metadata: the harvested login's access
+expiry and the capture time the harvest gave the snapshot, nothing derived from a
+credential value ([DATA-MODEL.md](DATA-MODEL.md) § Account Snapshot Metadata). While T's
+snapshot still has both, and T's store holds that same login as kae reads it, every
+later `kae run -s` of T stops the same way. A store that is empty, unreadable or holds
+another login does not stop on the mark. Any later capture of T, such as
+`kae add --restore claude T`, gives the snapshot another capture time, so the mark no
+longer matches and `kae run -s` proceeds. The stale mark is harmless and stays until a
+later harvest replaces it.
 
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers
@@ -446,13 +452,10 @@ it. The credential's own owner, where both copies record one, must also match th
 snapshot's (`CompareOwner`, as § Recapturing the switch target's own live login checks
 it), because a reader's identity cache can be a label kae itself wrote at a bind. A later
 copy kae cannot attribute, or whose recorded owner differs, is reported and left in
-place, and the switch applies the snapshot as before; a copy that the readers attribute
-to another account is not reported.
-A store that holds the snapshot's own login, the state a bind leaves, does not stop the
-switch: it warns that the global login and the store will share one login.
-`kae run -s` runs the same check before its backup and names `kae run -i`, which reads
-the store without a copy, instead of `--force`. The account's managed login is an
-independently issued login and is not harvested.
+place; a copy that the readers attribute to another account is not reported.
+A store that holds the snapshot's own login, the state a bind leaves, does not stop
+`kae run -s`: it warns that the global login and the store will share one login.
+The account's managed login is an independently issued login and is not harvested.
 
 ## When a refusal destroys instead of preserving
 

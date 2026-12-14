@@ -429,7 +429,7 @@ nativeへの接続は[残作業](docs/ROADMAP.md#native-management-sequence)を�
 ツールごとの切替対象・保持対象は [ADAPTERS.md](docs/ADAPTERS.md)、対応する
 モードの区分は [PRODUCT.md](docs/PRODUCT.md#tool-tiers) が正本です。
 
-- 共有切替では、認証に必要な許可対象だけを変更します。
+- 共有切替では、認証に必要な許可対象だけを変更します。Claude の切替は保存済みのログインを写さず、`~/.claude/settings.json` の `env` に、そのアカウントの管理ログイン（`kae relogin claude <account> --scope shared-config` で登録）を指す値を 1 つ書きます。
 - ディレクトリ固定と `-i` は、対応するツールで利用できます。
 - Codex のディレクトリ別 keyring 固定は、実機での能力確認が済むまで無効です。
 - Cursor の Linux アダプターは未対応です。Linux バイナリがあっても、すべての

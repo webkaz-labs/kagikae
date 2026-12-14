@@ -8105,7 +8105,11 @@ Not run. On 2026-12-14 the person decided the `kae use` and `kae run -s`
 target without this procedure ([ROADMAP.md](ROADMAP.md) § Per-account
 credential store convergence), so the production Keychain result and both
 effects on kae's routes remain untested. Use the procedure when a report
-from those routes calls the decision into question.
+from those routes calls the decision into question. Since `kae use` writes the
+reference itself ([CLI.md](CLI.md) § kae use Semantics), its live check is a
+person's `kae use claude <account>` after installation, followed by one ordinary
+`claude` request: the selected generation's item advances and the default item
+does not, and a bound directory still runs as its own account.
 
 ## Keychain preflight outside the login session (2026-12-11)
 

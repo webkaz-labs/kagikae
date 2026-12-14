@@ -610,8 +610,8 @@ account. `kae account rename` moves the `account` of every record of the old
 name to the new one and keeps `login_dir`. The key `real-home` records the
 reference kae wrote into the real Claude home's user settings
 ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): `login_dir` is the value
-written and `previous` the value it replaced, both of which kae treats as its
-own.
+written, empty after a restore of an absent entry, and `previous` the value it
+replaced, both of which kae treats as its own.
 
 The optional `claude_login_places` maps a renamed Claude account to `from`, the
 account name whose shared-run home still holds its managed login
@@ -780,14 +780,15 @@ object, written atomically with mode `0600` under its own lock, with
 - `observed_at` and `observer`: when and by which kae route the time was
   read.
 
-Only routes that already write publish an entry, at the moment they publish a
-login deadline observation for the generation: `relogin` (`kae relogin` of a
+Only routes that already write publish an entry: at the moment they publish a
+login deadline observation for the generation, `relogin` (`kae relogin` of a
 managed login), `relogin_watch` (the scheduled browser renewal) and `launch`
-(a shared-config launch's deadline check). Read-only commands, such as
+(a shared-config launch's deadline check); and `use`, after `kae use` points
+the user settings at the generation. Read-only commands, such as
 `kae ls`, `kae doctor`, `kae quota`, `kae quota watch --local-only` and the
 Desktop app's reads, neither write the file nor take its lock. The places of an
-account's credential store and of the ordinary login, and the `kae use` and
-`kae run -s` observers, come with those callers.
+account's credential store and of the ordinary login, and the `kae run -s`
+observer, come with those callers.
 
 An entry is added only when the place's modification time or service differs
 from its latest entry, and each place keeps its latest eight entries. A busy
@@ -996,6 +997,13 @@ routes a JSONC target (e.g. Copilot's commented `config.json`) through
 the comment-preserving patch on restore instead of the plain-JSON path, which
 would reject the leading `//` comments. All are omitted for artifacts that do not
 need them and are absent in backups written before the field existed.
+
+A backup of a claude switch that applies by reference, and the pre-rollback backup
+of a rollback to such a backup, also carries `claude_user_settings`, the user settings
+reference ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)) as the backup found
+it: `present` and, when present, `value`, the login directory path. It is no
+secret and lives in the metadata. A restore writes it back through the reference
+writer; a backup written before the field existed restores no reference.
 
 Every field here is a **fact about the captured artifact**, needed to write it
 back. Restore *policy* is deliberately not recorded: whether losing a payload is

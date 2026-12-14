@@ -370,7 +370,7 @@ apply the expired saved login and cannot use that account; `kae use -i`,
 `kae run -i` and bound directories depend on the account's credential store.
 Launch candidates follow the managed login, and the saved deadline remains in
 details. After convergence, every supported launch, including a switch, uses
-the managed login.
+the managed login; `kae use` already does.
 
 Claude routes share a credential by reference within two groups. Pinned
 directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the
@@ -415,15 +415,17 @@ overlapping renewal remain acceptance cases for this route.
 form below removes the overtake, and the mark would read the store's Keychain item at
 every listing.
 
-The user settings reference that `kae use` and `kae run -s` will write is in
-place without a caller: the writer, its `real-home` record, the copies
-without the entry in kae-owned configuration directories, the
-`--settings` override of shared-config launches, the readers that treat it
-as kae's (uninstall, doctor, statusline, `kae run --current`, account
-removal) and the record of login item revisions
-([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). Showing the last updated
-login in `kae ls --full` and `kae doctor`, and observing it before and after
-`kae use` and `kae run -s`, come with those callers.
+`kae use` (with `--auto`, bare `use` and the Desktop app's global switch) points
+the real home's user settings at the target's managed login and copies no saved
+login ([CLI.md](CLI.md) § kae use Semantics), through the writer, its `real-home`
+record, the copies without the entry in kae-owned configuration directories, the
+`--settings` override of shared-config launches and the readers that treat it as
+kae's ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). It records the selected
+generation's item revision after the write. Still open: `kae run -s` copies the
+snapshot for its child, and `kae ls --full` and `kae doctor` do not yet show the last
+updated login. The live acceptance of the reference
+([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)) is a
+person's `kae use` after installation.
 
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's
@@ -3458,8 +3460,8 @@ Alongside the slices:
   directory the user is standing in, which is the case with a person present to say
   which store is authoritative.
   A switch now reads its target account's own credential store, one store per account
-  since the per-account store, harvests a later login from it and stops rather than
-  copy an overtaken snapshot ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking
+  since the per-account store, and harvests a later login from it; `kae run -s` stops
+  rather than copy an overtaken snapshot, and `kae use` copies none ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking
   the switch target's account store). What stays open is a bound directory whose
   credential still lives in its own per-directory store (`credential_unsplit`): a
   switch does not read those, because that would be a `security` call per such

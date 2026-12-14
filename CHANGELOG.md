@@ -58,14 +58,25 @@
     `kae add claude <account>` for the active account exit `10`
     (`ordinary_uses_managed_login`) before any lock, backup or login. For the
     active account this changes `kae add --restore claude` from exit `64` to
-    `10`.
+    `10`. A `kae add claude` without a name whose login is the active account
+    captures it, restores the previous login and names
+    `kae relogin claude <account>` instead of keeping the new login live.
   - `kae relogin claude <account>` without `--scope` outside a bound
     directory now renews the account's managed login, and enrolls the first
     one, on macOS where that relogin can run and wherever the real Claude user
     settings name a managed login; elsewhere it keeps the earlier inference,
     and the re-login messages and `relogin_command` name the global login
     (`kae relogin claude` for the active account,
-    `kae add --restore claude <account>` otherwise).
+    `kae add --restore claude <account>` otherwise). While the real Claude
+    user settings name no managed login, the messages for the active account
+    add `kae use claude <account>` after that re-login; `relogin_command`
+    stays the re-login.
+  - Text output: a Claude statusline now starts with `kae:<account>`, the
+    launch's account or, in an ordinary terminal, kae's current Claude
+    account, whenever kae knows it, so a statusline that combines kae's with its own shows that label first.
+    A `/login` as another account than kae's current one adds a warning to
+    the ordinary terminal's statusline and to the stderr of `kae ls`,
+    `kae status` and `kae use`, naming `kae relogin claude <account>`.
   - The automatic job's worker exits `0` (Codex) or `5` (Claude) when it
     stops on a stale executable binding. The Codex stop clears on the job's
     next pass or `kae relogin --automatic enable`.
@@ -76,8 +87,12 @@
   earlier, including the kae an older app bundles
   (`kagikae.app/Contents/Helpers/kae`), read that file and drop the record when
   they rewrite `state.json`; a later relogin then no longer moves the reference,
-  and ordinary terminals stay on the old login. An automatic re-login job keeps
-  the executable path it was enabled with, so after the update run
+  and ordinary terminals stay on the old login. After the update, ordinary
+  Claude terminals still read the global login: run
+  `kae relogin claude <current account>` once, then
+  `kae use claude <current account>`, so that they read the account's managed
+  login. An automatic re-login job finds Codex and Claude again on each run but
+  keeps the kae path it was enabled with, so after the update run
   `kae relogin --automatic disable` and `enable` again (with `claude` after the
   action for Claude) when the job names an older kae.
 

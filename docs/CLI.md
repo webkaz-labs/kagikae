@@ -938,7 +938,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   and the shim only after it is gone, since a shim resolves per directory and a
   project that pins another kae would otherwise reach that one. Otherwise the
   script names this executable. Two kae processes that see different `PATH`s
-  rewrite it in turn, each write whole. It puts that directory first on the
+  rewrite it in turn, each write whole. When `run-entry/` is a link, another kind of
+  file or another user's, the run stops with exit `10` before its locks, naming the
+  directory; remove it, then run the command again. It puts that directory first on the
   child's `PATH` and marks the child's environment with `KAE_CLAUDE_RUN_LOGIN`
   (the login), `KAE_CLAUDE_RUN_EXECUTABLE` (the real `claude`) and
   `KAE_CLAUDE_RUN_PID` (the run's process: its pid and, where kae can read it, its
@@ -952,7 +954,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   does for a `claude` child; a `--settings` kae cannot merge stops
   that `claude` with exit `10`. Without a mark, or after its run has ended (a
   terminal multiplexer server started in the child outlives it), the entry starts the
-  first other `claude` on `PATH` with its arguments unchanged and without the mark.
+  first other `claude` on `PATH` with its arguments unchanged and without the mark,
+  and without `CLAUDE_SECURESTORAGE_CONFIG_DIR` when that still names the run's
+  login (a value of the user's own stays).
   It never starts itself: a `claude` on `PATH` that starts `claude` by name again
   reaches the entry once more each time, and after 16 entries in one chain of
   processes the entry stops with exit `10`. The kae shell function's `claude` (`kae

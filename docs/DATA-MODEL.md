@@ -777,11 +777,9 @@ home. Records without this field remain readable as statistics but cannot seed
 a forecast after restart. The marker prevents samples from a replaced kae
 account snapshot with the same tool/account label from joining its new series.
 The optional `quota_lineage` in `account.toml` lists earlier `captured_at`
-values, oldest first, whose history continues into the current capture. Only a
-Claude capture over an existing registration of the same label records it: a named
-ordinary re-login (`kae relogin claude <account> --scope global`), `kae add`, `run -s`'s
-recapture and `kae use`'s switch-away and target recaptures. It does so only when the
-credentials prove the same account. The
+values, oldest first, whose history continues into the current capture. Every
+Claude capture over an existing registration of the same label records it, the
+harvest excepted, and only when the credentials prove the same account. The
 replaced snapshot's saved credential and the replacement being captured must
 both carry `accountUuid` and `organizationUuid` with the same values and the
 same set of scopes, including `user:inference`. The captured `/oauthAccount`

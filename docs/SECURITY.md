@@ -656,7 +656,7 @@ bounded child process, which reads only the login item's attributes.
 `kae quota watch --local-only` repeats the local/cache projection without the
 provider request pipeline or the history lock. It leaves the cache and history
 unchanged. The opt-in overview display projection reads saved quota history and
-returns bounded per-window summaries matched to the current capture generation.
+returns bounded per-window summaries matched to the current capture generation and the earlier ones in `quota_lineage`.
 It contributes no sample or live forecast. The local projection may
 read saved account keys for the existing Codex attribution check. The watch
 keeps the last attributed file path, modification time and account per shared

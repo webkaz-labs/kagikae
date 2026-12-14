@@ -4427,7 +4427,7 @@ the watch. A different percentage or deadline suppresses the previous forecast
 for that window.
 A successful response that records other windows and omits a window breaks
 that window's series, including when restoring history after a restart.
-After a named Claude re-login proven to continue the same account and grant,
+After a Claude capture over an existing registration (the harvest excepted) proven to continue the same account and grant,
 a running watch keeps the saved-login GET series it held for the replaced
 capture under the same window, exact-deadline and gap rules. The series waits
 for the new capture's first accepted saved-login response; a barrier before

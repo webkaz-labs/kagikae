@@ -18,6 +18,10 @@ func runCurrentArgs(ctx context.Context, opts commonOpts, flags runFlagValues, m
 	}
 	tool := positionals[0]
 	app := newApp(opts.ConfigPath)
+	if tool == constants.ToolClaude && app.Env.Getenv(constants.EnvKaeClaudeRunLogin) != "" {
+		// Inside a claude kae run -s child: start claude as kae's entry does.
+		return finish(opts, startClaudeThroughEntry(app.Paths.ClaudeRunEntryDir(), args, app.Env.Getenv))
+	}
 	name, err := app.currentRunAccount(ctx, tool)
 	if err != nil {
 		return finish(opts, err)

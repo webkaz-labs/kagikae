@@ -925,9 +925,17 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	var identitySpecs []artifact.Spec
 	if loginDir != "" {
 		identitySpecs = plans[slices.IndexFunc(plans, func(plan toolPlan) bool { return plan.Reference != "" })].Specs
-		if childCmd, err = app.runClaudeReferenceChild(childCmd, claudeTarget, loginDir); err != nil {
+		// A claude child takes the login through --settings, which wins over the real
+		// user settings. Any other child starts as given, and a claude it starts by
+		// name reaches the login through kae's claude entry on its PATH.
+		if childCmd, err = withClaudeCredentialSettings(childCmd, loginDir, true); err != nil {
 			return 0, err
 		}
+		entryEnv, err := app.claudeRunEntryEnv(ctx, loginDir)
+		if err != nil {
+			return 0, err
+		}
+		childEnv = append(childEnv, entryEnv...)
 		credential := credentialEnvVar(constants.ToolClaude)
 		scope := claudeRunScope(claudeTarget, func(key string) string {
 			if key == credential {
@@ -1138,9 +1146,11 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// when it changed during the run: writing it unchanged could race another writer of
 	// the file. kae cannot tell the child's change from another writer's, such as a
 	// /login in another terminal, so it puts back either.
+	identityChanged := false
 	if identitySpecs != nil {
 		if after, _, err := readLiveValues(ctx, app.Env.Keychain(), identitySpecs); err != nil || !sameLiveValues(identityBefore, after) {
 			restore[constants.ToolClaude] = true
+			identityChanged = err == nil && identityBefore != nil
 		}
 	}
 	if err := app.restoreOwnBackup(ctx, be, meta, restore); err != nil {
@@ -1151,6 +1161,11 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	app.pruneBackups(ctx, be)
 	if len(restore) > 0 {
 		infof("previous auth state restored (backup %s)", meta.ID)
+	}
+	if identityChanged {
+		// A claude that did not start through kae's entry, such as one started by
+		// absolute path, ran on the global login; kae cannot see it while it runs.
+		warnf("the account in ~/.claude.json changed while the child ran and kae wrote it back; a claude started by absolute path or without kae's entry first on PATH runs on the global login, not on claude/%s", claudeTarget)
 	}
 
 	if runErr != nil && !errors.Is(runErr, context.Canceled) {

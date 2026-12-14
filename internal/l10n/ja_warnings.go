@@ -402,7 +402,8 @@ var jaWarnings = map[string]string{
 	"Claude account %s has no local shared-settings overrides": "Claude アカウント %s に退避対象のローカル設定はありません",
 	"Would restore shared links for Claude account %s: %s":     "Claude アカウント %s で共有リンクに戻す項目: %s",
 	"Restored shared links for Claude account %s: %s":          "Claude アカウント %s で共有リンクに戻した項目: %s",
-	"previous auth state restored (backup %s)":                 "以前の認証状態を復元しました（バックアップ %s）。",
+	"the account in ~/.claude.json changed while the child ran and kae wrote it back; a claude started by absolute path or without kae's entry first on PATH runs on the global login, not on claude/%s": "子の実行中に ~/.claude.json のアカウント情報が変わったため、元に書き戻しました。絶対パスで起動した claude や、PATH の先頭に kae の入口が無い claude は、claude/%s ではなく全体のログインで動きます",
+	"previous auth state restored (backup %s)": "以前の認証状態を復元しました（バックアップ %s）。",
 	// storelink.go.
 	"%s is not a kae link; leaving it unchanged. This directory's %s store is %s": "%[1]s は kae のリンクではないため、変更せずに残します。このディレクトリの %[2]s のストアは %[3]s です。",
 	"could not update the store link %s: %v":                                      "ストアへのリンク %s を更新できませんでした: %v",

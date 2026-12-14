@@ -135,6 +135,10 @@ func PinID(absDir string) string {
 	return fmt.Sprintf("%x", sum[:8])
 }
 
+// ClaudeRunEntryDir returns the directory a claude kae run -s puts first on its
+// child's PATH: kae's claude entry (docs/CLI.md § kae run Semantics).
+func (p Paths) ClaudeRunEntryDir() string { return filepath.Join(p.DataDir, "run-entry") }
+
 // IsolationDir returns the root of all per-directory isolation stores
 // (the shared and isolated per-directory mechanisms).
 func (p Paths) IsolationDir() string { return filepath.Join(p.DataDir, "isolation") }

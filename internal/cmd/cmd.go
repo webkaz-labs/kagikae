@@ -89,6 +89,10 @@ func root(args []string, newApp func(string) *App) int {
 		return cmdStatus(ctx, args, false, newApp)
 	}
 	switch args[0] {
+	// Hidden: kae's claude entry on the PATH of a claude run -s child
+	// (run_claude_entry.go). Not in `kae help` or completionCommands.
+	case claudeRunEntryCommand:
+		return cmdClaudeRunEntry(args[1:])
 	case claudeDeadlineRevisionCommand:
 		return runClaudeDeadlineRevision(ctx, args[1:], newApp)
 	case claudeadapter.StoreQuotaWorkerCommand:

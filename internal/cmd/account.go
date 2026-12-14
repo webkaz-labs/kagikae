@@ -287,8 +287,26 @@ func (app *App) accountRmIsolationPreflight(st *state.State, tool, accountName s
 	case st.Synced[tool] == accountName:
 		return errf(constants.ExitUnsafeRefused, refuseRmGloballyIsolated,
 			tool, accountName, tool, accountName, tool, accountName)
+	case tool == constants.ToolClaude && app.claudeRealHomeRefNames(st, accountName):
+		return errf(constants.ExitUnsafeRefused, refuseRmUserSettingsRef, tool, accountName, tool, accountName)
 	}
 	return nil
+}
+
+// claudeRealHomeRefNames reports whether the real-home record, or a readable
+// reference in the real user settings to a managed generation, names account;
+// a file kae cannot read does not stop the removal (docs/ADAPTERS.md § User
+// settings reference).
+func (app *App) claudeRealHomeRefNames(st *state.State, account string) bool {
+	if record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]; ok && record.Account == account {
+		return true
+	}
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil || !ref.Present {
+		return false
+	}
+	place := claudeManagedLinePlace(app.Paths, ref.Value)
+	return place != "" && claudeLoginOwner(st, place) == account
 }
 
 // The account rm and rename refusals while global isolated mode is involved. Each
@@ -305,6 +323,8 @@ const (
 		stopIsolatedHomes + "kae account rm %s %s" + forceNoBypass
 	refuseRmGloballyIsolated = "account %s/%s is selected by global isolated mode; " + stopThatHome +
 		"then switch away or intentionally use --force, then run: kae account rm %s %s" + forceNoBypass
+
+	refuseRmUserSettingsRef = "the Claude user settings point ordinary claude at the managed login of %s/%s; switch the global login to another account, or remove that env entry, first, then run: kae account rm %s %s; --force does not bypass this guard"
 
 	refuseRenameFragmentUnreadable = "the global isolated fragment cannot be read: %v, so account paths cannot be changed safely; " +
 		stopIsolatedHomes + "kae account rename %s %s %s"

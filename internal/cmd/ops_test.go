@@ -474,13 +474,13 @@ func TestCheckPayloadShapeRejectsIncompatibleTransitions(t *testing.T) {
 	}
 }
 
-// TestSwitchRefusesIncompatibleSnapshotShape is the same guard on the global
-// path. Capturing under the keychain driver stores the whole
-// `{"claudeAiOauth":…}` document; switching afterwards under the forced file
-// driver resolves a pointer spec, and applying one to the other would nest the
-// document under its own key and report success. The live credential must be
-// untouched.
-func TestSwitchRefusesIncompatibleSnapshotShape(t *testing.T) {
+// TestSwitchByReferenceIgnoresTheSnapshotCredentialShape: capturing under the
+// keychain driver stores the whole `{"claudeAiOauth":…}` document, which a
+// switch under the forced file driver could not apply without nesting it under
+// its own key. A claude switch points the user settings at the managed login and
+// applies no credential (docs/CLI.md § kae use Semantics), so it neither needs
+// that payload nor stops on its shape, and the live credential is untouched.
+func TestSwitchByReferenceIgnoresTheSnapshotCredentialShape(t *testing.T) {
 	envVars := map[string]string{}
 	app := testApp(t, envVars)
 	app.Env.GOOS = "darwin"
@@ -500,15 +500,14 @@ func TestSwitchRefusesIncompatibleSnapshotShape(t *testing.T) {
 	envVars[constants.EnvKaeClaudeDriver] = constants.DriverValueFile
 
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	if code != constants.ExitUnsafeRefused {
-		t.Fatalf("expected exit %d, got %d (%s)", constants.ExitUnsafeRefused, code, out)
-	}
+	mustExit(t, constants.ExitOK, code, out)
+	wantClaudeReference(t, app, "main")
 	got := readFile(t, live)
 	if strings.Contains(got, `"claudeAiOauth":{"claudeAiOauth"`) {
 		t.Fatalf("the credential was nested under its own key: %s", got)
 	}
 	if !strings.Contains(got, sideToken) {
-		t.Fatalf("a refused switch must leave the live credential alone: %s", got)
+		t.Fatalf("a switch by reference must leave the live credential alone: %s", got)
 	}
 }
 

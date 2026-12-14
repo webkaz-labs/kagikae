@@ -74,7 +74,7 @@ func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backe
 // Read-only. The plaintext lstat and the snapshot-side checks come first, so a
 // switch that cannot recapture reads nothing live.
 func (app *App) targetRecaptureValues(ctx context.Context, be secret.Backend, plan toolPlan, activeAccount string) []artifact.Value {
-	if !rotatesSingleUse(plan.Tool) || activeAccount == plan.Account {
+	if !rotatesSingleUse(plan.Tool) || activeAccount == plan.Account || app.globalLoginUnread(plan) {
 		return nil
 	}
 	if app.claudeRealHomePlaintextExists() {

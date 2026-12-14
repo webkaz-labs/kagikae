@@ -13,7 +13,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
-	"github.com/webkaz-labs/kagikae/internal/backup"
+	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
@@ -683,43 +683,6 @@ func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend
 	return home, err
 }
 
-// toolsToRestore decides, per tool, whether run -s's post-child restore should put the
-// pre-child copy of its credential back, and warns about each tool it leaves alone.
-//
-// The restore normally puts back exactly what was live before the child. When the target
-// was already the active account, though, that copy is the *same* login the child just
-// refreshed, and for a tool whose refresh token rotates single-use writing it back is a
-// logout rather than a regression (restoreWouldKillNewerLogin). Those tools are left as
-// the child left them: the live store already holds this account's newest copy, which is
-// what "restore the previous state" means there.
-//
-// The result covers every tool that should be restored, which for an untouched run is all
-// of them — meta was created from these same plans, so that is the same thing passing nil
-// to applyBackup used to mean.
-//
-// Extracted from the caller so a test can assert the decision for a **set** of tools
-// without depending on the order `constants.Tools` happens to put them in. Measured
-// 2026-08-05: at the call site, a `continue` mistakenly written as `break` is only
-// observable while the skipped tool precedes a restored one, so the command-level test
-// pinned it by accident of ordering and a reorder would have reopened it silently.
-func (app *App) toolsToRestore(ctx context.Context, be secret.Backend,
-	meta backup.Meta, plans []toolPlan,
-) map[string]bool {
-	restore := make(map[string]bool, len(plans))
-	for _, plan := range plans {
-		if app.restoreWouldKillNewerLogin(ctx, be, meta, plan) {
-			// Warned before the write it replaces, as every warning on this path is.
-			warnf("%s refreshed its credential during the run and %s/%s was already the active "+
-				"account, so restoring backup %s would put back a copy %s can no longer refresh; leaving "+
-				"the live %s credential as the child left it",
-				plan.Tool, plan.Tool, plan.Account, meta.ID, plan.Tool, plan.Tool)
-			continue
-		}
-		restore[plan.Tool] = true
-	}
-	return restore
-}
-
 // runTarget is one tool/account pair resolved from CLI arguments.
 type runTarget struct {
 	Tool    string
@@ -918,13 +881,9 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			value := original.Getenv(key)
 			return value, original.IsSet(key)
 		}
-		for _, key := range []string{isolationEnvVar(constants.ToolClaude), credentialEnvVar(constants.ToolClaude)} {
-			if original.IsSet(key) && !global.IsSet(key) {
-				childEnv = append(childEnv, key)
-			}
+		if key := isolationEnvVar(constants.ToolClaude); original.IsSet(key) && !global.IsSet(key) {
+			childEnv = append(childEnv, key)
 		}
-		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(target.Account, app.Env.Getenv))
-		childEnv = append(childEnv, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
 		break
 	}
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)
@@ -952,27 +911,54 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	if err != nil {
 		return 0, err
 	}
+	// A claude child runs on the account's managed login, held under its lease for the
+	// child run, and the claude plan keeps only the identity artifacts it may write back.
+	loginDir, releaseLease, err := app.adoptRunClaudeReference(ctx, plans)
+	if err != nil {
+		return 0, err
+	}
+	defer releaseLease()
+	// The claude plan, when there is one, is a reference plan: it applies nothing and
+	// holds only the identity artifacts the run may write back. Every other plan copies
+	// its snapshot in and goes through the recapture and the restore below.
+	copied := slices.DeleteFunc(slices.Clone(plans), func(plan toolPlan) bool { return plan.Reference != "" })
+	var identitySpecs []artifact.Spec
+	if loginDir != "" {
+		identitySpecs = plans[slices.IndexFunc(plans, func(plan toolPlan) bool { return plan.Reference != "" })].Specs
+		if childCmd, err = app.runClaudeReferenceChild(childCmd, claudeTarget, loginDir); err != nil {
+			return 0, err
+		}
+		credential := credentialEnvVar(constants.ToolClaude)
+		scope := claudeRunScope(claudeTarget, func(key string) string {
+			if key == credential {
+				return loginDir
+			}
+			return app.Env.Getenv(key)
+		})
+		childEnv = append(childEnv, credential+"="+loginDir, constants.EnvKaeClaudeRunAccount+"="+scope)
+		childEnv = append(childEnv, app.claudeLoginBrowserEnv(constants.ToolClaude, claudeTarget)...)
+	}
+	// The same check as a switch, before the backup: it files a later login of the
+	// account's credential store into its snapshot and stops nothing.
+	app.checkTargetAccountStores(ctx, be, plans, true)
 	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonRun)
 	if err != nil {
 		return 0, err
 	}
 
-	var endTemporary func()
-	if claudeTarget != "" {
-		endTemporary, err = app.beginTemporaryClaudeSelection(st)
-		if err != nil {
-			return 0, err
+	// Read after the backup: the identity the child may rewrite, which the backup holds.
+	var identityBefore []artifact.Value
+	if identitySpecs != nil {
+		if identityBefore, _, err = readLiveValues(ctx, app.Env.Keychain(), identitySpecs); err != nil {
+			identityBefore = nil
 		}
 	}
 	appliedTools := map[string]bool{}
-	for _, plan := range plans {
+	for _, plan := range copied {
 		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
 			appliedTools[plan.Tool] = true
-			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
+			if restoreErr := app.restoreOwnBackup(ctx, be, meta, appliedTools); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)
-			}
-			if endTemporary != nil {
-				endTemporary()
 			}
 			return 0, errf(exitOf(err), "apply %s"+restoredFromBackup, plan.Tool, meta.ID, err)
 		}
@@ -1019,8 +1005,8 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// save), so re-resolve before reading or writing anything: both the recapture
 	// below and the restore after it must act on the store the tool reads now
 	// (refreshPlan).
-	for i := range plans {
-		plans[i] = app.refreshPlan(ctx, plans[i])
+	for i := range copied {
+		copied[i] = app.refreshPlan(ctx, copied[i])
 	}
 
 	// Recapture: the child may have refreshed OAuth tokens; persist them into
@@ -1060,19 +1046,15 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// fail while the artifacts stay resolvable.
 	// Paired rather than a slice plus a map keyed on the tool: the pair is only ever walked
 	// in order, and keying by tool would rely on "at most one plan per tool" without saying
-	// so anywhere.
-	//
-	// One run can decline two tools with different reasons and remedies (claude through
-	// its identity record or liveOwnerDiffers, codex through liveOwnerDiffers or
-	// credentialConflicted), so each warning is kept with its own plan;
-	// TestRunSharedDeclinesTwoToolsAtOnce holds that.
+	// so anywhere. Each decline keeps its own plan, reason and kind, because the warning
+	// and its remedy are per tool.
 	type declinedRecapture struct {
 		plan toolPlan
 		why  message
 		kind declinedKind
 	}
 	var declined []declinedRecapture
-	for _, plan := range plans {
+	for _, plan := range copied {
 		values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
 		if err != nil {
 			warnRecaptureFailed(plan.Tool, plan.Account, err)
@@ -1085,6 +1067,9 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			warnLoggedOutDuringRunUnchanged(plan.Tool, plan.Account, warningsDetail(plan.Warnings))
 			continue
 		}
+		// keepSnapshotIdentity guards an IdentityOnly artifact, which only claude
+		// declares, so it finds nothing in the plans this path copies today; it stays so
+		// that a copied tool declaring one inherits the switch's guard.
 		if why := keepSnapshotIdentity(ctx, be, plan.Specs, plan.Tool, plan.Account, plan.Meta, values); !why.Empty() {
 			declined = append(declined, declinedRecapture{plan, why, declinedOneAccount})
 			continue
@@ -1145,14 +1130,23 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		}
 	}
 
-	restore := app.toolsToRestore(ctx, be, meta, plans)
-	if err := app.applyBackup(ctx, be, meta, restore, false); err != nil {
+	restore := make(map[string]bool, len(plans))
+	for _, plan := range copied {
+		restore[plan.Tool] = true
+	}
+	// Of the claude plan only the identity record is the run's to put back, and only
+	// when it changed during the run: writing it unchanged could race another writer of
+	// the file. kae cannot tell the child's change from another writer's, such as a
+	// /login in another terminal, so it puts back either.
+	if identitySpecs != nil {
+		if after, _, err := readLiveValues(ctx, app.Env.Keychain(), identitySpecs); err != nil || !sameLiveValues(identityBefore, after) {
+			restore[constants.ToolClaude] = true
+		}
+	}
+	if err := app.restoreOwnBackup(ctx, be, meta, restore); err != nil {
 		return 0, errf(exitOf(err),
 			"child finished but restoring the previous auth state failed: %v; run: kae rollback --to %s",
 			err, meta.ID)
-	}
-	if endTemporary != nil {
-		endTemporary()
 	}
 	app.pruneBackups(ctx, be)
 	if len(restore) > 0 {

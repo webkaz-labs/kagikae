@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/installation"
 	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -315,6 +316,7 @@ func (app *App) discoverUninstallIntegrations(ctx context.Context, opts commonOp
 		}
 	}
 	app.inspectUninstallGlobal(&p)
+	app.inspectUninstallClaudeSettings(&p)
 	app.inspectMiseSharedLogin(&p)
 	// The installation recipe is user-owned: it must be removed deliberately so a
 	// later package-manager install cannot silently recreate the integrations.
@@ -393,8 +395,11 @@ func (app *App) applyUninstall(op uninstallOperation) error {
 		return op.file.Apply(op.remainder)
 	}
 	name := "completion"
-	if op.item.Kind == constants.UninstallLegacy {
+	switch op.item.Kind {
+	case constants.UninstallLegacy:
 		name = lockNameState
+	case constants.UninstallClaudeSettings:
+		name = lockNameClaudeUserSettings
 	}
 	l, err := app.acquireNamedLock(name, "another kae process is updating this integration; retry shortly")
 	if err != nil {
@@ -411,6 +416,35 @@ func (app *App) removeUninstallExecutable(receipt installation.Receipt, checkInt
 	}
 	defer lock.Release()
 	return installation.Remove(app.Paths.InstallationsDir(), receipt, checkIntegrations)
+}
+
+// inspectUninstallClaudeSettings plans the removal of the user settings
+// reference kae wrote into the real Claude home (docs/ADAPTERS.md § User
+// settings reference): only the entry, and only while it holds a value kae
+// wrote. A settings file that is a link or names no credential directory holds
+// nothing of kae's and is not reported.
+func (app *App) inspectUninstallClaudeSettings(p *uninstallPlan) {
+	path := app.claudeUserSettingsPath()
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	st, err := app.loadState()
+	if err != nil {
+		st = &state.State{}
+	}
+	p.inspectFile(constants.UninstallClaudeSettings, path, "", func(content string) ([]byte, bool) {
+		data := []byte(content)
+		ref, err := claudeUserSettingsRefOf(path, data)
+		if err != nil || !ref.Present || !claudeUserSettingsRefOwned(app.Paths, st, ref) {
+			return data, true
+		}
+		remainder, err := patch.DeletePointerJSONC(data, claudeUserSettingsCredentialPointer)
+		if err != nil {
+			return nil, false
+		}
+		return remainder, true
+	})
 }
 
 func (app *App) applyUninstallGlobal(op uninstallOperation) error {

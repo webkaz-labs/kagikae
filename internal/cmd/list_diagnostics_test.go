@@ -197,7 +197,7 @@ func TestDiagnosticListsUnreadableMetadata(t *testing.T) {
 }
 
 func TestBackupDiagnosticDoesNotChangeRollbackSelection(t *testing.T) {
-	app := applyTestApp(t, nil)
+	app := applyClaudeTestApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatJSON}
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })

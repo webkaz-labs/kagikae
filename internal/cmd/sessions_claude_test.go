@@ -210,7 +210,7 @@ func TestSessionsClaudeAdoptionRows(t *testing.T) {
 // A receipt whose account is no longer active describes a switch that no
 // longer holds: after a rollback the reading shows no adoption.
 func TestSessionsClaudeIgnoresAReceiptAfterRollback(t *testing.T) {
-	f := newResidentFixture(t)
+	f := newClaudeResidentFixture(t)
 	app := f.app
 	now := app.Now()
 	if err := claudeadapter.RecordStatuslineSession(app.Paths.StateDir, "s-1",

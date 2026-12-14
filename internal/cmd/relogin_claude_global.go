@@ -58,7 +58,7 @@ func (app *App) checkNamedGlobalClaudeSelection(ctx context.Context, st *state.S
 	if err := app.checkNamedGlobalClaudeStore(); err != nil {
 		return err
 	}
-	return validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin)
+	return validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin, app.claudeKaeReferenceFile())
 }
 
 // globalClaudeApplyAllowed is the part of globalClaudeApplyReady that starts no

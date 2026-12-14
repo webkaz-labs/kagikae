@@ -22,8 +22,12 @@ const (
 	// VersionManagedLogin marks a file holding managed-login records: binding
 	// records or login places.
 	VersionManagedLogin Version = 2
+	// VersionUserSettingsRef marks a file whose binding records include the
+	// reference kae wrote into the real Claude user settings, which a kae of
+	// version 2 would take for a bound directory.
+	VersionUserSettingsRef Version = 3
 	// MaxVersion is the newest state version this kae reads.
-	MaxVersion = VersionManagedLogin
+	MaxVersion = VersionUserSettingsRef
 )
 
 // UnmarshalJSON refuses a state version this kae does not know.
@@ -41,6 +45,9 @@ func (v *Version) UnmarshalJSON(data []byte) error {
 
 // versionFor is the state version st's content needs; 0 is unmarked.
 func versionFor(st *State) Version {
+	if _, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]; ok {
+		return VersionUserSettingsRef
+	}
 	if holdsManagedLoginRecords(st) {
 		return VersionManagedLogin
 	}
@@ -104,6 +111,12 @@ type ClaudeManagedBinding struct {
 	// BoundAs is the account name the directory's fragment still names after
 	// kae account rename moved Account; empty when the fragment names Account.
 	BoundAs string `json:"bound_as,omitempty"`
+	// Previous is, for the real-home record only, the value of the user
+	// settings entry that the write of LoginDir replaced; kae still owns it.
+	Previous string `json:"previous,omitempty"`
+	// PreviousAbsent is, for the real-home record only, true when that write
+	// replaced no entry: Previous then names no value kae wrote.
+	PreviousAbsent bool `json:"previous_absent,omitempty"`
 }
 
 // ClaudeLoginPlace is where a renamed account's managed login lives: the

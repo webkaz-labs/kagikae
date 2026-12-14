@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +32,7 @@ type keychainSim struct {
 	account string
 	present bool
 	readW   int      // payload reads (find-generic-password -w)
+	readOf  []string // the service of each payload read, in order
 	ops     []string // mutation log: "add" / "delete", in order
 }
 
@@ -69,6 +71,7 @@ func (k *keychainSim) answer(_ context.Context, _ string, args ...string) (strin
 			}
 		}
 		if hasW {
+			k.readOf = append(k.readOf, valueAfter(args, "-s"))
 			k.readW++
 			return k.payload, "", 0
 		}
@@ -180,32 +183,38 @@ func TestSwitchCoalescesKeychainReads(t *testing.T) {
 	app.Env.GOOS = "darwin" // claude keychain driver
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
-
+	identity := func(name string) {
+		writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+fixtureClaudeOAuth(name)+`}`)
+	}
 	sim.present = true
 	sim.account = "me"
-	sim.payload = `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`
-	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
-		t.Fatalf("capture main: %s", out)
-	}
 	sim.payload = `{"claudeAiOauth":{"accessToken":"` + sideToken + `"}}`
+	identity("side")
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("capture side: %s", out)
 	}
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
-		t.Fatalf("switch to main: %s", out)
+	enrollClaudeManagedLogin(t, app, "side")
+	// Captured last, so main is active with its own login in the global item.
+	main := `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`
+	sim.payload = main
+	identity("main")
+	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
+		t.Fatalf("capture main: %s", out)
 	}
 
-	// Measure the keychain payload reads of one switch.
-	sim.readW = 0
+	// Measure the global item's payload reads of one switch. The switch also reads
+	// side's account store once, a separate item its managed login reads.
+	sim.readOf, sim.ops = nil, nil
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("switch to side: %s", out)
 	}
-	if sim.readW != 1 {
-		t.Fatalf("expected 1 coalesced keychain payload read in a switch, got %d", sim.readW)
+	if got := slices.Index(sim.readOf, "Claude Code-credentials"); got < 0 || slices.Contains(sim.readOf[got+1:], "Claude Code-credentials") {
+		t.Fatalf("expected 1 coalesced payload read of the global item in a switch, got %v", sim.readOf)
 	}
-	// Sanity: the switch actually applied the side token.
-	if !strings.Contains(sim.payload, sideToken) {
-		t.Fatalf("switch did not apply side token: %s", sim.payload)
+	// Sanity: the switch read the global item and wrote none (docs/CLI.md § kae use
+	// Semantics).
+	if len(sim.ops) != 0 || sim.payload != main {
+		t.Fatalf("the switch wrote the global item: ops %v, payload %s", sim.ops, sim.payload)
 	}
 }
 

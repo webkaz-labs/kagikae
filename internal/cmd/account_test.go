@@ -27,6 +27,9 @@ func captureClaude(t *testing.T, app *App, accountName, token string) {
 		return runCapture(context.Background(), app, commonOpts{Format: formatText}, "claude", accountName)
 	})
 	mustExit(t, constants.ExitOK, code, out)
+	// A shared switch points the user settings at the account's managed login, so
+	// a captured account gets one.
+	enrollClaudeManagedLogin(t, app, accountName)
 }
 
 // writeConfigFile writes config.toml to the app's config path and reloads it
@@ -622,6 +625,7 @@ func TestAccountRmRefusesFragmentMismatchUntilUseSharedReconcilesIt(t *testing.T
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	captureClaude(t, app, "main", mainToken)
+	captureClaude(t, app, "side", sideToken)
 	if code := runUseIsolated(ctx, app, opts, "claude", "main"); code != constants.ExitOK {
 		t.Fatalf("use -i exit %d", code)
 	}
@@ -638,7 +642,10 @@ func TestAccountRmRefusesFragmentMismatchUntilUseSharedReconcilesIt(t *testing.T
 	if _, err := buildAccountRm(ctx, app, opts, "claude", "main", true); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("fragment mismatch was not refused: exit=%d err=%v", exitOf(err), err)
 	}
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
+	// Any shared claude switch reconciles the fragment. It goes to side because a
+	// switch to main points the user settings at main's managed login, which keeps
+	// rm refusing main for another reason.
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("use -s exit=%d output=%s", code, out)
 	}
 	if _, err := buildAccountRm(ctx, app, opts, "claude", "main", true); err != nil {

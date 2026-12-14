@@ -363,3 +363,23 @@ func TestNativeConfigCredentialOwner(t *testing.T) {
 		})
 	}
 }
+
+// Copies of one login carry one refresh token, whichever shape holds them; a payload
+// without a readable token is no evidence of a shared login.
+func TestSameRefreshToken(t *testing.T) {
+	inner := `{"accessToken":"a","refreshToken":"rt-one","expiresAt":1}`
+	for _, tc := range []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"one login, store and snapshot shapes", `{"claudeAiOauth":` + inner + `}`, inner, true},
+		{"another login", inner, `{"refreshToken":"rt-two"}`, false},
+		{"no token on either side", `{"accessToken":"a"}`, `{"accessToken":"a"}`, false},
+		{"not JSON", "x", "x", false},
+	} {
+		if got := SameRefreshToken([]byte(tc.a), []byte(tc.b)); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

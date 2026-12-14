@@ -16,14 +16,11 @@ import (
 // (rotatesSingleUse) that is not a regression to an older login but a logout of the
 // only copy that could still refresh — reported as success, with every offline check
 // green, until the tool fails up to an access token's ~8h later. docs/ROADMAP.md
-// § Every credential copy owns the design; this file is the two restore paths' share
-// of it, and both of them order copies with the same `supersedes`.
-//
-// The two paths answer differently on purpose. `kae run -s` **skips** the restore:
-// it put the account there itself, so the newer copy is the same account's and the
-// restore is a no-op apart from destroying it. `kae rollback` **warns**: the user
-// explicitly asked to go back, so kae says what it costs and where the newer copy
-// still is, and restores anyway.
+// § Every credential copy owns the design; this file is `kae rollback`'s share of
+// it. A rollback **warns**: the user explicitly asked to go back, so kae says what it
+// costs and where the newer copy still is, and restores anyway. `kae run -s` restores
+// only codex, whose refresh token does not rotate, and runs a claude child on the
+// managed login (docs/CLI.md § kae run Semantics).
 
 // backupRecord picks one tool's artifact record out of a backup.
 func backupRecord(meta backup.Meta, tool, name string) (backup.ArtifactRecord, bool) {
@@ -36,9 +33,8 @@ func backupRecord(meta backup.Meta, tool, name string) (backup.ArtifactRecord, b
 }
 
 // recordedCredential is what a backup holds for one tool's credential. It carries two
-// questions rather than one verdict, because the restore paths want **opposite** things
-// from a payload that is there but dead: `run -s` must restore it, `kae rollback` must
-// report it. One shared "usable" gate silenced the second, which is the worse of the two.
+// questions rather than one verdict, because a payload that is there but dead is one a
+// rollback must still report: a shared "usable" gate silenced that report.
 //
 // Orderable is derived rather than a second field, so the fourth combination — not
 // present yet orderable — is unrepresentable by the type instead of by one careful
@@ -47,14 +43,14 @@ type recordedCredential struct {
 	Info freshness.Info
 	// Present is false when the backup has no readable credential record for this tool:
 	// no record, one recorded as absent, or a payload gone from the secret store. Nothing
-	// is being handed back, so neither path says anything about it — `run -s` restores the
-	// absence and `kae rollback` removes the credential, which is what the backup says.
+	// is being handed back, so the rollback says nothing about it and removes the
+	// credential, which is what the backup says.
 	Present bool
 }
 
 // Orderable reports whether the recorded copy can take part in an ordering at all. A copy
-// with no comparable deadline is "superseded" by any live login, so `run -s` skipping on
-// one would leave the account it applied for a single child in the real home for good.
+// with no comparable deadline is "superseded" by any live login, so the rollback reports
+// that it cannot compare the two rather than that the recorded one is older.
 func (r recordedCredential) Orderable() bool { return r.Present && orderable(r.Info) }
 
 // backupCredential reads tool's credential payload as meta recorded it: what a
@@ -100,10 +96,9 @@ func readRecordedCredential(ctx context.Context, be secret.Backend, meta backup.
 // record meta recorded for tool — the attribution guard supersedes owes in the
 // global frame, and the counterpart of dirIdentityConfirms for a bound directory.
 //
-// The reference side is the **backup**, not the account snapshot, because by the
-// time run -s asks, its own recapture has already rewritten that snapshot with
-// whatever the child left live: a child that logged in as somebody else has filed
-// that login under this account's name, so the snapshot can no longer say who was
+// The reference side is the **backup**, not the account snapshot: a recapture since
+// the backup (a switch-away, a codex run -s) can have rewritten that snapshot with a
+// login filed under this account's name, so the snapshot can no longer say who was
 // there before. The backup can.
 //
 // Positive evidence is required, so every absent or unreadable side answers false.
@@ -166,54 +161,6 @@ func liveCredentialFreshness(ctx context.Context, kc keychain.Keychain, tool str
 	}
 	_, live, state := readLiveCredential(ctx, kc, tool, sp)
 	return live, state == liveUsable
-}
-
-// restoreWouldKillNewerLogin reports whether restoring meta's credential for plan's
-// tool would write an older copy of that account's own login over the newer one now
-// live. It is the run -s decision: true means skip the restore of that tool and
-// leave the live store holding the copy that can still refresh.
-//
-// It can only be true for `kae run -s <tool> <the account that was already active>`.
-// With a different account active before the run, the backup and the live store hold
-// two *different* chains and putting the previous one back is exactly what run -s
-// promises. With the same one, the pre-child copy the restore puts back is the copy
-// the child's refresh invalidated.
-//
-// The account check therefore stays even though liveLoginMatchesBackup is the
-// stronger evidence, and this is the one place the two are **not** interchangeable:
-// on this path the live identity cache is not an independent observation, because
-// run -s applied the target snapshot's identity into it moments earlier. A snapshot
-// whose recorded identity is wrong — captured before v0.16.0 wrote identities, or
-// mis-captured — would then have the live cache agreeing with the backup about an
-// account whose credential is not there, and the skip would leave the target's token
-// live while kae still records the previous account. Mutating this line away is not
-// observable in a test built from correct snapshots, which is why it is stated here
-// rather than pinned by one; the rollback path, where both identities are genuine
-// reads, deliberately does without it.
-//
-// A backup that recorded no credential is left alone even when the child logged in:
-// the restore's job is then to take the credential away again, and keeping the login
-// instead would leave run -s having applied an account permanently.
-func (app *App) restoreWouldKillNewerLogin(ctx context.Context, be secret.Backend,
-	meta backup.Meta, plan toolPlan,
-) bool {
-	if !rotatesSingleUse(plan.Tool) || meta.ActiveBefore[plan.Tool] != plan.Account {
-		return false
-	}
-	// Orderable, not merely Present: a recorded copy kae cannot order is "superseded" by
-	// any live login, and skipping on that would leave the account this run applied
-	// temporarily in the real home for good.
-	recorded := readRecordedCredential(ctx, be, meta, plan.Tool)
-	if !recorded.Orderable() {
-		return false
-	}
-	// plan was re-resolved after the child (refreshPlan), so this reads the store the tool
-	// writes now rather than the one it wrote before.
-	live, ok := liveCredentialFreshness(ctx, app.Env.Keychain(), plan.Tool, plan.Specs)
-	if !ok || !supersedes(live, recorded.Info) {
-		return false
-	}
-	return liveLoginMatchesBackup(ctx, app.Env.Keychain(), be, meta, plan.Tool, plan.Specs)
 }
 
 // warnRestoringSupersededCredential reports every tool whose credential in meta is

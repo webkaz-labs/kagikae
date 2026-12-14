@@ -112,65 +112,71 @@ func (receipt claudeDeadlineReceipt) boundTo(owner string, revision keychain.Log
 }
 
 // The caller has verified the revision before auth status. Authorization
-// revalidates it immediately before publishing the optional observation.
+// revalidates it immediately before publishing the optional observation. A
+// published observation also records the generation's item revision for
+// observer (docs/DATA-MODEL.md § Claude login revisions); only routes that
+// write call this, so read-only commands never write that record.
 func (app *App) saveClaudeLoginDeadline(ctx context.Context, capture account.Account, home string, revision keychain.LoginItemRevision,
-	result claude.LoginDeadline, observedAt time.Time, owner string, authorized func(context.Context) bool,
+	result claude.LoginDeadline, observedAt time.Time, owner, observer string, authorized func(context.Context) bool,
 ) {
-	app.saveClaudeDeadlineReceipt(ctx, filepath.Dir(home), claudeDeadlineFile, revision, result, observedAt, owner,
+	if app.saveClaudeDeadlineReceipt(ctx, filepath.Dir(home), claudeDeadlineFile, revision, result, observedAt, owner,
 		func(ctx context.Context) bool {
 			return authorized(ctx) && app.claudeDeadlineOwner(ctx, capture, home) == owner
-		})
+		}) {
+		app.noteClaudeManagedRevision(capture.Name, home, observer, revision)
+	}
 }
 
+// saveClaudeDeadlineReceipt publishes the observation and reports whether it did.
 func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name string, revision keychain.LoginItemRevision,
 	result claude.LoginDeadline, observedAt time.Time, owner string, authorized func(context.Context) bool,
-) {
+) bool {
 	if ctx.Err() != nil || !result.Reported || owner == "" || observedAt.IsZero() || revision.Modified.IsZero() ||
 		!revisionSettledBefore(revision, observedAt) {
-		return
+		return false
 	}
 	end := jsontext.Value("null")
 	if !result.Latest.IsZero() {
 		encoded, err := json.Marshal(result.Latest.UTC())
 		if err != nil {
-			return
+			return false
 		}
 		end = encoded
 	}
 	raw, err := json.Marshal(claudeDeadlineReceipt{Version: constants.SchemaVersion, Binding: claudeDeadlineBinding(owner, revision, observedAt, end), ObservedAt: observedAt.UTC(), End: end})
 	if err != nil {
-		return
+		return false
 	}
 	relative, err := filepath.Rel(app.Paths.DataDir, parent)
 	if err != nil || !filepath.IsLocal(relative) {
-		return
+		return false
 	}
 	root, err := app.openClaudeNativeRoot(app.Paths.DataDir, relative, false)
 	if err != nil {
-		return
+		return false
 	}
 	defer root.Close()
 	var parentInfo unix.Stat_t
 	if !statPrivateClaudeNativeDir(root, &parentInfo) {
-		return
+		return false
 	}
 	writer := quotaSourceFile{root: app.claudeNativeData}
 	file, err := writer.open(ctx, lock.Path(parent, strings.TrimSuffix(name, ".json")), true, &parentInfo, true)
 	if err != nil {
-		return
+		return false
 	}
 	held, err := lock.AcquireFile(file)
 	if err != nil {
-		return
+		return false
 	}
 	defer held.Release()
 	if !writer.current(ctx) {
-		return
+		return false
 	}
 	leaf := quotaSourceFile{root: app.claudeNativeData, maxBytes: claudeDeadlineReceiptLimit}
 	existing, err := leaf.readInParent(ctx, filepath.Join(parent, name), true, &parentInfo)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return
+		return false
 	}
 	previous, _, valid := decodeClaudeDeadlineReceipt(existing)
 	keepPrevious := valid && !previous.ObservedAt.Before(observedAt) && previous.boundTo(owner, revision)
@@ -179,7 +185,7 @@ func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name stri
 		return !now.Before(observedAt) && (!keepPrevious || previous.ObservedAt.After(now))
 	}
 	if !safeTime() {
-		return
+		return false
 	}
 	verify := func() error {
 		if !authorized(ctx) || !writer.current(ctx) || !leaf.current(ctx) || !safeTime() {
@@ -195,9 +201,11 @@ func (app *App) saveClaudeDeadlineReceipt(ctx context.Context, parent, name stri
 		}
 		return nil
 	}
-	if publishClaudePrivateFile(ctx, root, name, string(raw), verify) == nil {
-		_ = root.Sync()
+	if publishClaudePrivateFile(ctx, root, name, string(raw), verify) != nil {
+		return false
 	}
+	_ = root.Sync()
+	return true
 }
 
 func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.Account, now time.Time) *claudeLoginObservation {

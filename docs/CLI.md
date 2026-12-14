@@ -158,7 +158,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 |------|----------|---------|
 | `--json` | structured commands | shorthand for `--format json` |
 | `--format text\|json` | structured commands | output format |
-| `--shared` / `-s` | `use`, `pin`, `run` | use shared settings; `run -s` temporarily changes the real login. On `kae ls` it names the tool's user level in the real home (`kae ls -s <tool>`, near `--home`); as a command, `kae s` is `status` |
+| `--shared` / `-s` | `use`, `pin`, `run` | use shared settings; `run -s` temporarily changes the real login (for claude, the child's login only). On `kae ls` it names the tool's user level in the real home (`kae ls -s <tool>`, near `--home`); as a command, `kae s` is `status` |
 | `--isolated` / `-i` | `use`, `pin`, `run` | private home via a kae-owned mise fragment (global: `~/.config/mise/conf.d/kagikae.toml`; per-dir: `./.config/mise/conf.d/kagikae.toml`) |
 | `--tree` / `-t` | `pin` | one private store for the bound directory's tree, kept across account switches; claude only |
 | `--env` | `run` | inject env-profile vars only (no home redirect, no lock) |
@@ -242,8 +242,60 @@ matches.
   `state.json synced` and regenerates the isolated portion of the global mise
   fragment, preserving completion.
 
+  **Claude switches by reference.** A shared claude switch copies no login into
+  the global Keychain item `Claude Code-credentials`. It points the real home's
+  user settings at the selected generation of the target account's
+  [managed login](ADAPTERS.md#managed-login-source)
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference) § User settings reference)
+  and writes the snapshot's identity (`oauthAccount` in `~/.claude.json`). The
+  global item is neither written nor backed up. Under the Claude tool lock the
+  switch takes the account's shared native lease and checks the selected
+  generation as `kae use -i` does, before its backup: exit `10` with
+  `managed_login_required` when the account has no selected managed login,
+  naming `kae relogin claude <account> --scope shared-config`; exit `10` with
+  `ownership_mismatch` or `ownership_unverified` when the generation does not
+  sign in as the account; exit `4` (`lock_busy`) while a selection change
+  holds the lease. A settings file the writer refuses stops the switch the same
+  way. `--dry-run` makes these checks without the lease and lists the settings
+  entry in `actions`. The backup records the reference, its value or its
+  absence, beside the identity; so does every other backup that covers claude, such
+  as those of `kae run -s` and `kae add`, which leave the reference as they found
+  it. A failed switch and `kae rollback` write the
+  recorded value back; an entry that was absent comes back as an empty value,
+  which selects the ordinary login, because a running Claude keeps the last
+  value of a removed entry. A reference that still holds the recorded value is
+  left as it is, so a switch that failed before writing it stops for nothing
+  else. Otherwise a recorded generation of an account's managed login
+  comes back as the generation the account selects at the restore, resolved and
+  checked under its shared native lease as the switch does, since a relogin can
+  have moved the selection since the backup; with no selected managed login the
+  restore stops with exit `10`, naming
+  `kae relogin claude <account> --scope shared-config`. A running Claude, open conversations included,
+  takes the new reference at its next turn. The switch records the selected
+  generation's item revision with the observer `use`
+  ([DATA-MODEL.md](DATA-MODEL.md) § Claude login revisions). The snapshot no
+  longer decides what goes live, so a claude switch gives no stale-snapshot
+  warning. The check of the selected generation resolves its directory as
+  `kae use -i` does, so when kae's isolation root is a symbolic link to another
+  place the switch stops with exit `10` and `cannot verify the selected Claude
+  login directory`, as `kae use -i` does.
+
+  **Claude recaptures only while the global item is live.** While the user
+  settings name a login, a claude switch recaptures nothing from the global
+  item, into the account it leaves or the one it selects. Ordinary claude does
+  not read that item then, and `~/.claude.json` names the account the reference
+  selects, not the owner of the login the item still holds, so a recapture would
+  file one account's login under another's name. The recaptures below run for
+  claude only while the entry is absent or empty, which selects the global item:
+  at the first switch by reference, and after a rollback that put that state
+  back. The managed login is not recaptured into the snapshot either: it is an
+  independently issued login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
+  § Harvesting before a write or a delete), and the snapshot stays the copy that
+  recovery restores.
+
   Before overwriting the live store, a shared switch **recaptures the
-  currently-active account** when its live credential diverges from its snapshot
+  currently-active account** (claude: only while the global item is live, above)
+  when its live credential diverges from its snapshot
   (symmetric with `run -s`), so a later switch back applies the token that was
   live at switch-away rather than a stale capture. It is divergence-gated (no
   write when they match) and best-effort: it never aborts the switch, and it is
@@ -272,9 +324,12 @@ matches.
   rather than as dead.
 
   **What a refusal costs, and where the copy goes.** Declining to recapture means the
-  live copy is not preserved in the snapshot, and the switch then overwrites the live
+  live copy is not preserved in the snapshot. A codex switch then overwrites the live
   store — so the refusal names the backup this switch already took, which holds that
-  copy, and the two-step that turns it into an account of its own. A codex login that
+  copy, and the two-step that turns it into an account of its own. A claude switch by
+  reference writes no login and backs none up, so the declined copy stays in the
+  global item and the refusal says only that the snapshot was left unchanged, with no
+  backup and no two-step. A codex login that
   mixes two accounts is the exception to the two-step: adopting it under any name files
   a login that is partly another account's ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)),
   so its remedy says only that the backup keeps it and that an account whose login was
@@ -289,8 +344,8 @@ matches.
   on both sides and finds different, so a login it cannot judge goes on to the guards
   that follow it.
 
-  **The target's own later login.** When the live claude login is the target
-  account's own and later than its snapshot, the switch refreshes the target's
+  **The target's own later login.** When the global item is live (above) and the
+  live claude login is the target account's own and later than its snapshot, the switch refreshes the target's
   snapshot from it and keeps it live instead of applying the older snapshot over it.
   stderr says `refreshed claude/<account> snapshot from the live store, which holds a later login of that account; the switch keeps it live`,
   the target's stale-snapshot warning describes the refreshed snapshot, and the
@@ -299,9 +354,21 @@ matches.
   switch target's own live login owns the conditions. `--dry-run` does not simulate
   it, so a dry-run can show a stale-snapshot warning the real switch would not.
 
+  **The target's account store.** Before its backup, a claude switch reads the target
+  account's own credential store, which the account's bound directories and isolated
+  homes read and refresh. When that store holds a later login of the account than its
+  snapshot, the switch saves it into the snapshot and goes on: it copies no login, so
+  the store and the global login never hold one login between them. `--dry-run` reads
+  the store and saves nothing; `results[].account_store` reports what the check found.
+  `kae run -s` reads the store the same way and goes on (§ kae run Semantics).
+  The credential's recorded owner must also match the snapshot's before
+  kae saves it. [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch
+  target's account store owns the conditions.
+
   If the account being switched **to** needs a re-login (expired with no usable
-  refresh token, or emptied by the tool), kae warns and still proceeds; a snapshot
-  whose refresh token is still usable proceeds silently — the tool self-refreshes.
+  refresh token, or emptied by the tool), kae warns, except for claude (above),
+  and still proceeds; a snapshot whose refresh token is still usable proceeds
+  silently — the tool self-refreshes.
   Warnings go to **stderr, before anything is applied**, so they survive a pipe and
   `--quiet` (which suppresses the success report, never a warning), and a switch of
   several tools closes with one roll-up line naming those that need a re-login. The
@@ -845,7 +912,44 @@ redundant trailing `-- <tool>`. An explicit `-- <cmd>` still wins. A profile
 (`-P` / `all`) target or a tool with no launchable binary has no single default
 and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
 
-- `-s` (the default for profiles and other tools): per-tool locks are held for the entire child run; the live
+- `-s` (the default for profiles and other tools), **for claude**: the child alone runs
+  on the account's selected managed login, and kae changes nothing the global login or
+  open conversations read: not the real user settings, the global login item or
+  `~/.claude.json`, which kae writes back only when it changed during the run. kae passes a `claude` child `--settings` whose `env` names that
+  login in `CLAUDE_SECURESTORAGE_CONFIG_DIR`, and sets the same variable in the
+  child's environment. A `--settings` the command already has, as `--settings <value>`
+  or `--settings=<value>` with inline JSON or a settings file path, is read and merged
+  into one inline JSON value that keeps the command's other keys and `env` entries; one
+  kae cannot merge (no value, a second `--settings`, a file kae cannot read, or JSON
+  that is not an object or whose `env` is not one) stops the run with exit `10` before
+  anything is written. Claude
+  prefers `--settings` over the real user settings and the process environment
+  ([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
+  Any other child cannot take `--settings`, and an `env` entry for that variable in the
+  real user settings wins over the process environment, so while those settings name
+  one (§ kae use Semantics) kae refuses such a child with exit `10` before anything is
+  written and names `kae run -s claude <account> -- claude …` and `kae run claude
+  <account> -- <cmd…>`; without that entry the variable reaches the child and its
+  descendants. A switch never removes that entry, only rewrites its value, so after
+  the first `kae use claude` this refusal applies to every such child of a target that
+  includes claude, a profile run such as `kae run -s -P <profile> -- codex` included.
+  An account with no selected managed login stops with exit `10` and
+  reason `managed_login_required`, naming
+  `kae relogin claude <account> --scope shared-config`, as a switch does. kae checks
+  that the managed login signs in as the account, holds its native lease shared for the
+  child run, so a selection change of that account (a `kae relogin claude <account>
+  --scope shared-config`, the desktop app's login update) stops with exit `4`
+  (`lock_busy`) until the child exits, and holds the claude lock
+  throughout, as below. It reads the account's credential store as a switch does and
+  files a later login there into the snapshot
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account
+  store). After the child it recaptures nothing for claude, since the child refreshed
+  the managed login, not the snapshot, and it writes the identity record of
+  `~/.claude.json` back from its backup only when that record changed during the run.
+  Whether Claude rewrites the record for the login it runs on is not observed. The
+  child's status line records its windows only while the local login record names the
+  account (§ Claude statusline input).
+- `-s` for every other tool: per-tool locks are held for the entire child run; the live
   state is backed up (`reason: "run"`), the target accounts applied, and after
   the child exits kae **re-resolves each tool's credential store**, then
   **recaptures refreshed credentials into the account snapshots** and restores the
@@ -893,21 +997,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   these backups while the snapshot keeps its last datable one. Adopt one deliberately
   (`kae rollback --to <id>`, then `kae add --no-login`) rather than leaving them to age
   out.
-  The restore is **per tool**: `kae run -s <tool> <the account that was already
-  active>` backs up that account's own credential, and claude's refresh token rotates
-  single-use, so once the child has refreshed it the copy in the backup can no longer
-  refresh — writing it back logs the real home out and reports success. kae leaves
-  such a tool's credential as the child left it, says so on stderr, and prints
-  `previous auth state restored` only when something was restored. It is not enough
-  for the live copy to be *newer*: the identity cache beside it must still name the
-  account the backup recorded, so a child that logged in as somebody else is restored
-  over rather than kept. And the recorded copy must be one kae can **order** — present,
-  parseable, not a tombstone, carrying a deadline — because a copy with no deadline
-  compares as older than anything, and skipping on that would leave the account this run
-  applied temporarily in the real home for good. So a backup that recorded no credential,
-  a dead one, or one whose `expiresAt` no longer parses is always restored as recorded,
-  and `run -s` never leaves an account applied permanently. claude only
-  ([ROADMAP.md](ROADMAP.md) § Every credential copy).
+  The restore then puts every copied tool back as the backup recorded it, so `run -s`
+  never leaves an account applied permanently.
 - `-i`: runs the child with the per-account global isolated home
   (`isolation/global/<tool>/<account>/`) injected via the tool's home-isolation
   env var. This home is **shared with `kae use -i`** for the same account; it takes
@@ -917,11 +1008,16 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   duration of a supervised child run. Account rename and `use -i` fail with
   `lock_busy` while this lock is held. Claude runs also hold the account's
   credential lease and can hand both locks to a process-exit guard.
-  Claude `run -i` and `--shared-config` launches refuse (`unsafe_refused`,
-  exit `10`) when the `settings.json` in the launch's configuration directory
-  sets `CLAUDE_SECURESTORAGE_CONFIG_DIR` in `env`, including an empty value.
-  Claude applies that setting over the launcher's credential directory.
-  `run -i` checks it before preparing the account store. Claude arguments
+  Claude `run -i` refuses (`unsafe_refused`, exit `10`) when the
+  `settings.json` in the launch's configuration directory sets
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` in `env`, including an empty value,
+  because Claude applies that setting over the launcher's credential
+  directory; it checks this before preparing the account store. A
+  `--shared-config` launch refuses the same only for a private override in
+  its own home. When the real user settings set it, the shared-config home
+  holds a copy without the entry and the launch names its own credential
+  directory in `--settings`, which wins over the user settings
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). Claude arguments
   after `--` on `run -i`, such as `--settings`, stay under the caller's
   control and are not checked.
   Same-account launches can overlap when they
@@ -1311,7 +1407,14 @@ project paths beyond the retained bound-directory breadcrumbs.
 
 Discovery covers those directories, the supported completion locations, the
 global mise config, `conf.d/kagikae.toml`, and the shared login registration
-(`kind: "mise_shell_aliases"`). Exact generated content is eligible
+(`kind: "mise_shell_aliases"`), and the `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry
+kae wrote into the real Claude user settings (`kind: "claude_user_settings"`,
+an `edit` that removes only that entry; a value kae did not write is left
+alone, [ADAPTERS.md](ADAPTERS.md#user-settings-reference)). After that edit a new
+ordinary `claude` reads the default login item again, which kae no longer keeps
+current once `kae use` points at managed logins, and a running Claude keeps the
+last value until it restarts; the `real-home` record and kae's copies in its
+configuration directories stay with the rest of kae's data. Exact generated content is eligible
 for removal; modified, symlinked, missing-directory or inaccessible targets remain
 unresolved. Unregistered projects and custom shell rc code require manual inspection.
 The user-owned `conf.d/kagikae-install.toml` recipe is reported for manual removal
@@ -1385,7 +1488,10 @@ window when it otherwise launches in the background.
 launches the official login flow (`claude /login`, `codex login`,
 `opencode auth login`, `cursor-agent login`, `copilot login`), captures
 the result into the account, and makes it active — or restores the previous login with
-`--restore`. If the flow exits
+`--restore`. While the real Claude user settings name a managed login (§ kae use
+Semantics), the Claude login gets `--settings` with the empty value of that entry,
+which selects the global login item, so the login lands where kae compares and
+captures it and not in the managed login the settings name. If the flow exits
 without changing the live auth state (login refused, window closed, already
 cancelled), kae refuses to capture and exits `11` (`auth_unchanged`) instead
 of recording a duplicate of the previous account. The message first asks the
@@ -1984,7 +2090,12 @@ or when the generated global fragment is unreadable or differs from
 `--force`; that flag permits only removal of the active account. Stop isolated
 children and terminals, run `kae use -s <tool> <account>` to tear down or
 reconcile global isolation, then switch away or intentionally retry removal
-with `--force`. A real removal also takes the exclusive per-tool isolation
+with `--force`. For claude, removal also refuses, with or without `--dry-run`
+and not bypassed by `--force`, while the real Claude user settings name a
+generation of the account's managed login, or kae's `real-home` record names
+the account ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): switch the
+global login to another account, or remove that `env` entry, first. A settings
+file kae cannot read does not stop the removal. A real removal also takes the exclusive per-tool isolation
 lifecycle lock before the tool, config, and state locks. A concurrent `run -i`
 child or `use -i` operation therefore returns `lock_busy` (exit `4`) without a
 write. Dry-run remains lock-free and does not promise the later real run will
@@ -3194,7 +3305,11 @@ still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.
 
-In the human account table, **Login estimate** prefers the ordinary estimate
+In the human account table, **Login ends by** is the latest a sign-in can last,
+the date its `/login` set. It is an upper bound and not a check that the login still
+works: a copy of the same login that refreshed elsewhere ends it earlier without
+changing the date ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch
+target's account store). The column prefers the ordinary estimate
 for the matching global Claude registration and otherwise uses the managed login
 observation for that account. It labels each estimate by launch mode. When the
 Claude account has neither estimate, the cell reports an unverified deadline.
@@ -3735,11 +3850,9 @@ The store that `relogin_warning_store` names decides whether a row is
 `latest_expires_at` has passed. Its `credential` and `relogin_by` still
 describe the saved login. The managed login serves `kae run claude <account>`,
 `--shared-config` launches and, outside an activated bound directory, the
-shared-login aliases. `kae use` and `kae run -s`, including a profile run,
-apply the saved login itself, so a stale one needs a re-login before they can
-use the account. The exception is a claude `kae use` whose live login is that
-account's own and later than the saved one: the switch refreshes the snapshot from
-it (§ kae use Semantics). `kae use -i`, `kae run -i` and bound directories read the
+shared-login aliases. `kae use` and `kae run -s`, including a profile run, use
+the managed login too (§ kae use Semantics, § kae run Semantics), so a stale saved
+login does not stop them. `kae use -i`, `kae run -i` and bound directories read the
 account's credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account
 credential store), which can hold a newer login than the saved one. A stale
 saved login does not block the row. A managed login without a dated
@@ -5547,18 +5660,18 @@ credential path or a `kae run -s` account and its local login identity agrees,
 the command writes those windows atomically to
 `accounts/claude/<account>/usage-exact.json` under the kagikae data directory.
 This includes Claude launched in a current shared pin, an isolated home, or
-`kae run --shared-config`. A temporary `run -s` selection applies only to the
+`kae run --shared-config`. A `run -s` account applies only to the
 config and credential scope it launched with, including when started inside a
-pin. For ordinary `claude` launches, kae uses the last recorded Claude
+pin; its child leaves `~/.claude.json` naming the global account, so it records
+only while that is the same account (§ kae run Semantics). For ordinary `claude` launches, kae uses the last recorded Claude
 selection for that scope if the calling Claude process started after the
 selection and the live login identity agrees. A pre-existing or unrecognised
 process still displays its windows in Claude. Input with no valid windows
 preserves the previous record.
-An ordinary Claude process launched or still running during a temporary shared
-`run -s` keeps its windows local to the terminal: a running Claude can take up
-the stored login (§ Session adoption after a switch) and keep answering with the
-temporary login after the store is restored. Such a process records nothing for
-any account until Claude is started again; its status line keeps displaying.
+A claude `run -s` leaves the global login alone, so ordinary Claude processes
+running beside it record as before. A temporary interval an earlier kae recorded
+(DATA-MODEL § State, `claude_shared_selection`) still keeps a process that ran
+during it from recording until Claude is started again.
 Before writing, the command compares each window's reset time with the
 account's verified provider response for the same capture. When that response
 still has the window open and the callback names a reset more than one second
@@ -5717,7 +5830,7 @@ exits 0 with `ok: true` even when the evidence is unavailable.
 | `unavailable` | `authentication_override` | A known authentication override is set |
 | `unavailable` | `unmanaged_credential_store` | The inherited credential directory cannot name a managed account |
 | `unavailable` | `shared_selection_unavailable` | The selection for the shared scope is missing, changed, or cannot be read under its existing lock |
-| `unavailable` | `launch_start_unverified` | The calling Claude process cannot be shown to have started under that selection, or was running during a later temporary `run -s` |
+| `unavailable` | `launch_start_unverified` | The calling Claude process cannot be shown to have started under that selection, or was running during a temporary `run -s` interval an earlier kae recorded |
 | `unavailable` | `saved_identity_unavailable` | The account or its saved identity cannot be read |
 | `unavailable` | `local_identity_unavailable` | The local login record cannot be read |
 | `unavailable` | `identity_mismatch` | The local and saved login records disagree |
@@ -6210,7 +6323,11 @@ Credential-health checks (warn-level):
   is judged instead by that login's dated deadline observation, read once per
   account: `credential_stale` or `credential_expiring` naming `the managed
   Claude login of claude/<account> bound to <dir>` and `cd <dir> && kae relogin
-  claude`. No secret is read; the observation checks the item's metadata as
+  claude`. The reference kae wrote into the real Claude user settings is
+  reported the same way when it names a generation other than the selected one,
+  with `kae use claude <account>`, or an account without a selected managed
+  login, with `kae relogin claude <account> --scope shared-config`
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). No secret is read; the observation checks the item's metadata as
   the per-account deadline findings do.
 - `credential_unsplit`: a bound directory still keeps its own copy of an account's
   credential, because it was bound before kae gave each account one shared
@@ -6655,6 +6772,15 @@ Human output adds a line with the count under the same condition.
 A `pending` result is decided by the statusline records alone and has no
 `open_sessions`.
 
+A claude result adds `account_store` when the target account's credential store had
+something to report (§ kae use Semantics, **The target's account store**): `state` is
+`newer` (a later login of the account), `same_login` (the snapshot's own
+login), `unattributed` (a later login kae cannot attribute) or `unknown` (kae could not
+enumerate the store's readers or read its copy); `readers` counts the bound directories
+and isolated homes that read the store; `harvested` says this switch saved the later
+login into the snapshot. The field is absent when there was nothing to report. Adding it kept
+`schema_version` at `1`.
+
 `adopted` and `not_adopted` come only from a later reading by
 § Session adoption after a switch; the switch finishes before any later request.
 Codex `--no-daemon` clients have no observation route. Readers treat values they
@@ -6882,7 +7008,7 @@ still depends on the host, terminal, installed Codex, configuration and account.
   |---|---|---|
   | `kae` / `kae status` | `Tool / Account / Auth / Credential / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
   | `kae accounts` | `Tool / Account / Active / Credential / Captured` | `Identity` after `Account`, `Driver` after `Active` |
-  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Global selection / Login estimate` | `Identity` after `Account`, `Driver` after `Global selection`. Replaces `Login estimate` with `Saved credential` and adds `Managed login estimate` when available. |
+  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Global selection / Login ends by` | `Identity` after `Account`, `Driver` after `Global selection`. Replaces `Login ends by` with `Saved credential` and adds `Managed login estimate` when available. |
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for

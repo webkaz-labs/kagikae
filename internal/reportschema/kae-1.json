@@ -4047,6 +4047,34 @@
         }
       }
     },
+    "switch_account_store": {
+      "description": "What a claude switch found in the target account's own credential store.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "readers",
+        "harvested"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "newer",
+            "same_login",
+            "unattributed",
+            "unknown"
+          ]
+        },
+        "readers": {
+          "type": "integer"
+        },
+        "harvested": {
+          "description": "This switch saved the store's later login into the snapshot.",
+          "type": "boolean"
+        }
+      }
+    },
     "switch_result": {
       "type": "object",
       "additionalProperties": false,
@@ -4077,6 +4105,9 @@
         },
         "open_sessions": {
           "type": "integer"
+        },
+        "account_store": {
+          "$ref": "#/$defs/switch_account_store"
         },
         "actions": {
           "type": "array",

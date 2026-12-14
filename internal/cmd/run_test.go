@@ -352,37 +352,34 @@ func TestRunResumeLaunchesSelectedClaudeAccount(t *testing.T) {
 	}
 }
 
+// codex's `run -s` is the copying shared run: it applies the account to the live store
+// for the child, restores what was live, and recaptures what the child refreshed.
+// claude's points its child at the managed login instead (run_claude_reference_test.go).
 func TestRunAuthTransaction(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+	seedCodexAccounts(t, app) // side is live
 
-	seedClaude(t, app, mainToken, "main-uuid")
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	seedClaude(t, app, sideToken, "side-uuid")
-	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-	mustExit(t, constants.ExitOK, code, out)
-
+	const refreshed = "rt-main-REFRESHED-IN-CHILD"
 	ranChild := false
-	withInteractive(t, func(_ context.Context, extraEnv []string, name string, args ...string) (int, error) {
+	withInteractive(t, func(_ context.Context, _ []string, name string, args ...string) (int, error) {
 		ranChild = true
-		if name != "claude" {
+		if name != "codex" {
 			t.Fatalf("unexpected child: %s %v", name, args)
 		}
 		// During the run the live state must be the main account.
-		live := readFile(t, credsPath)
-		if !strings.Contains(live, mainToken) {
+		live := readFile(t, codexAuthFile(app))
+		if !strings.Contains(live, "rt-main") {
 			t.Fatalf("main account not applied during run: %s", live)
 		}
 		// Simulate an OAuth refresh by the child.
-		writeFile(t, credsPath, strings.Replace(live, mainToken, refreshedToken, 1))
+		writeFile(t, codexAuthFile(app), consistentLogin(conflictAcctMain, refreshed))
 		return 7, nil
 	})
 
-	code, _ = captureStdout(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
+	code, _ := captureStdout(t, func() int {
+		return runRun(ctx, app, opts, runModeShared, "codex", "main", []string{"codex"})
 	})
 	if !ranChild {
 		t.Fatal("child did not run")
@@ -391,14 +388,12 @@ func TestRunAuthTransaction(t *testing.T) {
 		t.Fatalf("child exit code not propagated: %d", code)
 	}
 	// Previous (side) live state restored.
-	if live := readFile(t, credsPath); !strings.Contains(live, sideToken) {
+	if live := readFile(t, codexAuthFile(app)); !strings.Contains(live, "rt-side") {
 		t.Fatalf("previous state not restored: %s", live)
 	}
 	// Refreshed credential recaptured into the main snapshot.
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	if live := readFile(t, credsPath); !strings.Contains(live, refreshedToken) {
-		t.Fatalf("refreshed token not recaptured: %s", live)
+	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); !strings.Contains(got, refreshed) {
+		t.Fatalf("refreshed token not recaptured: %s", got)
 	}
 }
 
@@ -799,6 +794,7 @@ func TestRunDefaultsChildBinary(t *testing.T) {
 	seedClaude(t, app, mainToken, "main-uuid")
 	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
+	enrollClaudeManagedLogin(t, app, "main")
 
 	var childName string
 	withInteractive(t, func(_ context.Context, _ []string, name string, _ ...string) (int, error) {
@@ -1071,12 +1067,6 @@ func TestLoginCapturesAndRestores(t *testing.T) {
 	}
 	if live := readFile(t, credsPath); !strings.Contains(live, sideToken) {
 		t.Fatalf("previous login not restored: %s", live)
-	}
-	// captured snapshot is applyable
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	if live := readFile(t, credsPath); !strings.Contains(live, newToken) {
-		t.Fatalf("captured login not applied: %s", live)
 	}
 }
 

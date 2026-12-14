@@ -400,7 +400,7 @@ Re-run `kae pin` when `kae doctor` reports a legacy per-directory copy.
 # open Claude with another login while keeping your usual settings and sessions:
 kae run claude side           # changes only this Claude launch
 kae run -i claude side         # ⇒ runs `claude` in an isolated home
-kae run -s claude side         # temporarily switch the shared login, then restore it
+kae run -s claude side         # real home, side's managed login for this Claude only
 
 # run a specific command with the selected account's private login:
 kae run codex main -- codex exec "go test ./..."
@@ -747,7 +747,10 @@ tracked in [the native management sequence](docs/ROADMAP.md#native-management-se
 ## Safety Model
 
 - Shared switching patches only the declared authentication artifacts. Mixed-state
-  files use allowlisted JSON pointers rather than whole-file replacement.
+  files use allowlisted JSON pointers rather than whole-file replacement. A Claude
+  switch copies no saved login: it writes one `env` entry in
+  `~/.claude/settings.json` naming the account's managed login, which
+  `kae relogin claude <account> --scope shared-config` enrolls.
 - Secrets use macOS Keychain or Linux libsecret, or an explicitly selected file
   backend. Normal reports redact credential bytes; account names, identities and
   paths still need review before sharing.

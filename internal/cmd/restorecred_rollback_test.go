@@ -36,8 +36,7 @@ func TestRollbackWarnsWhenTheRecordedCredentialCannotLogIn(t *testing.T) {
 		`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":%d,"refreshTokenExpiresAt":%d}}`,
 		now.Add(-2*time.Hour).UnixMilli(), now.Add(-time.Hour).UnixMilli(),
 	))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
+	backupClaudeCredential(t, app)
 	// Then the user logs in again, in place, with nothing harvesting it.
 	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
 
@@ -94,8 +93,7 @@ func TestRollbackSaysItCannotCompareARecordedCredentialItCannotOrder(t *testing.
 			if info.Revoked || orderable(info) {
 				t.Fatalf("fixture must be un-orderable and not revoked: %+v", info)
 			}
-			code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-			mustExit(t, constants.ExitOK, code, out)
+			backupClaudeCredential(t, app)
 			writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
 
 			code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
@@ -128,12 +126,11 @@ func TestRollbackIsSilentWhenTheBackupRecordedNoCredential(t *testing.T) {
 
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 1*time.Hour))
 	// main stays the recorded active account while its live credential is gone, so the
-	// backup taken by the switch records the artifact as absent.
+	// backup records the artifact as absent.
 	if err := os.Remove(credsPath); err != nil {
 		t.Fatal(err)
 	}
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
+	backupClaudeCredential(t, app)
 	// Then a login, in place, with nothing harvesting it — the state that makes every
 	// other branch of this warning fire.
 	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
@@ -153,10 +150,10 @@ func TestRollbackIsSilentWhenTheBackupRecordedNoCredential(t *testing.T) {
 	}
 }
 
-// The skip is per tool, and every other test drives `restore` with a single entry —
-// so nothing pinned that a skipped claude leaves codex's own restore alone. Measured:
-// turning the loop's `continue` into a `break` survived the whole suite without this.
-func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
+// A profile run copies codex and runs claude on its managed login: the restore puts
+// codex back and leaves the global claude login as the child left it, since kae never
+// wrote it, and still reports the restore it made.
+func TestRunSharedRestoresCodexBesideAClaudeChildOnTheManagedLogin(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
@@ -164,7 +161,7 @@ func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
 	codexAuth := filepath.Join(app.Env.Home, ".codex", "auth.json")
 	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{"claude": "main", "codex": "main"}}
 
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
+	captureClaudeManaged(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
 	seedCodex(t, app, "codex-main-token")
 	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
 	mustExit(t, constants.ExitOK, code, out)
@@ -176,7 +173,7 @@ func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
 	writeFile(t, codexAuth, `{"tokens":{"access_token":"codex-main-token"}}`)
 
 	withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-		// Only claude refreshes. codex is left as the child found it.
+		// The child changes both live logins.
 		writeFile(t, claudeCreds, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
 		writeFile(t, codexAuth, `{"tokens":{"access_token":"codex-CHILD-token"}}`)
 		return 0, nil
@@ -188,82 +185,18 @@ func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
 		t.Fatalf("run failed: %d (%s)", code, stderr)
 	}
 	if live := readFile(t, claudeCreds); !strings.Contains(live, refreshedToken) {
-		t.Fatalf("claude's refreshed copy was not kept: %s", live)
+		t.Fatalf("the restore wrote the global claude login kae never applied: %s", live)
 	}
 	if got := readFile(t, codexAuth); !strings.Contains(got, "codex-main-token") {
-		t.Fatalf("codex was not restored while claude was skipped: %s", got)
+		t.Fatalf("codex was not restored beside claude: %s", got)
 	}
-	// Something *was* restored, so the line is earned — and it must not be suppressed
-	// just because another tool was skipped.
+	// codex was restored, so the line is earned.
 	if !strings.Contains(stderr, "previous auth state restored") {
 		t.Fatalf("codex's restore must be reported: %q", stderr)
 	}
 }
 
-// The decision as a **set**, asserted for both orderings of the same two tools. The
-// command-level test above can only ever present them in the order constants.Tools puts
-// them in, and a `continue` mistakenly written as `break` is invisible whenever the
-// skipped tool happens to come last — so that test pinned the loop by accident of
-// ordering, and a reorder would have reopened it silently (measured 2026-08-05).
-func TestToolsToRestoreSkipsTheSupersededToolInEitherOrder(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	seedCodex(t, app, "codex-main-token")
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-
-	be := testBackend(t, app)
-	claudePlan, err := app.planTool(ctx, constants.ToolClaude, "main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	codexPlan, err := app.planTool(ctx, constants.ToolCodex, "main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	st, err := app.loadState()
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.Active[constants.ToolClaude] = "main"
-	st.Active[constants.ToolCodex] = "main"
-	meta, err := app.createBackup(ctx, be, []toolPlan{claudePlan, codexPlan}, st, "run")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Only claude's live copy moves past what the backup recorded, so only claude may be
-	// skipped — whichever position it holds in the slice.
-	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-
-	for _, order := range [][]toolPlan{
-		{claudePlan, codexPlan},
-		{codexPlan, claudePlan},
-	} {
-		name := order[0].Tool + "-first"
-		t.Run(name, func(t *testing.T) {
-			var restore map[string]bool
-			_, stderr := captureStderr(t, func() int {
-				restore = app.toolsToRestore(ctx, be, meta, order)
-				return 0
-			})
-			if restore[constants.ToolClaude] {
-				t.Fatalf("claude's superseded restore must be skipped: %v (%s)", restore, stderr)
-			}
-			if !restore[constants.ToolCodex] {
-				t.Fatalf("codex must still be restored: %v (%s)", restore, stderr)
-			}
-			if len(restore) != 1 {
-				t.Fatalf("exactly one tool should be restored: %v", restore)
-			}
-		})
-	}
-}
-
-// The rollback warning's live branch needs attribution just as much as run -s's skip:
+// The rollback warning's live branch needs attribution:
 // a *later* copy in the live store may be a different account's, and naming it as
 // "newer than what this backup recorded for claude/main" would point the user at
 // somebody else's token. Measured: dropping the attribution call survived the suite.
@@ -272,15 +205,15 @@ func TestRollbackIgnoresANewerCopyOfAnotherAccount(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 1*time.Hour))
 	// side is strictly later than what the backup will record for main, so only
 	// attribution — not the ordering — can disqualify it.
 	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 3*time.Hour))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	// Now switch away so the backup being rolled back names main while side is live.
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") })
-	mustExit(t, constants.ExitOK, code, out)
+	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 1*time.Hour))
+	// The backup being rolled back names main; then side's login is live.
+	backupClaudeCredential(t, app)
+	seedClaude(t, app, sideToken, "side-uuid")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
+		claudeOAuthPayload(sideToken, expiryIn(app, 3*time.Hour)))
 
 	code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
 	if code != constants.ExitOK {
@@ -302,12 +235,7 @@ func TestRollbackRemedyNamesThePreRollbackBackup(t *testing.T) {
 	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	restored, found, err := backup.Latest(app.Paths.BackupsDir())
-	if err != nil || !found {
-		t.Fatalf("no backup to roll back to: found=%v err=%v", found, err)
-	}
+	restored := backupClaudeCredential(t, app)
 	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
 
 	code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, restored.ID) })
@@ -343,8 +271,7 @@ func TestRollbackIsQuietWhenTheBackupHoldsTheNewestCopy(t *testing.T) {
 	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 3*time.Hour))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
+	backupClaudeCredential(t, app)
 	// recorded (3h) is later than both the live store (2h) and the snapshot (1h).
 	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 2*time.Hour)))
 	writeSnapshotPayload(t, app, constants.ToolClaude, "main",
@@ -494,8 +421,11 @@ func TestRollbackIsQuietWhenNothingSupersededTheBackup(t *testing.T) {
 
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
 	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 3*time.Hour))
-	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	mustExit(t, constants.ExitOK, code, out)
+	// The backup records side, active and live; then main's login is live.
+	backupClaudeCredential(t, app)
+	seedClaude(t, app, mainToken, "main-uuid")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
+		claudeOAuthPayload(mainToken, expiryIn(app, 2*time.Hour)))
 
 	code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
 	if code != constants.ExitOK {

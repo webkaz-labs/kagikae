@@ -39,8 +39,15 @@ func TestSavedCredentialWarningFollowsCLIStore(t *testing.T) {
 }
 
 // The real-machine acceptance of 2026-12-11: a managed login valid until
-// 2027-01-04 beside a saved login that expired on 2026-12-09.
-func TestStaleSavedLoginBesideManagedLoginNamesTheSwitch(t *testing.T) {
+// 2027-01-04 beside a saved login that expired on 2026-12-09. The note says the
+// switch and run -s use the managed login, so the account stays usable.
+func TestStaleSavedLoginBesideManagedLoginSaysTheSwitchUsesTheManagedLogin(t *testing.T) {
+	note := messages["savedAuthRoutesNote"]
+	for i, words := range [][2]string{{"managed login", "cannot use"}, {"管理ログイン", "使えません"}} {
+		if !strings.Contains(note[i], words[0]) || strings.Contains(note[i], words[1]) {
+			t.Fatalf("note = %q; want the managed login named and no unusable claim", note[i])
+		}
+	}
 	managed := &claudeLoginObservation{State: "dated", ObservedAt: testNow.Add(-time.Minute), LatestExpiresAt: time.Date(2027, 1, 4, 5, 8, 42, 0, time.UTC)}
 	savedDeadline := time.Date(2026, 12, 9, 11, 10, 50, 0, time.UTC)
 	for _, tc := range []struct {

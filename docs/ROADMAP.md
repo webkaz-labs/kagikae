@@ -365,12 +365,11 @@ for recovery, and only `unpin --purge` removes it.
 The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on
 2026-12-11: a saved login that expired on 2026-12-09 beside a managed login
-valid until 2027-01-04. Before convergence, `kae use` and `kae run -s`
-apply the expired saved login and cannot use that account; `kae use -i`,
-`kae run -i` and bound directories depend on the account's credential store.
+valid until 2027-01-04. `kae use` and `kae run -s` use the managed login, so
+the expired saved login no longer stops them; `kae use -i`, `kae run -i` and
+bound directories depend on the account's credential store until they converge.
 Launch candidates follow the managed login, and the saved deadline remains in
-details. After convergence, every supported launch, including a switch, uses
-the managed login.
+details. After convergence, every supported launch uses the managed login.
 
 Claude routes share a credential by reference within two groups. Pinned
 directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the
@@ -410,6 +409,22 @@ after the session exits
 ([Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch));
 other launches do not read the item yet. Real Keychain selection and
 overlapping renewal remain acceptance cases for this route.
+
+`kae ls` does not mark a login date unverified after a store overtake: the reference
+form below removes the overtake, and the mark would read the store's Keychain item at
+every listing.
+
+`kae use` (with `--auto`, bare `use` and the Desktop app's global switch) points
+the real home's user settings at the target's managed login and copies no saved
+login ([CLI.md](CLI.md) § kae use Semantics), through the writer, its `real-home`
+record, the copies without the entry in kae-owned configuration directories, the
+`--settings` override of shared-config launches and the readers that treat it as
+kae's ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). It records the selected
+generation's item revision after the write. A claude `kae run -s` points its child
+alone at the managed login through `--settings` and changes no global login. Still
+open: `kae ls --full` and `kae doctor` do not yet show the last updated login. The live acceptance of the reference
+([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)) is a
+person's `kae use` after installation.
 
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's
@@ -2679,7 +2694,8 @@ Alongside the slices:
   **warns and restores anyway**, naming where the newer copy is, because that decides
   the remedy (in the snapshot it survives; in the live store only the pre-rollback
   backup keeps it). [CLI.md](CLI.md) § kae run Semantics and § `kae rollback --json`
-  are the contracts. Three things this cost, all found while building it rather than
+  are the contracts. The `run -s` skip applied only to claude, and was removed once
+  claude's `run -s` ran its child on the managed login and copied nothing. Three things this cost, all found while building it rather than
   planned: the *ordering* comparison had to be extracted and shared (`supersedes`),
   since a third hand-written copy of the `expiresAt` cutoff is the drift this repo
   bleeds on; the switch-away recapture needed the **same** comparison, or the very next
@@ -3443,12 +3459,13 @@ Alongside the slices:
   it wherever a copy is about to be destroyed, and `kae relogin` applies it for the
   directory the user is standing in, which is the case with a person present to say
   which store is authoritative.
-  What stays open is an **unprompted** recapture: nothing walks every bound store on a
-  switch to pull the newest in. It would need every store read on every `kae use`
-  (a `security` call per bound directory), and it would still be a write kae performs
-  on evidence nobody asked it to gather. `kae add --no-login <tool> <account>
-  --from-dir <dir>` — the user naming the authoritative store — remains the explicit
-  form if it is ever wanted.
+  A switch now reads its target account's own credential store, one store per account
+  since the per-account store, and harvests a later login from it; neither `kae use`
+  nor a claude `kae run -s` copies the snapshot to the global login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking
+  the switch target's account store). What stays open is a bound directory whose
+  credential still lives in its own per-directory store (`credential_unsplit`): a
+  switch does not read those, because that would be a `security` call per such
+  directory. Re-running `kae pin` there moves it to the account's store.
 - **TUI**: an interactive mode (profiles/accounts browser, pin status,
   config maintenance) on top of the stable JSON surface, so daily
   switching does not require remembering flags. Candidate once the

@@ -164,10 +164,12 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 		localSettings string
 		mode          string
 		securityShim  bool
+		userRef       bool
 		child         []string
 		wantCode      int
 	}{
 		{name: "equal-expiry credential retained", owner: "main", provider: "firstParty", wantCode: constants.ExitOK},
+		{name: "user settings reference", owner: "main", provider: "firstParty", userRef: true, wantCode: constants.ExitOK},
 		{name: "implicit shared-config launch", owner: "main", provider: "firstParty", mode: runModeDefault, wantCode: constants.ExitOK},
 		{name: "different owner", owner: "side", provider: "firstParty", wantCode: constants.ExitUnsafeRefused},
 		{name: "different provider", owner: "main", provider: "other", wantCode: constants.ExitAuthMissing},
@@ -252,6 +254,9 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			if tc.localSettings != "" {
 				writeFile(t, filepath.Join(rawHome, "settings.json"), tc.localSettings)
 			}
+			if tc.userRef {
+				writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"theme":"dark","env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/ref"}}`)
+			}
 			nativeHome, err := filepath.EvalSymlinks(rawHome)
 			if err != nil {
 				t.Fatal(err)
@@ -300,7 +305,11 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			started := false
 			withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
 				started = true
-				if name != binary || len(args) != 0 || len(env) != 4 ||
+				wantArgs := []string{}
+				if tc.userRef {
+					wantArgs = []string{"--settings", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"` + nativeHome + `"}}`}
+				}
+				if name != binary || !slices.Equal(args, wantArgs) || len(env) != 4 ||
 					!slices.Equal(env[:2], []string{"CLAUDE_CONFIG_DIR=" + nativeHome, "KAE_ACCOUNT=claude/main"}) ||
 					!slices.Contains(env, "CLAUDE_CODE_DISABLE_AGENT_VIEW=1") {
 					t.Fatalf("unexpected launch = %q %v with %v", name, args, env)
@@ -350,7 +359,12 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 				if err != nil {
 					t.Fatalf("main launch blocked another account: %v", err)
 				}
-				if linked := readFile(t, filepath.Join(nativeHome, "settings.json")); linked != `{"theme":"dark"}` {
+				linked := readFile(t, filepath.Join(nativeHome, "settings.json"))
+				if tc.userRef {
+					if strings.Contains(linked, "SECURESTORAGE") || !strings.Contains(linked, `"theme":"dark"`) {
+						t.Fatalf("settings = %q; want the copy without the reference", linked)
+					}
+				} else if linked != `{"theme":"dark"}` {
 					t.Fatalf("settings = %q", linked)
 				}
 				return constants.ExitOK, nil

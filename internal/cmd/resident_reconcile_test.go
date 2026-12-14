@@ -49,8 +49,9 @@ type restartCall struct {
 }
 
 // residentFixture is an App with codex accounts main and side captured, side
-// live and recorded, claude main and side too, and profiles main and side over
-// both tools. Its clock advances only in the reconcile's waits (App.sleep).
+// live and recorded, claude main and side too, each with a selected managed
+// login, and profiles main and side over both tools. Its clock advances only in
+// the reconcile's waits (App.sleep).
 type residentFixture struct {
 	app    *App
 	holder adapter.ResidentHolder
@@ -87,6 +88,8 @@ func newResidentFixture(t *testing.T) *residentFixture {
 		code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, acct.name) })
 		mustExit(t, constants.ExitOK, code, out)
 	}
+	// A claude switch applies by reference to each account's managed login.
+	enrollClaudeManagedLogins(t, app, "main", "side")
 	ad, err := adapter.ForTool(constants.ToolCodex)
 	if err != nil {
 		t.Fatal(err)

@@ -17,7 +17,7 @@ import (
 func TestGlobalMiseCompletionAndIsolationCoexist(t *testing.T) {
 	for _, completionFirst := range []bool{true, false} {
 		t.Run(map[bool]string{true: "completion-first", false: "isolation-first"}[completionFirst], func(t *testing.T) {
-			app := applyTestApp(t, nil)
+			app := applyClaudeTestApp(t, nil)
 			ctx := context.Background()
 			opts := commonOpts{Format: formatJSON}
 			install := func() {
@@ -190,7 +190,7 @@ func TestGlobalMiseForeignContentRefusedBeforePreparation(t *testing.T) {
 	writeFile(t, app.Paths.MiseGlobalFragmentFile(), original)
 	code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitUnsafeRefused, code, out)
-	if _, err := os.Stat(app.Paths.GlobalIsolatedHomeDir("claude", "main")); !os.IsNotExist(err) {
+	if globalIsolatedHomeMaterialized(t, app, constants.ToolClaude, "main") {
 		t.Fatal("refusal prepared isolated home")
 	}
 	if readFile(t, app.Paths.MiseGlobalFragmentFile()) != original {

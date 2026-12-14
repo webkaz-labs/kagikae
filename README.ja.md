@@ -280,8 +280,8 @@ kae run --env claude ci -- claude -p "review this"
 Claude の `kae run claude <account>` と `kae run -i` は、使うホームの準備ができていれば同じアカウントでも並行起動できます。
 macOS での並行起動には既定のキーチェーンドライバーを使います。
 Claude の設定や保存済みセッションを共有し、起動した Claude だけの認証を
-切り替えるには `kae run claude side` を使います。共有ログインを一時的に
-切り替える場合は `kae run -s claude side` と明示します。
+切り替えるには `kae run claude side` を使います。実際のホームのまま、起動した
+Claude だけを管理ログインで動かす場合は `kae run -s claude side` と明示します。
 Claude の終了後に `kae run --relink-shared-config claude side` を実行すると、
 ローカルの変更を退避して共有リンクに戻せます。
 `--dry-run` を付けると、退避対象を先に確認できます。
@@ -429,7 +429,7 @@ nativeへの接続は[残作業](docs/ROADMAP.md#native-management-sequence)を�
 ツールごとの切替対象・保持対象は [ADAPTERS.md](docs/ADAPTERS.md)、対応する
 モードの区分は [PRODUCT.md](docs/PRODUCT.md#tool-tiers) が正本です。
 
-- 共有切替では、認証に必要な許可対象だけを変更します。
+- 共有切替では、認証に必要な許可対象だけを変更します。Claude の切替は保存済みのログインを写さず、`~/.claude/settings.json` の `env` に、そのアカウントの管理ログイン（`kae relogin claude <account> --scope shared-config` で登録）を指す値を 1 つ書きます。
 - ディレクトリ固定と `-i` は、対応するツールで利用できます。
 - Codex のディレクトリ別 keyring 固定は、実機での能力確認が済むまで無効です。
 - Cursor の Linux アダプターは未対応です。Linux バイナリがあっても、すべての

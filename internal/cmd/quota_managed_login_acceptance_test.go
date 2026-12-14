@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 )
 
@@ -48,7 +50,7 @@ func saveManagedLoginDeadline(t *testing.T, app *App, capture account.Account, h
 		t.Fatal("fixture has no verified managed login")
 	}
 	pinned.saveClaudeLoginDeadline(ctx, capture, home, revision, claude.LoginDeadline{Reported: true, Latest: deadline},
-		observedAt, owner, func(context.Context) bool { return true })
+		observedAt, owner, constants.ClaudeRevisionObserverRelogin, func(context.Context) bool { return true })
 }
 
 // saveExpiringClaudeCapture gives the fixture's capture a saved login whose
@@ -128,5 +130,50 @@ func TestQuotaPickAcceptanceManagedLoginBesideExpiredSavedLogin(t *testing.T) {
 				t.Fatalf("pick did not report the managed login that decides it: %s", raw)
 			}
 		})
+	}
+}
+
+// Read-only commands evaluate the managed login's deadline without recording
+// its item revision: only a route that publishes a deadline observation writes
+// claude-login-revisions.json or takes its lock (DATA-MODEL § Claude login
+// revisions).
+func TestReadOnlyCommandsLeaveTheLoginRevisionRecordAlone(t *testing.T) {
+	now := time.Date(2026, 12, 10, 15, 8, 13, 0, time.UTC)
+	app, capture, home := selectedClaudeDeadlineFixture(t)
+	app.Now = func() time.Time { return now }
+	seedManagedLoginDeadline(t, app, capture, home, fixtureLoginRevision(now), now, now.Add(30*24*time.Hour))
+	ledger := filepath.Join(app.Paths.DataDir, claudeLoginRevisionsFile)
+	lockFile := lock.Path(app.Paths.LocksDir(), lockNameClaudeLoginRevisions)
+	for _, path := range []string{ledger, lockFile} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("publishing the deadline did not record the revision at %s: %v", path, err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		run  func() int
+	}{
+		{"quota pick", func() int {
+			return runQuotaAccountView(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, true, true)
+		}},
+		{"ls", func() int { return runLs(t.Context(), app, commonOpts{Format: formatJSON}) }},
+		// doctor and the relogin warning read the same dated check.
+		{"deadline check", func() int {
+			if app.readClaudeLoginObservation(t.Context(), capture, now) == nil {
+				t.Fatal("the fixture's deadline check observed nothing")
+			}
+			return constants.ExitOK
+		}},
+	} {
+		code, raw := captureStdout(t, tc.run)
+		mustExit(t, constants.ExitOK, code, raw)
+		for _, path := range []string{ledger, lockFile} {
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s wrote %s: %v", tc.name, path, err)
+			}
+		}
 	}
 }

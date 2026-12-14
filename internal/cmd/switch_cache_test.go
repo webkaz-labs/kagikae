@@ -34,7 +34,8 @@ func (c *countingBackend) reset() {
 
 // Acceptance: a single kae use reads each target snapshot payload from the
 // secret backend once (the stale-warning read and the applySnapshot read share
-// the context-scoped secret.WithReadCache).
+// the context-scoped secret.WithReadCache). codex makes both reads: a claude
+// switch applies no snapshot (docs/CLI.md § kae use Semantics).
 func TestSwitchReadsTargetSnapshotOnce(t *testing.T) {
 	app := testApp(t, nil)
 	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, secret.Stores{Dir: app.Paths.SecretsDir()})
@@ -46,21 +47,15 @@ func TestSwitchReadsTargetSnapshotOnce(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaude(t, app, mainToken, "main-uuid")
-	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
-		t.Fatalf("capture main: %s", out)
-	}
-	seedClaude(t, app, sideToken, "side-uuid")
-	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
-		t.Fatalf("capture side: %s", out)
-	}
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
+	captureCodexAuth(t, app, "main", `{"tokens":{"access_token":"codex-main"}}`)
+	captureCodexAuth(t, app, "side", `{"tokens":{"access_token":"codex-side"}}`)
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "main") }); code != constants.ExitOK {
 		t.Fatalf("switch to main: %s", out)
 	}
 
-	target := account.SecretRef(constants.ToolClaude, "side", "claude_ai_oauth")
+	target := account.SecretRef(constants.ToolCodex, "side", credentialArtifactName(constants.ToolCodex))
 	counter.reset()
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "side") }); code != constants.ExitOK {
 		t.Fatalf("switch to side: %s", out)
 	}
 	if got := counter.gets[target]; got != 1 {

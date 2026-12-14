@@ -4,17 +4,19 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
+	// switch_target_store.go.
 	// claude_credential_source.go.
-	"kae could not update its record of the managed Claude login %s uses: %v":                                                                            "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v",
-	"could not update the bindings that use the managed Claude login of claude/%s: %v":                                                                   "claude/%s の管理対象のログインを指す固定の内容を更新できませんでした: %v",
-	"kae could not record that claude/%s now uses the managed login under its own name: %v; to record it, run: %s":                                       "claude/%s が自分の名前の下の管理ログインを使うようになったことを記録できませんでした: %v。記録するには %s を実行してください",
-	"%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: %s":    "%s は claude/%s の選択中の管理対象の Claude ログインを指すようになりましたが、kae はそれを記録できませんでした。%s を実行するまで、以前のログインは参照中として残ります",
-	"the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: %s": "グローバル独立環境の Claude ホームは claude/%s の以前の管理対象のログインを指したままです。kae は更新できませんでした。選択中のログインに切り替えるには %s を実行してください",
-	"%s still names the previous managed Claude login of claude/%s; kae could not update it; to adopt the selected login, run: %s":                       "%s は claude/%s の以前の管理対象の Claude ログインを指したままです。kae は更新できませんでした。選択中のログインに切り替えるには %s を実行してください",
-	"kae could not update its record of the managed Claude login %s uses: %v; to record it again, run: %s":                                               "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v。記録し直すには %s を実行してください",
-	"could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified":                                          "この切替の後の確認を記録できません。kae sessions codex ではこの切替のセッションを未確認と表示します",
-	"Codex: the turn check set the managed daemon's client name until its next restart.":                                                                 "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
-	"Waiting for active Codex turns (%d seconds elapsed).":                                                                                               "実行中の Codex ターンが終わるのを待っています（%d 秒経過）。",
+	"kae could not update its record of the managed Claude login %s uses: %v":                                                                              "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v",
+	"could not update the bindings that use the managed Claude login of claude/%s: %v":                                                                     "claude/%s の管理対象のログインを指す固定の内容を更新できませんでした: %v",
+	"kae could not record that claude/%s now uses the managed login under its own name: %v; to record it, run: %s":                                         "claude/%s が自分の名前の下の管理ログインを使うようになったことを記録できませんでした: %v。記録するには %s を実行してください",
+	"%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: %s":      "%s は claude/%s の選択中の管理対象の Claude ログインを指すようになりましたが、kae はそれを記録できませんでした。%s を実行するまで、以前のログインは参照中として残ります",
+	"the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: %s":   "グローバル独立環境の Claude ホームは claude/%s の以前の管理対象のログインを指したままです。kae は更新できませんでした。選択中のログインに切り替えるには %s を実行してください",
+	"the Claude user settings still name the previous managed login of claude/%s; kae could not update them; to point them at the selected login, run: %s": "Claude のユーザー設定は claude/%s の以前の管理対象のログインを指したままです。kae は更新できませんでした。選択中のログインを指すには %s を実行してください",
+	"%s still names the previous managed Claude login of claude/%s; kae could not update it; to adopt the selected login, run: %s":                         "%s は claude/%s の以前の管理対象の Claude ログインを指したままです。kae は更新できませんでした。選択中のログインに切り替えるには %s を実行してください",
+	"kae could not update its record of the managed Claude login %s uses: %v; to record it again, run: %s":                                                 "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v。記録し直すには %s を実行してください",
+	"could not record the post-switch check of this switch; kae sessions codex reports its sessions unverified":                                            "この切替の後の確認を記録できません。kae sessions codex ではこの切替のセッションを未確認と表示します",
+	"Codex: the turn check set the managed daemon's client name until its next restart.":                                                                   "Codex: ターンの確認で管理デーモンのクライアント名が設定されました。次にデーモンを再起動するまで保持されます。",
+	"Waiting for active Codex turns (%d seconds elapsed).":                                                                                                 "実行中の Codex ターンが終わるのを待っています（%d 秒経過）。",
 	// claude_plaintext_move.go.
 	"moved the plaintext Claude credential at %s into preservation %s; Claude with Keychain access does not read it; to put it back, run: kae preservation restore %s":          "平文の Claude 認証情報 %s を保全記録 %s に移しました。キーチェーンを使える Claude はこのファイルを読みません。戻す場合は kae preservation restore %s を実行してください",
 	"the plaintext Claude credential at %s holds a login of %s newer than kae's snapshot; kae keeps the file until it can import that login; see docs/CLI.md Recovery guidance": "平文の Claude 認証情報 %s には、kae のスナップショットより新しい %s のログインがあります。kae はこのログインを取り込めるようになるまでファイルを残します。docs/CLI.md の Recovery guidance を参照してください",
@@ -390,8 +392,6 @@ var jaWarnings = map[string]string{
 
 	// run.go.
 	"%s has no home-isolation env var; it keeps the real home (%s isolates claude and codex only)": "%s にはホームを独立させる環境変数がないため、実ホームのままです（%s で独立させられるのは claude と codex だけです）。",
-
-	"%s refreshed its credential during the run and %s/%s was already the active account, so restoring backup %s would put back a copy %s can no longer refresh; leaving the live %s credential as the child left it": "実行中に %[1]s が認証情報をリフレッシュし、%[2]s/%[3]s はすでに有効なアカウントでした。バックアップ %[4]s を復元すると、%[5]s がもうリフレッシュできないコピーを戻してしまうため、現在の %[6]s の認証情報は子プロセスが残したままにします。",
 
 	"could not back up the live state kae declined to adopt: %v":                                                                                                                        "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",
 	"run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)":                                                                    "run -i: %s は %s で実行します。\n  （kae use -i %s と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）",

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -78,6 +79,10 @@ func withTargetRecaptureEnv(t *testing.T, keychain bool, fn func(env targetRecap
 	app := testApp(t, map[string]string{"USER": "me"})
 	app.Env.GOOS = "darwin"
 	useProc(app, sim)
+	// The home Claude has run in, which the user settings a switch writes live in.
+	if err := os.MkdirAll(filepath.Join(app.Env.Home, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	fn(targetRecaptureEnv{
 		app:      app,
 		setLive:  func(cred, uuid string) { sim.payload = cred; identity(app, uuid) },
@@ -86,9 +91,10 @@ func withTargetRecaptureEnv(t *testing.T, keychain bool, fn func(env targetRecap
 }
 
 // The switch target's own, later live login: `kae use claude main` while side is
-// active refreshes main's snapshot from it and keeps it live. Rows below the first
-// three are every case that must keep the earlier behavior: main's snapshot is
-// applied and left as it was, and the live copy is the switch's backup's.
+// active refreshes main's snapshot from it. Rows below the first three are every case
+// that must keep the earlier behavior: main's snapshot is left as it was. The switch
+// points the user settings at main's managed login and writes no login, so the live
+// copy stays as it was in every row (docs/CLI.md § kae use Semantics).
 //
 // The first row is the observed incident: a fresh login of main made outside kae
 // while side was active, and main's snapshot expired with its refresh token.
@@ -114,7 +120,7 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 		plaintext  bool
 		recaptured bool
 		applied    string // the token main's snapshot keeps when not recaptured
-		declined   bool   // the switch-away recapture declines into the backup
+		declined   bool   // the switch-away recapture declines, leaving the copy live
 	}{
 		{
 			name:       "incident: fresh target login over an expired snapshot",
@@ -250,34 +256,40 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 				env.setLive(liveClaude(sideToken, sideUUID, in(f, 2*time.Hour), in(f, 27*24*time.Hour)), sideUUID)
 				code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, "side") })
 				mustExit(t, constants.ExitOK, code, out)
+				enrollClaudeManagedLogin(t, app, "main")
+				seedClaudeGeneration(t, app, "side", strings.TrimSuffix(sideUUID, "-uuid"), managedSourceFirst, true)
 				code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "side") })
 				mustExit(t, constants.ExitOK, code, out)
+				// The global item is live only while the user settings select it.
+				pointClaudeSettingsAtTheOrdinaryLogin(t, app)
 				tc.live(f, env)
 				if tc.plaintext {
 					writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
 						plaintextClaudeCredential("main-uuid", "org-1"))
 				}
+				live := env.readLive()
 
 				code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
 				mustExit(t, constants.ExitOK, code, out+stderr)
+				if got := env.readLive(); got != live {
+					t.Errorf("the switch wrote the global login: %s, want %s", got, live)
+				}
 				snap := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main")
 				if !tc.recaptured {
 					if strings.Contains(stderr, targetRefreshed) {
 						t.Errorf("nothing may be recaptured into the target here: %q", stderr)
 					}
-					if live := env.readLive(); !strings.Contains(live, tc.applied) {
-						t.Errorf("the switch must apply the target's snapshot as before: %s", live)
-					}
 					if !strings.Contains(snap, tc.applied) || strings.Contains(snap, targetFreshToken) {
 						t.Errorf("the target's snapshot must be left as it was: %s", snap)
 					}
-					if got := strings.Contains(stderr, "preserved only in backup "); got != tc.declined {
-						t.Errorf("declined into the backup = %v, want %v: %q", got, tc.declined, stderr)
+					if got := strings.Contains(stderr, "snapshot claude/side left unchanged"); got != tc.declined {
+						t.Errorf("switch-away recapture declined = %v, want %v: %q", got, tc.declined, stderr)
+					}
+					// The declined copy stays live, so no backup is named for it.
+					if strings.Contains(stderr, "preserved only in backup") {
+						t.Errorf("a switch by reference backs up no login, so it must not name a backup for it: %q", stderr)
 					}
 					return
-				}
-				if live := env.readLive(); !strings.Contains(live, targetFreshToken) {
-					t.Fatalf("the target's own later live login was overwritten: %s", live)
 				}
 				if !strings.Contains(snap, targetFreshToken) {
 					t.Errorf("the target's snapshot must hold the live login: %s", snap)

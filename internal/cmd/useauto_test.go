@@ -19,7 +19,7 @@ import (
 func TestAutoUsePreservesSelectionAndManualBareClearsIt(t *testing.T) {
 	for _, dry := range []bool{false, true} {
 		t.Run(map[bool]string{false: "apply", true: "preview"}[dry], func(t *testing.T) {
-			app := applyTestApp(t, nil)
+			app := applyClaudeTestApp(t, nil)
 			ctx := context.Background()
 			opts := commonOpts{Format: formatJSON}
 			code, out := captureStdout(t, func() int { return runUseIsolated(ctx, app, opts, "claude", "main") })
@@ -193,7 +193,7 @@ func TestAutoUseQuietAndTextDescribeRetention(t *testing.T) {
 }
 
 func TestAutoUseSharedPreviewDoesNotClaimItSwitched(t *testing.T) {
-	app := applyTestApp(t, nil)
+	app := applyClaudeTestApp(t, nil)
 	before := readFile(t, app.Paths.StateFile())
 	code, out := captureStdout(t, func() int {
 		return runUseAuto(context.Background(), app, commonOpts{Format: formatText, DryRun: true}, "main", false)

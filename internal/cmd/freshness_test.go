@@ -31,41 +31,36 @@ func claudeCreds(t *testing.T, app *App) string {
 }
 
 // A kae use A -> B -> A round trip re-applies the token that was live when A was
-// switched away (recaptured), not the original captured token.
+// switched away (recaptured), not the original captured token. codex carries the
+// round trip: a claude switch copies no login (docs/CLI.md § kae use Semantics).
 func TestSwitchAwayRecapturesRefreshedToken(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
+	const original, refreshed = "codex-main-original", "codex-main-refreshed"
 
-	seedClaude(t, app, mainToken, "main-uuid")
-	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
-		t.Fatalf("capture main: %s", out)
-	}
-	seedClaude(t, app, sideToken, "side-uuid")
-	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
-		t.Fatalf("capture side: %s", out)
-	}
+	captureCodexAuth(t, app, "main", `{"tokens":{"access_token":"`+original+`"}}`)
+	captureCodexAuth(t, app, "side", `{"tokens":{"access_token":"codex-side"}}`)
 
-	// Switch to main, then simulate claude rotating its token in-tool.
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
+	// Switch to main, then simulate codex rotating its token in-tool.
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "main") }); code != constants.ExitOK {
 		t.Fatalf("switch to main: %s", out)
 	}
-	const refreshed = "sk-ant-oat01-WORK-REFRESHED-cccc"
-	seedClaude(t, app, refreshed, "main-uuid")
+	writeFile(t, codexAuthFile(app), `{"tokens":{"access_token":"`+refreshed+`"}}`)
 
 	// Switch away: the recapture must take main's live (refreshed) token first.
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "side") }); code != constants.ExitOK {
 		t.Fatalf("switch to side: %s", out)
 	}
 	// Switch back: the refreshed token must come back, not the original.
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "main") }); code != constants.ExitOK {
 		t.Fatalf("switch back to main: %s", out)
 	}
-	creds := claudeCreds(t, app)
+	creds := readFile(t, codexAuthFile(app))
 	if !strings.Contains(creds, refreshed) {
 		t.Fatalf("switch-back did not apply the recaptured token: %s", creds)
 	}
-	if strings.Contains(creds, mainToken) {
+	if strings.Contains(creds, original) {
 		t.Fatalf("stale original token re-applied: %s", creds)
 	}
 }
@@ -76,19 +71,18 @@ func TestSwitchAwaySkipsRecaptureWhenMatching(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
+	const original = "codex-main-original"
 
-	seedClaude(t, app, mainToken, "main-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
+	captureCodexAuth(t, app, "main", `{"tokens":{"access_token":"`+original+`"}}`)
+	captureCodexAuth(t, app, "side", `{"tokens":{"access_token":"codex-side"}}`)
 
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "main") })
 	// No in-tool change: live still equals main's snapshot.
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "side") })
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "main") })
 
-	creds := claudeCreds(t, app)
-	if !strings.Contains(creds, mainToken) {
+	creds := readFile(t, codexAuthFile(app))
+	if !strings.Contains(creds, original) {
 		t.Fatalf("matching round-trip corrupted the token: %s", creds)
 	}
 }
@@ -103,34 +97,89 @@ func TestSwitchToExpiredSnapshotWarns(t *testing.T) {
 		dryRun, alreadyActive bool
 		want, avoid           string
 	}{
-		{false, false, "kae relogin claude", "--restore"},
-		{true, false, "kae add --restore claude stale", "kae relogin"},
-		{true, true, "kae relogin claude", "--restore"},
+		{false, false, "kae relogin codex", "--restore"},
+		{true, false, "kae add --restore codex stale", "kae relogin"},
+		{true, true, "kae relogin codex", "--restore"},
 	} {
 		t.Run(fmt.Sprintf("dry-run=%v/already-active=%v", tc.dryRun, tc.alreadyActive), func(t *testing.T) {
 			app := testApp(t, nil)
 			ctx := context.Background()
 			opts := commonOpts{Format: formatText}
 
-			// expiresAt 2020-01-01 (past app.Now of 2026), no refresh token.
-			seedClaudeOAuth(t, app, `{"accessToken":"old","refreshToken":"","expiresAt":1577836800000}`)
-			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "stale") })
+			// Expired a day before app.Now, no refresh token.
+			captureCodexAuth(t, app, "stale", codexDeadAuthAt(app, -24*time.Hour))
 			// A fresh current account so the switch actually moves away from it.
-			seedClaude(t, app, sideToken, "side-uuid")
-			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-			captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
+			captureCodexAuth(t, app, "current", `{"tokens":{"access_token":"codex-current"}}`)
+			captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "current") })
 			if tc.alreadyActive {
-				captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "stale") })
+				captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "stale") })
 			}
 
 			opts.DryRun = tc.dryRun
-			report, err := buildSwitch(ctx, app, opts, "claude", "stale")
+			report, err := buildSwitch(ctx, app, opts, "codex", "stale")
 			if err != nil {
 				t.Fatalf("switch to stale must proceed, got error: %v", err)
 			}
 			warnings := strings.Join(l10ntest.English(report.Results[0].Warnings), " | ")
 			if !strings.Contains(warnings, "expired") || !strings.Contains(warnings, tc.want) || strings.Contains(warnings, tc.avoid) {
 				t.Fatalf("expected a stale warning naming %q, got: %q", tc.want, warnings)
+			}
+		})
+	}
+}
+
+// A claude switch applies the managed login, not the snapshot, so no reading of the
+// snapshot warns: not an expired one, a refresh token past its own expiry, a tombstone
+// or a login deadline inside the lead-time band (docs/CLI.md § kae use Semantics).
+// needsRelogin and credentialStateAt still judge those readings for doctor and ls.
+func TestClaudeSwitchGivesNoSnapshotFreshnessWarning(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		oauth func(now time.Time) string
+	}{
+		{"expired, no refresh token", func(time.Time) string {
+			return `{"accessToken":"old","refreshToken":"","expiresAt":1577836800000}`
+		}},
+		{"refresh token expired", func(time.Time) string {
+			return `{"accessToken":"old","refreshToken":"r","expiresAt":1577836800000,"refreshTokenExpiresAt":1609459200000}`
+		}},
+		{"tombstoned by a failed refresh", func(time.Time) string {
+			return `{"accessToken":"","refreshToken":"","expiresAt":0}`
+		}},
+		{"end of life in 3 days", func(now time.Time) string { return endOfLifeClaudeCred(now, 3*24*time.Hour, "a") }},
+		{"login deadline in 9 hours", func(now time.Time) string { return refreshBackedClaudeCred(now, 9*time.Hour) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			ctx := context.Background()
+			opts := commonOpts{Format: formatText}
+
+			seedClaude(t, app, mainToken, "target-uuid")
+			seedClaudeOAuth(t, app, tc.oauth(app.Now()))
+			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "target") })
+			enrollClaudeManagedLogin(t, app, "target")
+			seedClaude(t, app, sideToken, "side-uuid")
+			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
+
+			// The snapshot reading is the one these words judge.
+			acc, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "target"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fresh, err := app.accountFreshness(ctx, testBackend(t, app), acc); err != nil ||
+				credentialStateAt(fresh, app.Now()).State == constants.CredentialOK {
+				t.Fatalf("the fixture must be a snapshot the switch used to warn about: %+v %v", fresh, err)
+			}
+
+			code, stdout, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "claude", "target") })
+			mustExit(t, constants.ExitOK, code, stdout+stderr)
+			for _, unwanted := range []string{"stale", "re-login", "failed token refresh", "expired"} {
+				if strings.Contains(stderr, unwanted) {
+					t.Errorf("a claude switch must not judge the snapshot (%q): %q", unwanted, stderr)
+				}
+			}
+			if !strings.Contains(stdout, "Switched claude -> target") {
+				t.Errorf("success report lost: %q", stdout)
 			}
 		})
 	}
@@ -182,61 +231,6 @@ func TestNeedsRelogin(t *testing.T) {
 	}
 }
 
-// An expired refresh token no longer counts as a recovery path, and the
-// warning must name the tool's own login flow — re-capturing a dead credential
-// only writes it back into the snapshot.
-func TestSwitchToExpiredRefreshTokenWarns(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	// access expired 2020, refresh token expired 2021 (app.Now is 2026).
-	seedClaudeOAuth(t, app,
-		`{"accessToken":"old","refreshToken":"r","expiresAt":1577836800000,"refreshTokenExpiresAt":1609459200000}`)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "stale") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
-
-	report, err := buildSwitch(ctx, app, opts, "claude", "stale")
-	if err != nil {
-		t.Fatalf("switch to stale must proceed, got error: %v", err)
-	}
-	warnings := strings.Join(l10ntest.English(report.Results[0].Warnings), " | ")
-	for _, want := range []string{"refresh token expired", "confirm account stale", "kae relogin claude"} {
-		if !strings.Contains(warnings, want) {
-			t.Errorf("stale warning should contain %q, got: %q", want, warnings)
-		}
-	}
-}
-
-// A credential the tool itself emptied (the tombstone a failed refresh
-// leaves) reads as "no expiry recorded", so it used to be the one state kae never
-// warned about.
-func TestSwitchToTombstonedSnapshotWarns(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	seedClaudeOAuth(t, app, `{"accessToken":"","refreshToken":"","expiresAt":0}`)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "dead") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
-
-	report, err := buildSwitch(ctx, app, opts, "claude", "dead")
-	if err != nil {
-		t.Fatal(err)
-	}
-	warnings := strings.Join(l10ntest.English(report.Results[0].Warnings), " | ")
-	if !strings.Contains(warnings, "failed token refresh") || !strings.Contains(warnings, "kae relogin claude") {
-		t.Fatalf("expected a tombstone warning naming the login flow, got: %q", warnings)
-	}
-	if strings.Contains(warnings, "0001-01-01") {
-		t.Fatalf("a tombstone has no meaningful expiry to print: %q", warnings)
-	}
-}
-
 // An expired snapshot that still carries a refresh token proceeds with no
 // warning — the tool self-refreshes.
 func TestSwitchToExpiredWithRefreshNoWarning(t *testing.T) {
@@ -244,13 +238,11 @@ func TestSwitchToExpiredWithRefreshNoWarning(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaudeOAuth(t, app, `{"accessToken":"old","refreshToken":"r","expiresAt":1577836800000}`)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "refreshable") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
+	captureCodexAuth(t, app, "refreshable", codexAuthAt(app, -24*time.Hour))
+	captureCodexAuth(t, app, "current", `{"tokens":{"access_token":"codex-current"}}`)
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "current") })
 
-	report, err := buildSwitch(ctx, app, opts, "claude", "refreshable")
+	report, err := buildSwitch(ctx, app, opts, "codex", "refreshable")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,11 +274,12 @@ func TestSwitchAwaySkipsRecaptureAfterOutsideLogin(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaude(t, app, mainToken, "main-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 	seedClaude(t, app, sideToken, "side-uuid")
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
+	enrollClaudeManagedLogin(t, app, "side")
+	// Captured last, so main is active with its own login live.
+	seedClaude(t, app, mainToken, "main-uuid")
+	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 
 	// Someone ran the tool's own login flow and landed on the other account.
 	const outside = "sk-ant-oat01-OUTSIDE-LOGIN-dddd"
@@ -303,28 +296,32 @@ func TestSwitchAwaySkipsRecaptureAfterOutsideLogin(t *testing.T) {
 		}
 	}
 
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	creds := claudeCreds(t, app)
-	if !strings.Contains(creds, mainToken) || strings.Contains(creds, outside) {
-		t.Fatalf("an outside login was filed under the previously active account: %s", creds)
+	snap := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main")
+	if !strings.Contains(snap, mainToken) || strings.Contains(snap, outside) {
+		t.Fatalf("an outside login was filed under the previously active account: %s", snap)
 	}
 }
 
 // A live credential can *exist* and still be unusable — claude writes a
 // blanked payload over it when a refresh fails — so the logged-out guard passes
-// and recapture would overwrite a snapshot that was still good, irrecoverably
-// (the switch's backup reads the same dead live store).
+// and recapture would overwrite a snapshot that was still good, irrecoverably.
 func TestSwitchAwaySkipsRecaptureWhenLiveCredentialIsDead(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
+	identity := func(name string) {
+		writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+fixtureClaudeOAuth(name)+`}`)
+	}
 
 	// expiresAt 2027-01-15, well after app.Now (2026-06-11).
-	seedClaudeOAuth(t, app, `{"accessToken":"main-live","refreshToken":"r","expiresAt":1800000000000}`)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+	identity("side")
 	seedClaudeOAuth(t, app, `{"accessToken":"side-live","refreshToken":"r","expiresAt":1800000000000}`)
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
+	enrollClaudeManagedLogin(t, app, "side")
+	// Captured last, so main is active with its own login live.
+	identity("main")
+	seedClaudeOAuth(t, app, `{"accessToken":"main-live","refreshToken":"r","expiresAt":1800000000000}`)
+	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 
 	// A refresh failed: claude tombstoned the live credential in place.
 	seedClaudeOAuth(t, app, `{"accessToken":"","refreshToken":"","expiresAt":0}`)
@@ -335,10 +332,9 @@ func TestSwitchAwaySkipsRecaptureWhenLiveCredentialIsDead(t *testing.T) {
 		t.Errorf("expected a warning that the live credential is dead: %q", stderr)
 	}
 
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
-	creds := claudeCreds(t, app)
-	if !strings.Contains(creds, "main-live") {
-		t.Fatalf("a dead live credential overwrote a usable snapshot: %s", creds)
+	snap := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main")
+	if !strings.Contains(snap, "main-live") {
+		t.Fatalf("a dead live credential overwrote a usable snapshot: %s", snap)
 	}
 }
 
@@ -350,21 +346,19 @@ func TestStaleWarningGoesToStderrNotStdout(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaudeOAuth(t, app, `{"accessToken":"old","refreshToken":"","expiresAt":1577836800000}`)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "stale") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
+	captureCodexAuth(t, app, "stale", codexDeadAuthAt(app, -24*time.Hour))
+	captureCodexAuth(t, app, "current", `{"tokens":{"access_token":"codex-current"}}`)
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "current") })
 
-	code, stdout, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "claude", "stale") })
+	code, stdout, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "codex", "stale") })
 	mustExit(t, constants.ExitOK, code, stdout)
-	if !strings.Contains(stderr, "kae: warning: claude: snapshot credential is stale") {
+	if !strings.Contains(stderr, "kae: warning: codex: snapshot credential is stale") {
 		t.Errorf("stale warning missing from stderr: %q", stderr)
 	}
 	if strings.Contains(stdout, "warning") {
 		t.Errorf("the warning must not also ride the stdout report: %q", stdout)
 	}
-	if !strings.Contains(stdout, "Switched claude -> stale") {
+	if !strings.Contains(stdout, "Switched codex -> stale") {
 		t.Errorf("success report lost: %q", stdout)
 	}
 }
@@ -377,15 +371,13 @@ func TestQuietBareUseStillWarns(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	app.Config.Profiles = map[string]config.Profile{
-		"stale":   {Accounts: map[string]string{constants.ToolClaude: "stale"}},
-		"current": {Accounts: map[string]string{constants.ToolClaude: "current"}},
+		"stale":   {Accounts: map[string]string{constants.ToolCodex: "stale"}},
+		"current": {Accounts: map[string]string{constants.ToolCodex: "current"}},
 	}
 
-	seedClaudeOAuth(t, app, `{"accessToken":"old","refreshToken":"","expiresAt":1577836800000}`)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "stale") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
+	captureCodexAuth(t, app, "stale", codexDeadAuthAt(app, -24*time.Hour))
+	captureCodexAuth(t, app, "current", `{"tokens":{"access_token":"codex-current"}}`)
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "current") })
 
 	code, stdout, stderr := captureBoth(t, func() int {
 		return runUseBare(ctx, app, opts, false, "stale", true)
@@ -528,32 +520,28 @@ func TestCredentialStateAtBands(t *testing.T) {
 }
 
 // Lead time: switching to an account whose deadline is a real end of life and
-// days away must say so, name `kae add --restore` (the one command that refreshes it
-// without disturbing the login that is live now), and — unlike the stale warning —
-// must not be counted among the tools that "need a re-login before use", because
-// this switch works today.
+// days away must say so, name `kae relogin` (the login of the account this switch
+// makes active), and — unlike the stale warning — must not be counted among the
+// tools that "need a re-login before use", because this switch works today.
 //
 // The credential carries **no refresh token**, which is what makes its access-token
-// expiry the whole deadline (cursor's shape). A refresh-backed one is judged the same
-// way, on its login deadline (`refreshTokenExpiresAt`) rather than this access-token
-// expiry; TestRefreshBackedLoginDeadlineInTheBandWarns covers that side.
+// expiry the whole deadline. A claude switch judges no snapshot
+// (TestClaudeSwitchGivesNoSnapshotFreshnessWarning), so codex carries the notice.
 func TestSwitchToExpiringSnapshotWarnsWithLeadTime(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaudeOAuth(t, app, endOfLifeClaudeCred(app.Now(), 3*24*time.Hour, "a"))
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "soon") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
+	captureCodexAuth(t, app, "soon", codexDeadAuthAt(app, 3*24*time.Hour+time.Hour))
+	captureCodexAuth(t, app, "current", `{"tokens":{"access_token":"codex-current"}}`)
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "current") })
 
-	code, stdout, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "claude", "soon") })
+	code, stdout, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "codex", "soon") })
 	mustExit(t, constants.ExitOK, code, stdout)
 	if !strings.Contains(stderr, "needs an interactive re-login in 3 day(s)") {
 		t.Errorf("lead-time notice missing or not counting days: %q", stderr)
 	}
-	if !strings.Contains(stderr, "kae relogin claude") || strings.Contains(stderr, "--restore") {
+	if !strings.Contains(stderr, "kae relogin codex") || strings.Contains(stderr, "--restore") {
 		t.Errorf("lead-time notice must name the proactive refresh command: %q", stderr)
 	}
 	if strings.Contains(stderr, "is stale") {
@@ -570,7 +558,9 @@ func TestSwitchToExpiringSnapshotWarnsWithLeadTime(t *testing.T) {
 // window's full length. It is the login's absolute expiry: upstream itself warns
 // "Your login expires in N days · run /login to renew" shortly ahead of it, and
 // that warning appears only near the end, not constantly. So a refresh-backed
-// credential with hours left is exactly what this notice is for.
+// credential with hours left is exactly what doctor and the inventory report. A
+// claude switch no longer judges the snapshot, so it is not among them
+// (TestClaudeSwitchGivesNoSnapshotFreshnessWarning).
 func TestRefreshBackedLoginDeadlineInTheBandWarns(t *testing.T) {
 	// bare ls resolves places from cwd; keep it off the real checkout.
 	chdirTemp(t)
@@ -578,17 +568,12 @@ func TestRefreshBackedLoginDeadlineInTheBandWarns(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
+	seedClaude(t, app, sideToken, "side-uuid")
+	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
 	// Access token long expired (normal — it rolls forward), login deadline in 9h.
 	seedClaudeOAuth(t, app, refreshBackedClaudeCred(app.Now(), 9*time.Hour))
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "closing") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
 
-	_, _, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "claude", "closing") })
-	if !strings.Contains(stderr, "needs an interactive re-login in 9 hour(s)") {
-		t.Errorf("a login deadline hours away must be reported: %q", stderr)
-	}
 	if _, ok := findCheck(buildDoctor(ctx, app, "claude", doctorOptIns{}), constants.CheckCredentialExpiring); !ok {
 		t.Error("doctor must report a login deadline inside the band")
 	}
@@ -597,10 +582,17 @@ func TestRefreshBackedLoginDeadlineInTheBandWarns(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("invalid ls JSON: %v: %s", err, out)
 	}
+	found := false
 	for _, a := range report.Accounts {
-		if a.Account == "closing" && a.Credential != constants.CredentialExpiring {
-			t.Errorf("the inventory must agree with doctor, got %q", a.Credential)
+		if a.Account == "closing" {
+			found = true
+			if a.Credential != constants.CredentialExpiring {
+				t.Errorf("the inventory must agree with doctor, got %q", a.Credential)
+			}
 		}
+	}
+	if !found {
+		t.Fatalf("ls did not list claude/closing: %s", out)
 	}
 }
 
@@ -611,13 +603,12 @@ func TestSwitchToHealthySnapshotHasNoLeadTimeNotice(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaudeOAuth(t, app, refreshBackedClaudeCred(app.Now(), 30*24*time.Hour))
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "healthy") })
-	seedClaude(t, app, sideToken, "side-uuid")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "current") })
+	captureCodexAuth(t, app, "healthy", codexDeadAuthAt(app, 30*24*time.Hour))
+	captureCodexAuth(t, app, "current", `{"tokens":{"access_token":"codex-current"}}`)
+	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "current") })
 
-	_, _, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "claude", "healthy") })
+	code, stdout, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, "codex", "healthy") })
+	mustExit(t, constants.ExitOK, code, stdout)
 	if strings.Contains(stderr, "re-login") {
 		t.Errorf("a credential with a month left must be silent: %q", stderr)
 	}
@@ -643,7 +634,7 @@ func TestSwitchAwayIdentityRecordsThatCannotBeCompared(t *testing.T) {
 		recorded, liveIdentity string
 		wantRefusal            bool
 	}{
-		// applySnapshot wrote the recorded non-record into the live cache, so the two
+		// The capture read the recorded non-record from the live cache, so the two
 		// agree byte for byte. No login can produce this — `/login` rewrites
 		// accountUuid/emailAddress unconditionally — so it is evidence that nothing
 		// happened, and the refresh must be kept.
@@ -668,14 +659,16 @@ func TestSwitchAwayIdentityRecordsThatCannotBeCompared(t *testing.T) {
 			opts := commonOpts{Format: formatText}
 			now := app.Now()
 
+			seedClaude(t, app, sideToken, "side-uuid")
+			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
+			enrollClaudeManagedLogin(t, app, "side")
 			// Captured by hand: seedClaude would write a well-formed identity, and what
-			// this test needs recorded is one that is not an account record.
+			// this test needs recorded is one that is not an account record. Captured
+			// last, so main is active with that payload live, as a capture leaves it.
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
 				claudeOAuthPayload(original, now.Add(time.Hour)))
 			writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), tc.recorded)
 			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-			captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 
 			// This proves nothing unless the snapshot really recorded the non-record —
 			// otherwise the outcome below would be the "no identity recorded" path.
@@ -720,9 +713,13 @@ func TestSwitchAwayIdentityRecordsThatCannotBeCompared(t *testing.T) {
 			if strings.Contains(stderr, "outside kae") {
 				t.Errorf("kae observed only that it cannot compare; it must not claim a foreign login: %q", stderr)
 			}
-			// A refusal is only non-destructive because something else holds the copy.
-			if !strings.Contains(stderr, "preserved only in backup ") {
-				t.Errorf("a refusal must name where the declined copy survives: %q", stderr)
+			// A refusal is only non-destructive because something else holds the copy: a
+			// switch by reference leaves it live and backs up no login, so it names no backup.
+			if strings.Contains(stderr, "preserved only in backup") {
+				t.Errorf("a switch by reference must not name a backup for a login it left live: %q", stderr)
+			}
+			if live := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(live, rotated) {
+				t.Errorf("the declined copy must stay live: %s", live)
 			}
 			if !strings.Contains(got, original) {
 				t.Fatalf("refused, so the snapshot must be untouched: %s", got)
@@ -732,22 +729,24 @@ func TestSwitchAwayIdentityRecordsThatCannotBeCompared(t *testing.T) {
 }
 
 // The switch-away recapture owes the same treatment as `run -s` when it cannot *order*
-// the two copies: a claim it can support, and a named place the declined copy survives.
-// Its backup already holds it (createBackup runs before the recapture), so the fix here
-// is the wording plus naming that backup — but both halves need pinning, or the path that
-// gets its safety for free is the one nobody checks.
-func TestSwitchAwayNamesABackupForACopyItCannotOrder(t *testing.T) {
+// the two copies: a claim it can support, and the declined copy kept. A claude switch by
+// reference writes no login, so the copy stays live and the refusal names no backup;
+// both halves need pinning, or the path that gets its safety for free is the one nobody
+// checks.
+func TestSwitchAwayLeavesACopyItCannotOrderLive(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	const dated = `{"accessToken":"MAIN-T0","refreshToken":"r0","expiresAt":1800000000000}`
 
+	seedClaude(t, app, sideToken, "side-uuid")
+	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
+	enrollClaudeManagedLogin(t, app, "side")
+	// Captured last, so main is active with its own login live.
 	seedClaudeOAuth(t, app, dated)
 	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"),
 		`{"oauthAccount":`+claudeOAuthAccount("main", "main@example.com")+`}`)
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 
 	// An in-tool refresh whose expiresAt changed type: Known, not a tombstone, undated.
 	seedClaudeOAuth(t, app, `{"accessToken":"MAIN-T1","refreshToken":"r1","expiresAt":"1814400000000"}`)
@@ -760,13 +759,13 @@ func TestSwitchAwayNamesABackupForACopyItCannotOrder(t *testing.T) {
 	if strings.Contains(stderr, "can no longer refresh") {
 		t.Errorf("kae cannot order them, so it must not say the live copy is finished: %q", stderr)
 	}
-	if !strings.Contains(stderr, "preserved only in backup ") {
-		t.Errorf("the refusal must name where the declined copy survives: %q", stderr)
+	// The declined copy survives where it was: a switch by reference leaves the
+	// global item live and backs up no login, so it names no backup.
+	if strings.Contains(stderr, "preserved only in backup") {
+		t.Errorf("a switch by reference must not name a backup for a login it left live: %q", stderr)
 	}
-	if id := backupIDFromWarning(t, stderr); !strings.Contains(stderr, "preserved only in backup "+id+
-		" (restoring it reverts this whole switch) — to keep it as its own account, run: kae rollback --to "+
-		id+", then kae add --no-login claude <account>\n") {
-		t.Errorf("on this path the backup covers every switched tool and must say so, in full: %q", stderr)
+	if live := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(live, "MAIN-T1") {
+		t.Errorf("the declined copy must stay live: %s", live)
 	}
 	be := testBackend(t, app)
 	if got := snapshotPayload(t, app, be, "claude", "main"); !strings.Contains(got, "MAIN-T0") {

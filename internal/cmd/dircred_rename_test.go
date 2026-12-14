@@ -416,6 +416,7 @@ func TestAccountRenameHarvestsWhatAGloballyIsolatedHomeReads(t *testing.T) {
 	opts := commonOpts{Format: formatText}
 	now := app.Now()
 	captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
+	seedManagedLoginsOf(t, app, "main")
 	if code := runUseIsolated(ctx, app, opts, "claude", "main"); code != constants.ExitOK {
 		t.Fatalf("use --isolated exit %d", code)
 	}
@@ -428,11 +429,14 @@ func TestAccountRenameHarvestsWhatAGloballyIsolatedHomeReads(t *testing.T) {
 	if index := app.boundDirectoryIndex(); index.err != nil || !index.complete || len(index.directories) != 0 {
 		t.Fatalf("this test is only about the unpinned case: index=%+v", index)
 	}
-	const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
-	writeFile(t, live, claudeOAuthPayload(refreshed, now.Add(8*time.Hour)))
 	if code := runSwitch(ctx, app, opts, "claude", "main"); code != constants.ExitOK {
 		t.Fatalf("use --shared teardown exit %d", code)
 	}
+	// Refreshed after the teardown: a switch saves a later login of its target's store
+	// into the snapshot itself (docs/CREDENTIAL-RULES.md § Checking the switch target's
+	// account store), and the rename, not the switch, is what this test is about.
+	const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
+	writeFile(t, live, claudeOAuthPayload(refreshed, now.Add(8*time.Hour)))
 
 	be := testBackend(t, app)
 	if _, err := buildAccountRename(ctx, app, opts, "claude", "main", "side"); err != nil {

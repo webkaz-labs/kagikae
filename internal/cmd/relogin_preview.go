@@ -255,7 +255,7 @@ func (app *App) reportReloginPreview(ctx context.Context, opts commonOpts, tool,
 					report.ApplySupported = app.claudeReloginSharesIsolatedStore(ctx, name, dirs) &&
 						!app.claudeAuthOverridesSet() &&
 						ordinaryClaudeAuthFiles(filepath.Join(dirs.Config, claudeRunConfigName), dirs.Cred) &&
-						validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin) == nil
+						validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin, "") == nil
 				}
 			}
 		}

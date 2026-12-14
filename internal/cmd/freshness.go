@@ -402,12 +402,21 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 	plans []toolPlan, backupID string, skip map[string]bool,
 ) {
 	for _, plan := range plans {
-		if skip[plan.Tool] {
+		if skip[plan.Tool] || app.globalLoginUnread(plan) {
 			continue
 		}
 		active := st.Active[plan.Tool]
 		if active == "" {
 			continue // nothing previously active for this tool
+		}
+		// A reference plan leaves the live store as it is, so a declined copy stays
+		// live and no backup holds it: say only that the snapshot is unchanged.
+		declined := func(why message, kind declinedKind) {
+			if plan.Reference != "" {
+				warnSnapshotUnchanged(plan.Tool, active, why)
+				return
+			}
+			warnRecaptureDeclined(plan.Tool, active, why, backupID, declinedByUse, kind)
 		}
 		acc, found, err := account.Load(app.Paths.AccountDir(plan.Tool, active))
 		if err != nil || !found {
@@ -434,7 +443,7 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 			// of where it sits: createBackup runs *before* this recapture and before
 			// applySnapshot, so it holds exactly the live copy being declined. `run -s`
 			// has to create one of its own for the same sentence to be true there.
-			warnRecaptureDeclined(plan.Tool, active, why, backupID, declinedByUse, declinedOneAccount)
+			declined(why, declinedOneAccount)
 			continue
 		}
 		if liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
@@ -442,15 +451,14 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 			// account's login, so declined and kept in this switch's backup like the one
 			// above. It comes before the ordering guard, which cannot compare two
 			// accounts (see supersedes).
-			warnRecaptureDeclined(plan.Tool, active, outsideLoginReason(plan.Tool, active),
-				backupID, declinedByUse, declinedOneAccount)
+			declined(outsideLoginReason(plan.Tool, active), declinedOneAccount)
 			continue
 		}
 		if why, preserve := app.recaptureWouldDowngrade(ctx, be, plan.Tool, active, acc, values); !why.Empty() {
 			if preserve {
 				// kae cannot order the two, so it must not imply the live copy is finished
 				// *or* let it vanish: this switch is about to overwrite the live store.
-				warnRecaptureDeclined(plan.Tool, active, why, backupID, declinedByUse, declinedOneAccount)
+				declined(why, declinedOneAccount)
 				continue
 			}
 			warnSnapshotUnchanged(plan.Tool, active, why)
@@ -464,8 +472,7 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 			// active would hand this account a login that is partly another's, and no
 			// account owns it whole. Declined like an unattributable copy, and kept
 			// in this switch's backup for the same reason as above.
-			warnRecaptureDeclined(plan.Tool, active, credentialConflictReason(plan.Tool, active),
-				backupID, declinedByUse, declinedMixed)
+			declined(credentialConflictReason(plan.Tool, active), declinedMixed)
 			continue
 		}
 		// Same tool/driver/specs as the target plan; only the account differs

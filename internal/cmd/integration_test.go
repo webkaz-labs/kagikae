@@ -213,6 +213,9 @@ func mustExit(t *testing.T, want, got int, output string) {
 	}
 }
 
+// A claude switch applies by reference (docs/CLI.md § kae use Semantics): it points
+// the user settings at the target's managed login and writes the snapshot's identity,
+// and leaves the global login alone. A rollback writes the recorded reference back.
 func TestCaptureSwitchRollbackClaude(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
@@ -225,18 +228,25 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 	seedClaude(t, app, sideToken, "side-uuid")
 	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
 	mustExit(t, constants.ExitOK, code, out)
+	generations := enrollClaudeManagedLogins(t, app, "main", "side")
 
-	settingsBefore := readFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"))
+	credsBefore := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{}, "the fixture's user settings already name a login")
 
 	// switch back to main
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	creds := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
-	if !strings.Contains(creds, mainToken) || strings.Contains(creds, sideToken) {
-		t.Fatalf("credentials not switched: %s", creds)
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true, Value: generations["main"]}, "the user settings do not name main's managed login")
+	// The reference is one entry of the user settings; every other key survives.
+	if settings := readFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json")); !strings.Contains(settings, `"theme":"dark"`) {
+		t.Fatalf("the user settings lost a key: %s", settings)
 	}
-	// /oauthAccount travels with the credential: claude's self-heal of it is
+	// The global login is neither written nor needed: the reference selects the login.
+	if creds := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); creds != credsBefore {
+		t.Fatalf("the switch wrote the global login: %s", creds)
+	}
+	// /oauthAccount travels with the switch: claude's self-heal of it is
 	// TTL-gated (no profile refetch while the cache is under 24h old), so the
 	// last-seeded side-uuid must be replaced by main's. Only that pointer moves;
 	// every other key of the mixed-state file survives.
@@ -249,16 +259,6 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 			t.Fatalf("mixed-state key lost: %s missing in %s", preserved, identity)
 		}
 	}
-	if got := readFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json")); got != settingsBefore {
-		t.Fatalf("settings.json must be untouched: %s", got)
-	}
-	info, err := os.Stat(filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("credentials mode: %v", info.Mode())
-	}
 
 	// state reflects the switch
 	st, err := app.loadState()
@@ -266,7 +266,8 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 		t.Fatalf("state not updated: %+v %v", st, err)
 	}
 
-	// backups exist and rollback restores the side login
+	// backups exist and rollback restores the side login: the entry the switch found
+	// absent comes back as the empty value, which selects the ordinary login.
 	code, out = captureStdout(t, func() int { return runBackupList(ctx, app, opts) })
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "20260611T012345Z") {
@@ -274,10 +275,7 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 	}
 	code, out = captureStdout(t, func() int { return runRollback(ctx, app, opts, "") })
 	mustExit(t, constants.ExitOK, code, out)
-	creds = readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
-	if !strings.Contains(creds, sideToken) {
-		t.Fatalf("rollback did not restore: %s", creds)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true}, "rollback did not restore the absent reference as the empty value")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); !strings.Contains(identity, "side-uuid") {
 		t.Fatalf("rollback did not restore /oauthAccount: %s", identity)
 	}
@@ -295,37 +293,38 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 	}
 	code, out = captureStdout(t, func() int { return runRollback(ctx, app, opts, "") })
 	mustExit(t, constants.ExitOK, code, out)
-	creds = readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
-	if !strings.Contains(creds, mainToken) {
-		t.Fatalf("rollback of rollback did not restore main state: %s", creds)
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true, Value: generations["main"]}, "rollback of rollback did not restore main's reference")
+	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); !strings.Contains(identity, "main-uuid") {
+		t.Fatalf("rollback of rollback did not restore main's /oauthAccount: %s", identity)
 	}
 }
 
 // A backup's active_before keeps the name it had at capture time, so a rollback
 // across a `kae account rm` used to record an account that is gone: state named a
-// snapshot nothing could load (doctor's active_orphan) and the next `kae use
-// claude` failed with "is not captured yet". The pointer is dropped instead — and
-// the credential rollback, which is the part that was never broken, still happens.
+// snapshot nothing could load (doctor's active_orphan) and the next `kae use`
+// failed with "is not captured yet". The pointer is dropped instead — and the
+// credential rollback, which is the part that was never broken, still happens.
+// codex carries it: a claude switch no longer copies a credential to roll back.
 func TestRollbackDropsActivePointerWhoseSnapshotIsGone(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaude(t, app, sideToken, "side-uuid")
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
+	seedCodex(t, app, "codex-side-token")
+	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "side") })
 	mustExit(t, constants.ExitOK, code, out)
-	seedClaude(t, app, mainToken, "main-uuid")
-	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+	seedCodex(t, app, "codex-main-token")
+	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
 	// Make side active, then switch away: the backup that switch takes is the one
 	// recording side as the account to restore.
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") })
+	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "side") })
 	mustExit(t, constants.ExitOK, code, out)
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
+	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	if _, err := buildAccountRm(ctx, app, opts, "claude", "side", false); err != nil {
+	if _, err := buildAccountRm(ctx, app, opts, "codex", "side", false); err != nil {
 		t.Fatalf("account rm side: %v", err)
 	}
 
@@ -342,10 +341,10 @@ func TestRollbackDropsActivePointerWhoseSnapshotIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if name, ok := st.Active["claude"]; ok {
+	if name, ok := st.Active["codex"]; ok {
 		t.Fatalf("state kept an active account whose snapshot is gone: %q", name)
 	}
-	if creds := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(creds, sideToken) {
+	if creds := readFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json")); !strings.Contains(creds, "codex-side-token") {
 		t.Fatalf("rollback did not restore the credential: %s", creds)
 	}
 }
@@ -370,6 +369,7 @@ func TestSwitchAllProfileAndDivergence(t *testing.T) {
 		mustExit(t, constants.ExitOK, code, out)
 	}
 
+	enrollClaudeManagedLogins(t, app, "main", "side")
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "all", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "Active profile: main") {
@@ -418,6 +418,7 @@ func TestSwitchDryRunWritesNothing(t *testing.T) {
 	seedClaude(t, app, sideToken, "side-uuid")
 
 	dryOpts := commonOpts{Format: formatText, DryRun: true}
+	enrollClaudeManagedLogins(t, app, "main")
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, dryOpts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "claude -> main") || !strings.Contains(out, "patch") {
@@ -425,6 +426,10 @@ func TestSwitchDryRunWritesNothing(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(got, sideToken) {
 		t.Fatal("dry-run must not write")
+	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{}, "dry-run must not write the user settings reference")
+	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); !strings.Contains(identity, "side-uuid") {
+		t.Fatalf("dry-run must not write the identity: %s", identity)
 	}
 	code, out = captureStdout(t, func() int { return runBackupList(ctx, app, opts) })
 	mustExit(t, constants.ExitOK, code, out)
@@ -456,6 +461,7 @@ func assertSecretsNeverInOutputOrMetadata(t *testing.T) {
 	code, _ = captureStdout(t, func() int { return runCapture(ctx, app, jsonOpts, "claude", "side") })
 	mustExit(t, constants.ExitOK, code, "")
 
+	enrollClaudeManagedLogins(t, app, "main", "side")
 	code, switchOut := captureStdout(t, func() int { return runSwitch(ctx, app, jsonOpts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, switchOut)
 	code, statusOut := captureStdout(t, func() int { return runStatus(ctx, app, jsonOpts) })
@@ -502,6 +508,7 @@ func TestSwitchJSONReportShape(t *testing.T) {
 	seedClaude(t, app, mainToken, "main-uuid")
 	code, _ := captureStdout(t, func() int { return runCapture(ctx, app, jsonOpts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, "")
+	enrollClaudeManagedLogins(t, app, "main")
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, jsonOpts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
@@ -513,8 +520,9 @@ func TestSwitchJSONReportShape(t *testing.T) {
 	if result.Tool != "claude" || !result.Applied || result.Driver != "claude-file-patch" {
 		t.Fatalf("unexpected result: %s", out)
 	}
-	// The claude file driver switches the credential and the identity cache;
-	// both are pointer patches and both report a home-relative target.
+	// A claude switch applies by reference: it patches the identity cache and the
+	// user settings entry that names the managed login, and not the global login.
+	// Both are pointer patches and both report a home-relative target.
 	if len(result.Actions) != 2 {
 		t.Fatalf("expected 2 actions: %s", out)
 	}
@@ -523,8 +531,11 @@ func TestSwitchJSONReportShape(t *testing.T) {
 			t.Fatalf("unexpected action: %s", out)
 		}
 	}
-	if result.Actions[1].Pointer != "/oauthAccount" {
+	if result.Actions[0].Target != "~/.claude.json" || result.Actions[0].Pointer != "/oauthAccount" {
 		t.Fatalf("identity cache missing from actions: %s", out)
+	}
+	if result.Actions[1].Target != "~/.claude/settings.json" || result.Actions[1].Pointer != claudeUserSettingsCredentialPointer {
+		t.Fatalf("user settings reference missing from actions: %s", out)
 	}
 }
 
@@ -547,8 +558,11 @@ func TestRecaptureKeepsSnapshotIdentity(t *testing.T) {
 	seedClaude(t, app, sideToken, "side-uuid")
 	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
 	mustExit(t, constants.ExitOK, code, out)
+	enrollClaudeManagedLogins(t, app, "main", "side")
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") })
 	mustExit(t, constants.ExitOK, code, out)
+	// The global item is live only while the user settings select it.
+	pointClaudeSettingsAtTheOrdinaryLogin(t, app)
 
 	// side is active. Its live identity still names side — so this is the keep
 	// path, not the outside-login skip — but claude has refetched the profile and
@@ -570,8 +584,8 @@ func TestRecaptureKeepsSnapshotIdentity(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 
 	// The rotated credential was recaptured (the point of switching away)...
-	if creds := claudeCreds(t, app); !strings.Contains(creds, rotated) {
-		t.Fatalf("recapture did not refresh the credential: %s", creds)
+	if snap := snapshotPayload(t, app, testBackend(t, app), "claude", "side"); !strings.Contains(snap, rotated) {
+		t.Fatalf("recapture did not refresh the credential: %s", snap)
 	}
 	// ...while the identity stayed the one the snapshot recorded: same account, and
 	// none of the volatile fields claude renewed on its own.
@@ -585,8 +599,8 @@ func TestRecaptureKeepsSnapshotIdentity(t *testing.T) {
 }
 
 // An identity-only artifact whose payload has gone missing from the secret store must
-// not block the credential recorded beside it: the switch proceeds and clears the
-// stale cache, which claude then refetches.
+// not block the switch: it proceeds, points the user settings at the managed login and
+// clears the stale cache, which claude then refetches.
 func TestSwitchSurvivesMissingIdentityPayload(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
@@ -610,19 +624,18 @@ func TestSwitchSurvivesMissingIdentityPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	generations := enrollClaudeManagedLogins(t, app, "main", "side")
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	if creds := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(creds, mainToken) {
-		t.Fatalf("credential not applied: %s", creds)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true, Value: generations["main"]}, "reference not applied")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); strings.Contains(identity, "oauthAccount") {
 		t.Fatalf("stale identity cache survived: %s", identity)
 	}
 }
 
 // A backup taken before the identity artifact existed has no record of it. The
-// rollback must clear it, or the restored credential would stay labelled with the
+// rollback must clear it, or the restored login would stay labelled with the
 // account the rollback just left.
 func TestRollbackClearsUnrecordedIdentityArtifact(t *testing.T) {
 	app := testApp(t, nil)
@@ -636,11 +649,13 @@ func TestRollbackClearsUnrecordedIdentityArtifact(t *testing.T) {
 	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
 	mustExit(t, constants.ExitOK, code, out)
 
+	enrollClaudeManagedLogins(t, app, "main", "side")
+
 	// Switching to main backs up the live (side) state.
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	// Rewrite that backup the way an older kae wrote it: credential only.
+	// Rewrite that backup without its identity record, as an older kae wrote it.
 	meta, found, err := backup.Latest(app.Paths.BackupsDir())
 	if err != nil || !found {
 		t.Fatalf("latest backup: %v %v", found, err)
@@ -659,9 +674,9 @@ func TestRollbackClearsUnrecordedIdentityArtifact(t *testing.T) {
 	code, out = captureStdout(t, func() int { return runRollback(ctx, app, opts, "") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	if creds := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(creds, sideToken) {
-		t.Fatalf("rollback did not restore the credential: %s", creds)
-	}
+	// The backup recorded the entry as absent, so the rollback writes back the empty
+	// value, which selects the ordinary login.
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true}, "rollback did not restore the reference")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); strings.Contains(identity, "oauthAccount") {
 		t.Fatalf("rollback left an unrestorable identity cache in place: %s", identity)
 	}
@@ -682,10 +697,11 @@ func TestRollbackIgnoresPinnedConfigDir(t *testing.T) {
 	seedClaude(t, app, sideToken, "side-uuid")
 	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
 	mustExit(t, constants.ExitOK, code, out)
+	enrollClaudeManagedLogins(t, app, "main", "side")
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	// Rewrite the backup as an older kae did (credential only), then run the
+	// Rewrite the backup without its identity record, as an older kae did, then run the
 	// rollback as if the shell were inside a bound directory.
 	meta, found, err := backup.Latest(app.Paths.BackupsDir())
 	if err != nil || !found {
@@ -721,6 +737,11 @@ func TestRollbackIgnoresPinnedConfigDir(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(pinnedConfig, ".claude.json")); !os.IsNotExist(err) {
 		t.Fatalf("rollback wrote into the isolation tree: %v", err)
+	}
+	// The reference is restored in the real home's user settings too.
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true}, "the real home's user settings reference was not restored")
+	if _, err := os.Stat(filepath.Join(pinnedConfig, "settings.json")); !os.IsNotExist(err) {
+		t.Fatalf("rollback wrote user settings into the isolation tree: %v", err)
 	}
 }
 
@@ -799,6 +820,7 @@ func TestSwitchAppliesSnapshotWithoutIdentityArtifact(t *testing.T) {
 	}
 
 	seedClaude(t, app, sideToken, "side-uuid")
+	enrollClaudeManagedLogins(t, app, "main")
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
@@ -870,6 +892,7 @@ func TestSwitchLockBusy(t *testing.T) {
 	code, _ := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, "")
 
+	enrollClaudeManagedLogins(t, app, "main")
 	held, err := lock.Acquire(app.Paths.LocksDir(), "claude")
 	if err != nil {
 		t.Fatal(err)
@@ -932,6 +955,7 @@ func TestBackupPruneRetention(t *testing.T) {
 	code, _ := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, "")
 	for i := 0; i < 3; i++ {
+		enrollClaudeManagedLogins(t, app, "main")
 		code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 		mustExit(t, constants.ExitOK, code, out)
 	}

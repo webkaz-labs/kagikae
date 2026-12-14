@@ -577,6 +577,8 @@ var messages = map[string][2]string{
 	"switchReason:codex_turn_status_unavailable": {"Switch stopped. Could not verify Codex turn status.", "Codex のターン状態を確認できず、切り替えを中止しました。"},
 	"switchReason:codex_turn_wait_canceled":      {"Switch canceled while checking Codex turns.", "Codex のターン確認中に切り替えを中止しました。"},
 	"switchReason:codex_turn_started":            {"Switch stopped. A Codex turn started. Try again when it finishes.", "Codex のターンが始まったため切り替えを中止しました。ターンが完了したら、もう一度お試しください。"},
+	"switchReason:managed_login_required":        {"Switch stopped. This account has no managed login. Enroll one with kae relogin claude <account> --scope shared-config.", "このアカウントには管理ログインがないため、切り替えを中止しました。kae relogin claude <アカウント> --scope shared-config で登録してください。"},
+	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. Ordinary terminals (the global login) are not fixed by it; to fix them, update from the row of the globally selected account.", "管理起動用のログインの更新です。通常の端末（全体）のログインは直りません。全体を直すには、全体で選択中のアカウントの行から更新してください。"},
 
 	"switchApplying":       {"Switch running. Closing or hiding this view does not cancel it. Quit is available after it finishes.", "切替を実行中です。この画面を閉じたり隠したりしても中止しません。完了後に終了できます。"},
 	"switchUnknown":        {"Outcome could not be confirmed. Changes may have occurred. No automatic retry; read the CLI state before deciding what to do next.", "結果を確認できませんでした。変更された可能性があります。自動で再試行しません。次の操作を決める前に CLI の状態を取得してください。"},
@@ -639,7 +641,7 @@ var messages = map[string][2]string{
 	"savedAuthExpiring":                {"Saved auth expiring", "保存認証の期限間近"},
 	"savedAuthDeadline":                {"Saved expiry estimate", "保存済み認証の期限目安"},
 	"savedAuthCompactDeadline":         {"Est.", "目安"},
-	"savedAuthRoutesNote":              {"kae use and kae run -s apply the expired saved credentials and cannot use this account until you sign in again. Managed launches with kae run claude use the shared login.", "kae use と kae run -s は期限切れの保存済み認証をそのまま当てるため、再ログインするまでこのアカウントを使えません。kae run claude での管理起動は共有実行用認証を使います。"},
+	"savedAuthRoutesNote":              {"The saved credentials have expired, but this account stays usable: kae use, kae run -s and managed launches with kae run claude use its managed login.", "保存済み認証は期限切れですが、kae use、kae run -s、kae run claude での管理起動は管理ログインを使うため、このアカウントは引き続き使えます。"},
 	"savedAuthNoEstimate":              {"No saved expiry estimate", "保存済み認証の期限目安なし"},
 	"authDeadlineUnavailable":          {"No expiry estimate", "期限の目安なし"},
 	"codexSavedAuthNoEstimate":         {"The saved Codex login records give no refresh token expiry.", "保存済みの記録から Codex のリフレッシュトークンの期限を確認できません。"},

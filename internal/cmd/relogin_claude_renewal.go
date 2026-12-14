@@ -471,7 +471,7 @@ func (app *App) claudeRenewalRouting(ctx context.Context, home string) bool {
 		return false
 	}
 	global := app.realToolHome(constants.ToolClaude)
-	return validateClaudeAuthSettingsFiles(ctx, claudeAuthNative,
+	return validateClaudeAuthSettingsFiles(ctx, claudeAuthNative, app.claudeKaeReferenceFile(),
 		filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json"),
 		filepath.Join(global, "settings.json"), filepath.Join(global, "settings.local.json")) == nil
 }

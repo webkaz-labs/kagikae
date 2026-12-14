@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -11,10 +10,10 @@ import (
 
 // pinnedEnvApp simulates a directory pinned in isolated mode: KAE_PROFILE plus
 // CLAUDE_CONFIG_DIR pointing into kae's isolation root, layered over the test
-// fixtures (claude main/side captured, side active).
+// fixtures (claude main/side captured with managed logins, side active).
 func pinnedEnvApp(t *testing.T) *App {
 	t.Helper()
-	app := applyTestApp(t, nil)
+	app := applyClaudeTestApp(t, nil)
 	isoDir := app.Paths.IsolatedConfigDir("abcdef0123456789", constants.ToolClaude, "main")
 	app.Env.Getenv = func(key string) string {
 		switch key {
@@ -38,10 +37,8 @@ func TestGlobalCommandsActOnRealHomeInsidePinnedDir(t *testing.T) {
 	app := pinnedEnvApp(t)
 	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
-	creds := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
-	if !strings.Contains(creds, mainToken) {
-		t.Fatalf("use inside a pinned dir must write the real home: %s", creds)
-	}
+	// The real home's user settings, not the directory's, name main's managed login.
+	wantClaudeReference(t, app, "main")
 
 	// bare use (the idempotent global form) behaves the same.
 	app = pinnedEnvApp(t)

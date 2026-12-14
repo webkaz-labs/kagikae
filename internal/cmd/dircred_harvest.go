@@ -225,7 +225,7 @@ func (app *App) harvestRenamedAccountCredentials(ctx context.Context, be secret.
 	// is harvested once; a reader supplies the config dir because dirSpecs resolves the
 	// artifacts against one, and handing it the credential store instead is the silent swap
 	// harvestDirCredential's own doc opens with.
-	if credDir := app.credStoreDir(tool, accountName); credDir != "" {
+	if dirs, readers, complete := app.accountStoreDirs(tool, accountName); dirs.Cred != "" {
 		// The three answers are different and only one of them is "do nothing quietly".
 		// `complete` is **machine-wide**: credStoreReaders returns `(nil, false)` when any pin
 		// record anywhere is unreadable, so a single stale store elsewhere would otherwise
@@ -233,19 +233,17 @@ func (app *App) harvestRenamedAccountCredentials(ctx context.Context, be secret.
 		// level up. An empty *and* complete answer is different: nothing on this machine
 		// points at that store, so a copy in it was already unreachable before the rename and
 		// doctor's pin_stale owns it.
-		readers, complete := app.credStoreReaders(credDir, tool)
 		switch {
-		case len(readers) > 0:
+		case readers > 0:
 			// attributionSource stays zero on purpose: its Dir names the directory a bind is
 			// *acting for*, and a rename acts for none. Leaving it empty asks the readers alone
 			// whose the copy is, which is the question here — storeHoldsAccount asks it the
 			// same way.
-			app.harvestRenamedStore(ctx, be, tool, accountName, artName,
-				bindDirs{Config: readers[0].Config, Cred: credDir})
+			app.harvestRenamedStore(ctx, be, tool, accountName, dirs)
 		case !complete:
 			warnf("kae could not tell what reads the %s credential for %s/%s, so it did not "+
 				"harvest it before the rename; if a bound directory or an isolated home held a newer "+
-				"copy it stays under the old name (%s)", tool, tool, accountName, credDir)
+				"copy it stays under the old name (%s)", tool, tool, accountName, dirs.Cred)
 		}
 	}
 	// A copy inside a per-directory store, which only the bound directories have.
@@ -270,7 +268,7 @@ func (app *App) harvestRenamedAccountCredentials(ctx context.Context, be secret.
 			if store.Tool != tool || store.CredDir != "" || storeAccount(store, info) != accountName {
 				continue
 			}
-			app.harvestRenamedStore(ctx, be, tool, accountName, artName, store.dirs())
+			app.harvestRenamedStore(ctx, be, tool, accountName, store.dirs())
 		}
 	}
 }
@@ -279,22 +277,18 @@ func (app *App) harvestRenamedAccountCredentials(ctx context.Context, be secret.
 // answer the same question differently — which is the drift docs/CREDENTIAL-RULES.md
 // § A chokepoint is not complete coverage records twice for two hand-kept copies.
 //
-// The `dirSpecs` → `snapshotCredential` → `harvestDirCredential` order is the same one
-// harvestSupersededDirCredentials runs inline; the two are second copies of one shape and
-// not third, because harvestBeforeDelete reads live first on purpose. Left as two: they
-// differ in attribution source, in control flow and in messaging, so a shared helper would
-// hand all three back to its callers for about the lines it saved. **A third hand-written
-// copy is where that stops being true.**
+// Its inputs come from storeHarvestInputs, which harvestSupersededDirCredentials and the
+// switch's account store check share; harvestBeforeDelete does not, because it reads
+// live first on purpose. What follows the harvest stays in each caller: they differ in
+// attribution source, in control flow and in messaging.
 func (app *App) harvestRenamedStore(ctx context.Context, be secret.Backend,
-	tool, accountName, artName string, dirs bindDirs,
+	tool, accountName string, dirs bindDirs,
 ) {
-	specs, err := app.dirSpecs(ctx, tool, dirs)
-	if err != nil {
-		return // an unresolvable store is not this command's to report
-	}
-	acc, snapshot, _, err := app.snapshotCredential(ctx, be, tool, accountName, artName)
-	if err != nil {
-		return // the account being renamed has no readable credential to beat
+	// An unresolvable store is not this command's to report, and an account with no
+	// readable credential has nothing to beat.
+	specs, acc, snapshot, ok := app.storeHarvestInputs(ctx, be, tool, accountName, dirs)
+	if !ok {
+		return
 	}
 	_, preserved, refused := app.harvestDirCredential(ctx, be, specs, tool, accountName, acc,
 		dirs, snapshot, attributionSource{})
@@ -383,13 +377,11 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 		if !rotatesSingleUse(store.Tool) || artName == "" {
 			continue
 		}
-		specs, err := app.dirSpecs(ctx, store.Tool, store.dirs())
-		if err != nil {
-			continue // an unresolvable store is the bind's problem, and it reports it
-		}
-		acc, snapshot, _, err := app.snapshotCredential(ctx, be, store.Tool, accountName, artName)
-		if err != nil {
-			continue // no snapshot to harvest into; the bind or the sweep reports it
+		// An unresolvable store, or no snapshot to harvest into, is the bind's or the
+		// sweep's to report.
+		specs, acc, snapshot, ok := app.storeHarvestInputs(ctx, be, store.Tool, accountName, store.dirs())
+		if !ok {
+			continue
 		}
 		_, _, refused := app.harvestDirCredential(ctx, be, specs, store.Tool, accountName, acc, store.dirs(), snapshot,
 			// Attribution only: whether a label is stale feeds the retract, which lives in
@@ -454,6 +446,23 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 				store.Tool, store.Tool, accountName, refused.Why, consequence, pinLoginRemedy(store.Tool, dir))
 		}
 	}
+}
+
+// storeHarvestInputs resolves the two sides a harvest of one store compares: the
+// store's specs and the account's snapshot credential. ok is false when either cannot be
+// resolved, and the caller then has nothing to harvest; reporting it belongs to the step
+// that owns the store.
+func (app *App) storeHarvestInputs(ctx context.Context, be secret.Backend, tool, accountName string, dirs bindDirs,
+) (specs []artifact.Spec, acc account.Account, snapshot []byte, ok bool) {
+	specs, err := app.dirSpecs(ctx, tool, dirs)
+	if err != nil {
+		return nil, account.Account{}, nil, false
+	}
+	acc, snapshot, _, err = app.snapshotCredential(ctx, be, tool, accountName, credentialArtifactName(tool))
+	if err != nil {
+		return nil, account.Account{}, nil, false
+	}
+	return specs, acc, snapshot, true
 }
 
 // harvestDirCredential copies the credential live in credDir into acc's snapshot
@@ -620,22 +629,65 @@ func (app *App) harvestDirCredential(ctx context.Context, be secret.Backend, spe
 	return app.harvestDirCredentialWithRead(ctx, be, specs, tool, accountName, acc, dirs, snapshot, src, readLiveCredential)
 }
 
+// dirCredentialAssessment is what assessDirCredential found in one store: the store's
+// payload when kae could read it, whether it is a newer, attributed copy to harvest, and
+// harvestDirCredential's preserved and refused answers for every other case.
+type dirCredentialAssessment struct {
+	live      []byte
+	harvest   bool
+	preserved bool
+	refused   harvestRefusal
+}
+
 func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Backend, specs []artifact.Spec,
 	tool, accountName string, acc account.Account, dirs bindDirs, snapshot []byte, src attributionSource,
 	read func(context.Context, keychain.Keychain, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState),
 ) (newest []byte, preserved bool, refused harvestRefusal) {
+	found := app.assessDirCredential(ctx, be, specs, tool, accountName, acc, dirs, snapshot, src, read)
+	if !found.harvest {
+		return snapshot, found.preserved, found.refused
+	}
+	return found.live, app.fileHarvest(ctx, be, tool, accountName, acc, dirs.credDirOrConfig(), found.live), harvestRefusal{}
+}
+
+// fileHarvest is the write half of harvestDirCredential: it stores live, a copy
+// assessDirCredential found newer and attributed, as acc's snapshot credential, and
+// reports whether the snapshot now holds it.
+func (app *App) fileHarvest(ctx context.Context, be secret.Backend, tool, accountName string,
+	acc account.Account, credDir string, live []byte,
+) bool {
+	if err := be.Set(ctx, acc.Artifacts[credentialArtifactName(tool)].SecretRef, live); err != nil {
+		warnf("could not harvest the newer %s credential from %s into snapshot %s/%s: %v",
+			tool, credDir, tool, accountName, err)
+		// The payload is still the one to write: putting it back where it already is
+		// preserves the working login even though the snapshot missed out. So nothing is
+		// lost by the write — only by a delete, which preserved=false stops.
+		return false
+	}
+	app.recordHarvestTime(tool, accountName)
+	infof("harvested the newer %s credential from %s into snapshot %s/%s (it is the copy that can still refresh)",
+		tool, credDir, tool, accountName)
+	return true
+}
+
+// assessDirCredential is the read-only half of harvestDirCredential: it decides, and writes
+// nothing. A caller that must report what a harvest would do without doing it (a dry run)
+// asks this, so the two cannot answer the question differently.
+func (app *App) assessDirCredential(ctx context.Context, be secret.Backend, specs []artifact.Spec,
+	tool, accountName string, acc account.Account, dirs bindDirs, snapshot []byte, src attributionSource,
+	read func(context.Context, keychain.Keychain, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState),
+) dirCredentialAssessment {
 	// The two halves of dirs are not interchangeable here, and swapping them is
 	// silent. Attribution reads the identity cache, which lives in the **config**
 	// dir whatever the credential does; handing it the credential store instead
 	// makes every identity target look like one that escapes its store, so the
 	// harvest refuses every time and each bind overwrites the copy it came to
-	// preserve. The messages name the credential's own location, because that is
-	// where a reader would go looking for it.
-	credDir := dirs.credDirOrConfig()
+	// preserve. The messages harvestDirCredential prints name the credential's own
+	// location, because that is where a reader would go looking for it.
 	artName := credentialArtifactName(tool)
 	sp, ok := specByName(specs, artName)
 	if !rotatesSingleUse(tool) || !ok {
-		return snapshot, true, harvestRefusal{}
+		return dirCredentialAssessment{preserved: true}
 	}
 	// The same gate the write and the delete apply, here so all three callers inherit
 	// it rather than each remembering. Unreachable today (claude's item always moves
@@ -644,18 +696,18 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 	// `Codex Auth` item, and reading that would harvest a global login into the store's
 	// account snapshot — the exact defect the write gate exists for.
 	if unbindableDirKeychain(sp) {
-		return snapshot, true, harvestRefusal{}
+		return dirCredentialAssessment{preserved: true}
 	}
 	// The same pair checkPayloadShape refuses a bind on. Here a mismatch is not a
 	// refusal, it just means the live payload cannot be stored as this snapshot's
 	// artifact, so there is nothing to harvest.
 	if checkPayloadShape(tool, accountName, artName, acc.Artifacts[artName].Kind, sp.Kind) != nil {
-		return snapshot, true, harvestRefusal{}
+		return dirCredentialAssessment{preserved: true}
 	}
 	liveData, liveInfo, state := read(ctx, app.Env.Keychain(), tool, sp)
 	switch state {
 	case liveNothing:
-		return snapshot, true, harvestRefusal{}
+		return dirCredentialAssessment{preserved: true}
 	case liveUnreadable:
 		// preserved=false stops a delete; the reason is returned so an *overwrite* is
 		// reported too. Only the delete path used to hear about this, which left the
@@ -668,9 +720,9 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 		// rewrote the payload in between — where keeping the item is still the right
 		// answer. Written as the state it is rather than folded away, so the next reader
 		// does not remove it as dead.
-		return snapshot, false, harvestRefusal{
+		return dirCredentialAssessment{refused: harvestRefusal{
 			Why: msgf("kae cannot read or date the copy already there, and a payload kae cannot judge may still be a login"),
-		}
+		}}
 	}
 	// A snapshot kae cannot read, or one that is itself a tombstone, loses to any
 	// usable live copy: it has no deadline worth comparing, and writing it over a
@@ -680,7 +732,7 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 	// there rather than being split between the two, so a caller whose live read is
 	// not that one (the backup-restore paths) cannot get it wrong.
 	if !supersedes(liveInfo, freshnessOf(tool, snapshot)) {
-		return snapshot, true, harvestRefusal{}
+		return dirCredentialAssessment{live: liveData, preserved: true}
 	}
 	// Which evidence answers this depends on what the store is. For the account's own
 	// credential store, the readers are the evidence (sharedStoreAttribution); for a
@@ -719,20 +771,9 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 		// point that knows it, because the formatter downstream has no way to tell this
 		// refusal from the un-orderable one otherwise.
 		refused.Ordered = true
-		return snapshot, false, refused
+		return dirCredentialAssessment{live: liveData, refused: refused}
 	}
-	if err := be.Set(ctx, acc.Artifacts[artName].SecretRef, liveData); err != nil {
-		warnf("could not harvest the newer %s credential from %s into snapshot %s/%s: %v",
-			tool, credDir, tool, accountName, err)
-		// The payload is still the one to write: putting it back where it already is
-		// preserves the working login even though the snapshot missed out. So nothing is
-		// lost by the write — only by a delete, which preserved=false stops.
-		return liveData, false, harvestRefusal{}
-	}
-	app.recordHarvestTime(tool, accountName)
-	infof("harvested the newer %s credential from %s into snapshot %s/%s (it is the copy that can still refresh)",
-		tool, credDir, tool, accountName)
-	return liveData, true, harvestRefusal{}
+	return dirCredentialAssessment{live: liveData, preserved: true, harvest: true}
 }
 
 // markRefusalReported records that a refusal for this store has already been printed,

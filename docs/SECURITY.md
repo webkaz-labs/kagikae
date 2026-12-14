@@ -22,6 +22,15 @@ here are part of the command contract.
   process is removed only under the conditions in
   [ARCHITECTURE.md](ARCHITECTURE.md) § Atomicity And Guards; it can remain
   until then, with the written file's mode (`0600` for credential files).
+- The real Claude user settings (`~/.claude/settings.json`) are user-owned.
+  kae writes one `env` entry there, `CLAUDE_SECURESTORAGE_CONFIG_DIR`, only
+  through the user settings reference writer: under its own lock, JSONC
+  preserved, atomic with the file's own mode, and only over a value kae wrote.
+  It refuses a link, a file of another user or with another hard link, and an
+  unrecognized `env`. Before the write, every kae-owned configuration
+  directory that links the file takes a copy without the entry, and a link it
+  cannot replace refuses the write
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)).
 - Validate structure before writing; refuse with `unsafe_refused` (exit 10)
   when the live layout is unrecognized.
 - Treat an account snapshot's `secret_ref` as derived metadata: account removal and
@@ -860,7 +869,9 @@ from refreshing tokens concurrently. Therefore:
 - simultaneous different accounts for one tool are unsupported in shared
   mode (documented; isolated mode via `use -i` / `run -i` is the supported
   path for parallel sessions);
-- `kae run -s` recaptures refreshed credentials into the account snapshot
+- a claude `kae run -s` changes no shared login: its child reads the account's
+  managed login through `--settings` ([CLI.md](CLI.md) § kae run Semantics);
+- for other tools, `kae run -s` recaptures refreshed credentials into the account snapshot
   before restoring the previous state, so a token refresh during the child run is
   not lost — except where kae cannot show the live state is that account's, which
   is a refusal rather than a gap: a child that logged in as somebody else, one that

@@ -102,8 +102,10 @@ func TestGlobalReloginKeepsTheNewLoginOfTheActiveAccount(t *testing.T) {
 	}
 }
 
-// After the re-login a switch away and back applies the new login, not the copy
-// the snapshot held before it.
+// After the re-login a switch away and back keeps the new login: the switch away
+// saves it into main's snapshot, not the copy the snapshot held before it, and
+// neither switch writes over the global login, since a claude switch points the
+// user settings at the managed login instead (docs/CLI.md § kae use Semantics).
 func TestGlobalReloginSurvivesASwitchRoundTrip(t *testing.T) {
 	app := expiredActiveMain(t)
 	ctx := context.Background()
@@ -111,6 +113,7 @@ func TestGlobalReloginSurvivesASwitchRoundTrip(t *testing.T) {
 	// side exists before the re-login; capturing it moves active, so switch back.
 	seedClaude(t, app, sideToken, "side-uuid")
 	mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+	seedManagedLoginsOf(t, app, "main", "side")
 	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
 	seedClaudeOAuth(t, app, `{"accessToken":"","refreshToken":"","expiresAt":0}`)
 
@@ -120,9 +123,13 @@ func TestGlobalReloginSurvivesASwitchRoundTrip(t *testing.T) {
 
 	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "side"), "switch side")
 	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main again")
-	if got := claudeCreds(t, app); !strings.Contains(got, reloggedToken) {
-		t.Fatalf("switching back must apply the re-logged token: %s", got)
+	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, reloggedToken) {
+		t.Fatalf("the switch away must save the re-logged token into main's snapshot: %s", got)
 	}
+	if got := claudeCreds(t, app); !strings.Contains(got, reloggedToken) {
+		t.Fatalf("the round trip must leave the re-logged global login in place: %s", got)
+	}
+	wantClaudeReference(t, app, "main")
 }
 
 func runCaptureQuiet(t *testing.T, app *App, name string) int {
@@ -141,16 +148,21 @@ func runSwitchQuiet(t *testing.T, app *App, name string) int {
 	return code
 }
 
-// A live login newer than the snapshot (claude refreshed it in-tool) is never
-// overwritten by the older snapshot when the same account is applied again.
+// A live login newer than the snapshot (claude refreshed it in-tool) is never lost
+// when the same account is applied again: the switch leaves it in place and saves
+// it into the snapshot.
 func TestUseOfTheActiveAccountKeepsANewerLiveLogin(t *testing.T) {
 	app := testApp(t, nil)
 	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+	seedManagedLoginsOf(t, app, "main")
 	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
 		claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
 	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
 	if got := claudeCreds(t, app); !strings.Contains(got, reloggedToken) {
 		t.Fatalf("the older snapshot was written over the newer live login: %s", got)
+	}
+	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, reloggedToken) {
+		t.Fatalf("the newer live login must reach main's snapshot: %s", got)
 	}
 }
 
@@ -332,6 +344,7 @@ func TestAddRestoreFollowsActiveness(t *testing.T) {
 			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
 			seedClaude(t, app, sideToken, "side-uuid")
 			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+			seedManagedLoginsOf(t, app, "main", "side")
 			mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
 			live := claudeCreds(t, app)
 			backups := backupCount(t, app)

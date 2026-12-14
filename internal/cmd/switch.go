@@ -25,7 +25,10 @@ type switchResult struct {
 	// OpenSessions is an unverified Claude switch's count of sessions running
 	// in the registry before it (docs/CLI.md § `kae use ... --json` (the
 	// switch report)); nil when the registry was not readable.
-	OpenSessions *int                       `json:"open_sessions,omitempty"`
+	OpenSessions *int `json:"open_sessions,omitempty"`
+	// AccountStore is what a claude switch found in the target account's own credential
+	// store (checkTargetAccountStore); nil when there was nothing to report.
+	AccountStore *accountStoreCheck         `json:"account_store,omitempty"`
 	Actions      reportschema.List[action]  `json:"actions"`
 	Warnings     reportschema.List[message] `json:"warnings"`
 	// residentSlot carries `residents`: what the switch observed and did about
@@ -209,6 +212,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if err != nil {
 		return nil, err
 	}
+	// A claude plan applies by reference; one that cannot fails before anything is
+	// locked or written.
+	if err := app.planClaudeReferences(ctx, plans); err != nil {
+		return nil, err
+	}
 
 	report := &switchReport{
 		SchemaVersion: constants.SchemaVersion,
@@ -232,14 +240,25 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// snapshot; a dry-run, which runs neither, computes it here.
 	snapFresh := make([]switchFreshness, len(plans))
 	active := app.activeAccounts()
+	// applied is what each plan writes, backs up and needs from its snapshot: a
+	// reference plan only its identity artifacts.
+	applied := make([]toolPlan, len(plans))
+	for i, plan := range plans {
+		applied[i] = referenceApplyPlan(plan)
+	}
 	for i, plan := range plans {
 		res := switchResult{
 			Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
-			Applied: !opts.DryRun, Actions: app.actionsOf(plan.Specs),
+			Applied: !opts.DryRun, Actions: app.actionsOf(applied[i].Specs),
 			Warnings: plan.Warnings,
 		}
+		if plan.Reference != "" {
+			res.Actions = append(res.Actions, app.claudeReferenceAction())
+		}
 		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		if opts.DryRun && beErr == nil {
+		// A reference plan does not apply its snapshot, so the snapshot's freshness
+		// says nothing about what goes live.
+		if opts.DryRun && beErr == nil && plan.Reference == "" {
 			snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, isActive(active, plan.Meta))
 		}
 		report.Results = append(report.Results, res)
@@ -250,11 +269,13 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		// preview when backend resolution itself fails; dry-run is the diagnostic
 		// path for seeing that plan without requiring the live secret store.
 		if beErr == nil {
-			for _, plan := range plans {
+			for _, plan := range applied {
 				if _, err := snapshotValues(ctx, be, plan); err != nil {
 					return nil, err
 				}
 			}
+			// Read-only here: what a real switch would find, without its harvest.
+			withAccountStore(report.Results, app.checkTargetAccountStores(ctx, be, plans, false))
 		}
 		withFreshness(report.Results, snapFresh)
 	} else if beErr != nil {
@@ -284,6 +305,15 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 	defer releaseLocks(locks)
+	releaseLeases, err := app.adoptClaudeReferences(ctx, plans)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseLeases()
+	// Under the leases each reference was resolved again.
+	for i, plan := range plans {
+		applied[i] = referenceApplyPlan(plan)
+	}
 
 	// Validate every target before the transaction's first write. In particular,
 	// recaptureActiveBeforeSwitch can rewrite the active account's snapshot; when
@@ -294,7 +324,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// Do not retain these values for apply: a valid active==target recapture may
 	// refresh the snapshot, and apply must read that refreshed copy. The cached
 	// backend coalesces the ordinary no-recapture case and invalidates on a write.
-	for _, plan := range plans {
+	for _, plan := range applied {
 		if _, err := snapshotValues(ctx, be, plan); err != nil {
 			return nil, err
 		}
@@ -309,7 +339,9 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			return nil, err
 		}
 	}
-	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonSwitch)
+	// Before the backup and the first live write.
+	withAccountStore(report.Results, app.checkTargetAccountStores(ctx, be, plans, true))
+	meta, err := app.createBackup(ctx, be, applied, st, constants.BackupReasonSwitch)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +360,9 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// The warnings are printed here, after the lock and the backup but before the
 	// first live-store write, so each describes the snapshot the switch now applies.
 	for i, plan := range plans {
-		snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, true)
+		if plan.Reference == "" {
+			snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, true)
+		}
 	}
 	warnBeforeApply(report.Results, withFreshness(report.Results, snapFresh))
 	app.recordSharedUsage(ctx, st, switchTargetsOf(plans))
@@ -337,8 +371,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	writesBegin := app.Now()
 
 	appliedTools := map[string]bool{}
-	for _, plan := range plans {
-		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
+	for _, plan := range applied {
+		if err := app.applyPlan(ctx, be, plan); err != nil {
 			appliedTools[plan.Tool] = true // partially-applied tool needs restore too
 			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
 				return nil, doubleFailure(msgf("switch %s", plan.Tool), err, restoreErr, meta.ID)
@@ -359,6 +393,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			return nil, doubleFailure(msgf("recording state"), err, restoreErr, meta.ID)
 		}
 		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
+	}
+	for _, plan := range plans {
+		if plan.Reference != "" {
+			app.noteClaudeReferenceRevision(ctx, plan.Account, plan.Reference, constants.ClaudeRevisionObserverUse)
+		}
 	}
 	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)

@@ -378,8 +378,9 @@ func (app *App) claudeGlobalStaysManaged(ctx context.Context, targets []runTarge
 	return state.ClaudeManagedBinding{}, none, nil
 }
 
-// claudeManagedStale is a binding a re-render left behind: its bound directory
-// or constants.ClaudeManagedBindingGlobal, and whether only its record lags a
+// claudeManagedStale is a binding a re-render left behind: a bound
+// directory's pin id, constants.ClaudeManagedBindingGlobal or
+// constants.ClaudeManagedBindingRealHome, and whether only its record lags a
 // fragment that already names the selected generation.
 type claudeManagedStale struct {
 	binding   string
@@ -425,9 +426,14 @@ func (app *App) rerenderClaudeManagedBindings(account, selected string) ([]claud
 			continue
 		}
 		var rerr error
-		if key == constants.ClaudeManagedBindingGlobal {
+		switch key {
+		case constants.ClaudeManagedBindingGlobal:
 			rerr = app.rerenderClaudeManagedGlobal(account, selected)
-		} else {
+		case constants.ClaudeManagedBindingRealHome:
+			if record.LoginDir != selected {
+				rerr = app.writeClaudeUserSettingsRef(account, selected)
+			}
+		default:
 			rerr = app.rerenderClaudeManagedPin(key, record, selected)
 		}
 		if rerr != nil {
@@ -533,6 +539,10 @@ func claudeManagedGlobalCommand(account string) string {
 	return "kae use -i claude " + account
 }
 
+func claudeManagedUseCommand(account string) string {
+	return "kae use claude " + account
+}
+
 func claudeManagedEnrollCommand(account string) string {
 	return fmt.Sprintf("kae relogin claude %s --scope shared-config", account)
 }
@@ -634,6 +644,8 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 		switch {
 		case s.recordLag:
 			warnf("%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: %s", s.binding, account, claudeManagedPinCommand(s.binding, account))
+		case s.binding == constants.ClaudeManagedBindingRealHome:
+			warnf("the Claude user settings still name the previous managed login of claude/%s; kae could not update them; to point them at the selected login, run: %s", account, claudeManagedUseCommand(account))
 		case s.binding == constants.ClaudeManagedBindingGlobal:
 			warnf("the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: %s", account, claudeManagedGlobalCommand(account))
 		default:
@@ -689,5 +701,10 @@ func (app *App) claudeGenerationReferenced(ctx context.Context, account, loginDi
 		return true
 	}
 	env, err := globalMiseEnv(isolated)
-	return err != nil || sameClaudeGeneration(app.Paths, env[credentialEnvVar(tool)], loginDir)
+	if err != nil || sameClaudeGeneration(app.Paths, env[credentialEnvVar(tool)], loginDir) {
+		return true
+	}
+	// The real user settings reference outlives a lost record as well.
+	ref, err := app.readClaudeUserSettingsRef()
+	return err != nil || (ref.Present && sameClaudeGeneration(app.Paths, ref.Value, loginDir))
 }

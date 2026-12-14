@@ -46,6 +46,8 @@ claude_managed_bindings{}.account string
 claude_managed_bindings{}.login_dir string
 claude_managed_bindings{}.dir? string
 claude_managed_bindings{}.bound_as? string
+claude_managed_bindings{}.previous? string
+claude_managed_bindings{}.previous_absent? bool
 claude_login_places? map{object}
 claude_login_places{}.from string
 updated_at time
@@ -168,6 +170,10 @@ artifacts[].keychain_replace? bool
 artifacts[].keychain_match_account? bool
 artifacts[].secret_ref string
 artifacts[].present bool
+claude_user_settings? object
+claude_user_settings.present bool
+claude_user_settings.value? string
+claude_user_settings.unread? bool
 
 # preservation record (preservation.Record, json)
 schema_version integer

@@ -54,12 +54,19 @@ func registerClaudeIdentity(t *testing.T, app *App, name string) {
 // adopts the generation registers the account first.
 func seedClaudeGeneration(t *testing.T, app *App, place, identity, name string, selected bool) string {
 	t.Helper()
+	return seedClaudeGenerationAs(t, app, place, fixtureClaudeOAuth(identity), name, selected)
+}
+
+// seedClaudeGenerationAs is seedClaudeGeneration signed in as the oauthAccount
+// object oauthAccount.
+func seedClaudeGenerationAs(t *testing.T, app *App, place, oauthAccount, name string, selected bool) string {
+	t.Helper()
 	root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(place))
 	dir := filepath.Join(root, name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(dir, claudeRunConfigName), `{"oauthAccount":`+fixtureClaudeOAuth(identity)+`}`)
+	writeFile(t, filepath.Join(dir, claudeRunConfigName), `{"oauthAccount":`+oauthAccount+`}`)
 	if selected {
 		writeFile(t, filepath.Join(root, claudeNativeSelectorName), name+"\n")
 	}

@@ -267,7 +267,8 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	}
 	// rollback is itself a live mutation: back up the current state first so
 	// it stays reversible.
-	preMeta, err := app.createBackup(ctx, be, plansFromBackupMeta(meta, current), st, constants.BackupReasonRollback)
+	prePlans := plansFromBackupMeta(meta, current)
+	preMeta, err := app.createBackup(ctx, be, prePlans, st, constants.BackupReasonRollback)
 	if err != nil {
 		return nil, err
 	}

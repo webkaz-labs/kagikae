@@ -51,6 +51,7 @@ func approveApp(t *testing.T) (*App, string) {
 		})
 		mustExit(t, constants.ExitOK, code, out)
 	}
+	seedManagedLoginsOf(t, app, "main", "alt", "side", "beta")
 	writeFile(t, config, `{"approvedAccountMoves":{"`+approveKey(approveAltUUID, approveOrgA, approveMainUUID, approveOrgA)+`":true},"theme":"dark"}`)
 	return app, config
 }

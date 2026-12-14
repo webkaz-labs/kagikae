@@ -108,3 +108,22 @@ func (PinMode) Tokens() []string { return Strings(PinModeShared, PinModeIsolated
 
 // Place is the place row mode of a binding's mode.
 func (m PinMode) Place() PlaceMode { return Must[PlaceMode](string(m)) }
+
+// AccountStoreState is a switch result's account_store.state: what a claude switch
+// found in the target account's own credential store (docs/CLI.md § kae use Semantics).
+type AccountStoreState string
+
+const (
+	// AccountStoreNewer: the store holds a later login of the account than its snapshot.
+	AccountStoreNewer AccountStoreState = "newer"
+	// AccountStoreSameLogin: the store holds the snapshot's own login, one refresh token.
+	AccountStoreSameLogin AccountStoreState = "same_login"
+	// AccountStoreUnattributed: the store holds a later login kae cannot attribute.
+	AccountStoreUnattributed AccountStoreState = "unattributed"
+	// AccountStoreUnknown: kae could not enumerate the store's readers or read its copy.
+	AccountStoreUnknown AccountStoreState = "unknown"
+)
+
+func (AccountStoreState) Tokens() []string {
+	return Strings(AccountStoreNewer, AccountStoreSameLogin, AccountStoreUnattributed, AccountStoreUnknown)
+}

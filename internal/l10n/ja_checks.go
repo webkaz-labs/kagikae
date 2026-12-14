@@ -33,6 +33,8 @@ var jaChecks = map[string]string{
 	"profile %s: %s token %s is not stored; run: kae companion add %s %s %s":      "プロファイル %s: %s のトークン %s が保存されていません。kae companion add %s %s %s を実行してください。",
 	"snapshot %q is stale: %s": "スナップショット %q は失効しています: %s。",
 	"%s uses the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s":                                               "%s は claude/%s の管理ログインを使っていますが、選択中の管理ログインが見つかりません。%s を実行してください",
+	"the Claude user settings use the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s":                          "Claude のユーザー設定は claude/%s の管理ログインを使っていますが、選択中の管理ログインが見つかりません。%s を実行してください",
+	"the Claude user settings do not name the selected managed Claude login of claude/%s as kae renders it; to point them at it, run: %s":           "Claude のユーザー設定は、claude/%s の選択中の管理ログインを kae が書く形で指していません。そのログインを指すには %s を実行してください",
 	"%s does not name the selected managed Claude login of claude/%s as kae renders it; to adopt it, run: %s":                                       "%s は claude/%s の選択中の管理ログインを kae が書き出す形で指していません。切り替えるには %s を実行してください",
 	"the managed Claude login of claude/%s bound to %s passed its sign-in deadline (%s); to log in again, run: cd %s && kae relogin claude":         "%[2]s に固定した claude/%[1]s の管理ログインはサインインの期限（%[3]s）を過ぎています。ログインし直すには cd %[4]s && kae relogin claude を実行してください",
 	"the managed Claude login of claude/%s bound to %s needs an interactive re-login in %s (%s); to log in again, run: cd %s && kae relogin claude": "%[2]s に固定した claude/%[1]s の管理ログインは %[3]s 以内（%[4]s）に対話的な再ログインが必要です。ログインし直すには cd %[5]s && kae relogin claude を実行してください",

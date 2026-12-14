@@ -345,7 +345,8 @@ normative allowlists live in [ADAPTERS.md](ADAPTERS.md).
 
 One cell of the scope × environment matrix ([PRODUCT.md](PRODUCT.md) § Switching
 Surface is the user-facing statement of it) maps to one mechanism: global shared =
-in-place credential patch; global isolated = `CLAUDE_CONFIG_DIR` / `CODEX_HOME` via
+in-place credential patch, and for claude the user settings reference to the account's
+managed login; global isolated = `CLAUDE_CONFIG_DIR` / `CODEX_HOME` via
 a kae-owned global mise fragment; per-dir shared =
 symlink-everything-but-credential; per-dir isolated = private config dir with
 opt-in shares; per-dir tree = one account-agnostic private config dir with opt-in
@@ -368,7 +369,9 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
    its snapshot, rewrite the snapshot first (so a later switch back applies a
    live token); best-effort, never aborts the switch. A refusal (an unattributable,
    unorderable or mixed login) leaves the snapshot and names step 4's backup, which
-   holds the declined copy
+   holds the declined copy. A claude switch by reference recaptures only while the
+   user settings select the global item, and its refusal names no backup: it does
+   not overwrite the live store
 6. apply artifacts per tool (atomic writes / keychain updates)
 7. on any failure: restore the backup for already-applied tools, report
 8. update state.json (under the state lock, re-reading the file); prune old
@@ -412,6 +415,24 @@ artifact specs; it also
 annotates a stale switch target (snapshot past `expiresAt` with no refresh
 token) with a warning, the same `internal/freshness` predicate `doctor` uses.
 
+Between steps 3 and 4, a claude switch checks the target account's own credential
+store ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
+account store): a later login there is harvested into the target's snapshot.
+`--dry-run` runs the same check without the harvest. `kae run -s` runs it between
+taking its locks and its backup. Neither stops on a later login.
+
+A claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics). After
+step 2 it takes the target account's shared native lease and resolves and checks the
+selected managed login generation, so a selection change cannot re-render the real-home
+reference between the check and the write; a refusal comes before step 4. Its
+artifacts in steps 4 and 6 are the identity artifacts alone, and the backup also
+records the user settings reference. Step 6 writes the identity, then the reference
+through the writer of [ADAPTERS.md](ADAPTERS.md#user-settings-reference), which takes
+its own lock and the state lock. Step 7 and `kae rollback` restore the recorded
+reference through the same writer, under the shared native lease of the account
+whose generation it names ([CLI.md](CLI.md) § kae use Semantics). The lease is
+released with the tool locks.
+
 `kae use <profile>` / `kae use <tool> <account>` (explicit positional) enters
 this transaction directly. Bare `kae use` (no positional, the folded `apply`)
 prepends a lock-free belief check — state.json against the resolved profile
@@ -420,7 +441,12 @@ returns before step 2 (no locks, no backup).
 
 ## Run Transaction (`run -s`, the real-home mode)
 
-`kae run -s` extends the switch transaction around a child process.
+`kae run -s` extends the switch transaction around a child process. A claude target
+applies nothing: after the locks it takes the account's shared native lease and checks
+the selected managed login as a switch does, points the child alone at it
+(`--settings` and the child's environment), backs up only the identity artifacts, and
+after the child writes the identity back only when it changed and recaptures nothing
+([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool.
 `kae run claude <account>` defaults to the process-scoped launch described in
 [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.
 
@@ -428,18 +454,8 @@ returns before step 2 (no locks, no backup).
 lock (held for the entire child run) -> backup (reason "run") -> apply
 -> child runs with inherited stdio -> re-resolve each tool's specs
 -> recapture refreshed credentials into the account snapshots
--> restore the backup, except for a tool whose live credential the restore
-   would supersede -> prune -> unlock
+-> restore the backup -> prune -> unlock
 ```
-
-The restore is **per tool, not unconditional**. `kae run -s <tool> <the account
-that was already active>` backs up that account's own credential and the child then
-refreshes it, so for a tool whose refresh token rotates single-use the pre-child copy
-in the backup can no longer refresh: writing it back logs the real home out while
-reporting success. Such a tool is left as the child left it, with the reason on
-stderr, and "previous auth state restored" is printed only when something was
-actually restored ([CLI.md](CLI.md) § kae run Semantics is the contract;
-[ROADMAP.md](ROADMAP.md) § Every credential copy owns the design).
 
 The re-resolution step is not bookkeeping: a child can move the credential to the
 tool's *other* store (codex under `cli_auth_credentials_store = "auto"` creates its
@@ -837,6 +853,12 @@ source and backend-read error policy.
   protect field order, spacing, comments, trailing commas, and the original
   trailing-newline state; duplicate-member tests keep reads and patches from
   choosing different values.
+- Claude applies the `env` of `settings.json` in its configuration directory
+  over the process environment. A kae-owned configuration directory that links
+  the real `settings.json` while it names `CLAUDE_SECURESTORAGE_CONFIG_DIR`
+  runs on that directory, not on the one its fragment or launcher exports. Link
+  the file only through `linkBindItem`, which renders a copy without the entry
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)).
 - `~/.claude.json` can be large and is rewritten by Claude Code itself; always
   re-read immediately before patching inside the lock, never reuse a value
   read earlier in the process. A tree store's `.claude.json` is the same case,

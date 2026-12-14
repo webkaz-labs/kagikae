@@ -66,8 +66,9 @@ func TestUseIsolatedWritesGlobalFragment(t *testing.T) {
 }
 
 // TestUseSharedTearsDownGlobalIsolation covers the documented teardown: a
-// shared switch (kae use -s) patches the real home and drops the tool from
-// state.synced, deleting the now-empty global fragment.
+// shared switch (kae use -s) points the real home's user settings at the
+// account's managed login and drops the tool from state.synced, deleting the
+// now-empty global fragment.
 func TestUseSharedTearsDownGlobalIsolation(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
@@ -96,9 +97,7 @@ func TestUseSharedTearsDownGlobalIsolation(t *testing.T) {
 	if len(st.Synced) != 0 {
 		t.Fatalf("synced must be empty after teardown, got %v", st.Synced)
 	}
-	if creds := readFile(t, app.Env.Home+"/.claude/.credentials.json"); !strings.Contains(creds, mainToken) {
-		t.Fatalf("use -s must patch the real home: %s", creds)
-	}
+	wantClaudeReference(t, app, "main")
 }
 
 // TestUseIsolatedUnsupportedTool: a tool with no stable home-isolation env var
@@ -128,8 +127,8 @@ func TestUseIsolatedDryRun(t *testing.T) {
 	if _, err := os.Stat(app.Paths.MiseGlobalFragmentFile()); !os.IsNotExist(err) {
 		t.Fatalf("dry-run must not write the fragment (err=%v)", err)
 	}
-	if _, err := os.Stat(app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main")); !os.IsNotExist(err) {
-		t.Fatalf("dry-run must not create the isolated home (err=%v)", err)
+	if globalIsolatedHomeMaterialized(t, app, constants.ToolClaude, "main") {
+		t.Fatal("dry-run must not create the isolated home")
 	}
 }
 
@@ -149,8 +148,8 @@ func TestUseIsolatedRefusesWhileAccountPathsAreBeingRenamed(t *testing.T) {
 	if _, err := os.Stat(app.Paths.MiseGlobalFragmentFile()); !os.IsNotExist(err) {
 		t.Fatalf("busy use -i wrote the fragment: %v", err)
 	}
-	if _, err := os.Stat(app.Paths.GlobalIsolatedHomeDir("claude", "main")); !os.IsNotExist(err) {
-		t.Fatalf("busy use -i materialized the home: %v", err)
+	if globalIsolatedHomeMaterialized(t, app, constants.ToolClaude, "main") {
+		t.Fatal("busy use -i materialized the home")
 	}
 }
 
@@ -167,8 +166,8 @@ func TestUseIsolatedTakesStateLockBeforeMaterializing(t *testing.T) {
 		return runUseIsolated(context.Background(), app, commonOpts{Format: formatText}, "claude", "main")
 	})
 	mustExit(t, constants.ExitLockBusy, code, out)
-	if _, err := os.Stat(app.Paths.GlobalIsolatedHomeDir("claude", "main")); !os.IsNotExist(err) {
-		t.Fatalf("state lock refusal came after isolated-home materialization: %v", err)
+	if globalIsolatedHomeMaterialized(t, app, constants.ToolClaude, "main") {
+		t.Fatal("state lock refusal came after isolated-home materialization")
 	}
 	if _, err := os.Stat(app.Paths.MiseGlobalFragmentFile()); !os.IsNotExist(err) {
 		t.Fatalf("state lock refusal wrote the fragment: %v", err)

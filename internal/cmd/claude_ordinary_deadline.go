@@ -43,7 +43,7 @@ func (app *App) ordinaryClaudeDeadlineIdentity(ctx context.Context, capture acco
 	home := filepath.Join(app.Env.Home, ".claude")
 	if app.realToolHome(constants.ToolClaude) != home || app.checkNamedGlobalClaudeStore() != nil ||
 		checkClaudeNativePolicy(app.Env.GOOS) != nil ||
-		validateClaudeAuthSettingsFiles(ctx, claudeAuthNative, filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json")) != nil {
+		validateClaudeAuthSettingsFiles(ctx, claudeAuthNative, "", filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json")) != nil {
 		return "", false
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".credentials.json")); !errors.Is(err, os.ErrNotExist) {

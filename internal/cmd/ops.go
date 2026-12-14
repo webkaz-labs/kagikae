@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -138,6 +139,10 @@ type toolPlan struct {
 	// switch-time freshness warning.
 	Meta     account.Account
 	Warnings []message
+	// Reference is the managed login generation a claude switch points the user
+	// settings at instead of copying the snapshot's credential; "" for a plan that
+	// copies (docs/CLI.md § kae use Semantics).
+	Reference string
 }
 
 // planTool resolves adapter, driver, and artifact specs for one tool.
@@ -308,6 +313,11 @@ func (app *App) createBackup(ctx context.Context, be secret.Backend, plans []too
 			})
 		}
 	}
+	// Every backup that covers claude records the reference, so a rollback to it
+	// writes back what it found; a claude backup without the field predates it.
+	if slices.Contains(meta.Tools, constants.ToolClaude) {
+		meta.ClaudeUserSettings = app.claudeUserSettingsForBackup()
+	}
 	if err := backup.Save(app.Paths.BackupsDir(), meta); err != nil {
 		return meta, l10n.Errorf("save backup metadata: %w", err)
 	}
@@ -355,7 +365,19 @@ func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.
 			return err
 		}
 	}
+	if meta.ClaudeUserSettings != nil && (only == nil || only[constants.ToolClaude]) {
+		return app.restoreClaudeUserSettingsRef(ctx, *meta.ClaudeUserSettings, false)
+	}
 	return nil
+}
+
+// restoreOwnBackup is applyBackup for a transaction that never writes the Claude
+// user settings reference (kae run -s, kae add) restoring the backup it just took:
+// the reference stays as it is, and only a rollback to that backup writes back the
+// value it recorded (docs/DATA-MODEL.md § Backups).
+func (app *App) restoreOwnBackup(ctx context.Context, be secret.Backend, meta backup.Meta, only map[string]bool) error {
+	meta.ClaudeUserSettings = nil
+	return app.applyBackup(ctx, be, meta, only, false)
 }
 
 // restoreRecord writes one backed-up artifact back to its live location.
@@ -399,6 +421,13 @@ func (app *App) rollbackTo(ctx context.Context, be secret.Backend, meta backup.M
 	}
 	if err := clearUnrecordedIdentity(ctx, app.Env.Keychain(), meta, current); err != nil {
 		return l10n.Errorf("clear a stale identity cache: %w", err)
+	}
+	// A claude backup without the field predates it, when every transaction covering
+	// claude wrote the global login item this restore put back, which ordinary claude
+	// reads only while the user settings name no other login: point a reference kae
+	// wrote back at the ordinary login (docs/DATA-MODEL.md § Backups).
+	if meta.ClaudeUserSettings == nil && slices.Contains(meta.Tools, constants.ToolClaude) {
+		return app.restoreClaudeUserSettingsRef(ctx, backup.SettingsRef{}, true)
 	}
 	return nil
 }

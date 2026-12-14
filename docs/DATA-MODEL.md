@@ -36,7 +36,8 @@ as `custom`, without its contents.
 | Codex shared-config source | `isolation/global/codex/<account>/.shared-run/.kae-shared-source` under the data directory. This private file holds the resolved absolute source path as text. A fresh launch records it after validating the shared links. See [Codex shared-config relogin](CLI.md#codex-shared-config-relogin) for earlier stores. |
 | selected Claude shared-config login | `isolation/global/claude/<account>/.shared-run/.native-login/` under the data directory. The private `active` file names the selected `store-<id>` directory. Each directory has its own Claude credential namespace. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
 | observed Claude shared-config login deadline | Private `login-deadline.json` beside the selected Claude store's `active` file. It holds the official date or null, observation time and local binding digest. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
-| observed ordinary Claude login deadline | Private `ordinary-login-deadline.json` in the registered account directory. It holds the stored date or null, observation time and a local binding to the verified Keychain item revision. See [Automatic login maintenance](CLI.md#automatic-login-maintenance). |
+| observed ordinary Claude login deadline | Private `ordinary-login-deadline.json` in the registered account directory. It holds the stored date or null, observation time and a local binding to the verified Keychain item revision. The date is the sign-in's upper bound, not evidence that the login still works. See [Automatic login maintenance](CLI.md#automatic-login-maintenance). |
+| Claude login revisions | Private `claude-login-revisions.json` in the data directory: when each managed Claude login item last changed, recorded when kae publishes its deadline, without any credential value. See § Claude login revisions |
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
 | scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |
@@ -338,6 +339,11 @@ pointer = "/oauthAccount"
 secret_ref = "claude/main/oauth_account"
 ```
 
+A `[claude_store_harvest]` table an earlier kae wrote, which marked a later login a
+switch harvested and then refused to copy, is ignored and dropped at the next save:
+no claude route copies a snapshot to the global login any more
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account store).
+
 `tool` names the `<tool>` directory the file sits in. Reading a file whose `tool`
 is empty or names another tool is an error, as for a file that does not parse.
 An inventory command (`kae ls`, `kae status`) fails with that file named; a
@@ -593,7 +599,12 @@ exports, and the bound `dir` for a directory. A directory record has
 `bound_as` when the fragment still names an account's earlier name after
 `kae account rename`. The global record applies only while `synced` names its
 account. `kae account rename` moves the `account` of every record of the old
-name to the new one and keeps `login_dir`.
+name to the new one and keeps `login_dir`. The key `real-home` records the
+reference kae wrote into the real Claude home's user settings
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): `login_dir` is the value
+written, empty after a restore of an absent entry, and `previous` the value it
+replaced, both of which kae treats as its own. `previous_absent` is `true` when
+that write replaced no entry; `previous` then names no value of kae's.
 
 The optional `claude_login_places` maps a renamed Claude account to `from`, the
 account name whose shared-run home still holds its managed login
@@ -602,9 +613,10 @@ account's own login publishes a generation under its own name, when the
 account is renamed back to `from`, and when the account is removed.
 
 `state_version` is the state file's own version, separate from the report
-`schema_version`. kae writes `2` while `claude_managed_bindings` or
-`claude_login_places` holds an entry and omits the field otherwise, which reads
-as `1`. Decoding refuses a
+`schema_version`. kae writes `3` while `claude_managed_bindings` holds the
+`real-home` entry, which a kae that knows version `2` would take for a bound
+directory, `2` while `claude_managed_bindings` or `claude_login_places`
+holds another entry, and omits the field otherwise, which reads as `1`. Decoding refuses a
 higher version, saying a newer kae wrote it, so no command drops records it
 does not know; the strict readers of quota sources and managed renewal treat
 such a file as unsafe. kae v0.25.0 and earlier do not know the field and read
@@ -621,9 +633,11 @@ reads that reject unknown state members stop as unsafe.
 
 The optional `claude_shared_selection` records the time of the last Claude
 shared selection and a scope identifier derived from its account and environment.
-The statusline uses it for later direct launches. It also records recent
-temporary shared `run -s` intervals. An ordinary Claude process launched or
-running during one cannot claim the shared account. Linux uses the boot-time
+The statusline uses it for later direct launches. Its `temporary_runs` are the
+intervals during which a `run -s` of an earlier kae copied a claude login into the
+global login; a claude `run -s` now changes no global login and adds none. An
+ordinary Claude process launched or running during a recorded one cannot claim the
+shared account. Linux uses the boot-time
 clock and boot identifier for these comparisons. Account-owned statusline
 windows are stored at `accounts/claude/<account>/usage-exact.json` with an
 opaque owner tag tied to Claude's account and organization identity. A token
@@ -743,6 +757,40 @@ fragment is deleted; an existing symlink is retained with an empty target. The r
 state between `use -i` and `run -i` is always visible. `kae use --auto` reads this
 selection to retain its mode/account; it introduces no additional persisted
 selection field.
+
+## Claude login revisions
+
+`claude-login-revisions.json` in the data directory records which Claude login
+item changed when, so a report can say which login was updated last
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). It is a private JSON
+object, written atomically with mode `0600` under its own lock, with
+`schema_version` `1` and a `revisions` list. Each entry has:
+
+- `place`: `managed:<account>/<generation>` for a generation of an account's
+  managed login;
+- `service`: the SHA-256 of the item's Keychain service name, never the name
+  or a path;
+- `modified`: the item's whole-second modification time, read without the
+  password;
+- `observed_at` and `observer`: when and by which kae route the time was
+  read.
+
+Only routes that already write publish an entry: at the moment they publish a
+login deadline observation for the generation, `relogin` (`kae relogin` of a
+managed login), `relogin_watch` (the scheduled browser renewal) and `launch`
+(a managed launch's deadline check: `--shared-config` and
+`run -i --managed-login`); and `use`, after `kae use` points the user settings
+at the generation. Read-only commands, such as
+`kae ls`, `kae doctor`, `kae quota`, `kae quota watch --local-only` and the
+Desktop app's reads, neither write the file nor take its lock. The places of an
+account's credential store and of the ordinary login, and the `kae run -s`
+observer, come with those callers.
+
+An entry is added only when the place's modification time or service differs
+from its latest entry, and each place keeps its latest eight entries. A busy
+lock or a failed write skips the entry without a warning; the file is a
+record, not an input to any decision yet. An unreadable or unknown file is
+replaced by the next entry.
 
 ## Quota history
 
@@ -945,6 +993,20 @@ routes a JSONC target (e.g. Copilot's commented `config.json`) through
 the comment-preserving patch on restore instead of the plain-JSON path, which
 would reject the leading `//` comments. All are omitted for artifacts that do not
 need them and are absent in backups written before the field existed.
+
+Every backup that covers claude — a switch, `kae run -s`, `kae add` and the
+pre-rollback backup of a rollback — also carries `claude_user_settings`, the user
+settings reference ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)) as the backup
+found it: `present` and, when present, `value`, the login directory path, or
+`unread: true` when kae could not read the settings, which a restore then leaves as
+they are. It is no secret and lives in the metadata. A failed switch and a rollback
+write it back through the reference writer as [CLI.md](CLI.md) § kae use Semantics
+describes; `kae run -s` and `kae add`, which never write the reference, leave it
+alone when they restore their own backup. The field's absence is what marks a backup
+from before it existed, when every transaction that covered
+claude wrote the global login item: a rollback to such a backup turns a reference kae
+wrote into the empty value, which selects the global login item that backup
+restored.
 
 Every field here is a **fact about the captured artifact**, needed to write it
 back. Restore *policy* is deliberately not recorded: whether losing a payload is

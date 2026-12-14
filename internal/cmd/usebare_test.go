@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/config"
@@ -31,7 +30,7 @@ func applyTestApp(t *testing.T, envVars map[string]string) *App {
 }
 
 func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
-	app := applyTestApp(t, nil)
+	app := applyClaudeTestApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatJSON}
 
@@ -63,10 +62,7 @@ func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
 	if !report.Results[0].Applied || report.Results[0].SessionAdoption != constants.SwitchSessionAdoptionUnverified {
 		t.Fatalf("switch did not distinguish session adoption from the applied default: %s", out)
 	}
-	creds := readFile(t, app.Env.Home+"/.claude/.credentials.json")
-	if !strings.Contains(creds, mainToken) {
-		t.Fatalf("credentials not switched: %s", creds)
-	}
+	wantClaudeReference(t, app, "main")
 
 	// Re-running is a no-op again.
 	code, out = captureStdout(t, func() int { return runUseBare(ctx, app, opts, false, "main", false) })
@@ -77,7 +73,7 @@ func TestBareUseNoOpTakesNoLockAndApplyTakesLock(t *testing.T) {
 }
 
 func TestBareUseQuietSuppressesSuccessOutput(t *testing.T) {
-	app := applyTestApp(t, nil)
+	app := applyClaudeTestApp(t, nil)
 	ctx := context.Background()
 
 	code, out := captureStdout(t, func() int { return runUseBare(ctx, app, commonOpts{Format: formatText}, false, "main", true) })

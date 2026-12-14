@@ -98,7 +98,7 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 	if err != nil || !current(ctx) {
 		return scheduledClaudeDeadline{}, os.ErrInvalid
 	}
-	app.saveClaudeLoginDeadline(ctx, capture, home, proof.revision, observed, observedAt, proof.owner, current)
+	app.saveClaudeLoginDeadline(ctx, capture, home, proof.revision, observed, observedAt, proof.owner, constants.ClaudeRevisionObserverWatch, current)
 	return scheduledClaudeDeadline{latest: observed.Latest, revision: proof.revision, current: current}, nil
 }
 

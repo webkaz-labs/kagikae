@@ -134,6 +134,7 @@ func TestStatusShowsActiveAccountIdentity(t *testing.T) {
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("capture: %s", out)
 	}
+	enrollClaudeManagedLogins(t, app, "main")
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("switch: %s", out)
 	}
@@ -173,6 +174,7 @@ func seedIdentityAccount(t *testing.T, app *App) {
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("capture: %s", out)
 	}
+	enrollClaudeManagedLogins(t, app, "main")
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
 		t.Fatalf("switch: %s", out)
 	}
@@ -206,8 +208,8 @@ func TestAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 	wantDefault := map[string]string{
 		"status":    "Tool Account Auth Credential Notes",
 		"accounts":  "Tool Account Active Credential Captured",
-		"ls":        "Tool Account Global selection Login estimate",
-		"ls claude": "Tool Account Global selection Login estimate",
+		"ls":        "Tool Account Global selection Login ends by",
+		"ls claude": "Tool Account Global selection Login ends by",
 	}
 	for name, run := range accountTableRunners(context.Background(), app) {
 		code, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
@@ -240,7 +242,7 @@ func TestStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 		_, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
 		credentialLabel := "Credential"
 		if strings.HasPrefix(name, "ls") {
-			credentialLabel = "Login estimate"
+			credentialLabel = "Login ends by"
 		}
 		if strings.Contains(out, "Tool ") || !strings.Contains(out, "  "+credentialLabel) {
 			t.Fatalf("%s should be stacked at 20 columns:\n%s", name, out)

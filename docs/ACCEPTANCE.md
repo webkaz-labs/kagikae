@@ -2624,6 +2624,20 @@ configuration directory, or in either project settings file, left the request
 on the process's directory. This checks request routing with fictional
 credentials only.
 
+On 2026-12-14, stock Claude Code 2.1.346 repeated that setup with three
+credential directories, a sandbox that denied the Keychain and a loopback
+custom endpoint. At start, `--settings` won over the user settings, and the
+user settings won over the process environment. This held for `--settings`
+given as inline JSON and as a file. A `--settings` value without `env` left
+the user settings in effect. One running `-p --input-format stream-json`
+process then received turns while the user settings changed between them.
+When the value changed to another directory, the next turn used that
+directory's login. When the key was removed, the process stayed on the last
+value and did not return to the process environment. With `--settings`, the
+process kept the `--settings` directory through a change of the user
+settings. This checks precedence and live rereading with fictional
+credentials only.
+
 A 2026-12-07 follow-up used a broker to map stock Claude Code 2.1.332's
 default logical Keychain service to one item in a disposable macOS Keychain.
 Creating the disposable Keychain left the default and search list unchanged.
@@ -7972,10 +7986,13 @@ Premise for the `kae use` and `kae run -s` decision: an `env` entry for
 such an entry moves a request to the named directory's login with fictional
 credentials, and that `claude auth status` reports the cached identity rather
 than the login that served a request. This procedure records the production
-Keychain result and two effects on kae's routes. The shared-config launcher
-links `settings.json` from the normal Claude home and refuses this key in it
-(`checkClaudeAuthSettingsFiles`). A `kae pin -s` directory links the same
-file, so the entry would apply there over the binding's own variable. `kae run -i`
+Keychain result and two effects on kae's routes. Before the user settings reference, the shared-config launcher linked
+`settings.json` from the normal Claude home and refused this key in it, and a
+`kae pin -s` directory linked the same file, so the entry would have applied
+there over the binding's own variable. Kae-owned directories now hold a copy
+without the entry while the real file has one
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)); steps 4 and 6 check that
+on the real machine. `kae run -i`
 uses the isolated home's own `settings.json` unless `isolated_shared_items`
 lists it, so the entry neither applies there nor is refused.
 
@@ -8072,8 +8089,9 @@ lists it, so the entry neither applies there nor is refused.
 - **Pass:** the observations are recorded and every restore check passes. Routing to `G` is shown only when step 3 or step 6 advanced
   `expiresAt` at `S` and left the other item unchanged; without an observed
   renewal, record routing as unproven. A reply alone does not show routing.
-  The expected step 4 results are a refusal (`unsafe_refused`, exit 10) for
-  shared-config and a launch for `run -i`; record any difference.
+  The expected step 4 results are a launch for shared-config that stays on
+  `side`'s own credential directory through `--settings`, and a launch for
+  `run -i`; record any difference.
 - **Stop:** restore immediately when step 3 or step 6 reports not logged in
   or shows a dialog, and when step 6 changes the default item. Start no Claude
   process other than the steps' own while the entry is in place, and never
@@ -8087,7 +8105,11 @@ Not run. On 2026-12-14 the person decided the `kae use` and `kae run -s`
 target without this procedure ([ROADMAP.md](ROADMAP.md) § Per-account
 credential store convergence), so the production Keychain result and both
 effects on kae's routes remain untested. Use the procedure when a report
-from those routes calls the decision into question.
+from those routes calls the decision into question. Since `kae use` writes the
+reference itself ([CLI.md](CLI.md) § kae use Semantics), its live check is a
+person's `kae use claude <account>` after installation, followed by one ordinary
+`claude` request: the selected generation's item advances and the default item
+does not, and a bound directory still runs as its own account.
 
 ## Keychain preflight outside the login session (2026-12-11)
 

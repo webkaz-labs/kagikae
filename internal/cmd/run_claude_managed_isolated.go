@@ -95,7 +95,7 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 		err = sharedLoginRequired(constants.ToolClaude, account)
 	}
 	if err == nil {
-		err = validateClaudeAuthSettings(ctx, managed.dir, app.Env.Home, claudeAuthNative)
+		err = validateClaudeAuthSettings(ctx, managed.dir, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile())
 	}
 	if err == nil {
 		managed.expected, err = app.savedClaudeIdentityDigest(ctx, account)
@@ -109,11 +109,16 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 	if err == nil {
 		err = native.checkClaudeNativeRunLogin(ctx, app.Paths.DataDir, account, managed.dir, binary)
 	}
+	if err == nil {
+		// The generation also goes in --settings, which wins over a reference in the
+		// real user settings that a run from the home directory reads as its project's.
+		child, err = app.withCredentialSettings(append([]string{binary}, child[1:]...), managed.dir)
+	}
 	if err != nil {
 		lease.Release()
 		return claudeManagedCredential{}, nil, err
 	}
-	return managed, append([]string{binary}, child[1:]...), nil
+	return managed, child, nil
 }
 
 // readProfile reads the selected generation's profile and requires it to name
@@ -265,7 +270,7 @@ func (managed *claudeManagedCredential) confirm(ctx context.Context, app *App, a
 	if err := app.prepareClaudeSharedDirs(home, managed.dir, realHome, dataRoot, false); err != nil {
 		return err
 	}
-	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
+	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return err
 	}
 	if err := claudeHomeNames(account, home, managed.expected); err != nil {

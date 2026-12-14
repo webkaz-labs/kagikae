@@ -50,8 +50,8 @@ func TestJapaneseAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {
 	wantDefault := map[string]string{
 		"status":    "ツール アカウント 認証 認証情報 備考",
 		"accounts":  "ツール アカウント 有効 認証情報 登録日時",
-		"ls":        "ツール アカウント 全体選択 ログインの目安",
-		"ls claude": "ツール アカウント 全体選択 ログインの目安",
+		"ls":        "ツール アカウント 全体選択 ログインの上限",
+		"ls claude": "ツール アカウント 全体選択 ログインの上限",
 	}
 	for name, run := range accountTableRunners(context.Background(), app) {
 		code, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
@@ -103,7 +103,7 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 	lines := strings.Split(out, "\n")
 	want := []string{
 		"アカウント:",
-		"ツール アカウント 全体選択 ログインの目安",
+		"ツール アカウント 全体選択 ログインの上限",
 		"claude main * " + ordinaryDate + "（通常起動）",
 		"claude alt 確認できず（管理起動）",
 		"claude side " + managedDate + "（管理起動）",
@@ -154,7 +154,7 @@ func TestJapaneseStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.
 		_, out := captureStdout(t, func() int { return run(commonOpts{Format: formatText}) })
 		credentialLabel := "認証情報"
 		if strings.HasPrefix(name, "ls") {
-			credentialLabel = "ログインの目安"
+			credentialLabel = "ログインの上限"
 		}
 		if strings.Contains(out, "ツール ") || !strings.Contains(out, "  "+credentialLabel) {
 			t.Fatalf("%s should be stacked at 20 columns:\n%s", name, out)

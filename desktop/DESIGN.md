@@ -201,15 +201,15 @@ Acceptance checks:
   leaves the provider and account visible in the heading, with Switch options
   when available. Put remaining capacity, the reset and the eligible estimate
   in each period card. Without an eligible estimate, a reason that comes from a
-  failed, refreshing, waiting, inactive or stale reading stays visible as a
-  short word in the warning color, such as "Reading failed" (「取得失敗」) or
+  failed, refreshing, waiting or inactive reading stays visible as a short
+  word in the warning color, such as "Reading failed" (「取得失敗」) or
   "Refreshing" (「更新中」); any other reason is a short state word or an info
   icon. The full reason is the tooltip and accessibility description and is
   listed in the estimate-and-response disclosure. Show the two periods side by
   side at standard text size when they fit, and stack them at narrower widths
   or larger text sizes. A single observation is a dated point in the
-  corresponding card. A replay with matching saved history uses the dated saved points. Keep provenance and
-  credential evidence available on demand. Close the card with Escape or a
+  corresponding card. A replay with matching saved history uses the dated
+  saved points. Keep provenance and credential evidence available on demand. Close the card with Escape or a
   click outside it, including on the selected row. The outside click only
   dismisses the card. Focus returns
   to that row. Put refresh and re-login beside the filters. The refresh
@@ -1206,13 +1206,12 @@ gives its recording time. The period card then leaves out its short
 unavailable state, so the period shows a single estimate statement; the reason
 stays in the card's tooltip, accessibility description and the
 estimate-and-response disclosure. A rejected authentication or a reason from a
-failed, refreshing, waiting, inactive or stale reading is not folded and keeps
-its warning word. When there are no live events, Outlook shows saved segments
-under their own heading. When every period of an
-account shares the same recording minute, its saved card shows that time once
-beside the account name; otherwise each period keeps its own. The card's
-accessibility description keeps each period's time. Each account's saved
-card opens that account's details and returns to Outlook like a limit event.
+failed, refreshing, waiting or inactive reading is not folded and keeps its
+warning word. When there are no live events, Outlook shows saved segments
+under their own heading. When every period of an account shares the same
+recording minute, its saved card shows that time once beside the account name;
+otherwise each period keeps its own. The card's accessibility description keeps
+each period's time. Each account's saved card opens that account's details and returns to Outlook like a limit event.
 This display is available during startup and in local-only
 mode. A gap, reset discontinuity or consumption decrease separates segments.
 

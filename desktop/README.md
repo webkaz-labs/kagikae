@@ -671,8 +671,8 @@ In the default mode, **Estimate and response details** shows the estimate's
 assumptions and recorded response time, or that the response time is unknown,
 and lists each period's unavailable reason. Beside the period, the reason is a
 short word or an info icon with the full text in its tooltip. A failed,
-refreshing, waiting, inactive or stale reading, and a rejected authentication,
-keep a short word such as "Reading failed" in the warning color. When a charted
+refreshing, waiting or inactive reading, and a rejected authentication, keep
+a short word such as "Reading failed" in the warning color. When a charted
 period's saved estimate sits under its chart, a reason of another kind shows
 nothing beside the period. With focus on the expanded disclosure, Escape closes
 it first.
@@ -1347,7 +1347,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 目安の時間が過ぎても使用率は変えません。
 通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻（不明な場合はその旨）、期間ごとの予測できない理由を確認できます。
 期間の横には理由を短い語か情報アイコンで示し、ポインタを重ねると全文を確認できます。
-取得の失敗、更新中、取得待ち、計測の停止、古い記録と認証の拒否は、「取得失敗」のような短い語を警告色で表示します。
+取得の失敗、更新中、取得待ち、計測の停止と認証の拒否は、「取得失敗」のような短い語を警告色で表示します。
 グラフがある枠で保存済みの予測をグラフの下に表示しているときは、それ以外の理由を期間の横に表示しません。
 展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
 予測があると一覧の時計に「~1h」のように最短の目安を表示します。

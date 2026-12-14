@@ -1092,6 +1092,22 @@ Its executable and LaunchAgent paths must be owned by the user or root.
 For installed Codex under a standard macOS Homebrew prefix, directory writes
 by the local admin group are also allowed.
 
+The plist's tool argument records the path enable found; it is not pinned.
+Before using Codex or Claude, a worker searches again in the fixed places
+enable searches ([CLI.md](CLI.md) § Automatic login maintenance) and applies
+the same check to each candidate after resolving symbolic links: an
+absolute, clean path to a regular executable file owned by the user or root
+and not writable by group or others, in directories owned by the user or
+root and not writable by others, where group write is allowed only for the
+macOS admin group under `/opt/homebrew` or `/usr/local`. A Claude
+candidate in a `shims` directory or named `mise` never counts. The mise
+route runs a `mise` that passed the same check, with `which claude` only,
+from the home directory with the worker's environment, and the path it
+prints goes through the check again. A worker never runs an executable that
+failed the check: with no candidate and no passing enabled path it records
+`job_binding_stale` and stops. The kae path is not searched again, because
+launchd starts the program the plist names.
+
 The Claude LaunchAgent uses its own affirmative choice, label, and pass
 lock. It binds canonical kae and Claude executable paths in a private
 plist and validates the worker's running image. A pending plist preserves

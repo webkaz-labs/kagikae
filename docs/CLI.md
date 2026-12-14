@@ -2865,11 +2865,26 @@ watch. Provider browser approval takes place in the official sign-in flow.
 The background job requires the default macOS login home, kagikae roots,
 and global Codex home, plus installed kae and Codex executables. On disable,
 an in-progress renewal can finish. Run disable again once it finishes to
-remove a remaining job, including before `kae uninstall`. If an update
-moves or removes one of the executables the job was enabled with, the job
-stops. Status reports `job_binding_stale` and prints the command that resumes
-it. For Codex, enable again to bind the current installed paths. When a
-previous version is still running, disable it before enabling the new version.
+remove a remaining job, including before `kae uninstall`.
+
+The job does not stay on the versioned Codex or Claude path it was enabled
+with. The Codex worker looks for Codex again each time it needs it, and each
+one-minute Claude pass looks for Claude again once. The search is the one
+enable uses: the executable on `PATH` (the worker's `PATH` is the system
+path), `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. For
+Claude it then tries mise: the `claude` shim on `PATH`, else mise's
+default shim directory `~/.local/share/mise/shims`, resolved with
+`mise which claude` by a trusted `mise` from the same directories. Every
+candidate passes the same trust check as enable
+([SECURITY.md](SECURITY.md) § Concurrency). When the search finds nothing
+that passes, the job keeps the enabled path while that path still passes.
+The registration, the job plist's arguments, does not change, so a job
+registered by an earlier version keeps working after an update without
+enable. If kae itself moved or no executable passes the check, the job
+stops. Status reports `job_binding_stale` and prints the command that
+resumes it. For Codex, enable again to bind the current installed paths.
+When a previous version is still running, disable it before enabling the
+new version.
 A worker that finds its binding stale records `job_binding_stale` in its check
 record, writes one line to standard error and exits. The Codex worker exits 0:
 launchd restarts it only after a failed exit, and a restart cannot repair the
@@ -2911,10 +2926,12 @@ Add `claude` after the action to select Claude's independent choice. The
 Claude job requires the default macOS login home, kagikae roots and Claude
 home, plus trusted installed kae and Claude executables. When available,
 `enable claude` registers a per-user job for one bounded pass every minute.
-The job binds to a trusted Claude executable. For a recognized mise shim,
-kae resolves the installed executable with `mise which claude` before
-registering the job. If the job is bound to another installation, disable
-it before enabling the new paths.
+The job records a trusted Claude executable at registration. For a
+recognized mise shim, kae resolves the installed executable with
+`mise which claude` before registering the job. Passes look for Claude
+again as described above. Enable keeps an existing registration of the same
+kae when only the Claude path differs. If the job is bound to another kae
+installation, disable it before enabling the new paths.
 Enable requires access to the installation lock beside the resolved kae
 executable. Pending and confirmed job plists must each fit in 4,096 bytes
 after XML escaping.
@@ -2938,9 +2955,9 @@ job file, `job_binding_missing` for a loaded label without its file, or
 reason such as `unsupported_environment`, `executable_untrusted`,
 `job_not_registered` or `job_binding_stale`. `job_binding_stale` means
 the choice is on but the job is bound to a kae or Claude executable that is
-now missing or untrusted, for example after mise removed the Claude version
-the job was enabled with. Enable refuses a job bound to another installation,
-so resume with `kae relogin --automatic disable claude`, then
+now missing or untrusted and no other trusted Claude is found, for example
+after Claude was uninstalled. Enable refuses a job bound to another kae
+installation, so resume with `kae relogin --automatic disable claude`, then
 `kae relogin --automatic enable claude`. Status is read-only and exits 0. Each pass selects
 one registered Claude account in rotation. For a previously enrolled
 shared-config store whose owner and path match, the job checks the sign-in

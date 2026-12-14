@@ -9,10 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
 const (
@@ -61,9 +59,8 @@ func (f accountStoreFixture) enrollMain(t *testing.T) {
 	enrollClaudeManagedLogin(t, f.app, "main", "main")
 }
 
-// runSharedMain runs `kae run -s claude main`, the route that still copies main's
-// snapshot into the global login. child, when set, runs as the child; a nil child
-// fails the test if the run starts it.
+// runSharedMain runs `kae run -s claude main`. child, when set, runs as the child; a
+// nil child fails the test if the run starts it.
 func (f accountStoreFixture) runSharedMain(t *testing.T, child func()) (int, string) {
 	t.Helper()
 	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
@@ -224,162 +221,21 @@ func claudeOwnedPayload(token string, expiresAt time.Time, user string) string {
 		`{"claudeAiOauth":{"accountUuid":"`+user+`","organizationUuid":"org-uuid","scopes":["user:inference"],`, 1)
 }
 
-// kae use saves the store's later login into the snapshot, goes on and leaves the
-// mark, without stopping on it again. kae run -s, which still copies the snapshot
-// into the global login, keeps stopping on the mark although the store now holds
-// the snapshot's own login, which alone would only warn.
-func TestRunSharedKeepsStoppingAfterTheUseHarvest(t *testing.T) {
-	f := newAccountStoreFixture(t)
-	f.enrollMain(t)
-	writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
-	for attempt := 1; attempt <= 2; attempt++ {
-		code, out, stderr := captureBoth(t, func() int {
-			return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
-		})
-		mustExit(t, constants.ExitOK, code, out+stderr)
-	}
-	metadata := readFile(t, filepath.Join(f.app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"))
-	if !strings.Contains(metadata, "[claude_store_harvest]") || !strings.Contains(metadata, "expires_at") {
-		t.Fatalf("account.toml has no harvest mark: %s", metadata)
-	}
-	for attempt := 1; attempt <= 2; attempt++ {
-		if code, out := f.runSharedMain(t, nil); code != constants.ExitUnsafeRefused || !strings.Contains(out, "kae saved it there") {
-			t.Fatalf("attempt %d: run -s after the harvest: exit %d: %s", attempt, code, out)
-		}
-		if got := f.live(t); !strings.Contains(got, sideToken) {
-			t.Fatalf("attempt %d copied the harvested login to the global login: %s", attempt, got)
-		}
-	}
-}
-
-// A later capture of the target gives its snapshot another capture time, so the
-// mark no longer matches and kae run -s only warns (docs/CREDENTIAL-RULES.md
-// § Checking the switch target's account store). A capture writes fresh
-// metadata; a write that kept the mark but moved captured_at ends it too.
-func TestRunSharedProceedsAfterALaterCapture(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		later func(t *testing.T, f accountStoreFixture, expires time.Time)
-	}{
-		{"capture", func(t *testing.T, f accountStoreFixture, expires time.Time) {
-			captureClaudeAt(t, f.app, "main", storeRefreshedToken, expires)
-		}},
-		{"captured_at moved under the mark", func(t *testing.T, f accountStoreFixture, _ time.Time) {
-			dir := f.app.Paths.AccountDir(constants.ToolClaude, "main")
-			acc, found, err := account.Load(dir)
-			if err != nil || !found || acc.ClaudeStoreHarvest == nil {
-				t.Fatalf("metadata = %+v, %v, %v; want the mark", acc, found, err)
-			}
-			acc.CapturedAt = acc.CapturedAt.Add(time.Hour)
-			if err := account.Save(dir, acc); err != nil {
-				t.Fatal(err)
-			}
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newAccountStoreFixture(t)
-			f.enrollMain(t)
-			expires := f.now.Add(8 * time.Hour)
-			writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, expires))
-			code, out, stderr := captureBoth(t, func() int {
-				return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
-			})
-			mustExit(t, constants.ExitOK, code, out+stderr)
-			if code, out := f.runSharedMain(t, nil); code != constants.ExitUnsafeRefused {
-				t.Fatalf("the mark must stop run -s before the later capture: exit %d: %s", code, out)
-			}
-			later := f.now.Add(time.Hour)
-			f.app.Now = func() time.Time { return later }
-			tc.later(t, f, expires)
-			if code, out := f.runSharedMain(t, func() {}); code != constants.ExitOK || !strings.Contains(out, "holds the same login as its snapshot") {
-				t.Fatalf("after a later capture run -s must only warn: exit %d: %s", code, out)
-			}
-		})
-	}
-}
-
-// The mark stops kae run -s only while the store holds the harvested login itself: a
-// store emptied after the harvest, or one holding another, earlier login, holds no
-// second copy of it, so the run applies the snapshot instead of saying the store
-// holds a later login.
-func TestRunSharedIgnoresTheHarvestMarkWithoutAStoreLogin(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		store func(f accountStoreFixture) error
-	}{
-		{"store emptied", func(f accountStoreFixture) error { return os.Remove(f.storeFile) }},
-		{"store holds another earlier login", func(f accountStoreFixture) error {
-			return os.WriteFile(f.storeFile, []byte(claudeOAuthPayload(storeOtherToken, f.now.Add(2*time.Hour))), 0o600)
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newAccountStoreFixture(t)
-			f.enrollMain(t)
-			writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
-			code, out, stderr := captureBoth(t, func() int {
-				return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
-			})
-			mustExit(t, constants.ExitOK, code, out+stderr)
-			if err := tc.store(f); err != nil {
-				t.Fatal(err)
-			}
-			var applied string
-			code, out = f.runSharedMain(t, func() { applied = f.live(t) })
-			mustExit(t, constants.ExitOK, code, out)
-			if strings.Contains(out, "holds a later login") {
-				t.Fatalf("the store was reported as holding a later login: %s", out)
-			}
-			if !strings.Contains(applied, storeRefreshedToken) {
-				t.Fatalf("global login during the run %s, want the harvested login", applied)
-			}
-		})
-	}
-}
-
-// A store nothing reads is not read: the bind's reader is gone, and a read of the store
-// would now fail, so kae run -s of main applies the snapshot and says nothing about the
-// store. main has no managed login here, whose home would read the store.
-func TestRunSharedLeavesAStoreNothingReads(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads a mode-0 file")
-	}
-	f := newAccountStoreFixture(t)
-	if err := os.RemoveAll(filepath.Join(f.app.Paths.IsolationDir(), paths.PinID(f.boundDir))); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(f.storeFile, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(f.storeFile, 0o600) })
-	var applied string
-	code, out := f.runSharedMain(t, func() { applied = f.live(t) })
-	mustExit(t, constants.ExitOK, code, out)
-	if strings.Contains(out, "credential store") {
-		t.Errorf("nothing to report, and the run said: %s", out)
-	}
-	if !strings.Contains(applied, mainToken) {
-		t.Errorf("global login during the run %s, want main's snapshot", applied)
-	}
-}
-
-// `kae run -s` and `kae use --auto` reach the same check. run -s refuses on the
-// incident's store before it writes the global login and names an isolated run, which
-// reads the account store without a copy; use --auto saves the later login and goes on
-// without writing the global login.
+// `kae run -s` and `kae use --auto` reach the same check: each saves the incident's
+// later login into the snapshot and goes on without writing the global login, run -s
+// with its child on the managed login.
 func TestRunSharedAndUseAutoCheckTheTargetAccountStore(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		run  func(ctx context.Context, app *App, opts commonOpts) int
 		exit int
-		say  string
 	}{
 		{
 			name: "run -s",
 			run: func(ctx context.Context, app *App, opts commonOpts) int {
 				return runRun(ctx, app, opts, runModeShared, constants.ToolClaude, "main", []string{"claude"})
 			},
-			exit: constants.ExitUnsafeRefused,
-			say:  "run: kae run -i claude main",
+			exit: constants.ExitOK,
 		},
 		{
 			name: "use --auto",
@@ -396,18 +252,17 @@ func TestRunSharedAndUseAutoCheckTheTargetAccountStore(t *testing.T) {
 			f.enrollMain(t)
 			writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-				t.Fatal("the child must not start on a refused run")
+				if got := f.live(t); !strings.Contains(got, sideToken) {
+					t.Errorf("the child must not see a copy in the global login: %s", got)
+				}
 				return 0, nil
 			})
 			for attempt := 1; attempt <= 2; attempt++ {
-				// A second run -s finds the login already saved and stops on the mark.
+				// A second run finds the login already saved and goes on the same way.
 				code, out, stderr := captureBoth(t, func() int {
 					return tc.run(context.Background(), f.app, commonOpts{Format: formatText})
 				})
 				mustExit(t, tc.exit, code, out+stderr)
-				if tc.say != "" && (!strings.Contains(out+stderr, tc.say) || !strings.Contains(out+stderr, "kae saved it there")) {
-					t.Errorf("attempt %d: want %q and the saved login in: %s", attempt, tc.say, out+stderr)
-				}
 			}
 			if got := f.live(t); !strings.Contains(got, sideToken) {
 				t.Errorf("the global login must be left alone: %s", got)

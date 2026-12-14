@@ -218,11 +218,21 @@ func withClaudeCredentialSettings(child []string, credDir string, named bool) ([
 		if json.Unmarshal([]byte(child[i+1]), &settings) != nil || settings == nil {
 			return nil, refusal
 		}
-		env, err := json.Marshal(map[string]string{claudeadapter.EnvSecureStorageDir: credDir})
+		// Merged into the child's own env entries, which it keeps.
+		env := map[string]json.RawMessage{}
+		if raw, ok := settings["env"]; ok && (json.Unmarshal(raw, &env) != nil || env == nil) {
+			return nil, refusal
+		}
+		dir, err := json.Marshal(credDir)
 		if err != nil {
 			return nil, refusal
 		}
-		settings["env"] = env
+		env[claudeadapter.EnvSecureStorageDir] = dir
+		envJSON, err := json.Marshal(env)
+		if err != nil {
+			return nil, refusal
+		}
+		settings["env"] = envJSON
 		merged, err := json.Marshal(settings)
 		if err != nil {
 			return nil, refusal

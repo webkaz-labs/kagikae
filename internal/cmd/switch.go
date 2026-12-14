@@ -268,12 +268,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 					return nil, err
 				}
 			}
-			// Read-only here: the refusal a real switch would give, without its harvest.
-			checks, err := app.checkTargetAccountStores(ctx, be, plans, accountStoreMode{force: opts.Force}, useAccountStoreRemedy)
-			if err != nil {
-				return nil, err
-			}
-			withAccountStore(report.Results, plans, checks)
+			// Read-only here: what a real switch would find, without its harvest.
+			withAccountStore(report.Results, app.checkTargetAccountStores(ctx, be, plans, false))
 		}
 		withFreshness(report.Results, snapFresh)
 	} else if beErr != nil {
@@ -333,13 +329,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			return nil, err
 		}
 	}
-	// Before the backup and the first live write: a refusal here leaves nothing behind
-	// but the harvest, which is the point of it.
-	checks, err := app.checkTargetAccountStores(ctx, be, plans, accountStoreMode{harvest: true, force: opts.Force}, useAccountStoreRemedy)
-	if err != nil {
-		return nil, err
-	}
-	withAccountStore(report.Results, plans, checks)
+	// Before the backup and the first live write.
+	withAccountStore(report.Results, app.checkTargetAccountStores(ctx, be, plans, true))
 	applied := make([]toolPlan, len(plans))
 	for i, plan := range plans {
 		applied[i] = referenceApplyPlan(plan)
@@ -397,8 +388,6 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		}
 		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
 	}
-	// --force copied each later login, so the stop it skipped ends with the switch.
-	app.clearForcedStoreHarvests(plans, checks)
 	for _, plan := range plans {
 		if plan.Reference != "" {
 			app.noteClaudeReferenceRevision(ctx, plan.Account, plan.Reference, constants.ClaudeRevisionObserverUse)

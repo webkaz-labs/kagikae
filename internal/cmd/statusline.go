@@ -273,49 +273,6 @@ func (app *App) recordClaudeSharedSelection(st *state.State, name string) {
 	st.ClaudeSharedSelection = &state.ClaudeSharedSelection{Scope: claudeRunScope(name, app.Env.Getenv), At: at, BootID: bootID}
 }
 
-func (app *App) beginTemporaryClaudeSelection(before *state.State) (func(), error) {
-	name := before.Active[constants.ToolClaude]
-	if sel := before.ClaudeSharedSelection; sel == nil || sel.Scope != claudeRunScope(name, app.Env.Getenv) {
-		return nil, nil
-	}
-	mark := func(start bool) error {
-		_, err := app.mutateState(func(st *state.State) {
-			sel := st.ClaudeSharedSelection
-			if sel == nil || sel.Scope != before.ClaudeSharedSelection.Scope || st.Active[constants.ToolClaude] != name {
-				return
-			}
-			at, bootID := claudeSelectionClock(app.Now())
-			if at.IsZero() || bootID != sel.BootID {
-				st.ClaudeSharedSelection = nil
-				return
-			}
-			if start {
-				const limit = 16
-				if n := len(sel.Temporary); n == limit {
-					first := sel.Temporary[0]
-					if first.To.IsZero() {
-						st.ClaudeSharedSelection = nil
-						return
-					}
-					sel.At = first.To
-					sel.Temporary = sel.Temporary[1:]
-				}
-				sel.Temporary = append(sel.Temporary, state.ClaudeTemporaryRun{From: at})
-			} else if n := len(sel.Temporary); n > 0 {
-				sel.Temporary[n-1].To = at
-			}
-		})
-		return err
-	}
-	if err := mark(true); err != nil {
-		return nil, err
-	}
-	return func() {
-		// An unclosed interval vetoes future direct observations until the next selection.
-		_ = mark(false)
-	}, nil
-}
-
 func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapter.Env, parent int, now time.Time,
 	startedAt func(context.Context, int) claudeLaunchTime, prepare func(string),
 ) (string, *lock.Lock, string) {

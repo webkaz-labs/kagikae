@@ -4070,7 +4070,7 @@
           "type": "integer"
         },
         "harvested": {
-          "description": "The snapshot holds the later login a switch saved from the store: this switch's harvest, or an earlier switch's that stopped and is still the snapshot.",
+          "description": "This switch saved the store's later login into the snapshot.",
           "type": "boolean"
         }
       }

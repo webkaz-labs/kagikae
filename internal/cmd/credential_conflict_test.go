@@ -15,7 +15,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/backup"
-	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -239,63 +238,6 @@ func TestRunSharedDeclinesAMixedCodexLogin(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Two tools declined by one run, for different reasons: each warning and each
-// remedy belongs to its own plan, and one backup covers both.
-func TestRunSharedDeclinesTwoToolsAtOnce(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-	writeFile(t, codexAuthFile(app), consistentLogin(conflictAcctMain, "rt-main"))
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
-	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{"claude": "main", "codex": "main"}}
-
-	const foreign = "sk-ant-oat01-FOREIGN-LOGIN"
-	mixed := mixedCodexLogins["every token main's"]
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaude(t, app, foreign, "stranger")
-		writeFile(t, codexAuthFile(app), mixed)
-		return 0, nil
-	})
-	code, out, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "all", "main", []string{"claude"})
-	})
-	mustExit(t, constants.ExitOK, code, out)
-
-	lines := strings.Split(strings.TrimSpace(stderr), "\n")
-	pairs := map[string][2]string{
-		"claude": {
-			"the live claude identity is not the one kae applied for claude/main",
-			"to keep it as its own account, run: kae rollback --to ",
-		},
-		"codex": {
-			"so kae cannot file it as codex/main; snapshot codex/main left unchanged",
-			"may need a fresh codex login",
-		},
-	}
-	for tool, want := range pairs {
-		i := -1
-		for k, line := range lines {
-			if strings.Contains(line, want[0]) {
-				i = k
-			}
-		}
-		if i < 0 || i+1 >= len(lines) || !strings.Contains(lines[i+1], want[1]) || !strings.Contains(lines[i+1], " "+tool+" ") {
-			t.Errorf("%s: its reason must be followed by its own remedy: %q", tool, stderr)
-		}
-	}
-	meta, found, err := backup.Latest(app.Paths.BackupsDir())
-	if err != nil || !found || meta.Reason != constants.BackupReasonRunUnattributable || len(meta.Tools) != 2 {
-		t.Fatalf("one backup must cover both declined tools: %+v found=%v err=%v", meta, found, err)
-	}
-	if !backupHolds(t, app, meta.ID, "codex", rotatedRefresh) || !backupHolds(t, app, meta.ID, "claude", foreign) {
-		t.Errorf("backup %s must hold both declined logins", meta.ID)
-	}
-	assertNoConflictPII(t, stderr+out)
 }
 
 // doctorConflictRows runs doctor --json for codex and returns the

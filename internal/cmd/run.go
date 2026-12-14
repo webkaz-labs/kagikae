@@ -13,6 +13,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -918,13 +919,9 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			value := original.Getenv(key)
 			return value, original.IsSet(key)
 		}
-		for _, key := range []string{isolationEnvVar(constants.ToolClaude), credentialEnvVar(constants.ToolClaude)} {
-			if original.IsSet(key) && !global.IsSet(key) {
-				childEnv = append(childEnv, key)
-			}
+		if key := isolationEnvVar(constants.ToolClaude); original.IsSet(key) && !global.IsSet(key) {
+			childEnv = append(childEnv, key)
 		}
-		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(target.Account, app.Env.Getenv))
-		childEnv = append(childEnv, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
 		break
 	}
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)
@@ -952,39 +949,50 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	if err != nil {
 		return 0, err
 	}
-	// The same check as a switch, before the backup: the child would otherwise run on a
-	// copy of a login the account's credential store holds too. No --force here, because
-	// an isolated run reaches that login without a copy.
-	checks, err := app.checkTargetAccountStores(ctx, be, plans, accountStoreMode{harvest: true}, runAccountStoreRemedy)
+	// A claude child runs on the account's managed login, held under its lease for the
+	// child run, and the claude plan keeps only the identity artifacts it may write back.
+	loginDir, releaseLease, err := app.adoptRunClaudeReference(ctx, plans)
 	if err != nil {
 		return 0, err
 	}
-	for i, check := range checks {
-		if w := check.warning(plans[i]); !w.Empty() {
-			warnf("%s: %s", plans[i].Tool, w)
+	defer releaseLease()
+	var identityBefore []artifact.Value
+	if loginDir != "" {
+		if childCmd, err = app.runClaudeReferenceChild(childCmd, claudeTarget, loginDir); err != nil {
+			return 0, err
 		}
+		credential := credentialEnvVar(constants.ToolClaude)
+		scope := claudeRunScope(claudeTarget, func(key string) string {
+			if key == credential {
+				return loginDir
+			}
+			return app.Env.Getenv(key)
+		})
+		childEnv = append(childEnv, credential+"="+loginDir, constants.EnvKaeClaudeRunAccount+"="+scope)
+		childEnv = append(childEnv, app.claudeLoginBrowserEnv(constants.ToolClaude, claudeTarget)...)
 	}
+	// The same check as a switch, before the backup: it files a later login of the
+	// account's credential store into its snapshot and stops nothing.
+	app.checkTargetAccountStores(ctx, be, plans, true)
 	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonRun)
 	if err != nil {
 		return 0, err
 	}
 
-	var endTemporary func()
-	if claudeTarget != "" {
-		endTemporary, err = app.beginTemporaryClaudeSelection(st)
-		if err != nil {
-			return 0, err
-		}
-	}
 	appliedTools := map[string]bool{}
 	for _, plan := range plans {
+		if plan.Reference != "" {
+			// Read after the backup: the identity the child may rewrite, which the
+			// backup holds.
+			if identityBefore, _, err = readLiveValues(ctx, app.Env.Keychain(), plan.Specs); err != nil {
+				identityBefore = nil
+			}
+			continue
+		}
 		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
 			appliedTools[plan.Tool] = true
 			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)
-			}
-			if endTemporary != nil {
-				endTemporary()
 			}
 			return 0, errf(exitOf(err), "apply %s"+restoredFromBackup, plan.Tool, meta.ID, err)
 		}
@@ -1032,7 +1040,9 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// below and the restore after it must act on the store the tool reads now
 	// (refreshPlan).
 	for i := range plans {
-		plans[i] = app.refreshPlan(ctx, plans[i])
+		if plans[i].Reference == "" {
+			plans[i] = app.refreshPlan(ctx, plans[i])
+		}
 	}
 
 	// Recapture: the child may have refreshed OAuth tokens; persist them into
@@ -1085,6 +1095,10 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	}
 	var declined []declinedRecapture
 	for _, plan := range plans {
+		if plan.Reference != "" {
+			// The child refreshed the managed login, which is no snapshot's copy.
+			continue
+		}
 		values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
 		if err != nil {
 			warnRecaptureFailed(plan.Tool, plan.Account, err)
@@ -1157,14 +1171,22 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		}
 	}
 
-	restore := app.toolsToRestore(ctx, be, meta, plans)
+	copied := slices.DeleteFunc(slices.Clone(plans), func(plan toolPlan) bool { return plan.Reference != "" })
+	restore := app.toolsToRestore(ctx, be, meta, copied)
+	for _, plan := range plans {
+		if plan.Reference == "" {
+			continue
+		}
+		// Only the identity record is the run's to put back, and only when the child
+		// changed it: writing it unchanged could race another writer of the file.
+		if after, _, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs); err != nil || !sameLiveValues(identityBefore, after) {
+			restore[plan.Tool] = true
+		}
+	}
 	if err := app.applyBackup(ctx, be, meta, restore, false); err != nil {
 		return 0, errf(exitOf(err),
 			"child finished but restoring the previous auth state failed: %v; run: kae rollback --to %s",
 			err, meta.ID)
-	}
-	if endTemporary != nil {
-		endTemporary()
 	}
 	app.pruneBackups(ctx, be)
 	if len(restore) > 0 {

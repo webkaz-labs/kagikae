@@ -37,19 +37,6 @@ type Artifact struct {
 	Present   bool   `toml:"present"`
 }
 
-// StoreHarvest identifies a harvested login by its access expiry and the
-// captured_at the harvest wrote, never by anything derived from a credential
-// value (docs/DATA-MODEL.md § Account Snapshot Metadata).
-type StoreHarvest struct {
-	ExpiresAt   time.Time `toml:"expires_at"`
-	HarvestedAt time.Time `toml:"harvested_at"`
-}
-
-// Equal reports whether both marks name the same instants.
-func (h StoreHarvest) Equal(other StoreHarvest) bool {
-	return h.ExpiresAt.Equal(other.ExpiresAt) && h.HarvestedAt.Equal(other.HarvestedAt)
-}
-
 // Account is one captured account snapshot's metadata.
 type Account struct {
 	Version int    `toml:"version"`
@@ -64,15 +51,10 @@ type Account struct {
 	// failure — best-effort, never required. Every tool now
 	// exposes an identity (agy via google_accounts.json since v0.8.7), so a blank
 	// value means a pre-identity snapshot or a detection failure, not "no source".
-	Identity             string `toml:"identity,omitempty"`
-	ClaudeIdentityDigest string `toml:"claude_identity_digest,omitempty"`
-	// ClaudeStoreHarvest marks a later login a switch harvested from the
-	// account's credential store and then refused to copy; while the snapshot
-	// still matches it, a switch to the account keeps stopping
-	// (docs/CREDENTIAL-RULES.md § Checking the switch target's account store).
-	ClaudeStoreHarvest *StoreHarvest       `toml:"claude_store_harvest,omitempty"`
-	CapturedAt         time.Time           `toml:"captured_at"`
-	Artifacts          map[string]Artifact `toml:"artifacts"`
+	Identity             string              `toml:"identity,omitempty"`
+	ClaudeIdentityDigest string              `toml:"claude_identity_digest,omitempty"`
+	CapturedAt           time.Time           `toml:"captured_at"`
+	Artifacts            map[string]Artifact `toml:"artifacts"`
 	// QuotaLineage lists earlier CapturedAt values of this registration, oldest
 	// first, whose quota history continues into this capture. Only a capture
 	// that proved the same user and organization records it; every other

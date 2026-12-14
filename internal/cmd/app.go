@@ -781,9 +781,8 @@ type commonOpts struct {
 	// (codex)**). Both are false for every other command.
 	NoRestart    bool
 	ResidentHook bool
-	// Force carries `kae use --force`: a claude switch applies the target's snapshot even
-	// when the account's credential store held a later login (checkTargetAccountStores).
-	// False for every other command.
+	// Force carries `kae use --force`, which skips the checks that stop a switch; none
+	// stops one today (docs/CLI.md § Global Flags). False for every other command.
 	Force            bool
 	RunNoPrompt      bool
 	RunExec          bool

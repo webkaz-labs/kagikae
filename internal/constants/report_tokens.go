@@ -127,7 +127,3 @@ const (
 func (AccountStoreState) Tokens() []string {
 	return Strings(AccountStoreNewer, AccountStoreSameLogin, AccountStoreUnattributed, AccountStoreUnknown)
 }
-
-// SwitchReasonAccountStoreNewer is the error reason of a claude switch refused because
-// the target account's credential store holds a later login than its snapshot.
-const SwitchReasonAccountStoreNewer = "account_store_newer"

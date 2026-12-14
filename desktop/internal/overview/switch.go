@@ -130,17 +130,11 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 	if raw.ExitCode != 0 {
 		if !*report.OK {
 			result.ErrorCode = switchErrorCode(report.ErrorCode)
-			// A typed refusal is shown as a stopped switch: the codex turn wait only for a
-			// run that may restart, the account store check for any Claude switch or
-			// preview, which refuses before it writes.
-			typed := switchRefusalLabel(report.Reason) != "" &&
-				(report.Reason == switchAccountStoreNewer || target.Restart && !preview)
+			// A typed refusal is shown as a stopped switch: the codex turn wait, only for a
+			// run that may restart.
+			typed := switchRefusalLabel(report.Reason) != "" && target.Restart && !preview
 			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
 				result.ErrorCode = report.Reason
-				if preview && report.Reason == switchAccountStoreNewer {
-					// A preview saves nothing, so it must not say kae saved the login.
-					result.ErrorCode = switchAccountStoreNewerPreview
-				}
 			}
 		}
 		return result
@@ -184,16 +178,9 @@ func reportedSessionAdoption(applied bool, value string) string {
 	return adoptionUnverified
 }
 
-// switchAccountStoreNewer is the CLI's refusal of a Claude switch whose account
-// credential store holds a later login than the snapshot.
-const switchAccountStoreNewer = "account_store_newer"
-
-// switchAccountStoreNewerPreview is that refusal from a preview, which saves nothing.
-const switchAccountStoreNewerPreview = switchAccountStoreNewer + ":preview"
-
 func switchRefusalLabel(code string) string {
 	switch code {
-	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started", switchAccountStoreNewer, switchAccountStoreNewerPreview:
+	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started":
 		return "switchReason:" + code
 	}
 	return ""

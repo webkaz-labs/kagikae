@@ -9,122 +9,67 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/backup"
-	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
 // `run -s`'s own recapture goes through the guards the switch-away recapture
-// applies, and no other: the two below, and codex's mixed-login check
-// (credential_conflict_test.go). Before v0.17.0 it called
-// captureSnapshot directly, so all three tests below described the shipped
-// behaviour rather than refusing it.
+// applies: the owner comparison (codex_attribution_test.go), the mixed-login check
+// (credential_conflict_test.go) and the two below. claude's `run -s` copies nothing,
+// so only codex reaches them (docs/CLI.md § kae run Semantics).
 //
 // The healthy case is first on purpose: it is the positive control that makes the
-// two refusals mean something. Without it, a recapture that simply never ran would
+// refusals mean something. Without it, a recapture that simply never ran would
 // satisfy every "the snapshot was not poisoned" assertion below.
 func TestRunSharedRecapturesAndKeepsTheRecordedIdentity(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
+	seedCodexAccounts(t, app)
+	before := recordedIdentity(t, app, "codex", "side")
 
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-
-	const rotated = "sk-ant-oat01-ROTATED-IN-CHILD"
+	const rotated = "rt-side-ROTATED-IN-CHILD"
 	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaude(t, app, rotated, "main") // an ordinary in-tool refresh
+		writeFile(t, codexAuthFile(app), consistentLogin(conflictAcctSide, rotated)) // an ordinary in-tool refresh
 		return 0, nil
 	})
 	code, out := captureStdout(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
+		return runRun(ctx, app, opts, runModeShared, "codex", "side", []string{"codex"})
 	})
 	mustExit(t, constants.ExitOK, code, out)
 
 	be := testBackend(t, app)
-	if got := snapshotPayload(t, app, be, "claude", "main"); !strings.Contains(got, rotated) {
+	if got := snapshotPayload(t, app, be, "codex", "side"); !strings.Contains(got, rotated) {
 		t.Fatalf("the child's refreshed credential was not recaptured: %s", got)
 	}
 	// persistSnapshot writes plan.Identity, which the run paths never set — so this is
 	// the assertion that fails if the recapture stops carrying the snapshot's own.
-	if id := recordedIdentity(t, app, "claude", "main"); id != "main@example.com" {
-		t.Fatalf("the recapture blanked the recorded identity: %q", id)
+	if id := recordedIdentity(t, app, "codex", "side"); id != before {
+		t.Fatalf("the recapture changed the recorded identity: %q, was %q", id, before)
 	}
 }
 
-// The child ran the tool's own login flow and landed on somebody else's account.
-// Filing that credential under the target's name is undetectable afterwards — the
-// token is opaque, so live, snapshot and doctor would all agree on a wrong label.
-func TestRunSharedRefusesToRecaptureAForeignLogin(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-
-	const foreign = "sk-ant-oat01-FOREIGN-LOGIN"
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaude(t, app, foreign, "stranger")
-		return 0, nil
-	})
-	code, out, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	mustExit(t, constants.ExitOK, code, out)
-	// Naming the pair is part of the assertion: with the two arguments swapped the
-	// warning reads "for main/claude", which names no snapshot at all.
-	if !strings.Contains(stderr, "the live claude identity is not the one kae applied for claude/main") {
-		t.Errorf("expected a warning naming claude/main whose live login is not the one kae applied: %q", stderr)
-	}
-	if !strings.Contains(stderr, "kae add --no-login claude") {
-		t.Errorf("the refusal must say how to keep that live login: %q", stderr)
-	}
-	// The scope clause is per-caller: on this path the backup covers only the declined
-	// tools, so claiming it reverts a whole switch would be wrong in both halves.
-	if id := backupIDFromWarning(t, stderr); !strings.Contains(stderr, "preserved only in backup "+id+
-		" (that backup covers only the tools whose recapture kae declined) — to keep it as its own account, run: kae rollback --to "+
-		id+", then kae add --no-login claude <account>\n") {
-		t.Errorf("the remedy must state what else the rollback reverts, in full: %q", stderr)
-	}
-	for _, pii := range []string{foreign, "stranger", "@example.com"} {
-		if strings.Contains(stderr, pii) {
-			t.Errorf("identity/credential value %q must not reach stderr: %q", pii, stderr)
-		}
-	}
-
-	be := testBackend(t, app)
-	if got := snapshotPayload(t, app, be, "claude", "main"); strings.Contains(got, foreign) {
-		t.Fatalf("the stranger's credential was filed under claude/main: %s", got)
-	}
-	if got := snapshotArtifact(t, app, be, "claude", "main", "oauth_account"); strings.Contains(got, "stranger") {
-		t.Fatalf("the stranger's identity was filed under claude/main: %s", got)
-	}
-	if id := recordedIdentity(t, app, "claude", "main"); id != "main@example.com" {
-		t.Fatalf("recorded identity changed: %q", id)
-	}
-}
-
-// A refresh failed inside the child, so claude left a fully-formed blank payload.
-// readLiveValues proves only that the artifact exists, so without the downgrade
-// refusal the tombstone overwrites a snapshot that still works — irrecoverably,
-// since the backup this run took reads the same dead store.
+// A refresh failed inside the child, so codex left a payload with no refresh token and
+// a past deadline. readLiveValues proves only that the artifact exists, so without the
+// downgrade refusal the tombstone overwrites a snapshot that still works —
+// irrecoverably, since the backup this run took reads the same dead store.
 func TestRunSharedRefusesToRecaptureATombstone(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	const good = `{"accessToken":"main-live","refreshToken":"r","expiresAt":1800000000000}`
-	seedClaudeOAuth(t, app, good)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
+	const good = "codex-main-live"
+	writeFile(t, codexAuthFile(app), strings.Replace(codexAuthAt(app, 2*time.Hour), "codex-rt", good, 1))
+	captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
 
 	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaudeOAuth(t, app, `{"accessToken":"","refreshToken":"","expiresAt":0}`)
+		writeFile(t, codexAuthFile(app), codexDeadAuthAt(app, -time.Hour))
 		return 0, nil
 	})
 	code, out, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
+		return runRun(ctx, app, opts, runModeShared, "codex", "main", []string{"codex"})
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(stderr, "needs a re-login") {
@@ -146,7 +91,7 @@ func TestRunSharedRefusesToRecaptureATombstone(t *testing.T) {
 		}
 	}
 	be := testBackend(t, app)
-	if got := snapshotPayload(t, app, be, "claude", "main"); !strings.Contains(got, "main-live") {
+	if got := snapshotPayload(t, app, be, "codex", "main"); !strings.Contains(got, good) {
 		t.Fatalf("the tombstone overwrote a usable snapshot: %s", got)
 	}
 }
@@ -154,25 +99,11 @@ func TestRunSharedRefusesToRecaptureATombstone(t *testing.T) {
 // A refusal on this path is only safe because kae backs the declined copy up first.
 // `meta` predates the child, so the child's credential lives in the live store alone
 // until then — and the restore below overwrites it. Refusing without the backup was a
-// logout reported as success (measured against bf77135, where the unguarded recapture
-// happened to keep the copy in the snapshot instead).
+// logout reported as success.
 func TestRunSharedPreservesALoginItDeclinesToAdopt(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-
-	const foreign = "sk-ant-oat01-FOREIGN-LOGIN"
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaude(t, app, foreign, "stranger")
-		return 0, nil
-	})
-	code, out, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	mustExit(t, constants.ExitOK, code, out)
+	stderr := runDecliningForeignCodex(t, app)
 
 	id := backupIDFromWarning(t, stderr)
 	// The message is worthless unless the id it names is a backup that really holds the
@@ -185,42 +116,47 @@ func TestRunSharedPreservesALoginItDeclinesToAdopt(t *testing.T) {
 	if meta.ID != id {
 		t.Fatalf("the refusal named backup %s but the newest is %s", id, meta.ID)
 	}
-	be := testBackend(t, app)
-	held := ""
-	for _, rec := range meta.Artifacts {
-		if rec.Name != "claude_ai_oauth" {
-			continue
-		}
-		data, ok, err := be.Get(ctx, rec.SecretRef)
-		if err != nil || !ok {
-			t.Fatalf("backup payload %s unreadable: ok=%v err=%v", rec.SecretRef, ok, err)
-		}
-		held = string(data)
-	}
-	if !strings.Contains(held, foreign) {
-		t.Fatalf("backup %s does not hold the login kae declined to adopt: %s", id, held)
+	if !backupHolds(t, app, id, "codex", outsideRefresh) {
+		t.Fatalf("backup %s does not hold the login kae declined to adopt", id)
 	}
 	if strings.Contains(stderr, "could not preserve") {
 		t.Errorf("the backup succeeded, so kae must not say it could not preserve it: %q", stderr)
 	}
 	// It covers only the tool whose recapture was declined, which is what the remedy's
-	// scope clause promises; backing up every plan would make a rollback to it revert
-	// tools that recaptured correctly.
-	if len(meta.Tools) != 1 || meta.Tools[0] != "claude" {
+	// scope clause promises.
+	if len(meta.Tools) != 1 || meta.Tools[0] != "codex" {
 		t.Errorf("the backup must cover only the declined tools, got %v", meta.Tools)
 	}
 	// And it is a preserved artifact, not an undo target: a bare `kae rollback` must not
 	// install the login kae refused to name, even though this is the newest backup.
-	code, out = captureStdout(t, func() int {
+	code, out := captureStdout(t, func() int {
 		return runRollback(ctx, app, commonOpts{Format: formatText}, "")
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	if strings.Contains(out, id) {
 		t.Errorf("bare rollback must not target the declined-copy backup %s: %s", id, out)
 	}
-	if live := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); strings.Contains(live, foreign) {
+	if live := readFile(t, codexAuthFile(app)); strings.Contains(live, outsideRefresh) {
 		t.Errorf("bare rollback installed the login kae declined to adopt: %s", live)
 	}
+}
+
+// runDecliningForeignCodex runs `kae run -s codex side` whose child logs in as another
+// user of side's workspace, which the owner comparison declines, and returns what the
+// run warned.
+func runDecliningForeignCodex(t *testing.T, app *App) string {
+	t.Helper()
+	tc := codexAttributionCases()["different user, same workspace"]
+	seedCodexAttribution(t, app, tc)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		writeFile(t, codexAuthFile(app), tc.live)
+		return 0, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, "codex", "side", []string{"codex"})
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	return stderr
 }
 
 // backupIDFromWarning extracts the id out of the refusal's second line, which is the
@@ -275,42 +211,6 @@ func TestRunSharedLoggedOutChildKeepsTheSnapshot(t *testing.T) {
 	}
 }
 
-// The logged-out warning carries the adapter's own warnings. captureSnapshot used to
-// append them to its auth_missing error and `run -s` prints them nowhere else, so
-// without this an env_conflict — a plausible explanation for the logout — is invisible
-// in exactly the case it explains.
-func TestRunSharedLoggedOutWarningCarriesAdapterWarnings(t *testing.T) {
-	// An env_conflict variable: it warns without moving any of kae's stores, so the
-	// fixture still resolves. A relative CLAUDE_CONFIG_DIR would warn too, but it also
-	// moves the store, so the account could not be captured at all.
-	app := testApp(t, map[string]string{"ANTHROPIC_API_KEY": "sk-test-123"})
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		if err := os.Remove(filepath.Join(app.Env.Home, ".claude", ".credentials.json")); err != nil {
-			t.Fatal(err)
-		}
-		return 0, nil
-	})
-	code, out, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	mustExit(t, constants.ExitOK, code, out)
-	if !strings.Contains(stderr, "logged out during the run") {
-		t.Fatalf("expected the logged-out warning: %q", stderr)
-	}
-	if !strings.Contains(stderr, "ANTHROPIC_API_KEY") {
-		t.Errorf("the logged-out warning must carry the adapter's warnings: %q", stderr)
-	}
-	if strings.Contains(stderr, "sk-test-123") {
-		t.Errorf("a warning must name the variable, never its value: %q", stderr)
-	}
-}
-
 // A refusal that cannot name a backup must say the copy is lost rather than imply it
 // survives. Unreachable through a command (createBackup would have to fail), so it is
 // asserted on the helper directly — the alternative is an untested claim about a
@@ -342,123 +242,6 @@ func TestRecaptureRefusalWithNoBackupSaysTheCopyIsLost(t *testing.T) {
 	}
 }
 
-// A live copy kae cannot **order** is not a copy it may declare dead, and on this path a
-// refusal is a deletion — so it is preserved rather than discarded. `supersedes` lets an
-// un-orderable losing side lose to anything, deliberately, because its usual caller asks
-// "may I overwrite this"; here the caller also tells the user the copy is finished, which
-// is the opposite question (docs/CREDENTIAL-RULES.md § Ordering two copies of one
-// credential; pinSupersededChecks is the worked
-// example). Taking that subset destroyed a refreshed token, measured 2026-08-07.
-//
-// The fixture's `expiresAt` is a **string**: Known to claude's parser, not a tombstone,
-// and undated — the shape an upstream type change produces.
-func TestRunSharedPreservesACopyItCannotOrder(t *testing.T) {
-	const refreshedToken = "MAIN-T1-REFRESHED"
-	// Both shapes reach the same arm, which is why the second row exists: liveValuesFreshness
-	// returns the **zero** Info for a payload no artifact parses, and supersedes' zero cutoff
-	// then declares it superseded exactly as an undated-but-parsed one is. A table with only
-	// the first row leaves the message free to claim kae read a payload and found no deadline.
-	for _, tc := range []struct{ name, live string }{
-		{"a deadline of the wrong type", `{"accessToken":"` + refreshedToken + `","refreshToken":"r1","expiresAt":"1814400000000"}`},
-		{"a payload kae cannot parse at all", `{"unrecognized":true,"note":"` + refreshedToken + `"}`},
-	} {
-		t.Run(tc.name, func(t *testing.T) { runPreservesUnorderableCase(t, tc.live, refreshedToken) })
-	}
-}
-
-func runPreservesUnorderableCase(t *testing.T, liveBody, refreshedToken string) {
-	t.Helper()
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	const dated = `{"accessToken":"MAIN-T0","refreshToken":"r0","expiresAt":1800000000000}`
-	seedClaudeOAuth(t, app, dated)
-	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"),
-		`{"oauthAccount":`+claudeOAuthAccount("main", "main@example.com")+`}`)
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaudeOAuth(t, app, liveBody)
-		return 0, nil
-	})
-	code, out, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	mustExit(t, constants.ExitOK, code, out)
-
-	if !strings.Contains(stderr, "cannot order the live claude credential") {
-		t.Errorf("expected a refusal that says kae cannot order the two copies: %q", stderr)
-	}
-	// The strong claim is the one kae cannot support here.
-	if strings.Contains(stderr, "can no longer refresh") {
-		t.Errorf("kae cannot order them, so it must not say the live copy is finished: %q", stderr)
-	}
-	id := backupIDFromWarning(t, stderr)
-	meta, found, err := backup.Latest(app.Paths.BackupsDir())
-	if err != nil || !found || meta.ID != id {
-		t.Fatalf("the refusal named %s but the newest backup is %+v (found=%v err=%v)", id, meta.ID, found, err)
-	}
-	be := testBackend(t, app)
-	held := ""
-	for _, rec := range meta.Artifacts {
-		if rec.Name == "claude_ai_oauth" {
-			data, _, _ := be.Get(ctx, rec.SecretRef)
-			held = string(data)
-		}
-	}
-	if !strings.Contains(held, refreshedToken) {
-		t.Fatalf("the copy kae could not order was not preserved: %s", held)
-	}
-	// The snapshot keeps its own dated copy: kae declined to overwrite it, which is the
-	// half of the refusal that was right all along.
-	if got := snapshotPayload(t, app, be, "claude", "main"); !strings.Contains(got, "MAIN-T0") {
-		t.Errorf("the snapshot's dated copy must survive: %s", got)
-	}
-}
-
-// The declined-copy backup covers **only** the tools whose recapture was declined, which
-// is what the remedy's scope clause promises. A single-tool fixture cannot see the
-// difference — there `plans` and the declined set are the same slice — so this one
-// declines claude and lets codex recapture normally.
-func TestRunSharedBacksUpOnlyTheDeclinedTools(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{"claude": "main", "codex": "main"}}
-
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-	seedCodex(t, app, "codex-main-token")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
-	captureStdout(t, func() int { return runSwitch(ctx, app, opts, "all", "main") })
-
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaude(t, app, "sk-ant-oat01-FOREIGN", "stranger") // claude: declined
-		seedCodex(t, app, "codex-CHILD-token")                 // codex: recaptured
-		return 0, nil
-	})
-	code, out, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "all", "main", []string{"claude"})
-	})
-	mustExit(t, constants.ExitOK, code, out)
-
-	id := backupIDFromWarning(t, stderr)
-	meta, found, err := backup.Latest(app.Paths.BackupsDir())
-	if err != nil || !found || meta.ID != id {
-		t.Fatalf("the refusal named %s, newest is %q (found=%v err=%v)", id, meta.ID, found, err)
-	}
-	if len(meta.Tools) != 1 || meta.Tools[0] != constants.ToolClaude {
-		t.Errorf("the backup must cover only the declined tool, got %v", meta.Tools)
-	}
-	// The positive half: codex really did recapture, so this is not passing because
-	// nothing was recaptured at all.
-	be := testBackend(t, app)
-	if got := snapshotPayload(t, app, be, "codex", "main"); !strings.Contains(got, "codex-CHILD-token") {
-		t.Fatalf("codex's recapture must have happened: %s", got)
-	}
-}
-
 // When the only backup left is a preserved copy, the bare-rollback default has nothing it
 // may target — and the refusal must name that state rather than claim no backup exists,
 // which `kae backup list` would immediately falsify.
@@ -475,15 +258,7 @@ func TestBareRollbackWithOnlyAPreservedBackupSaysWhy(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaude(t, app, "sk-ant-oat01-FOREIGN", "stranger")
-		return 0, nil
-	})
-	captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
+	runDecliningForeignCodex(t, app)
 
 	metas, err := backup.List(app.Paths.BackupsDir())
 	if err != nil {
@@ -532,15 +307,7 @@ func TestDecliningRunKeepsItsUndoTargetAtKeepOne(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 
-	seedClaude(t, app, mainToken, "main")
-	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
-	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-		seedClaude(t, app, "sk-ant-oat01-FOREIGN", "stranger")
-		return 0, nil
-	})
-	captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
+	runDecliningForeignCodex(t, app)
 
 	metas, err := backup.List(app.Paths.BackupsDir())
 	if err != nil {

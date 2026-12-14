@@ -127,28 +127,6 @@ func TestSwitchAwayComparesTheClaudeCredentialOwner(t *testing.T) {
 	}
 }
 
-func TestRunSharedComparesTheClaudeCredentialOwner(t *testing.T) {
-	for _, tc := range claudeAttributionCases {
-		t.Run(tc.name, func(t *testing.T) {
-			withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
-				app, ctx, opts := env.app, context.Background(), commonOpts{Format: formatText}
-				seedClaudeAttribution(t, env)
-				withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-					env.setLive(tc.liveClaude(app.Now()), "")
-					return 0, nil
-				})
-
-				code, out, stderr := captureBoth(t, func() int {
-					return runRun(ctx, app, opts, runModeShared, constants.ToolClaude, "side", []string{"claude"})
-				})
-				mustExit(t, constants.ExitOK, code, out+stderr)
-				checkClaudeAttribution(t, env, tc, stderr,
-					"that backup covers only the tools whose recapture kae declined")
-			})
-		})
-	}
-}
-
 // `kae add --no-login` into the existing side: refused (exit 10, snapshot unchanged)
 // exactly when the owner comparison declines the recaptures.
 func TestAddComparesTheClaudeCredentialOwner(t *testing.T) {

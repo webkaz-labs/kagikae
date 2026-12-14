@@ -331,39 +331,6 @@ func testSwitchShowsTypedCodexTurnRefusal(t *testing.T, reason string) {
 	}
 }
 
-// The account store refusal is typed for a Claude switch and for its preview alike:
-// both stop before any write, and the preview is what the window shows first.
-func TestSwitchShowsTypedAccountStoreRefusal(t *testing.T) {
-	const reason = "account_store_newer"
-	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-		return runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"` + reason + `"}`)}, nil
-	})
-	for _, tc := range []struct {
-		preview bool
-		code    string
-	}{{true, reason + ":preview"}, {false, reason}} {
-		got := a.Switcher.execute(t.Context(), switchTarget{Tool: "claude", Account: "main"}, tc.preview)
-		if got.ErrorCode != tc.code || got.Confirmed || got.Applied {
-			t.Fatalf("preview=%v: unexpected result %+v", tc.preview, got)
-		}
-	}
-	// A preview cannot tell whether an earlier switch already saved the login, so its
-	// text claims neither that this preview saved it nor that a real switch still must.
-	saved := a.text("switchReason:" + reason + ":preview")
-	if strings.Contains(saved, "kae saved") || strings.Contains(saved, "退避しました") ||
-		strings.Contains(saved, "A real switch saves") || !strings.Contains(saved, "if it is not there yet") {
-		t.Fatalf("preview text = %s", saved)
-	}
-	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "main"}, ErrorCode: reason}
-	view := ui.NewTester(func(c *ui.Context) {
-		a.switchOperation(c, false, nil)
-	}, 450, 420)
-	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:"+reason)); !ok ||
-		view.HasText(a.text("switchUnknown")) {
-		t.Fatal("the account store refusal must be shown as a stopped switch")
-	}
-}
-
 func TestManagedSwitchWaitRequiresCLIObservation(t *testing.T) {
 	updates := make(chan func(), 8)
 	started := make(chan func(runner.OperationStage), 1)

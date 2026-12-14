@@ -229,9 +229,6 @@ account string
 driver string
 identity? string
 claude_identity_digest? string
-claude_store_harvest? object
-claude_store_harvest.expires_at time
-claude_store_harvest.harvested_at time
 captured_at time
 artifacts map{object}
 artifacts{}.kind string

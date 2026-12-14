@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,6 +75,55 @@ func assertRolledBack(t *testing.T, app *App, wantToken string) {
 	}
 }
 
+// codex's refresh token does not rotate single-use (rotatesSingleUse), so `kae run -s
+// codex` always puts the pre-child login back, whichever account was active and
+// whatever the child left. claude's `run -s` restores nothing: it copies nothing.
+func TestRunSharedCodexRestoresThePreviousLoginWhateverTheChildLeft(t *testing.T) {
+	for _, tc := range []struct {
+		name, target string
+		// child is what the child leaves in the live store; "" leaves it alone.
+		child string
+	}{
+		{"a different account", "main", consistentLogin(conflictAcctMain, "rt-main-CHILD")},
+		{"the account that was already active", "side", consistentLogin(conflictAcctSide, "rt-side-CHILD")},
+		{"nothing refreshed", "main", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			ctx := context.Background()
+			opts := commonOpts{Format: formatText}
+			seedCodexAccounts(t, app) // side is the active account
+			before := readFile(t, codexAuthFile(app))
+
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				if tc.child != "" {
+					writeFile(t, codexAuthFile(app), tc.child)
+				}
+				return 0, nil
+			})
+			code, out, stderr := captureBoth(t, func() int {
+				return runRun(ctx, app, opts, runModeShared, "codex", tc.target, []string{"codex"})
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if live := readFile(t, codexAuthFile(app)); live != before {
+				t.Fatalf("the previous login was not restored: %s", live)
+			}
+			if !strings.Contains(stderr, "previous auth state restored") {
+				t.Fatalf("the restore must be reported: %q", stderr)
+			}
+			// The single-use skip is claude's alone, and claude no longer reaches it.
+			if strings.Contains(stderr, "was already the active account") {
+				t.Fatalf("codex has no single-use refresh token to protect: %q", stderr)
+			}
+			if tc.child != "" {
+				if got := snapshotPayload(t, app, testBackend(t, app), "codex", tc.target); !strings.Contains(got, "-CHILD") {
+					t.Fatalf("the child's login was not recaptured: %s", got)
+				}
+			}
+		})
+	}
+}
+
 func TestSupersedesOrdersByExpiryAlone(t *testing.T) {
 	early := time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)
 	late := early.Add(time.Hour)
@@ -112,146 +160,6 @@ func TestSupersedesOrdersByExpiryAlone(t *testing.T) {
 		if got := supersedes(c.a, c.b); got != c.want {
 			t.Errorf("%s: supersedes = %v, want %v", c.name, got, c.want)
 		}
-	}
-}
-
-// The defect: `kae run -s claude <the account that is already active>` restored the
-// pre-child copy of that same login over the one the child had just refreshed.
-// claude's refresh token rotates single-use, so that is a logout of the real home
-// reported as "previous auth state restored".
-func TestRunSharedKeepsTheCredentialItsChildRefreshed(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-	// runCapture records the account as active, so main is both the target and what
-	// the backup will name in active_before.
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-
-	refreshed := claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour))
-	withInteractive(t, func(_ context.Context, _ []string, name string, _ ...string) (int, error) {
-		writeFile(t, credsPath, refreshed)
-		return 0, nil
-	})
-	code, _, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	if code != 0 {
-		t.Fatalf("run failed: %d (%s)", code, stderr)
-	}
-	// Positive first: the copy the child left is the one still live. Asserting only
-	// the absence of the old token would also pass if the file had gone missing.
-	if live := readFile(t, credsPath); !strings.Contains(live, refreshedToken) {
-		t.Fatalf("the refreshed credential was not kept: %s", live)
-	}
-	if live := readFile(t, credsPath); strings.Contains(live, mainToken) {
-		t.Fatalf("the pre-child copy was restored over it: %s", live)
-	}
-	if !strings.Contains(stderr, "was already the active account") {
-		t.Fatalf("the skip must be reported: %q", stderr)
-	}
-	if strings.Contains(stderr, "previous auth state restored") {
-		t.Fatalf("nothing was restored, so it must not be claimed: %q", stderr)
-	}
-	// The account is unchanged: run -s never records a switch, and skipping the
-	// restore must not turn the temporary application into a permanent one.
-	st, err := app.loadState()
-	if err != nil || st.Active[constants.ToolClaude] != "main" {
-		t.Fatalf("active account changed: %+v %v", st, err)
-	}
-}
-
-// The gate is "the target was already active". With another account active the two
-// copies are different chains and putting the previous one back is exactly what
-// run -s promises — so the restore still has to happen.
-func TestRunSharedRestoresADifferentAccount(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	// Captured last, so side is the active account and the live store holds it.
-	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 2*time.Hour))
-
-	withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-		writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-		return 0, nil
-	})
-	code, _, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	if code != 0 {
-		t.Fatalf("run failed: %d (%s)", code, stderr)
-	}
-	if live := readFile(t, credsPath); !strings.Contains(live, sideToken) {
-		t.Fatalf("the previously active account was not restored: %s", live)
-	}
-	if !strings.Contains(stderr, "previous auth state restored") {
-		t.Fatalf("the restore must be reported: %q", stderr)
-	}
-}
-
-// Attribution, in the global frame: a child that logs in as somebody else leaves a
-// credential with a later deadline that is not this account's chain at all. Keeping
-// it would leave the live store holding one account while kae records another — so
-// the ordering alone must not decide.
-func TestRunSharedRestoresWhenTheChildLoggedInAsAnotherAccount(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-
-	withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-		writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-		// `claude /login` rewrites the identity cache unconditionally, which is the
-		// only offline evidence that the token belongs to another account.
-		claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "side-uuid@example.com")+
-			`,"projects":{}}`)
-		return 0, nil
-	})
-	code, _, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	if code != 0 {
-		t.Fatalf("run failed: %d (%s)", code, stderr)
-	}
-	if live := readFile(t, credsPath); !strings.Contains(live, mainToken) {
-		t.Fatalf("an unattributable newer copy must not be kept: %s", live)
-	}
-	if strings.Contains(stderr, "was already the active account") {
-		t.Fatalf("the skip must not be reported: %q", stderr)
-	}
-}
-
-// A child that refreshed nothing leaves a copy with the same deadline, which is not
-// a later one — the restore is then a no-op and stays unconditional.
-func TestRunSharedRestoresWhenNothingWasRefreshed(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	ran := false
-	withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-		ran = true
-		return 0, nil
-	})
-	code, _, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	if code != 0 || !ran {
-		t.Fatalf("run failed: %d ran=%v (%s)", code, ran, stderr)
-	}
-	if live := readFile(t, credsPath); !strings.Contains(live, mainToken) {
-		t.Fatalf("the account must still be live: %s", live)
-	}
-	if !strings.Contains(stderr, "previous auth state restored") {
-		t.Fatalf("the restore must be reported: %q", stderr)
 	}
 }
 
@@ -417,76 +325,6 @@ func TestRollbackPrefersTheSnapshotWhenItIsTheNewestCopy(t *testing.T) {
 	}
 }
 
-// Attribution needs two account *records*. A live identity that is well-formed JSON
-// but not an object names no account, so it can neither confirm nor deny — and
-// identityDiffers falls back to a byte comparison for exactly those, which would let
-// two unreadable sides "agree". Measured on the harvest path 2026-08-05; the same gate
-// has to hold here or a child's login is kept on the strength of no evidence.
-// A fresh app per shape: run -s recaptures whatever the child left into the snapshot,
-// so a second command on the same app would start from an identity this test itself
-// poisoned rather than from the state it means to set up.
-func TestRunSharedRestoresWhenTheLiveIdentityNamesNoAccount(t *testing.T) {
-	for _, shape := range []string{"null", `"main-uuid"`, "[]", "{}"} {
-		t.Run(shape, func(t *testing.T) {
-			app := testApp(t, nil)
-			ctx := context.Background()
-			opts := commonOpts{Format: formatText}
-			credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-			captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-			withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-				writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-				claudeJSON(t, app, `{"oauthAccount":`+shape+`,"projects":{}}`)
-				return 0, nil
-			})
-			code, _, stderr := captureBoth(t, func() int {
-				return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-			})
-			if code != 0 {
-				t.Fatalf("run failed: %d (%s)", code, stderr)
-			}
-			if live := readFile(t, credsPath); !strings.Contains(live, mainToken) {
-				t.Fatalf("an unattributable copy must not be kept: %s", live)
-			}
-		})
-	}
-}
-
-// The shape the decodability gate actually exists for, which the cases above do not
-// reach: when **both** identities are non-records *and* byte-identical, identityDiffers
-// falls back to a byte comparison and calls them equal — two sides agreeing about
-// nothing would then attribute the child's credential to this account. Reachable
-// because `/oauthAccount: null` is recorded by capture and propagated to every store
-// of that account (docs/ROADMAP.md), so the backup records it too.
-func TestRunSharedRestoresWhenNeitherIdentityNamesAnAccount(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-	seedClaude(t, app, mainToken, "main-uuid")
-	claudeJSON(t, app, `{"oauthAccount":null,"projects":{}}`)
-	writeFile(t, credsPath, claudeOAuthPayload(mainToken, expiryIn(app, 2*time.Hour)))
-	code, out := captureStdout(t, func() int {
-		return runCapture(ctx, app, opts, constants.ToolClaude, "main")
-	})
-	mustExit(t, constants.ExitOK, code, out)
-
-	withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-		writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-		return 0, nil
-	})
-	code, _, stderr := captureBoth(t, func() int {
-		return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-	})
-	if code != 0 {
-		t.Fatalf("run failed: %d (%s)", code, stderr)
-	}
-	if live := readFile(t, credsPath); !strings.Contains(live, mainToken) {
-		t.Fatalf("two identical non-records are not attribution: %s", live)
-	}
-}
-
 // The other refusal recaptureWouldDowngrade carries, which had no test in the suite
 // at all (measured by mutation, 2026-08-05): claude's tombstone is a fully-formed
 // payload with a future deadline, so only the usability test separates it from a
@@ -520,96 +358,6 @@ func TestSwitchAwayKeepsAUsableSnapshotOverATombstone(t *testing.T) {
 	}
 }
 
-// A backup that recorded no *usable* credential is restored verbatim, whatever shape
-// the uselessness takes. The restore's job there is to put the real home back the way
-// it was, and keeping the child's login instead would leave run -s having applied an
-// account permanently — the outcome an earlier version produced for two of these three
-// shapes, because a copy with no comparable deadline is "superseded" by any live login
-// (review finding, measured 2026-08-05).
-//
-// All three shapes, not the one that reads worst: the guard is a property of the
-// payload, and measuring only the absent case is what let the other two through.
-// A fresh app per shape, because run -s recaptures whatever the child left into the
-// snapshot and a second command would start from that instead of this setup.
-func TestRunSharedRestoresAStoreWithNoUsableCredential(t *testing.T) {
-	shapes := []struct {
-		name string
-		// live returns the pre-child payload, or "" to delete the credential outright.
-		live func(app *App) string
-		// want is a distinctive fragment of what must be live again afterwards. Empty
-		// means the credential must be absent, which for a JSON-pointer artifact is the
-		// key being gone rather than the file. Every shape carries one: asserting only
-		// that the child's token is gone would also pass if the restore wrote garbage,
-		// and for two of these shapes that was the whole assertion (review finding).
-		want string
-	}{
-		{"absent", func(*App) string { return "" }, ""},
-		// Blank tokens: a fully-formed payload with nothing left to authenticate with,
-		// which is what a failed refresh leaves in place.
-		{"tombstone", func(app *App) string {
-			now := app.Now()
-			return fmt.Sprintf(
-				`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":%d,"refreshTokenExpiresAt":%d}}`,
-				now.Add(-2*time.Hour).UnixMilli(), now.Add(-time.Hour).UnixMilli(),
-			)
-		}, `"accessToken":""`},
-		// A shape the parser does not recognize, which is what an upstream format change
-		// looks like. It carries no deadline, so it must not read as "older than live".
-		{
-			"unparseable", func(*App) string { return `{"claudeAiOauth":{"unrecognized":true}}` },
-			`"unrecognized":true`,
-		},
-	}
-	for _, shape := range shapes {
-		t.Run(shape.name, func(t *testing.T) {
-			app := testApp(t, nil)
-			ctx := context.Background()
-			opts := commonOpts{Format: formatText}
-			credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-			captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-			// main stays the recorded active account while its live credential is useless.
-			if payload := shape.live(app); payload != "" {
-				writeFile(t, credsPath, payload)
-			} else if err := os.Remove(credsPath); err != nil {
-				t.Fatal(err)
-			}
-			withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-				writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-				return 0, nil
-			})
-			code, _, stderr := captureBoth(t, func() int {
-				return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-			})
-			if code != 0 {
-				t.Fatalf("run failed: %d (%s)", code, stderr)
-			}
-			if !strings.Contains(stderr, "previous auth state restored") {
-				t.Fatalf("the restore must be reported: %q", stderr)
-			}
-			// Positive first: the recorded payload is back, with a fragment distinctive to
-			// this shape. Then the negative, which on its own would also pass if the restore
-			// had written anything else at all.
-			//
-			// Whitespace is stripped because a pointer restore rewrites the *document*: the
-			// value goes back unchanged but the file comes out re-indented, so a literal
-			// `"key":value` never matches. None of these fragments contains a space of its
-			// own, so collapsing them cannot create a false match.
-			live := readFile(t, credsPath)
-			dense := strings.Join(strings.Fields(live), "")
-			switch {
-			case shape.want == "" && strings.Contains(dense, "claudeAiOauth"):
-				t.Fatalf("the logged-out state was not restored: %s", live)
-			case shape.want != "" && !strings.Contains(dense, shape.want):
-				t.Fatalf("the recorded payload was not restored (want %s): %s", shape.want, live)
-			}
-			if strings.Contains(live, refreshedToken) {
-				t.Fatalf("the child's login was left applied permanently: %s", live)
-			}
-		})
-	}
-}
-
 // The backend-read arm, which no command-level test can reach: a backend that errors
 // rather than reporting the payload absent. Left unguarded, an errored read would hand
 // the comparison a zero cutoff and skip the restore.
@@ -626,52 +374,5 @@ func TestReadRecordedCredentialRefusesAnErroringBackend(t *testing.T) {
 	}
 	if rec := readRecordedCredential(ctx, secrettest.FailingBackend{GetErr: secrettest.ErrBackendDown}, meta, constants.ToolClaude); rec.Present || rec.Orderable() {
 		t.Fatalf("a payload kae could not read is not a credential worth comparing: %+v", rec)
-	}
-}
-
-// The condition that `Known && !Revoked` was missing: claude sets Known on the mere
-// presence of `expiresAt` and parses a non-numeric one to the zero time, so an upstream
-// type change yields a payload that is Known, un-Revoked and undated at once. Such a
-// copy cannot be ordered, so treating it as orderable made every live login "supersede"
-// it — and `run -s` skipped the restore, leaving its temporary account applied for good
-// (review finding, measured 2026-08-05).
-func TestRunSharedRestoresAnUndatedRecordedCredential(t *testing.T) {
-	for _, expires := range []string{`0`, `"1798761600000"`} {
-		t.Run(expires, func(t *testing.T) {
-			app := testApp(t, nil)
-			ctx := context.Background()
-			opts := commonOpts{Format: formatText}
-			credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
-
-			captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-			// A live access token — so this is not the tombstone case — with a deadline the
-			// parser reads as no deadline at all.
-			undated := `{"claudeAiOauth":{"accessToken":"` + mainToken +
-				`","refreshToken":"rt-x","expiresAt":` + expires + `}}`
-			writeFile(t, credsPath, undated)
-			// Positive control on the fixture itself: it must reach Known && !Revoked, or the
-			// test would be exercising the tombstone guard instead of the undated one.
-			info := freshnessOf(constants.ToolClaude, []byte(undated))
-			if !info.Known || info.Revoked || !info.ExpiresAt.IsZero() {
-				t.Fatalf("fixture must be Known, un-Revoked and undated: %+v", info)
-			}
-
-			withInteractive(t, func(_ context.Context, _ []string, _ string, _ ...string) (int, error) {
-				writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
-				return 0, nil
-			})
-			code, _, stderr := captureBoth(t, func() int {
-				return runRun(ctx, app, opts, runModeShared, "claude", "main", []string{"claude"})
-			})
-			if code != 0 {
-				t.Fatalf("run failed: %d (%s)", code, stderr)
-			}
-			if !strings.Contains(stderr, "previous auth state restored") {
-				t.Fatalf("the restore must be reported: %q", stderr)
-			}
-			if live := readFile(t, credsPath); strings.Contains(live, refreshedToken) {
-				t.Fatalf("the child's login was left applied permanently: %s", live)
-			}
-		})
 	}
 }

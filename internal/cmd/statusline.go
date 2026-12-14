@@ -223,6 +223,10 @@ func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, stri
 	if credDir == "" {
 		return "", constants.ClaudeLaunchScopeDirectShared
 	}
+	if env.Getenv(isolationEnvVar(constants.ToolClaude)) == "" && claudeRealHomeRefLine(env.Home, credDir) {
+		// The ordinary Claude follows kae's user settings reference.
+		return "", constants.ClaudeLaunchScopeDirectShared
+	}
 	if place := claudeManagedLinePlace(p, credDir); place != "" {
 		// A rename leaves the login under the old name; the state says whose it is.
 		return claudeLoginOwner(claudeLoginStateForDisplay(p), place), constants.ClaudeLaunchScopeManagedLogin

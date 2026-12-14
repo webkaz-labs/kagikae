@@ -287,6 +287,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 		report.Checks = append(report.Checks, app.pinCredentialChecks(ctx, stores)...)
 		report.Checks = append(report.Checks, pinUnsplitChecks(stores)...)
 		report.Checks = append(report.Checks, app.managedBindingChecks(ctx, stores)...)
+		report.Checks = append(report.Checks, app.realHomeRefChecks(ctx)...)
 		if err == nil {
 			report.Checks = append(report.Checks, app.pinIdentityChecks(ctx, be, stores)...)
 			// The third consumer of the same walk: whether one bound copy of an account

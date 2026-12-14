@@ -326,6 +326,7 @@ func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account
 	if err != nil || revision.Modified.IsZero() {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonMetadataUnavailable), nil
 	}
+	pinned.noteClaudeManagedRevision(capture.Name, home, claudeRevisionObserverDeadline, revision)
 	if !receipt.boundTo(owner, revision) || !file.current(ctx) ||
 		pinned.claudeDeadlineOwner(ctx, capture, home) != owner || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonBindingUnverified), nil

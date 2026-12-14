@@ -180,7 +180,11 @@ func (app *App) claudeBrowserApprovalPending(ctx context.Context, name, target s
 		return true
 	}
 	revision, err := selectedClaudeBrowserRevision(ctx, app, previous)
-	return err == nil && !revision.Modified.IsZero() && claudeWatchBrowserTarget(profile, previous, revision) == target
+	if err != nil || revision.Modified.IsZero() {
+		return false
+	}
+	app.noteClaudeManagedRevision(name, previous, claudeRevisionObserverWatch, revision)
+	return claudeWatchBrowserTarget(profile, previous, revision) == target
 }
 
 func claudeScheduledBrowserStatus(err error) string {

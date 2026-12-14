@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/integration"
@@ -53,6 +55,23 @@ func claudeUserSettingsRefOf(path string, data []byte) (claudeUserSettingsRef, e
 			claudeadapter.EnvSecureStorageDir, path)
 	}
 	return claudeUserSettingsRef{Value: value, Present: present}, nil
+}
+
+// claudeRealHomeRefLine reports whether credential, the Claude credential
+// variable of a process without an isolation variable, is the value of the
+// reference in the real user settings under home: the ordinary global Claude
+// following kae's reference, not a bound shell.
+func claudeRealHomeRefLine(home, credential string) bool {
+	if credential == "" || home == "" {
+		return false
+	}
+	path := filepath.Join(home, ".claude", claudeUserSettingsName)
+	data, err := readClaudeSettingsFile(path, quotaSourceFileLimit)
+	if err != nil {
+		return false
+	}
+	ref, err := claudeUserSettingsRefOf(path, data)
+	return err == nil && ref.Present && ref.Value == credential
 }
 
 // claudeUserSettingsNamed reports whether the real user settings name a
@@ -247,4 +266,38 @@ func claudeSettingsCopiesFailed(failed []string, err error) error {
 	return errf(constants.ExitUnsafeRefused,
 		"cannot replace the link to the Claude user settings in %s; run kae pin there, or kae run --relink-shared-config, then run the command again",
 		l10n.List(failed))
+}
+
+// realHomeRefChecks reports the reference kae wrote into the real user
+// settings as managed_binding when it names a generation other than the
+// selected one of its account, or an account without a selected managed login
+// (docs/ADAPTERS.md § User settings reference). A value that is not a managed
+// generation is the user's and reports nothing.
+func (app *App) realHomeRefChecks(ctx context.Context) []adapter.Check {
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil || !ref.Present {
+		return nil
+	}
+	place := claudeManagedLinePlace(app.Paths, ref.Value)
+	if place == "" {
+		return nil
+	}
+	recorded := claudeLoginStateForDisplay(app.Paths)
+	account := claudeLoginOwner(recorded, place)
+	selected, _ := app.selectedManagedLogin(ctx, recorded, account)
+	switch {
+	case selected == "":
+		return []adapter.Check{{
+			Tool: constants.ToolClaude, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
+			Message: msgf("the Claude user settings use the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s",
+				account, claudeManagedEnrollCommand(account)),
+		}}
+	case selected != ref.Value:
+		return []adapter.Check{{
+			Tool: constants.ToolClaude, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
+			Message: msgf("the Claude user settings do not name the selected managed Claude login of claude/%s as kae renders it; to point them at it, run: %s",
+				account, claudeManagedUseCommand(account)),
+		}}
+	}
+	return nil
 }

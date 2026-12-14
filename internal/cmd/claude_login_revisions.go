@@ -1,0 +1,115 @@
+package cmd
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+)
+
+// claudeLoginRevisionsFile records which Claude login item changed when
+// (docs/DATA-MODEL.md § Claude login revisions). It holds no credential value.
+const (
+	claudeLoginRevisionsFile     = "claude-login-revisions.json"
+	lockNameClaudeLoginRevisions = "claude-login-revisions"
+	claudeLoginRevisionsPerPlace = 8
+	claudeLoginRevisionsVersion  = 1
+)
+
+// The routes that observe a Claude login item's revision.
+const (
+	claudeRevisionObserverDeadline = "deadline_check"
+	claudeRevisionObserverWatch    = "relogin_watch"
+)
+
+type claudeLoginRevision struct {
+	Place      string    `json:"place"`
+	Service    string    `json:"service"`
+	Modified   time.Time `json:"modified"`
+	ObservedAt time.Time `json:"observed_at"`
+	Observer   string    `json:"observer"`
+	KaeWrote   bool      `json:"kae_wrote"`
+}
+
+type claudeLoginRevisions struct {
+	SchemaVersion int                   `json:"schema_version"`
+	Revisions     []claudeLoginRevision `json:"revisions"`
+}
+
+// claudeManagedRevisionPlace is the place of a generation of account's
+// managed login.
+func claudeManagedRevisionPlace(account, generation string) string {
+	return "managed:" + account + "/" + filepath.Base(generation)
+}
+
+// claudeServiceDigest is the digest kae records for a Keychain service name.
+func claudeServiceDigest(service string) string {
+	sum := sha256.Sum256([]byte(service))
+	return hex.EncodeToString(sum[:])
+}
+
+// noteClaudeManagedRevision records revision as the managed login generation
+// home of account, as observer saw it.
+func (app *App) noteClaudeManagedRevision(account, home, observer string, revision keychain.LoginItemRevision) {
+	app.noteClaudeLoginRevision(claudeManagedRevisionPlace(account, home),
+		claudeadapter.NativeConfigKeychainNamespace(home), observer, revision, false)
+}
+
+// noteClaudeLoginRevision adds an entry for place when its modification time
+// or service differs from the place's latest entry, keeping the latest
+// claudeLoginRevisionsPerPlace entries of each place. It is a record only: a
+// busy lock, an unreadable file or a failed write skips the entry silently.
+func (app *App) noteClaudeLoginRevision(place, service, observer string, revision keychain.LoginItemRevision, kaeWrote bool) {
+	if place == "" || revision.Modified.IsZero() || app.Paths.DataDir == "" {
+		return
+	}
+	held, err := app.acquireNamedLock(lockNameClaudeLoginRevisions, "another kae process is recording a Claude login revision")
+	if err != nil {
+		return
+	}
+	defer held.Close()
+	path := filepath.Join(app.Paths.DataDir, claudeLoginRevisionsFile)
+	var ledger claudeLoginRevisions
+	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &ledger) != nil || ledger.SchemaVersion != claudeLoginRevisionsVersion {
+		ledger = claudeLoginRevisions{}
+	}
+	entry := claudeLoginRevision{
+		Place: place, Service: claudeServiceDigest(service), Modified: revision.Modified.UTC(),
+		ObservedAt: app.Now().UTC(), Observer: observer, KaeWrote: kaeWrote,
+	}
+	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
+		if r := ledger.Revisions[i]; r.Place == place {
+			if r.Service == entry.Service && r.Modified.Equal(entry.Modified) {
+				return
+			}
+			break
+		}
+	}
+	ledger.SchemaVersion = claudeLoginRevisionsVersion
+	ledger.Revisions = append(ledger.Revisions, entry)
+	kept := 0
+	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
+		if ledger.Revisions[i].Place != place {
+			continue
+		}
+		kept++
+		if kept > claudeLoginRevisionsPerPlace {
+			ledger.Revisions = slices.Delete(ledger.Revisions, i, i+1)
+		}
+	}
+	data, err := json.MarshalIndent(ledger, "", "  ")
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
+		return
+	}
+	_ = patch.WriteFileAtomic(path, append(data, '\n'), 0o600)
+}

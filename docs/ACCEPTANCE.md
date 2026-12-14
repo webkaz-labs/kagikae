@@ -8149,6 +8149,17 @@ The open questions are owned by
 for reading approvals. It establishes no writing, no switch-time check and no
 resume check.
 
+Later the same day (Claude Code 2.1.346, build 480223d1), `kae approve claude`
+wrote both directions between `main` and `main2`, which share one
+organization; the rest of the real-home `.claude.json` decoded the same
+before and after. A conversation opened under `main2` in a trial directory
+answered one turn. After `kae use claude main` the same open conversation sent
+its next turn without the account choice, and the statusline showed `main`'s
+quota; `kae sessions claude` reported it processed under the new login. After
+`kae use claude main2` it sent again without the choice. Its `session-owner`
+lines still named the starting account afterwards. A pair across
+organizations was not tried.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

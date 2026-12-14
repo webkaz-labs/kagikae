@@ -142,7 +142,7 @@ kae profile set main codex main
 
 `kae use --dry-run` で変更予定を確認できます。`kae rollback` は復元可能な
 グローバルバックアップから戻す操作です。
-`kae approve claude` は、同じ組織の登録済みアカウント間の許可を、Claude Code が記録するのと同じ形で書き込みます（`--dry-run` で確認、組織をまたぐ組は `--cross-organization`）。開いている会話がアカウントの選択画面で止まらずに続けられるかは、まだ確かめていません。
+`kae approve claude` は、同じ組織の登録済みアカウント間の許可を、Claude Code が記録するのと同じ形で書き込みます（`--dry-run` で確認、組織をまたぐ組は `--cross-organization`）。同じ組織の組では、開いている会話が全体切り替えの後も選択画面で止まらずに続くことを確かめました。組織をまたぐ組は、まだ確かめていません。
 端末での `kae use claude <account>` は、その切り替えの組が未許可なら書き込むかを確認します。
 Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証ストアの範囲と使用状況を確認できます。
 候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。

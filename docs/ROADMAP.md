@@ -69,9 +69,9 @@ stage 3 of the docs scan, filed below.
    person. First confirm whether the opposite direction needs its own approval,
    whether a same-account relogin stops, where a shared-config conversation
    keeps an approval, what decides whether a pair offers a persistent
-   approval, and whether an approval kae writes lets an open conversation
-   continue after a global switch (for a pair in one organization and for one
-   across organizations).
+   approval, and whether an approval kae writes for a pair across
+   organizations lets an open conversation continue after a global switch (a
+   pair in one organization did).
 3. Keep [attributed quota history](PRODUCT.md#target-behavior-for-account-quota-refresh)
    through a verified re-login. Compare the chart and forecast before and
    after renewal. Cover a different account or organization under the same

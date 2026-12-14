@@ -1078,6 +1078,11 @@ macOS では、通常の再ログインと `--browser-login apply` は、termina
 サーバーの一時ディレクトリが消え、参照先を使うプロセスもないことを確認できれば、
 残った参照を片づけて続行します。
 同じユーザー・ワークスペース・ログインであることと、更新時刻が進んだことを確認します。
+保存済みの認証と通常の `~/.codex/auth.json` のどちらかに `login_owner_id` が無いと、
+独立したログインと確認できず、`kae relogin codex <account>` は
+`ownership_unverified`（終了コード `10`）で止まります。
+その場合は、対象のクライアントを閉じて、macOS で `--browser-login prepare` のあとに
+`--browser-login apply` を実行すると、ストアを更新できます。
 Chrome 承認が必要になったら、macOS では Codex を開いたまま、同じコマンドで承認できます。
 条件を満たす terminal-local サーバー（Codex 0.172.0 または 0.173.0）では、稼働中のサーバーで
 新しい認証が読み込まれたことを確認します。承認が保存されたと表示されたら、

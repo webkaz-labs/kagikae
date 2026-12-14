@@ -3261,7 +3261,7 @@ even when the account is also used globally or in a bound directory.
   or attempts official renewal of an independent login using a short-lived
   App Server and the same managed store. A login counts as independent only
   when the saved capture and the ordinary `auth.json` both record
-  `login_owner_id`; otherwise the command refuses with `ownership_unverified`
+  `login_owner_id`; when either lacks it, the command refuses with `ownership_unverified`
   and `--browser-login prepare` followed by `--browser-login apply` renews the
   store. The server is stopped before the
   command releases its lease. If a fresh approval is needed, macOS opens the

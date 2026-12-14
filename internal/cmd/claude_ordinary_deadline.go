@@ -41,9 +41,16 @@ func (app *App) ordinaryClaudeDeadlineIdentity(ctx context.Context, capture acco
 		return "", false
 	}
 	home := filepath.Join(app.Env.Home, ".claude")
+	userSettings := filepath.Join(home, "settings.json")
+	// The empty value of the credential directory entry selects this default
+	// login, so it overrides nothing here (docs/ADAPTERS.md § User settings reference).
+	emptyRef := ""
+	if ref, err := readClaudeUserSettingsRefAt(userSettings); err == nil && ref.Present && ref.Value == "" {
+		emptyRef = userSettings
+	}
 	if app.realToolHome(constants.ToolClaude) != home || app.checkNamedGlobalClaudeStore() != nil ||
 		checkClaudeNativePolicy(app.Env.GOOS) != nil ||
-		validateClaudeAuthSettingsFiles(ctx, claudeAuthNative, "", filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json")) != nil {
+		validateClaudeAuthSettingsFiles(ctx, claudeAuthNative, emptyRef, userSettings, filepath.Join(home, "settings.local.json")) != nil {
 		return "", false
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".credentials.json")); !errors.Is(err, os.ErrNotExist) {

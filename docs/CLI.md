@@ -263,7 +263,9 @@ matches.
   it. A failed switch and `kae rollback` write the
   recorded value back; an entry that was absent comes back as an empty value,
   which selects the ordinary login, because a running Claude keeps the last
-  value of a removed entry. A recorded generation of an account's managed login
+  value of a removed entry. A reference that still holds the recorded value is
+  left as it is, so a switch that failed before writing it stops for nothing
+  else. Otherwise a recorded generation of an account's managed login
   comes back as the generation the account selects at the restore, resolved and
   checked under its shared native lease as the switch does, since a relogin can
   have moved the selection since the backup; with no selected managed login the

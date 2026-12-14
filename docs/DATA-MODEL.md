@@ -37,6 +37,7 @@ as `custom`, without its contents.
 | selected Claude shared-config login | `isolation/global/claude/<account>/.shared-run/.native-login/` under the data directory. The private `active` file names the selected `store-<id>` directory. Each directory has its own Claude credential namespace. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
 | observed Claude shared-config login deadline | Private `login-deadline.json` beside the selected Claude store's `active` file. It holds the official date or null, observation time and local binding digest. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
 | observed ordinary Claude login deadline | Private `ordinary-login-deadline.json` in the registered account directory. It holds the stored date or null, observation time and a local binding to the verified Keychain item revision. The date is the sign-in's upper bound, not evidence that the login still works. See [Automatic login maintenance](CLI.md#automatic-login-maintenance). |
+| Claude login revisions | Private `claude-login-revisions.json` in the data directory: when each Claude login item kae observes last changed, without any credential value. See § Claude login revisions |
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
 | scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |
@@ -748,6 +749,33 @@ fragment is deleted; an existing symlink is retained with an empty target. The r
 state between `use -i` and `run -i` is always visible. `kae use --auto` reads this
 selection to retain its mode/account; it introduces no additional persisted
 selection field.
+
+## Claude login revisions
+
+`claude-login-revisions.json` in the data directory records which Claude login
+item changed when, so a report can say which login was updated last
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). It is a private JSON
+object, written atomically with mode `0600` under its own lock, with
+`schema_version` `1` and a `revisions` list. Each entry has:
+
+- `place`: `managed:<account>/<generation>` for a generation of an account's
+  managed login, `store:<account>` for an account's credential store, or
+  `default` for the ordinary login item;
+- `service`: the SHA-256 of the item's Keychain service name, never the name
+  or a path;
+- `modified`: the item's whole-second modification time, read without the
+  password;
+- `observed_at` and `observer`: when and by which kae route the time was
+  read. `deadline_check` is the dated deadline check of a selected managed
+  login (`kae ls`, `kae quota`, `kae doctor`), `relogin_watch` the
+  scheduled browser renewal's check;
+- `kae_wrote`: whether kae itself had just written the item.
+
+An entry is added only when the place's modification time or service differs
+from its latest entry, and each place keeps its latest eight entries. A busy
+lock or a failed write skips the entry without a warning; the file is a
+record, not an input to any decision yet. An unreadable or unknown file is
+replaced by the next entry.
 
 ## Quota history
 

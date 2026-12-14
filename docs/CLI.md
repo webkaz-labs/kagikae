@@ -940,11 +940,16 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   duration of a supervised child run. Account rename and `use -i` fail with
   `lock_busy` while this lock is held. Claude runs also hold the account's
   credential lease and can hand both locks to a process-exit guard.
-  Claude `run -i` and `--shared-config` launches refuse (`unsafe_refused`,
-  exit `10`) when the `settings.json` in the launch's configuration directory
-  sets `CLAUDE_SECURESTORAGE_CONFIG_DIR` in `env`, including an empty value.
-  Claude applies that setting over the launcher's credential directory.
-  `run -i` checks it before preparing the account store. Claude arguments
+  Claude `run -i` refuses (`unsafe_refused`, exit `10`) when the
+  `settings.json` in the launch's configuration directory sets
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` in `env`, including an empty value,
+  because Claude applies that setting over the launcher's credential
+  directory; it checks this before preparing the account store. A
+  `--shared-config` launch refuses the same only for a private override in
+  its own home. When the real user settings set it, the shared-config home
+  holds a copy without the entry and the launch names its own credential
+  directory in `--settings`, which wins over the user settings
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). Claude arguments
   after `--` on `run -i`, such as `--settings`, stay under the caller's
   control and are not checked.
   Same-account launches can overlap when they
@@ -1334,7 +1339,10 @@ project paths beyond the retained bound-directory breadcrumbs.
 
 Discovery covers those directories, the supported completion locations, the
 global mise config, `conf.d/kagikae.toml`, and the shared login registration
-(`kind: "mise_shell_aliases"`). Exact generated content is eligible
+(`kind: "mise_shell_aliases"`), and the `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry
+kae wrote into the real Claude user settings (`kind: "claude_user_settings"`,
+an `edit` that removes only that entry; a value kae did not write is left
+alone, [ADAPTERS.md](ADAPTERS.md#user-settings-reference)). Exact generated content is eligible
 for removal; modified, symlinked, missing-directory or inaccessible targets remain
 unresolved. Unregistered projects and custom shell rc code require manual inspection.
 The user-owned `conf.d/kagikae-install.toml` recipe is reported for manual removal
@@ -2007,7 +2015,11 @@ or when the generated global fragment is unreadable or differs from
 `--force`; that flag permits only removal of the active account. Stop isolated
 children and terminals, run `kae use -s <tool> <account>` to tear down or
 reconcile global isolation, then switch away or intentionally retry removal
-with `--force`. A real removal also takes the exclusive per-tool isolation
+with `--force`. For claude, removal also refuses, with or without `--dry-run`
+and not bypassed by `--force`, while the reference kae wrote into the real
+Claude user settings, or its `real-home` record, names the account
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): switch the global login
+to another account first. A real removal also takes the exclusive per-tool isolation
 lifecycle lock before the tool, config, and state locks. A concurrent `run -i`
 child or `use -i` operation therefore returns `lock_busy` (exit `4`) without a
 write. Dry-run remains lock-free and does not promise the later real run will
@@ -6237,7 +6249,11 @@ Credential-health checks (warn-level):
   is judged instead by that login's dated deadline observation, read once per
   account: `credential_stale` or `credential_expiring` naming `the managed
   Claude login of claude/<account> bound to <dir>` and `cd <dir> && kae relogin
-  claude`. No secret is read; the observation checks the item's metadata as
+  claude`. The reference kae wrote into the real Claude user settings is
+  reported the same way when it names a generation other than the selected one,
+  with `kae use claude <account>`, or an account without a selected managed
+  login, with `kae relogin claude <account> --scope shared-config`
+  ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). No secret is read; the observation checks the item's metadata as
   the per-account deadline findings do.
 - `credential_unsplit`: a bound directory still keeps its own copy of an account's
   credential, because it was bound before kae gave each account one shared

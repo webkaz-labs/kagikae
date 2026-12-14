@@ -417,9 +417,13 @@ every listing.
 
 The user settings reference that `kae use` and `kae run -s` will write is in
 place without a caller: the writer, its `real-home` record, the copies
-without the entry in kae-owned configuration directories and the
-`--settings` override of shared-config launches
-([ADAPTERS.md](ADAPTERS.md#user-settings-reference)).
+without the entry in kae-owned configuration directories, the
+`--settings` override of shared-config launches, the readers that treat it
+as kae's (uninstall, doctor, statusline, `kae run --current`, account
+removal) and the record of login item revisions
+([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). Showing the last updated
+login in `kae ls --full` and `kae doctor`, and observing it before and after
+`kae use` and `kae run -s`, come with those callers.
 
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's

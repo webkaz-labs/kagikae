@@ -1705,26 +1705,36 @@ readers of rendered fragments recognize one:
 
 Claude applies the `env` of its user settings, `settings.json` in the
 configuration directory, over the process environment, and a `--settings`
-value over both ([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)).
-An ordinary `claude` started without kae therefore follows a
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the real
-Claude home's `settings.json`, and that entry is how `kae use` and
-`kae run -s` point it at a generation of the account's managed login. A
+value over both
+([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches),
+the 2026-12-14 fixture). An ordinary `claude` started without kae therefore
+follows a `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the
+real Claude home's `settings.json`. That entry is the reference through
+which `kae use` and `kae run -s` are to point it at a generation of the
+account's managed login; which callers write it now is in
+[ROADMAP.md](ROADMAP.md) § Per-account credential store convergence. A
 running Claude reads a changed value at its next turn. When the entry is
 removed, a running Claude keeps the last value, so kae changes the reference
 only by writing another value.
 
 The writer refuses (exit `10`) a settings file that is a link, that is not a
-regular file of the current user, whose `env` is not an object, or whose
-entry holds a value kae did not write. A value kae wrote is the one the
-`real-home` record of `claude_managed_bindings` names, or the one that
-record replaced ([DATA-MODEL.md](DATA-MODEL.md) § State). An absent file is
-created with mode `0600`. The write keeps comments, formatting and the
-file's mode, and is atomic. The record is written before the file, naming
-the value it replaces, so a crash between the two leaves a value kae still
-owns. A selection change of the account re-renders the reference with the
-account's other bindings, and the retention check counts the generation the
-file names even when the record is lost.
+regular file of the current user, that has another hard link, whose `env` is
+not an object, or whose entry holds a value kae did not write, and it refuses
+an empty login directory, which would select the ordinary login. A value kae
+wrote is the one the `real-home` record of `claude_managed_bindings` names,
+the one that record replaced ([DATA-MODEL.md](DATA-MODEL.md) § State), or a
+generation of a registered account's managed login, which only kae renders;
+the last keeps the reference kae's when an older kae rewrote `state.json`
+without the record. An absent file is created with mode `0600`. The write
+keeps comments, formatting and the file's mode, and is atomic. It reads the
+file again right before the replace and starts over, up to three times, when
+Claude or the user changed it meanwhile, so a setting written in that window is
+not lost. The record is written before the file, naming the value it replaces,
+so a crash between the two leaves a value kae still owns. A selection change of
+the account re-renders the reference with the account's other bindings; a
+reference it cannot update is a warning naming `kae use claude <account>`.
+The retention check counts the generation the file names even when the record
+is lost.
 
 Every kae-owned Claude configuration directory that takes the real
 `settings.json` would otherwise take the entry over its own credential
@@ -1734,25 +1744,58 @@ the real file has the entry, each of them holds a copy of it without the
 entry instead of a link, with a `settings.json.kae-copy` file beside it
 holding the copy's digest. A regular file whose digest does not match is a
 private override, which kae leaves as it is. When the real file has no entry,
-the copy turns back into the link.
+the copy turns back into the link. A link counts as a link to the real file
+when it reaches the same file (`os.SameFile`), whatever spelling of the
+home, the data directory or `/var` it was written with.
 
 Copies are rendered:
 
 - before each write of the reference, from the document about to be written.
-  A link or copy kae cannot replace refuses the write;
+  A link to the real file or a copy kae cannot replace refuses the write, and
+  so does a link it cannot resolve;
 - after each write of the reference, from the written file;
-- whenever kae prepares one of those directories: `kae pin`, the preparation
-  of `kae use -i` and `kae run -i`, and a shared-config launch's preparation.
-  A preparation that has just linked the file reads the real file again, so a
-  reference written meanwhile turns the link into a copy.
+- whenever kae prepares one of those directories: `kae pin` and a
+  shared-config launch's preparation. The global isolated home of
+  `kae use -i` and `kae run -i` takes no link to the real file. A preparation that has just linked the file reads the real file
+  again, so a reference written meanwhile turns the link into a copy. A real
+  `settings.json` kae cannot read, such as a link to nothing, is linked as
+  before, since Claude reads the same file.
 
 An edit the user makes to the real `settings.json` therefore reaches a copy at
 the next switch that writes the reference or the next preparation of that
 directory, not at once. Settings that Claude writes inside a bound directory
-stay in its copy and do not reach the real home. A shared-config launch whose
+stay in its copy and do not reach the real home. Such a write, or a crash
+between the copy and its digest file, turns the copy into a private override
+that kae no longer renders; remove it (or run
+`kae run --relink-shared-config claude <account>` for a shared-config home) to
+get the rendered copy back. When the entry is removed from the real file by
+hand, a copy is not stale until the next preparation turns it back into the
+link: until then a concurrent shared-config launch that does not prepare the
+home stops with `lock_busy`, and `kae relogin --scope shared-config` reports
+the home's `settings.json` as a local change. A shared-config launch whose
 child is `claude` also passes its credential directory in `--settings`,
 merged with the permission rules the caller supplied, while the real file
-names a credential directory.
+names a credential directory. The native launch adds it the same way with the
+generation as the directory. Both add it after the preparation has fixed the
+directory, so the entry is merged into the one `--settings` value the
+shared-config argument rules left.
+
+Other readers treat the reference as kae's generated content:
+
+- `kae uninstall` removes the entry when it holds a value kae wrote
+  (`claude_user_settings` item, [CLI.md](CLI.md) § kae uninstall Semantics)
+  and leaves any other value and the rest of the file;
+- `kae doctor` reports a reference that names a generation other than the
+  selected one, or an account with no selected managed login, as
+  `managed_binding`;
+- the statusline and `kae run --current` take a Claude process whose
+  credential variable equals the reference, with no isolation variable, as
+  the ordinary global Claude, not as a bound shell;
+- `kae account rm claude <account>` refuses (exit `10`, not bypassed by
+  `--force`) while the reference or its record names the account;
+- kae records when each managed login item it observes last changed in
+  `claude-login-revisions.json` ([DATA-MODEL.md](DATA-MODEL.md) § Claude
+  login revisions), without any credential value.
 
 ### Per-directory shared bind (`kae pin -s`)
 

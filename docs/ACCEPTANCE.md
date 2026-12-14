@@ -8089,8 +8089,9 @@ lists it, so the entry neither applies there nor is refused.
 - **Pass:** the observations are recorded and every restore check passes. Routing to `G` is shown only when step 3 or step 6 advanced
   `expiresAt` at `S` and left the other item unchanged; without an observed
   renewal, record routing as unproven. A reply alone does not show routing.
-  The expected step 4 results are a refusal (`unsafe_refused`, exit 10) for
-  shared-config and a launch for `run -i`; record any difference.
+  The expected step 4 results are a launch for shared-config that stays on
+  `side`'s own credential directory through `--settings`, and a launch for
+  `run -i`; record any difference.
 - **Stop:** restore immediately when step 3 or step 6 reports not logged in
   or shows a dialog, and when step 6 changes the default item. Start no Claude
   process other than the steps' own while the entry is in place, and never

@@ -972,12 +972,16 @@ Claude Code（2.1.339 以降）が必要です。認証を上書きするロー�
 新しい認証を選択できない場合は、前の認証が残ります。
 個別設定が競合すると `claude_settings_conflict` が返ります。Chrome を開く前と
 新しい認証を選択する前に検査します。前の保存先にある個別の作業先の信頼設定は、
-新しい保存先へ引き継ぐため競合になりません。それ以外の個別設定が失われるときだけ停止し、
-テキストと JSON の `conflicts` に項目の種類（`kind`）と項目名（`item`）を示します。
+新しい保存先へ引き継ぐため競合になりません。それ以外では、個別設定が失われるとき、共有リンクに異常が
+あるとき、設定ファイルが読めないときに停止します。停止した項目の種類（`kind`）と
+項目名（`item`）は、テキストと JSON の `conflicts` に示します。
 作業先のパスと MCP サーバー名は出しません。`shared_link` は
 `kae run --relink-shared-config claude <account>` で退避と再リンクができます
 （`--dry-run` で対象を確認）。`private_setting` は新しい保存先に移せないため、
 表示した `path` の `.claude.json` から該当の項目を削除して再試行します。
+`inherited_setting` は共有元が変えた継承値で、`kae run claude <account>` を一度実行して
+前の保存先に共有元の値を取り込んでから再試行します。
+`removed_inherited_setting` を解除する手順はなく、前の認証が残ります。
 アカウントを削除または改名しても、選択済みの認証は元の名前のストアに残ります。
 
 初回の登録前も `kae relogin claude <account> --scope shared-config --dry-run --json`

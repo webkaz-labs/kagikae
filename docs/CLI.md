@@ -3080,19 +3080,26 @@ new store and never blocks renewal. Other conflicting private settings give exit
 `10` (`unsafe_refused`) and reason `claude_settings_conflict`. The text output
 and the JSON `conflicts` array (error report and preview) list each blocking
 item with `kind`, `item`, and `count` when more than one matches. A
-`private_setting` or `unreadable_config` entry also carries `path`, the outgoing
-store's `.claude.json` or inheritance record. Workspace paths and MCP server
-names are not printed. The text output ends with the step that clears each kind:
+`private_setting`, `inherited_setting`, `removed_inherited_setting`, or
+`unreadable_config` entry about the outgoing store also carries `path`, that
+store's `.claude.json` or inheritance record; the new store is discarded on
+failure, so it is never named. Workspace paths and MCP server names are not
+printed. Every refusal lists at least one entry. The text output ends with the
+step that clears each kind, with the account name filled in:
 
 | `kind` | `item` | Step |
 |---|---|---|
 | `shared_link` | shared setting name | A local override or stale link. Run `kae run --relink-shared-config claude <account>` (preview with `--dry-run`) |
 | `shared_source` | shared setting name | The shared source under the real home cannot be resolved. Repair that link, then retry |
 | `private_setting` | `theme`, `onboarding`, `onboarding_version`, `mcp_server`, `workspace_disabled_mcp_servers`, `workspace_trust` | The new store would not hold it, and no kae command moves it. Remove the item from `path`, then retry |
-| `unreadable_config` | `.claude.json` or the inheritance record | Repair the file at `path` so it is a JSON object, then retry |
+| `inherited_setting` | same classes | The shared source changed a value kae had inherited into the outgoing store. Run `kae run claude <account>` once so that store takes the shared value, then retry |
+| `removed_inherited_setting` | same classes | The outgoing store deleted a value kae had inherited. No kae step releases it, so the previous login stays selected |
+| `unreadable_config` | `.claude.json`, the inheritance record, or a shared setting name | Repair the file at `path` so that kae can read it, then retry. An entry with no `path` concerns the new store, which kae discards |
 
-`workspace_trust` appears only for a trust record that cannot carry, such as an
-explicit `false` that the shared source would override.
+`workspace_trust` appears for a trust record that cannot carry, such as an
+explicit `false` that the shared source would override, and for a trust value
+the new store already holds with a different value; kae keeps the value the new
+store holds and does not overwrite it.
 
 To apply, run the same scoped command with `--json` and without `--dry-run`.
 The command needs no terminal input. Approve the login in Chrome.

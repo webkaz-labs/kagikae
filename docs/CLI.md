@@ -1492,7 +1492,8 @@ the result into the account, and makes it active — or restores the previous lo
 Semantics), the Claude login gets `--settings` with the empty value of that entry,
 which selects the global login item, so the login lands where kae compares and
 captures it and not in the managed login the settings name. Ordinary Claude
-keeps the login a non-empty value names, so a `kae add claude <account>` without
+keeps the login a non-empty value names, so while the entry holds one, or the
+settings cannot be read, a `kae add claude <account>` without
 `--restore` for an account other than the active one captures the login and then
 restores the pre-login backup, identity included, instead of making the account
 active, and names `kae relogin claude <account> --scope shared-config`, which
@@ -1770,11 +1771,12 @@ recorded selection is unreadable and in a watch `baseline`, which is written
 before the managed-login lookup. An absent value supplies no warning target.
 
 A Claude row carries `user_settings_reference: true` when the real Claude user
-settings name a generation of that account's managed login (§ kae use Semantics),
-so ordinary terminals use the managed login and a shared-config relogin of the
+settings name a generation of that account's managed login (§ kae use Semantics)
+and kae's `real-home` record names the account, so ordinary terminals use the managed login and a shared-config relogin of the
 account also renews theirs. The field is absent otherwise, including when the
 entry is absent, holds the empty value or a value that is not a managed login,
-or the settings cannot be read. Adding it kept `schema_version` at `1`.
+the settings cannot be read, or the record is missing or names another account,
+as after an older kae rewrote `state.json` ([DATA-MODEL.md](DATA-MODEL.md) § State). Adding it kept `schema_version` at `1`.
 
 The report also includes `global_selection`, with one entry per listed tool containing
 `tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the

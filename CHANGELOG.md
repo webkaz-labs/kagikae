@@ -17,15 +17,24 @@
   through `--settings`, merged with a `--settings` the command already has; one kae
   cannot merge, and any child other than `claude` (profile runs included),
   exits `10`. `kae account rm claude` exits `10` for the account the entry or
-  kae's record names, even with `--force`. `kae add claude <account>` without
+  kae's record names, even with `--force`. While the entry holds a non-empty
+  value, or the settings cannot be read, `kae add claude <account>` without
   `--restore` for an inactive account restores the previous login instead of
-  making it active. `kae uninstall` lists the entry as
-  `kind: "claude_user_settings"`. `kae ls account --json` and `kae quota watch`
-  rows add `user_settings_reference`. `state.json` moves to `state_version`
-  `3`, which a kae that knows only version `2` refuses to read, so update the
-  CLI and the app together: the app runs the kae it bundles
-  (`kagikae.app/Contents/Helpers/kae`). An automatic re-login job keeps the
-  executable path it was enabled with, so after the update run
+  making it active and names `kae relogin claude <account> --scope shared-config`
+  and `kae use claude <account>`. `kae uninstall` lists the entry as
+  `kind: "claude_user_settings"`.
+
+- `kae ls account --json` and `kae quota watch` rows add
+  `user_settings_reference: true` for the claude account whose managed login the
+  user settings name.
+
+- Update the CLI and the app together. `state.json` moves to `state_version` `3`
+  for the `real-home` record of the switch by reference. kae v0.25.0 and
+  earlier, including the kae an older app bundles
+  (`kagikae.app/Contents/Helpers/kae`), read that file and drop the record when
+  they rewrite `state.json`; a later relogin then no longer moves the reference,
+  and ordinary terminals stay on the old login. An automatic re-login job keeps
+  the executable path it was enabled with, so after the update run
   `kae relogin --automatic disable` and `enable` again (with `claude` after the
   action for Claude) when the job names an older kae.
 

@@ -369,7 +369,9 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
    its snapshot, rewrite the snapshot first (so a later switch back applies a
    live token); best-effort, never aborts the switch. A refusal (an unattributable,
    unorderable or mixed login) leaves the snapshot and names step 4's backup, which
-   holds the declined copy
+   holds the declined copy. A claude switch by reference recaptures only while the
+   user settings select the global item, and its refusal names no backup: it does
+   not overwrite the live store
 6. apply artifacts per tool (atomic writes / keychain updates)
 7. on any failure: restore the backup for already-applied tools, report
 8. update state.json (under the state lock, re-reading the file); prune old

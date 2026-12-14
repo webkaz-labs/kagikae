@@ -383,6 +383,10 @@ asks only whether the live login is the *active* account's. The target recapture
 the recaptures' questions with T as the account, and every one must hold:
 
 - claude only, as in § Harvesting before a write or a delete;
+- the user settings select the global item (the entry is absent or empty): once
+  they name a managed login, ordinary claude does not read the item and the
+  identity record names the account the reference selects, not the item's owner
+  ([CLI.md](CLI.md) § kae use Semantics);
 - T's snapshot is judgeable: known, and a tombstone or dated. The write replaces the
   one copy nothing backs up, and kae cannot order an undated snapshot;
 - no plaintext fallback in the real home: Claude without Keychain access logs in to
@@ -468,7 +472,9 @@ decline to *overwrite* or *delete*, so refusing keeps what exists. The two recap
 `credentialConflicted`) decline
 to *preserve*, and their caller then overwrites
 the live store — so refusing **destroys** the copy unless a backup holds it. `kae use`
-gets that for free (`createBackup` runs before its recapture); `kae run -s` does not (its
+gets that for free (`createBackup` runs before its recapture), and a claude switch by
+reference does not overwrite the live store at all, so its refusal leaves the copy where
+it was and names no backup; `kae run -s` does not (its
 backup predates the child) and creates a second one, reason `run-unattributable`, whose
 id every such refusal names. Three consequences that outlive the code: a message may not
 imply a copy survives when kae could not back it up; a *new* refusal on either recapture

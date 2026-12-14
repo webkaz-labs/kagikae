@@ -268,10 +268,27 @@ matches.
   generation's item revision with the observer `use`
   ([DATA-MODEL.md](DATA-MODEL.md) § Claude login revisions). The snapshot no
   longer decides what goes live, so a claude switch gives no stale-snapshot
-  warning; the recaptures below still keep the snapshots current for recovery.
+  warning. The check of the selected generation resolves its directory as
+  `kae use -i` does, so when kae's isolation root is a symbolic link to another
+  place the switch stops with exit `10` and `cannot verify the selected Claude
+  login directory`, as `kae use -i` does.
+
+  **Claude recaptures only while the global item is live.** While the user
+  settings name a login, a claude switch recaptures nothing from the global
+  item, into the account it leaves or the one it selects. Ordinary claude does
+  not read that item then, and `~/.claude.json` names the account the reference
+  selects, not the owner of the login the item still holds, so a recapture would
+  file one account's login under another's name. The recaptures below run for
+  claude only while the entry is absent or empty, which selects the global item:
+  at the first switch by reference, and after a rollback that put that state
+  back. The managed login is not recaptured into the snapshot either: it is an
+  independently issued login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
+  § Harvesting before a write or a delete), and the snapshot stays the copy that
+  `kae run -s` applies and recovery restores.
 
   Before overwriting the live store, a shared switch **recaptures the
-  currently-active account** when its live credential diverges from its snapshot
+  currently-active account** (claude: only while the global item is live, above)
+  when its live credential diverges from its snapshot
   (symmetric with `run -s`), so a later switch back applies the token that was
   live at switch-away rather than a stale capture. It is divergence-gated (no
   write when they match) and best-effort: it never aborts the switch, and it is
@@ -300,9 +317,12 @@ matches.
   rather than as dead.
 
   **What a refusal costs, and where the copy goes.** Declining to recapture means the
-  live copy is not preserved in the snapshot, and the switch then overwrites the live
+  live copy is not preserved in the snapshot. A codex switch then overwrites the live
   store — so the refusal names the backup this switch already took, which holds that
-  copy, and the two-step that turns it into an account of its own. A codex login that
+  copy, and the two-step that turns it into an account of its own. A claude switch by
+  reference writes no login and backs none up, so the declined copy stays in the
+  global item and the refusal says only that the snapshot was left unchanged, with no
+  backup and no two-step. A codex login that
   mixes two accounts is the exception to the two-step: adopting it under any name files
   a login that is partly another account's ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)),
   so its remedy says only that the backup keeps it and that an account whose login was
@@ -317,8 +337,8 @@ matches.
   on both sides and finds different, so a login it cannot judge goes on to the guards
   that follow it.
 
-  **The target's own later login.** When the live claude login is the target
-  account's own and later than its snapshot, the switch refreshes the target's
+  **The target's own later login.** When the global item is live (above) and the
+  live claude login is the target account's own and later than its snapshot, the switch refreshes the target's
   snapshot from it and keeps it live instead of applying the older snapshot over it.
   stderr says `refreshed claude/<account> snapshot from the live store, which holds a later login of that account; the switch keeps it live`,
   the target's stale-snapshot warning describes the refreshed snapshot, and the

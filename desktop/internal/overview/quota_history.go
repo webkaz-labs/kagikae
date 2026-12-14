@@ -129,6 +129,12 @@ func quotaResetTolerance(row Account) time.Duration {
 	return 0
 }
 
+// withinResetTolerance reports whether two resets name the same period.
+func withinResetTolerance(row Account, x, y time.Time) bool {
+	tolerance, delta := quotaResetTolerance(row), x.Sub(y)
+	return delta >= -tolerance && delta <= tolerance
+}
+
 // savedPlacement is where account details show a saved segment.
 type savedPlacement int
 
@@ -155,11 +161,8 @@ func (a *App) savedSegmentPlacement(row Account, f Forecast, current []Window, a
 	if _, ok := a.quotaPeriodFor(row, current[i]); !ok {
 		return savedListed
 	}
-	tolerance := quotaResetTolerance(row)
-	if reset := f.latestReset(); !reset.IsZero() {
-		if delta := reset.Sub(current[i].ResetsAt); delta >= -tolerance && delta <= tolerance {
-			return savedCharted
-		}
+	if reset := f.latestReset(); !reset.IsZero() && withinResetTolerance(row, reset, current[i].ResetsAt) {
+		return savedCharted
 	}
 	return savedListed
 }

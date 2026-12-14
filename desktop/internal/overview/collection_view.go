@@ -266,6 +266,7 @@ func (a *App) periodForecastText(row Account, w Window, eta time.Duration, now t
 	case w.Used >= 100 && reached:
 		return a.text("forecast_reached"), "", forecastNote{}
 	case row.RequestAuthentication == quotaRequestAuthRejected:
+		// The detail states the read failure; forecastUnavailable names the 401 itself.
 		return a.text("forecast_read_failed"), a.text("forecastAttentionReadFailed"), forecastNote{}
 	}
 	reason, attention = a.forecastUnavailable(row, w, now)

@@ -630,79 +630,61 @@ func (a *App) forecastUnavailableReason(row Account, w Window, now time.Time) st
 	return reason
 }
 
-// forecastAttention maps a failed, refreshing, waiting, inactive or stale
-// reading to the short word that keeps it visible beside the period.
-var forecastAttention = map[string]string{
-	"read_failed":    "forecastAttentionReadFailed",
-	"refreshing":     "forecastAttentionRefreshing",
-	"waiting":        "forecastAttentionWaiting",
-	"not_collecting": "forecastAttentionNotCollecting",
-	"stale":          "staleCompact",
-	"unavailable":    "forecastAttentionUnavailable",
-	"replay":         "quotaRowReplay",
-	"clock_reversed": "forecastAttentionClockReversed",
-}
-
 // forecastUnavailable gives the reason no estimate is shown and, when that
-// reason comes from a failed, waiting or stale reading, its short word for
-// the detail; other reasons give no word and may fold.
+// reason comes from a failed, refreshing, waiting or inactive reading, its
+// short word for the detail. Other reasons, including a stale, replayed or
+// unavailable reading, give no word and may fold, as the quota row keeps them
+// out of the warning color.
 func (a *App) forecastUnavailable(row Account, w Window, now time.Time) (reason, attention string) {
-	reasonFor := func(key, kind string) (string, string) {
-		if word, ok := forecastAttention[kind]; ok {
-			return a.text(key), a.text(word)
+	// reasonFor gives the reason text and, for a non-empty wordKey, its short word.
+	reasonFor := func(key, wordKey string) (string, string) {
+		if wordKey == "" {
+			return a.text(key), ""
 		}
-		return a.text(key), ""
+		return a.text(key), a.text(wordKey)
 	}
 	if row.RequestAuthentication == quotaRequestAuthRejected {
-		return reasonFor("quotaRowAuthRejected", "read_failed")
+		return reasonFor("quotaRowAuthRejected", "forecastAttentionReadFailed")
 	}
 	if a.awaitingSharedForecast(row) {
-		return reasonFor("forecastAwaitingShared", "waiting")
+		return reasonFor("forecastAwaitingShared", "forecastAttentionWaiting")
 	}
 	if label := a.providerQuotaStateLabel(row); label != "" {
-		kind := "unavailable"
-		switch row.QuotaState {
-		case "cache_replay":
-			kind = "replay"
-		case "cooldown":
-			kind = "waiting"
-		case "clock_reversed":
-			kind = "clock_reversed"
+		if row.QuotaState == "cooldown" {
+			return label, a.text("forecastAttentionWaiting")
 		}
-		return label, a.text(forecastAttention[kind])
+		return label, ""
 	}
 	switch row.QuotaState {
 	case "request_failed":
-		return reasonFor("forecast_read_failed", "read_failed")
+		return reasonFor("forecast_read_failed", "forecastAttentionReadFailed")
 	case "pending":
 		if a.failed {
-			return reasonFor("forecast_read_failed", "read_failed")
+			return reasonFor("forecast_read_failed", "forecastAttentionReadFailed")
 		}
 		if a.collectionState == "starting" || a.collectionState == "collecting" {
-			return reasonFor("forecast_refreshing", "refreshing")
+			return reasonFor("forecast_refreshing", "forecastAttentionRefreshing")
 		}
-		return reasonFor("forecast_not_collecting", "not_collecting")
+		return reasonFor("forecast_not_collecting", "forecastAttentionNotCollecting")
 	}
 	if f := windowForecast(row, w); f.State != "" {
 		if !f.ResetsAt.IsZero() && !f.ResetsAt.Equal(w.ResetsAt) {
 			return reasonFor("forecast_reset_continuity_unknown", "")
 		}
-		state := f.State
-		if state == "numeric" {
-			if a.forecastElapsed(row, w, now) {
-				return reasonFor("forecastEstimateElapsed", "waiting")
-			}
-			state = "stale"
-			switch {
-			case !a.live || a.collectionState != "collecting":
-				state = "not_collecting"
-			case a.replacingOverview():
-				state = "refreshing"
-			case a.failed:
-				state = "read_failed"
-			}
+		if f.State != "numeric" {
+			return reasonFor("forecast_"+f.State, "")
 		}
-		return reasonFor("forecast_"+state, state)
+		switch {
+		case a.forecastElapsed(row, w, now):
+			return reasonFor("forecastEstimateElapsed", "forecastAttentionWaiting")
+		case !a.live || a.collectionState != "collecting":
+			return reasonFor("forecast_not_collecting", "forecastAttentionNotCollecting")
+		case a.replacingOverview():
+			return reasonFor("forecast_refreshing", "forecastAttentionRefreshing")
+		case a.failed:
+			return reasonFor("forecast_read_failed", "forecastAttentionReadFailed")
+		}
+		return reasonFor("forecast_stale", "")
 	}
 	if row.Usage != nil && row.Usage.Source == "app_server" {
 		return reasonFor("forecastAppServerUnavailable", "")

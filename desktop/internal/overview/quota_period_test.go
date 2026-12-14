@@ -534,7 +534,10 @@ func TestQuotaPeriodChartKeepsCountAndPreviousSentenceAccessible(t *testing.T) {
 	short := series[0]
 	legend, full := a.quotaPeriodPreviousLegend(short)
 	start := short.previous.resetsAt.Add(-short.length())
-	if !slices.Contains(texts, legend) || slices.Contains(texts, full) || !strings.HasPrefix(legend, "Dashed: previous "+quotaPeriodTime(start)) {
+	// The contract's previous 5h period ends on its start's day in every zone the
+	// gate runs, so the legend drops the end's date.
+	wantLegend := "Dashed: previous " + quotaPeriodTime(start) + "–" + short.previous.resetsAt.Local().Format("15:04")
+	if !slices.Contains(texts, legend) || slices.Contains(texts, full) || legend != wantLegend {
 		t.Fatalf("previous legend %q is not the short visible form of %q: %v", legend, full, texts)
 	}
 	if name := chart("5h").Name; !strings.Contains(name, "24 readings") || !strings.Contains(name, full) {

@@ -317,12 +317,11 @@ func (a *App) quotaPeriodFor(row Account, w Window) (quotaPeriodSeries, bool) {
 		!fetch.generation.Equal(row.QuotaGeneration.Time) || w.ResetsAt.IsZero() {
 		return quotaPeriodSeries{}, false
 	}
-	tolerance := quotaResetTolerance(row)
 	for _, s := range fetch.series {
 		if windowKey(s.ID, s.Minutes) != windowKey(w.ID, w.Minutes) {
 			continue
 		}
-		if delta := s.current.resetsAt.Sub(w.ResetsAt); delta >= -tolerance && delta <= tolerance {
+		if withinResetTolerance(row, s.current.resetsAt, w.ResetsAt) {
 			if s.scenario != nil && row.Usage.displayObservationTime().After(s.scenario.anchorAt) {
 				s.scenario = nil
 			}

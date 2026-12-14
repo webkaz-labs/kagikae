@@ -464,8 +464,6 @@ var messages = map[string][2]string{
 	"forecastAttentionRefreshing":        {"Refreshing", "更新中"},
 	"forecastAttentionWaiting":           {"Waiting", "取得待ち"},
 	"forecastAttentionNotCollecting":     {"Not collecting", "計測停止中"},
-	"forecastAttentionUnavailable":       {"Unavailable", "取得不可"},
-	"forecastAttentionClockReversed":     {"Clock moved back", "時計が逆行"},
 	"forecast_reached":                   {"Reached at observation", "観測時に上限到達"},
 	"forecast_flat":                      {"Usage is flat; no numerical estimate", "使用率の変化がないため数値の予測はありません"},
 	"forecast_not_collecting":            {"No numerical estimate while collection is inactive", "計測していないため数値の予測は表示しません"},

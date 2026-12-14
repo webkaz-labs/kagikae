@@ -10,8 +10,8 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -32,12 +32,15 @@ const (
 	// reaches the entry once more each time; the count ends that loop.
 	claudeRunEntryDepthEnv = "KAE_CLAUDE_RUN_ENTRY_DEPTH"
 	claudeRunEntryMaxDepth = 16
+	// claudeRunEntryDirName is the entry directory's name under the data
+	// directory, which a PATH without it cannot contain.
+	claudeRunEntryDirName = "run-entry"
 )
 
-// claudeRunMarkEnv is every variable of a run's mark.
+// claudeRunMarkEnv is every variable of a run's mark but the depth, which a
+// chain keeps counting whether or not a mark applies.
 var claudeRunMarkEnv = []string{
-	constants.EnvKaeClaudeRunLogin, constants.EnvKaeClaudeRunExecutable,
-	constants.EnvKaeClaudeRunPID, claudeRunEntryDepthEnv,
+	constants.EnvKaeClaudeRunLogin, constants.EnvKaeClaudeRunExecutable, constants.EnvKaeClaudeRunPID,
 }
 
 // claudeRunEntryOwner is the uid the entry directory must belong to; a test
@@ -48,60 +51,112 @@ var claudeRunEntryOwner = os.Geteuid
 var execClaude = syscall.Exec
 
 // claudeRunMark is what a claude kae run -s left in its child's environment for
-// the entry, and the PATH the entry looks for claude on.
+// the entry, and the PATH the entry looks for claude on. run is the run's
+// process: its pid and, where kae can read it, its start time.
 type claudeRunMark struct {
-	login, executable, pid, depth, path string
+	login, executable, run, depth, path string
 }
 
 func readClaudeRunMark(getenv func(string) string) claudeRunMark {
 	return claudeRunMark{
 		login:      getenv(constants.EnvKaeClaudeRunLogin),
 		executable: getenv(constants.EnvKaeClaudeRunExecutable),
-		pid:        getenv(constants.EnvKaeClaudeRunPID),
+		run:        getenv(constants.EnvKaeClaudeRunPID),
 		depth:      getenv(claudeRunEntryDepthEnv),
 		path:       getenv("PATH"),
 	}
 }
 
+// claudeRunProcess is the run field of a mark for the process pid.
+func claudeRunProcess(pid int) string {
+	if birth, err := runner.ProcessBirth(pid); err == nil {
+		return strconv.Itoa(pid) + "@" + birth
+	}
+	return strconv.Itoa(pid)
+}
+
 // active reports whether the mark applies: it names a login and the run that
-// left it is still running. A descendant that outlives the run, such as a
+// left it is still running, the same process when its start time was recorded,
+// not a later one with its pid. A descendant that outlives the run, such as a
 // terminal multiplexer's server, starts claude as if there were no run.
 func (m claudeRunMark) active() bool {
-	pid, err := strconv.Atoi(m.pid)
+	text, birth, timed := strings.Cut(m.run, "@")
+	pid, err := strconv.Atoi(text)
 	if m.login == "" || err != nil || pid <= 1 {
 		return false
+	}
+	if timed {
+		now, err := runner.ProcessBirth(pid)
+		return err == nil && now == birth
 	}
 	err = syscall.Kill(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// inheritedClaudeRun is the mark kae found in its own environment, which
-// leaveClaudeRunEntry then removed.
-var inheritedClaudeRun claudeRunMark
+// environ is the mark as environment entries, with PATH; set is false for the
+// entries that remove it.
+func (m claudeRunMark) environ(set bool) []string {
+	if !set {
+		return slices.Clone(claudeRunMarkEnv)
+	}
+	return []string{
+		"PATH=" + m.path,
+		constants.EnvKaeClaudeRunLogin + "=" + m.login,
+		constants.EnvKaeClaudeRunExecutable + "=" + m.executable,
+		constants.EnvKaeClaudeRunPID + "=" + m.run,
+	}
+}
+
+type claudeRunMarkKey struct{}
+
+// withInheritedClaudeRun carries the mark kae found in its own environment, which
+// leaveClaudeRunEntry removed from it.
+func withInheritedClaudeRun(ctx context.Context, mark claudeRunMark) context.Context {
+	return context.WithValue(ctx, claudeRunMarkKey{}, mark)
+}
+
+func inheritedClaudeRun(ctx context.Context) claudeRunMark {
+	mark, _ := ctx.Value(claudeRunMarkKey{}).(claudeRunMark)
+	return mark
+}
+
+// keepClaudeRun returns the environment entries of a child kae starts. When the
+// launch does not point claude at a login of its own and kae runs inside the
+// child of a claude kae run -s that is still running, that run's mark and PATH
+// with the entry go first, so a claude the child starts by name still reaches
+// the run's login; the launch's own entries come after and win.
+func keepClaudeRun(ctx context.Context, env []string, pointsClaude bool) []string {
+	mark := inheritedClaudeRun(ctx)
+	if pointsClaude || !mark.active() {
+		return env
+	}
+	return append(mark.environ(true), env...)
+}
 
 // leaveClaudeRunEntry takes kae itself out of a run's entry: it removes the mark
-// from kae's environment and the entry directory from its PATH, so a claude kae
-// finds or starts on its own (a launch, a relogin, a check) is the real one and
-// none of kae's children inherits the outer run's login. It returns the mark.
-func leaveClaudeRunEntry(entryDir string) claudeRunMark {
+// from kae's environment and the entry directory (entryDir resolves it) from
+// its PATH, so a claude kae finds or starts on its own (a launch, a relogin, a
+// check) is the real one and none of kae's children inherits the outer run's
+// login unless keepClaudeRun hands it back. It returns the mark.
+func leaveClaudeRunEntry(entryDir func() string) claudeRunMark {
 	mark := readClaudeRunMark(os.Getenv)
-	for _, key := range claudeRunMarkEnv {
+	if mark.login == "" && mark.executable == "" && mark.run == "" && mark.depth == "" &&
+		!strings.Contains(mark.path, claudeRunEntryDirName) {
+		return mark
+	}
+	for _, key := range append(slices.Clone(claudeRunMarkEnv), claudeRunEntryDepthEnv) {
 		_ = os.Unsetenv(key)
 	}
-	if path, changed := pathWithout(mark.path, entryDir); changed {
+	if path, changed := pathWithout(mark.path, entryDir()); changed {
 		_ = os.Setenv("PATH", path)
 	}
 	return mark
 }
 
-// claudeRunEntryDirOf is the entry directory of the data directory getenv
-// resolves, as kae's App resolves it.
-func claudeRunEntryDirOf(getenv func(string) string) string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = getenv("HOME")
-	}
-	return paths.Resolve(getenv, home).ClaudeRunEntryDir()
+// osPaths is the kae layout of this process's environment, as newAppWithProc
+// resolves it.
+func osPaths() paths.Paths {
+	return paths.Resolve(os.Getenv, osHome())
 }
 
 // pathWithout returns pathList without the entries that name dir.
@@ -134,19 +189,31 @@ func claudeRunEntryScript(kae, dir string) []byte {
 }
 
 // claudeRunEntryKae is the kae path the entry script calls: the kae on PATH when
-// it is this executable under a steadier name (a link that survives an upgrade),
-// otherwise this executable.
-func claudeRunEntryKae() (string, error) {
+// it runs this executable under a name that outlives an upgrade (a link, or a
+// mise shim that mise resolves to it), otherwise this executable.
+func (app *App) claudeRunEntryKae(ctx context.Context) (string, error) {
 	self, err := os.Executable()
 	if err != nil || !filepath.IsAbs(self) {
 		return "", errf(constants.ExitUnsupported, "could not find the kae executable for its claude entry")
 	}
-	if onPath, err := exec.LookPath("kae"); err == nil && filepath.IsAbs(onPath) && onPath != self {
-		a, errA := os.Stat(onPath)
-		b, errB := os.Stat(self)
-		if errA == nil && errB == nil && os.SameFile(a, b) {
-			return onPath, nil
+	onPath, err := app.Env.LookPath("kae")
+	if err != nil || !filepath.IsAbs(onPath) || onPath == self {
+		return self, nil
+	}
+	runs := onPath
+	if filepath.Base(filepath.Dir(onPath)) == "shims" {
+		mise, err := app.Env.LookPath("mise")
+		if err != nil || !filepath.IsAbs(mise) {
+			return self, nil
 		}
+		if runs, err = resolveMiseShim(ctx, onPath, mise, "kae"); err != nil {
+			return self, nil
+		}
+	}
+	a, errA := os.Stat(runs)
+	b, errB := os.Stat(self)
+	if errA == nil && errB == nil && os.SameFile(a, b) {
+		return onPath, nil
 	}
 	return self, nil
 }
@@ -155,7 +222,7 @@ func claudeRunEntryKae() (string, error) {
 // sets any other mode of a directory the user owns to 0700, refuses a
 // directory it cannot trust (a link, another kind of file, another owner) and
 // rewrites a script whose bytes or mode differ.
-func (app *App) ensureClaudeRunEntry() error {
+func (app *App) ensureClaudeRunEntry(ctx context.Context) error {
 	dir := app.Paths.ClaudeRunEntryDir()
 	refusal := errf(constants.ExitUnsafeRefused, "cannot verify kae's claude entry directory %s; remove it, then run the command again", dir)
 	info, err := os.Lstat(dir)
@@ -180,7 +247,7 @@ func (app *App) ensureClaudeRunEntry() error {
 			return refusal
 		}
 	}
-	kae, err := claudeRunEntryKae()
+	kae, err := app.claudeRunEntryKae(ctx)
 	if err != nil {
 		return err
 	}
@@ -219,7 +286,7 @@ func (app *App) prepareClaudeRunEntry(ctx context.Context) (claudeRunEntry, erro
 		warnf("could not resolve the mise shim %s; a claude the child starts by name runs on the global login", found)
 		return claudeRunEntry{}, nil
 	}
-	if err := app.ensureClaudeRunEntry(); err != nil {
+	if err := app.ensureClaudeRunEntry(ctx); err != nil {
 		return claudeRunEntry{}, err
 	}
 	if !claudeRunEntryTarget(real, dir) {
@@ -238,12 +305,8 @@ func (e claudeRunEntry) env(loginDir string, pid int) []string {
 	if e.path != "" {
 		path += string(os.PathListSeparator) + e.path
 	}
-	return []string{
-		"PATH=" + path,
-		constants.EnvKaeClaudeRunLogin + "=" + loginDir,
-		constants.EnvKaeClaudeRunExecutable + "=" + e.real,
-		constants.EnvKaeClaudeRunPID + "=" + strconv.Itoa(pid),
-	}
+	mark := claudeRunMark{login: loginDir, executable: e.real, run: claudeRunProcess(pid), path: path}
+	return mark.environ(true)
 }
 
 // executableFile reports whether path is a regular file someone may execute.
@@ -289,30 +352,31 @@ func cmdClaudeRunEntry(args []string) int {
 	if len(args) == 0 || !filepath.IsAbs(args[0]) {
 		return finish(opts, errf(constants.ExitUsage, "%s is kae's own entry; it is not run by hand", claudeRunEntryCommand))
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = os.Getenv("HOME")
-	}
-	app := &App{Paths: paths.Resolve(os.Getenv, home)}
-	return finish(opts, startClaudeThroughEntry(args[0], args[1:], readClaudeRunMark(os.Getenv), os.Getenv, app.isKaeManagedHomeOverride))
+	app := &App{Paths: osPaths()}
+	mark := readClaudeRunMark(os.Getenv)
+	return finish(opts, startClaudeThroughEntry(args[0], args[1:], mark, os.Getenv, app.isKaeManagedHomeOverride))
 }
 
 // startClaudeThroughEntry starts the real claude in place of the entry in
 // entryDir. Under an active mark it merges the run's managed login into the
-// arguments' --settings, points the credential variable at it, leaves
-// CLAUDE_CONFIG_DIR out as a claude child of the run has it, and starts the
-// executable the run resolved; otherwise it starts the first other claude on
-// the mark's PATH with the arguments unchanged and without the mark. It returns
-// only when it cannot start claude.
-func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark, getenv func(string) string, kaeHome func(string) bool) error {
+// arguments' --settings, points the credential variable at it and starts the
+// executable the run resolved; a CLAUDE_CONFIG_DIR naming a kae-owned home
+// (kaeHome) stops it, since that home keeps its own login, and any other stays
+// as it is. Otherwise it starts the first other claude on the mark's PATH with
+// the arguments unchanged and without the mark. It returns only when it cannot
+// start claude.
+func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
+	getenv func(string) string, kaeHome func(string) bool,
+) error {
 	depth, _ := strconv.Atoi(mark.depth)
 	if depth >= claudeRunEntryMaxDepth {
 		return errf(constants.ExitUnsafeRefused,
 			"kae's claude entry was reached %d times in one chain of processes: a claude on PATH starts claude by name again, which would never end; start the real claude by its path", depth)
 	}
-	env := []string{claudeRunEntryDepthEnv + "=" + strconv.Itoa(depth+1), "PATH=" + mark.path}
+	active := mark.active()
+	env := append(mark.environ(active), claudeRunEntryDepthEnv+"="+strconv.Itoa(depth+1))
 	real := ""
-	if mark.active() {
+	if active {
 		configKey := isolationEnvVar(constants.ToolClaude)
 		if home := getenv(configKey); home != "" && kaeHome(home) {
 			return errf(constants.ExitUnsafeRefused,
@@ -324,14 +388,10 @@ func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 			return err
 		}
 		args = merged
-		env = append(env, configKey, credentialEnvVar(constants.ToolClaude)+"="+mark.login,
-			constants.EnvKaeClaudeRunLogin+"="+mark.login, constants.EnvKaeClaudeRunExecutable+"="+mark.executable,
-			constants.EnvKaeClaudeRunPID+"="+mark.pid)
+		env = append(env, credentialEnvVar(constants.ToolClaude)+"="+mark.login)
 		if claudeRunEntryTarget(mark.executable, entryDir) {
 			real = mark.executable
 		}
-	} else {
-		env = append(env, constants.EnvKaeClaudeRunLogin, constants.EnvKaeClaudeRunExecutable, constants.EnvKaeClaudeRunPID)
 	}
 	if real == "" {
 		real = lookClaudeOutside(mark.path, entryDir)

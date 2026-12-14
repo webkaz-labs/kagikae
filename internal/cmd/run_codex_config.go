@@ -140,7 +140,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if !fence.current(ctx) {
 		return finish(opts, errCodexStoreFenceChanged())
 	}
-	return launchSharedConfigChild(ctx, opts, env, locks, child)
+	return launchSharedConfigChild(ctx, opts, keepClaudeRun(ctx, env, false), locks, child)
 }
 
 func selectCodexTUILaunch(ctx context.Context, child []string, hasTTY, hasExecutorOverride bool, settings config.Tool, opts commonOpts) (codexTUILaunch, bool, error) {

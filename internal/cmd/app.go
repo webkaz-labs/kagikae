@@ -153,15 +153,21 @@ func productionApp(configPath string) *App {
 	return newAppWithProc(configPath, runner.ProcLocal{})
 }
 
+// osHome is this process's home directory.
+func osHome() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = os.Getenv("HOME")
+	}
+	return home
+}
+
 // newAppWithProc resolves the live environment and loads config, with the runner
 // its adapters run programs through. A config problem is recorded in ConfigErr;
 // diagnostic metadata listings and doctor can report it without requiring a
 // usable config.
 func newAppWithProc(configPath string, run proc.Runner) *App {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = os.Getenv("HOME")
-	}
+	home := osHome()
 	p := paths.Resolve(os.Getenv, home)
 	if configPath == "" {
 		configPath = p.ConfigFile()

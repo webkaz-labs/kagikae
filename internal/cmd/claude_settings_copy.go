@@ -255,10 +255,10 @@ func withClaudeLoginSettings(args []string, credDir string) ([]string, error) {
 // findClaudeSettingsArg finds the one --settings in claude's arguments (without
 // the executable) before the prompt separator: the index of its first argument,
 // the index past its value and the value; at is -1 without one.
-func findClaudeSettingsArg(child []string) (at, end int, value string, err error) {
+func findClaudeSettingsArg(args []string) (at, end int, value string, err error) {
 	at = -1
-	for i := 0; i < len(child) && child[i] != "--"; i++ {
-		flag, inline, hasInline := strings.Cut(child[i], "=")
+	for i := 0; i < len(args) && args[i] != "--"; i++ {
+		flag, inline, hasInline := strings.Cut(args[i], "=")
 		if flag != "--settings" {
 			continue
 		}
@@ -266,8 +266,8 @@ func findClaudeSettingsArg(child []string) (at, end int, value string, err error
 			return 0, 0, "", claudeSettingsMergeRefusal(msgf("it is given more than once"))
 		}
 		at, end, value = i, i+1, inline
-		if !hasInline && i+1 < len(child) {
-			value, end = child[i+1], i+2
+		if !hasInline && i+1 < len(args) {
+			value, end = args[i+1], i+2
 			i++
 		}
 		if strings.TrimSpace(value) == "" {

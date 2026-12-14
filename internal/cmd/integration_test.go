@@ -985,3 +985,12 @@ func TestProductionAppEntriesPanicInATestBinary(t *testing.T) {
 		}()
 	}
 }
+
+// writeExecutable writes script at path as a file its owner may run.
+func writeExecutable(t *testing.T, path, script string) {
+	t.Helper()
+	writeFile(t, path, script)
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}

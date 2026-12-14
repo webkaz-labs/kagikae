@@ -75,7 +75,7 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 		if err := codexStartupBeforeClient(startup, stopStartup); err != nil {
 			return finish(opts, err)
 		}
-		return launchSharedConfigChild(ctx, opts, clientEnv, append(lifecycle, client), argv)
+		return launchSharedConfigChild(ctx, opts, keepClaudeRun(ctx, clientEnv, false), append(lifecycle, client), argv)
 	}
 
 	attachCtx, cancel := context.WithTimeout(startup, 20*time.Second)
@@ -90,7 +90,7 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	}
 	locks := append(lifecycle, client)
 	return launchSharedConfigChild(runner.WithInitializedCodexSharedConnection(ctx, scope, generation, locks...),
-		opts, env, locks, argv)
+		opts, keepClaudeRun(ctx, env, false), locks, argv)
 }
 
 func codexStartupAttachError(ctx context.Context, err error) error {

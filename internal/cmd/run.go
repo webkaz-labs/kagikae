@@ -366,6 +366,11 @@ func splitAtDashDash(args []string) (kaeArgs, childCmd []string) {
 	return args, nil
 }
 
+// targetsClaude reports whether a launch of targets points claude at a login.
+func targetsClaude(targets []runTarget) bool {
+	return slices.ContainsFunc(targets, func(t runTarget) bool { return t.Tool == constants.ToolClaude })
+}
+
 func runAccountEnv(targets []runTarget) string {
 	if len(targets) != 1 {
 		return constants.EnvKaeAccount
@@ -487,7 +492,7 @@ func (app *App) runEnvChild(ctx context.Context, opts commonOpts, targets []runT
 		extraEnv = append(extraEnv, app.clearClaudeLoginBrowserEnv(tgt.Tool)...)
 		extraEnv = append(extraEnv, entries...)
 	}
-	extraEnv = append(extraEnv, runAccountEnv(targets))
+	extraEnv = keepClaudeRun(ctx, append(extraEnv, runAccountEnv(targets)), targetsClaude(targets))
 	code, err := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(extraEnv...)})
 	if err != nil {
 		return finish(opts, l10n.Errorf("run %s: %w", childCmd[0], err))
@@ -600,6 +605,7 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 	if len(launchLocks) > 0 {
 		ctx = runner.WithRunLocks(ctx, launchLocks...)
 	}
+	extraEnv = keepClaudeRun(ctx, extraEnv, targetsClaude(targets))
 	code, err := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(extraEnv...)})
 	if managed.active() {
 		// Still under the leases: the session may have signed the shared
@@ -977,6 +983,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		appliedTools[plan.Tool] = true
 	}
 
+	childEnv = keepClaudeRun(ctx, childEnv, claudeTarget != "")
 	childCode, runErr := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(childEnv...)})
 
 	// Coalesce the live reads that follow — the recapture, the restore decision and its

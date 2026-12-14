@@ -8144,19 +8144,19 @@ Claude Code 2.1.346 on macOS, observed with a build of `e50d544b`. Accounts are
   launch route, in when the stop happened and in the pair.
 
 The open questions are owned by
-[ROADMAP.md](ROADMAP.md) § Current work order. This observation backs the
+[ROADMAP.md](ROADMAP.md) § Current work order. The first observation backs the
 [2026-12-14 approval](ROADMAP.md#approval--claude-conversation-account-binding-2026-12-14)
-for reading approvals. It establishes no writing, no switch-time check and no
+for reading approvals. It establishes no writing by kae, no switch-time check and no
 resume check.
 
 Later the same day (Claude Code 2.1.346, build 480223d1), `kae approve claude`
 wrote both directions between `main` and `main2`, which share one
-organization; the rest of the real-home `.claude.json` decoded the same
+organization; neither key was present before the write, and the rest of the real-home `.claude.json` decoded the same
 before and after. A conversation opened under `main2` in a trial directory
 answered one turn. After `kae use claude main` the same open conversation sent
 its next turn without the account choice, and the statusline showed `main`'s
 quota; `kae sessions claude` reported it processed under the new login. After
-`kae use claude main2` it sent again without the choice. Its `session-owner`
+`kae use claude main2` it sent again without the choice. That move returned to the account the conversation started as, so it does not show that the opposite approval took effect. Its `session-owner`
 lines still named the starting account afterwards. A pair across
 organizations was not tried.
 

@@ -641,10 +641,11 @@ account-move approvals into the real home's `.claude.json` in the form Claude
 Code records when a person chooses not to be asked again for a pair
 ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions). An approval kae wrote
 for a pair in one organization let an open conversation continue under the
-other account, in both directions, without Claude's account choice
+other account without Claude's account choice
 ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
-Whether a pair across organizations takes effect is not yet verified
-([ROADMAP.md](ROADMAP.md) § Current work order). It pairs
+That trial moved from the starting account to the other one only; whether the
+opposite direction takes effect is not yet verified, and neither is a pair across
+organizations ([ROADMAP.md](ROADMAP.md) § Current work order). It pairs
 every registered Claude account with every other one in both directions, from
 the account and organization in each saved login. Pairs in one organization are
 written by default; pairs across organizations only with

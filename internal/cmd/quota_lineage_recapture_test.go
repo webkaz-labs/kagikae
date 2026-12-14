@@ -70,6 +70,54 @@ func TestSwitchAwayRecaptureKeepsTheQuotaLineageOfTheSameAccount(t *testing.T) {
 	}
 }
 
+// The switch target's later own login and `kae add` over an existing account
+// carry the lineage the same way.
+func TestTargetRecaptureAndAddKeepTheQuotaLineageOfTheSameAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		step func(t *testing.T, app *App)
+	}{
+		{"target recapture", func(t *testing.T, app *App) {
+			code, out, stderr := captureBoth(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+		}},
+		{"add over an existing account", func(t *testing.T, app *App) {
+			code, out := captureStdout(t, func() int {
+				return runCapture(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+			})
+			mustExit(t, constants.ExitOK, code, out)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+				app, ctx, opts := env.app, context.Background(), commonOpts{Format: formatText}
+				now := app.Now()
+				app.Now = func() time.Time { return now }
+				for _, acc := range []string{"main", "side"} {
+					env.setLive(liveClaude("sk-ant-oat01-"+acc, acc+"-uuid", now.Add(2*time.Hour), now.Add(27*24*time.Hour)), acc+"-uuid")
+					code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, acc) })
+					mustExit(t, constants.ExitOK, code, out)
+				}
+				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "side") })
+				mustExit(t, constants.ExitOK, code, out)
+				before, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				now = now.Add(time.Hour)
+				env.setLive(liveClaude("sk-ant-oat01-main-later", "main-uuid", now.Add(8*time.Hour), now.Add(27*24*time.Hour)), "main-uuid")
+				tc.step(t, app)
+				after, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+				if err != nil || !after.CapturedAt.Equal(now) || !slices.Equal(after.QuotaLineage, []time.Time{before.CapturedAt}) {
+					t.Fatalf("capture did not continue the quota history: %+v %v", after, err)
+				}
+			})
+		})
+	}
+}
+
 // The trend projection joins a listed generation's samples within its span to
 // the current series. A sample of an unlisted generation, or of a listed one
 // that completed after its successor's capture, stays out.

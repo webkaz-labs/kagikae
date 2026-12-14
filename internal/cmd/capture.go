@@ -203,18 +203,20 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 		CapturedAt: app.Now().UTC(),
 		Artifacts:  map[string]account.Artifact{},
 	}
-	if continuation := app.claudeQuotaContinuationOf(ctx, be, plan.Tool, plan.Account); continuation != nil {
-		var credential, identityRecord []byte
-		for i, sp := range plan.Specs {
-			switch {
-			case !values[i].Present:
-			case sp.Name == credentialArtifactName(plan.Tool):
-				credential = values[i].Data
-			case sp.Name == claudeadapter.OAuthIdentityArtifact:
-				identityRecord = values[i].Data
-			}
+	// Both records must be captured for a continuation to be proven, so the
+	// registered credential is read only then.
+	var credential, identityRecord []byte
+	for i, sp := range plan.Specs {
+		switch {
+		case !values[i].Present:
+		case sp.Name == credentialArtifactName(plan.Tool):
+			credential = values[i].Data
+		case sp.Name == claudeadapter.OAuthIdentityArtifact:
+			identityRecord = values[i].Data
 		}
-		if continuation.continues(credential, identityRecord) {
+	}
+	if credential != nil && identityRecord != nil {
+		if continuation := app.claudeQuotaContinuationOf(ctx, be, plan.Tool, plan.Account); continuation.continues(credential, identityRecord) {
 			acc.QuotaLineage = continuation.lineage
 		}
 	}

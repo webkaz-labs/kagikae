@@ -790,7 +790,7 @@ identifiers, including one captured before they were saved, starts a new
 series. Existing history is not migrated: a registration whose earlier
 capture omitted the list keeps those samples under their own generation. The
 harvest proves no identity and omits it. Entries whose successor
-capture is older than fourteen days are dropped, and at most sixteen are kept.
+capture is older than fourteen days are dropped, and at most 128 are kept.
 `kae quota history --account` reads each listed generation's samples from that
 generation's own capture time until the next capture in the list, or the
 current capture. A response of an earlier capture that completes after the

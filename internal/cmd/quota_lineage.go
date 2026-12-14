@@ -11,13 +11,14 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
-// quotaLineageMax bounds account.QuotaLineage. Earlier entries are dropped
-// first; retention already makes them unobservable after two weeks.
-const quotaLineageMax = 16
+// quotaLineageMax bounds account.QuotaLineage. The two-week cutoff in
+// claudeQuotaContinuation limits it in practice; this only caps a run of very
+// frequent captures, dropping the earliest first.
+const quotaLineageMax = 128
 
 // quotaContinuation lets a Claude capture continue the quota history of the
-// registration it replaces when the credentials prove the same account. Each capture keeps its own
-// generation: history samples are never rewritten and the request scope and
+// registration it replaces when the credentials prove the same account. Each
+// capture keeps its own generation: history samples are never rewritten and the request scope and
 // cache still follow CapturedAt. A forecast series crosses into an earlier
 // generation only as quotaSeries.carry and comparableQuotaSamples allow.
 type quotaContinuation struct {

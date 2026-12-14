@@ -113,7 +113,15 @@ func TestClaudeQuotaContinuationBoundsTheLineage(t *testing.T) {
 		t.Fatalf("lineage = %+v, want %v", got, want)
 	}
 	replaced.QuotaLineage = nil
-	for i := range 40 {
+	// Frequent switching inside the comparison window keeps every capture.
+	for i := range 100 {
+		replaced.QuotaLineage = append(replaced.QuotaLineage, now.Add(-13*day+time.Duration(i)*time.Hour))
+	}
+	if got := claudeQuotaContinuation(replaced, "main", []byte(claudeLineageCredential(false, "main-uuid", "org-1")), now); len(got.lineage) != 101 {
+		t.Fatalf("lineage dropped captures within the comparison window: %d entries", len(got.lineage))
+	}
+	replaced.QuotaLineage = nil
+	for i := range quotaLineageMax + 8 {
 		replaced.QuotaLineage = append(replaced.QuotaLineage, now.Add(-2*day+time.Duration(i)*time.Minute))
 	}
 	if got := claudeQuotaContinuation(replaced, "main", []byte(claudeLineageCredential(false, "main-uuid", "org-1")), now); len(got.lineage) != quotaLineageMax || !got.lineage[quotaLineageMax-1].Equal(replaced.CapturedAt) {

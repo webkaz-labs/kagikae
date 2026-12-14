@@ -18,10 +18,10 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	latestReset := reset.Add(600 * time.Millisecond)
 	raw := fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","quota_generation":%q,"quota_history":[
 		{"id":"seven_day","minutes":10080,"state":"numeric","basis":"client_response","seconds_to_limit":3600,"resets_at":%q,"latest_resets_at":%q,
-		"trend":[{"observed_at":%q,"used_percent":25},{"observed_at":%q,"used_percent":50}]},
+		"trend":[{"observed_at":%q,"used_percent":10},{"observed_at":%q,"used_percent":25},{"observed_at":%q,"used_percent":50}]},
 		{"id":"five_hour","minutes":300,"state":"insufficient_history","basis":"client_response","resets_at":%q,
 		"trend":[{"observed_at":%q,"used_percent":10}]}]}]}`,
-		stamp(last.Add(-24*time.Hour)), stamp(reset), stamp(latestReset), stamp(last.Add(-20*time.Minute)), stamp(last), stamp(reset), stamp(last))
+		stamp(last.Add(-24*time.Hour)), stamp(reset), stamp(latestReset), stamp(last.Add(-30*time.Hour)), stamp(last.Add(-20*time.Minute)), stamp(last), stamp(reset), stamp(last))
 	inventory, err := decodeAccountInventory([]byte(raw))
 	if err != nil || len(inventory.accounts) != 1 || len(inventory.accounts[0].QuotaHistory) != 2 {
 		t.Fatalf("history was dropped at account load: %+v %v", inventory, err)
@@ -40,6 +40,10 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 		if !view.HasText(want) {
 			t.Fatalf("missing %q in saved history: %v", want, view.Texts())
 		}
+	}
+	// The CLI joins earlier generations of one registration, so a reading can predate quota_generation.
+	if item, ok := view.Access("7d · 50% 使用"); !ok || !strings.Contains(item.Description, "10% → 50%") {
+		t.Fatalf("detail did not span the reading that predates the registration generation: %+v", item)
 	}
 	const guide = "点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"
 	for _, tc := range []struct {

@@ -33,13 +33,21 @@ func DefaultProc() proc.Runner {
 	return procFace{runner: func() runner.Runner { return runner.Default }}
 }
 
-func (p procFace) Run(ctx context.Context, req proc.Request) proc.Result {
-	err := runner.CheckProc(req)
-	if err == nil && (req.Stdout != nil || req.Stderr != nil || req.Timeout != 0 || req.OutputLimit != 0 ||
-		req.Group != proc.GroupNone || len(req.ExtraFiles) > 0) {
-		err = ErrUnmodeled
+// refusal is what Proc and AnswerProc refuse before a double sees req: what
+// runner.CheckProc refuses, and a field the doubles cannot act on.
+func refusal(req proc.Request) error {
+	if err := runner.CheckProc(req); err != nil {
+		return err
 	}
-	if err != nil {
+	if req.Stdout != nil || req.Stderr != nil || req.Timeout != 0 || req.OutputLimit != 0 ||
+		req.Group != proc.GroupNone || len(req.ExtraFiles) > 0 {
+		return ErrUnmodeled
+	}
+	return nil
+}
+
+func (p procFace) Run(ctx context.Context, req proc.Request) proc.Result {
+	if err := refusal(req); err != nil {
 		return proc.Result{Code: -1, NotStarted: true, Err: err}
 	}
 	res := p.runner().Run(ctx, runner.Request{Name: req.Name, Args: req.Args, Dir: req.Dir, Env: req.Env, Stdin: req.Stdin})

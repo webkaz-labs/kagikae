@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -67,6 +68,27 @@ func Answer(ctx context.Context, req runner.Request,
 	return runner.Result{Stdout: stdout, Stderr: stderr, Code: code}
 }
 
+// AnswerProc is Answer for a double that is a proc.Runner, as a call site moved
+// onto proc.Runner sees it: it refuses what Proc refuses (a request that
+// runner.CheckProc refuses, or one with a field the doubles cannot act on)
+// before run or input is asked, and checks no Env. A new test uses Expect.
+func AnswerProc(ctx context.Context, req proc.Request,
+	run func(ctx context.Context, name string, args ...string) (string, string, int),
+	input func(ctx context.Context, stdin, name string, args ...string) (string, string, int),
+) proc.Result {
+	if err := refusal(req); err != nil {
+		return proc.Result{Code: -1, NotStarted: true, Err: err}
+	}
+	var stdout, stderr string
+	var code int
+	if req.Stdin != nil && input != nil {
+		stdout, stderr, code = input(ctx, stdinText(req.Stdin), req.Name, req.Args...)
+	} else {
+		stdout, stderr, code = run(ctx, req.Name, req.Args...)
+	}
+	return proc.Result{Stdout: stdout, Stderr: stderr, Code: code}
+}
+
 // Added is the entries of env that kae's own environment (os.Environ) lacks,
 // in env's order: what runner.Environ added to or replaced in it. An entry that
 // sets a key to the value kae already has is not seen.
@@ -85,11 +107,14 @@ func Added(env []string) []string {
 }
 
 // StdinText is the request's Stdin read whole, "" for none.
-func StdinText(req runner.Request) string {
-	if req.Stdin == nil {
+func StdinText(req runner.Request) string { return stdinText(req.Stdin) }
+
+// stdinText is r read whole, "" for none.
+func stdinText(r io.Reader) string {
+	if r == nil {
 		return ""
 	}
-	data, err := io.ReadAll(req.Stdin)
+	data, err := io.ReadAll(r)
 	if err != nil {
 		panic("runnertest: reading the request's stdin: " + err.Error())
 	}

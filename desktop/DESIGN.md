@@ -475,6 +475,21 @@ Acceptance checks:
   report a saved Claude opt-out with cleanup pending. Settings shows renewal
   as off and offers to retry disable. Only a successful disable clears pending
   cleanup in the app.
+  While a provider's renewal is on, Settings states in one sentence what its
+  job does, in the scope of the CLI's text status. When the CLI reports
+  `job_binding_stale`, Settings shows that provider as on but stopped, never
+  as only on, with the CLI's reason and its resume commands:
+  `kae relogin --automatic enable` for Codex, whose stopped watcher keeps
+  **Start background watcher**, and `kae relogin --automatic disable claude`
+  followed by `kae relogin --automatic enable claude` for Claude, whose row
+  offers **Turn off automatic renewal** and then enable. The overview tooltip
+  shows the stopped Claude status too. Below the provider's status, Settings
+  lists the report's `last_checks`, one line per account with its name, result
+  and check time, the Claude login deadline when present, and a note when the
+  dedicated Chrome profile is not ready. Lines name accounts only, never an
+  email. A report with an unknown token, an account name that cannot be a
+  switch target, a repeated account, or `job_stopped_reason` without
+  `job_stopped_at` is unreadable.
   When only Claude consent is pending, show its scope and background effect
   alongside the choices at compact width. When both choices are pending,
   show the short shared background note. Keep these choices in the scrolling
@@ -573,8 +588,10 @@ Acceptance checks:
   `status: "applied"`. Leaving the guide discards the review.
   Claude can verify a temporary login, with email-only matching shown
   separately. The guide for the recorded active Claude account in shared global
-  mode also offers **Copy re-login command** for
-  `kae relogin claude <account> --scope global`. Surface it directly for a
+  mode also offers **Copy re-login command** for the account's
+  `relogin_command` from the CLI. The app copies it only when it is exactly
+  `kae relogin claude` followed by the row's account name, shows no copy
+  action otherwise, and never composes the command itself. Surface it directly for a
   verified ordinary reminder or when browser re-login is unavailable. Otherwise
   put it under **Other sign-in options**. Copying writes the command to the
   clipboard. The CLI checks the active account when the user runs it.
@@ -808,6 +825,10 @@ Keep browser progress and Cancel visible
 in management regardless of its current section, and keep the confirmed result
 tied to the account. During refresh, keep the guide on that account and show
 the new verdict. Offer terminal recovery in a collapsed section of the guide.
+For Claude, terminal recovery shows the account's `relogin_command` as one line
+with its own copy action, under the same exact-match rule, plus the command for
+a directory bound to an older per-account store. Codex keeps its active,
+inactive and bound commands.
 Show the guide deadline while the saved credential is expiring. Back restores
 the originating shortcut or its account row if the shortcut is unavailable. The
 Account tab returns to the regular account controls, and a retained switch

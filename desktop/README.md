@@ -495,6 +495,15 @@ off with cleanup pending, Settings shows **Off** and **Retry turning off**,
 including on the first read after launch. If a pass is in progress, retry when
 it finishes. If job ownership is uncertain, verify it before retrying removal.
 Enable becomes available after a successful retry.
+While renewal is on, Settings says in one sentence what each job does. If an
+update moved or removed the kae, Codex or Claude executable a job was enabled
+with, Settings shows that job as on but stopped, with the reason and the
+commands that resume it: `kae relogin --automatic enable` for Codex (or
+**Start background watcher**), and `kae relogin --automatic disable claude`
+followed by `kae relogin --automatic enable claude` for Claude (or **Turn off
+automatic renewal**, then enable). Below each status, Settings lists the job's
+last check of every account: its name, result and time, and for Claude the
+login deadline.
 Per-account re-login deadlines stay in account details.
 See [Automatic login maintenance](../docs/CLI.md#automatic-login-maintenance).
 
@@ -758,7 +767,9 @@ terminal recovery. A highlighted key indicates an
 expiry warning, a saved approval waiting to be applied or, when browser sign-in
 is available, stale credentials or a rejected usage request. Other rows use a neutral key.
 **Recover from the terminal** expands the instructions for shared and
-directory-bound stores. A refresh updates the verdict in place.
+directory-bound stores. For Claude it shows the one re-login command the CLI
+names, `kae relogin claude <account>`, with **Copy command**, and the command
+to run inside a directory bound to an older per-account store. A refresh updates the verdict in place.
 On macOS, **Browser sign-in** in Management → Account also opens the guide for
 the selected account. In the guide, choose **Review login destination** to check the
 shared-config destination.
@@ -803,8 +814,8 @@ appears only when that CLI preview supports Apply; the result says the login
 was renewed only when the CLI verified a later deadline, and otherwise that it
 was saved. When the preview cannot update the login here, or the CLI refuses
 Apply with its terminal-only reason, the panel shows **Copy re-login command**,
-which copies
-`kae relogin claude <account> --scope global`. The panel also shows it for a
+which copies the command the CLI names for the account,
+`kae relogin claude <account>`. The panel also shows it for a
 matching ordinary deadline or reminder.
 The Management guide shows the command directly for an ordinary reminder or
 when browser re-login is unavailable. Otherwise it appears under **Other
@@ -959,7 +970,7 @@ Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
 A Claude account without a managed login stops the preview and Apply with
 `managed_login_required`, and the switch screen names
-`kae relogin claude <account> --scope shared-config`.
+`kae relogin claude <account>`.
 For isolated, select the environment in the review and preview again. The command
 uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
 Target, environment, and restart policy changes require another preview. A preview
@@ -1231,6 +1242,12 @@ Claude ログインを期限が近づいたときに更新し、アプリの終�
 CLI が Claude の更新はオフでジョブの削除が未完了と報告すると、起動後の初回読み取りでも
 「オフ」と「オフにする操作を再試行」を表示します。更新処理が実行中の場合は、終了後に再試行してください。
 ジョブの所有者が不明な場合は、確認してから削除を再試行してください。再試行に成功すると有効にできます。
+自動更新がオンの間は、それぞれのジョブが何をするかをアプリ設定に 1 文で表示します。
+有効にしたときの kae・Codex・Claude の実行ファイルが更新などで見つからなくなると、そのジョブを「オン / 停止中」と表示し、
+理由と再開のコマンドを示します。Codex は `kae relogin --automatic enable`（または「バックグラウンド監視を開始」）、
+Claude は `kae relogin --automatic disable claude` の後に `kae relogin --automatic enable claude`
+（または「自動更新をオフにする」の後に有効化）です。
+状態の下には、ジョブがアカウントごとに最後に確認した結果を、名前・結果・時刻（Claude はログイン期限も）で 1 行ずつ表示します。
 アカウントごとの再ログイン期限は詳細で確認できます。
 
 対応する CLI では、概要の Claude 見出しにある情報アイコンから「共有利用枠の記録」を開けます。
@@ -1411,6 +1428,8 @@ CLI に接続した Claude と Codex では、全体の選択にかかわらず�
 期限間近、保存済みの承認の適用待ち、またはブラウザログインを利用できる状態で認証が古い・拒否された行では、鍵を強調します。
 ほかの行では通常色の鍵を使います。
 共有先・固定先のコマンドは「端末での復旧手順」を開くと表示します。
+Claude では、CLI が示す再ログインのコマンド `kae relogin claude <account>` を「コマンドをコピー」とともに 1 行で表示し、
+旧形式の専用ストアに固定したディレクトリ内で実行するコマンドも表示します。
 macOSでは「管理」→「アカウント」の「ブラウザでログイン」からも、選んだアカウントの案内を開けます。
 案内の「保存先を確認」で共有実行用認証の保存先を確認します。
 専用プロファイルがまだない場合は、再ログインの操作で準備できます。
@@ -1439,7 +1458,7 @@ Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <
 条件に合う承認が保存済みなら、アプリを再起動した後でも Chrome を開かずに、元の期限とともに表示します。
 同じアカウント・選択が続く間は、パネルから保存済みの承認を破棄できます。共有実行用認証は管理画面から更新できます。
 グローバルの共有モードで有効な Claude アカウントに通常起動の期限や案内がある場合は、
-概要の再ログインパネルで「再ログインコマンドをコピー」を選べます。
+概要の再ログインパネルで「再ログインコマンドをコピー」を選べます。CLI が示す `kae relogin claude <account>` をコピーします。
 通常起動の再ログイン案内がある場合やブラウザで再ログインできない場合は、管理画面にも直接表示します。
 それ以外の場合は、管理画面の「その他のログイン操作」にあります。
 対象の認証を使うセッションを終了してから、固定したディレクトリの外でコマンドを実行してください。

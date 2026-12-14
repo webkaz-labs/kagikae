@@ -509,7 +509,8 @@ var jaReports = map[string]string{
 	// login.go and relogin.go.
 	"Captured %s/%s; it is the active account, so the new login stays live instead of restoring its previous copy (kept in backup %s)": "登録しました: %s/%s（有効なアカウントなので、以前のコピーを復元せずに新しいログインをそのまま使います。以前のコピーはバックアップ %s にあります）",
 	"Captured %s/%s and restored the previous login": "登録しました: %s/%s（以前のログインを復元しました）",
-	"Captured %s/%s and restored the previous login; ordinary claude uses the login the Claude user settings name, so to use %s/%s run: %s, then: %s": "登録しました: %s/%s（以前のログインを復元しました）。通常の claude は Claude のユーザー設定が指すログインを使います。%s/%s を使うには、%s を実行してから %s を実行してください",
+	"Captured %s/%s and restored the previous login; ordinary claude uses the login the Claude user settings name, and the managed login kae use claude would point them at cannot be used here: %v": "登録しました: %s/%s（以前のログインを復元しました）。通常の claude は Claude のユーザー設定が指すログインを使います。kae use claude が向ける管理ログインは、ここでは使えません: %v",
+	"Captured %s/%s and restored the previous login; ordinary claude uses the login the Claude user settings name, so to use %s/%s run: %s, then: %s":                                                "登録しました: %s/%s（以前のログインを復元しました）。通常の claude は Claude のユーザー設定が指すログインを使います。%s/%s を使うには、%s を実行してから %s を実行してください",
 	"Captured %s/%s (now active)": "登録しました: %s/%s（有効にしました）",
 	"Captured the changed %s credential for %s/%s from this directory's store": "このディレクトリのストアから、変更された %s の認証情報を %s/%s へ取り込み直しました",
 	"Ran the %s login flow in this directory":                                  "このディレクトリで %s のログイン手順を実行しました",

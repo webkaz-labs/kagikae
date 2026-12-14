@@ -138,6 +138,12 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	if err := app.checkReloginPreviewAccount(ctx, tool, name); err != nil {
 		return finish(opts, err)
 	}
+	// The preview of a global Claude login refuses where the login would.
+	if tool == constants.ToolClaude && scope == constants.ReloginScopeGlobal {
+		if err := app.refuseUnreadClaudeGlobalLogin(name); err != nil {
+			return finish(opts, err)
+		}
+	}
 	var target reloginTarget
 	var err error
 	if tool == constants.ToolClaude && scope == "" {

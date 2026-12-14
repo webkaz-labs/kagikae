@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"slices"
@@ -139,12 +140,17 @@ func TestRecoveryWithoutLoginSupport(t *testing.T) {
 // Ordinary Claude keeps following the named login, so kae add of another account
 // restores the previous login and identity instead of making it active: the active
 // record, the reference and the identity keep naming one account. --restore is
-// refused there before any login: the ordinary terminal reads the managed login,
-// so the global one it renews is unused.
+// refused there before any login, and so is kae add of the active account: the
+// ordinary terminal reads the managed login, so the global one it renews is
+// unused. Where the settings name a login of the user's own and the managed
+// login cannot run (this Linux fixture), no command makes the account usable,
+// so the message names none.
 func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
+		account    string
 		reference  bool
+		own        bool
 		restore    bool
 		refused    bool
 		wantActive string
@@ -152,6 +158,8 @@ func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 		{name: "no reference", wantActive: "side"},
 		{name: "reference", reference: true, wantActive: "main"},
 		{name: "reference with --restore", reference: true, restore: true, refused: true},
+		{name: "reference, active account", account: "main", reference: true, refused: true},
+		{name: "login of the user's own", reference: true, own: true, wantActive: "main"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, credsPath := newLoginTestApp(t, nil)
@@ -159,7 +167,10 @@ func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			var dir string
-			if tc.reference {
+			if tc.own {
+				dir = t.TempDir()
+				writeFile(t, app.claudeUserSettingsPath(), `{"env":{"`+claudeadapter.EnvSecureStorageDir+`":"`+dir+`"}}`)
+			} else if tc.reference {
 				enrollClaudeManagedLogin(t, app, "main")
 				dir = filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst)
 				if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
@@ -175,7 +186,7 @@ func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 				return 0, nil
 			})
 			code, out := captureStdout(t, func() int {
-				return runLogin(context.Background(), app, commonOpts{Format: formatText}, "claude", "side", tc.restore)
+				return runLogin(context.Background(), app, commonOpts{Format: formatText}, "claude", cmp.Or(tc.account, "side"), tc.restore)
 			})
 			if tc.refused {
 				mustExit(t, constants.ExitUnsafeRefused, code, out)
@@ -201,6 +212,12 @@ func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
 			if !tc.reference {
 				if !slices.Equal(args, loginCommand(constants.ToolClaude)) {
 					t.Fatalf("the login got %q, want %q", args, loginCommand(constants.ToolClaude))
+				}
+				return
+			}
+			if tc.own {
+				if strings.Contains(out, claudeReloginCommand("side")) || !strings.Contains(out, "requires macOS") {
+					t.Fatalf("kae add must say why claude/side cannot be used, naming no command: %s", out)
 				}
 				return
 			}

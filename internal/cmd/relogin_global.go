@@ -36,7 +36,7 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 	}
 	// Before any lock, backup or login, and before the ordinary sign-in
 	// reminder's continuation, which would otherwise name the refused form
-	// (docs/CLI.md § Recovery guidance). loginFlow checks again under its
+	// (docs/CLI.md § Recovery guidance). loginFlow checks again before its
 	// locks.
 	if tool == constants.ToolClaude {
 		if err := app.refuseUnreadClaudeGlobalLogin(cmp.Or(expectedAccount, st.Active[tool])); err != nil {

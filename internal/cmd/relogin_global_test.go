@@ -140,6 +140,16 @@ func TestGlobalReloginRefusedUnderTheReference(t *testing.T) {
 	if !strings.Contains(stderr, "kae relogin claude main") {
 		t.Fatalf("the refusal must name the one re-login: %q", stderr)
 	}
+	// The preview of the named global form refuses where the form would.
+	for _, format := range []string{formatText, formatJSON} {
+		code, out, stderr := captureBoth(t, func() int {
+			return runReloginPreview(ctx, app, commonOpts{Format: format, DryRun: true}, constants.ToolClaude, "main", constants.ReloginScopeGlobal)
+		})
+		mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+		if !strings.Contains(out+stderr, "kae relogin claude main") || format == formatJSON && !strings.Contains(out, `"ordinary_uses_managed_login"`) {
+			t.Fatalf("the %s preview must refuse as the login does: %s %s", format, out, stderr)
+		}
+	}
 	// An ordinary sign-in reminder names the re-login that renews the login
 	// the ordinary terminal reads: the managed one under the reference, the
 	// global one without it.

@@ -51,6 +51,9 @@ func TestQuotaWatchSnapshotContract(t *testing.T) {
 		t.Setenv(name, value)
 	}
 	app := testApp(t, env)
+	// Where the menu-bar app runs: the Claude rows' relogin_command is the named
+	// re-login it copies (accountReloginCommand).
+	app.Env.GOOS, app.Env.LookPath = "darwin", managedClaudeFixtureLookPath
 	start := app.Now().UTC()
 	var mu sync.Mutex
 	clock := start

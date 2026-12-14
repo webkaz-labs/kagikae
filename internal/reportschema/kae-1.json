@@ -141,6 +141,9 @@
         "relogin_warning_store": {
           "$ref": "#/$defs/relogin_warning_store"
         },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
+        },
         "user_settings_reference": {
           "type": "boolean"
         },
@@ -584,7 +587,8 @@
         "credential_owner_mismatch",
         "plaintext_fallback",
         "keychain_interaction",
-        "managed_binding"
+        "managed_binding",
+        "current_login_other_account"
       ]
     },
     "check_status": {
@@ -936,6 +940,9 @@
         },
         "message": {
           "type": "string"
+        },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
         }
       }
     },
@@ -1055,6 +1062,9 @@
           "items": {
             "$ref": "#/$defs/relogin_settings_conflict"
           }
+        },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
         }
       }
     },
@@ -1505,7 +1515,8 @@
             "dated",
             "date_not_reported",
             "not_observed",
-            "unverified"
+            "unverified",
+            "rejected"
           ]
         },
         "reason": {
@@ -1582,6 +1593,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "claude_login_mismatch": {
+          "$ref": "#/$defs/claude_login_mismatch"
         }
       }
     },
@@ -2860,6 +2874,9 @@
         "relogin_warning_store": {
           "$ref": "#/$defs/relogin_warning_store"
         },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
+        },
         "user_settings_reference": {
           "type": "boolean"
         },
@@ -3039,6 +3056,46 @@
         }
       }
     },
+    "relogin_automatic_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "checked_at",
+        "result"
+      ],
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "checked_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "not_due",
+            "refreshed",
+            "refresh_unconfirmed",
+            "renewal_due",
+            "retry_later",
+            "relogin_soon",
+            "relogin_needed",
+            "unavailable"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "browser_profile_not_ready",
+            "login_rejected"
+          ]
+        },
+        "login_expires_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
     "relogin_automatic_claude_report": {
       "description": "kae relogin --automatic status|enable|disable claude --json",
       "type": "object",
@@ -3065,10 +3122,29 @@
           }
         },
         "reason": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "unsupported_environment",
+            "renewal_route_unavailable",
+            "config_missing",
+            "config_unreadable",
+            "config_write_failed",
+            "choice_restore_failed",
+            "executable_untrusted",
+            "job_not_registered",
+            "job_unverified",
+            "job_binding_changed",
+            "job_binding_missing",
+            "job_start_failed",
+            "job_cleanup_failed",
+            "job_binding_stale"
+          ]
         },
         "ordinary_relogin_account": {
           "type": "string"
+        },
+        "ordinary_relogin_command": {
+          "$ref": "#/$defs/relogin_command"
         },
         "ordinary_relogin_generation": {
           "$ref": "#/$defs/timestamp"
@@ -3087,6 +3163,21 @@
         },
         "ordinary_store_observation_allowed": {
           "type": "boolean"
+        },
+        "last_checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_automatic_check"
+          }
+        },
+        "job_stopped_reason": {
+          "type": "string",
+          "enum": [
+            "job_binding_stale"
+          ]
+        },
+        "job_stopped_at": {
+          "$ref": "#/$defs/timestamp"
         }
       }
     },
@@ -3114,6 +3205,40 @@
           "items": {
             "type": "string"
           }
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "unsupported_environment",
+            "renewal_route_unavailable",
+            "config_missing",
+            "config_unreadable",
+            "config_write_failed",
+            "choice_restore_failed",
+            "executable_untrusted",
+            "job_not_registered",
+            "job_unverified",
+            "job_binding_changed",
+            "job_binding_missing",
+            "job_start_failed",
+            "job_cleanup_failed",
+            "job_binding_stale"
+          ]
+        },
+        "last_checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_automatic_check"
+          }
+        },
+        "job_stopped_reason": {
+          "type": "string",
+          "enum": [
+            "job_binding_stale"
+          ]
+        },
+        "job_stopped_at": {
+          "$ref": "#/$defs/timestamp"
         }
       }
     },
@@ -3389,6 +3514,37 @@
         "status": {
           "type": "string"
         }
+      }
+    },
+    "claude_login_mismatch": {
+      "description": "The real home's Claude signs in as another account than kae's current one (docs/CLI.md § Claude login of another account).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account"
+      ],
+      "properties": {
+        "tool": {
+          "const": "claude"
+        },
+        "account": {
+          "type": "string"
+        },
+        "signed_in_as": {
+          "type": "string"
+        },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
+        }
+      }
+    },
+    "relogin_command": {
+      "description": "The kae command, as an argument vector, that signs the account in again (docs/CLI.md § Recovery guidance).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
       }
     },
     "relogin_warning_store": {
@@ -3932,6 +4088,9 @@
           "items": {
             "$ref": "#/$defs/profile_row"
           }
+        },
+        "claude_login_mismatch": {
+          "$ref": "#/$defs/claude_login_mismatch"
         }
       }
     },

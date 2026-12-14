@@ -88,12 +88,12 @@ func (app *App) resolveClaudeAdoption(ctx context.Context, account string, read 
 // one, or another account's, takes a login of the account's own; a capture
 // without one takes a new capture.
 func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home string, read claudeIdentityRead) error {
-	enroll := claudeManagedEnrollCommand(account)
+	enroll := claudeReloginCommand(account)
 	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
 	if actual == "" {
 		return errf(constants.ExitUnsafeRefused,
 			"the managed Claude login selected for claude/%s names no account kae can read; to enroll its own, run: %s", account, enroll).
-			withReason(constants.ReloginReasonOwnershipUnverified)
+			withReason(constants.ReloginReasonOwnershipUnverified).withClaudeRelogin(account)
 	}
 	expected, saved := app.savedClaudeIdentity(ctx, account, read)
 	if expected == "" {
@@ -102,20 +102,27 @@ func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home s
 		}
 		return errf(constants.ExitUnsafeRefused,
 			"kae has no account identity for claude/%s to compare its managed Claude login with; capture the account again: %s",
-			account, accountLoginRemedy(constants.ToolClaude, account, app.activeAccounts()[constants.ToolClaude] == account)).
+			account, accountLoginRemedy(constants.ToolClaude, account, app.loginRoute(constants.ToolClaude, app.activeAccounts()[constants.ToolClaude] == account))).
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
 	if actual != expected {
 		return errf(constants.ExitUnsafeRefused,
 			"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s", account, enroll).
-			withReason(constants.ReloginReasonOwnershipMismatch)
+			withReason(constants.ReloginReasonOwnershipMismatch).withClaudeRelogin(account)
 	}
 	return nil
 }
 
 func claudeManagedLoginRequired(account string) error {
-	return errf(constants.ExitUnsafeRefused, "no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one", account).
-		withReason(constants.ReloginReasonManagedLoginRequired)
+	return claudeManagedLoginMissing(constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonManagedLoginRequired)
+}
+
+// claudeManagedLoginMissing is the refusal for an account with no managed
+// login yet, naming the re-login that enrolls one; callers pick the exit code
+// and reason.
+func claudeManagedLoginMissing(exit int, account string) *cmdError {
+	return errf(exit, "claude/%s has no managed login kae can use yet; %s", account, claudeReloginGuide(account)).
+		withClaudeRelogin(account)
 }
 
 func claudeNotBound(dir, account string) error {
@@ -543,10 +550,6 @@ func claudeManagedUseCommand(account string) string {
 	return "kae use claude " + account
 }
 
-func claudeManagedEnrollCommand(account string) string {
-	return fmt.Sprintf("kae relogin claude %s --scope shared-config", account)
-}
-
 // claudeManagedLinePlace returns the account whose managed login generation
 // dir names, or "" when dir is not a managed line: the credential value a
 // binding that opted into the managed source exports. kae renders it with the
@@ -633,7 +636,7 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 	// The account's login now lives under its own name; a place a rename left
 	// no longer applies.
 	if err := app.dropClaudeLoginPlace(account); err != nil {
-		warnf("kae could not record that claude/%s now uses the managed login under its own name: %v; to record it, run: %s", account, err, claudeManagedEnrollCommand(account))
+		warnf("kae could not record that claude/%s now uses the managed login under its own name: %v; to record it, run: %s", account, err, claudeReloginCommand(account))
 	}
 	stale, err := app.rerenderClaudeManagedBindings(account, selected)
 	if err != nil {

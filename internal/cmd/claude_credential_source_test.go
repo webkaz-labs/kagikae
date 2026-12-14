@@ -585,7 +585,7 @@ func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
 // capture. A preview reads no secret backend, so it leaves a capture without
 // a recorded digest to the apply, but refuses a generation with no identity.
 func TestManagedAdoptionChecksTheIdentity(t *testing.T) {
-	const relogin = "kae relogin claude side --scope shared-config"
+	const relogin = "kae relogin claude side"
 	const recapture = "capture the account again"
 	for _, tc := range []struct {
 		name string

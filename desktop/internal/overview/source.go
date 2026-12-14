@@ -47,6 +47,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 		Selection *[]globalSelection `json:"global_selection"`
 		Shared    json.RawMessage    `json:"shared_claude_usage"`
 		Plaintext *[]string          `json:"claude_plaintext_fallback"`
+		Mismatch  json.RawMessage    `json:"claude_login_mismatch"`
 	}
 	if len(raw) > 1<<20 || json.Unmarshal(raw, &report) != nil || report.Schema != 1 || report.Accounts == nil {
 		return accountResult{}, errRead
@@ -119,6 +120,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 	}
 	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
 	result.claudePlaintext = claudePlaintextPaths(report.Plaintext)
+	result.claudeLoginMismatch = decodeClaudeLoginMismatch(report.Mismatch)
 	if len(report.Shared) != 0 {
 		var reading Reading
 		var fields quotaPercentages

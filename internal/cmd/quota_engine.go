@@ -58,6 +58,7 @@ type quotaAccount struct {
 	SharedLoginObservation *claudeLoginObservation                `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time                              `json:"shared_config_login_at,omitzero"`
 	ReloginWarningStore    constants.ReloginWarningStore          `json:"relogin_warning_store,omitempty"`
+	ReloginCommand         []string                               `json:"relogin_command,omitempty"`
 	UserSettingsReference  bool                                   `json:"user_settings_reference,omitempty"`
 	State                  constants.QuotaWatchState              `json:"state"`
 	UnavailableReason      string                                 `json:"unavailable_reason,omitempty"`

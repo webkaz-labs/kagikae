@@ -212,6 +212,16 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		return finish(opts, errf(constants.ExitUnsupported,
 			"the kae add login flow does not support %s yet (see docs/CLI.md)", tool)), nil, message{}
 	}
+	// The global item stays unread while the user settings name a managed
+	// login, so a login into it renews nothing the ordinary terminal uses: a
+	// restore, a re-login, or a kae add of the active account, which would stay
+	// live there.
+	if tool == constants.ToolClaude && (restore || req.activeOnly || req.namedGlobalClaude ||
+		explicitName != "" && explicitName == app.activeAccounts()[tool]) {
+		if err := app.refuseUnreadClaudeGlobalLogin(explicitName); err != nil {
+			return finish(opts, err), nil, message{}
+		}
+	}
 	// Before any backup or state change: a refusal changes nothing.
 	if err := app.requireClaudeKeychainAccess(ctx, tool); err != nil {
 		return finish(opts, err), nil, message{}
@@ -569,10 +579,17 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 				"captured %s/%s but restoring the previous login failed: %v; run: kae rollback --to %s",
 				tool, accountName, err, meta.ID)), nil, message{}
 		}
+		if referenced && !app.claudeNamedReloginSelectsManaged() {
+			// Neither the managed login nor its switch runs here, and the
+			// settings name none, so no command makes the account usable.
+			return constants.ExitOK, backupCredential(be, meta, tool),
+				msgf("Captured %s/%s and restored the previous login; ordinary claude uses the login the Claude user settings name, and the managed login kae use claude would point them at cannot be used here: %v",
+					tool, accountName, app.managedClaudeReloginBlocked())
+		}
 		if referenced {
 			return constants.ExitOK, backupCredential(be, meta, tool),
 				msgf("Captured %s/%s and restored the previous login; ordinary claude uses the login the Claude user settings name, so to use %s/%s run: %s, then: %s",
-					tool, accountName, tool, accountName, claudeManagedEnrollCommand(accountName), claudeManagedUseCommand(accountName))
+					tool, accountName, tool, accountName, claudeReloginCommand(accountName), claudeManagedUseCommand(accountName))
 		}
 		return constants.ExitOK, backupCredential(be, meta, tool),
 			msgf("Captured %s/%s and restored the previous login", tool, accountName)

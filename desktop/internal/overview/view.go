@@ -754,6 +754,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		}
 	}
 	label += " · " + a.summary(row, now)
+	mismatch := a.claudeLoginMismatchFor(row)
+	if mismatch != nil {
+		details = append(details, a.claudeLoginMismatchBadge(mismatch))
+	}
 	badge, authDescription, dated := a.quotaAuthLabel(row)
 	savedAuthExpired := badge == a.text("savedAuthExpired")
 	if authDescription != "" {
@@ -998,6 +1002,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
 					})
 				}
+				if mismatch != nil {
+					ui.Row(c.Key("claude-login-mismatch-badge")).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Children(func() {
+						ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
+						ui.Text(c, a.claudeLoginMismatchBadge(mismatch)).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
+					})
+				}
 				a.overviewMeters(c, row, now)
 			})
 		})
@@ -1124,6 +1134,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		if showHeading {
 			a.accountDetailHeading(c, row, false)
 		}
+		a.claudeLoginMismatchDetail(c, *row)
 		if len(currentWindows(*row, now)) == 0 && (len(past) > 0 || !hasStatuslinePeriod) {
 			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}

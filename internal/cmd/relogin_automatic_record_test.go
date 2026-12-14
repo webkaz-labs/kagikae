@@ -1,0 +1,241 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+)
+
+func TestAutomaticCheckRecordKeepsOneRowPerRegisteredAccount(t *testing.T) {
+	app := testApp(t, nil)
+	now := time.Date(2026, 12, 15, 0, 22, 0, 0, time.UTC)
+	app.Now = func() time.Time { return now }
+	expires := time.Date(2027, 1, 4, 5, 8, 0, 0, time.UTC)
+	for _, name := range []string{"main", "main2"} {
+		mkdirs(t, app.Paths.AccountDir(constants.ToolClaude, name))
+	}
+	ctx := t.Context()
+	app.recordAutomaticChecks(ctx, constants.ToolClaude, []string{"main", "main2", "side"}, []automaticAccountCheck{
+		{Account: "side", CheckedAt: now, Result: constants.ReloginWatchRetryLater},
+		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, claudePassObservation{expires: expires}, now),
+	})
+	app.recordAutomaticStop(ctx, constants.ToolClaude, constants.ReloginAutomaticStopBindingStale)
+	now = now.Add(time.Minute)
+	// side is no longer registered; main2's row is replaced and the stop cleared.
+	app.recordAutomaticChecks(ctx, constants.ToolClaude, []string{"main", "main2"}, []automaticAccountCheck{
+		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, claudePassObservation{expires: expires}, now),
+	})
+	raw := readFile(t, filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolClaude)))
+	if strings.Count(raw, `"account"`) != 1 || strings.Contains(raw, "side") || strings.Contains(raw, "job_stopped") ||
+		strings.Contains(raw, app.Env.Home) || strings.Contains(raw, "@") {
+		t.Fatalf("record kept stale rows or private data: %s", raw)
+	}
+	if info, err := os.Lstat(filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolClaude))); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("record is not private: %v %v", info, err)
+	}
+	report := claudeAutomaticReport{automaticReloginReport: automaticReloginReport{
+		SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
+	}}
+	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude))
+	out, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validateReport(t, string(out), "relogin_automatic_claude_report")
+	if !strings.Contains(string(out), `"last_checks":[{"account":"main2","checked_at":"2026-12-15T00:23:00Z","result":"not_due","login_expires_at":"2027-01-04T05:08:00Z"}]`) {
+		t.Fatalf("status lacks main2's last check: %s", out)
+	}
+	_, text := captureStdout(t, func() int { report.print(); return 0 })
+	if !strings.Contains(text, "Last check of claude/main2 at ") || !strings.Contains(text, "Not due, login ends ") ||
+		!strings.Contains(text, "from 7 days before its login ends. When approval is needed, it waits for you.") {
+		t.Fatalf("text status lacks the scope or the last check: %q", text)
+	}
+	// An account removed since the last pass leaves the status read.
+	if err := os.Remove(app.Paths.AccountDir(constants.ToolClaude, "main2")); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.readAutomaticChecks(ctx, constants.ToolClaude); len(got.Accounts) != 0 {
+		t.Fatalf("status listed an unregistered account: %+v", got)
+	}
+}
+
+func TestCodexAutomaticPassRecordsEachAccount(t *testing.T) {
+	app := testApp(t, nil)
+	now := time.Date(2026, 12, 15, 0, 22, 0, 0, time.UTC)
+	for _, name := range []string{"main", "side"} {
+		mkdirs(t, app.Paths.AccountDir(constants.ToolCodex, name))
+	}
+	for range 2 {
+		app.recordCodexAutomaticChecks(t.Context(), reloginWatchReport{CheckedAt: now, Accounts: []reloginWatchRow{
+			runningCodexWatchRow("main", constants.ReloginWatchNotDue),
+			runningCodexWatchRow("side", constants.ReloginWatchReloginNeeded),
+		}})
+	}
+	got := app.readAutomaticChecks(t.Context(), constants.ToolCodex).Accounts
+	if len(got) != 2 || got[0].Account != "main" || got[0].Result != constants.ReloginWatchNotDue ||
+		got[1].Account != "side" || got[1].Result != constants.ReloginWatchReloginNeeded || !got[1].LoginExpiresAt.IsZero() {
+		t.Fatalf("Codex checks = %+v", got)
+	}
+}
+
+func TestClaudeAutomaticCheckNamesMissingBrowserProfile(t *testing.T) {
+	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	soon, later := now.Add(24*time.Hour), now.Add(30*24*time.Hour)
+	for _, tc := range []struct {
+		status   string
+		observed claudePassObservation
+		reason   constants.ReloginAutomaticCheckReason
+		dated    bool
+	}{
+		{constants.ReloginWatchNotDue, claudePassObservation{expires: later, profileNotReady: true}, "", true},
+		{constants.ReloginWatchNotDue, claudePassObservation{expires: soon, profileNotReady: true}, constants.ReloginAutomaticBrowserProfileNotReady, true},
+		// The profile is ready but background relogin is off: no profile
+		// to set up.
+		{constants.ReloginWatchNotDue, claudePassObservation{expires: soon}, "", true},
+		{constants.ReloginWatchReloginNeeded, claudePassObservation{expires: soon}, "", true},
+		{constants.ReloginWatchUnavailable, claudePassObservation{expires: soon}, "", false},
+		{"", claudePassObservation{}, "", false},
+		// A rejected login is reported until a pass renews it.
+		{constants.ReloginWatchReloginNeeded, claudePassObservation{rejected: true}, constants.ReloginAutomaticLoginRejected, false},
+		{constants.ReloginWatchRefreshed, claudePassObservation{rejected: true}, "", false},
+		{constants.ReloginWatchRefreshUnconfirmed, claudePassObservation{rejected: true}, "", false},
+	} {
+		check := claudeAutomaticCheck("main", tc.status, tc.observed, now)
+		if check.Reason != tc.reason || check.LoginExpiresAt.IsZero() == tc.dated || !validToken(check.Result) {
+			t.Errorf("%s %+v: %+v", tc.status, tc.observed, check)
+		}
+	}
+}
+
+func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
+	app, binding := automaticClaudeFixture(t)
+	writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
+	binding.toolPath = filepath.Join(app.Env.Home, "codex-0.173.0", "codex")
+	agent := newAutomaticReloginAgent(app.Env.Home)
+	writeFile(t, agent.path, string(agent.plist(binding)))
+	if err := os.Chmod(agent.path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fake := &runnertest.Fake{}
+	runner.With(fake, func() {
+		code, stderr := captureStderr(t, func() int {
+			return app.runCodexAutomaticService(t.Context(), binding.toolPath, binding.kae)
+		})
+		if code != constants.ExitOK || !strings.Contains(stderr, "automatic login maintenance stopped") ||
+			!strings.Contains(stderr, "kae relogin --automatic status") {
+			t.Fatalf("worker with a stale binding: exit %d, stderr %q", code, stderr)
+		}
+		report, err := app.codexAutomaticStatus(t.Context())
+		if err != nil || report.Status != constants.ReloginAutomaticEnabled || report.Running ||
+			report.Reason != constants.ReloginAutomaticJobBindingStale ||
+			report.JobStoppedReason != constants.ReloginAutomaticStopBindingStale || report.JobStoppedAt.IsZero() {
+			t.Fatalf("status hid the stale binding: %+v, %v", report, err)
+		}
+		out, err := json.Marshal(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		validateReport(t, string(out), "relogin_automatic_report")
+		_, text := captureStdout(t, func() int { report.printCodex(); return 0 })
+		if !strings.Contains(text, "on but stopped") || !strings.Contains(text, "To resume, run: kae relogin --automatic enable\n") ||
+			strings.Contains(text, app.Env.Home) {
+			t.Fatalf("text status lacks the stop and the resume command: %q", text)
+		}
+	})
+	if fake.Name != "" {
+		t.Fatalf("stale binding contacted launchctl: %s %q", fake.Name, fake.Args)
+	}
+	// The stopped worker exited 0, so launchd does not start it again once
+	// Codex is back: the status still reports the stop and its resume.
+	writeAutomaticExecutable(t, filepath.Join(app.Env.Home, ".local", "bin", "codex"))
+	runner.With(&runnertest.Fake{Code: 113, Stderr: "Could not find service"}, func() {
+		report, err := app.codexAutomaticStatus(t.Context())
+		if err != nil || report.Running || report.Reason != constants.ReloginAutomaticJobBindingStale {
+			t.Fatalf("status after Codex came back: %+v, %v", report, err)
+		}
+		_, text := captureStdout(t, func() int { report.printCodex(); return 0 })
+		if !strings.Contains(text, "To resume, run: kae relogin --automatic enable\n") {
+			t.Fatalf("text status lacks the resume command: %q", text)
+		}
+		// The job's next pass clears the stop even with no Codex account to
+		// record (docs/CLI.md § Automatic login maintenance).
+		app.recordCodexAutomaticChecks(t.Context(), reloginWatchReport{CheckedAt: app.Now()})
+		report, err = app.codexAutomaticStatus(t.Context())
+		if err != nil || report.Reason != "" || report.JobStoppedReason != "" {
+			t.Fatalf("status after a pass without Codex accounts: %+v, %v", report, err)
+		}
+	})
+}
+
+// Clearing a stop that is not recorded writes nothing.
+func TestClearAutomaticStopWithoutAStopWritesNothing(t *testing.T) {
+	app := testApp(t, nil)
+	app.clearAutomaticStop(t.Context(), constants.ToolCodex)
+	if _, err := os.Lstat(filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolCodex))); !os.IsNotExist(err) {
+		t.Fatalf("clearing no stop wrote a record: %v", err)
+	}
+}
+
+func TestClaudeAutomaticStatusAndPassReportStaleBinding(t *testing.T) {
+	app, binding := automaticClaudeFixture(t)
+	writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\n")
+	var err error
+	if app.Config, _, err = config.Load(app.ConfigPath); err != nil {
+		t.Fatal(err)
+	}
+	agent := newAutomaticClaudeAgent(app.Env.Home)
+	writeFile(t, agent.path, string(agent.plist(binding)))
+	if err := os.Chmod(agent.path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	image, err := os.Stat(binding.kae)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The Claude version the job was enabled with has been removed.
+	if err := os.Remove(binding.toolPath); err != nil {
+		t.Fatal(err)
+	}
+	pass := func(context.Context, *App, func() bool) error {
+		t.Fatal("a stale binding ran a pass")
+		return nil
+	}
+	fake := &runnertest.Fake{}
+	runner.With(fake, func() {
+		code, stderr := captureStderr(t, func() int { return app.runClaudeAutomaticPass(t.Context(), binding, image, pass) })
+		if code == constants.ExitOK || !strings.Contains(stderr, "kae relogin --automatic status claude") {
+			t.Fatalf("pass with a stale binding ended quietly: exit %d, stderr %q", code, stderr)
+		}
+		report, code := app.claudeAutomaticAction(t.Context(), "status", "", pass)
+		if code != constants.ExitOK || report.Running || report.Reason != constants.ReloginAutomaticJobBindingStale {
+			t.Fatalf("status hid the stale binding: %+v (exit %d)", report, code)
+		}
+		report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolClaude))
+		if report.JobStoppedReason != constants.ReloginAutomaticStopBindingStale {
+			t.Fatalf("the stop was not recorded: %+v", report)
+		}
+		out, err := json.Marshal(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		validateReport(t, string(out), "relogin_automatic_claude_report")
+		_, text := captureStdout(t, func() int { report.print(); return 0 })
+		if !strings.Contains(text, "on but stopped") ||
+			!strings.Contains(text, "kae relogin --automatic disable claude\n") ||
+			!strings.Contains(text, "kae relogin --automatic enable claude\n") || strings.Contains(text, "waits for you") {
+			t.Fatalf("text status lacks the stop and the resume commands: %q", text)
+		}
+	})
+	if fake.Name != "" {
+		t.Fatalf("stale binding contacted launchctl: %s %q", fake.Name, fake.Args)
+	}
+}

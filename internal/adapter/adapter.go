@@ -94,6 +94,9 @@ type Check struct {
 	Code    constants.CheckCode   `json:"code"`
 	Status  constants.CheckStatus `json:"status"`
 	Message l10n.Msg              `json:"message"`
+	// ReloginCommand is the re-login that clears the finding, as an argument
+	// vector (docs/CLI.md § Recovery guidance).
+	ReloginCommand []string `json:"relogin_command,omitempty"`
 }
 
 // Adapter is implemented once per tool.

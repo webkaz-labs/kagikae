@@ -20,7 +20,7 @@ func (a *App) inlineReloginAccount() (Account, bool) {
 	if a.inlineReloginKey != "" {
 		for _, row := range a.visibleAccounts() {
 			if row.key() == a.inlineReloginKey && a.reloginGuideAvailable(row) &&
-				(a.canBrowserRelogin(row) || a.canCopyInlineClaudeGlobalRelogin(row)) {
+				(a.canBrowserRelogin(row) || a.canCopyInlineClaudeRelogin(row)) {
 				return row, true
 			}
 		}
@@ -43,31 +43,34 @@ func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
 			return
 		}
 	}
-	if a.preferOrdinaryClaudeRelogin(row) || !a.canBrowserRelogin(row) && a.canCopyInlineClaudeGlobalRelogin(row) {
-		a.focusTarget = claudeGlobalReloginCopyFocus
+	if a.preferOrdinaryClaudeRelogin(row) || !a.canBrowserRelogin(row) && a.canCopyInlineClaudeRelogin(row) {
+		a.focusTarget = claudeReloginCopyFocus
 	}
 }
 
 func (a *App) preferOrdinaryClaudeRelogin(row Account) bool {
-	return a.ordinaryClaudeReloginDue(row) && !a.reloginApprovalPending(row) &&
+	return a.ordinaryClaudeReloginDue(row) && claudeReloginCommand(row) != "" && !a.reloginApprovalPending(row) &&
 		a.browserReloginFor(row.key(), a.browserReloginScope(row, true)) == nil
 }
 
-func (a *App) canCopyInlineClaudeGlobalRelogin(row Account) bool {
-	if a.ordinaryClaudeReloginDue(row) {
+func (a *App) canCopyInlineClaudeRelogin(row Account) bool {
+	if !a.canCopyClaudeRelogin(row) {
+		return false
+	}
+	if a.ordinaryClaudeReloginDue(row) || a.ordinaryUsesManagedCommand(row) != "" {
 		return true
 	}
 	// A completed global review that cannot update here, or a refused global
 	// Apply, routes to the terminal.
 	if action := a.browserReloginFor(row.key(), browserGlobalScope); action != nil &&
-		action.cancel == nil && a.browserReloginReviewCurrent(action, true) && a.canCopyClaudeGlobalRelogin(row) &&
+		action.cancel == nil && a.browserReloginReviewCurrent(action, true) &&
 		(action.mode == "preview" && a.browserReloginApplyMode(row, true) == "" || action.status == "reloginGlobalClaudeTerminalOnly") {
 		return true
 	}
 	if action := a.browserReloginFor(row.key(), browserSharedScope); action != nil && action.status == "reloginBrowserApplyUnknown" {
 		return false
 	}
-	return a.canCopyClaudeGlobalRelogin(row) && !a.ordinaryClaudeRowDeadline(row).IsZero()
+	return !a.ordinaryClaudeRowDeadline(row).IsZero()
 }
 
 func (a *App) closeInlineRelogin() {
@@ -131,7 +134,7 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 					ui.Column(c).FillWidth().Padding(0, inset, inset).Gap(t.Space(1)).Children(func() {
 						ordinaryFirst := a.preferOrdinaryClaudeRelogin(row)
 						if ordinaryFirst {
-							a.claudeGlobalReloginView(c, row, true)
+							a.claudeTerminalReloginView(c, row, true)
 						}
 						if a.canBrowserRelogin(row) {
 							credential := a.reloginScopeText(row.Tool, a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
@@ -148,8 +151,8 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 							}
 							a.browserReloginView(c, row, true)
 						}
-						if !ordinaryFirst && a.canCopyInlineClaudeGlobalRelogin(row) {
-							a.claudeGlobalReloginView(c, row, true)
+						if !ordinaryFirst && a.canCopyInlineClaudeRelogin(row) {
+							a.claudeTerminalReloginView(c, row, true)
 						}
 					})
 				})

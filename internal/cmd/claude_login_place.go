@@ -199,7 +199,7 @@ func claudeLoginNameTaken(st *state.State, name string) error {
 		return nil
 	}
 	return errf(constants.ExitUnsafeRefused, "the managed Claude login of claude/%s still lives under the name %s; to free the name, run: %s",
-		owner, name, claudeManagedEnrollCommand(owner))
+		owner, name, claudeReloginCommand(owner))
 }
 
 // claudeLoginPlaceTakenFor is claudeLoginNameTaken for a capture or rename of

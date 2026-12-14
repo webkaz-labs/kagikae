@@ -25,6 +25,7 @@ import (
 
 func TestManagedClaudeReloginScopeAndPreview(t *testing.T) {
 	app := testApp(t, nil)
+	app.Env.GOOS, app.Env.LookPath = "darwin", managedClaudeFixtureLookPath
 	t.Chdir(t.TempDir())
 	ctx := t.Context()
 	const tool, name = constants.ToolClaude, "main"
@@ -35,9 +36,11 @@ func TestManagedClaudeReloginScopeAndPreview(t *testing.T) {
 		want string
 		err  string
 	}{
-		{name: "no managed login"},
+		// Outside a bound directory the named form selects the managed login,
+		// also for the first enrollment and for the globally selected account.
+		{name: "no managed login", want: constants.ReloginScopeSharedRun},
 		{name: "selected managed login", want: constants.ReloginScopeSharedRun},
-		{name: "active global and managed login", err: constants.ReloginReasonAmbiguous},
+		{name: "active global and managed login", want: constants.ReloginScopeSharedRun},
 	} {
 		t.Run(phase.name, func(t *testing.T) {
 			switch phase.name {
@@ -60,6 +63,7 @@ func TestManagedClaudeReloginScopeAndPreview(t *testing.T) {
 				if _, err := app.mutateState(func(s *state.State) { s.Active[tool] = name }); err != nil {
 					t.Fatal(err)
 				}
+				checkReloginPreview(t, app, tool, "", constants.ExitOK, constants.ReloginScopeSharedRun, constants.ReloginOccupancyUnknown, "")
 			}
 			got, err := app.namedClaudeReloginScope(ctx, name, "")
 			if phase.err == "" {
@@ -95,7 +99,8 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 	}{
 		{name: "explicit first enrollment", supported: true},
 		{name: "selected login", selected: true, supported: true},
-		{name: "inferred shared-config route", selected: true, inferred: true},
+		{name: "inferred shared-config route", selected: true, inferred: true, supported: true},
+		{name: "inferred first enrollment", inferred: true, supported: true},
 		{name: "older capture requires a backend read", selected: true, oldCapture: true},
 		{name: "selected login in use", selected: true, busy: true, change: func(t *testing.T, app *App) {
 			held, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
@@ -258,11 +263,17 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			if tc.change != nil {
 				tc.change(t, app)
 			}
-			if !tc.selected && tc.exit == constants.ExitOK && tc.reason == "" {
-				checkReloginPreview(t, app, "claude", "", constants.ExitNotFound, "", "", "scope_unavailable")
-				if scope, err := app.namedClaudeReloginScope(t.Context(), "main", ""); scope != "" || err != nil {
-					t.Fatalf("unscoped apply inferred %q: %v", scope, err)
-				}
+			// Outside a bound directory the unscoped named form is the
+			// shared-config one, first enrollment included, wherever the
+			// managed relogin can run; elsewhere it keeps the earlier
+			// inference (TestClaudeReloginWithoutTheManagedRoute).
+			// There a selected managed login is still the only scope found.
+			want := constants.ReloginScopeSharedRun
+			if !app.claudeManagedReloginAvailable() && !tc.selected {
+				want = ""
+			}
+			if scope, err := app.namedClaudeReloginScope(t.Context(), "main", ""); scope != want || err != nil {
+				t.Fatalf("unscoped apply inferred %q: %v", scope, err)
 			}
 			scope := "shared-config"
 			if tc.inferred {

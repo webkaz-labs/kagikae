@@ -84,6 +84,8 @@ type statusReport struct {
 	GlobalIsolated reportschema.List[globalIsolatedStatus] `json:"global_isolated"`
 	Tools          reportschema.List[toolStatus]           `json:"tools"`
 	Profiles       reportschema.List[profileStatus]        `json:"profiles"`
+	// ClaudeLoginMismatch is as in kae ls account --json.
+	ClaudeLoginMismatch *claudeLoginMismatch `json:"claude_login_mismatch,omitempty"`
 }
 
 func cmdStatus(ctx context.Context, args []string, offerRenewal bool, newApp func(string) *App) int {
@@ -113,10 +115,12 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 	for i := range report.Tools {
 		report.Tools[i].Usage = report.Tools[i].Usage.withoutFutureQuotaEvidence(now).withFreshness(now)
 	}
+	report.ClaudeLoginMismatch = app.claudeLoginMismatchReport()
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
 	printStatusReport(app, report, opts)
+	report.ClaudeLoginMismatch.warn()
 	return constants.ExitOK
 }
 
@@ -474,6 +478,7 @@ type accountItem struct {
 	SharedLoginObservation *claudeLoginObservation       `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time                     `json:"shared_config_login_at,omitzero"`
 	ReloginWarningStore    constants.ReloginWarningStore `json:"relogin_warning_store,omitempty"`
+	ReloginCommand         []string                      `json:"relogin_command,omitempty"`
 	// UserSettingsReference marks the claude account whose managed login the
 	// real Claude user settings name (claudeUserSettingsReferenceAccount).
 	UserSettingsReference bool `json:"user_settings_reference,omitempty"`

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,34 +103,122 @@ func TestGlobalReloginKeepsTheNewLoginOfTheActiveAccount(t *testing.T) {
 	}
 }
 
-// After the re-login a switch away and back keeps the new login: the switch away
-// saves it into main's snapshot, not the copy the snapshot held before it, and
-// neither switch writes over the global login, since a claude switch points the
-// user settings at the managed login instead (docs/CLI.md § kae use Semantics).
-func TestGlobalReloginSurvivesASwitchRoundTrip(t *testing.T) {
+// After a switch the user settings name main's managed login, which the
+// ordinary terminal reads, so the global re-login is refused before it starts
+// and names the one re-login instead (docs/CLI.md § Recovery guidance).
+func TestGlobalReloginRefusedUnderTheReference(t *testing.T) {
 	app := expiredActiveMain(t)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
-	// side exists before the re-login; capturing it moves active, so switch back.
 	seedClaude(t, app, sideToken, "side-uuid")
 	mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
 	seedManagedLoginsOf(t, app, "main", "side")
 	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
-	seedClaudeOAuth(t, app, `{"accessToken":"","refreshToken":"","expiresAt":0}`)
-
-	withInteractive(t, claudeLoginAs(t, app, reloggedToken, "main-uuid", &[]string{}))
+	live := claudeCreds(t, app)
+	backups := backupCount(t, app)
+	ran := false
+	login := claudeLoginAs(t, app, reloggedToken, "main-uuid", &[]string{})
+	withInteractive(t, func(ctx context.Context, env []string, name string, args ...string) (int, error) {
+		ran = true
+		return login(ctx, env, name, args...)
+	})
+	// The refusal comes before any lock: a held one does not hide it.
+	dir, err := cwdAbs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := app.acquirePinLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
 	code, stderr := captureStderr(t, func() int { return runRelogin(ctx, app, opts, constants.ToolClaude) })
-	mustExit(t, constants.ExitOK, code, stderr)
+	mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+	if ran || backupCount(t, app) != backups || claudeCreds(t, app) != live {
+		t.Fatalf("the refused re-login changed something: ran=%v", ran)
+	}
+	if !strings.Contains(stderr, "kae relogin claude main") {
+		t.Fatalf("the refusal must name the one re-login: %q", stderr)
+	}
+	// The preview of the named global form refuses where the form would.
+	for _, format := range []string{formatText, formatJSON} {
+		code, out, stderr := captureBoth(t, func() int {
+			return runReloginPreview(ctx, app, commonOpts{Format: format, DryRun: true}, constants.ToolClaude, "main", constants.ReloginScopeGlobal)
+		})
+		mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+		if !strings.Contains(out+stderr, "kae relogin claude main") || format == formatJSON && !strings.Contains(out, `"ordinary_uses_managed_login"`) {
+			t.Fatalf("the %s preview must refuse as the login does: %s %s", format, out, stderr)
+		}
+	}
+	// An ordinary sign-in reminder names the re-login that renews the login
+	// the ordinary terminal reads: the managed one under the reference, the
+	// global one without it.
+	if argv, guide := app.ordinaryClaudeRelogin("main"); !strings.Contains(guide.Error(), "run: kae relogin claude main") ||
+		!slices.Equal(argv, []string{"kae", "relogin", "claude", "main"}) {
+		t.Errorf("reminder under the reference: %q %q", argv, guide.Error())
+	}
+	if err := os.Remove(app.claudeUserSettingsPath()); err != nil {
+		t.Fatal(err)
+	}
+	if argv, guide := app.ordinaryClaudeRelogin("main"); !strings.HasSuffix(guide.Error(), "run: kae relogin claude") ||
+		!slices.Equal(argv, []string{"kae", "relogin", "claude"}) {
+		t.Errorf("reminder without the reference: %q %q", argv, guide.Error())
+	}
+}
 
-	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "side"), "switch side")
-	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main again")
-	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, reloggedToken) {
-		t.Fatalf("the switch away must save the re-logged token into main's snapshot: %s", got)
+// While the user settings name a managed login, the named re-login keeps
+// selecting it where that re-login cannot run, and says why: the global login
+// it would otherwise pick is refused (docs/CLI.md § Named Claude relogin).
+// The messages and relogin_command name it too.
+func TestNamedClaudeReloginKeepsTheManagedLoginUnderTheReference(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  func(*App)
+		exit int
+		why  string
+	}{
+		{"linux", func(app *App) { app.Env.GOOS = "linux" }, constants.ExitUnsupported, "requires macOS"},
+		{"authentication override", func(app *App) {
+			getenv := app.Env.Getenv
+			app.Env.Getenv = func(key string) string {
+				if key == "CLAUDE_CODE_USE_BEDROCK" {
+					return "1"
+				}
+				return getenv(key)
+			}
+		}, constants.ExitUnsafeRefused, "remove the Claude authentication overrides"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := expiredActiveMain(t)
+			seedClaude(t, app, sideToken, "side-uuid")
+			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+			seedManagedLoginsOf(t, app, "main", "side")
+			mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
+			app.Env.GOOS, app.Env.LookPath = "darwin", managedClaudeFixtureLookPath
+			tc.env(app)
+			if app.claudeManagedReloginAvailable() || !app.ordinaryClaudeReadsManagedLogin() {
+				t.Fatal("the fixture should name a managed login where its re-login cannot run")
+			}
+			ctx := t.Context()
+			for _, name := range []string{"main", "side"} {
+				if scope, err := app.namedClaudeReloginScope(ctx, name, ""); scope != constants.ReloginScopeSharedRun || err != nil {
+					t.Fatalf("%s: scope = %q, %v", name, scope, err)
+				}
+				route := app.loginRoute(constants.ToolClaude, name == "main")
+				if got := accountReloginCommand(constants.ToolClaude, name, route); !slices.Equal(got, claudeReloginArgv(name)) {
+					t.Errorf("%s: relogin_command %q", name, got)
+				}
+				if got := accountLoginRemedy(constants.ToolClaude, name, route).Error(); !strings.HasSuffix(got, claudeReloginCommand(name)) {
+					t.Errorf("%s: remedy %q", name, got)
+				}
+			}
+			_, err := app.checkManagedClaudeRelogin(ctx, "side", true)
+			if got := fmt.Sprint(err); exitOf(err) != tc.exit || !strings.Contains(got, "ordinary Claude terminals read the managed login") ||
+				!strings.Contains(got, tc.why) {
+				t.Fatalf("refusal = exit %d %q", exitOf(err), got)
+			}
+		})
 	}
-	if got := claudeCreds(t, app); !strings.Contains(got, reloggedToken) {
-		t.Fatalf("the round trip must leave the re-logged global login in place: %s", got)
-	}
-	wantClaudeReference(t, app, "main")
 }
 
 func runCaptureQuiet(t *testing.T, app *App, name string) int {
@@ -331,21 +420,33 @@ func TestGlobalReloginIgnoresAnotherToolsGlobalIsolation(t *testing.T) {
 // R2: --restore for the active account would put its expired copy back, so it is
 // refused before the backup and the login, naming the active re-login; for an
 // account that is not active it still captures and puts the active login back.
+// Under the user settings reference both are refused before the login: --restore
+// renews the global login, which the ordinary terminal no longer reads. The rows
+// without the reference are the state after a rollback.
 func TestAddRestoreFollowsActiveness(t *testing.T) {
 	for _, tc := range []struct {
-		target  string
-		refused bool
+		target    string
+		reference bool
+		exit      int
+		refusal   string // what a refusal names
 	}{
-		{target: "main", refused: true},
-		{target: "side"},
+		{target: "main", reference: true, exit: constants.ExitUnsafeRefused, refusal: "kae relogin claude main"},
+		{target: "side", reference: true, exit: constants.ExitUnsafeRefused, refusal: "kae relogin claude side"},
+		{target: "main", exit: constants.ExitUsage, refusal: "kae relogin claude"},
+		{target: "side", exit: constants.ExitOK},
 	} {
-		t.Run(tc.target, func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s/reference=%v", tc.target, tc.reference), func(t *testing.T) {
 			app := testApp(t, nil)
 			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
 			seedClaude(t, app, sideToken, "side-uuid")
 			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
 			seedManagedLoginsOf(t, app, "main", "side")
 			mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
+			if !tc.reference {
+				if err := os.Remove(app.claudeUserSettingsPath()); err != nil {
+					t.Fatal(err)
+				}
+			}
 			live := claudeCreds(t, app)
 			backups := backupCount(t, app)
 			ran := false
@@ -360,17 +461,16 @@ func TestAddRestoreFollowsActiveness(t *testing.T) {
 			if claudeCreds(t, app) != live || activeClaude(t, app) != "main" {
 				t.Fatalf("main's login must be live and active afterwards: %s", claudeCreds(t, app))
 			}
-			if tc.refused {
-				mustExit(t, constants.ExitUsage, code, stderr)
+			mustExit(t, tc.exit, code, stderr)
+			if tc.exit != constants.ExitOK {
 				if ran || backupCount(t, app) != backups {
 					t.Fatalf("nothing may run or be backed up: ran=%v", ran)
 				}
-				if !strings.Contains(stderr, "kae relogin claude") {
-					t.Errorf("the refusal must name the active re-login: %q", stderr)
+				if !strings.Contains(stderr, tc.refusal) {
+					t.Errorf("the refusal must name %q: %q", tc.refusal, stderr)
 				}
 				return
 			}
-			mustExit(t, constants.ExitOK, code, stderr)
 			if !strings.Contains(out, "restored the previous login") {
 				t.Errorf("must say the previous login was restored: %q", out)
 			}
@@ -605,21 +705,26 @@ func TestAddWithNoLiveCredentialIsAuthMissing(t *testing.T) {
 
 func TestGlobalLoginRemedyFollowsActiveness(t *testing.T) {
 	for _, tc := range []struct {
-		active bool
+		route  loginRoute
 		en, ja string
 		notEN  string
 	}{
-		{true, "run: kae relogin claude", "kae relogin claude を実行", "--restore"},
-		{false, "run: kae add --restore claude main", "kae add --restore claude main を実行", "kae relogin"},
+		// Where the managed relogin runs, a Claude account's remedy does not
+		// depend on whether it is active.
+		{loginRoute{active: true, managedClaude: true}, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
+		{loginRoute{active: false, managedClaude: true}, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
+		// Elsewhere it names the global login, chosen by active-ness.
+		{loginRoute{active: true}, "run: kae relogin claude (captures", "kae relogin claude を実行", "--restore"},
+		{loginRoute{active: false}, "run: kae add --restore claude main", "kae add --restore claude main を実行", "kae relogin claude main"},
 	} {
-		m := globalLoginRemedy(constants.ToolClaude, "main", tc.active)
+		m := globalLoginRemedy(constants.ToolClaude, "main", tc.route)
 		if !strings.Contains(m.Error(), tc.en) || strings.Contains(m.Error(), tc.notEN) {
-			t.Errorf("active=%v: %q", tc.active, m.Error())
+			t.Errorf("route=%+v: %q", tc.route, m.Error())
 		}
 		func() {
 			l10ntest.UseJapanese(t)
 			if got := l10n.Render(m); !strings.Contains(got, tc.ja) {
-				t.Errorf("active=%v ja: %q", tc.active, got)
+				t.Errorf("route=%+v ja: %q", tc.route, got)
 			}
 		}()
 	}

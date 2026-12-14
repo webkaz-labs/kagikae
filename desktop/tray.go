@@ -192,15 +192,15 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		s.trayStatus.close()
 		s.tray.Destroy()
 	})
-	menu := mygo.NewMenu([]*mygo.MenuItem{
-		{Label: tr("Open overview", "概要を開く"), Click: func(*mygo.MenuItem, *mygo.Window) { s.show(a) }},
-		mygo.Separator(),
-		{Label: tr("Quit kagikae", "kagikae を終了"), Role: mygo.RoleQuit},
-	})
+	menu := func() *mygo.Menu {
+		return trayMenu(a.MenuBarNotices(), tr("Open overview", "概要を開く"), tr("Quit kagikae", "kagikae を終了"),
+			func() { s.show(a) })
+	}
 	if runtime.GOOS == "linux" {
-		s.tray.SetMenu(menu)
+		s.tray.SetMenu(menu())
+		s.trayStatus.noticesChanged = func([]string) { s.tray.SetMenu(menu()) }
 	} else {
-		s.tray.OnRightClick(func() { menu.Popup(nil) })
+		s.tray.OnRightClick(func() { menu().Popup(nil) })
 	}
 	s.tray.OnClick(func() {
 		if s.window != nil && s.window.IsVisible() {

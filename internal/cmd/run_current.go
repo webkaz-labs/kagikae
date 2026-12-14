@@ -129,6 +129,9 @@ func (app *App) isClaudeSharedLaunchPath(home string) bool {
 }
 
 func sharedLoginRequired(tool, account string) error {
+	if tool == constants.ToolClaude {
+		return claudeManagedLoginMissing(constants.ExitAuthMissing, account)
+	}
 	err := errf(constants.ExitAuthMissing, "set up the managed login first: kae relogin %s %s --scope shared-config", tool, account)
 	if tool == constants.ToolCodex {
 		err.withReason(constants.RunReasonCodexSharedLoginRequired)

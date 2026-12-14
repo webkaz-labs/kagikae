@@ -1,8 +1,15 @@
 package constants
 
 const (
-	ReloginAutomaticUnconfigured        = "unconfigured"
-	ReloginAutomaticActive              = "active"
+	ReloginAutomaticUnconfigured = "unconfigured"
+	ReloginAutomaticActive       = "active"
+)
+
+// ReloginAutomaticReason qualifies an automatic status report: why the job
+// is unavailable, stopped or left to clean up.
+type ReloginAutomaticReason string
+
+const (
 	ReloginAutomaticEnvironment         = "unsupported_environment"
 	ReloginAutomaticRouteUnavailable    = "renewal_route_unavailable"
 	ReloginAutomaticConfigMissing       = "config_missing"
@@ -16,7 +23,55 @@ const (
 	ReloginAutomaticJobBindingMissing   = "job_binding_missing"
 	ReloginAutomaticJobStartFailed      = "job_start_failed"
 	ReloginAutomaticJobCleanupFailed    = "job_cleanup_failed"
+	// ReloginAutomaticJobBindingStale: the executable the job was enabled
+	// with is gone or no longer trusted, so the job does nothing until
+	// it is enabled again.
+	ReloginAutomaticJobBindingStale = "job_binding_stale"
 )
+
+func (ReloginAutomaticReason) Tokens() []string {
+	return []string{
+		ReloginAutomaticEnvironment, ReloginAutomaticRouteUnavailable, ReloginAutomaticConfigMissing,
+		ReloginAutomaticConfigUnreadable, ReloginAutomaticConfigWriteFailed, ReloginAutomaticChoiceRestoreFailed,
+		ReloginAutomaticExecutableUntrusted, ReloginAutomaticJobNotRegistered, ReloginAutomaticJobUnverified,
+		ReloginAutomaticJobBindingChanged, ReloginAutomaticJobBindingMissing, ReloginAutomaticJobStartFailed,
+		ReloginAutomaticJobCleanupFailed, ReloginAutomaticJobBindingStale,
+	}
+}
+
+// ReloginAutomaticStop is why the automatic job last stopped.
+type ReloginAutomaticStop string
+
+const ReloginAutomaticStopBindingStale ReloginAutomaticStop = ReloginAutomaticJobBindingStale
+
+func (ReloginAutomaticStop) Tokens() []string { return Strings(ReloginAutomaticStopBindingStale) }
+
+// ReloginAutomaticCheckReason qualifies a recorded automatic check.
+type ReloginAutomaticCheckReason string
+
+// ReloginAutomaticBrowserProfileNotReady: the login ends within the browser
+// lead time, but the account has no initialized dedicated Chrome profile for
+// the job to use.
+const ReloginAutomaticBrowserProfileNotReady ReloginAutomaticCheckReason = "browser_profile_not_ready"
+
+// ReloginAutomaticLoginRejected: the provider rejected the selected login
+// before its deadline, so the pass treated it as due for browser re-login.
+const ReloginAutomaticLoginRejected ReloginAutomaticCheckReason = "login_rejected"
+
+func (ReloginAutomaticCheckReason) Tokens() []string {
+	return Strings(ReloginAutomaticBrowserProfileNotReady, ReloginAutomaticLoginRejected)
+}
+
+// ReloginAutomaticCheckResult is the watch status a scheduled pass recorded
+// for an account.
+type ReloginAutomaticCheckResult string
+
+func (ReloginAutomaticCheckResult) Tokens() []string {
+	return []string{
+		ReloginWatchNotDue, ReloginWatchRefreshed, ReloginWatchRefreshUnconfirmed, ReloginWatchRenewalDue,
+		ReloginWatchRetryLater, ReloginWatchReloginSoon, ReloginWatchReloginNeeded, ReloginWatchUnavailable,
+	}
+}
 
 const (
 	ReloginScopeDirectory = "directory"
@@ -67,12 +122,16 @@ const (
 	ReloginReasonOwnershipUnverified          = "ownership_unverified"
 	ReloginReasonOwnershipMismatch            = "ownership_mismatch"
 
-	ReloginReasonPreparedUnavailable        = "prepared_login_unavailable"
-	ReloginReasonPreparedChanged            = "prepared_login_changed"
-	ReloginReasonPreparedRetryable          = "prepared_login_retryable"
-	ReloginReasonManagedRefreshUnconfirmed  = "managed_refresh_unconfirmed"
-	ReloginReasonManagedReauthUnconfirmed   = "managed_reauth_unconfirmed"
-	ReloginReasonManagedLoginRequired       = "managed_login_required"
+	ReloginReasonPreparedUnavailable       = "prepared_login_unavailable"
+	ReloginReasonPreparedChanged           = "prepared_login_changed"
+	ReloginReasonPreparedRetryable         = "prepared_login_retryable"
+	ReloginReasonManagedRefreshUnconfirmed = "managed_refresh_unconfirmed"
+	ReloginReasonManagedReauthUnconfirmed  = "managed_reauth_unconfirmed"
+	ReloginReasonManagedLoginRequired      = "managed_login_required"
+	// ReloginReasonOrdinaryUsesManagedLogin: a login into the global Claude
+	// item while the real user settings name a managed login, which the
+	// ordinary terminal reads instead.
+	ReloginReasonOrdinaryUsesManagedLogin   = "ordinary_uses_managed_login"
 	ReloginReasonManagedKeychainUnverified  = "managed_keychain_unverified"
 	ReloginReasonManagedNamespaceUnverified = "managed_namespace_unverified"
 

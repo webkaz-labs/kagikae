@@ -90,7 +90,7 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 	const badge = "Ordinary est. 12/19"
 	const header = "Claude · " + deadline
 	main, side := a.Accounts[0], a.Accounts[1]
-	if !a.canCopyClaudeGlobalRelogin(main) || a.ordinaryClaudeReloginDue(main) || a.reloginApprovalPending(main) {
+	if !a.selectedClaudeGlobalAccount(main) || a.ordinaryClaudeReloginDue(main) || a.reloginApprovalPending(main) {
 		t.Fatal("the named estimate changed re-login action eligibility")
 	}
 	if label, description, dated := a.quotaAuthLabel(main); label != badge || !strings.HasPrefix(description, deadline) || !dated {
@@ -1147,5 +1147,40 @@ func TestAccountInventoryHoldRefreshFollowsTheListedInventory(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// While the ordinary sign-in reminder is due, the terminal re-login copies the
+// CLI's ordinary_relogin_command, the re-login that renews the login ordinary
+// terminals read: the global one without a managed-login reference, the named
+// one under it. Without that command the reminder offers no copy.
+func TestOrdinaryClaudeReminderCopiesTheOrdinaryRelogin(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("choosing the command invoked the CLI runner")
+		return runner.ReadResult{}, nil
+	})
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	a.Accounts = []Account{{
+		Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale",
+		QuotaGeneration: generation, ReloginCommand: claudeCommand("main"),
+	}}
+	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryReloginAccount: "main", ordinaryReloginGeneration: generation}
+	main := a.Accounts[0]
+	if !a.ordinaryClaudeReloginDue(main) {
+		t.Fatal("the fixture's reminder is not due")
+	}
+	for _, command := range []string{"kae relogin claude", "kae relogin claude main"} {
+		a.claudeRenewal.report.ordinaryReloginCommand = command
+		if got := a.claudeTerminalReloginCommand(main); got != command || !a.canCopyClaudeRelogin(main) {
+			t.Fatalf("due reminder copies %q, want %q", got, command)
+		}
+	}
+	a.claudeRenewal.report.ordinaryReloginCommand = ""
+	if got := a.claudeTerminalReloginCommand(main); got != "" || a.canCopyClaudeRelogin(main) {
+		t.Fatalf("a reminder without the CLI's command copies %q", got)
+	}
+	a.claudeRenewal.report.ordinaryReloginAccount = ""
+	if got := a.claudeTerminalReloginCommand(main); got != "kae relogin claude main" {
+		t.Fatalf("without the reminder it copies %q", got)
 	}
 }

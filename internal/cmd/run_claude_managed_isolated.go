@@ -285,8 +285,8 @@ func (managed *claudeManagedCredential) confirm(ctx context.Context, app *App, a
 // The check runs even when an interrupt that ended the child cancelled ctx.
 func (managed *claudeManagedCredential) afterExit(ctx context.Context, app *App, account string) {
 	if managed.bind(context.WithoutCancel(ctx), app, account) != nil {
-		warnf(claudeManagedLoginChanged, account, account)
+		warnf(claudeManagedLoginChanged, account, claudeReloginGuide(account))
 	}
 }
 
-const claudeManagedLoginChanged = "kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, run: kae relogin claude %s --scope shared-config"
+const claudeManagedLoginChanged = "kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, %s"

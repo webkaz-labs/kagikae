@@ -8,7 +8,7 @@
   `~/.claude/settings.json` to the account's selected managed login, which
   ordinary Claude and open conversations use from their next turn. An account
   with no selected managed login exits `10` (`managed_login_required`, naming
-  `kae relogin claude <account> --scope shared-config`); one whose managed login
+  `kae relogin claude <account>`); one whose managed login
   signs in as another account or cannot be checked exits `10`
   (`ownership_mismatch`, `ownership_unverified`). `--dry-run` lists the settings
   entry in `actions`, and claude results add `results[].account_store`. Backups
@@ -17,7 +17,7 @@
   managed login, whatever the user settings hold. An account with no selected
   managed login exits `10` (`managed_login_required`) even if `kae use claude`
   never ran; select one first with
-  `kae relogin claude <account> --scope shared-config`. A `claude` child gets the
+  `kae relogin claude <account>`. A `claude` child gets the
   login through `--settings`, merged with a `--settings` the command already has;
   one kae cannot merge exits `10`. Any other child (a shell, `codex`, a profile
   run) gets kae's claude entry first on its `PATH`, so a `claude` it starts by name
@@ -33,7 +33,7 @@
   kae's record names, even with `--force`. While the entry holds a non-empty
   value, or the settings cannot be read, `kae add claude <account>` without
   `--restore` for an inactive account restores the previous login instead of
-  making it active and names `kae relogin claude <account> --scope shared-config`
+  making it active and names `kae relogin claude <account>`
   and `kae use claude <account>`. `kae uninstall` lists the entry as
   `kind: "claude_user_settings"`.
 
@@ -41,7 +41,37 @@
   `user_settings_reference: true` for the claude account whose managed login the
   user settings name and kae's `real-home` record names.
 
-- Update the CLI and the app together. `state.json` moves to `state_version` `3`
+- One Claude re-login. The desktop app reads the new fields and tokens below.
+  - JSON: `relogin_command` (an argument vector) on Claude account rows, on
+    errors such as `managed_login_required` and on doctor checks;
+    `claude_login_mismatch` in `kae ls account --json` and
+    `kae status --json`; the doctor check code `current_login_other_account`;
+    the managed-login observation state `rejected`; in
+    `kae relogin --automatic status [claude] --json`, `last_checks` (with
+    the check reasons `browser_profile_not_ready` and `login_rejected`),
+    `job_stopped_reason` and `job_stopped_at`, an enumerated `reason`, and in
+    the Claude report `ordinary_relogin_command`, the re-login the ordinary
+    sign-in reminder names.
+  - Exit codes: while the real Claude user settings name a managed login,
+    `kae relogin claude` outside a bound directory, its `--scope global`
+    form (also with `--dry-run`), `kae add --restore claude` and
+    `kae add claude <account>` for the active account exit `10`
+    (`ordinary_uses_managed_login`) before any lock, backup or login. For the
+    active account this changes `kae add --restore claude` from exit `64` to
+    `10`.
+  - `kae relogin claude <account>` without `--scope` outside a bound
+    directory now renews the account's managed login, and enrolls the first
+    one, on macOS where that relogin can run and wherever the real Claude user
+    settings name a managed login; elsewhere it keeps the earlier inference,
+    and the re-login messages and `relogin_command` name the global login
+    (`kae relogin claude` for the active account,
+    `kae add --restore claude <account>` otherwise).
+  - The automatic job's worker exits `0` (Codex) or `5` (Claude) when it
+    stops on a stale executable binding. The Codex stop clears on the job's
+    next pass or `kae relogin --automatic enable`.
+
+- Update the CLI and the app together: the app reads the JSON fields and
+  tokens above. `state.json` moves to `state_version` `3`
   for the `real-home` record of the switch by reference. kae v0.25.0 and
   earlier, including the kae an older app bundles
   (`kagikae.app/Contents/Helpers/kae`), read that file and drop the record when
@@ -68,7 +98,7 @@
   `kae run -i --managed-login` child. Adopting a managed login exits `10` when
   its selected generation signs in as another account (`ownership_mismatch`)
   or its identity cannot be read (`ownership_unverified`); the message names
-  the shared-config relogin, or a new capture when the saved capture records
+  `kae relogin claude <account>`, or a new capture when the saved capture records
   no identity. `kae pin --expect-plan` makes that check before it writes the
   pin record.
 

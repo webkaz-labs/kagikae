@@ -290,6 +290,7 @@ var checkCodes = []CheckCode{
 	CheckPlaintextFallback,
 	CheckKeychainInteraction,
 	CheckManagedBinding,
+	CheckCurrentLoginOtherAccount,
 }
 
 // Doctor check codes.
@@ -369,6 +370,10 @@ const (
 	// another account than the snapshot's own identity record, so the owner
 	// comparison declines that account's own later logins. Offline.
 	CheckCredentialOwnerMismatch CheckCode = "credential_owner_mismatch"
+	// CheckCurrentLoginOtherAccount: the account the real home's Claude
+	// configuration records as signed in is not kae's current Claude account,
+	// as after a /login as another account. Offline; reads no credential.
+	CheckCurrentLoginOtherAccount CheckCode = "current_login_other_account"
 	// CheckPlaintextFallback: Claude's plaintext fallback beside its Keychain store.
 	CheckPlaintextFallback CheckCode = "plaintext_fallback"
 	// CheckKeychainInteraction: kae's read of Claude's Keychain item got exit 36.

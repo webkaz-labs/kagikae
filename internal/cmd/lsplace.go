@@ -330,8 +330,9 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	if opts.Format == formatJSON {
 		report.GlobalIsolated = globalIsolatedStatuses(app, loaded.st.Synced)
 		referenced := claudeUserSettingsReferenceAccount(app, loaded.st, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account })
-		report.setAccountDecisions(loaded.st.Synced, referenced)
+		report.setAccountDecisions(loaded.st.Synced, referenced, app.claudeNamedReloginSelectsManaged)
 		report.ClaudePlaintextFallback = reportschema.ListPtr(claudeKeychainOnlyFallbacks(app, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account }))
+		report.ClaudeLoginMismatch = app.claudeLoginMismatchReport()
 		return encodeJSON(report)
 	}
 	printLsReport(app, report, opts)

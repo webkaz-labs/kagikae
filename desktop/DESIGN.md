@@ -475,6 +475,34 @@ Acceptance checks:
   report a saved Claude opt-out with cleanup pending. Settings shows renewal
   as off and offers to retry disable. Only a successful disable clears pending
   cleanup in the app.
+  While a provider's renewal is on, Settings states in one sentence what its
+  job does, in the scope of the CLI's text status. When the CLI reports
+  `job_binding_stale`, Settings shows that provider as on but stopped, never
+  as only on, with the CLI's reason and its resume commands:
+  `kae relogin --automatic enable` for Codex, whose stopped watcher keeps
+  **Start background watcher**, and `kae relogin --automatic disable claude`
+  followed by `kae relogin --automatic enable claude` for Claude, whose row
+  offers **Turn off automatic renewal** and then enable. The overview tooltip
+  shows the stopped Claude status too. Below the provider's status, Settings
+  lists the report's `last_checks`, one line per account with its name, result
+  and check time, the Claude login deadline when present, and a note when the
+  dedicated Chrome profile is not ready or the login is no longer valid
+  (`login_rejected`). Lines name accounts only, never an email. A check
+  `reason` the app does not know keeps its line without the note. A report
+  with an unknown result or other token, an account name that cannot be a
+  switch target, a repeated account, or `job_stopped_reason` without
+  `job_stopped_at` is unreadable.
+  When the last status reads show something the job could not fix, the menu
+  bar tooltip and the tray menu add one line each, and macOS notifications are
+  not used: a stopped job with its resume command, an account waiting for
+  browser approval (`pending_browser_accounts`), and an account whose last
+  check needs a person (`relogin_needed`, or a rejected login,
+  `login_rejected`). A Claude account line ends with the
+  row's `relogin_command` under the exact-match rule; a Codex account line
+  names the account only. Lines name the provider and account, never an
+  email or path. The tokens that need a person are one table, so a new
+  check result or reason adds a row there. The lines follow the last status
+  read, which a hidden tray does not repeat.
   When only Claude consent is pending, show its scope and background effect
   alongside the choices at compact width. When both choices are pending,
   show the short shared background note. Keep these choices in the scrolling
@@ -554,9 +582,9 @@ Acceptance checks:
   A Claude update of the shared-config login of a row the CLI reports with
   `user_settings_reference: true` states that ordinary terminals also use that
   login, because the real Claude user settings name it. For any other Claude row
-  it states that it renews the managed launches' login only, and that ordinary
-  terminals, which read the global login, are fixed from the globally selected
-  account's row.
+  it states that it renews the managed launches' login only, and that, when
+  Claude's settings do not point at a managed login, ordinary terminals, which
+  then read the global login, are fixed from the globally selected account's row.
   A successful Codex update that reports `method: "app_server_reauth"` also
   states that the running Codex server loaded the new login, and that use in
   later session requests is unverified. Other successful updates show only
@@ -576,8 +604,14 @@ Acceptance checks:
   `status: "applied"`. Leaving the guide discards the review.
   Claude can verify a temporary login, with email-only matching shown
   separately. The guide for the recorded active Claude account in shared global
-  mode also offers **Copy re-login command** for
-  `kae relogin claude <account> --scope global`. Surface it directly for a
+  mode also offers **Copy re-login command** for the account's
+  `relogin_command` from the CLI. The app copies it only when it is exactly
+  `kae relogin claude` followed by the row's account name, shows no copy
+  action otherwise, and never composes the command itself. For a verified
+  ordinary reminder it copies the status report's `ordinary_relogin_command`
+  instead, only when it is exactly `kae relogin claude` or that command followed
+  by the reminder's account, and shows no copy action otherwise
+  ([CLI.md](../docs/CLI.md) § Automatic login maintenance). Surface it directly for a
   verified ordinary reminder or when browser re-login is unavailable. Otherwise
   put it under **Other sign-in options**. Copying writes the command to the
   clipboard. The CLI checks the active account when the user runs it.
@@ -585,7 +619,13 @@ Acceptance checks:
   explicit review uses `--scope global --dry-run --json` instead of
   shared-config unless its row carries `user_settings_reference: true`, whose
   shared-config update also reaches ordinary terminals; an ordinary reminder is not required, because a credentials
-  file beside the default item suppresses it. A pending or saved shared-config
+  file beside the default item suppresses it. When the CLI refuses that review
+  or its Apply with exit `10` and reason `ordinary_uses_managed_login` (the user
+  settings name a managed login although the row carries no
+  `user_settings_reference`, as after an older kae dropped kae's record), the
+  panel says that ordinary terminals use the managed login and offers **Copy
+  re-login command** for the error's `relogin_command`, only when it is exactly
+  `kae relogin claude` followed by the row's account name. A pending or saved shared-config
   approval takes precedence over that review, and Management stays on
   shared-config. A finished Management result does not choose the Overview
   scope. The review binds to the reviewed registration and Claude selection; a
@@ -700,7 +740,7 @@ Acceptance checks:
   resident without stopping an enabled collector. Closing the management window
   also leaves collection independent of window visibility. Quit stops the owned watch and waits for exit;
   settings deletion also waits before clear and prevents a concurrent restart.
-  The tray menu provides Open and Quit. An explicit `--window` mode
+  The tray menu provides Open and Quit, after any notice lines. An explicit `--window` mode
   provides an ordinary preview window. No login-item installation is included.
   Check the actual tray click, outside-click dismissal, reopen and Quit on the
   desktop; headless renders cannot establish this lifecycle.
@@ -773,6 +813,20 @@ distinct absolute paths of `.credentials.json` is dropped the same way; the rest
 of the listing or snapshot is still used. A session without Keychain access gets
 no warning, because the app itself runs in the macOS login session.
 
+When the latest account listing reports
+[`claude_login_mismatch`](../docs/CLI.md#claude-login-of-another-account), the
+row of its `account` (kae's current Claude account) shows a warning badge:
+"Signed in as side" (「side でログイン中」) when `signed_in_as` names a registered
+account, otherwise "Signed in as another account" (「別のアカウントでログイン中」).
+The row's details repeat it with **Re-login as main** (「main で再ログイン」), which
+copies the finding's `relogin_command`. The menu bar tooltip adds one line for
+it. The finding is used only when `tool` is `claude`, `account` and
+`signed_in_as` are names that can be switch targets and differ, and the row
+exists; the copy action appears only when `relogin_command` is exactly
+`kae relogin claude` followed by `account`. The tray menu shows the same line. The app shows no email address or
+provider ID, and changes nothing back. Each listing replaces the finding, and a
+listing without the field clears it; a watch snapshot keeps the last one.
+
 When a watch snapshot reports a `claude_plaintext_moves` entry with outcome
 `moved`, show one compact notice above the account list: "Moved a plaintext
 Claude login into kae's preservation." (「平文の Claude のログインを kae の保全記録へ移しました。」).
@@ -812,6 +866,10 @@ Keep browser progress and Cancel visible
 in management regardless of its current section, and keep the confirmed result
 tied to the account. During refresh, keep the guide on that account and show
 the new verdict. Offer terminal recovery in a collapsed section of the guide.
+For Claude, terminal recovery shows the account's `relogin_command` as one line
+with its own copy action, under the same exact-match rule, plus the command for
+a directory bound to an older per-account store. Codex keeps its active,
+inactive and bound commands.
 Show the guide deadline while the saved credential is expiring. Back restores
 the originating shortcut or its account row if the shortcut is unavailable. The
 Account tab returns to the regular account controls, and a retained switch

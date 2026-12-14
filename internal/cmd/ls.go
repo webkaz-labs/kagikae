@@ -32,6 +32,9 @@ type lsReport struct {
 	// ClaudePlaintextFallback is set by `kae ls account --json` alone
 	// (claudeKeychainOnlyFallbacks).
 	ClaudePlaintextFallback *reportschema.List[string] `json:"claude_plaintext_fallback,omitempty"`
+	// ClaudeLoginMismatch is set when the real home's Claude signs in as
+	// another account than kae's current one (claudeCurrentLoginMismatch).
+	ClaudeLoginMismatch *claudeLoginMismatch `json:"claude_login_mismatch,omitempty"`
 }
 
 func finishClaudeLoginObservations(items []accountItem, now time.Time, timing bool) {
@@ -360,11 +363,11 @@ func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) ordinaryCla
 	ctx, cancel := context.WithTimeout(ctx, automaticAgentTimeout)
 	defer cancel()
 	agent := newAutomaticClaudeAgent(app.Env.Home)
-	status := claudeAutomaticStatus(ctx, agent, app.Config.ClaudeAutomaticLoginMaintenance, scheduledClaudeAutomaticPass)
+	status := app.claudeAutomaticStatus(ctx, agent, app.Config.ClaudeAutomaticLoginMaintenance, scheduledClaudeAutomaticPass)
 	if status.Status != constants.ReloginAutomaticActive {
 		return ordinaryClaudeLoginEstimate{}
 	}
-	return app.ordinaryClaudeStoreDeadline(ctx, status.binding)
+	return app.ordinaryClaudeStoreDeadline(ctx, status.binding, status.toolPath)
 }
 
 func printLsReport(app *App, report *lsReport, opts commonOpts) {
@@ -437,10 +440,19 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 		rows = append(rows, row)
 	}
 	printAccountTable(cols, rows, opts.Full, color)
+	for _, item := range items {
+		if item.Tool == constants.ToolClaude && item.SharedLoginObservation != nil &&
+			item.SharedLoginObservation.State == constants.ClaudeLoginRejected {
+			reportMessage(claudeLoginRejectedMessage(item.Account))
+		}
+	}
 	// The estimate uses the local identity record. A named account hint
 	// requires matching the grant.
 	if slices.ContainsFunc(items, ordinary.matches) && !ordinary.OrdinaryStoreDeadline.After(now.Add(reloginLeadTime)) {
 		reportf("Ordinary Claude sign-in due. In the same shell, run claude auth login")
+	}
+	if slices.ContainsFunc(items, func(item accountItem) bool { return item.Tool == constants.ToolClaude }) {
+		app.claudeLoginMismatchReport().warn()
 	}
 	printSubscriptionUsage(items, now, color, opts.Full)
 }
@@ -471,6 +483,8 @@ func managedLoginEstimateCell(observation *claudeLoginObservation, now time.Time
 		return l10n.Sprintf("No check recorded")
 	case constants.ClaudeLoginUnverified:
 		return l10n.Sprintf("Could not verify")
+	case constants.ClaudeLoginRejected:
+		return l10n.Sprintf("No longer valid")
 	default:
 		return ""
 	}

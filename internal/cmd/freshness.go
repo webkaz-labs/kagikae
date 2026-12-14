@@ -118,9 +118,9 @@ func (app *App) snapshotFreshnessWarning(ctx context.Context, be secret.Backend,
 	cred := credentialStateAt(info, now)
 	switch cred.State {
 	case constants.CredentialStale:
-		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, active)), cred.State, nil
+		return msgf("snapshot credential is stale: %s", staleCredentialDetail(info, acc.Tool, acc.Name, app.loginRoute(acc.Tool, active))), cred.State, nil
 	case constants.CredentialExpiring:
-		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, active)), cred.State, nil
+		return msgf("snapshot credential %s", expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, app.loginRoute(acc.Tool, active))), cred.State, nil
 	}
 	return message{}, cred.State, nil
 }
@@ -329,10 +329,9 @@ func needsRelogin(info freshness.Info, now time.Time) bool {
 }
 
 // staleCredentialDetail combines the observed deadline with global login guidance.
-// active says whether accountName is the tool's active account, which picks the
-// login command (globalLoginRemedy).
-func staleCredentialDetail(info freshness.Info, tool, accountName string, active bool) message {
-	return msgf("%s; %s", staleCredentialReason(info, tool), globalLoginRemedy(tool, accountName, active))
+// route picks the login command (globalLoginRemedy).
+func staleCredentialDetail(info freshness.Info, tool, accountName string, route loginRoute) message {
+	return msgf("%s; %s", staleCredentialReason(info, tool), globalLoginRemedy(tool, accountName, route))
 }
 
 // staleCredentialReason states why a credential can no longer open a session,
@@ -357,9 +356,9 @@ func staleCredentialReason(info freshness.Info, tool string) message {
 }
 
 // expiringCredentialDetail uses the same target and login prerequisites as a stale snapshot.
-func expiringCredentialDetail(deadline, now time.Time, tool, accountName string, active bool) message {
+func expiringCredentialDetail(deadline, now time.Time, tool, accountName string, route loginRoute) message {
 	when := msgf("needs an interactive re-login in %s (%s)", leadTimeMessage(deadline.Sub(now)), utcStamp(deadline))
-	return msgf("%s; %s", when, globalLoginRemedy(tool, accountName, active))
+	return msgf("%s; %s", when, globalLoginRemedy(tool, accountName, route))
 }
 
 // leadTimeMessage is the lead time as a fragment ("2 day(s)") that another message
@@ -762,7 +761,7 @@ func recordedIdentityDiffers(ctx context.Context, be secret.Backend, specs []art
 type captureRefusal struct {
 	tool, account string
 	downgrade     message
-	active        bool // the account is the tool's active one, which picks the remedy
+	route         loginRoute // picks the remedy
 }
 
 // err is the refusal as a command error. outcome says what kae did with the live
@@ -773,7 +772,7 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 	if !r.downgrade.Empty() {
 		return errf(constants.ExitUnsafeRefused,
 			"kae did not capture the %s login as %s/%s: %s; %s; check that the login you meant is in the intended global store; %s",
-			r.tool, r.tool, r.account, r.downgrade, outcome, accountLoginRemedy(r.tool, r.account, r.active))
+			r.tool, r.tool, r.account, r.downgrade, outcome, accountLoginRemedy(r.tool, r.account, r.route))
 	}
 	if afterLogin {
 		outcome = msgf("another account may have been selected in the login flow; %s", outcome)
@@ -824,7 +823,7 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 	// The three guards read the same snapshot payloads; read each once.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
-	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, active: active}
+	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, route: app.loginRoute(plan.Tool, active)}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) ||
 		!ownerCheckedAgainstProfile && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
 		return refusal
@@ -1045,25 +1044,65 @@ func reloginRemedy(tool string) message {
 	return msgf("to log in again as the active account outside a bound directory, run: kae relogin %s (captures the new login and keeps it live)", tool)
 }
 
-// accountLoginRemedy is the global login for accountName as a remedy clause, chosen
-// by active-ness as globalLoginRemedy says. Only for a tool with a login command.
-func accountLoginRemedy(tool, accountName string, active bool) message {
-	if active {
-		return reloginRemedy(tool)
-	}
-	return msgf("to log in as that account, run: kae add --restore %s %s (captures the new login and restores the previous live state)", tool, accountName)
+// loginRoute is what picks the login command a remedy names for one account.
+type loginRoute struct {
+	// active: the account is its tool's active one (globalLoginRemedy).
+	active bool
+	// managedClaude: the named Claude relogin selects the account's managed
+	// login here (claudeNamedReloginSelectsManaged). Without it a Claude
+	// remedy names the global login, as every other tool's does.
+	managedClaude bool
 }
 
-// globalLoginRemedy names the global login for one account snapshot. Which command
-// depends on whether the account is the tool's active one: `kae add --restore` puts
+// loginRoute is the route of a tool's account whose active-ness the caller
+// knows. Only a Claude route looks up the managed relogin.
+func (app *App) loginRoute(tool string, active bool) loginRoute {
+	route := loginRoute{active: active}
+	if tool == constants.ToolClaude {
+		route.managedClaude = app.claudeNamedReloginSelectsManaged()
+	}
+	return route
+}
+
+// accountLoginRemedy is the login for accountName as a remedy clause
+// (accountLogin).
+func accountLoginRemedy(tool, accountName string, route loginRoute) message {
+	_, clause := accountLogin(tool, accountName, route)
+	return clause
+}
+
+// accountLogin is the login for accountName, chosen by route as
+// globalLoginRemedy says, as an argument vector and as a remedy clause from one
+// branch, so the command a report carries and the one its message names stay
+// the same. Only for a tool with a login command.
+func accountLogin(tool, accountName string, route loginRoute) ([]string, message) {
+	switch {
+	case tool == constants.ToolClaude && route.managedClaude:
+		return claudeReloginArgv(accountName), claudeReloginGuide(accountName)
+	case route.active:
+		return []string{"kae", "relogin", tool}, reloginRemedy(tool)
+	}
+	return []string{"kae", "add", "--restore", tool, accountName},
+		msgf("to log in as that account, run: kae add --restore %s %s (captures the new login and restores the previous live state)", tool, accountName)
+}
+
+// globalLoginRemedy names the login for one account snapshot. A Claude account
+// whose managed relogin runs here names that relogin (loginRoute). Otherwise the
+// command depends on whether the account is the tool's active one: `kae add --restore` puts
 // the previous live login back after capturing, and for the active account that
 // previous login is the same account's older copy, so its re-login is
 // `kae relogin <tool>`, which keeps the new login live (docs/CLI.md § Recovery
 // guidance).
-func globalLoginRemedy(tool, accountName string, active bool) message {
+func globalLoginRemedy(tool, accountName string, route loginRoute) message {
+	if tool == constants.ToolClaude && route.managedClaude {
+		// The managed login is the one every Claude using the account reads,
+		// and its relogin checks the account itself (docs/CLI.md § Recovery
+		// guidance).
+		return claudeReloginGuide(accountName)
+	}
 	if loginCommand(tool) != nil {
 		return msgf("confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s",
-			accountName, accountLoginRemedy(tool, accountName, active))
+			accountName, accountLoginRemedy(tool, accountName, route))
 	}
 	return msgf("kae cannot launch a login for %s; log in again in %s as account %s using the intended global store outside a bound directory; %s", tool, tool, accountName, verifiedCaptureRemedy(tool, accountName))
 }

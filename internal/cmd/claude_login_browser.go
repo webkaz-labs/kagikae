@@ -43,7 +43,7 @@ func (app *App) claudeLoginBrowserEnv(tool, account string) []string {
 	if profile.Dedicated {
 		configPath, _ = filepath.Abs(app.ConfigPath)
 		if profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
-			warnf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, account)
+			warnMessage(dedicatedChromeProfileUnavailable(tool, account))
 		}
 	} else if profile.DirectoryStatus != constants.ReloginChromeDirectoryPresent {
 		warnf("Chrome profile %s (%s) is unavailable for %s/%s", profile.Alias, profile.Directory, tool, account)

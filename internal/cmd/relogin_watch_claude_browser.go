@@ -22,6 +22,10 @@ type claudeBrowserSchedule struct {
 	observe        func(context.Context, string, adapter.Env, string, func(context.Context) error) (claude.LoginDeadline, error)
 	deadline       func(context.Context, string, adapter.Env, string) (claude.LoginDeadline, error)
 	revision       func(context.Context, adapter.Env, string) (keychain.LoginItemRevision, error)
+	// observed is the pass's last observation of the selected login: its
+	// deadline, or the recorded rejection still bound to it, which the
+	// check record reports (claudeAutomaticCheck).
+	observed scheduledClaudeDeadline
 }
 
 func (schedule *claudeBrowserSchedule) observeRevision(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
@@ -61,6 +65,8 @@ type claudeBrowserNotDue struct{}
 func (claudeBrowserNotDue) Error() string { return "Claude browser renewal is not due" }
 
 type scheduledClaudeDeadline struct {
+	// rejected stands in for a deadline: a rejected login is due now.
+	rejected bool
 	latest   time.Time
 	revision keychain.LoginItemRevision
 	current  func(context.Context) bool
@@ -90,6 +96,19 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		}
 		return nil
 	}
+	if app.claudeLoginRejected(name, proof.owner, proof.revision) {
+		// The official status of a rejected login is not needed: the
+		// rejection makes it due now, as a deadline within the lead time does.
+		observedAt := app.Now().UTC()
+		current := func(ctx context.Context) bool {
+			return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
+		}
+		if !current(ctx) {
+			return scheduledClaudeDeadline{}, os.ErrInvalid
+		}
+		schedule.observed = scheduledClaudeDeadline{rejected: true, revision: proof.revision, current: current}
+		return schedule.observed, nil
+	}
 	observed, err := schedule.observe(ctx, binary, app.Env, home, selected)
 	observedAt := app.Now().UTC()
 	current := func(ctx context.Context) bool {
@@ -99,7 +118,8 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		return scheduledClaudeDeadline{}, os.ErrInvalid
 	}
 	app.saveClaudeLoginDeadline(ctx, capture, home, proof.revision, observed, observedAt, proof.owner, constants.ClaudeRevisionObserverWatch, current)
-	return scheduledClaudeDeadline{latest: observed.Latest, revision: proof.revision, current: current}, nil
+	schedule.observed = scheduledClaudeDeadline{latest: observed.Latest, revision: proof.revision, current: current}
+	return schedule.observed, nil
 }
 
 func (app *App) scheduledClaudeProfileCurrent(profile *reloginChromeProfile) bool {
@@ -128,7 +148,7 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previou
 	if reservations.waiting(name, now) && !reservations.AttemptedAt[name].After(now) {
 		return nil, errReloginWatchPending
 	}
-	if observed.latest.IsZero() || observed.latest.After(now.Add(reloginLeadTime)) {
+	if !observed.rejected && (observed.latest.IsZero() || observed.latest.After(now.Add(reloginLeadTime))) {
 		return nil, claudeBrowserNotDue{}
 	}
 	if err := app.prepareClaudeReloginSettings(ctx, app.Paths.ClaudeSharedRunDir(name), previous, ""); err != nil {

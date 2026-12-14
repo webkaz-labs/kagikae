@@ -1378,8 +1378,8 @@ func globalClaudeApp(t *testing.T, run func(context.Context, runner.ReadRequest)
 	a := switchApp(t, run)
 	t.Cleanup(a.Close)
 	a.Accounts = []Account{
-		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: quotaRecordTime{Time: testNow.Add(-time.Hour)}},
-		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: quotaRecordTime{Time: testNow.Add(-time.Hour)}, ReloginCommand: claudeCommand("main")},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", ReloginCommand: claudeCommand("side")},
 	}
 	return a
 }
@@ -1600,7 +1600,7 @@ func TestOrdinaryClaudeBrowserReloginInOverview(t *testing.T) {
 }
 
 func TestOrdinaryClaudeBrowserReloginKeepsTerminalFallback(t *testing.T) {
-	copyLabel := func(a *App) string { return a.text("reloginClaudeGlobalCopy") }
+	copyLabel := func(a *App) string { return a.text("reloginClaudeTerminalCopy") }
 	t.Run("dormant preview", func(t *testing.T) {
 		j := newGlobalClaudeJourney(t)
 		j.open()
@@ -1624,8 +1624,26 @@ func TestOrdinaryClaudeBrowserReloginKeepsTerminalFallback(t *testing.T) {
 			j.view.HasText(j.a.text("reloginBrowserContinueChrome")) || !j.a.CanQuit() {
 			t.Fatal("a refused global Apply hid the terminal route", j.view.Texts())
 		}
-		if err := j.view.Click(copyLabel(j.a)); err != nil || j.view.Clipboard() != "kae relogin claude main --scope global" {
+		if err := j.view.Click(copyLabel(j.a)); err != nil || j.view.Clipboard() != "kae relogin claude main" {
 			t.Fatal("the terminal command was not available", err, j.view.Clipboard())
+		}
+	})
+	// The user settings name a managed login the row does not report (an older
+	// kae dropped kae's record): the CLI refuses the global update and names the
+	// re-login, which the panel copies from the error.
+	t.Run("refused under a managed login", func(t *testing.T) {
+		j := newGlobalClaudeJourney(t)
+		j.a.Accounts[0].ReloginCommand = nil
+		j.review(globalClaudePreview("true"))
+		j.apply()
+		j.applies <- runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"error_code":"unsafe_refused","reason":"ordinary_uses_managed_login","relogin_command":["kae","relogin","claude","main"]}`)}
+		j.publish()
+		if !j.view.HasText(j.a.text("reloginGlobalClaudeOrdinaryUsesManaged")) || j.view.HasText(j.a.text("reloginBrowserFailed")) ||
+			!j.view.HasText(copyLabel(j.a)) || !j.a.CanQuit() {
+			t.Fatal("the refusal did not say that ordinary terminals use the managed login", j.view.Texts())
+		}
+		if err := j.view.Click(copyLabel(j.a)); err != nil || j.view.Clipboard() != "kae relogin claude main" {
+			t.Fatal("the error's re-login command was not copied", err, j.view.Clipboard())
 		}
 	})
 	t.Run("cancelled apply", func(t *testing.T) {
@@ -1766,6 +1784,7 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 	preview := globalClaudePreview("true")
 	shared := func(s string) string { return strings.Replace(s, `"global"`, `"shared-config"`, 1) }
 	refusal := `{"schema_version":1,"error_code":"unsafe_refused","reason":"ordinary_login_awaiting_safe_application"}`
+	managed := `{"schema_version":1,"error_code":"unsafe_refused","reason":"ordinary_uses_managed_login","relogin_command":["kae","relogin","claude","main"]}`
 	codexApplied := `{"schema_version":1,"tool":"codex","account":"main","scope":"shared-config","status":"applied","ok":true}`
 	for _, tc := range []struct {
 		name          string
@@ -1789,6 +1808,9 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 		{"extended without applied", claude, browserApplyClaude, browserGlobalScope, strings.Replace(globalClaudeApplied(dated("extended")), "applied", "prepared", 1), 0, "", "", false},
 		{"refused global apply", claude, browserApplyClaude, browserGlobalScope, refusal, 10, "reloginGlobalClaudeTerminalOnly", "", false},
 		{"refusal is global only", claude, browserApplyClaude, browserSharedScope, refusal, 10, "", "", false},
+		{"global preview refused under a managed login", claude, "preview", browserGlobalScope, managed, 10, "reloginGlobalClaudeOrdinaryUsesManaged", "", false},
+		{"global apply refused under a managed login", claude, browserApplyClaude, browserGlobalScope, managed, 10, "reloginGlobalClaudeOrdinaryUsesManaged", "", false},
+		{"managed-login refusal is global only", claude, "preview", browserSharedScope, managed, 10, "", "", false},
 		{"shared-config preview for a global review", claude, "preview", browserGlobalScope, shared(preview), 0, "", "", false},
 		{"shared-config receipt for a global apply", claude, browserApplyClaude, browserGlobalScope, shared(globalClaudeApplied(dated("extended"))), 0, "", "", false},
 		{"global receipt for a shared-config apply", claude, browserApplyClaude, browserSharedScope, globalClaudeApplied(""), 0, "", "", false},
@@ -1800,10 +1822,11 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 			got := decodeBrowserRelogin(tc.row, tc.mode, tc.scope, runner.ReadResult{ExitCode: tc.exit, Stdout: []byte(tc.body)}, nil)
 			confirmed := slices.Contains([]string{
 				"reloginBrowserClaudeReady", "reloginBrowserClaudeApplied", "reloginGlobalClaudeRenewed",
-				"reloginGlobalClaudeTerminalOnly", "reloginBrowserApplied",
+				"reloginGlobalClaudeTerminalOnly", "reloginBrowserApplied", "reloginGlobalClaudeOrdinaryUsesManaged",
 			}, got.status)
 			if confirmed != (tc.status != "") || confirmed && got.status != tc.status || got.loginDeadline != tc.dline ||
-				got.loginExpiresAt.IsZero() == tc.dated || got.scope != tc.scope {
+				got.loginExpiresAt.IsZero() == tc.dated || got.scope != tc.scope ||
+				(got.reloginCommand != "") != (got.status == "reloginGlobalClaudeOrdinaryUsesManaged") {
 				t.Fatalf("unexpected result: %+v", got)
 			}
 		})

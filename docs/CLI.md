@@ -44,7 +44,7 @@ kae relogin [<tool>]                 # log in again to the current launch, bindi
                                      # tool's active global account
 kae relogin [<tool>] --dry-run [--json]  # preview the current account's store
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
-kae relogin claude <account> [--scope directory|global]  # log in again to the current Claude account
+kae relogin claude <account> [--scope directory|global]  # log in again; outside bound dirs, the managed login
 kae relogin claude <account> --scope shared-config [--json]  # select a login for Claude shared-config
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> [--scope shared-config|global] --browser-login <prepare|apply|discard> [--json]
@@ -252,7 +252,7 @@ matches.
   switch takes the account's shared native lease and checks the selected
   generation as `kae use -i` does, before its backup: exit `10` with
   `managed_login_required` when the account has no selected managed login,
-  naming `kae relogin claude <account> --scope shared-config`; exit `10` with
+  naming `kae relogin claude <account>` (also as `relogin_command`); exit `10` with
   `ownership_mismatch` or `ownership_unverified` when the generation does not
   sign in as the account; exit `4` (`lock_busy`) while a selection change
   holds the lease. A settings file the writer refuses stops the switch the same
@@ -270,7 +270,7 @@ matches.
   checked under its shared native lease as the switch does, since a relogin can
   have moved the selection since the backup; with no selected managed login the
   restore stops with exit `10`, naming
-  `kae relogin claude <account> --scope shared-config`. A running Claude, open conversations included,
+  `kae relogin claude <account>`. A running Claude, open conversations included,
   takes the new reference at its next turn. The switch records the selected
   generation's item revision with the observer `use`
   ([DATA-MODEL.md](DATA-MODEL.md) § Claude login revisions). The snapshot no
@@ -996,7 +996,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   does not change the exit code.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
-  `kae relogin claude <account> --scope shared-config`, as a switch does. kae checks
+  `kae relogin claude <account>`, as a switch does. kae checks
   that the managed login signs in as the account, holds its native lease shared for the
   child run, so a selection change of that account (a `kae relogin claude <account>
   --scope shared-config`, the desktop app's login update) stops with exit `4`
@@ -1557,9 +1557,9 @@ keeps the login a non-empty value names, so while the entry holds one, or the
 settings cannot be read, a `kae add claude <account>` without
 `--restore` for an account other than the active one captures the login and then
 restores the pre-login backup, identity included, instead of making the account
-active, and names `kae relogin claude <account> --scope shared-config`, which
+active, and names `kae relogin claude <account>`, which
 enrolls the account's managed login, and `kae use claude <account>`. An empty
-value selects the global login item, so the account becomes active as usual. If the flow exits
+value selects the global login item, so the account becomes active as usual. Under a managed-login reference kae refuses the Claude logins into the global item that the ordinary terminal no longer reads: `kae relogin claude` outside a bound directory (also the ordinary sign-in reminder's continuation), its `--scope global` form, also with `--dry-run`, `kae add --restore claude`, and `kae add claude <account>` for the active account. Each exits `10` (`unsafe_refused`) with reason `ordinary_uses_managed_login` before any backup, lock or login, naming `kae relogin claude <account>` (also as `relogin_command`). `kae add claude <account>` without `--restore` for another account still registers it through the global item. If the flow exits
 without changing the live auth state (login refused, window closed, already
 cancelled), kae refuses to capture and exits `11` (`auth_unchanged`) instead
 of recording a duplicate of the previous account. The message first asks the
@@ -1701,8 +1701,9 @@ verify both in the tool and its environment before login or capture.
 
 | Situation | Next step |
 |---|---|
-| Global snapshot stale or expiring, account active | Confirm the account and intended global store outside a bound directory, stop other sessions using its credential, then run `kae relogin <tool>`. Select that account in the official login flow; kae captures it and keeps it live. Do not use `--restore` here: it would put the account's own older copy back, so kae refuses it. |
-| Global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
+| Claude login expired, expiring or missing, any registered account | Outside a bound directory, run `kae relogin claude <account>` and approve as that account. Claude's own `/login` as kae's current account (the statusline and `kae ls` name it) also works; the kae command is recommended because it checks the account before it selects the login. While the real Claude user settings name a managed login, kae refuses the Claude logins into the global item that the ordinary terminal no longer reads ([§ kae add Semantics](#kae-add-semantics) lists them). With no reference (after a rollback), run `kae use claude <account>` first so the ordinary terminal reads the managed login. It renews the account's managed login, which every Claude using the account reads, ordinary terminals included, and enrolls the first one. Whether the account is active does not change the command. Kae names this one command in every Claude re-login message, and JSON reports that name it carry it as `relogin_command`, an argument vector (account rows, and errors such as `managed_login_required`). Where the managed relogin cannot run and the real user settings name no managed login (§ Named Claude relogin), the messages and an account row's `relogin_command` name the global login instead: `kae relogin claude` for the active account, `kae add --restore claude <account>` otherwise. A directory bound to its own store (not the managed login) is the bound-directory row below. |
+| Other tool: global snapshot stale or expiring, account active | Confirm the account and intended global store outside a bound directory, stop other sessions using its credential, then run `kae relogin <tool>`. Select that account in the official login flow; kae captures it and keeps it live. Do not use `--restore` here: it would put the account's own older copy back, so kae refuses it. |
+| Other tool: global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
 | Snapshot, payload or recorded identity missing/invalid | Verify that the live tool is logged into the intended account in the global store before `kae add --no-login <tool> <account>`. Capture records that login; it does not renew expired authentication. If logged out, first take the login path above. |
 | Bound-directory credential needs login | Check the bound account with `kae status` there, stop other sessions using its credential, then run `kae relogin <tool>` in that directory and select the bound account. It selects the bound store itself and retains its attribution/refusal checks. |
 | `kae doctor` reports `plaintext_fallback` (macOS Claude) | Follow the plaintext Claude credential steps below the table. |
@@ -1771,6 +1772,45 @@ Keep damaged or unexpected entries while investigating, rather than deleting the
 to clear a warning. An entry digest is an anonymous filename reference, not an
 account or a restore ID. Human list guidance remains on stderr; JSON retains the diagnostic codes without adding action fields.
 
+### Claude login of another account
+
+Claude's own `/login` writes where the ordinary terminal's Claude reads, and
+kae does not stop it. A `/login` as kae's current Claude account is the same
+renewal as `kae relogin claude <account>`. A `/login` as another account
+leaves the current account's login with that other account until it is
+renewed; kae reports it and changes nothing back.
+
+Kae compares the account the real home's `~/.claude.json` records
+(`oauthAccount`) with the identity digest captured for kae's current Claude
+account. The comparison reads that file and kae's own metadata only: no
+credential, no Keychain item and no secret backend. It is skipped while Claude
+has a global isolated selection, when the current account has no captured
+digest, and when the file records no account or cannot be read. A capture
+that recorded no organization matches its account's login in any
+organization, since it cannot tell them apart. Whether
+Claude rewrites `oauthAccount` when its `/login` writes the managed login
+the user settings name has not been measured; the comparison sees only what
+the file records.
+
+When the two differ, kae names the registered account that matches the
+recorded one, or says "another account" for an account kae has not
+registered, and ends with the one re-login for the current account
+(§ Recovery guidance). It never prints the email address or provider IDs.
+The finding appears in:
+
+- `kae ls` and `kae status` as a warning on stderr after the report, and
+  `kae use` after a switch that includes Claude. Warnings do not change the
+  exit code.
+- `kae ls account --json` and `kae status --json` as
+  `claude_login_mismatch`: `tool`, `account` (kae's current account),
+  `signed_in_as` (only for a registered account) and `relogin_command`.
+  The desktop app reads it from its account listing.
+- `kae doctor` as `current_login_other_account` (§ `kae doctor --json`).
+- The Claude statusline of an ordinary real-home session
+  (§ Claude statusline input).
+
+Every surface reports it only while Claude is enabled in the configuration.
+
 ## kae ls Semantics
 
 `kae ls` lists **places** — directories a user wants to reach — beside the
@@ -1822,7 +1862,11 @@ including off macOS, outside the Keychain driver and with Claude disabled.
 `kae doctor` names whose login a file holds, and § Recovery guidance gives the
 cleanup.
 
-Each account row's `relogin_warning_store` names the
+Each Claude account row's `relogin_command` is the argument vector of the
+re-login the row's messages name: `kae relogin claude <account>`, or where the
+managed relogin cannot run (§ Named Claude relogin) `kae relogin claude` for
+the active account and `kae add --restore claude <account>` otherwise
+(§ Recovery guidance); readers run it rather than composing one. Each account row's `relogin_warning_store` names the
 store whose health decides that row's re-login warning. `managed_login` marks
 a Claude account whose selected provider-owned login
 (`shared_config_login_at`) serves its launches, unless that account is the
@@ -2826,6 +2870,8 @@ flow that changed nothing, the refusal of another account's login (exit `10`, th
 state restored from the backup), the capture, and the codex resident-process
 reconcile. The new login stays live and the active account does not change.
 
+- For Claude this form is refused while the real user settings name a managed
+  login ([Recovery guidance](#recovery-guidance)).
 - Claude can continue a verified ordinary sign-in reminder using the
   [named global login flow](#automatic-login-maintenance). If kae cannot
   verify that a pending reminder still applies, the command exits `10` with
@@ -2887,23 +2933,80 @@ for Codex. Add `claude` after the action for Claude.
 `kae relogin --automatic status` reads the setting and job status.
 The Claude variant can also read the ordinary login deadline.
 
+What the job does fits in one sentence per tool, which the text status prints.
+For Claude: kae signs each Claude account in again with its own Chrome profile
+from 7 days before its login ends. When approval is needed, it waits for you.
+For Codex: kae renews a Codex login when its access token expires within 5
+minutes, using the account's own Chrome profile when the browser is needed.
+When approval is needed, it waits for you. The Claude half needs an initialized
+dedicated Chrome profile, as described below.
+
 The job uses the same Codex eligibility checks as [Login maintenance watch](#login-maintenance-watch).
 Claude login deadlines remain available in the menu-bar app and foreground
 watch. Provider browser approval takes place in the official sign-in flow.
 The background job requires the default macOS login home, kagikae roots,
 and global Codex home, plus installed kae and Codex executables. On disable,
 an in-progress renewal can finish. Run disable again once it finishes to
-remove a remaining job, including before `kae uninstall`. If an update
-moves one of the executables, enable again to bind the current installed
-paths. When a previous version is still running, disable it before enabling
-the new version. An in-place kae update restarts the worker after its current
+remove a remaining job, including before `kae uninstall`.
+
+The job does not stay on the versioned Codex or Claude path it was enabled
+with. The Codex worker looks for Codex again each time it needs it, and each
+one-minute Claude pass looks for Claude again once. The search is the one
+enable uses: the executable on `PATH` (the worker's `PATH` is the system
+path), `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. For
+Claude it then tries mise: the `claude` shim on `PATH`, else mise's
+default shim directory `~/.local/share/mise/shims`, resolved with
+`mise which claude` by a trusted `mise` from the same directories. Every
+candidate passes the same trust check as enable
+([SECURITY.md](SECURITY.md) § Concurrency). When the search finds nothing
+that passes, the job keeps the enabled path while that path still passes.
+The registration, the job plist's arguments, does not change, so a job
+registered by an earlier version keeps working after an update without
+enable. If kae itself moved or no executable passes the check, the job
+stops. Status reports `job_binding_stale` and prints the command that
+resumes it. For Codex, enable again to bind the current installed paths.
+When a previous version is still running, disable it before enabling the
+new version.
+A worker that finds its binding stale records `job_binding_stale` in its check
+record, writes one line to standard error and exits. The Codex worker exits 0:
+launchd restarts it only after a failed exit, and a restart cannot repair the
+binding. The Claude pass exits 5 (`unsupported`): its fixed interval starts no
+extra runs, and launchd keeps the failure as the job's last exit status. An in-place kae update restarts the worker after its current
 renewal settles. The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,
 `kae relogin --watch` remains available as a foreground command.
 
 With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
-`running` reports the observed user job. Set `KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1`
+`running` reports the observed user job. An `enabled` report whose job is
+bound to a kae or Codex executable that is now missing or untrusted adds
+`reason` `job_binding_stale`, with `running` false. Because the stopped
+worker exited 0, it stays stopped after Codex returns: while the check record
+holds the stop and the job is not running, the report keeps that reason and
+the text status keeps the resume command. The next pass of the job, with or
+without Codex accounts, and `kae relogin --automatic enable` clear the stop.
+
+Both reports carry the job's check record when one exists. Each pass
+overwrites the row of every account it checked. `last_checks` lists one row
+per registered account with `account`, `checked_at`, `result` and the
+optional `reason` and `login_expires_at`. `result` is the watch status that
+account's last pass reached, in the vocabulary of
+[Login maintenance watch](#login-maintenance-watch): `not_due`, `refreshed`,
+`refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`.
+`reason` is `browser_profile_not_ready` when a Claude login ends within seven
+days and the account has no initialized dedicated Chrome profile (not when
+the profile is ready but background browser login is off), and
+`login_rejected` when the pass found a recorded provider rejection of the
+selected login and did not renew it (a `refreshed` or
+`refresh_unconfirmed` row carries no rejection); the text status then says the login is no longer valid and
+names `kae relogin claude <account>`.
+`login_expires_at` is the Claude shared-config login deadline the pass read
+through official Claude Code. Codex rows have none: the Codex check reads the
+access token deadline, not the end of the sign-in. `job_stopped_reason`
+(`job_binding_stale`) and `job_stopped_at` keep the job's last stop until its
+next completed pass. Rows of accounts no longer registered are left out. The
+text status prints one line per row. The record's file is listed in
+[DATA-MODEL.md](DATA-MODEL.md) § Directory Layout (XDG). Set `KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1`
 on a JSON status read for the optional `pending_browser_accounts` array.
 It lists accounts whose recorded browser handoff still matches the selected
 login and Chrome profile. The Claude
@@ -2914,10 +3017,12 @@ Add `claude` after the action to select Claude's independent choice. The
 Claude job requires the default macOS login home, kagikae roots and Claude
 home, plus trusted installed kae and Claude executables. When available,
 `enable claude` registers a per-user job for one bounded pass every minute.
-The job binds to a trusted Claude executable. For a recognized mise shim,
-kae resolves the installed executable with `mise which claude` before
-registering the job. If the job is bound to another installation, disable
-it before enabling the new paths.
+The job records a trusted Claude executable at registration. For a
+recognized mise shim, kae resolves the installed executable with
+`mise which claude` before registering the job. Passes look for Claude
+again as described above. Enable keeps an existing registration of the same
+kae when only the Claude path differs. If the job is bound to another kae
+installation, disable it before enabling the new paths.
 Enable requires access to the installation lock beside the resolved kae
 executable. Pending and confirmed job plists must each fit in 4,096 bytes
 after XML escaping.
@@ -2938,15 +3043,25 @@ job file, `job_binding_missing` for a loaded label without its file, or
 `job_unverified` if registration could not be checked.
 `active` means the job and its interval are verified in the user session.
 `running` is true only during an observed pass. `unsupported` gives a
-reason such as `unsupported_environment`, `executable_untrusted`, or
-`job_not_registered`. Status is read-only and exits 0. Each pass selects
+reason such as `unsupported_environment`, `executable_untrusted`,
+`job_not_registered` or `job_binding_stale`. `job_binding_stale` means
+the choice is on but the job is bound to a kae or Claude executable that is
+now missing or untrusted and no other trusted Claude is found, for example
+after Claude was uninstalled. Enable refuses a job bound to another kae
+installation, so resume with `kae relogin --automatic disable claude`, then
+`kae relogin --automatic enable claude`. Status is read-only and exits 0. Each pass selects
 one registered Claude account in rotation. For a previously enrolled
 shared-config store whose owner and path match, the job checks the sign-in
 deadline through official Claude Code. The check can run while a managed
 session holds shared leases, before a dedicated Chrome profile is set up
 or while a browser attempt is on hold. Browser
 renewal requires an initialized dedicated Chrome profile and a verified
-deadline within seven days. The job uses the official browser login, checks
+deadline within seven days, or a recorded provider rejection of the
+selected login (the `rejected` state of the
+managed login estimate in
+[Claude shared-config relogin](#claude-shared-config-relogin)), which counts
+as due before its deadline. A rejected login skips the official status
+read. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
 the same account is idle and maintenance remains enabled. When the browser
 requires user action, the job waits for named relogin and skips repeat
@@ -2967,8 +3082,7 @@ applies, such as after Claude replaced the saved grant, it stops before
 opening Chrome. When the refusal names a global re-login, run the command it
 prints (with the same `--config` when you passed one); the named form runs
 its usual checks without the reminder. For a status-only hint, inspect
-`kae relogin --automatic status claude` before choosing an account. The menu-bar app offers the explicit
-`kae relogin claude <account> --scope global` command in the re-login panel.
+`kae relogin --automatic status claude` before choosing an account.
 Status validates that the default item is
 still the observed revision. Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=1` on
 a Claude JSON status read for the optional `ordinary_relogin_account` field.
@@ -2976,7 +3090,13 @@ It names the current ordinary registration only while the reminder applies.
 Set `KAE_CLAUDE_ORDINARY_RELOGIN_STATUS=3` to also receive the optional
 `ordinary_relogin_generation` registration timestamp with the account. The
 menu-bar app checks both fields against its current inventory before offering
-the command for that registration.
+the command for that registration. With the account, the report carries
+`ordinary_relogin_command`, the argument vector of the re-login that renews the
+login ordinary terminals read: `kae relogin claude <account>` while the real
+user settings name a managed login, otherwise `kae relogin claude` outside a
+bound directory. The text status names the same command. The menu-bar app's
+re-login panel copies it while the reminder is due, and the account's
+`relogin_command` otherwise.
 The managed-store browser handoff remains in `pending_browser_accounts`.
 
 The text status, account listings and the menu-bar status read can also show
@@ -3228,6 +3348,23 @@ unverified. To check the signed-in account, use `--verify-browser`.
 
 ### Named Claude relogin
 
+Without `--scope`, the named form outside a bound directory selects the
+account's [managed login](#claude-shared-config-relogin), which every Claude
+using the account reads, the ordinary terminal included. It does so for the
+globally selected account too and enrolls the first managed login when the
+account has none. This holds where the managed relogin can run: on macOS,
+without the Claude authentication overrides or system-managed settings it
+refuses. It also holds wherever the real user settings name a managed login,
+which the ordinary terminal then reads and whose global counterpart kae
+refuses (§ Recovery guidance): where the managed relogin cannot run, the form
+exits with what stops it, such as the authentication overrides to remove.
+Elsewhere, Linux included, the form infers among every scope as
+before, so for the globally selected account it is the global relogin, and
+kae's Claude re-login messages and the account rows' `relogin_command` name
+the global login (`kae relogin claude` for the active account,
+`kae add --restore claude <account>` otherwise) instead of a relogin that
+would exit 5. In a bound directory the name must match its verified
+binding, and the form never infers the global store there either.
 For directory and global relogin, the current store selection must match the
 registered account name. In a bound directory, the name must match its
 verified binding. Elsewhere, it must match the active global account. Use
@@ -3313,11 +3450,14 @@ block this flow and launches using the selected store. See
 [Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch) for
 the verification boundary.
 
-After selection, `kae relogin claude <account>` can infer shared-config if
-it is the only matching scope. If another scope qualifies, choose explicitly.
-Use `--scope shared-config` to create the first managed login. The targeted
+Outside a bound directory, `kae relogin claude <account>` selects this scope
+without `--scope`, for the first managed login as well
+([Named Claude relogin](#named-claude-relogin)). In a bound directory it is
+inferred when it is the only matching scope other than global; if the
+directory's own store also qualifies, choose explicitly. The targeted
 preview can check first enrollment before the account has a shared-config
-store. Run `kae relogin claude <account> --scope shared-config --dry-run --json`.
+store. Run `kae relogin claude <account> --dry-run --json` outside a bound
+directory, or add `--scope shared-config` anywhere.
 It includes `apply_supported: true` when local checks support that exact
 route, including the platform, routing policy, executable, system `security`
 on `PATH`, first-launch settings, Chrome profile directory, saved identity
@@ -3408,6 +3548,14 @@ clock rollback produces `unverified` with no check times.
 `dated` includes `observed_at` and `latest_expires_at` in RFC 3339 UTC.
 `date_not_reported` includes the observation time when the official client
 returned `null`. `not_observed` means the selected store has no observation.
+`rejected` means the provider rejected the selected login and the same
+login is still selected: kae recorded the rejection with the selected
+generation's publication and Keychain item revision, and a newly selected
+generation or a sign-in that rewrites the item ends it. The listing shows
+**No longer valid** in the cell and, after the table, that the account's
+login is no longer valid with `kae relogin claude <account>`. Today only a
+managed renewal that sees Claude Code sign the login out records a rejection
+(see `--renew-managed` below); quota reads do not observe one.
 `unverified` means the stored observation or its current binding could not
 be verified. Its optional `reason` can be `shared_selection_unverified`
 (could not verify the selected account or login route), `observation_unusable`
@@ -3432,14 +3580,14 @@ A login is due within five minutes of access expiry, when Claude Code renews.
 Eligible results are `renewal_due`, `not_due`, or `refreshed`. Exit 3 with
 status `relogin_needed` means the provider rejected the grant and Claude Code
 signed the selected login out. Kae leaves the store as Claude Code wrote it;
-sign in again with `kae relogin claude <account> --scope shared-config`. The
+sign in again with `kae relogin claude <account>`. The
 report's `managed_renewal_rejected` object gives the access expiry
 (`access_expires_at`) and the sign-in deadline (`login_ends_at`, when known)
 read before the attempt. Only `state.json` keeps the identity digest with them
 ([State](DATA-MODEL.md#state)).
 Exit 10 with `managed_login_required` means no managed
 login is selected for the registered account. Use
-`kae relogin claude <account> --scope shared-config` for initial enrollment.
+`kae relogin claude <account>` for initial enrollment.
 Exit 10 with `managed_keychain_unverified` indicates that
 kae could not verify its first time-limited read of the selected login from the
 ordinary login Keychain; a dialog or timeout counts as unverified. A selected
@@ -4385,7 +4533,7 @@ Account `active` then describes the shared active selection, and
 `global_isolated` uses status's `{tool, account, home}` shape for global isolated
 selections. Known none is `[]`. Known-selection snapshots also include
 `global_selection`. Complete snapshots include each row's
-`relogin_warning_store`. Both fields follow `kae ls account --json`.
+`relogin_warning_store` and, for Claude, `relogin_command`. These fields follow `kae ls account --json`.
 A known-selection snapshot also carries each row's `user_settings_reference` as
 `kae ls account --json` does.
 A state read or parse failure yields `selection_state: "unknown"` and omits the
@@ -5319,7 +5467,8 @@ in the same transaction.
 - The shapes of the JSON reports are owned by one closed JSON Schema; see
   § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
-  stdout with the matching exit code.
+  stdout with the matching exit code. An error that a Claude re-login clears
+  adds `relogin_command` (§ Recovery guidance).
 
 ## Account operation progress
 
@@ -5722,7 +5871,13 @@ the settings file for the intended config directory. For example:
 ```
 
 This command reads Claude Code's JSON from stdin and prints valid 5-hour and
-7-day rate-limit windows. On macOS under the Keychain driver, including a
+7-day rate-limit windows. It names the account first, as `kae:main`: the launch's
+own account, or kae's current Claude account in an ordinary real-home session,
+which is the account a `/login` there should use. In an ordinary real-home session it appends a short
+warning such as `signed in as side, not main; run kae relogin claude main` when
+the real home's Claude records another account than kae's current one
+([Claude login of another account](#claude-login-of-another-account)); the
+Keychain warnings below take its place when they apply. On macOS under the Keychain driver, including a
 driver chosen in the configuration, it appends a short warning when a
 `plaintext_fallback` file exists for the launch (§ `kae doctor --json`) or
 when this session cannot use the login Keychain. The file is checked by
@@ -6310,7 +6465,8 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `companion_token_drift`, `identity_drift`, `upstream_version`, `pin_stale`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
-`plaintext_fallback`, `keychain_interaction`, `managed_binding`.
+`plaintext_fallback`, `keychain_interaction`, `managed_binding`,
+`current_login_other_account`.
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account
@@ -6524,6 +6680,11 @@ Credential-health checks (warn-level):
   it. The message names the tool, or the snapshot and its relogin remedy, and no id or
   email. The live finding tells the user to log in again as the account they mean to
   use; kae repairs neither.
+- `current_login_other_account`: the real home's `~/.claude.json` records another
+  account than kae's current Claude account, as after a `/login` as that account
+  ([Claude login of another account](#claude-login-of-another-account)). Warn once,
+  with `relogin_command`; honor the tool filter. Offline; it reads no credential
+  and needs no secret backend.
 - `credential_owner_mismatch`: a claude snapshot's saved credential names another
   account than the snapshot's own identity record: its account id differs, or its
   organization id differs from the one the record holds. The state arises when a

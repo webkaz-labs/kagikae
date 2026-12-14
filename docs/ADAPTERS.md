@@ -1821,7 +1821,10 @@ Other readers treat the reference as kae's generated content:
 - the official Claude login of `kae add` (a new account or `--restore`) and of
   `kae relogin claude <account> --scope global` gets `--settings` with the empty
   value of the entry while the real file names a credential directory, so the
-  login lands in the global login item that kae compares and captures.
+  login lands in the global login item that kae compares and captures. Under a
+  managed-login reference, `--restore` and the `--scope global` relogin are
+  refused before the login ([CLI.md](CLI.md) § Recovery guidance), so only a new
+  account's `kae add` takes this route.
 
 ### Per-directory shared bind (`kae pin -s`)
 

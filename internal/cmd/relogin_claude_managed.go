@@ -66,11 +66,18 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 	if err := app.requireConfig(); err != nil {
 		return "", err
 	}
+	scopes, forced, err := app.namedClaudeReloginScopes(ctx)
+	if err != nil {
+		return "", err
+	}
+	if forced {
+		return scopes[0], nil
+	}
 	_, selected, err := app.selectedClaudeLoginHome(name)
 	if err != nil || selected == "" {
 		return "", err
 	}
-	target, err := app.resolveReloginTarget(ctx, constants.ToolClaude, name, "")
+	target, err := app.resolveReloginTargetAmong(ctx, constants.ToolClaude, name, "", scopes)
 	if err != nil {
 		return "", err
 	}
@@ -81,11 +88,74 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 	return target.scope, nil
 }
 
-func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, foreground bool) (previous string, err error) {
-	if app.Env.GOOS != "darwin" {
-		return "", errf(constants.ExitUnsupported, "browser login verification requires macOS")
+// namedClaudeReloginScopes are the scopes a named Claude relogin without
+// --scope chooses among, for the apply and its preview alike. forced means
+// the relogin takes the one scope returned without resolving a target among
+// them. Outside a bound directory it renews the account's managed login,
+// which every Claude using the account reads, and enrolls the first one
+// (docs/CLI.md § Named Claude relogin), wherever claudeNamedReloginSelectsManaged
+// says so; elsewhere it keeps the inference among every scope, which picks the
+// global login of the active account. A bound directory never infers the
+// global store (claudeInferredReloginScopes).
+func (app *App) namedClaudeReloginScopes(ctx context.Context) (scopes []string, forced bool, err error) {
+	unconfirmed := errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
+		withReason(constants.ReloginReasonUnavailable)
+	dir, err := cwdAbs()
+	if err != nil {
+		return nil, false, unconfirmed
 	}
-	if err := app.checkClaudeNativeLaunchEnvironment(); err != nil {
+	if _, bound, err := readReloginBinding(ctx, dir); err != nil {
+		return nil, false, unconfirmed
+	} else if bound {
+		return claudeInferredReloginScopes, false, nil
+	}
+	if app.claudeNamedReloginSelectsManaged() {
+		return []string{constants.ReloginScopeSharedRun}, true, nil
+	}
+	return reloginScopes, false, nil
+}
+
+// claudeNamedReloginSelectsManaged reports whether the named Claude relogin
+// outside a bound directory selects the account's managed login: wherever
+// that relogin can run, and while the real user settings name a managed
+// login, which the ordinary terminal then reads and whose global counterpart
+// refuseUnreadClaudeGlobalLogin refuses. There a relogin that cannot run says
+// why (managedClaudeReloginEnvironment) instead of naming the refused global
+// login. Elsewhere the named form and the remedies kae prints (loginRoute)
+// keep naming the global login.
+func (app *App) claudeNamedReloginSelectsManaged() bool {
+	return app.claudeManagedReloginAvailable() || app.ordinaryClaudeReadsManagedLogin()
+}
+
+// claudeManagedReloginAvailable reports whether the managed Claude relogin can
+// run here (managedClaudeReloginBlocked).
+func (app *App) claudeManagedReloginAvailable() bool {
+	return app.managedClaudeReloginBlocked() == nil
+}
+
+// managedClaudeReloginBlocked is what stops the managed Claude relogin here:
+// a platform other than macOS, or the authentication overrides and policy
+// substitutions checkClaudeNativeLaunchEnvironment refuses.
+func (app *App) managedClaudeReloginBlocked() error {
+	if app.Env.GOOS != "darwin" {
+		return errf(constants.ExitUnsupported, "browser login verification requires macOS")
+	}
+	return app.checkClaudeNativeLaunchEnvironment()
+}
+
+// managedClaudeReloginEnvironment is managedClaudeReloginBlocked, saying while
+// the real user settings name a managed login that no other re-login renews
+// what the ordinary terminal reads.
+func (app *App) managedClaudeReloginEnvironment() error {
+	err := app.managedClaudeReloginBlocked()
+	if err == nil || !app.ordinaryClaudeReadsManagedLogin() {
+		return err
+	}
+	return errf(exitOf(err), "ordinary Claude terminals read the managed login, which only this re-login renews, and it cannot run here: %v", err)
+}
+
+func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, foreground bool) (previous string, err error) {
+	if err := app.managedClaudeReloginEnvironment(); err != nil {
 		return "", err
 	}
 	lockDir := app.Paths.LocksDir()

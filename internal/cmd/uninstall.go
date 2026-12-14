@@ -166,7 +166,7 @@ func runUninstall(ctx context.Context, app *App, opts commonOpts, dirs []string,
 			item := op.item
 			switch item.Reason {
 			case constants.ReloginAutomaticJobBindingMissing, constants.ReloginAutomaticJobUnverified:
-				plan.report.Manual = append(plan.report.Manual, (claudeAutomaticReport{Reason: item.Reason}).message())
+				plan.report.Manual = append(plan.report.Manual, (claudeAutomaticReport{Reason: constants.ReloginAutomaticReason(item.Reason)}).message())
 			default:
 				item.Reason = constants.UninstallChanged
 			}
@@ -274,7 +274,7 @@ func (app *App) discoverUninstallIntegrations(ctx context.Context, opts commonOp
 				reason = constants.ReloginAutomaticJobBindingMissing
 			}
 			p.unresolved(constants.UninstallDiscovery, claudeAgent.path, reason)
-			p.report.Manual = append(p.report.Manual, (claudeAutomaticReport{Reason: reason}).message())
+			p.report.Manual = append(p.report.Manual, (claudeAutomaticReport{Reason: constants.ReloginAutomaticReason(reason)}).message())
 		}
 	}
 	index := app.boundDirectoryIndex()

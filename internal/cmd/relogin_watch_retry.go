@@ -200,13 +200,33 @@ func (app *App) reserveWatchBrowser(ctx context.Context, tool, name, target stri
 }
 
 func (app *App) changeWatchRetries(ctx context.Context, filename string, update func(*codexWatchRetries) (string, bool)) string {
+	empty := func() codexWatchRetries {
+		return codexWatchRetries{SchemaVersion: constants.SchemaVersion, AttemptedAt: make(map[string]time.Time)}
+	}
+	return changeStateRecord(ctx, app, filename, reloginWatchRetryLock, reloginWatchRetryLimit, decodeCodexWatchRetries, empty,
+		func(retries *codexWatchRetries) (string, bool) {
+			if filename == reloginWatchRetryFile && (retries.BrowserTarget != nil || retries.ClaudeBrowserTarget != nil) {
+				return constants.ReloginWatchUnavailable, false
+			}
+			return update(retries)
+		})
+}
+
+// changeStateRecord reads a private JSON record in the state directory under
+// the adjacent lockName, applies update and durably publishes the result when
+// update reports a change. It returns update's status, retry_later when the
+// lock is busy or the result exceeds limit, or unavailable when the record
+// cannot be read or written safely. A missing record starts from empty().
+func changeStateRecord[T any](ctx context.Context, app *App, filename, lockName string, limit int,
+	decode func([]byte, error) (T, error), empty func() T, update func(*T) (string, bool),
+) string {
 	unavailable := constants.ReloginWatchUnavailable
 	dir, err := resolveCodexWatchRetryDir(ctx, app.Paths.StateDir)
 	if err != nil || patch.MkdirAllDurable(dir, 0o700) != nil {
 		return unavailable
 	}
 	var retryLock quotaSourceFile
-	f, err := retryLock.open(ctx, lock.Path(dir, reloginWatchRetryLock), true, nil, true)
+	f, err := retryLock.open(ctx, lock.Path(dir, lockName), true, nil, true)
 	if err != nil {
 		return unavailable
 	}
@@ -222,27 +242,23 @@ func (app *App) changeWatchRetries(ctx context.Context, filename string, update 
 		return unavailable
 	}
 	var source quotaSourceFile
-	retries, err := decodeCodexWatchRetries(source.readInParent(ctx, filepath.Join(dir, filename), true, &retryLock.dir))
+	record, err := decode(source.readInParent(ctx, filepath.Join(dir, filename), true, &retryLock.dir))
 	missing := errors.Is(err, fs.ErrNotExist)
 	switch {
 	case missing:
-		retries = codexWatchRetries{SchemaVersion: constants.SchemaVersion, AttemptedAt: make(map[string]time.Time)}
+		record = empty()
 	case err != nil:
 		return unavailable
 	}
-
-	if filename == reloginWatchRetryFile && (retries.BrowserTarget != nil || retries.ClaudeBrowserTarget != nil) {
-		return unavailable
-	}
-	status, changed := update(&retries)
+	status, changed := update(&record)
 	if !changed {
 		return status
 	}
-	raw, err := json.Marshal(retries)
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return unavailable
 	}
-	if len(raw) > reloginWatchRetryLimit {
+	if len(raw) > limit {
 		return constants.ReloginWatchRetryLater
 	}
 	if syncCodexWatchRetryAncestors(dir, unix.Lstat) != nil {

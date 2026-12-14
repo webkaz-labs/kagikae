@@ -62,7 +62,7 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 			if !ok {
 				t.Fatalf("no credential_stale check: %+v", checks)
 			}
-			if !strings.Contains(check.Error(), "kae add --restore claude main") {
+			if !strings.Contains(check.Error(), "kae relogin claude main") || strings.Contains(check.Error(), "--restore") {
 				t.Fatalf("stale advice lost the saved-login remedy: %s", check.Error())
 			}
 			if got := strings.Contains(check.Error(), en); got != tc.want {

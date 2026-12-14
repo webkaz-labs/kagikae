@@ -318,6 +318,13 @@ func assertOrdinaryClaudeStatusJSON(t *testing.T, app *App, capture account.Acco
 			if fields["ordinary_relogin_account"] != capture.Name {
 				t.Fatalf("ordinary status lost the confirmed name in mode %q: %s", mode, raw)
 			}
+			// The command beside the account is the re-login the text names.
+			wantFields++
+			argv, _ := app.ordinaryClaudeRelogin(capture.Name)
+			got, _ := json.Marshal(fields["ordinary_relogin_command"])
+			if want, _ := json.Marshal(argv); string(got) != string(want) {
+				t.Fatalf("ordinary status command = %s, want %q", got, argv)
+			}
 		}
 		if mode == "2" {
 			wantFields++
@@ -417,7 +424,7 @@ func TestOrdinaryClaudeStoreDeadlineStatus(t *testing.T) {
 				}
 				return claude.LoginDeadline{Reported: true, Latest: want}, nil
 			}
-			report := claudeAutomaticReport{binding: binding, automaticReloginReport: automaticReloginReport{
+			report := claudeAutomaticReport{binding: binding, toolPath: binding.toolPath, automaticReloginReport: automaticReloginReport{
 				SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
 			}}
 			app.setOrdinaryClaudeReloginStatus(t.Context(), &report, commonOpts{Format: formatJSON})

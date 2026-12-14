@@ -138,7 +138,30 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	if err := app.checkReloginPreviewAccount(ctx, tool, name); err != nil {
 		return finish(opts, err)
 	}
-	target, err := app.resolveReloginTarget(ctx, tool, name, scope)
+	// The preview of a global Claude login refuses where the login would.
+	if tool == constants.ToolClaude && scope == constants.ReloginScopeGlobal {
+		if err := app.refuseUnreadClaudeGlobalLogin(name); err != nil {
+			return finish(opts, err)
+		}
+	}
+	var target reloginTarget
+	var err error
+	if tool == constants.ToolClaude && scope == "" {
+		// The preview infers what the named relogin would run, and refuses
+		// where it would refuse.
+		scopes, forced, scopesErr := app.namedClaudeReloginScopes(ctx)
+		if scopesErr != nil {
+			return finish(opts, scopesErr)
+		}
+		if forced {
+			scope = scopes[0]
+			target, err = app.resolveReloginTarget(ctx, tool, name, scope)
+		} else {
+			target, err = app.resolveReloginTargetAmong(ctx, tool, name, "", scopes)
+		}
+	} else {
+		target, err = app.resolveReloginTarget(ctx, tool, name, scope)
+	}
 	if tool == constants.ToolClaude && scope == constants.ReloginScopeSharedRun {
 		return app.previewManagedClaudeRelogin(ctx, opts, name, target, err)
 	}
@@ -348,6 +371,18 @@ func (app *App) resolveReloginTarget(ctx context.Context, tool, name, requested 
 	if requested != "" {
 		scopes = []string{requested}
 	}
+	return app.resolveReloginTargetAmong(ctx, tool, name, requested, scopes)
+}
+
+// claudeInferredReloginScopes are the scopes a named Claude relogin without
+// --scope chooses among. The global store is never inferred: the managed login
+// is the one every Claude using the account reads (docs/CLI.md § Named Claude
+// relogin), so --scope global stays explicit.
+var claudeInferredReloginScopes = slices.DeleteFunc(slices.Clone(reloginScopes), func(scope string) bool {
+	return scope == constants.ReloginScopeGlobal
+})
+
+func (app *App) resolveReloginTargetAmong(ctx context.Context, tool, name, requested string, scopes []string) (reloginTarget, error) {
 	var candidates []reloginTarget
 	var recorded *state.State
 	for _, scope := range scopes {

@@ -311,11 +311,11 @@ func TestClaudeAutomaticPlistSize(t *testing.T) {
 }
 
 func TestClaudeAutomaticDisabledStatusExplainsUnresolvedJob(t *testing.T) {
-	for reason, detail := range map[string]string{
+	for reason, detail := range map[constants.ReloginAutomaticReason]string{
 		constants.ReloginAutomaticJobBindingMissing: "Verify ownership",
 		constants.ReloginAutomaticJobUnverified:     "Could not verify the scheduled job",
 	} {
-		t.Run(reason, func(t *testing.T) {
+		t.Run(string(reason), func(t *testing.T) {
 			report := claudeAutomaticReport{Status: constants.ReloginAutomaticDisabled, Reason: reason}
 			got := report.message().Error()
 			if !strings.HasPrefix(got, "Claude automatic login maintenance is off. ") || !strings.Contains(got, detail) {
@@ -338,7 +338,8 @@ func TestClaudeAutomaticMissingPlist(t *testing.T) {
 					t.Fatal("status ran a pass")
 					return nil
 				}
-				wantStatusReason, wantExit, wantReason := "job_not_registered", constants.ExitOK, ""
+				var wantStatusReason, wantReason constants.ReloginAutomaticReason = "job_not_registered", ""
+				wantExit := constants.ExitOK
 				if loaded {
 					wantStatusReason = "job_binding_missing"
 					wantExit, wantReason = constants.ExitUnsafeRefused, "job_binding_missing"
@@ -367,7 +368,7 @@ func TestClaudeAutomaticMissingPlist(t *testing.T) {
 				}
 				if loaded {
 					if code != constants.ExitUnsafeRefused || result.Integrations != "incomplete" || !slices.ContainsFunc(result.Items, func(item uninstallItem) bool {
-						return item.Path == agent.path && item.Outcome == "unresolved" && item.Reason == wantReason
+						return item.Path == agent.path && item.Outcome == "unresolved" && item.Reason == string(wantReason)
 					}) {
 						t.Fatalf("uninstall missed the unresolved binding: %s", output)
 					}
@@ -530,6 +531,11 @@ func automaticClaudeFixture(t *testing.T) (*App, automaticAgentBinding) {
 		t.Skip("secure automatic job paths require a trusted temporary directory")
 	}
 	app := testAppAtHome(home, nil)
+	// Keep executable discovery inside the fixture home.
+	app.Env.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	saved := automaticToolSystemDirs
+	automaticToolSystemDirs = nil
+	t.Cleanup(func() { automaticToolSystemDirs = saved })
 	writeFile(t, app.ConfigPath, "version = 1\n")
 	mkdirs(t, filepath.Join(home, "Library"))
 	binding := automaticAgentBinding{kae: filepath.Join(home, "kae"), toolPath: filepath.Join(home, "claude")}

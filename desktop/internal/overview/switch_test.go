@@ -348,7 +348,7 @@ func TestSwitchShowsManagedLoginRequired(t *testing.T) {
 	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "side"}, ErrorCode: reason}
 	for _, japanese := range []bool{false, true} {
 		a.Japanese = japanese
-		const want = "kae relogin claude side --scope shared-config"
+		const want = "kae relogin claude side"
 		// The switch status, the quick switch status and the preview failure reason
 		// each name the target account.
 		for name, render := range map[string]func(c *ui.Context){
@@ -358,7 +358,7 @@ func TestSwitchShowsManagedLoginRequired(t *testing.T) {
 		} {
 			view := ui.NewTester(render, 450, 420)
 			texts := strings.Join(view.Texts(), "\n")
-			if !strings.Contains(texts, want) || strings.Contains(texts, "%s") || strings.Contains(texts, "%!") {
+			if !strings.Contains(texts, want) || strings.Contains(texts, "--scope") || strings.Contains(texts, "%s") || strings.Contains(texts, "%!") {
 				t.Fatalf("japanese=%v %s: a switch to an account without a managed login must name its enrollment command: %s", japanese, name, texts)
 			}
 		}

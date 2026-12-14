@@ -86,6 +86,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | authentication rejected | 認証を拒否 | 提案 | 利用枠の取得先が、取得に使った認証を拒否した状態を示す |
 | included usage denied | 通常の利用枠を拒否 | 提案 | 取得先が、契約に含まれる利用枠の使用を拒否した状態を示す。残りの割合とは別 |
 | login / relogin | ログイン / 再ログイン | 確定 | `kae relogin` は訳さない |
+| current account (kae's Claude account) | 現在のアカウント | 提案 | kae の記録上で全体に選択中のアカウント。Claude の `/login` でログインすべきアカウントを示す文で使う。active / live の区別（下の行）が決まるまで提案 |
 | managed login (Claude) | 管理ログイン | 決定 | Claude アカウントの選択中の管理ログイン。「共有実行用ログイン」は使わない。Codex の shared-config store は「共有実行用ストア」のまま |
 | expire / revoke（live login） | 失効 | 確定 | 期限切れは「期限切れ」 |
 | switch | 切替 / 切り替える | 決定 | 名詞は送り仮名なしの「切替」、動詞は送って「切り替える」に固定する |

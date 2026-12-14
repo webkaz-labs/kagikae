@@ -132,7 +132,8 @@ func (app *App) activeLiveCredentials(ctx context.Context, toolFilter string) []
 // liveCredentialWorse says it adds to the snapshot finding. snapshot maps each tool
 // to its active account's snapshot state; a tool absent from it (an unavailable
 // secret backend, a snapshot kae could not judge) counts as unknown.
-func liveCredentialChecks(lives []activeLiveCredential, snapshot map[string]constants.CredentialState, now time.Time) []adapter.Check {
+func liveCredentialChecks(lives []activeLiveCredential, snapshot map[string]constants.CredentialState, now time.Time, managedClaude bool) []adapter.Check {
+	route := loginRoute{active: true, managedClaude: managedClaude}
 	checks := []adapter.Check{}
 	for _, live := range lives {
 		if !liveCredentialWorse(live.cred.State, snapshot[live.tool]) {
@@ -143,13 +144,13 @@ func liveCredentialChecks(lives []activeLiveCredential, snapshot map[string]cons
 			checks = append(checks, adapter.Check{
 				Tool: live.tool, Code: constants.CheckCredentialStale, Status: constants.StatusWarn,
 				Message: msgf("the live %s credential of active account %s is stale: %s",
-					live.tool, live.account, staleCredentialDetail(live.info, live.tool, live.account, true)),
+					live.tool, live.account, staleCredentialDetail(live.info, live.tool, live.account, route)),
 			})
 		case constants.CredentialExpiring:
 			checks = append(checks, adapter.Check{
 				Tool: live.tool, Code: constants.CheckCredentialExpiring, Status: constants.StatusWarn,
 				Message: msgf("the live %s credential of active account %s %s",
-					live.tool, live.account, expiringCredentialDetail(live.cred.ReloginBy, now, live.tool, live.account, true)),
+					live.tool, live.account, expiringCredentialDetail(live.cred.ReloginBy, now, live.tool, live.account, route)),
 			})
 		}
 	}

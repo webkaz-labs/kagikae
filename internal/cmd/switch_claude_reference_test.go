@@ -198,7 +198,7 @@ func TestRollbackPointsTheReferenceAtTheSelectedGeneration(t *testing.T) {
 			ref := claudeSettingsRef(t, app)
 			if tc.refused {
 				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-				if !strings.Contains(out, claudeManagedEnrollCommand("main")) {
+				if !strings.Contains(out, claudeReloginCommand("main")) {
 					t.Errorf("the refusal must name the enrollment of main's managed login: %s", out)
 				}
 				if ref != before {

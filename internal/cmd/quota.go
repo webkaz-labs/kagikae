@@ -187,6 +187,9 @@ func runQuotaWatch(ctx context.Context, app *App, opts commonOpts, ticks <-chan 
 
 type quotaWatchDisplay struct {
 	human, previous, history bool
+	// managedClaude is read for each JSON snapshot: the user settings it
+	// consults can change while a watch runs (setAccountDecisions).
+	managedClaude func() bool
 }
 
 func (app *App) quotaWatchDisplay(opts commonOpts, overview, previousPeriods bool) quotaWatchDisplay {
@@ -195,12 +198,14 @@ func (app *App) quotaWatchDisplay(opts commonOpts, overview, previousPeriods boo
 		human:    human,
 		previous: previousPeriods,
 		history:  overview && !human && app.Env.Getenv(constants.QuotaOverviewHistoryEnv) == "1",
+
+		managedClaude: app.claudeNamedReloginSelectsManaged,
 	}
 }
 
 func (d quotaWatchDisplay) apply(report *quotaSnapshot, samples []quotaHistorySample, historyReadable bool) {
 	if !d.human {
-		report.setAccountDecisions()
+		report.setAccountDecisions(d.managedClaude)
 		report.addLiveRoughForecasts()
 	}
 	if d.previous {

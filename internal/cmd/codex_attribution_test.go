@@ -1,7 +1,7 @@
 package cmd
 
-// codex's counterparts of TestSwitchAwaySkipsRecaptureAfterOutsideLogin and
-// TestRunSharedRefusesToRecaptureAForeignLogin: codex's identity is inside the
+// codex's counterpart of TestSwitchAwaySkipsRecaptureAfterOutsideLogin, and the run -s
+// recapture's own (a claude run -s recaptures nothing): codex's identity is inside the
 // credential, so both recaptures ask the adapter's owner comparison
 // (liveOwnerDiffers) whether the live login is the snapshot's account
 // (docs/ADAPTERS.md § Recapture attribution).

@@ -393,8 +393,6 @@ var jaWarnings = map[string]string{
 	// run.go.
 	"%s has no home-isolation env var; it keeps the real home (%s isolates claude and codex only)": "%s にはホームを独立させる環境変数がないため、実ホームのままです（%s で独立させられるのは claude と codex だけです）。",
 
-	"%s refreshed its credential during the run and %s/%s was already the active account, so restoring backup %s would put back a copy %s can no longer refresh; leaving the live %s credential as the child left it": "実行中に %[1]s が認証情報をリフレッシュし、%[2]s/%[3]s はすでに有効なアカウントでした。バックアップ %[4]s を復元すると、%[5]s がもうリフレッシュできないコピーを戻してしまうため、現在の %[6]s の認証情報は子プロセスが残したままにします。",
-
 	"could not back up the live state kae declined to adopt: %v":                                                                                                                        "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",
 	"run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)":                                                                    "run -i: %s は %s で実行します。\n  （kae use -i %s と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）",
 	"Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s":                                             "Claude アカウント %s にローカル設定（%s）があります。退避して共有に戻すには kae run --relink-shared-config claude %s を実行してください",

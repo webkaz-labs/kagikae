@@ -67,10 +67,9 @@ func prepareClaudeReferenceHome(t *testing.T, app *App) {
 	stubClaudeLoginRevision(t, time.Time{})
 }
 
-// backupClaudeCredential takes the backup a transaction that copies claude's saved
-// login (kae run -s, and a switch from before the reference) takes of the live claude
-// state under the active account, so a rollback has a recorded credential to restore.
-// A shared switch records none.
+// backupClaudeCredential takes the backup a switch from before the reference took of
+// the live claude state under the active account, so a rollback has a recorded
+// credential to restore. A switch by reference and a claude run -s record none.
 func backupClaudeCredential(t *testing.T, app *App) backup.Meta {
 	t.Helper()
 	ctx := context.Background()

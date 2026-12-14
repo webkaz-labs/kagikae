@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1248,6 +1249,10 @@ func TestOutlookListsRoughEstimateForUnevenPace(t *testing.T) {
 			t.Fatalf("events = %+v, want one rough estimate", events)
 		}
 		tt := ui.NewTester(a.View, 420, 650)
+		roughLabel, _ := a.roughQuotaLimitLabel(events[0].eta, w.ResetsAt.Sub(now))
+		if !slices.Contains(tt.Texts(), roughLabel) || slices.Contains(tt.Texts(), forecastETALabel(events[0].eta)) {
+			t.Fatalf("outlook clock does not show the rough estimate %q: %q", roughLabel, tt.Texts())
+		}
 		if err := tt.Click(a.text("forecastOverview")); err != nil {
 			t.Fatal(err)
 		}

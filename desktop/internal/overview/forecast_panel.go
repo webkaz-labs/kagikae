@@ -294,16 +294,17 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 	t := c.Theme()
 	window := windowName(event.window)
-	eta := forecastETALabel(event.eta)
+	eta, basis := forecastETALabel(event.eta), a.text("forecastAtCurrentPace")
 	if event.rough {
 		eta, _ = a.roughQuotaLimitLabel(event.eta, event.window.ResetsAt.Sub(a.Now()))
+		basis = a.text("forecastRoughBasis")
 	}
 	value := a.text("forecastNext") + " " + eta + " · " + window
 	account := strings.Replace(event.account, "/", " / ", 1)
 	label := value + " · " + account
-	hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastAtCurrentPace")
+	hint := a.text("forecastJumpToEstimate") + " · " + basis
 	ui.ButtonBase(c).MaxWidthPercent(100).MinWidth(0).Radius(t.Radius).Padding(t.Space(1)).Background(t.SurfaceHover).
-		Label(label).Description(hint).Tooltip(label+"\n"+a.text("forecastAtCurrentPace")).
+		Label(label).Description(hint).Tooltip(label+"\n"+basis).
 		FocusBind(&a.focusTarget, forecastNextKey).OnClick(func() {
 		a.forecastRevealKey = event.key
 	}).Children(func() {

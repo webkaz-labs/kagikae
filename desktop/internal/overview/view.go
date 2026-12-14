@@ -484,9 +484,14 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 	if !a.forecastOpen {
 		if i := slices.IndexFunc(events, func(event limitEvent) bool { return event.eta > 0 }); i >= 0 {
 			event := events[i]
+			basis := a.text("forecastAtCurrentPace")
 			compact = forecastETALabel(event.eta)
+			if event.rough {
+				compact, _ = a.roughQuotaLimitLabel(event.eta, event.window.ResetsAt.Sub(now))
+				basis = a.text("forecastRoughBasis")
+			}
 			account := strings.Replace(event.account, "/", " / ", 1)
-			detail = a.text("forecastNext") + " " + compact + " · " + windowName(event.window) + " · " + account + "\n" + a.text("forecastAtCurrentPace")
+			detail = a.text("forecastNext") + " " + compact + " · " + windowName(event.window) + " · " + account + "\n" + basis
 		} else if len(events) > 0 && events[0].window.ResetsAt.After(now) {
 			event := events[0]
 			countdown := compactDuration(event.window.ResetsAt.Sub(now))

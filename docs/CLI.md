@@ -925,14 +925,28 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   anything is written. Claude
   prefers `--settings` over the real user settings and the process environment
   ([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
-  Any other child cannot take `--settings`, and an `env` entry for that variable in the
-  real user settings wins over the process environment, so while those settings name
-  one (§ kae use Semantics) kae refuses such a child with exit `10` before anything is
-  written and names `kae run -s claude <account> -- claude …` and `kae run claude
-  <account> -- <cmd…>`; without that entry the variable reaches the child and its
-  descendants. A switch never removes that entry, only rewrites its value, so after
-  the first `kae use claude` this refusal applies to every such child of a target that
-  includes claude, a profile run such as `kae run -s -P <profile> -- codex` included.
+  Any other child (a shell, codex, a wrapper, a profile run such as `kae run -s -P
+  <profile> -- codex`) starts as given, and a `claude` that it or a descendant starts
+  by name runs on the same login, although an `env` entry for that variable in the
+  real user settings (§ kae use Semantics) wins over the process environment. kae puts
+  its claude entry directory (`run-entry/` under the data directory) first on the
+  child's `PATH`, and sets `KAE_CLAUDE_RUN_LOGIN` to the login and
+  `KAE_CLAUDE_RUN_EXECUTABLE` to the real `claude`, which it resolves before the child
+  starts on the `PATH` without the entry directory and, for a mise shim, as the
+  managed launch does. The entry `claude` calls kae, which merges the same
+  `--settings` into its arguments as above and starts the real executable in its place;
+  a `--settings` kae cannot merge stops that `claude` with exit `10`. Without
+  `KAE_CLAUDE_RUN_LOGIN` the entry starts the first other `claude` on `PATH` with its
+  arguments unchanged, and it never starts itself. The kae shell function's `claude`
+  (`kae run --current claude`) does what the entry does while `KAE_CLAUDE_RUN_LOGIN`
+  is set. kae changes no global `PATH` or shell configuration: only the child's
+  environment carries the entry, and a `claude` child gets it too, so a `claude` its
+  tools start runs on the same login. With no `claude` on `PATH` kae adds no entry.
+  A `claude` started by absolute path, or under a `PATH` without the entry, runs on
+  the login the real user settings name; it is not detected while it runs, but when
+  the identity record of `~/.claude.json` changed during the run kae warns after the
+  child, names the account and says a `claude` may have bypassed the entry, and
+  writes the record back as below. The warning does not change the exit code.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
   `kae relogin claude <account> --scope shared-config`, as a switch does. kae checks

@@ -63,8 +63,11 @@ Claude の `kae run -s` は、子プロセスだけをそのアカウントの�
 子が動いているあいだ、そのアカウントの再ログインと管理ログインの選択の変更は終了コード 4（`lock_busy`）で止まります。
 子の `claude` が起動中に `~/.claude.json` のアカウント情報を書き換えるかは、まだ確かめていません。書き換える場合、子が動いているあいだは通常の端末や開いている会話のアカウント表示が変わることがあります。
 子に `--settings` を付けている場合は、`--settings <値>` と `--settings=<値>` のどちらでも、JSON でも設定ファイルのパスでも読み取り、管理ログインを合成した 1 つの JSON にして渡します。値が無い、`--settings` が 2 つある、ファイルを読めない、JSON がオブジェクトでない、または `env` がオブジェクトでない場合は合成できないため、何も書き換えずに終了コード 10 で止まります。
-`claude` 以外のコマンドを子にすると `--settings` を渡せません。Claude の設定がログインを指しているあいだは、その子は設定のログインを読むため、kae は終了コード 10 で止め、`kae run -s claude <account> -- claude …` か `kae run claude <account> -- <cmd…>` を案内します。
-切り替えはこの設定の項目を消さずに値を書き換えるだけなので、一度 `kae use claude` を実行した後は、claude を含むプロファイルの `kae run -s -P <profile> -- codex` なども含め、`claude` 以外の子はずっと止まります。
+`claude` 以外のコマンド（シェル、codex、ラッパー、claude を含むプロファイルの `kae run -s -P <profile> -- codex` など）を子にしても、そのまま起動します。その子や孫が名前で起動した `claude` も、同じ管理ログインで動きます。
+kae は子の `PATH` の先頭に kae の claude の入口のディレクトリ（データディレクトリの `run-entry/`）を足し、子の環境に `KAE_CLAUDE_RUN_LOGIN`（管理ログイン）と `KAE_CLAUDE_RUN_EXECUTABLE`（子を起動する前に決めた本物の `claude`）を置きます。入口の `claude` は kae を呼び、上と同じく `--settings` を合成して本物の `claude` を起動します。合成できない `--settings` では、その `claude` が終了コード 10 で止まります。
+`KAE_CLAUDE_RUN_LOGIN` が無いときは、入口は引数を変えずに `PATH` 上の次の `claude` を起動します。kae のシェル関数の `claude` も、`KAE_CLAUDE_RUN_LOGIN` があるあいだは入口と同じように起動します。
+全体の `PATH` やシェルの設定は変えません。入口が届くのは子とその子孫だけです。
+絶対パスで起動した `claude` や、`PATH` から入口を外した `claude` は、Claude の設定が指す全体のログインで動きます。実行中には検知できませんが、子が動いているあいだに `~/.claude.json` のアカウント情報が変わっていたら、子の終了後に警告し、元に書き戻します。警告は終了コードを変えません。
 管理ログインが無いアカウントでは終了コード 10 で止まり、`kae relogin claude <account> --scope shared-config` を案内します。
 
 `kae`、`kae ls`、`kae accounts` は、認証の表とは別の「利用枠:」にアカウントごとの利用枠を出します。

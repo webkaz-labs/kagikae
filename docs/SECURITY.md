@@ -1752,6 +1752,16 @@ credential it holds, and a mislabelled token is undetectable afterwards
 - `kae add` (login flow) and `kae run` launch upstream CLIs, and `kae edit`
   launches `$VISUAL`/`$EDITOR`, all with inherited stdio; kae passes no
   secrets on their command lines.
+- A claude `kae run -s` changes `PATH` for its child only: it puts kae's claude
+  entry directory first there and never edits the global `PATH` or a shell
+  configuration ([CLI.md](CLI.md) § kae run Semantics). Before it does, kae checks
+  that the directory is a real directory owned by the user with mode `0700`
+  (tightening a wider mode of its own directory, refusing anything else with exit
+  `10`) and rewrites the entry script when its bytes differ from what kae would
+  write, so nothing placed there by another user or an earlier version runs in the
+  child's place. The entry and the variables kae sets beside it carry paths only:
+  the login directory and the real `claude`, which the entry starts only when it
+  is not the entry itself.
 
 ### Resume record lookup
 

@@ -365,12 +365,11 @@ for recovery, and only `unpin --purge` removes it.
 The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on
 2026-12-11: a saved login that expired on 2026-12-09 beside a managed login
-valid until 2027-01-04. Before convergence, `kae use` and `kae run -s`
-apply the expired saved login and cannot use that account; `kae use -i`,
-`kae run -i` and bound directories depend on the account's credential store.
+valid until 2027-01-04. `kae use` and `kae run -s` use the managed login, so
+the expired saved login no longer stops them; `kae use -i`, `kae run -i` and
+bound directories depend on the account's credential store until they converge.
 Launch candidates follow the managed login, and the saved deadline remains in
-details. After convergence, every supported launch, including a switch, uses
-the managed login; `kae use` already does.
+details. After convergence, every supported launch uses the managed login.
 
 Claude routes share a credential by reference within two groups. Pinned
 directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the
@@ -2695,7 +2694,8 @@ Alongside the slices:
   **warns and restores anyway**, naming where the newer copy is, because that decides
   the remedy (in the snapshot it survives; in the live store only the pre-rollback
   backup keeps it). [CLI.md](CLI.md) § kae run Semantics and § `kae rollback --json`
-  are the contracts. Three things this cost, all found while building it rather than
+  are the contracts. The `run -s` skip applied only to claude, and was removed once
+  claude's `run -s` ran its child on the managed login and copied nothing. Three things this cost, all found while building it rather than
   planned: the *ordering* comparison had to be extracted and shared (`supersedes`),
   since a third hand-written copy of the `expiresAt` cutoff is the drift this repo
   bleeds on; the switch-away recapture needed the **same** comparison, or the very next

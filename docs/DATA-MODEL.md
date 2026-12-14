@@ -994,15 +994,19 @@ the comment-preserving patch on restore instead of the plain-JSON path, which
 would reject the leading `//` comments. All are omitted for artifacts that do not
 need them and are absent in backups written before the field existed.
 
-A backup of a claude switch that applies by reference, and the pre-rollback backup
-of every rollback that covers claude, also carries `claude_user_settings`, the user
+Every backup that covers claude — a switch, `kae run -s`, `kae add` and the
+pre-rollback backup of a rollback — also carries `claude_user_settings`, the user
 settings reference ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)) as the backup
-found it: `present` and, when present, `value`, the login directory path. It is no
-secret and lives in the metadata. A restore writes it back through the reference
-writer as [CLI.md](CLI.md) § kae use Semantics describes. A rollback to a claude
-backup without the field, which a switch that copied the login wrote, turns a
-reference kae wrote into the empty value, which selects the global login item that
-backup restored.
+found it: `present` and, when present, `value`, the login directory path, or
+`unread: true` when kae could not read the settings, which a restore then leaves as
+they are. It is no secret and lives in the metadata. A failed switch and a rollback
+write it back through the reference writer as [CLI.md](CLI.md) § kae use Semantics
+describes; `kae run -s` and `kae add`, which never write the reference, leave it
+alone when they restore their own backup. The field's absence is what marks a backup
+from before it existed, when every transaction that covered
+claude wrote the global login item: a rollback to such a backup turns a reference kae
+wrote into the empty value, which selects the global login item that backup
+restored.
 
 Every field here is a **fact about the captured artifact**, needed to write it
 back. Restore *policy* is deliberately not recorded: whether losing a payload is

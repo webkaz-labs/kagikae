@@ -510,29 +510,16 @@ for the three wordings.
 
 ## A restore is not unconditional
 
-**A restore is not unconditional, and the two paths answer differently.** (`run -s`
-copies codex alone; a claude child runs on the managed login and leaves the global login
-as it is, § Checking the switch target's account store.) `run -s`
-restores a dead or un-orderable recorded copy rather than skipping — otherwise the
-account it applied for one child stays in the real home for good — while `kae rollback`
-reports one and restores anyway. Ordering never establishes *whose* login two copies
-are, so every consumer owes an attribution guard, and **which record it compares against
-is not interchangeable**: `run -s` reads the **backup**, never the account snapshot,
-because its own recapture has already rewritten that snapshot with what the child left
-live. That recapture is itself guarded now — the same guards the switch-away recapture
-applies and no other, so a foreign login (claude's identity record, the credential
-owner comparison of claude and codex), a tombstone or a mixed codex login is refused
-rather than filed —
-which narrows what the snapshot can be wrong about without making it a record of the
-pre-child state, so the backup stays the right side to read.
-Two deliberate asymmetries to leave alone. `run -s` also requires the target
-to be the account that was already active even though attribution is the stronger
-evidence — on that path the live identity cache is not an independent reading, since
-`run -s` applied the target snapshot's identity into it moments earlier, so a snapshot
-with a wrong recorded identity would otherwise confirm itself. `kae rollback`
-deliberately does *not* require the label to agree, because there both identities are
-genuine reads and demanding it would silence exactly the case where it is wrong. And
-when two places both hold a later copy, compare them **against each other**: the remedy
+**A restore that puts an older copy over a newer one reports it rather than skipping
+it.** `run -s` copies codex alone, whose refresh token does not rotate single-use, and
+restores every recorded copy as it is; a claude child runs on the managed login and
+leaves the global login as it is (§ Checking the switch target's account store).
+`kae rollback` reports a superseded or un-orderable recorded copy and restores anyway.
+Ordering never establishes *whose* login two copies are, so the report owes an
+attribution guard: the rollback compares the live identity with the one its backup
+recorded, and deliberately does *not* require the account label to agree, because both
+identities are genuine reads and demanding it would silence exactly the case where it is
+wrong. And when two places both hold a later copy, compare them **against each other**: the remedy
 differs (a snapshot copy survives the rollback, a live one does not), so picking by
 branch order names a copy that is not the newest.
 

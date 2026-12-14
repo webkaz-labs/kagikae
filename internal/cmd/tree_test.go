@@ -17,8 +17,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // treeTestApp is overlayTestApp whose main profile also maps codex, the tool tree mode
@@ -169,10 +167,8 @@ func TestRebindInATreeDirectoryKeepsTheStore(t *testing.T) {
 	app := treeTestApp(t)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
-	runner.With(&runnertest.Fake{Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-		captureClaude(t, app, "side", sideToken)
-	})
+	captureClaude(t, app, "main", mainToken)
+	captureClaude(t, app, "side", sideToken)
 	dir := chdirTo(t, filepath.Join(t.TempDir(), "main-app"))
 	pinMode(t, app, "main", modeTree)
 	store := app.Paths.TreeDir(paths.PinID(dir), constants.ToolClaude)

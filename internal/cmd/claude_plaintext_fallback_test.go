@@ -19,7 +19,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -322,7 +321,6 @@ func TestClaudePlaintextFallbackPathsInListingAndWatch(t *testing.T) {
 	side := filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, "side"), ".credentials.json")
 	external := filepath.Join(app.Env.Home, "external-store", ".credentials.json")
 	app.Env.Getenv = envWith(app.Env.Getenv, "CLAUDE_CONFIG_DIR", filepath.Dir(external))
-	fake := &runnertest.Fake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
 	for _, tc := range []struct {
 		name  string
 		files []string
@@ -340,17 +338,15 @@ func TestClaudePlaintextFallbackPathsInListingAndWatch(t *testing.T) {
 			}
 			var listing string
 			var snapshot quotaSnapshot
-			runner.With(fake, func() {
-				var code int
-				code, listing = captureStdout(t, func() int {
-					return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, true)
-				})
-				mustExit(t, constants.ExitOK, code, listing)
-				var err error
-				if snapshot, err = app.localQuotaSnapshot(t.Context(), &sharedUsageOwners{}); err != nil {
-					t.Fatal(err)
-				}
+			var code int
+			code, listing = captureStdout(t, func() int {
+				return runLsAccountWithUsage(t.Context(), app, commonOpts{Format: formatJSON}, true)
 			})
+			mustExit(t, constants.ExitOK, code, listing)
+			var err error
+			if snapshot, err = app.localQuotaSnapshot(t.Context(), &sharedUsageOwners{}); err != nil {
+				t.Fatal(err)
+			}
 			var report struct {
 				Paths *[]string `json:"claude_plaintext_fallback"`
 			}

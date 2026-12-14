@@ -68,6 +68,48 @@ func TestAutomaticCheckRecordKeepsOneRowPerRegisteredAccount(t *testing.T) {
 	}
 }
 
+// A record kae read but cannot decode, such as one with a token an older kae
+// does not know, counts as absent: the next pass writes it again instead of
+// leaving last_checks and the stop unshown for good (docs/DATA-MODEL.md). A
+// record kae cannot read safely stays as it is.
+func TestAutomaticCheckRecordStartsAgainAfterAnInvalidOne(t *testing.T) {
+	now := time.Date(2026, 12, 15, 0, 22, 0, 0, time.UTC)
+	invalid := `{"schema_version":1,"accounts":[{"account":"main","checked_at":"2026-12-15T00:00:00Z","result":"from_a_newer_kae"}]}`
+	for _, tc := range []struct {
+		name    string
+		mode    os.FileMode
+		rewrite bool
+	}{
+		{"invalid content", 0o600, true},
+		{"not private", 0o644, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = func() time.Time { return now }
+			mkdirs(t, app.Paths.AccountDir(constants.ToolClaude, "main"))
+			path := filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolClaude))
+			mkdirs(t, app.Paths.StateDir)
+			if err := os.WriteFile(path, []byte(invalid), tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			ctx := t.Context()
+			app.recordAutomaticChecks(ctx, constants.ToolClaude, []string{"main"}, []automaticAccountCheck{
+				{Account: "main", CheckedAt: now, Result: constants.ReloginWatchRetryLater},
+			})
+			got := app.readAutomaticChecks(ctx, constants.ToolClaude)
+			if raw := readFile(t, path); (raw == invalid) == tc.rewrite {
+				t.Fatalf("rewrite=%v, record: %s", tc.rewrite, raw)
+			}
+			if tc.rewrite && (len(got.Accounts) != 1 || got.Accounts[0].Result != constants.ReloginWatchRetryLater) {
+				t.Fatalf("the pass did not start the record again: %+v", got)
+			}
+		})
+	}
+}
+
 func TestCodexAutomaticPassRecordsEachAccount(t *testing.T) {
 	app := testApp(t, nil)
 	now := time.Date(2026, 12, 15, 0, 22, 0, 0, time.UTC)

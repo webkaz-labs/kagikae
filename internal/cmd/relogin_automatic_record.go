@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -126,10 +127,23 @@ func (app *App) clearAutomaticStop(ctx context.Context, tool string) {
 }
 
 // changeAutomaticChecks applies update to tool's check record under its lock
-// and writes the record when update reports a change.
+// and writes the record when update reports a change. A record kae read but
+// cannot decode, such as one a newer kae wrote, counts as absent: the pass
+// starts it again instead of leaving it unread for good (docs/DATA-MODEL.md).
+// A read that failed still writes nothing.
 func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update func(*automaticCheckRecord) bool) {
+	decode := func(raw []byte, err error) (automaticCheckRecord, error) {
+		if err != nil {
+			return automaticCheckRecord{}, err
+		}
+		record, err := decodeAutomaticCheckRecord(raw, nil)
+		if errors.Is(err, fs.ErrInvalid) {
+			return emptyAutomaticCheckRecord(), nil
+		}
+		return record, err
+	}
 	changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
-		decodeAutomaticCheckRecord, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
+		decode, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
 			return "", update(record)
 		})
 }

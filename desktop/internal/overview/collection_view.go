@@ -29,7 +29,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 		// reason is the estimate label, or the unavailable reason when the
 		// period has neither an estimate nor a current-trend note.
 		reason string
-		// attention is the short word of a failed, waiting or stale reason.
+		// attention is the short word of a failed, refreshing, waiting or inactive reason.
 		attention string
 		note      forecastNote
 		// noEstimate marks a period with neither an estimate nor a note.
@@ -254,7 +254,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time, compact boo
 
 // periodForecastText gives a period's estimate label; without one, the current
 // trend's note, or else the reason no estimate is shown with the short word of
-// a failed, waiting or stale reason.
+// a failed, refreshing, waiting or inactive reason.
 func (a *App) periodForecastText(row Account, w Window, eta time.Duration, now time.Time, old, reached bool) (reason, attention string, note forecastNote) {
 	if label := a.forecastEstimateLabel(eta); label != "" {
 		return label, "", forecastNote{}

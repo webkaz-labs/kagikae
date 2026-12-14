@@ -159,7 +159,7 @@ func TestAccountRmIgnoresUnreadableUserSettings(t *testing.T) {
 	captureClaude(t, app, "side", sideToken)
 	writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"env":`)
 	_, err := buildAccountRm(context.Background(), app, commonOpts{Format: formatText, DryRun: true}, "claude", "side", true)
-	if err != nil && strings.Contains(err.Error(), "switch the global login") {
+	if err != nil {
 		t.Fatalf("err = %v; unreadable settings must not refuse the removal", err)
 	}
 }

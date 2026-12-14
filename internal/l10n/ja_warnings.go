@@ -6,8 +6,8 @@ package l10n
 var jaWarnings = map[string]string{
 	// switch_target_store.go.
 	"--force skipped the account store check: it copies the later login of %s/%s to the global login while the places reading its credential store hold it too (%d); whichever refreshes first signs the others out, so give the global login a sign-in of its own: kae relogin %s %s --scope global": "--force により認証ストアの判定を外しました。%[1]s/%[2]s の新しいログインをグローバルのログインへ写しますが、その認証ストアを読む場所（%[3]d）も同じログインを持つので、最初にリフレッシュした側以外はログアウトします。kae relogin %[4]s %[5]s --scope global でグローバルのログインに専用のログインを作ってください。",
-	"kae could not record the harvested login of %s/%s: %v": "%s/%s の取り込んだログインを kae は記録できませんでした: %v",
-	"kae could not clear the harvest mark of %s/%s: %v":     "%s/%s の取り込みの印を kae は消せませんでした: %v",
+	"kae could not record the harvested login of %s/%s: %v": "%s/%s の退避したログインを kae は記録できませんでした: %v",
+	"kae could not clear the harvest mark of %s/%s: %v":     "%s/%s の退避の印を kae は消せませんでした: %v",
 	"the %s/%s credential store holds the same login as its snapshot (places reading it: %d), so the global login and those places will share one login; whichever refreshes first signs the others out": "%[1]s/%[2]s の認証ストアはスナップショットと同じログインを持っているため（それを読む場所: %[3]d）、グローバルのログインとそれらの場所が 1 つのログインを共有します。最初にリフレッシュした側以外はログアウトします。",
 	"the %s/%s credential store holds a later login that kae cannot attribute to that account, so the switch applies the snapshot as before":                                                             "%s/%s の認証ストアに、kae がそのアカウントのものと判断できない新しいログインがあるため、切り替えはこれまでどおりスナップショットを適用します。",
 	"kae could not check the %s/%s credential store for a later login, so the switch applies the snapshot as before":                                                                                     "kae は %s/%s の認証ストアに新しいログインがあるかを確認できなかったため、切り替えはこれまでどおりスナップショットを適用します。",

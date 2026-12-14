@@ -1757,8 +1757,9 @@ Copies are rendered:
 - before each write of the reference, from the document about to be written.
   A link to the real file or a copy kae cannot replace refuses the write, and
   so does a link it cannot resolve. A link to nothing counts as a link to the
-  real file when the real file is absent and the link's own directory resolves
-  to the real home, so a deleted real file does not stop the write;
+  real file when the real file is absent and the link's target, resolved
+  through its directory, is the real file's path, so a deleted real file does
+  not stop the write;
 - after each write of the reference, from the written file;
 - whenever kae prepares one of those directories: `kae pin` and a
   shared-config launch's preparation. The global isolated home of

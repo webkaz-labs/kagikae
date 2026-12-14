@@ -783,7 +783,7 @@ object, written atomically with mode `0600` under its own lock, with
 Only routes that already write publish an entry: at the moment they publish a
 login deadline observation for the generation, `relogin` (`kae relogin` of a
 managed login), `relogin_watch` (the scheduled browser renewal) and `launch`
-(a shared-config launch's deadline check); and `use`, after `kae use` points
+(a managed launch's deadline check: `--shared-config` and `run -i --managed-login`); and `use`, after `kae use` points
 the user settings at the generation. Read-only commands, such as
 `kae ls`, `kae doctor`, `kae quota`, `kae quota watch --local-only` and the
 Desktop app's reads, neither write the file nor take its lock. The places of an

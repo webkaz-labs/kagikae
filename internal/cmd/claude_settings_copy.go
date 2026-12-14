@@ -403,9 +403,9 @@ func claudeSettingsDanglingLinkReaches(target, source string) (reaches, known bo
 	if err != nil {
 		return false, false
 	}
-	parent, err := filepath.EvalSymlinks(filepath.Dir(target))
+	got, err := preservationFileTarget(target)
 	if err != nil {
 		return false, false
 	}
-	return filepath.Join(parent, filepath.Base(target)) == want, true
+	return got == want, true
 }

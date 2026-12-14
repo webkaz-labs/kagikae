@@ -44,3 +44,31 @@ func TestBrowserReloginReportsRunningServerReauthentication(t *testing.T) {
 		})
 	}
 }
+
+// A Claude shared-config update renews the managed launches' login only, so its panel
+// says ordinary terminals are not fixed by it; a global update and Codex say nothing.
+func TestBrowserReloginSharedConfigStatesOrdinaryTerminalsAreUnchanged(t *testing.T) {
+	for _, tc := range []struct {
+		row   Account
+		scope string
+		want  bool
+	}{
+		{Account{Tool: "claude", Name: "main"}, browserSharedScope, true},
+		{Account{Tool: "claude", Name: "main"}, browserGlobalScope, false},
+		{Account{Tool: "codex", Name: "main"}, browserSharedScope, false},
+	} {
+		if got := claudeSharedConfigNotice(tc.row, tc.scope) != ""; got != tc.want {
+			t.Errorf("%s %s: notice %v, want %v", tc.row.Tool, tc.scope, got, tc.want)
+		}
+	}
+	for _, japanese := range []bool{false, true} {
+		a := testApp()
+		a.Japanese = japanese
+		row := Account{Tool: "claude", Name: "main"}
+		view := ui.NewTester(func(c *ui.Context) { a.browserReloginView(c, row, false) }, 450, 400)
+		view.Frame()
+		if !view.HasText(a.text("reloginClaudeSharedConfigOrdinaryUnchanged")) {
+			t.Fatalf("japanese=%v: the Management update must say ordinary terminals are unchanged: %v", japanese, view.Texts())
+		}
+	}
+}

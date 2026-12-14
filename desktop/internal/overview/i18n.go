@@ -569,6 +569,7 @@ var messages = map[string][2]string{
 	"switchReason:codex_turn_wait_timeout":       {"Switch stopped. Try again when the Codex turn finishes.", "切り替えを中止しました。Codex のターンが完了したら、もう一度お試しください。"},
 	"switchReason:codex_turn_status_unavailable": {"Switch stopped. Could not verify Codex turn status.", "Codex のターン状態を確認できず、切り替えを中止しました。"},
 	"switchReason:codex_turn_wait_canceled":      {"Switch canceled while checking Codex turns.", "Codex のターン確認中に切り替えを中止しました。"},
+	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. Ordinary terminals (the global login) are not fixed by it; to fix them, update from the row of the globally selected account.", "管理起動用のログインの更新です。通常の端末（全体）のログインは直りません。全体を直すには、全体で選択中のアカウントの行から更新してください。"},
 	"switchReason:account_store_newer":           {"Switch stopped. A bound directory or isolated home refreshed this account's login, so copying it to ordinary terminals would sign one of them out. kae saved the later login. In a terminal, run kae use claude <account> --force, then kae relogin claude <account> --scope global.", "切り替えを中止しました。固定したディレクトリか独立環境のホームがこのアカウントのログインを更新しているため、通常の端末へ写すとどちらかがログアウトします。新しいログインは kae が退避しました。ターミナルで kae use claude <account> --force を実行し、続けて kae relogin claude <account> --scope global を実行してください。"},
 	"switchReason:codex_turn_started":            {"Switch stopped. A Codex turn started. Try again when it finishes.", "Codex のターンが始まったため切り替えを中止しました。ターンが完了したら、もう一度お試しください。"},
 

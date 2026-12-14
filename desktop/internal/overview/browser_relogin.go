@@ -217,6 +217,16 @@ func (a *App) browserReloginScope(row Account, inline bool) string {
 	return browserGlobalScope
 }
 
+// claudeSharedConfigNotice is the note a Claude shared-config update carries: it
+// renews the managed launches' login, and ordinary terminals keep reading the global
+// login, which only an update of the global row reaches.
+func claudeSharedConfigNotice(row Account, scope string) string {
+	if row.Tool == "claude" && scope == browserSharedScope {
+		return "reloginClaudeSharedConfigOrdinaryUnchanged"
+	}
+	return ""
+}
+
 // reloginScopeText names the reviewed store for outcomes shared by both scopes.
 func (a *App) reloginScopeText(tool, scope, key string) string {
 	if scope == browserGlobalScope {
@@ -987,6 +997,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
 	focus := a.browserReloginFocus(inline)
 	scope := a.browserReloginScope(row, inline)
+	if notice := claudeSharedConfigNotice(row, scope); notice != "" {
+		ui.Text(c, a.text(notice)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
 	if previous := a.browserRelogin; previous != nil && previous.key == row.key() && previous.reviewedScope() != scope &&
 		inline && previous.mode != "preview" && previous.cancel == nil && previous.inline && previous.guide == a.reloginGuideGeneration &&
 		a.browserReloginFor(row.key(), previous.reviewedScope()) == previous {

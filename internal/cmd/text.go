@@ -219,7 +219,7 @@ func columnHeader(c column) string {
 	case colCredential:
 		return l10n.Sprintf("Credential")
 	case colLoginEstimate:
-		return l10n.Sprintf("Login estimate")
+		return l10n.Sprintf("Login ends by")
 	case colSavedCredential:
 		return l10n.Sprintf("Saved credential")
 	case colManagedLoginEstimate:

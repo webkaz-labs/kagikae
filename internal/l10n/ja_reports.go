@@ -159,7 +159,7 @@ var jaReports = map[string]string{
 
 	"stale":                     "古い",
 	"saved login stale":         "保存済み認証が古い",
-	"Login estimate":            "ログインの目安",
+	"Login ends by":             "ログインの上限",
 	"Login deadline unverified": "期限未確認",
 	"%s (ordinary launch)":      "%s（通常起動）",
 	"%s (managed launch)":       "%s（管理起動）",

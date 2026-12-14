@@ -266,7 +266,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		})
 	}
 	if result != nil {
-		if reason := switchTurnRefusalLabel(result.ErrorCode); reason != "" {
+		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
 			status(reason)
 			return
 		}

@@ -4,6 +4,12 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"%d places that read the %s/%s credential store (bound directories and isolated homes) hold a later login than snapshot %s/%s; %s, and did not copy it to the global login, because two copies of one login sign each other out when either refreshes; %s": "%[2]s/%[3]s の認証ストアを読む %[1]d か所（固定したディレクトリと独立環境のホーム）に、スナップショット %[4]s/%[5]s より新しいログインがあります。%[6]s。1 つのログインのコピーが 2 つあると、どちらかがリフレッシュした時点でもう一方がログアウトするため、グローバルのログインへは写しませんでした。%[7]s",
+	"a real switch saves it there first": "実際の切り替えでは、先にそれをスナップショットへ退避します",
+	"kae saved it there":                 "kae はそれをスナップショットへ退避しました",
+	"kae could not save it there":        "kae はそれをスナップショットへ退避できませんでした",
+	"to switch anyway, run: kae use %s %s --force, then give the global login a sign-in of its own: kae relogin %s %s --scope global": "それでも切り替えるには kae use %s %s --force を実行し、続けて kae relogin %s %s --scope global でグローバルのログインに専用のログインを作ってください",
+	"to start it on that login without a copy, run: kae run -i %s %s":                                                                 "コピーを作らずにそのログインで起動するには kae run -i %s %s を実行してください",
 	// claude_credential_source.go.
 	"the managed Claude binding record %s is invalid": "管理対象の Claude ログインを指す固定の内容の記録 %s が不正です",
 	"%s uses the managed Claude login of claude/%s, which kae preservation restore never overwrites; no credential was restored. To renew that login, run: cd %s && kae relogin claude; to point the directory back at the account's credential store, run kae unpin there and bind it again with kae pin <profile>": "%s は claude/%s の管理ログインを使っています。kae preservation restore は管理ログインを上書きしないため、認証情報を戻していません。そのログインを更新するには cd %s && kae relogin claude を実行してください。ディレクトリをアカウントの認証ストアに戻すには、そこで kae unpin を実行してから kae pin <profile> で固定し直してください",

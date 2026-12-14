@@ -260,7 +260,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	} else if result := a.switchResult; result != nil {
 		completed = result
 		target, status = result.Target, "quickSwitchUnconfirmed"
-		if reason := switchTurnRefusalLabel(result.ErrorCode); reason != "" {
+		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
 			status = reason
 		}
 		if result.Confirmed && result.Applied {

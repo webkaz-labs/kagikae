@@ -149,6 +149,15 @@ func ordinaryLoginDeadline(raw, capture []byte) (LoginDeadline, error) {
 	return LoginDeadline{Latest: info.RefreshExpiresAt, Reported: true}, nil
 }
 
+// SameRefreshToken reports whether two Claude credentials, each a whole store or the
+// inner OAuth object, carry one refresh token: copies of one login, of which the first to
+// refresh signs the other out. A payload without a readable token answers false. The
+// tokens never leave this process.
+func SameRefreshToken(a, b []byte) bool {
+	token := ordinaryRefreshToken(a)
+	return token != "" && token == ordinaryRefreshToken(b)
+}
+
 func ordinaryRefreshToken(data []byte) string {
 	fields, valid := decodeOAuthCredential(data)
 	var token string

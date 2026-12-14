@@ -649,21 +649,27 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 	if !found.harvest {
 		return snapshot, found.preserved, found.refused
 	}
-	credDir := dirs.credDirOrConfig()
-	artName := credentialArtifactName(tool)
-	liveData := found.live
-	if err := be.Set(ctx, acc.Artifacts[artName].SecretRef, liveData); err != nil {
+	return found.live, app.fileHarvest(ctx, be, tool, accountName, acc, dirs.credDirOrConfig(), found.live), harvestRefusal{}
+}
+
+// fileHarvest is the write half of harvestDirCredential: it stores live, a copy
+// assessDirCredential found newer and attributed, as acc's snapshot credential, and
+// reports whether the snapshot now holds it.
+func (app *App) fileHarvest(ctx context.Context, be secret.Backend, tool, accountName string,
+	acc account.Account, credDir string, live []byte,
+) bool {
+	if err := be.Set(ctx, acc.Artifacts[credentialArtifactName(tool)].SecretRef, live); err != nil {
 		warnf("could not harvest the newer %s credential from %s into snapshot %s/%s: %v",
 			tool, credDir, tool, accountName, err)
 		// The payload is still the one to write: putting it back where it already is
 		// preserves the working login even though the snapshot missed out. So nothing is
 		// lost by the write — only by a delete, which preserved=false stops.
-		return liveData, false, harvestRefusal{}
+		return false
 	}
 	app.recordHarvestTime(tool, accountName)
 	infof("harvested the newer %s credential from %s into snapshot %s/%s (it is the copy that can still refresh)",
 		tool, credDir, tool, accountName)
-	return liveData, true, harvestRefusal{}
+	return true
 }
 
 // assessDirCredential is the read-only half of harvestDirCredential: it decides, and writes

@@ -779,8 +779,12 @@ type commonOpts struct {
 	// ResidentHook marks the hook shape (`kae use --auto`), which only warns too,
 	// even with --yes (docs/CLI.md § kae use Semantics, **Resident processes
 	// (codex)**). Both are false for every other command.
-	NoRestart        bool
-	ResidentHook     bool
+	NoRestart    bool
+	ResidentHook bool
+	// Force carries `kae use --force`: a claude switch applies the target's snapshot even
+	// when the account's credential store held a later login (checkTargetAccountStores).
+	// False for every other command.
+	Force            bool
 	RunNoPrompt      bool
 	RunExec          bool
 	RunExistingLogin bool

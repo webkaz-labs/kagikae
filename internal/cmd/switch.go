@@ -25,7 +25,10 @@ type switchResult struct {
 	// OpenSessions is an unverified Claude switch's count of sessions running
 	// in the registry before it (docs/CLI.md § `kae use ... --json` (the
 	// switch report)); nil when the registry was not readable.
-	OpenSessions *int                       `json:"open_sessions,omitempty"`
+	OpenSessions *int `json:"open_sessions,omitempty"`
+	// AccountStore is what a claude switch found in the target account's own credential
+	// store (checkTargetAccountStore); nil when there was nothing to report.
+	AccountStore *accountStoreCheck         `json:"account_store,omitempty"`
 	Actions      reportschema.List[action]  `json:"actions"`
 	Warnings     reportschema.List[message] `json:"warnings"`
 	// residentSlot carries `residents`: what the switch observed and did about
@@ -110,7 +113,7 @@ func parseUseFlags(flags []string) (commonOpts, useFlagValues, bool) {
 		v.fs = fs
 		registerUseFlags(fs, &v)
 	})
-	opts.NoRestart, opts.ResidentHook = v.noRestart, v.auto
+	opts.NoRestart, opts.ResidentHook, opts.Force = v.noRestart, v.auto, v.force
 	return opts, v, ok
 }
 
@@ -255,6 +258,12 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 					return nil, err
 				}
 			}
+			// Read-only here: the refusal a real switch would give, without its harvest.
+			checks, err := app.checkTargetAccountStores(ctx, be, plans, false, opts.Force, useAccountStoreRemedy)
+			if err != nil {
+				return nil, err
+			}
+			withAccountStore(report.Results, plans, checks)
 		}
 		withFreshness(report.Results, snapFresh)
 	} else if beErr != nil {
@@ -309,6 +318,13 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			return nil, err
 		}
 	}
+	// Before the backup and the first live write: a refusal here leaves nothing behind
+	// but the harvest, which is the point of it.
+	checks, err := app.checkTargetAccountStores(ctx, be, plans, true, opts.Force, useAccountStoreRemedy)
+	if err != nil {
+		return nil, err
+	}
+	withAccountStore(report.Results, plans, checks)
 	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonSwitch)
 	if err != nil {
 		return nil, err

@@ -569,6 +569,7 @@ var messages = map[string][2]string{
 	"switchReason:codex_turn_wait_timeout":       {"Switch stopped. Try again when the Codex turn finishes.", "切り替えを中止しました。Codex のターンが完了したら、もう一度お試しください。"},
 	"switchReason:codex_turn_status_unavailable": {"Switch stopped. Could not verify Codex turn status.", "Codex のターン状態を確認できず、切り替えを中止しました。"},
 	"switchReason:codex_turn_wait_canceled":      {"Switch canceled while checking Codex turns.", "Codex のターン確認中に切り替えを中止しました。"},
+	"switchReason:account_store_newer":           {"Switch stopped. A bound directory or isolated home refreshed this account's login, so copying it to ordinary terminals would sign one of them out. kae saved the later login. In a terminal, run kae use claude <account> --force, then kae relogin claude <account> --scope global.", "切り替えを中止しました。固定したディレクトリか独立環境のホームがこのアカウントのログインを更新しているため、通常の端末へ写すとどちらかがログアウトします。新しいログインは kae が退避しました。ターミナルで kae use claude <account> --force を実行し、続けて kae relogin claude <account> --scope global を実行してください。"},
 	"switchReason:codex_turn_started":            {"Switch stopped. A Codex turn started. Try again when it finishes.", "Codex のターンが始まったため切り替えを中止しました。ターンが完了したら、もう一度お試しください。"},
 
 	"switchApplying":       {"Switch running. Closing or hiding this view does not cancel it. Quit is available after it finishes.", "切替を実行中です。この画面を閉じたり隠したりしても中止しません。完了後に終了できます。"},

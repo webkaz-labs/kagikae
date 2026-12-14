@@ -107,28 +107,6 @@ func switchAdoptionOf(t *testing.T, stdout, tool string) (string, bool) {
 	return "", false
 }
 
-// switchAppliedOf reads one tool's applied flag from a switch report, the
-// store-write half that session_adoption must not stand in for.
-func switchAppliedOf(t *testing.T, stdout, tool string) bool {
-	t.Helper()
-	var report struct {
-		Results []struct {
-			Tool    string `json:"tool"`
-			Applied bool   `json:"applied"`
-		} `json:"results"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
-		t.Fatalf("invalid report: %v: %s", err, stdout)
-	}
-	for _, r := range report.Results {
-		if r.Tool == tool {
-			return r.Applied
-		}
-	}
-	t.Fatalf("no %s result: %s", tool, stdout)
-	return false
-}
-
 func accountReads(d *fakeDaemon) int {
 	n := 0
 	for _, msg := range d.received() {
@@ -208,7 +186,7 @@ func TestUseCodexPostSwitchCheck(t *testing.T) {
 			}
 			// The applied credential and the recorded selection hold whatever
 			// session_adoption says: unknown and unverified are no rollback.
-			if !switchAppliedOf(t, stdout, constants.ToolCodex) {
+			if results := decodeReport[switchReport](t, stdout, "switch_report").Results; len(results) != 1 || !results[0].Applied {
 				t.Fatalf("session_adoption %q reported without an applied switch: %s", tc.want, stdout)
 			}
 			if st, err := f.app.loadState(); err != nil || st.Active[constants.ToolCodex] != "main" {

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -13,109 +12,100 @@ import (
 )
 
 // Contract: docs/PRODUCT.md § Target behavior for account quota refresh. Every
-// trigger yields one row per registered account, active or not, and none of
-// them starts a provider request inside an account's cooldown; a read-only
-// refresh never starts one. The active registration and the inactive one are
-// held to the same rule, for each tool.
-func TestQuotaRefreshTriggersHonorCooldownForActiveAndInactiveAccounts(t *testing.T) {
-	type trigger struct {
-		name string
-		run  func(*testing.T, *App, *quotaCollector) quotaSnapshot
+// trigger yields one row per registered account, active or not, keeps the
+// reading, and starts the provider requests its table row names: a scheduled
+// tick asks again only once the reading is older than the cooldown; a gap
+// refresh asks only for a reading that is no longer current; a read-only
+// refresh never asks. The active and the inactive registration follow the same
+// rule, for each tool.
+//
+// A gap refresh does not ask inside the cooldown of a failed request: that row
+// is TestQuotaGapRefreshKeepsFreshRowsAndProviderBackoff, and the missing
+// window it repairs is TestQuotaGapRefreshRepairsPartialInactiveReadings.
+func TestQuotaRefreshTriggersByActiveAndInactiveAccount(t *testing.T) {
+	scheduled := func(t *testing.T, _ *App, c *quotaCollector) quotaSnapshot {
+		report, _, err := c.collectUsage(t.Context(), true, false, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
 	}
-	triggers := []trigger{
-		{"scheduled tick", func(t *testing.T, _ *App, c *quotaCollector) quotaSnapshot {
-			report, _, err := c.collectUsage(t.Context(), true, false, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return report
-		}},
-		{"gap refresh", func(t *testing.T, _ *App, c *quotaCollector) quotaSnapshot {
-			report, _, err := c.collectUsage(t.Context(), true, true, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return report
-		}},
-		{"read-only refresh", func(t *testing.T, app *App, c *quotaCollector) quotaSnapshot {
-			report, err := app.projectQuotaSnapshot(t.Context(), new(sharedUsageOwners), c)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return report
-		}},
+	gap := func(t *testing.T, _ *App, c *quotaCollector) quotaSnapshot {
+		report, _, err := c.collectUsage(t.Context(), true, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
 	}
-	for _, tool := range []string{constants.ToolClaude, constants.ToolCodex} {
-		for _, trig := range triggers {
-			for _, cooling := range []bool{true, false} {
-				name := tool + "/" + trig.name + "/past cooldown"
-				if cooling {
-					name = tool + "/" + trig.name + "/within cooldown"
+	readOnly := func(t *testing.T, app *App, c *quotaCollector) quotaSnapshot {
+		report, err := app.projectQuotaSnapshot(t.Context(), new(sharedUsageOwners), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report
+	}
+	for _, tc := range []struct {
+		trigger string
+		run     func(*testing.T, *App, *quotaCollector) quotaSnapshot
+		// after is how long after the first tick the trigger runs, and want
+		// the provider requests each account then receives.
+		after time.Duration
+		want  int
+		// notSampled expects no new sample in the row.
+		notSampled bool
+	}{
+		{"scheduled tick within the cooldown", scheduled, time.Minute, 0, true},
+		{"scheduled tick past the cooldown", scheduled, usageReadingTTL + time.Minute, 1, false},
+		{"gap refresh with a current reading", gap, time.Minute, 0, false},
+		{"gap refresh with an old reading", gap, usageReadingTTL + time.Minute, 1, false},
+		{"read-only refresh", readOnly, usageReadingTTL + time.Minute, 0, false},
+	} {
+		for _, tool := range []string{constants.ToolClaude, constants.ToolCodex} {
+			t.Run(tool+"/"+tc.trigger, func(t *testing.T) {
+				app := testApp(t, nil)
+				now := app.Now().UTC()
+				app.Now = func() time.Time { return now }
+				quotaTestAccount(t, app, tool, "main", "-main")
+				quotaTestAccount(t, app, tool, "side", "-side")
+				if _, err := app.mutateState(func(st *state.State) { st.Active[tool] = "main" }); err != nil {
+					t.Fatal(err)
 				}
-				t.Run(name, func(t *testing.T) {
-					app := testApp(t, nil)
-					now := app.Now().UTC()
-					app.Now = func() time.Time { return now }
-					quotaTestAccount(t, app, tool, "main", "-main")
-					quotaTestAccount(t, app, tool, "side", "-side")
-					if _, err := app.mutateState(func(st *state.State) { st.Active[tool] = "main" }); err != nil {
-						t.Fatal(err)
+				hits := map[string]int{}
+				app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					who := "main"
+					if strings.HasSuffix(req.Header.Get("Authorization"), "-side") || strings.HasSuffix(req.Header.Get("ChatGPT-Account-Id"), "-side") {
+						who = "side"
 					}
-					hits := map[string]int{}
-					app.usageClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-						who := "main"
-						if strings.HasSuffix(req.Header.Get("Authorization"), "-side") || strings.HasSuffix(req.Header.Get("ChatGPT-Account-Id"), "-side") {
-							who = "side"
-						}
-						hits[who]++
-						body := quotaResponse(tool, 30, now.Add(4*time.Hour), false)
-						return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
-					})}
-					collector := newQuotaCollector(app)
-					first, _, err := collector.collectUsage(context.Background(), true, false, nil)
-					if err != nil || len(first.Accounts) != 2 || hits["main"] != 1 || hits["side"] != 1 {
-						t.Fatalf("first tick: rows=%d hits=%v err=%v", len(first.Accounts), hits, err)
+					hits[who]++
+					body := quotaResponse(tool, 30, now.Add(4*time.Hour), false)
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+				})}
+				collector := newQuotaCollector(app)
+				first, _, err := collector.collectUsage(t.Context(), true, false, nil)
+				if err != nil || len(first.Accounts) != 2 || hits["main"] != 1 || hits["side"] != 1 {
+					t.Fatalf("first tick: rows=%d hits=%v err=%v", len(first.Accounts), hits, err)
+				}
+				now = now.Add(tc.after)
+				report := tc.run(t, app, collector)
+				if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || report.Accounts[1].Account != "side" {
+					t.Fatalf("rows = %+v, want one per registered account", report.Accounts)
+				}
+				for i, active := range []bool{true, false} {
+					row := report.Accounts[i]
+					if row.Active == nil || *row.Active != active {
+						t.Errorf("%s active = %v, want %t", row.Account, row.Active, active)
 					}
-					if cooling {
-						now = now.Add(time.Minute)
-					} else {
-						now = now.Add(usageReadingTTL + time.Minute)
+					if row.Usage == nil || len(row.Usage.Windows) == 0 {
+						t.Errorf("%s lost its reading: %+v", row.Account, row)
 					}
-					report := trig.run(t, app, collector)
-					if len(report.Accounts) != 2 || report.Accounts[0].Account != "main" || report.Accounts[1].Account != "side" {
-						t.Fatalf("rows = %+v, want one per registered account", report.Accounts)
+					if got := hits[row.Account] - 1; got != tc.want {
+						t.Errorf("%s: %d provider requests, want %d", row.Account, got, tc.want)
 					}
-					if active := report.Accounts[0].Active; active == nil || !*active {
-						t.Fatalf("main is not reported active: %+v", report.Accounts[0])
+					if tc.notSampled && row.State == constants.QuotaSampled {
+						t.Errorf("%s sampled inside its cooldown", row.Account)
 					}
-					if active := report.Accounts[1].Active; active == nil || *active {
-						t.Fatalf("side is not reported inactive: %+v", report.Accounts[1])
-					}
-					for _, row := range report.Accounts {
-						if row.Usage == nil || len(row.Usage.Windows) == 0 {
-							t.Errorf("%s lost its reading: %+v", row.Account, row)
-						}
-						// A refresh projects the retained sample; only a scheduled
-						// tick reports a new state, and none samples in a cooldown.
-						if cooling && trig.name == "scheduled tick" && row.State == constants.QuotaSampled {
-							t.Errorf("%s sampled inside its cooldown", row.Account)
-						}
-					}
-					for _, who := range []string{"main", "side"} {
-						extra := hits[who] - 1
-						switch {
-						case trig.name == "read-only refresh" || cooling:
-							if extra != 0 {
-								t.Errorf("%s: %d provider requests, want none", who, extra)
-							}
-						case trig.name == "scheduled tick":
-							if extra != 1 {
-								t.Errorf("%s: %d provider requests after the cooldown, want 1", who, extra)
-							}
-						}
-					}
-				})
-			}
+				}
+			})
 		}
 	}
 }

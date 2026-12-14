@@ -259,7 +259,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 				}
 			}
 			// Read-only here: the refusal a real switch would give, without its harvest.
-			checks, err := app.checkTargetAccountStores(ctx, be, plans, false, opts.Force, useAccountStoreRemedy)
+			checks, err := app.checkTargetAccountStores(ctx, be, plans, accountStoreMode{force: opts.Force}, useAccountStoreRemedy)
 			if err != nil {
 				return nil, err
 			}
@@ -320,7 +320,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	}
 	// Before the backup and the first live write: a refusal here leaves nothing behind
 	// but the harvest, which is the point of it.
-	checks, err := app.checkTargetAccountStores(ctx, be, plans, true, opts.Force, useAccountStoreRemedy)
+	checks, err := app.checkTargetAccountStores(ctx, be, plans, accountStoreMode{harvest: true, force: opts.Force}, useAccountStoreRemedy)
 	if err != nil {
 		return nil, err
 	}

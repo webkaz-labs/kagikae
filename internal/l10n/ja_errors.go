@@ -4,7 +4,8 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"%d places that read the %s/%s credential store (bound directories and isolated homes) hold a later login than snapshot %s/%s; %s, and did not copy it to the global login, because two copies of one login sign each other out when either refreshes; %s": "%[2]s/%[3]s の認証ストアを読む %[1]d か所（固定したディレクトリと独立環境のホーム）に、スナップショット %[4]s/%[5]s より新しいログインがあります。%[6]s。1 つのログインのコピーが 2 つあると、どちらかがリフレッシュした時点でもう一方がログアウトするため、グローバルのログインへは写しませんでした。%[7]s",
+	// switch_target_store.go.
+	"the %s/%s credential store holds a later login than snapshot %s/%s (places reading it: %d); %s, and did not copy it to the global login, because two copies of one login sign each other out when either refreshes; %s": "%[1]s/%[2]s の認証ストアに、スナップショット %[3]s/%[4]s より新しいログインがあります（それを読む場所: %[5]d）。%[6]s。1 つのログインのコピーが 2 つあると、どちらかがリフレッシュした時点でもう一方がログアウトするため、グローバルのログインへは写しませんでした。%[7]s",
 	"a real switch saves it there first": "実際の切り替えでは、先にそれをスナップショットへ退避します",
 	"kae saved it there":                 "kae はそれをスナップショットへ退避しました",
 	"kae could not save it there":        "kae はそれをスナップショットへ退避できませんでした",

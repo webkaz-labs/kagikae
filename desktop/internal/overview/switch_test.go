@@ -338,11 +338,15 @@ func TestSwitchShowsTypedAccountStoreRefusal(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		return runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"` + reason + `"}`)}, nil
 	})
-	for _, preview := range []bool{true, false} {
+	for preview, code := range map[bool]string{true: reason + ":preview", false: reason} {
 		got := a.Switcher.execute(t.Context(), switchTarget{Tool: "claude", Account: "main"}, preview)
-		if got.ErrorCode != reason || got.Confirmed || got.Applied {
+		if got.ErrorCode != code || got.Confirmed || got.Applied {
 			t.Fatalf("preview=%v: unexpected result %+v", preview, got)
 		}
+	}
+	// A preview saves nothing, so its text must not say kae saved the login.
+	if saved := a.text("switchReason:" + reason + ":preview"); strings.Contains(saved, "kae saved") || strings.Contains(saved, "退避しました") {
+		t.Fatalf("preview text claims a save: %s", saved)
 	}
 	a.switchResult = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "main"}, ErrorCode: reason}
 	view := ui.NewTester(func(c *ui.Context) {

@@ -955,7 +955,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	// The same check as a switch, before the backup: the child would otherwise run on a
 	// copy of a login the account's credential store holds too. No --force here, because
 	// an isolated run reaches that login without a copy.
-	checks, err := app.checkTargetAccountStores(ctx, be, plans, true, false, runAccountStoreRemedy)
+	checks, err := app.checkTargetAccountStores(ctx, be, plans, accountStoreMode{harvest: true}, runAccountStoreRemedy)
 	if err != nil {
 		return 0, err
 	}

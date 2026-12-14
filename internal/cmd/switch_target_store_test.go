@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,7 +63,11 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 		store func(now time.Time) string
 		// identity overwrites the reader's identity cache; "" keeps the bind's.
 		identity string
-		opts     commonOpts
+		// saved replaces main's snapshot before the switch; nil keeps the capture.
+		saved func(now time.Time) string
+		// setup changes the fixture further before the switch.
+		setup func(t *testing.T, f accountStoreFixture)
+		opts  commonOpts
 		// exit and reason are the switch's; live and snapshot the tokens it leaves.
 		exit                int
 		reason              string
@@ -82,7 +87,7 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 			opts:  commonOpts{Force: true},
 			exit:  constants.ExitOK, state: constants.AccountStoreNewer,
 			live: storeRefreshedToken, snapshot: storeRefreshedToken,
-			say: "--force copies the later login of claude/main to the global login",
+			say: "--force skipped the account store check: it copies the later login of claude/main",
 		},
 		{
 			name:  "--dry-run refuses and writes nothing",
@@ -112,6 +117,45 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 			say: "kae cannot attribute to that account",
 		},
 		{
+			name:  "a later login whose recorded owner differs is reported and not harvested",
+			saved: func(now time.Time) string { return claudeOwnedPayload(mainToken, now.Add(time.Hour), "main-user") },
+			store: func(now time.Time) string {
+				return claudeOwnedPayload(storeRefreshedToken, now.Add(8*time.Hour), "alt-user")
+			},
+			exit: constants.ExitOK, state: constants.AccountStoreUnattributed,
+			live: mainToken, snapshot: mainToken,
+			say: "kae cannot attribute to that account",
+		},
+		{
+			name:  "a store whose readers kae cannot enumerate is reported as unknown",
+			store: func(now time.Time) string { return claudeOAuthPayload(storeRefreshedToken, now.Add(8*time.Hour)) },
+			setup: func(t *testing.T, f accountStoreFixture) {
+				record := f.app.Paths.PinRecordFile("unreadable-pin")
+				writeFile(t, record, "/nowhere\n")
+				if err := os.Chmod(record, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(record, 0o600) })
+			},
+			exit: constants.ExitOK, state: constants.AccountStoreUnknown,
+			live: mainToken, snapshot: mainToken,
+			say: "kae could not check the claude/main credential store",
+		},
+		{
+			name: "a store nothing reads is not read",
+			setup: func(t *testing.T, f accountStoreFixture) {
+				// The bind's reader goes, and a read of the store would now fail.
+				if err := os.RemoveAll(filepath.Dir(filepath.Dir(f.storeDir))); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(f.storeFile, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(f.storeFile, 0o600) })
+			},
+			exit: constants.ExitOK, live: mainToken, snapshot: mainToken,
+		},
+		{
 			name:     "a later login of another account is left alone",
 			store:    func(now time.Time) string { return claudeOAuthPayload(storeRefreshedToken, now.Add(8*time.Hour)) },
 			identity: claudeIdentityFile("alt-uuid"),
@@ -125,6 +169,12 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 			}
 			if tc.identity != "" {
 				writeFile(t, filepath.Join(f.storeDir, ".claude.json"), tc.identity)
+			}
+			if tc.saved != nil {
+				writeSnapshotPayload(t, f.app, constants.ToolClaude, "main", tc.saved(f.now))
+			}
+			if tc.setup != nil {
+				tc.setup(t, f)
 			}
 			opts := tc.opts
 			opts.Format = formatJSON
@@ -166,6 +216,47 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 				t.Errorf("snapshot claude/main %s, want %s", got, tc.snapshot)
 			}
 		})
+	}
+}
+
+// claudeOwnedPayload is claudeOAuthPayload with the owner a credential records.
+func claudeOwnedPayload(token string, expiresAt time.Time, user string) string {
+	return strings.Replace(claudeOAuthPayload(token, expiresAt), `{"claudeAiOauth":{`,
+		`{"claudeAiOauth":{"accountUuid":"`+user+`","organizationUuid":"org-uuid","scopes":["user:inference"],`, 1)
+}
+
+// A switch that harvested the later login and stopped keeps stopping without --force:
+// the store now holds the snapshot's own login, which alone would only warn. --force
+// copies it and ends the stop; the switch after it only warns.
+func TestUseClaudeKeepsStoppingAfterTheHarvest(t *testing.T) {
+	f := newAccountStoreFixture(t)
+	writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
+	use := func(opts commonOpts, target string) (int, string) {
+		opts.Format = formatJSON
+		code, out, stderr := captureBoth(t, func() int {
+			return runSwitch(context.Background(), f.app, opts, constants.ToolClaude, target)
+		})
+		return code, out + stderr
+	}
+	for i, want := range []int{constants.ExitUnsafeRefused, constants.ExitUnsafeRefused} {
+		if code, out := use(commonOpts{}, "main"); code != want {
+			t.Fatalf("attempt %d: exit %d, want %d: %s", i+1, code, want, out)
+		}
+		if got := f.live(t); !strings.Contains(got, sideToken) {
+			t.Fatalf("attempt %d copied the harvested login to the global login: %s", i+1, got)
+		}
+	}
+	if code, out := use(commonOpts{DryRun: true}, "main"); code != constants.ExitUnsafeRefused || !strings.Contains(out, "kae saved it there") {
+		t.Fatalf("a dry run after the harvest: exit %d: %s", code, out)
+	}
+	if code, out := use(commonOpts{Force: true}, "main"); code != constants.ExitOK {
+		t.Fatalf("--force: exit %d: %s", code, out)
+	}
+	if code, out := use(commonOpts{}, "side"); code != constants.ExitOK {
+		t.Fatalf("switch away: exit %d: %s", code, out)
+	}
+	if code, out := use(commonOpts{}, "main"); code != constants.ExitOK || !strings.Contains(out, "holds the same login as its snapshot") {
+		t.Fatalf("after --force the switch must only warn: exit %d: %s", code, out)
 	}
 }
 

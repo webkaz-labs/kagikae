@@ -137,6 +137,10 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 				(report.Reason == switchAccountStoreNewer || target.Restart && !preview)
 			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
 				result.ErrorCode = report.Reason
+				if preview && report.Reason == switchAccountStoreNewer {
+					// A preview saves nothing, so it must not say kae saved the login.
+					result.ErrorCode = switchAccountStoreNewerPreview
+				}
 			}
 		}
 		return result
@@ -184,9 +188,12 @@ func reportedSessionAdoption(applied bool, value string) string {
 // credential store holds a later login than the snapshot.
 const switchAccountStoreNewer = "account_store_newer"
 
+// switchAccountStoreNewerPreview is that refusal from a preview, which saves nothing.
+const switchAccountStoreNewerPreview = switchAccountStoreNewer + ":preview"
+
 func switchRefusalLabel(code string) string {
 	switch code {
-	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started", switchAccountStoreNewer:
+	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started", switchAccountStoreNewer, switchAccountStoreNewerPreview:
 		return "switchReason:" + code
 	}
 	return ""

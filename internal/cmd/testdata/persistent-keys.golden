@@ -226,6 +226,7 @@ account string
 driver string
 identity? string
 claude_identity_digest? string
+claude_store_harvest? string
 captured_at time
 artifacts map{object}
 artifacts{}.kind string

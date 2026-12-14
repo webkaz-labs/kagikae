@@ -225,7 +225,7 @@ func (app *App) harvestRenamedAccountCredentials(ctx context.Context, be secret.
 	// is harvested once; a reader supplies the config dir because dirSpecs resolves the
 	// artifacts against one, and handing it the credential store instead is the silent swap
 	// harvestDirCredential's own doc opens with.
-	if credDir := app.credStoreDir(tool, accountName); credDir != "" {
+	if dirs, readers, complete := app.accountStoreDirs(tool, accountName); dirs.Cred != "" {
 		// The three answers are different and only one of them is "do nothing quietly".
 		// `complete` is **machine-wide**: credStoreReaders returns `(nil, false)` when any pin
 		// record anywhere is unreadable, so a single stale store elsewhere would otherwise
@@ -233,19 +233,17 @@ func (app *App) harvestRenamedAccountCredentials(ctx context.Context, be secret.
 		// level up. An empty *and* complete answer is different: nothing on this machine
 		// points at that store, so a copy in it was already unreachable before the rename and
 		// doctor's pin_stale owns it.
-		readers, complete := app.credStoreReaders(credDir, tool)
 		switch {
-		case len(readers) > 0:
+		case readers > 0:
 			// attributionSource stays zero on purpose: its Dir names the directory a bind is
 			// *acting for*, and a rename acts for none. Leaving it empty asks the readers alone
 			// whose the copy is, which is the question here — storeHoldsAccount asks it the
 			// same way.
-			app.harvestRenamedStore(ctx, be, tool, accountName,
-				bindDirs{Config: readers[0].Config, Cred: credDir})
+			app.harvestRenamedStore(ctx, be, tool, accountName, dirs)
 		case !complete:
 			warnf("kae could not tell what reads the %s credential for %s/%s, so it did not "+
 				"harvest it before the rename; if a bound directory or an isolated home held a newer "+
-				"copy it stays under the old name (%s)", tool, tool, accountName, credDir)
+				"copy it stays under the old name (%s)", tool, tool, accountName, dirs.Cred)
 		}
 	}
 	// A copy inside a per-directory store, which only the bound directories have.

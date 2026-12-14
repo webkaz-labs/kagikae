@@ -33,7 +33,7 @@ func registerUseFlags(fs *flag.FlagSet, v *useFlagValues) {
 	fs.BoolVar(&v.quiet, "quiet", false, "suppress the success report (for hooks; bare use)")
 	registerNoRestartFlag(fs, &v.noRestart)
 	registerProfileFlag(fs, &v.profile)
-	fs.BoolVar(&v.force, "force", false, "copy a claude login to the global login even when the account's credential store holds a later copy of it")
+	fs.BoolVar(&v.force, "force", false, "skip the checks that stop a switch, and name each skipped one in a warning")
 }
 
 // registerNoRestartFlag is --no-restart, for every command that reconciles

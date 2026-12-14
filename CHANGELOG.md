@@ -15,8 +15,9 @@
   and `kae rollback` record and restore the entry. While the entry names a
   managed login, a claude `kae run -s` child runs on the account's managed login
   through `--settings`, merged with a `--settings` the command already has; one kae
-  cannot merge, and any child other than `claude` (profile runs included),
-  exits `10`. `kae account rm claude` exits `10` for the account the entry or
+  cannot merge exits `10`. Any other child (a shell, `codex`, a profile run) gets
+  kae's claude entry first on its `PATH`, so a `claude` it starts by name runs on
+  the run's login too. `kae account rm claude` exits `10` for the account the entry or
   kae's record names, even with `--force`. While the entry holds a non-empty
   value, or the settings cannot be read, `kae add claude <account>` without
   `--restore` for an inactive account restores the previous login instead of

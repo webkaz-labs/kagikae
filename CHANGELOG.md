@@ -26,7 +26,7 @@
 
 - `kae ls account --json` and `kae quota watch` rows add
   `user_settings_reference: true` for the claude account whose managed login the
-  user settings name.
+  user settings name and kae's `real-home` record names.
 
 - Update the CLI and the app together. `state.json` moves to `state_version` `3`
   for the `real-home` record of the switch by reference. kae v0.25.0 and

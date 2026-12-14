@@ -240,6 +240,25 @@ func addClaudeAlt(t *testing.T, app *App) {
 	mustExit(t, constants.ExitOK, code, out+stderr)
 }
 
+// A reference that still holds the recorded value is left as it is without checking
+// the account's managed login, so a busy lease cannot turn the restore of a switch
+// that never wrote it into a second failure.
+func TestRestoreLeavesTheRecordedReferenceWithoutACheck(t *testing.T) {
+	app, ctx := claudeReferenceApp(t, true), context.Background()
+	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main") })
+	mustExit(t, constants.ExitOK, code, out)
+	recorded := claudeSettingsRef(t, app)
+	lease, err := app.acquireClaudeNativeLease(ctx, "main", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+	if err := app.restoreClaudeUserSettingsRef(ctx, backup.SettingsRef{Present: true, Value: recorded.Value}, false); err != nil {
+		t.Fatalf("the restore of the value already there checked the lease: %v", err)
+	}
+	wantClaudeSettingsRef(t, app, recorded, "the restore of the value already there")
+}
+
 // A backup taken while kae could not read the user settings records that, and its
 // restore leaves the reference as it is.
 func TestRestoreLeavesAnUnreadReference(t *testing.T) {

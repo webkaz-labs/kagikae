@@ -117,7 +117,9 @@ func (app *App) claudeUserSettingsForBackup() *backup.SettingsRef {
 // restoreClaudeUserSettingsRef writes recorded back as the reference. A running
 // Claude keeps the last value of a removed entry, so an entry recorded as absent
 // comes back as the empty value, which selects the ordinary login; an absent entry
-// that is still absent is left alone. A recorded generation of an account's managed
+// that is still absent, and an entry that still holds the recorded value, are left
+// alone, so a switch that failed before writing it checks nothing more. A recorded
+// generation of an account's managed
 // login comes back as the generation the account selects now, resolved and checked
 // under its shared native lease as a switch does: a relogin since the backup has
 // moved the selection, often because the recorded one expired. An account with no
@@ -133,6 +135,9 @@ func (app *App) restoreClaudeUserSettingsRef(ctx context.Context, recorded backu
 			return nil
 		}
 		return err
+	}
+	if current.Present && recorded.Present && current.Value == recorded.Value {
+		return nil
 	}
 	want := ""
 	if recorded.Present {

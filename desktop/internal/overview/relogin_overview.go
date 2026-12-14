@@ -57,7 +57,7 @@ func (a *App) canCopyInlineClaudeRelogin(row Account) bool {
 	if !a.canCopyClaudeRelogin(row) {
 		return false
 	}
-	if a.ordinaryClaudeReloginDue(row) {
+	if a.ordinaryClaudeReloginDue(row) || a.ordinaryUsesManagedCommand(row) != "" {
 		return true
 	}
 	// A completed global review that cannot update here, or a refused global

@@ -30,8 +30,12 @@ const (
 	browserDiscardOrdinary = "discard-ordinary"
 	browserSetup           = "setup-browser"
 	claudeSettingsConflict = "claude_settings_conflict"
-	browserPrimaryFocus    = "relogin-browser-primary"
-	browserCancelFocus     = "relogin-browser-cancel"
+	// ordinaryUsesManagedLogin is the CLI's refusal of a global Claude review or
+	// Apply while the user settings name a managed login, which ordinary
+	// terminals read instead of the global one.
+	ordinaryUsesManagedLogin = "ordinary_uses_managed_login"
+	browserPrimaryFocus      = "relogin-browser-primary"
+	browserCancelFocus       = "relogin-browser-cancel"
 )
 
 type browserRelogin struct {
@@ -57,6 +61,10 @@ type browserRelogin struct {
 	// repeated prepare keeps the original one, so the panel shows this time
 	// rather than a lifetime counted from the latest result.
 	approvalExpiresAt time.Time
+	// reloginCommand is the error's relogin_command of an
+	// ordinaryUsesManagedLogin refusal as one command line, when it is exactly
+	// the named re-login of the row's account (claudeReloginCommandLine).
+	reloginCommand string
 	// registration and selection bind a global review to the account
 	// registration and the tool's global selection it reviewed.
 	registration time.Time
@@ -566,6 +574,7 @@ type browserReloginReply struct {
 	LoginDeadline  string         `json:"login_deadline"`
 	LoginExpiresAt string         `json:"login_expires_at"`
 	ExpiresAt      string         `json:"expires_at"`
+	ReloginCommand []string       `json:"relogin_command"`
 	OK             jsontext.Value `json:"ok"`
 }
 
@@ -636,6 +645,10 @@ func decodeBrowserRelogin(row Account, mode, scope string, raw runner.ReadResult
 		case mode == browserApplyClaude && scope == browserGlobalScope && row.Tool == "claude" && raw.ExitCode == 10 &&
 			reply.Code == "unsafe_refused" && reply.Reason == ordinaryApplyAwaitingTerminal && reply.Preservation == "":
 			result.status = "reloginGlobalClaudeTerminalOnly"
+		case (mode == "preview" || mode == browserApplyClaude) && scope == browserGlobalScope && row.Tool == "claude" &&
+			raw.ExitCode == 10 && reply.Code == "unsafe_refused" && reply.Reason == ordinaryUsesManagedLogin && reply.Preservation == "":
+			result.status = "reloginGlobalClaudeOrdinaryUsesManaged"
+			result.reloginCommand = claudeReloginCommandLine(row.Name, reply.ReloginCommand)
 		case reply.Code == "lock_busy":
 			result.status = "reloginBrowserBusy"
 		case reply.Reason == "ownership_mismatch":

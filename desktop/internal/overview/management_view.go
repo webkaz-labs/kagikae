@@ -561,17 +561,24 @@ func claudeReloginCommandLine(account string, argv []string) string {
 // while the user settings name a managed login (docs/CLI.md § Automatic login
 // maintenance). The app never composes it (desktop/DESIGN.md).
 func ordinaryClaudeReloginCommandLine(account string, argv []string) string {
-	if account == "" || !slices.Equal(argv, []string{"kae", "relogin", "claude"}) &&
-		claudeReloginCommandLine(account, argv) == "" {
+	if account == "" {
+		return ""
+	}
+	if !slices.Equal(argv, []string{"kae", "relogin", "claude"}) && claudeReloginCommandLine(account, argv) == "" {
 		return ""
 	}
 	return strings.Join(argv, " ")
 }
 
 // claudeTerminalReloginCommand is what the terminal re-login copies for row:
-// the CLI's ordinary re-login while the ordinary sign-in reminder is due,
-// otherwise the CLI's relogin_command.
+// the relogin_command of a current global review or Apply the CLI refused
+// because ordinary terminals read a managed login, the CLI's ordinary re-login
+// while the ordinary sign-in reminder is due, otherwise the CLI's
+// relogin_command.
 func (a *App) claudeTerminalReloginCommand(row Account) string {
+	if command := a.ordinaryUsesManagedCommand(row); command != "" {
+		return command
+	}
 	if a.ordinaryClaudeReloginDue(row) {
 		return a.claudeRenewal.report.ordinaryReloginCommand
 	}
@@ -1180,4 +1187,16 @@ func (a *App) managementGlobal() (mode, shared, isolated string) {
 		shared = a.text("globalUnknown")
 	}
 	return
+}
+
+// ordinaryUsesManagedCommand is the relogin_command of row's finished global
+// review or Apply that the CLI refused with ordinaryUsesManagedLogin while that
+// result still describes the panel, and "" otherwise.
+func (a *App) ordinaryUsesManagedCommand(row Account) string {
+	action := a.browserReloginFor(row.key(), browserGlobalScope)
+	if action == nil || action.cancel != nil || action.status != "reloginGlobalClaudeOrdinaryUsesManaged" ||
+		!a.browserReloginReviewCurrent(action, action.inline) {
+		return ""
+	}
+	return action.reloginCommand
 }

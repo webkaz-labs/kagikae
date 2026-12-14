@@ -609,7 +609,7 @@ var messages = map[string][2]string{
 	"switchReason:codex_turn_wait_canceled":      {"Switch canceled while checking Codex turns.", "Codex のターン確認中に切り替えを中止しました。"},
 	"switchReason:codex_turn_started":            {"Switch stopped. A Codex turn started. Try again when it finishes.", "Codex のターンが始まったため切り替えを中止しました。ターンが完了したら、もう一度お試しください。"},
 	"switchReason:managed_login_required":        {"Switch stopped. This account has no managed login. Sign in with kae relogin claude %s.", "このアカウントには管理ログインがないため、切り替えを中止しました。kae relogin claude %s でログインしてください。"},
-	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. Ordinary terminals (the global login) are not fixed by it; to fix them, update from the row of the globally selected account.", "管理起動用のログインの更新です。通常の端末（全体）のログインは直りません。全体を直すには、全体で選択中のアカウントの行から更新してください。"},
+	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. When Claude's settings do not point at a managed login, ordinary terminals (the global login) are not fixed by it; to fix them, update from the row of the globally selected account.", "管理起動用のログインの更新です。Claude の設定が管理ログインを指していない場合、通常の端末（全体）のログインは直りません。全体を直すには、全体で選択中のアカウントの行から更新してください。"},
 	"reloginClaudeSharedConfigOrdinaryFollows":   {"This renews the login for managed launches. Ordinary terminals use this login too, because Claude's settings point at it.", "管理起動用のログインの更新です。Claude の設定がこのログインを指しているため、通常の端末もこのログインを使います。"},
 
 	"switchApplying":       {"Switch running. Closing or hiding this view does not cancel it. Quit is available after it finishes.", "切替を実行中です。この画面を閉じたり隠したりしても中止しません。完了後に終了できます。"},
@@ -834,6 +834,7 @@ var messages = map[string][2]string{
 	"reloginOrdinaryCodexStopped":            {"Approval interrupted. The current Codex login is unchanged.", "承認を中断しました。現在の Codex 認証は変わっていません。"},
 	"reloginOrdinaryCodexPrepareUnconfirmed": {"Could not confirm whether the approval was saved. Before approving again, discard it with this command in a terminal.", "承認を保存できたか確認できませんでした。再度承認する前に、ターミナルで次のコマンドを実行して破棄してください。"},
 	"reloginGlobalClaudeTerminalOnly":        {"Update this login from a terminal with Copy re-login command.", "このログインは「再ログインコマンドをコピー」を使ってターミナルから更新してください。"},
+	"reloginGlobalClaudeOrdinaryUsesManaged": {"Claude's settings point ordinary terminals at a managed login, so the global login is not used. Update the managed login from a terminal with Copy re-login command.", "Claude の設定により通常の端末は管理ログインを使うため、全体のログインは使われません。「再ログインコマンドをコピー」を使って、ターミナルから管理ログインを更新してください。"},
 	"reloginGlobalClaudeCloseSessions":       {"Close Claude sessions using this login, then review again.", "この認証情報を使う Claude セッションを終了してから、もう一度確認してください。"},
 	"reloginGlobalClaudeRenewed":             {"Claude login renewed.", "Claude のログインを延長しました。"},
 	"reloginGlobalDeadline:extended":         {"Claude's official status shows a later deadline.", "Claude の公式 status で期限が延びたことを確認しました。"},

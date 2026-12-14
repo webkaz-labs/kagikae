@@ -126,7 +126,8 @@ responses. Installed App Server compatibility requires separate acceptance.
 The `internal/cmd` package's `TestMain` is a process boundary as well as a test
 entrypoint. It refuses a `TMPDIR` or `GOTMPDIR` inside a Git worktree before tests can append to that
 repository's common exclude file, installs fail-loud defaults for every
-runner seam so an unstubbed credential command cannot fall through to the machine,
+runner seam and gives each test App an `Env.Proc` that refuses a call no test
+answered, so an unstubbed credential command cannot fall through to the machine,
 and points `HOME` at a process-wide temporary directory while unsetting every XDG
 root, so each root derives from that `HOME` and a test that sets only some
 variables cannot reach the operator's real state. A re-executed test binary that
@@ -134,7 +135,8 @@ carries its own fixture `HOME` keeps its environment unless any of those
 variables points under the account's real home.
 `TestTMPDIRGuardRejectsAWorktreeBeforeTestsRun` and
 `TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads` keep the first
-two properties, including redaction of credential-bearing diagnostics.
+two properties, including redaction of credential-bearing diagnostics, and
+`TestTestProcRefusesAnUnansweredCallWithoutLeakingPayloads` keeps it for `Env.Proc`.
 
 ### Report schema checks
 
@@ -344,10 +346,15 @@ platform.
   shortens to 16 s and 36 s. `check.yml`'s job took 1m50s cold and 1m39s warm; its Go
   cache was already restored in the first run.
 - **Real-home risk on macOS.** Only `internal/cmd`'s `TestMain` installs fail-loud
-  runner defaults. Tests in `internal/keychain`, `internal/artifact` and the adapters
-  rely on each test stubbing the runner (an `internal/secret` OS-store backend has no
-  runner until a test gives it one), and some codex tests inject
-  `GOOS: "darwin"`: a missed stub there finds no `security` on Linux but reaches the
+  runner defaults, and there a test App's `Env.Proc` refuses every call a test has
+  not given a double. In `internal/artifact` and the adapters the default
+  `Keychain` or `Env.Proc` of a test (`testKeychain`, `testEnv`) is an `Expect` with no
+  call, so a Keychain call the test did not name fails it, and a test that makes
+  one installs its double on that `Keychain` or `Env` (an `internal/keychain` test
+  builds its own; an `internal/secret` OS-store backend has no runner until a test
+  gives it one). Some codex tests inject `GOOS: "darwin"`, and an unmoved
+  `runner.Run` call such as `adapter/cursor`'s `cursor-agent status` still reaches
+  `runner.Default` there: a missed stub finds no program on Linux but reaches the
   real one on macOS. `TestAppTerminalSeam` calls `testNewApp("")`, which resolves the
   home that `TestMain` isolated and reads its config file without writing. The macOS job therefore puts
   a recording `security` shim first on `PATH`, checks before the tests that it

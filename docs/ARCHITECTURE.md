@@ -58,8 +58,8 @@ kagikae/
     desktopapp/           # darwin desktop-app quit/relaunch by bundle id through runner
     testutil/runnertest/  # runner fakes: sequential Expect; legacy Fake and Answer until K7
                           #   (checks name, args, Dir, Env subset, stdin; see
-                          #   internal/runner/conformance_test.go); Proc and DefaultProc
-                          #   give them the proc.Runner face (proc_conformance_test.go);
+                          #   internal/runner/conformance_test.go); Proc
+                          #   gives them the proc.Runner face (proc_conformance_test.go);
                           #   SecurityFake and AnswerProc are proc.Runner doubles of the
                           #   security calls
     testutil/l10ntest/    # English pin for TestMain, explicit Japanese for one test

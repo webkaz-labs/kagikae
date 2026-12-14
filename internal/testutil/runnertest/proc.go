@@ -15,7 +15,7 @@ import (
 var ErrUnmodeled = errors.New("runnertest: the proc request uses a field the fake does not model")
 
 // procFace is a runner.Runner with the face of a proc.Runner.
-type procFace struct{ runner func() runner.Runner }
+type procFace struct{ r runner.Runner }
 
 // Proc gives r, an Expect or any other runner.Runner double, the face of a
 // proc.Runner, for a call site that has moved onto proc.Runner. It refuses as
@@ -23,14 +23,7 @@ type procFace struct{ runner func() runner.Runner }
 // the call; r gets the request's name, arguments, directory, environment and
 // stdin. Its Result carries r's code, streams, NotStarted and Err.
 func Proc(r runner.Runner) proc.Runner {
-	return procFace{runner: func() runner.Runner { return r }}
-}
-
-// DefaultProc is Proc over runner.Default as it is at each call, so a test
-// that installs a runner with runner.With, and a TestMain's guard, answer
-// moved and unmoved call sites alike.
-func DefaultProc() proc.Runner {
-	return procFace{runner: func() runner.Runner { return runner.Default }}
+	return procFace{r: r}
 }
 
 // refusal is what Proc and AnswerProc refuse before a double sees req: what
@@ -50,6 +43,6 @@ func (p procFace) Run(ctx context.Context, req proc.Request) proc.Result {
 	if err := refusal(req); err != nil {
 		return proc.Result{Code: -1, NotStarted: true, Err: err}
 	}
-	res := p.runner().Run(ctx, runner.Request{Name: req.Name, Args: req.Args, Dir: req.Dir, Env: req.Env, Stdin: req.Stdin})
+	res := p.r.Run(ctx, runner.Request{Name: req.Name, Args: req.Args, Dir: req.Dir, Env: req.Env, Stdin: req.Stdin})
 	return proc.Result{Code: res.Code, NotStarted: res.NotStarted, Err: res.Err, Stdout: res.Stdout, Stderr: res.Stderr}
 }

@@ -538,8 +538,9 @@ explicitly named `kae run` keep their account selections.
   before the new login is saved. Verify a separate completion check,
   including a refresh that starts near shutdown, caller exit and a stalled
   response. Keep duplicate reads for the same store from accumulating.
-  Complete these checks before enabling regular collection or allowing
-  live quota under a shared lease. For browser renewal, evaluate preparing a new
+  Live quota under a shared lease is already allowed
+  ([approval](#approval--live-claude-quota-under-a-shared-lease-2026-12-14));
+  these checks harden it and do not gate it. For browser renewal, evaluate preparing a new
   login independently of the active store. Before allowing it to update an
   existing session, verify the delayed-writer cases and the next request
   on the original session. Selection of a new managed directory alone
@@ -1402,6 +1403,10 @@ interaction and acceptance checks.
 ### Approval — default quota unavailable reasons (2026-12-11)
 
 **承認（2026-12-11）:** `kae quota watch` は既定の出力（JSON と text）で、取得できなかった行の理由を区別して出す。資格情報を読めない、SDK を開始できない、lease を待っている、Keychain の経路を確かめられない、claude 実行ファイルが無い・遅い、owner が一致しない、などを分け、Codex など他のツールの行も含める。理由の値と優先順位は [Watch stream](CLI.md#watch-stream) が持つ。これまでの opt-in の環境変数は受け付けて何もしない。
+
+### Approval — live Claude quota under a shared lease (2026-12-14)
+
+**Approved (2026-12-14):** A quota read for a Claude account may reach the provider while a managed client holds that account's shared lease, as the scheduled `kae quota watch` tick already does. The checks in § Managed Claude sessions left open remain as hardening, not as a precondition.
 
 ### Approval — external conversation resume (2026-12-10)
 

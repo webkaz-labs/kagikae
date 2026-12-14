@@ -8078,6 +8078,18 @@ Claude, because the operator's custom statusline script called
 output. Run by hand while the plaintext file existed, the command printed its
 plaintext warning.
 
+## Quota watch tick under a shared Claude lease (2026-12-14)
+
+On one Mac, `kae run claude main` held `main`'s shared lease at 12:43 JST. A
+periodic `kae quota watch` tick then updated the usage-cache entry for
+`claude`/`main`: `response_at` advanced and `claude_capture_verified` was true.
+The entry was not a replay of the earlier reading. Whether the saved-credential
+request or the managed-store SDK read produced it was not determined. This
+observation backs the
+[2026-12-14 approval](ROADMAP.md#approval--live-claude-quota-under-a-shared-lease-2026-12-14)
+and does not establish the hardening checks listed in
+[ROADMAP.md](ROADMAP.md) § Managed Claude sessions left open.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

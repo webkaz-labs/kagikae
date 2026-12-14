@@ -132,12 +132,17 @@ func (app *App) activeLiveCredentials(ctx context.Context, toolFilter string) []
 // liveCredentialWorse says it adds to the snapshot finding. snapshot maps each tool
 // to its active account's snapshot state; a tool absent from it (an unavailable
 // secret backend, a snapshot kae could not judge) counts as unknown.
-func liveCredentialChecks(lives []activeLiveCredential, snapshot map[string]constants.CredentialState, now time.Time, managedClaude bool) []adapter.Check {
-	route := loginRoute{active: true, managedClaude: managedClaude}
+// claudeRoute is the route of the active Claude account; other tools take the
+// plain active route.
+func liveCredentialChecks(lives []activeLiveCredential, snapshot map[string]constants.CredentialState, now time.Time, claudeRoute loginRoute) []adapter.Check {
 	checks := []adapter.Check{}
 	for _, live := range lives {
 		if !liveCredentialWorse(live.cred.State, snapshot[live.tool]) {
 			continue
+		}
+		route := loginRoute{active: true}
+		if live.tool == constants.ToolClaude {
+			route = claudeRoute
 		}
 		switch live.cred.State {
 		case constants.CredentialStale:

@@ -50,6 +50,54 @@ func TestClaudeReloginGuidanceNamesTheOneCommand(t *testing.T) {
 
 func managedRoute(active bool) loginRoute { return loginRoute{active: active, managedClaude: true} }
 
+// With no reference in the real user settings, as right after an upgrade,
+// ordinary terminals read the global login, so the active account's remedy
+// adds the switch that moves them to the managed login the one re-login
+// renews. The command a report carries stays that re-login, and an inactive
+// account, or the active one under the reference, gets no extra step
+// (docs/CLI.md § Recovery guidance).
+func TestClaudeReloginGuideMovesOrdinaryTerminalsWithoutTheReference(t *testing.T) {
+	app := expiredActiveMain(t)
+	seedClaude(t, app, sideToken, "side-uuid")
+	mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+	goos, lookPath := app.Env.GOOS, app.Env.LookPath
+	app.Env.GOOS, app.Env.LookPath = "darwin", managedClaudeFixtureLookPath
+	if !app.claudeManagedReloginAvailable() || app.ordinaryClaudeReadsManagedLogin() {
+		t.Fatal("the fixture should start with the managed route and no reference")
+	}
+	const move = "kae use claude "
+	check := func(t *testing.T, account string, active, wantMove bool) {
+		t.Helper()
+		route := app.loginRoute(constants.ToolClaude, active)
+		for _, m := range []message{accountLoginRemedy(constants.ToolClaude, account, route), globalLoginRemedy(constants.ToolClaude, account, route)} {
+			en := l10n.Render(m)
+			ja := func() string { l10ntest.UseJapanese(t); return l10n.Render(m) }()
+			for _, text := range []string{en, ja} {
+				if !strings.Contains(text, "kae relogin claude "+account) || strings.Contains(text, move) != wantMove ||
+					wantMove && !strings.Contains(text, move+account) {
+					t.Errorf("%s active=%v: %q", account, active, text)
+				}
+			}
+		}
+		if got := accountReloginCommand(constants.ToolClaude, account, route); !slices.Equal(got, claudeReloginArgv(account)) {
+			t.Errorf("%s: relogin_command %q", account, got)
+		}
+	}
+	t.Run("no reference", func(t *testing.T) {
+		check(t, "main", true, true)
+		check(t, "side", false, false)
+	})
+	app.Env.GOOS, app.Env.LookPath = goos, lookPath
+	seedManagedLoginsOf(t, app, "main", "side")
+	mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
+	t.Run("reference", func(t *testing.T) {
+		if !app.ordinaryClaudeReadsManagedLogin() {
+			t.Fatal("the switch should leave a reference")
+		}
+		check(t, "main", true, false)
+	})
+}
+
 // Where the managed relogin cannot run (Linux, or a Claude authentication
 // override), the named form keeps inferring the global login of the active
 // account, and the remedies name the global login, not a relogin that would

@@ -45,8 +45,17 @@ type automaticRenewalCheck struct {
 const (
 	automaticJobBindingStale        = "job_binding_stale"
 	automaticCheckProfileNotReady   = "browser_profile_not_ready"
+	automaticCheckLoginRejected     = "login_rejected"
 	claudeRenewalBindingStaleStatus = "binding_stale"
 )
+
+// automaticCheckReasons maps each check reason the app explains to its text.
+// A reason missing here still decodes: its row shows without the reason, so a
+// token a newer CLI adds does not hide the job's status.
+var automaticCheckReasons = map[string]string{
+	automaticCheckProfileNotReady: "automaticCheckProfileNotReady",
+	automaticCheckLoginRejected:   "automaticCheckLoginRejected",
+}
 
 var automaticCheckResults = []string{
 	"not_due", "refreshed", "refresh_unconfirmed", "renewal_due", "retry_later", "relogin_soon", "relogin_needed", "unavailable",
@@ -448,13 +457,13 @@ func decodeAutomaticRenewalStatus(wire automaticRenewalWire, claude bool) (autom
 }
 
 // validAutomaticChecks accepts one row per account whose name could be a
-// switch target, with a known result token and an optional known reason.
+// switch target, with a known result token. The reason is optional and is
+// not checked here (automaticCheckReasons).
 func validAutomaticChecks(tool string, checks []automaticRenewalCheck) bool {
 	seen := make(map[string]bool, len(checks))
 	for _, check := range checks {
 		if seen[check.Account] || !(switchTarget{Tool: tool, Account: check.Account, Mode: switchIsolated}).eligible() ||
-			check.CheckedAt.IsZero() || !slices.Contains(automaticCheckResults, check.Result) ||
-			check.Reason != "" && check.Reason != automaticCheckProfileNotReady {
+			check.CheckedAt.IsZero() || !slices.Contains(automaticCheckResults, check.Result) {
 			return false
 		}
 		seen[check.Account] = true
@@ -622,8 +631,8 @@ func (a *App) automaticCheckLine(tool string, check automaticRenewalCheck) strin
 		text = fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), tool, check.Account, checked, result,
 			check.LoginExpiresAt.Local().Format(localDateTimeMinutes))
 	}
-	if check.Reason == automaticCheckProfileNotReady {
-		text += " " + a.text("automaticCheckProfileNotReady")
+	if key, ok := automaticCheckReasons[check.Reason]; ok {
+		text += " " + a.text(key)
 	}
 	return text
 }

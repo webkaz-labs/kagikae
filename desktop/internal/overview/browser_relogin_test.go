@@ -1600,7 +1600,7 @@ func TestOrdinaryClaudeBrowserReloginInOverview(t *testing.T) {
 }
 
 func TestOrdinaryClaudeBrowserReloginKeepsTerminalFallback(t *testing.T) {
-	copyLabel := func(a *App) string { return a.text("reloginClaudeGlobalCopy") }
+	copyLabel := func(a *App) string { return a.text("reloginClaudeTerminalCopy") }
 	t.Run("dormant preview", func(t *testing.T) {
 		j := newGlobalClaudeJourney(t)
 		j.open()

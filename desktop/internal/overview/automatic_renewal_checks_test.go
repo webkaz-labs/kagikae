@@ -75,7 +75,6 @@ func TestAutomaticRenewalRejectsInvalidChecks(t *testing.T) {
 		{"Codex stopped job reported running", []byte(`{"schema_version":1,"status":"enabled","running":true,"reason":"job_binding_stale"}`), false},
 		{"Claude stopped job while active", automaticStatusJSON("active", "job_binding_stale", ""), true},
 		{"unknown result", automaticStatusJSON("active", "", "", check(`"result":"fixed"`)), true},
-		{"unknown check reason", automaticStatusJSON("active", "", "", check(`"result":"not_due","reason":"profile_moved"`)), true},
 		{"path name", automaticStatusJSON("active", "", "", strings.Replace(automaticCheckMain, `"main"`, `"../main"`, 1)), true},
 		{"flag name", automaticStatusJSON("active", "", "", strings.Replace(automaticCheckMain, `"main"`, `"--main"`, 1)), true},
 		{"email as name", automaticStatusJSON("enabled", "", "", strings.Replace(automaticCheckMain, `"main"`, `"you@example.com"`, 1)), false},

@@ -6,9 +6,10 @@ import (
 
 // renewalAttentionTokens maps each check result or reason that automatic
 // renewal cannot fix without a person to its menu bar wording. A new token
-// from the CLI, such as a rejected login, adds a row here and its text.
+// from the CLI adds a row here and its text.
 var renewalAttentionTokens = map[string]string{
-	"relogin_needed": "renewalAttention:relogin_needed",
+	"relogin_needed":            "renewalAttention:relogin_needed",
+	automaticCheckLoginRejected: "renewalAttention:login_rejected",
 }
 
 // MenuBarNotices is the menu bar tooltip's and tray menu's lines after the

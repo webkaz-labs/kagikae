@@ -41,9 +41,7 @@ func decodeClaudeLoginMismatch(raw json.RawMessage) *claudeLoginMismatch {
 		return nil
 	}
 	finding := &claudeLoginMismatch{account: wire.Account, signedInAs: wire.SignedInAs}
-	if slices.Equal(wire.ReloginCommand, []string{"kae", "relogin", "claude", wire.Account}) {
-		finding.command = strings.Join(wire.ReloginCommand, " ")
-	}
+	finding.command = claudeReloginCommandLine(wire.Account, wire.ReloginCommand)
 	return finding
 }
 
@@ -110,12 +108,7 @@ func (a *App) claudeLoginMismatchDetail(c *ui.Context, row Account) {
 			if current := a.claudeLoginMismatchFor(row); current == nil || current.command != command {
 				return
 			}
-			c.WriteClipboardThen(command, func(err error) {
-				*feedback = "reloginClaudeGlobalCopied"
-				if err != nil {
-					*feedback = "reloginClaudeGlobalCopyFailed"
-				}
-			})
+			copyReloginCommand(c, command, feedback)
 		})
 		if *feedback != "" {
 			ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)

@@ -471,7 +471,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 	}
 	if a.canCopyClaudeRelogin(row) && (a.ordinaryClaudeReloginDue(row) || !a.canBrowserRelogin(row)) {
-		a.claudeGlobalReloginView(c, row, false)
+		a.claudeTerminalReloginView(c, row, false)
 	}
 	a.sessionDisclosure(c, "management-relogin-cli-help", a.text("reloginCLIHelp"), &a.managementReloginHelpOpen)
 	if !a.managementReloginHelpOpen {
@@ -513,12 +513,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 					claudeReloginCommand(row) != path.command {
 					return
 				}
-				c.WriteClipboardThen(path.command, func(err error) {
-					*feedback = "reloginClaudeGlobalCopied"
-					if err != nil {
-						*feedback = "reloginClaudeGlobalCopyFailed"
-					}
-				})
+				copyReloginCommand(c, path.command, feedback)
 			})
 			if *feedback != "" {
 				ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
@@ -545,11 +540,46 @@ func (a *App) canCopyClaudeRelogin(row Account) bool {
 // re-login of the row's account: the app never composes the command itself
 // (desktop/DESIGN.md).
 func claudeReloginCommand(row Account) string {
-	if row.Tool != "claude" || !(switchTarget{Tool: row.Tool, Account: row.Name, Mode: switchIsolated}).eligible() ||
-		!slices.Equal(row.ReloginCommand, []string{"kae", "relogin", "claude", row.Name}) {
+	if row.Tool != "claude" || !(switchTarget{Tool: row.Tool, Account: row.Name, Mode: switchIsolated}).eligible() {
 		return ""
 	}
-	return strings.Join(row.ReloginCommand, " ")
+	return claudeReloginCommandLine(row.Name, row.ReloginCommand)
+}
+
+// claudeReloginCommandLine is argv as one command line when it is exactly the
+// CLI's named Claude re-login of account, and "" otherwise.
+func claudeReloginCommandLine(account string, argv []string) string {
+	if !slices.Equal(argv, []string{"kae", "relogin", "claude", account}) {
+		return ""
+	}
+	return strings.Join(argv, " ")
+}
+
+// ordinaryClaudeReloginCommand is the CLI's re-login for an ordinary sign-in
+// reminder without a managed-login reference: the global login of the active
+// account, which ordinary terminals read then (docs/CLI.md § Recovery
+// guidance). The named form would renew the managed login instead.
+const ordinaryClaudeReloginCommand = "kae relogin claude"
+
+// claudeTerminalReloginCommand is what the terminal re-login copies for row:
+// the ordinary re-login while the ordinary sign-in reminder is due, otherwise
+// the CLI's relogin_command.
+func (a *App) claudeTerminalReloginCommand(row Account) string {
+	if a.ordinaryClaudeReloginDue(row) {
+		return ordinaryClaudeReloginCommand
+	}
+	return claudeReloginCommand(row)
+}
+
+// copyReloginCommand writes command to the clipboard and leaves the result
+// line the caller shows in feedback.
+func copyReloginCommand(c *ui.Context, command string, feedback *string) {
+	c.WriteClipboardThen(command, func(err error) {
+		*feedback = "reloginCommandCopied"
+		if err != nil {
+			*feedback = "reloginCommandCopyFailed"
+		}
+	})
 }
 
 // selectedGlobalAccount reports the recorded active account of the shared
@@ -563,20 +593,20 @@ func (a *App) selectedGlobalAccount(row Account) bool {
 	return mode == "shared" && active == row.Name
 }
 
-const claudeGlobalReloginCopyFocus = "copy-claude-global-relogin"
+const claudeReloginCopyFocus = "copy-claude-relogin"
 
-func (a *App) claudeGlobalReloginView(c *ui.Context, row Account, inline bool) {
+func (a *App) claudeTerminalReloginView(c *ui.Context, row Account, inline bool) {
 	t := c.Theme()
 	section := ui.Column(c.Key(a.reloginGuideGeneration)).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface)
 	feedback := ui.Local(section, "copy", func() string { return "" })
 	section.Children(func() {
-		ui.Text(c, a.text("reloginClaudeGlobal")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
-		hint := a.text("reloginClaudeGlobalHint")
+		ui.Text(c, a.text("reloginClaudeTerminal")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
+		hint := a.text("reloginClaudeTerminalHint")
 		if !inline || a.ordinaryClaudeReloginDue(row) {
 			ui.Text(c, hint).FillWidth().FontSize(t.Rem(.85))
 		}
-		key := claudeGlobalReloginCopyFocus
-		button := actionButton(c.Key(key), "copy", a.text("reloginClaudeGlobalCopy"), true).
+		key := claudeReloginCopyFocus
+		button := actionButton(c.Key(key), "copy", a.text("reloginClaudeTerminalCopy"), true).
 			Description(hint).Tooltip(hint).HandleInput(ignoreRepeatedActivation)
 		if inline {
 			button.FocusBind(&a.focusTarget, key)
@@ -584,18 +614,12 @@ func (a *App) claudeGlobalReloginView(c *ui.Context, row Account, inline bool) {
 		button.Disabled(a.mutationRunning()).OnClick(func() {
 			current := a.managementReloginGuide && a.managementOrigin == reloginGuidePrefix+row.key()
 			if inline {
-				current = a.inlineReloginKey == row.key() && a.canCopyInlineClaudeGlobalRelogin(row)
+				current = a.inlineReloginKey == row.key() && a.canCopyInlineClaudeRelogin(row)
 			}
-			command := claudeReloginCommand(row)
 			if !current || a.mutationRunning() || !a.canCopyClaudeRelogin(row) {
 				return
 			}
-			c.WriteClipboardThen(command, func(err error) {
-				*feedback = "reloginClaudeGlobalCopied"
-				if err != nil {
-					*feedback = "reloginClaudeGlobalCopyFailed"
-				}
-			})
+			copyReloginCommand(c, a.claudeTerminalReloginCommand(row), feedback)
 		})
 		if *feedback != "" {
 			ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)

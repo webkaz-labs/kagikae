@@ -254,7 +254,7 @@ var ordinaryCodexText = map[string]string{
 
 var globalReloginText = map[string]string{
 	"reloginInlineScope":                   "authSnapshot",
-	"reloginBrowserClaudeReady":            "reloginClaudeGlobal",
+	"reloginBrowserClaudeReady":            "reloginClaudeTerminal",
 	"reloginBrowserClaudeInUse":            "reloginGlobalClaudeInUse",
 	"reloginBrowserClaudeBeforeApply":      "reloginGlobalClaudeBeforeApply",
 	"reloginBrowserClaudePreviewOnly":      "reloginGlobalClaudeTerminalOnly",
@@ -1125,6 +1125,6 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	})
 	a.chromeMappingView(c, row)
 	if copyGlobal {
-		a.claudeGlobalReloginView(c, row, false)
+		a.claudeTerminalReloginView(c, row, false)
 	}
 }

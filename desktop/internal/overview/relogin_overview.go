@@ -20,7 +20,7 @@ func (a *App) inlineReloginAccount() (Account, bool) {
 	if a.inlineReloginKey != "" {
 		for _, row := range a.visibleAccounts() {
 			if row.key() == a.inlineReloginKey && a.reloginGuideAvailable(row) &&
-				(a.canBrowserRelogin(row) || a.canCopyInlineClaudeGlobalRelogin(row)) {
+				(a.canBrowserRelogin(row) || a.canCopyInlineClaudeRelogin(row)) {
 				return row, true
 			}
 		}
@@ -43,8 +43,8 @@ func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
 			return
 		}
 	}
-	if a.preferOrdinaryClaudeRelogin(row) || !a.canBrowserRelogin(row) && a.canCopyInlineClaudeGlobalRelogin(row) {
-		a.focusTarget = claudeGlobalReloginCopyFocus
+	if a.preferOrdinaryClaudeRelogin(row) || !a.canBrowserRelogin(row) && a.canCopyInlineClaudeRelogin(row) {
+		a.focusTarget = claudeReloginCopyFocus
 	}
 }
 
@@ -53,7 +53,7 @@ func (a *App) preferOrdinaryClaudeRelogin(row Account) bool {
 		a.browserReloginFor(row.key(), a.browserReloginScope(row, true)) == nil
 }
 
-func (a *App) canCopyInlineClaudeGlobalRelogin(row Account) bool {
+func (a *App) canCopyInlineClaudeRelogin(row Account) bool {
 	if !a.canCopyClaudeRelogin(row) {
 		return false
 	}
@@ -134,7 +134,7 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 					ui.Column(c).FillWidth().Padding(0, inset, inset).Gap(t.Space(1)).Children(func() {
 						ordinaryFirst := a.preferOrdinaryClaudeRelogin(row)
 						if ordinaryFirst {
-							a.claudeGlobalReloginView(c, row, true)
+							a.claudeTerminalReloginView(c, row, true)
 						}
 						if a.canBrowserRelogin(row) {
 							credential := a.reloginScopeText(row.Tool, a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
@@ -151,8 +151,8 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 							}
 							a.browserReloginView(c, row, true)
 						}
-						if !ordinaryFirst && a.canCopyInlineClaudeGlobalRelogin(row) {
-							a.claudeGlobalReloginView(c, row, true)
+						if !ordinaryFirst && a.canCopyInlineClaudeRelogin(row) {
+							a.claudeTerminalReloginView(c, row, true)
 						}
 					})
 				})

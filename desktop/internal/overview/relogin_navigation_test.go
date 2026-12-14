@@ -68,7 +68,7 @@ func TestClaudeGlobalReloginGuideCopiesCLICommand(t *testing.T) {
 	}
 	openAdvancedReloginIfAvailable(t, a, view)
 	guide := ui.NewTester(a.ManagementView, 360, 600)
-	copyLabel := a.text("reloginClaudeGlobalCopy")
+	copyLabel := a.text("reloginClaudeTerminalCopy")
 	if runtime.GOOS == "darwin" {
 		if guide.HasText(copyLabel) || guide.HasText(a.text("reloginBrowserVerify")) {
 			t.Fatal("alternate sign-in actions must start collapsed", guide.Texts())
@@ -77,16 +77,16 @@ func TestClaudeGlobalReloginGuideCopiesCLICommand(t *testing.T) {
 			t.Fatal("temporary Chrome verification must remain a separate action", err, guide.Texts())
 		}
 	}
-	if !guide.HasText(a.text("reloginClaudeGlobal")) {
+	if !guide.HasText(a.text("reloginClaudeTerminal")) {
 		t.Fatal("the copy action needs visible global scope", guide.Texts())
 	}
 	guide.SetClipboard("existing")
 	guide.FailClipboard(errors.New("fixture denied copying"))
-	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "existing" || !guide.HasText(a.text("reloginClaudeGlobalCopyFailed")) {
+	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "existing" || !guide.HasText(a.text("reloginCommandCopyFailed")) {
 		t.Fatal("denied copy did not preserve the clipboard and show feedback", err, guide.Texts())
 	}
 	guide.FailClipboard(nil)
-	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "kae relogin claude side" || !guide.HasText(a.text("reloginClaudeGlobalCopied")) {
+	if err := guide.Click(copyLabel); err != nil || guide.Clipboard() != "kae relogin claude side" || !guide.HasText(a.text("reloginCommandCopied")) {
 		t.Fatal("the copy action did not copy the CLI's relogin_command", err, guide.Clipboard(), guide.Texts())
 	}
 	a.setManagementSection(managementAccount)
@@ -128,7 +128,7 @@ func TestClaudeGlobalReloginGuideCopiesCLICommand(t *testing.T) {
 				a.enterReloginGuide(tc.key, reloginFromOverview)
 			}
 			guide.Frame()
-			if guide.HasText(copyLabel) || guide.HasText(a.text("reloginClaudeGlobalCopied")) {
+			if guide.HasText(copyLabel) || guide.HasText(a.text("reloginCommandCopied")) {
 				t.Fatal("the wrong guide showed the global Claude handoff", guide.Texts())
 			}
 		})
@@ -202,7 +202,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		t.Fatal(err, view.Texts())
 	}
 	view.Frame()
-	if !view.Focused(a.text("reloginClaudeGlobalCopy")) {
+	if !view.Focused(a.text("reloginClaudeTerminalCopy")) {
 		t.Fatal("the ordinary panel did not focus the global command", view.Texts())
 	}
 	view.Key(0, ui.KeyEscape)
@@ -225,7 +225,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		}
 		view.Frame()
 		cancelLabel := a.text("reloginBrowserCancel")
-		if !view.Focused(cancelLabel) || !view.HasText(a.text("reloginClaudeGlobal")) {
+		if !view.Focused(cancelLabel) || !view.HasText(a.text("reloginClaudeTerminal")) {
 			t.Fatal("the managed Cancel action and ordinary command did not coexist", view.Texts())
 		}
 		if err := view.Click(cancelLabel); err != nil || browserCtx.Err() == nil {
@@ -244,7 +244,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 			t.Fatal(err, view.Texts())
 		}
 		view.Frame()
-		copyLabel := a.text("reloginClaudeGlobalCopy")
+		copyLabel := a.text("reloginClaudeTerminalCopy")
 		if !view.Focused(a.text("reloginBrowserReview")) {
 			t.Fatal("the ordinary estimate displaced the managed primary action", view.Texts())
 		}
@@ -275,7 +275,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 	}
 	view.KeyDown(ui.KeyEnter)
 	view.Frame()
-	if !view.Focused(a.text("reloginClaudeGlobalCopy")) {
+	if !view.Focused(a.text("reloginClaudeTerminalCopy")) {
 		t.Fatal("the ordinary command did not open and receive focus when browser re-login was unavailable", view.Texts())
 	}
 	view.KeyRepeat(0, ui.KeyEnter)
@@ -493,7 +493,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if tc.tool == "claude" {
 				management.SetClipboard("existing")
 				if err := management.Click(a.text("reloginCommandCopy")); err != nil || management.Clipboard() != "kae relogin claude side" ||
-					!management.HasText(a.text("reloginClaudeGlobalCopied")) {
+					!management.HasText(a.text("reloginCommandCopied")) {
 					t.Fatal("terminal recovery did not copy the CLI's relogin_command", err, management.Clipboard())
 				}
 			}

@@ -1149,3 +1149,31 @@ func TestAccountInventoryHoldRefreshFollowsTheListedInventory(t *testing.T) {
 		})
 	}
 }
+
+// While the ordinary sign-in reminder is due, the terminal re-login copies the
+// CLI's ordinary re-login, which renews the global login ordinary terminals
+// read without a managed-login reference; the named form would renew the
+// managed login instead and leave the reminder due.
+func TestOrdinaryClaudeReminderCopiesTheOrdinaryRelogin(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("choosing the command invoked the CLI runner")
+		return runner.ReadResult{}, nil
+	})
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	a.Accounts = []Account{{
+		Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale",
+		QuotaGeneration: generation, ReloginCommand: claudeCommand("main"),
+	}}
+	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryReloginAccount: "main", ordinaryReloginGeneration: generation}
+	main := a.Accounts[0]
+	if !a.ordinaryClaudeReloginDue(main) {
+		t.Fatal("the fixture's reminder is not due")
+	}
+	if got := a.claudeTerminalReloginCommand(main); got != "kae relogin claude" {
+		t.Fatalf("due reminder copies %q", got)
+	}
+	a.claudeRenewal.report.ordinaryReloginAccount = ""
+	if got := a.claudeTerminalReloginCommand(main); got != "kae relogin claude main" {
+		t.Fatalf("without the reminder it copies %q", got)
+	}
+}

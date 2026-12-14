@@ -2147,12 +2147,13 @@ Slices, in order:
    and the fake both pass. The canned-response fake stays until the adapters move.
 4. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
    `secret` (the seam it uses is in [ARCHITECTURE.md](ARCHITECTURE.md)
-   § Layering), `adapter.Env.Proc` as the carrier and `keychain`. Still to move:
+   § Layering), `adapter.Env.Proc` as the carrier, `keychain` and the test doubles
+   of those calls. Still to move:
    `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and
    the owned stdio through `proc.Opener`. The exec guard, the lock and lease
    stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
    `QueryWithEnv` stay kae's. Open:
-   - **The carrier into adapters (K7d).** The single carrier is
+   - **The carrier into adapters.** The single carrier is
      `adapter.Env.Proc`: after the moves a program reaches a process only
      through `Env.Proc`, with no `App` field, no context-carried runner and no
      package variable. `keychain` is a value type built from it
@@ -2169,25 +2170,35 @@ Slices, in order:
      literal of `relogin_verify_browser.go`) read no Keychain item: they derive
      a path, an environment judgement or a name. A new
      use of `Env.Keychain()` on one of them refuses with `keychain.ErrNoRunner`.
-     K7d replaces the test simulators below.
-   - **The bridge in `cmd`'s tests.** `cmd`'s test Apps set `Env.Proc` to a
-     `testProc` over `runnertest.DefaultProc`, which answers through
-     `runner.Default`, so its fail-loud guard and the stateful `security`
-     doubles serve `secret` and `keychain` alike; `testProc` itself answers
-     `security show-keychain-info` (usable unless a test sets the package
-     variable `loginKeychainAnswer`, as `stubLoginKeychain` does; K7d removes it,
-     and no test that calls `t.Parallel` may use it). `cmd`'s tests still install `security` simulators through
-     `runner.With`; replacing those with per-`App` `proc.Runner` doubles
-     is its own slice (K7d). `runnertest.DefaultProc` goes when the last unmoved
-     `runner.Run` callers (`desktopapp`, `adapter/cursor`, the `cmd` git and
-     mise calls) do.
+   - **The doubles of the moved calls in tests.** A `cmd` test App's `Env.Proc`
+     is the package's `testProc` (`integration_test.go`). It answers
+     `security show-keychain-info` itself (usable, unless `stubLoginKeychain` gives
+     that App another answer; a command that builds its own App takes the
+     answer from `sameProc(app)`), sends every other call to the double a test
+     installs with `useProc`, and panics when there is none, so no call through
+     `Env.Proc` reaches `runner.Default` or `runner.With`. A double is
+     `runnertest.SecurityFake` (one canned reply, every argv kept; it refuses a
+     program other than `security` in `runner.SystemDir`), a stateful
+     simulator written as answers and adapted with `runnertest.AnswerProc`, or an
+     `Expect` behind `runnertest.Proc`. `adapter` tests set the double as
+     `env.Proc` and `artifact` tests build their `keychain.Keychain` from it.
+     `runner.With` still serves the unmoved call sites: the `cmd` git and mise
+     calls, `desktopapp`, `adapter/cursor` (`cursor-agent status`), `launchctl`
+     and the probes behind `RunWithEnv`. `runnertest.DefaultProc` has no user
+     left and goes when the last of those moves.
+   - **The next move.** `adapter/cursor`: its one `runner.Run` call is
+     `cursor-agent status`, so its tests move to `Expect` and `cmd`'s
+     `cursorAgentLoggedIn` goes. Then `desktopapp`, the `cmd` git and mise
+     calls, the `RunWithEnv` probes, `Launch` and the owned stdio. The last move
+     deletes `DefaultProc`, `Proc`, `Fake`, `Answer`, `AnswerProc` and the
+     fail-loud guard of `cmd`'s `TestMain`.
    - **Positional seams.** `QueryBounded` and the owned and leased stdio entry
      points still take `dir` apart from a `Request`, and `ExecInteractive` (the
      exec guard) takes no directory; move each when its adapter moves.
    - **The legacy fakes.** `runnertest.Fake` (canned reply) and
      `runnertest.Answer` (adapts a fake written as `(stdout, stderr, code)`
-     answers) check no `Dir` or `Env`; new tests use `runnertest.Expect`. Delete
-     both once no test uses them. `runnertest.Proc` and `TestRunnerConformance`
+     answers; `runnertest.AnswerProc` is its `proc.Runner` form) check no `Dir` or
+     `Env`; new tests use `runnertest.Expect`. Delete them once no test uses them. `runnertest.Proc` and `TestRunnerConformance`
      go with `runner.Runner`; a `proc.Runner` double then replaces `Proc`.
    - **Structural test blind spots.** `TestEveryRunnerCallNamesItsDir` reads
      syntax only: a seam passed as a function value (the Herdr query), a dir

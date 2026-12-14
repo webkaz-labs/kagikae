@@ -59,7 +59,9 @@ kagikae/
     testutil/runnertest/  # runner fakes: sequential Expect; legacy Fake and Answer until K7
                           #   (checks name, args, Dir, Env subset, stdin; see
                           #   internal/runner/conformance_test.go); Proc and DefaultProc
-                          #   give them the proc.Runner face (proc_conformance_test.go)
+                          #   give them the proc.Runner face (proc_conformance_test.go);
+                          #   SecurityFake and AnswerProc are proc.Runner doubles of the
+                          #   security calls
     testutil/l10ntest/    # English pin for TestMain, explicit Japanese for one test
     testutil/wsrpctest/   # fake WebSocket peer on a real Unix socket (wsrpc and the probe)
     testutil/jsonkeys/    # key paths an encoder writes for a Go type (key-set goldens)

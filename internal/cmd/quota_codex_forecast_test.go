@@ -229,7 +229,7 @@ func TestOverviewHistoryKeepsOneCodexRoute(t *testing.T) {
 		{"one route", []quotaHistorySample{sample(0, 10, as), sample(10, 20, as)}, []int{0, 10}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			forecasts := overviewQuotaHistory(tc.history, base.Add(time.Hour))[owner]
+			forecasts := overviewQuotaHistory(tc.history, base.Add(time.Hour), nil)[owner]
 			if len(forecasts) != 1 {
 				t.Fatalf("forecasts %+v", forecasts)
 			}

@@ -526,12 +526,6 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 				plan.Identity = claude.ParseOAuthAccountIdentity(savedProfile).Email
 			}
 		}
-		// Read the prior capture's own credential before replacing it.
-		if registered.Tool == tool && registered.Name == accountName && canonicalClaudeQuotaCapture(registered) {
-			if credential, ok := storedPayload(ctx, be, registered, credentialArtifactName(tool)); ok {
-				plan.continueQuota = claudeQuotaContinuation(registered, accountName, credential, app.Now().UTC())
-			}
-		}
 	}
 	if captureValues != nil {
 		_, err = app.persistSnapshot(ctx, be, plan, captureValues)

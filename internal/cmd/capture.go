@@ -203,7 +203,7 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 		CapturedAt: app.Now().UTC(),
 		Artifacts:  map[string]account.Artifact{},
 	}
-	if plan.continueQuota != nil {
+	if continuation := app.claudeQuotaContinuationOf(ctx, be, plan.Tool, plan.Account); continuation != nil {
 		var credential, identityRecord []byte
 		for i, sp := range plan.Specs {
 			switch {
@@ -214,8 +214,8 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 				identityRecord = values[i].Data
 			}
 		}
-		if plan.continueQuota.continues(credential, identityRecord) {
-			acc.QuotaLineage = plan.continueQuota.lineage
+		if continuation.continues(credential, identityRecord) {
+			acc.QuotaLineage = continuation.lineage
 		}
 	}
 	for i, sp := range plan.Specs {

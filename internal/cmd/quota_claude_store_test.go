@@ -669,7 +669,7 @@ func TestClaudeStoreQuotaRecoversRejectedSavedLogin(t *testing.T) {
 			key := toolAccount{constants.ToolClaude, capture.Name}
 			generation := accountGeneration(capture.CapturedAt)
 			persisted.revokeSeed(key, generation)
-			trend := overviewQuotaHistory(persisted.Samples, now)[quotaHistoryOwner{key, generation}]
+			trend := overviewQuotaHistory(persisted.Samples, now, nil)[quotaHistoryOwner{key, generation}]
 			if len(trend) != 1 || len(trend[0].Trend) != 2 {
 				t.Fatalf("revoking the saved source must keep the SDK history visible: %+v", trend)
 			}

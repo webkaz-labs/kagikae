@@ -452,7 +452,7 @@ func (app *App) projectAccountQuotaHistory(ctx context.Context, items []accountI
 			}
 			history.prune(now, false)
 			if opts.trend {
-				projected = overviewQuotaHistory(history.Samples, now)
+				projected = overviewQuotaHistory(history.Samples, now, capturedQuotaGenerations(captured))
 			}
 			previous = previousClaudePeriods(history.Samples, now)
 		}
@@ -494,7 +494,21 @@ func (r *quotaSnapshot) addPreviousClaudePeriods(samples []quotaHistorySample, h
 	}
 }
 
-func overviewQuotaHistory(samples []quotaHistorySample, now time.Time) map[quotaHistoryOwner][]usagelimit.Forecast {
+// capturedQuotaGenerations maps each captured account to its quota generations,
+// the input of overviewQuotaHistory's lineage.
+func capturedQuotaGenerations(captured []account.Account) map[toolAccount]quotaGenerations {
+	lineage := make(map[toolAccount]quotaGenerations, len(captured))
+	for _, acc := range captured {
+		lineage[toolAccount{acc.Tool, acc.Name}] = accountQuotaGenerations(acc)
+	}
+	return lineage
+}
+
+// overviewQuotaHistory projects each registration's trend. With lineage, a
+// sample of an earlier generation of the same registration, observed within its
+// span (quotaGenerations.within), joins the current generation's series, so a
+// verified same-account capture does not cut the chart.
+func overviewQuotaHistory(samples []quotaHistorySample, now time.Time, lineage map[toolAccount]quotaGenerations) map[quotaHistoryOwner][]usagelimit.Forecast {
 	grouped := map[quotaHistoryOwner]map[quotaWindowKey][]quotaHistorySample{}
 	for _, point := range samples {
 		w := point.Window
@@ -506,7 +520,11 @@ func overviewQuotaHistory(samples []quotaHistorySample, now time.Time) map[quota
 			w.Minutes = int(w.Length() / time.Minute)
 			point.Window = w
 		}
-		owner := quotaHistoryOwner{toolAccount{string(point.Tool), point.Account}, point.AccountGeneration}
+		label := toolAccount{string(point.Tool), point.Account}
+		owner := quotaHistoryOwner{label, point.AccountGeneration}
+		if generations := lineage[label]; generations.within(point) {
+			owner.generation = accountGeneration(generations.current())
+		}
 		if grouped[owner] == nil {
 			grouped[owner] = map[quotaWindowKey][]quotaHistorySample{}
 		}
@@ -577,7 +595,11 @@ func historicalQuotaForecast(tool string, points []usagelimit.Sample) usagelimit
 }
 
 func (r *quotaSnapshot) addOverviewHistory(samples []quotaHistorySample) {
-	projected := overviewQuotaHistory(samples, r.ObservedAt)
+	lineage := make(map[toolAccount]quotaGenerations, len(r.Accounts))
+	for _, row := range r.Accounts {
+		lineage[toolAccount{string(row.Tool), row.Account}] = row.lineage
+	}
+	projected := overviewQuotaHistory(samples, r.ObservedAt, lineage)
 	for i := range r.Accounts {
 		row := &r.Accounts[i]
 		row.QuotaGeneration = row.generation

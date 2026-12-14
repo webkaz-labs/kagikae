@@ -1,20 +1,22 @@
 package cmd
 
 import (
+	"context"
 	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 // quotaLineageMax bounds account.QuotaLineage. Earlier entries are dropped
 // first; retention already makes them unobservable after two weeks.
 const quotaLineageMax = 16
 
-// quotaContinuation lets a named ordinary Claude relogin continue the quota
-// history of the registration it replaces. Each capture keeps its own
+// quotaContinuation lets a Claude capture continue the quota history of the
+// registration it replaces when the credentials prove the same account. Each capture keeps its own
 // generation: history samples are never rewritten and the request scope and
 // cache still follow CapturedAt. A forecast series crosses into an earlier
 // generation only as quotaSeries.carry and comparableQuotaSamples allow.
@@ -57,6 +59,26 @@ func claudeQuotaContinuation(replaced account.Account, name string, replacedCred
 		lineage = lineage[len(lineage)-quotaLineageMax:]
 	}
 	return &quotaContinuation{digest: replaced.ClaudeIdentityDigest, attribution: attribution, lineage: lineage}
+}
+
+// claudeQuotaContinuationOf reads the registration that a capture of tool/name
+// is about to replace, with the credential it saved. persistSnapshot calls it
+// before the new payload is stored, so every Claude capture over an existing
+// registration (re-login, add, either recapture) can carry its quota history;
+// continues decides whether the new capture proves the same account.
+func (app *App) claudeQuotaContinuationOf(ctx context.Context, be secret.Backend, tool, name string) *quotaContinuation {
+	if tool != constants.ToolClaude {
+		return nil
+	}
+	replaced, found, err := account.Load(app.Paths.AccountDir(tool, name))
+	if err != nil || !found || !canonicalClaudeQuotaCapture(replaced) {
+		return nil
+	}
+	credential, ok := storedPayload(ctx, be, replaced, credentialArtifactName(tool))
+	if !ok {
+		return nil
+	}
+	return claudeQuotaContinuation(replaced, name, credential, app.Now().UTC())
 }
 
 // continues reports whether the replacement credential names the replaced

@@ -4345,7 +4345,8 @@ match consecutive readings of the same registered account, including when
 history is empty. Cached-only account reads and overview watches can also
 include `quota_history`.
 The optional read-only history projection contains at most twelve observations for each
-standard quota window in the registered account's current capture generation.
+standard quota window in the registered account's current capture generation and the
+earlier ones listed in `quota_lineage` ([DATA-MODEL.md](DATA-MODEL.md) § Quota history).
 Each entry uses the forecast shape and describes the latest recorded segment.
 `latest_resets_at` records the reset from the final `trend` point, when known.
 Any estimate is anchored to that point. A Claude segment may span

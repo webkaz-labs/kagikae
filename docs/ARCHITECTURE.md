@@ -428,8 +428,10 @@ reference between the check and the write; a refusal comes before step 4. Its
 artifacts in steps 4 and 6 are the identity artifacts alone, and the backup also
 records the user settings reference. Step 6 writes the identity, then the reference
 through the writer of [ADAPTERS.md](ADAPTERS.md#user-settings-reference), which takes
-its own lock and the state lock. Step 7 and `kae rollback` write the recorded
-reference back through the same writer. The lease is released with the tool locks.
+its own lock and the state lock. Step 7 and `kae rollback` restore the recorded
+reference through the same writer, under the shared native lease of the account
+whose generation it names ([CLI.md](CLI.md) § kae use Semantics). The lease is
+released with the tool locks.
 
 `kae use <profile>` / `kae use <tool> <account>` (explicit positional) enters
 this transaction directly. Bare `kae use` (no positional, the folded `apply`)

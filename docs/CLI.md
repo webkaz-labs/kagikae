@@ -166,7 +166,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--no-link` | `pin` | leave no `./.config/<tool>` links to this directory's stores, and remove the ones kae made here |
 | `--dry-run` | `add --no-login`, `use`, `pin <tool> <account>`, `run --relink-shared-config`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing |
 | `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
-| `--force` | `use` | skip the checks that stop a switch and name each skipped one in a warning; no check of `kae use` stops a switch now that a Claude switch copies no login (§ kae use Semantics), so the flag is accepted and changes nothing |
+| `--force` | `use` | skip the checks that stop a switch and name each skipped one in a warning; no check of `kae use` can be skipped now that a Claude switch copies no login (§ kae use Semantics), so the flag is accepted and changes nothing; the refusals that remain, such as `managed_login_required` and the Codex turn checks, stop a switch with or without it |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--no-color` | all | disable color in human text output |
 | `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each window's absolute reset time and reading's age (§ Subscription windows in listings); `--json` is unchanged |
@@ -263,7 +263,12 @@ matches.
   absence, beside the identity. A failed switch and `kae rollback` write the
   recorded value back; an entry that was absent comes back as an empty value,
   which selects the ordinary login, because a running Claude keeps the last
-  value of a removed entry. A running Claude, open conversations included,
+  value of a removed entry. A recorded generation of an account's managed login
+  comes back as the generation the account selects at the restore, resolved and
+  checked under its shared native lease as the switch does, since a relogin can
+  have moved the selection since the backup; with no selected managed login the
+  restore stops with exit `10`, naming
+  `kae relogin claude <account> --scope shared-config`. A running Claude, open conversations included,
   takes the new reference at its next turn. The switch records the selected
   generation's item revision with the observer `use`
   ([DATA-MODEL.md](DATA-MODEL.md) § Claude login revisions). The snapshot no
@@ -359,8 +364,9 @@ matches.
   target's account store owns the conditions.
 
   If the account being switched **to** needs a re-login (expired with no usable
-  refresh token, or emptied by the tool), kae warns, except for claude (above), and still proceeds; a snapshot
-  whose refresh token is still usable proceeds silently — the tool self-refreshes.
+  refresh token, or emptied by the tool), kae warns, except for claude (above),
+  and still proceeds; a snapshot whose refresh token is still usable proceeds
+  silently — the tool self-refreshes.
   Warnings go to **stderr, before anything is applied**, so they survive a pipe and
   `--quiet` (which suppresses the success report, never a warning), and a switch of
   several tools closes with one roll-up line naming those that need a re-login. The
@@ -1485,7 +1491,10 @@ window when it otherwise launches in the background.
 launches the official login flow (`claude /login`, `codex login`,
 `opencode auth login`, `cursor-agent login`, `copilot login`), captures
 the result into the account, and makes it active — or restores the previous login with
-`--restore`. If the flow exits
+`--restore`. While the real Claude user settings name a managed login (§ kae use
+Semantics), the Claude login gets `--settings` with the empty value of that entry,
+which selects the global login item, so the login lands where kae compares and
+captures it and not in the managed login the settings name. If the flow exits
 without changing the live auth state (login refused, window closed, already
 cancelled), kae refuses to capture and exits `11` (`auth_unchanged`) instead
 of recording a duplicate of the previous account. The message first asks the

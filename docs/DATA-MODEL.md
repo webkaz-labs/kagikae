@@ -603,7 +603,8 @@ name to the new one and keeps `login_dir`. The key `real-home` records the
 reference kae wrote into the real Claude home's user settings
 ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)): `login_dir` is the value
 written, empty after a restore of an absent entry, and `previous` the value it
-replaced, both of which kae treats as its own.
+replaced, both of which kae treats as its own. `previous_absent` is `true` when
+that write replaced no entry; `previous` then names no value of kae's.
 
 The optional `claude_login_places` maps a renamed Claude account to `from`, the
 account name whose shared-run home still holds its managed login
@@ -777,8 +778,9 @@ object, written atomically with mode `0600` under its own lock, with
 Only routes that already write publish an entry: at the moment they publish a
 login deadline observation for the generation, `relogin` (`kae relogin` of a
 managed login), `relogin_watch` (the scheduled browser renewal) and `launch`
-(a managed launch's deadline check: `--shared-config` and `run -i --managed-login`); and `use`, after `kae use` points
-the user settings at the generation. Read-only commands, such as
+(a managed launch's deadline check: `--shared-config` and
+`run -i --managed-login`); and `use`, after `kae use` points the user settings
+at the generation. Read-only commands, such as
 `kae ls`, `kae doctor`, `kae quota`, `kae quota watch --local-only` and the
 Desktop app's reads, neither write the file nor take its lock. The places of an
 account's credential store and of the ordinary login, and the `kae run -s`
@@ -993,11 +995,14 @@ would reject the leading `//` comments. All are omitted for artifacts that do no
 need them and are absent in backups written before the field existed.
 
 A backup of a claude switch that applies by reference, and the pre-rollback backup
-of a rollback to such a backup, also carries `claude_user_settings`, the user settings
-reference ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)) as the backup found
-it: `present` and, when present, `value`, the login directory path. It is no
+of every rollback that covers claude, also carries `claude_user_settings`, the user
+settings reference ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)) as the backup
+found it: `present` and, when present, `value`, the login directory path. It is no
 secret and lives in the metadata. A restore writes it back through the reference
-writer; a backup written before the field existed restores no reference.
+writer as [CLI.md](CLI.md) § kae use Semantics describes. A rollback to a claude
+backup without the field, which a switch that copied the login wrote, turns a
+reference kae wrote into the empty value, which selects the global login item that
+backup restored.
 
 Every field here is a **fact about the captured artifact**, needed to write it
 back. Restore *policy* is deliberately not recorded: whether losing a payload is

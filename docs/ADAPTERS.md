@@ -1715,18 +1715,20 @@ which `kae use` points it at a generation of the account's managed login
 alone at that managed login through `--settings` (§ kae run Semantics in
 [CLI.md](CLI.md)). A running Claude, open conversations included, reads a changed
 value at its next turn. When the entry is removed, a running Claude keeps the
-last value, so kae changes the reference only by writing another value: a
-restore (a failed switch, `kae rollback`) writes the value its backup
-recorded, and an entry the backup recorded as absent comes back as an empty
-value, which selects the ordinary login. Only a restore writes the empty
-value; the `real-home` record then names it, and kae treats it as its own.
+last value, so kae changes the reference only by writing another value; a
+failed switch and `kae rollback` restore it as [CLI.md](CLI.md) § kae use
+Semantics describes. Only such a restore writes the empty value, which selects
+the ordinary login; the `real-home` record then names it, and kae treats it as
+its own.
 
 The writer refuses (exit `10`) a settings file that is a link, that is not a
 regular file of the current user, that has another hard link, whose `env` is
 not an object, or whose entry holds a value kae did not write, and it refuses
 an empty login directory, which would select the ordinary login. A value kae
 wrote is the one the `real-home` record of `claude_managed_bindings` names,
-the one that record replaced ([DATA-MODEL.md](DATA-MODEL.md) § State), or a
+the one that record replaced unless the entry was absent then
+([DATA-MODEL.md](DATA-MODEL.md) § State), so an empty value written by hand over
+an absent entry stays the user's, or a
 generation of a registered account's managed login, which only kae renders;
 the last keeps the reference kae's when an older kae rewrote `state.json`
 without the record. An absent file is created with mode `0600`. The write
@@ -1782,8 +1784,8 @@ home stops with `lock_busy`, and `kae relogin --scope shared-config` reports
 the home's `settings.json` as a local change. A shared-config launch whose
 child is `claude` also passes its credential directory in `--settings`,
 merged with the permission rules the caller supplied, while the real file
-names a credential directory. The native launch adds it the same way with the
-generation as the directory. Both add it after the preparation has fixed the
+names a credential directory. The native launch and `kae run -i
+--managed-login` add it the same way with the generation as the directory. Both add it after the preparation has fixed the
 directory, so the entry is merged into the one `--settings` value the
 shared-config argument rules left.
 
@@ -1807,7 +1809,19 @@ Other readers treat the reference as kae's generated content:
 - kae records when a managed login item changed in
   `claude-login-revisions.json` ([DATA-MODEL.md](DATA-MODEL.md) § Claude
   login revisions) when a writing route publishes its deadline observation
-  and after `kae use` writes the reference, without any credential value.
+  and after `kae use` writes the reference, without any credential value;
+- the authentication override checks leave a value kae wrote out where the
+  route does not follow it: the activation of a managed login (its relogin, the
+  scheduled browser renewal and the Desktop app's update), whose settings come
+  from a copy without the entry; a named global relogin; and the managed
+  launches (`--shared-config` and `run -i --managed-login`), including one
+  started from the home directory, where the real file is also the project's
+  settings. A fixed-store launch, a directory-scope relogin and the read of the
+  ordinary login's deadline still count it;
+- the official Claude login of `kae add` (a new account or `--restore`) and of
+  `kae relogin claude <account> --scope global` gets `--settings` with the empty
+  value of the entry while the real file names a credential directory, so the
+  login lands in the global login item that kae compares and captures.
 
 ### Per-directory shared bind (`kae pin -s`)
 

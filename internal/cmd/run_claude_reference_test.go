@@ -36,7 +36,7 @@ func newRunClaudeFixture(t *testing.T, env targetRecaptureEnv, enrolled ...strin
 		mustExit(t, constants.ExitOK, code, out)
 	}
 	for _, name := range enrolled {
-		enrollClaudeManagedLogin(t, app, name, name)
+		enrollClaudeManagedLogin(t, app, name)
 	}
 	if slices.Contains(enrolled, "side") {
 		code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "side") })

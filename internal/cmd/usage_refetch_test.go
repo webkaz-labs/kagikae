@@ -244,7 +244,7 @@ func TestSwitchKeepsTheSharedHomeReadingWithTheOutgoingAccount(t *testing.T) {
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("capture side: %s", out)
 	}
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	enrollClaudeManagedLogin(t, app, "side")
 	st := state.New()
 	st.Active[constants.ToolClaude] = "main"
 	if err := state.Save(app.Paths.StateFile(), st); err != nil {

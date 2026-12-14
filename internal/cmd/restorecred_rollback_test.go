@@ -161,8 +161,7 @@ func TestRunSharedSkipsOnlyTheToolWhoseCredentialWasSuperseded(t *testing.T) {
 	codexAuth := filepath.Join(app.Env.Home, ".codex", "auth.json")
 	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{"claude": "main", "codex": "main"}}
 
-	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
-	enrollClaudeManagedLogin(t, app, "main", "main")
+	captureClaudeManaged(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
 	seedCodex(t, app, "codex-main-token")
 	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
 	mustExit(t, constants.ExitOK, code, out)

@@ -186,11 +186,6 @@ func TestSwitchCoalescesKeychainReads(t *testing.T) {
 	identity := func(name string) {
 		writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+fixtureClaudeOAuth(name)+`}`)
 	}
-	// The home Claude has run in, which the user settings a switch writes live in.
-	if err := os.MkdirAll(filepath.Join(app.Env.Home, ".claude"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
 	sim.present = true
 	sim.account = "me"
 	sim.payload = `{"claudeAiOauth":{"accessToken":"` + sideToken + `"}}`
@@ -198,7 +193,7 @@ func TestSwitchCoalescesKeychainReads(t *testing.T) {
 	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("capture side: %s", out)
 	}
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	enrollClaudeManagedLogin(t, app, "side")
 	// Captured last, so main is active with its own login in the global item.
 	main := `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`
 	sim.payload = main

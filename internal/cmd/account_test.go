@@ -29,7 +29,7 @@ func captureClaude(t *testing.T, app *App, accountName, token string) {
 	mustExit(t, constants.ExitOK, code, out)
 	// A shared switch points the user settings at the account's managed login, so
 	// a captured account gets one.
-	seedClaudeGeneration(t, app, accountName, accountName, managedSourceFirst, true)
+	enrollClaudeManagedLogin(t, app, accountName)
 }
 
 // writeConfigFile writes config.toml to the app's config path and reloads it

@@ -157,7 +157,7 @@ func TestClaudeSwitchGivesNoSnapshotFreshnessWarning(t *testing.T) {
 			seedClaude(t, app, mainToken, "target-uuid")
 			seedClaudeOAuth(t, app, tc.oauth(app.Now()))
 			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "target") })
-			enrollClaudeManagedLogin(t, app, "target", "target")
+			enrollClaudeManagedLogin(t, app, "target")
 			seedClaude(t, app, sideToken, "side-uuid")
 			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "current") })
 
@@ -276,7 +276,7 @@ func TestSwitchAwaySkipsRecaptureAfterOutsideLogin(t *testing.T) {
 
 	seedClaude(t, app, sideToken, "side-uuid")
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	enrollClaudeManagedLogin(t, app, "side")
 	// Captured last, so main is active with its own login live.
 	seedClaude(t, app, mainToken, "main-uuid")
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
@@ -317,7 +317,7 @@ func TestSwitchAwaySkipsRecaptureWhenLiveCredentialIsDead(t *testing.T) {
 	identity("side")
 	seedClaudeOAuth(t, app, `{"accessToken":"side-live","refreshToken":"r","expiresAt":1800000000000}`)
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	enrollClaudeManagedLogin(t, app, "side")
 	// Captured last, so main is active with its own login live.
 	identity("main")
 	seedClaudeOAuth(t, app, `{"accessToken":"main-live","refreshToken":"r","expiresAt":1800000000000}`)
@@ -661,7 +661,7 @@ func TestSwitchAwayIdentityRecordsThatCannotBeCompared(t *testing.T) {
 
 			seedClaude(t, app, sideToken, "side-uuid")
 			captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-			enrollClaudeManagedLogin(t, app, "side", "side")
+			enrollClaudeManagedLogin(t, app, "side")
 			// Captured by hand: seedClaude would write a well-formed identity, and what
 			// this test needs recorded is one that is not an account record. Captured
 			// last, so main is active with that payload live, as a capture leaves it.
@@ -741,7 +741,7 @@ func TestSwitchAwayLeavesACopyItCannotOrderLive(t *testing.T) {
 
 	seedClaude(t, app, sideToken, "side-uuid")
 	captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") })
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	enrollClaudeManagedLogin(t, app, "side")
 	// Captured last, so main is active with its own login live.
 	seedClaudeOAuth(t, app, dated)
 	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"),

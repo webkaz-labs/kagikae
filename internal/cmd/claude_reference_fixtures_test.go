@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -16,12 +17,34 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// enrollClaudeManagedLogin selects a managed login for claude/account that signs in
-// as identity's fixture account (fixtureClaudeOAuth: identity+"-uuid"), which a
-// shared claude switch requires of its target.
-func enrollClaudeManagedLogin(t *testing.T, app *App, account, identity string) {
+// enrollClaudeManagedLogin selects a managed login generation for claude/account,
+// signed in as the account seedClaude(…, account+"-uuid") or captureClaude records,
+// which a shared claude switch requires of its target (docs/CLI.md § kae use
+// Semantics). The real home gets its ~/.claude, whose user settings the switch
+// writes. It returns the generation's canonical path: the value the user settings
+// reference names after a switch to the account. A generation that signs in as
+// another account is seedClaudeGeneration's.
+func enrollClaudeManagedLogin(t *testing.T, app *App, account string) string {
 	t.Helper()
-	seedClaudeGeneration(t, app, account, identity, managedSourceFirst, true)
+	prepareClaudeReferenceHome(t, app)
+	return canonicalPath(t, seedClaudeGeneration(t, app, account, account, managedSourceFirst, true))
+}
+
+// captureClaudeManaged is captureClaudeAt followed by enrollClaudeManagedLogin: an
+// account a shared claude switch can select.
+func captureClaudeManaged(t *testing.T, app *App, account, token string, expiresAt time.Time) {
+	t.Helper()
+	captureClaudeAt(t, app, account, token, expiresAt)
+	enrollClaudeManagedLogin(t, app, account)
+}
+
+// prepareClaudeReferenceHome creates the real home's ~/.claude, which holds the user
+// settings a shared claude switch writes.
+func prepareClaudeReferenceHome(t *testing.T, app *App) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(app.claudeUserSettingsPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // backupClaudeCredential takes the backup a transaction that copies claude's saved
@@ -68,16 +91,13 @@ func pointClaudeSettingsAtTheOrdinaryLogin(t *testing.T, app *App) {
 	}
 }
 
-// enrollClaudeManagedLogins selects a managed login generation for each named claude
-// account, signed in as the account seedClaude(…, name+"-uuid") or captureClaude
-// records, so kae use claude applies by reference (docs/CLI.md § kae use
-// Semantics). It returns each generation's canonical path: the value the user
-// settings reference names after a switch to that account.
+// enrollClaudeManagedLogins is enrollClaudeManagedLogin for each named account,
+// keyed by name.
 func enrollClaudeManagedLogins(t *testing.T, app *App, names ...string) map[string]string {
 	t.Helper()
 	generations := map[string]string{}
 	for _, name := range names {
-		generations[name] = canonicalPath(t, seedClaudeGeneration(t, app, name, name, managedSourceFirst, true))
+		generations[name] = enrollClaudeManagedLogin(t, app, name)
 	}
 	return generations
 }
@@ -93,35 +113,34 @@ func claudeSettingsRef(t *testing.T, app *App) claudeUserSettingsRef {
 	return ref
 }
 
-// seedManagedLoginsOf selects a managed login generation for each named claude
-// account, signed in as the identity that account's capture saved, so a shared
-// claude switch can point the user settings at it (docs/CLI.md § kae use
-// Semantics). The real home gets its ~/.claude, whose user settings the switch
-// writes. It returns the generations in the order of names.
-func seedManagedLoginsOf(t *testing.T, app *App, names ...string) []string {
+// wantClaudeSettingsRef fails t unless the credential directory entry of the real
+// Claude user settings is want; what names the step that should have left it.
+func wantClaudeSettingsRef(t *testing.T, app *App, want claudeUserSettingsRef, what string) {
+	t.Helper()
+	if got := claudeSettingsRef(t, app); got != want {
+		t.Fatalf("%s: the user settings reference = %+v, want %+v", what, got, want)
+	}
+}
+
+// seedManagedLoginsOf is enrollClaudeManagedLogin for each named account of a
+// fixture whose captures do not follow seedClaude's identities: each generation
+// signs in as the identity that account's capture saved.
+func seedManagedLoginsOf(t *testing.T, app *App, names ...string) {
 	t.Helper()
 	be := testBackend(t, app)
-	if err := os.MkdirAll(filepath.Dir(app.claudeUserSettingsPath()), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	dirs := make([]string, 0, len(names))
+	prepareClaudeReferenceHome(t, app)
 	for _, name := range names {
 		ref := account.SecretRef(constants.ToolClaude, name, claudeadapter.OAuthIdentityArtifact)
 		identity, found, err := be.Get(context.Background(), ref)
 		if err != nil || !found {
 			t.Fatalf("claude/%s saved no identity to sign its managed login in as (found=%v, err=%v)", name, found, err)
 		}
-		root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(name))
-		dir := filepath.Join(root, managedSourceFirst)
-		writeFile(t, filepath.Join(dir, claudeRunConfigName), `{"oauthAccount":`+string(identity)+`}`)
-		writeFile(t, filepath.Join(root, claudeNativeSelectorName), managedSourceFirst+"\n")
-		dirs = append(dirs, dir)
+		seedClaudeGenerationAs(t, app, name, string(identity), managedSourceFirst, true)
 	}
-	return dirs
 }
 
 // wantClaudeReference fails t unless the real user settings point ordinary claude
-// at the managed login seedManagedLoginsOf selected for claude/account: what a
+// at the managed login enrollClaudeManagedLogin selected for claude/account: what a
 // shared claude switch to that account leaves live (docs/ADAPTERS.md § User
 // settings reference).
 func wantClaudeReference(t *testing.T, app *App, account string) {

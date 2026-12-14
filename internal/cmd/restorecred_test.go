@@ -173,8 +173,7 @@ func TestSwitchAwayKeepsASnapshotNewerThanTheLiveStore(t *testing.T) {
 	opts := commonOpts{Format: formatText}
 	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 
-	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 2*time.Hour))
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	captureClaudeManaged(t, app, "side", sideToken, expiryIn(app, 2*time.Hour))
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 3*time.Hour))
 	// What a rollback leaves: an older copy of main's own login in the live store,
 	// with main's identity cache still beside it (so attribution confirms and only
@@ -210,8 +209,7 @@ func TestRollbackWarnsWhenTheSnapshotHoldsALaterCopy(t *testing.T) {
 	// two the same deadline made the live candidate lose on a tie, so this test proved
 	// nothing about attribution and the snapshot branch would have been chosen either way
 	// (review finding, measured 2026-08-05).
-	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 4*time.Hour))
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	captureClaudeManaged(t, app, "side", sideToken, expiryIn(app, 4*time.Hour))
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
 	// A backup that recorded the live main login, so active_before names main, and
 	// then a switch away.
@@ -335,8 +333,7 @@ func TestSwitchAwayKeepsAUsableSnapshotOverATombstone(t *testing.T) {
 	opts := commonOpts{Format: formatText}
 	now := app.Now()
 
-	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 2*time.Hour))
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	captureClaudeManaged(t, app, "side", sideToken, expiryIn(app, 2*time.Hour))
 	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
 	// Blank tokens with both deadlines already past: usable-looking structure, nothing
 	// left to authenticate or refresh with.

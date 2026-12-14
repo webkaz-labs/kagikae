@@ -33,8 +33,7 @@ func newAccountStoreFixture(t *testing.T) accountStoreFixture {
 	app := overlayTestApp(t)
 	boundDir, storeDir, storeFile := pinWithIdentifiedClaude(t, app, modeShared)
 	now := app.Now()
-	captureClaudeAt(t, app, "side", sideToken, now.Add(time.Hour))
-	enrollClaudeManagedLogin(t, app, "side", "side")
+	captureClaudeManaged(t, app, "side", sideToken, now.Add(time.Hour))
 	code, out := captureStdout(t, func() int {
 		return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side")
 	})
@@ -56,7 +55,7 @@ func (f accountStoreFixture) snapshot(t *testing.T) string {
 // reads main's credential store too, so a store with it is never one nothing reads.
 func (f accountStoreFixture) enrollMain(t *testing.T) {
 	t.Helper()
-	enrollClaudeManagedLogin(t, f.app, "main", "main")
+	enrollClaudeManagedLogin(t, f.app, "main")
 }
 
 // runSharedMain runs `kae run -s claude main`. child, when set, runs as the child; a
@@ -288,7 +287,7 @@ func TestUseSharedTeardownChecksWhatTheIsolatedHomeRefreshed(t *testing.T) {
 	}
 	home := app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main")
 	writeFile(t, dirCredFile(app, constants.ToolClaude, "main", home), claudeOAuthPayload(storeRefreshedToken, now.Add(8*time.Hour)))
-	enrollClaudeManagedLogin(t, app, "main", "main")
+	enrollClaudeManagedLogin(t, app, "main")
 
 	code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
 	mustExit(t, constants.ExitOK, code, out+stderr)

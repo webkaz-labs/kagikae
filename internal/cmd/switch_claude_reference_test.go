@@ -36,7 +36,7 @@ func TestUseClaudeRecapturesNoGlobalLoginWhileTheSettingsNameOne(t *testing.T) {
 					env.setLive(liveClaude(acc.token, acc.name+"-uuid", now.Add(2*time.Hour), now.Add(27*24*time.Hour)), acc.name+"-uuid")
 					code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, acc.name) })
 					mustExit(t, constants.ExitOK, code, out)
-					enrollClaudeManagedLogin(t, app, acc.name, acc.name)
+					enrollClaudeManagedLogin(t, app, acc.name)
 				}
 				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
 				mustExit(t, constants.ExitOK, code, out)

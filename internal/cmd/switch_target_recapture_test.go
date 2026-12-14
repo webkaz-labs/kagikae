@@ -256,8 +256,8 @@ func TestUseRecapturesOnlyTheTargetsOwnLaterLiveLogin(t *testing.T) {
 				env.setLive(liveClaude(sideToken, sideUUID, in(f, 2*time.Hour), in(f, 27*24*time.Hour)), sideUUID)
 				code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, "side") })
 				mustExit(t, constants.ExitOK, code, out)
-				enrollClaudeManagedLogin(t, app, "main", "main")
-				enrollClaudeManagedLogin(t, app, "side", strings.TrimSuffix(sideUUID, "-uuid"))
+				enrollClaudeManagedLogin(t, app, "main")
+				seedClaudeGeneration(t, app, "side", strings.TrimSuffix(sideUUID, "-uuid"), managedSourceFirst, true)
 				code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "side") })
 				mustExit(t, constants.ExitOK, code, out)
 				// The global item is live only while the user settings select it.

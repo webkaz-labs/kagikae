@@ -231,17 +231,13 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 	generations := enrollClaudeManagedLogins(t, app, "main", "side")
 
 	credsBefore := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"))
-	if ref := claudeSettingsRef(t, app); ref.Present {
-		t.Fatalf("the fixture's user settings already name a login: %+v", ref)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{}, "the fixture's user settings already name a login")
 
 	// switch back to main
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	if ref := claudeSettingsRef(t, app); !ref.Present || ref.Value != generations["main"] {
-		t.Fatalf("the user settings do not name main's managed login: %+v, want %s", ref, generations["main"])
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true, Value: generations["main"]}, "the user settings do not name main's managed login")
 	// The reference is one entry of the user settings; every other key survives.
 	if settings := readFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json")); !strings.Contains(settings, `"theme":"dark"`) {
 		t.Fatalf("the user settings lost a key: %s", settings)
@@ -279,9 +275,7 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 	}
 	code, out = captureStdout(t, func() int { return runRollback(ctx, app, opts, "") })
 	mustExit(t, constants.ExitOK, code, out)
-	if ref := claudeSettingsRef(t, app); !ref.Present || ref.Value != "" {
-		t.Fatalf("rollback did not restore the absent reference as the empty value: %+v", ref)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true}, "rollback did not restore the absent reference as the empty value")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); !strings.Contains(identity, "side-uuid") {
 		t.Fatalf("rollback did not restore /oauthAccount: %s", identity)
 	}
@@ -299,9 +293,7 @@ func TestCaptureSwitchRollbackClaude(t *testing.T) {
 	}
 	code, out = captureStdout(t, func() int { return runRollback(ctx, app, opts, "") })
 	mustExit(t, constants.ExitOK, code, out)
-	if ref := claudeSettingsRef(t, app); !ref.Present || ref.Value != generations["main"] {
-		t.Fatalf("rollback of rollback did not restore main's reference: %+v", ref)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true, Value: generations["main"]}, "rollback of rollback did not restore main's reference")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); !strings.Contains(identity, "main-uuid") {
 		t.Fatalf("rollback of rollback did not restore main's /oauthAccount: %s", identity)
 	}
@@ -435,9 +427,7 @@ func TestSwitchDryRunWritesNothing(t *testing.T) {
 	if got := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(got, sideToken) {
 		t.Fatal("dry-run must not write")
 	}
-	if ref := claudeSettingsRef(t, app); ref.Present {
-		t.Fatalf("dry-run must not write the user settings reference: %+v", ref)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{}, "dry-run must not write the user settings reference")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); !strings.Contains(identity, "side-uuid") {
 		t.Fatalf("dry-run must not write the identity: %s", identity)
 	}
@@ -638,9 +628,7 @@ func TestSwitchSurvivesMissingIdentityPayload(t *testing.T) {
 	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
 
-	if ref := claudeSettingsRef(t, app); !ref.Present || ref.Value != generations["main"] {
-		t.Fatalf("reference not applied: %+v, want %s", ref, generations["main"])
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true, Value: generations["main"]}, "reference not applied")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); strings.Contains(identity, "oauthAccount") {
 		t.Fatalf("stale identity cache survived: %s", identity)
 	}
@@ -688,9 +676,7 @@ func TestRollbackClearsUnrecordedIdentityArtifact(t *testing.T) {
 
 	// The backup recorded the entry as absent, so the rollback writes back the empty
 	// value, which selects the ordinary login.
-	if ref := claudeSettingsRef(t, app); !ref.Present || ref.Value != "" {
-		t.Fatalf("rollback did not restore the reference: %+v", ref)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true}, "rollback did not restore the reference")
 	if identity := readFile(t, filepath.Join(app.Env.Home, ".claude.json")); strings.Contains(identity, "oauthAccount") {
 		t.Fatalf("rollback left an unrestorable identity cache in place: %s", identity)
 	}
@@ -753,9 +739,7 @@ func TestRollbackIgnoresPinnedConfigDir(t *testing.T) {
 		t.Fatalf("rollback wrote into the isolation tree: %v", err)
 	}
 	// The reference is restored in the real home's user settings too.
-	if ref := claudeSettingsRef(t, app); !ref.Present || ref.Value != "" {
-		t.Fatalf("the real home's user settings reference was not restored: %+v", ref)
-	}
+	wantClaudeSettingsRef(t, app, claudeUserSettingsRef{Present: true}, "the real home's user settings reference was not restored")
 	if _, err := os.Stat(filepath.Join(pinnedConfig, "settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("rollback wrote user settings into the isolation tree: %v", err)
 	}

@@ -794,7 +794,7 @@ func TestRunDefaultsChildBinary(t *testing.T) {
 	seedClaude(t, app, mainToken, "main-uuid")
 	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") })
 	mustExit(t, constants.ExitOK, code, out)
-	enrollClaudeManagedLogin(t, app, "main", "main")
+	enrollClaudeManagedLogin(t, app, "main")
 
 	var childName string
 	withInteractive(t, func(_ context.Context, _ []string, name string, _ ...string) (int, error) {

@@ -11,7 +11,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -120,30 +119,27 @@ func TestAdapterChecksAndWarningsRenderInJapanese(t *testing.T) {
 	t.Run("codex keyring", func(t *testing.T) {
 		env := testEnv(t, "darwin", nil)
 		write(t, filepath.Join(env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
-		runner.With(&runnertest.Fake{Stderr: "could not be found", Code: 44}, func() {
-			ja, en := renderedChecks(t, codexAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "認証ストア: keyring（この codex ホームに対応する Codex Auth のキーチェーン項目）",
-				"この codex ホームに対応する Codex Auth のキーチェーン項目がありません。先に codex でログインしてください。")
-			ja, en = renderedWarnings(t, codexAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "この codex ホームに対応する Codex Auth のキーチェーン項目がありません。")
-		})
-		runner.With(&runnertest.Fake{Stdout: `{"tokens":{"access_token":"a","refresh_token":"r"}}`}, func() {
-			ja, en := renderedChecks(t, codexAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "この codex ホームに対応する Codex Auth のキーチェーン項目があります。")
-		})
+		env.Proc = &runnertest.SecurityFake{Stderr: "could not be found", Code: 44}
+		ja, en := renderedChecks(t, codexAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "認証ストア: keyring（この codex ホームに対応する Codex Auth のキーチェーン項目）",
+			"この codex ホームに対応する Codex Auth のキーチェーン項目がありません。先に codex でログインしてください。")
+		ja, en = renderedWarnings(t, codexAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "この codex ホームに対応する Codex Auth のキーチェーン項目がありません。")
+		env.Proc = &runnertest.SecurityFake{Stdout: `{"tokens":{"access_token":"a","refresh_token":"r"}}`}
+		ja, en = renderedChecks(t, codexAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "この codex ホームに対応する Codex Auth のキーチェーン項目があります。")
 	})
 
 	t.Run("codex contradicted store", func(t *testing.T) {
 		env := testEnv(t, "darwin", nil)
-		runner.With(&runnertest.Fake{Stdout: "{}"}, func() {
-			ja, en := renderedChecks(t, codexAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "kae は file ストア（auth.json）に解決しました。",
-				"config.toml の cli_auth_credentials_store を確認し")
-		})
+		env.Proc = &runnertest.SecurityFake{Stdout: "{}"}
+		ja, en := renderedChecks(t, codexAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "kae は file ストア（auth.json）に解決しました。",
+			"config.toml の cli_auth_credentials_store を確認し")
 	})
 
 	t.Run("copilot", func(t *testing.T) {
@@ -189,36 +185,32 @@ func TestAdapterChecksAndWarningsRenderInJapanese(t *testing.T) {
 
 	t.Run("cursor", func(t *testing.T) {
 		env := testEnv(t, "darwin", nil)
-		runner.With(&runnertest.Fake{Stderr: "could not be found", Code: 44}, func() {
-			ja, en := renderedChecks(t, cursorAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "キーチェーンにアクセストークンがありません。先に cursor-agent login でログインしてください。",
-				"ドライバー: ")
-		})
-		runner.With(&runnertest.Fake{Stdout: "opaque-token\n"}, func() {
-			ja, en := renderedChecks(t, cursorAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "キーチェーンにアクセストークンがあります。")
-		})
+		env.Proc = &runnertest.SecurityFake{Stderr: "could not be found", Code: 44}
+		ja, en := renderedChecks(t, cursorAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "キーチェーンにアクセストークンがありません。先に cursor-agent login でログインしてください。",
+			"ドライバー: ")
+		env.Proc = &runnertest.SecurityFake{Stdout: "opaque-token\n"}
+		ja, en = renderedChecks(t, cursorAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "キーチェーンにアクセストークンがあります。")
 	})
 
 	t.Run("agy keychain", func(t *testing.T) {
 		env := testEnv(t, "darwin", nil)
-		runner.With(&runnertest.Fake{Stderr: "could not be found", Code: 44}, func() {
-			ja, en := renderedChecks(t, agyAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "gemini/antigravity のキーチェーン項目がありません。先に Antigravity アプリでログインしてください。")
-			ja, en = renderedWarnings(t, agyAdapter, env)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "gemini/antigravity のキーチェーン項目がありません。")
-		})
+		env.Proc = &runnertest.SecurityFake{Stderr: "could not be found", Code: 44}
+		ja, en := renderedChecks(t, agyAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "gemini/antigravity のキーチェーン項目がありません。先に Antigravity アプリでログインしてください。")
+		ja, en = renderedWarnings(t, agyAdapter, env)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "gemini/antigravity のキーチェーン項目がありません。")
 		bypass := testEnv(t, "darwin", map[string]string{"SSH_TTY": "/dev/ttys001"})
-		runner.With(&runnertest.Fake{Stdout: "opaque-token\n"}, func() {
-			ja, en := renderedChecks(t, agyAdapter, bypass)
-			wantTranslated(t, ja, en)
-			wantAll(t, ja, "gemini/antigravity のキーチェーン項目があります。",
-				"SSH_TTY が設定されています。ここでは agy がキーチェーンを使わず")
-		})
+		bypass.Proc = &runnertest.SecurityFake{Stdout: "opaque-token\n"}
+		ja, en = renderedChecks(t, agyAdapter, bypass)
+		wantTranslated(t, ja, en)
+		wantAll(t, ja, "gemini/antigravity のキーチェーン項目があります。",
+			"SSH_TTY が設定されています。ここでは agy がキーチェーンを使わず")
 	})
 
 	t.Run("agy file", func(t *testing.T) {

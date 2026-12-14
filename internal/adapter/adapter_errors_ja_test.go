@@ -190,9 +190,10 @@ func TestAdapterErrorsRenderInJapanese(t *testing.T) {
 			raise: func(t *testing.T) (string, error) {
 				env := testEnv(t, "darwin", nil)
 				write(t, filepath.Join(env.Home, codexConfig), "cli_auth_credentials_store = \"keyring\"\n")
-				fake := &runnertest.Fake{Stderr: "could not be found", Code: 44}
+				fake := &runnertest.SecurityFake{Stderr: "could not be found", Code: 44}
 				var err error
-				runner.With(fake, func() { _, err = codexAdapter.Identity(context.Background(), env) })
+				env.Proc = fake
+				_, err = codexAdapter.Identity(context.Background(), env)
 				if fake.Name != "security" || len(fake.Args) == 0 || fake.Args[0] != "find-generic-password" {
 					t.Errorf("ran %s %q, want security find-generic-password", fake.Name, fake.Args)
 				}

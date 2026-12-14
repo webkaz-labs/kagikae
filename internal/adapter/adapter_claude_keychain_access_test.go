@@ -9,7 +9,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -30,9 +29,10 @@ func TestClaudeDoctorNamesAKeychainWithoutUserInteraction(t *testing.T) {
 		want bool
 	}{{36, true}, {1, false}} {
 		env := testEnv(t, "darwin", map[string]string{"USER": "alice"})
-		fake := &runnertest.Fake{Stderr: "security: SecKeychainSearchCopyNext: User interaction is not allowed.\n", Code: tc.code}
+		fake := &runnertest.SecurityFake{Stderr: "security: SecKeychainSearchCopyNext: User interaction is not allowed.\n", Code: tc.code}
 		var checks []adapter.Check
-		runner.With(fake, func() { checks = claudeAdapter.Doctor(context.Background(), env) })
+		env.Proc = fake
+		checks = claudeAdapter.Doctor(context.Background(), env)
 		if fake.Name != "security" || len(fake.Args) == 0 || fake.Args[0] != "find-generic-password" {
 			t.Fatalf("exit %d: unexpected command %s %v", tc.code, fake.Name, fake.Args)
 		}

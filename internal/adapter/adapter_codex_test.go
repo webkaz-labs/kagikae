@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -89,25 +88,24 @@ func TestCodexKeyringDetectAndDoctor(t *testing.T) {
 	env := testEnv(t, "darwin", nil)
 	write(t, filepath.Join(env.Home, ".codex", "config.toml"),
 		"cli_auth_credentials_store = \"keyring\"\n")
-	notFound := &runnertest.Fake{Stderr: "could not be found", Code: 44}
-	runner.With(notFound, func() {
-		info, err := codexAdapter.Detect(context.Background(), env)
-		if err != nil || info.AuthPresent || info.Driver != constants.DriverCodexKeyring {
-			t.Fatalf("keyring detect: %+v %v", info, err)
+	notFound := &runnertest.SecurityFake{Stderr: "could not be found", Code: 44}
+	env.Proc = notFound
+	info, err := codexAdapter.Detect(context.Background(), env)
+	if err != nil || info.AuthPresent || info.Driver != constants.DriverCodexKeyring {
+		t.Fatalf("keyring detect: %+v %v", info, err)
+	}
+	var storeOK, authWarn bool
+	for _, check := range codexAdapter.Doctor(context.Background(), env) {
+		if check.Code == constants.CheckCredentialStore && check.Status == constants.StatusOK {
+			storeOK = true
 		}
-		var storeOK, authWarn bool
-		for _, check := range codexAdapter.Doctor(context.Background(), env) {
-			if check.Code == constants.CheckCredentialStore && check.Status == constants.StatusOK {
-				storeOK = true
-			}
-			if check.Code == constants.CheckAuthPresent && check.Status == constants.StatusWarn {
-				authWarn = true
-			}
+		if check.Code == constants.CheckAuthPresent && check.Status == constants.StatusWarn {
+			authWarn = true
 		}
-		if !storeOK || !authWarn {
-			t.Fatalf("keyring doctor: storeOK=%v authWarn=%v", storeOK, authWarn)
-		}
-	})
+	}
+	if !storeOK || !authWarn {
+		t.Fatalf("keyring doctor: storeOK=%v authWarn=%v", storeOK, authWarn)
+	}
 }
 
 func TestCodexHonorsCodexHome(t *testing.T) {

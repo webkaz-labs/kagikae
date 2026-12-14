@@ -10,7 +10,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/agy"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -31,39 +30,37 @@ func TestAgyDarwinKeychainDriver(t *testing.T) {
 
 	// Logged out: the keychain item is absent, Detect reports no auth with the
 	// keychain driver and no "cannot switch" warning.
-	notFound := &runnertest.Fake{Stderr: "could not be found", Code: 44}
-	runner.With(notFound, func() {
-		info, err := agyAdapter.Detect(context.Background(), env)
-		if err != nil || info.AuthPresent || info.Driver != constants.DriverAgyKeychain {
-			t.Fatalf("logged-out keychain detect: %+v %v", info, err)
+	notFound := &runnertest.SecurityFake{Stderr: "could not be found", Code: 44}
+	env.Proc = notFound
+	info, err := agyAdapter.Detect(context.Background(), env)
+	if err != nil || info.AuthPresent || info.Driver != constants.DriverAgyKeychain {
+		t.Fatalf("logged-out keychain detect: %+v %v", info, err)
+	}
+	for _, warning := range info.Warnings {
+		if strings.Contains(warning.Error(), "cannot switch") {
+			t.Fatalf("macOS keychain driver must not warn that kae cannot switch agy: %+v", info.Warnings)
 		}
-		for _, warning := range info.Warnings {
-			if strings.Contains(warning.Error(), "cannot switch") {
-				t.Fatalf("macOS keychain driver must not warn that kae cannot switch agy: %+v", info.Warnings)
-			}
-		}
-	})
+	}
 
 	// Logged in: the item is present, Detect reports auth with an OK doctor check.
-	present := &runnertest.Fake{Stdout: "opaque-antigravity-token\n"}
-	runner.With(present, func() {
-		info, err := agyAdapter.Detect(context.Background(), env)
-		if err != nil || !info.AuthPresent || info.Driver != constants.DriverAgyKeychain {
-			t.Fatalf("logged-in keychain detect: %+v %v", info, err)
+	present := &runnertest.SecurityFake{Stdout: "opaque-antigravity-token\n"}
+	env.Proc = present
+	info, err = agyAdapter.Detect(context.Background(), env)
+	if err != nil || !info.AuthPresent || info.Driver != constants.DriverAgyKeychain {
+		t.Fatalf("logged-in keychain detect: %+v %v", info, err)
+	}
+	var authOK, driverOK bool
+	for _, check := range agyAdapter.Doctor(context.Background(), env) {
+		if check.Code == constants.CheckAuthPresent && check.Status == constants.StatusOK {
+			authOK = true
 		}
-		var authOK, driverOK bool
-		for _, check := range agyAdapter.Doctor(context.Background(), env) {
-			if check.Code == constants.CheckAuthPresent && check.Status == constants.StatusOK {
-				authOK = true
-			}
-			if check.Code == constants.CheckDriver && check.Status == constants.StatusOK {
-				driverOK = true
-			}
+		if check.Code == constants.CheckDriver && check.Status == constants.StatusOK {
+			driverOK = true
 		}
-		if !authOK || !driverOK {
-			t.Fatalf("keychain doctor: authOK=%v driverOK=%v", authOK, driverOK)
-		}
-	})
+	}
+	if !authOK || !driverOK {
+		t.Fatalf("keychain doctor: authOK=%v driverOK=%v", authOK, driverOK)
+	}
 }
 
 // agy's keychain is not unconditional on macOS: its auth package chooses between a
@@ -74,20 +71,18 @@ func TestAgyDarwinKeychainDriver(t *testing.T) {
 func TestAgyWarnsWhenTheKeychainMayBeBypassed(t *testing.T) {
 	// The keychain probe is stubbed as logged-in, so the only warning left to see
 	// is the bypass one.
-	present := &runnertest.Fake{Stdout: "opaque-antigravity-token\n"}
-	runner.With(present, func() {
-		wantEnvConflictWarning(t, agyAdapter, map[string]string{"SSH_TTY": "/dev/ttys001"},
-			"SSH_TTY is set: agy may bypass the keychain")
-	})
+	present := &runnertest.SecurityFake{Stdout: "opaque-antigravity-token\n"}
+	bypass := testEnv(t, "darwin", map[string]string{"SSH_TTY": "/dev/ttys001"})
+	bypass.Proc = present
+	wantEnvConflictWarningIn(t, bypass, agyAdapter, "SSH_TTY is set: agy may bypass the keychain")
 
 	// A local session must stay silent.
 	clean := testEnv(t, "darwin", nil)
-	runner.With(present, func() {
-		info, err := agyAdapter.Detect(context.Background(), clean)
-		if err != nil || len(info.Warnings) != 0 {
-			t.Fatalf("a local darwin session must not warn: %+v %v", info.Warnings, err)
-		}
-	})
+	clean.Proc = present
+	info, err := agyAdapter.Detect(context.Background(), clean)
+	if err != nil || len(info.Warnings) != 0 {
+		t.Fatalf("a local darwin session must not warn: %+v %v", info.Warnings, err)
+	}
 }
 
 // Off macOS agy keeps the file-based snapshot driver (Linux/WSL headless), with

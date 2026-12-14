@@ -53,9 +53,8 @@ func testEnv(t *testing.T, goos string, vars map[string]string) adapter.Env {
 			return value, ok
 		},
 		LookPath: func(string) (string, error) { return "", errors.New("not found") },
-		// Tests that stub security install their runner with runner.With, which
-		// DefaultProc reads at each call.
-		Proc: runnertest.DefaultProc(),
+		// A test whose adapter asks the Keychain sets env.Proc to its double.
+		Proc: runnertest.Proc(runnertest.NewExpect(t)),
 	}
 }
 
@@ -76,7 +75,13 @@ func wantEnvConflictWarning(t *testing.T, adp adapter.Adapter, vars map[string]s
 // test depend on the host.
 func wantEnvConflictWarningOn(t *testing.T, goos string, adp adapter.Adapter, vars map[string]string, want string) {
 	t.Helper()
-	env := testEnv(t, goos, vars)
+	wantEnvConflictWarningIn(t, testEnv(t, goos, vars), adp, want)
+}
+
+// wantEnvConflictWarningIn is wantEnvConflictWarning for env, for a test that
+// sets env.Proc to its own security double.
+func wantEnvConflictWarningIn(t *testing.T, env adapter.Env, adp adapter.Adapter, want string) {
+	t.Helper()
 	info, err := adp.Detect(context.Background(), env)
 	if err != nil {
 		t.Fatalf("detect: %v", err)

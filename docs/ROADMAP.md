@@ -2139,37 +2139,35 @@ Slices, in order:
    and the fake both pass. The canned-response fake stays until the adapters move.
 4. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
    `secret` (the seam it uses is in [ARCHITECTURE.md](ARCHITECTURE.md)
-   § Layering) and `adapter.Env.Proc` as the carrier. Still to move:
-   `keychain`, `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and
+   § Layering), `adapter.Env.Proc` as the carrier and `keychain`. Still to move:
+   `desktopapp`, `adapter/cursor`, the `cmd` git and mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and
    the owned stdio through `proc.Opener`. The exec guard, the lock and lease
    stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
    `QueryWithEnv` stay kae's. Open:
-   - **The carrier into adapters (K7c, K7d).** The single carrier is
+   - **The carrier into adapters (K7d).** The single carrier is
      `adapter.Env.Proc`: after the moves a program reaches a process only
      through `Env.Proc`, with no `App` field, no context-carried runner and no
-     package variable. K7c makes `keychain` a value type built from it
-     (`keychain.Keychain{Run}` through `Env.Keychain()`), has `artifact`'s live
-     read and apply take the keychain as a parameter, and removes the
-     `checkLoginKeychain` variable. A nil runner refuses with a named error and
-     never falls back to `runner.ProcLocal`. Its first step is done: every
-     `cmd` entry takes its App from a factory, `Root` alone hands it
-     `productionApp`, which panics in a test binary, and tests pass
-     `testNewApp`, whose `Env.Proc` is the guarded runner. The smoke fixture
-     `internal/cmd/testdata/claude-managed-cli` calls `cmd.Root` and stubs only
-     `runner`'s package seams; once `keychain` runs through `Env.Proc`, its
-     `security` calls bypass those stubs, so K7c gives the fixture a runner of
-     its own. K7c then re-checks the ad-hoc `adapter.Env` literals that carry
-     no `Proc` once `Env.Keychain()` reads it, in `resolveQuotaFileSource`,
-     `checkClaudeAuthSettingsFiles`, `codexSharedFileSpecAt`,
-     `codexQuotaResidentWriter`, and `adapter/claude`'s
-     `storeLoginRouteVerified` and `NativeConfigKeychainNamespace`. K7d replaces the
-     test simulators below.
-   - **The bridge in `cmd`'s tests.** `cmd`'s test Apps set `Env.Proc` to
-     `runnertest.DefaultProc`, which answers through `runner.Default`, so its
-     fail-loud guard and the stateful `security` doubles serve `secret` and the
-     unmoved `keychain` calls alike. After the `keychain` move every `security`
-     call is on `proc`, but `cmd`'s tests still install `security` simulators
-     through `runner.With`; replacing those with per-`App` `proc.Runner` doubles
+     package variable. `keychain` is a value type built from it
+     (`keychain.Keychain{Run}` through `Env.Keychain()`); `artifact`'s live
+     read and apply take the keychain as a parameter. A nil runner refuses with
+     `keychain.ErrNoRunner` and never falls back to `runner.ProcLocal`. The
+     smoke fixture `internal/cmd/testdata/claude-managed-cli` calls
+     `cmd.RootWithProc` with a runner of its own that answers the Keychain's
+     `security` calls; it stubs `runner`'s package seams for the programs that
+     have not moved. The ad-hoc `adapter.Env` literals that carry no `Proc`
+     (`resolveQuotaFileSource`, `checkClaudeAuthSettingsFiles`,
+     `codexSharedFileSpecAt`, `codexQuotaResidentWriter`, and `adapter/claude`'s
+     `storeLoginRouteVerified` and `NativeConfigKeychainNamespace`) read no
+     Keychain item: they derive a path, an environment judgement or a name. A new
+     use of `Env.Keychain()` on one of them refuses with `keychain.ErrNoRunner`.
+     K7d replaces the test simulators below.
+   - **The bridge in `cmd`'s tests.** `cmd`'s test Apps set `Env.Proc` to a
+     `testProc` over `runnertest.DefaultProc`, which answers through
+     `runner.Default`, so its fail-loud guard and the stateful `security`
+     doubles serve `secret` and `keychain` alike; `testProc` itself answers
+     `security show-keychain-info` (usable unless `stubLoginKeychain` says
+     otherwise). `cmd`'s tests still install `security` simulators through
+     `runner.With`; replacing those with per-`App` `proc.Runner` doubles
      is its own slice (K7d). `runnertest.DefaultProc` goes when the last unmoved
      `runner.Run` callers (`desktopapp`, `adapter/cursor`, the `cmd` git and
      mise calls) do.

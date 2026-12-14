@@ -490,7 +490,7 @@ Backends:
 
 | Backend | Platform | Mechanism |
 |---------|----------|-----------|
-| `keychain` | macOS | `security` CLI generic passwords (via runner) |
+| `keychain` | macOS | `security` CLI generic passwords (via `Env.Proc`) |
 | `libsecret` | Linux | `secret-tool` (via runner) |
 | `file` | any (opt-in) | plaintext JSON under `data/secrets/`, file mode `0600` |
 

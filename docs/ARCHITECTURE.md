@@ -118,8 +118,11 @@ main -> cmd -> adapter -> artifact -> {patch, secret, runner}
 - All subprocess calls (`security`, `secret-tool`, binary detection, the
   `kae open` opener) go through `internal/runner`. Production code never calls
   `exec.Command` directly, except the bundled `internal/extern/proc`. The call
-  sites moved onto `proc.Runner` (the `secret` backends) are handed one by their
-  constructor (`secret.Resolve`, given `Env.Proc` by `cmd`), build their request
+  sites moved onto `proc.Runner` are handed one: the `secret` backends by their
+  constructor (`secret.Resolve`, given `Env.Proc` by `cmd`) and `keychain` by the
+  `keychain.Keychain{Run}` that `Env.Keychain()` builds from `Env.Proc` (`artifact`'s
+  live read and apply take it as a parameter; a nil runner refuses with
+  `keychain.ErrNoRunner`). Each builds its request
   with `runner.ProcCommand` and read the `proc.Result` itself, with
   `runner.ProcFailure` naming why a run left no exit to read (its comment lists
   each reading). Production's runner is `runner.ProcLocal`, `proc.Local` under

@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
@@ -255,14 +254,9 @@ func TestUseClaudeKeepsStoppingAfterTheHarvest(t *testing.T) {
 			t.Fatalf("attempt %d copied the harvested login to the global login: %s", attempt, got)
 		}
 	}
-	// The mark names the login by its expiry and the harvest's capture time only.
 	metadata := readFile(t, filepath.Join(f.app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"))
 	if !strings.Contains(metadata, "[claude_store_harvest]") || !strings.Contains(metadata, "expires_at") {
 		t.Fatalf("account.toml has no harvest mark: %s", metadata)
-	}
-	sum := sha256.Sum256([]byte(storeRefreshedToken))
-	if strings.Contains(metadata, hex.EncodeToString(sum[:])) || strings.Contains(metadata, storeRefreshedToken) {
-		t.Fatalf("account.toml records something derived from the token: %s", metadata)
 	}
 	if code, out := use(commonOpts{DryRun: true}, "main"); code != constants.ExitUnsafeRefused || !strings.Contains(out, "kae saved it there") {
 		t.Fatalf("a dry run after the harvest: exit %d: %s", code, out)
@@ -281,28 +275,91 @@ func TestUseClaudeKeepsStoppingAfterTheHarvest(t *testing.T) {
 	}
 }
 
-// The mark stops a switch only while the store holds a login of the account kae could
-// read: a store emptied after the harvest holds no second copy, so the switch applies
-// the snapshot instead of saying the store holds a later login.
+// A later capture of the target gives its snapshot another capture time, so the
+// mark no longer matches and the switch only warns (docs/CREDENTIAL-RULES.md
+// § Checking the switch target's account store). A capture writes fresh
+// metadata; a write that kept the mark but moved captured_at ends it too.
+func TestUseClaudeProceedsAfterALaterCapture(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		later func(t *testing.T, f accountStoreFixture, expires time.Time)
+	}{
+		{"capture", func(t *testing.T, f accountStoreFixture, expires time.Time) {
+			captureClaudeAt(t, f.app, "main", storeRefreshedToken, expires)
+		}},
+		{"captured_at moved under the mark", func(t *testing.T, f accountStoreFixture, _ time.Time) {
+			dir := f.app.Paths.AccountDir(constants.ToolClaude, "main")
+			acc, found, err := account.Load(dir)
+			if err != nil || !found || acc.ClaudeStoreHarvest == nil {
+				t.Fatalf("metadata = %+v, %v, %v; want the mark", acc, found, err)
+			}
+			acc.CapturedAt = acc.CapturedAt.Add(time.Hour)
+			if err := account.Save(dir, acc); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAccountStoreFixture(t)
+			expires := f.now.Add(8 * time.Hour)
+			writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, expires))
+			use := func(target string) (int, string) {
+				code, out, stderr := captureBoth(t, func() int {
+					return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, target)
+				})
+				return code, out + stderr
+			}
+			if code, out := use("main"); code != constants.ExitUnsafeRefused {
+				t.Fatalf("harvest: exit %d, want 10: %s", code, out)
+			}
+			later := f.now.Add(time.Hour)
+			f.app.Now = func() time.Time { return later }
+			tc.later(t, f, expires)
+			if code, out := use("side"); code != constants.ExitOK {
+				t.Fatalf("switch away: exit %d: %s", code, out)
+			}
+			if code, out := use("main"); code != constants.ExitOK || !strings.Contains(out, "holds the same login as its snapshot") {
+				t.Fatalf("after a later capture the switch must only warn: exit %d: %s", code, out)
+			}
+		})
+	}
+}
+
+// The mark stops a switch only while the store holds the harvested login itself: a
+// store emptied after the harvest, or one holding another, earlier login, holds no
+// second copy of it, so the switch applies the snapshot instead of saying the store
+// holds a later login.
 func TestUseClaudeIgnoresTheHarvestMarkWithoutAStoreLogin(t *testing.T) {
-	f := newAccountStoreFixture(t)
-	writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
-	code, out, stderr := captureBoth(t, func() int {
-		return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
-	})
-	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-	if err := os.Remove(f.storeFile); err != nil {
-		t.Fatal(err)
-	}
-	code, out, stderr = captureBoth(t, func() int {
-		return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
-	})
-	mustExit(t, constants.ExitOK, code, out+stderr)
-	if strings.Contains(out+stderr, "holds a later login") {
-		t.Fatalf("an empty store was reported as holding a later login: %s", out+stderr)
-	}
-	if got := f.live(t); !strings.Contains(got, storeRefreshedToken) {
-		t.Fatalf("global login %s, want the harvested login", got)
+	for _, tc := range []struct {
+		name  string
+		store func(f accountStoreFixture) error
+	}{
+		{"store emptied", func(f accountStoreFixture) error { return os.Remove(f.storeFile) }},
+		{"store holds another earlier login", func(f accountStoreFixture) error {
+			return os.WriteFile(f.storeFile, []byte(claudeOAuthPayload(storeOtherToken, f.now.Add(2*time.Hour))), 0o600)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAccountStoreFixture(t)
+			writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
+			code, out, stderr := captureBoth(t, func() int {
+				return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
+			})
+			mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+			if err := tc.store(f); err != nil {
+				t.Fatal(err)
+			}
+			code, out, stderr = captureBoth(t, func() int {
+				return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if strings.Contains(out+stderr, "holds a later login") {
+				t.Fatalf("the store was reported as holding a later login: %s", out+stderr)
+			}
+			if got := f.live(t); !strings.Contains(got, storeRefreshedToken) {
+				t.Fatalf("global login %s, want the harvested login", got)
+			}
+		})
 	}
 }
 

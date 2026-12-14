@@ -68,10 +68,9 @@ func (app *App) checkTargetAccountStore(ctx context.Context, be secret.Backend, 
 				app.markStoreHarvest(plan, (claude.Claude{}).Freshness(found.live).ExpiresAt)
 			}
 		}
-	case found.live != nil && !found.refused.Conflicting && !found.refused.ForeignToReaders &&
-		storeHarvestMatches(acc, snapshot):
-		// An earlier switch harvested this login and stopped; the snapshot still holds
-		// it, and the store holds a login of this account.
+	case found.live != nil && claude.SameRefreshToken(found.live, snapshot) && storeHarvestMatches(acc, snapshot):
+		// An earlier switch harvested this login and stopped; the snapshot and the
+		// store still hold it.
 		check.State = constants.AccountStoreNewer
 		check.Harvested = true
 	case found.refused.Conflicting || found.refused.ForeignToReaders:
@@ -145,12 +144,16 @@ func (app *App) markStoreHarvest(plan toolPlan, expiresAt time.Time) {
 		if !expiresAt.IsZero() {
 			mark = &account.StoreHarvest{ExpiresAt: expiresAt.UTC(), HarvestedAt: acc.CapturedAt}
 		}
-		if (mark == nil) != (acc.ClaudeStoreHarvest == nil) || mark != nil && *mark != *acc.ClaudeStoreHarvest {
+		if (mark == nil) != (acc.ClaudeStoreHarvest == nil) || mark != nil && !mark.Equal(*acc.ClaudeStoreHarvest) {
 			acc.ClaudeStoreHarvest = mark
 			err = account.Save(dir, acc)
 		}
 	}
-	if err != nil {
+	switch {
+	case err == nil:
+	case expiresAt.IsZero():
+		warnf("kae could not clear the harvest mark of %s/%s: %v", plan.Tool, plan.Account, err)
+	default:
 		warnf("kae could not record the harvested login of %s/%s: %v", plan.Tool, plan.Account, err)
 	}
 }

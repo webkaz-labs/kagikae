@@ -83,6 +83,14 @@ func (app *App) claudeUserSettingsNamed() bool {
 	return err != nil || ref.Present
 }
 
+// claudeUserSettingsReferenced reports whether the real user settings point
+// ordinary Claude past the global login item: an entry with a non-empty value.
+// A file kae cannot read counts as one.
+func (app *App) claudeUserSettingsReferenced() bool {
+	ref, err := app.readClaudeUserSettingsRef()
+	return err != nil || ref.Present && ref.Value != ""
+}
+
 // claudeKaeReferenceFile is the real user settings file while its credential
 // directory entry holds a value kae wrote, "" otherwise: the entry the
 // authentication override checks of kae's own launches leave out

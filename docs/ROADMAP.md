@@ -61,11 +61,13 @@ stage 3 of the docs scan, filed below.
    in this order, each after the reader of approvals and conversation owners
    that exists: the explicit command that writes approvals; the check in
    `kae use claude` before it switches; the check for a resume under another
-   account; the per-candidate stop count and approval command in the five
-   places; and a distinct `owner_confirmation` reason for a conversation held
-   at the choice, in place of the `pending` it reads as now. First confirm
-   whether the opposite direction needs its own approval, whether a same-account
-   relogin stops, and where a shared-config conversation keeps an approval.
+   account; and the per-candidate stop count and approval command in the five
+   places. How adoption reports a conversation held at the choice (a new
+   `reason`, for example) is not decided; the design of that stage asks the
+   person. First confirm whether the opposite direction needs its own approval,
+   whether a same-account relogin stops, where a shared-config conversation
+   keeps an approval, and what decides whether a pair offers a persistent
+   approval.
 3. Keep [attributed quota history](PRODUCT.md#target-behavior-for-account-quota-refresh)
    through a verified re-login. Compare the chart and forecast before and
    after renewal. Cover a different account or organization under the same

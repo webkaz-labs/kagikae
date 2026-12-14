@@ -8125,10 +8125,8 @@ Claude Code 2.1.346 on macOS, observed with a build of `e50d544b`. Accounts are
 - At 15:38 JST a global switch from `main2` to `main` left an open
   conversation running. Its next send stopped at the account choice, and the
   pair, same organization, offered a fourth choice, "Continue, and don't ask
-  again" for the move. A person's choice of that kind is what writes an entry
-  of `approvedAccountMoves`; the real home held one at 16:05 (§ Claude
-  account-move approvals and conversation owner in
-  [ADAPTERS.md](ADAPTERS.md#verified-upstream-versions)).
+  again" for the move. This was an ordinary launch in the real home, at send
+  time.
 - Between 16:06 and 16:11 JST, `kae run claude main` (shared-config) created a
   conversation. Its transcript held three `session-owner` lines with the keys
   `accountUuid`, `organizationUuid`, `sessionId`, `type` and `via`.
@@ -8136,14 +8134,17 @@ Claude Code 2.1.346 on macOS, observed with a build of `e50d544b`. Accounts are
   request, with `This session belongs to another account`. The "Started as"
   line named no account because `side`'s store had no record of `main`. The
   choices were exit, change login and copy the conversation to `side` and
-  continue. The persistent approval was not offered for this
-  cross-organization pair.
+  continue. The persistent approval was not offered in this shared-config
+  resume at startup across organizations.
 - At 16:05 the real home held one `approvedAccountMoves` entry; the `main`
-  store and the `side` store held none.
+  store and the `side` store held none. The real-home entry is for a pair
+  across organizations that does not include the account then signed in; who
+  wrote it and when was not observed. What separates the observation that
+  offered no approval from this entry is not settled: the two differ in
+  launch route, in when the stop happened and in the pair.
 
-Not observed: whether the opposite direction needs its own approval, whether a
-same-account relogin stops, and where a same-organization approval chosen in a
-shared-config conversation is stored. This observation backs the
+The open questions are owned by
+[ROADMAP.md](ROADMAP.md) § Current work order. This observation backs the
 [2026-12-14 approval](ROADMAP.md#approval--claude-conversation-account-binding-2026-12-14)
 for reading approvals. It establishes no writing, no switch-time check and no
 resume check.

@@ -1554,27 +1554,24 @@ records the observed key set.
 ### Claude conversation owner and account-move approvals
 
 Two reads decide whether a Claude conversation would stop at a choice when its
-account changes ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions records
+account changes ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions owns
 the observed shapes). Neither connects to anything, starts a process or writes.
 
-The approvals read is of one `.claude.json`, opened without following a final
-symlink, a regular file of at most 8 MiB. Take only the `/approvedAccountMoves`
-pointer; the rest of the file is not decoded into the result. It is absent, or
-an object whose every key has the form
-`login:<uuid>:<uuid>>login:<uuid>:<uuid>` with hexadecimal 8-4-4-4-12 UUIDs and
-whose every value is `true`. Any other shape reads as unknown, never as an
-empty set, and a later writer must stop on it. An error never carries a key,
-a UUID or file content.
+The approvals read opens one `.claude.json` without following a final symlink
+and requires a regular file of at most 8 MiB. The document is parsed whole, but
+only the `/approvedAccountMoves` value reaches the result. Identifiers are
+accepted only as lower-case hexadecimal 8-4-4-4-12 UUIDs; anything else,
+including upper case, reads as unknown, never as an empty set, and a later
+writer must stop on it. An error never carries a key, a UUID or file content.
 
-The owner read opens one conversation transcript (`<sessionId>.jsonl`) without
-following a final symlink, requires a regular file, and reads at most the first
-and last 1 MiB. Decode only lines whose `type` is `session-owner`, and from
-them only `accountUuid`, `organizationUuid` and `via`; every other field and
-every other line is discarded unread. The last such line of the tail window
-wins, else the last of the head window, and a winning line whose UUIDs are not
-in the form above or whose `via` is not a short lower-case token reads as
-unknown rather than falling back to an earlier line. The result is never
-printed or persisted by the read.
+The owner read opens one conversation transcript without following a final
+symlink, requires a regular file, and reads at most the first and last 1 MiB.
+A line is parsed only when it contains the `session-owner` marker, and only its
+`type` and the owner fields in ADAPTERS leave the parser; other lines are not
+parsed. The last owner line of the tail window wins, else of the head window,
+and a winning line that is not in the observed form reads as unknown rather
+than falling back to an earlier line. The result is never printed or
+persisted by the read.
 
 ### Herdr session observation
 

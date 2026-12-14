@@ -505,17 +505,18 @@ is the safe direction.
   at different times. Show the session as pending until adoption is observed.
 - Claude Code 2.1.346 and later binds a conversation to the account and
   organization it started as. After a switch, such a conversation does not
-  send its next request under the new login: it stops before sending, at a
-  choice made by the person (observed 2026-12-14,
+  send its next request under the new login unless the pair has a persistent
+  approval: it stops before sending, at a choice made by the person (observed
+  2026-12-14,
   [ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
-  Only a pair of accounts in the same organization offered a persistent
-  approval in the observations; a pair across organizations offered none.
-  Such a conversation is pending until the person chooses. Resuming a
-  conversation under another account stops the same way, at startup. The
-  stored approvals are upstream's, in the record
-  [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions describes. Kae reads
-  them and does not yet write them; the work order is in
-  [ROADMAP.md](ROADMAP.md) § Current work order.
+  Which pairs offer a persistent approval is not settled: one resume at
+  startup across organizations offered none, while the real home holds an
+  approval for a pair across organizations. Such a conversation is pending
+  until the person chooses. Resuming a conversation under another account
+  stops the same way, at startup. The stored approvals are upstream's, in the
+  record [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions describes.
+  Kae has a reader of them and none of its commands uses it yet; the work
+  order is in [ROADMAP.md](ROADMAP.md) § Current work order.
 - For Codex clients connected to the eligible shared daemon, including ordinary
   launches, let the active turn finish under the previous account and reattach
   the same conversation in the same terminal when supported. Use the resume

@@ -2423,15 +2423,16 @@ for an ordinary launch). Its keys have the form
 `login:<accountUuid>:<organizationUuid>>login:<accountUuid>:<organizationUuid>`,
 the first pair being where the conversation started and the second the login
 it would move to, and its values are `true`. The key is directed, so a pair and
-its reverse are two keys. A person's choice of "Continue, and don't ask again"
-wrote one in the real home. The owner of a conversation is a
+its reverse are two keys. The real home held one entry, for a pair across
+organizations. The owner of a conversation is a
 `{"type":"session-owner","accountUuid","organizationUuid","sessionId","via"}`
 line in `projects/<project>/<sessionId>.jsonl`, repeated through the
-conversation; `via` was `login`. Only key names, the key shape and counts
-were inspected; no identifiers were recorded. Whether a shared-config
-conversation stores an approval in its own `.claude.json` is not confirmed:
-after the observations, the real home held one approval and the two
-per-account stores none. kae's reader
+conversation; `via` was `login`. Every line observed in one conversation
+had the same values, so that the last line decides is an assumption, not an
+observation. Only key names, the key shape and counts were inspected; no
+identifiers were recorded. The open questions, including where a shared-config
+conversation stores an approval, are in
+[ROADMAP.md](ROADMAP.md) § Current work order. kae's reader
 ([SECURITY.md](SECURITY.md) § Claude conversation owner and account-move
 approvals) treats any other shape as unknown. Compare these shapes again when
 Claude Code moves to a new minor release. The table above is unchanged:

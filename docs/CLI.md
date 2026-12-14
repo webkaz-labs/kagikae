@@ -1104,7 +1104,9 @@ Claude Code 2.1.346 and later binds a conversation to the account and
 organization it started as. Resuming it under another account stops at
 startup, before any request, at a choice made by the person; the observed
 choices were exit, change login and copy the conversation to the new account.
-A persistent approval was offered only for an account pair in one organization
+The observed resume across organizations offered no persistent approval, while
+the real home holds one for a pair across organizations; what separates the
+two is not settled
 ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
 `kae run --resume` does not check this before launching.
 
@@ -4672,10 +4674,16 @@ or turn that settled it.
 
 | `state` | Meaning and next action |
 |---|---|
-| `pending` | The new login is applied and no response of this conversation since the switch is attributed yet. Send the next input. A Keychain store can take tens of seconds to reach Claude. Claude Code 2.1.346 and later also stops a conversation that started as another account at a choice before it sends (`This session belongs to another account`), and that wait reads as `pending` too: kae does not tell the two apart yet. |
+| `pending` | The new login is applied and no response of this conversation since the switch is attributed yet. Send the next input. A Keychain store can take tens of seconds to reach Claude. See the note below the table for a conversation held at an account choice. |
 | `adopted` | A response that started after the switch was attributed to the new login. |
 | `not_adopted` | Codex only: a turn that started after the switch completed under the previous login. Restart the daemon or resume the conversation. A Claude conversation still on the previous login stays `pending`. |
 | `unknown` | The evidence cannot tell the logins apart. Check the account the conversation uses. |
+
+A Claude conversation that started as another account and has no persistent
+approval for the move (Claude Code 2.1.346 and later) stops at a choice before
+it sends, and reads as `pending` too: kae does not tell the two apart yet. The
+next action there is to choose in that conversation's own screen; sending
+input does not move it.
 
 `reason` accompanies `unknown`: `indistinguishable` (both accounts show the same
 reset times), `no_window` (an account has no usable window), `server_replaced`

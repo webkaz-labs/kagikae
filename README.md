@@ -271,10 +271,11 @@ Inside a Codex shared-config launch, `kae relogin` or `kae relogin codex`
 selects the launched account after verifying its managed store.
 In other contexts, `kae relogin <tool>` logs in again as the bound account
 inside a bound directory and as the tool's active global account elsewhere.
-Use `kae relogin claude <account> --scope directory` or
-`--scope global` to require the corresponding current store. On macOS, use
-`kae relogin claude <account> --scope shared-config` to approve and select a
-login for future `kae run claude <account>` launches. See
+On macOS, `kae relogin claude <account>` outside a bound directory approves and
+selects the account's managed login, which every Claude using the account reads,
+ordinary terminals included; it is the one Claude re-login kae names. Use
+`kae relogin claude <account> --scope directory` or `--scope global` to require
+the corresponding current store. See
 [Named Claude relogin](docs/CLI.md#named-claude-relogin) and
 [Claude shared-config relogin](docs/CLI.md#claude-shared-config-relogin).
 The [Native account guide](desktop/README.md) also offers this
@@ -750,7 +751,7 @@ tracked in [the native management sequence](docs/ROADMAP.md#native-management-se
   files use allowlisted JSON pointers rather than whole-file replacement. A Claude
   switch copies no saved login: it writes one `env` entry in
   `~/.claude/settings.json` naming the account's managed login, which
-  `kae relogin claude <account> --scope shared-config` enrolls.
+  `kae relogin claude <account>` enrolls.
 - Secrets use macOS Keychain or Linux libsecret, or an explicitly selected file
   backend. Normal reports redact credential bytes; account names, identities and
   paths still need review before sharing.

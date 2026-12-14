@@ -46,11 +46,11 @@ Claude Code は会話を始めたアカウントと組織に結び付けます�
 
 `kae use claude <account>` は、保存済みのログインをグローバルのログインへ写しません。通常の Claude が読む `~/.claude/settings.json` の `env` に、そのアカウントの管理ログインを指す値を書き、`~/.claude.json` のアカウント情報を切り替えます。
 開いている会話も、次の送信からその管理ログインを使います。
-管理ログインが無いアカウントへは切り替えず、終了コード 10（`managed_login_required`）で止まり、`kae relogin claude <account> --scope shared-config` を案内します。
+管理ログインが無いアカウントへは切り替えず、終了コード 10（`managed_login_required`）で止まり、`kae relogin claude <account>` を案内します。
 kae の独立環境のフォルダが別の場所へのシンボリックリンクになっている場合も、`kae use -i` と同じく選択中の管理ログインを確かめられないため、終了コード 10 で止まります。
 設定が管理ログインを指している間、通常の Claude はグローバルのログインを読まないので、切り替えはそれをどのアカウントのスナップショットにも取り込みません。管理ログインもスナップショットには取り込みません。
 `kae rollback` は、切り替えの前の値を書き戻します。値が無かった場合は空の値を書き、通常のログインに戻します。`kae run -s` と `kae add` のバックアップも同じ値を記録するので、それらに戻すときもその時点の値を書き戻します。
-設定がすでに記録の値のままなら、そのままにします。書き戻す値が管理ログインなら、そのアカウントがいま選んでいる管理ログインに向けます。再ログインで選択が変わっていることがあるためです。選んでいる管理ログインが無ければ終了コード 10 で止まり、`kae relogin claude <account> --scope shared-config` を案内します。
+設定がすでに記録の値のままなら、そのままにします。書き戻す値が管理ログインなら、そのアカウントがいま選んでいる管理ログインに向けます。再ログインで選択が変わっていることがあるためです。選んでいる管理ログインが無ければ終了コード 10 で止まり、`kae relogin claude <account>` を案内します。
 設定が管理ログインを指している間も、`kae add`（新しいアカウントと `--restore`）と `kae relogin claude <account> --scope global` のログインはグローバルのログインに入ります。kae がログインに `--settings` で空の値を渡すためです。
 起動中の Claude は項目を消しても最後の値を使い続けるため、消さずに値を書き換えます。
 
@@ -65,7 +65,7 @@ Claude の `kae run -s` は、子プロセスだけをそのアカウントの�
 子に `--settings` を付けている場合は、`--settings <値>` と `--settings=<値>` のどちらでも、JSON でも設定ファイルのパスでも読み取り、管理ログインを合成した 1 つの JSON にして渡します。値が無い、`--settings` が 2 つある、ファイルを読めない、JSON がオブジェクトでない、または `env` がオブジェクトでない場合は合成できないため、何も書き換えずに終了コード 10 で止まります。
 `claude` 以外のコマンドを子にすると `--settings` を渡せません。Claude の設定がログインを指しているあいだは、その子は設定のログインを読むため、kae は終了コード 10 で止め、`kae run -s claude <account> -- claude …` か `kae run claude <account> -- <cmd…>` を案内します。
 切り替えはこの設定の項目を消さずに値を書き換えるだけなので、一度 `kae use claude` を実行した後は、claude を含むプロファイルの `kae run -s -P <profile> -- codex` なども含め、`claude` 以外の子はずっと止まります。
-管理ログインが無いアカウントでは終了コード 10 で止まり、`kae relogin claude <account> --scope shared-config` を案内します。
+管理ログインが無いアカウントでは終了コード 10 で止まり、`kae relogin claude <account>` を案内します。
 
 `kae`、`kae ls`、`kae accounts` は、認証の表とは別の「利用枠:」にアカウントごとの利用枠を出します。
 アカウントごとに 1 行で、`5h` と `7d` を横並びにします。`kae ls` と `kae accounts` では、`*` が現在有効なアカウントを示します。
@@ -752,15 +752,16 @@ kae pin main
 `kae run claude <account>` の管理起動は引き続き使えることを添えます。管理ログインの期限が過ぎている場合は添えません。
 Claude の認証情報の参照先が管理ログインの世代になっている固定ディレクトリは、`kae doctor` が別に知らせます。
 選択中でない世代や、選択中の世代を別の書き方のパスで指していれば、その場所で `kae pin claude <account>` を実行すると選択中の世代に移ります。
-そのアカウントに選択中の管理ログインがなければ、`kae relogin claude <account> --scope shared-config` で登録します。
+そのアカウントに選択中の管理ログインがなければ、`kae relogin claude <account>` で登録します。
 Claude のローカルのログイン記録が、そのアカウントの保存済み記録と食い違う場合、
 `kae status` と `kae doctor` は利用中の認証の期限をそのアカウントに表示しません。
 
 | 状況 | 次の操作 |
 |---|---|
 | 稼働中の共有 Codex の認証を更新したい | 共有実行環境の中では `kae relogin` または `kae relogin codex`、アカウントを指定する場合は `kae relogin codex <account>` を実行します。ブラウザ承認が保存されたと表示されたら、接続中の端末を閉じてアカウントを指定して再実行します |
-| グローバルで有効なアカウントに再ログインしたい | 固定したディレクトリの外で、対応ツールの `kae relogin <tool>`（新しいログインをそのまま使います） |
-| グローバルで有効でない保存済みアカウントに再ログインしたい | 対応ツールで `kae add --restore <tool> <account>`（ログインの後、有効なアカウントのログインに戻します。有効なアカウントには使えません） |
+| Claude アカウントに再ログインしたい（有効かどうかを問わない） | 固定したディレクトリの外で `kae relogin claude <account>` を実行し、そのアカウントで承認します。そのアカウントの管理ログインを更新し、無ければ登録します。通常の端末を含め、そのアカウントを使うすべての Claude がこのログインを使います。kae が案内する Claude の再ログインはこの 1 つで、JSON では `relogin_command` に入ります |
+| Claude 以外で、グローバルで有効なアカウントに再ログインしたい | 固定したディレクトリの外で、対応ツールの `kae relogin <tool>`（新しいログインをそのまま使います） |
+| Claude 以外で、グローバルで有効でない保存済みアカウントに再ログインしたい | 対応ツールで `kae add --restore <tool> <account>`（ログインの後、有効なアカウントのログインに戻します。有効なアカウントには使えません） |
 | 固定ディレクトリのアカウントに再ログインしたい | その場所で `kae status` を確認し、対応する `kae relogin <tool>`。Claude の参照先が管理ログインのディレクトリでは、`kae relogin claude <account> --scope shared-config` と同じく管理ログインを更新します |
 | 管理ログインを使うアカウントの名前を変えたい | `kae account rename claude <old> <new>`。管理ログインは元の名前の場所に残り、固定ディレクトリは引き続きそれを使います。`kae relogin claude <new> --scope shared-config`、管理ログインを参照する固定ディレクトリでの `kae relogin`、またはスケジュールされたブラウザ更新で新しい名前の管理ログインができると移ります（`--renew-managed` はその場で更新し、移しません）。それまで起動・使用量・期限の確認も元の場所の管理ログインを使い、元の名前では保存できません。`kae add claude <old>` はバックアップとブラウザのログインの前に止まります（終了コードは [CLI.md](CLI.md) の `kae account rename`） |
 | 管理ログインを参照する固定ディレクトリの端末から、もう一つ起動したい | その端末で `kae run --current claude` を使えます。`kae run -i --managed-login` で起動した端末の中では使えないので、通常の端末から起動します |
@@ -1007,8 +1008,8 @@ macOS で `kae run claude <account>` が使う認証を選ぶには、
 登録したユーザーとワークスペース、保存先を照合できたときに、その認証が選択されます。
 未設定の場合は、この操作で専用 Chrome プロファイルを準備します。この経路には、対応する
 Claude Code（2.1.339 以降）が必要です。認証を上書きするローカル設定や、システムが管理する設定がある場合は停止します。
-初回は `--scope shared-config` を指定してください。選択済みで候補がこの範囲だけなら
-`kae relogin claude <account>` で再ログインできます。候補が複数ある場合は `--scope`
+固定したディレクトリの外では、`--scope` を付けない `kae relogin claude <account>` がこの範囲を選びます。初回の登録も、全体で選択中のアカウントも同じです。
+固定したディレクトリの中では、グローバル以外でこの範囲だけが候補のときに選ばれ、候補が複数ある場合は `--scope`
 で指定します。共有設定で起動した Claude が動作中なら、終了後に再試行してください。
 新しい認証を選択できない場合は、前の認証が残ります。
 個別設定が競合すると `claude_settings_conflict` が返ります。Chrome を開く前と
@@ -1222,12 +1223,12 @@ kae がリフレッシュトークンを送ることはありません。期限�
 アクセストークンの失効 5 分前以降を指します。条件を満たした場合は `renewal_due`、`not_due`、
 または `refreshed` を表示します。終了コード 3 と状態 `relogin_needed` は、提供元が認証を拒否し、
 Claude Code が選択中の認証をログアウト状態にしたことを示します。kae は Claude Code が書いた
-状態のまま認証ストアに触れません。`kae relogin claude <account> --scope shared-config` で
+状態のまま認証ストアに触れません。`kae relogin claude <account>` で
 再ログインしてください。結果の `managed_renewal_rejected` には、実行前に読み取った
 アクセストークンの期限（`access_expires_at`）と、分かる場合はサインインの期限（`login_ends_at`）が入ります。
 識別子のダイジェストは結果に出さず、これらの値と一緒に `state.json` にだけ記録します。
 `managed_login_required` は共有実行用ログインの未登録を示します。
-初回は `kae relogin claude <account> --scope shared-config` で登録できます。
+初回は `kae relogin claude <account>` で登録できます。
 選択中の認証を通常のログインキーチェーンから時間の上限内に読み取れたか最初の読み取りで確認できない場合は
 `managed_keychain_unverified` を返します。確認画面が出た場合や時間切れも確認できなかったものとして扱います。
 選択中の認証に記録されたユーザーや組織が登録済みのアカウントと異なる場合や、記録が無い場合は `unavailable` を返します。

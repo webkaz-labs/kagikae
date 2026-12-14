@@ -148,10 +148,10 @@ Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証スト
 候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。
 Codex の共有実行環境では、`kae relogin` または `kae relogin codex` が管理ストアを確認し、
 起動時のアカウントを選択します。
+macOS では、固定したディレクトリの外で `kae relogin claude <account>` を実行すると、ブラウザー承認を行い、
+そのアカウントの管理ログインを選択します。通常の端末を含め、そのアカウントを使うすべての Claude がこのログインを使います。kae が案内する Claude の再ログインはこの 1 つです。
 `kae relogin claude <account> --scope directory` または `--scope global` で、
-固定先またはグローバルのストアに再ログインできます。macOS では
-`kae relogin claude <account> --scope shared-config` でブラウザー承認を行い、
-以後の `kae run claude <account>` で使う認証を選択できます。失効した認証の更新方法は
+固定先またはグローバルのストアに再ログインできます。失効した認証の更新方法は
 [復旧ガイド](docs/GUIDE.ja.md#認証の復旧)を参照してください。
 [Native の再ログイン案内](desktop/README.md)でも、CLI の読み取り専用プレビューが
 対象アカウントの更新に対応していれば、同じ操作を行えます。認証は CLI が選択し、以後の共有設定での起動に使われます。
@@ -429,7 +429,7 @@ nativeへの接続は[残作業](docs/ROADMAP.md#native-management-sequence)を�
 ツールごとの切替対象・保持対象は [ADAPTERS.md](docs/ADAPTERS.md)、対応する
 モードの区分は [PRODUCT.md](docs/PRODUCT.md#tool-tiers) が正本です。
 
-- 共有切替では、認証に必要な許可対象だけを変更します。Claude の切替は保存済みのログインを写さず、`~/.claude/settings.json` の `env` に、そのアカウントの管理ログイン（`kae relogin claude <account> --scope shared-config` で登録）を指す値を 1 つ書きます。
+- 共有切替では、認証に必要な許可対象だけを変更します。Claude の切替は保存済みのログインを写さず、`~/.claude/settings.json` の `env` に、そのアカウントの管理ログイン（`kae relogin claude <account>` で登録）を指す値を 1 つ書きます。
 - ディレクトリ固定と `-i` は、対応するツールで利用できます。
 - Codex のディレクトリ別 keyring 固定は、実機での能力確認が済むまで無効です。
 - Cursor の Linux アダプターは未対応です。Linux バイナリがあっても、すべての

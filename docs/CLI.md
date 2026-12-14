@@ -44,7 +44,7 @@ kae relogin [<tool>]                 # log in again to the current launch, bindi
                                      # tool's active global account
 kae relogin [<tool>] --dry-run [--json]  # preview the current account's store
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
-kae relogin claude <account> [--scope directory|global]  # log in again to the current Claude account
+kae relogin claude <account> [--scope directory|global]  # log in again; outside bound dirs, the managed login
 kae relogin claude <account> --scope shared-config [--json]  # select a login for Claude shared-config
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> [--scope shared-config|global] --browser-login <prepare|apply|discard> [--json]
@@ -252,7 +252,7 @@ matches.
   switch takes the account's shared native lease and checks the selected
   generation as `kae use -i` does, before its backup: exit `10` with
   `managed_login_required` when the account has no selected managed login,
-  naming `kae relogin claude <account> --scope shared-config`; exit `10` with
+  naming `kae relogin claude <account>` (also as `relogin_command`); exit `10` with
   `ownership_mismatch` or `ownership_unverified` when the generation does not
   sign in as the account; exit `4` (`lock_busy`) while a selection change
   holds the lease. A settings file the writer refuses stops the switch the same
@@ -270,7 +270,7 @@ matches.
   checked under its shared native lease as the switch does, since a relogin can
   have moved the selection since the backup; with no selected managed login the
   restore stops with exit `10`, naming
-  `kae relogin claude <account> --scope shared-config`. A running Claude, open conversations included,
+  `kae relogin claude <account>`. A running Claude, open conversations included,
   takes the new reference at its next turn. The switch records the selected
   generation's item revision with the observer `use`
   ([DATA-MODEL.md](DATA-MODEL.md) § Claude login revisions). The snapshot no
@@ -935,7 +935,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   includes claude, a profile run such as `kae run -s -P <profile> -- codex` included.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
-  `kae relogin claude <account> --scope shared-config`, as a switch does. kae checks
+  `kae relogin claude <account>`, as a switch does. kae checks
   that the managed login signs in as the account, holds its native lease shared for the
   child run, so a selection change of that account (a `kae relogin claude <account>
   --scope shared-config`, the desktop app's login update) stops with exit `4`
@@ -1633,8 +1633,9 @@ verify both in the tool and its environment before login or capture.
 
 | Situation | Next step |
 |---|---|
-| Global snapshot stale or expiring, account active | Confirm the account and intended global store outside a bound directory, stop other sessions using its credential, then run `kae relogin <tool>`. Select that account in the official login flow; kae captures it and keeps it live. Do not use `--restore` here: it would put the account's own older copy back, so kae refuses it. |
-| Global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
+| Claude login expired, expiring or missing, any registered account | Outside a bound directory, run `kae relogin claude <account>` and approve as that account. It renews the account's managed login, which every Claude using the account reads, ordinary terminals included, and enrolls the first one. Whether the account is active does not change the command. Kae names this one command in every Claude re-login message, and JSON reports that name it carry it as `relogin_command`, an argument vector (account rows, and errors such as `managed_login_required`). A directory bound to its own store (not the managed login) is the bound-directory row below. |
+| Other tool: global snapshot stale or expiring, account active | Confirm the account and intended global store outside a bound directory, stop other sessions using its credential, then run `kae relogin <tool>`. Select that account in the official login flow; kae captures it and keeps it live. Do not use `--restore` here: it would put the account's own older copy back, so kae refuses it. |
+| Other tool: global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
 | Snapshot, payload or recorded identity missing/invalid | Verify that the live tool is logged into the intended account in the global store before `kae add --no-login <tool> <account>`. Capture records that login; it does not renew expired authentication. If logged out, first take the login path above. |
 | Bound-directory credential needs login | Check the bound account with `kae status` there, stop other sessions using its credential, then run `kae relogin <tool>` in that directory and select the bound account. It selects the bound store itself and retains its attribution/refusal checks. |
 | `kae doctor` reports `plaintext_fallback` (macOS Claude) | Follow the plaintext Claude credential steps below the table. |
@@ -1754,7 +1755,9 @@ including off macOS, outside the Keychain driver and with Claude disabled.
 `kae doctor` names whose login a file holds, and § Recovery guidance gives the
 cleanup.
 
-Each account row's `relogin_warning_store` names the
+Each Claude account row's `relogin_command` is the argument vector of
+`kae relogin claude <account>` (§ Recovery guidance); readers run it rather
+than composing one. Each account row's `relogin_warning_store` names the
 store whose health decides that row's re-login warning. `managed_login` marks
 a Claude account whose selected provider-owned login
 (`shared_config_login_at`) serves its launches, unless that account is the
@@ -3152,6 +3155,12 @@ unverified. To check the signed-in account, use `--verify-browser`.
 
 ### Named Claude relogin
 
+Without `--scope`, the named form outside a bound directory selects the
+account's [managed login](#claude-shared-config-relogin), which every Claude
+using the account reads, the ordinary terminal included. It does so for the
+globally selected account too and enrolls the first managed login when the
+account has none. In a bound directory the name must match its verified
+binding, and the form never infers the global store there either.
 For directory and global relogin, the current store selection must match the
 registered account name. In a bound directory, the name must match its
 verified binding. Elsewhere, it must match the active global account. Use
@@ -3237,11 +3246,14 @@ block this flow and launches using the selected store. See
 [Claude shared-config launch](ADAPTERS.md#claude-shared-config-launch) for
 the verification boundary.
 
-After selection, `kae relogin claude <account>` can infer shared-config if
-it is the only matching scope. If another scope qualifies, choose explicitly.
-Use `--scope shared-config` to create the first managed login. The targeted
+Outside a bound directory, `kae relogin claude <account>` selects this scope
+without `--scope`, for the first managed login as well
+([Named Claude relogin](#named-claude-relogin)). In a bound directory it is
+inferred when it is the only matching scope other than global; if the
+directory's own store also qualifies, choose explicitly. The targeted
 preview can check first enrollment before the account has a shared-config
-store. Run `kae relogin claude <account> --scope shared-config --dry-run --json`.
+store. Run `kae relogin claude <account> --dry-run --json` outside a bound
+directory, or add `--scope shared-config` anywhere.
 It includes `apply_supported: true` when local checks support that exact
 route, including the platform, routing policy, executable, system `security`
 on `PATH`, first-launch settings, Chrome profile directory, saved identity
@@ -3356,14 +3368,14 @@ A login is due within five minutes of access expiry, when Claude Code renews.
 Eligible results are `renewal_due`, `not_due`, or `refreshed`. Exit 3 with
 status `relogin_needed` means the provider rejected the grant and Claude Code
 signed the selected login out. Kae leaves the store as Claude Code wrote it;
-sign in again with `kae relogin claude <account> --scope shared-config`. The
+sign in again with `kae relogin claude <account>`. The
 report's `managed_renewal_rejected` object gives the access expiry
 (`access_expires_at`) and the sign-in deadline (`login_ends_at`, when known)
 read before the attempt. Only `state.json` keeps the identity digest with them
 ([State](DATA-MODEL.md#state)).
 Exit 10 with `managed_login_required` means no managed
 login is selected for the registered account. Use
-`kae relogin claude <account> --scope shared-config` for initial enrollment.
+`kae relogin claude <account>` for initial enrollment.
 Exit 10 with `managed_keychain_unverified` indicates that
 kae could not verify its first time-limited read of the selected login from the
 ordinary login Keychain; a dialog or timeout counts as unverified. A selected
@@ -4309,7 +4321,7 @@ Account `active` then describes the shared active selection, and
 `global_isolated` uses status's `{tool, account, home}` shape for global isolated
 selections. Known none is `[]`. Known-selection snapshots also include
 `global_selection`. Complete snapshots include each row's
-`relogin_warning_store`. Both fields follow `kae ls account --json`.
+`relogin_warning_store` and, for Claude, `relogin_command`. These fields follow `kae ls account --json`.
 A state read or parse failure yields `selection_state: "unknown"` and omits the
 selection fields, each row's `active` flag and warning target.
 Every snapshot carries `claude_plaintext_fallback` as `kae ls account --json`
@@ -5241,7 +5253,8 @@ in the same transaction.
 - The shapes of the JSON reports are owned by one closed JSON Schema; see
   § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
-  stdout with the matching exit code.
+  stdout with the matching exit code. An error that a Claude re-login clears
+  adds `relogin_command` (§ Recovery guidance).
 
 ## Account operation progress
 

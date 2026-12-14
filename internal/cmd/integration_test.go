@@ -930,3 +930,21 @@ func TestBackupPruneRetention(t *testing.T) {
 		t.Fatalf("expected retention to keep 1 backup, got %d", len(entries))
 	}
 }
+
+// The entries that build a production App refuse to run in a test binary, where
+// they would start real programs.
+func TestProductionAppEntriesPanicInATestBinary(t *testing.T) {
+	for name, enter := range map[string]func(){
+		"productionApp": func() { productionApp("") },
+		"RootWithProc":  func() { RootWithProc([]string{"--version"}, newTestProc()) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s did not panic in a test binary", name)
+				}
+			}()
+			enter()
+		}()
+	}
+}

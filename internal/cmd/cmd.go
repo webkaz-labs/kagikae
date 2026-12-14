@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"testing"
 
 	// Tool adapters register themselves with internal/adapter.
 	_ "github.com/webkaz-labs/kagikae/internal/adapter/agy"
@@ -46,8 +47,12 @@ func Root(args []string) int {
 
 // RootWithProc is Root with run as the Env.Proc of every App, for a smoke
 // fixture that substitutes the programs a command would run (the Keychain's
-// security calls among them). Production calls Root.
+// security calls among them). Production calls Root. Like productionApp it
+// panics in a test binary: a test passes testNewApp to root instead.
 func RootWithProc(args []string, run proc.Runner) int {
+	if testing.Testing() {
+		panic("RootWithProc reached from a test: pass testNewApp to root")
+	}
 	return root(args, func(configPath string) *App { return newAppWithProc(configPath, run) })
 }
 

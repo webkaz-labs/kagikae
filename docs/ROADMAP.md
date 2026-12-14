@@ -59,10 +59,12 @@ stage 3 of the docs scan, filed below.
    Then answer Claude's conversation binding under the
    [2026-12-14 approval](#approval--claude-conversation-account-binding-2026-12-14),
    in this order, each after the reader of approvals and conversation owners
-   that exists: the explicit command that writes approvals; the check in
-   `kae use claude` before it switches; the check for a resume under another
-   account; and the per-candidate stop count and approval command in the five
-   places. How adoption reports a conversation held at the choice (a new
+   that exists. `kae approve claude` writes the approvals and
+   `kae use claude <account>` offers its own pair on a terminal; a
+   shared-config run inherits the real home's approvals at launch. Still to
+   come: the stop in `kae use claude` before it switches, with the unapproved
+   pair in its `--json` report; the check for a resume under another account;
+   and the per-candidate stop count and approval command in the five places. How adoption reports a conversation held at the choice (a new
    `reason`, for example) is not decided; the design of that stage asks the
    person. First confirm whether the opposite direction needs its own approval,
    whether a same-account relogin stops, where a shared-config conversation
@@ -1457,6 +1459,12 @@ it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding
    machine, the policy documents, and the reader of approvals and of the
    conversation owner with its format check. Writing, the switch check, the
    candidates and the resume check come after it.
+7. **Approved (2026-12-14):** the writer is the next slice, ahead of the
+   switch check, the resume check and the candidates.
+8. **Approved (2026-12-14):** the writer has two entry points that run the same
+   write: the explicit `kae approve claude` (with `--dry-run` and `--json`),
+   and the confirmation of `kae use claude <account>`, which offers the pair
+   that switch is about to cross.
 
 ### Approval — external conversation resume (2026-12-10)
 

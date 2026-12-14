@@ -12,12 +12,24 @@
   signs in as another account or cannot be checked exits `10`
   (`ownership_mismatch`, `ownership_unverified`). `--dry-run` lists the settings
   entry in `actions`, and claude results add `results[].account_store`. Backups
-  and `kae rollback` record and restore the entry. While the entry names a
-  managed login, a claude `kae run -s` child runs on the account's managed login
-  through `--settings`, merged with a `--settings` the command already has; one kae
-  cannot merge exits `10`. Any other child (a shell, `codex`, a profile run) gets
-  kae's claude entry first on its `PATH`, so a `claude` it starts by name runs on
-  the run's login too. `kae account rm claude` exits `10` for the account the entry or
+  and `kae rollback` record and restore the entry. A claude `kae run -s`, and a
+  profile run that includes claude, now always runs on the account's selected
+  managed login, whatever the user settings hold. An account with no selected
+  managed login exits `10` (`managed_login_required`) even if `kae use claude`
+  never ran; select one first with
+  `kae relogin claude <account> --scope shared-config`. A `claude` child gets the
+  login through `--settings`, merged with a `--settings` the command already has;
+  one kae cannot merge exits `10`. Any other child (a shell, `codex`, a profile
+  run) gets kae's claude entry first on its `PATH`, so a `claude` it starts by name
+  runs on the run's login too. The run exits `10` when the entry directory
+  (`run-entry/` under the data directory) is a link, another kind of file or
+  another user's; remove it, then run the command again. The entry stops a
+  `claude` with exit `10` when its `CLAUDE_CONFIG_DIR` names kae's Claude home,
+  when its `--settings` cannot be merged, or after 16 entries in one chain of
+  processes. When the identity record of `~/.claude.json` changed during the run,
+  kae writes it back and warns after the child that a `claude` that bypassed the
+  entry may have run on the global login; the warning does not change the exit
+  code. `kae account rm claude` exits `10` for the account the entry or
   kae's record names, even with `--force`. While the entry holds a non-empty
   value, or the settings cannot be read, `kae add claude <account>` without
   `--restore` for an inactive account restores the previous login instead of

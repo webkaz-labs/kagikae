@@ -423,7 +423,9 @@ kae's ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). It records the selec
 generation's item revision after the write. A claude `kae run -s` points its child
 alone at the managed login through `--settings`, reaches a `claude` that a child of
 another command starts through kae's entry on the child's `PATH`, and changes no
-global login. Still
+global login. Still open: a `claude` started without the entry is not detected while
+it runs, and the warning after the child sees only a change to the identity record
+of `~/.claude.json`. Still
 open: `kae ls --full` and `kae doctor` do not yet show the last updated login. The live acceptance of the reference
 ([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)) is a
 person's `kae use` after installation.

@@ -22,9 +22,9 @@ func registerAddFlags(fs *flag.FlagSet, restore, noLogin, noRestart *bool, ident
 // useFlagValues is what `kae use` parses beyond commonOpts; fs is the parsed
 // set, for asking which flags were given.
 type useFlagValues struct {
-	shared, isolated, quiet, auto, noRestart, force bool
-	profile                                         string
-	fs                                              *flag.FlagSet
+	shared, isolated, quiet, auto, noRestart bool
+	profile                                  string
+	fs                                       *flag.FlagSet
 }
 
 func registerUseFlags(fs *flag.FlagSet, v *useFlagValues) {
@@ -33,7 +33,6 @@ func registerUseFlags(fs *flag.FlagSet, v *useFlagValues) {
 	fs.BoolVar(&v.quiet, "quiet", false, "suppress the success report (for hooks; bare use)")
 	registerNoRestartFlag(fs, &v.noRestart)
 	registerProfileFlag(fs, &v.profile)
-	fs.BoolVar(&v.force, "force", false, "skip the checks that stop a switch, and name each skipped one in a warning")
 }
 
 // registerNoRestartFlag is --no-restart, for every command that reconciles

@@ -104,12 +104,6 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 			state: constants.AccountStoreNewer, snapshot: storeRefreshedToken,
 		},
 		{
-			name:  "--force changes nothing",
-			store: func(now time.Time) string { return claudeOAuthPayload(storeRefreshedToken, now.Add(8*time.Hour)) },
-			opts:  commonOpts{Force: true},
-			state: constants.AccountStoreNewer, snapshot: storeRefreshedToken,
-		},
-		{
 			name:  "--dry-run reads the store and saves nothing",
 			store: func(now time.Time) string { return claudeOAuthPayload(storeRefreshedToken, now.Add(8*time.Hour)) },
 			opts:  commonOpts{DryRun: true},

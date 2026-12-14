@@ -113,7 +113,7 @@ func parseUseFlags(flags []string) (commonOpts, useFlagValues, bool) {
 		v.fs = fs
 		registerUseFlags(fs, &v)
 	})
-	opts.NoRestart, opts.ResidentHook, opts.Force = v.noRestart, v.auto, v.force
+	opts.NoRestart, opts.ResidentHook = v.noRestart, v.auto
 	return opts, v, ok
 }
 

@@ -118,6 +118,4 @@ var jaFlags = map[string]string{
 
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
 	"also approve pairs whose accounts are in different organizations": "組織が異なるアカウントの組も許可する",
-	// use --force.
-	"skip the checks that stop a switch, and name each skipped one in a warning": "切り替えを止める判定を外し、外した判定を警告で示す",
 }

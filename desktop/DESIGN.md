@@ -582,9 +582,9 @@ Acceptance checks:
   A Claude update of the shared-config login of a row the CLI reports with
   `user_settings_reference: true` states that ordinary terminals also use that
   login, because the real Claude user settings name it. For any other Claude row
-  it states that it renews the managed launches' login only, and that ordinary
-  terminals, which read the global login, are fixed from the globally selected
-  account's row.
+  it states that it renews the managed launches' login only, and that, when
+  Claude's settings do not point at a managed login, ordinary terminals, which
+  then read the global login, are fixed from the globally selected account's row.
   A successful Codex update that reports `method: "app_server_reauth"` also
   states that the running Codex server loaded the new login, and that use in
   later session requests is unverified. Other successful updates show only
@@ -619,7 +619,13 @@ Acceptance checks:
   explicit review uses `--scope global --dry-run --json` instead of
   shared-config unless its row carries `user_settings_reference: true`, whose
   shared-config update also reaches ordinary terminals; an ordinary reminder is not required, because a credentials
-  file beside the default item suppresses it. A pending or saved shared-config
+  file beside the default item suppresses it. When the CLI refuses that review
+  or its Apply with exit `10` and reason `ordinary_uses_managed_login` (the user
+  settings name a managed login although the row carries no
+  `user_settings_reference`, as after an older kae dropped kae's record), the
+  panel says that ordinary terminals use the managed login and offers **Copy
+  re-login command** for the error's `relogin_command`, only when it is exactly
+  `kae relogin claude` followed by the row's account name. A pending or saved shared-config
   approval takes precedence over that review, and Management stays on
   shared-config. A finished Management result does not choose the Overview
   scope. The review binds to the reviewed registration and Claude selection; a

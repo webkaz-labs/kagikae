@@ -17,7 +17,7 @@
   managed login, whatever the user settings hold. An account with no selected
   managed login exits `10` (`managed_login_required`) even if `kae use claude`
   never ran; select one first with
-  `kae relogin claude <account> --scope shared-config`. A `claude` child gets the
+  `kae relogin claude <account>`. A `claude` child gets the
   login through `--settings`, merged with a `--settings` the command already has;
   one kae cannot merge exits `10`. Any other child (a shell, `codex`, a profile
   run) gets kae's claude entry first on its `PATH`, so a `claude` it starts by name
@@ -54,7 +54,8 @@
     sign-in reminder names.
   - Exit codes: while the real Claude user settings name a managed login,
     `kae relogin claude` outside a bound directory, its `--scope global`
-    form and `kae add --restore claude` exit `10`
+    form (also with `--dry-run`), `kae add --restore claude` and
+    `kae add claude <account>` for the active account exit `10`
     (`ordinary_uses_managed_login`) before any lock, backup or login. For the
     active account this changes `kae add --restore claude` from exit `64` to
     `10`.
@@ -97,7 +98,7 @@
   `kae run -i --managed-login` child. Adopting a managed login exits `10` when
   its selected generation signs in as another account (`ownership_mismatch`)
   or its identity cannot be read (`ownership_unverified`); the message names
-  the shared-config relogin, or a new capture when the saved capture records
+  `kae relogin claude <account>`, or a new capture when the saved capture records
   no identity. `kae pin --expect-plan` makes that check before it writes the
   pin record.
 

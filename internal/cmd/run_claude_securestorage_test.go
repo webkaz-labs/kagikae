@@ -15,11 +15,8 @@ import (
 // non-empty CLAUDE_SECURESTORAGE_CONFIG_DIR from the process: an empty value
 // moved the request to the ordinary global login and another value to that
 // directory's login. A launch that keeps one account refuses both in its own
-// home. A shared-config launch, whose home takes the real user settings,
-// instead gets a copy without the entry and names its credential directory in
-// --settings, which wins over the user settings (docs/ADAPTERS.md § User
-// settings reference).
-func TestClaudeFixedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
+// home.
+func TestClaudeIsolatedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		file     string
@@ -69,7 +66,26 @@ func TestClaudeFixedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
 				t.Fatalf("refusal exposed the setting or path: %s", out)
 			}
 		})
-		t.Run("shared-config/"+tc.name, func(t *testing.T) {
+	}
+}
+
+// A shared-config launch, whose home takes the real user settings, gets a
+// copy without the entry when the real file names a credential directory, and
+// names its own credential directory in --settings, which wins over the user
+// settings (docs/ADAPTERS.md § User settings reference).
+func TestClaudeSharedConfigLaunchCopiesUserSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		file     string
+		settings string
+		named    bool
+	}{
+		{"empty value", "settings.json", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`, true},
+		{"other directory", "settings.json", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/private-sentinel"}}`, true},
+		{"permissions only", "settings.json", `{"permissions":{"deny":["Edit(//repo/.git/**)"]}}`, false},
+		{"settings local", "settings.local.json", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
 			ctx := context.Background()
 			opts := commonOpts{Format: formatJSON}
@@ -84,21 +100,78 @@ func TestClaudeFixedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
 			})
 			code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
 			mustExit(t, constants.ExitOK, code, out)
-			named := tc.file == "settings.json" && strings.Contains(tc.settings, "SECURESTORAGE")
 			want := []string{"claude"}
-			if named {
+			if tc.named {
 				want = append(want, "--settings", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"`+app.Paths.CredStoreDir("claude", "side")+`"}}`)
 			}
 			if !slices.Equal(argv, want) {
 				t.Fatalf("child = %q, want %q", argv, want)
 			}
 			copied := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
-			if info, err := os.Lstat(copied); err != nil || (named && info.Mode()&os.ModeSymlink != 0) {
+			if info, err := os.Lstat(copied); err != nil || (tc.named && info.Mode()&os.ModeSymlink != 0) {
 				t.Fatalf("shared-config settings = %v, %v; want a copy when the real file names the directory", info, err)
 			}
-			if named && strings.Contains(readFile(t, copied), "SECURESTORAGE") {
+			if tc.named && strings.Contains(readFile(t, copied), "SECURESTORAGE") {
 				t.Fatal("the shared-config copy kept the credential directory entry")
 			}
 		})
+	}
+}
+
+// A shared-config home prepared before the reference, in a home whose path
+// is not resolved (macOS /var is a link to /private/var), links the real
+// settings under another spelling; the reference write still turns that link
+// into a copy, so a session started before it stays on its own directory.
+func TestUserSettingsRefReachesASharedConfigLinkUnderAnotherSpelling(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatJSON}
+	seedClaude(t, app, sideToken, "side")
+	mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"model":"opus"}`)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return constants.ExitOK, nil })
+	code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
+	mustExit(t, constants.ExitOK, code, out)
+	dest := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
+	if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("prepared settings = %v, %v; want a link before the reference", info, err)
+	}
+	dir := seedClaudeGeneration(t, app, "side", "side", managedSourceFirst, true)
+	if err := app.writeClaudeUserSettingsRef("side", dir); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("settings = %v, %v; want a copy after the reference", info, err)
+	}
+	if got := readFile(t, dest); strings.Contains(got, "SECURESTORAGE") || !strings.Contains(got, "opus") {
+		t.Fatalf("copy = %s", got)
+	}
+}
+
+// --relink-shared-config backs up a private override of the user settings and
+// renders kae's copy in its place while the real file names a credential
+// directory, rather than a link that would carry the entry.
+func TestRelinkSharedConfigRendersTheUserSettingsCopy(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatJSON}
+	seedClaude(t, app, sideToken, "side")
+	mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), `{"model":"opus","env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/ref"}}`)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return constants.ExitOK, nil })
+	code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
+	mustExit(t, constants.ExitOK, code, out)
+	dest := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
+	writeFile(t, dest, `{"own":true}`)
+	code, out = captureStdout(t, func() int {
+		return app.runClaudeSharedConfig(ctx, opts, runTarget{Tool: "claude", Account: "side"}, []string{"claude"}, true)
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	place, err := inspectClaudeSettingsPlace(dest)
+	if err != nil || place.kind != claudeSettingsKaeCopy {
+		t.Fatalf("settings = %+v, %v; want kae's copy", place, err)
+	}
+	if got := string(place.content); strings.Contains(got, "SECURESTORAGE") || !strings.Contains(got, "opus") {
+		t.Fatalf("copy = %s", got)
 	}
 }

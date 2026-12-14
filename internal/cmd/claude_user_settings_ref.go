@@ -2,14 +2,17 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -60,36 +63,69 @@ func (app *App) claudeUserSettingsNamed() bool {
 }
 
 // claudeUserSettingsRefOwned reports whether ref is a value kae wrote: absent,
-// or the login directory of the real-home record or the one that record
-// replaced. A crash between the record and the file leaves either in place.
-func claudeUserSettingsRefOwned(st *state.State, ref claudeUserSettingsRef) bool {
+// the login directory of the real-home record or the one that record replaced
+// (a crash between the record and the file leaves either in place), or a
+// generation of a managed login, which only kae renders and which stays kae's
+// when an older kae rewrote state.json without the record.
+func claudeUserSettingsRefOwned(p paths.Paths, st *state.State, ref claudeUserSettingsRef) bool {
 	if !ref.Present {
 		return true
 	}
+	if ref.Value == "" {
+		return false
+	}
+	if claudeManagedLinePlace(p, ref.Value) != "" {
+		return true
+	}
 	record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]
-	return ok && ref.Value != "" && (ref.Value == record.LoginDir || ref.Value == record.Previous)
+	return ok && (ref.Value == record.LoginDir || ref.Value == record.Previous)
 }
+
+// claudeUserSettingsAttempts bounds how often a reference write starts over
+// because the settings file changed between its read and its replace.
+const claudeUserSettingsAttempts = 3
 
 // writeClaudeUserSettingsRef points the real Claude user settings at loginDir,
 // a generation of account's managed login, and records it as the real-home
-// binding (docs/ADAPTERS.md § User settings reference). It refuses a settings
-// file that is a link, not a regular file or owned by another user, and an
-// entry kae did not write. Before the write it turns every kae-owned
-// configuration directory's link to the file into a copy without the entry,
-// and refuses when one is left, so no bound directory or kae launch takes the
-// reference over its own credential directory; after the write it renders
-// those copies again. The record is written first, naming the value it
-// replaces, so a crash between the two leaves a value kae still owns.
+// binding (docs/ADAPTERS.md § User settings reference). It refuses an empty
+// loginDir, a settings file that is a link, not a regular file, owned by
+// another user or hard-linked elsewhere, and an entry kae did not write.
+// Before the write it turns every kae-owned configuration directory's link to
+// the file into a copy without the entry, and refuses when one is left, so no
+// bound directory or kae launch takes the reference over its own credential
+// directory; after the write it renders those copies again. The record is
+// written first, naming the value it replaces, so a crash between the two
+// leaves a value kae still owns. A file that changed after it was read, such
+// as a setting Claude wrote meanwhile, starts the write over.
 func (app *App) writeClaudeUserSettingsRef(account, loginDir string) error {
+	if loginDir == "" {
+		return errf(constants.ExitUnsafeRefused, "kae has no managed Claude login of claude/%s to name in the user settings", account)
+	}
 	held, err := app.acquireNamedLock(lockNameClaudeUserSettings, "another kae process is updating the Claude user settings; retry shortly")
 	if err != nil {
 		return err
 	}
 	defer held.Close()
+	for attempt := 1; ; attempt++ {
+		err := app.writeClaudeUserSettingsRefOnce(account, loginDir)
+		if !errors.Is(err, integration.ErrChanged) {
+			return err
+		}
+		if attempt == claudeUserSettingsAttempts {
+			return errf(constants.ExitLockBusy, "the Claude user settings %s kept changing while kae wrote them; retry shortly", app.claudeUserSettingsPath())
+		}
+	}
+}
+
+func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
 	path := app.claudeUserSettingsPath()
-	data, mode, err := readOwnedClaudeUserSettings(path)
+	file, mode, err := readOwnedClaudeUserSettings(path)
 	if err != nil {
 		return err
+	}
+	data := file.Content
+	if !file.Exists {
+		data = []byte("{}\n")
 	}
 	current, err := claudeUserSettingsRefOf(path, data)
 	if err != nil {
@@ -99,7 +135,7 @@ func (app *App) writeClaudeUserSettingsRef(account, loginDir string) error {
 	if err != nil {
 		return err
 	}
-	if !claudeUserSettingsRefOwned(st, current) {
+	if !claudeUserSettingsRefOwned(app.Paths, st, current) {
 		return errf(constants.ExitUnsafeRefused,
 			"the Claude user settings %s name %s with a value kae did not write; remove that env entry, then run the command again",
 			path, claudeadapter.EnvSecureStorageDir)
@@ -118,8 +154,8 @@ func (app *App) writeClaudeUserSettingsRef(account, loginDir string) error {
 	}); err != nil {
 		return err
 	}
-	if err := patch.WriteFileAtomic(path, next, mode); err != nil {
-		return l10n.Errorf("write %s: %w", path, err)
+	if err := replaceClaudeUserSettings(file, next, mode); err != nil {
+		return err
 	}
 	if failed, err := app.renderClaudeSettingsCopies(); err != nil || len(failed) > 0 {
 		warnMessage(claudeSettingsCopiesFailed(failed, err))
@@ -127,31 +163,52 @@ func (app *App) writeClaudeUserSettingsRef(account, loginDir string) error {
 	return nil
 }
 
+// replaceClaudeUserSettings writes next over the settings file read as file,
+// after reading it again: integration.ErrChanged when it changed meanwhile.
+func replaceClaudeUserSettings(file integration.File, next []byte, mode os.FileMode) error {
+	if file.Exists {
+		if err := file.Apply(next); err != nil && !errors.Is(err, integration.ErrChanged) {
+			return l10n.Errorf("write %s: %w", file.Path, err)
+		} else if err != nil {
+			return err
+		}
+		return nil
+	}
+	if _, err := os.Lstat(file.Path); !os.IsNotExist(err) {
+		return integration.ErrChanged
+	}
+	if err := patch.WriteFileAtomic(file.Path, next, mode); err != nil {
+		return l10n.Errorf("write %s: %w", file.Path, err)
+	}
+	return nil
+}
+
 // readOwnedClaudeUserSettings reads the real user settings for a write and
-// returns the mode to keep. An absent file starts as an empty object.
-func readOwnedClaudeUserSettings(path string) ([]byte, os.FileMode, error) {
+// returns the mode to keep. An absent file is returned as not existing, with
+// the mode a new file takes.
+func readOwnedClaudeUserSettings(path string) (integration.File, os.FileMode, error) {
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		if _, err := os.Stat(filepath.Dir(path)); err != nil {
-			return nil, 0, errf(constants.ExitUnsafeRefused, "the Claude home %s does not exist", filepath.Dir(path))
+			return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "the Claude home %s does not exist", filepath.Dir(path))
 		}
-		return []byte("{}\n"), 0o600, nil
+		return integration.File{Path: path}, 0o600, nil
 	}
 	if err != nil {
-		return nil, 0, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
+		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, 0, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is a link; kae does not write through it", path)
+		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is a link; kae does not write through it", path)
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || !ok || int(stat.Uid) != os.Geteuid() {
-		return nil, 0, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is not a regular file of the current user", path)
+	if !info.Mode().IsRegular() || !ok || int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 {
+		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is not a regular file of the current user with one link", path)
 	}
-	data, err := readClaudeSettingsFile(path, quotaSourceFileLimit)
-	if err != nil {
-		return nil, 0, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
+	file, err := integration.Read(path)
+	if err != nil || !file.Exists || len(file.Content) > quotaSourceFileLimit {
+		return integration.File{}, 0, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
 	}
-	return data, info.Mode().Perm(), nil
+	return file, info.Mode().Perm(), nil
 }
 
 // setClaudeUserSettingsRef returns data with the credential directory entry

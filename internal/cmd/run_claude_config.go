@@ -165,7 +165,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	env := []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir, runAccountEnv([]runTarget{target})}
 	env = append(env, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
-	if child, err = withClaudeCredentialSettings(child, entry.CredDir, app.claudeUserSettingsNamed()); err != nil {
+	if child, err = app.withCredentialSettings(child, entry.CredDir); err != nil {
 		return finish(opts, err)
 	}
 	locks := append(lifecycle, runLeases...)

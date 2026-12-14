@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -93,6 +95,20 @@ func TestUserSettingsRefRefuses(t *testing.T) {
 		{"an env that is not an object", func(t *testing.T, app *App, path string) {
 			writeFile(t, path, `{"env":["x"]}`)
 		}},
+		{"a hard-linked settings file", func(t *testing.T, app *App, path string) {
+			if err := os.Link(path, filepath.Join(app.Env.Home, "settings-twin.json")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a link in a kae directory that kae cannot resolve", func(t *testing.T, app *App, path string) {
+			dir := app.Paths.SharedDir("pin-x", "claude")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(app.Env.Home, "gone", "settings.json"), filepath.Join(dir, "settings.json")); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, path := userSettingsApp(t, "{}")
@@ -113,8 +129,56 @@ func TestUserSettingsRefRefuses(t *testing.T) {
 	}
 }
 
-// A value kae wrote, the current one or the one its record replaced, is
-// kae's to replace.
+// An empty login directory would select the ordinary login and is refused.
+func TestUserSettingsRefRefusesAnEmptyLoginDir(t *testing.T) {
+	app, path := userSettingsApp(t, "{}")
+	if err := app.writeClaudeUserSettingsRef("main", ""); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("err = %v, want exit 10", err)
+	}
+	if got := readFile(t, path); got != "{}" {
+		t.Fatalf("settings = %s", got)
+	}
+}
+
+// A file that changed after the writer read it is not overwritten: the
+// replace reports the change, and the writer starts over.
+func TestUserSettingsRefReplaceNoticesAChangedFile(t *testing.T) {
+	_, path := userSettingsApp(t, `{"model":"opus"}`)
+	file, mode, err := readOwnedClaudeUserSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, `{"model":"sonnet"}`)
+	if err := replaceClaudeUserSettings(file, []byte(`{"model":"opus","env":{}}`), mode); !errors.Is(err, integration.ErrChanged) {
+		t.Fatalf("err = %v, want the change reported", err)
+	}
+	if got := readFile(t, path); got != `{"model":"sonnet"}` {
+		t.Fatalf("settings = %s; the concurrent edit was lost", got)
+	}
+}
+
+// A real settings.json kae cannot read, such as a link to nothing, is linked
+// as before rather than stopping the preparation.
+func TestUserSettingsCopyLinksAnUnreadableSource(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "settings.json")
+	if err := os.Symlink(filepath.Join(root, "gone.json"), source); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(root, "bound", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := linkBindItem("claude", source, dest); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(dest); err != nil || target != source {
+		t.Fatalf("settings = %q, %v; want a link", target, err)
+	}
+}
+
+// A value kae wrote, the current one, the one its record replaced or a
+// managed generation after the record was lost, is kae's to replace.
 func TestUserSettingsRefReplacesItsOwnValues(t *testing.T) {
 	app, path := userSettingsApp(t, "{}")
 	first := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, false)
@@ -128,6 +192,53 @@ func TestUserSettingsRefReplacesItsOwnValues(t *testing.T) {
 	writeFile(t, path, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"`+first+`"}}`)
 	if err := app.writeClaudeUserSettingsRef("main", second); err != nil {
 		t.Fatalf("kae refused its own earlier value: %v", err)
+	}
+	// An older kae rewrote state.json without the record.
+	if _, err := app.mutateState(func(st *state.State) {
+		deleteClaudeManagedBinding(st, constants.ClaudeManagedBindingRealHome)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.writeClaudeUserSettingsRef("main", first); err != nil {
+		t.Fatalf("kae refused a generation it rendered after losing the record: %v", err)
+	}
+}
+
+// A selection change moves the reference with the account's other bindings,
+// leaves it alone when it already names the selection, and names the command
+// that points it again when it cannot be written.
+func TestRerenderMovesTheRealHomeRef(t *testing.T) {
+	app, path := userSettingsApp(t, "{}")
+	first := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+	if err := app.writeClaudeUserSettingsRef("main", first); err != nil {
+		t.Fatal(err)
+	}
+	if stale, err := app.rerenderClaudeManagedBindings("main", first); err != nil || len(stale) != 0 {
+		t.Fatalf("stale = %v, %v", stale, err)
+	}
+	st, err := app.loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]; record.Previous != "" {
+		t.Fatalf("an unchanged selection rewrote the reference: %+v", record)
+	}
+	second := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+	if stale, err := app.rerenderClaudeManagedBindings("main", second); err != nil || len(stale) != 0 {
+		t.Fatalf("stale = %v, %v", stale, err)
+	}
+	if ref, err := app.readClaudeUserSettingsRef(); err != nil || ref.Value != second {
+		t.Fatalf("ref = %+v, %v; want %s", ref, err, second)
+	}
+	if err := os.Link(path, filepath.Join(app.Env.Home, "settings-twin.json")); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr := captureStderr(t, func() int {
+		app.warnClaudeManagedRerender("main", first)
+		return 0
+	})
+	if !strings.Contains(stderr, "kae use claude main") || strings.Contains(stderr, "kae pin") {
+		t.Fatalf("warning = %q; want the command that points the user settings again", stderr)
 	}
 }
 
@@ -155,15 +266,15 @@ func TestUserSettingsRefTurnsLinksIntoCopies(t *testing.T) {
 	override := app.Paths.SharedDir("pin-d", "claude")
 	writeFile(t, filepath.Join(override, "settings.json"), `{"own":true}`)
 	dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+	if err := linkBindItem("claude", path, filepath.Join(dir, "settings.json")); err != nil {
+		t.Fatal(err)
+	}
 	if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range append(linked, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), ".native-login", managedSourceFirst)) {
+	for _, d := range append(linked, dir) {
 		dest := filepath.Join(d, "settings.json")
 		info, err := os.Lstat(dest)
-		if os.IsNotExist(err) {
-			continue // the generation seeded no settings
-		}
 		if err != nil || info.Mode()&os.ModeSymlink != 0 {
 			t.Fatalf("%s = %v, %v; want a copy", dest, info, err)
 		}
@@ -226,6 +337,8 @@ func TestWithClaudeCredentialSettings(t *testing.T) {
 		want  []string
 	}{
 		{"no reference", []string{"claude", "-p"}, false, []string{"claude", "-p"}},
+		{"settings that are not JSON", []string{"claude", "--settings", "not-json"}, true, nil},
+		{"null settings", []string{"claude", "--settings", "null"}, true, nil},
 		{"another child", []string{"sh", "-c", "claude"}, true, []string{"sh", "-c", "claude"}},
 		{"inserted first", []string{"claude", "-p", "--", "--settings"}, true, []string{"claude", "--settings", "{" + env + "}", "-p", "--", "--settings"}},
 		{
@@ -237,6 +350,12 @@ func TestWithClaudeCredentialSettings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := withClaudeCredentialSettings(tc.child, dir, tc.named)
+			if tc.want == nil {
+				if exitOf(err) != constants.ExitUsage {
+					t.Fatalf("got %q, %v; want a usage refusal", got, err)
+				}
+				return
+			}
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Fatalf("got %q, %v; want %q", got, err, tc.want)
 			}

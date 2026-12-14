@@ -379,7 +379,7 @@ func (app *App) claudeGlobalStaysManaged(ctx context.Context, targets []runTarge
 }
 
 // claudeManagedStale is a binding a re-render left behind: its bound directory
-// or constants.ClaudeManagedBindingGlobal, and whether only its record lags a
+// constants.ClaudeManagedBindingGlobal or constants.ClaudeManagedBindingRealHome, and whether only its record lags a
 // fragment that already names the selected generation.
 type claudeManagedStale struct {
 	binding   string
@@ -538,6 +538,10 @@ func claudeManagedGlobalCommand(account string) string {
 	return "kae use -i claude " + account
 }
 
+func claudeManagedUseCommand(account string) string {
+	return "kae use claude " + account
+}
+
 func claudeManagedEnrollCommand(account string) string {
 	return fmt.Sprintf("kae relogin claude %s --scope shared-config", account)
 }
@@ -639,6 +643,8 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 		switch {
 		case s.recordLag:
 			warnf("%s now names the selected managed Claude login of claude/%s, but kae could not record it; the previous login stays referenced until you run: %s", s.binding, account, claudeManagedPinCommand(s.binding, account))
+		case s.binding == constants.ClaudeManagedBindingRealHome:
+			warnf("the Claude user settings still name the previous managed login of claude/%s; kae could not update them; to point them at the selected login, run: %s", account, claudeManagedUseCommand(account))
 		case s.binding == constants.ClaudeManagedBindingGlobal:
 			warnf("the global isolated Claude home still names the previous managed login of claude/%s; kae could not update it; to adopt the selected login, run: %s", account, claudeManagedGlobalCommand(account))
 		default:

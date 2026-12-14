@@ -474,7 +474,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)
 	}
-	child, err = withClaudeCredentialSettings(child, home, app.claudeUserSettingsNamed())
+	child, err = app.withCredentialSettings(child, home)
 	if err != nil {
 		return finish(opts, err)
 	}

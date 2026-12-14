@@ -36,11 +36,14 @@ var claudeUserSettingsCredentialPointer = "/env/" + claudeadapter.EnvSecureStora
 // and returns what a kae-owned configuration directory must hold instead of a
 // link: the document without the credential directory entry. want is false
 // when the document has no such entry, so a link stays correct. A document kae
-// cannot parse is linked as before unless its text names the variable.
+// cannot read, or cannot parse while its text does not name the variable, is
+// linked as before.
 func claudeSettingsWithoutCredentialDir(source string) (copy []byte, want bool, err error) {
 	data, err := readClaudeSettingsFile(source, quotaSourceFileLimit)
 	if err != nil {
-		return nil, false, l10n.Errorf("read Claude user settings %s: %w", source, err)
+		// A file kae cannot read, such as a link to nothing, is linked as
+		// before: Claude reads the same file through the link.
+		return nil, false, nil
 	}
 	return stripClaudeCredentialDir(source, data)
 }
@@ -67,10 +70,10 @@ func stripClaudeCredentialDir(source string, data []byte) (copy []byte, want boo
 	return stripped, true, nil
 }
 
-type claudeSettingsDest int
+type claudeSettingsPlaceKind int
 
 const (
-	claudeSettingsMissing claudeSettingsDest = iota
+	claudeSettingsMissing claudeSettingsPlaceKind = iota
 	claudeSettingsLink
 	claudeSettingsKaeCopy
 	claudeSettingsLocal
@@ -80,7 +83,7 @@ const (
 // settings: a link and its target, a copy kae wrote and its bytes, or a
 // private override.
 type claudeSettingsPlace struct {
-	kind    claudeSettingsDest
+	kind    claudeSettingsPlaceKind
 	target  string
 	content []byte
 }
@@ -125,41 +128,55 @@ func claudeSettingsDigest(data []byte) string {
 // placeClaudeSettings gives a kae-owned configuration directory the real user
 // settings at source: a link while the real file names no credential
 // directory, otherwise a copy without that entry. A private override is left
-// as it is. After linking it reads the source again, so a reference written
-// meanwhile turns the link into a copy (the writer's sweep covers links it
-// finds; this covers the one made after it looked).
+// as it is. After making a link it reads the source once more, so a reference
+// written meanwhile turns the link into a copy (the writer's sweep covers links
+// it finds; this covers the one made after it looked).
 func placeClaudeSettings(source, dest string) error {
-	for range 2 {
-		stripped, want, err := claudeSettingsWithoutCredentialDir(source)
-		if err != nil {
-			return err
+	stripped, want, err := claudeSettingsWithoutCredentialDir(source)
+	if err != nil {
+		return err
+	}
+	linked, err := placeClaudeSettingsFrom(source, dest, stripped, want)
+	if err != nil || !linked {
+		return err
+	}
+	if stripped, want, err = claudeSettingsWithoutCredentialDir(source); err != nil || !want {
+		return err
+	}
+	_, err = placeClaudeSettingsFrom(source, dest, stripped, want)
+	return err
+}
+
+// placeClaudeSettingsFrom renders dest for a real file whose copy without the
+// entry is stripped, wanted when want is true, and reports whether it made a
+// new link to source.
+func placeClaudeSettingsFrom(source, dest string, stripped []byte, want bool) (linked bool, err error) {
+	current, err := inspectClaudeSettingsPlace(dest)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case current.kind == claudeSettingsLocal:
+		return false, nil
+	case want:
+		if current.kind == claudeSettingsKaeCopy && bytes.Equal(current.content, stripped) {
+			return false, nil
 		}
-		current, err := inspectClaudeSettingsPlace(dest)
-		if err != nil {
-			return err
-		}
-		switch {
-		case current.kind == claudeSettingsLocal:
-			return nil
-		case want:
-			if current.kind == claudeSettingsKaeCopy && bytes.Equal(current.content, stripped) {
-				return nil
-			}
-			return writeClaudeSettingsCopy(dest, stripped)
-		}
-		if current.kind == claudeSettingsKaeCopy {
-			if err := os.Remove(dest); err != nil {
-				return l10n.Errorf("refresh link %s: %w", dest, err)
-			}
-		}
-		if err := linkSharedItem(source, dest); err != nil {
-			return err
-		}
-		if err := os.Remove(dest + claudeSettingsCopyMarkSuffix); err != nil && !os.IsNotExist(err) {
-			return l10n.Errorf("remove %s: %w", dest+claudeSettingsCopyMarkSuffix, err)
+		return false, writeClaudeSettingsCopy(dest, stripped)
+	case current.kind == claudeSettingsLink && current.target == source:
+		return false, nil
+	case current.kind == claudeSettingsKaeCopy:
+		if err := os.Remove(dest); err != nil {
+			return false, l10n.Errorf("refresh link %s: %w", dest, err)
 		}
 	}
-	return nil
+	if err := linkSharedItem(source, dest); err != nil {
+		return false, err
+	}
+	if err := os.Remove(dest + claudeSettingsCopyMarkSuffix); err != nil && !os.IsNotExist(err) {
+		return false, l10n.Errorf("remove %s: %w", dest+claudeSettingsCopyMarkSuffix, err)
+	}
+	return true, nil
 }
 
 // writeClaudeSettingsCopy replaces dest, a link or kae's earlier copy, with
@@ -180,9 +197,11 @@ func writeClaudeSettingsCopy(dest string, data []byte) error {
 // --settings env entry naming credDir, merged into the one --settings value
 // claudeSharedRunArgs left, so the launch keeps its credential directory over
 // a reference in the user settings (--settings wins over them; ACCEPTANCE §
-// Managed login named in Claude's user settings). named reports whether the
+// Claude same-store relogin with ordinary launches). named reports whether the
 // real user settings name a credential directory; without one, and for other
-// children, the arguments are returned as they are.
+// children, the arguments are returned as they are. It is separate from
+// claudeSharedRunArgs because the shared-config and native launches know
+// credDir only after their preparation, long after the arguments are checked.
 func withClaudeCredentialSettings(child []string, credDir string, named bool) ([]string, error) {
 	if !named || len(child) == 0 || filepath.Base(child[0]) != toolBinary(constants.ToolClaude) {
 		return child, nil
@@ -217,6 +236,12 @@ func withClaudeCredentialSettings(child []string, credDir string, named bool) ([
 		return nil, refusal
 	}
 	return slices.Insert(slices.Clone(child), 1, "--settings", string(settings)), nil
+}
+
+// withCredentialSettings is withClaudeCredentialSettings for the real user
+// settings of app.
+func (app *App) withCredentialSettings(child []string, credDir string) ([]string, error) {
+	return withClaudeCredentialSettings(child, credDir, app.claudeUserSettingsNamed())
 }
 
 // linkBindItem links dst to src as linkSharedItem does, except Claude's user
@@ -316,25 +341,49 @@ func (app *App) renderClaudeSettingsCopiesFor(next []byte) ([]string, error) {
 		case claudeSettingsMissing, claudeSettingsLocal:
 			continue
 		case claudeSettingsLink:
-			if current.target != source {
-				continue
-			}
-		}
-		if want {
-			if current.kind == claudeSettingsKaeCopy && bytes.Equal(current.content, stripped) {
-				continue
-			}
-			if err := writeClaudeSettingsCopy(dest, stripped); err != nil {
+			reaches, known := claudeSettingsLinkReaches(dest, current.target, source)
+			if !known {
 				failed = append(failed, dir)
+				continue
 			}
-			continue
+			if !reaches {
+				continue
+			}
 		}
-		if _, err := os.Stat(source); errors.Is(err, os.ErrNotExist) {
-			continue
+		if !want {
+			// Linking back needs the real file to link to.
+			if _, err := os.Stat(source); errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 		}
-		if err := placeClaudeSettings(source, dest); err != nil {
+		if next == nil {
+			err = placeClaudeSettings(source, dest)
+		} else {
+			_, err = placeClaudeSettingsFrom(source, dest, stripped, want)
+		}
+		if err != nil {
 			failed = append(failed, dir)
 		}
 	}
 	return failed, nil
+}
+
+// claudeSettingsLinkReaches reports whether the link dest, whose text is
+// target, reaches the real user settings at source, under whatever spelling of
+// the home, the data directory or /var it was written with. known is false
+// for a link kae cannot resolve that does not name source literally, which the
+// writer refuses rather than skips.
+func claudeSettingsLinkReaches(dest, target, source string) (reaches, known bool) {
+	if target == source {
+		return true, true
+	}
+	linked, err := os.Stat(dest)
+	if err != nil {
+		return false, false
+	}
+	real, err := os.Stat(source)
+	if err != nil {
+		return false, errors.Is(err, os.ErrNotExist)
+	}
+	return os.SameFile(linked, real), true
 }

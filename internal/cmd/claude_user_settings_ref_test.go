@@ -331,6 +331,9 @@ func TestRetentionCountsTheRealHomeRef(t *testing.T) {
 func TestWithClaudeCredentialSettings(t *testing.T) {
 	const dir = "/data/credstore/claude/side"
 	env := `"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"` + dir + `"}`
+	file := filepath.Join(t.TempDir(), "my.json")
+	writeFile(t, file, `{"model":"opus","env":{"KAE_TEST_OWN":"kept"}}`)
+	fromFile := []string{"claude", "--settings", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"` + dir + `","KAE_TEST_OWN":"kept"},"model":"opus"}`, "-p"}
 	for _, tc := range []struct {
 		name  string
 		child []string
@@ -338,8 +341,20 @@ func TestWithClaudeCredentialSettings(t *testing.T) {
 		want  []string
 	}{
 		{"no reference", []string{"claude", "-p"}, false, []string{"claude", "-p"}},
-		{"settings that are not JSON", []string{"claude", "--settings", "not-json"}, true, nil},
+		{"a settings file kae cannot read", []string{"claude", "--settings", "not-json"}, true, nil},
 		{"null settings", []string{"claude", "--settings", "null"}, true, nil},
+		{"a JSON array", []string{"claude", "--settings={\"env\":[]}"}, true, nil},
+		{"no value", []string{"claude", "-p", "--settings"}, true, nil},
+		{"an empty inline value", []string{"claude", "--settings="}, true, nil},
+		{"twice", []string{"claude", "--settings", "{}", "--settings={}"}, true, nil},
+		{"a settings file", []string{"claude", "--settings", file, "-p"}, true, fromFile},
+		{"a settings file inline", []string{"claude", "--settings=" + file, "-p"}, true, fromFile},
+		{
+			"inline JSON",
+			[]string{"claude", `--settings={"model":"opus"}`},
+			true,
+			[]string{"claude", "--settings", "{" + env + `,"model":"opus"}`},
+		},
 		{"another child", []string{"sh", "-c", "claude"}, true, []string{"sh", "-c", "claude"}},
 		{"inserted first", []string{"claude", "-p", "--", "--settings"}, true, []string{"claude", "--settings", "{" + env + "}", "-p", "--", "--settings"}},
 		{
@@ -352,8 +367,8 @@ func TestWithClaudeCredentialSettings(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := withClaudeCredentialSettings(tc.child, dir, tc.named)
 			if tc.want == nil {
-				if exitOf(err) != constants.ExitUsage {
-					t.Fatalf("got %q, %v; want a usage refusal", got, err)
+				if exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), "cannot add its Claude login to the command's --settings") {
+					t.Fatalf("got %q, %v; want exit 10 naming the --settings kae cannot merge", got, err)
 				}
 				return
 			}

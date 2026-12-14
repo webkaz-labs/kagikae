@@ -194,58 +194,101 @@ func writeClaudeSettingsCopy(dest string, data []byte) error {
 }
 
 // withClaudeCredentialSettings returns a claude child's arguments with a
-// --settings env entry naming credDir, merged into the one --settings value
-// claudeSharedRunArgs left, so the launch keeps its credential directory over
-// a reference in the user settings (--settings wins over them; ACCEPTANCE §
-// Claude same-store relogin with ordinary launches). named reports whether the
-// real user settings name a credential directory; without one, and for other
-// children, the arguments are returned as they are. It is separate from
+// --settings env entry naming credDir, so the launch keeps its credential
+// directory over a reference in the user settings (--settings wins over them;
+// ACCEPTANCE § Claude same-store relogin with ordinary launches). A --settings
+// the child already has, as --settings <value> or --settings=<value> with inline
+// JSON or a settings file path, is read and merged into one inline JSON value
+// that keeps its other keys and env entries; one kae cannot merge stops with
+// exit 10 (docs/CLI.md § kae run Semantics). named reports whether the real user
+// settings name a credential directory; without one, and for other children,
+// the arguments are returned as they are. It is separate from
 // claudeSharedRunArgs because the shared-config and native launches know
 // credDir only after their preparation, long after the arguments are checked.
 func withClaudeCredentialSettings(child []string, credDir string, named bool) ([]string, error) {
 	if !named || len(child) == 0 || filepath.Base(child[0]) != toolBinary(constants.ToolClaude) {
 		return child, nil
 	}
-	refusal := errf(constants.ExitUsage, "Claude --settings requires JSON or a settings file")
-	for i := 1; i < len(child); i++ {
-		if child[i] == "--" {
-			break
+	at, end, value, err := findClaudeSettingsArg(child)
+	if err != nil {
+		return nil, err
+	}
+	settings := map[string]json.RawMessage{}
+	if at >= 0 {
+		if settings, err = readClaudeSettingsArg(value); err != nil {
+			return nil, err
 		}
-		if child[i] != "--settings" || i+1 >= len(child) {
+	} else {
+		at, end = 1, 1
+	}
+	// Merged into the child's own env entries, which it keeps.
+	env := map[string]json.RawMessage{}
+	if raw, ok := settings["env"]; ok && (json.Unmarshal(raw, &env) != nil || env == nil) {
+		return nil, claudeSettingsMergeRefusal(msgf("its env is not a JSON object"))
+	}
+	dir, err := json.Marshal(credDir)
+	if err != nil {
+		return nil, err
+	}
+	env[claudeadapter.EnvSecureStorageDir] = dir
+	if settings["env"], err = json.Marshal(env); err != nil {
+		return nil, err
+	}
+	merged, err := json.Marshal(settings)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Replace(slices.Clone(child), at, end, "--settings", string(merged)), nil
+}
+
+// findClaudeSettingsArg finds the one --settings of a claude child before the
+// prompt separator: the index of its first argument, the index past its value
+// and the value; at is -1 without one.
+func findClaudeSettingsArg(child []string) (at, end int, value string, err error) {
+	at = -1
+	for i := 1; i < len(child) && child[i] != "--"; i++ {
+		flag, inline, hasInline := strings.Cut(child[i], "=")
+		if flag != "--settings" {
 			continue
 		}
-		var settings map[string]json.RawMessage
-		if json.Unmarshal([]byte(child[i+1]), &settings) != nil || settings == nil {
-			return nil, refusal
+		if at >= 0 {
+			return 0, 0, "", claudeSettingsMergeRefusal(msgf("it is given more than once"))
 		}
-		// Merged into the child's own env entries, which it keeps.
-		env := map[string]json.RawMessage{}
-		if raw, ok := settings["env"]; ok && (json.Unmarshal(raw, &env) != nil || env == nil) {
-			return nil, refusal
+		at, end, value = i, i+1, inline
+		if !hasInline && i+1 < len(child) {
+			value, end = child[i+1], i+2
+			i++
 		}
-		dir, err := json.Marshal(credDir)
-		if err != nil {
-			return nil, refusal
+		if strings.TrimSpace(value) == "" {
+			return 0, 0, "", claudeSettingsMergeRefusal(msgf("it has no value"))
 		}
-		env[claudeadapter.EnvSecureStorageDir] = dir
-		envJSON, err := json.Marshal(env)
-		if err != nil {
-			return nil, refusal
-		}
-		settings["env"] = envJSON
-		merged, err := json.Marshal(settings)
-		if err != nil {
-			return nil, refusal
-		}
-		out := slices.Clone(child)
-		out[i+1] = string(merged)
-		return out, nil
 	}
-	settings, err := json.Marshal(map[string]map[string]string{"env": {claudeadapter.EnvSecureStorageDir: credDir}})
-	if err != nil {
-		return nil, refusal
+	return at, end, value, nil
+}
+
+// readClaudeSettingsArg reads a --settings value, inline JSON or a settings file
+// path, as a JSON object.
+func readClaudeSettingsArg(value string) (map[string]json.RawMessage, error) {
+	data := []byte(strings.TrimSpace(value))
+	if data[0] != '{' {
+		var err error
+		if data, err = readClaudeSettingsFile(value, claudeRunPermissionSettingsLimit); err != nil {
+			return nil, claudeSettingsMergeRefusal(msgf("kae cannot read the settings file"))
+		}
 	}
-	return slices.Insert(slices.Clone(child), 1, "--settings", string(settings)), nil
+	var settings map[string]json.RawMessage
+	if json.Unmarshal(data, &settings) != nil || settings == nil {
+		return nil, claudeSettingsMergeRefusal(msgf("it is not a JSON object"))
+	}
+	return settings, nil
+}
+
+// claudeSettingsMergeRefusal is the exit 10 of a --settings kae cannot merge the
+// credential directory into.
+func claudeSettingsMergeRefusal(why message) error {
+	return errf(constants.ExitUnsafeRefused,
+		"kae cannot add its Claude login to the command's --settings because %s; nothing was changed. Pass one --settings with a JSON object or a readable settings file",
+		why)
 }
 
 // withCredentialSettings is withClaudeCredentialSettings for the real user

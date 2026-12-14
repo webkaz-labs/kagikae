@@ -145,6 +145,12 @@ var jaErrors = map[string]string{
 	"cannot read Claude --settings file":                                                          "Claude の --settings ファイルを読み取れません",
 	"Claude --settings with --shared-config requires valid permission rules":                      "--shared-config で渡す Claude の --settings には有効な権限ルールを指定してください",
 	"Claude --settings must follow a complete argument":                                           "直前の Claude オプションの値を指定してから --settings を指定してください",
+	"kae cannot add its Claude login to the command's --settings because %s; nothing was changed. Pass one --settings with a JSON object or a readable settings file": "コマンドの --settings に kae が Claude のログインを加えられません（%s）。何も変更していません。--settings は 1 つにし、JSON オブジェクトか読み取れる設定ファイルを指定してください",
+	"it is given more than once":        "2 回以上指定されています",
+	"it has no value":                   "値がありません",
+	"kae cannot read the settings file": "設定ファイルを読み取れません",
+	"it is not a JSON object":           "JSON オブジェクトではありません",
+	"its env is not a JSON object":      "env が JSON オブジェクトではありません",
 	// runner: Request.Check and the working directory a command resolves at its entry.
 	"the subprocess request names no program":                  "サブプロセスの要求に実行するプログラムがありません",
 	"the subprocess request has no working directory":          "サブプロセスの要求に作業ディレクトリがありません",

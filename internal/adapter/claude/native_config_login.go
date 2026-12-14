@@ -2,8 +2,6 @@ package claude
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -158,17 +156,6 @@ func ordinaryLoginDeadline(raw, capture []byte) (LoginDeadline, error) {
 func SameRefreshToken(a, b []byte) bool {
 	token := ordinaryRefreshToken(a)
 	return token != "" && token == ordinaryRefreshToken(b)
-}
-
-// RefreshTokenDigest is a digest of the credential's refresh token, or "" when
-// it holds none; the token itself never leaves the process.
-func RefreshTokenDigest(data []byte) string {
-	token := ordinaryRefreshToken(data)
-	if token == "" {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
 }
 
 func ordinaryRefreshToken(data []byte) string {

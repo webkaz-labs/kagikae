@@ -376,6 +376,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		}
 		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
 	}
+	// --force copied each later login, so the stop it skipped ends with the switch.
+	app.clearForcedStoreHarvests(plans, checks)
 	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)
 	return report, nil

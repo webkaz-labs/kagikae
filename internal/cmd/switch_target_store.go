@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"context"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -15,8 +16,8 @@ import (
 
 // accountStoreCheck is what a switch to a claude account found in that account's own
 // credential store, which its bound directories and isolated homes read and refresh in
-// place. Readers counts them. Harvested says the switch filed the store's later login into
-// the snapshot.
+// place. Readers counts them. Harvested says the snapshot holds the store's later login
+// that a switch filed there: this one, or an earlier one that stopped on it.
 type accountStoreCheck struct {
 	State     constants.AccountStoreState `json:"state"`
 	Readers   int                         `json:"readers"`
@@ -64,11 +65,13 @@ func (app *App) checkTargetAccountStore(ctx context.Context, be secret.Backend, 
 		if harvest {
 			check.Harvested = app.fileHarvest(ctx, be, plan.Tool, plan.Account, acc, credDir, found.live)
 			if check.Harvested {
-				app.markStoreHarvest(plan, claude.RefreshTokenDigest(found.live))
+				app.markStoreHarvest(plan, (claude.Claude{}).Freshness(found.live).ExpiresAt)
 			}
 		}
-	case acc.ClaudeStoreHarvest != "" && claude.RefreshTokenDigest(snapshot) == acc.ClaudeStoreHarvest:
-		// An earlier switch harvested this login and stopped; the snapshot still holds it.
+	case found.live != nil && !found.refused.Conflicting && !found.refused.ForeignToReaders &&
+		storeHarvestMatches(acc, snapshot):
+		// An earlier switch harvested this login and stopped; the snapshot still holds
+		// it, and the store holds a login of this account.
 		check.State = constants.AccountStoreNewer
 		check.Harvested = true
 	case found.refused.Conflicting || found.refused.ForeignToReaders:
@@ -104,10 +107,6 @@ func (app *App) checkTargetAccountStores(ctx context.Context, be secret.Backend,
 		if !mode.force {
 			return nil, accountStoreNewerError(plan, check, mode.harvest, remedy(plan))
 		}
-		if mode.harvest {
-			// --force copies the login, so the stop it skipped ends with it.
-			app.markStoreHarvest(plan, "")
-		}
 		if check.Harvested {
 			if acc, found, err := account.Load(app.Paths.AccountDir(plan.Tool, plan.Account)); err == nil && found {
 				plans[i].Meta = acc
@@ -123,18 +122,46 @@ type accountStoreMode struct {
 	harvest, force bool
 }
 
-// markStoreHarvest records digest as plan's harvested-and-stopped login, or clears the
-// mark when digest is empty. A mark kae cannot write is a warning: the stop then holds
-// for this run only.
-func (app *App) markStoreHarvest(plan toolPlan, digest string) {
+// storeHarvestMatches reports whether acc's snapshot is still the login an earlier
+// switch harvested and stopped on: the same access expiry and the capture time that
+// harvest wrote. Any later capture moves captured_at, so the mark no longer applies.
+func storeHarvestMatches(acc account.Account, snapshot []byte) bool {
+	mark := acc.ClaudeStoreHarvest
+	if mark == nil || mark.ExpiresAt.IsZero() || !acc.CapturedAt.Equal(mark.HarvestedAt) {
+		return false
+	}
+	return (claude.Claude{}).Freshness(snapshot).ExpiresAt.Equal(mark.ExpiresAt)
+}
+
+// markStoreHarvest marks plan's snapshot as the harvested-and-stopped login with the
+// harvested login's access expiry, or clears the mark when expiresAt is zero. The
+// harvest has just written captured_at, which the mark records. A mark kae cannot write
+// is a warning: the stop then holds for this run only.
+func (app *App) markStoreHarvest(plan toolPlan, expiresAt time.Time) {
 	dir := app.Paths.AccountDir(plan.Tool, plan.Account)
 	acc, found, err := account.Load(dir)
-	if err == nil && found && acc.ClaudeStoreHarvest != digest {
-		acc.ClaudeStoreHarvest = digest
-		err = account.Save(dir, acc)
+	if err == nil && found {
+		var mark *account.StoreHarvest
+		if !expiresAt.IsZero() {
+			mark = &account.StoreHarvest{ExpiresAt: expiresAt.UTC(), HarvestedAt: acc.CapturedAt}
+		}
+		if (mark == nil) != (acc.ClaudeStoreHarvest == nil) || mark != nil && *mark != *acc.ClaudeStoreHarvest {
+			acc.ClaudeStoreHarvest = mark
+			err = account.Save(dir, acc)
+		}
 	}
 	if err != nil {
 		warnf("kae could not record the harvested login of %s/%s: %v", plan.Tool, plan.Account, err)
+	}
+}
+
+// clearForcedStoreHarvests ends the stop each forced plan skipped, once the switch has
+// saved its state: a switch that fails before then restores the backup and keeps it.
+func (app *App) clearForcedStoreHarvests(plans []toolPlan, checks []*accountStoreCheck) {
+	for i, check := range checks {
+		if check != nil && check.State == constants.AccountStoreNewer {
+			app.markStoreHarvest(plans[i], time.Time{})
+		}
 	}
 }
 

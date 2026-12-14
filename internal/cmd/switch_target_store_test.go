@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
 const (
@@ -23,22 +26,22 @@ const (
 // store describes. storeFile is main's account credential store, storeDir the bound
 // directory's config store whose identity cache attributes it.
 type accountStoreFixture struct {
-	app                 *App
-	storeDir, storeFile string
-	now                 time.Time
+	app                           *App
+	boundDir, storeDir, storeFile string
+	now                           time.Time
 }
 
 func newAccountStoreFixture(t *testing.T) accountStoreFixture {
 	t.Helper()
 	app := overlayTestApp(t)
-	_, storeDir, storeFile := pinWithIdentifiedClaude(t, app, modeShared)
+	boundDir, storeDir, storeFile := pinWithIdentifiedClaude(t, app, modeShared)
 	now := app.Now()
 	captureClaudeAt(t, app, "side", sideToken, now.Add(time.Hour))
 	code, out := captureStdout(t, func() int {
 		return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side")
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	return accountStoreFixture{app: app, storeDir: storeDir, storeFile: storeFile, now: now}
+	return accountStoreFixture{app: app, boundDir: boundDir, storeDir: storeDir, storeFile: storeFile, now: now}
 }
 
 func (f accountStoreFixture) live(t *testing.T) string {
@@ -130,6 +133,9 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 			name:  "a store whose readers kae cannot enumerate is reported as unknown",
 			store: func(now time.Time) string { return claudeOAuthPayload(storeRefreshedToken, now.Add(8*time.Hour)) },
 			setup: func(t *testing.T, f accountStoreFixture) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads a mode-0 file")
+				}
 				record := f.app.Paths.PinRecordFile("unreadable-pin")
 				writeFile(t, record, "/nowhere\n")
 				if err := os.Chmod(record, 0); err != nil {
@@ -144,8 +150,11 @@ func TestUseClaudeChecksTheTargetAccountStore(t *testing.T) {
 		{
 			name: "a store nothing reads is not read",
 			setup: func(t *testing.T, f accountStoreFixture) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads a mode-0 file")
+				}
 				// The bind's reader goes, and a read of the store would now fail.
-				if err := os.RemoveAll(filepath.Dir(filepath.Dir(f.storeDir))); err != nil {
+				if err := os.RemoveAll(filepath.Join(f.app.Paths.IsolationDir(), paths.PinID(f.boundDir))); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.Chmod(f.storeFile, 0); err != nil {
@@ -238,13 +247,22 @@ func TestUseClaudeKeepsStoppingAfterTheHarvest(t *testing.T) {
 		})
 		return code, out + stderr
 	}
-	for i, want := range []int{constants.ExitUnsafeRefused, constants.ExitUnsafeRefused} {
-		if code, out := use(commonOpts{}, "main"); code != want {
-			t.Fatalf("attempt %d: exit %d, want %d: %s", i+1, code, want, out)
+	for attempt := 1; attempt <= 2; attempt++ {
+		if code, out := use(commonOpts{}, "main"); code != constants.ExitUnsafeRefused {
+			t.Fatalf("attempt %d: exit %d, want 10: %s", attempt, code, out)
 		}
 		if got := f.live(t); !strings.Contains(got, sideToken) {
-			t.Fatalf("attempt %d copied the harvested login to the global login: %s", i+1, got)
+			t.Fatalf("attempt %d copied the harvested login to the global login: %s", attempt, got)
 		}
+	}
+	// The mark names the login by its expiry and the harvest's capture time only.
+	metadata := readFile(t, filepath.Join(f.app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml"))
+	if !strings.Contains(metadata, "[claude_store_harvest]") || !strings.Contains(metadata, "expires_at") {
+		t.Fatalf("account.toml has no harvest mark: %s", metadata)
+	}
+	sum := sha256.Sum256([]byte(storeRefreshedToken))
+	if strings.Contains(metadata, hex.EncodeToString(sum[:])) || strings.Contains(metadata, storeRefreshedToken) {
+		t.Fatalf("account.toml records something derived from the token: %s", metadata)
 	}
 	if code, out := use(commonOpts{DryRun: true}, "main"); code != constants.ExitUnsafeRefused || !strings.Contains(out, "kae saved it there") {
 		t.Fatalf("a dry run after the harvest: exit %d: %s", code, out)
@@ -257,6 +275,34 @@ func TestUseClaudeKeepsStoppingAfterTheHarvest(t *testing.T) {
 	}
 	if code, out := use(commonOpts{}, "main"); code != constants.ExitOK || !strings.Contains(out, "holds the same login as its snapshot") {
 		t.Fatalf("after --force the switch must only warn: exit %d: %s", code, out)
+	}
+	if metadata := readFile(t, filepath.Join(f.app.Paths.AccountDir(constants.ToolClaude, "main"), "account.toml")); strings.Contains(metadata, "claude_store_harvest") {
+		t.Fatalf("--force left the mark: %s", metadata)
+	}
+}
+
+// The mark stops a switch only while the store holds a login of the account kae could
+// read: a store emptied after the harvest holds no second copy, so the switch applies
+// the snapshot instead of saying the store holds a later login.
+func TestUseClaudeIgnoresTheHarvestMarkWithoutAStoreLogin(t *testing.T) {
+	f := newAccountStoreFixture(t)
+	writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
+	code, out, stderr := captureBoth(t, func() int {
+		return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if err := os.Remove(f.storeFile); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr = captureBoth(t, func() int {
+		return runSwitch(context.Background(), f.app, commonOpts{Format: formatJSON}, constants.ToolClaude, "main")
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if strings.Contains(out+stderr, "holds a later login") {
+		t.Fatalf("an empty store was reported as holding a later login: %s", out+stderr)
+	}
+	if got := f.live(t); !strings.Contains(got, storeRefreshedToken) {
+		t.Fatalf("global login %s, want the harvested login", got)
 	}
 }
 
@@ -293,12 +339,15 @@ func TestRunSharedAndUseAutoCheckTheTargetAccountStore(t *testing.T) {
 				t.Fatal("the child must not start on a refused run")
 				return 0, nil
 			})
-			code, out, stderr := captureBoth(t, func() int {
-				return tc.run(context.Background(), f.app, commonOpts{Format: formatText})
-			})
-			mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-			if !strings.Contains(out+stderr, tc.say) {
-				t.Errorf("want %q in: %s", tc.say, out+stderr)
+			for attempt := 1; attempt <= 2; attempt++ {
+				// The second run finds the login already saved and stops on the mark.
+				code, out, stderr := captureBoth(t, func() int {
+					return tc.run(context.Background(), f.app, commonOpts{Format: formatText})
+				})
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				if !strings.Contains(out+stderr, tc.say) || !strings.Contains(out+stderr, "kae saved it there") {
+					t.Errorf("attempt %d: want %q and the saved login in: %s", attempt, tc.say, out+stderr)
+				}
 			}
 			if got := f.live(t); !strings.Contains(got, sideToken) {
 				t.Errorf("a refusal must leave the global login alone: %s", got)

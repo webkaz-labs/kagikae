@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -51,6 +53,9 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 		timing  constants.QuotaRecheckTiming
 		// evaluated is when the pick runs, after the listing at now.
 		evaluated time.Time
+		// golden names the Native fixture that must equal the watch's
+		// launch_candidates for this scenario (see nativeLaunchGolden).
+		golden string
 	}{{
 		name: "weekly only beside both windows",
 		rows: []row{
@@ -133,6 +138,7 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 			{"zeta", "", []window{five(10, time.Time{}), seven(10, later)}, constants.QuotaPickMissingReset, both, constants.UsageWindowFiveHour, time.Time{}},
 		},
 		status: constants.QuotaPickSelected,
+		golden: "launch_candidates_selected_beside_exhausted.json",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := quotaAccountList{SchemaVersion: constants.SchemaVersion, Tool: constants.ToolCodex, EvaluatedAt: now}
@@ -177,6 +183,9 @@ func TestQuotaPickExplainsWindowsAndRecheck(t *testing.T) {
 						candidate.Eligible != (cli.MinRemainingPercent > 0) || candidate.Eligible && !candidate.ValidUntil.After(now) {
 						t.Errorf("watch advice for %s diverged from the pick: %+v", candidate.Account, candidate)
 					}
+				}
+				if tc.golden != "" {
+					nativeLaunchGolden(t, tc.golden, watch.LaunchCandidates)
 				}
 			}
 			if !pick.RecheckAt.IsZero() && !pick.RecheckAt.After(report.EvaluatedAt) {
@@ -552,5 +561,27 @@ func TestQuotaLaunchCandidatesRejectionRecovery(t *testing.T) {
 				t.Errorf("candidate eligible=%v, reason=%q, retained rejection=%v", row.Eligible, row.Reason, rejected)
 			}
 		})
+	}
+}
+
+// nativeLaunchGolden holds the watch's launch_candidates for one scenario to a
+// fixture the Native overview's own test decodes and renders
+// (desktop/internal/overview/launch_candidates_golden_test.go), so the reasons
+// and recheck times the CLI explains are the ones Native shows. A producer
+// change fails here; regenerate the fixture by pasting got, then run the
+// desktop test, which must still accept it.
+func nativeLaunchGolden(t *testing.T, name string, candidates *quotaLaunchCandidates) {
+	t.Helper()
+	got, err := json.MarshalIndent(candidates, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join("..", "..", "desktop", "internal", "overview", "testdata", name)
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("Native fixture %s: %v\ngot:\n%s", path, err, got)
+	}
+	if strings.TrimSpace(string(want)) != string(got) {
+		t.Fatalf("watch launch_candidates differ from the Native fixture %s\ngot:\n%s", path, got)
 	}
 }

@@ -1,0 +1,100 @@
+{
+  "evaluated_at": "2026-12-09T12:00:00Z",
+  "tools": [
+    {
+      "tool": "codex",
+      "status": "selected",
+      "accounts": [
+        {
+          "account": "main",
+          "quota_generation": "2026-12-09T11:00:00Z",
+          "eligible": false,
+          "source": "remote",
+          "observed_at": "2026-12-09T11:59:00Z",
+          "windows": [
+            {
+              "id": "five_hour",
+              "minutes": 300,
+              "used_percent": 100,
+              "remaining_percent": 0,
+              "resets_at": "2026-12-09T15:00:00Z"
+            },
+            {
+              "id": "seven_day",
+              "minutes": 10080,
+              "used_percent": 30,
+              "remaining_percent": 70,
+              "resets_at": "2026-12-11T12:00:00Z"
+            }
+          ],
+          "reason": "exhausted",
+          "required_windows": [
+            "five_hour",
+            "seven_day"
+          ],
+          "limiting_window": "five_hour",
+          "recheck_at": "2026-12-09T15:00:00Z"
+        },
+        {
+          "account": "side",
+          "quota_generation": "2026-12-09T11:00:00Z",
+          "eligible": true,
+          "valid_until": "2026-12-09T12:09:00Z",
+          "source": "remote",
+          "observed_at": "2026-12-09T11:59:00Z",
+          "windows": [
+            {
+              "id": "five_hour",
+              "minutes": 300,
+              "used_percent": 10,
+              "remaining_percent": 90,
+              "resets_at": "2026-12-09T13:00:00Z"
+            },
+            {
+              "id": "seven_day",
+              "minutes": 10080,
+              "used_percent": 70,
+              "remaining_percent": 30,
+              "resets_at": "2026-12-11T12:00:00Z"
+            }
+          ],
+          "reason": "selected",
+          "min_remaining_percent": 30,
+          "required_windows": [
+            "five_hour",
+            "seven_day"
+          ],
+          "limiting_window": "seven_day"
+        },
+        {
+          "account": "zeta",
+          "quota_generation": "2026-12-09T11:00:00Z",
+          "eligible": false,
+          "source": "remote",
+          "observed_at": "2026-12-09T11:59:00Z",
+          "windows": [
+            {
+              "id": "five_hour",
+              "minutes": 300,
+              "used_percent": 10,
+              "remaining_percent": 90
+            },
+            {
+              "id": "seven_day",
+              "minutes": 10080,
+              "used_percent": 10,
+              "remaining_percent": 90,
+              "resets_at": "2026-12-11T12:00:00Z"
+            }
+          ],
+          "reason": "missing_reset",
+          "required_windows": [
+            "five_hour",
+            "seven_day"
+          ],
+          "limiting_window": "five_hour"
+        }
+      ]
+    }
+  ]
+}

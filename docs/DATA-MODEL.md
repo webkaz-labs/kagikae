@@ -348,8 +348,9 @@ harvested from the account's credential store and then refused to copy to the gl
 login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
 account store). It holds the harvested login's access expiry and the `captured_at`
 the harvest wrote, never anything derived from a credential value. The mark applies
-while both still match the snapshot; a forced switch removes it, and any later capture
-leaves it inert.
+while both still match the snapshot and the store holds that login. A `--force` switch
+that stopped on a later login removes it; any later capture leaves it inert until a
+later harvest replaces it.
 
 `tool` names the `<tool>` directory the file sits in. Reading a file whose `tool`
 is empty or names another tool is an error, as for a file that does not parse.

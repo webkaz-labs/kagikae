@@ -430,13 +430,14 @@ holds the snapshot's own login, which on its own only warns. So the harvest leav
 mark on T's account metadata: the harvested login's access expiry and the capture time
 the harvest gave the snapshot, nothing derived from a credential value
 ([DATA-MODEL.md](DATA-MODEL.md) § Account Snapshot Metadata). While T's snapshot still
-has both, and T's store holds a login of T that kae could read, every later switch to T
+has both, and T's store holds that same login as kae reads it, every later switch to T
 stops the same way, `--dry-run`, `--auto`, the Desktop app and `kae run -s` included. A
-store that is empty or unreadable does not stop on the mark. `--force` copies the login
+store that is empty, unreadable or holds another login does not stop on the mark. `--force` copies the login
 and clears the mark once the switch has saved its state. Any later capture of T, such as
 `kae add --restore claude T` before the switch or a global sign-in of T's own after a
 forced one, gives the snapshot another capture time, so the mark no longer matches and
-the switch proceeds; the stale mark stays until the next `--force` and is harmless.
+the switch proceeds. The stale mark is harmless and stays until a later harvest
+replaces it or a `--force` switch that stopped on a later login clears it.
 
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers

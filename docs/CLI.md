@@ -312,9 +312,9 @@ matches.
   snapshot's own login warns the same way without stopping. A later login kae cannot
   attribute, or a store kae could not check, warns and applies the snapshot as before.
   `--dry-run` reads the store, saves nothing, and stops the same way. A switch that
-  saved the later login keeps stopping, `--dry-run` included, until `--force` copies it
-  or the snapshot holds another login. Before the switch, `--force` and
-  `kae add --restore claude <account>` (a capture of the account's live login) are
+  saved the later login keeps stopping, `--dry-run` included, until `--force` copies it,
+  the snapshot holds another login, or the store no longer holds that login. Before the switch, `--force` and
+  `kae add --restore claude <account>` (a fresh sign-in captured into the snapshot) are
   the ways on; `kae relogin claude <account> --scope global` works on the active
   account, so it ends the shared login after a forced switch. The refusal's JSON
   carries no field for whether the save succeeded: its `message` says `kae saved it

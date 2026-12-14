@@ -49,7 +49,7 @@ Claude Code は会話を始めたアカウントと組織に結び付けます�
 1 つのログインのコピーが 2 つあると、どちらかがリフレッシュした時点でもう一方がログアウトするためです。
 それでも切り替えるには `--force` を付け、続けて `kae relogin claude <account> --scope global` でグローバルのログインに専用のログインを作ってください。
 退避した後も、`--force` で写すか、スナップショットが別のログインに替わるまで、同じ切り替えは止まり続けます。`--dry-run`、`--auto`、Desktop も同じです。
-切り替える前に取れる手段は `--force` か `kae add --restore claude <account>`（今のログインの取り込み）です。`kae relogin claude <account> --scope global` は使用中のアカウントが対象なので、`--force` で切り替えた後に実行します。
+切り替える前に取れる手段は `--force` か `kae add --restore claude <account>`（公式の手順で新しくサインインし、そのログインを取り込む）です。`kae relogin claude <account> --scope global` は使用中のアカウントが対象なので、`--force` で切り替えた後に実行します。
 `kae run -s` も同じ場合に止まり、コピーを作らない `kae run -i` を案内します。詳しくは [CLI.md](CLI.md#kae-use-semantics) を見てください。
 
 `kae`、`kae ls`、`kae accounts` は、認証の表とは別の「利用枠:」にアカウントごとの利用枠を出します。

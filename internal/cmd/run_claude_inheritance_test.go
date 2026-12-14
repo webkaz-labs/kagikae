@@ -373,6 +373,37 @@ func TestClaudeRunInheritsAccountMoveApprovals(t *testing.T) {
 	})
 }
 
+// A private configuration whose approvals are not in the observed form gets
+// none inherited, keeps its own value and its records, and still launches; one
+// without the member gets it created.
+func TestClaudeRunInheritanceLeavesUnknownPrivateApprovals(t *testing.T) {
+	const key = "login:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" +
+		">login:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	for _, tc := range []struct{ name, local, want string }{
+		{"a false member", `{"approvedAccountMoves":{"` + key + `":false}}`, "false"},
+		{"an array", `{"approvedAccountMoves":[]}`, ""},
+		{"no member", `{}`, "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shared := t.TempDir()
+			app := testApp(t, map[string]string{"CLAUDE_CONFIG_DIR": shared})
+			home := t.TempDir()
+			chdirTo(t, filepath.Join(t.TempDir(), "workspace"))
+			target := filepath.Join(home, ".claude.json")
+			writeFile(t, target, tc.local)
+			writeFile(t, filepath.Join(shared, ".claude.json"), `{"theme":"dark","approvedAccountMoves":{"`+key+`":true}}`)
+			if err := app.inheritClaudeRunSettings(context.Background(), home, true); err != nil {
+				t.Fatal(err)
+			}
+			got := readFile(t, target)
+			assertClaudeRunFields(t, got, map[string]string{"/theme": `"dark"`, "/approvedAccountMoves/" + key: tc.want})
+			if tc.name == "an array" && !strings.Contains(got, `"approvedAccountMoves":[]`) {
+				t.Errorf("the private value changed: %s", got)
+			}
+		})
+	}
+}
+
 func TestClaudeRunInheritancePointerAcceptsOnlyAccountMoveKeys(t *testing.T) {
 	const key = "login:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" +
 		">login:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"

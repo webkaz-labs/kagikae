@@ -20,6 +20,9 @@ var (
 	// ErrAccountMovesUnknown: the file or /approvedAccountMoves is not in the
 	// observed shape, so nothing was written.
 	ErrAccountMovesUnknown = l10n.Errorf("account-move approvals are not in a known format")
+	// ErrAccountMovesUnreadable: the path is a symlink, not a regular file,
+	// unreadable or over the size bound, so nothing was read or written.
+	ErrAccountMovesUnreadable = l10n.Errorf("the Claude configuration is not a readable regular file")
 	// ErrAccountMovesNoConfig: there is no .claude.json to add to.
 	ErrAccountMovesNoConfig = l10n.Errorf("no Claude configuration to record account-move approvals in")
 	// ErrAccountMovesChanged: the file changed while kae was preparing the
@@ -35,24 +38,18 @@ var (
 // added, in a fixed order. Moves already approved are left as they are. An
 // empty result writes nothing.
 //
-// It refuses (writing nothing) a missing file, a symlink or other unreadable
-// path, a document that is not an object, an /approvedAccountMoves in an
-// unknown shape (any member that is not a well-formed key with the value true,
+// It refuses (writing nothing) a missing file (ErrAccountMovesNoConfig), a
+// symlink or other unreadable path (ErrAccountMovesUnreadable), and
+// (ErrAccountMovesUnknown) a document that is not an object, an
+// /approvedAccountMoves in an unknown shape (any member that is not a well-formed key with the value true,
 // so an existing false is never turned true) and a move that is not well
 // formed. Outside /approvedAccountMoves the decoded document must be equal
 // before and after, and the written file must read back with every added key
 // true.
 func AddAccountMoveApprovals(path string, moves []AccountMove) ([]AccountMove, error) {
-	data, _, state := readBoundedFile(path, accountMovesFileLimit)
-	switch state {
-	case fileAbsent:
-		return nil, ErrAccountMovesNoConfig
-	case fileUnreadable:
-		return nil, ErrAccountMovesUnknown
-	}
-	current := ParseAccountMoveApprovals(data)
-	if !current.Known {
-		return nil, ErrAccountMovesUnknown
+	data, current, err := readWritableAccountMoves(path)
+	if err != nil {
+		return nil, err
 	}
 	wanted := map[string]AccountMove{}
 	for _, move := range moves {
@@ -74,6 +71,9 @@ func AddAccountMoveApprovals(path string, moves []AccountMove) ([]AccountMove, e
 	}
 	// Claude Code writes this file without kae's lock: refuse rather than
 	// replace a version kae has not read.
+	if accountMovesBeforeReplaceForTest != nil {
+		accountMovesBeforeReplaceForTest()
+	}
 	if latest, _, state := readBoundedFile(path, accountMovesFileLimit); state != fileRead || !bytes.Equal(latest, data) {
 		return nil, ErrAccountMovesChanged
 	}
@@ -90,6 +90,34 @@ func AddAccountMoveApprovals(path string, moves []AccountMove) ([]AccountMove, e
 		}
 	}
 	return added, nil
+}
+
+// accountMovesBeforeReplaceForTest lets a test change the file between the
+// read and the check before the replace; nil in production.
+var accountMovesBeforeReplaceForTest func()
+
+// CheckAccountMoveApprovals is the reading a writer would start from: the
+// approvals of the .claude.json at path, or why AddAccountMoveApprovals would
+// refuse it (ErrAccountMovesNoConfig, ErrAccountMovesUnreadable,
+// ErrAccountMovesUnknown), so a plan reports the refusal the write would meet.
+func CheckAccountMoveApprovals(path string) (AccountMoveApprovals, error) {
+	_, approvals, err := readWritableAccountMoves(path)
+	return approvals, err
+}
+
+func readWritableAccountMoves(path string) ([]byte, AccountMoveApprovals, error) {
+	data, _, state := readBoundedFile(path, accountMovesFileLimit)
+	switch state {
+	case fileAbsent:
+		return nil, AccountMoveApprovals{}, ErrAccountMovesNoConfig
+	case fileUnreadable:
+		return nil, AccountMoveApprovals{}, ErrAccountMovesUnreadable
+	}
+	approvals := ParseAccountMoveApprovals(data)
+	if !approvals.Known {
+		return nil, AccountMoveApprovals{}, ErrAccountMovesUnknown
+	}
+	return data, approvals, nil
 }
 
 // withAccountMoveApprovals returns data with a true member for each move under

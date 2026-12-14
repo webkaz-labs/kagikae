@@ -511,11 +511,15 @@ var jaReports = map[string]string{
 	"Selected the new Claude shared-config login for claude/%s.": "claude/%s の共有起動で使う新しいログインを選択しました。",
 
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
-	"Write these approvals to Claude's configuration? [y/N]: ":             "これらの許可を Claude の設定に書き込みますか [y/N]: ",
-	"Claude conversations may move between these accounts without asking:": "Claude の会話を、確認なしで次のアカウント間で移せるようにします:",
-	"  %s -> %s (different organizations)":                                 "  %s -> %s（組織が異なる）",
-	"  %s -> %s":                                                           "  %s -> %s",
-	"No account-move approval to write.":                                   "書き込むアカウント移動の許可はありません。",
-	"Would write %d account-move approvals.":                               "アカウント移動の許可を %d 件書き込む予定です。",
-	"Wrote %d account-move approvals.":                                     "アカウント移動の許可を %d 件書き込みました。",
+	"Write these approvals to Claude's configuration? [y/N]: ": "これらの許可を Claude の設定に書き込む場合は y を入力してください [y/N]: ",
+	"Claude account-move approvals to write:":                  "書き込む Claude のアカウント移動の許可:",
+	"  %s -> %s (different organizations)":                     "  %s -> %s（組織が異なる）",
+	"  %s -> %s":                                               "  %s -> %s",
+	"No account-move approval to write.":                       "書き込むアカウント移動の許可はありません。",
+	"Would write %d account-move approvals.":                   "アカウント移動の許可を %d 件書き込む予定です。",
+	"Wrote %d account-move approvals.":                         "アカウント移動の許可を %d 件書き込みました。",
+	"Claude account-move approvals written:":                   "書き込んだ Claude のアカウント移動の許可:",
+	"Would write 1 account-move approval.":                     "アカウント移動の許可を 1 件書き込む予定です。",
+	"Wrote 1 account-move approval.":                           "アカウント移動の許可を 1 件書き込みました。",
+	"the current account":                                      "現在のアカウント",
 }

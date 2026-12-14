@@ -2073,7 +2073,14 @@ The account's statusline record is tracked separately
 as described in [CLI.md](CLI.md) § Claude statusline input.
 
 Claude's shared global configuration can supply completed onboarding, theme,
-accepted trust for the current workspace, and user-scope MCP definitions.
+accepted trust for the current workspace, user-scope MCP definitions and
+account-move approvals (`/approvedAccountMoves` members in the observed form).
+An approval the shared source withdraws, or whose record there becomes unknown,
+is removed from the private configuration at the next launch; private approvals
+not in the observed form receive none and keep their value. Inherited approvals
+are inheritance records, so a relogin before the next launch that finds one
+withdrawn stops with `claude_settings_conflict` like any other setting; an
+approval the store made itself is not carried into the new store.
 Kae copies those fields into the private configuration while preserving local
 values. Launch and relogin retain previously inherited workspace trust while
 the shared source still confirms it. Relogin uses the outgoing store's

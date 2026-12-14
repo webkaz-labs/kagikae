@@ -292,6 +292,7 @@ func mergeClaudeRunSettings(local []byte, desired map[string]json.RawMessage, jo
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	desired, journal, held := holdClaudeRunApprovals(local, desired, journal)
 	pointerSet := make(map[string]struct{}, len(desired)+len(journal))
 	for pointer := range desired {
 		pointerSet[pointer] = struct{}{}
@@ -348,8 +349,37 @@ func mergeClaudeRunSettings(local []byte, desired map[string]json.RawMessage, jo
 			pending[pointer] = append(pending[pointer], digest)
 		}
 	}
+	maps.Copy(pending, held)
+	maps.Copy(final, held)
 	updated, err := editor.Bytes()
 	return updated, pending, final, err
+}
+
+// holdClaudeRunApprovals leaves the account-move approvals of a private
+// configuration alone when they are not in the observed form (a false member,
+// an array): nothing is inherited into them, and their inheritance records are
+// held back unchanged (held) so the merge neither adds nor removes a member.
+// The launch goes on.
+func holdClaudeRunApprovals(local []byte, desired map[string]json.RawMessage, journal claudeRunInheritance) (map[string]json.RawMessage, claudeRunInheritance, claudeRunInheritance) {
+	if claudeadapter.ParseAccountMoveApprovals(local).Known {
+		return desired, journal, nil
+	}
+	approval := func(pointer string) bool { return strings.HasPrefix(pointer, "/approvedAccountMoves/") }
+	kept := make(map[string]json.RawMessage, len(desired))
+	for pointer, value := range desired {
+		if !approval(pointer) {
+			kept[pointer] = value
+		}
+	}
+	rest, held := make(claudeRunInheritance, len(journal)), make(claudeRunInheritance)
+	for pointer, digests := range journal {
+		if approval(pointer) {
+			held[pointer] = digests
+		} else {
+			rest[pointer] = digests
+		}
+	}
+	return kept, rest, held
 }
 
 func claudeRunValueDigest(value json.RawMessage) string {

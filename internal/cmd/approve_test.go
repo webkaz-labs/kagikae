@@ -150,30 +150,52 @@ func TestApproveClaudeAsksOnTheTerminal(t *testing.T) {
 	mainToAlt := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
 	for _, tc := range []struct {
 		answer string
+		cross  bool
 		exit   int
 		write  bool
+		shown  string
 	}{
-		{"y\n", constants.ExitOK, true},
-		{"n\n", constants.ExitUnsafeRefused, false},
-		{"\n", constants.ExitUnsafeRefused, false},
+		{answer: "y\n", exit: constants.ExitOK, write: true, shown: "Claude account-move approvals written:\n  main -> alt\nWrote 1 account-move approval."},
+		{answer: "n\n", exit: constants.ExitUnsafeRefused},
+		{answer: "\n", exit: constants.ExitUnsafeRefused},
+		{answer: "n\n", cross: true, exit: constants.ExitUnsafeRefused, shown: "  main -> side (different organizations)"},
 	} {
-		t.Run(strings.TrimSpace(tc.answer), func(t *testing.T) {
+		t.Run(strings.TrimSpace(tc.answer)+map[bool]string{true: " cross"}[tc.cross], func(t *testing.T) {
 			app, config := approveApp(t)
 			term := &bytes.Buffer{}
 			term.WriteString(tc.answer)
 			app.openTerminal = func() (*textui.Terminal, bool) { return &textui.Terminal{}, true }
 			app.terminalIOForTest = term
 			code, out := captureStdout(t, func() int {
-				return runApproveClaude(context.Background(), app, commonOpts{Format: formatText}, false)
+				return runApproveClaude(context.Background(), app, commonOpts{Format: formatText}, tc.cross)
 			})
 			mustExit(t, tc.exit, code, out)
-			if !strings.Contains(out, "main -> alt") || strings.Contains(out, approveMainUUID) {
+			if !strings.Contains(out, "Claude account-move approvals to write:\n") || !strings.Contains(out, "  main -> alt\n") || strings.Contains(out, approveMainUUID) {
 				t.Errorf("the plan is not shown by label: %s", out)
+			}
+			if !strings.Contains(out, tc.shown) {
+				t.Errorf("output lacks %q: %s", tc.shown, out)
 			}
 			if got := strings.Contains(readFile(t, config), mainToAlt); got != tc.write {
 				t.Errorf("written = %v, want %v", got, tc.write)
 			}
 		})
+	}
+}
+
+// A refusal the write would meet is reported by the plan too, so --dry-run
+// predicts it.
+func TestApproveClaudeDryRunReportsAMissingConfiguration(t *testing.T) {
+	app, config := approveApp(t)
+	removeIfPresent(t, config)
+	for _, opts := range []commonOpts{{Format: formatJSON, DryRun: true}, {Format: formatJSON, Yes: true}} {
+		code, out := captureStdout(t, func() int {
+			return runApproveClaude(context.Background(), app, opts, false)
+		})
+		mustExit(t, constants.ExitUnsafeRefused, code, out)
+		if !strings.Contains(out, "start Claude once first") {
+			t.Errorf("dry_run=%v: %s", opts.DryRun, out)
+		}
 	}
 }
 
@@ -206,14 +228,21 @@ func TestUseClaudeOffersTheMoveApproval(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, config := approveApp(t)
-			writeFile(t, config, `{"oauthAccount":{"accountUuid":"`+approveMainUUID+`","emailAddress":"you@example.com","organizationUuid":"`+approveOrgA+`"},"theme":"dark"}`)
+			// A switch without a terminal asks nothing and makes main the live account.
+			code, out := captureStdout(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+			})
+			mustExit(t, constants.ExitOK, code, out)
+			if strings.Contains(readFile(t, config), mainToAlt) {
+				t.Fatal("a switch without a terminal wrote an approval")
+			}
 			term := &bytes.Buffer{}
 			term.WriteString(tc.answer)
 			if tc.terminal {
 				app.openTerminal = func() (*textui.Terminal, bool) { return &textui.Terminal{}, true }
 				app.terminalIOForTest = term
 			}
-			code, out := captureStdout(t, func() int {
+			code, out = captureStdout(t, func() int {
 				return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "alt")
 			})
 			mustExit(t, constants.ExitOK, code, out)

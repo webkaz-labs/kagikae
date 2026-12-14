@@ -128,17 +128,15 @@ func TestAddAccountMoveApprovalsRefusesUnknownShapes(t *testing.T) {
 	}
 	for name, path := range unreadablePaths(t, "{}") {
 		t.Run(name, func(t *testing.T) {
-			if _, err := AddAccountMoveApprovals(path, []AccountMove{toMain2}); !errors.Is(err, ErrAccountMovesUnknown) {
-				t.Fatalf("err = %v, want ErrAccountMovesUnknown", err)
+			before, _ := os.Lstat(path)
+			if _, err := AddAccountMoveApprovals(path, []AccountMove{toMain2}); !errors.Is(err, ErrAccountMovesUnreadable) {
+				t.Fatalf("err = %v, want ErrAccountMovesUnreadable", err)
+			}
+			if after, err := os.Lstat(path); err != nil || after.Mode() != before.Mode() {
+				t.Fatalf("the path was replaced: %v", err)
 			}
 		})
 	}
-	t.Run("a symlink is left a symlink", func(t *testing.T) {
-		paths := unreadablePaths(t, "{}")
-		if info, err := os.Lstat(paths["symlink"]); err != nil || info.Mode()&os.ModeSymlink == 0 {
-			t.Fatalf("symlink replaced: %v", err)
-		}
-	})
 	t.Run("a missing file", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), ".claude.json")
 		if _, err := AddAccountMoveApprovals(path, []AccountMove{toMain2}); !errors.Is(err, ErrAccountMovesNoConfig) {
@@ -160,30 +158,22 @@ func TestAddAccountMoveApprovalsRefusesUnknownShapes(t *testing.T) {
 	})
 }
 
-// A plan made before the lock is not what is written: the file is read again,
-// so an approval and a member another writer added since are kept.
-func TestAddAccountMoveApprovalsReadsAgain(t *testing.T) {
-	main := partyOf(t, acctMain, orgShared)
-	main2 := partyOf(t, acctMain2, orgShared)
-	side := partyOf(t, acctSide, orgOther)
+// Claude Code writes the file without kae's lock: a change between kae's read
+// and the replace writes nothing.
+func TestAddAccountMoveApprovalsRefusesAFileChangedBeforeTheReplace(t *testing.T) {
+	toMain2 := AccountMove{From: partyOf(t, acctMain, orgShared), To: partyOf(t, acctMain2, orgShared)}
 	path := writeTempFile(t, ".claude.json", "{}")
-	if plan := ReadAccountMoveApprovals(path); !plan.Known || len(plan.Moves()) != 0 {
-		t.Fatalf("plan = %+v", plan)
+	const other = "{\"tipsHistory\":{\"a\":1}}"
+	accountMovesBeforeReplaceForTest = func() {
+		if err := os.WriteFile(path, []byte(other), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	later := "{\"approvedAccountMoves\":{\"" + keyMainToSide + "\":true},\"tipsHistory\":{\"a\":1}}"
-	if err := os.WriteFile(path, []byte(later), 0o600); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() { accountMovesBeforeReplaceForTest = nil })
+	if _, err := AddAccountMoveApprovals(path, []AccountMove{toMain2}); !errors.Is(err, ErrAccountMovesChanged) {
+		t.Fatalf("err = %v, want ErrAccountMovesChanged", err)
 	}
-	added, err := AddAccountMoveApprovals(path, []AccountMove{{From: main, To: side}, {From: main, To: main2}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(added) != 1 || added[0].To != main2 {
-		t.Fatalf("added = %v, want only main -> main2", added)
-	}
-	got, _ := os.ReadFile(path)
-	approvals := ReadAccountMoveApprovals(path)
-	if !approvals.Approved(AccountMove{From: main, To: side}) || !bytes.Contains(got, []byte("tipsHistory")) {
-		t.Fatalf("the other writer's content was lost: %s", got)
+	if got, _ := os.ReadFile(path); string(got) != other {
+		t.Fatalf("the other writer's version was replaced: %s", got)
 	}
 }

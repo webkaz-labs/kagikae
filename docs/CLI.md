@@ -622,10 +622,14 @@ Whether a session in a `pin -s` directory reaches the global daemon is not measu
 **Claude account-move approval before a switch.** On a terminal, without
 `--dry-run` or `--json`, `kae use claude <account>` first checks the pair from
 the live global Claude account to `<account>`, when both are registered and in
-one organization. When the real home does not approve that move, it shows the
-pair by label and asks whether to write the approval, the same write as
-[`kae approve claude`](#kae-approve-semantics). Yes writes it and switches; no,
-an unknown approvals format or a failed write (a warning) switches without it.
+one organization. It reads only the saved login of `<account>` and, for the
+label of the current account, of the account kae recorded as active; a live
+account kae cannot match is labelled "the current account". When the real home
+does not approve that move, it shows the pair and asks whether to write the
+approval, the same write as [`kae approve claude`](#kae-approve-semantics).
+Yes writes it and then switches; no, an unknown approvals format or a failed
+write (a warning) switches without it. The approval is written before the
+switch, so it stays when the switch itself then fails.
 Without a terminal, or with `--json`, it does not ask. The switch does not yet
 stop for conversations that would wait at Claude's account choice
 ([ROADMAP.md](ROADMAP.md) § Current work order).
@@ -633,9 +637,13 @@ stop for conversations that would wait at Claude's account choice
 ## kae approve Semantics
 
 `kae approve claude [--cross-organization] [--dry-run] [--yes] [--json]` writes
-Claude Code's persistent account-move approvals into the real home's
-`.claude.json`, so a conversation started under one registered Claude account
-continues under another without stopping at Claude's account choice. It pairs
+account-move approvals into the real home's `.claude.json` in the form Claude
+Code records when a person chooses not to be asked again for a pair
+([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions). Whether an approval
+kae writes lets an open conversation continue under another account without
+stopping at Claude's account choice, and whether a pair across organizations
+takes effect at all, is not yet verified ([ROADMAP.md](ROADMAP.md) § Current
+work order). It pairs
 every registered Claude account with every other one in both directions, from
 the account and organization in each saved login. Pairs in one organization are
 written by default; pairs across organizations only with
@@ -643,7 +651,8 @@ written by default; pairs across organizations only with
 account whose saved login names no organization forms no pair and is reported.
 Pairs the file already approves are left out.
 
-`--dry-run` reports the plan and writes nothing. Without `--yes` a terminal
+`--dry-run` reports the plan and writes nothing; a file the write would refuse
+(below) is refused by the plan too. Without `--yes` a terminal
 shows the pairs and asks `[y/N]`; outside a terminal, or with `--json`,
 `--yes` is required (usage error `64`). A declined confirmation is `10` and
 writes nothing. When there is nothing to write it exits `0` without asking.
@@ -651,9 +660,12 @@ writes nothing. When there is nothing to write it exits `0` without asking.
 The write takes the claude tool lock, reads the file again and adds members
 only; [SECURITY.md](SECURITY.md) § Claude conversation owner and account-move
 approvals owns its limits. An approvals value in an unknown format, a missing
-or symlinked file, or a write that does not read back is `10`; a file Claude
-changed during the write is `4`. Output names accounts by label only, never
-by identifier or email.
+file, a path that is a symlink, not a regular file, unreadable or over 8 MiB,
+and a write that does not read back are `10`, each with its own message; a
+file Claude changed during the write is `4`; a failure to write the file
+itself is `1`. Text output lists the pairs written; `pending` and the count
+name the pairs the write added after reading the file again. Output names
+accounts by label only, never by identifier or email.
 
 `--json` prints `approve_report` (`kae schema`): `dry_run`, `pending` (the
 pairs written, or under `--dry-run` to be written), `approved` (already
@@ -664,7 +676,12 @@ organization.
 
 A shared-config run (`kae run claude <account>`) inherits each approval of the
 real home into its private `.claude.json` at launch, member by member, and only
-from a reading in the known format; approvals the run's store made itself stay.
+from a reading in the known format. When the private approvals are not in that
+form, none is inherited and the launch goes on. An approval the real home
+withdraws, or that becomes unreadable there, is removed from the private file
+at the next launch. Approvals the run's store made itself are not inherited
+records: a launch leaves them, but a relogin does not carry them into the new
+store ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
 
 ## kae run Semantics
 

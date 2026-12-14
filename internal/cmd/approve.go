@@ -1,12 +1,11 @@
 package cmd
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -68,7 +67,7 @@ func registerApproveFlags(fs *flag.FlagSet, crossOrganization *bool) {
 }
 
 func runApproveClaude(ctx context.Context, app *App, opts commonOpts, crossOrganization bool) int {
-	report, path, err := app.planClaudeApprovals(ctx, crossOrganization, nil)
+	report, path, err := app.planClaudeApprovals(ctx, crossOrganization)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -80,22 +79,24 @@ func runApproveClaude(ctx context.Context, app *App, opts commonOpts, crossOrgan
 		if opts.Format == formatJSON || !app.canPrompt() {
 			return finish(opts, errf(constants.ExitUsage, "kae approve claude requires --yes outside an interactive terminal; inspect with --dry-run first"))
 		}
-		printApprovePlan(report)
-		if yes, asked := app.confirmApprovals(); !asked || !yes {
+		printApprovePairs(false, report.Pending)
+		if yes, asked := app.confirmYesNo(l10n.Sprintf("Write these approvals to Claude's configuration? [y/N]: ")); !asked || !yes {
 			return finish(opts, errf(constants.ExitUnsafeRefused, "the approvals were not confirmed; nothing was written"))
 		}
 	}
-	if err := app.writeClaudeApprovals(path, report.Pending); err != nil {
+	written, err := app.writeClaudeApprovals(path, report.Pending)
+	if err != nil {
 		return finish(opts, err)
 	}
+	report.Pending = written
 	return printApproveReport(opts, report)
 }
 
 // planClaudeApprovals pairs every registered Claude account with every other
 // one in both directions and sorts the pairs against the real home's
-// approvals. only, when non-nil, keeps the pairs it accepts. path is the
-// .claude.json the approvals belong to.
-func (app *App) planClaudeApprovals(ctx context.Context, crossOrganization bool, only func(approvePair) bool) (*approveReport, string, error) {
+// approvals. path is the .claude.json the approvals belong to; a file the
+// write would refuse is refused here, so a dry run predicts the result.
+func (app *App) planClaudeApprovals(ctx context.Context, crossOrganization bool) (*approveReport, string, error) {
 	if err := app.requireConfig(); err != nil {
 		return nil, "", err
 	}
@@ -103,13 +104,13 @@ func (app *App) planClaudeApprovals(ctx context.Context, crossOrganization bool,
 	if err != nil {
 		return nil, "", err
 	}
+	approvals, err := claudeadapter.CheckAccountMoveApprovals(path)
+	if err != nil {
+		return nil, "", approvalWriteError(err)
+	}
 	parties, missing, err := app.claudeAccountParties(ctx)
 	if err != nil {
 		return nil, "", err
-	}
-	approvals := claudeadapter.ReadAccountMoveApprovals(path)
-	if !approvals.Known {
-		return nil, "", errf(constants.ExitUnsafeRefused, "Claude's account-move approvals are not in a format kae knows; nothing was written")
 	}
 	report := &approveReport{SchemaVersion: constants.SchemaVersion, OK: true, WithoutOrganization: missing}
 	for _, from := range parties {
@@ -120,7 +121,6 @@ func (app *App) planClaudeApprovals(ctx context.Context, crossOrganization bool,
 			move := claudeadapter.AccountMove{From: from.party, To: to.party}
 			pair := approvePair{From: from.name, To: to.name, CrossOrganization: !move.SameOrganization(), move: move}
 			switch {
-			case only != nil && !only(pair):
 			case approvals.Approved(move):
 				report.Approved = append(report.Approved, pair)
 			case pair.CrossOrganization && !crossOrganization:
@@ -155,7 +155,8 @@ func (app *App) realHomeClaudeIdentitySpec(ctx context.Context) (artifact.Spec, 
 // offerClaudeMoveApproval runs before `kae use claude <name>` on a terminal:
 // when the move from the live global account to name is in one organization
 // and not approved, it shows the pair and asks whether to write the approval.
-// Any answer, and any failure, lets the switch go on.
+// It reads only the saved identity of name and, for the label, of the account
+// kae recorded as active. Any answer, and any failure, lets the switch go on.
 func (app *App) offerClaudeMoveApproval(ctx context.Context, name string) {
 	if !app.canPrompt() || app.requireConfig() != nil {
 		return
@@ -169,26 +170,54 @@ func (app *App) offerClaudeMoveApproval(ctx context.Context, name string) {
 	if !ok {
 		return
 	}
-	report, path, err := app.planClaudeApprovals(ctx, false, func(pair approvePair) bool {
-		return pair.To == name && pair.move.From == live
-	})
-	if err != nil || len(report.Pending) == 0 {
+	be, err := app.secretBackend()
+	if err != nil {
 		return
 	}
-	printApprovePlan(report)
-	if yes, asked := app.confirmApprovals(); !asked || !yes {
+	target, ok := app.claudeAccountParty(ctx, be, name)
+	if !ok || target == live || target.Organization != live.Organization {
 		return
 	}
-	if err := app.writeClaudeApprovals(path, report.Pending); err != nil {
-		warnf("the account-move approval was not written (%s); switching anyway", l10n.Render(err))
+	move := claudeadapter.AccountMove{From: live, To: target}
+	approvals, err := claudeadapter.CheckAccountMoveApprovals(spec.Target)
+	if err != nil || approvals.Approved(move) {
 		return
 	}
-	reportf("Wrote %d account-move approvals.", len(report.Pending))
+	from := l10n.Sprintf("the current account")
+	if st, err := app.loadState(); err == nil {
+		if active := st.Active[constants.ToolClaude]; active != "" && active != name {
+			if party, ok := app.claudeAccountParty(ctx, be, active); ok && party == live {
+				from = active
+			}
+		}
+	}
+	pending := []approvePair{{From: from, To: name, move: move}}
+	printApprovePairs(false, pending)
+	if yes, asked := app.confirmYesNo(l10n.Sprintf("Write these approvals to Claude's configuration? [y/N]: ")); !asked || !yes {
+		return
+	}
+	written, err := app.writeClaudeApprovals(spec.Target, pending)
+	if err != nil {
+		warnf("the account-move approval was not written (%s); switching anyway.", l10n.Render(err))
+		return
+	}
+	printWrittenApprovals(written)
 }
 
 type claudeAccountParty struct {
 	name  string
 	party claudeadapter.AccountParty
+}
+
+// claudeAccountParty reads one registered account's provider account and
+// organization from its saved identity record.
+func (app *App) claudeAccountParty(ctx context.Context, be secret.Backend, name string) (claudeadapter.AccountParty, bool) {
+	acc, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
+	if err != nil || !found {
+		return claudeadapter.AccountParty{}, false
+	}
+	record, _ := storedPayload(ctx, be, acc, claudeadapter.OAuthIdentityArtifact)
+	return claudeadapter.AccountPartyFromIdentity(claudeadapter.ParseOAuthAccountIdentity(record))
 }
 
 // claudeAccountParties reads the account and organization of every
@@ -216,72 +245,82 @@ func (app *App) claudeAccountParties(ctx context.Context) ([]claudeAccountParty,
 		}
 		parties = append(parties, claudeAccountParty{name: acc.Name, party: party})
 	}
-	slices.SortFunc(parties, func(a, b claudeAccountParty) int { return compareStrings(a.name, b.name) })
+	slices.SortFunc(parties, func(a, b claudeAccountParty) int { return strings.Compare(a.name, b.name) })
 	slices.Sort(missing)
 	return parties, missing, nil
 }
 
-func compareStrings(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
-// writeClaudeApprovals adds the pairs under the claude tool lock; the adapter
-// reads the file again there.
-func (app *App) writeClaudeApprovals(path string, pairs []approvePair) error {
+// writeClaudeApprovals adds the pairs under the claude tool lock and returns
+// the ones the adapter added; it reads the file again there, so a pair
+// approved since the plan is not reported as written.
+func (app *App) writeClaudeApprovals(path string, pairs []approvePair) ([]approvePair, error) {
 	locks, err := app.acquireLocks([]string{constants.ToolClaude})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer releaseLocks(locks)
 	moves := make([]claudeadapter.AccountMove, 0, len(pairs))
 	for _, pair := range pairs {
 		moves = append(moves, pair.move)
 	}
-	if _, err := claudeadapter.AddAccountMoveApprovals(path, moves); err != nil {
-		switch {
-		case errors.Is(err, claudeadapter.ErrAccountMovesUnknown):
-			return errf(constants.ExitUnsafeRefused, "Claude's account-move approvals are not in a format kae knows; nothing was written")
-		case errors.Is(err, claudeadapter.ErrAccountMovesNoConfig):
-			return errf(constants.ExitUnsafeRefused, "Claude has no configuration file to record approvals in; start Claude once first")
-		case errors.Is(err, claudeadapter.ErrAccountMovesChanged):
-			return errf(constants.ExitLockBusy, "Claude changed its configuration while kae was writing; nothing was written, retry shortly")
-		default:
-			return errf(constants.ExitUnsafeRefused, "the account-move approvals could not be written and verified")
+	added, err := claudeadapter.AddAccountMoveApprovals(path, moves)
+	if err != nil {
+		return nil, approvalWriteError(err)
+	}
+	written := make([]approvePair, 0, len(added))
+	for _, pair := range pairs {
+		if slices.Contains(added, pair.move) {
+			written = append(written, pair)
 		}
 	}
-	return nil
+	return written, nil
 }
 
-// confirmApprovals asks on the terminal, default No.
-func (app *App) confirmApprovals() (yes, asked bool) {
-	tty, ok := app.terminal()
-	if !ok {
-		return false, false
+// approvalWriteError says why the approvals file was refused or not written.
+func approvalWriteError(err error) error {
+	switch {
+	case errors.Is(err, claudeadapter.ErrAccountMovesUnknown):
+		return errf(constants.ExitUnsafeRefused, "Claude's account-move approvals are not in a format kae knows; nothing was written")
+	case errors.Is(err, claudeadapter.ErrAccountMovesUnreadable):
+		return errf(constants.ExitUnsafeRefused, "Claude's configuration file is a symbolic link, not a regular file, unreadable or too large; kae writes approvals only into a regular file, and nothing was written")
+	case errors.Is(err, claudeadapter.ErrAccountMovesNoConfig):
+		return errf(constants.ExitUnsafeRefused, "Claude has no configuration file to record approvals in; start Claude once first")
+	case errors.Is(err, claudeadapter.ErrAccountMovesChanged):
+		return errf(constants.ExitLockBusy, "Claude changed its configuration while kae was writing; nothing was written, retry shortly")
+	case errors.Is(err, claudeadapter.ErrAccountMovesNotRecorded):
+		return errf(constants.ExitUnsafeRefused, "the account-move approvals did not read back as written")
+	default:
+		return errf(constants.ExitError, "could not write Claude's configuration: %w", err)
 	}
-	defer tty.Close()
-	rw, ok := app.terminalIO(tty)
-	if !ok {
-		return false, false
-	}
-	fmt.Fprint(rw, l10n.Sprintf("Write these approvals to Claude's configuration? [y/N]: "))
-	line, _ := bufio.NewReader(rw).ReadString('\n')
-	return isYes(line), true
 }
 
-func printApprovePlan(report *approveReport) {
-	reportf("Claude conversations may move between these accounts without asking:")
-	for _, pair := range report.Pending {
+// printApprovePairs lists pairs by label under the plan's or the result's
+// header.
+func printApprovePairs(written bool, pairs []approvePair) {
+	if written {
+		reportf("Claude account-move approvals written:")
+	} else {
+		reportf("Claude account-move approvals to write:")
+	}
+	for _, pair := range pairs {
 		if pair.CrossOrganization {
 			reportf("  %s -> %s (different organizations)", pair.From, pair.To)
 		} else {
 			reportf("  %s -> %s", pair.From, pair.To)
 		}
+	}
+}
+
+func printWrittenApprovals(written []approvePair) {
+	if len(written) == 0 {
+		reportf("No account-move approval to write.")
+		return
+	}
+	printApprovePairs(true, written)
+	if len(written) == 1 {
+		reportf("Wrote 1 account-move approval.")
+	} else {
+		reportf("Wrote %d account-move approvals.", len(written))
 	}
 }
 
@@ -293,12 +332,19 @@ func printApproveReport(opts commonOpts, report *approveReport) int {
 	case len(report.Pending) == 0:
 		reportf("No account-move approval to write.")
 	case report.DryRun:
-		printApprovePlan(report)
-		reportf("Would write %d account-move approvals.", len(report.Pending))
+		printApprovePairs(false, report.Pending)
+		if len(report.Pending) == 1 {
+			reportf("Would write 1 account-move approval.")
+		} else {
+			reportf("Would write %d account-move approvals.", len(report.Pending))
+		}
 	default:
-		reportf("Wrote %d account-move approvals.", len(report.Pending))
+		printWrittenApprovals(report.Pending)
 	}
-	if n := len(report.CrossOrganization); n > 0 {
+	switch n := len(report.CrossOrganization); {
+	case n == 1:
+		notef("1 pair across organizations was left out; add --cross-organization to include it")
+	case n > 1:
 		notef("%d pairs across organizations were left out; add --cross-organization to include them", n)
 	}
 	for _, name := range report.WithoutOrganization {

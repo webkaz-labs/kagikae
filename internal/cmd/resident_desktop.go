@@ -248,6 +248,12 @@ func reportDesktopOutcome(outcome desktopapp.Outcome, bundleID string) (string, 
 // default No. asked is false when there is no terminal to ask on. The answers
 // accepted do not depend on the language (docs/CLI.md § Localization).
 func (app *App) confirmDesktopQuit() (yes, asked bool) {
+	return app.confirmYesNo(l10n.Sprintf("Quit and relaunch ChatGPT now? Running tasks will be interrupted. [y/N]: "))
+}
+
+// confirmYesNo prints the rendered prompt on the terminal and reads a yes/no
+// answer, default No. asked is false when there is no terminal to ask on.
+func (app *App) confirmYesNo(prompt string) (yes, asked bool) {
 	tty, ok := app.terminal()
 	if !ok {
 		return false, false
@@ -257,7 +263,7 @@ func (app *App) confirmDesktopQuit() (yes, asked bool) {
 	if !ok {
 		return false, false
 	}
-	fmt.Fprint(rw, l10n.Sprintf("Quit and relaunch ChatGPT now? Running tasks will be interrupted. [y/N]: "))
+	fmt.Fprint(rw, prompt)
 	line, _ := bufio.NewReader(rw).ReadString('\n')
 	return isYes(line), true
 }

@@ -1578,15 +1578,19 @@ The approvals writer (`kae approve claude` and the confirmation of
 under it, so the plan shown before the lock is never what is written. It adds
 members with the value `true` only: it never removes a member and never changes
 one, so an existing `false` (an unknown format) stops it rather than turning
-true. It writes nothing when the reading is unknown, the file is missing or a
-symlink, or a move is not between well-formed UUIDs. Outside
+true. It writes nothing when the reading is unknown, the file is missing, a
+symlink, not a regular file, unreadable or over 8 MiB, or a move is not between
+well-formed UUIDs. Outside
 `/approvedAccountMoves` the decoded document must be equal before and after,
 and every byte outside that member is kept. Because Claude Code writes the file
 without kae's lock, the file is compared with the version read just before the
 atomic replace, and a difference writes nothing. After the write the file must
 read back with every added key `true`. Output and errors carry labels only.
 A shared-config run inherits approvals member by member through the
-inheritance journal, which accepts only keys in the observed form.
+inheritance journal, which accepts only keys in the observed form; a private
+configuration whose approvals are not in that form gets none and keeps its
+records. Before `kae use claude <account>` the offer reads only the saved
+login of `<account>` and of the account recorded as active.
 
 ### Herdr session observation
 

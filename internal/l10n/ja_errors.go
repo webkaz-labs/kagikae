@@ -1007,5 +1007,8 @@ var jaErrors = map[string]string{
 	"Claude's account-move approvals are not in a format kae knows; nothing was written":              "Claude のアカウント移動の許可が kae の知らない形式のため、何も書き込んでいません",
 	"Claude has no configuration file to record approvals in; start Claude once first":                "許可を記録する Claude の設定ファイルがありません。先に Claude を一度起動してください",
 	"Claude changed its configuration while kae was writing; nothing was written, retry shortly":      "書き込み中に Claude が設定を変更したため、何も書き込んでいません。少し待ってもう一度実行してください",
-	"the account-move approvals could not be written and verified":                                    "アカウント移動の許可を書き込んで確認できませんでした",
+	"the account-move approvals did not read back as written":                                         "書き込んだアカウント移動の許可を読み戻して確認できませんでした",
+	"the Claude configuration is not a readable regular file":                                         "Claude の設定が読み取れる通常のファイルではありません",
+	"Claude's configuration file is a symbolic link, not a regular file, unreadable or too large; kae writes approvals only into a regular file, and nothing was written": "Claude の設定ファイルがシンボリックリンク、通常のファイル以外、読み取れない、または大きすぎるため、何も書き込んでいません。kae は通常のファイルにだけ許可を書き込みます",
+	"could not write Claude's configuration: %w": "Claude の設定を書き込めませんでした: %w",
 }

@@ -1,0 +1,169 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json/v2"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+const (
+	automaticCheckLock  = "relogin-automatic-checks"
+	automaticCheckLimit = 64 << 10
+)
+
+// automaticCheckRecord is the automatic job's last result per registered
+// account, overwritten in place, plus the reason the job last stopped. It
+// holds account names, tokens and times only: no credential, email or path.
+type automaticCheckRecord struct {
+	SchemaVersion    int                            `json:"schema_version"`
+	JobStoppedReason constants.ReloginAutomaticStop `json:"job_stopped_reason,omitempty"`
+	JobStoppedAt     time.Time                      `json:"job_stopped_at,omitzero"`
+	Accounts         []automaticAccountCheck        `json:"accounts"`
+}
+
+type automaticAccountCheck struct {
+	Account        string                                `json:"account"`
+	CheckedAt      time.Time                             `json:"checked_at"`
+	Result         constants.ReloginAutomaticCheckResult `json:"result"`
+	Reason         constants.ReloginAutomaticCheckReason `json:"reason,omitempty"`
+	LoginExpiresAt time.Time                             `json:"login_expires_at,omitzero"`
+}
+
+// validToken reports whether value is one of its enum's tokens.
+func validToken[T interface {
+	~string
+	constants.Enum
+}](value T) bool {
+	_, ok := constants.Parse[T](string(value))
+	return ok
+}
+
+func automaticCheckFile(tool string) string {
+	return "relogin-automatic-" + tool + ".json"
+}
+
+func emptyAutomaticCheckRecord() automaticCheckRecord {
+	return automaticCheckRecord{SchemaVersion: constants.SchemaVersion, Accounts: []automaticAccountCheck{}}
+}
+
+func decodeAutomaticCheckRecord(raw []byte, err error) (automaticCheckRecord, error) {
+	var record automaticCheckRecord
+	if err != nil {
+		return record, err
+	}
+	if len(raw) > automaticCheckLimit || json.Unmarshal(raw, &record, json.RejectUnknownMembers(true)) != nil ||
+		record.SchemaVersion != constants.SchemaVersion || record.Accounts == nil ||
+		(record.JobStoppedReason == "") != record.JobStoppedAt.IsZero() ||
+		record.JobStoppedReason != "" && !validToken(record.JobStoppedReason) {
+		return automaticCheckRecord{}, fs.ErrInvalid
+	}
+	for _, check := range record.Accounts {
+		if !config.ValidFileName(check.Account) || check.CheckedAt.IsZero() || !validToken(check.Result) ||
+			check.Reason != "" && !validToken(check.Reason) {
+			return automaticCheckRecord{}, fs.ErrInvalid
+		}
+	}
+	return record, nil
+}
+
+// recordAutomaticChecks overwrites the rows of the accounts a pass checked and
+// drops rows of accounts that are no longer registered. A stop recorded
+// earlier is cleared: the job ran a pass again.
+func (app *App) recordAutomaticChecks(ctx context.Context, tool string, registered []string, checks []automaticAccountCheck) {
+	if len(checks) == 0 {
+		return
+	}
+	changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
+		decodeAutomaticCheckRecord, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
+			record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
+			kept := record.Accounts[:0]
+			for _, row := range record.Accounts {
+				if slices.Contains(registered, row.Account) && !slices.ContainsFunc(checks, func(check automaticAccountCheck) bool {
+					return check.Account == row.Account
+				}) {
+					kept = append(kept, row)
+				}
+			}
+			for _, check := range checks {
+				if config.ValidFileName(check.Account) && validToken(check.Result) {
+					kept = append(kept, check)
+				}
+			}
+			slices.SortFunc(kept, func(a, b automaticAccountCheck) int { return strings.Compare(a.Account, b.Account) })
+			record.Accounts = kept
+			return "", true
+		})
+}
+
+// recordAutomaticStop notes why the job stopped and keeps the account rows.
+func (app *App) recordAutomaticStop(ctx context.Context, tool string, reason constants.ReloginAutomaticStop) {
+	changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
+		decodeAutomaticCheckRecord, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
+			record.JobStoppedReason, record.JobStoppedAt = reason, app.Now().UTC()
+			return "", true
+		})
+}
+
+// stopAutomaticJob records a stale binding, explains it on stderr and returns
+// the worker's exit code.
+func (app *App) stopAutomaticJob(ctx context.Context, tool string, code int) int {
+	app.recordAutomaticStop(ctx, tool, constants.ReloginAutomaticStopBindingStale)
+	status := "kae relogin --automatic status"
+	if tool == constants.ToolClaude {
+		status += " claude"
+	}
+	infof("automatic login maintenance stopped: the executable it was enabled with is missing or no longer trusted; run: %s", status)
+	return code
+}
+
+// readAutomaticChecks returns the last recorded checks of accounts that are
+// still registered. It never writes.
+func (app *App) readAutomaticChecks(ctx context.Context, tool string) automaticCheckRecord {
+	dir, err := filepath.EvalSymlinks(app.Paths.StateDir)
+	if err != nil {
+		return automaticCheckRecord{}
+	}
+	var source quotaSourceFile
+	record, err := decodeAutomaticCheckRecord(source.read(ctx, filepath.Join(dir, automaticCheckFile(tool)), true))
+	if err != nil {
+		return automaticCheckRecord{}
+	}
+	record.Accounts = slices.DeleteFunc(record.Accounts, func(check automaticAccountCheck) bool {
+		info, err := os.Lstat(app.Paths.AccountDir(tool, check.Account))
+		return err != nil || !info.IsDir()
+	})
+	return record
+}
+
+// setAutomaticChecks copies the recorded checks into a status report.
+func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRecord) {
+	if len(record.Accounts) != 0 {
+		report.LastChecks = record.Accounts
+	}
+	report.JobStoppedReason, report.JobStoppedAt = record.JobStoppedReason, record.JobStoppedAt
+}
+
+// printAutomaticChecks writes one line per recorded account check.
+func printAutomaticChecks(tool string, checks []automaticAccountCheck) {
+	for _, check := range checks {
+		label := (reloginWatchRow{Status: string(check.Result)}).statusLabel()
+		checked := check.CheckedAt.Local().Format(localLoginDeadlineLayout)
+		if check.LoginExpiresAt.IsZero() {
+			reportf("Last check of %s/%s at %s: %s", tool, check.Account, checked, label)
+		} else {
+			reportf("Last check of %s/%s at %s: %s, login ends %s", tool, check.Account, checked, label,
+				check.LoginExpiresAt.Local().Format(localLoginDeadlineLayout))
+		}
+		if check.Reason == constants.ReloginAutomaticBrowserProfileNotReady {
+			reportf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, check.Account)
+		}
+	}
+}

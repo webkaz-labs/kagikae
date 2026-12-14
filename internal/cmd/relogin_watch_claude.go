@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -58,47 +59,91 @@ func scheduledClaudeBrowserPass(ctx context.Context, app *App, allowed func() bo
 func scheduledClaudeBrowserPassWithConsent(ctx context.Context, app *App, allowed func() bool,
 	accountConsented func(context.Context, string) bool,
 ) error {
-	_, err := app.scheduledClaudeAccountPass(ctx, func(context.Context) bool { return allowed() },
+	var checks []automaticAccountCheck
+	report, err := app.scheduledClaudeAccountPass(ctx, func(context.Context) bool { return allowed() },
 		func(ctx context.Context, pinned *App, configured paths.Paths, acc account.Account, allowed func(context.Context) bool) reloginWatchRow {
-			if pinned.claudeOrdinaryObservationConsented() {
-				pinned.observeOrdinaryClaudeDeadline(ctx, configured.DataDir, acc, func(ctx context.Context) bool {
-					return allowed(ctx) && pinned.claudeOrdinaryObservationConsented()
-				})
-			}
-			if refreshed, done := pinned.claudeBrowserPassRenewal(ctx, configured, acc, allowed, accountConsented); done {
-				return refreshed
-			}
-			row := watchClaudeSnapshot(acc.Name, credentialState{})
-			row.Scope = constants.ReloginScopeSharedRun
-			loginKeychain := sync.OnceValue(func() string {
-				login, err := pinned.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
-				if err != nil {
-					return ""
-				}
-				return ordinaryLoginKeychainPath(login)
-			})
-			schedule := &claudeBrowserSchedule{
-				configuredData: configured.DataDir,
-				capture:        acc,
-				allowed: func(ctx context.Context) bool {
-					return allowed(ctx) && pinned.checkClaudeConfiguredData(configured.DataDir) == nil
-				},
-				observe: claude.ObserveNativeConfigLoginDeadline,
-				deadline: func(ctx context.Context, binary string, env adapter.Env, home string) (claude.LoginDeadline, error) {
-					return claude.NativeConfigLoginDeadline(ctx, binary, env, home, loginKeychain())
-				},
-				revision: func(ctx context.Context, env adapter.Env, home string) (keychain.LoginItemRevision, error) {
-					return claude.NativeConfigStoreRevision(ctx, env, home, loginKeychain())
-				},
-			}
-			stage := func(ctx context.Context, binary string, env adapter.Env, home string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
-				return claude.StageNativeConfigLoginForRenewal(ctx, binary, env, home, loginKeychain(), open)
-			}
-			err := pinned.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
-			row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
+			row, expires := pinned.claudeBrowserPassAccount(ctx, configured, acc, allowed, accountConsented)
+			checks = append(checks, claudeAutomaticCheck(acc.Name, row.ManagedRenewalStatus, expires, app.Now()))
 			return row
 		})
+	if err == nil {
+		registered := make([]string, len(report.Accounts))
+		for i, row := range report.Accounts {
+			registered[i] = row.Account
+		}
+		app.recordAutomaticChecks(ctx, constants.ToolClaude, registered, checks)
+	}
 	return err
+}
+
+// claudeAutomaticCheck is the recorded result of one account's scheduled
+// pass. A login due within the browser lead time that the pass left alone
+// lacked an initialized dedicated Chrome profile.
+func claudeAutomaticCheck(name, status string, expires, now time.Time) automaticAccountCheck {
+	check := automaticAccountCheck{
+		Account: name, CheckedAt: now.UTC(),
+		Result: constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
+	}
+	if check.Result == constants.ReloginWatchUnavailable {
+		return check
+	}
+	if !expires.IsZero() {
+		check.LoginExpiresAt = expires.UTC()
+		if check.Result == constants.ReloginWatchNotDue && !expires.After(now.Add(reloginLeadTime)) {
+			check.Reason = constants.ReloginAutomaticBrowserProfileNotReady
+		}
+	}
+	return check
+}
+
+// claudeBrowserPassAccount runs one account's scheduled browser pass and
+// returns its row with the login deadline it observed, if any.
+func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.Paths, acc account.Account,
+	allowed func(context.Context) bool, accountConsented func(context.Context, string) bool,
+) (row reloginWatchRow, expires time.Time) {
+	if app.claudeOrdinaryObservationConsented() {
+		app.observeOrdinaryClaudeDeadline(ctx, configured.DataDir, acc, func(ctx context.Context) bool {
+			return allowed(ctx) && app.claudeOrdinaryObservationConsented()
+		})
+	}
+	if refreshed, done := app.claudeBrowserPassRenewal(ctx, configured, acc, allowed, accountConsented); done {
+		return refreshed, time.Time{}
+	}
+	row = watchClaudeSnapshot(acc.Name, credentialState{})
+	row.Scope = constants.ReloginScopeSharedRun
+	loginKeychain := sync.OnceValue(func() string {
+		login, err := app.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
+		if err != nil {
+			return ""
+		}
+		return ordinaryLoginKeychainPath(login)
+	})
+	schedule := &claudeBrowserSchedule{
+		configuredData: configured.DataDir,
+		capture:        acc,
+		allowed: func(ctx context.Context) bool {
+			return allowed(ctx) && app.checkClaudeConfiguredData(configured.DataDir) == nil
+		},
+		observe: func(ctx context.Context, binary string, env adapter.Env, home string, selected func(context.Context) error) (claude.LoginDeadline, error) {
+			observed, err := claude.ObserveNativeConfigLoginDeadline(ctx, binary, env, home, selected)
+			if err == nil {
+				expires = observed.Latest
+			}
+			return observed, err
+		},
+		deadline: func(ctx context.Context, binary string, env adapter.Env, home string) (claude.LoginDeadline, error) {
+			return claude.NativeConfigLoginDeadline(ctx, binary, env, home, loginKeychain())
+		},
+		revision: func(ctx context.Context, env adapter.Env, home string) (keychain.LoginItemRevision, error) {
+			return claude.NativeConfigStoreRevision(ctx, env, home, loginKeychain())
+		},
+	}
+	stage := func(ctx context.Context, binary string, env adapter.Env, home string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+		return claude.StageNativeConfigLoginForRenewal(ctx, binary, env, home, loginKeychain(), open)
+	}
+	err := app.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
+	row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
+	return row, expires
 }
 
 // claudeBrowserPassRenewal tries a managed renewal before the browser route

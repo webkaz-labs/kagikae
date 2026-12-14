@@ -282,7 +282,33 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 			if retries, err := app.readWatchRetries(t.Context(), reloginWatchBrowserFile); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("a deadline observation touched browser reservations: %+v, %v", retries, err)
 			}
+			if tc.name == "no profile" {
+				// A second pass overwrites the account's row instead of adding one.
+				checkClaudePassRecord(t, app, capture.Name, now, deadline)
+				now = now.Add(time.Minute)
+				if err := scheduledClaudeBrowserPass(t.Context(), app, func() bool { return true }); err != nil {
+					t.Fatal(err)
+				}
+				checkClaudePassRecord(t, app, capture.Name, now, deadline)
+			}
 		})
+	}
+}
+
+// checkClaudePassRecord requires the check record to hold one row: the
+// account's not-due login, due within the browser lead time without a profile.
+func checkClaudePassRecord(t *testing.T, app *App, name string, checked, expires time.Time) {
+	t.Helper()
+	record := app.readAutomaticChecks(t.Context(), constants.ToolClaude)
+	want := []automaticAccountCheck{{
+		Account: name, CheckedAt: checked.UTC(), Result: constants.ReloginWatchNotDue,
+		Reason: constants.ReloginAutomaticBrowserProfileNotReady, LoginExpiresAt: expires.UTC(),
+	}}
+	if !slices.EqualFunc(record.Accounts, want, func(a, b automaticAccountCheck) bool {
+		return a.Account == b.Account && a.CheckedAt.Equal(b.CheckedAt) && a.Result == b.Result &&
+			a.Reason == b.Reason && a.LoginExpiresAt.Equal(b.LoginExpiresAt)
+	}) || record.JobStoppedReason != "" {
+		t.Fatalf("check record = %+v, want %+v", record, want)
 	}
 }
 

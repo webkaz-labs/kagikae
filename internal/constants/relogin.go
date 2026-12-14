@@ -16,7 +16,41 @@ const (
 	ReloginAutomaticJobBindingMissing   = "job_binding_missing"
 	ReloginAutomaticJobStartFailed      = "job_start_failed"
 	ReloginAutomaticJobCleanupFailed    = "job_cleanup_failed"
+	// ReloginAutomaticJobBindingStale: the executable the job was enabled
+	// with is gone or no longer trusted, so the job does nothing until
+	// it is enabled again.
+	ReloginAutomaticJobBindingStale = "job_binding_stale"
 )
+
+// ReloginAutomaticStop is why the automatic job last stopped.
+type ReloginAutomaticStop string
+
+const ReloginAutomaticStopBindingStale ReloginAutomaticStop = ReloginAutomaticJobBindingStale
+
+func (ReloginAutomaticStop) Tokens() []string { return Strings(ReloginAutomaticStopBindingStale) }
+
+// ReloginAutomaticCheckReason qualifies a recorded automatic check.
+type ReloginAutomaticCheckReason string
+
+// ReloginAutomaticBrowserProfileNotReady: the login ends within the browser
+// lead time, but the account has no initialized dedicated Chrome profile for
+// the job to use.
+const ReloginAutomaticBrowserProfileNotReady ReloginAutomaticCheckReason = "browser_profile_not_ready"
+
+func (ReloginAutomaticCheckReason) Tokens() []string {
+	return Strings(ReloginAutomaticBrowserProfileNotReady)
+}
+
+// ReloginAutomaticCheckResult is the watch status a scheduled pass recorded
+// for an account.
+type ReloginAutomaticCheckResult string
+
+func (ReloginAutomaticCheckResult) Tokens() []string {
+	return []string{
+		ReloginWatchNotDue, ReloginWatchRefreshed, ReloginWatchRefreshUnconfirmed, ReloginWatchRenewalDue,
+		ReloginWatchRetryLater, ReloginWatchReloginSoon, ReloginWatchReloginNeeded, ReloginWatchUnavailable,
+	}
+}
 
 const (
 	ReloginScopeDirectory = "directory"

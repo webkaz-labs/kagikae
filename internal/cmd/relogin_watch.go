@@ -85,8 +85,27 @@ func runReloginWatchWithConsent(ctx context.Context, app *App, opts commonOpts, 
 		if consented == nil {
 			return app.foregroundReloginWatchPass(ctx, &nextCodex)
 		}
-		return app.checkReloginWatchMode(ctx, &nextCodex, consented, "")
+		report, err := app.checkReloginWatchMode(ctx, &nextCodex, consented, "")
+		if err == nil {
+			app.recordCodexAutomaticChecks(ctx, report)
+		}
+		return report, err
 	})
+}
+
+// recordCodexAutomaticChecks keeps the automatic job's result for each Codex
+// account of a completed pass.
+func (app *App) recordCodexAutomaticChecks(ctx context.Context, report reloginWatchReport) {
+	registered := make([]string, 0, len(report.Accounts))
+	checks := make([]automaticAccountCheck, 0, len(report.Accounts))
+	for _, row := range report.Accounts {
+		if row.Tool != constants.ToolCodex {
+			continue
+		}
+		registered = append(registered, row.Account)
+		checks = append(checks, automaticAccountCheck{Account: row.Account, CheckedAt: report.CheckedAt, Result: constants.ReloginAutomaticCheckResult(row.Status)})
+	}
+	app.recordAutomaticChecks(ctx, constants.ToolCodex, registered, checks)
 }
 
 func runReloginWatchLoop(ctx context.Context, opts commonOpts, ticks <-chan time.Time, consented func() bool,

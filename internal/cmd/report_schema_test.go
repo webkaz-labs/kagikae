@@ -743,6 +743,7 @@ var unboundTokenFields = []string{
 	"quota_watch_account/properties/unavailable_reason",
 	"relogin_automatic_claude_report/properties/reason",
 	"relogin_automatic_claude_report/properties/status",
+	"relogin_automatic_report/properties/reason",
 	"relogin_automatic_report/properties/status",
 	"relogin_chrome_profile/properties/directory_status",
 	"relogin_claude_global_report/properties/scope",

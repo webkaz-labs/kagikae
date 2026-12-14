@@ -32,7 +32,6 @@ var scheduledClaudeAutomaticPass claudeAutomaticPass = scheduledClaudeBrowserPas
 
 type claudeAutomaticReport struct {
 	automaticReloginReport
-	Reason                    string    `json:"reason,omitempty"`
 	OrdinaryReloginAccount    string    `json:"ordinary_relogin_account,omitempty"`
 	OrdinaryReloginGeneration time.Time `json:"ordinary_relogin_generation,omitzero"`
 	OrdinaryObservation       string    `json:"ordinary_observation,omitempty"`
@@ -62,6 +61,9 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	}
 	if action == "status" {
 		app.setOrdinaryClaudeReloginStatus(ctx, &report, opts)
+		if report.Reason != constants.ReloginAutomaticEnvironment && app.requireConfigFile() == nil {
+			report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude))
+		}
 	}
 	if opts.Format == formatJSON {
 		if action == "status" && code == constants.ExitOK && app.requireConfigFile() == nil &&
@@ -78,13 +80,27 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	} else if code != constants.ExitOK {
 		fmt.Fprintln(os.Stderr, "kae:", l10n.Render(report.message()))
 	} else {
-		reportMessage(report.message())
-		printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
-		if report.OrdinaryReloginAccount != "" {
-			reportMessage(msgf("The ordinary Claude login for claude/%s needs attention. To sign in again outside a bound directory, run: kae relogin claude", report.OrdinaryReloginAccount))
-		}
+		report.print()
 	}
 	return code
+}
+
+// print writes the text form of a successful Claude report. Only a status
+// read carries the check record.
+func (report claudeAutomaticReport) print() {
+	reportMessage(report.message())
+	switch {
+	case report.Reason == constants.ReloginAutomaticJobBindingStale:
+		reportf("To resume, run: kae relogin --automatic disable claude")
+		reportf("Then run: kae relogin --automatic enable claude")
+	case report.Status == constants.ReloginAutomaticActive:
+		reportf("kae signs each Claude account in again with its own Chrome profile from 7 days before its login ends. When approval is needed, it waits for you.")
+	}
+	printAutomaticChecks(constants.ToolClaude, report.LastChecks)
+	printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
+	if report.OrdinaryReloginAccount != "" {
+		reportMessage(msgf("The ordinary Claude login for claude/%s needs attention. To sign in again outside a bound directory, run: kae relogin claude", report.OrdinaryReloginAccount))
+	}
 }
 
 const localLoginDeadlineLayout = "2006-01-02 15:04"
@@ -177,6 +193,8 @@ func (report claudeAutomaticReport) message() message {
 		return msgf("Could not restore the previous Claude choice. Run kae relogin --automatic disable claude to revoke consent.")
 	case constants.ReloginAutomaticExecutableUntrusted:
 		return msgf("Claude automatic login maintenance requires trusted kae and Claude executables.")
+	case constants.ReloginAutomaticJobBindingStale:
+		return msgf("Claude automatic login maintenance is on but stopped: the kae or Claude executable it was enabled with is missing or no longer trusted, for example after an update.")
 	case constants.ReloginAutomaticJobBindingChanged:
 		return msgf("The Claude job uses a different installation. Disable it before enabling it again.")
 	case constants.ReloginAutomaticJobNotRegistered, constants.ReloginAutomaticJobUnverified, constants.ReloginAutomaticJobStartFailed:
@@ -423,7 +441,7 @@ func claudeAutomaticStatus(ctx context.Context, agent automaticReloginAgent, cho
 		case err != nil:
 			report.Reason = constants.ReloginAutomaticJobUnverified
 		case !binding.valid():
-			report.Reason = constants.ReloginAutomaticExecutableUntrusted
+			report.Reason = constants.ReloginAutomaticJobBindingStale
 		default:
 			report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
 			if report.Reason == "" {
@@ -527,6 +545,11 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 		return exitOf(err)
 	}
 	defer held.Release()
+	if saved, err := agent.read(); err == nil && saved == binding && !binding.valid() {
+		// The job runs on a fixed interval, so a failed exit starts no
+		// extra runs; it shows in launchd's last exit status.
+		return app.stopAutomaticJob(ctx, constants.ToolClaude, constants.ExitUnsupported)
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, automaticClaudePassBudget)
 	defer cancel()

@@ -29,6 +29,11 @@ type automaticReloginReport struct {
 	Status                 string   `json:"status"`
 	Running                bool     `json:"running"`
 	PendingBrowserAccounts []string `json:"pending_browser_accounts,omitempty"`
+	Reason                 string   `json:"reason,omitempty"`
+	// LastChecks and JobStopped* come from the job's check record.
+	LastChecks       []automaticAccountCheck        `json:"last_checks,omitempty"`
+	JobStoppedReason constants.ReloginAutomaticStop `json:"job_stopped_reason,omitempty"`
+	JobStoppedAt     time.Time                      `json:"job_stopped_at,omitzero"`
 }
 
 func (app *App) automaticReloginSupported() bool {
@@ -56,10 +61,16 @@ func automaticReloginPath(path string) bool {
 }
 
 func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginReport, error) {
-	report := automaticReloginReport{SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticUnsupported}
 	if !app.automaticReloginSupported() {
-		return report, nil
+		return automaticReloginReport{SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticUnsupported}, nil
 	}
+	return app.codexAutomaticStatus(ctx)
+}
+
+// codexAutomaticStatus reads the Codex choice, job and check record in a
+// supported environment.
+func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginReport, error) {
+	report := automaticReloginReport{SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticUnsupported}
 	if err := app.requireConfig(); err != nil {
 		return report, err
 	}
@@ -74,10 +85,14 @@ func (app *App) automaticReloginStatus(ctx context.Context) (automaticReloginRep
 	default:
 		report.Status = constants.ReloginAutomaticEnabled
 		agent := newAutomaticReloginAgent(app.Env.Home)
-		if binding, err := agent.read(); err == nil && binding.valid() {
+		switch binding, err := agent.read(); {
+		case err == nil && binding.valid():
 			report.Running, _ = agent.loaded(ctx, binding)
+		case err == nil:
+			report.Reason = constants.ReloginAutomaticJobBindingStale
 		}
 	}
+	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolCodex))
 	return report, nil
 }
 
@@ -98,6 +113,12 @@ func runAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action 
 		}
 		return encodeJSON(report)
 	}
+	report.printCodex()
+	return constants.ExitOK
+}
+
+// printCodex writes the text form of a Codex status report.
+func (report automaticReloginReport) printCodex() {
 	switch report.Status {
 	case constants.ReloginAutomaticPending:
 		reportf("Automatic login maintenance has not been set up.")
@@ -106,13 +127,19 @@ func runAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action 
 	case constants.ReloginAutomaticUnsupported:
 		reportf("Automatic login maintenance is unavailable in this environment.")
 	case constants.ReloginAutomaticEnabled:
-		if report.Running {
+		switch {
+		case report.Reason == constants.ReloginAutomaticJobBindingStale:
+			reportf("Automatic login maintenance is on but stopped: the kae or Codex executable it was enabled with is missing or no longer trusted, for example after an update.")
+			reportf("To resume, run: kae relogin --automatic enable")
+			return
+		case report.Running:
 			reportf("Automatic login maintenance is on and running.")
-		} else {
+		default:
 			reportf("Automatic login maintenance is on but the background job is not running.")
 		}
+		reportf("kae renews a Codex login when its access token expires within 5 minutes, using the account's own Chrome profile when the browser is needed. When approval is needed, it waits for you.")
+		printAutomaticChecks(constants.ToolCodex, report.LastChecks)
 	}
-	return constants.ExitOK
 }
 
 func (app *App) setAutomaticRelogin(ctx context.Context, action string) error {
@@ -165,6 +192,13 @@ func runAutomaticReloginService(ctx context.Context, args []string, newApp func(
 	if !app.automaticReloginSupported() {
 		return constants.ExitOK
 	}
+	executable, _ := os.Executable()
+	return app.runCodexAutomaticService(ctx, args[0], executable)
+}
+
+// runCodexAutomaticService runs the Codex worker bound to toolPath from the
+// kae image at executable.
+func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executable string) int {
 	consented := func() bool {
 		cfg, _, err := config.Load(app.ConfigPath)
 		if err != nil || cfg.AutomaticLoginMaintenance == nil || !*cfg.AutomaticLoginMaintenance {
@@ -181,13 +215,13 @@ func runAutomaticReloginService(ctx context.Context, args []string, newApp func(
 	if errors.Is(err, os.ErrNotExist) {
 		return constants.ExitOK
 	}
-	executable, exeErr := os.Executable()
-	if err != nil || exeErr != nil || resolveAutomaticExecutable(executable, false) != binding.kae ||
-		args[0] != binding.toolPath {
+	if err != nil || resolveAutomaticExecutable(executable, false) != binding.kae || toolPath != binding.toolPath {
 		return constants.ExitUnsafeRefused
 	}
 	if !binding.valid() {
-		return constants.ExitOK
+		// launchd restarts this job only after a failed exit, and a restart
+		// cannot repair the binding. Record the stop and exit successfully.
+		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
 	}
 	initialKae, err := os.Stat(binding.kae)
 	if err != nil {
@@ -223,6 +257,9 @@ func runAutomaticReloginService(ctx context.Context, args []string, newApp func(
 	if code == constants.ExitOK && ctx.Err() == nil && binding.valid() && !imageCurrent() && consented() {
 		// launchd starts the new image after the previous watch released its lease.
 		return constants.ExitError
+	}
+	if code == constants.ExitOK && ctx.Err() == nil && !binding.valid() && consented() {
+		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
 	}
 	return code
 }

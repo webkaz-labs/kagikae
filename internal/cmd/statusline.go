@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -82,23 +83,22 @@ func claudeStatusline(ctx context.Context, p paths.Paths, env adapter.Env, input
 func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, input []byte, now time.Time, newApp func(string) *App) (summary, warning string, err error) {
 	parsed := claudeadapter.ParseStatuslineInput(input)
 	summary, scope, err := claudeStatuslineSummary(ctx, p, env, parsed, now, newApp)
-	if scope == "" && parsed.SessionID != "" {
-		// The usage reading had no destination to attribute.
-		_, scope = claudeStatuslineScope(p, env)
+	// The callback's own scope, read once: the label and the login check use
+	// it, and so does the session record when the usage reading had no
+	// destination to attribute.
+	name, ownScope := claudeStatuslineScope(p, env)
+	if scope == "" {
+		scope = ownScope
 	}
 	recordClaudeStatuslineSession(p, env, scope, parsed, now)
-	if label := claudeStatuslineAccountLabel(p, env); label != "" {
+	// A /login as another account shows in the ordinary terminal's next
+	// statusline; the statusline only reports it (docs/CLI.md § Claude
+	// statusline input).
+	label, mismatch := claudeStatuslineIdentity(p, env, name, ownScope)
+	if label != "" {
 		summary = withStatuslineWarning(label, summary)
 	}
-	warning = claudeStatuslineWarning(ctx, p, env, now)
-	if warning == "" && claudeRealHomeSharedSession(env, scope) {
-		// A /login as another account shows in the ordinary terminal's next
-		// statusline; the statusline only reports it (docs/CLI.md § Claude
-		// statusline input).
-		if m, ok := claudeCurrentLoginMismatch(p, env.Home); ok {
-			warning = m.statusline()
-		}
-	}
+	warning = cmp.Or(claudeStatuslineWarning(ctx, p, env, now), mismatch)
 	return summary, warning, err
 }
 

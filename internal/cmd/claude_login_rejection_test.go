@@ -134,16 +134,16 @@ func TestScheduledClaudeBrowserRenewsARejectedLoginBeforeItsDeadline(t *testing.
 	recordClaudeLoginRejection(t, app, name, owner, keychain.LoginItemRevision{Identity: [32]byte{2}, Modified: revision.Modified})
 	other := schedule()
 	if got := claudeScheduledBrowserStatus(app.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, other)); got != constants.ReloginWatchNotDue ||
-		attempts != 0 || observed != 1 || other.rejected {
+		attempts != 0 || observed != 1 || other.observed.rejected {
 		t.Fatalf("an unrelated rejection: status %s, attempts %d, observed %d", got, attempts, observed)
 	}
 	recordClaudeLoginRejection(t, app, name, owner, revision)
 	rejected := schedule()
 	if got := claudeScheduledBrowserStatus(app.reloginManagedClaudeWithSchedule(t.Context(), name, stage, false, rejected)); got != constants.ReloginWatchReloginNeeded ||
-		attempts != 1 || observed != 1 || !rejected.rejected {
+		attempts != 1 || observed != 1 || !rejected.observed.rejected {
 		t.Fatalf("a rejected login was not renewed in the browser: status %s, attempts %d, observed %d", got, attempts, observed)
 	}
-	check := claudeAutomaticCheck(name, constants.ReloginWatchReloginNeeded, time.Time{}, true, app.Now())
+	check := claudeAutomaticCheck(name, constants.ReloginWatchReloginNeeded, claudePassObservation{rejected: true}, app.Now())
 	if check.Reason != constants.ReloginAutomaticLoginRejected {
 		t.Fatalf("check = %+v", check)
 	}

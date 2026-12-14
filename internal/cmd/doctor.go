@@ -259,7 +259,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	report.Checks = append(report.Checks, app.claudePlaintextFallbackChecks(ctx, be, err, toolFilter)...)
 	// Reported against the snapshot half's verdicts, so it says only what that half
 	// does not; with no backend every snapshot counts as unknown.
-	report.Checks = append(report.Checks, liveCredentialChecks(lives, activeSnapshots, app.Now())...)
+	report.Checks = append(report.Checks, liveCredentialChecks(lives, activeSnapshots, app.Now(), app.claudeManagedReloginAvailable())...)
 	if err == nil {
 		// Recorded identity validity and live identity drift both need the backend
 		// and honor the tool filter; validity includes inactive accounts.
@@ -407,6 +407,10 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	activeStates := map[string]constants.CredentialState{}
 	st, stErr := app.loadState()
 	active := activeOf(st, stErr)
+	managedClaude := app.claudeManagedReloginAvailable()
+	route := func(acc account.Account) loginRoute {
+		return loginRoute{active: isActive(active, acc), managedClaude: managedClaude}
+	}
 	accounts, err := account.List(app.Paths.AccountsDir())
 	// Stale rows wait for the managed-login check, which starts its timeout
 	// only after every saved login is read (quota list and ls do the same).
@@ -433,7 +437,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 			}
 			switch cred.State {
 			case constants.CredentialStale:
-				stale = append(stale, staleRow{len(checks), acc, staleCredentialDetail(info, acc.Tool, acc.Name, isActive(active, acc)), now})
+				stale = append(stale, staleRow{len(checks), acc, staleCredentialDetail(info, acc.Tool, acc.Name, route(acc)), now})
 				checks = append(checks, adapter.Check{})
 			case constants.CredentialExpiring:
 				// Ahead of the deadline, so this is the window in which a re-login is
@@ -443,7 +447,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 					Tool: acc.Tool, Code: constants.CheckCredentialExpiring,
 					Status: constants.StatusWarn,
 					Message: msgf("snapshot %q %s",
-						acc.Name, expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, isActive(active, acc))),
+						acc.Name, expiringCredentialDetail(cred.ReloginBy, now, acc.Tool, acc.Name, route(acc))),
 				})
 			}
 		}
@@ -465,7 +469,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	}
 	checks = append(checks, app.secretMissingChecks(ctx, cached, toolFilter)...)
 	if err == nil {
-		checks = append(checks, credentialConflictSnapshotChecks(ctx, cached, accounts, active, toolFilter)...)
+		checks = append(checks, credentialConflictSnapshotChecks(ctx, cached, accounts, route, toolFilter)...)
 		checks = append(checks, claudeOwnerMismatchChecks(ctx, cached, accounts, active, toolFilter)...)
 	}
 	return append(checks, app.orphanChecks(ctx, be, toolFilter)...), activeStates

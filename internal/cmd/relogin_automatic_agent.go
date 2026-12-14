@@ -194,17 +194,24 @@ func (app *App) automaticToolExecutable(tool string) string {
 // automaticToolIn returns the first trusted executable for tool on PATH, in
 // ~/.local/bin or in automaticToolSystemDirs.
 func automaticToolIn(lookPath func(string) (string, error), home, tool string) string {
-	path, _ := lookPath(tool)
-	candidates := []string{path, filepath.Join(home, ".local", "bin", tool)}
-	for _, dir := range automaticToolSystemDirs {
-		candidates = append(candidates, filepath.Join(dir, tool))
-	}
-	for _, candidate := range candidates {
+	for _, candidate := range automaticToolCandidates(lookPath, home, tool) {
 		if resolved := resolveAutomaticToolExecutable(candidate, tool); resolved != "" {
 			return resolved
 		}
 	}
 	return ""
+}
+
+// automaticToolCandidates are the places enable and the worker look for name,
+// in order: PATH, ~/.local/bin and automaticToolSystemDirs. Each still goes
+// through the trust check.
+func automaticToolCandidates(lookPath func(string) (string, error), home, name string) []string {
+	path, _ := lookPath(name)
+	candidates := []string{path, filepath.Join(home, ".local", "bin", name)}
+	for _, dir := range automaticToolSystemDirs {
+		candidates = append(candidates, filepath.Join(dir, name))
+	}
+	return candidates
 }
 
 // automaticToolNow returns the executable a job registered with binding
@@ -216,9 +223,11 @@ func automaticToolNow(ctx context.Context, lookPath func(string) (string, error)
 	if binding.kae == "" || resolveAutomaticExecutable(binding.kae, false) != binding.kae {
 		return ""
 	}
-	found := automaticToolIn(lookPath, home, tool)
+	var found string
 	if tool == constants.ToolClaude {
 		found = claudeAutomaticToolIn(ctx, lookPath, home)
+	} else {
+		found = automaticToolIn(lookPath, home, tool)
 	}
 	if found != "" {
 		return found

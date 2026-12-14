@@ -25,11 +25,11 @@ const (
 )
 
 type automaticReloginReport struct {
-	SchemaVersion          int      `json:"schema_version"`
-	Status                 string   `json:"status"`
-	Running                bool     `json:"running"`
-	PendingBrowserAccounts []string `json:"pending_browser_accounts,omitempty"`
-	Reason                 string   `json:"reason,omitempty"`
+	SchemaVersion          int                              `json:"schema_version"`
+	Status                 string                           `json:"status"`
+	Running                bool                             `json:"running"`
+	PendingBrowserAccounts []string                         `json:"pending_browser_accounts,omitempty"`
+	Reason                 constants.ReloginAutomaticReason `json:"reason,omitempty"`
 	// LastChecks and JobStopped* come from the job's check record.
 	LastChecks       []automaticAccountCheck        `json:"last_checks,omitempty"`
 	JobStoppedReason constants.ReloginAutomaticStop `json:"job_stopped_reason,omitempty"`
@@ -93,6 +93,12 @@ func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginRepor
 		}
 	}
 	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolCodex))
+	// A stopped worker exits 0, so launchd does not start it again: once the
+	// executable is back, the job stays stopped until it is enabled again.
+	if report.Status == constants.ReloginAutomaticEnabled && !report.Running && report.Reason == "" &&
+		report.JobStoppedReason != "" {
+		report.Reason = constants.ReloginAutomaticJobBindingStale
+	}
 	return report, nil
 }
 
@@ -129,7 +135,7 @@ func (report automaticReloginReport) printCodex() {
 	case constants.ReloginAutomaticEnabled:
 		switch {
 		case report.Reason == constants.ReloginAutomaticJobBindingStale:
-			reportf("Automatic login maintenance is on but stopped: the kae or Codex executable it was enabled with is missing or no longer trusted, for example after an update.")
+			reportf("Automatic login maintenance is on but stopped: the kae or Codex executable it was enabled with was missing or no longer trusted, for example after an update.")
 			reportf("To resume, run: kae relogin --automatic enable")
 			return
 		case report.Running:

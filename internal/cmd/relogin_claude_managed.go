@@ -66,20 +66,18 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 	if err := app.requireConfig(); err != nil {
 		return "", err
 	}
-	// Outside a bound directory the named form renews the account's managed
-	// login, which every Claude using the account reads, and enrolls the first
-	// one (docs/CLI.md § Named Claude relogin). A bound directory keeps its own
-	// inference below.
-	if outside, err := claudeReloginOutsideBinding(ctx); err != nil {
-		return "", errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping")
-	} else if outside {
-		return constants.ReloginScopeSharedRun, nil
+	scopes, err := app.namedClaudeReloginScopes(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(scopes) == 1 {
+		return scopes[0], nil
 	}
 	_, selected, err := app.selectedClaudeLoginHome(name)
 	if err != nil || selected == "" {
 		return "", err
 	}
-	target, err := app.resolveReloginTargetAmong(ctx, constants.ToolClaude, name, "", claudeInferredReloginScopes)
+	target, err := app.resolveReloginTargetAmong(ctx, constants.ToolClaude, name, "", scopes)
 	if err != nil {
 		return "", err
 	}
@@ -90,16 +88,38 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 	return target.scope, nil
 }
 
-// claudeReloginOutsideBinding reports whether the current directory has no
-// bound fragment, the place where a named Claude relogin without --scope
-// selects the managed login.
-func claudeReloginOutsideBinding(ctx context.Context) (bool, error) {
+// namedClaudeReloginScopes are the scopes a named Claude relogin without
+// --scope chooses among, for the apply and its preview alike. Outside a bound
+// directory it renews the account's managed login, which every Claude using
+// the account reads, and enrolls the first one (docs/CLI.md § Named Claude
+// relogin), wherever that relogin can run (claudeManagedReloginAvailable);
+// elsewhere it keeps the inference among every scope, which picks the global
+// login of the active account. A bound directory never infers the global
+// store (claudeInferredReloginScopes).
+func (app *App) namedClaudeReloginScopes(ctx context.Context) ([]string, error) {
+	unconfirmed := errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
+		withReason(constants.ReloginReasonUnavailable)
 	dir, err := cwdAbs()
 	if err != nil {
-		return false, err
+		return nil, unconfirmed
 	}
-	_, exists, err := readReloginBinding(ctx, dir)
-	return !exists, err
+	if _, bound, err := readReloginBinding(ctx, dir); err != nil {
+		return nil, unconfirmed
+	} else if bound {
+		return claudeInferredReloginScopes, nil
+	}
+	if app.claudeManagedReloginAvailable() {
+		return []string{constants.ReloginScopeSharedRun}, nil
+	}
+	return reloginScopes, nil
+}
+
+// claudeManagedReloginAvailable reports whether the managed Claude relogin can
+// run here: on macOS, without the authentication overrides and policy
+// substitutions checkManagedClaudeRelogin refuses. Where it cannot, the named
+// form and the remedies kae prints (loginRoute) keep naming the global login.
+func (app *App) claudeManagedReloginAvailable() bool {
+	return app.Env.GOOS == "darwin" && app.checkClaudeNativeLaunchEnvironment() == nil
 }
 
 func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, foreground bool) (previous string, err error) {

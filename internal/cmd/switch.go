@@ -155,7 +155,7 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 	}
 	printSwitchReport(report)
 	if !report.DryRun && slices.ContainsFunc(report.Results, func(r switchResult) bool { return r.Tool == constants.ToolClaude }) {
-		app.warnClaudeLoginMismatch()
+		app.claudeLoginMismatchReport().warn()
 	}
 	return constants.ExitOK
 }

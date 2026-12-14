@@ -3116,7 +3116,23 @@
           }
         },
         "reason": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "unsupported_environment",
+            "renewal_route_unavailable",
+            "config_missing",
+            "config_unreadable",
+            "config_write_failed",
+            "choice_restore_failed",
+            "executable_untrusted",
+            "job_not_registered",
+            "job_unverified",
+            "job_binding_changed",
+            "job_binding_missing",
+            "job_start_failed",
+            "job_cleanup_failed",
+            "job_binding_stale"
+          ]
         },
         "ordinary_relogin_account": {
           "type": "string"
@@ -3182,7 +3198,23 @@
           }
         },
         "reason": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "unsupported_environment",
+            "renewal_route_unavailable",
+            "config_missing",
+            "config_unreadable",
+            "config_write_failed",
+            "choice_restore_failed",
+            "executable_untrusted",
+            "job_not_registered",
+            "job_unverified",
+            "job_binding_changed",
+            "job_binding_missing",
+            "job_start_failed",
+            "job_cleanup_failed",
+            "job_binding_stale"
+          ]
         },
         "last_checks": {
           "type": "array",

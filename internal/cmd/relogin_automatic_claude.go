@@ -40,6 +40,8 @@ type claudeAutomaticReport struct {
 	binding                         automaticAgentBinding
 	// toolPath is the Claude executable an active job uses now.
 	toolPath string
+	// ordinaryRelogin is the re-login the text names for OrdinaryReloginAccount.
+	ordinaryRelogin message
 }
 
 func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action string) int {
@@ -101,7 +103,7 @@ func (report claudeAutomaticReport) print() {
 	printAutomaticChecks(constants.ToolClaude, report.LastChecks)
 	printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
 	if report.OrdinaryReloginAccount != "" {
-		reportMessage(msgf("The ordinary Claude login for claude/%s needs attention. To sign in again outside a bound directory, run: kae relogin claude", report.OrdinaryReloginAccount))
+		reportMessage(msgf("The ordinary Claude login for claude/%s needs attention; %s", report.OrdinaryReloginAccount, report.ordinaryRelogin))
 	}
 }
 
@@ -137,6 +139,7 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 	if name, generation := app.ordinaryClaudeReloginDue(ctx); name != "" &&
 		(!withGeneration || !generation.IsZero()) && app.claudeOrdinaryObservationConsented() {
 		report.OrdinaryReloginAccount = name
+		report.ordinaryRelogin = app.ordinaryClaudeReloginGuide(name)
 		if withGeneration {
 			report.OrdinaryReloginGeneration = generation
 		}
@@ -169,12 +172,7 @@ func claudeAutomaticToolIn(ctx context.Context, lookPath func(string) (string, e
 	if _, err := os.Stat(shim); err != nil {
 		return ""
 	}
-	path, _ := lookPath("mise")
-	candidates := []string{path, filepath.Join(home, ".local", "bin", "mise")}
-	for _, dir := range automaticToolSystemDirs {
-		candidates = append(candidates, filepath.Join(dir, "mise"))
-	}
-	for _, candidate := range candidates {
+	for _, candidate := range automaticToolCandidates(lookPath, home, "mise") {
 		mise := resolveAutomaticExecutable(candidate, true)
 		if mise == "" {
 			continue
@@ -466,21 +464,25 @@ func (app *App) claudeAutomaticStatus(ctx context.Context, agent automaticRelogi
 			}
 		case err != nil:
 			report.Reason = constants.ReloginAutomaticJobUnverified
-		case automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding) == "":
-			report.Reason = constants.ReloginAutomaticJobBindingStale
 		default:
+			// Found once: through a mise shim each search runs mise which.
+			toolPath := automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding)
+			if toolPath == "" {
+				report.Reason = constants.ReloginAutomaticJobBindingStale
+				break
+			}
 			report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
 			if report.Reason == "" {
 				report.Status = constants.ReloginAutomaticActive
 				report.binding = binding
-				report.toolPath = automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding)
+				report.toolPath = toolPath
 			}
 		}
 	}
 	return report
 }
 
-func claudeAutomaticCleanupReason(ctx context.Context, agent automaticReloginAgent) string {
+func claudeAutomaticCleanupReason(ctx context.Context, agent automaticReloginAgent) constants.ReloginAutomaticReason {
 	_, err := os.Lstat(agent.path)
 	switch {
 	case err == nil:
@@ -498,7 +500,7 @@ func claudeAutomaticCleanupReason(ctx context.Context, agent automaticReloginAge
 	}
 }
 
-func claudeAutomaticRegistration(ctx context.Context, agent automaticReloginAgent, binding automaticAgentBinding) (bool, string) {
+func claudeAutomaticRegistration(ctx context.Context, agent automaticReloginAgent, binding automaticAgentBinding) (bool, constants.ReloginAutomaticReason) {
 	running, err := agent.loaded(ctx, binding)
 	switch {
 	case errors.Is(err, os.ErrNotExist):

@@ -141,12 +141,17 @@ func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, nam
 	var target reloginTarget
 	var err error
 	if tool == constants.ToolClaude && scope == "" {
-		// The preview infers what the named relogin would run.
-		if outside, outsideErr := claudeReloginOutsideBinding(ctx); outsideErr == nil && outside {
-			scope = constants.ReloginScopeSharedRun
+		// The preview infers what the named relogin would run, and refuses
+		// where it would refuse.
+		scopes, scopesErr := app.namedClaudeReloginScopes(ctx)
+		if scopesErr != nil {
+			return finish(opts, scopesErr)
+		}
+		if len(scopes) == 1 {
+			scope = scopes[0]
 			target, err = app.resolveReloginTarget(ctx, tool, name, scope)
 		} else {
-			target, err = app.resolveReloginTargetAmong(ctx, tool, name, "", claudeInferredReloginScopes)
+			target, err = app.resolveReloginTargetAmong(ctx, tool, name, "", scopes)
 		}
 	} else {
 		target, err = app.resolveReloginTarget(ctx, tool, name, scope)

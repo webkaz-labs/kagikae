@@ -257,8 +257,16 @@ func reloginChromeProfileUnavailable(tool, name string, profile *reloginChromePr
 		return errf(constants.ExitUnsafeRefused, "Check the Chrome profile for %s/%s with kae edit.", tool, name).
 			withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	}
+	// The same sentence as dedicatedChromeProfileUnavailable: an error's
+	// format must be a catalog literal.
 	return errf(constants.ExitUnsafeRefused, "Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, name).
 		withReason(constants.ReloginReasonBrowserProfileUnavailable)
+}
+
+// dedicatedChromeProfileUnavailable is the one sentence for an account whose
+// dedicated Chrome profile is not ready, naming the setup that prepares it.
+func dedicatedChromeProfileUnavailable(tool, account string) message {
+	return msgf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, account)
 }
 
 func chromeDirectoryStatus(home, directory string) string {
@@ -316,7 +324,7 @@ func (p reloginChromeProfile) print() {
 		} else if p.DirectoryStatus == constants.ReloginChromeDirectoryPresent {
 			reportf("Dedicated Chrome profile is ready to open. Browser sign-in is unverified.")
 		} else {
-			reportf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", p.tool, p.account)
+			reportMessage(dedicatedChromeProfileUnavailable(p.tool, p.account))
 		}
 		return
 	}

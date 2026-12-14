@@ -442,10 +442,11 @@ func TestActiveOrphanReportsUnreadableStateAndSnapshot(t *testing.T) {
 	})
 }
 
-// A Claude snapshot's remedy is the named relogin for every account, active or
-// not: it renews the managed login every Claude using the account reads, so
-// neither --restore nor the global scope is named (docs/CLI.md § Recovery
-// guidance).
+// On a platform where the managed relogin cannot run (the fixture is Linux),
+// a Claude snapshot's remedy is the global login chosen by active-ness, not
+// the named relogin, which would exit 5 there (docs/CLI.md § Recovery
+// guidance). Where it runs, the remedy is the named relogin for every account
+// (TestClaudeReloginGuidanceNamesTheOneCommand).
 func TestDoctorRecoveryGuidanceDelivery(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -453,10 +454,10 @@ func TestDoctorRecoveryGuidanceDelivery(t *testing.T) {
 		active    bool
 		want, not string
 	}{
-		{"stale active", false, true, "kae relogin claude main", "--restore"},
-		{"expiring active", true, true, "kae relogin claude main", "--restore"},
-		{"stale inactive", false, false, "kae relogin claude main", "--restore"},
-		{"expiring inactive", true, false, "kae relogin claude main", "--scope global"},
+		{"stale active", false, true, "kae relogin claude (captures", "kae relogin claude main"},
+		{"expiring active", true, true, "kae relogin claude (captures", "kae relogin claude main"},
+		{"stale inactive", false, false, "kae add --restore claude main", "kae relogin claude main"},
+		{"expiring inactive", true, false, "kae add --restore claude main", "kae relogin claude main"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)

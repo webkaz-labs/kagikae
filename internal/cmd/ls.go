@@ -452,9 +452,7 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 		reportf("Ordinary Claude sign-in due. In the same shell, run claude auth login")
 	}
 	if slices.ContainsFunc(items, func(item accountItem) bool { return item.Tool == constants.ToolClaude }) {
-		if m := app.claudeLoginMismatchReport(); m != nil {
-			warnMessage(m.message())
-		}
+		app.claudeLoginMismatchReport().warn()
 	}
 	printSubscriptionUsage(items, now, color, opts.Full)
 }

@@ -340,7 +340,7 @@ func TestLiveCredentialInJapanese(t *testing.T) {
 			msg = l10n.Render(c.Message)
 		}
 	}
-	for _, want := range []string{"有効なアカウント main の現在の claude の認証情報は失効しています", "kae relogin claude main を実行"} {
+	for _, want := range []string{"有効なアカウント main の現在の claude の認証情報は失効しています", "kae relogin claude を実行"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("doctor must say %q: %q", want, msg)
 		}

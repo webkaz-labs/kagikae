@@ -22,9 +22,10 @@ type claudeBrowserSchedule struct {
 	observe        func(context.Context, string, adapter.Env, string, func(context.Context) error) (claude.LoginDeadline, error)
 	deadline       func(context.Context, string, adapter.Env, string) (claude.LoginDeadline, error)
 	revision       func(context.Context, adapter.Env, string) (keychain.LoginItemRevision, error)
-	// rejected is set when the pass found the provider's rejection of the
-	// selected login recorded and still bound to it.
-	rejected bool
+	// observed is the pass's last observation of the selected login: its
+	// deadline, or the recorded rejection still bound to it, which the
+	// check record reports (claudeAutomaticCheck).
+	observed scheduledClaudeDeadline
 }
 
 func (schedule *claudeBrowserSchedule) observeRevision(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
@@ -105,8 +106,8 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		if !current(ctx) {
 			return scheduledClaudeDeadline{}, os.ErrInvalid
 		}
-		schedule.rejected = true
-		return scheduledClaudeDeadline{rejected: true, revision: proof.revision, current: current}, nil
+		schedule.observed = scheduledClaudeDeadline{rejected: true, revision: proof.revision, current: current}
+		return schedule.observed, nil
 	}
 	observed, err := schedule.observe(ctx, binary, app.Env, home, selected)
 	observedAt := app.Now().UTC()
@@ -117,7 +118,8 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		return scheduledClaudeDeadline{}, os.ErrInvalid
 	}
 	app.saveClaudeLoginDeadline(ctx, capture, home, proof.revision, observed, observedAt, proof.owner, constants.ClaudeRevisionObserverWatch, current)
-	return scheduledClaudeDeadline{latest: observed.Latest, revision: proof.revision, current: current}, nil
+	schedule.observed = scheduledClaudeDeadline{latest: observed.Latest, revision: proof.revision, current: current}
+	return schedule.observed, nil
 }
 
 func (app *App) scheduledClaudeProfileCurrent(profile *reloginChromeProfile) bool {

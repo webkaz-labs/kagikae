@@ -51,6 +51,7 @@ func TestClaudeCurrentLoginMismatch(t *testing.T) {
 		name       string
 		login      func(main, side, other string) string
 		synced     bool
+		legacy     bool
 		found      bool
 		signedInAs string
 	}{
@@ -59,9 +60,20 @@ func TestClaudeCurrentLoginMismatch(t *testing.T) {
 		{name: "unregistered account", login: func(_, _, other string) string { return other }, found: true},
 		{name: "no login recorded"},
 		{name: "global isolated selection", login: func(_, side, _ string) string { return side }, synced: true},
+		// A capture that recorded no organization cannot tell the
+		// organizations of its account apart.
+		{name: "capture without organization", login: func(main, _, _ string) string { return main }, legacy: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, main, side, other := loginMismatchFixture(t)
+			if tc.legacy {
+				if err := account.Save(app.Paths.AccountDir(constants.ToolClaude, "main"), account.Account{
+					Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now(),
+					ClaudeIdentityDigest: claudeadapter.OAuthIdentityDigest([]byte(`{"accountUuid":"main-user","emailAddress":"you@example.com"}`)),
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.login != nil {
 				signInRealHome(t, app, tc.login(main, side, other))
 			}
@@ -70,7 +82,11 @@ func TestClaudeCurrentLoginMismatch(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, found := claudeCurrentLoginMismatch(app.Paths, app.Env.Home)
+			st, err := state.Load(app.Paths.StateFile())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, found := claudeCurrentLoginMismatch(app.Paths, app.Env.Home, st)
 			if found != tc.found || got.SignedInAs != tc.signedInAs {
 				t.Fatalf("mismatch = %+v, %v; want found %v as %q", got, found, tc.found, tc.signedInAs)
 			}
@@ -143,5 +159,10 @@ func TestClaudeStatuslineReportsAnotherAccountsLogin(t *testing.T) {
 	// is made as that account.
 	if !strings.HasPrefix(summary, "kae:main") {
 		t.Fatalf("summary %q does not name the current account", summary)
+	}
+	// With Claude disabled the finding is not reported, as in kae ls.
+	writeFile(t, app.Paths.ConfigFile(), "version = 1\n[tools.claude]\nenabled = false\n")
+	if _, warning, _ := claudeStatuslineParts(context.Background(), app.Paths, env, []byte(`{"session_id":"s1"}`), time.Now(), sameProc(app)); warning != "" {
+		t.Fatalf("a disabled Claude still warned: %q", warning)
 	}
 }

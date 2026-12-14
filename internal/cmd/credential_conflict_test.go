@@ -316,7 +316,7 @@ func TestDoctorConflictMessagesInJapanese(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := append(app.credentialConflictLiveChecks(ctx, constants.ToolCodex),
-		credentialConflictSnapshotChecks(ctx, be, accounts, map[string]string{}, constants.ToolCodex)...)
+		credentialConflictSnapshotChecks(ctx, be, accounts, func(account.Account) loginRoute { return loginRoute{} }, constants.ToolCodex)...)
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v", rows)
 	}

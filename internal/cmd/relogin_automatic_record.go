@@ -81,33 +81,38 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 	if len(checks) == 0 {
 		return
 	}
-	changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
-		decodeAutomaticCheckRecord, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
-			record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
-			kept := record.Accounts[:0]
-			for _, row := range record.Accounts {
-				if slices.Contains(registered, row.Account) && !slices.ContainsFunc(checks, func(check automaticAccountCheck) bool {
-					return check.Account == row.Account
-				}) {
-					kept = append(kept, row)
-				}
+	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) {
+		record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
+		kept := record.Accounts[:0]
+		for _, row := range record.Accounts {
+			if slices.Contains(registered, row.Account) && !slices.ContainsFunc(checks, func(check automaticAccountCheck) bool {
+				return check.Account == row.Account
+			}) {
+				kept = append(kept, row)
 			}
-			for _, check := range checks {
-				if config.ValidFileName(check.Account) && validToken(check.Result) {
-					kept = append(kept, check)
-				}
+		}
+		for _, check := range checks {
+			if config.ValidFileName(check.Account) && validToken(check.Result) {
+				kept = append(kept, check)
 			}
-			slices.SortFunc(kept, func(a, b automaticAccountCheck) int { return strings.Compare(a.Account, b.Account) })
-			record.Accounts = kept
-			return "", true
-		})
+		}
+		slices.SortFunc(kept, func(a, b automaticAccountCheck) int { return strings.Compare(a.Account, b.Account) })
+		record.Accounts = kept
+	})
 }
 
 // recordAutomaticStop notes why the job stopped and keeps the account rows.
 func (app *App) recordAutomaticStop(ctx context.Context, tool string, reason constants.ReloginAutomaticStop) {
+	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) {
+		record.JobStoppedReason, record.JobStoppedAt = reason, app.Now().UTC()
+	})
+}
+
+// changeAutomaticChecks applies update to tool's check record under its lock.
+func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update func(*automaticCheckRecord)) {
 	changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
 		decodeAutomaticCheckRecord, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
-			record.JobStoppedReason, record.JobStoppedAt = reason, app.Now().UTC()
+			update(record)
 			return "", true
 		})
 }
@@ -164,7 +169,7 @@ func printAutomaticChecks(tool string, checks []automaticAccountCheck) {
 		}
 		switch check.Reason {
 		case constants.ReloginAutomaticBrowserProfileNotReady:
-			reportf("Dedicated Chrome profile is unavailable. Run kae relogin %s %s --setup-browser.", tool, check.Account)
+			reportMessage(dedicatedChromeProfileUnavailable(tool, check.Account))
 		case constants.ReloginAutomaticLoginRejected:
 			reportMessage(claudeLoginRejectedMessage(check.Account))
 		}

@@ -336,7 +336,7 @@ func (app *App) realHomeRefChecks(ctx context.Context) []adapter.Check {
 		return nil
 	case selected == "":
 		msg = msgf("the Claude user settings use the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s",
-			account, claudeManagedEnrollCommand(account))
+			account, claudeReloginCommand(account))
 	case !sameClaudeGeneration(app.Paths, selected, ref.Value):
 		msg = msgf("the Claude user settings do not name the selected managed Claude login of claude/%s as kae renders it; to point them at it, run: %s",
 			account, claudeManagedUseCommand(account))

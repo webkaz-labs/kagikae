@@ -31,8 +31,7 @@ func accountReloginCommand(tool, account string) []string {
 // nothing it uses (docs/CLI.md § Recovery guidance). A settings file kae
 // cannot read refuses nothing here; the login's own checks still apply.
 func (app *App) refuseUnreadClaudeGlobalLogin(account string) error {
-	ref, err := app.readClaudeUserSettingsRef()
-	if err != nil || !ref.Present || claudeManagedLinePlace(app.Paths, ref.Value) == "" {
+	if !app.ordinaryClaudeReadsManagedLogin() {
 		return nil
 	}
 	if account == "" {
@@ -44,6 +43,25 @@ func (app *App) refuseUnreadClaudeGlobalLogin(account string) error {
 	}
 	return errf(constants.ExitUnsafeRefused, "ordinary Claude terminals use the managed login of each account, not the global login this would update; %s", claudeReloginGuide(account)).
 		withReason(constants.ReloginReasonOrdinaryUsesManagedLogin).withClaudeRelogin(account)
+}
+
+// ordinaryClaudeReadsManagedLogin reports whether the real user settings name
+// one of kae's managed logins, which the ordinary terminal then reads instead
+// of the global login. Settings kae cannot read count as no.
+func (app *App) ordinaryClaudeReadsManagedLogin() bool {
+	ref, err := app.readClaudeUserSettingsRef()
+	return err == nil && ref.Present && claudeManagedLinePlace(app.Paths, ref.Value) != ""
+}
+
+// ordinaryClaudeReloginGuide is the re-login an ordinary sign-in reminder for
+// account names: the one Claude re-login while the ordinary terminal reads a
+// managed login, otherwise the global re-login of the active account, which
+// the ordinary terminal reads (docs/CLI.md § Recovery guidance).
+func (app *App) ordinaryClaudeReloginGuide(account string) message {
+	if app.ordinaryClaudeReadsManagedLogin() {
+		return claudeReloginGuide(account)
+	}
+	return msgf("to sign in again outside a bound directory, run: kae relogin claude")
 }
 
 // claudeReloginCommand is claudeReloginArgv as the command line a message names.

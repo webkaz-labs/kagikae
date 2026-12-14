@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
@@ -32,6 +33,15 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 	tool, err := globalReloginTool(st.Active, explicitTool, app.reloginPicker(ctx, opts, st.Active))
 	if err != nil {
 		return finish(opts, err)
+	}
+	// Before any lock, backup or login, and before the ordinary sign-in
+	// reminder's continuation, which would otherwise name the refused form
+	// (docs/CLI.md § Recovery guidance). loginFlow checks again under its
+	// locks.
+	if tool == constants.ToolClaude {
+		if err := app.refuseUnreadClaudeGlobalLogin(cmp.Or(expectedAccount, st.Active[tool])); err != nil {
+			return finish(opts, err)
+		}
 	}
 	pinLock, err := app.acquirePinLock(absDir)
 	if err != nil {

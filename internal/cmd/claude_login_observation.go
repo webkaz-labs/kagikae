@@ -313,11 +313,19 @@ func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account
 	if home == "" {
 		return nil, nil
 	}
-	if app.claudeRejectionRecorded(capture.Name) {
-		owner := pinned.claudeDeadlineOwner(ctx, capture, home)
-		if revision, err := probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner); owner != "" && err == nil &&
-			app.claudeLoginRejected(capture.Name, owner, revision) {
-			return &claudeLoginObservation{State: constants.ClaudeLoginRejected}, nil
+	// A recorded rejection is checked against the owner and Keychain revision
+	// the receipt check below reads too, so each is read once.
+	var owner string
+	var probed *keychain.LoginItemRevision
+	if binding := app.claudeRejectionBinding(capture.Name); binding != "" {
+		owner = pinned.claudeDeadlineOwner(ctx, capture, home)
+		if owner != "" && pinned.checkClaudeConfiguredData(configured) == nil && ctx.Err() == nil {
+			if revision, err := probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner); err == nil && !revision.Modified.IsZero() {
+				if claudeLoginRejectedBinding(owner, revision) == binding {
+					return &claudeLoginObservation{State: constants.ClaudeLoginRejected}, nil
+				}
+				probed = &revision
+			}
 		}
 	}
 	file := quotaSourceFile{root: pinned.claudeNativeData, maxBytes: claudeDeadlineReceiptLimit}
@@ -329,7 +337,9 @@ func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account
 	if err != nil || !valid || receipt.ObservedAt.After(now) {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonObservationUnusable), nil
 	}
-	owner := pinned.claudeDeadlineOwner(ctx, capture, home)
+	if owner == "" {
+		owner = pinned.claudeDeadlineOwner(ctx, capture, home)
+	}
 	if owner == "" || pinned.checkClaudeConfiguredData(configured) != nil || ctx.Err() != nil {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonSelectionUnverified), nil
 	}
@@ -337,7 +347,12 @@ func (app *App) checkClaudeLoginObservation(ctx context.Context, capture account
 		observation := prior.observation
 		return &observation, prior
 	}
-	revision, err := probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner)
+	var revision keychain.LoginItemRevision
+	if probed != nil {
+		revision = *probed
+	} else {
+		revision, err = probeClaudeLoginRevision(pinned, ctx, configured, capture.Name, owner)
+	}
 	if err != nil || revision.Modified.IsZero() {
 		return unverifiedClaudeLoginObservation(constants.ClaudeLoginReasonMetadataUnavailable), nil
 	}

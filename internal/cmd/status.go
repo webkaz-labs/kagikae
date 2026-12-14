@@ -120,9 +120,7 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 		return encodeJSON(report)
 	}
 	printStatusReport(app, report, opts)
-	if m := report.ClaudeLoginMismatch; m != nil {
-		warnMessage(m.message())
-	}
+	report.ClaudeLoginMismatch.warn()
 	return constants.ExitOK
 }
 

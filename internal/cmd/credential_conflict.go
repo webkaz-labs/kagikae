@@ -134,7 +134,7 @@ func (app *App) credentialConflictLiveChecks(ctx context.Context, toolFilter str
 // credentialConflictSnapshotChecks is the snapshot half: every saved snapshot of
 // a tool that declares the hook, inactive ones included. be is the cached view
 // credentialHealthChecks passes inside its read-cache scope (which says why).
-func credentialConflictSnapshotChecks(ctx context.Context, be secret.Backend, accounts []account.Account, active map[string]string, toolFilter string) []adapter.Check {
+func credentialConflictSnapshotChecks(ctx context.Context, be secret.Backend, accounts []account.Account, route func(account.Account) loginRoute, toolFilter string) []adapter.Check {
 	checks := []adapter.Check{}
 	for _, acc := range accounts {
 		if toolFilter != "" && acc.Tool != toolFilter {
@@ -146,7 +146,7 @@ func credentialConflictSnapshotChecks(ctx context.Context, be secret.Backend, ac
 		checks = append(checks, adapter.Check{
 			Tool: acc.Tool, Code: constants.CheckCredentialAccountConflict, Status: constants.StatusWarn,
 			Message: msgf("%s, so switching to it applies a login that is partly another account's; %s",
-				mixedLoginFact(msgf("snapshot %q", acc.Name)), globalLoginRemedy(acc.Tool, acc.Name, isActive(active, acc))),
+				mixedLoginFact(msgf("snapshot %q", acc.Name)), globalLoginRemedy(acc.Tool, acc.Name, route(acc))),
 		})
 	}
 	return checks

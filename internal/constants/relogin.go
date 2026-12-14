@@ -1,8 +1,15 @@
 package constants
 
 const (
-	ReloginAutomaticUnconfigured        = "unconfigured"
-	ReloginAutomaticActive              = "active"
+	ReloginAutomaticUnconfigured = "unconfigured"
+	ReloginAutomaticActive       = "active"
+)
+
+// ReloginAutomaticReason qualifies an automatic status report: why the job
+// is unavailable, stopped or left to clean up.
+type ReloginAutomaticReason string
+
+const (
 	ReloginAutomaticEnvironment         = "unsupported_environment"
 	ReloginAutomaticRouteUnavailable    = "renewal_route_unavailable"
 	ReloginAutomaticConfigMissing       = "config_missing"
@@ -21,6 +28,16 @@ const (
 	// it is enabled again.
 	ReloginAutomaticJobBindingStale = "job_binding_stale"
 )
+
+func (ReloginAutomaticReason) Tokens() []string {
+	return []string{
+		ReloginAutomaticEnvironment, ReloginAutomaticRouteUnavailable, ReloginAutomaticConfigMissing,
+		ReloginAutomaticConfigUnreadable, ReloginAutomaticConfigWriteFailed, ReloginAutomaticChoiceRestoreFailed,
+		ReloginAutomaticExecutableUntrusted, ReloginAutomaticJobNotRegistered, ReloginAutomaticJobUnverified,
+		ReloginAutomaticJobBindingChanged, ReloginAutomaticJobBindingMissing, ReloginAutomaticJobStartFailed,
+		ReloginAutomaticJobCleanupFailed, ReloginAutomaticJobBindingStale,
+	}
+}
 
 // ReloginAutomaticStop is why the automatic job last stopped.
 type ReloginAutomaticStop string

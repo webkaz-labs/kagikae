@@ -26,13 +26,13 @@ func TestAutomaticCheckRecordKeepsOneRowPerRegisteredAccount(t *testing.T) {
 	ctx := t.Context()
 	app.recordAutomaticChecks(ctx, constants.ToolClaude, []string{"main", "main2", "side"}, []automaticAccountCheck{
 		{Account: "side", CheckedAt: now, Result: constants.ReloginWatchRetryLater},
-		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, expires, false, now),
+		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, claudePassObservation{expires: expires}, now),
 	})
 	app.recordAutomaticStop(ctx, constants.ToolClaude, constants.ReloginAutomaticStopBindingStale)
 	now = now.Add(time.Minute)
 	// side is no longer registered; main2's row is replaced and the stop cleared.
 	app.recordAutomaticChecks(ctx, constants.ToolClaude, []string{"main", "main2"}, []automaticAccountCheck{
-		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, expires, false, now),
+		claudeAutomaticCheck("main2", constants.ReloginWatchNotDue, claudePassObservation{expires: expires}, now),
 	})
 	raw := readFile(t, filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolClaude)))
 	if strings.Count(raw, `"account"`) != 1 || strings.Contains(raw, "side") || strings.Contains(raw, "job_stopped") ||
@@ -89,21 +89,29 @@ func TestCodexAutomaticPassRecordsEachAccount(t *testing.T) {
 
 func TestClaudeAutomaticCheckNamesMissingBrowserProfile(t *testing.T) {
 	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	soon, later := now.Add(24*time.Hour), now.Add(30*24*time.Hour)
 	for _, tc := range []struct {
-		status  string
-		expires time.Time
-		reason  constants.ReloginAutomaticCheckReason
-		dated   bool
+		status   string
+		observed claudePassObservation
+		reason   constants.ReloginAutomaticCheckReason
+		dated    bool
 	}{
-		{constants.ReloginWatchNotDue, now.Add(30 * 24 * time.Hour), "", true},
-		{constants.ReloginWatchNotDue, now.Add(24 * time.Hour), constants.ReloginAutomaticBrowserProfileNotReady, true},
-		{constants.ReloginWatchReloginNeeded, now.Add(24 * time.Hour), "", true},
-		{constants.ReloginWatchUnavailable, now.Add(24 * time.Hour), "", false},
-		{"", time.Time{}, "", false},
+		{constants.ReloginWatchNotDue, claudePassObservation{expires: later, profileNotReady: true}, "", true},
+		{constants.ReloginWatchNotDue, claudePassObservation{expires: soon, profileNotReady: true}, constants.ReloginAutomaticBrowserProfileNotReady, true},
+		// The profile is ready but background relogin is off: no profile
+		// to set up.
+		{constants.ReloginWatchNotDue, claudePassObservation{expires: soon}, "", true},
+		{constants.ReloginWatchReloginNeeded, claudePassObservation{expires: soon}, "", true},
+		{constants.ReloginWatchUnavailable, claudePassObservation{expires: soon}, "", false},
+		{"", claudePassObservation{}, "", false},
+		// A rejected login is reported until a pass renews it.
+		{constants.ReloginWatchReloginNeeded, claudePassObservation{rejected: true}, constants.ReloginAutomaticLoginRejected, false},
+		{constants.ReloginWatchRefreshed, claudePassObservation{rejected: true}, "", false},
+		{constants.ReloginWatchRefreshUnconfirmed, claudePassObservation{rejected: true}, "", false},
 	} {
-		check := claudeAutomaticCheck("main", tc.status, tc.expires, false, now)
+		check := claudeAutomaticCheck("main", tc.status, tc.observed, now)
 		if check.Reason != tc.reason || check.LoginExpiresAt.IsZero() == tc.dated || !validToken(check.Result) {
-			t.Errorf("%s %v: %+v", tc.status, tc.expires, check)
+			t.Errorf("%s %+v: %+v", tc.status, tc.observed, check)
 		}
 	}
 }
@@ -146,6 +154,19 @@ func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 	if fake.Name != "" {
 		t.Fatalf("stale binding contacted launchctl: %s %q", fake.Name, fake.Args)
 	}
+	// The stopped worker exited 0, so launchd does not start it again once
+	// Codex is back: the status still reports the stop and its resume.
+	writeAutomaticExecutable(t, filepath.Join(app.Env.Home, ".local", "bin", "codex"))
+	runner.With(&runnertest.Fake{Code: 113, Stderr: "Could not find service"}, func() {
+		report, err := app.codexAutomaticStatus(t.Context())
+		if err != nil || report.Running || report.Reason != constants.ReloginAutomaticJobBindingStale {
+			t.Fatalf("status after Codex came back: %+v, %v", report, err)
+		}
+		_, text := captureStdout(t, func() int { report.printCodex(); return 0 })
+		if !strings.Contains(text, "To resume, run: kae relogin --automatic enable\n") {
+			t.Fatalf("text status lacks the resume command: %q", text)
+		}
+	})
 }
 
 func TestClaudeAutomaticStatusAndPassReportStaleBinding(t *testing.T) {

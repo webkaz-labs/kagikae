@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -121,6 +122,16 @@ func TestGlobalReloginRefusedUnderTheReference(t *testing.T) {
 		ran = true
 		return login(ctx, env, name, args...)
 	})
+	// The refusal comes before any lock: a held one does not hide it.
+	dir, err := cwdAbs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := app.acquirePinLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
 	code, stderr := captureStderr(t, func() int { return runRelogin(ctx, app, opts, constants.ToolClaude) })
 	mustExit(t, constants.ExitUnsafeRefused, code, stderr)
 	if ran || backupCount(t, app) != backups || claudeCreds(t, app) != live {
@@ -128,6 +139,18 @@ func TestGlobalReloginRefusedUnderTheReference(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "kae relogin claude main") {
 		t.Fatalf("the refusal must name the one re-login: %q", stderr)
+	}
+	// An ordinary sign-in reminder names the re-login that renews the login
+	// the ordinary terminal reads: the managed one under the reference, the
+	// global one without it.
+	if got := app.ordinaryClaudeReloginGuide("main").Error(); !strings.Contains(got, "run: kae relogin claude main") {
+		t.Errorf("reminder under the reference: %q", got)
+	}
+	if err := os.Remove(app.claudeUserSettingsPath()); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.ordinaryClaudeReloginGuide("main").Error(); !strings.HasSuffix(got, "run: kae relogin claude") {
+		t.Errorf("reminder without the reference: %q", got)
 	}
 }
 
@@ -330,24 +353,33 @@ func TestGlobalReloginIgnoresAnotherToolsGlobalIsolation(t *testing.T) {
 // R2: --restore for the active account would put its expired copy back, so it is
 // refused before the backup and the login, naming the active re-login; for an
 // account that is not active it still captures and puts the active login back.
+// Under the user settings reference both are refused before the login: --restore
+// renews the global login, which the ordinary terminal no longer reads. The rows
+// without the reference are the state after a rollback.
 func TestAddRestoreFollowsActiveness(t *testing.T) {
-	// Under the user settings reference both are refused before the login:
-	// --restore renews the global login, which the ordinary terminal no
-	// longer reads.
 	for _, tc := range []struct {
-		target  string
-		refused bool
+		target    string
+		reference bool
+		exit      int
+		refusal   string // what a refusal names
 	}{
-		{target: "main", refused: true},
-		{target: "side", refused: true},
+		{target: "main", reference: true, exit: constants.ExitUnsafeRefused, refusal: "kae relogin claude main"},
+		{target: "side", reference: true, exit: constants.ExitUnsafeRefused, refusal: "kae relogin claude side"},
+		{target: "main", exit: constants.ExitUsage, refusal: "kae relogin claude"},
+		{target: "side", exit: constants.ExitOK},
 	} {
-		t.Run(tc.target, func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s/reference=%v", tc.target, tc.reference), func(t *testing.T) {
 			app := testApp(t, nil)
 			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
 			seedClaude(t, app, sideToken, "side-uuid")
 			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
 			seedManagedLoginsOf(t, app, "main", "side")
 			mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "main"), "switch main")
+			if !tc.reference {
+				if err := os.Remove(app.claudeUserSettingsPath()); err != nil {
+					t.Fatal(err)
+				}
+			}
 			live := claudeCreds(t, app)
 			backups := backupCount(t, app)
 			ran := false
@@ -362,17 +394,16 @@ func TestAddRestoreFollowsActiveness(t *testing.T) {
 			if claudeCreds(t, app) != live || activeClaude(t, app) != "main" {
 				t.Fatalf("main's login must be live and active afterwards: %s", claudeCreds(t, app))
 			}
-			if tc.refused {
-				mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+			mustExit(t, tc.exit, code, stderr)
+			if tc.exit != constants.ExitOK {
 				if ran || backupCount(t, app) != backups {
 					t.Fatalf("nothing may run or be backed up: ran=%v", ran)
 				}
-				if !strings.Contains(stderr, "kae relogin claude "+tc.target) {
-					t.Errorf("the refusal must name the active re-login: %q", stderr)
+				if !strings.Contains(stderr, tc.refusal) {
+					t.Errorf("the refusal must name %q: %q", tc.refusal, stderr)
 				}
 				return
 			}
-			mustExit(t, constants.ExitOK, code, stderr)
 			if !strings.Contains(out, "restored the previous login") {
 				t.Errorf("must say the previous login was restored: %q", out)
 			}
@@ -607,22 +638,26 @@ func TestAddWithNoLiveCredentialIsAuthMissing(t *testing.T) {
 
 func TestGlobalLoginRemedyFollowsActiveness(t *testing.T) {
 	for _, tc := range []struct {
-		active bool
+		route  loginRoute
 		en, ja string
 		notEN  string
 	}{
-		// A Claude account's remedy no longer depends on whether it is active.
-		{true, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
-		{false, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
+		// Where the managed relogin runs, a Claude account's remedy does not
+		// depend on whether it is active.
+		{loginRoute{active: true, managedClaude: true}, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
+		{loginRoute{active: false, managedClaude: true}, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
+		// Elsewhere it names the global login, chosen by active-ness.
+		{loginRoute{active: true}, "run: kae relogin claude (captures", "kae relogin claude を実行", "--restore"},
+		{loginRoute{active: false}, "run: kae add --restore claude main", "kae add --restore claude main を実行", "kae relogin claude main"},
 	} {
-		m := globalLoginRemedy(constants.ToolClaude, "main", tc.active)
+		m := globalLoginRemedy(constants.ToolClaude, "main", tc.route)
 		if !strings.Contains(m.Error(), tc.en) || strings.Contains(m.Error(), tc.notEN) {
-			t.Errorf("active=%v: %q", tc.active, m.Error())
+			t.Errorf("route=%+v: %q", tc.route, m.Error())
 		}
 		func() {
 			l10ntest.UseJapanese(t)
 			if got := l10n.Render(m); !strings.Contains(got, tc.ja) {
-				t.Errorf("active=%v ja: %q", tc.active, got)
+				t.Errorf("route=%+v ja: %q", tc.route, got)
 			}
 		}()
 	}

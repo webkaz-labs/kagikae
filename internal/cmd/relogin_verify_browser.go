@@ -423,9 +423,22 @@ func (app *App) allowsBackgroundRelogin(id string) bool {
 	case "0":
 		return false
 	}
-	// A scheduled attempt needs a profile that Chrome has already initialized.
+	return app.dedicatedChromeProfileInitialized(id)
+}
+
+// dedicatedChromeProfileInitialized reports whether Chrome has initialized
+// the dedicated profile id, which a scheduled attempt needs.
+func (app *App) dedicatedChromeProfileInitialized(id string) bool {
 	prefs, err := os.Lstat(filepath.Join(dedicatedChromeRoot(app.Paths, id), "Default", "Preferences"))
 	return err == nil && prefs.Mode().IsRegular()
+}
+
+// dedicatedChromeProfileReady reports whether account has a dedicated Chrome
+// profile that Chrome has initialized: what --setup-browser prepares.
+func (app *App) dedicatedChromeProfileReady(ctx context.Context, tool, account string) bool {
+	profile := dedicatedChromeProfile(ctx, app.Paths, tool, account)
+	return profile != nil && profile.Dedicated && profile.DirectoryStatus == constants.ReloginChromeDirectoryPresent &&
+		app.dedicatedChromeProfileInitialized(profile.dedicatedID)
 }
 
 func openDedicatedChromeProfile(ctx context.Context, roots paths.Paths, tool, account, id, url, configPath string) error {

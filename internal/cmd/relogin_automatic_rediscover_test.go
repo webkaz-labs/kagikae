@@ -156,3 +156,47 @@ func TestClaudeAutomaticEnableKeepsTheRegistrationOfTheSameKae(t *testing.T) {
 		t.Fatal("enable rewrote the registration")
 	}
 }
+
+// A status read finds the Claude executable once: through a mise shim every
+// search runs mise which in the caller's directory.
+func TestClaudeAutomaticStatusFindsTheExecutableOnce(t *testing.T) {
+	app, binding := automaticClaudeFixture(t)
+	app.Env.GOOS = "darwin"
+	writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\n")
+	agent := newAutomaticClaudeAgent(app.Env.Home)
+	mkdirs(t, filepath.Dir(agent.path))
+	if err := agent.writePlist(binding, false, false); err != nil {
+		t.Fatal(err)
+	}
+	home := app.Env.Home
+	mise := filepath.Join(home, ".local", "bin", "mise")
+	writeAutomaticExecutable(t, mise)
+	shim := filepath.Join(home, ".local", "share", "mise", "shims", "claude")
+	mkdirs(t, filepath.Dir(shim))
+	if err := os.Symlink(mise, shim); err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(home, ".local", "share", "mise", "installs", "claude", "2.1.346", "claude")
+	writeAutomaticExecutable(t, current)
+	saved := runner.QueryBounded
+	t.Cleanup(func() { runner.QueryBounded = saved })
+	lookups := 0
+	runner.QueryBounded = func(ctx context.Context, dir string, name string, args ...string) (string, int) {
+		if name == mise {
+			lookups++
+			return current + "\n", 0
+		}
+		return saved(ctx, dir, name, args...)
+	}
+	launcher := &claudeLaunchctlFixture{t: t, app: app, agent: agent, binding: binding, loaded: true, interval: "60 seconds"}
+	runner.With(launcher, func() {
+		pass := func(context.Context, *App, func() bool) error { return nil }
+		report, code := app.claudeAutomaticAction(t.Context(), "status", "", pass)
+		if code != constants.ExitOK || report.Status != constants.ReloginAutomaticActive || report.toolPath != current {
+			t.Fatalf("status = %+v (exit %d)", report, code)
+		}
+	})
+	if lookups != 1 {
+		t.Fatalf("status ran mise which %d times, want once", lookups)
+	}
+}

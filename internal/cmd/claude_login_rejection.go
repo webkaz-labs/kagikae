@@ -17,11 +17,14 @@ func claudeLoginRejectedBinding(owner string, revision keychain.LoginItemRevisio
 		revision.Modified.UTC().Format(time.RFC3339Nano))
 }
 
-// claudeRejectionRecorded reports whether name has a rejection bound to a
-// login, before a caller spends a revision lookup on checking it.
-func (app *App) claudeRejectionRecorded(name string) bool {
+// claudeRejectionBinding is the binding of name's recorded rejection, "" when
+// none is recorded, before a caller spends a revision lookup on checking it.
+func (app *App) claudeRejectionBinding(name string) string {
 	st, err := app.loadState()
-	return err == nil && st != nil && st.ClaudeRenewalRejections[name].Binding != ""
+	if err != nil || st == nil {
+		return ""
+	}
+	return st.ClaudeRenewalRejections[name].Binding
 }
 
 // claudeLoginRejected reports whether the recorded rejection of name applies

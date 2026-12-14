@@ -44,7 +44,7 @@ func (app *App) managedBindingChecks(ctx context.Context, stores []boundDirStore
 			checks = append(checks, adapter.Check{
 				Tool: tool, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
 				Message: msgf("%s uses the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s",
-					bound.Dir, bound.Account, claudeManagedEnrollCommand(bound.Account)),
+					bound.Dir, bound.Account, claudeReloginCommand(bound.Account)),
 			})
 			continue
 		case bound.CredDir != login.selected:

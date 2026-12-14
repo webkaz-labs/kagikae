@@ -3210,7 +3210,11 @@ still describe the saved snapshot. The selection time is local metadata and
 can appear in `--local-only` output. It does not report a login expiry or session
 health and is not saved in quota history.
 
-In the human account table, **Login estimate** prefers the ordinary estimate
+In the human account table, **Login ends by** is the latest a sign-in can last,
+the date its `/login` set. It is an upper bound and not a check that the login still
+works: a copy of the same login that refreshed elsewhere ends it earlier without
+changing the date ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch
+target's account store). The column prefers the ordinary estimate
 for the matching global Claude registration and otherwise uses the managed login
 observation for that account. It labels each estimate by launch mode. When the
 Claude account has neither estimate, the cell reports an unverified deadline.
@@ -6907,7 +6911,7 @@ still depends on the host, terminal, installed Codex, configuration and account.
   |---|---|---|
   | `kae` / `kae status` | `Tool / Account / Auth / Credential / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
   | `kae accounts` | `Tool / Account / Active / Credential / Captured` | `Identity` after `Account`, `Driver` after `Active` |
-  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Global selection / Login estimate` | `Identity` after `Account`, `Driver` after `Global selection`. Replaces `Login estimate` with `Saved credential` and adds `Managed login estimate` when available. |
+  | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Global selection / Login ends by` | `Identity` after `Account`, `Driver` after `Global selection`. Replaces `Login ends by` with `Saved credential` and adds `Managed login estimate` when available. |
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for

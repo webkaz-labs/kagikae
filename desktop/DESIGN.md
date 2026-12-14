@@ -546,6 +546,9 @@ Acceptance checks:
   either command keeps recovery guidance for that account and suspends sign-in
   actions for the rest of the app session. The guide asks the user to check
   the managed login and shows the preservation ID when available.
+  A Claude update of the shared-config login states that it renews the managed
+  launches' login only, and that ordinary terminals, which read the global login,
+  are fixed from the globally selected account's row.
   A successful Codex update that reports `method: "app_server_reauth"` also
   states that the running Codex server loaded the new login, and that use in
   later session requests is unverified. Other successful updates show only

@@ -399,7 +399,8 @@ decline one they cannot attribute to the account they would file it under — an
 `kae use`'s **target recapture** of the switch target from a live login that is that
 account's own and later ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Recapturing the
 switch target's own live login), which writes the live `/oauthAccount` as the
-identity, resets `captured_at` and, like both recaptures, omits `quota_lineage`. It
+identity and resets `captured_at`. Like both recaptures it records `quota_lineage` only
+when § Quota history's identity proof holds. It
 is also rewritten (new in v0.17.0) by the **harvest** performed before overwriting or deleting a store that holds a *newer*
 copy of that account's credential — by every per-directory materializer, by the
 superseded-credential sweep, and by the pin-level pass `kae pin` / `kae pin <tool>
@@ -777,8 +778,10 @@ a forecast after restart. The marker prevents samples from a replaced kae
 account snapshot with the same tool/account label from joining its new series.
 The optional `quota_lineage` in `account.toml` lists earlier `captured_at`
 values, oldest first, whose history continues into the current capture. Only a
-completed named ordinary Claude re-login (`kae relogin claude <account> --scope
-global`) records it, and only when the credentials prove the same account. The
+Claude capture over an existing registration of the same label records it: a named
+ordinary re-login (`kae relogin claude <account> --scope global`), `kae add`, `run -s`'s
+recapture and `kae use`'s switch-away and target recaptures. It does so only when the
+credentials prove the same account. The
 replaced snapshot's saved credential and the replacement being captured must
 both carry `accountUuid` and `organizationUuid` with the same values and the
 same set of scopes, including `user:inference`. The captured `/oauthAccount`
@@ -786,17 +789,19 @@ must name that user and organization and match the replaced snapshot's
 `claude_identity_digest`. A matching cached profile alone proves nothing
 ([ADAPTERS.md](ADAPTERS.md) § Live auth locations). A credential without the
 identifiers, including one captured before they were saved, starts a new
-series. Existing history is not migrated. Every other capture, including the
-harvest, omits it. Entries whose successor
+series. Existing history is not migrated: a registration whose earlier
+capture omitted the list keeps those samples under their own generation. The
+harvest proves no identity and omits it. Entries whose successor
 capture is older than fourteen days are dropped, and at most sixteen are kept.
 `kae quota history --account` reads each listed generation's samples from that
 generation's own capture time until the next capture in the list, or the
 current capture. A response of an earlier capture that completes after the
 next capture stays out, so it cannot replace a newer reading. Its
 `if_previous_period_repeats` anchors only at an observation of the current
-capture. Samples keep their own marker and are never rewritten. Revocations,
-listing previous-period readings and the `quota_history` trend projection
-still use the current generation only. A forecast chain reaches a listed
+capture. Samples keep their own marker and are never rewritten. Revocations
+and listing previous-period readings still use the current generation only.
+The `quota_history` trend projection reads each listed generation's samples
+within its span, like the history report. A forecast chain reaches a listed
 generation only through `continued_from`. A snapshot without the field, or an
 older history record, reads as one generation; the history schema version is
 unchanged.

@@ -1189,8 +1189,9 @@ When the live trend is unavailable, account details show the latest saved
 segment for each window with its recorded time. A single reading has a dot and
 a short status. Any historical estimate uses the observation as its time origin
 and appears separately from current forecasts. When there are no live events,
-Outlook shows saved segments under their own heading. This display is available
-during startup and in local-only
+Outlook shows saved segments under their own heading. Each account's saved
+card opens that account's details and returns to Outlook like a limit event.
+This display is available during startup and in local-only
 mode. A gap, reset discontinuity or consumption decrease separates segments.
 
 Account details add a reset-period chart for a current 5h or 7d window. The

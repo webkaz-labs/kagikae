@@ -8,9 +8,26 @@ import (
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/cmd"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
+
+// keychainProc answers the Keychain's security calls without a Keychain: no item
+// exists and the login Keychain is usable. Any other program is refused.
+type keychainProc struct{}
+
+func (keychainProc) Run(_ context.Context, req proc.Request) proc.Result {
+	if req.Dir == runner.SystemDir && req.Name == "security" && len(req.Args) > 0 {
+		switch req.Args[0] {
+		case "show-keychain-info":
+			return proc.Result{}
+		case "find-generic-password":
+			return proc.Result{Code: 44, Stderr: keychain.NotFoundMarker}
+		}
+	}
+	return proc.Result{Code: 1, Stderr: "unexpected fixture command"}
+}
 
 const authorizeURL = "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback"
 
@@ -51,5 +68,5 @@ func main() {
 		}
 		return "", 0
 	}
-	os.Exit(cmd.Root(os.Args[1:]))
+	os.Exit(cmd.RootWithProc(os.Args[1:], keychainProc{}))
 }

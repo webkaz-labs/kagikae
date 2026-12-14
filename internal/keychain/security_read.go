@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -34,11 +35,14 @@ var errSecurityRead = l10n.Errorf("could not verify a read of the exact Keychain
 // A dialog cannot be refused: the read ends at SecurityReadLimit, and a
 // timeout, a non-zero exit or a changed revision returns an error without
 // the path, address, output or stderr. found is true whenever err is nil.
-func ReadLoginThroughSecurity(ctx context.Context, path, service, account string) (payload []byte, found bool, err error) {
-	return readThroughSecurity(ctx, runner.Default, ObserveLoginItemRevision, SecurityReadLimit, path, service, account)
+func (k Keychain) ReadLoginThroughSecurity(ctx context.Context, path, service, account string) (payload []byte, found bool, err error) {
+	if err := k.ready(); err != nil {
+		return nil, false, err
+	}
+	return readThroughSecurity(ctx, k.Run, ObserveLoginItemRevision, SecurityReadLimit, path, service, account)
 }
 
-func readThroughSecurity(ctx context.Context, run runner.Runner,
+func readThroughSecurity(ctx context.Context, run proc.Runner,
 	observe func(path, service, account string) (LoginItemRevision, error),
 	limit time.Duration, path, service, account string,
 ) ([]byte, bool, error) {
@@ -50,11 +54,11 @@ func readThroughSecurity(ctx context.Context, run runner.Runner,
 		return nil, false, err
 	}
 	read, stop := context.WithTimeout(ctx, limit)
-	res := run.Run(read, runner.Command(runner.SystemDir, SecurityPath, "find-generic-password", "-s", service, "-a", account, "-w", path))
+	res := run.Run(read, runner.ProcCommand(runner.SystemDir, SecurityPath, "find-generic-password", "-s", service, "-a", account, "-w", path))
 	stdout := res.Stdout
 	expired := read.Err() != nil
 	stop()
-	if expired || res.Code != 0 || res.Err != nil || len(stdout) > securityMaxOutput {
+	if expired || res.Code != 0 || runner.ProcFailure(res) != nil || len(stdout) > securityMaxOutput {
 		return nil, false, errSecurityRead
 	}
 	payload := parseSecurityPassword(stdout)

@@ -98,17 +98,16 @@ func (k *keychainSim) answerInput(ctx context.Context, _ string, name string, ar
 
 func TestKeychainSimRejectsUnscopedDelete(t *testing.T) {
 	sim := &keychainSim{payload: "fixture-payload", account: "main", present: true}
-	runner.With(sim, func() {
-		if err := keychain.DeleteItem(context.Background(), "service"); err == nil {
-			t.Fatal("service-only delete succeeded against an account-scoped simulator")
-		}
-		if !sim.present || len(sim.ops) != 0 {
-			t.Fatalf("refused delete changed the simulated item: present=%v ops=%v", sim.present, sim.ops)
-		}
-		if err := keychain.DeleteItemForAccount(context.Background(), "service", "main"); err != nil {
-			t.Fatalf("account-scoped delete failed: %v", err)
-		}
-	})
+	kc := keychain.Keychain{Run: runnertest.Proc(sim)}
+	if err := kc.DeleteItem(context.Background(), "service"); err == nil {
+		t.Fatal("service-only delete succeeded against an account-scoped simulator")
+	}
+	if !sim.present || len(sim.ops) != 0 {
+		t.Fatalf("refused delete changed the simulated item: present=%v ops=%v", sim.present, sim.ops)
+	}
+	if err := kc.DeleteItemForAccount(context.Background(), "service", "main"); err != nil {
+		t.Fatalf("account-scoped delete failed: %v", err)
+	}
 	if sim.present || len(sim.ops) != 1 || sim.ops[0] != "delete" {
 		t.Fatalf("scoped positive control did not delete exactly once: present=%v ops=%v", sim.present, sim.ops)
 	}

@@ -21,10 +21,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// checkLoginKeychain is the one Keychain question a Claude launch and the
-// statusline ask (docs/CLI.md § kae run Semantics). Tests replace it.
-var checkLoginKeychain = keychain.CheckInteraction
-
 const (
 	claudeKeychainCheckTimeout = time.Second
 	claudeKeychainCacheTTL     = time.Minute
@@ -51,11 +47,12 @@ type claudeKeychainAccess struct {
 	State     claudeKeychainAnswer `json:"state"`
 }
 
-// probeClaudeKeychain asks checkLoginKeychain once, bounded.
-func probeClaudeKeychain(ctx context.Context) (claudeKeychainAnswer, error) {
+// probeClaudeKeychain asks kc the one Keychain question a Claude launch and the
+// statusline ask (docs/CLI.md § kae run Semantics), once, bounded.
+func probeClaudeKeychain(ctx context.Context, kc keychain.Keychain) (claudeKeychainAnswer, error) {
 	bounded, cancel := context.WithTimeout(ctx, claudeKeychainCheckTimeout)
 	defer cancel()
-	switch err := checkLoginKeychain(bounded); {
+	switch err := kc.CheckInteraction(bounded); {
 	case err == nil:
 		return claudeKeychainUsable, nil
 	case errors.Is(err, keychain.ErrInteractionNotAllowed):
@@ -148,7 +145,7 @@ func claudeKeychainState(ctx context.Context, p paths.Paths, env adapter.Env, no
 // probeAndStoreClaudeKeychain checks once, without the cache, and saves the
 // answer for the statusline.
 func probeAndStoreClaudeKeychain(ctx context.Context, p paths.Paths, env adapter.Env, now time.Time) (claudeKeychainAnswer, error) {
-	state, err := probeClaudeKeychain(ctx)
+	state, err := probeClaudeKeychain(ctx, env.Keychain())
 	storeClaudeKeychainAccess(p, env, state, now)
 	return state, err
 }
@@ -209,6 +206,6 @@ func claudeKeychainItemPresent(ctx context.Context, env adapter.Env) bool {
 	if err != nil || len(specs) == 0 || specs[0].Kind != constants.KindKeychain {
 		return false
 	}
-	found, err := dirItemExists(ctx, specs[0])
+	found, err := dirItemExists(ctx, env.Keychain(), specs[0])
 	return err == nil && found
 }

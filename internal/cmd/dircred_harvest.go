@@ -10,6 +10,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -54,7 +55,7 @@ func (app *App) harvestBeforeDelete(ctx context.Context, be secret.Backend, spec
 	if !rotatesSingleUse(tool) || !ok {
 		return true
 	}
-	switch _, _, state := readLiveCredential(ctx, tool, sp); state {
+	switch _, _, state := readLiveCredential(ctx, app.Env.Keychain(), tool, sp); state {
 	case liveNothing:
 		return true
 	case liveUnreadable:
@@ -621,7 +622,7 @@ func (app *App) harvestDirCredential(ctx context.Context, be secret.Backend, spe
 
 func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Backend, specs []artifact.Spec,
 	tool, accountName string, acc account.Account, dirs bindDirs, snapshot []byte, src attributionSource,
-	read func(context.Context, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState),
+	read func(context.Context, keychain.Keychain, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState),
 ) (newest []byte, preserved bool, refused harvestRefusal) {
 	// The two halves of dirs are not interchangeable here, and swapping them is
 	// silent. Attribution reads the identity cache, which lives in the **config**
@@ -651,7 +652,7 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 	if checkPayloadShape(tool, accountName, artName, acc.Artifacts[artName].Kind, sp.Kind) != nil {
 		return snapshot, true, harvestRefusal{}
 	}
-	liveData, liveInfo, state := read(ctx, tool, sp)
+	liveData, liveInfo, state := read(ctx, app.Env.Keychain(), tool, sp)
 	switch state {
 	case liveNothing:
 		return snapshot, true, harvestRefusal{}
@@ -691,7 +692,7 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 		if dirs.Cred != "" {
 			return app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, src)
 		}
-		return dirIdentityConfirms(ctx, be, specs, acc, dirs.Config)
+		return dirIdentityConfirms(ctx, app.Env.Keychain(), be, specs, acc, dirs.Config)
 	}
 	if refused := attribution(); !refused.Why.Empty() {
 		// Reported by the caller, not here. Two harvests can look at one store in a

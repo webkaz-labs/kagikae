@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -100,16 +102,22 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				storeClaudeKeychainAccess(app.Paths, app.Env, claudeKeychainUsable, app.Now())
 			}
 			checks := 0
-			saved := checkLoginKeychain
-			checkLoginKeychain = func(context.Context) error {
+			savedAnswer := loginKeychainAnswer
+			t.Cleanup(func() { loginKeychainAnswer = savedAnswer })
+			loginKeychainAnswer = func(context.Context) proc.Result {
 				answer := error(nil)
 				if len(tc.answers) != 0 {
 					answer = tc.answers[min(checks, len(tc.answers)-1)]
 				}
 				checks++
-				return answer
+				switch {
+				case answer == nil:
+					return proc.Result{}
+				case errors.Is(answer, keychain.ErrInteractionNotAllowed):
+					return proc.Result{Code: 36}
+				}
+				return proc.Result{Code: 51}
 			}
-			t.Cleanup(func() { checkLoginKeychain = saved })
 			opts, flags := commonOpts{Format: formatJSON}, quotaFlags{includeLocalUsage: true}
 			ticks := make(chan time.Time)
 			var refresh *quotaRefreshInput

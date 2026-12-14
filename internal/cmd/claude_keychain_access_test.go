@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,27 +13,38 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
-// errKeychainExit36 is what keychain.CheckInteraction returns for exit 36.
-var errKeychainExit36 = fmt.Errorf("security show-keychain-info failed (exit 36): %w", keychain.ErrInteractionNotAllowed)
+// errKeychainExit36 is a refusal of the login Keychain: stubLoginKeychain answers it with exit 36.
+var errKeychainExit36 = keychain.ErrInteractionNotAllowed
 
-// stubLoginKeychain replaces the check and counts its calls.
+// stubLoginKeychain makes every test App's Keychain check answer as answer says
+// and counts its calls: nil is a usable Keychain, errKeychainExit36 a refusal
+// (exit 36), and any other error a failed check (exit 51) whose stderr is the
+// error's text.
 func stubLoginKeychain(t *testing.T, answer error) *int {
 	t.Helper()
 	calls := 0
-	saved := checkLoginKeychain
-	checkLoginKeychain = func(ctx context.Context) error {
+	saved := loginKeychainAnswer
+	t.Cleanup(func() { loginKeychainAnswer = saved })
+	loginKeychainAnswer = func(ctx context.Context) proc.Result {
 		calls++
 		if _, ok := ctx.Deadline(); !ok {
 			t.Error("the Keychain check runs without a deadline")
 		}
-		return answer
+		switch {
+		case answer == nil:
+			return proc.Result{}
+		case errors.Is(answer, keychain.ErrInteractionNotAllowed):
+			return proc.Result{Code: 36, Stderr: "User interaction is not allowed."}
+		}
+		detail := strings.TrimPrefix(answer.Error(), "security show-keychain-info failed (exit 51)")
+		return proc.Result{Code: 51, Stderr: strings.TrimPrefix(detail, ": ")}
 	}
-	t.Cleanup(func() { checkLoginKeychain = saved })
 	return &calls
 }
 

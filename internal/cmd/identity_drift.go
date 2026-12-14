@@ -148,7 +148,7 @@ func (app *App) identityDriftChecks(ctx context.Context, be secret.Backend, tool
 				})
 				continue
 			}
-			live, err := artifact.ReadLive(ctx, sp)
+			live, err := artifact.ReadLive(ctx, app.Env.Keychain(), sp)
 			if err != nil {
 				continue // unreadable live state is auth_present's finding, not this one
 			}

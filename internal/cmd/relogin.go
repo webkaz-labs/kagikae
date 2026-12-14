@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -433,7 +434,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 				return finish(opts, err)
 			}
 		}
-		observed, err := readPreservationObservation(ctx, origin, preservedSpec)
+		observed, err := readPreservationObservation(ctx, app.Env.Keychain(), origin, preservedSpec)
 		if err != nil {
 			return finish(opts, app.unpreservableCredential(preservedSpec))
 		}
@@ -452,7 +453,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	// login; other tools retain this helper's best-effort observation behavior.
 	// Keep this resolution quiet because the post-flow pass reports capture limits.
 	preSpecs, sp, haveSpec := app.reloginCredentialSpec(ctx, tool, dirs, quiet)
-	before, comparable := storeCredential(ctx, sp, haveSpec)
+	before, comparable := storeCredential(ctx, app.Env.Keychain(), sp, haveSpec)
 	// The last point at which the copy already in that store can be kept, because the
 	// write that replaces it is the *tool's* and kae never sees it.
 	app.preserveBeforeRelogin(ctx, be, preSpecs, tool, accountName, dirs)
@@ -523,7 +524,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	// and `kae use` do: a cached pre-login probe served to the post-login read reopens
 	// this defect with every test still green.
 	specs, sp, haveSpec := app.reloginCredentialSpec(ctx, tool, dirs, speak)
-	after, comparedAfter := storeCredential(ctx, sp, haveSpec)
+	after, comparedAfter := storeCredential(ctx, app.Env.Keychain(), sp, haveSpec)
 	switch {
 	// A flow the user aborted, or one that failed, leaves the store exactly as it
 	// was — and reporting a login that did not happen is the claim this command must
@@ -627,11 +628,11 @@ func (app *App) reloginCredentialSpec(ctx context.Context, tool string, dirs bin
 // Deliberately artifact.ReadLive and not readLiveCredential: that one classifies for
 // an *ordering* and returns nil for everything it declines to order, which would
 // make two different payloads kae cannot judge compare equal.
-func storeCredential(ctx context.Context, sp artifact.Spec, haveSpec bool) ([]byte, bool) {
+func storeCredential(ctx context.Context, kc keychain.Keychain, sp artifact.Spec, haveSpec bool) ([]byte, bool) {
 	if !haveSpec {
 		return nil, false
 	}
-	live, err := artifact.ReadLive(ctx, sp)
+	live, err := artifact.ReadLive(ctx, kc, sp)
 	if err != nil {
 		return nil, false
 	}

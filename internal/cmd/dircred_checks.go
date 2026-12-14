@@ -396,7 +396,7 @@ func (app *App) storeHoldsAccount(ctx context.Context, be secret.Backend, acc ac
 	if err != nil {
 		return false
 	}
-	return dirIdentityConfirms(ctx, be, specs, acc, store.StoreDir).Why.Empty()
+	return dirIdentityConfirms(ctx, app.Env.Keychain(), be, specs, acc, store.StoreDir).Why.Empty()
 }
 
 // pinUnsplitChecks reports a bound directory that still keeps its own copy of an
@@ -493,7 +493,7 @@ func (app *App) pinIdentityChecks(ctx context.Context, be secret.Backend, stores
 		if err != nil {
 			continue // an unresolvable store is the bind's finding, and pinChecks reports the binding
 		}
-		if refused := dirIdentityConfirms(ctx, be, specs, acc, bound.StoreDir); !refused.Conflicting {
+		if refused := dirIdentityConfirms(ctx, app.Env.Keychain(), be, specs, acc, bound.StoreDir); !refused.Conflicting {
 			continue
 		}
 		checks = append(checks, adapter.Check{
@@ -711,7 +711,7 @@ func (app *App) dirCredentialFreshness(ctx context.Context, store dirStore) (fre
 	if unbindableDirKeychain(sp) {
 		return freshness.Info{}, false
 	}
-	value, err := artifact.ReadLive(ctx, sp)
+	value, err := artifact.ReadLive(ctx, app.Env.Keychain(), sp)
 	if err != nil || !value.Present {
 		// Absent is not a finding here: `kae unpin` keeps the store on purpose, and a
 		// bound directory whose tool was never started in it has no credential yet.

@@ -869,6 +869,8 @@ var jaErrors = map[string]string{
 	"security find-generic-password failed: %w":                                                                   "security find-generic-password が失敗しました: %w",
 	"security add-generic-password failed: %w":                                                                    "security add-generic-password が失敗しました: %w",
 	"security delete-generic-password failed: %w":                                                                 "security delete-generic-password が失敗しました: %w",
+	"security %s failed: %w":                                                                                      "security %s が失敗しました: %w",
+	"the Keychain has no program runner":                                                                          "Keychain にプログラムを実行する手段がありません",
 	"secret-tool lookup failed: %w":                                                                               "secret-tool lookup が失敗しました: %w",
 	"secret-tool store failed: %w":                                                                                "secret-tool store が失敗しました: %w",
 	"secret-tool clear failed: %w":                                                                                "secret-tool clear が失敗しました: %w",

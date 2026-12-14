@@ -26,6 +26,7 @@ import (
 	_ "github.com/webkaz-labs/kagikae/internal/companion/kubectl"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
@@ -41,6 +42,13 @@ const (
 // Root dispatches the command line.
 func Root(args []string) int {
 	return root(args, productionApp)
+}
+
+// RootWithProc is Root with run as the Env.Proc of every App, for a smoke
+// fixture that substitutes the programs a command would run (the Keychain's
+// security calls among them). Production calls Root.
+func RootWithProc(args []string, run proc.Runner) int {
+	return root(args, func(configPath string) *App { return newAppWithProc(configPath, run) })
 }
 
 // root is Root with an injectable App factory. Commands that build no App keep

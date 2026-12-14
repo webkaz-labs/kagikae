@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/opencode"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 )
 
 func TestOpencodeArtifactsAndXDGDataHome(t *testing.T) {
@@ -100,7 +101,7 @@ func TestOpencodeRefusesUnrecognizedAuthJSON(t *testing.T) {
 
 	// Malformed auth.json: reading refuses instead of misparsing.
 	write(t, authPath, `not json`)
-	if _, err := artifact.ReadLive(context.Background(), specs[0]); !errors.Is(err, artifact.ErrUnsafe) {
+	if _, err := artifact.ReadLive(context.Background(), keychain.Keychain{}, specs[0]); !errors.Is(err, artifact.ErrUnsafe) {
 		t.Fatalf("expected structure-guard refusal: %v", err)
 	}
 	checks := opencodeAdapter.Doctor(context.Background(), env)
@@ -116,7 +117,7 @@ func TestOpencodeRefusesUnrecognizedAuthJSON(t *testing.T) {
 
 	// Non-object root: applying refuses instead of replacing the file.
 	write(t, authPath, `["not","an","object"]`)
-	err = artifact.ApplyLive(context.Background(), specs[0],
+	err = artifact.ApplyLive(context.Background(), keychain.Keychain{}, specs[0],
 		artifact.Value{Data: []byte(`{"type":"oauth"}`), Present: true})
 	if !errors.Is(err, artifact.ErrUnsafe) {
 		t.Fatalf("expected apply refusal on non-object root: %v", err)

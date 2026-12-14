@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -57,9 +58,7 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 			// The test's directory when the App is built, as production's is the
 			// command's directory resolved at its entry.
 			WorkDir: callerDir(),
-			// The moved call sites answer through runner.Default, so its
-			// fail-loud guard and the runner.With doubles cover them.
-			Proc: runnertest.DefaultProc(),
+			Proc:    newTestProc(),
 		},
 		Now: func() time.Time { return time.Date(2026, 6, 11, 1, 23, 45, 0, time.UTC) },
 		// No codex managed daemon runs: `daemon version` exits 1 as codex does then
@@ -71,7 +70,31 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 // testNewApp is the App factory the tests hand to a command in place of
 // productionApp: the same App, with runnertest.DefaultProc as its Env.Proc.
 func testNewApp(configPath string) *App {
-	return newAppWithProc(configPath, runnertest.DefaultProc())
+	return newAppWithProc(configPath, newTestProc())
+}
+
+// testProc is the Env.Proc of cmd's test Apps. The moved call sites answer
+// through runner.Default as it is at each call (runnertest.DefaultProc), so its
+// fail-loud guard and the runner.With doubles cover them. The one question it
+// answers itself is the login Keychain's (security show-keychain-info), which a
+// Claude launch asks: usable, unless a test replaces loginKeychainAnswer (as
+// stubLoginKeychain does, for the Apps a command builds itself), so no test asks
+// the real Keychain. K7d replaces the runner.With doubles with per-App proc doubles.
+type testProc struct{ next proc.Runner }
+
+// loginKeychainAnswer, when set, is every testProc's Result for show-keychain-info.
+var loginKeychainAnswer func(ctx context.Context) proc.Result
+
+func newTestProc() *testProc { return &testProc{next: runnertest.DefaultProc()} }
+
+func (p *testProc) Run(ctx context.Context, req proc.Request) proc.Result {
+	if req.Name == "security" && len(req.Args) == 1 && req.Args[0] == "show-keychain-info" {
+		if loginKeychainAnswer != nil {
+			return loginKeychainAnswer(ctx)
+		}
+		return proc.Result{}
+	}
+	return p.next.Run(ctx, req)
 }
 
 // dirCredFile is where a per-directory bind puts a tool's credential file:
@@ -716,7 +739,7 @@ func TestLoginChangedAuthIgnoresIdentityArtifact(t *testing.T) {
 	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"),
 		`{"oauthAccount":{"accountUuid":"main-uuid","profileFetchedAt":999},"projects":{}}`)
 
-	changed, err := loginChangedAuth(ctx, be, meta, plan)
+	changed, err := loginChangedAuth(ctx, app.Env.Keychain(), be, meta, plan)
 	if err != nil {
 		t.Fatal(err)
 	}

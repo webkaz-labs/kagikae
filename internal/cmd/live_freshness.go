@@ -49,7 +49,7 @@ func liveStoreCredentialState(ctx context.Context, tool string, env adapter.Env,
 	if err != nil || len(specs) == 0 || specs[0].IdentityOnly {
 		return credentialState{}, freshness.Info{}
 	}
-	value, err := artifact.ReadLive(ctx, specs[0])
+	value, err := artifact.ReadLive(ctx, env.Keychain(), specs[0])
 	if err != nil || !value.Present {
 		return credentialState{}, freshness.Info{}
 	}

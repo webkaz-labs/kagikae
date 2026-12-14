@@ -434,7 +434,7 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	// probe is scoped the way the delete is — account-scoped only for a service that
 	// holds more than one legitimate item, since asking with an account a service
 	// does not scope by would answer "absent" for an item the delete still removes.
-	existed, err := dirCredentialExists(ctx, sp)
+	existed, err := dirCredentialExists(ctx, app.Env.Keychain(), sp)
 	if err != nil || !existed {
 		return false, err
 	}
@@ -445,7 +445,7 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	if !app.harvestBeforeDelete(ctx, be, specs, tool, accountName, store.dirs(), purging) {
 		return false, nil
 	}
-	if err := artifact.ApplyLive(ctx, sp, artifact.Value{Present: false}); err != nil {
+	if err := artifact.ApplyLive(ctx, app.Env.Keychain(), sp, artifact.Value{Present: false}); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -454,27 +454,27 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 // dirCredentialExists answers "is there anything to delete" for either store kind,
 // so the caller can report what it actually removed rather than announcing a cleanup
 // of a store that never held one — the delete primitive treats absence as success.
-func dirCredentialExists(ctx context.Context, sp artifact.Spec) (bool, error) {
+func dirCredentialExists(ctx context.Context, kc keychain.Keychain, sp artifact.Spec) (bool, error) {
 	if sp.Kind != constants.KindKeychain {
 		// Present, not "the read succeeded": a store that never held a credential must
 		// answer no, or `--purge` announces having removed one from it.
-		value, err := artifact.ReadLive(ctx, sp)
+		value, err := artifact.ReadLive(ctx, kc, sp)
 		if err != nil {
 			return false, err
 		}
 		return value.Present, nil
 	}
-	return dirItemExists(ctx, sp)
+	return dirItemExists(ctx, kc, sp)
 }
 
 // dirItemExists answers "is there an item to delete" for a keychain spec, scoped
 // the way that spec's delete is: account-scoped only where the service can hold
 // more than one legitimate item.
-func dirItemExists(ctx context.Context, sp artifact.Spec) (bool, error) {
+func dirItemExists(ctx context.Context, kc keychain.Keychain, sp artifact.Spec) (bool, error) {
 	if sp.KeychainMatchAccount {
-		return keychain.ItemExistsForAccount(ctx, sp.Target, sp.KeychainAccount)
+		return kc.ItemExistsForAccount(ctx, sp.Target, sp.KeychainAccount)
 	}
-	return keychain.ItemExists(ctx, sp.Target)
+	return kc.ItemExists(ctx, sp.Target)
 }
 
 // credStoreRefs counts what still reads a per-account credential store, and says
@@ -751,7 +751,7 @@ func (app *App) sharedStoreAttribution(ctx context.Context, be secret.Backend,
 			})
 			continue
 		}
-		switch refused := dirIdentityConfirms(ctx, be, specs, acc, dir); {
+		switch refused := dirIdentityConfirms(ctx, app.Env.Keychain(), be, specs, acc, dir); {
 		case refused.Conflicting:
 			conflicting = append(conflicting, reader)
 			conflict = refused

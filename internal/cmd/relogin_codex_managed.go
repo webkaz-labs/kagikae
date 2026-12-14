@@ -412,7 +412,7 @@ func (app *App) applyManagedCodexLogin(ctx context.Context, name string, fence *
 		}
 		root = fence.homeRoot
 	}
-	observed, err := readPreservationObservationAt(ctx, origin, spec, root)
+	observed, err := readPreservationObservationAt(ctx, app.Env.Keychain(), origin, spec, root)
 	if err != nil {
 		return report, app.unpreservableCredential(spec)
 	}

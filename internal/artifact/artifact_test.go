@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -20,11 +21,11 @@ func TestFileKindRoundTrip(t *testing.T) {
 	target := filepath.Join(dir, "codex", "auth.json")
 	sp := Spec{Name: "auth", Kind: constants.KindFile, Target: target}
 
-	v, err := ReadLive(ctx, sp)
+	v, err := ReadLive(ctx, testKeychain(), sp)
 	if err != nil || v.Present {
 		t.Fatalf("expected absent: %+v %v", v, err)
 	}
-	if err := ApplyLive(ctx, sp, Value{Data: []byte(`{"t":"x"}`), Present: true}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"t":"x"}`), Present: true}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(target)
@@ -34,18 +35,18 @@ func TestFileKindRoundTrip(t *testing.T) {
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode: %v", info.Mode())
 	}
-	v, err = ReadLive(ctx, sp)
+	v, err = ReadLive(ctx, testKeychain(), sp)
 	if err != nil || !v.Present || string(v.Data) != `{"t":"x"}` {
 		t.Fatalf("read back: %+v %v", v, err)
 	}
 	// applying an absent value removes the live file
-	if err := ApplyLive(ctx, sp, Value{}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {
 		t.Fatal("file should be removed")
 	}
-	if err := ApplyLive(ctx, sp, Value{}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{}); err != nil {
 		t.Fatal("removing an absent artifact must be safe:", err)
 	}
 }
@@ -59,11 +60,11 @@ func TestJSONPointerKindPreservesSiblings(t *testing.T) {
 	}
 	sp := Spec{Name: "oauth_account", Kind: constants.KindJSONPointer, Target: target, Pointer: "/oauthAccount"}
 
-	v, err := ReadLive(ctx, sp)
+	v, err := ReadLive(ctx, testKeychain(), sp)
 	if err != nil || !v.Present {
 		t.Fatalf("read: %+v %v", v, err)
 	}
-	if err := ApplyLive(ctx, sp, Value{Data: []byte(`{"accountUuid":"new"}`), Present: true}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"accountUuid":"new"}`), Present: true}); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := os.ReadFile(target)
@@ -105,7 +106,7 @@ func TestJSONPointerKindWritesThroughSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp := Spec{Name: "oauth_account", Kind: constants.KindJSONPointer, Target: link, Pointer: "/oauthAccount"}
-	if err := ApplyLive(ctx, sp, Value{Data: []byte(`{"accountUuid":"new"}`), Present: true}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"accountUuid":"new"}`), Present: true}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Lstat(link)
@@ -132,11 +133,11 @@ func TestJSONPointerKindRefusesUnresolvableSymlink(t *testing.T) {
 	}
 	sp := Spec{Name: "oauth_account", Kind: constants.KindJSONPointer, Target: link, Pointer: "/oauthAccount"}
 
-	err := ApplyLive(ctx, sp, Value{Data: []byte(`{"accountUuid":"new"}`), Present: true})
+	err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"accountUuid":"new"}`), Present: true})
 	if !errors.Is(err, ErrUnsafe) {
 		t.Fatalf("expected an unsafe refusal, got %v", err)
 	}
-	if err := ApplyLive(ctx, sp, Value{}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{}); err != nil {
 		t.Fatalf("removing through a dangling link should be a no-op: %v", err)
 	}
 	info, err := os.Lstat(link)
@@ -162,7 +163,7 @@ func TestJSONPointerKindRefusesSymlinkCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp := Spec{Name: "oauth_account", Kind: constants.KindJSONPointer, Target: a, Pointer: "/oauthAccount"}
-	if err := ApplyLive(ctx, sp, Value{}); !errors.Is(err, ErrUnsafe) {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{}); !errors.Is(err, ErrUnsafe) {
 		t.Fatalf("expected an unsafe refusal for a cycle, got %v", err)
 	}
 }
@@ -182,11 +183,11 @@ func TestJSONPointerKindJSONCRoundTrip(t *testing.T) {
 		Target: target, Pointer: "/lastLoggedInUser", JSONC: true,
 	}
 
-	v, err := ReadLive(ctx, sp)
+	v, err := ReadLive(ctx, testKeychain(), sp)
 	if err != nil || !v.Present {
 		t.Fatalf("read through comments: %+v %v", v, err)
 	}
-	if err := ApplyLive(ctx, sp, Value{Data: []byte(`{"host":"h","login":"b"}`), Present: true}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"host":"h","login":"b"}`), Present: true}); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := os.ReadFile(target)
@@ -206,7 +207,7 @@ func TestJSONPointerKindMissingFileCreates(t *testing.T) {
 	ctx := context.Background()
 	target := filepath.Join(t.TempDir(), "sub", ".credentials.json")
 	sp := Spec{Name: "oauth", Kind: constants.KindJSONPointer, Target: target, Pointer: "/claudeAiOauth"}
-	if err := ApplyLive(ctx, sp, Value{Data: []byte(`{"accessToken":"x"}`), Present: true}); err != nil {
+	if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"accessToken":"x"}`), Present: true}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(target)
@@ -225,10 +226,10 @@ func TestJSONPointerKindRefusesGarbage(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp := Spec{Name: "x", Kind: constants.KindJSONPointer, Target: target, Pointer: "/a"}
-	if _, err := ReadLive(ctx, sp); !errors.Is(err, ErrUnsafe) {
+	if _, err := ReadLive(ctx, testKeychain(), sp); !errors.Is(err, ErrUnsafe) {
 		t.Fatalf("read should refuse: %v", err)
 	}
-	err := ApplyLive(ctx, sp, Value{Data: []byte(`1`), Present: true})
+	err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`1`), Present: true})
 	if !errors.Is(err, ErrUnsafe) {
 		t.Fatalf("apply should refuse: %v", err)
 	}
@@ -237,6 +238,11 @@ func TestJSONPointerKindRefusesGarbage(t *testing.T) {
 		t.Fatal("refused write must not modify the file")
 	}
 }
+
+// testKeychain is the Keychain of a test that installs its security double with
+// runner.With: it answers through runner.Default as it is at each call, as the
+// moved call sites of runnertest.DefaultProc do.
+func testKeychain() keychain.Keychain { return keychain.Keychain{Run: runnertest.DefaultProc()} }
 
 type fakeRunner struct {
 	payloads map[string]string // keyed by service
@@ -311,7 +317,7 @@ func TestKeychainKindRoundTrip(t *testing.T) {
 	}
 	const newItem = `{"claudeAiOauth":{"accessToken":"new"}}`
 	runner.With(fake, func() {
-		v, err := ReadLive(ctx, sp)
+		v, err := ReadLive(ctx, testKeychain(), sp)
 		if err != nil || !v.Present {
 			t.Fatalf("read: %+v %v", v, err)
 		}
@@ -319,7 +325,7 @@ func TestKeychainKindRoundTrip(t *testing.T) {
 		if string(v.Data) != liveItem {
 			t.Fatalf("item not captured verbatim: %s", v.Data)
 		}
-		if err := ApplyLive(ctx, sp, Value{Data: []byte(newItem), Present: true}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(newItem), Present: true}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -350,7 +356,7 @@ func TestKeychainAccountFallsBackToTheLiveItem(t *testing.T) {
 		Target: "Claude Code-credentials", Pointer: "/claudeAiOauth",
 	}
 	runner.With(fake, func() {
-		if err := ApplyLive(ctx, sp, Value{Data: []byte(`{"claudeAiOauth":{"accessToken":"new"}}`), Present: true}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"claudeAiOauth":{"accessToken":"new"}}`), Present: true}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -382,11 +388,11 @@ func TestKeychainCodexHomesCoexist(t *testing.T) {
 	}
 	const target = `{"tokens":{"access_token":"target"}}`
 	runner.With(fake, func() {
-		v, err := ReadLive(ctx, sp)
+		v, err := ReadLive(ctx, testKeychain(), sp)
 		if err != nil || !v.Present || string(v.Data) != `{"tokens":{"access_token":"old"}}` {
 			t.Fatalf("read must come from this home's item: %+v %v", v, err)
 		}
-		if err := ApplyLive(ctx, sp, Value{Data: []byte(target), Present: true}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(target), Present: true}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -404,10 +410,10 @@ func TestKeychainCodexHomesCoexist(t *testing.T) {
 	// Teardown uses the same address boundary as upsert. The surviving home is
 	// the positive control against a fake that silently deletes by service.
 	runner.With(fake, func() {
-		if err := ApplyLive(ctx, sp, Value{Present: false}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Present: false}); err != nil {
 			t.Fatal(err)
 		}
-		v, err := ReadLive(ctx, sp)
+		v, err := ReadLive(ctx, testKeychain(), sp)
 		if err != nil || v.Present {
 			t.Fatal("teardown retained the selected home's item")
 		}
@@ -435,13 +441,13 @@ func TestKeychainMatchAccountWithoutAccountRefused(t *testing.T) {
 		call func() error
 	}{
 		{name: "apply absent (the destructive one)", call: func() error {
-			return ApplyLive(ctx, sp, Value{Present: false})
+			return ApplyLive(ctx, testKeychain(), sp, Value{Present: false})
 		}},
 		{name: "apply present", call: func() error {
-			return ApplyLive(ctx, sp, Value{Data: []byte(`{"tokens":{}}`), Present: true})
+			return ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"tokens":{}}`), Present: true})
 		}},
 		{name: "read", call: func() error {
-			_, err := ReadLive(ctx, sp)
+			_, err := ReadLive(ctx, testKeychain(), sp)
 			return err
 		}},
 	} {
@@ -473,7 +479,7 @@ func TestKeychainKindWritesVerbatim(t *testing.T) {
 		KeychainAccount: "u",
 	}
 	runner.With(fake, func() {
-		if err := ApplyLive(ctx, sp, Value{Data: []byte(item), Present: true}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(item), Present: true}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -492,7 +498,7 @@ func TestKeychainKindAbsentDeletesItem(t *testing.T) {
 	}
 	sp := Spec{Name: "x", Kind: constants.KindKeychain, Target: "Claude Code-credentials", Pointer: "/claudeAiOauth"}
 	runner.With(fake, func() {
-		if err := ApplyLive(ctx, sp, Value{Present: false}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Present: false}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -509,10 +515,10 @@ func TestKeychainKindRefusesUnknownPayload(t *testing.T) {
 	}
 	sp := Spec{Name: "x", Kind: constants.KindKeychain, Target: "Claude Code-credentials", Pointer: "/claudeAiOauth"}
 	runner.With(fake, func() {
-		if _, err := ReadLive(ctx, sp); !errors.Is(err, ErrUnsafe) {
+		if _, err := ReadLive(ctx, testKeychain(), sp); !errors.Is(err, ErrUnsafe) {
 			t.Fatalf("read should refuse: %v", err)
 		}
-		err := ApplyLive(ctx, sp, Value{Data: []byte(`{}`), Present: true})
+		err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{}`), Present: true})
 		if !errors.Is(err, ErrUnsafe) {
 			t.Fatalf("apply should refuse: %v", err)
 		}
@@ -538,11 +544,11 @@ func TestKeychainKindOpaquePayload(t *testing.T) {
 	}
 	const newToken = "eyJhbGciOiJIUzI1NiJ9.other.sig2"
 	runner.With(fake, func() {
-		v, err := ReadLive(ctx, sp)
+		v, err := ReadLive(ctx, testKeychain(), sp)
 		if err != nil || !v.Present || string(v.Data) != liveToken {
 			t.Fatalf("opaque read: %+v %v", v, err)
 		}
-		if err := ApplyLive(ctx, sp, Value{Data: []byte(newToken), Present: true}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(newToken), Present: true}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -561,7 +567,7 @@ func TestKeychainKindOpaqueRefusesEmpty(t *testing.T) {
 	fake := &fakeRunner{payloads: map[string]string{}, accounts: map[string]string{}}
 	sp := Spec{Name: "x", Kind: constants.KindKeychain, Target: "cursor-access-token", Pointer: ""}
 	runner.With(fake, func() {
-		if err := ApplyLive(ctx, sp, Value{Data: []byte(""), Present: true}); !errors.Is(err, ErrUnsafe) {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(""), Present: true}); !errors.Is(err, ErrUnsafe) {
 			t.Fatalf("empty opaque payload must be refused: %v", err)
 		}
 	})
@@ -579,7 +585,7 @@ func TestKeychainKindCreatesWithFallbackAccount(t *testing.T) {
 		KeychainAccount: "fallbackuser",
 	}
 	runner.With(fake, func() {
-		if err := ApplyLive(ctx, sp, Value{Data: []byte(`{"claudeAiOauth":{"a":1}}`), Present: true}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte(`{"claudeAiOauth":{"a":1}}`), Present: true}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -681,11 +687,11 @@ func TestKeychainMatchAccountScopesToAccount(t *testing.T) {
 		Pointer: "", KeychainAccount: "antigravity", KeychainMatchAccount: true,
 	}
 	runner.With(fake, func() {
-		v, err := ReadLive(ctx, sp)
+		v, err := ReadLive(ctx, testKeychain(), sp)
 		if err != nil || !v.Present || string(v.Data) != "agy-live-token" {
 			t.Fatalf("scoped read: %+v %v", v, err)
 		}
-		if err := ApplyLive(ctx, sp, Value{Data: []byte("agy-new-token"), Present: true}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Data: []byte("agy-new-token"), Present: true}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -717,7 +723,7 @@ func TestKeychainMatchAccountAbsentDeletesOnlyOwnItem(t *testing.T) {
 		Pointer: "", KeychainAccount: "antigravity", KeychainMatchAccount: true,
 	}
 	runner.With(fake, func() {
-		if err := ApplyLive(ctx, sp, Value{Present: false}); err != nil {
+		if err := ApplyLive(ctx, testKeychain(), sp, Value{Present: false}); err != nil {
 			t.Fatal(err)
 		}
 	})

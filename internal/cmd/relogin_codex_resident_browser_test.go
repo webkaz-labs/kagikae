@@ -74,7 +74,7 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			observed, err := readPreservationObservation(ctx, origin, spec)
+			observed, err := readPreservationObservation(ctx, app.Env.Keychain(), origin, spec)
 			if err != nil {
 				t.Fatal(err)
 			}

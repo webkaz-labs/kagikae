@@ -415,7 +415,7 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 		}
 		// plan.Specs are account-agnostic for a given tool, so they read the live
 		// store regardless of which account is the switch target.
-		values, anyPresent, err := readLiveValues(ctx, plan.Specs)
+		values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
 		if err != nil {
 			warnf("could not read live %s state to refresh %s/%s: %v",
 				plan.Tool, plan.Tool, active, err)
@@ -799,7 +799,7 @@ func (app *App) captureIntoExistingRefusal(ctx context.Context, be secret.Backen
 	if err != nil || !found {
 		return nil, err
 	}
-	values, anyPresent, err := readLiveValues(ctx, plan.Specs)
+	values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
 	if err != nil || !anyPresent {
 		return nil, err
 	}

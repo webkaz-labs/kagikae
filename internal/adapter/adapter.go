@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -46,12 +47,17 @@ type Env struct {
 	// for a program an adapter runs that reads it. "" is refused by the runner.
 	WorkDir string
 	// Proc runs the programs of the call sites that have moved onto proc.Runner
-	// (today the secret backends, through cmd's secretBackend); unmoved call sites
-	// still use runner.Default. Production sets runner.ProcLocal; a nil Proc makes
-	// the call site refuse with a named error (secret.ErrNoRunner) and never falls
-	// back to a default runner.
+	// (today the secret backends, through cmd's secretBackend, and Keychain);
+	// unmoved call sites still use runner.Default. Production sets
+	// runner.ProcLocal; a nil Proc makes the call site refuse with a named error
+	// (secret.ErrNoRunner, keychain.ErrNoRunner) and never falls back to a default
+	// runner.
 	Proc proc.Runner
 }
+
+// Keychain is the security CLI run through Env.Proc. A nil Proc gives a
+// Keychain that refuses with keychain.ErrNoRunner.
+func (e Env) Keychain() keychain.Keychain { return keychain.Keychain{Run: e.Proc} }
 
 // IsSet reports whether key is present in the environment, including when its
 // value is the empty string. Without an injected LookupEnv it degrades to a

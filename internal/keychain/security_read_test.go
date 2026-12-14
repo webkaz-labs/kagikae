@@ -9,18 +9,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
-// blockingRunner answers only after its context ends, as a /usr/bin/security
+// blockingProc answers only after its context ends, as a /usr/bin/security
 // waiting on a dialog would; it then returns a payload that must not count.
-type blockingRunner struct{ runnertest.Fake }
+type blockingProc struct{ *fixedProc }
 
-func (r *blockingRunner) Run(ctx context.Context, req runner.Request) runner.Result {
-	r.Fake.Run(ctx, req)
+func (r *blockingProc) Run(ctx context.Context, req proc.Request) proc.Result {
+	r.fixedProc.Run(ctx, req)
 	<-ctx.Done()
-	return runner.Result{Stdout: r.Stdout}
+	return proc.Result{Stdout: r.res.Stdout}
 }
 
 func TestReadThroughSecurity(t *testing.T) {
@@ -35,7 +35,7 @@ func TestReadThroughSecurity(t *testing.T) {
 	later := LoginItemRevision{Identity: revision.Identity, Modified: revision.Modified.Add(time.Second)}
 	for _, tc := range []struct {
 		name      string
-		fake      runnertest.Fake
+		res       proc.Result
 		block     bool
 		observeIn error
 		after     LoginItemRevision
@@ -44,19 +44,19 @@ func TestReadThroughSecurity(t *testing.T) {
 		wantErr   bool
 		noRun     bool
 	}{
-		{name: "verified read", fake: runnertest.Fake{Stdout: payload + "\n"}, want: payload, found: true},
-		{name: "hex output", fake: runnertest.Fake{Stdout: hex.EncodeToString([]byte(payload)) + "\n"}, want: payload, found: true},
-		{name: "garbage output is returned for the caller to reject", fake: runnertest.Fake{Stdout: "not json\n"}, want: "not json", found: true},
+		{name: "verified read", res: proc.Result{Stdout: payload + "\n"}, want: payload, found: true},
+		{name: "hex output", res: proc.Result{Stdout: hex.EncodeToString([]byte(payload)) + "\n"}, want: payload, found: true},
+		{name: "garbage output is returned for the caller to reject", res: proc.Result{Stdout: "not json\n"}, want: "not json", found: true},
 		// An empty metadata search is an error from the in-process reader.
 		{name: "metadata search unverified", observeIn: errors.New("fixture empty search"), wantErr: true, noRun: true},
-		{name: "timeout", fake: runnertest.Fake{Stdout: payload + "\n"}, block: true, wantErr: true},
-		{name: "item not found after metadata match", fake: runnertest.Fake{Stdout: payload, Stderr: "security: The specified item could not be found in the keychain.", Code: 44}, wantErr: true},
-		{name: "authorization denied", fake: runnertest.Fake{Stderr: "security: " + secret, Code: 51}, wantErr: true},
-		{name: "dialog cancelled", fake: runnertest.Fake{Code: 128}, wantErr: true},
-		{name: "interaction not allowed", fake: runnertest.Fake{Code: 36}, wantErr: true},
-		{name: "empty output", fake: runnertest.Fake{Stdout: "\n"}, wantErr: true},
-		{name: "oversized output", fake: runnertest.Fake{Stdout: strings.Repeat("a", securityMaxOutput+1)}, wantErr: true},
-		{name: "item replaced during the read", fake: runnertest.Fake{Stdout: payload + "\n"}, after: later, wantErr: true},
+		{name: "timeout", res: proc.Result{Stdout: payload + "\n"}, block: true, wantErr: true},
+		{name: "item not found after metadata match", res: proc.Result{Stdout: payload, Stderr: "security: The specified item could not be found in the keychain.", Code: 44}, wantErr: true},
+		{name: "authorization denied", res: proc.Result{Stderr: "security: " + secret, Code: 51}, wantErr: true},
+		{name: "dialog cancelled", res: proc.Result{Code: 128}, wantErr: true},
+		{name: "interaction not allowed", res: proc.Result{Code: 36}, wantErr: true},
+		{name: "empty output", res: proc.Result{Stdout: "\n"}, wantErr: true},
+		{name: "oversized output", res: proc.Result{Stdout: strings.Repeat("a", securityMaxOutput+1)}, wantErr: true},
+		{name: "item replaced during the read", res: proc.Result{Stdout: payload + "\n"}, after: later, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observed := 0
@@ -70,10 +70,10 @@ func TestReadThroughSecurity(t *testing.T) {
 				}
 				return revision, tc.observeIn
 			}
-			fake := &blockingRunner{Fake: tc.fake}
-			var run runner.Runner = &fake.Fake
+			fake := &fixedProc{res: tc.res}
+			var run proc.Runner = fake
 			if tc.block {
-				run = fake
+				run = &blockingProc{fake}
 			}
 			got, found, err := readThroughSecurity(t.Context(), run, observe, 10*time.Millisecond, path, service, account)
 			if string(got) != tc.want || found != tc.found || (err != nil) != tc.wantErr {
@@ -84,14 +84,17 @@ func TestReadThroughSecurity(t *testing.T) {
 				t.Fatal("error carries the payload, stderr or the item address")
 			}
 			if tc.noRun {
-				if fake.Name != "" {
+				if len(fake.reqs) != 0 {
 					t.Fatal("security ran without a verified metadata match")
 				}
 				return
 			}
 			want := []string{"find-generic-password", "-s", service, "-a", account, "-w", path}
-			if fake.Name != "/usr/bin/security" || !slices.Equal(fake.Args, want) {
-				t.Fatalf("ran %q %q, want /usr/bin/security %q", fake.Name, fake.Args, want)
+			if len(fake.reqs) != 1 {
+				t.Fatalf("security ran %d times, want once", len(fake.reqs))
+			}
+			if got := fake.reqs[0]; got.Name != "/usr/bin/security" || !slices.Equal(got.Args, want) || got.Dir != runner.SystemDir {
+				t.Fatalf("ran %q %q in %q, want /usr/bin/security %q in %q", got.Name, got.Args, got.Dir, want, runner.SystemDir)
 			}
 		})
 	}

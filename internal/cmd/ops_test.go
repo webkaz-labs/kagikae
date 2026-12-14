@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
@@ -57,10 +58,7 @@ func TestSpecFromRecordLegacyReplaceWithoutAccountRefused(t *testing.T) {
 		t.Fatal("a legacy keychain_replace record must restore account-scoped")
 	}
 	fake := &runnertest.Fake{Code: 0}
-	var err error
-	runner.With(fake, func() {
-		err = artifact.ApplyLive(context.Background(), sp, artifact.Value{Present: false})
-	})
+	err := artifact.ApplyLive(context.Background(), keychain.Keychain{Run: runnertest.Proc(fake)}, sp, artifact.Value{Present: false})
 	if !errors.Is(err, artifact.ErrUnsafe) {
 		t.Fatalf("err = %v, want ErrUnsafe", err)
 	}
@@ -102,8 +100,7 @@ func TestApplySnapshotRefusesMissingArtifactBeforeAnyWrite(t *testing.T) {
 		},
 	}
 	fake := &runnertest.Fake{Code: 0}
-	var err error
-	runner.With(fake, func() { err = applySnapshot(ctx, be, plan) })
+	err := applySnapshot(ctx, keychain.Keychain{Run: runnertest.Proc(fake)}, be, plan)
 	if err == nil || !strings.Contains(err.Error(), "refresh_token") {
 		t.Fatalf("err = %v, want a refusal naming the missing artifact", err)
 	}
@@ -132,10 +129,7 @@ func TestApplySnapshotRefusesMissingStoredPayloadBeforeAnyWrite(t *testing.T) {
 		},
 	}
 	fake := &runnertest.Fake{Code: 0}
-	var err error
-	runner.With(fake, func() {
-		err = applySnapshot(context.Background(), secrettest.NewMem(), plan)
-	})
+	err := applySnapshot(context.Background(), keychain.Keychain{Run: runnertest.Proc(fake)}, secrettest.NewMem(), plan)
 	if err == nil || !strings.Contains(err.Error(), "snapshot payload") {
 		t.Fatalf("err = %v, want a refusal naming the missing stored payload", err)
 	}
@@ -431,7 +425,7 @@ func TestSpecFromRecordRestoresJSONC(t *testing.T) {
 		t.Fatalf("JSONC bit lost in metadata round-trip: %+v", got)
 	}
 	value := artifact.Value{Data: []byte(`{"host":"h","login":"b"}`), Present: true}
-	if err := artifact.ApplyLive(context.Background(), specFromRecord(rec), value); err != nil {
+	if err := artifact.ApplyLive(context.Background(), keychain.Keychain{}, specFromRecord(rec), value); err != nil {
 		t.Fatalf("restore of a JSONC config must not fail on comments: %v", err)
 	}
 	out, _ := os.ReadFile(cfg)

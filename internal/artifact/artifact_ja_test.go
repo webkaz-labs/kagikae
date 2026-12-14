@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -74,7 +75,7 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 	}{
 		{
 			name:   "keychain record without account",
-			err:    ApplyLive(ctx, matchAccount, Value{Data: []byte("t"), Present: true}),
+			err:    ApplyLive(ctx, keychain.Keychain{}, matchAccount, Value{Data: []byte("t"), Present: true}),
 			unsafe: true,
 			en: `unsafe operation refused: keychain item "Example Service" is identified by service and account,` +
 				` but this record carries no account; refusing to touch the service as a whole`,
@@ -83,21 +84,21 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 		},
 		{
 			name:   "empty keychain payload",
-			err:    ApplyLive(ctx, keychainSpec, Value{Data: []byte(""), Present: true}),
+			err:    ApplyLive(ctx, keychain.Keychain{}, keychainSpec, Value{Data: []byte(""), Present: true}),
 			unsafe: true,
 			en:     `unsafe operation refused: keychain item "Example Service" payload is empty`,
 			ja:     `安全でない操作を拒否しました: キーチェーン項目 "Example Service" の内容が空です`,
 		},
 		{
 			name:   "multi-line keychain payload",
-			err:    ApplyLive(ctx, keychainSpec, Value{Data: []byte("a\nb"), Present: true}),
+			err:    ApplyLive(ctx, keychain.Keychain{}, keychainSpec, Value{Data: []byte("a\nb"), Present: true}),
 			unsafe: true,
 			en:     `unsafe operation refused: keychain item "Example Service" payload is not a single line`,
 			ja:     `安全でない操作を拒否しました: キーチェーン項目 "Example Service" の内容が 1 行ではありません`,
 		},
 		{
 			name:   "keychain payload without the pointer",
-			err:    ApplyLive(ctx, pointerSpec, Value{Data: []byte(`{}`), Present: true}),
+			err:    ApplyLive(ctx, keychain.Keychain{}, pointerSpec, Value{Data: []byte(`{}`), Present: true}),
 			unsafe: true,
 			en:     `unsafe operation refused: keychain item "Example Service" payload is not the expected JSON shape`,
 			ja:     `安全でない操作を拒否しました: キーチェーン項目 "Example Service" の内容が想定した JSON の形ではありません`,
@@ -105,7 +106,7 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 		{
 			name: "document is not a JSON object",
 			err: func() error {
-				_, err := ReadLive(ctx, Spec{Kind: constants.KindJSONPointer, Target: notObject, Pointer: "/oauthAccount"})
+				_, err := ReadLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindJSONPointer, Target: notObject, Pointer: "/oauthAccount"})
 				return err
 			}(),
 			unsafe: true,
@@ -114,14 +115,14 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 		},
 		{
 			name:   "rewrite refused",
-			err:    ApplyLive(ctx, Spec{Kind: constants.KindJSONPointer, Target: notObject, Pointer: "/oauthAccount"}, Value{Data: []byte(`{}`), Present: true}),
+			err:    ApplyLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindJSONPointer, Target: notObject, Pointer: "/oauthAccount"}, Value{Data: []byte(`{}`), Present: true}),
 			unsafe: true,
 			en:     "unsafe operation refused: refusing to rewrite " + notObject + " (" + setErr.Error() + ")",
 			ja:     "安全でない操作を拒否しました: " + notObject + " を書き換えません（" + l10n.Render(setErr) + "）",
 		},
 		{
 			name:   "unresolvable symlink",
-			err:    ApplyLive(ctx, Spec{Kind: constants.KindJSONPointer, Target: loopA, Pointer: "/oauthAccount"}, Value{Data: []byte(`{}`), Present: true}),
+			err:    ApplyLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindJSONPointer, Target: loopA, Pointer: "/oauthAccount"}, Value{Data: []byte(`{}`), Present: true}),
 			unsafe: true,
 			en:     "unsafe operation refused: refusing to touch " + loopA + " (unresolvable symlink: " + loopErr.Error() + ")",
 			ja:     "安全でない操作を拒否しました: " + loopA + " には触れません（解決できない symlink: " + loopErr.Error() + "）",
@@ -129,7 +130,7 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 		{
 			name: "unknown kind on read",
 			err: func() error {
-				_, err := ReadLive(ctx, Spec{Kind: "bogus"})
+				_, err := ReadLive(ctx, keychain.Keychain{}, Spec{Kind: "bogus"})
 				return err
 			}(),
 			en: `unknown artifact kind "bogus"`,
@@ -137,14 +138,14 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 		},
 		{
 			name: "unknown kind on apply",
-			err:  ApplyLive(ctx, Spec{Kind: "bogus"}, Value{}),
+			err:  ApplyLive(ctx, keychain.Keychain{}, Spec{Kind: "bogus"}, Value{}),
 			en:   `unknown artifact kind "bogus"`,
 			ja:   `不明な認証要素の種類です: "bogus"`,
 		},
 		{
 			name: "file unreadable",
 			err: func() error {
-				_, err := ReadLive(ctx, Spec{Kind: constants.KindFile, Target: asDir})
+				_, err := ReadLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindFile, Target: asDir})
 				return err
 			}(),
 			en: "read " + asDir + ": $CAUSE",
@@ -153,7 +154,7 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 		{
 			name: "document unreadable on read",
 			err: func() error {
-				_, err := ReadLive(ctx, Spec{Kind: constants.KindJSONPointer, Target: asDir, Pointer: "/x"})
+				_, err := ReadLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindJSONPointer, Target: asDir, Pointer: "/x"})
 				return err
 			}(),
 			en: "read " + asDir + ": $CAUSE",
@@ -161,19 +162,19 @@ func TestArtifactErrorsRenderInJapanese(t *testing.T) {
 		},
 		{
 			name: "document unreadable on apply",
-			err:  ApplyLive(ctx, Spec{Kind: constants.KindJSONPointer, Target: asDir, Pointer: "/x"}, Value{Data: []byte(`{}`), Present: true}),
+			err:  ApplyLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindJSONPointer, Target: asDir, Pointer: "/x"}, Value{Data: []byte(`{}`), Present: true}),
 			en:   "read " + asDir + ": $CAUSE",
 			ja:   asDir + " を読み取れません: $CAUSE",
 		},
 		{
 			name: "file not removable",
-			err:  ApplyLive(ctx, Spec{Kind: constants.KindFile, Target: asDir}, Value{}),
+			err:  ApplyLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindFile, Target: asDir}, Value{}),
 			en:   "remove " + asDir + ": $CAUSE",
 			ja:   asDir + " を削除できません: $CAUSE",
 		},
 		{
 			name: "file directory not creatable",
-			err:  ApplyLive(ctx, Spec{Kind: constants.KindFile, Target: underFile}, Value{Data: []byte(`{}`), Present: true}),
+			err:  ApplyLive(ctx, keychain.Keychain{}, Spec{Kind: constants.KindFile, Target: underFile}, Value{Data: []byte(`{}`), Present: true}),
 			en:   "create dir for " + underFile + ": $CAUSE",
 			ja:   underFile + " のディレクトリを作成できません: $CAUSE",
 		},

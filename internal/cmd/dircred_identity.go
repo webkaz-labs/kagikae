@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -44,8 +45,8 @@ const (
 // to lose" told apart from "kae cannot tell", and collapsing those two into one refusal
 // is killed by the harvest and prune tests. So a caller that only needs the yes/no calls
 // `orderable`; this is the one place that also needs to know why.
-func readLiveCredential(ctx context.Context, tool string, sp artifact.Spec) ([]byte, freshness.Info, liveCredentialState) {
-	live, err := artifact.ReadLive(ctx, sp)
+func readLiveCredential(ctx context.Context, kc keychain.Keychain, tool string, sp artifact.Spec) ([]byte, freshness.Info, liveCredentialState) {
+	live, err := artifact.ReadLive(ctx, kc, sp)
 	return classifyLiveCredential(tool, live, err)
 }
 
@@ -128,7 +129,7 @@ func classifyLiveCredential(tool string, live artifact.Value, err error) ([]byte
 // with the account named for it, while every other refusal is missing evidence and
 // warning on those would fire on healthy bound directories. So the two stay one
 // predicate; a change here changes both, on purpose.
-func dirIdentityConfirms(ctx context.Context, be secret.Backend, specs []artifact.Spec,
+func dirIdentityConfirms(ctx context.Context, kc keychain.Keychain, be secret.Backend, specs []artifact.Spec,
 	acc account.Account, configDir string,
 ) harvestRefusal {
 	confirmed := false
@@ -158,7 +159,7 @@ func dirIdentityConfirms(ctx context.Context, be secret.Backend, specs []artifac
 		case outside:
 			return harvestRefusal{Why: msgf("its identity cache is shared with the real tool home")}
 		}
-		live, err := artifact.ReadLive(ctx, sp)
+		live, err := artifact.ReadLive(ctx, kc, sp)
 		if err != nil || !live.Present {
 			return harvestRefusal{Why: msgf("the directory holds no identity cache to compare")}
 		}
@@ -225,7 +226,7 @@ func specByName(specs []artifact.Spec, name string) (artifact.Spec, bool) {
 // for codex. The order is not interchangeable: a directory labelled with an account
 // whose credential kae could not put there is worse than an unlabelled one, since
 // the label is the only thing a user checks.
-func writeDirIdentity(ctx context.Context, be secret.Backend, specs []artifact.Spec, acc account.Account, configDir string) error {
+func writeDirIdentity(ctx context.Context, kc keychain.Keychain, be secret.Backend, specs []artifact.Spec, acc account.Account, configDir string) error {
 	for _, sp := range specs {
 		if !sp.IdentityOnly {
 			continue
@@ -257,7 +258,7 @@ func writeDirIdentity(ctx context.Context, be secret.Backend, specs []artifact.S
 		if err != nil {
 			return err
 		}
-		if err := artifact.ApplyLive(ctx, sp, value); err != nil {
+		if err := artifact.ApplyLive(ctx, kc, sp, value); err != nil {
 			return l10n.Errorf("write %s identity for account %s: %w", acc.Tool, acc.Name, err)
 		}
 	}
@@ -283,7 +284,7 @@ func writeDirIdentity(ctx context.Context, be secret.Backend, specs []artifact.S
 // on the same tool reaches this guard, and nothing guards that count the way
 // TestKeychainSpecsAreAccountScoped guards keychain scoping (measured by review,
 // 2026-08-08).
-func retractDirIdentity(ctx context.Context, specs []artifact.Spec, configDir string) error {
+func retractDirIdentity(ctx context.Context, kc keychain.Keychain, specs []artifact.Spec, configDir string) error {
 	for _, sp := range specs {
 		// Redundant with the escape guard below today and kept anyway: a credential spec's
 		// target resolves inside the *credential store*, which is outside configDir, so the
@@ -300,7 +301,7 @@ func retractDirIdentity(ctx context.Context, specs []artifact.Spec, configDir st
 		if outside {
 			continue
 		}
-		if err := artifact.ApplyLive(ctx, sp, artifact.Value{Present: false}); err != nil {
+		if err := artifact.ApplyLive(ctx, kc, sp, artifact.Value{Present: false}); err != nil {
 			return err
 		}
 	}

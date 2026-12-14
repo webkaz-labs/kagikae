@@ -7,6 +7,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -120,7 +121,7 @@ func readRecordedCredential(ctx context.Context, be secret.Backend, meta backup.
 // decodability gate, by contrast, is load-bearing in exactly one shape — both sides
 // non-records *and* byte-identical, which is what `/oauthAccount: null` propagated to
 // a store produces — and that shape is pinned by a test.
-func liveLoginMatchesBackup(ctx context.Context, be secret.Backend, meta backup.Meta,
+func liveLoginMatchesBackup(ctx context.Context, kc keychain.Keychain, be secret.Backend, meta backup.Meta,
 	tool string, specs []artifact.Spec,
 ) bool {
 	confirmed := false
@@ -136,7 +137,7 @@ func liveLoginMatchesBackup(ctx context.Context, be secret.Backend, meta backup.
 		if err != nil || !found {
 			return false
 		}
-		live, err := artifact.ReadLive(ctx, sp)
+		live, err := artifact.ReadLive(ctx, kc, sp)
 		if err != nil || !live.Present {
 			return false
 		}
@@ -158,12 +159,12 @@ func liveLoginMatchesBackup(ctx context.Context, be secret.Backend, meta backup.
 // zeroes the Info for exactly those states and `supersedes` rejects a zero newer side —
 // so mutating the check away survives the suite by construction (measured 2026-08-05).
 // It is the precondition stated, not a filter carrying its own weight.
-func liveCredentialFreshness(ctx context.Context, tool string, specs []artifact.Spec) (freshness.Info, bool) {
+func liveCredentialFreshness(ctx context.Context, kc keychain.Keychain, tool string, specs []artifact.Spec) (freshness.Info, bool) {
 	sp, ok := specByName(specs, credentialArtifactName(tool))
 	if !ok {
 		return freshness.Info{}, false
 	}
-	_, live, state := readLiveCredential(ctx, tool, sp)
+	_, live, state := readLiveCredential(ctx, kc, tool, sp)
 	return live, state == liveUsable
 }
 
@@ -208,11 +209,11 @@ func (app *App) restoreWouldKillNewerLogin(ctx context.Context, be secret.Backen
 	}
 	// plan was re-resolved after the child (refreshPlan), so this reads the store the tool
 	// writes now rather than the one it wrote before.
-	live, ok := liveCredentialFreshness(ctx, plan.Tool, plan.Specs)
+	live, ok := liveCredentialFreshness(ctx, app.Env.Keychain(), plan.Tool, plan.Specs)
 	if !ok || !supersedes(live, recorded.Info) {
 		return false
 	}
-	return liveLoginMatchesBackup(ctx, be, meta, plan.Tool, plan.Specs)
+	return liveLoginMatchesBackup(ctx, app.Env.Keychain(), be, meta, plan.Tool, plan.Specs)
 }
 
 // warnRestoringSupersededCredential reports every tool whose credential in meta is
@@ -338,8 +339,8 @@ func (app *App) snapshotCredentialFreshness(ctx context.Context, be secret.Backe
 func (app *App) attributedLiveFreshness(ctx context.Context, be secret.Backend, meta backup.Meta,
 	tool string, specs []artifact.Spec,
 ) freshness.Info {
-	live, ok := liveCredentialFreshness(ctx, tool, specs)
-	if !ok || !liveLoginMatchesBackup(ctx, be, meta, tool, specs) {
+	live, ok := liveCredentialFreshness(ctx, app.Env.Keychain(), tool, specs)
+	if !ok || !liveLoginMatchesBackup(ctx, app.Env.Keychain(), be, meta, tool, specs) {
 		return freshness.Info{}
 	}
 	return live

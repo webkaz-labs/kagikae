@@ -16,14 +16,15 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 type observer struct{ writes [][]string }
 
-func (o *observer) Run(_ context.Context, req runner.Request) runner.Result {
-	refused := func(why string) runner.Result { return runner.Result{Stderr: why, Code: 1} }
+func (o *observer) Run(_ context.Context, req proc.Request) proc.Result {
+	refused := func(why string) proc.Result { return proc.Result{Stderr: why, Code: 1} }
 	args := req.Args
 	if req.Name != "security" || len(args) == 0 {
 		return refused("unexpected subprocess refused")
@@ -33,7 +34,7 @@ func (o *observer) Run(_ context.Context, req runner.Request) runner.Result {
 	}
 	switch args[0] {
 	case "find-generic-password":
-		return runner.Result{Stderr: keychain.NotFoundMarker, Code: 44}
+		return proc.Result{Stderr: keychain.NotFoundMarker, Code: 44}
 	case "add-generic-password":
 		clean := append([]string(nil), args...)
 		for i := range clean {
@@ -42,7 +43,7 @@ func (o *observer) Run(_ context.Context, req runner.Request) runner.Result {
 			}
 		}
 		o.writes = append(o.writes, clean)
-		return runner.Result{}
+		return proc.Result{}
 	default:
 		return refused("unexpected security operation refused")
 	}
@@ -50,17 +51,15 @@ func (o *observer) Run(_ context.Context, req runner.Request) runner.Result {
 
 func observe(env adapter.Env) ([]string, error) {
 	o := &observer{}
-	// Install the non-forwarding runner before resolving or applying artifacts.
-	previous := runner.Default
-	runner.Default = o
-	defer func() { runner.Default = previous }()
+	// Resolve and apply artifacts through the non-forwarding runner.
+	env.Proc = o
 	specs, err := (claude.Claude{}).Artifacts(context.Background(), env)
 	if err != nil {
 		return nil, err
 	}
 	for _, sp := range specs {
 		if sp.Kind == constants.KindKeychain {
-			if err := artifact.ApplyLive(context.Background(), sp, artifact.Value{Present: true, Data: []byte(`{"claudeAiOauth":{}}`)}); err != nil {
+			if err := artifact.ApplyLive(context.Background(), env.Keychain(), sp, artifact.Value{Present: true, Data: []byte(`{"claudeAiOauth":{}}`)}); err != nil {
 				return nil, err
 			}
 		}

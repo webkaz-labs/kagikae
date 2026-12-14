@@ -587,7 +587,7 @@ func (c Claude) Detect(ctx context.Context, env adapter.Env) (adapter.Info, erro
 	if err != nil {
 		return info, err
 	}
-	v, err := artifact.ReadLive(ctx, specs[0])
+	v, err := artifact.ReadLive(ctx, env.Keychain(), specs[0])
 	if err != nil {
 		return info, err
 	}

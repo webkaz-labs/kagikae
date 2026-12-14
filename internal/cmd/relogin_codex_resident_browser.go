@@ -74,7 +74,7 @@ func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store prepar
 	if err != nil {
 		return report, err
 	}
-	observed, err := readPreservationObservation(ctx, origin, spec)
+	observed, err := readPreservationObservation(ctx, app.Env.Keychain(), origin, spec)
 	if err != nil {
 		return report, app.unpreservableCredential(spec)
 	}

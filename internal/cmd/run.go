@@ -966,7 +966,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	}
 	appliedTools := map[string]bool{}
 	for _, plan := range plans {
-		if err := applySnapshot(ctx, be, plan); err != nil {
+		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
 			appliedTools[plan.Tool] = true
 			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)
@@ -1073,7 +1073,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	}
 	var declined []declinedRecapture
 	for _, plan := range plans {
-		values, anyPresent, err := readLiveValues(ctx, plan.Specs)
+		values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
 		if err != nil {
 			warnRecaptureFailed(plan.Tool, plan.Account, err)
 			continue

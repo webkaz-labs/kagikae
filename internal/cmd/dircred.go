@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -169,7 +170,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	harvestBackend := be
 	if use != dirCredentialBind {
 		readSplit := func(ctx context.Context) (artifact.Value, error) {
-			value, err := artifact.ReadLive(ctx, sp)
+			value, err := artifact.ReadLive(ctx, app.Env.Keychain(), sp)
 			if err == nil && (requireAttributed || !value.Present) {
 				err = app.checkAttributedDirLayout(sp, tool, accountName, dirs.credDirOrConfig())
 			}
@@ -205,7 +206,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 				return err
 			}
 		}
-		read = func(context.Context, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState) {
+		read = func(context.Context, keychain.Keychain, string, artifact.Spec) ([]byte, freshness.Info, liveCredentialState) {
 			return classifyLiveCredential(tool, before, nil)
 		}
 	}
@@ -350,7 +351,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 			}
 		}
 		if !same {
-			if err := artifact.ApplyLive(ctx, sp, artifact.Value{Data: data, Present: true}); err != nil {
+			if err := artifact.ApplyLive(ctx, app.Env.Keychain(), sp, artifact.Value{Data: data, Present: true}); err != nil {
 				return l10n.Errorf("write %s credential for account %s: %w", tool, accountName, err)
 			}
 		}
@@ -428,8 +429,8 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 		// A label that agrees is honest evidence and one kae cannot read is left for the same
 		// reason an unreadable credential is — kae has not established that it is wrong.
 		// Absence is what a first bind already leaves, so this makes the two states the same one.
-		if staleLabel && dirIdentityConfirms(ctx, be, specs, acc, configDir).Conflicting {
-			if err := retractDirIdentity(ctx, specs, configDir); err != nil {
+		if staleLabel && dirIdentityConfirms(ctx, app.Env.Keychain(), be, specs, acc, configDir).Conflicting {
+			if err := retractDirIdentity(ctx, app.Env.Keychain(), specs, configDir); err != nil {
 				warnf("the %s identity cache in this directory still names the account it was "+
 					"bound to before, and kae could not remove it (%v), so the "+
 					"next bind may read it as this directory's own and replace the credential kae just kept; in this directory, run: kae relogin %s",
@@ -450,7 +451,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	// would be left with a fresh private credential and no binding pointing at it.
 	// A malformed `.claude.json` the tool left behind, or a momentarily unreadable
 	// secret store, is not a reason for that.
-	if err := writeDirIdentity(ctx, be, specs, acc, configDir); err != nil {
+	if err := writeDirIdentity(ctx, app.Env.Keychain(), be, specs, acc, configDir); err != nil {
 		warnf("could not apply %s's identity cache for account %s in this directory (%v); "+
 			"%s may display another account until you log in inside it",
 			tool, accountName, err, tool)

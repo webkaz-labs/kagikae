@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
@@ -37,11 +38,11 @@ type preservationObservation struct {
 	source *quotaSourceFile
 }
 
-func readPreservationObservation(ctx context.Context, origin preservation.Origin, spec artifact.Spec) (preservationObservation, error) {
-	return readPreservationObservationAt(ctx, origin, spec, nil)
+func readPreservationObservation(ctx context.Context, kc keychain.Keychain, origin preservation.Origin, spec artifact.Spec) (preservationObservation, error) {
+	return readPreservationObservationAt(ctx, kc, origin, spec, nil)
 }
 
-func readPreservationObservationAt(ctx context.Context, origin preservation.Origin, spec artifact.Spec, root *os.Root) (preservationObservation, error) {
+func readPreservationObservationAt(ctx context.Context, kc keychain.Keychain, origin preservation.Origin, spec artifact.Spec, root *os.Root) (preservationObservation, error) {
 	if origin.Mode == constants.ReloginScopeSharedRun {
 		var source quotaSourceFile
 		var data []byte
@@ -60,7 +61,7 @@ func readPreservationObservationAt(ctx context.Context, origin preservation.Orig
 			live: artifact.Value{Present: err == nil, Data: data},
 		}, err
 	}
-	live, err := artifact.ReadLive(ctx, spec)
+	live, err := artifact.ReadLive(ctx, kc, spec)
 	return preservationObservation{origin: origin, spec: spec, live: live}, err
 }
 
@@ -71,7 +72,7 @@ func (app *App) recheckPreservationObservation(ctx context.Context, observed pre
 	if err != nil || current != observed.origin {
 		return errPreservationMappingChanged
 	}
-	latest, err := readPreservationObservation(ctx, current, observed.spec)
+	latest, err := readPreservationObservation(ctx, app.Env.Keychain(), current, observed.spec)
 	if err != nil || latest.live.Present != observed.live.Present || !bytes.Equal(latest.live.Data, observed.live.Data) ||
 		(observed.source != nil && !observed.source.current(ctx)) {
 		return errPreservationCredentialChanged
@@ -85,7 +86,7 @@ func (app *App) writePreservationCredential(ctx context.Context, observed preser
 			return app.recheckPreservationObservation(ctx, observed)
 		})
 	}
-	return artifact.ApplyLive(ctx, observed.spec, artifact.Value{Present: true, Data: payload})
+	return artifact.ApplyLive(ctx, app.Env.Keychain(), observed.spec, artifact.Value{Present: true, Data: payload})
 }
 
 // cmdPreservation manages independently retained credential copies. Account
@@ -281,7 +282,7 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 			if err != nil || current != record.Origin || session.Record.Origin != record.Origin {
 				return errf(constants.ExitUnsafeRefused, "the original binding or credential location changed or cannot be confirmed; no credential was restored")
 			}
-			observed, err := readPreservationObservation(ctx, current, sp)
+			observed, err := readPreservationObservation(ctx, app.Env.Keychain(), current, sp)
 			if err != nil {
 				return errf(constants.ExitUnsafeRefused, "cannot read the destination credential; no credential was restored")
 			}

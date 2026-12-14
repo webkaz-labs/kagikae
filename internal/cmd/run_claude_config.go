@@ -499,7 +499,7 @@ func (app *App) claudeIsolatedHomeReady(ctx context.Context, be secret.Backend, 
 		return false
 	}
 	if legacy.Kind == constants.KindKeychain {
-		if exists, err := dirItemExists(ctx, legacy); err != nil || exists {
+		if exists, err := dirItemExists(ctx, app.Env.Keychain(), legacy); err != nil || exists {
 			return false
 		}
 	} else if _, err := os.Lstat(legacy.Target); !os.IsNotExist(err) {
@@ -527,7 +527,7 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entr
 	if !ok {
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
-	value, err := artifact.ReadLive(ctx, spec)
+	value, err := artifact.ReadLive(ctx, app.Env.Keychain(), spec)
 	if err != nil {
 		return claudeRunLoginError(constants.RunAuthUnverified)
 	}
@@ -577,7 +577,7 @@ func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend,
 		return err
 	}
 	sameCopy := bytes.Equal(live, captured)
-	if dirIdentityConfirms(ctx, be, specs, acc, dirs.Config).Conflicting ||
+	if dirIdentityConfirms(ctx, app.Env.Keychain(), be, specs, acc, dirs.Config).Conflicting ||
 		(!sameCopy && !app.sharedStoreAttribution(ctx, be, tool, dirs.Cred, acc, attributionSource{Dir: dirs.Config}).Why.Empty()) {
 		return credentialUnconfirmed(tool, name)
 	}

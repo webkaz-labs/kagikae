@@ -20,7 +20,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/opencode"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 var (
@@ -50,6 +53,9 @@ func testEnv(t *testing.T, goos string, vars map[string]string) adapter.Env {
 			return value, ok
 		},
 		LookPath: func(string) (string, error) { return "", errors.New("not found") },
+		// Tests that stub security install their runner with runner.With, which
+		// DefaultProc reads at each call.
+		Proc: runnertest.DefaultProc(),
 	}
 }
 
@@ -509,5 +515,21 @@ func TestVerifiedVersionsMatchTheDocs(t *testing.T) {
 			t.Errorf("%s: VerifiedOn() %q is not YYYY-MM-DD; the age check parses it",
 				tool, ad.VerifiedOn())
 		}
+	}
+}
+
+// Env.Keychain runs the security CLI through Env.Proc; an Env without one has a
+// Keychain that refuses and never falls back to a default runner.
+func TestEnvKeychainRunsThroughProc(t *testing.T) {
+	ctx := context.Background()
+	if err := (adapter.Env{}).Keychain().DeleteItem(ctx, "svc"); !errors.Is(err, keychain.ErrNoRunner) {
+		t.Fatalf("an Env without Proc: %v, want keychain.ErrNoRunner", err)
+	}
+	expect := runnertest.NewExpect(t, runnertest.Call{
+		Name: "security", Args: []string{"find-generic-password", "-s", "svc"}, Dir: runner.SystemDir,
+	})
+	found, err := (adapter.Env{Proc: runnertest.Proc(expect)}).Keychain().ItemExists(ctx, "svc")
+	if err != nil || !found {
+		t.Fatalf("ItemExists through Env.Proc = %v, %v", found, err)
 	}
 }

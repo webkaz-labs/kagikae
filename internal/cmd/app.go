@@ -193,7 +193,7 @@ func newAppWithProc(configPath string, run proc.Runner) *App {
 		},
 		desktopApps: adapter.ResidentHolder.DesktopApps,
 	}
-	app.claudeRenewal = app.localClaudeRenewalStores(ordinaryLoginUID, user.LookupId, keychain.ReadLoginSilently, keychain.ReadLoginThroughSecurity)
+	app.claudeRenewal = app.localClaudeRenewalStores(ordinaryLoginUID, user.LookupId, keychain.ReadLoginSilently, app.Env.Keychain().ReadLoginThroughSecurity)
 	return app
 }
 

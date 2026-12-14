@@ -403,7 +403,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			msgf("nothing was captured and the previous login was restored from backup %s", meta.ID), true,
 		)), nil, message{}
 	}
-	if changed, err := loginChangedAuth(ctx, be, meta, plan); err != nil {
+	if changed, err := loginChangedAuth(ctx, app.Env.Keychain(), be, meta, plan); err != nil {
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCompare, err), nil, message{}
 	} else if !changed {
 		if req.namedGlobalClaude {
@@ -451,7 +451,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			read = readReviewedClaudeArtifact
 		}
 		var anyPresent bool
-		captureValues, anyPresent, err = readLiveValuesWith(ctx, plan.Specs, read)
+		captureValues, anyPresent, err = readLiveValuesWith(ctx, app.Env.Keychain(), plan.Specs, read)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 		}
@@ -575,11 +575,11 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	return constants.ExitOK, backupCredential(be, meta, tool), msgf("Captured %s/%s (now active)", tool, accountName)
 }
 
-func readReviewedClaudeArtifact(ctx context.Context, sp artifact.Spec) (artifact.Value, error) {
+func readReviewedClaudeArtifact(ctx context.Context, kc keychain.Keychain, sp artifact.Spec) (artifact.Value, error) {
 	if sp.Name == claude.OAuthIdentityArtifact {
 		return claude.ReadOAuthIdentityArtifact(sp), nil
 	}
-	return artifact.ReadLive(ctx, sp)
+	return artifact.ReadLive(ctx, kc, sp)
 }
 
 func claudeCaptureProfile(plan toolPlan, values []artifact.Value) []byte {
@@ -685,7 +685,7 @@ func (app *App) restoreChangedLoginIdentity(ctx context.Context, be secret.Backe
 			return false, nil
 		}
 		current, _ := app.currentSpecs(ctx, meta)
-		return true, restoreRecord(ctx, be, current, rec, false)
+		return true, restoreRecord(ctx, app.Env.Keychain(), be, current, rec, false)
 	}
 	return false, nil
 }
@@ -694,7 +694,7 @@ func (app *App) restoreChangedLoginIdentity(ctx context.Context, be secret.Backe
 // pre-login backup, i.e. whether the login flow actually changed auth.
 // A missing backup payload counts as changed so an internal inconsistency
 // never blocks a legitimate capture.
-func loginChangedAuth(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan) (bool, error) {
+func loginChangedAuth(ctx context.Context, kc keychain.Keychain, be secret.Backend, meta backup.Meta, plan toolPlan) (bool, error) {
 	records := map[string]backup.ArtifactRecord{}
 	for _, rec := range meta.Artifacts {
 		if rec.Tool == plan.Tool {
@@ -709,7 +709,7 @@ func loginChangedAuth(ctx context.Context, be secret.Backend, meta backup.Meta, 
 		if sp.IdentityOnly {
 			continue
 		}
-		live, err := artifact.ReadLive(ctx, sp)
+		live, err := artifact.ReadLive(ctx, kc, sp)
 		if err != nil {
 			return false, l10n.Errorf("read live %s/%s: %w", plan.Tool, sp.Name, err)
 		}

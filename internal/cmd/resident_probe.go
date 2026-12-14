@@ -266,7 +266,7 @@ func liveCredential(ad adapter.Adapter, env adapter.Env) credentialReader {
 		if len(credential) != 1 {
 			return nil, false
 		}
-		live, err := artifact.ReadLive(ctx, credential[0])
+		live, err := artifact.ReadLive(ctx, env.Keychain(), credential[0])
 		if err != nil || !live.Present {
 			return nil, false
 		}

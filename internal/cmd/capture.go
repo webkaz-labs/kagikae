@@ -121,7 +121,7 @@ func buildCapture(ctx context.Context, app *App, opts commonOpts, tool, explicit
 // them as the plan's account snapshot. Callers hold the tool lock and update
 // state themselves.
 func (app *App) captureSnapshot(ctx context.Context, be secret.Backend, plan toolPlan) error {
-	values, err := readCapturableValues(ctx, plan, artifact.ReadLive)
+	values, err := readCapturableValues(ctx, app.Env.Keychain(), plan, artifact.ReadLive)
 	if err != nil {
 		return err
 	}
@@ -129,8 +129,8 @@ func (app *App) captureSnapshot(ctx context.Context, be secret.Backend, plan too
 	return err
 }
 
-func readCapturableValues(ctx context.Context, plan toolPlan, read func(context.Context, artifact.Spec) (artifact.Value, error)) ([]artifact.Value, error) {
-	values, anyPresent, err := readLiveValuesWith(ctx, plan.Specs, read)
+func readCapturableValues(ctx context.Context, kc keychain.Keychain, plan toolPlan, read func(context.Context, keychain.Keychain, artifact.Spec) (artifact.Value, error)) ([]artifact.Value, error) {
+	values, anyPresent, err := readLiveValuesWith(ctx, kc, plan.Specs, read)
 	if err != nil {
 		return nil, err
 	}
@@ -160,14 +160,14 @@ func capturableValuesError(plan toolPlan, values []artifact.Value, anyPresent bo
 // logged in"). An identity-only artifact never counts: claude's /oauthAccount
 // identity cache outlives a logout, so on its own it must not make a
 // credential-less state look like a capturable login.
-func readLiveValues(ctx context.Context, specs []artifact.Spec) (values []artifact.Value, anyPresent bool, err error) {
-	return readLiveValuesWith(ctx, specs, artifact.ReadLive)
+func readLiveValues(ctx context.Context, kc keychain.Keychain, specs []artifact.Spec) (values []artifact.Value, anyPresent bool, err error) {
+	return readLiveValuesWith(ctx, kc, specs, artifact.ReadLive)
 }
 
-func readLiveValuesWith(ctx context.Context, specs []artifact.Spec, read func(context.Context, artifact.Spec) (artifact.Value, error)) (values []artifact.Value, anyPresent bool, err error) {
+func readLiveValuesWith(ctx context.Context, kc keychain.Keychain, specs []artifact.Spec, read func(context.Context, keychain.Keychain, artifact.Spec) (artifact.Value, error)) (values []artifact.Value, anyPresent bool, err error) {
 	values = make([]artifact.Value, len(specs))
 	for i, sp := range specs {
-		value, err := read(ctx, sp)
+		value, err := read(ctx, kc, sp)
 		if err != nil {
 			return nil, false, err
 		}

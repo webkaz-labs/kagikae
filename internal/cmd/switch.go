@@ -335,7 +335,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 
 	appliedTools := map[string]bool{}
 	for _, plan := range plans {
-		if err := applySnapshot(ctx, be, plan); err != nil {
+		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
 			appliedTools[plan.Tool] = true // partially-applied tool needs restore too
 			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
 				return nil, doubleFailure(msgf("switch %s", plan.Tool), err, restoreErr, meta.ID)

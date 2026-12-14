@@ -30,8 +30,9 @@ const (
 // t.TempDir must never land inside a repository whose info/exclude a pin can
 // append to, every subprocess seam starts fail-loud until a test opts in, and
 // HOME and the XDG roots never point at the operator's real state.
-// The fail-loud guard reaches the moved call sites (secret) only through an App
-// whose Env.Proc is runnertest.DefaultProc: testAppAtHome and testNewApp build one.
+// The fail-loud guard reaches the moved call sites (secret, keychain) only through
+// an App whose Env.Proc is a testProc over runnertest.DefaultProc: testAppAtHome and
+// testNewApp build one.
 // osLaunchWithEnv is runner.LaunchWithEnv before TestMain stubs it, for the tests
 // that run a stand-in codex or no codex at all through it (standInCodex and
 // TestRestartThatCannotStart).
@@ -54,9 +55,6 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
-	// A Claude launch on macOS asks the real login Keychain otherwise; a test that
-	// covers that check replaces this stub itself.
-	checkLoginKeychain = func(context.Context) error { return nil }
 	// Assertions on human text assert the English rendering; neither KAE_LANG nor
 	// the developer's locale may reach them (docs/VALIDATION.md § Output language
 	// in tests). A test that renders Japanese calls l10ntest.UseJapanese.

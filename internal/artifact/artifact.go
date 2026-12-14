@@ -178,7 +178,7 @@ func keychainGuard(sp Spec, payload []byte) error {
 }
 
 // ReadLive captures the current live value of the artifact.
-func ReadLive(ctx context.Context, sp Spec) (Value, error) {
+func ReadLive(ctx context.Context, kc keychain.Keychain, sp Spec) (Value, error) {
 	switch sp.Kind {
 	case constants.KindFile:
 		data, err := os.ReadFile(sp.Target)
@@ -224,9 +224,9 @@ func ReadLive(ctx context.Context, sp Spec) (Value, error) {
 		var found bool
 		var err error
 		if sp.KeychainMatchAccount {
-			payload, found, err = keychain.ReadItemForAccount(ctx, sp.Target, sp.KeychainAccount)
+			payload, found, err = kc.ReadItemForAccount(ctx, sp.Target, sp.KeychainAccount)
 		} else {
-			payload, found, err = keychain.ReadItem(ctx, sp.Target)
+			payload, found, err = kc.ReadItem(ctx, sp.Target)
 		}
 		if err != nil {
 			return Value{}, err
@@ -248,7 +248,7 @@ func ReadLive(ctx context.Context, sp Spec) (Value, error) {
 }
 
 // ApplyLive writes (or removes) the artifact value in the live state.
-func ApplyLive(ctx context.Context, sp Spec, v Value) error {
+func ApplyLive(ctx context.Context, kc keychain.Keychain, sp Spec, v Value) error {
 	switch sp.Kind {
 	case constants.KindFile:
 		if !v.Present {
@@ -325,9 +325,9 @@ func ApplyLive(ctx context.Context, sp Spec, v Value) error {
 			// match-account spec deletes only its own account's item, never a
 			// sibling under a different account of the shared service.
 			if sp.KeychainMatchAccount {
-				return keychain.DeleteItemForAccount(ctx, sp.Target, sp.KeychainAccount)
+				return kc.DeleteItemForAccount(ctx, sp.Target, sp.KeychainAccount)
 			}
-			return keychain.DeleteItem(ctx, sp.Target)
+			return kc.DeleteItem(ctx, sp.Target)
 		}
 		// Write the captured bytes verbatim (see ReadLive): re-serializing
 		// the payload would make the owning tool reject the credential.
@@ -340,7 +340,7 @@ func ApplyLive(ctx context.Context, sp Spec, v Value) error {
 			// matches service+account), so a sibling item under a different account
 			// is never read, reused, or overwritten. No delete-before-write — that
 			// is what removed another codex home's login.
-			return keychain.WriteItem(ctx, sp.Target, sp.KeychainAccount, v.Data)
+			return kc.WriteItem(ctx, sp.Target, sp.KeychainAccount, v.Data)
 		}
 		// No spec kae ships reaches here any more — every adapter's keychain item is
 		// identified by service **and** account. What still does is a rollback of a
@@ -351,14 +351,14 @@ func ApplyLive(ctx context.Context, sp Spec, v Value) error {
 		// have that backwards; AGENTS.md's keychain-identity line routes to why.
 		account := sp.KeychainAccount
 		if account == "" {
-			if existing, _, err := keychain.ItemAccount(ctx, sp.Target); err == nil && existing != "" {
+			if existing, _, err := kc.ItemAccount(ctx, sp.Target); err == nil && existing != "" {
 				account = existing
 			}
 		}
 		if account == "" {
 			account = "kagikae"
 		}
-		return keychain.WriteItem(ctx, sp.Target, account, v.Data)
+		return kc.WriteItem(ctx, sp.Target, account, v.Data)
 
 	default:
 		return l10n.Errorf("unknown artifact kind %q", sp.Kind)

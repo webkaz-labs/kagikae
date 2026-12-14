@@ -27,11 +27,11 @@ func TestProductionWriteObservation(t *testing.T) {
 func TestObserverRefusesUnmodeledSubprocesses(t *testing.T) {
 	o := &observer{}
 	for _, command := range []struct{ name, operation string }{{"/usr/bin/security", "find-generic-password"}, {"security", "delete-generic-password"}, {"other", "read"}} {
-		if res := o.Run(context.Background(), runner.Command(runner.SystemDir, command.name, command.operation)); res.Code == 0 {
+		if res := o.Run(context.Background(), runner.ProcCommand(runner.SystemDir, command.name, command.operation)); res.Code == 0 {
 			t.Fatal("unexpected subprocess accepted")
 		}
 	}
-	stdin := runner.Command(runner.SystemDir, "security", "add-generic-password")
+	stdin := runner.ProcCommand(runner.SystemDir, "security", "add-generic-password")
 	stdin.Stdin = strings.NewReader("")
 	if res := o.Run(context.Background(), stdin); res.Code == 0 {
 		t.Fatal("stdin subprocess accepted")

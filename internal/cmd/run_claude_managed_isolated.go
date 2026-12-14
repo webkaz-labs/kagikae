@@ -239,7 +239,7 @@ func (managed *claudeManagedCredential) writeHomeIdentity(ctx context.Context, a
 	if outside, err := identityTargetEscapes(sp.Target, home); err != nil || outside {
 		return credentialUnconfirmed(constants.ToolClaude, account)
 	}
-	if err := artifact.ApplyLive(ctx, sp, artifact.Value{Data: managed.profile, Present: true}); err != nil {
+	if err := artifact.ApplyLive(ctx, app.Env.Keychain(), sp, artifact.Value{Data: managed.profile, Present: true}); err != nil {
 		return l10n.Errorf("write %s identity for account %s: %w", constants.ToolClaude, account, err)
 	}
 	return nil

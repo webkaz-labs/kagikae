@@ -17,7 +17,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/jwt"
-	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
@@ -253,7 +252,7 @@ func usesKeyring(ctx context.Context, env adapter.Env, store, account string) (b
 		if env.GOOS != "darwin" {
 			return false, nil
 		}
-		return keychain.ItemExistsForAccount(ctx, KeychainService, account)
+		return env.Keychain().ItemExistsForAccount(ctx, KeychainService, account)
 	}
 	return false, nil
 }
@@ -290,7 +289,7 @@ func (c Codex) Detect(ctx context.Context, env adapter.Env) (adapter.Info, error
 	}
 	if specs[0].Kind == constants.KindKeychain {
 		info.Driver = constants.DriverCodexKeyring
-		v, err := artifact.ReadLive(ctx, specs[0])
+		v, err := artifact.ReadLive(ctx, env.Keychain(), specs[0])
 		if err != nil {
 			return info, err
 		}
@@ -334,7 +333,7 @@ func authBytes(ctx context.Context, env adapter.Env) ([]byte, string, error) {
 	}
 	sp := specs[0]
 	if sp.Kind == constants.KindKeychain {
-		data, found, err := keychain.ReadItemForAccount(ctx, sp.Target, sp.KeychainAccount)
+		data, found, err := env.Keychain().ReadItemForAccount(ctx, sp.Target, sp.KeychainAccount)
 		if err != nil {
 			return nil, sp.Target, err
 		}
@@ -465,7 +464,7 @@ func storeChecks(ctx context.Context, env adapter.Env, tool, store string, sp ar
 	// A read error is reported as absent, exactly as Detect's swallowed error was.
 	present := false
 	if sp.Kind == constants.KindKeychain {
-		if v, err := artifact.ReadLive(ctx, sp); err == nil {
+		if v, err := artifact.ReadLive(ctx, env.Keychain(), sp); err == nil {
 			present = v.Present
 		}
 	} else if _, err := os.Stat(sp.Target); err == nil {
@@ -515,7 +514,7 @@ func contradictedStoreChecks(ctx context.Context, env adapter.Env, tool, store s
 	if sp.Kind == constants.KindKeychain || env.GOOS != "darwin" {
 		return nil
 	}
-	found, err := keychain.ItemExistsForAccount(ctx, KeychainService, storeKey(env))
+	found, err := env.Keychain().ItemExistsForAccount(ctx, KeychainService, storeKey(env))
 	if err != nil || !found {
 		return nil // a probe failure is no evidence either way
 	}

@@ -84,7 +84,7 @@ func (app *App) targetRecaptureValues(ctx context.Context, be secret.Backend, pl
 	if err != nil || !stored.Known || (!stored.Revoked && stored.ExpiresAt.IsZero()) {
 		return nil
 	}
-	values, anyPresent, err := readLiveValues(ctx, plan.Specs)
+	values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
 	if err != nil || !anyPresent {
 		return nil
 	}

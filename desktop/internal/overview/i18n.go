@@ -634,7 +634,7 @@ var messages = map[string][2]string{
 	"savedAuthExpiring":                {"Saved auth expiring", "保存認証の期限間近"},
 	"savedAuthDeadline":                {"Saved expiry estimate", "保存済み認証の期限目安"},
 	"savedAuthCompactDeadline":         {"Est.", "目安"},
-	"savedAuthRoutesNote":              {"kae use and kae run -s apply the expired saved credentials and cannot use this account until you sign in again. Managed launches with kae run claude use the shared login.", "kae use と kae run -s は期限切れの保存済み認証をそのまま当てるため、再ログインするまでこのアカウントを使えません。kae run claude での管理起動は共有実行用認証を使います。"},
+	"savedAuthRoutesNote":              {"The saved credentials have expired, but this account stays usable: kae use, kae run -s and managed launches with kae run claude use its managed login.", "保存済み認証は期限切れですが、kae use、kae run -s、kae run claude での管理起動は管理ログインを使うため、このアカウントは引き続き使えます。"},
 	"savedAuthNoEstimate":              {"No saved expiry estimate", "保存済み認証の期限目安なし"},
 	"authDeadlineUnavailable":          {"No expiry estimate", "期限の目安なし"},
 	"codexSavedAuthNoEstimate":         {"The saved Codex login records give no refresh token expiry.", "保存済みの記録から Codex のリフレッシュトークンの期限を確認できません。"},

@@ -22,6 +22,10 @@ type Switcher struct {
 
 type switchMode string
 
+// switchManagedLoginRequired is the CLI's refusal of a Claude switch to an account
+// without a managed login, shown as a stopped switch in every run.
+const switchManagedLoginRequired = "managed_login_required"
+
 const (
 	switchShared   switchMode = ""
 	switchIsolated switchMode = "isolated"
@@ -133,7 +137,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 			// A typed refusal is shown as a stopped switch: the codex turn wait only for a
 			// run that may restart, and a claude account without a managed login always.
 			typed := switchRefusalLabel(report.Reason) != "" &&
-				(report.Reason == "managed_login_required" || target.Restart && !preview)
+				(report.Reason == switchManagedLoginRequired || target.Restart && !preview)
 			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
 				result.ErrorCode = report.Reason
 			}
@@ -182,7 +186,7 @@ func reportedSessionAdoption(applied bool, value string) string {
 func switchRefusalLabel(code string) string {
 	switch code {
 	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started",
-		"managed_login_required":
+		switchManagedLoginRequired:
 		return "switchReason:" + code
 	}
 	return ""

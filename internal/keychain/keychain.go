@@ -27,8 +27,8 @@ var ErrNoRunner = l10n.Errorf("the Keychain has no program runner")
 // exited by itself with its streams whole, whatever its exit code. Otherwise
 // the error says why there is no exit to read.
 func (k Keychain) security(ctx context.Context, args ...string) (proc.Result, error) {
-	if k.Run == nil {
-		return proc.Result{}, ErrNoRunner
+	if err := k.ready(); err != nil {
+		return proc.Result{}, err
 	}
 	res := k.Run.Run(ctx, runner.ProcCommand(runner.SystemDir, "security", args...))
 	if err := runner.ProcFailure(res); err != nil {

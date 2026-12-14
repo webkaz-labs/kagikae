@@ -83,7 +83,7 @@ func runManagedClaudeRenewal(ctx context.Context, app *App, opts commonOpts, nam
 		return code
 	}
 	if outcome.Rejected != nil {
-		reportf("The provider rejected the Claude login for claude/%s; sign in again with kae relogin claude %s --scope shared-config.", name, name)
+		reportMessage(msgf("The provider rejected the Claude login for claude/%s; %s", name, claudeReloginGuide(name)))
 		return constants.ExitAuthMissing
 	}
 	row := reloginWatchRow{Status: status}
@@ -160,8 +160,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		if err != nil || current.path != "" || ctx.Err() != nil || app.checkClaudeConfiguredData(configured.DataDir) != nil {
 			return claudeRenewalOutcome{}, unavailable
 		}
-		return claudeRenewalOutcome{}, errf(constants.ExitUnsafeRefused, "no managed Claude login is selected; run kae relogin claude %s --scope shared-config to enroll one", name).
-			withReason(constants.ReloginReasonManagedLoginRequired)
+		return claudeRenewalOutcome{}, claudeManagedLoginRequired(name)
 	}
 	home := generation.path
 	specs, err := (claude.Claude{}).Artifacts(ctx, app.Env)

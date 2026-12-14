@@ -57,6 +57,7 @@ func (report *lsReport) setAccountDecisions(isolated map[string]string) {
 	for i := range report.Accounts {
 		item := &report.Accounts[i]
 		item.ReloginWarningStore = reloginWarningStore(string(item.Tool), item.Account, item.SharedConfigLoginAt, isolated)
+		item.ReloginCommand = accountReloginCommand(string(item.Tool), item.Account)
 		rows = append(rows, selectionCandidate{string(item.Tool), item.Account, item.Active})
 	}
 	report.GlobalSelection = globalSelections(rows, isolated)
@@ -87,6 +88,7 @@ func (report *quotaSnapshot) setAccountDecisions() {
 		row := &report.Accounts[i]
 		if report.Phase != constants.QuotaPhaseBaseline {
 			row.ReloginWarningStore = reloginWarningStore(string(row.Tool), row.Account, row.SharedConfigLoginAt, isolated)
+			row.ReloginCommand = accountReloginCommand(string(row.Tool), row.Account)
 		}
 		rows = append(rows, selectionCandidate{string(row.Tool), row.Account, row.Active != nil && *row.Active})
 	}

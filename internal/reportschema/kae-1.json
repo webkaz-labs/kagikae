@@ -141,6 +141,9 @@
         "relogin_warning_store": {
           "$ref": "#/$defs/relogin_warning_store"
         },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
+        },
         "usage": {
           "$ref": "#/$defs/usage"
         },
@@ -1052,6 +1055,9 @@
           "items": {
             "$ref": "#/$defs/relogin_settings_conflict"
           }
+        },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
         }
       }
     },
@@ -2857,6 +2863,9 @@
         "relogin_warning_store": {
           "$ref": "#/$defs/relogin_warning_store"
         },
+        "relogin_command": {
+          "$ref": "#/$defs/relogin_command"
+        },
         "state": {
           "type": "string",
           "enum": [
@@ -3383,6 +3392,14 @@
         "status": {
           "type": "string"
         }
+      }
+    },
+    "relogin_command": {
+      "description": "The kae command, as an argument vector, that signs the account in again (docs/CLI.md § Recovery guidance).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
       }
     },
     "relogin_warning_store": {

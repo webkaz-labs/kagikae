@@ -653,6 +653,7 @@ type cmdError struct {
 	codexStartup *codexStartupFailure
 	conflicts    []reloginSettingsConflict
 	account      string // names the commands that clear conflicts
+	relogin      []string
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -674,6 +675,13 @@ func errf(exit int, format string, args ...any) *cmdError {
 
 func (e *cmdError) withReason(reason string) *cmdError {
 	e.reason = reason
+	return e
+}
+
+// withClaudeRelogin names the Claude re-login that clears the error, carried
+// as the JSON report's relogin_command (claudeReloginArgv).
+func (e *cmdError) withClaudeRelogin(account string) *cmdError {
+	e.relogin = claudeReloginArgv(account)
 	return e
 }
 
@@ -712,6 +720,7 @@ type errorReport struct {
 	PreservationID string                    `json:"preservation_id,omitempty"`
 	CodexStartup   *codexStartupFailure      `json:"codex_startup,omitempty"`
 	Conflicts      []reloginSettingsConflict `json:"conflicts,omitempty"`
+	ReloginCommand []string                  `json:"relogin_command,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -730,10 +739,12 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		var reason string
 		var startup *codexStartupFailure
 		var conflicts []reloginSettingsConflict
+		var relogin []string
 		if isClassified {
 			reason = classified.reason
 			startup = classified.codexStartup
 			conflicts = classified.conflicts
+			relogin = classified.relogin
 		}
 		if reason == "" && exit == constants.ExitLockBusy {
 			reason = opts.lockBusyReason
@@ -747,6 +758,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			PreservationID: preservationID,
 			CodexStartup:   startup,
 			Conflicts:      conflicts,
+			ReloginCommand: relogin,
 		})
 		return exit
 	}

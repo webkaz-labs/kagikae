@@ -25,7 +25,9 @@ func TestReloginPreviewBoundAndGlobal(t *testing.T) {
 	before := readFile(t, credFile)
 	refuseReloginPreviewTestLaunch(t)
 
-	checkReloginPreview(t, app, "claude", "", constants.ExitUsage, "", "", "ambiguous_scope")
+	// The global store is never inferred, so the bound store is the named
+	// form's target here, as the apply resolves it.
+	checkReloginPreview(t, app, "claude", "", constants.ExitOK, "directory", "unknown", "")
 	code, out, stderr := captureBoth(t, func() int {
 		return runCurrentReloginPreview(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, "claude")
 	})

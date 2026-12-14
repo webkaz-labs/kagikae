@@ -442,10 +442,10 @@ func TestActiveOrphanReportsUnreadableStateAndSnapshot(t *testing.T) {
 	})
 }
 
-// The remedy is chosen by whether the snapshot is the active account: the active
-// one is re-logged in place (kae relogin), any other is logged in and the live
-// login put back (kae add --restore). --restore for the active account would put
-// its own expired copy back over the new login.
+// A Claude snapshot's remedy is the named relogin for every account, active or
+// not: it renews the managed login every Claude using the account reads, so
+// neither --restore nor the global scope is named (docs/CLI.md § Recovery
+// guidance).
 func TestDoctorRecoveryGuidanceDelivery(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -453,10 +453,10 @@ func TestDoctorRecoveryGuidanceDelivery(t *testing.T) {
 		active    bool
 		want, not string
 	}{
-		{"stale active", false, true, "kae relogin claude", "--restore"},
-		{"expiring active", true, true, "kae relogin claude", "--restore"},
-		{"stale inactive", false, false, "kae add --restore claude main", "kae relogin"},
-		{"expiring inactive", true, false, "kae add --restore claude main", "kae relogin"},
+		{"stale active", false, true, "kae relogin claude main", "--restore"},
+		{"expiring active", true, true, "kae relogin claude main", "--restore"},
+		{"stale inactive", false, false, "kae relogin claude main", "--restore"},
+		{"expiring inactive", true, false, "kae relogin claude main", "--scope global"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -479,7 +479,7 @@ func TestDoctorRecoveryGuidanceDelivery(t *testing.T) {
 			}
 			for _, format := range []string{formatText, formatJSON} {
 				_, out, diagnostic := captureBoth(t, func() int { return runDoctor(context.Background(), app, commonOpts{Format: format}, "claude") })
-				for _, want := range []string{"confirm account main", "intended global store", tc.want} {
+				for _, want := range []string{tc.want} {
 					if !strings.Contains(out, want) {
 						t.Fatalf("missing %q in %s", want, out)
 					}

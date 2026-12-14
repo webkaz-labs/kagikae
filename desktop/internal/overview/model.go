@@ -98,8 +98,11 @@ type Account struct {
 	SharedLoginObservation *claudeLoginObservation `json:"shared_config_login_observation,omitempty"`
 	SharedConfigLoginAt    time.Time               `json:"shared_config_login_at"`
 	ReloginWarningStore    string                  `json:"relogin_warning_store"`
-	cliSelection           *cliSelection
-	Usage                  *Reading `json:"usage"`
+	// ReloginCommand is the CLI's relogin_command for a Claude account: the
+	// argument vector of the one re-login the CLI names.
+	ReloginCommand []string `json:"relogin_command,omitempty"`
+	cliSelection   *cliSelection
+	Usage          *Reading `json:"usage"`
 
 	QuotaHistory         quotaOverviewHistory `json:"quota_history,omitempty"`
 	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitzero"`

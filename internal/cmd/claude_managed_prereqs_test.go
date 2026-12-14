@@ -275,7 +275,7 @@ func TestDoctorReportsAManagedBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks = app.managedBindingChecks(t.Context(), app.boundDirStores())
-	if len(checks) != 1 || !strings.Contains(checks[0].Message.Error(), "kae relogin claude main --scope shared-config") {
+	if len(checks) != 1 || !strings.Contains(checks[0].Message.Error(), "run: kae relogin claude main") {
 		t.Fatalf("no selection: %+v", checks)
 	}
 }

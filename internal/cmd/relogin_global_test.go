@@ -609,8 +609,9 @@ func TestGlobalLoginRemedyFollowsActiveness(t *testing.T) {
 		en, ja string
 		notEN  string
 	}{
-		{true, "run: kae relogin claude", "kae relogin claude を実行", "--restore"},
-		{false, "run: kae add --restore claude main", "kae add --restore claude main を実行", "kae relogin"},
+		// A Claude account's remedy no longer depends on whether it is active.
+		{true, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
+		{false, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
 	} {
 		m := globalLoginRemedy(constants.ToolClaude, "main", tc.active)
 		if !strings.Contains(m.Error(), tc.en) || strings.Contains(m.Error(), tc.notEN) {

@@ -360,7 +360,7 @@ const helpUsage = `Usage:
   kae relogin <tool> <account> --dry-run [--scope <scope>]
                                        preview the account's store and its use
   kae relogin claude <account> [--scope directory|global]
-                                       log in again to the current Claude account
+                                       log in again; outside bound dirs, the managed login
   kae relogin codex <account> [--scope shared-config] [--json]
                                       log in again to a managed shared-config store
   kae relogin codex <account> --browser-login prepare|apply|discard [--json]

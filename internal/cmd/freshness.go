@@ -1048,6 +1048,9 @@ func reloginRemedy(tool string) message {
 // accountLoginRemedy is the global login for accountName as a remedy clause, chosen
 // by active-ness as globalLoginRemedy says. Only for a tool with a login command.
 func accountLoginRemedy(tool, accountName string, active bool) message {
+	if tool == constants.ToolClaude {
+		return claudeReloginGuide(accountName)
+	}
 	if active {
 		return reloginRemedy(tool)
 	}
@@ -1061,6 +1064,12 @@ func accountLoginRemedy(tool, accountName string, active bool) message {
 // `kae relogin <tool>`, which keeps the new login live (docs/CLI.md § Recovery
 // guidance).
 func globalLoginRemedy(tool, accountName string, active bool) message {
+	if tool == constants.ToolClaude {
+		// The managed login is the one every Claude using the account reads,
+		// and its relogin checks the account itself (docs/CLI.md § Recovery
+		// guidance).
+		return claudeReloginGuide(accountName)
+	}
 	if loginCommand(tool) != nil {
 		return msgf("confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s",
 			accountName, accountLoginRemedy(tool, accountName, active))

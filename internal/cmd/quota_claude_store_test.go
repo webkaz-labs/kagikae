@@ -829,3 +829,85 @@ func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
 		})
 	}
 }
+
+// A refresh that cannot acquire the store (a re-login holds the account
+// lease) leaves the verified reading in place, and the listing, the quota
+// list and the watch row all show that one reading at its original time.
+func TestClaudeStoreQuotaFailedAcquisitionKeepsOneReadingAcrossViews(t *testing.T) {
+	reset5h, reset7d := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 3, 0, 0, 0, 0, time.UTC)
+	reading := []usagelimit.Window{
+		{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: reset5h},
+		{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 48, ResetsAt: reset7d},
+	}
+	app, capture, _ := claudeStoreQuotaFixture(t, true)
+	now := app.Now()
+	app.Now = func() time.Time { return now }
+	app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("a failed store acquisition fell back to a direct provider request")
+		return nil, errors.New("unexpected request")
+	})}
+	revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+	stubClaudeStoreRevision(t, func(int) (keychain.LoginItemRevision, error) { return revision, nil })
+	reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+		return claude.StoreQuota{Windows: reading, IdentityDigest: capture.ClaudeIdentityDigest, Started: true}, nil
+	})
+	collector := newQuotaCollector(app)
+	firstAt := now.UTC()
+	if report, _, err := collector.tickWithUsage(t.Context(), true, nil); err != nil || len(report.Accounts) != 1 || report.Accounts[0].State != constants.QuotaSampled {
+		t.Fatalf("first reading: %+v err=%v", report.Accounts, err)
+	}
+
+	pinned, err := app.withCanonicalClaudeData(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := pinned.acquireClaudeNativeLease(t.Context(), capture.Name, false, false)
+	if err != nil || held == nil {
+		t.Fatalf("could not hold the lease: %v", err)
+	}
+	t.Cleanup(held.Release)
+	now = now.Add(usageReadingTTL + time.Minute)
+
+	same := func(view string, windows []usagelimit.Window, observed time.Time) {
+		t.Helper()
+		if !slices.Equal(windows, reading) || !observed.Equal(firstAt) {
+			t.Errorf("%s shows windows %+v observed %v, want the first reading %v", view, windows, observed, firstAt)
+		}
+	}
+	listed := listClaudeStoreAccount(t, app, capture.Name)
+	if listed == nil || len(listed.Windows) != 2 {
+		t.Fatalf("listing lost the reading: %+v", listed)
+	}
+	listedAt, err := time.Parse(time.RFC3339, listed.ObservedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same("ls", listed.Windows, listedAt)
+
+	list, err := app.listQuotaAccounts(t.Context(), capture.Tool, false)
+	if err != nil || len(list.Accounts) != 1 {
+		t.Fatalf("quota list: rows=%+v err=%v", list.Accounts, err)
+	}
+	var listWindows []usagelimit.Window
+	for _, w := range list.Accounts[0].Windows {
+		listWindows = append(listWindows, usagelimit.Window{ID: w.ID, Minutes: w.Minutes, UsedPercent: w.UsedPercent, ResetsAt: w.ResetsAt})
+	}
+	same("quota list", listWindows, list.Accounts[0].ObservedAt)
+
+	report, samples, err := collector.collectUsage(t.Context(), true, false, nil)
+	if err != nil || len(report.Accounts) != 1 || len(samples) != 0 || report.Accounts[0].Usage == nil {
+		t.Fatalf("watch tick: rows=%+v samples=%d err=%v", report.Accounts, len(samples), err)
+	}
+	row := report.Accounts[0]
+	watchAt, err := time.Parse(time.RFC3339, row.Usage.ObservedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same("watch", row.Usage.Windows, watchAt)
+	if row.State == constants.QuotaSampled {
+		t.Errorf("watch reported a sample for a refresh that never read: %+v", row)
+	}
+	if *reads != 1 {
+		t.Errorf("client reads = %d, want 1 (the failed acquisition never started the client)", *reads)
+	}
+}

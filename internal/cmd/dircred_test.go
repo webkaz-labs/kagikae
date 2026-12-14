@@ -14,9 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // seedKeyringCodex configures codex's keyring store inside a bound directory, the
@@ -38,12 +36,11 @@ func TestWriteDirCredentialRefusesGlobalKeychainStore(t *testing.T) {
 	credDir := t.TempDir()
 	seedKeyringCodex(t, credDir)
 
-	fake := &runnertest.Fake{Code: 0}
+	fake := &securityFake{Code: 0}
 	var err error
-	runner.With(fake, func() {
-		err = app.writeDirCredential(context.Background(), testBackend(t, app),
-			constants.ToolCodex, "main", credDir, false)
-	})
+	useProc(app, fake)
+	err = app.writeDirCredential(context.Background(), testBackend(t, app),
+		constants.ToolCodex, "main", credDir, false)
 
 	if !errors.Is(err, errGlobalCredentialStore) {
 		t.Fatalf("a global credential store must be refused, got %v", err)
@@ -61,9 +58,8 @@ func TestWriteDirCredentialWritesDirScopedKeychainStore(t *testing.T) {
 	app := testApp(t, nil)
 	app.Env.GOOS = "darwin"
 	payload := `{"claudeAiOauth":{"accessToken":"` + mainToken + `","subscriptionType":"max"}}`
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
 	credDir := t.TempDir()
 
 	// A stale plaintext copy the tool left in the directory: the keychain branch
@@ -71,13 +67,12 @@ func TestWriteDirCredentialWritesDirScopedKeychainStore(t *testing.T) {
 	// restructure that made the identity unconditional runs it past this sweep.
 	writeFile(t, dirCredFile(app, constants.ToolClaude, "main", credDir), `{"claudeAiOauth":{"accessToken":"stale"}}`)
 
-	fake := &runnertest.Fake{Code: 0}
-	runner.With(fake, func() {
-		if err := app.writeDirCredential(context.Background(), testBackend(t, app),
-			constants.ToolClaude, "main", credDir, false); err != nil {
-			t.Fatalf("writeDirCredential: %v", err)
-		}
-	})
+	fake := &securityFake{Code: 0}
+	useProc(app, fake)
+	if err := app.writeDirCredential(context.Background(), testBackend(t, app),
+		constants.ToolClaude, "main", credDir, false); err != nil {
+		t.Fatalf("writeDirCredential: %v", err)
+	}
 	// Namespaced by the **credential** store, not by the config dir kae pointed the
 	// tool's home at. Both are asserted: the item claude reads is the one named after
 	// the credential variable, and writing to the config dir's name instead would put
@@ -479,12 +474,11 @@ func TestPrepareBondWarnsOnGlobalStoreAndKeepsBinding(t *testing.T) {
 	entries := app.modeIsolationEntries(mustBindMode(t, modeShared), []runTarget{{Tool: constants.ToolCodex, Account: "main"}}, pinID)
 	bondDir := app.Paths.SharedDir(pinID, constants.ToolCodex)
 
-	fake := &runnertest.Fake{Code: 0}
+	fake := &securityFake{Code: 0}
 	var err error
-	runner.With(fake, func() {
-		err = app.prepareIsolationDirs(modeShared, entries, func(tool, account string) (string, error) {
-			return app.prepareBond(ctx, be, tool, account, pinID, false)
-		})
+	useProc(app, fake)
+	err = app.prepareIsolationDirs(modeShared, entries, func(tool, account string) (string, error) {
+		return app.prepareBond(ctx, be, tool, account, pinID, false)
 	})
 	if err != nil {
 		t.Fatalf("a global credential store must warn, not fail the bind: %v", err)

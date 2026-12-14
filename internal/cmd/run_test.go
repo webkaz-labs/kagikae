@@ -117,22 +117,20 @@ func TestClaudeIsolatedLaunchPreservesKeychainFallback(t *testing.T) {
 	app.Env.GOOS = "darwin"
 	expiry := expiryIn(app, 4*time.Hour)
 	captured := claudeOAuthPayload(mainToken, expiry)
-	runner.With(&runnertest.Fake{Stdout: captured}, func() {
-		captureClaude(t, app, name, mainToken)
-	})
+	useProc(app, &securityFake{Stdout: captured})
+	captureClaude(t, app, name, mainToken)
 	fallback := claudeOAuthPayload(refreshedToken, expiry)
 	path := filepath.Join(app.Paths.CredStoreDir(tool, name), ".credentials.json")
 	writeFile(t, path, fallback)
 	be := testBackend(t, app)
 	before := snapshotPayload(t, app, be, tool, name)
 	home := app.Paths.GlobalIsolatedHomeDir(tool, name)
-	missing := &runnertest.Fake{Stderr: "security: could not be found", Code: 44}
-	runner.With(missing, func() {
-		err := app.materializeDirCredential(t.Context(), be, tool, name, home, false, dirCredentialClaudeIsolatedRun)
-		if code := exitOf(err); code != constants.ExitUnsafeRefused {
-			t.Fatalf("prepare exited %d, want %d", code, constants.ExitUnsafeRefused)
-		}
-	})
+	missing := &securityFake{Stderr: "security: could not be found", Code: 44}
+	useProc(app, missing)
+	err := app.materializeDirCredential(t.Context(), be, tool, name, home, false, dirCredentialClaudeIsolatedRun)
+	if code := exitOf(err); code != constants.ExitUnsafeRefused {
+		t.Fatalf("prepare exited %d, want %d", code, constants.ExitUnsafeRefused)
+	}
 	if missing.Name != "security" || !slices.Contains(missing.Args, "find-generic-password") {
 		t.Fatal("the missing Keychain item must be checked without writing credentials")
 	}
@@ -1141,9 +1139,8 @@ func TestLoginRestoreFollowsAStoreTheChildMoved(t *testing.T) {
 
 	var code int
 	var out string
-	runner.With(sim, func() {
-		code, out = captureStdout(t, func() int { return runLogin(ctx, app, opts, "codex", "side", true) })
-	})
+	useProc(app, sim)
+	code, out = captureStdout(t, func() int { return runLogin(ctx, app, opts, "codex", "side", true) })
 	mustExit(t, constants.ExitOK, code, out)
 
 	// The login was captured from the item the child created, not reported as

@@ -11,7 +11,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -643,21 +642,20 @@ func TestRollbackKeychainCacheStartsUnderTheLocks(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	var reads int
-	runner.With(sim, func() {
-		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolCodex, "main") })
-		mustExit(t, constants.ExitOK, code, out)
-		sim.payload = codexChatGPTAuth(residentSide, "codex-side-token")
-		code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolCodex, "side") })
-		mustExit(t, constants.ExitOK, code, out)
-		// The newest backup records side; main is live after the switch.
-		code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolCodex, "main") })
-		mustExit(t, constants.ExitOK, code, out)
+	useProc(app, sim)
+	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolCodex, "main") })
+	mustExit(t, constants.ExitOK, code, out)
+	sim.payload = codexChatGPTAuth(residentSide, "codex-side-token")
+	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolCodex, "side") })
+	mustExit(t, constants.ExitOK, code, out)
+	// The newest backup records side; main is live after the switch.
+	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolCodex, "main") })
+	mustExit(t, constants.ExitOK, code, out)
 
-		before := sim.readW
-		code, stdout, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
-		mustExit(t, constants.ExitOK, code, stdout+stderr)
-		reads = sim.readW - before
-	})
+	before := sim.readW
+	code, stdout, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
+	mustExit(t, constants.ExitOK, code, stdout+stderr)
+	reads = sim.readW - before
 	if !strings.Contains(sim.payload, residentSide) {
 		t.Fatal("the rollback did not restore side")
 	}

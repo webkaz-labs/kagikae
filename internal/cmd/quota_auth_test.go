@@ -19,10 +19,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -315,7 +313,7 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 			}
 			counter := &countingBackend{Backend: be, gets: map[string]int{}}
 			app.backendForTest = counter
-			fake := &runnertest.Fake{Code: 51, Stderr: "User interaction is not allowed. PRIVATE-KEYCHAIN-ERROR"}
+			fake := &securityFake{Code: 51, Stderr: "User interaction is not allowed. PRIVATE-KEYCHAIN-ERROR"}
 			if tc.absent {
 				fake.Stderr = "The specified item could not be found in the keychain."
 			}
@@ -330,22 +328,21 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 			ticks := make(chan time.Time)
 			var code int
 			var raw string
-			runner.With(fake, func() {
-				code, raw = captureStdout(t, func() int {
-					opts := commonOpts{Format: formatJSON}
-					if tc.localOnly {
-						return runLocalQuotaWatch(t.Context(), app, opts, ticks, refresh)
-					}
-					if tc.human {
-						opts.Format = formatText
-					}
-					flags := quotaFlags{includeLocalUsage: !tc.human && !tc.savedReading}
-					switch tc.trial {
-					case "live-file":
-						flags.codexLiveFile = true
-					}
-					return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, flags, refresh)
-				})
+			useProc(app, fake)
+			code, raw = captureStdout(t, func() int {
+				opts := commonOpts{Format: formatJSON}
+				if tc.localOnly {
+					return runLocalQuotaWatch(t.Context(), app, opts, ticks, refresh)
+				}
+				if tc.human {
+					opts.Format = formatText
+				}
+				flags := quotaFlags{includeLocalUsage: !tc.human && !tc.savedReading}
+				switch tc.trial {
+				case "live-file":
+					flags.codexLiveFile = true
+				}
+				return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, flags, refresh)
 			})
 			if code != constants.ExitOK || strings.Contains(raw, "PRIVATE-KEYCHAIN-ERROR") || strings.Contains(raw, ref) {
 				t.Fatalf("unsafe or failed stream: exit=%d output=%s", code, raw)

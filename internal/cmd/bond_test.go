@@ -13,9 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // The set of must-be-private files is one literal now
@@ -494,9 +492,8 @@ func TestPrepareBondDarwinWritesPerDirKeychainItem(t *testing.T) {
 
 	// Capture under the keychain driver so the snapshot holds the verbatim
 	// keychain payload the apply path writes back.
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
 
 	cwd := t.TempDir()
 	pinID := paths.PinID(cwd)
@@ -507,13 +504,12 @@ func TestPrepareBondDarwinWritesPerDirKeychainItem(t *testing.T) {
 	// before the credential split put it — the sweep has to reach that one too.
 	writeFile(t, filepath.Join(bondDir, ".credentials.json"), payload)
 
-	fake := &runnertest.Fake{Code: 0}
-	runner.With(fake, func() {
-		if _, err := app.prepareBond(context.Background(), testBackend(t, app),
-			constants.ToolClaude, "main", pinID, false); err != nil {
-			t.Fatalf("prepareBond: %v", err)
-		}
-	})
+	fake := &securityFake{Code: 0}
+	useProc(app, fake)
+	if _, err := app.prepareBond(context.Background(), testBackend(t, app),
+		constants.ToolClaude, "main", pinID, false); err != nil {
+		t.Fatalf("prepareBond: %v", err)
+	}
 
 	wantService := claude.KeychainService + "-" + sha8Of(app.credStoreDir(constants.ToolClaude, "main"))
 	if fake.Name != "security" {
@@ -536,20 +532,18 @@ func TestPrepareBondDarwinKeychainWriteFailureIsNotDowngraded(t *testing.T) {
 	app.Env.GOOS = "darwin"
 	setupBondHome(t, app)
 	payload := `{"claudeAiOauth":{"accessToken":"` + mainToken + `","subscriptionType":"max"}}`
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
 
 	cwd := t.TempDir()
 	pinID := paths.PinID(cwd)
 	bondDir := app.Paths.SharedDir(pinID, constants.ToolClaude)
 
-	runner.With(&runnertest.Fake{Stderr: "keychain is locked", Code: 1}, func() {
-		if _, err := app.prepareBond(context.Background(), testBackend(t, app),
-			constants.ToolClaude, "main", pinID, false); err == nil {
-			t.Fatal("a failed keychain write must be reported, not downgraded to a file write")
-		}
-	})
+	useProc(app, &securityFake{Stderr: "keychain is locked", Code: 1})
+	if _, err := app.prepareBond(context.Background(), testBackend(t, app),
+		constants.ToolClaude, "main", pinID, false); err == nil {
+		t.Fatal("a failed keychain write must be reported, not downgraded to a file write")
+	}
 	if _, err := os.Stat(filepath.Join(bondDir, ".credentials.json")); !os.IsNotExist(err) {
 		t.Error("a failed keychain write must not leave a plaintext credential behind")
 	}

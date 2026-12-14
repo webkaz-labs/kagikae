@@ -286,11 +286,13 @@ func TestDoctorPlaintextFallbackLeavesTheVerdict(t *testing.T) {
 	app := plaintextFallbackApp(t, nil)
 	path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 	removeIfPresent(t, path)
-	fake := &runnertest.Fake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
+	fake := &securityFake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
 	var without, with *doctorReport
-	runner.With(fake, func() { without = buildDoctor(context.Background(), app, "", doctorOptIns{}) })
+	useProc(app, fake)
+	without = buildDoctor(context.Background(), app, "", doctorOptIns{})
 	writeFile(t, path, plaintextClaudeCredential("main-uuid", "org-1"))
-	runner.With(fake, func() { with = buildDoctor(context.Background(), app, "", doctorOptIns{}) })
+	useProc(app, fake)
+	with = buildDoctor(context.Background(), app, "", doctorOptIns{})
 	if _, found := findCheck(without, constants.CheckPlaintextFallback); found {
 		t.Fatalf("no file, yet plaintext_fallback: %+v", without.Checks)
 	}
@@ -460,38 +462,37 @@ func TestSwitchWarnsOfPlaintextClaudeCredential(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sim := &keychainSim{present: true, account: "me", payload: `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`}
-			runner.With(sim, func() {
-				app := testApp(t, map[string]string{"USER": "me"})
-				app.Env.GOOS = "darwin"
-				ctx := context.Background()
-				for _, name := range []string{"main", "side"} {
-					if code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, name) }); code != constants.ExitOK {
-						t.Fatalf("capture %s: %s", name, out)
-					}
+			app := testApp(t, map[string]string{"USER": "me"})
+			useProc(app, sim)
+			app.Env.GOOS = "darwin"
+			ctx := context.Background()
+			for _, name := range []string{"main", "side"} {
+				if code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, name) }); code != constants.ExitOK {
+					t.Fatalf("capture %s: %s", name, out)
 				}
-				path, want := filepath.Join(app.Env.Home, ".claude", ".credentials.json"), "~/.claude/.credentials.json"
-				if tc.store != "" {
-					path = filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, tc.store), ".credentials.json")
-					want = app.displayPath(path)
+			}
+			path, want := filepath.Join(app.Env.Home, ".claude", ".credentials.json"), "~/.claude/.credentials.json"
+			if tc.store != "" {
+				path = filepath.Join(app.Paths.CredStoreDir(constants.ToolClaude, tc.store), ".credentials.json")
+				want = app.displayPath(path)
+			}
+			if !tc.absent {
+				writeFile(t, path, plaintextClaudeCredential("alt-uuid", "org-1"))
+			}
+			code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, tc.opts, constants.ToolClaude, "main") })
+			mustExit(t, constants.ExitOK, code, out)
+			line := fmt.Sprintf(warning, want)
+			if got := strings.Contains(stderr, "kae: warning: claude: "+line); got != tc.wantErr {
+				t.Errorf("stderr warning = %v, want %v: %q", got, tc.wantErr, stderr)
+			}
+			if got := strings.Contains(out, line); got != tc.wantOut {
+				t.Errorf("stdout warning = %v, want %v: %q", got, tc.wantOut, out)
+			}
+			for _, secret := range []string{plaintextAccessCanary, plaintextRefreshCanary, "alt-uuid", "org-1"} {
+				if strings.Contains(out+stderr, secret) {
+					t.Errorf("output carries %q: %q %q", secret, out, stderr)
 				}
-				if !tc.absent {
-					writeFile(t, path, plaintextClaudeCredential("alt-uuid", "org-1"))
-				}
-				code, out, stderr := captureBoth(t, func() int { return runSwitch(ctx, app, tc.opts, constants.ToolClaude, "main") })
-				mustExit(t, constants.ExitOK, code, out)
-				line := fmt.Sprintf(warning, want)
-				if got := strings.Contains(stderr, "kae: warning: claude: "+line); got != tc.wantErr {
-					t.Errorf("stderr warning = %v, want %v: %q", got, tc.wantErr, stderr)
-				}
-				if got := strings.Contains(out, line); got != tc.wantOut {
-					t.Errorf("stdout warning = %v, want %v: %q", got, tc.wantOut, out)
-				}
-				for _, secret := range []string{plaintextAccessCanary, plaintextRefreshCanary, "alt-uuid", "org-1"} {
-					if strings.Contains(out+stderr, secret) {
-						t.Errorf("output carries %q: %q %q", secret, out, stderr)
-					}
-				}
-			})
+			}
 		})
 	}
 }

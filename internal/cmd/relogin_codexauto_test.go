@@ -10,11 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
+
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -24,8 +25,8 @@ import (
 // needing stateful command simulation define their own fakes").
 type autoStoreKeychain struct{ payload string }
 
-func (f *autoStoreKeychain) Run(ctx context.Context, req runner.Request) runner.Result {
-	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+func (f *autoStoreKeychain) Run(ctx context.Context, req proc.Request) proc.Result {
+	return runnertest.AnswerProc(ctx, req, f.answer, f.answerInput)
 }
 
 func (f *autoStoreKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -79,27 +80,26 @@ func TestReloginResolvesTheStoreAgainAfterTheFlow(t *testing.T) {
 	fake := &autoStoreKeychain{}
 	var code int
 	var stderr string
-	runner.With(fake, func() {
-		c, out := captureStdout(t, func() int {
-			return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
-		})
-		mustExit(t, constants.ExitOK, c, out)
-		dir := pinHere(t, app, modeShared)
-		storeDir := app.Paths.SharedDir(paths.PinID(dir), constants.ToolCodex)
-		// No item and no file: the ordinary state of a bound directory codex has not run
-		// in yet, and the one where the two specs disagree about what "absent" means.
-		if err := os.Remove(filepath.Join(storeDir, "auth.json")); err != nil {
-			t.Fatal(err)
-		}
-		// codex's first save creates the item and leaves no file, so nothing the
-		// pre-login spec points at ever changes.
-		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-			fake.payload = `{"tokens":{"access_token":"codex-relogged"}}`
-			return 0, nil
-		})
-		code, _, stderr = captureBoth(t, func() int {
-			return runRelogin(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex)
-		})
+	useProc(app, fake)
+	c, out := captureStdout(t, func() int {
+		return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
+	})
+	mustExit(t, constants.ExitOK, c, out)
+	dir := pinHere(t, app, modeShared)
+	storeDir := app.Paths.SharedDir(paths.PinID(dir), constants.ToolCodex)
+	// No item and no file: the ordinary state of a bound directory codex has not run
+	// in yet, and the one where the two specs disagree about what "absent" means.
+	if err := os.Remove(filepath.Join(storeDir, "auth.json")); err != nil {
+		t.Fatal(err)
+	}
+	// codex's first save creates the item and leaves no file, so nothing the
+	// pre-login spec points at ever changes.
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		fake.payload = `{"tokens":{"access_token":"codex-relogged"}}`
+		return 0, nil
+	})
+	code, _, stderr = captureBoth(t, func() int {
+		return runRelogin(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex)
 	})
 	if code == constants.ExitAuthUnchanged {
 		t.Fatalf("the login landed in the store codex moved to; comparing through the abandoned one calls it unchanged: %s", stderr)
@@ -117,8 +117,8 @@ type recordingKeychain struct {
 	calls   [][]string
 }
 
-func (f *recordingKeychain) Run(ctx context.Context, req runner.Request) runner.Result {
-	return runnertest.Answer(ctx, req, f.answer, f.answerInput)
+func (f *recordingKeychain) Run(ctx context.Context, req proc.Request) proc.Result {
+	return runnertest.AnswerProc(ctx, req, f.answer, f.answerInput)
 }
 
 func (f *recordingKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -170,17 +170,16 @@ func TestReloginRefusesUnreadableKeychainCredentialBeforeFlow(t *testing.T) {
 			writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"),
 				"model = \"gpt-5.4\"\ncli_auth_credentials_store = \"auto\"\n")
 			var dir, storeDir string
-			runner.With(&autoStoreKeychain{}, func() {
-				c, out := captureStdout(t, func() int {
-					return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
-				})
-				mustExit(t, constants.ExitOK, c, out)
-				dir = pinHere(t, app, modeShared)
-				storeDir = app.Paths.SharedDir(paths.PinID(dir), constants.ToolCodex)
-				if err := os.Remove(filepath.Join(storeDir, "auth.json")); err != nil {
-					t.Fatal(err)
-				}
+			useProc(app, &autoStoreKeychain{})
+			c, out := captureStdout(t, func() int {
+				return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
 			})
+			mustExit(t, constants.ExitOK, c, out)
+			dir = pinHere(t, app, modeShared)
+			storeDir = app.Paths.SharedDir(paths.PinID(dir), constants.ToolCodex)
+			if err := os.Remove(filepath.Join(storeDir, "auth.json")); err != nil {
+				t.Fatal(err)
+			}
 			// The item's account attribute, derived the way codex derives it: `cli|`
 			// and 16 hex characters of sha256 over the resolved store path.
 			resolved, err := filepath.EvalSymlinks(storeDir)
@@ -199,35 +198,34 @@ func TestReloginRefusesUnreadableKeychainCredentialBeforeFlow(t *testing.T) {
 				return 0, nil
 			})
 			fake := &recordingKeychain{payload: arm.payload}
-			runner.With(fake, func() {
-				_, sp, err := app.preservationOrigin(ctx, dir, constants.ToolCodex)
-				if err != nil || sp.Kind != constants.KindKeychain || sp.Target != codex.KeychainService ||
-					!sp.KeychainMatchAccount || sp.KeychainAccount != wantAccount {
-					t.Fatalf("the store does not resolve to its keychain item %q/%q: %+v %v", codex.KeychainService, wantAccount, sp, err)
-				}
-				formats := []string{formatText, formatJSON}
+			useProc(app, fake)
+			_, sp, err := app.preservationOrigin(ctx, dir, constants.ToolCodex)
+			if err != nil || sp.Kind != constants.KindKeychain || sp.Target != codex.KeychainService ||
+				!sp.KeychainMatchAccount || sp.KeychainAccount != wantAccount {
+				t.Fatalf("the store does not resolve to its keychain item %q/%q: %+v %v", codex.KeychainService, wantAccount, sp, err)
+			}
+			formats := []string{formatText, formatJSON}
+			if !arm.refused {
+				formats = formats[:1]
+			}
+			for _, format := range formats {
+				code, out, stderr := captureBoth(t, func() int {
+					return runRelogin(ctx, app, commonOpts{Format: format}, constants.ToolCodex)
+				})
 				if !arm.refused {
-					formats = formats[:1]
-				}
-				for _, format := range formats {
-					code, out, stderr := captureBoth(t, func() int {
-						return runRelogin(ctx, app, commonOpts{Format: format}, constants.ToolCodex)
-					})
-					if !arm.refused {
-						if code == constants.ExitUnsafeRefused || launched != 1 || !strings.Contains(stderr, "preserved the existing credential") {
-							t.Fatalf("a readable item was not preserved and logged in (exit %d, launched %d): %s", code, launched, out+stderr)
-						}
-						continue
+					if code == constants.ExitUnsafeRefused || launched != 1 || !strings.Contains(stderr, "preserved the existing credential") {
+						t.Fatalf("a readable item was not preserved and logged in (exit %d, launched %d): %s", code, launched, out+stderr)
 					}
-					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-					for _, want := range []string{"keychain item", codex.KeychainService, wantAccount, "kae left it unchanged", "did not start the login flow"} {
-						if !strings.Contains(out+stderr, want) {
-							t.Fatalf("refusal lacks %q: %s", want, out+stderr)
-						}
-					}
-					assertNoCredentialFragment(t, out+stderr)
+					continue
 				}
-			})
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				for _, want := range []string{"keychain item", codex.KeychainService, wantAccount, "kae left it unchanged", "did not start the login flow"} {
+					if !strings.Contains(out+stderr, want) {
+						t.Fatalf("refusal lacks %q: %s", want, out+stderr)
+					}
+				}
+				assertNoCredentialFragment(t, out+stderr)
+			}
 			payloadReads := 0
 			for _, call := range fake.calls {
 				if call[0] != "security" {

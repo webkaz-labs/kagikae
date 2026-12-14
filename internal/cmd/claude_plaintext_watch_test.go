@@ -14,8 +14,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/extern/proc"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // The ways TestQuotaWatchMovesAnUnusedPlaintextCredential runs a watch.
@@ -126,13 +124,12 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 			if refresh == nil {
 				close(ticks)
 			}
-			security := &recordingSecurity{Fake: runnertest.Fake{}}
+			security := &securityFake{}
 			var code int
 			var raw string
-			runner.With(security, func() {
-				code, raw = captureStdout(t, func() int {
-					return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, flags, refresh)
-				})
+			useProc(app, security)
+			code, raw = captureStdout(t, func() int {
+				return runQuotaWatchWithUsage(t.Context(), app, opts, ticks, flags, refresh)
 			})
 			assertNoClaudeItemWrite(t, security)
 			// The JSON names absolute paths by contract; nothing read from a file.

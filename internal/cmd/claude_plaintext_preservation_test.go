@@ -11,26 +11,12 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
-
-// recordingSecurity answers every subprocess with its Fake's reply and keeps
-// each argv, so a test can assert what was never asked.
-type recordingSecurity struct {
-	runnertest.Fake
-	calls [][]string
-}
-
-func (r *recordingSecurity) Run(ctx context.Context, req runner.Request) runner.Result {
-	r.calls = append(r.calls, append([]string{req.Name}, req.Args...))
-	return r.Fake.Run(ctx, req)
-}
 
 // assertNoClaudeItemWrite fails when kae asked security to write any item of
 // Claude's own service (docs/CREDENTIAL-RULES.md § Moving Claude's plaintext
 // fallback into preservation).
-func assertNoClaudeItemWrite(t *testing.T, r *recordingSecurity) {
+func assertNoClaudeItemWrite(t *testing.T, r *securityFake) {
 	t.Helper()
 	for _, call := range r.calls {
 		if slices.Contains(call, "add-generic-password") && strings.HasPrefix(valueAfter(call, "-s"), "Claude Code-credentials") {
@@ -122,13 +108,12 @@ func TestClaudePlaintextRestore(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 			}
-			security := &recordingSecurity{Fake: runnertest.Fake{Code: 1}}
+			security := &securityFake{Code: 1}
 			var code int
 			var out string
-			runner.With(security, func() {
-				code, out = captureStdout(t, func() int {
-					return runPreservation(context.Background(), app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, "restore", record.ID)
-				})
+			useProc(app, security)
+			code, out = captureStdout(t, func() int {
+				return runPreservation(context.Background(), app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, "restore", record.ID)
 			})
 			mustExit(t, tc.wantExit, code, out)
 			assertNoClaudeItemWrite(t, security)

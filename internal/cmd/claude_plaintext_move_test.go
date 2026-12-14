@@ -16,9 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 const keychainItemMissing = "security: The specified item could not be found in the keychain.\n"
@@ -35,7 +33,7 @@ const undatedClaudeCredential = `{"claudeAiOauth":{"accessToken":"` + plaintextA
 type plaintextMoveRun struct {
 	err      error
 	stderr   string
-	security *recordingSecurity
+	security *securityFake
 }
 
 // launchClaudeOverPlaintext runs a launch's Keychain check, answering answer,
@@ -43,16 +41,15 @@ type plaintextMoveRun struct {
 func launchClaudeOverPlaintext(t *testing.T, app *App, answer proc.Result, itemCode int) plaintextMoveRun {
 	t.Helper()
 	stubLoginKeychain(t, app, answer)
-	security := &recordingSecurity{Fake: runnertest.Fake{Code: itemCode}}
+	security := &securityFake{Code: itemCode}
 	if itemCode != 0 {
 		security.Stderr = keychainItemMissing
 	}
 	var run plaintextMoveRun
-	runner.With(security, func() {
-		_, run.stderr = captureStderr(t, func() int {
-			run.err = app.prepareClaudeLaunch(context.Background(), constants.ToolClaude)
-			return 0
-		})
+	useProc(app, security)
+	_, run.stderr = captureStderr(t, func() int {
+		run.err = app.prepareClaudeLaunch(context.Background(), constants.ToolClaude)
+		return 0
 	})
 	run.security = security
 	return run

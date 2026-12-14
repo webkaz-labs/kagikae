@@ -17,8 +17,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // prunableApp is the shared setup of the sweep tests: a temp-HOME app on the
@@ -61,11 +59,10 @@ func TestPruneDirCredentialsRemovesSupersededItem(t *testing.T) {
 	mkdirs(t, stale, bound)
 
 	const tombstone = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}`
-	fake := &runnertest.Fake{Stdout: tombstone, Code: 0}
+	fake := &securityFake{Stdout: tombstone, Code: 0}
 	var lines []message
-	runner.With(fake, func() {
-		lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{bound: true}, fragmentInfo{}, false)
-	})
+	useProc(app, fake)
+	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{bound: true}, fragmentInfo{}, false)
 
 	args := strings.Join(fake.Args, " ")
 	if !strings.Contains(args, "delete-generic-password") || !strings.Contains(args, sha8Of(stale)) {
@@ -97,15 +94,14 @@ func TestPruneDirCredentialsKeepsARevokedLookingCopyWithALiveDeadline(t *testing
 			bound := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
 			mkdirs(t, stale, bound)
 
-			fake := &runnertest.Fake{Stdout: `{"claudeAiOauth":` + oauth + `}`, Code: 0}
+			fake := &securityFake{Stdout: `{"claudeAiOauth":` + oauth + `}`, Code: 0}
 			var lines []message
 			var stderr string
-			runner.With(fake, func() {
-				_, stderr = captureStderr(t, func() int {
-					lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "",
-						map[string]bool{bound: true}, fragmentInfo{}, false)
-					return 0
-				})
+			useProc(app, fake)
+			_, stderr = captureStderr(t, func() int {
+				lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "",
+					map[string]bool{bound: true}, fragmentInfo{}, false)
+				return 0
 			})
 			if strings.Contains(strings.Join(fake.Args, " "), "delete-generic-password") {
 				t.Fatalf("a copy kae cannot judge must be kept, not deleted: %v", fake.Args)
@@ -131,48 +127,47 @@ func TestPruneDirCredentialsDeletesALostAccountsCopyOnlyWhenPurging(t *testing.T
 	for _, purging := range []bool{false, true} {
 		t.Run(map[bool]string{false: "housekeeping", true: "purge"}[purging], func(t *testing.T) {
 			sim := &keychainSim{}
-			runner.With(sim, func() {
-				app := testApp(t, map[string]string{"USER": "me"})
-				app.Env.GOOS = "darwin"
-				// Captured, then removed, so the item exists under the account claude's own
-				// rule derives while the snapshot is gone — what `rm` and `rename` both leave.
-				captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
-				if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "side")); err != nil {
-					t.Fatal(err)
-				}
-				pinID := paths.PinID(t.TempDir())
-				stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
-				mkdirs(t, stale)
-				sim.payload = claudeOAuthPayload("sk-ant-oat01-REFRESHED-cccc", app.Now().Add(8*time.Hour))
-				sim.ops = nil
+			app := testApp(t, map[string]string{"USER": "me"})
+			useProc(app, sim)
+			app.Env.GOOS = "darwin"
+			// Captured, then removed, so the item exists under the account claude's own
+			// rule derives while the snapshot is gone — what `rm` and `rename` both leave.
+			captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
+			if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "side")); err != nil {
+				t.Fatal(err)
+			}
+			pinID := paths.PinID(t.TempDir())
+			stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
+			mkdirs(t, stale)
+			sim.payload = claudeOAuthPayload("sk-ant-oat01-REFRESHED-cccc", app.Now().Add(8*time.Hour))
+			sim.ops = nil
 
-				var lines []message
-				_, stderr := captureStderr(t, func() int {
-					lines = app.pruneDirCredentials(context.Background(), testBackend(t, app),
-						pinID, "", nil, fragmentInfo{}, purging)
-					return 0
-				})
-
-				deleted := strings.Contains(strings.Join(sim.ops, ","), "delete")
-				if deleted != purging {
-					t.Fatalf("purging=%v: deleted=%v (ops %v)", purging, deleted, sim.ops)
-				}
-				if len(lines) != map[bool]int{false: 0, true: 1}[purging] {
-					t.Fatalf("purging=%v: reported %v", purging, lines)
-				}
-				// Asserted per direction, because accepting either message in both made the
-				// test pass on a run that fell into the wrong branch entirely.
-				want := "left in place"
-				if purging {
-					want = "deleted without being kept anywhere"
-				}
-				if !strings.Contains(stderr, want) {
-					t.Fatalf("purging=%v: stderr must say %q: %q", purging, want, stderr)
-				}
-				if !purging && !strings.Contains(stderr, "kae unpin --purge") {
-					t.Fatalf("housekeeping must name the command that would remove it: %q", stderr)
-				}
+			var lines []message
+			_, stderr := captureStderr(t, func() int {
+				lines = app.pruneDirCredentials(context.Background(), testBackend(t, app),
+					pinID, "", nil, fragmentInfo{}, purging)
+				return 0
 			})
+
+			deleted := strings.Contains(strings.Join(sim.ops, ","), "delete")
+			if deleted != purging {
+				t.Fatalf("purging=%v: deleted=%v (ops %v)", purging, deleted, sim.ops)
+			}
+			if len(lines) != map[bool]int{false: 0, true: 1}[purging] {
+				t.Fatalf("purging=%v: reported %v", purging, lines)
+			}
+			// Asserted per direction, because accepting either message in both made the
+			// test pass on a run that fell into the wrong branch entirely.
+			want := "left in place"
+			if purging {
+				want = "deleted without being kept anywhere"
+			}
+			if !strings.Contains(stderr, want) {
+				t.Fatalf("purging=%v: stderr must say %q: %q", purging, want, stderr)
+			}
+			if !purging && !strings.Contains(stderr, "kae unpin --purge") {
+				t.Fatalf("housekeeping must name the command that would remove it: %q", stderr)
+			}
 		})
 	}
 }
@@ -183,43 +178,42 @@ func TestPruneDirCredentialsDeletesALostAccountsCopyOnlyWhenPurging(t *testing.T
 // review, round 3).
 func TestPruneDirCredentialsKeepsWhenTheSnapshotPayloadIsUnreadable(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
-		// The snapshot still declares its payload; the payload itself is gone from the
-		// backend, which is the state `doctor secret_missing` reports.
-		be := testBackend(t, app)
-		acc, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "side"))
-		if err != nil || !found {
-			t.Fatalf("load side: found=%v err=%v", found, err)
-		}
-		if err := be.Delete(ctx, acc.Artifacts[credentialArtifactName(constants.ToolClaude)].SecretRef); err != nil {
-			t.Fatal(err)
-		}
-		pinID := paths.PinID(t.TempDir())
-		stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
-		mkdirs(t, stale)
-		sim.payload = claudeOAuthPayload("sk-ant-oat01-REFRESHED-cccc", app.Now().Add(8*time.Hour))
-		sim.ops = nil
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
+	// The snapshot still declares its payload; the payload itself is gone from the
+	// backend, which is the state `doctor secret_missing` reports.
+	be := testBackend(t, app)
+	acc, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "side"))
+	if err != nil || !found {
+		t.Fatalf("load side: found=%v err=%v", found, err)
+	}
+	if err := be.Delete(ctx, acc.Artifacts[credentialArtifactName(constants.ToolClaude)].SecretRef); err != nil {
+		t.Fatal(err)
+	}
+	pinID := paths.PinID(t.TempDir())
+	stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
+	mkdirs(t, stale)
+	sim.payload = claudeOAuthPayload("sk-ant-oat01-REFRESHED-cccc", app.Now().Add(8*time.Hour))
+	sim.ops = nil
 
-		var lines []message
-		_, stderr := captureStderr(t, func() int {
-			lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, true)
-			return 0
-		})
-
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a copy a later run could still harvest must not be deleted: %v", sim.ops)
-		}
-		if len(lines) != 0 {
-			t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
-		}
-		if !strings.Contains(stderr, "could not read snapshot") {
-			t.Fatalf("the branch that kept it must be the one that says so: %q", stderr)
-		}
+	var lines []message
+	_, stderr := captureStderr(t, func() int {
+		lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, true)
+		return 0
 	})
+
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a copy a later run could still harvest must not be deleted: %v", sim.ops)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
+	}
+	if !strings.Contains(stderr, "could not read snapshot") {
+		t.Fatalf("the branch that kept it must be the one that says so: %q", stderr)
+	}
 }
 
 // The opposite: a store kae cannot *read* is kept. An unrecognized payload is what
@@ -234,41 +228,40 @@ func TestPruneDirCredentialsKeepsWhenTheSnapshotPayloadIsUnreadable(t *testing.T
 // names. Only a double that tells `-w` from an attributes read reaches the gate.
 func TestPruneDirCredentialsKeepsUnreadableCredential(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		// Captured first, so the item exists under the account claude's own rule derives
-		// rather than one this test made up: the sweep probes attributes with that
-		// account, and a hand-set one answers "absent" and skips the gate entirely.
-		captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
-		pinID := paths.PinID(t.TempDir())
-		stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
-		mkdirs(t, stale)
-		// Then the payload becomes one kae cannot judge: it is claude's shape, so the
-		// artifact layer's structure guard passes it through, but it carries no deadline,
-		// so nothing can order it against the snapshot. A payload the structure guard
-		// *rejects* lands in the same state by a different route (the read errors), which
-		// is why this fixture is the one that reaches the branch — measured, because the
-		// rejected-shape fixture passed this test without ever getting there.
-		sim.payload = `{"claudeAiOauth":{"accessToken":"a","refreshToken":"r"}}`
-		sim.ops = nil
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	// Captured first, so the item exists under the account claude's own rule derives
+	// rather than one this test made up: the sweep probes attributes with that
+	// account, and a hand-set one answers "absent" and skips the gate entirely.
+	captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
+	pinID := paths.PinID(t.TempDir())
+	stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
+	mkdirs(t, stale)
+	// Then the payload becomes one kae cannot judge: it is claude's shape, so the
+	// artifact layer's structure guard passes it through, but it carries no deadline,
+	// so nothing can order it against the snapshot. A payload the structure guard
+	// *rejects* lands in the same state by a different route (the read errors), which
+	// is why this fixture is the one that reaches the branch — measured, because the
+	// rejected-shape fixture passed this test without ever getting there.
+	sim.payload = `{"claudeAiOauth":{"accessToken":"a","refreshToken":"r"}}`
+	sim.ops = nil
 
-		var lines []message
-		_, stderr := captureStderr(t, func() int {
-			lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", nil, fragmentInfo{}, false)
-			return 0
-		})
-
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a credential kae cannot read must not be deleted: %v", sim.ops)
-		}
-		if len(lines) != 0 {
-			t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
-		}
-		if !strings.Contains(stderr, "cannot read") {
-			t.Fatalf("keeping it must be explained: %q", stderr)
-		}
+	var lines []message
+	_, stderr := captureStderr(t, func() int {
+		lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", nil, fragmentInfo{}, false)
+		return 0
 	})
+
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a credential kae cannot read must not be deleted: %v", sim.ops)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
+	}
+	if !strings.Contains(stderr, "cannot read") {
+		t.Fatalf("keeping it must be explained: %q", stderr)
+	}
 }
 
 // Two stores a sweep must never touch: one the binding still points at, and one
@@ -282,11 +275,10 @@ func TestPruneDirCredentialsSkipsBoundAndUnbindableStores(t *testing.T) {
 	mkdirs(t, claudeStore, codexStore)
 	seedKeyringCodex(t, codexStore)
 
-	fake := &runnertest.Fake{Code: 0}
+	fake := &securityFake{Code: 0}
 	var lines []message
-	runner.With(fake, func() {
-		lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{claudeStore: true}, fragmentInfo{}, false)
-	})
+	useProc(app, fake)
+	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{claudeStore: true}, fragmentInfo{}, false)
 
 	if fake.Name != "" {
 		t.Fatalf("nothing was superseded, yet the keychain was touched: %q %v", fake.Name, fake.Args)
@@ -304,10 +296,9 @@ func TestPruneDirCredentialsHonorsToolFilter(t *testing.T) {
 	codexStore := app.Paths.IsolatedConfigDir(pinID, constants.ToolCodex, "side")
 	mkdirs(t, claudeStore, codexStore)
 
-	fake := &runnertest.Fake{Code: 0}
-	runner.With(fake, func() {
-		app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, constants.ToolCodex, nil, fragmentInfo{}, false)
-	})
+	fake := &securityFake{Code: 0}
+	useProc(app, fake)
+	app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, constants.ToolCodex, nil, fragmentInfo{}, false)
 	if strings.Contains(strings.Join(fake.Args, " "), sha8Of(claudeStore)) {
 		t.Fatalf("a sibling tool's store must be out of scope: %v", fake.Args)
 	}
@@ -321,11 +312,10 @@ func TestPruneDirCredentialsReportsNothingWhenNoItemExists(t *testing.T) {
 	stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
 	mkdirs(t, stale)
 
-	fake := &runnertest.Fake{Stderr: "security: " + keychain.NotFoundMarker, Code: 44}
+	fake := &securityFake{Stderr: "security: " + keychain.NotFoundMarker, Code: 44}
 	var lines []message
-	runner.With(fake, func() {
-		lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", nil, fragmentInfo{}, false)
-	})
+	useProc(app, fake)
+	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", nil, fragmentInfo{}, false)
 
 	if len(lines) != 0 {
 		t.Fatalf("an absent item must not be reported as removed: %v", lines)
@@ -361,41 +351,40 @@ func captureClaudeFromKeychain(t *testing.T, app *App, sim *keychainSim, account
 // deletes. An isolated store names its own account: kae composed the path from it.
 func TestPruneDirCredentialsHarvestsBeforeDeleting(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		now := app.Now()
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	now := app.Now()
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
 
-		pinID := paths.PinID(t.TempDir())
-		stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
-		mkdirs(t, stale)
-		writeFile(t, filepath.Join(stale, ".claude.json"), claudeIdentityFile("main-uuid"))
-		// The store as the tool left it: refreshed in place, ahead of the snapshot.
-		const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
-		sim.payload = claudeOAuthPayload(refreshed, now.Add(8*time.Hour))
+	pinID := paths.PinID(t.TempDir())
+	stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
+	mkdirs(t, stale)
+	writeFile(t, filepath.Join(stale, ".claude.json"), claudeIdentityFile("main-uuid"))
+	// The store as the tool left it: refreshed in place, ahead of the snapshot.
+	const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
+	sim.payload = claudeOAuthPayload(refreshed, now.Add(8*time.Hour))
 
-		be := testBackend(t, app)
-		var lines []message
-		_, stderr := captureStderr(t, func() int {
-			lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
-			return 0
-		})
-
-		if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, refreshed) {
-			t.Fatalf("the item was deleted without harvesting what it held: %s", got)
-		}
-		if !strings.Contains(stderr, "harvested") {
-			t.Fatalf("the harvest must be reported: %q", stderr)
-		}
-		if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a harvested item must still be swept: %v", sim.ops)
-		}
-		if len(lines) != 1 || !strings.Contains(lines[0].Error(), stale) {
-			t.Fatalf("the removal must be reported: %v", lines)
-		}
+	be := testBackend(t, app)
+	var lines []message
+	_, stderr := captureStderr(t, func() int {
+		lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
+		return 0
 	})
+
+	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, refreshed) {
+		t.Fatalf("the item was deleted without harvesting what it held: %s", got)
+	}
+	if !strings.Contains(stderr, "harvested") {
+		t.Fatalf("the harvest must be reported: %q", stderr)
+	}
+	if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a harvested item must still be swept: %v", sim.ops)
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0].Error(), stale) {
+		t.Fatalf("the removal must be reported: %v", lines)
+	}
 }
 
 // A live copy kae cannot **date** is not one it has nothing to lose by deleting. This is
@@ -410,45 +399,44 @@ func TestPruneDirCredentialsHarvestsBeforeDeleting(t *testing.T) {
 // what a comment here used to call unobservable.
 func TestPruneDirCredentialsKeepsACopyItCannotDate(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		now := app.Now()
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	now := app.Now()
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
 
-		pinID := paths.PinID(t.TempDir())
-		stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
-		mkdirs(t, stale)
-		writeFile(t, filepath.Join(stale, ".claude.json"), claudeIdentityFile("main-uuid"))
-		const live = "sk-ant-oat01-MAIN-UNDATED-dddd"
-		sim.payload = `{"claudeAiOauth":{"accessToken":"` + live +
-			`","refreshToken":"r","expiresAt":"1814400000000"}}`
+	pinID := paths.PinID(t.TempDir())
+	stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
+	mkdirs(t, stale)
+	writeFile(t, filepath.Join(stale, ".claude.json"), claudeIdentityFile("main-uuid"))
+	const live = "sk-ant-oat01-MAIN-UNDATED-dddd"
+	sim.payload = `{"claudeAiOauth":{"accessToken":"` + live +
+		`","refreshToken":"r","expiresAt":"1814400000000"}}`
 
-		be := testBackend(t, app)
-		var lines []message
-		_, stderr := captureStderr(t, func() int {
-			lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
-			return 0
-		})
-
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a live copy kae cannot date must be kept, not deleted: %v", sim.ops)
-		}
-		if len(lines) != 0 {
-			t.Fatalf("nothing was removed, so nothing may be reported as removed: %v", lines)
-		}
-		// Kept for a reason the user can act on — this is the only offline signal of an
-		// upstream format change on this path.
-		if !strings.Contains(stderr, "cannot read or date the claude credential") {
-			t.Fatalf("keeping it must say why: %q", stderr)
-		}
-		// And the snapshot is untouched: kae could not order the two, so it may not adopt
-		// the copy either.
-		if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, mainToken) {
-			t.Fatalf("a copy kae cannot date must not be adopted either: %s", got)
-		}
+	be := testBackend(t, app)
+	var lines []message
+	_, stderr := captureStderr(t, func() int {
+		lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
+		return 0
 	})
+
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a live copy kae cannot date must be kept, not deleted: %v", sim.ops)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("nothing was removed, so nothing may be reported as removed: %v", lines)
+	}
+	// Kept for a reason the user can act on — this is the only offline signal of an
+	// upstream format change on this path.
+	if !strings.Contains(stderr, "cannot read or date the claude credential") {
+		t.Fatalf("keeping it must say why: %q", stderr)
+	}
+	// And the snapshot is untouched: kae could not order the two, so it may not adopt
+	// the copy either.
+	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, mainToken) {
+		t.Fatalf("a copy kae cannot date must not be adopted either: %s", got)
+	}
 }
 
 // The delete half of the decodability gate, which is the outcome that matters most:
@@ -467,56 +455,55 @@ func TestPruneDirCredentialsKeepsACopyItCannotDate(t *testing.T) {
 // undone.
 func TestPruneDirCredentialsKeepsAnItemItCannotAttributeToARecord(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		now := app.Now()
-		const nonRecord = `{"oauthAccount":null,"projects":{"/repo":{}}}`
-		// Captured with a live identity cache that is well-formed JSON and not an account
-		// record, so that is what the snapshot records. Written after the seed inside
-		// captureClaudeFromKeychain would overwrite it, so the capture is done by hand.
-		seedClaude(t, app, mainToken, "main-uuid")
-		writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), nonRecord)
-		sim.present, sim.account = true, ""
-		sim.payload = claudeOAuthPayload(mainToken, now.Add(time.Hour))
-		code, out := captureStdout(t, func() int {
-			return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
-		})
-		mustExit(t, constants.ExitOK, code, out)
-
-		pinID := paths.PinID(t.TempDir())
-		stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
-		mkdirs(t, stale)
-		writeFile(t, filepath.Join(stale, ".claude.json"), nonRecord)
-		// Newer than the snapshot, so the sweep reaches attribution at all.
-		const refreshed = "sk-ant-oat01-MAIN-REFRESHED-eeee"
-		sim.payload = claudeOAuthPayload(refreshed, now.Add(8*time.Hour))
-		sim.ops = nil
-
-		be := testBackend(t, app)
-		var lines []message
-		_, stderr := captureStderr(t, func() int {
-			lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
-			return 0
-		})
-
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("an item kae cannot attribute must not be deleted: %v", sim.ops)
-		}
-		if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); strings.Contains(got, refreshed) {
-			t.Fatalf("it must not be harvested either, on two sides agreeing about nothing: %s", got)
-		}
-		if len(lines) != 0 {
-			t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
-		}
-		if !strings.Contains(stderr, "kae cannot read the identity records it would compare") {
-			t.Fatalf("keeping it must name the reason: %q", stderr)
-		}
-		if strings.Contains(stderr, refreshed) {
-			t.Fatalf("a credential must never reach a message: %q", stderr)
-		}
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	now := app.Now()
+	const nonRecord = `{"oauthAccount":null,"projects":{"/repo":{}}}`
+	// Captured with a live identity cache that is well-formed JSON and not an account
+	// record, so that is what the snapshot records. Written after the seed inside
+	// captureClaudeFromKeychain would overwrite it, so the capture is done by hand.
+	seedClaude(t, app, mainToken, "main-uuid")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), nonRecord)
+	sim.present, sim.account = true, ""
+	sim.payload = claudeOAuthPayload(mainToken, now.Add(time.Hour))
+	code, out := captureStdout(t, func() int {
+		return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
 	})
+	mustExit(t, constants.ExitOK, code, out)
+
+	pinID := paths.PinID(t.TempDir())
+	stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
+	mkdirs(t, stale)
+	writeFile(t, filepath.Join(stale, ".claude.json"), nonRecord)
+	// Newer than the snapshot, so the sweep reaches attribution at all.
+	const refreshed = "sk-ant-oat01-MAIN-REFRESHED-eeee"
+	sim.payload = claudeOAuthPayload(refreshed, now.Add(8*time.Hour))
+	sim.ops = nil
+
+	be := testBackend(t, app)
+	var lines []message
+	_, stderr := captureStderr(t, func() int {
+		lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
+		return 0
+	})
+
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("an item kae cannot attribute must not be deleted: %v", sim.ops)
+	}
+	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); strings.Contains(got, refreshed) {
+		t.Fatalf("it must not be harvested either, on two sides agreeing about nothing: %s", got)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
+	}
+	if !strings.Contains(stderr, "kae cannot read the identity records it would compare") {
+		t.Fatalf("keeping it must name the reason: %q", stderr)
+	}
+	if strings.Contains(stderr, refreshed) {
+		t.Fatalf("a credential must never reach a message: %q", stderr)
+	}
 }
 
 // The shared mechanism's store records no account in its path — one directory
@@ -526,31 +513,30 @@ func TestPruneDirCredentialsKeepsAnItemItCannotAttributeToARecord(t *testing.T) 
 // overwriting or removing it.
 func TestPruneDirCredentialsHarvestsSharedStoreFromPreviousBinding(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		now := app.Now()
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	now := app.Now()
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
 
-		pinID := paths.PinID(t.TempDir())
-		shared := app.Paths.SharedDir(pinID, constants.ToolClaude)
-		mkdirs(t, shared)
-		writeFile(t, filepath.Join(shared, ".claude.json"), claudeIdentityFile("main-uuid"))
-		const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
-		sim.payload = claudeOAuthPayload(refreshed, now.Add(8*time.Hour))
+	pinID := paths.PinID(t.TempDir())
+	shared := app.Paths.SharedDir(pinID, constants.ToolClaude)
+	mkdirs(t, shared)
+	writeFile(t, filepath.Join(shared, ".claude.json"), claudeIdentityFile("main-uuid"))
+	const refreshed = "sk-ant-oat01-MAIN-REFRESHED-cccc"
+	sim.payload = claudeOAuthPayload(refreshed, now.Add(8*time.Hour))
 
-		be := testBackend(t, app)
-		prev := fragmentInfo{Mode: modeShared, Accounts: map[string]string{constants.ToolClaude: "main"}}
-		lines := app.pruneDirCredentials(ctx, be, pinID, "", nil, prev, false)
+	be := testBackend(t, app)
+	prev := fragmentInfo{Mode: modeShared, Accounts: map[string]string{constants.ToolClaude: "main"}}
+	lines := app.pruneDirCredentials(ctx, be, pinID, "", nil, prev, false)
 
-		if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, refreshed) {
-			t.Fatalf("the shared store's credential was not harvested: %s", got)
-		}
-		if len(lines) != 1 {
-			t.Fatalf("the removal must be reported: %v", lines)
-		}
-	})
+	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, refreshed) {
+		t.Fatalf("the shared store's credential was not harvested: %s", got)
+	}
+	if len(lines) != 1 {
+		t.Fatalf("the removal must be reported: %v", lines)
+	}
 }
 
 // And when nothing can name the account — no account in the path and no readable
@@ -559,41 +545,40 @@ func TestPruneDirCredentialsHarvestsSharedStoreFromPreviousBinding(t *testing.T)
 // it cannot attribute into some other account's snapshot to avoid that.
 func TestPruneDirCredentialsKeepsUnattributableCredential(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		now := app.Now()
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	now := app.Now()
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
 
-		pinID := paths.PinID(t.TempDir())
-		shared := app.Paths.SharedDir(pinID, constants.ToolClaude)
-		mkdirs(t, shared)
-		writeFile(t, filepath.Join(shared, ".claude.json"), claudeIdentityFile("main-uuid"))
-		sim.payload = claudeOAuthPayload("sk-ant-oat01-UNKNOWN-eeee", now.Add(8*time.Hour))
-		sim.ops = nil
+	pinID := paths.PinID(t.TempDir())
+	shared := app.Paths.SharedDir(pinID, constants.ToolClaude)
+	mkdirs(t, shared)
+	writeFile(t, filepath.Join(shared, ".claude.json"), claudeIdentityFile("main-uuid"))
+	sim.payload = claudeOAuthPayload("sk-ant-oat01-UNKNOWN-eeee", now.Add(8*time.Hour))
+	sim.ops = nil
 
-		be := testBackend(t, app)
-		var lines []message
-		_, stderr := captureStderr(t, func() int {
-			// A previous binding kae could not read: the zero fragment attributes nothing.
-			lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
-			return 0
-		})
-
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("an unattributable credential must not be deleted: %v", sim.ops)
-		}
-		if len(lines) != 0 {
-			t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
-		}
-		if !strings.Contains(stderr, "cannot tell which account") {
-			t.Fatalf("keeping it must be explained: %q", stderr)
-		}
-		if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); strings.Contains(got, "UNKNOWN") {
-			t.Fatalf("an unattributable payload was adopted into a snapshot: %s", got)
-		}
+	be := testBackend(t, app)
+	var lines []message
+	_, stderr := captureStderr(t, func() int {
+		// A previous binding kae could not read: the zero fragment attributes nothing.
+		lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, fragmentInfo{}, false)
+		return 0
 	})
+
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("an unattributable credential must not be deleted: %v", sim.ops)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
+	}
+	if !strings.Contains(stderr, "cannot tell which account") {
+		t.Fatalf("keeping it must be explained: %q", stderr)
+	}
+	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); strings.Contains(got, "UNKNOWN") {
+		t.Fatalf("an unattributable payload was adopted into a snapshot: %s", got)
+	}
 }
 
 // The mode gate on where a shared store's account comes from. A shared store can be
@@ -605,43 +590,42 @@ func TestPruneDirCredentialsKeepsUnattributableCredential(t *testing.T) {
 // whole suite (execution-type review, 2026-08-04).
 func TestPruneDirCredentialsWillNotAttributeASharedStoreFromAnIsolatedBinding(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		now := app.Now()
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	now := app.Now()
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, now.Add(time.Hour))
 
-		pinID := paths.PinID(t.TempDir())
-		shared := app.Paths.SharedDir(pinID, constants.ToolClaude)
-		mkdirs(t, shared)
-		writeFile(t, filepath.Join(shared, ".claude.json"), claudeIdentityFile("main-uuid"))
-		sim.payload = claudeOAuthPayload("sk-ant-oat01-LEFTOVER-eeee", now.Add(8*time.Hour))
-		sim.ops = nil
+	pinID := paths.PinID(t.TempDir())
+	shared := app.Paths.SharedDir(pinID, constants.ToolClaude)
+	mkdirs(t, shared)
+	writeFile(t, filepath.Join(shared, ".claude.json"), claudeIdentityFile("main-uuid"))
+	sim.payload = claudeOAuthPayload("sk-ant-oat01-LEFTOVER-eeee", now.Add(8*time.Hour))
+	sim.ops = nil
 
-		be := testBackend(t, app)
-		// The binding being replaced was isolated, so it says nothing about who owns a
-		// leftover *shared* store.
-		prev := fragmentInfo{Mode: modeIsolated, Accounts: map[string]string{constants.ToolClaude: "main"}}
-		var lines []message
-		_, stderr := captureStderr(t, func() int {
-			lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, prev, false)
-			return 0
-		})
-
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("an unattributable credential must not be deleted: %v", sim.ops)
-		}
-		if len(lines) != 0 {
-			t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
-		}
-		if !strings.Contains(stderr, "cannot tell which account") {
-			t.Fatalf("the refusal must name its reason: %q", stderr)
-		}
-		if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); strings.Contains(got, "LEFTOVER") {
-			t.Fatalf("a leftover store's credential was filed under main: %s", got)
-		}
+	be := testBackend(t, app)
+	// The binding being replaced was isolated, so it says nothing about who owns a
+	// leftover *shared* store.
+	prev := fragmentInfo{Mode: modeIsolated, Accounts: map[string]string{constants.ToolClaude: "main"}}
+	var lines []message
+	_, stderr := captureStderr(t, func() int {
+		lines = app.pruneDirCredentials(ctx, be, pinID, "", nil, prev, false)
+		return 0
 	})
+
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("an unattributable credential must not be deleted: %v", sim.ops)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("nothing was removed, so nothing may be reported: %v", lines)
+	}
+	if !strings.Contains(stderr, "cannot tell which account") {
+		t.Fatalf("the refusal must name its reason: %q", stderr)
+	}
+	if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); strings.Contains(got, "LEFTOVER") {
+		t.Fatalf("a leftover store's credential was filed under main: %s", got)
+	}
 }
 
 // The read side of the same gate, and the reason it has to be there. The doctor
@@ -660,12 +644,11 @@ func TestDirCredentialFreshnessRefusesGlobalKeychainStore(t *testing.T) {
 	credDir := t.TempDir()
 	seedKeyringCodex(t, credDir)
 
-	fake := &runnertest.Fake{Code: 0}
+	fake := &securityFake{Code: 0}
 	var ok bool
-	runner.With(fake, func() {
-		_, ok = app.dirCredentialFreshness(context.Background(),
-			dirStore{Tool: constants.ToolCodex, Dir: credDir})
-	})
+	useProc(app, fake)
+	_, ok = app.dirCredentialFreshness(context.Background(),
+		dirStore{Tool: constants.ToolCodex, Dir: credDir})
 	if ok {
 		t.Fatal("a store kae cannot bind per directory must not be judged")
 	}
@@ -682,16 +665,15 @@ func TestDirCredentialFreshnessReadsTheDirScopedItem(t *testing.T) {
 	app.Env.GOOS = "darwin"
 	credDir := t.TempDir()
 
-	fake := &runnertest.Fake{
+	fake := &securityFake{
 		Stdout: `{"claudeAiOauth":{"accessToken":"a","refreshToken":"","expiresAt":1577836800000}}`,
 		Code:   0,
 	}
 	var info freshness.Info
 	var ok bool
-	runner.With(fake, func() {
-		info, ok = app.dirCredentialFreshness(context.Background(),
-			dirStore{Tool: constants.ToolClaude, Dir: credDir})
-	})
+	useProc(app, fake)
+	info, ok = app.dirCredentialFreshness(context.Background(),
+		dirStore{Tool: constants.ToolClaude, Dir: credDir})
 	if !ok || !info.Known {
 		t.Fatalf("a dir-scoped store must be judged, got %+v (ok=%v)", info, ok)
 	}
@@ -726,15 +708,14 @@ func TestPurgeIsTheWayOutForACredentialKaeCannotJudge(t *testing.T) {
 			mkdirs(t, stale, bound)
 
 			// Unreadable at all: not JSON kae's parser recognizes as a credential.
-			fake := &runnertest.Fake{Stdout: `{"somethingElse":true}`, Code: 0}
+			fake := &securityFake{Stdout: `{"somethingElse":true}`, Code: 0}
 			var lines []message
 			var stderr string
-			runner.With(fake, func() {
-				_, stderr = captureStderr(t, func() int {
-					lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "",
-						map[string]bool{bound: true}, fragmentInfo{}, tc.purging)
-					return 0
-				})
+			useProc(app, fake)
+			_, stderr = captureStderr(t, func() int {
+				lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "",
+					map[string]bool{bound: true}, fragmentInfo{}, tc.purging)
+				return 0
 			})
 			deleted := strings.Contains(strings.Join(fake.Args, " "), "delete-generic-password")
 			if deleted != tc.wantDeleted {

@@ -14,7 +14,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 // renameFixtureApp is overlayTestApp with the config **on disk** that a rename needs, which
@@ -194,50 +193,49 @@ func TestRunRebindRefusesAnUnknownModeWithoutHarvesting(t *testing.T) {
 // destroy a renamed account's live credential (execution-type review, round 2).
 func TestRunPinSweepKeepsALostAccountsCredential(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		chdirTemp(t)
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-		if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
-			t.Fatalf("pin --isolated exit %d", code)
-		}
-		// Pre-split, for the reason the sibling test above gives: a bind leaves an
-		// account's own credential store alone, so only the per-directory item an older
-		// kae left behind still reaches this branch.
-		cwd, err := os.Getwd()
-		if err != nil {
-			t.Fatal(err)
-		}
-		makePreSplit(t, app, constants.ToolClaude, "main", cwd,
-			app.Paths.IsolatedConfigDir(paths.PinID(cwd), constants.ToolClaude, "main"))
-		// The account goes away (`kae account rm`, or a rename that moved it) while its
-		// store still holds the copy the tool refreshed there.
-		if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
-			t.Fatal(err)
-		}
-		captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
-		app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "side"}}
-		sim.payload = claudeOAuthPayload("sk-ant-oat01-MAIN-REFRESHED-cccc", app.Now().Add(8*time.Hour))
-		sim.ops = nil
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	chdirTemp(t)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
+		t.Fatalf("pin --isolated exit %d", code)
+	}
+	// Pre-split, for the reason the sibling test above gives: a bind leaves an
+	// account's own credential store alone, so only the per-directory item an older
+	// kae left behind still reaches this branch.
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	makePreSplit(t, app, constants.ToolClaude, "main", cwd,
+		app.Paths.IsolatedConfigDir(paths.PinID(cwd), constants.ToolClaude, "main"))
+	// The account goes away (`kae account rm`, or a rename that moved it) while its
+	// store still holds the copy the tool refreshed there.
+	if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
+		t.Fatal(err)
+	}
+	captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
+	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "side"}}
+	sim.payload = claudeOAuthPayload("sk-ant-oat01-MAIN-REFRESHED-cccc", app.Now().Add(8*time.Hour))
+	sim.ops = nil
 
-		_, stderr := captureStderr(t, func() int { return runPin(ctx, app, opts, "main", modeIsolated, false) })
+	_, stderr := captureStderr(t, func() int { return runPin(ctx, app, opts, "main", modeIsolated, false) })
 
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a bind must not delete the credential of an account it cannot harvest into: %v", sim.ops)
-		}
-		// Branch-specific: "left in place" is shared by the unreadable-store, the
-		// unattributable and the account-gone messages, so matching it alone would pass on
-		// a run that took a different arm entirely.
-		if !strings.Contains(stderr, "account claude/main no longer exists") {
-			t.Fatalf("keeping it must name the branch that kept it: %q", stderr)
-		}
-		if strings.Contains(stderr, "kae add --no-login") {
-			t.Fatalf("an account removed on purpose must not be told to re-add itself: %q", stderr)
-		}
-	})
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a bind must not delete the credential of an account it cannot harvest into: %v", sim.ops)
+	}
+	// Branch-specific: "left in place" is shared by the unreadable-store, the
+	// unattributable and the account-gone messages, so matching it alone would pass on
+	// a run that took a different arm entirely.
+	if !strings.Contains(stderr, "account claude/main no longer exists") {
+		t.Fatalf("keeping it must name the branch that kept it: %q", stderr)
+	}
+	if strings.Contains(stderr, "kae add --no-login") {
+		t.Fatalf("an account removed on purpose must not be told to re-add itself: %q", stderr)
+	}
 }
 
 // The other half of "the binding moves to a different store": an isolated re-bind
@@ -545,42 +543,41 @@ func TestRunRebindIsolatedReportsTheStoreItLeaves(t *testing.T) {
 // one, because it grepped prose files.
 func TestRunRebindSweepKeepsALostAccountsCredential(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		chdirTemp(t)
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-		captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
-		if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
-			t.Fatalf("pin --isolated exit %d", code)
-		}
-		// Pre-split: since the credential became the account's rather than the
-		// directory's, a bind sweep does not consider it at all — it is kept the way an
-		// account snapshot is kept, with nothing to say. The branch under test is the
-		// one that still runs, for the per-directory item an older kae left behind.
-		cwd, err := os.Getwd()
-		if err != nil {
-			t.Fatal(err)
-		}
-		makePreSplit(t, app, constants.ToolClaude, "main", cwd,
-			app.Paths.IsolatedConfigDir(paths.PinID(cwd), constants.ToolClaude, "main"))
-		if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
-			t.Fatal(err)
-		}
-		sim.payload = claudeOAuthPayload("sk-ant-oat01-MAIN-REFRESHED-cccc", app.Now().Add(8*time.Hour))
-		sim.ops = nil
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	chdirTemp(t)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
+	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
+		t.Fatalf("pin --isolated exit %d", code)
+	}
+	// Pre-split: since the credential became the account's rather than the
+	// directory's, a bind sweep does not consider it at all — it is kept the way an
+	// account snapshot is kept, with nothing to say. The branch under test is the
+	// one that still runs, for the per-directory item an older kae left behind.
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	makePreSplit(t, app, constants.ToolClaude, "main", cwd,
+		app.Paths.IsolatedConfigDir(paths.PinID(cwd), constants.ToolClaude, "main"))
+	if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
+		t.Fatal(err)
+	}
+	sim.payload = claudeOAuthPayload("sk-ant-oat01-MAIN-REFRESHED-cccc", app.Now().Add(8*time.Hour))
+	sim.ops = nil
 
-		_, stderr := captureStderr(t, func() int {
-			return runRebind(ctx, app, opts, constants.ToolClaude, "side", false)
-		})
-
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("the re-bind kae itself recommends after a rename must not delete that copy: %v", sim.ops)
-		}
-		if !strings.Contains(stderr, "account claude/main no longer exists") {
-			t.Fatalf("keeping it must name the branch that kept it: %q", stderr)
-		}
+	_, stderr := captureStderr(t, func() int {
+		return runRebind(ctx, app, opts, constants.ToolClaude, "side", false)
 	})
+
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("the re-bind kae itself recommends after a rename must not delete that copy: %v", sim.ops)
+	}
+	if !strings.Contains(stderr, "account claude/main no longer exists") {
+		t.Fatalf("keeping it must name the branch that kept it: %q", stderr)
+	}
 }

@@ -341,65 +341,64 @@ func TestTreeModeShowsWhereverTheModeIsReported(t *testing.T) {
 // `--purge` counts a tree fragment as a reader of the account's credential store.
 func TestUnpinKeepsTheTreeStoreAndPurgeCountsTreeFragments(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := treeTestApp(t)
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	app := treeTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
 
-		keeper := pinHere(t, app, modeTree)
-		purged := pinHere(t, app, modeTree)
-		store := app.Paths.TreeDir(paths.PinID(purged), constants.ToolClaude)
-		session := filepath.Join(store, "projects", "x", "s.jsonl")
-		writeFile(t, session, "kept")
-		sim.ops = nil
+	keeper := pinHere(t, app, modeTree)
+	purged := pinHere(t, app, modeTree)
+	store := app.Paths.TreeDir(paths.PinID(purged), constants.ToolClaude)
+	session := filepath.Join(store, "projects", "x", "s.jsonl")
+	writeFile(t, session, "kept")
+	sim.ops = nil
 
-		// cwd is purged (pinHere chdirs).
-		_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a tree fragment elsewhere still reads the credential; purge must keep it: %v", sim.ops)
-		}
-		if !strings.Contains(stderr, "still use the claude credential for main") {
-			t.Fatalf("keeping it must say why: %q", stderr)
-		}
-		if readFile(t, session) != "kept" {
-			t.Fatal("unpin must keep the tree store")
-		}
-		if _, err := os.Lstat(filepath.Join(purged, ".config", constants.ToolClaude)); !os.IsNotExist(err) {
-			t.Fatalf("unpin removes the store link: %v", err)
-		}
+	// cwd is purged (pinHere chdirs).
+	_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a tree fragment elsewhere still reads the credential; purge must keep it: %v", sim.ops)
+	}
+	if !strings.Contains(stderr, "still use the claude credential for main") {
+		t.Fatalf("keeping it must say why: %q", stderr)
+	}
+	if readFile(t, session) != "kept" {
+		t.Fatal("unpin must keep the tree store")
+	}
+	if _, err := os.Lstat(filepath.Join(purged, ".config", constants.ToolClaude)); !os.IsNotExist(err) {
+		t.Fatalf("unpin removes the store link: %v", err)
+	}
 
-		// A re-pin finds the store again.
-		code, out := captureStdout(t, func() int {
-			return runPin(ctx, app, opts, "main", modeTree, false)
-		})
-		mustExit(t, constants.ExitOK, code, out)
-		if got := fragmentLine(t, purged, "CLAUDE_CONFIG_DIR = "); got != "CLAUDE_CONFIG_DIR = "+strconv.Quote(store) {
-			t.Fatalf("the re-pin must point at the kept store: %q", got)
-		}
-		if readFile(t, session) != "kept" {
-			t.Fatal("the re-pin must find the kept sessions")
-		}
-
-		// With the keeper unpinned too, nothing reads the credential store: purge takes it.
-		if err := os.Chdir(keeper); err != nil {
-			t.Fatal(err)
-		}
-		if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, opts, false) }); code != constants.ExitOK {
-			t.Fatalf("unpin keeper: %s", out)
-		}
-		if err := os.Chdir(purged); err != nil {
-			t.Fatal(err)
-		}
-		sim.ops = nil
-		if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, opts, true) }); code != constants.ExitOK {
-			t.Fatalf("unpin --purge: %s", out)
-		}
-		if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("with no tree fragment left, purge removes the credential: %v", sim.ops)
-		}
+	// A re-pin finds the store again.
+	code, out := captureStdout(t, func() int {
+		return runPin(ctx, app, opts, "main", modeTree, false)
 	})
+	mustExit(t, constants.ExitOK, code, out)
+	if got := fragmentLine(t, purged, "CLAUDE_CONFIG_DIR = "); got != "CLAUDE_CONFIG_DIR = "+strconv.Quote(store) {
+		t.Fatalf("the re-pin must point at the kept store: %q", got)
+	}
+	if readFile(t, session) != "kept" {
+		t.Fatal("the re-pin must find the kept sessions")
+	}
+
+	// With the keeper unpinned too, nothing reads the credential store: purge takes it.
+	if err := os.Chdir(keeper); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, opts, false) }); code != constants.ExitOK {
+		t.Fatalf("unpin keeper: %s", out)
+	}
+	if err := os.Chdir(purged); err != nil {
+		t.Fatal(err)
+	}
+	sim.ops = nil
+	if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, opts, true) }); code != constants.ExitOK {
+		t.Fatalf("unpin --purge: %s", out)
+	}
+	if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("with no tree fragment left, purge removes the credential: %v", sim.ops)
+	}
 }
 
 // A mode change moves no credential and no session: each change prints a note naming

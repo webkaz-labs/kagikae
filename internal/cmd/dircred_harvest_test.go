@@ -16,7 +16,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 // The other side of the same seam, and the reason the guard is keyed on *why* the
@@ -311,26 +310,25 @@ func TestRunPinReportsOneRefusalPerStoreWithTheRightRemedy(t *testing.T) {
 // `TestSwitchCoalescesKeychainReads` does (efficiency lens, 2026-08-04).
 func TestRunPinCoalescesTheHarvestKeychainReads(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		chdirTemp(t)
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-		if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
-			t.Fatalf("pin --isolated exit %d", code)
-		}
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	chdirTemp(t)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
+		t.Fatalf("pin --isolated exit %d", code)
+	}
 
-		sim.readW = 0
-		if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
-			t.Fatalf("re-pin exit %d", code)
-		}
+	sim.readW = 0
+	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
+		t.Fatalf("re-pin exit %d", code)
+	}
 
-		if sim.readW != 1 {
-			t.Fatalf("a re-pin must read the bound store's item once, got %d", sim.readW)
-		}
-	})
+	if sim.readW != 1 {
+		t.Fatalf("a re-pin must read the bound store's item once, got %d", sim.readW)
+	}
 }
 
 // The case a suppression keyed on the store's *kind* silenced completely: the pass ran

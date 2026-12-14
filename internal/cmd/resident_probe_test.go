@@ -14,7 +14,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
 )
 
@@ -429,9 +428,8 @@ func TestProbeResidentDaemonReadsTheKeyringCredential(t *testing.T) {
 	d := startFakeDaemon(t, accountReadReply(probeOtherAcct))
 	linkSocket(t, app, h, d.socket)
 	var got string
-	runner.With(&autoStoreKeychain{payload: `{"tokens":{"account_id":"` + probeAccount + `"}}`}, func() {
-		got = probe(t, app, ad, h)
-	})
+	useProc(app, &autoStoreKeychain{payload: `{"tokens":{"account_id":"` + probeAccount + `"}}`})
+	got = probe(t, app, ad, h)
 	if got != constants.ResidentObservedDiffers {
 		t.Errorf("probe = %q, want differs", got)
 	}

@@ -15,7 +15,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 )
@@ -305,7 +304,8 @@ func TestApplyBackupKeepsAnUnaccountedCredential(t *testing.T) {
 	sim := &keychainSim{present: true, payload: justLoggedIn}
 	var err error
 	_, stderr := captureStderr(t, func() int {
-		runner.With(sim, func() { err = app.applyBackup(ctx, be, meta, nil, false) })
+		useProc(app, sim)
+		err = app.applyBackup(ctx, be, meta, nil, false)
 		return 0
 	})
 	if err != nil {
@@ -389,7 +389,8 @@ func TestApplyBackupFollowsAMovedStore(t *testing.T) {
 	}
 	sim := &keychainSim{}
 	var err error
-	runner.With(sim, func() { err = app.applyBackup(ctx, be, meta, nil, false) })
+	useProc(app, sim)
+	err = app.applyBackup(ctx, be, meta, nil, false)
 	if err != nil {
 		t.Fatalf("restore into the live store: %v", err)
 	}
@@ -487,9 +488,8 @@ func TestSwitchRefusesIncompatibleSnapshotShape(t *testing.T) {
 	opts := commonOpts{Format: formatText}
 
 	payload := `{"claudeAiOauth":{"accessToken":"` + mainToken + `","subscriptionType":"max"}}`
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
 
 	// The live file the forced file driver will resolve, with a value of its own so
 	// "untouched" is testable.

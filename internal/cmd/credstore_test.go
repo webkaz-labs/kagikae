@@ -13,8 +13,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // The property the whole split exists for: two directories bound to one account
@@ -119,35 +117,34 @@ func mustFragmentAt(t *testing.T, dir string) fragmentInfo {
 // still points at it first.
 func TestUnpinPurgeKeepsACredentialASiblingStillBinds(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
 
-		// pinHere, not boundStoreForClaudeMain: under the keychain driver the store
-		// holds an item rather than a file, and that fixture asserts a file.
-		keeper := pinHere(t, app, modeShared)
-		purged := pinHere(t, app, modeShared)
-		if keeper == purged {
-			t.Fatal("this test needs two distinct bound directories")
-		}
-		sim.ops = nil
+	// pinHere, not boundStoreForClaudeMain: under the keychain driver the store
+	// holds an item rather than a file, and that fixture asserts a file.
+	keeper := pinHere(t, app, modeShared)
+	purged := pinHere(t, app, modeShared)
+	if keeper == purged {
+		t.Fatal("this test needs two distinct bound directories")
+	}
+	sim.ops = nil
 
-		// cwd is the second directory (pinHere chdirs), so this purges that one.
-		_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
+	// cwd is the second directory (pinHere chdirs), so this purges that one.
+	_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
 
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("purging one directory must not delete a credential another still binds: %v", sim.ops)
-		}
-		if !strings.Contains(stderr, "still use the claude credential for main") {
-			t.Fatalf("keeping it must say why: %q", stderr)
-		}
-		if _, err := os.Stat(filepath.Join(keeper, fragmentRelPath)); err != nil {
-			t.Fatalf("the sibling binding must be untouched: %v", err)
-		}
-	})
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("purging one directory must not delete a credential another still binds: %v", sim.ops)
+	}
+	if !strings.Contains(stderr, "still use the claude credential for main") {
+		t.Fatalf("keeping it must say why: %q", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(keeper, fragmentRelPath)); err != nil {
+		t.Fatalf("the sibling binding must be untouched: %v", err)
+	}
 }
 
 // …and the other side of it: with nothing left pointing at the store, `--purge`
@@ -155,39 +152,38 @@ func TestUnpinPurgeKeepsACredentialASiblingStillBinds(t *testing.T) {
 // and every test would pass.
 func TestUnpinPurgeRemovesACredentialNothingElseBinds(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-		pinHere(t, app, modeShared)
-		sim.ops = nil
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	pinHere(t, app, modeShared)
+	sim.ops = nil
 
-		code, out := captureStdout(t, func() int { return runUnpin(ctx, app, opts, true) })
-		if code != constants.ExitOK {
-			t.Fatalf("unpin --purge exit %d: %s", code, out)
-		}
-		// keychainSim refuses a delete without -a. This assertion therefore kills
-		// replacing artifact's account-scoped delete with its service-only sibling,
-		// rather than merely proving that some delete-shaped call happened.
-		if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("the last binding's purge must remove the credential: %v", sim.ops)
-		}
-		// What it removed is the account's own credential, not this directory's copy of
-		// one, and it lived in the credential store rather than the config-dir store.
-		// The two negative assertions elsewhere in this file cannot see a message that
-		// is merely *wrong*, which is how "per-directory … (<config dir>)" survived.
-		if !strings.Contains(out, "credential this account's bindings shared") {
-			t.Errorf("the purge must say it removed the account's shared credential: %q", out)
-		}
-		if !strings.Contains(out, app.Paths.CredStoreDir(constants.ToolClaude, "main")) {
-			t.Errorf("the purge must name where the credential lived: %q", out)
-		}
-		if strings.Contains(out, "per-directory") {
-			t.Errorf("an account-wide credential must not be reported as per-directory: %q", out)
-		}
-	})
+	code, out := captureStdout(t, func() int { return runUnpin(ctx, app, opts, true) })
+	if code != constants.ExitOK {
+		t.Fatalf("unpin --purge exit %d: %s", code, out)
+	}
+	// keychainSim refuses a delete without -a. This assertion therefore kills
+	// replacing artifact's account-scoped delete with its service-only sibling,
+	// rather than merely proving that some delete-shaped call happened.
+	if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("the last binding's purge must remove the credential: %v", sim.ops)
+	}
+	// What it removed is the account's own credential, not this directory's copy of
+	// one, and it lived in the credential store rather than the config-dir store.
+	// The two negative assertions elsewhere in this file cannot see a message that
+	// is merely *wrong*, which is how "per-directory … (<config dir>)" survived.
+	if !strings.Contains(out, "credential this account's bindings shared") {
+		t.Errorf("the purge must say it removed the account's shared credential: %q", out)
+	}
+	if !strings.Contains(out, app.Paths.CredStoreDir(constants.ToolClaude, "main")) {
+		t.Errorf("the purge must name where the credential lived: %q", out)
+	}
+	if strings.Contains(out, "per-directory") {
+		t.Errorf("an account-wide credential must not be reported as per-directory: %q", out)
+	}
 }
 
 // A globally isolated home reads the same store without any fragment naming it, so
@@ -195,29 +191,28 @@ func TestUnpinPurgeRemovesACredentialNothingElseBinds(t *testing.T) {
 // no per-directory record at all.
 func TestUnpinPurgeKeepsACredentialAGloballyIsolatedHomeUses(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-		pinHere(t, app, modeShared)
-		if code, out := captureStdout(t, func() int {
-			return runUseIsolated(ctx, app, opts, constants.ToolClaude, "main")
-		}); code != constants.ExitOK {
-			t.Fatalf("use -i exit %d: %s", code, out)
-		}
-		sim.ops = nil
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	pinHere(t, app, modeShared)
+	if code, out := captureStdout(t, func() int {
+		return runUseIsolated(ctx, app, opts, constants.ToolClaude, "main")
+	}); code != constants.ExitOK {
+		t.Fatalf("use -i exit %d: %s", code, out)
+	}
+	sim.ops = nil
 
-		_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
+	_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
 
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a globally isolated home still reads that credential: %v", sim.ops)
-		}
-		if !strings.Contains(stderr, "still use the claude credential for main") {
-			t.Fatalf("keeping it must say why: %q", stderr)
-		}
-	})
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a globally isolated home still reads that credential: %v", sim.ops)
+	}
+	if !strings.Contains(stderr, "still use the claude credential for main") {
+		t.Fatalf("keeping it must say why: %q", stderr)
+	}
 }
 
 // The migration itself, on the sweep side: re-running `kae pin` moves the credential
@@ -234,19 +229,17 @@ func TestRePinMigrationRemovesThePreSplitItem(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	payload := claudeOAuthPayload(mainToken, app.Now().Add(time.Hour))
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
 	dir := pinHere(t, app, modeShared)
 	storeDir := app.Paths.SharedDir(paths.PinID(dir), constants.ToolClaude)
 	makePreSplit(t, app, constants.ToolClaude, "main", dir, storeDir)
 
 	var out string
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		var code int
-		code, out = captureStdout(t, func() int { return runPin(ctx, app, opts, "main", modeShared, false) })
-		mustExit(t, constants.ExitOK, code, out)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	var code int
+	code, out = captureStdout(t, func() int { return runPin(ctx, app, opts, "main", modeShared, false) })
+	mustExit(t, constants.ExitOK, code, out)
 
 	if !strings.Contains(out, storeDir) {
 		t.Fatalf("the pre-split credential must be reported as removed:\n%s", out)
@@ -306,20 +299,18 @@ func TestAPlainRebindDoesNotDeleteTheAccountCredential(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	payload := claudeOAuthPayload(mainToken, app.Now().Add(time.Hour))
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-		captureClaude(t, app, "side", sideToken)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
+	captureClaude(t, app, "side", sideToken)
 	dir := pinHere(t, app, modeIsolated)
 
 	var out string
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		var code int
-		code, out = captureStdout(t, func() int {
-			return runRebind(ctx, app, opts, constants.ToolClaude, "side", false)
-		})
-		mustExit(t, constants.ExitOK, code, out)
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	var code int
+	code, out = captureStdout(t, func() int {
+		return runRebind(ctx, app, opts, constants.ToolClaude, "side", false)
 	})
+	mustExit(t, constants.ExitOK, code, out)
 
 	// The store being left must actually be reached by the sweep, or the assertion
 	// below holds for the reason the shared-mode version did: it was skipped.
@@ -631,33 +622,32 @@ func TestUnpinPurgeKeepsACredentialItCannotCountReferencesFor(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sim := &keychainSim{}
-			runner.With(sim, func() {
-				app := overlayTestApp(t)
-				app.Env.GOOS = "darwin"
-				ctx := context.Background()
-				opts := commonOpts{Format: formatText}
-				captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-				other := pinHere(t, app, modeShared)
-				pinHere(t, app, modeShared)
+			app := overlayTestApp(t)
+			useProc(app, sim)
+			app.Env.GOOS = "darwin"
+			ctx := context.Background()
+			opts := commonOpts{Format: formatText}
+			captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+			other := pinHere(t, app, modeShared)
+			pinHere(t, app, modeShared)
 
-				clobber := tc.path(app, other)
-				if err := os.Remove(clobber); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.MkdirAll(clobber, 0o700); err != nil {
-					t.Fatal(err)
-				}
-				sim.ops = nil
+			clobber := tc.path(app, other)
+			if err := os.Remove(clobber); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(clobber, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			sim.ops = nil
 
-				_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
+			_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
 
-				if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-					t.Fatalf("a count kae could not complete must keep the credential: %v", sim.ops)
-				}
-				if !strings.Contains(stderr, "could not tell whether another binding still uses") {
-					t.Fatalf("keeping it for that reason must say so: %q", stderr)
-				}
-			})
+			if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+				t.Fatalf("a count kae could not complete must keep the credential: %v", sim.ops)
+			}
+			if !strings.Contains(stderr, "could not tell whether another binding still uses") {
+				t.Fatalf("keeping it for that reason must say so: %q", stderr)
+			}
 		})
 	}
 }
@@ -722,33 +712,32 @@ func TestNoSplittingToolSkipsBothNets(t *testing.T) {
 // on the ordinary path.
 func TestAKeptStoreThePassSkippedIsStillKept(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-		dir := pinHere(t, app, modeShared)
-		storeDir := app.Paths.SharedDir(paths.PinID(dir), constants.ToolClaude)
-		makePreSplit(t, app, constants.ToolClaude, "main", dir, storeDir)
-		// The account goes away, so the pass returns at snapshotCredential — before it
-		// judges the store, so it marks nothing.
-		if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
-			t.Fatal(err)
-		}
-		captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
-		app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "side"}}
-		sim.ops = nil
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	dir := pinHere(t, app, modeShared)
+	storeDir := app.Paths.SharedDir(paths.PinID(dir), constants.ToolClaude)
+	makePreSplit(t, app, constants.ToolClaude, "main", dir, storeDir)
+	// The account goes away, so the pass returns at snapshotCredential — before it
+	// judges the store, so it marks nothing.
+	if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
+		t.Fatal(err)
+	}
+	captureClaudeFromKeychain(t, app, sim, "side", sideToken, app.Now().Add(time.Hour))
+	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "side"}}
+	sim.ops = nil
 
-		_, stderr := captureStderr(t, func() int { return runPin(ctx, app, opts, "main", modeShared, false) })
+	_, stderr := captureStderr(t, func() int { return runPin(ctx, app, opts, "main", modeShared, false) })
 
-		if strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("a store the pass never judged must not be deleted on the sweep's own reading: %v", sim.ops)
-		}
-		if !strings.Contains(stderr, "account claude/main no longer exists") {
-			t.Fatalf("the second net must say which arm kept it: %q", stderr)
-		}
-	})
+	if strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("a store the pass never judged must not be deleted on the sweep's own reading: %v", sim.ops)
+	}
+	if !strings.Contains(stderr, "account claude/main no longer exists") {
+		t.Fatalf("the second net must say which arm kept it: %q", stderr)
+	}
 }
 
 // `--purge` must not announce having removed a credential from a store that never

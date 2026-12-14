@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
+
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
@@ -359,8 +360,8 @@ type serviceKeychain struct {
 	calls int
 }
 
-func (k *serviceKeychain) Run(ctx context.Context, req runner.Request) runner.Result {
-	return runnertest.Answer(ctx, req, k.answer, k.answerInput)
+func (k *serviceKeychain) Run(ctx context.Context, req proc.Request) proc.Result {
+	return runnertest.AnswerProc(ctx, req, k.answer, k.answerInput)
 }
 
 func (k *serviceKeychain) answer(_ context.Context, name string, args ...string) (string, string, int) {
@@ -397,60 +398,59 @@ func (k *serviceKeychain) take() int {
 // store, whose resolution probes for its keychain item (here absent, so auth.json).
 func TestLiveCredentialAddsNoKeychainCall(t *testing.T) {
 	sim := &serviceKeychain{items: map[string]string{}}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		chdirTemp(t)
-		ctx := context.Background()
-		sim.items[claude.KeychainService] = claudeOAuthPayload(mainToken, app.Now().Add(time.Hour))
-		mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "main"), "capture claude main")
-		seedCodex(t, app, "codex-token")
-		writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"auto\"\n")
-		code, out := captureStdout(t, func() int {
-			return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
-		})
-		mustExit(t, constants.ExitOK, code, out)
-		if _, ok := sim.items[codex.KeychainService]; ok {
-			t.Fatal("the codex item must stay absent so `auto` resolves auth.json by probing")
-		}
-
-		sim.take()
-		if _, err := detectTools(ctx, app.Env, app.enabledTools()); err != nil {
-			t.Fatal(err)
-		}
-		detectOnly := sim.take()
-		row := claudeStatusRow(t, app)
-		if got := sim.take(); got != detectOnly {
-			t.Errorf("kae status made %d keychain calls, Detect alone %d", got, detectOnly)
-		}
-		if row.LiveCredential != constants.CredentialOK {
-			t.Fatalf("the live copy must be judged from the cached read: %q", row.LiveCredential)
-		}
-
-		// claude end to end: the adapter's auth_present read is the only other one.
-		ad, err := adapter.ForTool(constants.ToolClaude)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ad.Doctor(ctx, app.Env)
-		adapterOnly := sim.take()
-		buildDoctor(ctx, app, constants.ToolClaude, doctorOptIns{})
-		if got := sim.take(); got != adapterOnly {
-			t.Errorf("kae doctor claude made %d keychain calls, the adapter's checks alone %d", got, adapterOnly)
-		}
-		// codex: doctor's other checks probe its store outside this cache, so pin the
-		// live half against the reads it shares one cache with.
-		cached := keychain.WithReadCache(ctx)
-		ad, err = adapter.ForTool(constants.ToolCodex)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ad.Doctor(cached, app.Env)
-		app.credentialConflictLiveChecks(cached, constants.ToolCodex)
-		sim.take()
-		app.activeLiveCredentials(cached, constants.ToolCodex)
-		if got := sim.take(); got != 0 {
-			t.Errorf("the codex live half made %d keychain calls after Detect and the conflict read", got)
-		}
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	chdirTemp(t)
+	ctx := context.Background()
+	sim.items[claude.KeychainService] = claudeOAuthPayload(mainToken, app.Now().Add(time.Hour))
+	mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "main"), "capture claude main")
+	seedCodex(t, app, "codex-token")
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"auto\"\n")
+	code, out := captureStdout(t, func() int {
+		return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
 	})
+	mustExit(t, constants.ExitOK, code, out)
+	if _, ok := sim.items[codex.KeychainService]; ok {
+		t.Fatal("the codex item must stay absent so `auto` resolves auth.json by probing")
+	}
+
+	sim.take()
+	if _, err := detectTools(ctx, app.Env, app.enabledTools()); err != nil {
+		t.Fatal(err)
+	}
+	detectOnly := sim.take()
+	row := claudeStatusRow(t, app)
+	if got := sim.take(); got != detectOnly {
+		t.Errorf("kae status made %d keychain calls, Detect alone %d", got, detectOnly)
+	}
+	if row.LiveCredential != constants.CredentialOK {
+		t.Fatalf("the live copy must be judged from the cached read: %q", row.LiveCredential)
+	}
+
+	// claude end to end: the adapter's auth_present read is the only other one.
+	ad, err := adapter.ForTool(constants.ToolClaude)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ad.Doctor(ctx, app.Env)
+	adapterOnly := sim.take()
+	buildDoctor(ctx, app, constants.ToolClaude, doctorOptIns{})
+	if got := sim.take(); got != adapterOnly {
+		t.Errorf("kae doctor claude made %d keychain calls, the adapter's checks alone %d", got, adapterOnly)
+	}
+	// codex: doctor's other checks probe its store outside this cache, so pin the
+	// live half against the reads it shares one cache with.
+	cached := keychain.WithReadCache(ctx)
+	ad, err = adapter.ForTool(constants.ToolCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ad.Doctor(cached, app.Env)
+	app.credentialConflictLiveChecks(cached, constants.ToolCodex)
+	sim.take()
+	app.activeLiveCredentials(cached, constants.ToolCodex)
+	if got := sim.take(); got != 0 {
+		t.Errorf("the codex live half made %d keychain calls after Detect and the conflict read", got)
+	}
 }

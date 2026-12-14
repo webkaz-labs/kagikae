@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/cursor"
 	"github.com/webkaz-labs/kagikae/internal/backup"
@@ -41,8 +43,8 @@ func valueAfter(args []string, flag string) string {
 	return ""
 }
 
-func (k *keychainSim) Run(ctx context.Context, req runner.Request) runner.Result {
-	return runnertest.Answer(ctx, req, k.answer, k.answerInput)
+func (k *keychainSim) Run(ctx context.Context, req proc.Request) proc.Result {
+	return runnertest.AnswerProc(ctx, req, k.answer, k.answerInput)
 }
 
 func (k *keychainSim) answer(_ context.Context, _ string, args ...string) (string, string, int) {
@@ -98,7 +100,7 @@ func (k *keychainSim) answerInput(ctx context.Context, _ string, name string, ar
 
 func TestKeychainSimRejectsUnscopedDelete(t *testing.T) {
 	sim := &keychainSim{payload: "fixture-payload", account: "main", present: true}
-	kc := keychain.Keychain{Run: runnertest.Proc(sim)}
+	kc := keychain.Keychain{Run: sim}
 	if err := kc.DeleteItem(context.Background(), "service"); err == nil {
 		t.Fatal("service-only delete succeeded against an account-scoped simulator")
 	}
@@ -122,14 +124,11 @@ type cursorKeychainSim struct {
 	mutations []string
 }
 
-func (k *cursorKeychainSim) Run(ctx context.Context, req runner.Request) runner.Result {
-	return runnertest.Answer(ctx, req, k.answer, k.answerInput)
+func (k *cursorKeychainSim) Run(ctx context.Context, req proc.Request) proc.Result {
+	return runnertest.AnswerProc(ctx, req, k.answer, k.answerInput)
 }
 
 func (k *cursorKeychainSim) answer(_ context.Context, name string, args ...string) (string, string, int) {
-	if name == "cursor-agent" {
-		return "Logged in as you@example.com\n", "", 0
-	}
 	if name != "security" || len(args) == 0 {
 		return "", "", 0
 	}
@@ -164,6 +163,17 @@ func (k *cursorKeychainSim) answer(_ context.Context, name string, args ...strin
 	}
 }
 
+// cursorAgentLoggedIn answers cursor-agent, which the cursor adapter still runs
+// through runner.Run, as logged in; every other program goes to next.
+type cursorAgentLoggedIn struct{ next runner.Runner }
+
+func (c cursorAgentLoggedIn) Run(ctx context.Context, req runner.Request) runner.Result {
+	if req.Name == "cursor-agent" {
+		return runner.Result{Stdout: "Logged in as you@example.com\n"}
+	}
+	return c.next.Run(ctx, req)
+}
+
 func (k *cursorKeychainSim) answerInput(ctx context.Context, _ string, name string, args ...string) (string, string, int) {
 	return k.answer(ctx, name, args...)
 }
@@ -173,39 +183,38 @@ func (k *cursorKeychainSim) answerInput(ctx context.Context, _ string, name stri
 // read via keychain.WithReadCache).
 func TestSwitchCoalescesKeychainReads(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin" // claude keychain driver
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
+	app := testApp(t, map[string]string{"USER": "me"})
+	useProc(app, sim)
+	app.Env.GOOS = "darwin" // claude keychain driver
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
 
-		sim.present = true
-		sim.account = "me"
-		sim.payload = `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`
-		if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
-			t.Fatalf("capture main: %s", out)
-		}
-		sim.payload = `{"claudeAiOauth":{"accessToken":"` + sideToken + `"}}`
-		if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
-			t.Fatalf("capture side: %s", out)
-		}
-		if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
-			t.Fatalf("switch to main: %s", out)
-		}
+	sim.present = true
+	sim.account = "me"
+	sim.payload = `{"claudeAiOauth":{"accessToken":"` + mainToken + `"}}`
+	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
+		t.Fatalf("capture main: %s", out)
+	}
+	sim.payload = `{"claudeAiOauth":{"accessToken":"` + sideToken + `"}}`
+	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
+		t.Fatalf("capture side: %s", out)
+	}
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "main") }); code != constants.ExitOK {
+		t.Fatalf("switch to main: %s", out)
+	}
 
-		// Measure the keychain payload reads of one switch.
-		sim.readW = 0
-		if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
-			t.Fatalf("switch to side: %s", out)
-		}
-		if sim.readW != 1 {
-			t.Fatalf("expected 1 coalesced keychain payload read in a switch, got %d", sim.readW)
-		}
-		// Sanity: the switch actually applied the side token.
-		if !strings.Contains(sim.payload, sideToken) {
-			t.Fatalf("switch did not apply side token: %s", sim.payload)
-		}
-	})
+	// Measure the keychain payload reads of one switch.
+	sim.readW = 0
+	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
+		t.Fatalf("switch to side: %s", out)
+	}
+	if sim.readW != 1 {
+		t.Fatalf("expected 1 coalesced keychain payload read in a switch, got %d", sim.readW)
+	}
+	// Sanity: the switch actually applied the side token.
+	if !strings.Contains(sim.payload, sideToken) {
+		t.Fatalf("switch did not apply side token: %s", sim.payload)
+	}
 }
 
 // A corrupt snapshot must be rejected before switch-away recapture. active and
@@ -218,90 +227,92 @@ func TestSwitchRefusesMissingCursorArtifactBeforeAnyMutation(t *testing.T) {
 		cursor.KeychainService:        access,
 		cursor.KeychainServiceRefresh: "refresh-token",
 	}}
-	runner.With(sim, func() {
-		app := testApp(t, nil)
-		app.Env.GOOS = "darwin"
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
+	savedDefault := runner.Default
+	runner.Default = cursorAgentLoggedIn{next: savedDefault}
+	t.Cleanup(func() { runner.Default = savedDefault })
+	app := testApp(t, nil)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
 
-		if code, out := captureStdout(t, func() int {
-			return runCapture(ctx, app, opts, constants.ToolCursor, "main")
-		}); code != constants.ExitOK {
-			t.Fatalf("capture cursor/main: exit %d: %s", code, out)
-		}
+	if code, out := captureStdout(t, func() int {
+		return runCapture(ctx, app, opts, constants.ToolCursor, "main")
+	}); code != constants.ExitOK {
+		t.Fatalf("capture cursor/main: exit %d: %s", code, out)
+	}
 
-		accountDir := app.Paths.AccountDir(constants.ToolCursor, "main")
-		acc, found, err := account.Load(accountDir)
-		if err != nil || !found {
-			t.Fatalf("load cursor/main: found=%v err=%v", found, err)
-		}
-		delete(acc.Artifacts, "refresh_token")
-		if err := account.Save(accountDir, acc); err != nil {
-			t.Fatal(err)
-		}
+	accountDir := app.Paths.AccountDir(constants.ToolCursor, "main")
+	acc, found, err := account.Load(accountDir)
+	if err != nil || !found {
+		t.Fatalf("load cursor/main: found=%v err=%v", found, err)
+	}
+	delete(acc.Artifacts, "refresh_token")
+	if err := account.Save(accountDir, acc); err != nil {
+		t.Fatal(err)
+	}
 
-		accountFile := filepath.Join(accountDir, "account.toml")
-		accountBefore, err := os.ReadFile(accountFile)
-		if err != nil {
-			t.Fatal(err)
-		}
-		stateBefore, err := os.ReadFile(app.Paths.StateFile())
-		if err != nil {
-			t.Fatal(err)
-		}
-		sim.mutations = nil
+	accountFile := filepath.Join(accountDir, "account.toml")
+	accountBefore, err := os.ReadFile(accountFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateBefore, err := os.ReadFile(app.Paths.StateFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim.mutations = nil
 
-		dryOpts := opts
-		dryOpts.DryRun = true
-		dryCode, _, dryStderr := captureBoth(t, func() int {
-			return runSwitch(ctx, app, dryOpts, constants.ToolCursor, "main")
-		})
-		if dryCode != constants.ExitUnsafeRefused {
-			t.Fatalf("dry-run exit code = %d, want %d: %s", dryCode, constants.ExitUnsafeRefused, dryStderr)
-		}
-		if len(sim.mutations) != 0 {
-			t.Fatalf("refused dry-run mutated the keychain: %v", sim.mutations)
-		}
-		assertSwitchFilesUnchanged(t, app, accountFile, accountBefore, stateBefore)
-		assertNoSwitchBackups(t, app)
-
-		// Backend resolution failure retains the diagnostic-preview exception: dry-run
-		// can still show the plan because it has no backend with which to validate it.
-		app.Config.Security.SecretBackend = "unavailable-for-test"
-		previewCode, previewStdout, _ := captureBoth(t, func() int {
-			return runSwitch(ctx, app, dryOpts, constants.ToolCursor, "main")
-		})
-		if previewCode != constants.ExitOK || !strings.Contains(previewStdout, "cursor -> main") {
-			t.Fatalf("backend-unavailable dry-run lost its preview: exit %d: %q", previewCode, previewStdout)
-		}
-		if len(sim.mutations) != 0 {
-			t.Fatalf("backend-unavailable dry-run mutated the keychain: %v", sim.mutations)
-		}
-		assertSwitchFilesUnchanged(t, app, accountFile, accountBefore, stateBefore)
-		assertNoSwitchBackups(t, app)
-		app.Config.Security.SecretBackend = secret.BackendFile
-
-		code, _, stderr := captureBoth(t, func() int {
-			return runSwitch(ctx, app, opts, constants.ToolCursor, "main")
-		})
-		if code != constants.ExitUnsafeRefused {
-			t.Fatalf("exit code = %d, want %d: %s", code, constants.ExitUnsafeRefused, stderr)
-		}
-		for _, want := range []string{"refresh_token", "kae add --no-login cursor main"} {
-			if !strings.Contains(stderr, want) {
-				t.Errorf("refusal missing %q: %q", want, stderr)
-			}
-		}
-		if strings.Contains(stderr, "refreshed cursor/main snapshot") {
-			t.Errorf("refusal ran switch-away recapture: %q", stderr)
-		}
-		if len(sim.mutations) != 0 {
-			t.Fatalf("refused switch mutated the keychain (and would change mdat): %v", sim.mutations)
-		}
-
-		assertSwitchFilesUnchanged(t, app, accountFile, accountBefore, stateBefore)
-		assertNoSwitchBackups(t, app)
+	dryOpts := opts
+	dryOpts.DryRun = true
+	dryCode, _, dryStderr := captureBoth(t, func() int {
+		return runSwitch(ctx, app, dryOpts, constants.ToolCursor, "main")
 	})
+	if dryCode != constants.ExitUnsafeRefused {
+		t.Fatalf("dry-run exit code = %d, want %d: %s", dryCode, constants.ExitUnsafeRefused, dryStderr)
+	}
+	if len(sim.mutations) != 0 {
+		t.Fatalf("refused dry-run mutated the keychain: %v", sim.mutations)
+	}
+	assertSwitchFilesUnchanged(t, app, accountFile, accountBefore, stateBefore)
+	assertNoSwitchBackups(t, app)
+
+	// Backend resolution failure retains the diagnostic-preview exception: dry-run
+	// can still show the plan because it has no backend with which to validate it.
+	app.Config.Security.SecretBackend = "unavailable-for-test"
+	previewCode, previewStdout, _ := captureBoth(t, func() int {
+		return runSwitch(ctx, app, dryOpts, constants.ToolCursor, "main")
+	})
+	if previewCode != constants.ExitOK || !strings.Contains(previewStdout, "cursor -> main") {
+		t.Fatalf("backend-unavailable dry-run lost its preview: exit %d: %q", previewCode, previewStdout)
+	}
+	if len(sim.mutations) != 0 {
+		t.Fatalf("backend-unavailable dry-run mutated the keychain: %v", sim.mutations)
+	}
+	assertSwitchFilesUnchanged(t, app, accountFile, accountBefore, stateBefore)
+	assertNoSwitchBackups(t, app)
+	app.Config.Security.SecretBackend = secret.BackendFile
+
+	code, _, stderr := captureBoth(t, func() int {
+		return runSwitch(ctx, app, opts, constants.ToolCursor, "main")
+	})
+	if code != constants.ExitUnsafeRefused {
+		t.Fatalf("exit code = %d, want %d: %s", code, constants.ExitUnsafeRefused, stderr)
+	}
+	for _, want := range []string{"refresh_token", "kae add --no-login cursor main"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("refusal missing %q: %q", want, stderr)
+		}
+	}
+	if strings.Contains(stderr, "refreshed cursor/main snapshot") {
+		t.Errorf("refusal ran switch-away recapture: %q", stderr)
+	}
+	if len(sim.mutations) != 0 {
+		t.Fatalf("refused switch mutated the keychain (and would change mdat): %v", sim.mutations)
+	}
+
+	assertSwitchFilesUnchanged(t, app, accountFile, accountBefore, stateBefore)
+	assertNoSwitchBackups(t, app)
 }
 
 func assertSwitchFilesUnchanged(t *testing.T, app *App, accountFile string, accountBefore, stateBefore []byte) {

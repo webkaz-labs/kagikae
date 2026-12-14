@@ -6,8 +6,6 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
-	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // The auth_missing sentence went from a pre-assembled string through `errf("%s", msg)` to a
@@ -67,9 +65,8 @@ func TestR6OnlyClaudeCanBeDeclined(t *testing.T) {
 			// set the same everywhere, and larger than CI's was.
 			var plan toolPlan
 			var err error
-			runner.With(&runnertest.Fake{Code: 44, Stderr: "security: " + keychain.NotFoundMarker}, func() {
-				plan, err = app.planTool(t.Context(), tool, "main")
-			})
+			useProc(app, &securityFake{Code: 44, Stderr: "security: " + keychain.NotFoundMarker})
+			plan, err = app.planTool(t.Context(), tool, "main")
 			if err != nil {
 				continue // a tool this platform cannot resolve cannot be declined either
 			}

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 const (
@@ -76,14 +75,13 @@ func withTargetRecaptureEnv(t *testing.T, keychain bool, fn func(env targetRecap
 		return
 	}
 	sim := &keychainSim{present: true, account: "me"}
-	runner.With(sim, func() {
-		app := testApp(t, map[string]string{"USER": "me"})
-		app.Env.GOOS = "darwin"
-		fn(targetRecaptureEnv{
-			app:      app,
-			setLive:  func(cred, uuid string) { sim.payload = cred; identity(app, uuid) },
-			readLive: func() string { return sim.payload },
-		})
+	app := testApp(t, map[string]string{"USER": "me"})
+	app.Env.GOOS = "darwin"
+	useProc(app, sim)
+	fn(targetRecaptureEnv{
+		app:      app,
+		setLive:  func(cred, uuid string) { sim.payload = cred; identity(app, uuid) },
+		readLive: func() string { return sim.payload },
 	})
 }
 

@@ -783,16 +783,14 @@ func TestRunPinModeToggleRemovesTheOldModesItem(t *testing.T) {
 	// A payload with a real expiresAt: without one kae cannot judge what the item
 	// holds, and a store it cannot read is deliberately kept rather than deleted.
 	payload := claudeOAuthPayload(mainToken, time.Date(2026, 6, 11, 9, 0, 0, 0, time.UTC))
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
 
 	isolatedDir := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
-			t.Fatalf("pin --isolated exit %d", code)
-		}
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
+		t.Fatalf("pin --isolated exit %d", code)
+	}
 	// Aged into the pre-split layout, because that is the only arrangement where a
 	// mode toggle strands a credential at all: since the split both modes read the
 	// account's own store, so the toggle moves the sessions and leaves the credential
@@ -800,13 +798,12 @@ func TestRunPinModeToggleRemovesTheOldModesItem(t *testing.T) {
 	// binding from before the split left in the store it is moving off.
 	makePreSplit(t, app, constants.ToolClaude, "main", cwd, isolatedDir)
 
-	fake := &runnertest.Fake{Stdout: payload, Code: 0}
+	fake := &securityFake{Stdout: payload, Code: 0}
 	var out string
-	runner.With(fake, func() {
-		var code int
-		code, out = captureStdout(t, func() int { return runPin(ctx, app, opts, "main", modeShared, false) })
-		mustExit(t, constants.ExitOK, code, out)
-	})
+	useProc(app, fake)
+	var code int
+	code, out = captureStdout(t, func() int { return runPin(ctx, app, opts, "main", modeShared, false) })
+	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, isolatedDir) {
 		t.Fatalf("the superseded store must be reported as removed:\n%s", out)
 	}
@@ -825,31 +822,30 @@ func TestRunPinModeToggleRemovesTheOldModesItem(t *testing.T) {
 // suite (execution-type review, round 3).
 func TestUnpinPurgeDeletesALostAccountsCredential(t *testing.T) {
 	sim := &keychainSim{}
-	runner.With(sim, func() {
-		app := overlayTestApp(t)
-		app.Env.GOOS = "darwin"
-		chdirTemp(t)
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
-		captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
-		if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
-			t.Fatalf("pin --isolated exit %d", code)
-		}
-		if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
-			t.Fatal(err)
-		}
-		sim.payload = claudeOAuthPayload("sk-ant-oat01-MAIN-REFRESHED-cccc", app.Now().Add(8*time.Hour))
-		sim.ops = nil
+	app := overlayTestApp(t)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	chdirTemp(t)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
+		t.Fatalf("pin --isolated exit %d", code)
+	}
+	if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolClaude, "main")); err != nil {
+		t.Fatal(err)
+	}
+	sim.payload = claudeOAuthPayload("sk-ant-oat01-MAIN-REFRESHED-cccc", app.Now().Add(8*time.Hour))
+	sim.ops = nil
 
-		_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
+	_, stderr := captureStderr(t, func() int { return runUnpin(ctx, app, opts, true) })
 
-		if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
-			t.Fatalf("--purge must remove a copy nothing can harvest: %v", sim.ops)
-		}
-		if !strings.Contains(stderr, "deleted without being kept anywhere") {
-			t.Fatalf("deleting it must say so: %q", stderr)
-		}
-	})
+	if !strings.Contains(strings.Join(sim.ops, ","), "delete") {
+		t.Fatalf("--purge must remove a copy nothing can harvest: %v", sim.ops)
+	}
+	if !strings.Contains(stderr, "deleted without being kept anywhere") {
+		t.Fatalf("deleting it must say so: %q", stderr)
+	}
 }
 
 // unpin leaves everything by default — the promise that makes re-pinning restore a
@@ -864,22 +860,20 @@ func TestUnpinPurgeRemovesTheItemAndPlainUnpinDoesNot(t *testing.T) {
 			// A payload with a real expiresAt: without one kae cannot judge what the item
 			// holds, and a store it cannot read is deliberately kept rather than deleted.
 			payload := claudeOAuthPayload(mainToken, time.Date(2026, 6, 11, 9, 0, 0, 0, time.UTC))
-			runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-				captureClaude(t, app, "main", mainToken)
-				if code := runPin(ctx, app, commonOpts{Format: formatText}, "main", modeShared, false); code != constants.ExitOK {
-					t.Fatal("pin failed")
-				}
-			})
+			useProc(app, &securityFake{Stdout: payload, Code: 0})
+			captureClaude(t, app, "main", mainToken)
+			if code := runPin(ctx, app, commonOpts{Format: formatText}, "main", modeShared, false); code != constants.ExitOK {
+				t.Fatal("pin failed")
+			}
 			// The item a purge takes is the account's credential store, which is where the
 			// credential lives now — the shared store holds the sessions.
 			sweptDir := app.credStoreDir(constants.ToolClaude, "main")
 
-			fake := &runnertest.Fake{Stdout: payload, Code: 0}
-			runner.With(fake, func() {
-				if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, commonOpts{Format: formatText}, purge) }); code != constants.ExitOK {
-					t.Fatalf("unpin exit %d: %s", code, out)
-				}
-			})
+			fake := &securityFake{Stdout: payload, Code: 0}
+			useProc(app, fake)
+			if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, commonOpts{Format: formatText}, purge) }); code != constants.ExitOK {
+				t.Fatalf("unpin exit %d: %s", code, out)
+			}
 			// The delete, not any call naming the item: the sweep *reads* the store before
 			// deciding, and that read carries the same service name — so matching on the
 			// name alone reported a deletion that had not happened.
@@ -910,13 +904,12 @@ func TestPinRebindIsolatedRemovesThePreviousAccountsItem(t *testing.T) {
 	// holds, and a store it cannot read is deliberately kept rather than deleted.
 	payload := claudeOAuthPayload(mainToken, time.Date(2026, 6, 11, 9, 0, 0, 0, time.UTC))
 
-	runner.With(&runnertest.Fake{Stdout: payload, Code: 0}, func() {
-		captureClaude(t, app, "main", mainToken)
-		captureClaude(t, app, "beta", sideToken)
-		if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
-			t.Fatal("pin --isolated failed")
-		}
-	})
+	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	captureClaude(t, app, "main", mainToken)
+	captureClaude(t, app, "beta", sideToken)
+	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
+		t.Fatal("pin --isolated failed")
+	}
 	oldDir := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
 	newDir := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "beta")
 	// Pre-split, for the same reason the mode toggle above is: since the split the
@@ -926,13 +919,12 @@ func TestPinRebindIsolatedRemovesThePreviousAccountsItem(t *testing.T) {
 	// in the store keyed by config dir.
 	makePreSplit(t, app, constants.ToolClaude, "main", cwd, oldDir)
 
-	fake := &runnertest.Fake{Stdout: payload, Code: 0}
+	fake := &securityFake{Stdout: payload, Code: 0}
 	var out string
-	runner.With(fake, func() {
-		var code int
-		code, out = captureStdout(t, func() int { return runRebind(ctx, app, opts, "claude", "beta", false) })
-		mustExit(t, constants.ExitOK, code, out)
-	})
+	useProc(app, fake)
+	var code int
+	code, out = captureStdout(t, func() int { return runRebind(ctx, app, opts, "claude", "beta", false) })
+	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, oldDir) {
 		t.Fatalf("the previous account's store must be reported as removed:\n%s", out)
 	}

@@ -367,7 +367,7 @@ func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.
 		}
 	}
 	if meta.ClaudeUserSettings != nil && (only == nil || only[constants.ToolClaude]) {
-		return app.restoreClaudeUserSettingsRef(*meta.ClaudeUserSettings, false)
+		return app.restoreClaudeUserSettingsRef(ctx, *meta.ClaudeUserSettings, false)
 	}
 	return nil
 }
@@ -418,7 +418,7 @@ func (app *App) rollbackTo(ctx context.Context, be secret.Backend, meta backup.M
 	// that copied it, which ordinary claude reads only while the user settings name no
 	// other login: point a reference kae wrote back at the ordinary login.
 	if meta.ClaudeUserSettings == nil && slices.Contains(meta.Tools, constants.ToolClaude) {
-		return app.restoreClaudeUserSettingsRef(backup.SettingsRef{}, true)
+		return app.restoreClaudeUserSettingsRef(ctx, backup.SettingsRef{}, true)
 	}
 	return nil
 }

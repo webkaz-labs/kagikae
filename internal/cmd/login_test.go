@@ -2,11 +2,14 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -127,5 +130,61 @@ func TestRecoveryWithoutLoginSupport(t *testing.T) {
 	}
 	if strings.Contains(global.Error()+bound, "kae add --restore") || strings.Contains(bound, "kae relogin") {
 		t.Fatal("recommended unsupported login")
+	}
+}
+
+// While the real user settings name a managed login, the official login kae starts
+// for kae add (new or --restore) would write into that login, which kae neither
+// compares nor captures. The child gets --settings with the empty value, which
+// selects the global login item; without the entry it gets its arguments as they are.
+func TestLoginSelectsTheGlobalItemUnderTheUserSettingsReference(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reference bool
+		restore   bool
+	}{
+		{name: "no reference"},
+		{name: "reference", reference: true},
+		{name: "reference with --restore", reference: true, restore: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, credsPath := newLoginTestApp(t, nil)
+			if tc.reference {
+				enrollClaudeManagedLogin(t, app, "main")
+				dir := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst)
+				if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var args []string
+			withInteractive(t, func(_ context.Context, _ []string, name string, rest ...string) (int, error) {
+				args = append([]string{name}, rest...)
+				swapToPersonalToken(t)(credsPath)
+				return 0, nil
+			})
+			code, out := captureStdout(t, func() int {
+				return runLogin(context.Background(), app, commonOpts{Format: formatText}, "claude", "side", tc.restore)
+			})
+			mustExit(t, constants.ExitOK, code, out)
+			if !tc.reference {
+				if !slices.Equal(args, loginCommand(constants.ToolClaude)) {
+					t.Fatalf("the login got %q, want %q", args, loginCommand(constants.ToolClaude))
+				}
+				return
+			}
+			var settings struct {
+				Env map[string]*string `json:"env"`
+			}
+			i := slices.Index(args, "--settings")
+			if i < 0 || i+1 >= len(args) || json.Unmarshal([]byte(args[i+1]), &settings) != nil {
+				t.Fatalf("the login got no --settings: %q", args)
+			}
+			if v := settings.Env[claudeadapter.EnvSecureStorageDir]; v == nil || *v != "" {
+				t.Fatalf("the login's --settings must set %s to the empty value: %q", claudeadapter.EnvSecureStorageDir, args)
+			}
+			if args[0] != "claude" || args[len(args)-1] != "/login" {
+				t.Fatalf("the login command changed: %q", args)
+			}
+		})
 	}
 }

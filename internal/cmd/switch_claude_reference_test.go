@@ -2,10 +2,14 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -64,4 +68,186 @@ func TestUseClaudeRecapturesNoGlobalLoginWhileTheSettingsNameOne(t *testing.T) {
 			})
 		})
 	}
+}
+
+// claudeReferenceApp has main and side captured, side live, and each account's managed
+// login enrolled when enroll is set.
+func claudeReferenceApp(t *testing.T, enroll bool) *App {
+	t.Helper()
+	app, ctx, opts := testApp(t, nil), context.Background(), commonOpts{Format: formatText}
+	for _, name := range []string{"main", "side"} {
+		seedClaude(t, app, name+"Token", name+"-uuid")
+		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, name) })
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	if enroll {
+		enrollClaudeManagedLogins(t, app, "main", "side")
+	}
+	return app
+}
+
+// jsonReason is the reason of a JSON error report.
+func jsonReason(t *testing.T, out string) string {
+	t.Helper()
+	var report struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("not a JSON report: %v: %s", err, out)
+	}
+	return report.Reason
+}
+
+// A claude switch needs the target account's own managed login (docs/CLI.md § kae use
+// Semantics): without one, or with a generation that signs in as another account, it
+// stops with exit 10 and the reason before its backup and before the user settings
+// are written, and --dry-run reports the same refusal.
+func TestUseClaudeRefusesWithoutAManagedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		enroll func(t *testing.T, app *App)
+		dryRun bool
+		reason string
+	}{
+		{name: "no managed login", reason: constants.ReloginReasonManagedLoginRequired},
+		{name: "--dry-run without a managed login", dryRun: true, reason: constants.ReloginReasonManagedLoginRequired},
+		{
+			name:   "a generation that signs in as another account",
+			enroll: func(t *testing.T, app *App) { seedClaudeGeneration(t, app, "main", "side", managedSourceFirst, true) },
+			reason: constants.ReloginReasonOwnershipMismatch,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := claudeReferenceApp(t, false)
+			if tc.enroll != nil {
+				tc.enroll(t, app)
+			}
+			settings := readFile(t, app.claudeUserSettingsPath())
+			backups := backupCount(t, app)
+			code, out, stderr := captureBoth(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, constants.ToolClaude, "main")
+			})
+			mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+			if got := jsonReason(t, out); got != tc.reason {
+				t.Errorf("the refusal carries reason %q, want %s: %s", got, tc.reason, out)
+			}
+			if got := readFile(t, app.claudeUserSettingsPath()); got != settings {
+				t.Errorf("a refused switch wrote the user settings: %s", got)
+			}
+			if got := backupCount(t, app); got != backups {
+				t.Errorf("a refused switch took a backup: %d backups, was %d", got, backups)
+			}
+		})
+	}
+}
+
+// A restore that puts back a recorded managed login points the reference at the
+// generation the account selects now: a relogin since the backup moved the selection,
+// often because the recorded generation expired. An account with no selection left
+// stops the rollback with the command that enrolls one, and the reference stays as it
+// was.
+func TestRollbackPointsTheReferenceAtTheSelectedGeneration(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// reselect changes main's selection after the backup that recorded it.
+		reselect func(t *testing.T, app *App) string
+		refused  bool
+	}{
+		{
+			name: "a later selection",
+			reselect: func(t *testing.T, app *App) string {
+				return seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+			},
+		},
+		{
+			name: "no selection",
+			reselect: func(t *testing.T, app *App) string {
+				root := claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main"))
+				if err := os.Remove(filepath.Join(root, claudeNativeSelectorName)); err != nil {
+					t.Fatal(err)
+				}
+				return ""
+			},
+			refused: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, ctx := claudeReferenceApp(t, true), context.Background()
+			opts := commonOpts{Format: formatJSON}
+			for _, target := range []string{"main", "side"} {
+				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, target) })
+				mustExit(t, constants.ExitOK, code, out)
+			}
+			want := tc.reselect(t, app)
+			before := claudeSettingsRef(t, app)
+
+			code, out, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
+			ref := claudeSettingsRef(t, app)
+			if tc.refused {
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				if !strings.Contains(out, claudeManagedEnrollCommand("main")) {
+					t.Errorf("the refusal must name the enrollment of main's managed login: %s", out)
+				}
+				if ref != before {
+					t.Errorf("a refused rollback moved the reference: %+v, was %+v", ref, before)
+				}
+				return
+			}
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if !ref.Present || canonicalPath(t, ref.Value) != canonicalPath(t, want) {
+				t.Errorf("the rollback restored %+v, want main's selected generation %s", ref, want)
+			}
+		})
+	}
+}
+
+// The restore of a failed switch writes back the reference its backup recorded, and
+// only when the restore covers claude.
+func TestApplyBackupRestoresTheRecordedReference(t *testing.T) {
+	app, ctx := claudeReferenceApp(t, true), context.Background()
+	opts := commonOpts{Format: formatText}
+	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "main") })
+	mustExit(t, constants.ExitOK, code, out)
+	recorded := claudeSettingsRef(t, app)
+	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, "side") })
+	mustExit(t, constants.ExitOK, code, out)
+	metas, err := backup.List(app.Paths.BackupsDir())
+	if err != nil || len(metas) == 0 || metas[0].ClaudeUserSettings == nil {
+		t.Fatalf("the switch to side recorded no reference: %+v, %v", metas, err)
+	}
+	moved := claudeSettingsRef(t, app)
+	be := testBackend(t, app)
+
+	if err := app.applyBackup(ctx, be, metas[0], map[string]bool{constants.ToolCodex: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeSettingsRef(t, app); got != moved {
+		t.Errorf("a restore of codex alone moved the reference: %+v, was %+v", got, moved)
+	}
+	if err := app.applyBackup(ctx, be, metas[0], map[string]bool{constants.ToolClaude: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeSettingsRef(t, app); got != recorded {
+		t.Errorf("the restore wrote %+v, want the recorded %+v", got, recorded)
+	}
+}
+
+// A switch by reference records the selected generation's item revision with the
+// observer use (docs/DATA-MODEL.md § Claude login revisions).
+func TestUseClaudeRecordsTheSelectedLoginRevision(t *testing.T) {
+	withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+		f := newRunClaudeFixture(t, env, "main", "side")
+		stubClaudeLoginRevision(t, f.app.Now().Add(-time.Hour))
+		code, out := captureStdout(t, func() int {
+			return runSwitch(context.Background(), f.app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		var ledger claudeLoginRevisions
+		if err := json.Unmarshal([]byte(readFile(t, filepath.Join(f.app.Paths.DataDir, claudeLoginRevisionsFile))), &ledger); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(ledger.Revisions); n == 0 || ledger.Revisions[n-1].Observer != constants.ClaudeRevisionObserverUse {
+			t.Fatalf("the switch recorded no revision as %s: %+v", constants.ClaudeRevisionObserverUse, ledger.Revisions)
+		}
+	})
 }

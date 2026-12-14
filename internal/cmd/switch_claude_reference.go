@@ -112,15 +112,19 @@ func (app *App) claudeUserSettingsForBackup() *backup.SettingsRef {
 	if err != nil {
 		return nil
 	}
-	return &backup.SettingsRef{Present: ref.Present, Value: ref.Value}
+	return &ref
 }
 
 // restoreClaudeUserSettingsRef writes recorded back as the reference. A running
 // Claude keeps the last value of a removed entry, so an entry recorded as absent
 // comes back as the empty value, which selects the ordinary login; an absent entry
-// that is still absent is left alone. onlyKae leaves a value kae did not write as it
-// is instead of refusing.
-func (app *App) restoreClaudeUserSettingsRef(recorded backup.SettingsRef, onlyKae bool) error {
+// that is still absent is left alone. A recorded generation of an account's managed
+// login comes back as the generation the account selects now, resolved and checked
+// under its shared native lease as a switch does: a relogin since the backup has
+// moved the selection, often because the recorded one expired. An account with no
+// selection stops the restore with managed_login_required. onlyKae leaves a value kae
+// did not write as it is instead of refusing.
+func (app *App) restoreClaudeUserSettingsRef(ctx context.Context, recorded backup.SettingsRef, onlyKae bool) error {
 	current, err := app.readClaudeUserSettingsRef()
 	if err != nil {
 		if onlyKae {
@@ -132,7 +136,18 @@ func (app *App) restoreClaudeUserSettingsRef(recorded backup.SettingsRef, onlyKa
 	if recorded.Present {
 		want = recorded.Value
 	}
-	if !current.Present && !recorded.Present || current.Present && current.Value == want {
+	account := app.claudeManagedLineAccount(want)
+	if account != "" {
+		entry, release, err := app.claudeManagedAdoption(ctx, account)
+		if err != nil {
+			return err
+		}
+		defer release()
+		want = entry.dir
+	}
+	alreadyAbsent := !current.Present && !recorded.Present
+	alreadyWanted := current.Present && current.Value == want
+	if alreadyAbsent || alreadyWanted {
 		return nil
 	}
 	if onlyKae {
@@ -141,7 +156,7 @@ func (app *App) restoreClaudeUserSettingsRef(recorded backup.SettingsRef, onlyKa
 			return nil
 		}
 	}
-	return app.writeClaudeUserSettingsValue(app.claudeManagedLineAccount(want), want)
+	return app.writeClaudeUserSettingsValue(account, want)
 }
 
 // claudeManagedLineAccount is the account whose managed login generation value

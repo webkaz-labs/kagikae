@@ -240,10 +240,16 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// snapshot; a dry-run, which runs neither, computes it here.
 	snapFresh := make([]switchFreshness, len(plans))
 	active := app.activeAccounts()
+	// applied is what each plan writes, backs up and needs from its snapshot: a
+	// reference plan only its identity artifacts.
+	applied := make([]toolPlan, len(plans))
+	for i, plan := range plans {
+		applied[i] = referenceApplyPlan(plan)
+	}
 	for i, plan := range plans {
 		res := switchResult{
 			Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
-			Applied: !opts.DryRun, Actions: app.actionsOf(referenceApplyPlan(plan).Specs),
+			Applied: !opts.DryRun, Actions: app.actionsOf(applied[i].Specs),
 			Warnings: plan.Warnings,
 		}
 		if plan.Reference != "" {
@@ -263,7 +269,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		// preview when backend resolution itself fails; dry-run is the diagnostic
 		// path for seeing that plan without requiring the live secret store.
 		if beErr == nil {
-			for _, plan := range plans {
+			for _, plan := range applied {
 				if _, err := snapshotValues(ctx, be, plan); err != nil {
 					return nil, err
 				}
@@ -304,6 +310,10 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 	defer releaseLeases()
+	// Under the leases each reference was resolved again.
+	for i, plan := range plans {
+		applied[i] = referenceApplyPlan(plan)
+	}
 
 	// Validate every target before the transaction's first write. In particular,
 	// recaptureActiveBeforeSwitch can rewrite the active account's snapshot; when
@@ -314,7 +324,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// Do not retain these values for apply: a valid active==target recapture may
 	// refresh the snapshot, and apply must read that refreshed copy. The cached
 	// backend coalesces the ordinary no-recapture case and invalidates on a write.
-	for _, plan := range plans {
+	for _, plan := range applied {
 		if _, err := snapshotValues(ctx, be, plan); err != nil {
 			return nil, err
 		}
@@ -331,10 +341,6 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	}
 	// Before the backup and the first live write.
 	withAccountStore(report.Results, app.checkTargetAccountStores(ctx, be, plans, true))
-	applied := make([]toolPlan, len(plans))
-	for i, plan := range plans {
-		applied[i] = referenceApplyPlan(plan)
-	}
 	meta, err := app.createBackup(ctx, be, applied, st, constants.BackupReasonSwitch)
 	if err != nil {
 		return nil, err

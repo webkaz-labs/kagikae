@@ -319,7 +319,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if _, bound, err := readReloginBinding(ctx, req.ordinaryDir); err != nil || bound {
 			return finish(opts, errClaudeReloginHandoffUnverified()), nil, message{}
 		}
-		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin); err != nil {
+		if err := validateClaudeAuthSettings(ctx, app.realToolHome(tool), app.Env.Home, claudeAuthNamedRelogin, app.claudeKaeReferenceFile()); err != nil {
 			return finish(opts, err), nil, message{}
 		}
 	}
@@ -357,6 +357,14 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			return finish(opts, err), nil, message{}
 		}
 		command = append([]string{claudeBinary}, command[1:]...)
+	}
+	if tool == constants.ToolClaude {
+		// While the real user settings name a managed login, the official login would
+		// write into it; the empty value selects the global login item that kae
+		// compares and captures (docs/ADAPTERS.md § User settings reference).
+		if command, err = app.withCredentialSettings(command, ""); err != nil {
+			return finish(opts, err), nil, message{}
+		}
 	}
 	if reviewed {
 		reportOperationStage(ctx, ordinaryClaudeLoginDispatched)

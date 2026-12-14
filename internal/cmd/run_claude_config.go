@@ -667,7 +667,7 @@ func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
 }
 
 func validateClaudeSharedSettings(ctx context.Context, home, userHome string) error {
-	return validateClaudeAuthSettings(ctx, home, userHome, claudeAuthShared)
+	return validateClaudeAuthSettings(ctx, home, userHome, claudeAuthShared, "")
 }
 
 type claudeAuthSettingsMode int
@@ -681,7 +681,11 @@ const (
 	claudeAuthFixedStore
 )
 
-func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode claudeAuthSettingsMode) error {
+// kaeRef is the real Claude user settings file while its credential directory
+// entry holds a value kae wrote (App.claudeKaeReferenceFile), "" otherwise. That
+// entry is not an override for a check whose launch takes its own credential
+// directory through --settings or launches nothing; see checkClaudeAuthSettingsFiles.
+func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode claudeAuthSettingsMode, kaeRef string) error {
 	files := []string{
 		filepath.Join(home, "settings.json"), filepath.Join(home, "settings.local.json"),
 		filepath.Join(".claude", "settings.json"), filepath.Join(".claude", "settings.local.json"),
@@ -702,11 +706,11 @@ func validateClaudeAuthSettings(ctx context.Context, home, userHome string, mode
 			}
 		}
 	}
-	return checkClaudeAuthSettingsFiles(ctx, mode, files[0], files...)
+	return checkClaudeAuthSettingsFiles(ctx, mode, files[0], kaeRef, files...)
 }
 
-func validateClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMode, files ...string) error {
-	return checkClaudeAuthSettingsFiles(ctx, mode, "", files...)
+func validateClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMode, kaeRef string, files ...string) error {
+	return checkClaudeAuthSettingsFiles(ctx, mode, "", kaeRef, files...)
 }
 
 // checkClaudeUserSecureStorage refuses a fixed-store launch whose user settings
@@ -716,13 +720,17 @@ func validateClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSetting
 // launches).
 func checkClaudeUserSecureStorage(ctx context.Context, home string) error {
 	file := filepath.Join(home, "settings.json")
-	return checkClaudeAuthSettingsFiles(ctx, claudeAuthFixedStore, file, file)
+	return checkClaudeAuthSettingsFiles(ctx, claudeAuthFixedStore, file, "", file)
 }
 
 // userSettings names the file whose env Claude applies over the process for
 // the credential directory; only that file's presence of the variable refuses
-// a shared or fixed-store launch.
-func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMode, userSettings string, files ...string) error {
+// a shared or fixed-store launch. A native or named-relogin check leaves out the
+// credential directory entry of kaeRef, the reference kae wrote into the real
+// user settings (docs/ADAPTERS.md § User settings reference), wherever a file
+// reaches it: the caller's launch overrides it through --settings or launches
+// nothing, and kae's homes hold a copy without it.
+func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMode, userSettings, kaeRef string, files ...string) error {
 	for _, file := range files {
 		data, err := readClaudeAuthSettings(ctx, file, mode)
 		if os.IsNotExist(err) {
@@ -736,6 +744,9 @@ func checkClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSettingsMo
 		var values map[string]string
 		if parseErr != nil || envErr != nil || (found && json.Unmarshal(rawEnv, &values) != nil) {
 			return errf(constants.ExitUnsafeRefused, "cannot check Claude authentication overrides in %s", file)
+		}
+		if kaeRef != "" && (mode == claudeAuthNative || mode == claudeAuthNamedRelogin) && sameSettingsFile(file, kaeRef) {
+			delete(values, claudeadapter.EnvSecureStorageDir)
 		}
 		if _, present := values[claudeadapter.EnvSecureStorageDir]; present && file == userSettings &&
 			(mode == claudeAuthShared || mode == claudeAuthFixedStore) {
@@ -795,6 +806,13 @@ func readClaudeAuthSettings(ctx context.Context, path string, mode claudeAuthSet
 		return nil, quotaSourceBindingChanged
 	}
 	return data, nil
+}
+
+// sameSettingsFile reports whether file, relative to the working directory or
+// absolute, is the settings file at path.
+func sameSettingsFile(file, path string) bool {
+	abs, err := filepath.Abs(file)
+	return err == nil && samePath(abs, path)
 }
 
 func ownedClaudeSettingsRoot(root string) bool {

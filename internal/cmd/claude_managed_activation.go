@@ -98,7 +98,7 @@ func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, na
 	if _, err := app.claudeNativeRunBinary(ctx, toolBinary(tool)); err != nil {
 		return err
 	}
-	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
+	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return err
 	}
 	if err := app.prepareClaudeReloginSettings(ctx, shared, base.Replaced, home); err != nil {
@@ -213,7 +213,7 @@ func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous
 	if err := app.checkClaudeReloginSharedLinks(previous); err != nil {
 		return err
 	}
-	if err := validateClaudeAuthSettings(ctx, app.realToolHome(constants.ToolClaude), app.Env.Home, claudeAuthNative); err != nil {
+	if err := validateClaudeAuthSettings(ctx, app.realToolHome(constants.ToolClaude), app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return err
 	}
 	oldDoc, oldJournal, err := readClaudeReloginSettings(previous, true)

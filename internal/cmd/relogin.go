@@ -430,7 +430,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			if !ordinaryClaudeAuthFiles(filepath.Join(dirs.Config, claudeRunConfigName), dirs.credDirOrConfig()) {
 				return finish(opts, errNamedClaudeAuthPaths())
 			}
-			if err := validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin); err != nil {
+			if err := validateClaudeAuthSettings(ctx, dirs.Config, app.Env.Home, claudeAuthNamedRelogin, ""); err != nil {
 				return finish(opts, err)
 			}
 		}

@@ -222,19 +222,23 @@ func claudeOwnedPayload(token string, expiresAt time.Time, user string) string {
 
 // `kae run -s` and `kae use --auto` reach the same check: each saves the incident's
 // later login into the snapshot and goes on without writing the global login, run -s
-// with its child on the managed login.
+// with its child on main's managed login although the user settings still name side's
+// (kae use claude side, then kae run -s claude main).
 func TestRunSharedAndUseAutoCheckTheTargetAccountStore(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		run  func(ctx context.Context, app *App, opts commonOpts) int
 		exit int
+		// child is whether the command starts a child.
+		child bool
 	}{
 		{
 			name: "run -s",
 			run: func(ctx context.Context, app *App, opts commonOpts) int {
 				return runRun(ctx, app, opts, runModeShared, constants.ToolClaude, "main", []string{"claude"})
 			},
-			exit: constants.ExitOK,
+			exit:  constants.ExitOK,
+			child: true,
 		},
 		{
 			name: "use --auto",
@@ -249,10 +253,17 @@ func TestRunSharedAndUseAutoCheckTheTargetAccountStore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAccountStoreFixture(t)
 			f.enrollMain(t)
+			wantClaudeReference(t, f.app, "side")
+			mainLogin := canonicalPath(t, filepath.Join(claudeNativeStoreRoot(f.app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst))
 			writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
-			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+			started := false
+			withInteractive(t, func(_ context.Context, _ []string, name string, args ...string) (int, error) {
+				started = true
 				if got := f.live(t); !strings.Contains(got, sideToken) {
 					t.Errorf("the child must not see a copy in the global login: %s", got)
+				}
+				if dir, _ := settingsEnv(t, append([]string{name}, args...)); canonicalPath(t, dir) != mainLogin {
+					t.Errorf("the child's --settings name %s, want main's managed login %s over side's reference", dir, mainLogin)
 				}
 				return 0, nil
 			})
@@ -262,6 +273,9 @@ func TestRunSharedAndUseAutoCheckTheTargetAccountStore(t *testing.T) {
 					return tc.run(context.Background(), f.app, commonOpts{Format: formatText})
 				})
 				mustExit(t, tc.exit, code, out+stderr)
+			}
+			if started != tc.child {
+				t.Errorf("the child started: %v, want %v", started, tc.child)
 			}
 			if got := f.live(t); !strings.Contains(got, sideToken) {
 				t.Errorf("the global login must be left alone: %s", got)

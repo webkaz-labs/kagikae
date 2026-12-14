@@ -10,6 +10,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -23,11 +24,9 @@ import (
 const lockNameClaudeUserSettings = "claude-user-settings"
 
 // claudeUserSettingsRef is the credential directory entry of the real Claude
-// user settings: its value and whether the entry exists.
-type claudeUserSettingsRef struct {
-	Value   string
-	Present bool
-}
+// user settings: its value and whether the entry exists. It is the form a backup
+// records the entry in.
+type claudeUserSettingsRef = backup.SettingsRef
 
 func (app *App) claudeUserSettingsPath() string {
 	return filepath.Join(app.realToolHome(constants.ToolClaude), claudeUserSettingsName)
@@ -84,6 +83,23 @@ func (app *App) claudeUserSettingsNamed() bool {
 	return err != nil || ref.Present
 }
 
+// claudeKaeReferenceFile is the real user settings file while its credential
+// directory entry holds a value kae wrote, "" otherwise: the entry the
+// authentication override checks of kae's own launches leave out
+// (checkClaudeAuthSettingsFiles). A file or state kae cannot read counts as
+// holding none, so the entry stays an override.
+func (app *App) claudeKaeReferenceFile() string {
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil || !ref.Present {
+		return ""
+	}
+	st, err := app.loadState()
+	if err != nil || !claudeUserSettingsRefOwned(app.Paths, st, ref) {
+		return ""
+	}
+	return app.claudeUserSettingsPath()
+}
+
 // claudeUserSettingsRefOwned reports whether ref is a value kae wrote: absent,
 // the login directory of the real-home record or the one that record replaced
 // (a crash between the record and the file leaves either in place), or a
@@ -96,9 +112,10 @@ func claudeUserSettingsRefOwned(p paths.Paths, st *state.State, ref claudeUserSe
 	if ref.Value != "" && claudeManagedLinePlace(p, ref.Value) != "" {
 		return true
 	}
-	// An empty value is kae's only as the record names it: a restore wrote it.
+	// An empty value is kae's only as the record names it: a restore wrote it. A
+	// write that replaced no entry records an empty Previous that names nothing.
 	record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]
-	return ok && (ref.Value == record.LoginDir || ref.Value == record.Previous)
+	return ok && (ref.Value == record.LoginDir || !record.PreviousAbsent && ref.Value == record.Previous)
 }
 
 // claudeUserSettingsAttempts bounds how often a reference write starts over
@@ -196,7 +213,7 @@ func (app *App) writeClaudeUserSettingsRefOnce(account, loginDir string) error {
 	}
 	if _, err := app.mutateState(func(st *state.State) {
 		setClaudeManagedBinding(st, constants.ClaudeManagedBindingRealHome, state.ClaudeManagedBinding{
-			Account: account, LoginDir: loginDir, Previous: current.Value,
+			Account: account, LoginDir: loginDir, Previous: current.Value, PreviousAbsent: !current.Present,
 		})
 	}); err != nil {
 		return err

@@ -15,6 +15,7 @@ import (
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 )
 
 // enrollClaudeManagedLogin selects a managed login generation for claude/account,
@@ -38,13 +39,32 @@ func captureClaudeManaged(t *testing.T, app *App, account, token string, expires
 	enrollClaudeManagedLogin(t, app, account)
 }
 
+// stubClaudeLoginRevision answers every probe of a managed login's item revision,
+// for the rest of t, with an item last modified at modified, or with no item when
+// modified is zero.
+func stubClaudeLoginRevision(t *testing.T, modified time.Time) {
+	t.Helper()
+	previous := probeClaudeLoginRevision
+	t.Cleanup(func() { probeClaudeLoginRevision = previous })
+	probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
+		if modified.IsZero() {
+			return keychain.LoginItemRevision{}, os.ErrNotExist
+		}
+		return keychain.LoginItemRevision{Modified: modified}, nil
+	}
+}
+
 // prepareClaudeReferenceHome creates the real home's ~/.claude, which holds the user
-// settings a shared claude switch writes.
+// settings a shared claude switch writes. On macOS, which an App the test builds
+// later (testNewApp) can report, a switch and a quota read also probe the selected
+// generation's Keychain item for its revision (docs/DATA-MODEL.md § Claude login
+// revisions); a fixture generation has no item.
 func prepareClaudeReferenceHome(t *testing.T, app *App) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(app.claudeUserSettingsPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	stubClaudeLoginRevision(t, time.Time{})
 }
 
 // backupClaudeCredential takes the backup a transaction that copies claude's saved

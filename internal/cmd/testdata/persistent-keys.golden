@@ -47,6 +47,7 @@ claude_managed_bindings{}.login_dir string
 claude_managed_bindings{}.dir? string
 claude_managed_bindings{}.bound_as? string
 claude_managed_bindings{}.previous? string
+claude_managed_bindings{}.previous_absent? bool
 claude_login_places? map{object}
 claude_login_places{}.from string
 updated_at time

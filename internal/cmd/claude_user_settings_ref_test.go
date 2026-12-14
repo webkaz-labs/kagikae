@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -52,7 +53,7 @@ func TestUserSettingsRefKeepsJSONCCommentsAndRecordsTheReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	record := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]
-	if record.Account != "main" || record.LoginDir != dir || record.Previous != "" {
+	if record.Account != "main" || record.LoginDir != dir || record.Previous != "" || !record.PreviousAbsent {
 		t.Fatalf("record = %+v", record)
 	}
 	if !strings.Contains(readFile(t, app.Paths.StateFile()), `"state_version": 3`) {
@@ -361,4 +362,88 @@ func TestWithClaudeCredentialSettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A write that replaced no entry records an empty previous value that names
+// nothing: an empty value the user writes afterwards is theirs, while the empty
+// value a restore writes stays kae's.
+func TestUserSettingsRefOwnsAnEmptyValueOnlyAsARestoreWroteIt(t *testing.T) {
+	app, path := userSettingsApp(t, "{}")
+	dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+	if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":""}}`)
+	if err := app.writeClaudeUserSettingsRef("main", dir); err == nil {
+		t.Fatal("kae took over an empty value the user wrote over an entry that was absent")
+	}
+
+	writeFile(t, path, "{}")
+	if err := app.writeClaudeUserSettingsValue("", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+		t.Fatalf("kae refused the empty value its restore wrote: %v", err)
+	}
+}
+
+// The reference kae wrote into the real user settings is no authentication override
+// for the checks of the routes that take their own credential directory through
+// --settings or launch nothing: the activation of a managed login (its relogin, the
+// periodic browser renewal and the desktop app's update), a named global relogin and
+// a managed launch from the home directory, where the real file is also the
+// project's settings. A value kae did not write still is, and so is kae's own for a
+// fixed-store launch, whose child takes the user settings over its environment.
+func TestClaudeAuthChecksLeaveOutKaesReference(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode claudeAuthSettingsMode
+		// home is the checked configuration directory: the real one, or the managed
+		// generation with the home directory as the working directory.
+		managed bool
+	}{
+		{name: "managed login activation", mode: claudeAuthNative},
+		{name: "named global relogin", mode: claudeAuthNamedRelogin},
+		{name: "managed launch from the home directory", mode: claudeAuthNative, managed: true},
+	} {
+		for _, value := range []struct {
+			name    string
+			kae     bool
+			refused bool
+		}{
+			{name: "kae's reference", kae: true},
+			{name: "a value kae did not write", refused: true},
+		} {
+			t.Run(tc.name+"/"+value.name, func(t *testing.T) {
+				app, path := userSettingsApp(t, "{}")
+				dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+				if value.kae {
+					if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					writeFile(t, path, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/elsewhere"}}`)
+				}
+				home := app.realToolHome(constants.ToolClaude)
+				if tc.managed {
+					home = dir
+					t.Chdir(app.Env.Home)
+				}
+				err := validateClaudeAuthSettings(context.Background(), home, app.Env.Home, tc.mode, app.claudeKaeReferenceFile())
+				if (err != nil) != value.refused {
+					t.Fatalf("check = %v, want refused: %v", err, value.refused)
+				}
+			})
+		}
+	}
+	t.Run("fixed store", func(t *testing.T) {
+		app, _ := userSettingsApp(t, "{}")
+		dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+		if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkClaudeUserSecureStorage(context.Background(), app.realToolHome(constants.ToolClaude)); err == nil {
+			t.Fatal("a fixed-store launch must still refuse the reference its child would follow")
+		}
+	})
 }

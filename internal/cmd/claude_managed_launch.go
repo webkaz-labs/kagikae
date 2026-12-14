@@ -420,7 +420,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 		if _, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks); err != nil {
 			return finish(opts, err)
 		}
-		if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
+		if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 			return finish(opts, err)
 		}
 		if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
@@ -448,7 +448,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 		notef("Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s",
 			target.Account, l10n.List(result.Items), target.Account)
 	}
-	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative); err != nil {
+	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return finish(opts, err)
 	}
 	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {

@@ -114,6 +114,9 @@ type ClaudeManagedBinding struct {
 	// Previous is, for the real-home record only, the value of the user
 	// settings entry that the write of LoginDir replaced; kae still owns it.
 	Previous string `json:"previous,omitempty"`
+	// PreviousAbsent is, for the real-home record only, true when that write
+	// replaced no entry: Previous then names no value kae wrote.
+	PreviousAbsent bool `json:"previous_absent,omitempty"`
 }
 
 // ClaudeLoginPlace is where a renamed account's managed login lives: the

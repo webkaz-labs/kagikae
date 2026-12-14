@@ -991,7 +991,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		}
 		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
 			appliedTools[plan.Tool] = true
-			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
+			if restoreErr := app.restoreOwnBackup(ctx, be, meta, appliedTools); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)
 			}
 			return 0, errf(exitOf(err), "apply %s"+restoredFromBackup, plan.Tool, meta.ID, err)
@@ -1183,7 +1183,7 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			restore[plan.Tool] = true
 		}
 	}
-	if err := app.applyBackup(ctx, be, meta, restore, false); err != nil {
+	if err := app.restoreOwnBackup(ctx, be, meta, restore); err != nil {
 		return 0, errf(exitOf(err),
 			"child finished but restoring the previous auth state failed: %v; run: kae rollback --to %s",
 			err, meta.ID)

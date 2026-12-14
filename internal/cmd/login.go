@@ -403,7 +403,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	// was given, so another account's login is not left live under this account's
 	// record (captureIntoExistingRefusal).
 	refuseCapture := func(refusal *captureRefusal) (int, credentialReader, message) {
-		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
+		if restoreErr := app.restoreOwnBackup(ctx, be, meta, nil); restoreErr != nil {
 			return finish(opts, doubleFailure(loginStepCapture.phrase(),
 				refusal.err(msgf("nothing was captured"), true), restoreErr, meta.ID)), nil, message{}
 		}
@@ -558,7 +558,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 				tool, accountName, meta.ID)
 	}
 	if restore {
-		if err := app.applyBackup(ctx, be, meta, nil, false); err != nil {
+		if err := app.restoreOwnBackup(ctx, be, meta, nil); err != nil {
 			return finish(opts, errf(exitOf(err),
 				"captured %s/%s but restoring the previous login failed: %v; run: kae rollback --to %s",
 				tool, accountName, err, meta.ID)), nil, message{}
@@ -642,7 +642,7 @@ func claudeReloginProfile(ctx context.Context, be secret.Backend, plan toolPlan,
 }
 
 func (app *App) restoreUnverifiedClaudeLogin(ctx context.Context, be secret.Backend, meta backup.Meta, plan toolPlan, reason string) error {
-	if err := app.applyBackup(ctx, be, meta, nil, false); err != nil {
+	if err := app.restoreOwnBackup(ctx, be, meta, nil); err != nil {
 		return errf(constants.ExitUnsafeRefused,
 			"Claude did not confirm the signed-in account as %s/%s, and restoring the previous login failed: %v; run: kae rollback --to %s",
 			plan.Tool, plan.Account, err, meta.ID).withReason(reason)
@@ -737,7 +737,7 @@ func loginChangedAuth(ctx context.Context, kc keychain.Keychain, be secret.Backe
 // even when the failed step leaves auth in the post-login state.
 func finishLoginFailure(ctx context.Context, app *App, opts commonOpts, be secret.Backend, meta backup.Meta, restore bool, step loginStep, err error) int {
 	if restore {
-		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
+		if restoreErr := app.restoreOwnBackup(ctx, be, meta, nil); restoreErr != nil {
 			return finish(opts, doubleFailure(step.phrase(), err, restoreErr, meta.ID))
 		}
 		switch step {

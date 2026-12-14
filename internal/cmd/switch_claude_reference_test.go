@@ -149,10 +149,15 @@ func TestUseClaudeRefusesWithoutAManagedLogin(t *testing.T) {
 func TestRollbackPointsTheReferenceAtTheSelectedGeneration(t *testing.T) {
 	for _, tc := range []struct {
 		name string
+		// then runs a transaction after the switches whose backup the rollback
+		// targets; the reference it recorded is side's.
+		then func(t *testing.T, app *App)
 		// reselect changes main's selection after the backup that recorded it.
 		reselect func(t *testing.T, app *App) string
 		refused  bool
 	}{
+		{name: "a run backup", then: runSharedClaudeMain},
+		{name: "a login backup", then: addClaudeAlt},
 		{
 			name: "a later selection",
 			reselect: func(t *testing.T, app *App) string {
@@ -178,8 +183,16 @@ func TestRollbackPointsTheReferenceAtTheSelectedGeneration(t *testing.T) {
 				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolClaude, target) })
 				mustExit(t, constants.ExitOK, code, out)
 			}
-			want := tc.reselect(t, app)
 			before := claudeSettingsRef(t, app)
+			want := before.Value
+			if tc.then != nil {
+				tc.then(t, app)
+				wantClaudeSettingsRef(t, app, before, tc.name)
+			}
+			if tc.reselect != nil {
+				want = tc.reselect(t, app)
+				before = claudeSettingsRef(t, app)
+			}
 
 			code, out, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, "") })
 			ref := claudeSettingsRef(t, app)
@@ -199,6 +212,45 @@ func TestRollbackPointsTheReferenceAtTheSelectedGeneration(t *testing.T) {
 			}
 		})
 	}
+}
+
+// runSharedClaudeMain runs kae run -s claude main with a child that changes nothing.
+func runSharedClaudeMain(t *testing.T, app *App) {
+	t.Helper()
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 0, nil })
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolClaude, "main", []string{"claude"})
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+}
+
+// addClaudeAlt adds claude/alt through a login flow that signs the global login in
+// as alt.
+func addClaudeAlt(t *testing.T, app *App) {
+	t.Helper()
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
+			`{"claudeAiOauth":{"accessToken":"altToken","subscriptionType":"max"}}`)
+		writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+claudeOAuthAccount("alt-uuid", "alt-uuid@example.com")+`}`)
+		return 0, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return runLogin(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "alt", false)
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+}
+
+// A backup taken while kae could not read the user settings records that, and its
+// restore leaves the reference as it is.
+func TestRestoreLeavesAnUnreadReference(t *testing.T) {
+	app, ctx := claudeReferenceApp(t, true), context.Background()
+	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main") })
+	mustExit(t, constants.ExitOK, code, out)
+	before := claudeSettingsRef(t, app)
+	if err := app.restoreClaudeUserSettingsRef(ctx, backup.SettingsRef{Unread: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	wantClaudeSettingsRef(t, app, before, "the restore of an unread reference")
 }
 
 // The restore of a failed switch writes back the reference its backup recorded, and

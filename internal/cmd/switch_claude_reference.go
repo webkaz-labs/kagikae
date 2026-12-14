@@ -47,7 +47,6 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 			return err
 		}
 		plans[i].Reference = entry.dir
-		plans[i].RecordsReference = true
 	}
 	return nil
 }
@@ -105,12 +104,12 @@ func (app *App) applyPlan(ctx context.Context, be secret.Backend, plan toolPlan)
 	return app.writeClaudeUserSettingsRef(plan.Account, plan.Reference)
 }
 
-// claudeUserSettingsForBackup is the reference as a backup records it; nil when
+// claudeUserSettingsForBackup is the reference as a backup records it; Unread when
 // kae cannot read the settings, so the backup restores no reference.
 func (app *App) claudeUserSettingsForBackup() *backup.SettingsRef {
 	ref, err := app.readClaudeUserSettingsRef()
 	if err != nil {
-		return nil
+		return &backup.SettingsRef{Unread: true}
 	}
 	return &ref
 }
@@ -125,6 +124,9 @@ func (app *App) claudeUserSettingsForBackup() *backup.SettingsRef {
 // selection stops the restore with managed_login_required. onlyKae leaves a value kae
 // did not write as it is instead of refusing.
 func (app *App) restoreClaudeUserSettingsRef(ctx context.Context, recorded backup.SettingsRef, onlyKae bool) error {
+	if recorded.Unread {
+		return nil
+	}
 	current, err := app.readClaudeUserSettingsRef()
 	if err != nil {
 		if onlyKae {

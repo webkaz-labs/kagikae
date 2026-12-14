@@ -173,6 +173,7 @@ artifacts[].present bool
 claude_user_settings? object
 claude_user_settings.present bool
 claude_user_settings.value? string
+claude_user_settings.unread? bool
 
 # preservation record (preservation.Record, json)
 schema_version integer

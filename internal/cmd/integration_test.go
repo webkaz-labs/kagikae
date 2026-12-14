@@ -68,34 +68,48 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 }
 
 // testNewApp is the App factory the tests hand to a command in place of
-// productionApp: the same App, with a testProc over runnertest.DefaultProc as its Env.Proc.
+// productionApp: the same App, with a fresh testProc as its Env.Proc.
 func testNewApp(configPath string) *App {
 	return newAppWithProc(configPath, newTestProc())
 }
 
-// testProc is the Env.Proc of cmd's test Apps. The moved call sites answer
-// through runner.Default as it is at each call (runnertest.DefaultProc), so its
-// fail-loud guard and the runner.With doubles cover them. The one question it
-// answers itself is the login Keychain's (security show-keychain-info), which a
-// Claude launch asks: usable, unless a test replaces loginKeychainAnswer (as
-// stubLoginKeychain does, for the Apps a command builds itself), so no test asks
-// the real Keychain. K7d replaces the runner.With doubles with per-App proc doubles.
-type testProc struct{ next proc.Runner }
+// testProc is the Env.Proc of cmd's test Apps, so no test asks the real Keychain.
+// It answers the login Keychain's question (security show-keychain-info) itself:
+// usable, unless stubLoginKeychain gave it another answer. Every other call goes
+// to next, the double a test installs with useProc, and refuses loudly when there
+// is none: no call reaches runner.Default.
+type testProc struct {
+	next proc.Runner
+	// login, when set, is the Result for show-keychain-info.
+	login func(ctx context.Context) proc.Result
+}
 
-// loginKeychainAnswer, when set, is every testProc's Result for show-keychain-info.
-var loginKeychainAnswer func(ctx context.Context) proc.Result
-
-func newTestProc() *testProc { return &testProc{next: runnertest.DefaultProc()} }
+func newTestProc() *testProc { return &testProc{} }
 
 func (p *testProc) Run(ctx context.Context, req proc.Request) proc.Result {
 	if req.Name == "security" && len(req.Args) == 1 && req.Args[0] == "show-keychain-info" {
-		if loginKeychainAnswer != nil {
-			return loginKeychainAnswer(ctx)
+		if p.login != nil {
+			return p.login(ctx)
 		}
 		return proc.Result{}
 	}
+	if p.next == nil {
+		return runnertest.DefaultProc().Run(ctx, req)
+	}
 	return p.next.Run(ctx, req)
 }
+
+// useProc makes next answer app's calls that go through Env.Proc, other than the
+// login Keychain check. Apps a command builds itself share it through the
+// testProc: newApp.
+func useProc(app *App, next proc.Runner) *testProc {
+	p := app.Env.Proc.(*testProc)
+	p.next = next
+	return p
+}
+
+// newApp is the App factory, like testNewApp, whose Apps all use p.
+func (p *testProc) newApp(configPath string) *App { return newAppWithProc(configPath, p) }
 
 // dirCredFile is where a per-directory bind puts a tool's credential file:
 // the account's own credential store for a tool that can separate the two

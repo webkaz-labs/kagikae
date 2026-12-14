@@ -101,8 +101,7 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				storeClaudeKeychainAccess(app.Paths, app.Env, claudeKeychainUsable, app.Now())
 			}
 			checks := 0
-			stubLoginKeychain(t, keychainUsable)
-			loginKeychainAnswer = func(context.Context) proc.Result {
+			app.Env.Proc.(*testProc).login = func(context.Context) proc.Result {
 				answer := keychainUsable
 				if len(tc.answers) != 0 {
 					answer = tc.answers[min(checks, len(tc.answers)-1)]

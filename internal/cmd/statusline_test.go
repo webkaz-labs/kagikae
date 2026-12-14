@@ -505,7 +505,7 @@ func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identity))
 	t.Setenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", app.Paths.CredStoreDir(tool, "main"))
-	stubLoginKeychain(t, keychainRefused)
+	stubLoginKeychain(t, app, keychainRefused)
 	input := filepath.Join(t.TempDir(), "input.json")
 	writeFile(t, input, `{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":1893456000}}}`)
 	receivedAt := regexp.MustCompile(`"receivedAt":"[^"]*"`) // the callback's own time
@@ -518,7 +518,7 @@ func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
 		stdin := os.Stdin
 		os.Stdin = f
 		defer func() { os.Stdin = stdin }()
-		code, stdout := captureStdout(t, func() int { return root(append([]string{"statusline", tool}, args...), testNewApp) })
+		code, stdout := captureStdout(t, func() int { return root(append([]string{"statusline", tool}, args...), sameProc(app)) })
 		return code, stdout, receivedAt.ReplaceAllString(readFile(t, filepath.Join(dir, "usage-exact.json")), "")
 	}
 	plainCode, plain, plainRecord := run()
@@ -533,7 +533,7 @@ func TestClaudeStatuslineWarningOnlyThroughRoot(t *testing.T) {
 		t.Fatalf("exit %d stdout %q record %q, want exit %d stdout %q record %q", code, stdout, record, plainCode, warning+"\n", plainRecord)
 	}
 	for _, args := range [][]string{{"--warning-only", "--diagnose"}, {"--warning-only", "--json"}, {"--warning-only", "--config", filepath.Join(t.TempDir(), "config.toml")}} {
-		if code, stdout := captureStdout(t, func() int { return root(append([]string{"statusline", tool}, args...), testNewApp) }); code != constants.ExitUsage || stdout != "" {
+		if code, stdout := captureStdout(t, func() int { return root(append([]string{"statusline", tool}, args...), sameProc(app)) }); code != constants.ExitUsage || stdout != "" {
 			t.Fatalf("%v: exit %d stdout %q, want usage error", args, code, stdout)
 		}
 	}

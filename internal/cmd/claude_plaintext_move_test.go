@@ -42,7 +42,7 @@ type plaintextMoveRun struct {
 // with security answering the item lookup as itemCode.
 func launchClaudeOverPlaintext(t *testing.T, app *App, answer proc.Result, itemCode int) plaintextMoveRun {
 	t.Helper()
-	stubLoginKeychain(t, answer)
+	stubLoginKeychain(t, app, answer)
 	security := &recordingSecurity{Fake: runnertest.Fake{Code: itemCode}}
 	if itemCode != 0 {
 		security.Stderr = keychainItemMissing

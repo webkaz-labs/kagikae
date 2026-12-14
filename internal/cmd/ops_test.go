@@ -56,8 +56,8 @@ func TestSpecFromRecordLegacyReplaceWithoutAccountRefused(t *testing.T) {
 	if !sp.KeychainMatchAccount {
 		t.Fatal("a legacy keychain_replace record must restore account-scoped")
 	}
-	fake := &runnertest.Fake{Code: 0}
-	err := artifact.ApplyLive(context.Background(), keychain.Keychain{Run: runnertest.Proc(fake)}, sp, artifact.Value{Present: false})
+	fake := &runnertest.SecurityFake{}
+	err := artifact.ApplyLive(context.Background(), keychain.Keychain{Run: fake}, sp, artifact.Value{Present: false})
 	if !errors.Is(err, artifact.ErrUnsafe) {
 		t.Fatalf("err = %v, want ErrUnsafe", err)
 	}
@@ -98,8 +98,8 @@ func TestApplySnapshotRefusesMissingArtifactBeforeAnyWrite(t *testing.T) {
 			}},
 		},
 	}
-	fake := &runnertest.Fake{Code: 0}
-	err := applySnapshot(ctx, keychain.Keychain{Run: runnertest.Proc(fake)}, be, plan)
+	fake := &runnertest.SecurityFake{}
+	err := applySnapshot(ctx, keychain.Keychain{Run: fake}, be, plan)
 	if err == nil || !strings.Contains(err.Error(), "refresh_token") {
 		t.Fatalf("err = %v, want a refusal naming the missing artifact", err)
 	}
@@ -127,8 +127,8 @@ func TestApplySnapshotRefusesMissingStoredPayloadBeforeAnyWrite(t *testing.T) {
 			}},
 		},
 	}
-	fake := &runnertest.Fake{Code: 0}
-	err := applySnapshot(context.Background(), keychain.Keychain{Run: runnertest.Proc(fake)}, secrettest.NewMem(), plan)
+	fake := &runnertest.SecurityFake{}
+	err := applySnapshot(context.Background(), keychain.Keychain{Run: fake}, secrettest.NewMem(), plan)
 	if err == nil || !strings.Contains(err.Error(), "snapshot payload") {
 		t.Fatalf("err = %v, want a refusal naming the missing stored payload", err)
 	}
@@ -488,7 +488,7 @@ func TestSwitchRefusesIncompatibleSnapshotShape(t *testing.T) {
 	opts := commonOpts{Format: formatText}
 
 	payload := `{"claudeAiOauth":{"accessToken":"` + mainToken + `","subscriptionType":"max"}}`
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	captureClaude(t, app, "main", mainToken)
 
 	// The live file the forced file driver will resolve, with a value of its own so

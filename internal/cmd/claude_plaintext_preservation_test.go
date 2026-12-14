@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/preservation"
@@ -16,9 +18,9 @@ import (
 // assertNoClaudeItemWrite fails when kae asked security to write any item of
 // Claude's own service (docs/CREDENTIAL-RULES.md § Moving Claude's plaintext
 // fallback into preservation).
-func assertNoClaudeItemWrite(t *testing.T, r *securityFake) {
+func assertNoClaudeItemWrite(t *testing.T, r *runnertest.SecurityFake) {
 	t.Helper()
-	for _, call := range r.calls {
+	for _, call := range r.Calls {
 		if slices.Contains(call, "add-generic-password") && strings.HasPrefix(valueAfter(call, "-s"), "Claude Code-credentials") {
 			t.Errorf("kae wrote Claude's Keychain item: %q", call)
 		}
@@ -108,7 +110,7 @@ func TestClaudePlaintextRestore(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 			}
-			security := &securityFake{Code: 1}
+			security := &runnertest.SecurityFake{Code: 1}
 			var code int
 			var out string
 			useProc(app, security)

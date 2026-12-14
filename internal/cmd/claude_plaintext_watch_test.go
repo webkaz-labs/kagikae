@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 )
@@ -124,7 +126,7 @@ func TestQuotaWatchMovesAnUnusedPlaintextCredential(t *testing.T) {
 			if refresh == nil {
 				close(ticks)
 			}
-			security := &securityFake{}
+			security := &runnertest.SecurityFake{}
 			var code int
 			var raw string
 			useProc(app, security)

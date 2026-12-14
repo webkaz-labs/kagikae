@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -36,7 +38,7 @@ func TestWriteDirCredentialRefusesGlobalKeychainStore(t *testing.T) {
 	credDir := t.TempDir()
 	seedKeyringCodex(t, credDir)
 
-	fake := &securityFake{Code: 0}
+	fake := &runnertest.SecurityFake{Code: 0}
 	var err error
 	useProc(app, fake)
 	err = app.writeDirCredential(context.Background(), testBackend(t, app),
@@ -58,7 +60,7 @@ func TestWriteDirCredentialWritesDirScopedKeychainStore(t *testing.T) {
 	app := testApp(t, nil)
 	app.Env.GOOS = "darwin"
 	payload := `{"claudeAiOauth":{"accessToken":"` + mainToken + `","subscriptionType":"max"}}`
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	captureClaude(t, app, "main", mainToken)
 	credDir := t.TempDir()
 
@@ -67,7 +69,7 @@ func TestWriteDirCredentialWritesDirScopedKeychainStore(t *testing.T) {
 	// restructure that made the identity unconditional runs it past this sweep.
 	writeFile(t, dirCredFile(app, constants.ToolClaude, "main", credDir), `{"claudeAiOauth":{"accessToken":"stale"}}`)
 
-	fake := &securityFake{Code: 0}
+	fake := &runnertest.SecurityFake{Code: 0}
 	useProc(app, fake)
 	if err := app.writeDirCredential(context.Background(), testBackend(t, app),
 		constants.ToolClaude, "main", credDir, false); err != nil {
@@ -474,7 +476,7 @@ func TestPrepareBondWarnsOnGlobalStoreAndKeepsBinding(t *testing.T) {
 	entries := app.modeIsolationEntries(mustBindMode(t, modeShared), []runTarget{{Tool: constants.ToolCodex, Account: "main"}}, pinID)
 	bondDir := app.Paths.SharedDir(pinID, constants.ToolCodex)
 
-	fake := &securityFake{Code: 0}
+	fake := &runnertest.SecurityFake{Code: 0}
 	var err error
 	useProc(app, fake)
 	err = app.prepareIsolationDirs(modeShared, entries, func(tool, account string) (string, error) {

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -313,7 +315,7 @@ func TestQuotaWatchSavedCredentialUnreadableStream(t *testing.T) {
 			}
 			counter := &countingBackend{Backend: be, gets: map[string]int{}}
 			app.backendForTest = counter
-			fake := &securityFake{Code: 51, Stderr: "User interaction is not allowed. PRIVATE-KEYCHAIN-ERROR"}
+			fake := &runnertest.SecurityFake{Code: 51, Stderr: "User interaction is not allowed. PRIVATE-KEYCHAIN-ERROR"}
 			if tc.absent {
 				fake.Stderr = "The specified item could not be found in the keychain."
 			}

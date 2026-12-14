@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -207,7 +209,7 @@ func TestReloginClaudeContinuesOrdinaryReminder(t *testing.T) {
 			if tc.explicitConfig {
 				opts.ConfigPath = app.ConfigPath
 			}
-			fake := &securityFake{Stdout: `{"claudeAiOauth":{"scopes":["user:inference"]}}` + "\n"}
+			fake := &runnertest.SecurityFake{Stdout: `{"claudeAiOauth":{"scopes":["user:inference"]}}` + "\n"}
 			useProc(app, fake)
 			code, out, stderr := captureBoth(t, func() int {
 				return runRelogin(ctx, app, opts, constants.ToolClaude)

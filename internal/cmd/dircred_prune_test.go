@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
@@ -59,7 +61,7 @@ func TestPruneDirCredentialsRemovesSupersededItem(t *testing.T) {
 	mkdirs(t, stale, bound)
 
 	const tombstone = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}`
-	fake := &securityFake{Stdout: tombstone, Code: 0}
+	fake := &runnertest.SecurityFake{Stdout: tombstone, Code: 0}
 	var lines []message
 	useProc(app, fake)
 	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{bound: true}, fragmentInfo{}, false)
@@ -94,7 +96,7 @@ func TestPruneDirCredentialsKeepsARevokedLookingCopyWithALiveDeadline(t *testing
 			bound := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
 			mkdirs(t, stale, bound)
 
-			fake := &securityFake{Stdout: `{"claudeAiOauth":` + oauth + `}`, Code: 0}
+			fake := &runnertest.SecurityFake{Stdout: `{"claudeAiOauth":` + oauth + `}`, Code: 0}
 			var lines []message
 			var stderr string
 			useProc(app, fake)
@@ -275,7 +277,7 @@ func TestPruneDirCredentialsSkipsBoundAndUnbindableStores(t *testing.T) {
 	mkdirs(t, claudeStore, codexStore)
 	seedKeyringCodex(t, codexStore)
 
-	fake := &securityFake{Code: 0}
+	fake := &runnertest.SecurityFake{Code: 0}
 	var lines []message
 	useProc(app, fake)
 	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", map[string]bool{claudeStore: true}, fragmentInfo{}, false)
@@ -296,7 +298,7 @@ func TestPruneDirCredentialsHonorsToolFilter(t *testing.T) {
 	codexStore := app.Paths.IsolatedConfigDir(pinID, constants.ToolCodex, "side")
 	mkdirs(t, claudeStore, codexStore)
 
-	fake := &securityFake{Code: 0}
+	fake := &runnertest.SecurityFake{Code: 0}
 	useProc(app, fake)
 	app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, constants.ToolCodex, nil, fragmentInfo{}, false)
 	if strings.Contains(strings.Join(fake.Args, " "), sha8Of(claudeStore)) {
@@ -312,7 +314,7 @@ func TestPruneDirCredentialsReportsNothingWhenNoItemExists(t *testing.T) {
 	stale := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "side")
 	mkdirs(t, stale)
 
-	fake := &securityFake{Stderr: "security: " + keychain.NotFoundMarker, Code: 44}
+	fake := &runnertest.SecurityFake{Stderr: "security: " + keychain.NotFoundMarker, Code: 44}
 	var lines []message
 	useProc(app, fake)
 	lines = app.pruneDirCredentials(context.Background(), testBackend(t, app), pinID, "", nil, fragmentInfo{}, false)
@@ -644,7 +646,7 @@ func TestDirCredentialFreshnessRefusesGlobalKeychainStore(t *testing.T) {
 	credDir := t.TempDir()
 	seedKeyringCodex(t, credDir)
 
-	fake := &securityFake{Code: 0}
+	fake := &runnertest.SecurityFake{Code: 0}
 	var ok bool
 	useProc(app, fake)
 	_, ok = app.dirCredentialFreshness(context.Background(),
@@ -665,7 +667,7 @@ func TestDirCredentialFreshnessReadsTheDirScopedItem(t *testing.T) {
 	app.Env.GOOS = "darwin"
 	credDir := t.TempDir()
 
-	fake := &securityFake{
+	fake := &runnertest.SecurityFake{
 		Stdout: `{"claudeAiOauth":{"accessToken":"a","refreshToken":"","expiresAt":1577836800000}}`,
 		Code:   0,
 	}
@@ -708,7 +710,7 @@ func TestPurgeIsTheWayOutForACredentialKaeCannotJudge(t *testing.T) {
 			mkdirs(t, stale, bound)
 
 			// Unreadable at all: not JSON kae's parser recognizes as a credential.
-			fake := &securityFake{Stdout: `{"somethingElse":true}`, Code: 0}
+			fake := &runnertest.SecurityFake{Stdout: `{"somethingElse":true}`, Code: 0}
 			var lines []message
 			var stderr string
 			useProc(app, fake)

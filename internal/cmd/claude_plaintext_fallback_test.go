@@ -286,7 +286,7 @@ func TestDoctorPlaintextFallbackLeavesTheVerdict(t *testing.T) {
 	app := plaintextFallbackApp(t, nil)
 	path := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 	removeIfPresent(t, path)
-	fake := &securityFake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
+	fake := &runnertest.SecurityFake{Stderr: "security: The specified item could not be found in the keychain.\n", Code: 44}
 	var without, with *doctorReport
 	useProc(app, fake)
 	without = buildDoctor(context.Background(), app, "", doctorOptIns{})

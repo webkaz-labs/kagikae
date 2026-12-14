@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -229,14 +231,14 @@ func TestRePinMigrationRemovesThePreSplitItem(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	payload := claudeOAuthPayload(mainToken, app.Now().Add(time.Hour))
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	captureClaude(t, app, "main", mainToken)
 	dir := pinHere(t, app, modeShared)
 	storeDir := app.Paths.SharedDir(paths.PinID(dir), constants.ToolClaude)
 	makePreSplit(t, app, constants.ToolClaude, "main", dir, storeDir)
 
 	var out string
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	var code int
 	code, out = captureStdout(t, func() int { return runPin(ctx, app, opts, "main", modeShared, false) })
 	mustExit(t, constants.ExitOK, code, out)
@@ -299,13 +301,13 @@ func TestAPlainRebindDoesNotDeleteTheAccountCredential(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	payload := claudeOAuthPayload(mainToken, app.Now().Add(time.Hour))
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	captureClaude(t, app, "main", mainToken)
 	captureClaude(t, app, "side", sideToken)
 	dir := pinHere(t, app, modeIsolated)
 
 	var out string
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	var code int
 	code, out = captureStdout(t, func() int {
 		return runRebind(ctx, app, opts, constants.ToolClaude, "side", false)

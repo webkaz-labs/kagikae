@@ -783,11 +783,11 @@ func TestRunPinModeToggleRemovesTheOldModesItem(t *testing.T) {
 	// A payload with a real expiresAt: without one kae cannot judge what the item
 	// holds, and a store it cannot read is deliberately kept rather than deleted.
 	payload := claudeOAuthPayload(mainToken, time.Date(2026, 6, 11, 9, 0, 0, 0, time.UTC))
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	captureClaude(t, app, "main", mainToken)
 
 	isolatedDir := app.Paths.IsolatedConfigDir(pinID, constants.ToolClaude, "main")
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
 		t.Fatalf("pin --isolated exit %d", code)
 	}
@@ -798,7 +798,7 @@ func TestRunPinModeToggleRemovesTheOldModesItem(t *testing.T) {
 	// binding from before the split left in the store it is moving off.
 	makePreSplit(t, app, constants.ToolClaude, "main", cwd, isolatedDir)
 
-	fake := &securityFake{Stdout: payload, Code: 0}
+	fake := &runnertest.SecurityFake{Stdout: payload, Code: 0}
 	var out string
 	useProc(app, fake)
 	var code int
@@ -860,7 +860,7 @@ func TestUnpinPurgeRemovesTheItemAndPlainUnpinDoesNot(t *testing.T) {
 			// A payload with a real expiresAt: without one kae cannot judge what the item
 			// holds, and a store it cannot read is deliberately kept rather than deleted.
 			payload := claudeOAuthPayload(mainToken, time.Date(2026, 6, 11, 9, 0, 0, 0, time.UTC))
-			useProc(app, &securityFake{Stdout: payload, Code: 0})
+			useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 			captureClaude(t, app, "main", mainToken)
 			if code := runPin(ctx, app, commonOpts{Format: formatText}, "main", modeShared, false); code != constants.ExitOK {
 				t.Fatal("pin failed")
@@ -869,7 +869,7 @@ func TestUnpinPurgeRemovesTheItemAndPlainUnpinDoesNot(t *testing.T) {
 			// credential lives now — the shared store holds the sessions.
 			sweptDir := app.credStoreDir(constants.ToolClaude, "main")
 
-			fake := &securityFake{Stdout: payload, Code: 0}
+			fake := &runnertest.SecurityFake{Stdout: payload, Code: 0}
 			useProc(app, fake)
 			if code, out := captureStdout(t, func() int { return runUnpin(ctx, app, commonOpts{Format: formatText}, purge) }); code != constants.ExitOK {
 				t.Fatalf("unpin exit %d: %s", code, out)
@@ -904,7 +904,7 @@ func TestPinRebindIsolatedRemovesThePreviousAccountsItem(t *testing.T) {
 	// holds, and a store it cannot read is deliberately kept rather than deleted.
 	payload := claudeOAuthPayload(mainToken, time.Date(2026, 6, 11, 9, 0, 0, 0, time.UTC))
 
-	useProc(app, &securityFake{Stdout: payload, Code: 0})
+	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	captureClaude(t, app, "main", mainToken)
 	captureClaude(t, app, "beta", sideToken)
 	if code := runPin(ctx, app, opts, "main", modeIsolated, false); code != constants.ExitOK {
@@ -919,7 +919,7 @@ func TestPinRebindIsolatedRemovesThePreviousAccountsItem(t *testing.T) {
 	// in the store keyed by config dir.
 	makePreSplit(t, app, constants.ToolClaude, "main", cwd, oldDir)
 
-	fake := &securityFake{Stdout: payload, Code: 0}
+	fake := &runnertest.SecurityFake{Stdout: payload, Code: 0}
 	var out string
 	useProc(app, fake)
 	var code int

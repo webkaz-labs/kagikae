@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/extern/proc"
@@ -33,7 +35,7 @@ const undatedClaudeCredential = `{"claudeAiOauth":{"accessToken":"` + plaintextA
 type plaintextMoveRun struct {
 	err      error
 	stderr   string
-	security *securityFake
+	security *runnertest.SecurityFake
 }
 
 // launchClaudeOverPlaintext runs a launch's Keychain check, answering answer,
@@ -41,7 +43,7 @@ type plaintextMoveRun struct {
 func launchClaudeOverPlaintext(t *testing.T, app *App, answer proc.Result, itemCode int) plaintextMoveRun {
 	t.Helper()
 	stubLoginKeychain(t, app, answer)
-	security := &securityFake{Code: itemCode}
+	security := &runnertest.SecurityFake{Code: itemCode}
 	if itemCode != 0 {
 		security.Stderr = keychainItemMissing
 	}
@@ -183,7 +185,7 @@ func TestClaudeLaunchMovesAnUnusedPlaintextCredential(t *testing.T) {
 				t.Fatalf("launch error %v", run.err)
 			}
 			assertNoClaudeItemWrite(t, run.security)
-			for _, call := range run.security.calls {
+			for _, call := range run.security.Calls {
 				if slices.Contains(call, "-w") {
 					t.Errorf("kae read a secret from security: %q", call)
 				}
@@ -396,7 +398,7 @@ func TestClaudePlaintextKeptDecisionIsRemembered(t *testing.T) {
 			}
 			var gets int
 			app.backendForTest = countingGetBackend{Backend: be, gets: &gets}
-			if first := launchClaudeOverPlaintext(t, app, keychainUsable, tc.itemCode); len(first.security.calls) == 0 {
+			if first := launchClaudeOverPlaintext(t, app, keychainUsable, tc.itemCode); len(first.security.Calls) == 0 {
 				t.Fatalf("the first launch did not look up the item: %q", first.stderr)
 			}
 			if tc.change != nil {
@@ -404,8 +406,8 @@ func TestClaudePlaintextKeptDecisionIsRemembered(t *testing.T) {
 			}
 			gets = 0
 			again := launchClaudeOverPlaintext(t, app, keychainUsable, tc.itemCode)
-			if looked := len(again.security.calls) > 0 || gets > 0; looked != tc.wantLookup {
-				t.Fatalf("looked up again = %v (calls %q, %d reads), want %v", looked, again.security.calls, gets, tc.wantLookup)
+			if looked := len(again.security.Calls) > 0 || gets > 0; looked != tc.wantLookup {
+				t.Fatalf("looked up again = %v (calls %q, %d reads), want %v", looked, again.security.Calls, gets, tc.wantLookup)
 			}
 			if tc.wantWarning == "" && again.stderr != "" || tc.wantWarning != "" && strings.Count(again.stderr, tc.wantWarning) != 1 {
 				t.Fatalf("stderr %q, want %q", again.stderr, tc.wantWarning)

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 )
@@ -65,7 +67,7 @@ func TestR6OnlyClaudeCanBeDeclined(t *testing.T) {
 			// set the same everywhere, and larger than CI's was.
 			var plan toolPlan
 			var err error
-			useProc(app, &securityFake{Code: 44, Stderr: "security: " + keychain.NotFoundMarker})
+			useProc(app, &runnertest.SecurityFake{Code: 44, Stderr: "security: " + keychain.NotFoundMarker})
 			plan, err = app.planTool(t.Context(), tool, "main")
 			if err != nil {
 				continue // a tool this platform cannot resolve cannot be declined either

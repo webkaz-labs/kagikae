@@ -117,7 +117,7 @@ func TestClaudeIsolatedLaunchPreservesKeychainFallback(t *testing.T) {
 	app.Env.GOOS = "darwin"
 	expiry := expiryIn(app, 4*time.Hour)
 	captured := claudeOAuthPayload(mainToken, expiry)
-	useProc(app, &securityFake{Stdout: captured})
+	useProc(app, &runnertest.SecurityFake{Stdout: captured})
 	captureClaude(t, app, name, mainToken)
 	fallback := claudeOAuthPayload(refreshedToken, expiry)
 	path := filepath.Join(app.Paths.CredStoreDir(tool, name), ".credentials.json")
@@ -125,7 +125,7 @@ func TestClaudeIsolatedLaunchPreservesKeychainFallback(t *testing.T) {
 	be := testBackend(t, app)
 	before := snapshotPayload(t, app, be, tool, name)
 	home := app.Paths.GlobalIsolatedHomeDir(tool, name)
-	missing := &securityFake{Stderr: "security: could not be found", Code: 44}
+	missing := &runnertest.SecurityFake{Stderr: "security: could not be found", Code: 44}
 	useProc(app, missing)
 	err := app.materializeDirCredential(t.Context(), be, tool, name, home, false, dirCredentialClaudeIsolatedRun)
 	if code := exitOf(err); code != constants.ExitUnsafeRefused {

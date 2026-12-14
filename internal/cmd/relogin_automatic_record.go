@@ -76,12 +76,13 @@ func decodeAutomaticCheckRecord(raw []byte, err error) (automaticCheckRecord, er
 
 // recordAutomaticChecks overwrites the rows of the accounts a pass checked and
 // drops rows of accounts that are no longer registered. A stop recorded
-// earlier is cleared: the job ran a pass again.
+// earlier is cleared: the job ran a pass again, with or without accounts.
 func (app *App) recordAutomaticChecks(ctx context.Context, tool string, registered []string, checks []automaticAccountCheck) {
 	if len(checks) == 0 {
+		app.clearAutomaticStop(ctx, tool)
 		return
 	}
-	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) {
+	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
 		record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
 		kept := record.Accounts[:0]
 		for _, row := range record.Accounts {
@@ -98,22 +99,38 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 		}
 		slices.SortFunc(kept, func(a, b automaticAccountCheck) int { return strings.Compare(a.Account, b.Account) })
 		record.Accounts = kept
+		return true
 	})
 }
 
 // recordAutomaticStop notes why the job stopped and keeps the account rows.
 func (app *App) recordAutomaticStop(ctx context.Context, tool string, reason constants.ReloginAutomaticStop) {
-	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) {
+	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
 		record.JobStoppedReason, record.JobStoppedAt = reason, app.Now().UTC()
+		return true
 	})
 }
 
-// changeAutomaticChecks applies update to tool's check record under its lock.
-func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update func(*automaticCheckRecord)) {
+// clearAutomaticStop drops a recorded stop and keeps the account rows: the
+// job ran again, or enabling it started it again. Without a recorded stop it
+// writes nothing.
+func (app *App) clearAutomaticStop(ctx context.Context, tool string) {
+	if app.readAutomaticChecks(ctx, tool).JobStoppedReason == "" {
+		return
+	}
+	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
+		stopped := record.JobStoppedReason != ""
+		record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
+		return stopped
+	})
+}
+
+// changeAutomaticChecks applies update to tool's check record under its lock
+// and writes the record when update reports a change.
+func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update func(*automaticCheckRecord) bool) {
 	changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
 		decodeAutomaticCheckRecord, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
-			update(record)
-			return "", true
+			return "", update(record)
 		})
 }
 

@@ -94,7 +94,8 @@ func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginRepor
 	}
 	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolCodex))
 	// A stopped worker exits 0, so launchd does not start it again: once the
-	// executable is back, the job stays stopped until it is enabled again.
+	// executable is back, the job stays stopped until it is enabled again,
+	// which clears the stop (setAutomaticRelogin), as the next pass does.
 	if report.Status == constants.ReloginAutomaticEnabled && !report.Running && report.Reason == "" &&
 		report.JobStoppedReason != "" {
 		report.Reason = constants.ReloginAutomaticJobBindingStale
@@ -182,7 +183,13 @@ func (app *App) setAutomaticRelogin(ctx context.Context, action string) error {
 		}
 	}
 	if enabled {
-		return agent.start(ctx, binding)
+		if err := agent.start(ctx, binding); err != nil {
+			return err
+		}
+		// The started job runs again, so a stop it recorded no longer applies
+		// (codexAutomaticStatus).
+		app.clearAutomaticStop(ctx, constants.ToolCodex)
+		return nil
 	}
 	return agent.retire(ctx, app)
 }

@@ -166,7 +166,23 @@ func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 		if !strings.Contains(text, "To resume, run: kae relogin --automatic enable\n") {
 			t.Fatalf("text status lacks the resume command: %q", text)
 		}
+		// The job's next pass clears the stop even with no Codex account to
+		// record (docs/CLI.md § Automatic login maintenance).
+		app.recordCodexAutomaticChecks(t.Context(), reloginWatchReport{CheckedAt: app.Now()})
+		report, err = app.codexAutomaticStatus(t.Context())
+		if err != nil || report.Reason != "" || report.JobStoppedReason != "" {
+			t.Fatalf("status after a pass without Codex accounts: %+v, %v", report, err)
+		}
 	})
+}
+
+// Clearing a stop that is not recorded writes nothing.
+func TestClearAutomaticStopWithoutAStopWritesNothing(t *testing.T) {
+	app := testApp(t, nil)
+	app.clearAutomaticStop(t.Context(), constants.ToolCodex)
+	if _, err := os.Lstat(filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolCodex))); !os.IsNotExist(err) {
+		t.Fatalf("clearing no stop wrote a record: %v", err)
+	}
 }
 
 func TestClaudeAutomaticStatusAndPassReportStaleBinding(t *testing.T) {

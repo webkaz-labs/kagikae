@@ -411,6 +411,10 @@ after the session exits
 other launches do not read the item yet. Real Keychain selection and
 overlapping renewal remain acceptance cases for this route.
 
+`kae ls` does not mark a login date unverified after a store overtake: the reference
+form below removes the overtake, and the mark would read the store's Keychain item at
+every listing.
+
 The user settings reference that `kae use` and `kae run -s` will write is in
 place without a caller: the writer, its `real-home` record, the copies
 without the entry in kae-owned configuration directories and the

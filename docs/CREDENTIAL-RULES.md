@@ -425,11 +425,23 @@ with exit 10 before the switch's backup. `--force` copies the later login anyway
 warns; a global sign-in of T's own (`kae relogin claude T --scope global`) then ends the
 shared login.
 
+**The stop outlasts the harvest.** Once the later login is in the snapshot, the store
+holds the snapshot's own login, which on its own only warns. So the harvest leaves a
+mark on T's account metadata: a digest of the harvested refresh token, never the token.
+While T's snapshot still holds that refresh token, every later switch to T stops the same
+way, `--auto`, the Desktop app and `kae run -s` included. `--force` copies the login and
+clears the mark. A global sign-in of T's own replaces the snapshot with another login,
+which no longer matches the mark, so the switch then proceeds.
+
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers
 attribute the copy (§ Never harvest a copy you cannot attribute), and `supersedes` orders
-it. A later copy kae cannot attribute is reported and left in place, and the switch
-applies the snapshot as before; a copy that belongs to another account is not reported.
+it. The credential's own owner, where both copies record one, must also match the
+snapshot's (`CompareOwner`, as § Recapturing the switch target's own live login checks
+it), because a reader's identity cache can be a label kae itself wrote at a bind. A later
+copy kae cannot attribute, or whose recorded owner differs, is reported and left in
+place, and the switch applies the snapshot as before; a copy that the readers attribute
+to another account is not reported.
 A store that holds the snapshot's own login, the state a bind leaves, does not stop the
 switch: it warns that the global login and the store will share one login.
 `kae run -s` runs the same check before its backup and names `kae run -i`, which reads

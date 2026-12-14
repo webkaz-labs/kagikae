@@ -367,7 +367,8 @@ func cmdClaudeRunEntry(args []string) int {
 // executable the run resolved; a CLAUDE_CONFIG_DIR naming a kae-owned home
 // (kaeHome) stops it, since that home keeps its own login, and any other stays
 // as it is. Otherwise it starts the first other claude on the mark's PATH with
-// the arguments unchanged and without the mark. It returns only when it cannot
+// the arguments unchanged, without the mark and without a credential variable
+// that still names the mark's login. It returns only when it cannot
 // start claude.
 func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 	getenv func(string) string, kaeHome func(string) bool,
@@ -381,6 +382,10 @@ func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 	env := clearedClaudeRunMark()
 	if active {
 		env = mark.environ()
+	} else if credential := credentialEnvVar(constants.ToolClaude); mark.login != "" && getenv(credential) == mark.login {
+		// The run that set the login has ended: its login goes with its mark, and a
+		// value of the user's own stays.
+		env = append(env, credential)
 	}
 	env = append(env, claudeRunEntryDepthEnv+"="+strconv.Itoa(depth+1))
 	real := ""

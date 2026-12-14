@@ -1331,7 +1331,11 @@ func (app *App) quotaInventory(ctx context.Context, now time.Time) (quotaSnapsho
 	if err == nil {
 		report.SelectionState = constants.QuotaSelectionKnown
 		report.GlobalIsolated = reportschema.ListPtr(globalIsolatedStatuses(app, st.Synced))
-		report.userSettingsAccount = app.claudeUserSettingsReferenceAccount()
+		if slices.ContainsFunc(captured, func(acc account.Account) bool { return acc.Tool == constants.ToolClaude }) {
+			// Only a claude row can carry the mark; a listing without one leaves
+			// the Claude home alone.
+			report.userSettingsAccount = app.claudeUserSettingsReferenceAccount()
+		}
 	}
 	return report, captured, st, nil
 }

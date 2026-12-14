@@ -329,7 +329,11 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 	finishAccountQuota(report.Accounts, app.Now())
 	if opts.Format == formatJSON {
 		report.GlobalIsolated = globalIsolatedStatuses(app, loaded.st.Synced)
-		report.setAccountDecisions(loaded.st.Synced, app.claudeUserSettingsReferenceAccount())
+		referenced := ""
+		if slices.ContainsFunc(report.Accounts, func(item accountItem) bool { return item.Tool == constants.ToolClaude }) {
+			referenced = app.claudeUserSettingsReferenceAccount()
+		}
+		report.setAccountDecisions(loaded.st.Synced, referenced)
 		report.ClaudePlaintextFallback = reportschema.ListPtr(claudeKeychainOnlyFallbacks(app, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account }))
 		return encodeJSON(report)
 	}

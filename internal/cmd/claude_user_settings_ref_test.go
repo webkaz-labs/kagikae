@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/integration"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -488,6 +489,10 @@ func TestUserSettingsReferenceMarksTheNamedAccountRow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, path := userSettingsApp(t, "")
 			tc.write(t, app, path)
+			// The watch reads the settings only for an inventory with a claude account.
+			if err := account.Save(app.Paths.AccountDir(constants.ToolClaude, "main"), account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: app.Now()}); err != nil {
+				t.Fatal(err)
+			}
 			if got := app.claudeUserSettingsReferenceAccount(); got != tc.want {
 				t.Fatalf("reference account = %q, want %q", got, tc.want)
 			}

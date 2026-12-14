@@ -69,6 +69,31 @@ func TestOrdinaryClaudeReloginReportKeepsBrowserHandoffSeparate(t *testing.T) {
 	}
 }
 
+// The ordinary reminder's command is copied as the CLI names it, and only
+// when it is one of the re-logins that reminder can name; another keeps the
+// report and offers no copy.
+func TestOrdinaryClaudeReloginCommandDecoding(t *testing.T) {
+	const named = `{"schema_version":1,"status":"active","running":false,"ordinary_relogin_account":"main"`
+	for _, tc := range []struct {
+		command, want string
+	}{
+		{`["kae","relogin","claude"]`, "kae relogin claude"},
+		{`["kae","relogin","claude","main"]`, "kae relogin claude main"},
+		{`["kae","relogin","claude","side"]`, ""},
+		{`["kae","add","--restore","claude","main"]`, ""},
+		{`["sh","-c","kae relogin claude"]`, ""},
+	} {
+		report, ok := decodeToolAutomaticRenewal([]byte(named+`,"ordinary_relogin_command":`+tc.command+"}"), true)
+		if !ok || report.ordinaryReloginAccount != "main" || report.ordinaryReloginCommand != tc.want {
+			t.Errorf("%s: %+v (%v), want %q", tc.command, report, ok, tc.want)
+		}
+	}
+	const unnamed = `{"schema_version":1,"status":"active","running":false,"ordinary_relogin_command":["kae","relogin","claude"]}`
+	if report, ok := decodeToolAutomaticRenewal([]byte(unnamed), true); !ok || report.ordinaryReloginCommand != "" {
+		t.Errorf("a command without its reminder: %+v (%v)", report, ok)
+	}
+}
+
 const ordinaryClaudeGenerationJSON = `,"ordinary_store_generation":"2026-11-16T08:00:00.123456789Z"`
 
 func TestOrdinaryClaudeStoreDeadlineDecoding(t *testing.T) {

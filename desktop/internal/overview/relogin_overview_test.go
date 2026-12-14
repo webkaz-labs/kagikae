@@ -1151,9 +1151,9 @@ func TestAccountInventoryHoldRefreshFollowsTheListedInventory(t *testing.T) {
 }
 
 // While the ordinary sign-in reminder is due, the terminal re-login copies the
-// CLI's ordinary re-login, which renews the global login ordinary terminals
-// read without a managed-login reference; the named form would renew the
-// managed login instead and leave the reminder due.
+// CLI's ordinary_relogin_command, the re-login that renews the login ordinary
+// terminals read: the global one without a managed-login reference, the named
+// one under it. Without that command the reminder offers no copy.
 func TestOrdinaryClaudeReminderCopiesTheOrdinaryRelogin(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Error("choosing the command invoked the CLI runner")
@@ -1169,8 +1169,15 @@ func TestOrdinaryClaudeReminderCopiesTheOrdinaryRelogin(t *testing.T) {
 	if !a.ordinaryClaudeReloginDue(main) {
 		t.Fatal("the fixture's reminder is not due")
 	}
-	if got := a.claudeTerminalReloginCommand(main); got != "kae relogin claude" {
-		t.Fatalf("due reminder copies %q", got)
+	for _, command := range []string{"kae relogin claude", "kae relogin claude main"} {
+		a.claudeRenewal.report.ordinaryReloginCommand = command
+		if got := a.claudeTerminalReloginCommand(main); got != command || !a.canCopyClaudeRelogin(main) {
+			t.Fatalf("due reminder copies %q, want %q", got, command)
+		}
+	}
+	a.claudeRenewal.report.ordinaryReloginCommand = ""
+	if got := a.claudeTerminalReloginCommand(main); got != "" || a.canCopyClaudeRelogin(main) {
+		t.Fatalf("a reminder without the CLI's command copies %q", got)
 	}
 	a.claudeRenewal.report.ordinaryReloginAccount = ""
 	if got := a.claudeTerminalReloginCommand(main); got != "kae relogin claude main" {

@@ -22,12 +22,15 @@ type automaticRenewalReport struct {
 	reason  string
 	// stopped: the CLI reported job_binding_stale, so the job is on but does
 	// nothing until it is enabled again; stoppedAt is when the job recorded it.
-	stopped                         bool
-	stoppedAt                       time.Time
-	lastChecks                      []automaticRenewalCheck
-	pendingBrowserAccounts          []string
-	ordinaryReloginAccount          string
-	ordinaryReloginGeneration       quotaRecordTime
+	stopped                   bool
+	stoppedAt                 time.Time
+	lastChecks                []automaticRenewalCheck
+	pendingBrowserAccounts    []string
+	ordinaryReloginAccount    string
+	ordinaryReloginGeneration quotaRecordTime
+	// ordinaryReloginCommand is the CLI's ordinary_relogin_command as one
+	// command line (ordinaryClaudeReloginCommandLine), or "".
+	ordinaryReloginCommand          string
 	ordinaryStore                   ordinaryClaudeStoreEstimate
 	ordinaryStoreObservationAllowed bool
 }
@@ -100,6 +103,7 @@ func (r *automaticRenewal) cancelStatusRead() {
 func (r *automaticRenewal) clearOrdinaryStore() {
 	r.report.ordinaryReloginAccount = ""
 	r.report.ordinaryReloginGeneration = quotaRecordTime{}
+	r.report.ordinaryReloginCommand = ""
 	r.report.ordinaryStore = ordinaryClaudeStoreEstimate{}
 	r.ordinaryDeadlineReadAt = time.Time{}
 }
@@ -310,6 +314,19 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	}()
 }
 
+// claudeAutomaticRenewalWire is the Claude status report: the shared fields
+// and the ordinary sign-in reminder's.
+type claudeAutomaticRenewalWire struct {
+	automaticRenewalWire
+	OrdinaryReloginAccount          string         `json:"ordinary_relogin_account"`
+	OrdinaryReloginCommand          []string       `json:"ordinary_relogin_command"`
+	OrdinaryReloginGeneration       jsontext.Value `json:"ordinary_relogin_generation"`
+	OrdinaryStoreDeadline           time.Time      `json:"ordinary_store_deadline"`
+	OrdinaryStoreAccount            jsontext.Value `json:"ordinary_store_account"`
+	OrdinaryStoreGeneration         jsontext.Value `json:"ordinary_store_generation"`
+	OrdinaryStoreObservationAllowed bool           `json:"ordinary_store_observation_allowed"`
+}
+
 type automaticRenewalWire struct {
 	Schema                 int                     `json:"schema_version"`
 	Status                 string                  `json:"status"`
@@ -330,25 +347,18 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		return automaticRenewalReport{}, false
 	}
 	var wire automaticRenewalWire
-	var ordinaryAccount string
+	var ordinaryAccount, ordinaryCommand string
 	var ordinaryGeneration quotaRecordTime
 	var ordinaryStore ordinaryClaudeStoreEstimate
 	var ordinaryObservationAllowed bool
 	if claude {
-		var response struct {
-			automaticRenewalWire
-			OrdinaryReloginAccount          string         `json:"ordinary_relogin_account"`
-			OrdinaryReloginGeneration       jsontext.Value `json:"ordinary_relogin_generation"`
-			OrdinaryStoreDeadline           time.Time      `json:"ordinary_store_deadline"`
-			OrdinaryStoreAccount            jsontext.Value `json:"ordinary_store_account"`
-			OrdinaryStoreGeneration         jsontext.Value `json:"ordinary_store_generation"`
-			OrdinaryStoreObservationAllowed bool           `json:"ordinary_store_observation_allowed"`
-		}
+		var response claudeAutomaticRenewalWire
 		if json.Unmarshal(raw, &response, json.RejectUnknownMembers(true)) != nil {
 			return automaticRenewalReport{}, false
 		}
 		wire = response.automaticRenewalWire
 		ordinaryAccount, ordinaryStore.deadline = response.OrdinaryReloginAccount, response.OrdinaryStoreDeadline
+		ordinaryCommand = ordinaryClaudeReloginCommandLine(ordinaryAccount, response.OrdinaryReloginCommand)
 		if response.OrdinaryReloginGeneration != nil &&
 			(ordinaryAccount == "" || json.Unmarshal(response.OrdinaryReloginGeneration, &ordinaryGeneration) != nil ||
 				ordinaryGeneration.IsZero()) {
@@ -401,6 +411,7 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		}
 		report.ordinaryReloginAccount = ordinaryAccount
 		report.ordinaryReloginGeneration = ordinaryGeneration
+		report.ordinaryReloginCommand = ordinaryCommand
 		report.ordinaryStore = ordinaryStore
 		report.ordinaryStoreObservationAllowed = ordinaryObservationAllowed
 	}

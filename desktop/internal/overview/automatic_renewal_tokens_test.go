@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -58,6 +59,50 @@ func TestAutomaticRenewalTokensMatchTheCLISchema(t *testing.T) {
 		if !slices.Contains(tokens, token) {
 			t.Errorf("menu bar token %q is not a check result or reason", token)
 		}
+	}
+}
+
+// Every member the app reads from kae relogin --automatic status claude is a
+// property of the CLI's report schema, so a field the CLI renames or drops
+// fails here instead of on a user's machine.
+func TestClaudeAutomaticRenewalWireMatchesTheCLISchema(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "internal", "reportschema", "kae-1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Defs map[string]struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	properties := schema.Defs["relogin_automatic_claude_report"].Properties
+	var walk func(reflect.Type) []string
+	walk = func(typ reflect.Type) []string {
+		var names []string
+		for i := range typ.NumField() {
+			field := typ.Field(i)
+			if field.Anonymous {
+				names = append(names, walk(field.Type)...)
+				continue
+			}
+			names = append(names, strings.Split(field.Tag.Get("json"), ",")[0])
+		}
+		return names
+	}
+	names := walk(reflect.TypeFor[claudeAutomaticRenewalWire]())
+	if !slices.Contains(names, "ordinary_relogin_command") {
+		t.Fatalf("the reader lacks ordinary_relogin_command: %q", names)
+	}
+	for _, name := range names {
+		if _, ok := properties[name]; !ok {
+			t.Errorf("the app reads %q, which relogin_automatic_claude_report does not declare", name)
+		}
+	}
+	if got := string(properties["ordinary_relogin_command"]); !strings.Contains(got, "#/$defs/relogin_command") {
+		t.Errorf("ordinary_relogin_command is not a relogin_command: %s", got)
 	}
 }
 

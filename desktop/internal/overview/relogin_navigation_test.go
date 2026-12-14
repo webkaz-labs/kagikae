@@ -192,6 +192,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 	}
 	a.claudeRenewal.report = automaticRenewalReport{
 		status: "active", ordinaryReloginAccount: "main", ordinaryReloginGeneration: generation,
+		ordinaryReloginCommand: "kae relogin claude",
 	}
 	view := ui.NewTester(a.View, 360, 500)
 	key := a.text("reloginGuide") + " · claude / main"

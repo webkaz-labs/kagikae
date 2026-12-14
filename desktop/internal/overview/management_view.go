@@ -532,7 +532,7 @@ func (a *App) selectedClaudeGlobalAccount(row Account) bool {
 // canCopyClaudeRelogin reports whether the panels of the selected global
 // Claude account can offer the CLI's re-login command.
 func (a *App) canCopyClaudeRelogin(row Account) bool {
-	return a.selectedClaudeGlobalAccount(row) && claudeReloginCommand(row) != ""
+	return a.selectedClaudeGlobalAccount(row) && a.claudeTerminalReloginCommand(row) != ""
 }
 
 // claudeReloginCommand is the CLI's relogin_command for a Claude row as one
@@ -555,18 +555,25 @@ func claudeReloginCommandLine(account string, argv []string) string {
 	return strings.Join(argv, " ")
 }
 
-// ordinaryClaudeReloginCommand is the CLI's re-login for an ordinary sign-in
-// reminder without a managed-login reference: the global login of the active
-// account, which ordinary terminals read then (docs/CLI.md § Recovery
-// guidance). The named form would renew the managed login instead.
-const ordinaryClaudeReloginCommand = "kae relogin claude"
+// ordinaryClaudeReloginCommandLine is the CLI's ordinary_relogin_command as
+// one command line when it is exactly a Claude re-login the reminder for
+// account can name, and "" otherwise: the global re-login, or the named one
+// while the user settings name a managed login (docs/CLI.md § Automatic login
+// maintenance). The app never composes it (desktop/DESIGN.md).
+func ordinaryClaudeReloginCommandLine(account string, argv []string) string {
+	if account == "" || !slices.Equal(argv, []string{"kae", "relogin", "claude"}) &&
+		claudeReloginCommandLine(account, argv) == "" {
+		return ""
+	}
+	return strings.Join(argv, " ")
+}
 
 // claudeTerminalReloginCommand is what the terminal re-login copies for row:
-// the ordinary re-login while the ordinary sign-in reminder is due, otherwise
-// the CLI's relogin_command.
+// the CLI's ordinary re-login while the ordinary sign-in reminder is due,
+// otherwise the CLI's relogin_command.
 func (a *App) claudeTerminalReloginCommand(row Account) string {
 	if a.ordinaryClaudeReloginDue(row) {
-		return ordinaryClaudeReloginCommand
+		return a.claudeRenewal.report.ordinaryReloginCommand
 	}
 	return claudeReloginCommand(row)
 }

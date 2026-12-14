@@ -425,9 +425,14 @@ func (app *App) rerenderClaudeManagedBindings(account, selected string) ([]claud
 			continue
 		}
 		var rerr error
-		if key == constants.ClaudeManagedBindingGlobal {
+		switch key {
+		case constants.ClaudeManagedBindingGlobal:
 			rerr = app.rerenderClaudeManagedGlobal(account, selected)
-		} else {
+		case constants.ClaudeManagedBindingRealHome:
+			if record.LoginDir != selected {
+				rerr = app.writeClaudeUserSettingsRef(account, selected)
+			}
+		default:
 			rerr = app.rerenderClaudeManagedPin(key, record, selected)
 		}
 		if rerr != nil {
@@ -689,5 +694,10 @@ func (app *App) claudeGenerationReferenced(ctx context.Context, account, loginDi
 		return true
 	}
 	env, err := globalMiseEnv(isolated)
-	return err != nil || sameClaudeGeneration(app.Paths, env[credentialEnvVar(tool)], loginDir)
+	if err != nil || sameClaudeGeneration(app.Paths, env[credentialEnvVar(tool)], loginDir) {
+		return true
+	}
+	// The real user settings reference outlives a lost record as well.
+	ref, err := app.readClaudeUserSettingsRef()
+	return err != nil || (ref.Present && sameClaudeGeneration(app.Paths, ref.Value, loginDir))
 }

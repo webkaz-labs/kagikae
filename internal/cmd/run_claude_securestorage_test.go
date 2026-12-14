@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +14,11 @@ import (
 // Stock Claude Code 2.1.339 lets the env of the user settings file replace a
 // non-empty CLAUDE_SECURESTORAGE_CONFIG_DIR from the process: an empty value
 // moved the request to the ordinary global login and another value to that
-// directory's login. A launch that keeps one account refuses both.
+// directory's login. A launch that keeps one account refuses both in its own
+// home. A shared-config launch, whose home takes the real user settings,
+// instead gets a copy without the entry and names its credential directory in
+// --settings, which wins over the user settings (docs/ADAPTERS.md § User
+// settings reference).
 func TestClaudeFixedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -72,18 +77,27 @@ func TestClaudeFixedLaunchRefusesSecureStorageInUserSettings(t *testing.T) {
 			mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
 			seedClaude(t, app, mainToken, "main")
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", tc.file), tc.settings)
-			started := false
-			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-				started = true
+			var argv []string
+			withInteractive(t, func(_ context.Context, _ []string, name string, args ...string) (int, error) {
+				argv = append([]string{name}, args...)
 				return constants.ExitOK, nil
 			})
 			code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
-			mustExit(t, tc.want, code, out)
-			if strings.Contains(out, "private-sentinel") || strings.Contains(out, app.Env.Home) {
-				t.Fatalf("refusal exposed the setting or path: %s", out)
+			mustExit(t, constants.ExitOK, code, out)
+			named := tc.file == "settings.json" && strings.Contains(tc.settings, "SECURESTORAGE")
+			want := []string{"claude"}
+			if named {
+				want = append(want, "--settings", `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"`+app.Paths.CredStoreDir("claude", "side")+`"}}`)
 			}
-			if started != (tc.want == constants.ExitOK) {
-				t.Fatalf("child started = %v for exit %d", started, code)
+			if !slices.Equal(argv, want) {
+				t.Fatalf("child = %q, want %q", argv, want)
+			}
+			copied := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
+			if info, err := os.Lstat(copied); err != nil || (named && info.Mode()&os.ModeSymlink != 0) {
+				t.Fatalf("shared-config settings = %v, %v; want a copy when the real file names the directory", info, err)
+			}
+			if named && strings.Contains(readFile(t, copied), "SECURESTORAGE") {
+				t.Fatal("the shared-config copy kept the credential directory entry")
 			}
 		})
 	}

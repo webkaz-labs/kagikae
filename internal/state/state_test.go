@@ -70,8 +70,13 @@ func TestStateVersionFollowsManagedBindings(t *testing.T) {
 		{name: "records are marked", bindings: records, mark: `"state_version": 2`},
 		{name: "login places are marked", places: map[string]ClaudeLoginPlace{"alt": {From: "main"}}, mark: `"state_version": 2`},
 		{
+			name:     "a user settings reference is marked above other records",
+			bindings: map[string]ClaudeManagedBinding{"real-home": {Account: "main", LoginDir: "/data/store-1"}},
+			mark:     `"state_version": 3`,
+		},
+		{
 			name: "a newer version is refused", bindings: records, mark: `"state_version": 2`,
-			rewrite: func(s string) string { return strings.Replace(s, `"state_version": 2`, `"state_version": 3`, 1) },
+			rewrite: func(s string) string { return strings.Replace(s, `"state_version": 2`, `"state_version": 4`, 1) },
 			loadErr: "written by a newer kae",
 		},
 	} {

@@ -26,3 +26,9 @@ const (
 // the global isolated binding (kae use -i). A bound directory's key is its pin
 // id, which never takes this value.
 const ClaudeManagedBindingGlobal = "global"
+
+// ClaudeManagedBindingRealHome is the claude_managed_bindings key of the
+// reference kae writes into the real Claude home's user settings: the env entry
+// that points an ordinary claude at a managed login. Neither a pin id nor
+// ClaudeManagedBindingGlobal takes this value.
+const ClaudeManagedBindingRealHome = "real-home"

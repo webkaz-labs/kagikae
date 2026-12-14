@@ -1,0 +1,340 @@
+package cmd
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+)
+
+// claudeUserSettingsName is Claude's user settings file in a configuration
+// directory. Its env applies over the process environment, so a kae-owned
+// directory that links the real file would take the real home's credential
+// directory over its own (docs/ADAPTERS.md § User settings reference).
+const claudeUserSettingsName = "settings.json"
+
+// claudeSettingsCopyMarkSuffix names the file beside a kae-written copy of the
+// user settings that holds the copy's digest. A copy whose bytes still match
+// it is kae's to replace; any other regular file is a private override.
+const claudeSettingsCopyMarkSuffix = ".kae-copy"
+
+// claudeUserSettingsCredentialPointer is the JSON pointer of the credential
+// directory in a Claude settings document.
+var claudeUserSettingsCredentialPointer = "/env/" + claudeadapter.EnvSecureStorageDir
+
+// claudeSettingsWithoutCredentialDir reads the real user settings at source
+// and returns what a kae-owned configuration directory must hold instead of a
+// link: the document without the credential directory entry. want is false
+// when the document has no such entry, so a link stays correct. A document kae
+// cannot parse is linked as before unless its text names the variable.
+func claudeSettingsWithoutCredentialDir(source string) (copy []byte, want bool, err error) {
+	data, err := readClaudeSettingsFile(source, quotaSourceFileLimit)
+	if err != nil {
+		return nil, false, l10n.Errorf("read Claude user settings %s: %w", source, err)
+	}
+	return stripClaudeCredentialDir(source, data)
+}
+
+// stripClaudeCredentialDir is claudeSettingsWithoutCredentialDir for the
+// document data read from source.
+func stripClaudeCredentialDir(source string, data []byte) (copy []byte, want bool, err error) {
+	_, present, getErr := patch.GetPointerJSONC(data, claudeUserSettingsCredentialPointer)
+	if getErr != nil {
+		if bytes.Contains(data, []byte(claudeadapter.EnvSecureStorageDir)) {
+			return nil, false, errf(constants.ExitUnsafeRefused,
+				"cannot leave %s out of the Claude user settings %s; fix the file, then run the command again",
+				claudeadapter.EnvSecureStorageDir, source)
+		}
+		return nil, false, nil
+	}
+	if !present {
+		return nil, false, nil
+	}
+	stripped, err := patch.DeletePointerJSONC(data, claudeUserSettingsCredentialPointer)
+	if err != nil {
+		return nil, false, l10n.Errorf("leave %s out of %s: %w", claudeadapter.EnvSecureStorageDir, source, err)
+	}
+	return stripped, true, nil
+}
+
+type claudeSettingsDest int
+
+const (
+	claudeSettingsMissing claudeSettingsDest = iota
+	claudeSettingsLink
+	claudeSettingsKaeCopy
+	claudeSettingsLocal
+)
+
+// claudeSettingsPlace is what a configuration directory holds as its user
+// settings: a link and its target, a copy kae wrote and its bytes, or a
+// private override.
+type claudeSettingsPlace struct {
+	kind    claudeSettingsDest
+	target  string
+	content []byte
+}
+
+func inspectClaudeSettingsPlace(dest string) (claudeSettingsPlace, error) {
+	info, err := os.Lstat(dest)
+	if os.IsNotExist(err) {
+		return claudeSettingsPlace{kind: claudeSettingsMissing}, nil
+	}
+	if err != nil {
+		return claudeSettingsPlace{}, l10n.Errorf("stat link item %s: %w", dest, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(dest)
+		if err != nil {
+			return claudeSettingsPlace{}, l10n.Errorf("stat link item %s: %w", dest, err)
+		}
+		return claudeSettingsPlace{kind: claudeSettingsLink, target: target}, nil
+	}
+	if !info.Mode().IsRegular() {
+		return claudeSettingsPlace{kind: claudeSettingsLocal}, nil
+	}
+	mark, err := os.ReadFile(dest + claudeSettingsCopyMarkSuffix)
+	if err != nil {
+		return claudeSettingsPlace{kind: claudeSettingsLocal}, nil
+	}
+	content, err := readClaudeSettingsFile(dest, quotaSourceFileLimit)
+	if err != nil {
+		return claudeSettingsPlace{kind: claudeSettingsLocal}, nil
+	}
+	if strings.TrimSpace(string(mark)) != claudeSettingsDigest(content) {
+		return claudeSettingsPlace{kind: claudeSettingsLocal}, nil
+	}
+	return claudeSettingsPlace{kind: claudeSettingsKaeCopy, content: content}, nil
+}
+
+func claudeSettingsDigest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// placeClaudeSettings gives a kae-owned configuration directory the real user
+// settings at source: a link while the real file names no credential
+// directory, otherwise a copy without that entry. A private override is left
+// as it is. After linking it reads the source again, so a reference written
+// meanwhile turns the link into a copy (the writer's sweep covers links it
+// finds; this covers the one made after it looked).
+func placeClaudeSettings(source, dest string) error {
+	for range 2 {
+		stripped, want, err := claudeSettingsWithoutCredentialDir(source)
+		if err != nil {
+			return err
+		}
+		current, err := inspectClaudeSettingsPlace(dest)
+		if err != nil {
+			return err
+		}
+		switch {
+		case current.kind == claudeSettingsLocal:
+			return nil
+		case want:
+			if current.kind == claudeSettingsKaeCopy && bytes.Equal(current.content, stripped) {
+				return nil
+			}
+			return writeClaudeSettingsCopy(dest, stripped)
+		}
+		if current.kind == claudeSettingsKaeCopy {
+			if err := os.Remove(dest); err != nil {
+				return l10n.Errorf("refresh link %s: %w", dest, err)
+			}
+		}
+		if err := linkSharedItem(source, dest); err != nil {
+			return err
+		}
+		if err := os.Remove(dest + claudeSettingsCopyMarkSuffix); err != nil && !os.IsNotExist(err) {
+			return l10n.Errorf("remove %s: %w", dest+claudeSettingsCopyMarkSuffix, err)
+		}
+	}
+	return nil
+}
+
+// writeClaudeSettingsCopy replaces dest, a link or kae's earlier copy, with
+// data and records its digest. A crash between the two leaves a copy without
+// the entry that kae then treats as a private override, never a link that
+// carries the entry.
+func writeClaudeSettingsCopy(dest string, data []byte) error {
+	if err := patch.WriteFileAtomic(dest, data, 0o600); err != nil {
+		return l10n.Errorf("write %s: %w", dest, err)
+	}
+	if err := patch.WriteFileAtomic(dest+claudeSettingsCopyMarkSuffix, []byte(claudeSettingsDigest(data)+"\n"), 0o600); err != nil {
+		return l10n.Errorf("write %s: %w", dest+claudeSettingsCopyMarkSuffix, err)
+	}
+	return nil
+}
+
+// withClaudeCredentialSettings returns a claude child's arguments with a
+// --settings env entry naming credDir, merged into the one --settings value
+// claudeSharedRunArgs left, so the launch keeps its credential directory over
+// a reference in the user settings (--settings wins over them; ACCEPTANCE §
+// Managed login named in Claude's user settings). named reports whether the
+// real user settings name a credential directory; without one, and for other
+// children, the arguments are returned as they are.
+func withClaudeCredentialSettings(child []string, credDir string, named bool) ([]string, error) {
+	if !named || len(child) == 0 || filepath.Base(child[0]) != toolBinary(constants.ToolClaude) {
+		return child, nil
+	}
+	refusal := errf(constants.ExitUsage, "Claude --settings requires JSON or a settings file")
+	for i := 1; i < len(child); i++ {
+		if child[i] == "--" {
+			break
+		}
+		if child[i] != "--settings" || i+1 >= len(child) {
+			continue
+		}
+		var settings map[string]json.RawMessage
+		if json.Unmarshal([]byte(child[i+1]), &settings) != nil || settings == nil {
+			return nil, refusal
+		}
+		env, err := json.Marshal(map[string]string{claudeadapter.EnvSecureStorageDir: credDir})
+		if err != nil {
+			return nil, refusal
+		}
+		settings["env"] = env
+		merged, err := json.Marshal(settings)
+		if err != nil {
+			return nil, refusal
+		}
+		out := slices.Clone(child)
+		out[i+1] = string(merged)
+		return out, nil
+	}
+	settings, err := json.Marshal(map[string]map[string]string{"env": {claudeadapter.EnvSecureStorageDir: credDir}})
+	if err != nil {
+		return nil, refusal
+	}
+	return slices.Insert(slices.Clone(child), 1, "--settings", string(settings)), nil
+}
+
+// linkBindItem links dst to src as linkSharedItem does, except Claude's user
+// settings, which placeClaudeSettings renders.
+func linkBindItem(tool, src, dst string) error {
+	if tool == constants.ToolClaude && filepath.Base(dst) == claudeUserSettingsName {
+		return placeClaudeSettings(src, dst)
+	}
+	return linkSharedItem(src, dst)
+}
+
+// claudeSettingsPlaceStale reports whether dest needs a preparation before a
+// launch may read it: a link to source while source names a credential
+// directory, or kae's copy while source names none. A copy whose other content
+// lags the source is not stale here, so an edit of the real file does not stop
+// launches that share the prepared directory; the next preparation renders it.
+func claudeSettingsPlaceStale(source string, current claudeSettingsPlace) (bool, error) {
+	_, want, err := claudeSettingsWithoutCredentialDir(source)
+	if err != nil {
+		return false, err
+	}
+	switch current.kind {
+	case claudeSettingsLink:
+		return current.target != source || want, nil
+	case claudeSettingsKaeCopy:
+		return !want, nil
+	}
+	return false, nil
+}
+
+// claudeSettingsDirs lists every kae-owned Claude configuration directory that
+// can link the real user settings: bound directories' shared, tree and
+// isolated stores, global isolated homes, shared-config homes and managed
+// login generations.
+func (app *App) claudeSettingsDirs() ([]string, error) {
+	root := app.Paths.IsolationDir()
+	tool := constants.ToolClaude
+	patterns := []string{
+		filepath.Join(root, "*", tool, "shared"),
+		filepath.Join(root, "*", tool, "tree"),
+		filepath.Join(root, "*", tool, "isolated", "*", "config"),
+		filepath.Join(app.Paths.GlobalIsolationDir(), tool, "*"),
+		filepath.Join(app.Paths.GlobalIsolationDir(), tool, "*", ".shared-run"),
+		filepath.Join(app.Paths.GlobalIsolationDir(), tool, "*", ".shared-run", ".native-login", "*"),
+	}
+	var dirs []string
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			return nil, err
+		}
+		for _, dir := range matches {
+			if info, err := os.Lstat(dir); err == nil && info.IsDir() {
+				dirs = append(dirs, dir)
+			}
+		}
+	}
+	return dirs, nil
+}
+
+// renderClaudeSettingsCopies brings every kae-owned configuration directory
+// whose user settings are a link to the real file, or kae's copy of it, in
+// line with the real file (placeClaudeSettings). Private overrides and
+// directories without the file are left alone. It returns the directories it
+// could not render; the caller decides whether that stops it.
+func (app *App) renderClaudeSettingsCopies() ([]string, error) {
+	return app.renderClaudeSettingsCopiesFor(nil)
+}
+
+// renderClaudeSettingsCopiesFor is renderClaudeSettingsCopies for a writer
+// about to replace the real file with next: each link to the real file and
+// each kae copy gets the copy next calls for, before next is visible. A nil
+// next renders from the file as it is.
+func (app *App) renderClaudeSettingsCopiesFor(next []byte) ([]string, error) {
+	source := filepath.Join(app.realToolHome(constants.ToolClaude), claudeUserSettingsName)
+	var stripped []byte
+	want := false
+	if next != nil {
+		var err error
+		if stripped, want, err = stripClaudeCredentialDir(source, next); err != nil {
+			return nil, err
+		}
+	}
+	dirs, err := app.claudeSettingsDirs()
+	if err != nil {
+		return nil, err
+	}
+	var failed []string
+	for _, dir := range dirs {
+		dest := filepath.Join(dir, claudeUserSettingsName)
+		current, err := inspectClaudeSettingsPlace(dest)
+		if err != nil {
+			failed = append(failed, dir)
+			continue
+		}
+		switch current.kind {
+		case claudeSettingsMissing, claudeSettingsLocal:
+			continue
+		case claudeSettingsLink:
+			if current.target != source {
+				continue
+			}
+		}
+		if want {
+			if current.kind == claudeSettingsKaeCopy && bytes.Equal(current.content, stripped) {
+				continue
+			}
+			if err := writeClaudeSettingsCopy(dest, stripped); err != nil {
+				failed = append(failed, dir)
+			}
+			continue
+		}
+		if _, err := os.Stat(source); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err := placeClaudeSettings(source, dest); err != nil {
+			failed = append(failed, dir)
+		}
+	}
+	return failed, nil
+}

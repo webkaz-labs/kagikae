@@ -165,6 +165,9 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	env := []string{entry.EnvVar + "=" + home, entry.CredEnvVar + "=" + entry.CredDir, runAccountEnv([]runTarget{target})}
 	env = append(env, app.claudeLoginBrowserEnv(target.Tool, target.Account)...)
+	if child, err = withClaudeCredentialSettings(child, entry.CredDir, app.claudeUserSettingsNamed()); err != nil {
+		return finish(opts, err)
+	}
 	locks := append(lifecycle, runLeases...)
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)
@@ -938,8 +941,8 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 			result.Items = append(result.Items, name)
 			if action == applyClaudeRelink {
 				if !exists {
-					if err := os.Symlink(source, destination); err != nil {
-						return result, l10n.Errorf("link item %s: %w", destination, err)
+					if err := linkBindItem(constants.ToolClaude, source, destination); err != nil {
+						return result, err
 					}
 					continue
 				}
@@ -954,7 +957,7 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 				}
 			}
 		} else if action == prepareClaudeLinks {
-			if err := linkSharedItem(source, destination); err != nil {
+			if err := linkBindItem(constants.ToolClaude, source, destination); err != nil {
 				return result, err
 			}
 		}
@@ -977,6 +980,19 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 }
 
 func claudeSharedEntry(source, destination string) (exists, override, staleLink bool, err error) {
+	if filepath.Base(destination) == claudeUserSettingsName {
+		// kae's copy of the user settings stands in for the link
+		// (docs/ADAPTERS.md § User settings reference).
+		current, err := inspectClaudeSettingsPlace(destination)
+		if err != nil || current.kind == claudeSettingsMissing {
+			return false, false, false, err
+		}
+		if current.kind == claudeSettingsLocal {
+			return true, true, false, nil
+		}
+		stale, err := claudeSettingsPlaceStale(source, current)
+		return true, false, stale, err
+	}
 	info, err := os.Lstat(destination)
 	if os.IsNotExist(err) {
 		return false, false, false, nil
@@ -995,8 +1011,8 @@ func backupAndRelinkClaudeSetting(source, destination, backup string) error {
 	if err := os.Rename(destination, backup); err != nil {
 		return l10n.Errorf("back up Claude shared-config override %s: %w", destination, err)
 	}
-	if err := os.Symlink(source, destination); err != nil {
-		return l10n.Errorf("link item %s: %w", destination, err)
+	if err := linkBindItem(constants.ToolClaude, source, destination); err != nil {
+		return err
 	}
 	return nil
 }

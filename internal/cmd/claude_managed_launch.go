@@ -474,6 +474,10 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)
 	}
+	child, err = withClaudeCredentialSettings(child, home, app.claudeUserSettingsNamed())
+	if err != nil {
+		return finish(opts, err)
+	}
 	return launchSharedConfigChild(ctx, opts, env, locks, append([]string{binary}, child[1:]...))
 }
 

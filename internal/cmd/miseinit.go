@@ -405,7 +405,7 @@ func (app *App) prepareBond(ctx context.Context, be secret.Backend, tool, accoun
 		}
 		intended[name] = true
 		src := filepath.Join(realHome, name)
-		if err := linkSharedItem(src, filepath.Join(bondDir, name)); err != nil {
+		if err := linkBindItem(tool, src, filepath.Join(bondDir, name)); err != nil {
 			return "", err
 		}
 	}
@@ -570,7 +570,7 @@ func (app *App) prepareOptInStore(ctx context.Context, be secret.Backend, tool, 
 		if _, err := os.Stat(src); err != nil {
 			continue // only link what exists
 		}
-		if err := linkSharedItem(src, filepath.Join(configDir, item)); err != nil {
+		if err := linkBindItem(tool, src, filepath.Join(configDir, item)); err != nil {
 			return "", err
 		}
 	}

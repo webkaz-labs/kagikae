@@ -32,9 +32,6 @@ const (
 	// reaches the entry once more each time; the count ends that loop.
 	claudeRunEntryDepthEnv = "KAE_CLAUDE_RUN_ENTRY_DEPTH"
 	claudeRunEntryMaxDepth = 16
-	// claudeRunEntryDirName is the entry directory's name under the data
-	// directory, which a PATH without it cannot contain.
-	claudeRunEntryDirName = "run-entry"
 )
 
 // claudeRunMarkEnv is every variable of a run's mark but the depth, which a
@@ -93,18 +90,26 @@ func (m claudeRunMark) active() bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// environ is the mark as environment entries, with PATH; set is false for the
-// entries that remove it.
-func (m claudeRunMark) environ(set bool) []string {
-	if !set {
-		return slices.Clone(claudeRunMarkEnv)
-	}
+// empty reports whether the environment held no part of a mark and no entry
+// directory on PATH.
+func (m claudeRunMark) empty() bool {
+	return m.login == "" && m.executable == "" && m.run == "" && m.depth == "" &&
+		!strings.Contains(m.path, paths.ClaudeRunEntryDirName)
+}
+
+// environ is the mark as environment entries, with PATH.
+func (m claudeRunMark) environ() []string {
 	return []string{
 		"PATH=" + m.path,
 		constants.EnvKaeClaudeRunLogin + "=" + m.login,
 		constants.EnvKaeClaudeRunExecutable + "=" + m.executable,
 		constants.EnvKaeClaudeRunPID + "=" + m.run,
 	}
+}
+
+// clearedClaudeRunMark is the environment entries that remove a mark.
+func clearedClaudeRunMark() []string {
+	return slices.Clone(claudeRunMarkEnv)
 }
 
 type claudeRunMarkKey struct{}
@@ -130,7 +135,7 @@ func keepClaudeRun(ctx context.Context, env []string, pointsClaude bool) []strin
 	if pointsClaude || !mark.active() {
 		return env
 	}
-	return append(mark.environ(true), env...)
+	return append(mark.environ(), env...)
 }
 
 // leaveClaudeRunEntry takes kae itself out of a run's entry: it removes the mark
@@ -140,8 +145,7 @@ func keepClaudeRun(ctx context.Context, env []string, pointsClaude bool) []strin
 // login unless keepClaudeRun hands it back. It returns the mark.
 func leaveClaudeRunEntry(entryDir func() string) claudeRunMark {
 	mark := readClaudeRunMark(os.Getenv)
-	if mark.login == "" && mark.executable == "" && mark.run == "" && mark.depth == "" &&
-		!strings.Contains(mark.path, claudeRunEntryDirName) {
+	if mark.empty() {
 		return mark
 	}
 	for _, key := range append(slices.Clone(claudeRunMarkEnv), claudeRunEntryDepthEnv) {
@@ -151,12 +155,6 @@ func leaveClaudeRunEntry(entryDir func() string) claudeRunMark {
 		_ = os.Setenv("PATH", path)
 	}
 	return mark
-}
-
-// osPaths is the kae layout of this process's environment, as newAppWithProc
-// resolves it.
-func osPaths() paths.Paths {
-	return paths.Resolve(os.Getenv, osHome())
 }
 
 // pathWithout returns pathList without the entries that name dir.
@@ -200,15 +198,9 @@ func (app *App) claudeRunEntryKae(ctx context.Context) (string, error) {
 	if err != nil || !filepath.IsAbs(onPath) || onPath == self {
 		return self, nil
 	}
-	runs := onPath
-	if filepath.Base(filepath.Dir(onPath)) == "shims" {
-		mise, err := app.Env.LookPath("mise")
-		if err != nil || !filepath.IsAbs(mise) {
-			return self, nil
-		}
-		if runs, err = resolveMiseShim(ctx, onPath, mise, "kae"); err != nil {
-			return self, nil
-		}
+	runs, err := app.resolveMiseBinary(ctx, onPath, "kae")
+	if err != nil {
+		return self, nil
 	}
 	a, errA := os.Stat(runs)
 	b, errB := os.Stat(self)
@@ -306,7 +298,7 @@ func (e claudeRunEntry) env(loginDir string, pid int) []string {
 		path += string(os.PathListSeparator) + e.path
 	}
 	mark := claudeRunMark{login: loginDir, executable: e.real, run: claudeRunProcess(pid), path: path}
-	return mark.environ(true)
+	return mark.environ()
 }
 
 // executableFile reports whether path is a regular file someone may execute.
@@ -374,7 +366,11 @@ func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 			"kae's claude entry was reached %d times in one chain of processes: a claude on PATH starts claude by name again, which would never end; start the real claude by its path", depth)
 	}
 	active := mark.active()
-	env := append(mark.environ(active), claudeRunEntryDepthEnv+"="+strconv.Itoa(depth+1))
+	env := clearedClaudeRunMark()
+	if active {
+		env = mark.environ()
+	}
+	env = append(env, claudeRunEntryDepthEnv+"="+strconv.Itoa(depth+1))
 	real := ""
 	if active {
 		configKey := isolationEnvVar(constants.ToolClaude)

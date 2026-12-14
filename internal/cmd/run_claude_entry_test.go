@@ -684,13 +684,13 @@ func setOuterRun(t *testing.T, entry string, claude standInClaude) {
 // keeps it, and kae run --current claude still starts claude on the run's login.
 func TestRootLeavesTheClaudeRunEntry(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		args   []string
-		leaves bool
+		name                 string
+		args                 []string
+		leaves, startsClaude bool
 	}{
-		{"version", []string{"--version"}, true},
-		{"entry", []string{claudeRunEntryCommand}, false},
-		{"run current claude", []string{"run", "--current", "claude", "--", "--print"}, true},
+		{"version", []string{"--version"}, true, false},
+		{"entry", []string{claudeRunEntryCommand}, false, false},
+		{"run current claude", []string{"run", "--current", "claude", "--", "--print"}, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The entry under the data directory root resolves from this process's
@@ -718,7 +718,7 @@ func TestRootLeavesTheClaudeRunEntry(t *testing.T) {
 			if inPath := strings.Contains(os.Getenv("PATH"), filepath.Dir(entry)); inPath == tc.leaves {
 				t.Errorf("after kae %q PATH = %q", tc.args, os.Getenv("PATH"))
 			}
-			if tc.name == "run current claude" {
+			if tc.startsClaude {
 				if len(argv) == 0 {
 					t.Fatal("kae run --current claude did not start claude")
 				}

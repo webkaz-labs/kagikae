@@ -168,11 +168,16 @@ func (app *App) claudeBrowserExecutable(ctx context.Context) (string, error) {
 	return app.resolveClaudeMiseBinary(ctx, binary)
 }
 
-// resolveClaudeMiseBinary returns the executable a claude found at binary runs:
+// resolveClaudeMiseBinary is resolveMiseBinary for claude.
+func (app *App) resolveClaudeMiseBinary(ctx context.Context, binary string) (string, error) {
+	return app.resolveMiseBinary(ctx, binary, (claude.Claude{}).Binary())
+}
+
+// resolveMiseBinary returns the executable that tool, found at binary, runs:
 // binary itself, or for a mise shim the tool mise resolves in the caller's
 // environment. A shim mise cannot resolve is an error; without mise on PATH the
 // shim is returned as it is.
-func (app *App) resolveClaudeMiseBinary(ctx context.Context, binary string) (string, error) {
+func (app *App) resolveMiseBinary(ctx context.Context, binary, tool string) (string, error) {
 	if filepath.Base(filepath.Dir(binary)) != "shims" {
 		return binary, nil
 	}
@@ -180,7 +185,7 @@ func (app *App) resolveClaudeMiseBinary(ctx context.Context, binary string) (str
 	if err != nil || !filepath.IsAbs(mise) {
 		return binary, nil
 	}
-	return resolveClaudeMiseShim(ctx, binary, mise)
+	return resolveMiseShim(ctx, binary, mise, tool)
 }
 
 func resolveClaudeMiseShim(ctx context.Context, binary, mise string) (string, error) {

@@ -4520,7 +4520,13 @@ at least twenty minutes. It uses the nearest earlier endpoint at least twenty
 minutes before the latest response. The endpoint percentage increase divided
 by elapsed time is the pace. A numeric result requires a positive pace, no
 negative adjacent change, and an adjacent-rate spread no greater than that
-endpoint pace. A latest observation fifteen minutes old or older is stale.
+endpoint pace. The spread allows one percentage point of reporting resolution
+in each adjacent change: each rate's range spans that change plus or minus one
+point over its interval, and the spread is the gap between the highest range
+minimum and the lowest range maximum. A slow window reported in whole percent,
+such as 83, 83 and 84% ten minutes apart, keeps a numeric result; a burst, stop
+or acceleration beyond that resolution is `unstable`. A latest observation
+fifteen minutes old or older is stale.
 These are initial estimation rules, not a prediction-accuracy guarantee; a new
 burst, stop or acceleration can change the result immediately.
 

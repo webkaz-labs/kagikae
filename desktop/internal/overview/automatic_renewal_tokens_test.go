@@ -117,11 +117,13 @@ func TestAutomaticRenewalShowsARejectedLoginAndKeepsUnknownReasons(t *testing.T)
 		a.Accounts = []Account{
 			{Tool: "claude", Name: "main", ReloginCommand: claudeCommand("main")},
 			{Tool: "claude", Name: "side", ReloginCommand: claudeCommand("side")},
+			{Tool: "claude", Name: "alt", ReloginCommand: claudeCommand("alt")},
 		}
 		rejected := strings.Replace(automaticCheckMain, `"result":"not_due"`, `"result":"relogin_needed","reason":"login_rejected"`, 1)
 		unknown := strings.Replace(strings.Replace(automaticCheckMain, `"main"`, `"side"`, 1), `"result":"not_due"`, `"result":"not_due","reason":"profile_moved"`, 1)
-		report, ok := decodeToolAutomaticRenewal(automaticStatusJSON("active", "", "", rejected, unknown), true)
-		if !ok || len(report.lastChecks) != 2 {
+		signedOut := strings.Replace(strings.Replace(automaticCheckMain, `"main"`, `"alt"`, 1), `"result":"not_due"`, `"result":"unavailable","reason":"signed_out_unverified"`, 1)
+		report, ok := decodeToolAutomaticRenewal(automaticStatusJSON("active", "", "", rejected, unknown, signedOut), true)
+		if !ok || len(report.lastChecks) != 3 {
 			t.Fatalf("decoded %+v (%v)", report, ok)
 		}
 		a.claudeRenewal.report = report
@@ -132,8 +134,11 @@ func TestAutomaticRenewalShowsARejectedLoginAndKeepsUnknownReasons(t *testing.T)
 			strings.HasSuffix(got, a.text("automaticCheckProfileNotReady")) {
 			t.Errorf("unknown reason row %q", got)
 		}
-		want := "claude/main: " + a.text("renewalAttention:login_rejected") + " · kae relogin claude main"
-		if got := a.MenuBarNotices(); !slices.Equal(got, []string{want}) {
+		want := []string{
+			"claude/main: " + a.text("renewalAttention:login_rejected") + " · kae relogin claude main",
+			"claude/alt: " + a.text("renewalAttention:signed_out_unverified") + " · kae relogin claude alt",
+		}
+		if got := a.MenuBarNotices(); !slices.Equal(got, want) {
 			t.Errorf("menu bar notices %q, want %q", got, want)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 var renewalAttentionTokens = map[string]string{
 	"relogin_needed":            "renewalAttention:relogin_needed",
 	automaticCheckLoginRejected: "renewalAttention:login_rejected",
+	automaticCheckSignedOut:     "renewalAttention:signed_out_unverified",
 }
 
 // MenuBarNotices is the menu bar tooltip's and tray menu's lines after the

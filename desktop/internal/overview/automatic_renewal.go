@@ -718,7 +718,11 @@ func (a *App) automaticCheckLine(tool string, check automaticRenewalCheck) strin
 			check.LoginExpiresAt.Local().Format(localDateTimeMinutes))
 	}
 	if key, ok := automaticCheckReasons[check.Reason]; ok {
-		text += " " + a.text(key)
+		if check.Reason == automaticCheckReferenceStale {
+			text += " " + fmt.Sprintf(a.text(key), check.Account)
+		} else {
+			text += " " + a.text(key)
+		}
 	}
 	return text
 }

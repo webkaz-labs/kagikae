@@ -1419,9 +1419,9 @@ The inset card and Outlook's event detail use the same order. The sections
 regroup the period cards, chart captions and disclosures by question; they remove
 none of their information.
 
-- The attention band names the window on each line and holds at most two static
-  lines, most severe first, followed by the count of the others ("2 more",
-  「ほか 2 件」). It reports a fresh reading at 100% with its reset, an estimate
+- The attention band holds at most two static lines, ordered by severity, then
+  the count of the others ("2 more", 「ほか 2 件」); a line about one period names
+  its window. It reports a fresh reading at 100% with its reset, an estimate
   (numeric or rough) that reaches the limit before the reset, then a stale
   reading, a failed read or a rejected authentication. Each line has a word and
   an icon; color only reinforces them. The band is not a live region.
@@ -1445,10 +1445,11 @@ none of their information.
   |---|---|---|---|
   | 0 | 100% in a fresh reading | At limit (「上限」) | original order |
   | 1 | an estimate, numeric or rough, reaches the limit before the reset | Limit before reset (「リセット前に上限」) | nearest limit first |
-  | 2 | 80% used or more | Near limit (「上限に近い」) | most used first |
+  | 2 | 80% used or more in a reading that is not stale | Near limit (「上限に近い」) | most used first |
   | 3 | otherwise | Normal (「正常」) | 5h, then 7d |
 
-  A stale reading, a failed read or a rejected authentication does not move a
+  A stale reading never enters tiers 0 to 2, so it keeps its original order. A
+  stale reading, a failed read or a rejected authentication does not move a
   row; the band and the note report it, and its rows show no status word.
   Normal is also left out beside a refreshing, waiting or inactive reading. The
   80% tier orders the periods of one account and never ranks accounts.
@@ -1470,8 +1471,9 @@ none of their information.
   management connection.
 - The reading note, the reset cells, the client response time and the saved
   login times write an instant in the short local form: `01/02 15:04`, with
-  the weekday for a reset. The exact local time with seconds is the tooltip and
-  accessibility description.
+  the weekday for a reset. The tooltip and accessibility description give the
+  exact local time: with seconds, except for a reset, which gives the date,
+  weekday and minute.
 - Escape keeps the card's order: an expanded Forecast conditions disclosure
   closes first, then the card. The card's height limit and the row positions
   stay unchanged.

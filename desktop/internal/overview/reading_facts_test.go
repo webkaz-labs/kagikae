@@ -22,6 +22,7 @@ func readingFactsRow() Account {
 	row.Credential, row.ReloginBy = "expiring", testNow.Add(20*time.Hour)
 	row.SavedAuthObservedAt = testNow.Add(-5 * time.Minute)
 	row.SharedConfigLoginAt = testNow.Add(-4 * time.Hour)
+	row.Usage.DisplayFreshUntil = testNow.Add(-time.Minute)
 	return row
 }
 
@@ -101,6 +102,7 @@ func TestReadingFactsTableKeepsLabelsBesideValues(t *testing.T) {
 			pairs := [][2]string{
 				{a.text("factTime"), shortTime(row.Usage.ObservedAt)},
 				{a.text("age"), fmt.Sprintf(a.text("usageAgo"), "3h0m")},
+				{a.text("age"), a.text("stale")},
 				{a.text("source"), a.text("sourceCache")},
 				{a.text("factStatus"), a.credentialSummary(row)},
 				{a.text("factExpiry"), shortTime(row.ReloginBy)},
@@ -153,6 +155,10 @@ func TestReadingFactsCodexLoginNamesTheSharedServer(t *testing.T) {
 }
 
 func TestReadingFactsRender(t *testing.T) {
+	stage := os.Getenv("KAE_READING_FACTS_STAGE")
+	if stage != "" {
+		stage += "-"
+	}
 	for _, fixture := range []struct {
 		name string
 		row  Account
@@ -164,7 +170,7 @@ func TestReadingFactsRender(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				_, view := readingFactsView(t, japanese, fixture.row)
-				writeTestPNG(t, os.Getenv("KAE_READING_FACTS_RENDER_DIR"), "reading-facts-"+os.Getenv("KAE_READING_FACTS_STAGE")+"-"+name, view.Image())
+				writeTestPNG(t, os.Getenv("KAE_READING_FACTS_RENDER_DIR"), "reading-facts-"+stage+name, view.Image())
 			})
 		}
 	}

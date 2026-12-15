@@ -133,7 +133,8 @@ Acceptance checks:
   estimate row is bold and in the warning color from 80%, and the row order
   (reached windows, then estimates by time) does not change. The 80% emphasis
   marks one window and never ranks accounts. The same-pace condition is stated
-  once, in the list's accessibility description, and not in each row's; a rough
+  once, in the list's accessibility description when the list has a numeric
+  estimate, and not in each row's; a rough
   row keeps its own basis. A row's accessibility description writes reset
   dates in the screen's short form.
   Returning to the account list preserves its selection and

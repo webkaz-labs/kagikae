@@ -261,10 +261,10 @@ Ambiguous は 1 と数えられますが、East Asian Ambiguous を 2 桁で描�
 - ひらがな、カタカナ、漢字、々、〇
 - 規約で避ける: 全角英数、半角カナ、Neutral の記号
 
-この規約は kae が出す日本語の文字列に掛かります。英語側の出力やコメントが使う `—` `…` `→` `×` `·` は対象外です。既存の日本語文書にある `·` は、kae の出力例の引用か文書内のナビゲーション行です。
+この規約は kae が出す日本語の文字列に掛かります。Desktop の日本語も同じで、Desktop 固有の規則は [desktop/DESIGN.md](../desktop/DESIGN.md#japanese-text) が持ちます。英語側の出力やコメントが使う `—` `…` `→` `×` `·` は対象外です。既存の日本語文書にある `·` は、kae の出力例の引用か文書内のナビゲーション行です。
 
 この規約の例外が 1 つあります。利用枠の短縮表記を作る helper は `internal/usagelimit/limit.go` の `Separator`（`" · "`、U+00B7）で部品を連結します。これは言語に依存しない値で、日本語でもそのまま使います。一覧の表示は [CLI.md](CLI.md) § Subscription windows in listings を参照してください。VALIDATION の機械検査が見るのは日本語カタログの文字列なので、この値は検査の外にあります。operator の決定で変えません。Ambiguous を 2 桁で描く端末では、この区切りの分だけ列が 1 桁ずれますが、許容します。
 
 ### 機械検査
 
-日本語文字列に East Asian Ambiguous の文字が含まれないことは、[VALIDATION.md](VALIDATION.md) § Output language in tests のカタログテストが検査します。分類器は `displayWidth` と同じ `width.LookupRune` で、規約と検査が一致します。この文書は検査を持ちません。
+日本語文字列に East Asian Ambiguous の文字が含まれないことは、[VALIDATION.md](VALIDATION.md) § Output language in tests のカタログテストが検査します。Desktop の日本語は、同じ節の Desktop の検査が見ます。分類器は `displayWidth` と同じ `width.LookupRune` で、規約と検査が一致します。この文書は検査を持ちません。

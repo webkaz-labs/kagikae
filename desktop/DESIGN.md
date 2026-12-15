@@ -1073,6 +1073,34 @@ relate to the global selection. Reading details opens the full paths, original
 scope and timestamp. If selection changes, keep the warning, original scope and time visible with
 the results. Fictional Claude paths open from the Tool directories disclosure.
 
+## Japanese text
+
+Every Japanese string of the app follows [L10N-JA](../docs/L10N-JA.md): the
+`ja` column of the message catalog (`internal/overview/i18n.go`), the Japanese
+argument of `text(en, ja)`, and any literal that holds kana or ideographs. That
+includes 使える文字 (no East Asian Ambiguous character such as U+00B7, the
+ellipsis, an arrow or the multiplication sign) and the space between half-width
+letters or digits and full-width text. Desktop has no exception: the
+`usagelimit` separator exception does not apply, because the app does not use
+that helper. English text is unchanged.
+
+- Parts that code joins into one description, tooltip or accessible name use the
+  `separator` message: ` · ` in English, `、` in Japanese (a slash would collide with the `/` of
+  `claude / main`). Code does not write the middle dot as a literal.
+- A range of two instants uses `rangeSeparator`: ` – ` in English, ` から ` in
+  Japanese.
+- A progress text such as "Checking…" ends with `…` in English only.
+- A value that is missing shows `—` in English and `-` in Japanese
+  (`missingValue`; a window with neither an id nor a duration is named by it
+  too). A previous-period value is `Prev.52%` in English and
+  `前回 52%` in Japanese (`previousValue`).
+- A reset countdown in Japanese separates number and unit: `2 時間 12 分`.
+
+`TestDesktopJapaneseHasNoAmbiguousCharacters` reads the Desktop source by syntax
+and fails on an Ambiguous character in any of those Japanese strings, and on a
+middle-dot literal outside an English position. It does not see Japanese text
+that code builds from non-literal parts.
+
 ## Collection and forecasts
 
 The collection policy is recorded in [Approval — native forecast collection policy (2026-11-17)](../docs/ROADMAP.md#approval--native-forecast-collection-policy-2026-11-17).
@@ -1509,7 +1537,7 @@ none of their information.
   the countdown and the local date, weekday and time. At larger text sizes or
   narrower widths, each period is a card with the same contents in the same
   order. The row header holds the period heading, whose accessible name and
-  description stay as before (「5h · 残り 48%」), so heading navigation reaches
+  description stay as before (「5h、残り 48%」), so heading navigation reaches
   each period in both layouts. The table has no focus stops of its own.
 - Each period has a status tier. Rows sort by tier, then by the order within it.
   A period selected from Outlook stays first with its outline.
@@ -1571,9 +1599,8 @@ none of their information.
 - Escape keeps the card's order: an expanded Forecast conditions disclosure
   closes first, then the card. The card's height limit and the row positions
   stay unchanged.
-- Japanese text in these sections follows [L10N-JA](../docs/L10N-JA.md),
-  except the period heading names, which keep the ` · ` separator shared with
-  the rest of the app.
+- Japanese text in these sections follows [L10N-JA](../docs/L10N-JA.md); see
+  [Japanese text](#japanese-text).
 
 ### Even-use guide in quota details
 

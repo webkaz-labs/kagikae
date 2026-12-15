@@ -858,7 +858,8 @@ expiry estimate", in the short form with the exact time as its tooltip and
 accessible description. Each row has an inspect action that selects the account in
 the inspector (not the Overview's selection) and moves focus to its reading
 details (in the fictional view, to the account's heading), and, when the re-login
-guide is available for the tool, a re-login guide action. Below the table width
+guide is available for the tool, a re-login guide action, in the warning color where
+the inspector's key would warn. Below the table width
 threshold (narrow windows, enlarged text) rows stack as cards with the same words
 and keys, so nothing scrolls sideways. The table is read-only and fetches nothing.
 Account management groups identity and authentication separately from global

@@ -86,8 +86,8 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 	return views
 }
 
-// managementAccountsTable lists every loaded account with the same login word
-// as its Overview row. It keeps the tool and name order and never ranks
+// managementAccountsTable lists every loaded account, starting from its
+// Overview row's login word (see accountAuthWord). It keeps the tool and name order and never ranks
 // accounts.
 func (a *App) managementAccountsTable(c *ui.Context) {
 	views := a.accountsRowViews(c)

@@ -1072,7 +1072,7 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 		disable, enable, read reply
 		wantCalls             []string
 		wantStatus            string
-		wantNote              bool
+		wantNote, wantFailed  bool
 	}{
 		{
 			"both steps succeed",
@@ -1080,7 +1080,7 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 			reply{active, 0},
 			reply{stale, 0},
 			[]string{"disable", "enable"},
-			"active", false,
+			"active", false, false,
 		},
 		{
 			"disable leaves cleanup pending",
@@ -1088,7 +1088,7 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 			reply{active, 0},
 			reply{pending, 0},
 			[]string{"disable", "status"},
-			"disabled", true,
+			"disabled", true, false,
 		},
 		{
 			"disable fails",
@@ -1096,7 +1096,7 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 			reply{active, 0},
 			reply{stale, 0},
 			[]string{"disable", "status"},
-			claudeRenewalBindingStaleStatus, true,
+			claudeRenewalBindingStaleStatus, true, false,
 		},
 		{
 			"disable succeeds and enable fails",
@@ -1104,7 +1104,15 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 			reply{"", 1},
 			reply{disabled, 0},
 			[]string{"disable", "enable", "status"},
-			"disabled", true,
+			"disabled", true, false,
+		},
+		{
+			"enable fails and the status read fails",
+			reply{disabled, 0},
+			reply{"", 1},
+			reply{"", 1},
+			[]string{"disable", "enable", "status"},
+			claudeRenewalBindingStaleStatus, false, true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1150,8 +1158,12 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			r := a.claudeRenewal
-			if !slices.Equal(calls, tc.wantCalls) || r.report.status != tc.wantStatus || r.failed || r.resumeFailed != tc.wantNote {
+			if !slices.Equal(calls, tc.wantCalls) || r.report.status != tc.wantStatus || r.failed != tc.wantFailed || r.resumeFailed != tc.wantNote {
 				t.Fatalf("calls %v, report %+v, failed %v, note %v", calls, r.report, r.failed, r.resumeFailed)
+			}
+			view := ui.NewTester(func(c *ui.Context) { a.renewalSettings(c, false) }, 820, 900)
+			if got := view.HasText(a.text("claudeRenewalResumeFailed")); got != tc.wantNote {
+				t.Fatalf("resume note shown = %v, want %v: %v", got, tc.wantNote, view.Texts())
 			}
 		})
 	}

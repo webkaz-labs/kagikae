@@ -570,6 +570,9 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 		if a.reloginGuideAvailable(row) {
 			slots++
 		}
+		if a.claudeApprovalDue(row) {
+			slots++
+		}
 		actionSlots = max(actionSlots, slots)
 		if row.Tool != last {
 			if last == "claude" && showShared {
@@ -1019,6 +1022,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				actions.Width(float32(actionSlots)*overviewActionSize + float32(actionSlots-1)*t.Space(.5) + t.Space(2))
 			}
 			actions.Children(func() {
+				if a.claudeApprovalDue(row) {
+					a.approveInChromeIcon(c, row)
+				}
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name

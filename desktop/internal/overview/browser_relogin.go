@@ -49,7 +49,11 @@ type browserRelogin struct {
 	profileReviewed, approvalPending    bool
 	dedicatedMissing, prepareOnRelogin  bool
 	claudeApplySupported                bool
-	stage                               runner.OperationStage
+	// oneStep marks a review started by Approve in Chrome; its Apply follows
+	// when the result offers Continue in Chrome. oneStepStopped marks the
+	// review that did not.
+	oneStep, oneStepStopped bool
+	stage                   runner.OperationStage
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
@@ -351,10 +355,22 @@ func (a *App) browserReloginFocus(inline bool) *string {
 }
 
 func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inline bool) {
+	a.runBrowserReloginStep(row, mode, scope, automatic, inline, false)
+}
+
+// runBrowserReloginStep is runBrowserRelogin with the one-step approval's
+// choice: its review reads the shared-config login even for the globally
+// selected account, and the Apply follows it when the review offers one.
+func (a *App) runBrowserReloginStep(row Account, mode, scope string, automatic, inline, oneStep bool) {
 	key := row.key()
+	oneStep = oneStep && mode == "preview"
+	wantScope := a.browserReloginScope(row, inline)
+	if oneStep {
+		wantScope = browserSharedScope
+	}
 	saved := a.browserApprovalOutcomes[key]
 	if a.closed || !a.canBrowserRelogin(row) || a.collectionBusy || a.mutationRunning() ||
-		!a.browserReloginPresented(key, inline) || scope != a.browserReloginScope(row, inline) ||
+		!a.browserReloginPresented(key, inline) || scope != wantScope ||
 		scope == browserGlobalScope && !slices.Contains([]string{"preview", browserApplyClaude, browserPrepareOrdinary, browserDiscardOrdinary}, mode) ||
 		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
@@ -422,7 +438,7 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	switcher, publish := a.Switcher, a.Publish
-	state := &browserRelogin{key: key, mode: mode, scope: scope, inline: inline, guide: guide, switcher: switcher, cancel: cancel, done: make(chan struct{})}
+	state := &browserRelogin{key: key, mode: mode, scope: scope, inline: inline, guide: guide, switcher: switcher, oneStep: oneStep, cancel: cancel, done: make(chan struct{})}
 	if scope == browserGlobalScope {
 		if mode == "preview" {
 			state.registration = accountRegistration(a.Accounts, row.Tool, row.Name).QuotaGeneration.Time
@@ -505,6 +521,12 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 					return
 				}
 			}
+			if state.oneStep {
+				if ctx.Err() == nil && a.continueOneStep(row, &result) {
+					return
+				}
+				result.oneStepStopped = true
+			}
 			if a.browserReloginPresented(key, inline) && (inline || a.reloginGuideGeneration == guide) && *focus == browserCancelFocus {
 				*focus = browserPrimaryFocus
 				if inline && result.status == "reloginBrowserApplyUnknown" {
@@ -527,6 +549,9 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 // A global update leaves the shared-config handoff and observation alone.
 func (a *App) reconcileBrowserLogin(row Account, scope string) {
 	a.cancelOverviewRead()
+	if row.Tool == "claude" && scope == browserSharedScope {
+		a.noteClaudeApproved(row)
+	}
 	if scope == browserGlobalScope {
 		a.invalidateOrdinaryClaudeStore()
 	} else {
@@ -1052,6 +1077,13 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			return
 		}
 		a.browserReloginStatus(c, action, scope)
+		if action.oneStepStopped {
+			key := "reloginOneStepStopped"
+			if applyMode == browserApplyClaude {
+				key = "reloginOneStepStoppedContinue"
+			}
+			ui.Text(c, a.text(key)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"
 			needsSetup = action.dedicatedMissing && applyMode == ""

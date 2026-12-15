@@ -817,6 +817,12 @@ If the store is in use, close the Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`
 shared-config launches. The guide confirms selection from the CLI's Apply
 result. Older CLI previews still let you verify a temporary login.
+A Claude account that waits for browser approval, or whose last automatic check
+needs a person, also shows **Approve in Chrome** on its Overview row and in
+Settings. Its tooltip names the account and where the login is saved. One press
+reviews the destination and, when that review would offer **Continue in
+Chrome**, opens the approval page in the dedicated profile; otherwise it stops at
+the usual review result and says so. Each account is approved by its own press.
 For the active Claude account in shared global mode, the Overview sign-in
 panel's **Review login destination** asks the CLI to review the global login
 unless a shared-config approval is pending or saved. **Continue in Chrome**

@@ -699,6 +699,11 @@ func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 	for _, check := range report.lastChecks {
 		line(a.automaticCheckLine(tool, check)).TextColor(t.TextMuted)
 	}
+	for _, row := range a.Accounts {
+		if row.Tool == tool && a.claudeApprovalDue(row) {
+			a.approveInChromeButton(c, row)
+		}
+	}
 }
 
 func (a *App) automaticCheckLine(tool string, check automaticRenewalCheck) string {

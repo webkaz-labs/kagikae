@@ -324,7 +324,7 @@ func (a *ActivityPreview) attentionBand(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	hint := a.text("Go to the first session with one", "最初の該当セッションへ移動")
+	hint := a.text("Go to the first session with a request or failure", "最初の該当セッションへ移動")
 	level := noticeWarning
 	if failed > 0 {
 		level = noticeDanger
@@ -499,18 +499,18 @@ func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGrou
 	switch {
 	case input && failed:
 		branches = []string{
-			a.text("Input requests · Failed actions · %d branches", "入力要求・実行失敗・子%d件"),
-			a.text("Recorded input requests and failed actions in %d child branches", "子%d件の配下で入力要求と実行失敗を記録"),
+			a.text("Input requests · Failed actions · %d branches", "入力要求・実行失敗・子 %d 件"),
+			a.text("Recorded input requests and failed actions in %d child branches", "子 %d 件の配下で入力要求と実行失敗を記録"),
 		}
 	case failed:
 		branches = []string{
-			a.text("Failed actions · %d branches", "実行失敗・子%d件"),
-			a.text("Recorded failed actions in %d child branches", "子%d件の配下で実行失敗を記録"),
+			a.text("Failed actions · %d branches", "実行失敗・子 %d 件"),
+			a.text("Recorded failed actions in %d child branches", "子 %d 件の配下で実行失敗を記録"),
 		}
 	default:
 		branches = []string{
-			a.text("Input requests · %d branches", "入力要求・子%d件"),
-			a.text("Recorded input requests in %d child branches", "子%d件の配下で入力要求を記録"),
+			a.text("Input requests · %d branches", "入力要求・子 %d 件"),
+			a.text("Recorded input requests in %d child branches", "子 %d 件の配下で入力要求を記録"),
 		}
 	}
 	return fmt.Sprintf(branches[0], count), fmt.Sprintf(branches[1], count), level

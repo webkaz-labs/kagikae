@@ -187,7 +187,7 @@ func TestActivityAttentionBandReachesTheManagementTab(t *testing.T) {
 	a.setScenario("claude-saved")
 	a.returnToTool = func() {}
 	tt := ui.NewTester(a.View, 450, 560)
-	if !hasAccessDescription(tt, "Go to the first session with one") {
+	if !hasAccessDescription(tt, "Go to the first session with a request or failure") {
 		t.Fatal("the saved-work tab orders its sessions but states no reason")
 	}
 }

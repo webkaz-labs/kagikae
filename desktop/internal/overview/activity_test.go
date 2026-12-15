@@ -883,8 +883,8 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 		}
 		a.projections[1].Rows = projection.Rows
 		tt.Frame()
-		multiple := a.text("Recorded input requests in 2 child branches", "子2件の配下で入力要求を記録")
-		label := a.text("Input requests · 2 branches", "入力要求・子2件")
+		multiple := a.text("Recorded input requests in 2 child branches", "子 2 件の配下で入力要求を記録")
+		label := a.text("Input requests · 2 branches", "入力要求・子 2 件")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Expanded || disclosure.Description != multiple || !tt.HasText(label) {
 			t.Fatal("collapsed group did not distinguish requests across children", disclosure)
 		}

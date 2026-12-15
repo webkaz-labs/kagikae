@@ -20,7 +20,7 @@ func activityAccessibleName(t *testing.T, tt *ui.Tester, label string) string {
 	t.Helper()
 	var found string
 	for _, node := range tt.AccessAll() {
-		if node.Role != ui.RoleButton || (node.Name != label && !strings.HasPrefix(node.Name, label+" · ")) {
+		if node.Role != ui.RoleButton || (node.Name != label && !strings.HasPrefix(node.Name, label+" · ") && !strings.HasPrefix(node.Name, label+"、")) {
 			continue
 		}
 		if found != "" && found != node.Name {
@@ -55,7 +55,7 @@ func TestCodexMetadataTreeShowsNestedSessionStates(t *testing.T) {
 	a := NewActivityPreview(true)
 	a.setScenario(codexMetadataScenario)
 	tt := ui.NewTester(a.View, 360, 440)
-	for _, label := range []string{"Codexのセッションツリー・架空データ", "main-app / 入力検証", "ユーザーの入力待ち"} {
+	for _, label := range []string{"Codex のセッションツリー・架空データ", "main-app / 入力検証", "ユーザーの入力待ち"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing session tree label %q", label)
 		}
@@ -63,20 +63,20 @@ func TestCodexMetadataTreeShowsNestedSessionStates(t *testing.T) {
 	if tt.HasText("活動中") {
 		t.Fatal("collapsed tree exposed a child status")
 	}
-	if err := tt.Click("サブエージェント（2件）"); err != nil {
+	if err := tt.Click("サブエージェント（2 件）"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("活動中") || !tt.HasText("待機中") || tt.HasText("システムエラー") {
 		t.Fatal("opening the parent did not show only its direct children's states")
 	}
-	if err := tt.Click("実装 / サブエージェント（1件）"); err != nil {
+	if err := tt.Click("実装 / サブエージェント（1 件）"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("システムエラー") || !tt.HasText("に観測") || tt.HasText("操作を開く") || tt.HasText("AI 作業名") {
 		t.Fatal("metadata-only state should show an observation without action or summary controls")
 	}
 	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "codex-session-tree-ja", tt.Image())
-	if err := tt.Click("サブエージェント（2件）"); err != nil {
+	if err := tt.Click("サブエージェント（2 件）"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("ユーザーの入力待ち") || tt.HasText("活動中") || tt.HasText("システムエラー") {
@@ -91,7 +91,7 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 		t.Fatal("saved Claude example did not project")
 	}
 	tt := ui.NewTester(a.View, 450, 570)
-	for _, label := range []string{"Claudeの保存作業記録・架空データ", "side-project / 入力検証", "編集: internal/input.go", "ツールの実行失敗"} {
+	for _, label := range []string{"Claude の保存作業記録・架空データ", "side-project / 入力検証", "編集: internal/input.go", "ツールの実行失敗"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing saved work label %q", label)
 		}
@@ -112,7 +112,7 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	if !tt.HasText("コマンド") || tt.HasText("編集: internal/input.go") {
 		t.Fatal("collapsed card should show the latest saved action")
 	}
-	for _, name := range []string{"サブエージェント（2件）", "境界値の確認 / 操作を開く"} {
+	for _, name := range []string{"サブエージェント（2 件）", "境界値の確認 / 操作を開く"} {
 		if err := tt.Click(name); err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 	}
 	for _, name := range []string{
 		"戻る", "境界値の確認 / 操作を閉じる",
-		"境界値の確認 / サブエージェント（1件）", "回帰ケースの確認 / 操作を開く",
+		"境界値の確認 / サブエージェント（1 件）", "回帰ケースの確認 / 操作を開く",
 	} {
 		if err := tt.Click(name); err != nil {
 			t.Fatal(err)
@@ -229,7 +229,7 @@ func TestActivityPreviewProjectionAndHonestStates(t *testing.T) {
 	if a.failed || len(a.projections) != 3 || len(a.projections[0].Rows) != 4 || a.projections[0].Rows[0].Count != 8 {
 		t.Fatal("fictional projection unavailable or ungrouped", a.projections)
 	}
-	if got := a.summary(a.projections[0]); got != "1 failed action(s) · End not observed" {
+	if got := a.summary(a.projections[0]); got != ("1 failed action(s)" + a.separator() + "End not observed") {
 		t.Fatal(got)
 	}
 	if got := a.summary(a.projections[1]); got != "Recorded input request" {
@@ -238,7 +238,7 @@ func TestActivityPreviewProjectionAndHonestStates(t *testing.T) {
 	if got := a.summary(a.projections[2]); got != "Agent report" {
 		t.Fatal(got)
 	}
-	for _, tc := range []struct{ scenario, want string }{{"empty", "No observed actions"}, {"unavailable", "Observation unavailable"}, {"gap", "Observation gap · End not observed"}, {"review", "Agent report"}, {"claude-state", "Session status observed"}} {
+	for _, tc := range []struct{ scenario, want string }{{"empty", "No observed actions"}, {"unavailable", "Observation unavailable"}, {"gap", ("Observation gap" + a.separator() + "End not observed")}, {"review", "Agent report"}, {"claude-state", "Session status observed"}} {
 		a.setScenario(tc.scenario)
 		if a.failed || a.summary(a.projections[0]) != tc.want {
 			t.Fatal(tc, a.projections)
@@ -366,7 +366,7 @@ func TestActivityParallelChildStatusUsesLatestRecord(t *testing.T) {
 	if err := tt.Click("Subagents (2)"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Command exit 0") || !tt.HasText("Recorded input request") || !tt.HasText("1 failed action(s) · End not observed") {
+	if !tt.HasText("Command exit 0") || !tt.HasText("Recorded input request") || !tt.HasText(("1 failed action(s)" + a.separator() + "End not observed")) {
 		t.Fatal("the child's latest outcome and earlier request should stay visible alongside the parent summary")
 	}
 }
@@ -458,10 +458,10 @@ func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 	gap := activity.Event{ID: "recorded-gap", Kind: activity.Gap, Label: "partial_coverage", ObservedAt: latest.ObservedAt.Add(time.Minute)}
 	child.Rows = []activity.Row{earlierFailure, failure, latest, {Kind: gap.Kind, Label: gap.Label, ObservedAt: gap.ObservedAt, Events: []activity.Event{gap}}}
 	tt := ui.NewTester(a.View, 450, 620)
-	if err := tt.Click("サブエージェント（2件）"); err != nil {
+	if err := tt.Click("サブエージェント（2 件）"); err != nil {
 		t.Fatal(err)
 	}
-	wantLatest := a.timeLabel(latest) + " · 応答あり"
+	wantLatest := a.timeLabel(latest) + "、応答あり"
 	node, ok := tt.AccessByRole(ui.RoleDisclosure, "仕様調査 / 操作を開く")
 	const warnings = "実行失敗 2 件・観測に欠落"
 	if !ok || !tt.HasText("応答あり") || !strings.HasPrefix(node.Description, wantLatest) ||
@@ -473,7 +473,7 @@ func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 
 func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 	const (
-		children = "サブエージェント（2件）"
+		children = "サブエージェント（2 件）"
 		shared   = "子の記録は一部"
 		gap      = "観測に欠落"
 		failure  = "実行失敗 1 件"
@@ -527,7 +527,7 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 			tt.Key(0, ui.KeyTab)
 			closedDescription := failedChild
 			if tc.wantSignal != "" {
-				closedDescription = tc.wantSignal + " · " + failedChild
+				closedDescription = tc.wantSignal + a.separator() + failedChild
 			}
 			if node, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || node.Expanded || node.Description != closedDescription || !tt.Focused(children) {
 				t.Fatalf("collapsed subagent disclosure: %+v, want keyboard focus and description %q", node, closedDescription)
@@ -553,13 +553,13 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := "記録 " + at.Local().Format("15:04") + " · " + child.status + " · 時系列の操作を開閉 · " + child.warnings
+				want := "記録 " + at.Local().Format("15:04") + a.separator() + child.status + "、時系列の操作を開閉、" + child.warnings
 				if node, ok := tt.AccessByRole(ui.RoleDisclosure, child.name+" / 操作を開く"); !ok || node.Description != want {
 					t.Fatalf("%s disclosure: %+v, want description %q", child.name, node, want)
 				}
 			}
 			if tc.emptyLeaf && tc.leafAvailability == activity.Partial {
-				if err := tt.Click("仕様調査 / サブエージェント（1件）"); err != nil {
+				if err := tt.Click("仕様調査 / サブエージェント（1 件）"); err != nil {
 					t.Fatal(err)
 				}
 				leaf, ok := tt.AccessByRole(ui.RoleDisclosure, "入力例の確認 / 操作を開く")
@@ -583,9 +583,9 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			a := NewActivityPreview(tc.ja)
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{TextScale: tc.scale, HighContrast: tc.high}})
 			viewport, _ := tt.Access(a.text("Activity content", "操作の記録"))
-			children := a.text("Subagents (2)", "サブエージェント（2件）")
-			signal := a.text("Research · Recorded input request", "調査・入力要求の記録")
-			label := a.text("Research · Input request", "調査・入力要求")
+			children := a.text("Subagents (2)", "サブエージェント（2 件）")
+			signal := a.text(("Research" + a.separator() + "Recorded input request"), "調査・入力要求の記録")
+			label := a.text(("Research" + a.separator() + "Input request"), "調査・入力要求")
 			disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children)
 			caption, captionFound := tt.Find(label)
 			if !ok || disclosure.Description != signal || disclosure.Bounds.X+disclosure.Bounds.W > float32(tc.width)+1 || disclosure.Bounds.Y+disclosure.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H || !captionFound || caption.W <= 0 || caption.X+caption.W > disclosure.Bounds.X+disclosure.Bounds.W {
@@ -842,10 +842,10 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 			t.Fatalf("historical request became a runtime waiting state: %q", got)
 		}
 		tt := ui.NewTester(a.View, 450, 700)
-		if !tt.HasText(a.text("Research · Input request", "調査・入力要求")) {
+		if !tt.HasText(a.text(("Research" + a.separator() + "Input request"), "調査・入力要求")) {
 			t.Fatal("collapsed card hid the recorded input request")
 		}
-		children := a.text("Subagents (2)", "サブエージェント（2件）")
+		children := a.text("Subagents (2)", "サブエージェント（2 件）")
 		if err := tt.Click(children); err != nil {
 			t.Fatal(err)
 		}
@@ -877,22 +877,22 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 		})
 		a.projections[1].Rows = nil
 		tt.Frame()
-		descendant := a.text("Implementation · Recorded input request", "実装・入力要求の記録")
+		descendant := a.text(("Implementation" + a.separator() + "Recorded input request"), "実装・入力要求の記録")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Description != descendant {
 			t.Fatal("parent did not name the branch containing only nested requests", disclosure)
 		}
 		a.projections[1].Rows = projection.Rows
 		tt.Frame()
 		multiple := a.text("Recorded input requests in 2 child branches", "子 2 件の配下で入力要求を記録")
-		label := a.text("Input requests · 2 branches", "入力要求・子 2 件")
+		label := a.text(("Input requests" + a.separator() + "2 branches"), "入力要求・子 2 件")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Expanded || disclosure.Description != multiple || !tt.HasText(label) {
 			t.Fatal("collapsed group did not distinguish requests across children", disclosure)
 		}
 		if err := tt.Click(children); err != nil {
 			t.Fatal(err)
 		}
-		nested := implementation.Name + " / " + a.text("Subagents (1)", "サブエージェント（1件）")
-		description := a.text("Regression review · Recorded input request", "回帰確認・入力要求の記録")
+		nested := implementation.Name + " / " + a.text("Subagents (1)", "サブエージェント（1 件）")
+		description := a.text(("Regression review" + a.separator() + "Recorded input request"), "回帰確認・入力要求の記録")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, nested); !ok || disclosure.Expanded || disclosure.Description != description {
 			t.Fatal("nested section did not name its own branch", disclosure)
 		}

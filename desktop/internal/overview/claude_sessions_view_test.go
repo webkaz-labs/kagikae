@@ -56,7 +56,7 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	}
 	displayed := strings.Join(tt.Texts(), "\n")
 	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleButton || (node.Role == ui.RoleDisclosure && !strings.HasPrefix(node.Name, "作業ディレクトリ · ")) {
+		if node.Role == ui.RoleButton || (node.Role == ui.RoleDisclosure && !strings.HasPrefix(node.Name, "作業ディレクトリ、")) {
 			t.Errorf("supplied snapshot offered an unexpected action: %+v", node)
 		}
 		displayed += "\n" + node.Name + "\n" + node.Value + "\n" + node.Description
@@ -83,7 +83,7 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	if !tt.HasText("metadata") || tt.HasText("main-app") || tt.HasText("alt") {
 		t.Fatal("imported list did not filter by the full working directory", tt.Texts())
 	}
-	const label = "作業ディレクトリ · metadata"
+	const label = "作業ディレクトリ、metadata"
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(label) {
 		t.Fatal("filter did not lead to the location disclosure")
@@ -99,7 +99,7 @@ func TestClaudeSessionListPilot(t *testing.T) {
 	}
 	pilot.view.claudeSessionFilter = "main-app"
 	tt.Frame()
-	if tt.HasText("/code/main-app") || tt.Focused("作業ディレクトリ · main-app") {
+	if tt.HasText("/code/main-app") || tt.Focused("作業ディレクトリ、main-app") {
 		t.Fatal("disclosure state or focus moved to a different filtered row")
 	}
 	pilot.view.claudeSessionFilter = ""
@@ -192,7 +192,7 @@ func TestConnectedClaudeSnapshotHasNoLiveReadOrSavedActivity(t *testing.T) {
 	if !tt.HasText("side-project") {
 		t.Fatal("an internal management reset discarded the pending snapshot")
 	}
-	if err := tt.Click(a.text("sessionCWD") + " · side-project"); err != nil {
+	if err := tt.Click(a.text("sessionCWD") + (a.separator() + "side-project")); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("/code/side-project") {
@@ -317,7 +317,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	tt := ui.NewTester(a.ManagementView, 560, 500)
 
 	const entryText = "保存した作業記録を開く"
-	const entry = entryText + " · side-project / 入力検証"
+	const entry = entryText + "、side-project / 入力検証"
 	const back = "ツールに戻る"
 	const savedTab = "保存作業"
 	const stateTab = "プロセスの観測"
@@ -367,12 +367,12 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		}
 	}
 	assertObservation()
-	for _, label := range []string{"Claudeの保存作業記録・架空データ", "コマンド", "実行失敗 1 件・観測に欠落"} {
+	for _, label := range []string{"Claude の保存作業記録・架空データ", "コマンド", "実行失敗 1 件・観測に欠落"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing saved work label %q", label)
 		}
 	}
-	if !tt.Focused(back) || tt.HasText("現在のCodex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") || slices.Contains(tt.Texts(), "待機中") || tt.HasText(editLabel) {
+	if !tt.Focused(back) || tt.HasText("現在の Codex") || tt.HasText("架空の例") || tt.HasText("AI 作業名") || slices.Contains(tt.Texts(), "待機中") || tt.HasText(editLabel) {
 		t.Fatal("timeline opened with the wrong focus or source controls", tt.Texts())
 	}
 	if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, a.text("claudeObservationDetails")); !ok || disclosure.Expanded ||
@@ -479,7 +479,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Fatal("Escape did not restore the Claude Tool entry")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if !tt.HasText("Claudeの保存作業記録・架空データ") || !tt.HasText("コマンド") || tt.HasText(editLabel) {
+	if !tt.HasText("Claude の保存作業記録・架空データ") || !tt.HasText("コマンド") || tt.HasText(editLabel) {
 		t.Fatal("keyboard re-entry did not open compact saved work")
 	}
 	a.claudeTimeline.failed = true
@@ -636,7 +636,7 @@ func TestClaudeFixtureTimelineRetainsHerdrWhenCLIUnavailable(t *testing.T) {
 		!view.HasText(a.text("sessionsStale")) || view.HasText(a.text("claudeSessionsSource")) {
 		t.Fatal("CLI unavailability hid or relabelled the remaining observation", view.Texts())
 	}
-	if err := view.Click("Open saved activity · side-project / Input validation"); err != nil {
+	if err := view.Click(("Open saved activity" + a.separator() + "side-project / Input validation")); err != nil {
 		t.Fatal(err)
 	}
 	if !view.HasText(a.text("claudeStatusWaiting")) || !view.HasText(a.text("claudeWaitingPermission")) || !view.HasText(a.text("sessionsStale")) {
@@ -722,11 +722,11 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	tt := ui.NewTesterWith(a.ManagementView, 360, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
-	if err := tt.Click("保存した作業記録を開く · side-project / 入力検証"); err != nil {
+	if err := tt.Click("保存した作業記録を開く、side-project / 入力検証"); err != nil {
 		t.Fatal(err)
 	}
-	const children = "サブエージェント（2件）"
-	const nested = "仕様調査 / サブエージェント（1件）"
+	const children = "サブエージェント（2 件）"
+	const nested = "仕様調査 / サブエージェント（1 件）"
 	const research = "仕様調査 / 操作を開く"
 	const leaf = "入力例の確認 / 操作を開く"
 	assertSavedDetail := func(trail, path string) {
@@ -747,11 +747,11 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	for i := 0; i < 20 && !tt.Focused(contextHelp); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
-	if !tt.Focused(contextHelp) || tt.HasText("取得元の候補 · claude agents --json") {
+	if !tt.Focused(contextHelp) || tt.HasText("取得元の候補、claude agents --json") {
 		t.Fatal("keyboard could not reach the initially closed observation help")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if !tt.HasText("/code/side-project") || !tt.HasText("取得元の候補 · claude agents --json") {
+	if !tt.HasText("/code/side-project") || !tt.HasText("取得元の候補、claude agents --json") {
 		t.Fatal("observation help lost the full location or source")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -867,7 +867,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 		a.claudeSessionsView(c, report)
 	}
 	tt := ui.NewTester(view, 360, 620)
-	for _, control := range []string{"保存した作業記録を開く · side-project / 入力検証", "サブエージェント（2件）"} {
+	for _, control := range []string{"保存した作業記録を開く、side-project / 入力検証", "サブエージェント（2 件）"} {
 		if err := tt.Click(control); err != nil {
 			t.Fatal(err)
 		}
@@ -888,13 +888,13 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "境界値の確認 / サブエージェント（1件）"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "境界値の確認 / サブエージェント（1 件）"); ok {
 		t.Fatal("disputed grandchild is still disclosed under the boundary child")
 	}
 	if len(a.claudeTimeline.projections) != 4 || tt.HasText("回帰ケースの確認") {
 		t.Fatal("the saved timeline must keep just the undisputed grandchild", tt.Texts())
 	}
-	for _, control := range []string{"仕様調査 / サブエージェント（1件）", "入力例の確認 / 操作を開く"} {
+	for _, control := range []string{"仕様調査 / サブエージェント（1 件）", "入力例の確認 / 操作を開く"} {
 		if err := tt.Click(control); err != nil {
 			t.Fatal(err)
 		}
@@ -909,7 +909,7 @@ func TestClaudeFictionalTimelineReconcilesReplacement(t *testing.T) {
 			a.setManagementTool("claude")
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 560, 560)
-			for _, label := range []string{"Open saved activity · side-project / Input validation", scenario} {
+			for _, label := range []string{("Open saved activity" + a.separator() + "side-project / Input validation"), scenario} {
 				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
 				}
@@ -1018,7 +1018,7 @@ func TestClaudeFictionalTimelineDiscardsUnboundSavedReplacement(t *testing.T) {
 			a.setManagementTool("claude")
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 560, 640)
-			for _, label := range []string{"Open saved activity · side-project / Input validation", "side-project / Input validation / Show actions"} {
+			for _, label := range []string{("Open saved activity" + a.separator() + "side-project / Input validation"), "side-project / Input validation / Show actions"} {
 				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
 				}
@@ -1164,7 +1164,7 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 						t.Fatal("observation details omitted source time or login limits")
 					}
 				}
-				for _, label := range append(test.want, "取得元の候補 · claude agents --json", "実際のログイン先・取得対象の範囲は不明です。") {
+				for _, label := range append(test.want, "取得元の候補、claude agents --json", "実際のログイン先・取得対象の範囲は不明です。") {
 					bounds, ok := tt.Find(label)
 					if !ok || bounds.X < 0 || bounds.X+bounds.W > 361 || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
 						t.Fatalf("%q clipped or missing: %+v", label, bounds)
@@ -1193,12 +1193,12 @@ func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	tt := ui.NewTesterWith(a.ManagementView, 820, 1200, ui.TesterOptions{})
-	const children = "サブエージェント（2件）"
+	const children = "サブエージェント（2 件）"
 	const researchOpen = "仕様調査 / 操作を開く"
 	const researchClose = "仕様調査 / 操作を閉じる"
 	const boundaryOpen = "境界値の確認 / 操作を開く"
 	const boundaryClose = "境界値の確認 / 操作を閉じる"
-	const entry = "保存した作業記録を開く · side-project / 入力検証"
+	const entry = "保存した作業記録を開く、side-project / 入力検証"
 	if err := tt.Click(entry); err != nil {
 		t.Fatal(err)
 	}

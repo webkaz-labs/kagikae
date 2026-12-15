@@ -335,9 +335,9 @@ func (a *ActivityPreview) currentStatus() string {
 	}
 	if a.current.loading {
 		if len(a.projections) > 0 && a.projections[0].Availability != activity.Unavailable {
-			return a.text("Previous records · refreshing…", "前回の記録・再取得中…")
+			return a.text("Previous records · refreshing…", "前回の記録を再取得中")
 		}
-		return a.text("Reading saved records…", "保存された記録を取得中…")
+		return a.text("Reading saved records…", "保存された記録を取得中")
 	}
 	if len(a.projections) == 0 {
 		return a.text("Saved records unavailable", "保存された記録を取得できません")

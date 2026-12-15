@@ -162,11 +162,11 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		label += "/" + target.Account
 	}
 	if demo {
-		label = a.text("menuBarQuotaDemo") + " · " + label
+		label = a.text("menuBarQuotaDemo") + a.separator() + label
 	}
 	status := MenuBarQuotaStatus{
 		Enabled: true, Colored: a.menuBarQuotaColored, SwitchVersion: a.quotaSwitchVersion,
-		Description:      label + " · " + a.text("unknown"),
+		Description:      label + a.separator() + a.text("unknown"),
 		MenuBarQuotaBars: MenuBarQuotaBars{Remaining: a.menuBarQuotaRemaining},
 	}
 	now := a.Now()
@@ -196,8 +196,8 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		}
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: period.Used}
 		status.PeriodPrevious[i] = true
-		status.Description += "\n" + a.menuBarPeriodUsage(period.Window) + " · " + a.text("previousReading") + " · " +
-			a.text("observed") + " " + a.exactMinuteTime(period.at) + " · " + a.recordedResetDescription(period.ResetsAt, exactForm)
+		status.Description += "\n" + a.menuBarPeriodUsage(period.Window) + a.separator() + a.text("previousReading") + a.separator() +
+			a.text("observed") + " " + a.exactMinuteTime(period.at) + a.separator() + a.recordedResetDescription(period.ResetsAt, exactForm)
 		for _, deadline := range []time.Time{period.ResetsAt, period.at.Add(rememberedQuotaRetention)} {
 			if status.NextChange.IsZero() || deadline.Before(status.NextChange) {
 				status.NextChange = deadline
@@ -245,7 +245,7 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 	// reading as a previous one, as the overview does (desktop/DESIGN.md).
 	previous := a.failed || row.QuotaState == "request_failed" || overviewRefreshing || preSwitch || a.awaitingWatchQuota(row) ||
 		!displayUntil.After(now)
-	staleDescription := label + " · " + a.text("stale") + " · " + evidenceTime
+	staleDescription := label + a.separator() + a.text("stale") + a.separator() + evidenceTime
 	var usage, omissions []string
 	missing := false
 	ids := [...]string{"five_hour", "seven_day"}
@@ -256,7 +256,7 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 	for i, id := range ids {
 		if reset := reading.conflictReset(id); reset.After(now) {
 			missing = true
-			omissions = append(omissions, periodLabels[i]+" · "+a.statuslineConflictHint(row, id, now))
+			omissions = append(omissions, periodLabels[i]+a.separator()+a.statuslineConflictHint(row, id, now))
 			if next := reading.windowConflict(id).nextChange(now); status.NextChange.IsZero() || next.Before(status.NextChange) {
 				status.NextChange = next
 			}
@@ -279,7 +279,7 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 			ok = ok && !a.preSwitchUsage(local)
 			periodDue = !f.freshAt(now)
 			periodPrevious = a.failed || overviewRefreshing || !f.displayFreshAt(now)
-			source = " · " + a.text("sourceLocal") + " · " + a.exactMinuteTime(f.ObservedAt)
+			source = a.separator() + a.text("sourceLocal") + a.separator() + a.exactMinuteTime(f.ObservedAt)
 			for _, deadline := range []time.Time{f.FreshUntil, f.DisplayFreshUntil} {
 				if deadline.After(now) && (status.NextChange.IsZero() || deadline.Before(status.NextChange)) {
 					status.NextChange = deadline
@@ -299,7 +299,7 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 			marked := unknownResetDue || periodPrevious
 			status.PeriodPrevious[i] = marked
 			if marked && (reading.StatuslineFallback != nil || !previous) {
-				source += " · " + a.text("previousReading")
+				source += a.separator() + a.text("previousReading")
 			}
 		}
 		usage = append(usage, a.menuBarPeriodUsage(w)+source)
@@ -317,16 +317,16 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 		status.Previous = previous && reading.StatuslineFallback == nil
 		status.NeedsRead = status.Account != "" && (a.failed || readDue || preSwitch || missing)
 		if status.Previous {
-			label += " · " + a.text("previousReading")
+			label += a.separator() + a.text("previousReading")
 		}
-		status.Description = label + " · " + strings.Join(usage, " · ") + "\n" + evidenceTime
+		status.Description = label + a.separator() + strings.Join(usage, a.separator()) + "\n" + evidenceTime
 		if a.Collector != nil && !a.collectionEnabled {
-			status.Description += " · " + a.text("menuBarQuotaCollectionStopped")
+			status.Description += a.separator() + a.text("menuBarQuotaCollectionStopped")
 		}
 	} else if readDue || reading.hasElapsedReset(now) {
 		status.Description = staleDescription
 	} else {
-		status.Description += " · " + evidenceTime
+		status.Description += a.separator() + evidenceTime
 	}
 	for _, omission := range omissions {
 		status.Description += "\n" + omission
@@ -343,7 +343,7 @@ func (a *App) menuBarPeriodUsage(w Window) string {
 			percent = "<1%"
 		}
 	}
-	return windowName(w) + " " + percent + " " + unit
+	return a.windowName(w) + " " + percent + " " + unit
 }
 
 func menuBarUnreportedPeriods(windows []Window, ids [2]string) (omitted [2]bool) {

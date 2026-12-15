@@ -501,10 +501,10 @@ func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, ob
 
 // claudeSavedSpan is the clock of a group of records: one clock when they share
 // a minute, else the range.
-func claudeSavedSpan(first, last, observed time.Time) string {
+func (a *App) claudeSavedSpan(first, last, observed time.Time) string {
 	span := claudeSavedClock(first, observed)
 	if end := claudeSavedClock(last, observed); end != span {
-		span += " – " + end
+		span += a.text("rangeSeparator") + end
 	}
 	return span
 }
@@ -524,15 +524,15 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 	t := c.Theme()
 	title := fmt.Sprintf(a.text("claudeParentGroup:"+string(rows[0].operation)), len(rows))
 	first, last := rows[0].at, rows[len(rows)-1].at
-	span := claudeSavedSpan(first, last, observedAt)
+	span := a.claudeSavedSpan(first, last, observedAt)
 	exact := a.text("claudeParentRecorded") + " " + first.Local().Format(localDateTimePrecise)
 	if !first.Equal(last) {
-		exact += " – " + last.Local().Format(localDateTimePrecise)
+		exact += a.text("rangeSeparator") + last.Local().Format(localDateTimePrecise)
 	}
 	key := c.Key("claude-saved-group-" + strconv.Itoa(index))
 	open := (*expanded)[index]
-	ui.ButtonBase(key).Role(ui.RoleDisclosure).Label(title + " · " + span).Expanded(open).
-		Description(a.text("claudeParentResponse") + " · " + exact).Tooltip(exact).FillWidth().Padding(t.Space(1)).
+	ui.ButtonBase(key).Role(ui.RoleDisclosure).Label(title + a.separator() + span).Expanded(open).
+		Description(a.text("claudeParentResponse") + a.separator() + exact).Tooltip(exact).FillWidth().Padding(t.Space(1)).
 		Radius(t.Radius).Background(t.SurfaceHover).Justify(ui.Start).OnClick(func() {
 		if *expanded == nil {
 			*expanded = make(map[int]bool)
@@ -557,9 +557,9 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 }
 
 func (a *App) claudeDirectLaunchSummary(at time.Time) (visible, exact string) {
-	launch := a.text("claudeParentDelegationLaunch") + " · "
+	launch := a.text("claudeParentDelegationLaunch") + a.separator()
 	visible = launch + shortTime(at)
-	return visible, visible + " · " + at.Local().Format(localDateTimePrecise) + " · " + a.text("claudeDirectLaunchSource")
+	return visible, visible + a.separator() + at.Local().Format(localDateTimePrecise) + a.separator() + a.text("claudeDirectLaunchSource")
 }
 
 func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {

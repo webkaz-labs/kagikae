@@ -86,7 +86,7 @@ func TestClaudeLoginMismatchShowsOnRowAndCopiesRelogin(t *testing.T) {
 				t.Fatal("side's details showed main's finding")
 			}
 			notices := a.MenuBarNotices()
-			if len(notices) != 1 || notices[0] != "claude/main: "+tc.badge+" · kae relogin claude main" {
+			if len(notices) != 1 || notices[0] != "claude/main: "+tc.badge+(a.separator()+"kae relogin claude main") {
 				t.Fatalf("menu bar notices = %q", notices)
 			}
 			for _, text := range append(append(overview.Texts(), detail.Texts()...), notices...) {

@@ -283,7 +283,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	}
 	list.Key(0, ui.KeyEnter)
 	openAccountReadingDetails(t, a, list)
-	if !list.HasText(a.text("sourceLocal")) || !list.HasText(windowName(reading.Usage.Windows[0])+" · 残り 64%") {
+	if !list.HasText(a.text("sourceLocal")) || !list.HasText(windowName(reading.Usage.Windows[0])+"、残り 64%") {
 		t.Fatal("local account details lost source or usage")
 	}
 	if !list.HasText(fileTime) || !list.HasText(a.text("ageUnknown")) {
@@ -352,7 +352,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			recorded := mustQuotaTestTime(t, tc.recordTime).Local()
 			short := "記録時刻 " + recorded.Format("01/02 15:04")
 			node := accountDisclosure(t, list, "codex / main")
-			_, hasIndicator := list.Find(short + " · " + a.text("stale"))
+			_, hasIndicator := list.Find(short + a.separator() + a.text("stale"))
 			if !strings.Contains(node.Description, "記録時刻 ") || hasIndicator != tc.displayStale {
 				t.Fatalf("unexpected account row evidence: %+v; %v", node, list.Texts())
 			}
@@ -362,7 +362,7 @@ func TestCodexQuotaRecordTimeJapaneseNarrowLayout(t *testing.T) {
 			scrollToDetailItem(t, a, details, a.text("sourceLocal"))
 			file := mustQuotaTestTime(t, fileTime).Local()
 			node, ok := details.AccessByRole(ui.RoleText, short)
-			wantHelp := "記録時刻 " + recorded.Local().Format("2006-01-02 15:04:05.999999999") + " · ファイル更新 " + file.Local().Format("2006-01-02 15:04:05.999999999")
+			wantHelp := "記録時刻 " + recorded.Local().Format("2006-01-02 15:04:05.999999999") + "、ファイル更新 " + file.Local().Format("2006-01-02 15:04:05.999999999")
 			if !ok || node.Offscreen || node.Description != wantHelp || strings.Contains(strings.Join(details.Texts(), "\n"), "取得時刻不明") {
 				t.Fatalf("unexpected account detail evidence: %+v; %v", node, details.Texts())
 			}
@@ -910,7 +910,7 @@ func TestSharedClaudeWatchQuotaBecomesStaleWhenCollectionStops(t *testing.T) {
 			}
 			tt.Frame()
 		}
-		if _, found := tt.AccessByRole(ui.RoleDisclosure, compact); !found || !tt.HasText(a.text("previous")+"100%") {
+		if _, found := tt.AccessByRole(ui.RoleDisclosure, compact); !found || !tt.HasText(fmt.Sprintf(a.text("previousValue"), "100%")) {
 			t.Fatalf("%s watch did not retain a stale shared record in overview", state)
 		}
 	}
@@ -1407,12 +1407,12 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 					t.Fatal(err)
 				}
-				badge, found := tt.Find(estimate + " · 5h")
+				badge, found := tt.Find(estimate + (a.separator() + "5h"))
 				if !found || badge.X < 0 || badge.X+badge.W > float32(appearance.width) {
 					t.Fatalf("expanded detail lost its 5h forecast action: %+v", badge)
 				}
-				shortLabel := "5h · " + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[0], false)
-				weeklyLabel := "7d · " + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[1], false)
+				shortLabel := ("5h" + a.separator()) + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[0], false)
+				weeklyLabel := ("7d" + a.separator()) + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[1], false)
 				fiveHour, shortOK := tt.AccessByRole(ui.RoleHeading, shortLabel)
 				_, table := tt.AccessByRole(ui.RoleTable, a.text("usageCurrentTitle"))
 				if !shortOK || fiveHour.Offscreen || table != (appearance.width == 450 && appearance.prefs.TextScale <= 1) {
@@ -1423,7 +1423,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if weekly.Bounds.Y <= fiveHour.Bounds.Y {
 					t.Fatalf("the period reaching its limit before the reset must come first: 5h=%+v 7d=%+v", fiveHour.Bounds, weekly.Bounds)
 				}
-				if !strings.Contains(fiveHour.Description, a.text("forecastHistoryOne")) || tt.HasText("5h · 30% "+a.text("used")) {
+				if !strings.Contains(fiveHour.Description, a.text("forecastHistoryOne")) || tt.HasText(("5h"+a.separator()+"30% ")+a.text("used")) {
 					t.Fatal("the existing quota reading should be a point in its card, without a second history row")
 				}
 				writeTestPNG(t, os.Getenv("KAE_WINDOW_DETAIL_RENDERS"), name, tt.Image())
@@ -1494,7 +1494,7 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			},
 			ja: expect{
 				texts:    []string{"5h: 約 1h28m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "48%（使用 52%）", "3h0m 後", "上限目安 ~1h28m（今のペースが続く場合）", "観測がまだ不足しています", "前回ペース:", "履歴（リセット期間）"},
-				headings: []string{"5h · 残り 48%", "7d · 残り 70%"},
+				headings: []string{"5h、残り 48%", "7d、残り 70%"},
 			},
 		},
 		{
@@ -1505,7 +1505,7 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			},
 			ja: expect{
 				texts:    []string{"5h: 約 20m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "上限に近い", "8%（使用 92%）", "15%（使用 85%）"},
-				headings: []string{"5h · 残り 8%", "7d · 残り 15%"},
+				headings: []string{"5h、残り 8%", "7d、残り 15%"},
 			},
 		},
 		{
@@ -1516,7 +1516,7 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			},
 			ja: expect{
 				texts:    []string{"5h: 上限に達しています。リセットは 3h0m 後です。", "上限", "0%（使用 100%）", "観測時に上限到達"},
-				headings: []string{"5h · 100%", "7d · 残り 30%"},
+				headings: []string{"5h、100%", "7d、残り 30%"},
 			},
 		},
 		{
@@ -1527,8 +1527,8 @@ func TestAccountDetailUsageStates(t *testing.T) {
 				absent:   []string{"Limit before reset", "Normal"},
 			},
 			ja: expect{
-				texts:    []string{"古い記録を表示しています。", "古い記録", "前回52%", "記録上のリセット"},
-				headings: []string{"5h · 前回52%", "7d · 前回30%"},
+				texts:    []string{"古い記録を表示しています。", "古い記録", "前回 52%", "記録上のリセット"},
+				headings: []string{"5h、前回 52%", "7d、前回 30%"},
 				absent:   []string{"リセット前に上限", "正常"},
 			},
 		},
@@ -1541,8 +1541,8 @@ func TestAccountDetailUsageStates(t *testing.T) {
 				absent:   []string{"Near limit"},
 			},
 			ja: expect{
-				texts:    []string{"古い記録を表示しています。", "前回90%"},
-				headings: []string{"5h · 前回50%", "7d · 前回90%"},
+				texts:    []string{"古い記録を表示しています。", "前回 90%"},
+				headings: []string{"5h、前回 50%", "7d、前回 90%"},
 				absent:   []string{"上限に近い"},
 			},
 		},
@@ -1555,7 +1555,7 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			},
 			ja: expect{
 				texts:    []string{"正常", "80%（使用 20%）", "観測中", "観測がまだ不足しています"},
-				headings: []string{"5h · 残り 80%", "7d · 残り 90%"},
+				headings: []string{"5h、残り 80%", "7d、残り 90%"},
 				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。"},
 			},
 		},
@@ -1705,11 +1705,11 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 						timeLabel = "ファイル更新"
 					}
 				}
-				want := status + " · " + timeLabel + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+				want := status + a.separator() + timeLabel + " " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
 				node := accountDisclosure(t, tt, label)
 				indicator := want
 				if key == "quotaRowReplay" {
-					indicator += " · " + a.text("stale")
+					indicator += a.separator() + a.text("stale")
 				}
 				glyph, ok := tt.Find(indicator)
 				if !strings.Contains(node.Description, want) || !ok || glyph.W != 14 {
@@ -1718,7 +1718,7 @@ func TestQuotaRowUpdateEvidence(t *testing.T) {
 			}
 			if tc.name == "en-light" {
 				row := a.Accounts[0]
-				want := "Update pending · Recorded " + row.Usage.ObservedAt.Local().Format("01/02 15:04")
+				want := ("Update pending" + a.separator() + "Recorded ") + row.Usage.ObservedAt.Local().Format("01/02 15:04")
 				glyph, _ := tt.Find(want)
 				tt.Move(glyph.X+glyph.W/2, glyph.Y+glyph.H/2)
 				tt.Advance(time.Second)
@@ -1802,7 +1802,7 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 				t.Fatalf("retained local reading freshness at publication: %v", got)
 			}
 			if tc.state == "unavailable" {
-				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); !strings.HasPrefix(got, a.text("quotaRetainedLocal")+" · ") {
+				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); !strings.HasPrefix(got, a.text("quotaRetainedLocal")+a.separator()) {
 					t.Fatalf("local record status = %q", got)
 				}
 				missing := row
@@ -1825,7 +1825,7 @@ func TestQuotaFallbackWithoutForecasts(t *testing.T) {
 				}
 			}
 			if tc.state == "cooldown" || tc.state == "clock_reversed" {
-				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); !strings.HasPrefix(got, a.text(tc.reason)+" · ") {
+				if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); !strings.HasPrefix(got, a.text(tc.reason)+a.separator()) {
 					t.Fatalf("%s with retained reading: %q", tc.state, got)
 				}
 				row.Usage = nil
@@ -1944,14 +1944,14 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 		}
 		// At a compact width each period is a card: its estimate or status
 		// follows its heading, before the next period.
-		estimate := scrollToDetailItem(t, a, view, "上限目安 ~59m · 5h").Bounds
-		shortCard, ok := view.Find("5h · 残り 70%")
-		longCard, longOK := view.Find("7d · 残り 55%")
+		estimate := scrollToDetailItem(t, a, view, "上限目安 ~59m、5h").Bounds
+		shortCard, ok := view.Find("5h、残り 70%")
+		longCard, longOK := view.Find("7d、残り 55%")
 		if !ok || !longOK || estimate.Y <= shortCard.Y || estimate.Y >= longCard.Y {
 			t.Fatalf("%s: estimate %v is not in the 5h card %v before the 7d card %v", tc.state, estimate, shortCard, longCard)
 		}
 		status := scrollToDetailItem(t, a, view, strings.TrimPrefix(tc.compact, "7d ")).Bounds
-		longCard, ok = view.Find("7d · 残り 55%")
+		longCard, ok = view.Find("7d、残り 55%")
 		if !ok || status.Y <= longCard.Y || status.X+status.W > width {
 			t.Fatalf("%s: 7d status %v is not in its card %v", tc.state, status, longCard)
 		}
@@ -2057,7 +2057,7 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 				if w.Used < 100 {
 					value = fmt.Sprintf("%.0f%% left", 100-w.Used)
 				}
-				label := windowName(w) + " · " + value
+				label := windowName(w) + a.separator() + value
 				heading, ok := tt.Find(label)
 				reset, hasReset := tt.Find(w.ResetsAt.Local().Format("01/02 Mon 15:04"))
 				if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
@@ -2082,7 +2082,7 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 	a.Accounts = withAccountDeadlines([]Account{row}, testNow)
 	a.openDetail(row.key())
 	tt := ui.NewTester(a.View, 360, 640)
-	for _, text := range []string{"5h · 35% left", "7d · 90% left", testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {
+	for _, text := range []string{("5h" + a.separator() + "35% left"), ("7d" + a.separator() + "90% left"), testNow.Add(time.Hour).Local().Format("01/02 Mon 15:04"), a.text("resetUnknown")} {
 		if !tt.HasText(text) {
 			t.Fatalf("manual detail lacks %q", text)
 		}

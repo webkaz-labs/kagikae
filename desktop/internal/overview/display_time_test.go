@@ -101,7 +101,7 @@ func TestClaudeSavedSpanShowsARangeOnlyAcrossAMinute(t *testing.T) {
 		{"across a minute", at(1, 59), at(2, 1), "02:01 – 02:02"},
 		{"another day", time.Date(2026, 11, 20, 23, 59, 0, 0, time.Local), at(1, 0), "11/20 23:59 – 02:01"},
 	} {
-		if got := claudeSavedSpan(tc.first, tc.last, observed); got != tc.want {
+		if got := (&App{}).claudeSavedSpan(tc.first, tc.last, observed); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}

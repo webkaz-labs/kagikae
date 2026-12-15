@@ -37,13 +37,13 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	}
 	view := ui.NewTesterWith(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 320, 220,
 		ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-	for _, want := range []string{"7d · 50% 使用", "5h · 10% 使用", "観測時点 · 上限目安 ~1h", "観測1件"} {
+	for _, want := range []string{"7d、50% 使用", "5h、10% 使用", "観測時点、上限目安 ~1h", "観測 1 件"} {
 		if !view.HasText(want) {
 			t.Fatalf("missing %q in saved history: %v", want, view.Texts())
 		}
 	}
 	// The CLI joins earlier generations of one registration, so a reading can predate quota_generation.
-	if item, ok := view.Access("7d · 50% 使用"); !ok || !strings.Contains(item.Description, "10% → 50%") {
+	if item, ok := view.Access("7d、50% 使用"); !ok || !strings.Contains(item.Description, "10% から 50%") {
 		t.Fatalf("detail did not span the reading that predates the registration generation: %+v", item)
 	}
 	const guide = "点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"
@@ -51,8 +51,8 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 		label    string
 		hasGuide bool
 	}{
-		{"7d · 50% 使用", true},
-		{"5h · 10% 使用", false},
+		{"7d、50% 使用", true},
+		{"5h、10% 使用", false},
 	} {
 		item, ok := view.Access(tc.label)
 		if !ok || strings.Contains(item.Description, guide) != tc.hasGuide {
@@ -69,8 +69,8 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 		Windows:     []Window{{ID: "seven_day", Minutes: 10080, Used: 50, ResetsAt: latestReset}},
 	}
 	view.Frame()
-	replayed, hasReplay := view.AccessByRole(ui.RoleHeading, "7d · "+a.quotaCapacity(row.Usage.Windows[0], true))
-	if !hasReplay || replayed.Description != "" || !view.HasText("7d · 50% 使用") {
+	replayed, hasReplay := view.AccessByRole(ui.RoleHeading, ("7d"+a.separator())+a.quotaCapacity(row.Usage.Windows[0], true))
+	if !hasReplay || replayed.Description != "" || !view.HasText("7d、50% 使用") {
 		t.Fatalf("show saved history without a second point at cache probe time: %+v, %v", replayed, view.Texts())
 	}
 
@@ -91,11 +91,11 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	a.Now = func() time.Time { return now }
 	a.toggleForecast()
 	view = ui.NewTester(a.View, 450, 500)
-	if len(a.limitEvents(now)) != 0 || !view.HasText(a.text("forecastHistoryTitle")) || !view.HasText("7d · 50% 使用") {
+	if len(a.limitEvents(now)) != 0 || !view.HasText(a.text("forecastHistoryTitle")) || !view.HasText("7d、50% 使用") {
 		t.Fatalf("Outlook did not show recorded trends separately from the live queue: %v", view.Texts())
 	}
 	saved, ok := view.AccessByRole(ui.RoleButton, "claude / main")
-	if !ok || !strings.Contains(saved.Description, "7d · 50% 使用") {
+	if !ok || !strings.Contains(saved.Description, "7d、50% 使用") {
 		t.Fatalf("saved Outlook card lost its period summary: %+v", saved)
 	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "saved-outlook-ja-450", view.Image())
@@ -144,14 +144,14 @@ func TestQuotaDetailsEvenUseGuideForExpiredReading(t *testing.T) {
 		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: observed.Add(time.Hour)}},
 	}}
 	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 240)
-	item, ok := view.Access("5h · 30% used")
+	item, ok := view.Access(("5h" + a.separator() + "30% used"))
 	const guide = "The dotted guide shows even use from 0% at the start to 100% at reset."
 	if !ok || !strings.Contains(item.Description, guide) {
 		t.Fatalf("elapsed reading did not retain its measured period boundaries: %+v", item)
 	}
 	row.Usage.Observation.RecordedAt = quotaRecordTime{}
 	view.Frame()
-	item, ok = view.Access("5h · 30% used")
+	item, ok = view.Access(("5h" + a.separator() + "30% used"))
 	if !ok || strings.Contains(item.Description, guide) {
 		t.Fatalf("elapsed reading treated file mtime as measurement time: %+v", item)
 	}
@@ -178,7 +178,7 @@ func TestQuotaDetailsSavedTrendRequiresConsistentResets(t *testing.T) {
 				Trend:          forecastTrend{{at: testNow.Add(-time.Minute), used: 30}},
 			}}}
 			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 200)
-			item, ok := view.Access("5h · 30% used")
+			item, ok := view.Access(("5h" + a.separator() + "30% used"))
 			if !ok || strings.Contains(item.Description, a.text("quotaEvenUseGuide")) != tc.wantGuide {
 				t.Fatalf("saved trend has the wrong guide description: %+v", item)
 			}
@@ -244,7 +244,7 @@ func TestSavedOutlookCardOpensAccountDetailsAndReturns(t *testing.T) {
 				t.Fatalf("return did not restore focus to %q: %+v %v", focus, button, tt.Texts())
 			}
 			if !tc.eventAppear {
-				if !strings.Contains(button.Description, "7d · 84%") {
+				if !strings.Contains(button.Description, ("7d" + a.separator() + "84%")) {
 					t.Fatalf("card description lost its summary: %+v", button)
 				}
 				tt.Key(0, ui.KeyEnter)

@@ -233,8 +233,8 @@ func claudeKindLabel(kind string) string {
 	}
 }
 
-func numberedClaudeLocation(location string, ordinal int) string {
-	return strconv.Itoa(ordinal) + " · " + location
+func numberedClaudeLocation(separator, location string, ordinal int) string {
+	return strconv.Itoa(ordinal) + separator + location
 }
 
 // suppliedClaudeRow is a supplied or live row. A live registry row reports no
@@ -246,7 +246,7 @@ func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, hea
 		location = a.sessionLocation(&row.CWD)
 	}
 	if row.locationOrdinal > 0 {
-		location = numberedClaudeLocation(location, row.locationOrdinal)
+		location = numberedClaudeLocation(a.separator(), location, row.locationOrdinal)
 	}
 	ui.Column(c).FillWidth().Children(func() {
 		ui.Divider(c)
@@ -261,7 +261,7 @@ func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, hea
 				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 			if row.CWD != "" {
-				label := a.text("sessionCWD") + " · " + location
+				label := a.text("sessionCWD") + a.separator() + location
 				actionButton(c.Key("location"), "info", label, false).Role(ui.RoleDisclosure).Expanded(row.locationOpen).
 					OnClick(func() { row.locationOpen = !row.locationOpen })
 			}
@@ -309,7 +309,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			label := a.text("claudeTimeline")
 			name := label
 			if workName != "" {
-				name += " · " + workName
+				name += a.separator() + workName
 			}
 			actionButton(c.Key(row.fixtureKey), "activity", label, true).Label(name).
 				Description(a.text("claudeSessionsPreview")).

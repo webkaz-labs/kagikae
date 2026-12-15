@@ -197,15 +197,15 @@ func assertSessionAdoptionStatedOnce(t *testing.T, a *App, texts []string) {
 // appliedResult reports the short applied status whose help starts with the CLI report.
 func appliedResult(tt *ui.Tester, a *App) bool {
 	node, ok := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult"))
-	return ok && strings.HasPrefix(node.Description, a.text("quickSwitchApplied")+" · ")
+	return ok && strings.HasPrefix(node.Description, a.text("quickSwitchApplied")+a.separator())
 }
 
 // appliedContext reports a visible scope whose requested policy is only in the status help.
 func appliedContext(tt *ui.Tester, a *App, scope, policy string) bool {
 	node, ok := tt.Access(scope)
 	status, found := tt.AccessByRole(ui.RoleStatus, a.text("switchAppliedResult"))
-	return ok && found && !node.Focusable && node.Description == "" && !tt.HasText(scope+" · "+policy) &&
-		status.Description == a.text("quickSwitchApplied")+" · "+policy
+	return ok && found && !node.Focusable && node.Description == "" && !tt.HasText(scope+a.separator()+policy) &&
+		status.Description == a.text("quickSwitchApplied")+a.separator()+policy
 }
 
 // tabStops returns the focused nodes met by n Tab presses.
@@ -513,7 +513,7 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 	if !tt.HasText(a.text("residentObserved:present")) || !tt.HasText(a.text("residentObserved:unknown")) {
 		t.Fatal("preview omitted the observed resident states before confirmation", tt.Texts())
 	}
-	context := "codex / side · " + a.text("quickSwitchScope") + " · " + a.quickSwitchPolicy(a.switchPlan.Target)
+	context := ("codex / side" + a.separator()) + a.text("quickSwitchScope") + a.separator() + a.quickSwitchPolicy(a.switchPlan.Target)
 	if confirm, ok := tt.AccessByRole(ui.RoleButton, a.text("switchConfirm")); !ok || confirm.Description != context || !tt.HasText(context) {
 		t.Fatal("confirmation lost its target, scope or policy", confirm)
 	}
@@ -595,7 +595,7 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 		t.Fatal("running operation was changed by another selection")
 	}
 	tt.Frame()
-	if !tt.HasText("codex / side") || !tt.HasText("Global / shared · Restart not allowed") || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
+	if !tt.HasText("codex / side") || !tt.HasText(("Global / shared" + a.separator() + "Restart not allowed")) || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
 		t.Fatal("running operation did not retain its original target, scope and restart policy", tt.Texts())
 	}
 	wantFocus := a.text("switchAppliedResult")
@@ -625,12 +625,12 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 			t.Fatal("switch inferred current account or authentication")
 		}
 	}
-	if !appliedResult(tt, a) || !tt.HasText(a.text("switchAppliedCheck")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText("Presence only; account not checked") || !tt.HasText("Last operation · codex / side") {
+	if !appliedResult(tt, a) || !tt.HasText(a.text("switchAppliedCheck")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText("Presence only; account not checked") || !tt.HasText(("Last operation" + a.separator() + "codex / side")) {
 		t.Fatal("credential and resident results not independently shown")
 	}
 	if !moveFocus {
 		// Management reaches the help through the status focus it already moves.
-		help := a.text("quickSwitchApplied") + " · Restart not allowed"
+		help := a.text("quickSwitchApplied") + (a.separator() + "Restart not allowed")
 		for i := 0; i < 24 && !tt.Focused(a.text("managementOverview")); i++ {
 			tt.Key(ui.Shift, ui.KeyTab)
 		}
@@ -867,17 +867,17 @@ func TestManagementRestartChoiceIsScopedToAccountAndOperation(t *testing.T) {
 	tt := ui.NewTester(a.switchOperationView, 450, 500)
 	// The daemon entry names upstream's managed daemon of the real Codex home, not
 	// a server kae runs for an account (docs/CONTEXT.md, managed daemon).
-	if !tt.HasText("Managed Codex daemon: Restart completed (CLI report)") || !tt.HasText("Initial daemon check · Target account was not reported") || tt.HasText("Initial daemon check · State not confirmed") {
+	if !tt.HasText("Managed Codex daemon: Restart completed (CLI report)") || !tt.HasText(("Initial daemon check" + a.separator() + "Target account was not reported")) || tt.HasText(("Initial daemon check" + a.separator() + "State not confirmed")) {
 		t.Fatal("initial daemon observation was not distinguished from the restart outcome", tt.Texts())
 	}
 	a.Japanese = true
 	tt.Frame()
-	if !tt.HasText("Codex の管理デーモン: 再起動完了（CLI の報告）") || !tt.HasText("管理デーモンの初回確認 · 対象アカウントの報告なし") {
+	if !tt.HasText("Codex の管理デーモン: 再起動完了（CLI の報告）") || !tt.HasText("管理デーモンの初回確認、対象アカウントの報告なし") {
 		t.Fatal("Japanese result omitted the timing or meaning of the daemon observation", tt.Texts())
 	}
 	a.switchResult.Residents[0] = switchResident{Kind: "daemon", Observed: "matches", Outcome: "none"}
 	tt.Frame()
-	if !tt.HasText("管理デーモンの初回確認 · 対象アカウントと一致") || tt.HasText("再起動完了（CLI の報告）") {
+	if !tt.HasText("管理デーモンの初回確認、対象アカウントと一致") || tt.HasText("再起動完了（CLI の報告）") {
 		t.Fatal("restart permission implied that a restart occurred", tt.Texts())
 	}
 	if next, ok := a.switchTarget(); !ok || next.Restart {

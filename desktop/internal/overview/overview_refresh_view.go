@@ -50,7 +50,7 @@ func (a *App) overviewRefreshAction(c *ui.Context, label string, readCLI, primar
 	if primary {
 		source := a.overviewSourceLabel() + " / " + a.text("usedCompact")
 		if a.Collector != nil {
-			source += " · " + a.collectionStatus()
+			source += a.separator() + a.collectionStatus()
 		}
 		help = source + "\n" + help
 	}

@@ -152,7 +152,7 @@ func TestOfficialClaudeQuotaRedrawsStaleWindowAtItsReset(t *testing.T) {
 	}, 350, 200)
 	view.Frame()
 	view.Advance(readingFreshness + untilReset - time.Millisecond)
-	stale := "7d · 71% · " + a.text("staleCompact")
+	stale := ("7d" + a.separator() + "71%" + a.separator()) + a.text("staleCompact")
 	if !view.HasText(stale) {
 		t.Fatal("weekly percentage became unavailable before its recorded reset")
 	}
@@ -281,7 +281,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 
 	originalNow, start := a.Now, view.Now()
 	a.Now = func() time.Time { return testNow.Add(view.Now().Sub(start)) }
-	stale := " · " + a.text("staleCompact")
+	stale := a.separator() + a.text("staleCompact")
 	view.Advance(shortPeriod)
 	resetLabel := "5h " + a.text("quotaResetElapsed")
 	reset, shown := view.AccessByRole(ui.RoleImage, resetLabel)

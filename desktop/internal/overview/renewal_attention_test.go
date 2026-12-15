@@ -28,8 +28,8 @@ func TestRenewalAttentionListsWhatNeedsAPerson(t *testing.T) {
 	want := []string{
 		a.text("renewalAttentionStopped:codex"),
 		"codex/main: " + a.text("renewalAttention:relogin_needed"),
-		"claude/side: " + a.text("renewalAttentionApproval") + " · kae relogin claude side",
-		"claude/main2: " + a.text("renewalAttention:relogin_needed") + " · kae relogin claude main2",
+		"claude/side: " + a.text("renewalAttentionApproval") + (a.separator() + "kae relogin claude side"),
+		"claude/main2: " + a.text("renewalAttention:relogin_needed") + (a.separator() + "kae relogin claude main2"),
 	}
 	if got := a.MenuBarNotices(); !slices.Equal(got, want) {
 		t.Fatalf("menu bar notices:\n got %q\nwant %q", got, want)

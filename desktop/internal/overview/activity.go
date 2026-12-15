@@ -72,6 +72,8 @@ func (a *ActivityPreview) text(en, ja string) string {
 	return en
 }
 
+func (a *ActivityPreview) separator() string { return a.text(" · ", "、") }
+
 func (a *ActivityPreview) setScenario(scenario string) {
 	a.setScenarioBatches(scenario, activityDemoBatches(scenario, a.Japanese))
 }
@@ -281,7 +283,7 @@ func (a *ActivityPreview) rowLabel(row activity.Row) string {
 	}
 	if row.Kind == activity.InputRequest {
 		if row.Label == "claude_input_requested" {
-			return a.text("Claude asked for input", "Claudeが入力を要求")
+			return a.text("Claude asked for input", "Claude が入力を要求")
 		}
 		return row.Label
 	}

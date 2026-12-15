@@ -172,7 +172,7 @@ func (a *App) officialQuotaResult(c *ui.Context, check *officialQuotaCheck, now 
 		received := a.localResetTime(result.ReceivedAt, true)
 		label := a.text("officialClaudeQuotaResult")
 		if groupStale {
-			label += " · " + a.text("staleCompact")
+			label += a.separator() + a.text("staleCompact")
 		}
 		description := a.text("officialClaudeQuotaReceived") + " " + received
 		ui.Text(c, label).Role(ui.RoleStatus).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
@@ -184,10 +184,10 @@ func (a *App) officialQuotaResult(c *ui.Context, check *officialQuotaCheck, now 
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
 				expires := expiresAt(window)
-				label := windowName(window) + " · " + usagePercent(window.Used)
+				label := a.windowName(window) + a.separator() + usagePercent(window.Used)
 				old := !expires.After(now)
 				if old && !groupStale {
-					label += " · " + a.text("staleCompact")
+					label += a.separator() + a.text("staleCompact")
 				}
 				nextChange := expires
 				if old {
@@ -201,7 +201,7 @@ func (a *App) officialQuotaResult(c *ui.Context, check *officialQuotaCheck, now 
 				if !window.ResetsAt.IsZero() {
 					reset = a.recordedResetLabel(window.ResetsAt)
 					if !old {
-						reset = a.text("reset") + " " + duration(window.ResetsAt.Sub(now)) + " · " + a.localResetTime(window.ResetsAt, true)
+						reset = a.text("reset") + " " + duration(window.ResetsAt.Sub(now)) + a.separator() + a.localResetTime(window.ResetsAt, true)
 					}
 				}
 				ui.Text(c, reset).FontSize(t.Rem(.75)).TextColor(t.TextMuted)

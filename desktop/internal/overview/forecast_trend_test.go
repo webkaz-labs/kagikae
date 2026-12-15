@@ -60,7 +60,7 @@ func TestQuotaOutlookAnnouncesObservedTrend(t *testing.T) {
 	a.Now = func() time.Time { return snapshot.ObservedAt }
 	a.applyQuota(snapshot)
 	a.toggleForecast()
-	const description = "直近 20m の実測 · 8% → 30%"
+	const description = "直近 20m の実測、8% から 30%"
 	wide := ui.NewTester(a.View, 450, 500)
 	usage, ok := wide.Find("30%")
 	if !ok {
@@ -68,11 +68,11 @@ func TestQuotaOutlookAnnouncesObservedTrend(t *testing.T) {
 	}
 	wide.Move(usage.X-18, usage.Y+usage.H/2)
 	wide.Advance(time.Second)
-	if !wide.HasText("30% " + a.text("used") + " · " + a.text("conditionalPace") + "\n" + description) {
+	if !wide.HasText("30% " + a.text("used") + a.separator() + a.text("conditionalPace") + "\n" + description) {
 		t.Fatal("hovering the graph did not explain the observed usage", wide.Texts())
 	}
 	view := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-	event, ok := view.AccessByRole(ui.RoleButton, "claude / main · 5h")
+	event, ok := view.AccessByRole(ui.RoleButton, ("claude / main" + a.separator() + "5h"))
 	if !ok || !strings.Contains(event.Description, description) {
 		t.Fatalf("missing trend in the outlook row description: %+v", event)
 	}
@@ -104,8 +104,8 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 	if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
 		t.Fatal(err)
 	}
-	heading, ok := view.AccessByRole(ui.RoleHeading, "5h · 残り 70%")
-	const description = "直近 20m の実測 · 30% → 30%\n点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"
+	heading, ok := view.AccessByRole(ui.RoleHeading, "5h、残り 70%")
+	const description = "直近 20m の実測、30% から 30%\n点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"
 	if !ok || heading.Description != description || !view.HasText(a.text("forecastFlatCompact")) {
 		t.Fatalf("missing the flat period's observed trend or forecast state: %+v %q", heading, view.Texts())
 	}
@@ -114,8 +114,8 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 	a.Accounts[0].Usage.Windows[0].ResetsAt = reset
 	a.Accounts[0].Forecasts[0].ResetsAt = reset
 	view.Frame()
-	heading, ok = view.AccessByRole(ui.RoleHeading, "5h · 残り 70%")
-	if !ok || heading.Description != "直近 20m の実測 · 30% → 30%" {
+	heading, ok = view.AccessByRole(ui.RoleHeading, "5h、残り 70%")
+	if !ok || heading.Description != "直近 20m の実測、30% から 30%" {
 		t.Fatalf("expected only the observed line where it touches the guide: %+v", heading)
 	}
 }
@@ -136,7 +136,7 @@ func TestOverviewDescribesObservedForecastEvidence(t *testing.T) {
 	a.Japanese, a.collectionState = true, "collecting"
 	a.applyQuota(snapshot)
 	view := newOverviewClockTester(a, snapshot.ObservedAt.Add(readingFreshness-3*time.Second))
-	const rough = "概算 · リセットが先"
+	const rough = "概算、リセットが先"
 	const flat = "横ばい"
 	description := accountDisclosure(t, view, "claude / main").Description
 	if !strings.Contains(description, "5h "+rough) || !strings.Contains(description, "7d "+flat) || strings.Contains(description, "観測中") {
@@ -184,7 +184,7 @@ func TestQuotaDetailsEvenUseGuideWithOneReading(t *testing.T) {
 			if !tc.haveReset {
 				w.ResetsAt = time.Time{}
 			}
-			label := "5h · " + a.quotaCapacity(*w, false)
+			label := ("5h" + a.separator()) + a.quotaCapacity(*w, false)
 			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, snapshot.ObservedAt) }, 450, 240)
 			heading, ok := view.AccessByRole(ui.RoleHeading, label)
 			lines := strings.Split(heading.Description, "\n")
@@ -309,8 +309,8 @@ func TestRoughQuotaOutlookLabel(t *testing.T) {
 		name, state, want      string
 		resetAfter, limitAfter time.Duration
 	}{
-		{"reset first", "insufficient_history", "Rough pace · reset first", time.Hour, 0},
-		{"rounding keeps limit before reset", "insufficient_history", "Rough limit · 1h20m", 85 * time.Minute, 80 * time.Minute},
+		{"reset first", "insufficient_history", ("Rough pace" + a.separator() + "reset first"), time.Hour, 0},
+		{"rounding keeps limit before reset", "insufficient_history", ("Rough limit" + a.separator() + "1h20m"), 85 * time.Minute, 80 * time.Minute},
 		{"numeric estimate takes precedence", "numeric", "", 2 * time.Hour, time.Hour},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,7 +339,7 @@ func TestRoughQuotaOutlookRequiresUsableCLIResult(t *testing.T) {
 		{"CLI withheld estimate", `{}`, "", 0},
 		{"null estimate", `null`, "", 0},
 		{"invalid CLI estimate", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"invalid"}`, "", 0},
-		{"CLI estimate and reset bound", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "Rough limit · 10m", 0},
+		{"CLI estimate and reset bound", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, ("Rough limit" + a.separator() + "10m"), 0},
 		{"CLI estimate expires", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "", 10 * time.Minute},
 		{"CLI reset-first expires at bound", `{"reset_at":"2026-11-17T00:30:00Z"}`, "", 30 * time.Minute},
 		{"reset after forecast window", `{"reset_at":"2026-11-17T01:30:00Z"}`, "", 0},
@@ -369,8 +369,8 @@ func TestQuotaDetailRoughOutlookExpires(t *testing.T) {
 		label      string
 		after      string
 	}{
-		{"projected limit", 96, 140 * time.Second, 150 * time.Second, "概算 · 上限まで <5m", "5h · 残り 4%"},
-		{"reading becomes stale for rough outlook", 85, readingFreshness - 10*time.Second, 30 * time.Minute, "概算 · 上限まで 20m", "5h · 85% 使用"},
+		{"projected limit", 96, 140 * time.Second, 150 * time.Second, "概算、上限まで <5m", "5h、残り 4%"},
+		{"reading becomes stale for rough outlook", 85, readingFreshness - 10*time.Second, 30 * time.Minute, "概算、上限まで 20m", "5h、85% 使用"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			trend := fmt.Sprintf(`[{"observed_at":"2026-11-16T23:50:00Z","used_percent":80},{"observed_at":"2026-11-17T00:00:00Z","used_percent":%d}]`, tc.used)
@@ -399,8 +399,8 @@ func TestQuotaDetailRoughOutlookExpires(t *testing.T) {
 				t.Fatal(err)
 			}
 			item, ok := view.Access(tc.label)
-			basis := fmt.Sprintf("80%% → %d%%", tc.used)
-			capacity := fmt.Sprintf("5h · 残り %d%%", 100-tc.used)
+			basis := fmt.Sprintf("80%% から %d%%", tc.used)
+			capacity := fmt.Sprintf("5h、残り %d%%", 100-tc.used)
 			if !ok || !strings.Contains(item.Description, basis) || !view.HasText(capacity) {
 				t.Fatalf("remaining capacity or basis is missing: %+v", item)
 			}

@@ -254,11 +254,11 @@ func (row Account) rememberedPeriod(id string) (rememberedQuotaPeriod, bool) {
 func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod, now time.Time, form timeForm) string {
 	observed := a.text("observed") + " " + a.observedTime(period.at, form)
 	if !period.ResetsAt.After(period.at) {
-		return a.text("quotaResetElapsed") + " " + a.resetTime(period.ResetsAt, form) + " · " + observed
+		return a.text("quotaResetElapsed") + " " + a.resetTime(period.ResetsAt, form) + a.separator() + observed
 	}
-	description := a.previousWindowText(period.Window, form) + " · " + observed
+	description := a.previousWindowText(period.Window, form) + a.separator() + observed
 	if period.ResetsAt.After(now) {
-		description += " · " + duration(period.ResetsAt.Sub(now))
+		description += a.separator() + duration(period.ResetsAt.Sub(now))
 	}
 	return description
 }
@@ -267,7 +267,7 @@ func (a *App) rememberedQuotaMeter(c *ui.Context, p overviewPeriod) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Tooltip(p.tooltip).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.TextMuted).Children(func() {
-			ui.Text(c, windowName(p.window)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
+			ui.Text(c, a.windowName(p.window)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
 			a.overviewResetCountdown(c, p.countdown, p.description)
 			ui.Text(c, p.value).SingleLine().Shrink(0).FontSize(t.Rem(.85)).Description(p.description)
 		})
@@ -311,5 +311,5 @@ func (f *statuslineFallback) localAccount(row Account) Account {
 }
 
 func (a *App) statuslinePeriodDescription(f *statuslineFallback, form timeForm) string {
-	return windowName(f.Window) + " " + usagePercent(f.Window.Used) + " · " + a.text("sourceLocal") + " · " + a.observedTime(f.ObservedAt, form)
+	return a.windowName(f.Window) + " " + usagePercent(f.Window.Used) + a.separator() + a.text("sourceLocal") + a.separator() + a.observedTime(f.ObservedAt, form)
 }

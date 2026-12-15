@@ -67,14 +67,14 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 		v.actions = func() {
 			ui.Row(c).Wrap().Gap(t.Space(.5)).Children(func() {
 				inspectKey := "accounts-inspect:" + row.key()
-				actionButton(c.Key(inspectKey), "manage", a.text("accountInspect")+" · "+row.Tool+" "+row.Name, false).
+				actionButton(c.Key(inspectKey), "manage", a.text("accountInspect")+a.separator()+row.Tool+" "+row.Name, false).
 					FocusBind(&a.managementFocusTarget, inspectKey).OnClick(func() {
 					a.SetManagementAccount(row.key())
 					a.managementFocusTarget = "management-account-details:" + row.key()
 				})
 				if a.reloginGuideAvailable(row) {
 					reloginKey := "accounts-relogin:" + row.key()
-					reloginIconButton(c.Key(reloginKey), a.text("accountReloginOpen")+" · "+row.Tool+" "+row.Name, a.reloginRowWarns(row)).
+					reloginIconButton(c.Key(reloginKey), a.text("accountReloginOpen")+a.separator()+row.Tool+" "+row.Name, a.reloginRowWarns(row)).
 						FocusBind(&a.managementFocusTarget, reloginKey).OnClick(func() {
 						a.enterReloginGuide(row.key(), reloginFromManagement)
 					})

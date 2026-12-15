@@ -26,6 +26,7 @@ func suppliedClaudeSessionSnapshot(report claudemetadata.Report) claudeSessionOb
 		Rows: make([]claudeSessionDisplayRow, 0, len(report.Rows)),
 	}
 	locationCounts, locationSeen := map[string]int{}, map[string]int{}
+	separator := new(App).separator()
 	for _, row := range report.Rows {
 		locationCounts[filepath.Base(row.CWD)]++
 	}
@@ -35,7 +36,7 @@ func suppliedClaudeSessionSnapshot(report claudemetadata.Report) claudeSessionOb
 		if row.CWD != "" && locationCounts[location] > 1 {
 			ordinal = locationSeen[location] + 1
 			// Reserve literal names that already start with a number.
-			for locationCounts[numberedClaudeLocation(location, ordinal)] != 0 {
+			for locationCounts[numberedClaudeLocation(separator, location, ordinal)] != 0 {
 				ordinal++
 			}
 			locationSeen[location] = ordinal

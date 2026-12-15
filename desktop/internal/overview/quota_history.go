@@ -208,7 +208,7 @@ func (a *App) savedQuotaOutlook(c *ui.Context) {
 		for _, row := range rows {
 			key := forecastSavedPrefix + row.key()
 			button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).
-				Label(strings.Replace(row.key(), "/", " / ", 1)).Description(a.savedQuotaSummary(row)+" · "+a.text("forecastOpenAccount")).
+				Label(strings.Replace(row.key(), "/", " / ", 1)).Description(a.savedQuotaSummary(row)+a.separator()+a.text("forecastOpenAccount")).
 				FocusBind(&a.focusTarget, key).OnClick(func() {
 				a.openForecastDetail(forecastDetailRoute{account: row.key(), event: key})
 			})
@@ -245,11 +245,11 @@ func (a *App) savedQuotaSummary(row Account) string {
 			continue
 		}
 		last := entry.Trend[len(entry.Trend)-1]
-		label := windowName(Window{ID: entry.ID, Minutes: entry.Minutes}) + " · " + usagePercent(last.used) + " " + a.text("used")
+		label := a.windowName(Window{ID: entry.ID, Minutes: entry.Minutes}) + a.separator() + usagePercent(last.used) + " " + a.text("used")
 		parts = append(parts, strings.Join([]string{
 			label, a.historicalQuotaEstimate(entry, last.at),
 			fmt.Sprintf(a.text("forecastHistoryRecorded"), quotaPeriodTime(last.at)), a.quotaHistoryDescription(entry),
-		}, " · "))
+		}, a.separator()))
 	}
 	return strings.Join(parts, "; ")
 }
@@ -268,7 +268,7 @@ func (a *App) quotaHistoryDescription(f Forecast) string {
 	if hint == "" {
 		hint = a.text("forecastHistoryOne")
 	}
-	return a.exactMinuteTime(f.Trend[len(f.Trend)-1].at) + " · " + hint
+	return a.exactMinuteTime(f.Trend[len(f.Trend)-1].at) + a.separator() + hint
 }
 
 // sharedHistoryRecordedAt gives the recording minute every saved period ends at,
@@ -299,7 +299,7 @@ func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quot
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 		group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Tooltip(chartDescription)
 		group.Children(func() {
-			label := windowName(w) + " · " + usagePercent(last.used) + " " + a.text("used")
+			label := a.windowName(w) + a.separator() + usagePercent(last.used) + " " + a.text("used")
 			ui.Text(c, label).Bold().FontSize(t.Rem(.85)).Description(chartDescription)
 			quotaSparkline(c, f.Trend, true, guide)
 		})

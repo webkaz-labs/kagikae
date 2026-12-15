@@ -57,7 +57,7 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 			setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
 			a.chooseFilter("codex")
 			view := ui.NewTester(a.View, 450, 620)
-			if err := view.Click("Make active globally · codex / side"); err != nil {
+			if err := view.Click(("Make active globally" + a.separator() + "codex / side")); err != nil {
 				t.Fatal(err)
 			}
 			if a.quickSwitchOpen || !a.overviewSwitchPending("codex/side") {
@@ -844,9 +844,9 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			node, ok := tt.Access(a.text("quickSwitchViewResult"))
 			outcome := "Outcome unconfirmed"
 			if confirmed {
-				outcome = "CLI reported credentials applied · No restart · Some sessions may need reopening"
+				outcome = ("CLI reported credentials applied" + a.separator() + "No restart" + a.separator() + "Some sessions may need reopening")
 			}
-			summary := "Last switch · codex / side / " + outcome + " / Global / shared"
+			summary := ("Last switch" + a.separator() + "codex / side / ") + outcome + " / Global / shared"
 			if !ok || node.Description != summary {
 				t.Fatal("overview result did not show the original target and outcome", node)
 			}
@@ -863,11 +863,11 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 			if confirmed {
 				shown = appliedResult(tt, a)
 			}
-			context := tt.HasText("Global / shared · Restart not allowed")
+			context := tt.HasText(("Global / shared" + a.separator() + "Restart not allowed"))
 			if confirmed {
 				context = appliedContext(tt, a, "Global / shared", "Restart not allowed")
 			}
-			if !shown || !tt.HasText("Last operation · codex / side") || !context || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
+			if !shown || !tt.HasText(("Last operation" + a.separator() + "codex / side")) || !context || tt.HasText(a.text("quickSwitchApply")) || tt.HasText("private credential diagnostic") || len(requests) != 2 {
 				t.Fatal("reopening repeated execution or misreported its outcome", tt.Texts())
 			}
 			if confirmed {
@@ -893,7 +893,7 @@ func TestQuickSwitchRunningAndHiddenResult(t *testing.T) {
 				if !tt.Focused(a.text("switchAppliedResult")) {
 					t.Fatal("Tab did not return to the result status")
 				}
-				tip := a.text("quickSwitchApplied") + " · Restart not allowed"
+				tip := a.text("quickSwitchApplied") + (a.separator() + "Restart not allowed")
 				tt.Advance(time.Second)
 				if !tt.HasText(tip) {
 					t.Fatal("keyboard focus did not show the result help", tt.Texts())
@@ -1068,7 +1068,7 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			}
 			a.switchResult = &result
 			view := ui.NewTester(a.View, 360, 500)
-			summary := "Last switch · codex / side / CLI reported credentials applied · " + tc.notice + " · Some sessions may need reopening"
+			summary := ("Last switch" + a.separator() + "codex / side / CLI reported credentials applied" + a.separator()) + tc.notice + (a.separator() + "Some sessions may need reopening")
 			const adoption = "New login in open sessions unverified"
 			summary += " / Global / shared"
 			if tc.japanese {
@@ -1617,9 +1617,9 @@ func TestSwitchFailureReasons(t *testing.T) {
 							t.Fatal("unrecognized diagnostic displayed")
 						}
 						if phase == "result" {
-							contextLabel := "Global / shared · Restart allowed"
+							contextLabel := ("Global / shared" + a.separator() + "Restart allowed")
 							if japanese {
-								contextLabel = "グローバル / 共有モード · 再起動を許可"
+								contextLabel = "グローバル / 共有モード、再起動を許可"
 							}
 							if !tt.HasText(a.text("switchUnknown")) || !tt.HasText(contextLabel) || !tt.HasText("codex / side") {
 								t.Fatal("reason changed unconfirmed outcome or provenance")

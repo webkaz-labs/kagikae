@@ -32,7 +32,7 @@ func testApp() *App {
 func TestWindowsStayIndependent(t *testing.T) {
 	a := testApp()
 	row := a.Accounts[0]
-	if got := a.summary(row, testNow); got != "5h 16% · 7d 95%" {
+	if got := a.summary(row, testNow); got != ("5h 16%" + a.separator() + "7d 95%") {
 		t.Fatal(got)
 	}
 	row.Usage.Windows[0].ResetsAt = testNow
@@ -50,7 +50,7 @@ func TestAccountDisclosureNames(t *testing.T) {
 		locale, missing, measured string
 	}{
 		{"en", "codex / main · Active (global) · No reading", "codex / side · 5h 0%"},
-		{"ja", "codex / main · 全体で有効 · 記録なし", "codex / side · 5h 0%"},
+		{"ja", "codex / main、全体で有効、記録なし", "codex / side、5h 0%"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			a := testApp()
@@ -66,7 +66,7 @@ func TestAccountDisclosureNames(t *testing.T) {
 				if !ok || !row.Focusable || row.Expanded {
 					t.Fatalf("missing collapsed, focusable account disclosure %q", name)
 				}
-				for _, part := range strings.Split(name, " · ") {
+				for _, part := range strings.Split(name, a.separator()) {
 					if strings.Contains(row.Description, part) {
 						t.Fatalf("account help repeats %q from its name: %q", part, row.Description)
 					}
@@ -189,11 +189,11 @@ func TestLongAccountDetailLeavesRoomForQuotaAtMinimumSize(t *testing.T) {
 		t.Fatalf("the account heading crowded out the detail body: %v", body.Bounds)
 	}
 	// The 7d period at 95% is near its limit, so it comes first.
-	if first, ok := view.AccessByRole(ui.RoleHeading, "7d · 残り 5%"); !ok || first.Offscreen {
+	if first, ok := view.AccessByRole(ui.RoleHeading, "7d、残り 5%"); !ok || first.Offscreen {
 		t.Fatal("first quota reading is hidden")
 	}
-	second := scrollToDetailItem(t, app, view, "5h · 残り 84%")
-	if first, _ := view.AccessByRole(ui.RoleHeading, "7d · 残り 5%"); second.Bounds.Y <= first.Bounds.Y {
+	second := scrollToDetailItem(t, app, view, "5h、残り 84%")
+	if first, _ := view.AccessByRole(ui.RoleHeading, "7d、残り 5%"); second.Bounds.Y <= first.Bounds.Y {
 		t.Fatal("scrolling cannot reach the second quota reading")
 	}
 }
@@ -523,7 +523,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 						t.Fatalf("missing %s reading lost its period or unknown status: %s", period, account.Description)
 					}
 				}
-				if _, dash := tt.Find("—"); !dash || tt.HasText("0%") {
+				if _, dash := tt.Find(a.text("missingValue")); !dash || tt.HasText("0%") {
 					t.Fatalf("missing reading must show a dash without a value: %v", tt.Texts())
 				}
 				before := append([]byte(nil), tt.Image().Pix...)
@@ -541,7 +541,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				}
 				value := fmt.Sprintf("%.0f%%", test.used)
 				if test.old || test.loading {
-					value = a.text("previous") + value
+					value = fmt.Sprintf(a.text("previousValue"), value)
 				}
 				bounds, ok = tt.Find(value)
 			}
@@ -555,7 +555,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 			if test.old || test.loading {
 				stale, found := tt.Find(a.text("staleCompact"))
 				if !found || stale.W <= 0 || stale.Y < account.Bounds.Y || stale.Y+stale.H > account.Bounds.Y+account.Bounds.H ||
-					(test.used >= 100 && !tt.HasText(a.text("previous")+"100%")) {
+					(test.used >= 100 && !tt.HasText(fmt.Sprintf(a.text("previousValue"), "100%"))) {
 					t.Fatalf("stale reading lost its visible status within the account row: %v", stale)
 				}
 				observed := row.Usage.ObservedAt
@@ -564,7 +564,7 @@ func TestAccountMetersKeepValuesAndSelectionDistinct(t *testing.T) {
 				a.loading = false
 				tt.Frame()
 				fresh := accountDisclosure(t, tt, "claude / main")
-				if tt.HasText(a.text("staleCompact")) || strings.Contains(fresh.Name, a.text("stale")) || tt.HasText(a.text("previous")+"100%") {
+				if tt.HasText(a.text("staleCompact")) || strings.Contains(fresh.Name, a.text("stale")) || tt.HasText(fmt.Sprintf(a.text("previousValue"), "100%")) {
 					t.Fatal("fresh reading retained stale status")
 				}
 				row.Usage.ObservedAt = observed
@@ -686,7 +686,7 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 							t.Fatalf("meter overflowed its account: %s", label)
 						}
 					}
-					if !strings.Contains(account.Name, test.summary) {
+					if !strings.Contains(account.Name, strings.ReplaceAll(test.summary, " · ", a.separator())) {
 						t.Fatal("account accessibility lost independent window values")
 					}
 					resetDates := map[string]string{"2h12m": "Reset Mon 20:12", "4h0m": "Reset Mon 22:00"}
@@ -754,7 +754,7 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 							!strings.Contains(account.Description, "2h12m") || !strings.Contains(account.Description, "4h0m") {
 							t.Fatal("stale reset lost its recorded timestamp or countdown")
 						}
-						if test.short == 100 && !tt.HasText(a.text("previous")+"100%") {
+						if test.short == 100 && !tt.HasText(fmt.Sprintf(a.text("previousValue"), "100%")) {
 							t.Fatal("stale 100% was shown as a definite current limit")
 						}
 					}
@@ -764,11 +764,11 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 					for _, window := range row.Usage.Windows {
 						capacity := usagePercent(window.Used)
 						if test.old {
-							capacity = a.text("previous") + capacity
+							capacity = fmt.Sprintf(a.text("previousValue"), capacity)
 						} else if window.Used < 100 {
 							capacity = fmt.Sprintf(a.text("quotaCapacity"), usagePercent(100-window.Used))
 						}
-						if _, ok := tt.AccessByRole(ui.RoleHeading, windowName(window)+" · "+capacity); !ok {
+						if _, ok := tt.AccessByRole(ui.RoleHeading, windowName(window)+a.separator()+capacity); !ok {
 							t.Fatalf("detail lacks its %s capacity heading", windowName(window))
 						}
 						found := false
@@ -886,8 +886,8 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 			period          ui.Rect
 			right           float32
 		}{
-			{"リセット 月 20:12", "2h12m · 2026-11-16 20:12", short, shortRight},
-			{"リセット 木 22:00", "3d4h · 2026-11-19 22:00", weekly, right},
+			{"リセット 月 20:12", ("2h12m" + a.separator() + "2026-11-16 20:12"), short, shortRight},
+			{"リセット 木 22:00", ("3d4h" + a.separator() + "2026-11-19 22:00"), weekly, right},
 		} {
 			box, found := tt.Find(reset.label)
 			if !found || box.W <= 0 || box.X < reset.period.X || box.X+box.W > reset.right ||
@@ -1059,7 +1059,7 @@ func accountDisclosure(t *testing.T, tt *ui.Tester, identity string) ui.AccessIn
 	t.Helper()
 	var match ui.AccessInfo
 	for _, node := range tt.AccessAll() {
-		if node.Role != ui.RoleDisclosure || !strings.HasPrefix(node.Name, identity+" · ") {
+		if node.Role != ui.RoleDisclosure || !(strings.HasPrefix(node.Name, identity+" · ") || strings.HasPrefix(node.Name, identity+"、")) {
 			continue
 		}
 		if match.Name != "" {
@@ -1100,7 +1100,7 @@ func firstWholeAccountInViewport(t *testing.T, a *App, tt *ui.Tester) string {
 		if row.Role != ui.RoleDisclosure {
 			continue
 		}
-		identity, _, _ := strings.Cut(row.Name, " · ")
+		identity, _, _ := strings.Cut(row.Name, a.separator())
 		tool, account, ok := strings.Cut(identity, " / ")
 		bounds := row.Bounds
 		if ok && bounds.H > 0 && bounds.Y > viewport.Y+1 && bounds.Y+bounds.H < viewport.Y+viewport.H && bounds.Y < top {
@@ -1539,7 +1539,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			full := strings.Join([]string{
 				a.text("savedAuthExpiring"), a.text("savedAuthDeadline") + ": " + deadline.Format("2006-01-02 15:04:05"),
 				a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05"), a.text("authSessionState"),
-			}, " · ")
+			}, a.separator())
 			view.Move(badgeBox.X+badgeBox.W/2, badgeBox.Y+badgeBox.H/2)
 			view.Advance(time.Second)
 			if !view.HasText(full) || !strings.Contains(row.Description, full) {
@@ -1563,7 +1563,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 				}
 				labels := []string{r.Name, "claude/" + name + " 5h 16% " + a.text("used"), "claude/" + name + " 7d 95% " + a.text("used")}
 				if name != "main2" {
-					labels = append(labels, "全体で有効にする · claude / "+name)
+					labels = append(labels, "全体で有効にする、claude / "+name)
 				}
 				for _, label := range labels {
 					geometry[label] = bounds(label)
@@ -1650,7 +1650,7 @@ func TestLowerAccountDetailDismissalPreservesPosition(t *testing.T) {
 			}
 			scroll := a.listScroll.Y
 			if scroll <= 0 || lowest.Bounds.Y < list.Bounds.Y+list.Bounds.H/2 ||
-				(position == "end" && !strings.HasPrefix(lowest.Name, "codex / side · ")) {
+				(position == "end" && !strings.HasPrefix(lowest.Name, ("codex / side"+a.separator()))) {
 				t.Fatalf("expected a lower account at %s: scroll %.2f, row %q at %v, list %v", position, scroll, lowest.Name, lowest.Bounds, list.Bounds)
 			}
 			x, y := lowest.Bounds.X+lowest.Bounds.W/2, lowest.Bounds.Y+lowest.Bounds.H/2

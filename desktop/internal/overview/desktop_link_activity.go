@@ -108,7 +108,7 @@ func (a *App) desktopLinkControl(c *ui.Context) {
 		ui.Field(c, label, func() {
 			// A new editor key drops MyGo's undo history with the cleared link.
 			ui.TextInput(c.Key(desktopLinkInputKey).Key(draftEpoch), &a.desktopLink.link).
-				Placeholder("codex://threads/…").FillWidth().
+				Placeholder(a.text("desktopLinkPlaceholder")).FillWidth().
 				FocusBind(&a.managementFocusTarget, desktopLinkInputKey).
 				OnChange(func() {
 					if draftEpoch == a.desktopLink.draftEpoch {

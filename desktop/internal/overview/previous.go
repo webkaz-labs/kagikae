@@ -188,7 +188,7 @@ func pastWindows(row Account, now time.Time) []Window {
 func (a *App) previousWindows(c *ui.Context, windows []Window) {
 	for _, w := range windows {
 		timedTextBy(c, func(form timeForm) string {
-			return windowName(w) + " · " + a.previousWindowText(w, form)
+			return a.windowName(w) + a.separator() + a.previousWindowText(w, form)
 		}).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
 	}
 }
@@ -215,7 +215,7 @@ func (a *App) previousOverviewView(c *ui.Context) {
 				layout = "01/02 15:04"
 			}
 			snapshotTime := p.ObservedAt.Local().Format(layout)
-			ui.Text(c, a.text("previousOverview")+" · "+snapshotTime).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			ui.Text(c, a.text("previousOverview")+a.separator()+snapshotTime).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 		})
 	})
 	if !a.previousOpen {
@@ -243,10 +243,10 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 	case "app_server":
 		source = "sourceAppServer"
 	}
-	text, exact := a.text(source)+" · "+a.text("ageUnknown"), ""
+	text, exact := a.text(source)+a.separator()+a.text("ageUnknown"), ""
 	if !usage.ObservedAt.IsZero() {
-		text = a.text(source) + " · " + a.quotaEvidenceTime(&usage, localShortDateTime)
-		exact = a.text(source) + " · " + a.quotaEvidenceTime(&usage, localDateTimeMinutes)
+		text = a.text(source) + a.separator() + a.quotaEvidenceTime(&usage, localShortDateTime)
+		exact = a.text(source) + a.separator() + a.quotaEvidenceTime(&usage, localDateTimeMinutes)
 		if !record.RecordedAt.IsZero() {
 			exact = a.quotaRecordingTimeDetails(&usage)
 		}
@@ -258,7 +258,7 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 }
 
 func (a *App) previousWindowText(w Window, form timeForm) string {
-	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + a.recordedResetDescription(w.ResetsAt, form)
+	return a.text("previousReading") + " " + usagePercent(w.Used) + a.separator() + a.recordedResetDescription(w.ResetsAt, form)
 }
 
 func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
@@ -274,9 +274,9 @@ func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
 	}
 	countdown := strings.Replace(compactDuration(next.Sub(now)), "d0h", "d", 1)
 	if a.Japanese {
-		countdown = japaneseResetDuration.Replace(countdown)
+		countdown = japaneseResetDuration(countdown)
 	}
-	return a.text("estimatedNextReset") + " · " + countdown + " · " + a.exactMinuteTime(next)
+	return a.text("estimatedNextReset") + a.separator() + countdown + a.separator() + a.exactMinuteTime(next)
 }
 
 func (a *App) previousDescription(row Account, now time.Time, includeUsage bool) string {
@@ -286,18 +286,18 @@ func (a *App) previousDescription(row Account, now time.Time, includeUsage bool)
 	}
 	description := a.text("previousPeriodHint")
 	for _, w := range windows {
-		description += " · " + windowName(w) + ": "
+		description += a.separator() + a.windowName(w) + ": "
 		if includeUsage {
 			description += a.previousWindowText(w, exactForm)
 		} else {
 			description += a.recordedResetDescription(w.ResetsAt, exactForm)
 		}
 		if hint := a.nextWeeklyResetHint(row, w, now); hint != "" {
-			description += " · " + hint
+			description += a.separator() + hint
 		}
 	}
 	if !row.Usage.ObservedAt.IsZero() {
-		description += " · " + a.quotaEvidenceTime(row.Usage, localDateTimeMinutes)
+		description += a.separator() + a.quotaEvidenceTime(row.Usage, localDateTimeMinutes)
 	}
 	return description
 }

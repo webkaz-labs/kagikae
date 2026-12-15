@@ -103,7 +103,7 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 	}
 	a.claudeRenewal.report.ordinaryReloginAccount = ""
 	view := ui.NewTester(a.View, 480, 560)
-	mainLabel := a.text("reloginGuide") + " · claude / main"
+	mainLabel := a.text("reloginGuide") + (a.separator() + "claude / main")
 	row, found := view.AccessByRole(ui.RoleButton, mainLabel)
 	if !found || !strings.HasPrefix(row.Description, deadline) || !slices.Contains(view.Texts(), deadline) || view.HasText(header) {
 		t.Fatalf("the matching row should show the estimate before the saved evidence and omit the header: %v, %q", view.Texts(), row.Description)
@@ -152,8 +152,8 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	a.ReturnOverview = func() { a.RestoreManagementFocus() }
 
 	overview := ui.NewTester(a.View, 360, 560)
-	const label = "再ログイン · 失効 1件 · 期限間近 1件"
-	const claude = "再ログイン案内 · claude / main"
+	const label = "再ログイン、失効 1 件、期限間近 1 件"
+	const claude = "再ログイン案内、claude / main"
 	key, ok := overview.AccessByRole(ui.RoleDisclosure, label)
 	refresh, hasRefresh := overview.AccessByRole(ui.RoleButton, a.text("refreshLive"))
 	if !ok || !key.Focusable || key.Offscreen || key.Bounds.W != 34 || key.Bounds.H != 34 ||
@@ -194,7 +194,7 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 
 	a.Accounts[2].Credential = "ok"
 	overview.Frame()
-	const soonOnly = "再ログイン · 期限間近 1件"
+	const soonOnly = "再ログイン、期限間近 1 件"
 	if !overview.Focused(soonOnly) || overview.HasText(claude) {
 		t.Fatal("removed candidate did not restore focus to the summary", overview.Texts())
 	}
@@ -228,7 +228,7 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	a.detailOpen = false
 	a.Accounts[2].Credential = "stale"
 	overview.Frame()
-	click(overview, "再ログイン · 失効 1件")
+	click(overview, "再ログイン、失効 1 件")
 	a.focusTarget = reloginSummaryBackKey
 	overview.Frame()
 	if !overview.Focused(a.text("backToAccounts")) {
@@ -256,8 +256,8 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	a.ReturnOverview = a.RestoreManagementFocus
 	view := ui.NewTester(a.View, 360, 560)
 	const keyLabel = "再ログイン"
-	const accountLabel = "再ログイン案内 · claude / main"
-	const codexAccountLabel = "再ログイン案内 · codex / side"
+	const accountLabel = "再ログイン案内、claude / main"
+	const codexAccountLabel = "再ログイン案内、codex / side"
 	const folder = "KAE_RELOGIN_BULK_RENDER_DIR"
 	tap := func(view *ui.Tester, label string) {
 		t.Helper()
@@ -303,7 +303,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	}
 	const quotaConfirmed = "利用枠で認証確認済み"
 	row, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
-	if !view.HasText(quotaConfirmed) || !ok || !strings.HasPrefix(row.Description, a.text("codexManagedLogin")+" · "+a.text("codexLoginUnverified")) ||
+	if !view.HasText(quotaConfirmed) || !ok || !strings.HasPrefix(row.Description, a.text("codexManagedLogin")+a.separator()+a.text("codexLoginUnverified")) ||
 		!strings.Contains(row.Description, "保存済み認証: 期限の目安なし") || strings.Contains(row.Description, a.text("authUnknown")) ||
 		!strings.Contains(row.Description, a.text("quotaRequestAuthAccepted")) {
 		t.Fatal("quota authentication should keep the saved and managed scopes distinct", view.Texts(), row)
@@ -318,7 +318,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 			a.accountInventory.watchConflict = true
 		}
 		view.Frame()
-		if view.HasText(quotaConfirmed) || !view.HasText("共有ログイン · 状態未確認") {
+		if view.HasText(quotaConfirmed) || !view.HasText("共有ログイン、状態未確認") {
 			t.Fatal("quota authentication claimed without a fresh attributable response", evidence, view.Texts())
 		}
 	}
@@ -338,7 +338,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 			claudeRow, _ := view.AccessByRole(ui.RoleButton, accountLabel)
 			codexRow, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
 			if !ok || codexRow.Bounds.H != claudeRow.Bounds.H ||
-				!strings.HasPrefix(codexRow.Description, a.text("codexManagedLogin")+" · "+tc.label) ||
+				!strings.HasPrefix(codexRow.Description, a.text("codexManagedLogin")+a.separator()+tc.label) ||
 				!strings.Contains(codexRow.Description, "保存済み認証: 期限の目安なし") {
 				t.Fatal("compact Codex status should fit on one row and name its scope in the description", codexRow)
 			}
@@ -361,7 +361,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	a.Accounts[1].Credential = "stale"
 	a.Accounts[1].ReloginWarningStore = reloginWarningSavedCredential
 	view.Frame()
-	const warning = "再ログイン · 失効 1件"
+	const warning = "再ログイン、失効 1 件"
 	if _, stillListed := view.AccessByRole(ui.RoleButton, accountLabel); stillListed || !view.Focused(warning) {
 		t.Fatal("new warning did not switch the open list and restore focus to the summary", view.Texts())
 	}
@@ -373,7 +373,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	}{
 		{"", []string{a.text("authStale"), rejected}},
 		// The saved credential's state is the word, so its part names the snapshot only.
-		{codexLoginSignedIn, []string{a.text("rowReloginNeeded"), "共有ログイン · " + a.text("codexLoginSignedIn") + " · " + a.text("authSnapshot") + " · " + rejected}},
+		{codexLoginSignedIn, []string{a.text("rowReloginNeeded"), "共有ログイン、" + a.text("codexLoginSignedIn") + a.separator() + a.text("authSnapshot") + a.separator() + rejected}},
 	} {
 		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
@@ -498,7 +498,7 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			a.applyQuota(snapshot)
 			if tc.overview {
 				view := ui.NewTester(a.View, 360, 560)
-				label := a.text("reloginAction") + " · " + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
+				label := a.text("reloginAction") + a.separator() + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
 				if err := view.Click(label); err != nil {
 					t.Fatal(err, view.Texts())
 				}
@@ -785,7 +785,7 @@ func TestAccountInventoryRevalidatesOnReturnWithCollectionStopped(t *testing.T) 
 	}
 	a.ConfigureOverview(reader)
 	view := ui.NewTester(a.View, 360, 560)
-	label := a.text("reloginAction") + " · " + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
+	label := a.text("reloginAction") + a.separator() + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
 	if err := view.Click(label); err != nil {
 		t.Fatal(err)
 	}

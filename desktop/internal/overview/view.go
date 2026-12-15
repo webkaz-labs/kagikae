@@ -199,7 +199,7 @@ func (a *App) View(c *ui.Context) {
 			if a.reloginOverviewOpen {
 				if deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeStoreDeadline()); deadline != "" &&
 					!slices.ContainsFunc(reloginRows, func(row Account) bool { return !a.ordinaryClaudeRowDeadline(row).IsZero() }) {
-					ui.Text(c.Key("claude-ordinary-store-deadline"), "Claude · "+deadline).FillWidth().
+					ui.Text(c.Key("claude-ordinary-store-deadline"), "Claude"+a.separator()+deadline).FillWidth().
 						Padding(t.Space(.5), t.Space(2)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 				}
 				a.reloginOverviewList(c, reloginListStates)
@@ -336,9 +336,9 @@ func (a *App) currentSharedClaudeQuota(now time.Time) *Reading {
 func (a *App) sharedQuotaDescription(reading *Reading) string {
 	when := a.text("ageUnknown")
 	if !reading.ObservedAt.IsZero() {
-		when += " · " + a.quotaEvidenceTime(reading, "01/02 15:04")
+		when += a.separator() + a.quotaEvidenceTime(reading, "01/02 15:04")
 	}
-	return a.text("sharedClaudeQuotaExplanation") + " · " + when
+	return a.text("sharedClaudeQuotaExplanation") + a.separator() + when
 }
 
 func (a *App) sharedQuotaDisclosure(c *ui.Context, reading *Reading) {
@@ -494,15 +494,15 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 				basis = a.text("forecastRoughBasis")
 			}
 			account := strings.Replace(event.account, "/", " / ", 1)
-			detail = a.text("forecastNext") + " " + compact + " · " + windowName(event.window) + " · " + account + "\n" + basis
+			detail = a.text("forecastNext") + " " + compact + a.separator() + a.windowName(event.window) + a.separator() + account + "\n" + basis
 		} else if len(events) > 0 && events[0].window.ResetsAt.After(now) {
 			event := events[0]
 			countdown := compactDuration(event.window.ResetsAt.Sub(now))
 			account := strings.Replace(event.account, "/", " / ", 1)
 			compact = a.text("resetHeading") + " " + countdown
-			detail = account + " · " + windowName(event.window) + " · "
+			detail = account + a.separator() + a.windowName(event.window) + a.separator()
 			if event.recorded {
-				detail += a.text("forecastLocalReached") + " · "
+				detail += a.text("forecastLocalReached") + a.separator()
 			}
 			detail += a.resetDescription(event.window, now, false)
 		}
@@ -645,7 +645,7 @@ func (a *App) accountCountLabel(count int) string {
 func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading, canCheckClaude bool) {
 	t := c.Theme()
 	countLabel := a.accountCountLabel(count)
-	heading := tool + " · " + countLabel
+	heading := tool + a.separator() + countLabel
 	if count == 0 {
 		heading = a.text("claudeQuota")
 	}
@@ -868,7 +868,7 @@ func (a *App) quotaAuthText(row Account, form timeForm) (label, description stri
 	if checked := a.credentialCheckedText(row, form); checked != "" {
 		fields = append(fields, checked)
 	}
-	return label, strings.Join(append(fields, a.loginStatusText(row, form)), " · "), dated
+	return label, strings.Join(append(fields, a.loginStatusText(row, form)), a.separator()), dated
 }
 
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots int) {
@@ -881,7 +881,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	var details []string
 	advice := row.currentLaunchAdvice(now)
 	if advice != nil && advice.Reason == "selected" {
-		label += " · " + a.text("launchCandidate")
+		label += a.separator() + a.text("launchCandidate")
 	}
 	update := a.quotaRowUpdate(row, now)
 	indicator := update.text()
@@ -897,12 +897,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		selectionLabel = a.text("quickSwitchPrevious")
 	}
 	if marked {
-		label += " · " + selectionLabel
+		label += a.separator() + selectionLabel
 		if row.GlobalMode == "" {
 			details = append(details, a.text("globalRecorded"))
 		}
 	}
-	label += " · " + a.summary(row, now)
+	label += a.separator() + a.summary(row, now)
 	mismatch := a.claudeLoginMismatchFor(row)
 	if mismatch != nil {
 		details = append(details, a.claudeLoginMismatchBadge(mismatch))
@@ -916,9 +916,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	old := a.readingStale(row, now)
 	windows := currentWindows(row, now)
 	for _, window := range windows {
-		details = append(details, windowName(window)+" "+a.resetDescription(window, now, a.displayWindowStale(row, window, now)))
+		details = append(details, a.windowName(window)+" "+a.resetDescription(window, now, a.displayWindowStale(row, window, now)))
 		if estimate := a.numericForecast(row, window, now); estimate != "" {
-			details = append(details, windowName(window)+" "+estimate)
+			details = append(details, a.windowName(window)+" "+estimate)
 			hasForecast = true
 		} else {
 			note := a.currentForecastNote(row, window, now, old)
@@ -927,7 +927,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				status = a.compactForecastLabel(a.currentForecastState(row, window, now, old))
 			}
 			if status != "" {
-				details = append(details, windowName(window)+" "+status)
+				details = append(details, a.windowName(window)+" "+status)
 			}
 			if note.refreshAfter > 0 && !c.WindowHidden() {
 				c.After(note.refreshAfter)
@@ -948,9 +948,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	}
 	for _, id := range overviewMissingPeriods(row, windows, now) {
 		if reset := row.Usage.conflictReset(id); reset.After(now) {
-			details = append(details, windowName(Window{ID: id})+" "+a.statuslineConflictHint(row, id, now))
+			details = append(details, a.windowName(Window{ID: id})+" "+a.statuslineConflictHint(row, id, now))
 		} else if period, known := row.rememberedPeriod(id); !known || !period.visibleAt(now) {
-			details = append(details, windowName(Window{ID: id})+" "+a.text("unknown"))
+			details = append(details, a.windowName(Window{ID: id})+" "+a.text("unknown"))
 		}
 	}
 	if f := row.openStatuslinePeriod(now); f != nil && (len(windows) > 0 || len(pastWindows(row, now)) > 0) {
@@ -963,13 +963,13 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		description := a.rememberedQuotaDescription(period, now, exactForm)
 		if !period.ResetsAt.After(now) {
 			if period.ResetsAt.After(period.at) {
-				description = a.text("quotaResetElapsed") + " · " + description
+				description = a.text("quotaResetElapsed") + a.separator() + description
 			}
 			if hint := a.nextWeeklyResetHint(row, period.Window, now); hint != "" {
-				description += " · " + hint
+				description += a.separator() + hint
 			}
 		}
-		details = append(details, windowName(period.Window)+" "+description)
+		details = append(details, a.windowName(period.Window)+" "+description)
 	}
 	sharedOnly := len(windows) == 0 && row.Tool == "claude" && a.currentSharedClaudeQuota(now) != nil
 	if sharedOnly {
@@ -979,7 +979,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	if a.live && row.RequestAuthentication == quotaRequestAuthRejected && row.Usage != nil &&
 		len(row.Usage.Windows) > 0 && !row.Usage.ObservedAt.IsZero() {
 		readingTime := a.quotaEvidenceTime(row.Usage, readingTimeLayout)
-		indicator += " · " + readingTime
+		indicator += a.separator() + readingTime
 		if previous == "" {
 			details = append(details, readingTime)
 		}
@@ -991,7 +991,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			indicator = fileSource
 			update.icon = "check"
 		} else {
-			indicator += " · " + fileSource
+			indicator += a.separator() + fileSource
 		}
 	}
 	if len(windows) == 0 && !expectsOverviewPeriods(row) && indicator == a.text("quotaRowUnavailable") {
@@ -1000,7 +1000,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	stale := a.displayReadingStale(row, windows, now)
 	staleInIndicator := stale && indicator != "" && update.icon == "clock"
 	if staleInIndicator {
-		indicator += " · " + a.text("stale")
+		indicator += a.separator() + a.text("stale")
 	}
 	width, _ := c.Size()
 	largeType := c.Preferences().TextScale > 1
@@ -1071,7 +1071,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		})
 		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
 			MinHeight(overviewActionSize).Padding(t.Space(.75), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
-			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, " · ")).
+			FocusBind(&a.focusTarget, "account:"+rowKey).Description(strings.Join(details, a.separator())).
 			HandleInput(ignoreRepeatedActivation)
 		if rowKey == a.selected {
 			button.Bind(&a.selectedAccountButton)
@@ -1104,7 +1104,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					if stale && !staleInIndicator {
 						help := a.text("stale")
 						if !row.Usage.ObservedAt.IsZero() {
-							help += " · " + a.quotaEvidenceTime(row.Usage, readingTimeLayout)
+							help += a.separator() + a.quotaEvidenceTime(row.Usage, readingTimeLayout)
 						}
 						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help)
 					}
@@ -1185,7 +1185,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				}
 				if authEligible {
 					key := reloginGuidePrefix + rowKey
-					label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
+					label := a.text("reloginGuide") + a.separator() + row.Tool + " / " + row.Name
 					evidence := a.credentialDescription(row)
 					control := reloginIconButton(c.Key(key), label, a.reloginRowWarns(row)).
 						Description(evidence).Tooltip(label+"\n"+evidence).FocusBind(&a.focusTarget, key).
@@ -1200,7 +1200,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
 	label := a.quickSwitchLabel(target)
 	if _, known := recordedSwitchSelection(a.Accounts, target.Tool); known {
-		label = a.text("quickSwitchDirect") + " · " + target.Tool + " / " + target.Account
+		label = a.text("quickSwitchDirect") + a.separator() + target.Tool + " / " + target.Account
 	}
 	reason := a.quickSwitchDisabledReason()
 	button := actionButtonBase(c.Key("quick-switch:"+rowKey), "mark", label, false).
@@ -1215,7 +1215,7 @@ func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTa
 		}
 	}
 	if reason != "" {
-		button.Description(reason).Tooltip(label + " · " + reason)
+		button.Description(reason).Tooltip(label + a.separator() + reason)
 	} else {
 		button.Tooltip(label)
 	}
@@ -1236,15 +1236,15 @@ func (a *App) summary(row Account, now time.Time) string {
 	out := ""
 	for _, w := range windows {
 		if out != "" {
-			out += " · "
+			out += a.separator()
 		}
-		out += windowName(w) + " " + usagePercent(w.Used)
+		out += a.windowName(w) + " " + usagePercent(w.Used)
 	}
 	if previous {
-		return a.text("previousReading") + " · " + out
+		return a.text("previousReading") + a.separator() + out
 	}
 	if a.displayReadingStale(row, windows, now) {
-		out += " · " + a.text("stale")
+		out += a.separator() + a.text("stale")
 	}
 	return out
 }
@@ -1332,7 +1332,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 						if previous == "" {
 							return ""
 						}
-						return windowName(Window{ID: conflict.ID}) + " · " + previous
+						return a.windowName(Window{ID: conflict.ID}) + a.separator() + previous
 					}); ok {
 						text.FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 					}
@@ -1341,7 +1341,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			for _, period := range row.rememberedPeriods {
 				if period.visibleAt(now) {
 					timedTextBy(c, func(form timeForm) string {
-						return windowName(period.Window) + " · " + a.rememberedQuotaDescription(period, now, form)
+						return a.windowName(period.Window) + a.separator() + a.rememberedQuotaDescription(period, now, form)
 					}).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 				}
 			}

@@ -221,7 +221,7 @@ func (w *currentActivityWindow) dispose(beforeDestroy func()) {
 func newCurrentActivityWindow(japanese bool, width, height int, projectRoot string, tr func(string, string) string, back func(), luna *currentLunaPilot) *currentActivityWindow {
 	preview := overview.NewCurrentActivityPreview(japanese)
 	w := &currentActivityWindow{preview: preview}
-	w.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("Current Codex · operation records", "現在のCodex・操作の記録"), Width: width, Height: height, UseContentSize: true, MinWidth: 360, MinHeight: 400, Content: ui.View(preview.View)})
+	w.window = mygo.NewWindow(mygo.WindowOptions{Title: tr("Current Codex · operation records", "現在の Codex・操作の記録"), Width: width, Height: height, UseContentSize: true, MinWidth: 360, MinHeight: 400, Content: ui.View(preview.View)})
 	preview.Publish = func(fn func()) {
 		mygo.RunOnMain(func() {
 			if w.closed || w.window.IsDestroyed() {

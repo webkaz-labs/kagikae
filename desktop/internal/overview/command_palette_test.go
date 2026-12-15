@@ -158,7 +158,7 @@ func TestOverviewCommandPaletteLongAccountName(t *testing.T) {
 	}
 	tt.Type("integration")
 	tt.Frame()
-	label := name + " · codex · " + a.text("commandReviewSwitch")
+	label := name + (a.separator() + "codex" + a.separator()) + a.text("commandReviewSwitch")
 	option, ok := tt.AccessByRole(ui.RoleOption, label)
 	if !ok || !option.Selected || option.Offscreen {
 		t.Fatal("the clipped command lost its full accessible name or selection", option)
@@ -250,7 +250,7 @@ func TestOverviewCommandPaletteReloginReview(t *testing.T) {
 	if a.palette.Open || !a.reloginOverviewOpen || managed != 0 || a.browserRelogin != nil {
 		t.Fatal("held Enter should stop at the existing re-login account picker")
 	}
-	row := "Re-login guide · codex / side"
+	row := ("Re-login guide" + a.separator() + "codex / side")
 	if !tt.Focused(row) {
 		t.Fatal("re-login picker did not focus its first account")
 	}

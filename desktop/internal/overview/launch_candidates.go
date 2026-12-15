@@ -165,7 +165,7 @@ func (a *App) launchAdviceDetail(r *launchAdvice) string {
 func (a *App) launchAdviceText(r *launchAdvice, form timeForm) string {
 	reason := a.text("launchReason_" + r.Reason)
 	if r.Limiting != "" {
-		reason += " (" + windowName(Window{ID: r.Limiting}) + ")"
+		reason += " (" + a.windowName(Window{ID: r.Limiting}) + ")"
 	}
 	parts := []string{reason}
 	switch {
@@ -195,5 +195,5 @@ func (a *App) launchAdviceText(r *launchAdvice, form timeForm) string {
 	if r.incompleteTiming {
 		parts = append(parts, a.text("launchTimingIncomplete"))
 	}
-	return strings.Join(parts, " · ")
+	return strings.Join(parts, a.separator())
 }

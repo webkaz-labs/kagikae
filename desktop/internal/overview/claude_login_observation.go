@@ -175,7 +175,7 @@ func (a *App) claudeDeadlineText(o *claudeLoginObservation, form timeForm) strin
 	var status string
 	switch o.State {
 	case "dated":
-		status = a.text("claudeSharedDeadline") + " · " + minuteTime(o.LatestExpiresAt, form)
+		status = a.text("claudeSharedDeadline") + a.separator() + minuteTime(o.LatestExpiresAt, form)
 	case "date_not_reported":
 		status = a.text("claudeDeadlineNotReported")
 	case "not_observed":
@@ -183,11 +183,11 @@ func (a *App) claudeDeadlineText(o *claudeLoginObservation, form timeForm) strin
 	case "unverified":
 		status = a.text("claudeDeadlineUnverified")
 		if reason := a.text("claudeDeadlineReason:" + o.Reason); reason != "" {
-			status += " · " + reason
+			status += a.separator() + reason
 		}
 		return status
 	default:
 		return a.text("claudeDeadlineUnverified")
 	}
-	return status + " · " + a.text("claudeDeadlineObserved") + " · " + minuteTime(o.ObservedAt, form)
+	return status + a.separator() + a.text("claudeDeadlineObserved") + a.separator() + minuteTime(o.ObservedAt, form)
 }

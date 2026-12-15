@@ -247,14 +247,14 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			readBase := a.rowLabel(activity.Row{Kind: activity.ToolRequest, Label: "read"}) + " / " + a.resultLabel(activity.Row{Kind: activity.ToolRequest})
 			readNames := map[string]bool{}
 			for _, node := range tt.AccessAll() {
-				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, readBase+" · ") {
+				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, readBase+a.separator()) {
 					readNames[node.Name] = true
 				}
 			}
 			firstRead := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &earlier}
 			secondRead := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at}
 			nameFor := func(row activity.Row) string {
-				return a.rowLabel(row) + " / " + a.resultLabel(row) + " · " + a.timeLabel(row)
+				return a.rowLabel(row) + " / " + a.resultLabel(row) + a.separator() + a.timeLabel(row)
 			}
 			if len(readNames) != 2 || !readNames[nameFor(firstRead)] || !readNames[nameFor(secondRead)] {
 				t.Fatalf("same action rows are not distinguished by their recorded times: %+v", readNames)
@@ -336,7 +336,7 @@ func TestCurrentRecordAccessibleNamesIncludeEventTimeEnglish(t *testing.T) {
 	first := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &earlier}
 	second := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at}
 	nameFor := func(row activity.Row) string {
-		return a.rowLabel(row) + " / " + a.resultLabel(row) + " · " + a.timeLabel(row)
+		return a.rowLabel(row) + " / " + a.resultLabel(row) + a.separator() + a.timeLabel(row)
 	}
 	for _, name := range []string{nameFor(first), nameFor(second)} {
 		if node, ok := tt.AccessByRole(ui.RoleButton, name); !ok || node.Name != name {
@@ -540,7 +540,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 					a.summary(a.projections[0]),
 					a.text("Theme not obtained", "テーマ未取得"),
 					a.text("Observation gap", "観測の欠落"),
-					a.text("Saved records from the app's launching Codex session · Selected account link unverified", "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
+					a.text(("Saved records from the app's launching Codex session" + a.separator() + "Selected account link unverified"), "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
 				} {
 					if !tt.HasText(label) {
 						t.Fatal("unknown context or approved evidence missing", label)
@@ -675,7 +675,7 @@ func TestCurrentDigestCategoryOpensFilteredRecords(t *testing.T) {
 				if node.Role == ui.RoleHeading && node.Name == "読み込み・検索の記録 15 件" {
 					groups++
 				}
-				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "観測の欠落 · ") {
+				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "観測の欠落、") {
 					if groups != gaps+1 {
 						t.Fatal("gap lost its source position", groups, gaps)
 					}

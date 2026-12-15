@@ -155,12 +155,12 @@ func TestQuotaWatchContractMatchesCLI(t *testing.T) {
 				{{id: "five_hour", state: "reset_continuity_unknown"}, {id: "seven_day", state: "flat", trend: 3}},
 				{{id: "five_hour", state: "reset_continuity_unknown"}, {id: "seven_day", state: "flat", trend: 3}},
 			}[k],
-			advice: watchContractAdvice{reason: "exhausted", limiting: "five_hour", required: both, recheck: codexAltReset, detail: "利用枠を使い切りました (5h) · 利用枠の取得 "},
+			advice: watchContractAdvice{reason: "exhausted", limiting: "five_hour", required: both, recheck: codexAltReset, detail: "利用枠を使い切りました (5h)、利用枠の取得 "},
 		}
 		if k == 2 {
 			codexAlt.windows[0].reset = time.Time{}
 			codexAlt.history[0] = watchContractHistory{"five_hour", 1, at(k), 100, time.Time{}}
-			codexAlt.advice = watchContractAdvice{reason: "missing_reset", limiting: "five_hour", required: both, detail: "利用枠のリセット時刻は不明 (5h) · 利用枠の取得 "}
+			codexAlt.advice = watchContractAdvice{reason: "missing_reset", limiting: "five_hour", required: both, detail: "利用枠のリセット時刻は不明 (5h)、利用枠の取得 "}
 		}
 		if k == 3 {
 			codexAlt.history[0].points = 1
@@ -375,7 +375,7 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 	}
 	if w.advice.detail != "" {
 		detail := a.launchAdviceDetail(advice)
-		if !strings.HasPrefix(detail, w.advice.detail) || strings.Contains(detail, " · "+strings.Split(a.text("launchRecheck"), " %s")[0]+" ") != !w.advice.recheck.IsZero() {
+		if !strings.HasPrefix(detail, w.advice.detail) || strings.Contains(detail, a.separator()+strings.Split(a.text("launchRecheck"), " %s")[0]+" ") != !w.advice.recheck.IsZero() {
 			fail("launch advice details %q, want start %q and a next check %t", detail, w.advice.detail, !w.advice.recheck.IsZero())
 		}
 	}

@@ -864,7 +864,7 @@ func (a *App) fixtureBindings(c *ui.Context) {
 	for _, pin := range a.fixture.pins {
 		projectBindingRow(c, pin.directory, pin.directory, func() {
 			ui.Text(c, "claude / "+pin.account).FontSize(t.Rem(.85))
-			ui.Text(c, "·").TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, strings.TrimSpace(a.separator())).TextColor(t.TextMuted).AccessHidden(true)
 			ui.Text(c, a.text("bindingMode:"+pin.mode)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			if pin.missing {
 				ui.Text(c, a.text("missingFixture")).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
@@ -925,7 +925,7 @@ func (a *App) savedExpiryText(row Account, form timeForm) string {
 		if a.live && row.Credential == "" {
 			return ""
 		}
-		return a.text("savedAuthNoEstimate") + " · " + a.text("codexSavedAuthNoEstimate")
+		return a.text("savedAuthNoEstimate") + a.separator() + a.text("codexSavedAuthNoEstimate")
 	}
 	return a.text("savedAuthNoEstimate")
 }
@@ -971,14 +971,14 @@ func (a *App) loginStatusText(row Account, form timeForm) string {
 		return status
 	}
 	if row.Tool == "codex" {
-		status = a.text("codexManagedLogin") + " · " + a.codexLoginLabel(row)
+		status = a.text("codexManagedLogin") + a.separator() + a.codexLoginLabel(row)
 	}
 	if at := a.quotaAuthenticationAt(row, a.Now()); !at.IsZero() {
 		evidence := a.text("quotaRequestAuthAccepted")
 		if row.LiveFileStatus == quotaLiveFileSampled {
 			evidence = a.text("quotaLiveFileSampled")
 		}
-		status += " · " + evidence + " · " + secondsTime(at, form)
+		status += a.separator() + evidence + a.separator() + secondsTime(at, form)
 	}
 	return status
 }
@@ -1016,8 +1016,8 @@ func (a *App) sharedLoginText(row Account, form timeForm) string {
 		}
 		return ""
 	}
-	updated := a.text("claudeSharedLoginUpdated") + " · " + minuteTime(selected, form)
-	return updated + " · " + a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
+	updated := a.text("claudeSharedLoginUpdated") + a.separator() + minuteTime(selected, form)
+	return updated + a.separator() + a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
 }
 
 func (a *App) credentialDescription(row Account) string {
@@ -1055,5 +1055,5 @@ func (a *App) credentialText(row Account, form timeForm) string {
 	} else {
 		fields = append(fields, login)
 	}
-	return strings.Join(fields, " · ")
+	return strings.Join(fields, a.separator())
 }

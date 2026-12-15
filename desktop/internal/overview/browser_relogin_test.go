@@ -611,7 +611,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	oldInventory := receiveUpdate(t, updates)
 	a.Manage = func() { t.Fatal("inline relogin opened Management") }
 	view := ui.NewTester(a.View, 450, 500)
-	keyLabel := a.text("reloginGuide") + " · codex / main"
+	keyLabel := a.text("reloginGuide") + (a.separator() + "codex / main")
 	if err := view.Click(keyLabel); err != nil {
 		t.Fatal(err)
 	}
@@ -721,7 +721,7 @@ func TestClaudeBrowserApplyFromOverviewSummary(t *testing.T) {
 				}
 			}
 			overview := ui.NewTester(a.View, 360, 600)
-			accountLabel := a.text("reloginGuide") + " · claude / side"
+			accountLabel := a.text("reloginGuide") + (a.separator() + "claude / side")
 			click(overview, a.text("reloginAction"))
 			click(overview, accountLabel)
 			guide := ui.NewTester(a.ManagementView, 360, 700)
@@ -897,9 +897,9 @@ func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
 			if tool == "codex" {
 				apply = a.text("reloginBrowserStart")
 			}
-			keyLabel := a.text("reloginGuide") + " · " + tool + " / side"
+			keyLabel := a.text("reloginGuide") + a.separator() + tool + " / side"
 			click(keyLabel)
-			if !view.HasText(a.text("reloginAction")+" · "+tool+" / side") || !view.Focused(review) ||
+			if !view.HasText(a.text("reloginAction")+a.separator()+tool+" / side") || !view.Focused(review) ||
 				view.HasText(apply) || len(requests) != 0 || a.selected != tool+"/main" {
 				t.Fatal("account key did not open the exact target with read-only review focused", view.Texts())
 			}

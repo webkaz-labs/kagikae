@@ -85,7 +85,7 @@ func (a *App) closeInlineRelogin() {
 
 func (a *App) inlineReloginPanel(c *ui.Context, row Account, background OverviewBackground) {
 	t := c.Theme()
-	title := a.text("reloginAction") + " · " + row.Tool + " / " + row.Name
+	title := a.text("reloginAction") + a.separator() + row.Tool + " / " + row.Name
 	fill, edge := overviewRaisedSurface(c, background)
 	_, height := c.Size()
 	ui.Overlay(c, func() {
@@ -138,7 +138,7 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 							a.claudeTerminalReloginView(c, row, true)
 						}
 						if a.canBrowserRelogin(row) {
-							credential := a.reloginScopeText(row.Tool, a.browserReloginScope(row, true), "reloginInlineScope") + " · " + a.credentialSummary(row)
+							credential := a.reloginScopeText(row.Tool, a.browserReloginScope(row, true), "reloginInlineScope") + a.separator() + a.credentialSummary(row)
 							if row.Tool == "codex" {
 								// The managed login status does not describe the ordinary login.
 								if a.browserReloginScope(row, true) != browserGlobalScope {
@@ -390,7 +390,7 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []reloginState) {
 		if ordinary {
 			labels = append(labels, a.text("reloginOrdinaryClaudeDue"))
 		}
-		label = strings.Join(labels, " · ")
+		label = strings.Join(labels, a.separator())
 	}
 	reloginIconButton(c.Key(key), label, len(candidates) != 0).
 		Role(ui.RoleDisclosure).Expanded(a.reloginOverviewOpen).Description(a.text("reloginScope")).
@@ -406,7 +406,7 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []reloginState) {
 // reloginOverviewStatus is the account's status text, its parts joined.
 func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
 	parts, _ := a.reloginOverviewStatusParts(row, savedWarning, false)
-	return strings.Join(parts, " · ")
+	return strings.Join(parts, a.separator())
 }
 
 // reloginOverviewStatusParts is the status as its parts. savedOnly says the
@@ -461,12 +461,12 @@ func (a *App) reloginOverviewList(c *ui.Context, states []reloginState) {
 		ui.Column(c).FillWidth().Padding(0, t.Space(2), t.Space(2)).Gap(t.Space(1)).Children(func() {
 			for _, state := range states {
 				row := state.row
-				label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
+				label := a.text("reloginGuide") + a.separator() + row.Tool + " / " + row.Name
 				key := reloginSummaryRowPrefix + row.key()
 				description := a.credentialDescription(row)
 				quotaRejected := a.live && row.Tool == "codex" && row.RequestAuthentication == quotaRequestAuthRejected
 				if quotaRejected {
-					description += " · " + a.text("quotaRowAuthRejected")
+					description += a.separator() + a.text("quotaRowAuthRejected")
 				}
 				ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Padding(t.Space(1.5)).Background(t.Surface).
 					Label(label).Description(description).FocusBind(&a.focusTarget, key).
@@ -510,7 +510,7 @@ func (a *App) reloginOverviewList(c *ui.Context, states []reloginState) {
 							parts = append(parts, a.text("quotaRowAuthRejected"))
 						}
 						if len(parts) != 0 {
-							ui.Text(c, strings.Join(parts, " · ")).FillWidth().FontSize(t.Rem(.75)).TextColor(color)
+							ui.Text(c, strings.Join(parts, a.separator())).FillWidth().FontSize(t.Rem(.75)).TextColor(color)
 						}
 					})
 				})

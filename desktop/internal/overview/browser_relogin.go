@@ -966,7 +966,7 @@ func (a *App) browserReloginHeader(c *ui.Context) {
 		ui.Text(c, action.key).Bold()
 		a.browserReloginPendingView(c, action, &a.managementFocusTarget)
 	} else if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+action.key {
-		ui.Text(c, action.key+" · "+a.reloginScopeText(action.tool(), action.reviewedScope(), action.status)).Role(ui.RoleStatus)
+		ui.Text(c, action.key+a.separator()+a.reloginScopeText(action.tool(), action.reviewedScope(), action.status)).Role(ui.RoleStatus)
 	}
 }
 

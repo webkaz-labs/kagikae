@@ -25,7 +25,7 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 		},
 		{
 			"Japanese", true, "Claude 親セッション", "保存した作業記録を開く", "サブエージェント", "サブエージェントの保存記録一覧",
-			"サブエージェント 1 の保存記録を表示", "サブエージェント 2 の保存記録を表示", "サブエージェント 16 の保存記録を表示", "コマンド, 記録 " + expectedLocalTime(t, "2026-11-21T02:01:00Z") + ", ツールエラーの記録あり", "この試行で取得できるサブエージェントは1件です",
+			"サブエージェント 1 の保存記録を表示", "サブエージェント 2 の保存記録を表示", "サブエージェント 16 の保存記録を表示", "コマンド, 記録 " + expectedLocalTime(t, "2026-11-21T02:01:00Z") + ", ツールエラーの記録あり", "この試行で取得できるサブエージェントは 1 件です",
 			"サブエージェント 16 の保存記録", "起動の記録あり・結果不明", "Claude 親セッションの保存記録", "直属の起動記録 16 件", "Herdr の観測", "サブエージェント取得枠を使用済み",
 			"親の記録が変わったため、サブエージェントを確認できませんでした。",
 		},
@@ -75,8 +75,8 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			last, lastOK := view.AccessByRole(ui.RoleButton, tc.last)
 			parentRow, parentOK := view.AccessByRole(ui.RoleGroup, tc.parentRow)
 			limit, limitOK := view.AccessByRole(ui.RoleStatus, tc.limit)
-			visibleTime := tc.launch + " · " + at.Local().Format("01/02 15:04")
-			exactTime := visibleTime + " · " + at.Local().Format("2006-01-02 15:04:05.999999999") + " · " + tc.launchSource
+			visibleTime := tc.launch + a.separator() + at.Local().Format("01/02 15:04")
+			exactTime := visibleTime + a.separator() + at.Local().Format("2006-01-02 15:04:05.999999999") + a.separator() + tc.launchSource
 			if !viewportOK || !firstOK || !secondOK || !lastOK || !parentOK || parentRow.Offscreen ||
 				!limitOK || limit.Offscreen || limit.Bounds.Y+limit.Bounds.H > first.Bounds.Y || !first.Focusable || !second.Focusable ||
 				first.Offscreen || second.Offscreen || !last.Offscreen ||

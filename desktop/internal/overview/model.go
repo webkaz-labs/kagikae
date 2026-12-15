@@ -469,7 +469,16 @@ func windowName(w Window) string {
 	if w.Minutes > 0 {
 		return duration(time.Duration(w.Minutes) * time.Minute)
 	}
-	return "—"
+	return ""
+}
+
+// windowName names the window in a heading; a window with neither a known id
+// nor a duration has the missing-value mark, which depends on the language.
+func (a *App) windowName(w Window) string {
+	if name := windowName(w); name != "" {
+		return name
+	}
+	return a.text("missingValue")
 }
 
 // UnmarshalJSON requires a measured percentage; omission is unknown, not zero.

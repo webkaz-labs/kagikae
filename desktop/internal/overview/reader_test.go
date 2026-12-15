@@ -549,7 +549,7 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if !a.managementLoading || !visible || !stillVisible || before.Bounds != during.Bounds {
 		t.Fatal("refreshing the same project must preserve the bindings control position", before.Bounds, during.Bounds)
 	}
-	if link, shown := tt.AccessByRole(ui.RoleButton, a.text("inspectAccount")+" · claude / side"); !shown || !link.Disabled {
+	if link, shown := tt.AccessByRole(ui.RoleButton, a.text("inspectAccount")+(a.separator()+"claude / side")); !shown || !link.Disabled {
 		t.Fatal("the remembered binding account should stay visible and disabled during refresh", link)
 	}
 	receiveUpdate(t, updates)()

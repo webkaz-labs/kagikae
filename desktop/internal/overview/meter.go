@@ -96,7 +96,7 @@ func switchUsageKey(row Account) switchUsageObservation {
 }
 
 type quotaUpdate struct {
-	icon, reason, recordingTime string
+	icon, reason, recordingTime, separator string
 }
 
 func (update quotaUpdate) text() string {
@@ -106,7 +106,7 @@ func (update quotaUpdate) text() string {
 	if update.recordingTime == "" {
 		return update.reason
 	}
-	return update.reason + " · " + update.recordingTime
+	return update.reason + update.separator + update.recordingTime
 }
 
 // quotaReasonUpdate is the indicator and text of the row's reason when its
@@ -129,6 +129,12 @@ func (a *App) quotaReasonUpdate(row Account, state string, now time.Time) (quota
 // Snapshot publication and client response times describe different events,
 // especially when a collector replays a cache.
 func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
+	update := a.quotaRowUpdateParts(row, now)
+	update.separator = a.separator()
+	return update
+}
+
+func (a *App) quotaRowUpdateParts(row Account, now time.Time) quotaUpdate {
 	var reasonShown quotaUpdate
 	reasonUpdate := func(state string) bool {
 		var ok bool
@@ -151,7 +157,7 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 	case row.RequestAuthentication == quotaRequestAuthRejected:
 		update = quotaUpdate{icon: "warning", reason: a.text("quotaRowAuthRejected")}
 		if source := a.retainedQuotaSource(display.Usage); source != "" {
-			update.reason += " · " + source
+			update.reason += a.separator() + source
 		}
 		return update
 	case a.awaitingWatchQuota(row):
@@ -167,7 +173,7 @@ func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
 	case providerWatch && row.QuotaState == "credential_changed":
 		update = quotaUpdate{icon: "info", reason: a.text("quotaRowCredentialChanged")}
 		if row.Usage != nil && row.Usage.Observation != nil && row.Usage.Observation.Delivery == "cache_replay" {
-			update.reason += " · " + a.text("quotaRowReplay")
+			update.reason += a.separator() + a.text("quotaRowReplay")
 		}
 		return update
 	case providerWatch && providerLabel != "":
@@ -266,7 +272,7 @@ func (a *App) quotaEvidenceTime(reading *Reading, layout string) string {
 }
 
 func (a *App) quotaRecordingTimeDetails(reading *Reading) string {
-	return a.quotaEvidenceTime(reading, localDateTimePrecise) + " · " +
+	return a.quotaEvidenceTime(reading, localDateTimePrecise) + a.separator() +
 		a.text("quotaFileUpdated") + " " + reading.ObservedAt.Local().Format(localDateTimePrecise)
 }
 
@@ -312,7 +318,7 @@ func (a *App) meterOwner(row Account) string {
 
 func (a *App) meterBar(c *ui.Context, owner string, w Window, old, held bool) ui.Element {
 	value := usagePercent(w.Used) + " " + a.text("used")
-	label := owner + " " + windowName(w) + " " + value
+	label := owner + " " + a.windowName(w) + " " + value
 	bar := ui.Progress(c, w.Used/100).FillWidth().TextColor(meterColor(c, w, held)).
 		Background(c.Theme().Border).Label(label).Value(value).IgnoreInput(true)
 	if old {
@@ -394,13 +400,13 @@ func (a *App) statuslineConflictHint(row Account, id string, now time.Time) stri
 			return hint
 		}
 		if s := conflict.StaleReading; s != nil && !s.ResetsAt.IsZero() && !s.ResetsAt.After(now) {
-			return a.text("earlyResetEnded") + " · " + a.recordedResetDescription(conflict.ResetsAt, exactForm)
+			return a.text("earlyResetEnded") + a.separator() + a.recordedResetDescription(conflict.ResetsAt, exactForm)
 		}
 		return a.text("unknown")
 	}
-	hint := a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(conflict.ResetsAt, exactForm)
+	hint := a.text("statuslineConflictHint") + a.separator() + a.recordedResetDescription(conflict.ResetsAt, exactForm)
 	if previous := a.lastStatuslineReading(row, conflict, now, true, exactForm); previous != "" {
-		hint += " · " + previous
+		hint += a.separator() + previous
 	}
 	return hint
 }
@@ -413,9 +419,9 @@ func (a *App) earlyResetHint(conflict windowConflict, now time.Time) string {
 	if !ok {
 		return ""
 	}
-	return a.text("earlyResetStale") + " " + usagePercent(stale.Used) + " · " + a.text("observed") + " " +
-		a.exactMinuteTime(conflict.StaleReading.ObservedAt) + " · " + a.recordedResetDescription(stale.ResetsAt, exactForm) + "\n" +
-		fmt.Sprintf(a.text("earlyResetUnconfirmed"), usagePercent(unconfirmed.Used)) + " · " + a.text("observed") + " " +
+	return a.text("earlyResetStale") + " " + usagePercent(stale.Used) + a.separator() + a.text("observed") + " " +
+		a.exactMinuteTime(conflict.StaleReading.ObservedAt) + a.separator() + a.recordedResetDescription(stale.ResetsAt, exactForm) + "\n" +
+		fmt.Sprintf(a.text("earlyResetUnconfirmed"), usagePercent(unconfirmed.Used)) + a.separator() + a.text("observed") + " " +
 		a.exactMinuteTime(conflict.Unconfirmed.ObservedAt)
 }
 
@@ -432,7 +438,7 @@ func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now ti
 	}
 	percent := usagePercent(window.Used)
 	if includeObservedAt {
-		return a.text("previousReading") + " " + percent + " · " + a.text("observed") + " " + a.observedTime(previous.ObservedAt, form)
+		return a.text("previousReading") + " " + percent + a.separator() + a.text("observed") + " " + a.observedTime(previous.ObservedAt, form)
 	}
 	return a.text("previous") + " " + percent
 }
@@ -468,7 +474,7 @@ func (a *App) overviewPeriodView(c *ui.Context, p overviewPeriod) {
 	countingDown := p.countdown > 0
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
-			caption := ui.Text(c, windowName(p.window)).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			caption := ui.Text(c, a.windowName(p.window)).SingleLine().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			if countingDown {
 				caption.Shrink(0)
 			} else {
@@ -505,7 +511,7 @@ func (a *App) overviewResetCountdown(c *ui.Context, remaining time.Duration, des
 	t := c.Theme()
 	countdown := compactDuration(remaining)
 	if a.Japanese {
-		countdown = japaneseResetDuration.Replace(countdown)
+		countdown = japaneseResetDuration(countdown)
 	}
 	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(.25)).TextColor(t.TextMuted).Children(func() {
 		ui.Icon(c, actionIcons["clock"]).Size(t.Rem(.72), t.Rem(.72)).Shrink(0).IgnoreInput(true).AccessHidden(true)
@@ -519,7 +525,7 @@ func (a *App) overviewReachedMeter(c *ui.Context, p overviewPeriod) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(t.Space(.5)).
 			FontSize(t.Rem(.85)).Children(func() {
-			ui.Text(c, windowName(p.window)).SingleLine().Shrink(0).TextColor(t.TextMuted)
+			ui.Text(c, a.windowName(p.window)).SingleLine().Shrink(0).TextColor(t.TextMuted)
 			ui.Text(c, p.reset).SingleLine().Shrink(0).TextColor(color).Description(p.description).Tooltip(p.description)
 			ui.Text(c, p.value).SingleLine().Shrink(0).Bold().TextColor(color)
 		})
@@ -537,7 +543,7 @@ func (a *App) overviewResetMeter(c *ui.Context, w Window, nextResetHint string) 
 	status := a.text("quotaResetElapsed")
 	description := a.recordedResetDescription(w.ResetsAt, exactForm)
 	if nextResetHint != "" {
-		description += " · " + nextResetHint
+		description += a.separator() + nextResetHint
 	}
 	color, track := t.TextMuted, t.Border
 	if c.Preferences().HighContrast {
@@ -546,14 +552,14 @@ func (a *App) overviewResetMeter(c *ui.Context, w Window, nextResetHint string) 
 	inlineTrack := c.Preferences().TextScale > 1
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(color).Children(func() {
-			ui.Text(c, windowName(w)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
+			ui.Text(c, a.windowName(w)).SingleLine().Shrink(0).FontSize(t.Rem(.85))
 			if inlineTrack {
 				overviewEmptyTrack(c, track).Grow(1).MinWidth(0)
 			} else {
 				ui.Box(c).Grow(1).AccessHidden(true)
 			}
 			ui.Icon(c, actionIcons["refresh"]).Size(t.Rem(.85), t.Rem(.85)).Shrink(0).
-				Role(ui.RoleImage).Label(windowName(w) + " " + status).Description(description).Tooltip(status + " · " + description)
+				Role(ui.RoleImage).Label(a.windowName(w) + " " + status).Description(description).Tooltip(status + a.separator() + description)
 		})
 		if !inlineTrack {
 			overviewEmptyTrack(c, track).FillWidth()
@@ -612,7 +618,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					if w.Used < 100 {
 						label.SingleLine()
 						if a.live && !a.localQuotaOnly() && row.QuotaState != "" {
-							label.Tooltip(a.text("limitEstimate") + " · " + a.forecastUnavailableReason(row, w, now))
+							label.Tooltip(a.text("limitEstimate") + a.separator() + a.forecastUnavailableReason(row, w, now))
 						}
 					}
 					return label
@@ -624,11 +630,11 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					}
 					header.Children(func() {
 						if estimate != "" {
-							ui.Text(c, windowName(w)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+							ui.Text(c, a.windowName(w)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 							ui.Text(c, estimate).Grow(1).MinWidth(0).Bold().FontSize(t.Rem(.85)).
 								Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
 						} else {
-							heading := windowName(w)
+							heading := a.windowName(w)
 							if w.Used >= 100 && !old {
 								heading += " " + a.text("resetHeading")
 							} else if status != "" {
@@ -642,7 +648,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 						if !percentByMeter {
 							used := usagePercent(w.Used)
 							if old && w.Used >= 100 {
-								used = a.text("previous") + used
+								used = a.previousValue(used)
 							}
 							ui.Text(c, used).Bold().FontSize(t.Rem(.85)).TextColor(color)
 						}
@@ -652,7 +658,7 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
 						if meterLine {
 							if inlinePeriod {
-								periodLabel(windowName(w)).Width(t.Rem(1.45)).Shrink(0)
+								periodLabel(a.windowName(w)).Width(t.Rem(1.45)).Shrink(0)
 							} else {
 								ui.Box(c).Width(t.Rem(1.45)).Shrink(0).AccessHidden(true)
 							}
@@ -721,9 +727,9 @@ func (a *App) resetDescription(w Window, now time.Time, old bool) string {
 		return a.recordedResetDescription(w.ResetsAt, exactForm)
 	}
 	if old {
-		return a.recordedResetDescription(w.ResetsAt, exactForm) + " · " + duration(w.ResetsAt.Sub(now))
+		return a.recordedResetDescription(w.ResetsAt, exactForm) + a.separator() + duration(w.ResetsAt.Sub(now))
 	}
-	return a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.exactMinuteTime(w.ResetsAt)
+	return a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + a.separator() + a.exactMinuteTime(w.ResetsAt)
 }
 
 func (a *App) recordedResetDescription(reset time.Time, form timeForm) string {

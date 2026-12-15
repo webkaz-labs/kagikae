@@ -167,11 +167,11 @@ func TestActivityAttentionOrdersTheListAndTheBandOpensTheParent(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleDisclosure, brokenOpen); ok {
 			t.Fatal("the failed child should start behind its closed section")
 		}
-		section, ok := tt.AccessByRole(ui.RoleDisclosure, a.text("Subagents (1)", "サブエージェント（1件）"))
+		section, ok := tt.AccessByRole(ui.RoleDisclosure, a.text("Subagents (1)", "サブエージェント（1 件）"))
 		if !ok {
 			t.Fatal("the closed subagent section is missing")
 		}
-		if want := "Broken" + a.text(" · ", "・") + a.text("Failed action", "実行失敗"); section.Description != want {
+		if want := "Broken" + a.text(a.separator(), "・") + a.text("Failed action", "実行失敗"); section.Description != want {
 			t.Fatalf("the closed section describes %q, want %q", section.Description, want)
 		}
 		band := a.text("Failed actions 1", "実行失敗 1 件")

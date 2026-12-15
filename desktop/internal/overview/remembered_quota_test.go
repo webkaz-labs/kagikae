@@ -310,9 +310,9 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				if err := view.Click(a.text("accountReadingDetails")); err != nil {
 					t.Fatal(err)
 				}
-				detail := "5h · " + a.rememberedQuotaDescription(period, now, shortForm)
+				detail := ("5h" + a.separator()) + a.rememberedQuotaDescription(period, now, shortForm)
 				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.text("observed")+" "+wantAt.Local().Format("01/02 15:04")) ||
-					view.HasText("5h · 50% used") == tc.superseded {
+					view.HasText(("5h"+a.separator()+"50% used")) == tc.superseded {
 					t.Errorf("detail %q: %v", detail, view.Texts())
 				}
 			})
@@ -652,12 +652,12 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			before := accountDisclosure(t, tt, name)
 			previous := "前回の記録 " + previousAt.Local().Format("01/02 15:04")
 			percent := usagePercent(tc.used)
-			value, reset := percent, "1分"
+			value, reset := percent, "1 分"
 			if tc.used == 100 {
-				value = a.text("previous") + percent
+				value = fmt.Sprintf(a.text("previousValue"), percent)
 				reset = a.text("resetHeading") + " " + a.localResetTime(oldWindow.ResetsAt, false)
 			}
-			if tt.HasText("—") || !tt.HasText(value) || tt.HasText(previous) || !tt.HasText(reset) || strings.Contains(before.Name, percent) ||
+			if tt.HasText(a.text("missingValue")) || !tt.HasText(value) || tt.HasText(previous) || !tt.HasText(reset) || strings.Contains(before.Name, percent) ||
 				!strings.Contains(before.Description, a.text("previousReading")+" "+percent) || !strings.Contains(before.Description, "1m") ||
 				!strings.Contains(before.Description, a.exactMinuteTime(previousAt)) ||
 				len(currentWindows(a.Accounts[0], now)) != 1 || a.overviewFrameDelay(now) != 30*time.Second {

@@ -62,7 +62,7 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 			overview := ui.NewTester(a.View, 360, 600)
 			row := a.Accounts[1]
 			label := a.approveInChromeLabel(row)
-			if !overview.HasText(a.text("reloginGuide") + " · claude / side") {
+			if !overview.HasText(a.text("reloginGuide") + (a.separator() + "claude / side")) {
 				t.Fatal("the row lost its key button", overview.Texts())
 			}
 			desc := a.approveInChromeDescription(row)

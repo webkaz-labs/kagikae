@@ -117,8 +117,8 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			short = append(short, a.text("sessionWait:"+flag))
 			full = append(full, a.text("sessionFlag:"+flag))
 		}
-		reason := strings.Join(short, " · ")
-		fullReason := strings.Join(full, " · ")
+		reason := strings.Join(short, a.separator())
+		fullReason := strings.Join(full, a.separator())
 		description := fullReason
 		var title, shortID string
 		tooltip, label := row.ThreadID, row.ThreadID
@@ -129,11 +129,11 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			title = shortID
 		} else {
 			title, tooltip = filepath.Base(*row.CWD), *row.CWD
-			label = title + " · " + fullReason
+			label = title + a.separator() + fullReason
 			if shortID != "" {
-				label += " · " + shortID
+				label += a.separator() + shortID
 			}
-			description = row.ThreadID + " · " + *row.CWD
+			description = row.ThreadID + a.separator() + *row.CWD
 		}
 		ui.ButtonBase(c.Key(fmt.Sprintf("%s@%p", key, report))).Role(ui.RoleButton).
 			Label(label).Description(description).FillWidth().Gap(t.Space(1)).
@@ -353,7 +353,7 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		if a.managedCallerActivityAvailable(observed.id, result) {
 			openActivity = func() { a.openManagedActivityFromList(observed.id, result, generation) }
 		}
-		a.sessionListRow(c, observed, strings.Join(links, " · "), openActivity)
+		a.sessionListRow(c, observed, strings.Join(links, a.separator()), openActivity)
 	}
 	a.sessionSearchFeedback(c.Key("managed-session-filter-feedback"), len(rows) > 0 && !matched)
 }
@@ -448,15 +448,15 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	if shortIDOnly {
 		label, title, titleTooltip = suffix, suffix, identifier
 	}
-	description := a.sessionStatusDescription(row) + " · " + identifier
+	description := a.sessionStatusDescription(row) + a.separator() + identifier
 	if row.cwd != nil {
-		description += " · " + *row.cwd
+		description += a.separator() + *row.cwd
 	}
 	if relationship != "" {
-		description += " · " + relationship
+		description += a.separator() + relationship
 	}
 	if row.stale {
-		description += " · " + a.text("sessionsStale")
+		description += a.separator() + a.text("sessionsStale")
 	}
 	disabled := a.mutationRunning() || a.collectionBusy
 	generation := a.sessionGeneration
@@ -505,7 +505,7 @@ func (a *App) sessionStatusDescription(row observedSession) string {
 			parts = append(parts, a.text("sessionFlag:"+flag))
 		}
 	}
-	return strings.Join(append(parts, a.sessionStatusLabel(row)), " · ")
+	return strings.Join(append(parts, a.sessionStatusLabel(row)), a.separator())
 }
 
 func (a *App) sessionStatusView(c *ui.Context, row observedSession, relationship string, compact bool) {

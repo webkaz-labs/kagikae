@@ -235,8 +235,8 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 		ui.List(c.Key("events"), &a.forecastList, len(events), func(i int) {
 			e := events[i]
 			tool, _, _ := strings.Cut(e.account, "/")
-			windowLabel := windowName(e.window)
-			name := strings.Replace(e.account, "/", " / ", 1) + " · " + windowLabel
+			windowLabel := a.windowName(e.window)
+			name := strings.Replace(e.account, "/", " / ", 1) + a.separator() + windowLabel
 			value, hint, color := a.forecastEstimateLabel(e.eta), a.text("conditionalPace"), t.Text
 			if e.rough {
 				value, _ = a.roughQuotaLimitLabel(e.eta, e.window.ResetsAt.Sub(now))
@@ -255,7 +255,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				value, hint = reached, a.resetDescription(e.window, now, false)
 				color = meterColor(c, e.window, false)
 			} else {
-				hint = usage + " " + a.text("used") + " · " + hint
+				hint = usage + " " + a.text("used") + a.separator() + hint
 				if beforeReset {
 					color = t.Warning
 				}
@@ -269,20 +269,20 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			// The same-pace condition is stated once, on the list.
 			spoken := value
 			if e.eta > 0 {
-				spoken += " · " + usage + " " + a.text("used")
+				spoken += a.separator() + usage + " " + a.text("used")
 				if e.rough {
-					spoken += " · " + a.text("forecastRoughBasis")
+					spoken += a.separator() + a.text("forecastRoughBasis")
 				}
 			}
 			if resetLine != "" {
-				spoken += " · " + resetLine
+				spoken += a.separator() + resetLine
 			}
 			if beforeReset {
-				spoken += " · " + a.text("usageStateBeforeReset")
+				spoken += a.separator() + a.text("usageStateBeforeReset")
 			}
 			trendHint := a.quotaTrendHint(e.trend)
 			if trendHint != "" {
-				spoken += " · " + trendHint
+				spoken += a.separator() + trendHint
 			}
 			tooltip := hint
 			if trendHint != "" {
@@ -292,7 +292,7 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 			open := func() {
 				a.openForecastDetail(forecastDetailRoute{account: e.account, event: key, windowLabel: windowLabel})
 			}
-			button := ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Label(name).Description(spoken+" · "+a.text("forecastOpenAccount")).
+			button := ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Label(name).Description(spoken+a.separator()+a.text("forecastOpenAccount")).
 				FocusBind(&a.focusTarget, key).OnClick(open)
 			if button.Hovered() {
 				button.Background(t.SurfaceHover)
@@ -347,23 +347,23 @@ func (a *App) outlookResetLine(e limitEvent, now time.Time) string {
 	}
 	line := a.text("reset") + " " + compactDuration(e.window.ResetsAt.Sub(now))
 	if e.eta == 0 {
-		line += " · " + a.localResetTime(e.window.ResetsAt, true)
+		line += a.separator() + a.localResetTime(e.window.ResetsAt, true)
 	}
 	return line
 }
 
 func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 	t := c.Theme()
-	window := windowName(event.window)
+	window := a.windowName(event.window)
 	eta, basis := forecastETALabel(event.eta), a.text("forecastAtCurrentPace")
 	if event.rough {
 		eta, _ = a.roughQuotaLimitLabel(event.eta, event.window.ResetsAt.Sub(a.Now()))
 		basis = a.text("forecastRoughBasis")
 	}
-	value := a.text("forecastNext") + " " + eta + " · " + window
+	value := a.text("forecastNext") + " " + eta + a.separator() + window
 	account := strings.Replace(event.account, "/", " / ", 1)
-	label := value + " · " + account
-	hint := a.text("forecastJumpToEstimate") + " · " + basis
+	label := value + a.separator() + account
+	hint := a.text("forecastJumpToEstimate") + a.separator() + basis
 	ui.ButtonBase(c).MaxWidthPercent(100).MinWidth(0).Radius(t.Radius).Padding(t.Space(1)).Background(t.SurfaceHover).
 		Label(label).Description(hint).Tooltip(label+"\n"+basis).
 		FocusBind(&a.focusTarget, forecastNextKey).OnClick(func() {

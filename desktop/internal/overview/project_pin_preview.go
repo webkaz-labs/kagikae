@@ -239,7 +239,7 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			providerMark(c, target.tool, 20)
 			ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-				change := fmt.Sprintf("%s / %s → %s", target.tool, target.beforeAccount, target.account)
+				change := fmt.Sprintf(a.text("pinPreviewChange"), target.tool, target.beforeAccount, target.account)
 				ui.Text(c, change).MinWidth(0).MaxWidthPercent(100).Bold().Label(label)
 				ui.Text(c, a.text("bindingMode:"+target.mode)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
@@ -259,7 +259,7 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
 		}
 		if plan.ReviewDigest != "" && a.Switcher != nil {
-			description := target.directory + " · " + label + " " + a.text("bindingMode:"+target.mode)
+			description := target.directory + a.separator() + label + " " + a.text("bindingMode:"+target.mode)
 			actionButtonBase(c.Key(pinApplyFocus), "check", a.text("pinApplyAction"), true).AlignSelf(ui.Start).
 				Description(description).Tooltip(description).
 				Background(t.Accent.Alpha(.14)).TextColor(t.Accent).

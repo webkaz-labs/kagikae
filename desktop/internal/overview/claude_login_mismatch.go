@@ -81,7 +81,7 @@ func (a *App) claudeLoginMismatchNotice() string {
 	}
 	line := "claude/" + finding.account + ": " + a.claudeLoginMismatchBadge(finding)
 	if finding.command != "" {
-		line += " · " + finding.command
+		line += a.separator() + finding.command
 	}
 	return line
 }

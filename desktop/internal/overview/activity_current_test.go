@@ -37,7 +37,7 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 	a.expanded[projection.Session.Ref] = true
 	tt := ui.NewTester(a.View, 450, 700)
 	localClock := currentFixture().Batch.ObservedAt.In(time.Local).Format("15:04")
-	for _, text := range []string{"現在のCodex", "呼出の記録", "応答の記録", "コード・未分類", "記録 " + localClock, localClock + " に観測", "アプリを起動した Codex セッションの保存記録"} {
+	for _, text := range []string{"現在の Codex", "呼出の記録", "応答の記録", "コード・未分類", "記録 " + localClock, localClock + " に観測", "アプリを起動した Codex セッションの保存記録"} {
 		if !tt.HasText(text) {
 			t.Fatal("current record presentation missing", text)
 		}
@@ -144,7 +144,7 @@ func TestCurrentReadCoalescingRetentionRefreshAndClose(t *testing.T) {
 	}
 	a.selected = &activitySelection{CurrentKey: activityRowKey(a.projections[0].Session.Ref, a.projections[0].Rows[0])}
 	a.RefreshCurrent()
-	if a.selected == nil || len(a.projections) != 1 || !a.current.loading || a.current.workingDirectory != fixture.WorkingDirectory || a.currentStatus() != "Previous records · refreshing…" {
+	if a.selected == nil || len(a.projections) != 1 || !a.current.loading || a.current.workingDirectory != fixture.WorkingDirectory || a.currentStatus() != ("Previous records"+a.separator()+"refreshing…") {
 		t.Fatal("refresh lost previous records or freshness label")
 	}
 	<-a.current.done
@@ -241,7 +241,7 @@ func TestCurrentPendingEmptyUnavailableAndFocusThrottle(t *testing.T) {
 	result := currentFixture()
 	result.Batch.Events = nil
 	projection, _ := currentActivityProjection(result)
-	if got := a.summary(projection); got != "No tool records in the bounded read · incomplete evidence" {
+	if got := a.summary(projection); got != ("No tool records in the bounded read" + a.separator() + "incomplete evidence") {
 		t.Fatal(got)
 	}
 	a.projections = []activity.Projection{{Availability: activity.Unavailable}}

@@ -93,12 +93,12 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 						Tooltip(label).FocusBind(&a.focusTarget, "activity-overview").OnClick(a.ReturnOverview)
 				}
 				if a.current != nil {
-					title := a.text("Current Codex", "現在のCodex")
+					title := a.text("Current Codex", "現在の Codex")
 					if a.returnToSession != nil && !a.backToList {
 						title = a.text("Saved activity", "作業記録")
 					}
 					if a.fromDesktopLink {
-						title = a.text("Saved Codex activity", "Codexの保存作業記録")
+						title = a.text("Saved Codex activity", "Codex の保存作業記録")
 					}
 					ui.Text(c, title).Bold().Grow(1).MinWidth(0).FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(1)
 					label := a.text("Refresh", "再取得")
@@ -126,9 +126,9 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 				} else {
 					title := a.text("Activity preview / Fictional data", "タイムライン試作・架空データ")
 					if a.scenario == "claude-saved" {
-						title = a.text("Claude saved work records · Fictional", "Claudeの保存作業記録・架空データ")
+						title = a.text("Claude saved work records · Fictional", "Claude の保存作業記録・架空データ")
 					} else if a.scenario == codexMetadataScenario {
-						title = a.text("Codex session tree · Fictional", "Codexのセッションツリー・架空データ")
+						title = a.text("Codex session tree · Fictional", "Codex のセッションツリー・架空データ")
 					}
 					ui.Text(c, title).Bold().Grow(1).MinWidth(0).FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(1)
 					if a.returnToTool == nil {
@@ -162,7 +162,7 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 					ui.Text(c, a.currentStatus()).FillWidth().FontSize(t.Rem(.73)).Role(ui.RoleStatus)
 				}
 			} else if a.scenario == "claude-state" {
-				ui.Text(c, a.text("Claude session observations", "Claudeの状態観測")).FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+				ui.Text(c, a.text("Claude session observations", "Claude の状態観測")).FontSize(t.Rem(.78)).TextColor(t.TextMuted)
 			} else if a.scenario == codexMetadataScenario {
 				ui.Text(c, a.text("Codex app-server · Session status", "Codex app-server・セッションの状態")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			} else if a.scenario != "claude-saved" || a.returnToTool == nil {
@@ -382,9 +382,9 @@ func (a *ActivityPreview) goToAttention() {
 func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
 	for _, item := range []struct{ id, en, ja string }{
 		{"parallel", "Parallel work", "並行作業"},
-		{codexMetadataScenario, "Codex session tree", "Codexのセッションツリー"},
-		{"claude-state", "Claude session observations", "Claudeの状態観測"},
-		{"claude-saved", "Claude saved work records", "Claudeの保存作業記録"},
+		{codexMetadataScenario, "Codex session tree", "Codex のセッションツリー"},
+		{"claude-state", "Claude session observations", "Claude の状態観測"},
+		{"claude-saved", "Claude saved work records", "Claude の保存作業記録"},
 		{"repair", "Failed command and correction", "実行失敗と修正"},
 		{"gap", "Observation gap and unfinished command", "観測の欠落と終了未観測"},
 		{"review", "Command exit 0 and ongoing report", "終了 0 と進行中の報告"},
@@ -404,7 +404,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 	}
 	t := c.Theme()
 	ref := group.projection.Session.Ref
-	heading := fmt.Sprintf(a.text("Subagents (%d)", "サブエージェント（%d件）"), len(group.children))
+	heading := fmt.Sprintf(a.text("Subagents (%d)", "サブエージェント（%d 件）"), len(group.children))
 	label := heading
 	if depth > 0 {
 		label = a.activitySessionName(group.projection.Session, true) + " / " + heading
@@ -430,7 +430,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 		if signalDescription != "" {
 			hints = append(hints, signalDescription)
 		}
-		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(strings.Join(hints, " · ")).
+		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(strings.Join(hints, a.separator())).
 			FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
 			OnClick(func() {
 				a.subagentsOpen[ref] = !open
@@ -631,14 +631,14 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				display = a.text("No observed actions", "観測した操作はありません")
 				shownKind = ""
 			}
-			description = timestamp + " · " + display + " · " + description
+			description = timestamp + a.separator() + display + a.separator() + description
 			warnings := a.activityWarnings(p, sharedCoverage, shownKind)
 			warning = strings.Join(warnings, a.text(" · ", "・"))
 			if sharedCoverage {
 				warnings = append(warnings, a.text("Observation gap", "観測に欠落"))
 			}
 			if len(warnings) != 0 {
-				description += " · " + strings.Join(warnings, a.text(" · ", "・"))
+				description += a.separator() + strings.Join(warnings, a.text(" · ", "・"))
 			}
 		} else {
 			display = a.rowLabel(last)
@@ -707,7 +707,7 @@ func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Ses
 			a.focusTarget = "activity-back"
 		}
 	}
-	accessibleLabel := label + " · " + a.timeLabel(row)
+	accessibleLabel := label + a.separator() + a.timeLabel(row)
 	description := a.text("Open recorded metadata", "記録の詳細を開く")
 	if showGap {
 		description = a.gapReason() + a.text(" · ", "") + description
@@ -788,7 +788,7 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 				label = a.text("Action started", "操作開始の記録")
 			}
 			if row.Count > 1 && event.Label != "" {
-				label += " · " + event.Label
+				label += a.separator() + event.Label
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				timestamp := ui.Text(c, recordTime).FontSize(t.Rem(.74)).TextColor(t.TextMuted)

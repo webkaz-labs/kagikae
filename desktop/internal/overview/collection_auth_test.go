@@ -158,7 +158,7 @@ func TestSavedCredentialListTimePrecedesQueuedPresentation(t *testing.T) {
 func TestQuotaCredentialChangeIsDescribedNeutrally(t *testing.T) {
 	for _, tc := range []struct{ name, reading, want string }{
 		{"fresh Codex login", `"delivery":"remote_response","time_basis":"client_response","at":"2026-11-17T00:00:00Z"`, "認証情報の変更を検出"},
-		{"cache replay", `"delivery":"cache_replay","time_basis":"unknown"`, "認証情報の変更を検出 · 新しい応答なし"},
+		{"cache replay", `"delivery":"cache_replay","time_basis":"unknown"`, "認証情報の変更を検出、新しい応答なし"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const prefix = `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":"2026-11-17T00:00:00Z","selection_state":"unknown","accounts":[`
@@ -206,10 +206,10 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		a.Japanese = i == 1
 		view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
 		cached := []string{"Saved reading", "保存済みの記録"}[i]
-		update := want + " · " + cached
+		update := want + a.separator() + cached
 		description := accountDisclosure(t, view, "claude / main").Description
 		readingTime := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04")
-		glyph, ok := view.Find(update + " · " + readingTime)
+		glyph, ok := view.Find(update + a.separator() + readingTime)
 		if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); got != update ||
 			!ok || glyph.W != 14 || view.HasText(a.text("quotaRowCredentialChanged")) ||
 			!strings.Contains(description, update) || !strings.Contains(description, readingTime) {
@@ -237,7 +237,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		local.Source = "local"
 		rowWithLocal := row
 		rowWithLocal.Usage = &local
-		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(); got != want+" · "+a.text("quotaRetainedLocal") {
+		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(); got != want+a.separator()+a.text("quotaRetainedLocal") {
 			t.Fatalf("local reading lost its source: %q", got)
 		}
 		rowWithLocal.Usage = nil
@@ -546,8 +546,8 @@ func TestQuotaLiveFileStatusInNativeOverview(t *testing.T) {
 	for _, tc := range []struct {
 		name, row, want string
 	}{
-		{"outside selection", `"live_file_status":"outside_isolated_selection"`, "Codexの独立環境の選択対象外"},
-		{"unverified login", `"live_file_status":"file_login_unverified"`, "現在のCodex認証を確認できず"},
+		{"outside selection", `"live_file_status":"outside_isolated_selection"`, "Codex の独立環境の選択対象外"},
+		{"unverified login", `"live_file_status":"file_login_unverified"`, "現在の Codex 認証を確認できず"},
 		{"unknown flag", `"live_file_status":"CANARY"`, ""},
 		{"null flag", `"live_file_status":null`, ""},
 		{"inconsistent request", `"live_file_status":"file_login_unverified","request_authentication":"rejected"`, ""},
@@ -721,13 +721,13 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			row := a.Accounts[0]
 			row.Credential = "stale"
-			want := tc.badge + " · " + a.text("authSnapshot") + ": " + a.text("authStale")
+			want := tc.badge + a.separator() + a.text("authSnapshot") + ": " + a.text("authStale")
 			if got := a.reloginOverviewStatus(row, true); got != want {
 				t.Fatalf("re-login list lost its saved warning or file evidence: %q", got)
 			}
 			row.managedLogin = codexLoginObservation{codexLoginRequired, snapshot.ObservedAt}
-			want = a.text("codexLoginScope") + " · " + a.text("codexLoginRequired") +
-				" · " + a.text("authSnapshot") + ": " + a.text("authStale")
+			want = a.text("codexLoginScope") + a.separator() + a.text("codexLoginRequired") +
+				a.separator() + a.text("authSnapshot") + ": " + a.text("authStale")
 			if label, description, _ := a.quotaAuthLabel(row); label != a.text("codexLoginRequired") ||
 				!strings.Contains(description, tc.label) || a.reloginOverviewStatus(row, true) != want {
 				t.Fatalf("file evidence overrode managed login or its saved warning: %q, %q", label, description)
@@ -740,7 +740,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			auth := a.loginStatusDescription(a.Accounts[0])
 			verifiedAt := a.Accounts[0].Usage.Observation.At.Local().Format(localDateTimeSeconds)
-			if !strings.Contains(auth, tc.label+" · "+verifiedAt) || !strings.Contains(auth, "App Server") ||
+			if !strings.Contains(auth, tc.label+a.separator()+verifiedAt) || !strings.Contains(auth, "App Server") ||
 				!strings.Contains(auth, a.text("codexLoginUnverified")) || strings.Contains(auth, a.text("codexLoginSignedIn")) {
 				t.Fatalf("file response failed to preserve its time or asserted an active managed login: %q", auth)
 			}
@@ -763,7 +763,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if view.HasText(tc.label) || view.HasText(a.text("sourceCache")) || !view.HasText(a.text("sourceProvider")) || !view.HasText(tc.forecastLabel) {
 				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
 			}
-			if _, description, _ := a.quotaAuthLabel(a.Accounts[0]); !strings.Contains(description, a.text("quotaRequestAuthAccepted")+" · "+verifiedAt) ||
+			if _, description, _ := a.quotaAuthLabel(a.Accounts[0]); !strings.Contains(description, a.text("quotaRequestAuthAccepted")+a.separator()+verifiedAt) ||
 				!strings.Contains(description, a.text("codexLoginUnverified")) {
 				t.Fatalf("provider response and managed login need separate evidence: %q", description)
 			}
@@ -852,7 +852,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			row := a.Accounts[0]
 			label, description, _ := a.quotaAuthLabel(row)
 			if label != "" || strings.Contains(description, "Quota fetched with verified Codex file login") ||
-				a.reloginOverviewStatus(row, false) != "Shared login · Login unverified" {
+				a.reloginOverviewStatus(row, false) != ("Shared login"+a.separator()+"Login unverified") {
 				t.Fatalf("obsolete file response supplied authentication evidence: %q, %q, %q", label, description, a.reloginOverviewStatus(row, false))
 			}
 		})
@@ -1016,7 +1016,7 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 		}
 		a.applyQuota(s)
 		label, description, _ := a.quotaAuthLabel(a.Accounts[0])
-		if label != tc.badge || !strings.HasPrefix(description, a.text("codexManagedLogin")+" · "+tc.label) ||
+		if label != tc.badge || !strings.HasPrefix(description, a.text("codexManagedLogin")+a.separator()+tc.label) ||
 			!strings.Contains(description, "保存済み認証: 期限の目安なし") || strings.Contains(description, a.text("authUnknown")) {
 			t.Fatalf("overview=%q, description=%q; want badge %q and %q with separate saved deadline", label, description, tc.badge, tc.label)
 		}
@@ -1099,7 +1099,7 @@ func TestSavedExpiryEvidenceKeepsUnverifiedRowsNeutral(t *testing.T) {
 	a.Reader = &Reader{}
 	a.Manage = func() { t.Fatal("hover must not open management") }
 	view := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, testNow, 1) }, 450, 250)
-	key := a.text("reloginGuide") + " · claude / main"
+	key := a.text("reloginGuide") + (a.separator() + "claude / main")
 	button, ok := view.AccessByRole(ui.RoleButton, key)
 	if !ok {
 		t.Fatal("overview has no account key")

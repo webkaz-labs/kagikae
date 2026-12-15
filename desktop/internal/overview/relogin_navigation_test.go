@@ -32,7 +32,7 @@ func TestManagementReloginGuideWithdrawsExpiredCodexLoginWhileIdle(t *testing.T)
 	row := Account{Tool: "codex", Name: "main", managedLogin: codexLoginObservation{codexLoginSignedIn, testNow}}
 	view = ui.NewTester(func(c *ui.Context) { a.managementReloginView(c, row) }, 450, 600)
 	start = view.Now()
-	scope := a.text("codexManagedLogin") + " · "
+	scope := a.text("codexManagedLogin") + a.separator()
 	if !view.HasText(scope + a.text("codexLoginSignedIn")) {
 		t.Fatal("guide did not show the confirmed login")
 	}
@@ -63,7 +63,7 @@ func TestClaudeGlobalReloginGuideCopiesCLICommand(t *testing.T) {
 	row := Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "expiring", ReloginCommand: claudeCommand("side")}
 	a.Accounts = []Account{row}
 	view := ui.NewTester(a.View, 360, 600)
-	if err := view.Click(a.text("reloginGuide") + " · claude / side"); err != nil {
+	if err := view.Click(a.text("reloginGuide") + (a.separator() + "claude / side")); err != nil {
 		t.Fatal(err)
 	}
 	openAdvancedReloginIfAvailable(t, a, view)
@@ -153,7 +153,7 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 			a.Manage = func() {}
 			a.Publish = func(func()) { t.Error("navigation published a CLI result") }
 			overview := ui.NewTester(a.View, 360, 600)
-			if err := overview.Click(a.text("reloginGuide") + " · " + tool + " / side"); err != nil {
+			if err := overview.Click(a.text("reloginGuide") + a.separator() + tool + " / side"); err != nil {
 				t.Fatal(err)
 			}
 			if !overview.HasText(a.text("reloginRequestRejected")) || !overview.HasText(a.text("reloginBrowserReview")) {
@@ -195,7 +195,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		ordinaryReloginCommand: "kae relogin claude",
 	}
 	view := ui.NewTester(a.View, 360, 500)
-	key := a.text("reloginGuide") + " · claude / main"
+	key := a.text("reloginGuide") + (a.separator() + "claude / main")
 	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 1 || candidates[0].Name != "main" {
 		t.Fatalf("ordinary warning attached to the wrong account: %+v", candidates)
 	}
@@ -322,7 +322,7 @@ func TestOverviewInlineReloginPreservesScrolledAccount(t *testing.T) {
 	if a.listScroll.Y <= 0 {
 		t.Fatal("fixture did not scroll")
 	}
-	keyLabel := a.text("reloginGuide") + " · " + strings.Replace(account, "/", " / ", 1)
+	keyLabel := a.text("reloginGuide") + a.separator() + strings.Replace(account, "/", " / ", 1)
 	assertReturn := func() {
 		t.Helper()
 		overview.Frame()
@@ -414,7 +414,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			a.Publish = func(func()) { t.Error("navigation published a CLI result") }
 			overview := ui.NewTester(a.View, tc.width, 600)
 			name := tc.tool + " / side"
-			label := a.text("reloginGuide") + " · " + name
+			label := a.text("reloginGuide") + a.separator() + name
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
 			if !ok || !access.Focusable || access.Offscreen ||
 				math.Abs(float64(access.Bounds.W)-34) > .01 || math.Abs(float64(access.Bounds.H)-34) > .01 ||
@@ -612,7 +612,7 @@ func TestDirectManagementReloginBackRevealsAccountOnOverviewActivation(t *testin
 		receiveUpdate(t, updates)()
 	}
 	overview := ui.NewTester(a.View, 450, 700)
-	if a.selected != "codex/side" || !overview.Focused(a.text("reloginGuide")+" · codex / side") {
+	if a.selected != "codex/side" || !overview.Focused(a.text("reloginGuide")+(a.separator()+"codex / side")) {
 		t.Fatal("Back did not reveal and focus the account selected in Management", overview.Texts())
 	}
 	if len(calls) != 0 || a.browserRelogin != nil {
@@ -644,7 +644,7 @@ func TestReloginGuideRefresh(t *testing.T) {
 			}}
 			a.applyQuota(snapshot)
 			overview := ui.NewTester(a.View, 360, 600)
-			shortcut := a.text("reloginGuide") + " · claude / side"
+			shortcut := a.text("reloginGuide") + (a.separator() + "claude / side")
 			if err := overview.Click(shortcut); err != nil {
 				t.Fatal(err)
 			}
@@ -727,7 +727,7 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 			if err := overview.Click(a.text("refreshLive")); err != nil {
 				t.Fatal(err)
 			}
-			shortcut := a.text("reloginGuide") + " · claude / side"
+			shortcut := a.text("reloginGuide") + (a.separator() + "claude / side")
 			if err := overview.Click(shortcut); err != nil {
 				t.Fatal(err)
 			}
@@ -786,7 +786,7 @@ func TestReloginGuideTabDuringRefresh(t *testing.T) {
 	a.managementOrigin = reloginGuidePrefix + "codex/side"
 	a.RestoreManagementFocus()
 	overview := ui.NewTester(a.View, 450, 600)
-	if !overview.Focused(a.text("reloginGuide") + " · codex / side") {
+	if !overview.Focused(a.text("reloginGuide") + (a.separator() + "codex / side")) {
 		t.Fatal("the shortcut did not acquire focus")
 	}
 
@@ -811,7 +811,7 @@ func TestReloginGuideBackOverridesOldFocus(t *testing.T) {
 			{Tool: "claude", Name: "zeta", Credential: "ok"},
 		}
 		overview := ui.NewTester(a.View, 450, 600)
-		shortcut := a.text("reloginGuide") + " · claude / side"
+		shortcut := a.text("reloginGuide") + (a.separator() + "claude / side")
 		if err := overview.Click(shortcut); err != nil {
 			t.Fatal(err)
 		}

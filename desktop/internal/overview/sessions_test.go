@@ -365,7 +365,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if node, ok := panel.Access(shortTime); !ok || node.Description != exactTime {
 		t.Fatalf("compact wait summary omitted observation time: %v %+v, want %q", ok, node, exactTime)
 	}
-	_, firstVisible := panel.AccessByRole(ui.RoleButton, longProject+" · Waiting for approval · thread-main")
+	_, firstVisible := panel.AccessByRole(ui.RoleButton, longProject+(a.separator()+"Waiting for approval"+a.separator()+"thread-main"))
 	secondID, secondVisible := panel.Find("thread-side")
 	project, projectVisible := panel.Find(longProject)
 	approval, approvalVisible := panel.Find("Approval")
@@ -382,7 +382,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		a.Japanese = true
 		ja := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: width == 360}})
 		both, found := ja.AccessByRole(ui.RoleButton, "thread-observed-abcdef123456")
-		if !found || !both.Focusable || both.Description != "承認待ち · ユーザーの入力待ち" || !ja.HasText("承認待ち · 入力待ち") || !ja.HasText("abcdef123456") {
+		if !found || !both.Focusable || both.Description != "承認待ち、ユーザーの入力待ち" || !ja.HasText("承認待ち、入力待ち") || !ja.HasText("abcdef123456") {
 			t.Fatalf("%dpx: combined waiting reasons missing from accessibility tree: %+v", width, both)
 		}
 		writeTestPNG(t, os.Getenv("KAE_WAIT_RENDER_DIR"), fmt.Sprintf("wait-ja-%d", width), ja.Image())
@@ -397,7 +397,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	a.sessions.Sessions[2].CWD = nil
 	a.sessions.Sessions[3].CWD = &otherDir
 	ja := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
-	for _, text := range []string{filepath.Base(otherDir), "abcdef123456", "承認待ち · 入力待ち"} {
+	for _, text := range []string{filepath.Base(otherDir), "abcdef123456", "承認待ち、入力待ち"} {
 		if bounds, visible := ja.Find(text); !visible || bounds.W <= 0 {
 			t.Fatalf("360px named wait row does not show %q", text)
 		}
@@ -470,7 +470,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if !panel.Focused(label) || a.freshSessionWaitCount(now) != 4 {
 		t.Fatal("return lost the settled wait or its focus before expiry")
 	}
-	if err := panel.Click(longProject + " · Waiting for approval · thread-main"); err != nil {
+	if err := panel.Click(longProject + (a.separator() + "Waiting for approval" + a.separator() + "thread-main")); err != nil {
 		t.Fatal(err)
 	}
 	management.Frame()
@@ -936,7 +936,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	a.Japanese = true
 	view.Frame()
 	childRow, childShown := view.AccessByRole(ui.RoleButton, "imports / thread-alt")
-	const relation = "サブエージェント · 直属の子（1件）"
+	const relation = "サブエージェント、直属の子（1 件）"
 	if !childShown || !strings.Contains(childRow.Description, relation) || !view.HasText(relation) {
 		t.Fatalf("filtered row lost its observed relationship: %+v", childRow)
 	}
@@ -949,7 +949,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	a.openSessionDetail(root)
 	view.Frame()
 	section := "Subagents (1)"
-	waitingSection := section + " · Waiting (1)"
+	waitingSection := section + (a.separator() + "Waiting (1)")
 	child := "Open subagent thread-alt"
 	childRole := a.text("sessionSubagentRole")
 	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, waitingSection)
@@ -961,7 +961,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
 	childNode, found := view.AccessByRole(ui.RoleButton, child)
-	expectedChildDescription := "Waiting for user input · Active · Observed " + observed.Local().Format("2006-01-02 15:04:05.999999999") + " · /fixture/side-project/imports"
+	expectedChildDescription := ("Waiting for user input" + a.separator() + "Active" + a.separator() + "Observed ") + observed.Local().Format("2006-01-02 15:04:05.999999999") + (a.separator() + "/fixture/side-project/imports")
 	if a.sessionDetail.threadID != "thread-main" || !view.HasText(a.text("sessionFlag:waiting_on_user_input")) ||
 		!view.HasText(observationLabel) || !view.HasText("imports") || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")
@@ -976,7 +976,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 		t.Fatal("child detail did not identify the verified subagent beside its project")
 	}
 	childThread := a.text("threadID") + ": thread-alt"
-	if view.HasText(childThread) || view.HasText(childRole+" · thread-alt") {
+	if view.HasText(childThread) || view.HasText(childRole+(a.separator()+"thread-alt")) {
 		t.Fatal("child exposed its full identifier before opening Session identifiers")
 	}
 	if err := view.Click(a.text("sessionIdentifiers")); err != nil {
@@ -993,7 +993,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 		t.Fatalf("login guidance must appear once: %+v", login)
 	}
 	parentAction, ok := view.AccessByRole(ui.RoleButton, a.text("sessionParent"))
-	if !ok || parentAction.Description != "side-project · Thread ID: thread-main" {
+	if !ok || parentAction.Description != ("side-project"+a.separator()+"Thread ID: thread-main") {
 		t.Fatalf("parent action does not identify its exact destination: %+v", parentAction)
 	}
 	if err := view.Click(section); err != nil {

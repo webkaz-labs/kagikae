@@ -12,7 +12,7 @@ import (
 func (a *App) collectionStatus() string {
 	text := a.text("collection_" + a.collectionState)
 	if a.collectionWarning {
-		text += " · " + a.text("collectionWarning")
+		text += a.separator() + a.text("collectionWarning")
 	}
 	return text
 }
@@ -104,7 +104,7 @@ func (a *App) usageNotices(row Account, periods []detailPeriod, current []Window
 	})
 	var notices []notice
 	for _, p := range bySeverity {
-		name, reset := windowName(p.window), p.window.ResetsAt
+		name, reset := a.windowName(p.window), p.window.ResetsAt
 		switch p.tier {
 		case tierReached:
 			if reset.After(now) {
@@ -144,7 +144,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	var unavailable []string
 	for _, p := range periods {
 		if p.noEstimate {
-			unavailable = append(unavailable, windowName(p.window)+": "+p.reason)
+			unavailable = append(unavailable, a.windowName(p.window)+": "+p.reason)
 		}
 	}
 	a.noticeBand(c, a.usageNotices(row, periods, current, now))
@@ -161,7 +161,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		}
 		fromOutlook := a.forecastDetail.account == row.key() && a.forecastDetail.event != ""
 		if fromOutlook && !isSavedForecastEvent(a.forecastDetail.event) && (len(periods) == 0 || !periods[0].selected) {
-			ui.Text(c, a.forecastDetail.windowLabel+" · "+a.text("forecastSelectionLost")).
+			ui.Text(c, a.forecastDetail.windowLabel+a.separator()+a.text("forecastSelectionLost")).
 				FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 		if len(periods) > 0 {
@@ -178,7 +178,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		if row.Usage != nil {
 			if f := row.openStatuslinePeriod(now); f != nil {
 				timedTextBy(c, func(form timeForm) string {
-					return a.statuslinePeriodDescription(f, form) + " · " + a.recordedResetDescription(f.Window.ResetsAt, form)
+					return a.statuslinePeriodDescription(f, form) + a.separator() + a.recordedResetDescription(f.Window.ResetsAt, form)
 				}).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 			for _, conflict := range row.Usage.WindowConflicts {
@@ -243,15 +243,15 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 	if len(trend) == 0 && !row.hasSavedDetailPoint(w, now) {
 		if at, verified := row.quotaDetailObservation(now); !at.IsZero() && !at.After(now) {
 			trend = forecastTrend{{at: at, used: w.Used}}
-			hint = a.text("forecastHistoryOne") + " · " + a.exactMinuteTime(at)
+			hint = a.text("forecastHistoryOne") + a.separator() + a.exactMinuteTime(at)
 			if verified {
 				guide = verifiedQuotaChartPeriod(w, trend)
 			}
 		}
 	}
-	heading := windowName(w) + " · " + reading
+	heading := a.windowName(w) + a.separator() + reading
 	if p.selected {
-		heading += " · " + a.text("forecastSelected")
+		heading += a.separator() + a.text("forecastSelected")
 	}
 	description := a.quotaChartDescription(hint, guide)
 	if p.folded {
@@ -263,7 +263,7 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 	described := hint != "" || p.folded
 	v := periodView{period: p}
 	v.identity = func() {
-		label := ui.Text(c, windowName(w)).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.85)).
+		label := ui.Text(c, a.windowName(w)).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.85)).
 			TextColor(meterColor(c, w, held)).Label(heading)
 		if described {
 			label.Description(description).Tooltip(description)
@@ -325,9 +325,9 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 		if p.eta > 0 && !fromOutlook {
 			event := forecastEventKey(accountKey, row.Usage, w)
 			key := forecastEstimatePrefix + event
-			hint := a.text("forecastJumpToEstimate") + " · " + a.text("forecastOverview") + " · " + a.text("conditionalPace")
+			hint := a.text("forecastJumpToEstimate") + a.separator() + a.text("forecastOverview") + a.separator() + a.text("conditionalPace")
 			actionButtonBase(c.Key(key), "clock", p.reason, true).Padding(t.Space(.75), t.Space(1)).
-				Label(p.reason+" · "+windowName(w)).Description(hint).Tooltip(hint).
+				Label(p.reason+a.separator()+a.windowName(w)).Description(hint).Tooltip(hint).
 				FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 			return
 		}
@@ -383,7 +383,7 @@ func (a *App) usageCellText(w Window, old, displayStale bool) string {
 		if !displayStale {
 			return usagePercent(w.Used) + " " + a.text("used")
 		}
-		return a.text("previous") + usagePercent(w.Used)
+		return a.previousValue(usagePercent(w.Used))
 	}
 	remaining := "0%"
 	if w.Used < 100 {
@@ -504,7 +504,7 @@ func (a *App) forecastSection(c *ui.Context, row Account, periods []detailPeriod
 		sectionHeading(c, a.text("usageForecastTitle"))
 		for _, l := range lines {
 			ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
-				ui.Text(c, windowName(l.window)).Bold().FontSize(t.Rem(.8)).Shrink(0).MinWidth(t.Rem(1.75))
+				ui.Text(c, a.windowName(l.window)).Bold().FontSize(t.Rem(.8)).Shrink(0).MinWidth(t.Rem(1.75))
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(t.Space(.25)).Children(func() {
 					if l.text != "" {
 						color := t.Text
@@ -551,7 +551,7 @@ func (a *App) periodForecastText(row Account, w Window, eta time.Duration, now t
 
 func (a *App) quotaCapacity(w Window, old bool) string {
 	if old {
-		return a.text("previous") + usagePercent(w.Used)
+		return a.previousValue(usagePercent(w.Used))
 	}
 	if w.Used >= 100 {
 		return usagePercent(w.Used)

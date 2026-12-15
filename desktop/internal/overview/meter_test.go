@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -89,8 +90,8 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 		japanese            bool
 	}{
 		{"en-narrow", "2h12m", "3d4h", 360, 1, false},
-		{"ja-narrow", "2時間12分", "3日4時間", 360, 1, true},
-		{"ja-large", "2時間12分", "3日4時間", 360, 1.5, true},
+		{"ja-narrow", "2 時間 12 分", "3 日 4 時間", 360, 1, true},
+		{"ja-large", "2 時間 12 分", "3 日 4 時間", 360, 1.5, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -182,7 +183,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 		t.Fatalf("a due refresh must not show a previous-reading indicator: %+v", update)
 	}
 	detail := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 320)
-	if _, ok := detail.AccessByRole(ui.RoleHeading, "7d · 62% used"); !ok {
+	if _, ok := detail.AccessByRole(ui.RoleHeading, ("7d" + a.separator() + "62% used")); !ok {
 		t.Fatalf("the detail must show observed usage while a refresh is due: %v", detail.Texts())
 	}
 	if got := a.overviewFrameDelay(reading.ObservedAt.Add(quotaDisplayFreshness - 15*time.Second)); got != 15*time.Second {
@@ -206,7 +207,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 		t.Fatal("a reading without an observation time must not appear current")
 	}
 	detail.Frame()
-	if _, ok := detail.AccessByRole(ui.RoleHeading, "7d · "+a.text("previous")+"62%"); !ok {
+	if _, ok := detail.AccessByRole(ui.RoleHeading, ("7d"+a.separator())+fmt.Sprintf(a.text("previousValue"), "62%")); !ok {
 		t.Fatalf("the detail must describe usage without claiming current capacity: %v", detail.Texts())
 	}
 }

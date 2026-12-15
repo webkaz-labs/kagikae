@@ -79,7 +79,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 				a.switchPlanActions(c, plan)
 				a.switchPreviewButton(c, "switch-preview-repeat")
 			}
-			context := target.Tool + " / " + target.Account + " · " + a.switchScope(target) + " · " + a.quickSwitchPolicy(target)
+			context := target.Tool + " / " + target.Account + a.separator() + a.switchScope(target) + a.separator() + a.quickSwitchPolicy(target)
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
 			apply := ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).AlignSelf(ui.Start).Description(context).
 				Disabled(a.mutationRunning() || a.collectionBusy || a.accountInventory.watchConflict)
@@ -202,8 +202,8 @@ func (a *App) switchPolicyNote(c *ui.Context, policy string) {
 
 func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {
 	if plan.Target.Mode == switchIsolated {
-		ui.Text(c, a.text("switchIsolatedHome")+" · "+plan.Home).FillWidth().FontSize(c.Theme().Rem(.85))
-		ui.Text(c, a.text("switchIsolatedFragment")+" · "+plan.Fragment).FillWidth().FontSize(c.Theme().Rem(.85))
+		ui.Text(c, a.text("switchIsolatedHome")+a.separator()+plan.Home).FillWidth().FontSize(c.Theme().Rem(.85))
+		ui.Text(c, a.text("switchIsolatedFragment")+a.separator()+plan.Fragment).FillWidth().FontSize(c.Theme().Rem(.85))
 		return
 	}
 	ui.Text(c, a.text("switchActions")).Bold()
@@ -287,14 +287,14 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				heading := operation.Tool + " / " + operation.Account
 				if !a.switchApplying {
-					heading = a.text("switchLast") + " · " + heading
+					heading = a.text("switchLast") + a.separator() + heading
 				}
 				ui.Text(c, heading).FillWidth().Bold()
 				// The requested policy is an intent. After an applied switch the
 				// resident outcomes report its effect, so the status help keeps it.
 				context := a.switchScope(*operation)
 				if !applied {
-					context += " · " + a.quickSwitchPolicy(*operation)
+					context += a.separator() + a.quickSwitchPolicy(*operation)
 				}
 				ui.Text(c, context).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
@@ -310,7 +310,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			// Lead with the applied credential. One help on the status carries the
 			// CLI provenance and the requested policy; management already focuses
 			// the status, and elsewhere it is the single added Tab stop.
-			help := a.text("quickSwitchApplied") + " · " + a.quickSwitchPolicy(result.Target)
+			help := a.text("quickSwitchApplied") + a.separator() + a.quickSwitchPolicy(result.Target)
 			n := status("switchAppliedResult").Bold().Description(help).Tooltip(help)
 			if statusFocus == nil {
 				n.Focusable()
@@ -401,7 +401,7 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 		if checkAccount && resident.Kind == "session" && resident.Observed == "unknown" {
 			row.observed = ""
 		} else if result.Applied && result.Target.Restart && resident.Kind == "daemon" {
-			row.observed = a.text("residentInitialDaemonCheck") + " · " + row.observed
+			row.observed = a.text("residentInitialDaemonCheck") + a.separator() + row.observed
 		}
 		rows = append(rows, row)
 	}

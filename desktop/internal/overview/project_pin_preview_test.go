@@ -150,8 +150,8 @@ func TestProjectPinPreviewKeyboard(t *testing.T) {
 	}
 	if len(requests) != 1 || !tt.HasText(a.text("pinPreviewReady")) ||
 		!tt.HasText(a.text("bindingMode:isolated")) ||
-		!tt.HasText("Profile main → side") || !tt.HasText("After change · claude / side, codex / main") ||
-		!tt.HasText("Companion variables · GH_TOKEN, GIT_CONFIG_GLOBAL") {
+		!tt.HasText("Profile main → side") || !tt.HasText(("After change" + a.separator() + "claude / side, codex / main")) ||
+		!tt.HasText(("Companion variables" + a.separator() + "GH_TOKEN, GIT_CONFIG_GLOBAL")) {
 		t.Fatal("explicit preview did not show account, scope and effects", tt.Texts())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleText, "claude. Change account from main to side."); !ok {

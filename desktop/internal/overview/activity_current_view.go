@@ -176,7 +176,7 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 				record := a.rowLabel(*last) + " / " + a.resultLabel(*last)
 				key := activityRowKey(ref, *last)
 				ui.ButtonBase(c.Key(currentLatestKey)).FillWidth().Padding(7, 8).Radius(t.Radius).Background(background).
-					Label(a.text("Open the last record", "最後の記録を開く")).Description(record+" · "+clock).
+					Label(a.text("Open the last record", "最後の記録を開く")).Description(record+a.separator()+clock).
 					FocusBind(&a.focusTarget, currentLatestKey).OnClick(a.currentRowClick(key, currentLatestKey)).Children(func() {
 					ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, actionIcons["activity"]).Size(14, 14).Shrink(0).TextColor(t.Accent).AccessHidden(true)

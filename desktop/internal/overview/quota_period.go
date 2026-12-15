@@ -459,10 +459,10 @@ func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, no
 // quotaPeriodDescription summarizes the readings the view shows.
 func (a *App) quotaPeriodDescription(s quotaPeriodSeries, view quotaChartSpan, choices []quotaPeriodSelection, pace bool) string {
 	segments := s.current.segments
-	text := fmt.Sprintf(a.text("quotaPeriodSpan"), windowName(Window{ID: s.ID}), a.exactMinuteTime(view.start), a.exactMinuteTime(view.end)) +
-		" · " + fmt.Sprintf(a.text("quotaPeriodObservations"), len(choices))
+	text := fmt.Sprintf(a.text("quotaPeriodSpan"), a.windowName(Window{ID: s.ID}), a.exactMinuteTime(view.start), a.exactMinuteTime(view.end)) +
+		a.separator() + fmt.Sprintf(a.text("quotaPeriodObservations"), len(choices))
 	if len(choices) > 0 {
-		text += " · " + fmt.Sprintf(a.text("quotaPeriodUsage"), usagePercent(choices[0].point.used), usagePercent(choices[len(choices)-1].point.used))
+		text += a.separator() + fmt.Sprintf(a.text("quotaPeriodUsage"), usagePercent(choices[0].point.used), usagePercent(choices[len(choices)-1].point.used))
 	}
 	if breaks := len(segments) - 1; breaks > 0 {
 		text += "\n" + fmt.Sprintf(a.text("quotaPeriodBreaks"), breaks)
@@ -573,7 +573,7 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 	var plotWidth float32
 	ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
 		// The reading count is in the chart's accessible label and tooltip.
-		ui.Text(c, windowName(Window{ID: s.ID})).
+		ui.Text(c, a.windowName(Window{ID: s.ID})).
 			FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 		ui.Row(c).FillWidth().Gap(t.Space(.75)).Children(func() {
 			ui.Column(c).Height(height).Justify(ui.SpaceBetween).Shrink(0).AccessHidden(true).Children(func() {

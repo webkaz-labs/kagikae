@@ -86,7 +86,7 @@ func TestPreviousOverviewKeepsCodexQuotaRecordingTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "記録時刻 " + recorded.Local().Format("01/02 15:04")
-	if !tt.HasText("前回の概要 · "+testNow.Local().Format("01/02 15:04")) ||
+	if !tt.HasText("前回の概要、"+testNow.Local().Format("01/02 15:04")) ||
 		!tt.HasText(want) || !tt.HasText("前回の記録 100%") || a.Accounts[0].Usage != nil {
 		t.Fatalf("previous snapshot did not keep the original record time independently: %v", tt.Texts())
 	}
@@ -158,7 +158,7 @@ func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 					}
 					if state == "at" {
 						_, hasCurrentUsage := tt.Find("100%")
-						_, hasPreviousUsage := tt.Find(a.text("previous") + "100%")
+						_, hasPreviousUsage := tt.Find(fmt.Sprintf(a.text("previousValue"), "100%"))
 						if hasCurrentUsage || hasPreviousUsage || strings.Contains(texts, resetDay) {
 							t.Fatal("collapsed row repeated historical usage or dates", texts)
 						}
@@ -217,13 +217,13 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 			a.Now = func() time.Time { return observed.Add(tc.age) }
 			row := a.Accounts[0]
 			a.openDetail(row.key())
-			label := fmt.Sprintf("7d · %.0f%%", tc.used)
+			label := fmt.Sprintf(("7d" + a.separator() + "%.0f%%"), tc.used)
 			if tc.old {
-				label = fmt.Sprintf("7d · %s%.0f%%", a.text("previous"), tc.used)
+				label = "7d" + a.separator() + fmt.Sprintf(a.text("previousValue"), fmt.Sprintf("%.0f%%", tc.used))
 			} else if tc.age >= readingFreshness {
 				label += " " + a.text("used")
 			} else if tc.used < 100 {
-				label = fmt.Sprintf("7d · 残り %.0f%%", 100-tc.used)
+				label = fmt.Sprintf("7d、残り %.0f%%", 100-tc.used)
 			}
 			for _, width := range []int{360, 450} {
 				tt := ui.NewTesterWith(a.View, width, 660, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
@@ -236,7 +236,7 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 					t.Fatalf("mixed row lost the prior usage from its help: %q", node.Description)
 				}
 				openAccountReadingDetails(t, a, tt)
-				if !tt.HasText("5h · "+a.text("previousReading")+" 100%") || !tt.HasText(shortResetLiteral(a, short.ResetsAt)) {
+				if !tt.HasText(("5h"+a.separator())+a.text("previousReading")+" 100%") || !tt.HasText(shortResetLiteral(a, short.ResetsAt)) {
 					t.Errorf("%dpx: the expired short period lost its recorded reset or historical label", width)
 				}
 				if tt.HasText("上限目安 ~59m") != (tc.used < 100) {
@@ -316,14 +316,14 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 					node.Bounds.H > maxHeight || node.Bounds.Y+node.Bounds.H > height {
 					t.Fatalf("historical row no longer compact/reachable: %s %+v", row.key(), node.Bounds)
 				}
-				summary := "Previous · 5h 100% · 7d 84%"
+				summary := ("Previous" + a.separator() + "5h 100%" + a.separator() + "7d 84%")
 				if tc.japanese {
-					summary = "前回の記録 · 5h 100% · 7d 84%"
+					summary = "前回の記録、5h 100%、7d 84%"
 				}
-				if tt.HasText(a.text("previous")+"100%") || tt.HasText(a.text("previous")+"84%") {
+				if tt.HasText(fmt.Sprintf(a.text("previousValue"), "100%")) || tt.HasText(fmt.Sprintf(a.text("previousValue"), "84%")) {
 					t.Fatal("collapsed history repeated previous percentages", tt.Texts())
 				}
-				if want := row.Tool + " / " + row.Name + " · " + summary; node.Name != want {
+				if want := row.Tool + " / " + row.Name + a.separator() + summary; node.Name != want {
 					t.Fatalf("previous-only disclosure name = %q, want %q", node.Name, want)
 				}
 				if strings.Contains(node.Description, "%") || !strings.Contains(node.Description, a.text("previousPeriodHint")) ||
@@ -331,7 +331,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 					!strings.Contains(node.Description, reset7Day) {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
 				}
-				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+" · "); hasEstimate != (row.Tool == "claude") {
+				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+a.separator()); hasEstimate != (row.Tool == "claude") {
 					t.Fatalf("unexpected next weekly reset for %s: %s", row.key(), node.Description)
 				}
 				if row.Usage.Source == "local" && (!strings.Contains(node.Description, a.text("quotaFileUpdated")) || strings.Contains(node.Description, "original observation") || strings.Contains(node.Description, "元の観測時刻")) {
@@ -350,7 +350,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+" · 5h 100% · 7d 84%") {
+			if !tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+(a.separator()+"5h 100%"+a.separator()+"7d 84%")) {
 				t.Fatal("detail must initially summarize the previous periods with their source", tt.Texts())
 			}
 			asOf, found := tt.Access(fmt.Sprintf(a.text("usageAsOf"), observedAt.Local().Format("01/02 15:04")))

@@ -36,6 +36,9 @@ func accountsTableApp(t *testing.T) *App {
 		{Tool: "codex", Name: "main", Credential: "stale", ReloginWarningStore: saved, ReloginBy: now.Add(-48 * time.Hour)},
 		{Tool: "codex", Name: "side", Credential: "ok", managedLogin: codexLoginObservation{state: codexLoginRequired, observedAt: now.Add(-time.Minute)}},
 		{Tool: "cursor", Name: "main", Credential: "ok"},
+		{Tool: "claude", Name: "gamma", Credential: "stale", ReloginWarningStore: reloginWarningManagedLogin},
+		{Tool: "claude", Name: "delta", Credential: "stale"},
+		{Tool: "codex", Name: "zeta"},
 	}
 	if runtime.GOOS == "darwin" {
 		a.claudeRenewal.report.pendingBrowserAccounts = []string{"alt"}
@@ -47,36 +50,47 @@ func accountsTableApp(t *testing.T) *App {
 
 func TestAccountAuthWordMatchesTheOverviewJudgment(t *testing.T) {
 	a := accountsTableApp(t)
-	approval := a.text("rowApprovalNeeded")
+	ok := func(*App, Account) string { return a.text("authOK") }
+	relogin := func(*App, Account) string { return a.text("rowReloginNeeded") }
+	expiring := func(*App, Account) string { return a.text("savedAuthCompactExpiring") + " 11/18" }
+	approval := func(*App, Account) string { return a.text("rowApprovalNeeded") }
 	if runtime.GOOS != "darwin" {
-		approval = a.text("authOK")
+		approval = ok
 	}
 	for _, tc := range []struct {
 		key  string
-		word string
-		warn bool
+		want func(*App, Account) string
+		// warn is the warning flag; a filled-in stale word warns only when the
+		// inspector's re-login key would.
+		warn func(*App, Account) bool
 	}{
-		{"claude/main", a.text("authOK"), false},
-		{"claude/side", a.text("rowReloginNeeded"), true},
-		{"claude/alt", approval, runtime.GOOS == "darwin"},
-		{"claude/beta", a.text("savedAuthCompactExpiring") + " 11/18", true},
-		{"claude/zeta", "", false},
-		{"codex/alt", a.text("authExpiring"), false},
-		{"codex/main", a.text("rowReloginNeeded"), true},
-		{"codex/side", a.text("rowReloginNeeded"), true},
-		{"cursor/main", a.text("authOK"), false},
+		{"claude/main", ok, never},
+		{"claude/side", relogin, always},
+		{"claude/alt", approval, func(*App, Account) bool { return runtime.GOOS == "darwin" }},
+		{"claude/beta", expiring, always},
+		// A managed-login warning source reads the shared login's word.
+		{"claude/zeta", func(a *App, row Account) string { return a.sharedLoginCompact(row) }, never},
+		// No shared login observed, or no warning source: nothing to warn about.
+		{"claude/gamma", ok, never},
+		{"claude/delta", ok, never},
+		// Codex's saved credential is filled in from the CLI's judgment.
+		{"codex/alt", expiring, always},
+		{"codex/main", relogin, func(a *App, row Account) bool { return a.canBrowserRelogin(row) }},
+		{"codex/side", relogin, always},
+		{"codex/zeta", ok, never},
+		{"cursor/main", ok, never},
 	} {
 		tool, name, _ := strings.Cut(tc.key, "/")
 		row := accountRegistration(a.Accounts, tool, name)
 		word, warn := a.accountAuthWord(row)
-		if tc.key == "claude/zeta" {
-			tc.word = a.sharedLoginCompact(row)
-		}
-		if word != tc.word || warn != tc.warn {
-			t.Errorf("%s: got %q warn=%v, want %q warn=%v", tc.key, word, warn, tc.word, tc.warn)
+		if want := tc.want(a, row); word != want || warn != tc.warn(a, row) {
+			t.Errorf("%s: got %q warn=%v, want %q warn=%v", tc.key, word, warn, want, tc.warn(a, row))
 		}
 	}
 }
+
+func never(*App, Account) bool  { return false }
+func always(*App, Account) bool { return true }
 
 func TestManagementAccountsTable(t *testing.T) {
 	for _, tc := range []struct {
@@ -172,7 +186,7 @@ func TestManagementAccountsDemo(t *testing.T) {
 	if a.ManagementAccount != "claude/side" || a.selected != selected || a.managementFocusTarget != "management-account-details:claude/side" {
 		t.Fatal("the demo inspect action chose the wrong target", a.ManagementAccount, a.selected, a.managementFocusTarget)
 	}
-	if !tt.HasText("side") {
-		t.Fatal("the inspected account is not shown")
+	if !tt.Focused("side") {
+		t.Fatal("focus did not move to the inspected account's heading")
 	}
 }

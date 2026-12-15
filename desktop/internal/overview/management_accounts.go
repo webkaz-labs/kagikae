@@ -125,7 +125,18 @@ func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView
 		},
 		cell: func(i, column int) {
 			v := views[i]
-			[]func(){v.identity, v.state, v.deadline, v.active, v.actions}[column]()
+			switch column {
+			case 0:
+				v.identity()
+			case 1:
+				v.state()
+			case 2:
+				v.deadline()
+			case 3:
+				v.active()
+			default:
+				v.actions()
+			}
 		},
 	}).Padding(t.Space(1), 0).Background(t.Background).Radius(t.Radius)
 }

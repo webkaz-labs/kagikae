@@ -336,7 +336,8 @@ func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 		toolIdentityWithMark(c, row.Tool, a.managementProviderMark)
-		ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2)
+		ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2).TabStop(false).
+			FocusBind(&a.managementFocusTarget, "management-account-details:"+row.key())
 	})
 }
 

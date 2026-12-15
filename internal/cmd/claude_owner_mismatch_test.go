@@ -193,10 +193,10 @@ func TestDoctorOwnerMismatchHonorsTheToolFilter(t *testing.T) {
 
 // While the user settings name a managed login, the finding stays, because kae use -i,
 // kae run -i and bound directories build the account's store from the saved
-// credential; its remedy is then the relogin in a bound directory, never the global
-// relogin (exit 10 under a reference) or kae add. Without the reference it is the
-// global relogin again.
-func TestDoctorOwnerMismatchUnderAManagedLoginReferenceNamesTheBoundDirectoryRelogin(t *testing.T) {
+// credential. Its text says who is and is not affected and names no repair: the global
+// relogin exits 10 under a reference and kae add declines the login. Without the
+// reference it is the global relogin again.
+func TestDoctorOwnerMismatchUnderAManagedLoginReferenceNamesNoRepair(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		app := env.app
 		seedClaudeAttribution(t, env)
@@ -215,19 +215,19 @@ func TestDoctorOwnerMismatchUnderAManagedLoginReferenceNamesTheBoundDirectoryRel
 			return adapter.Check{}
 		}
 		c := finding()
-		for _, want := range []string{"are not affected", "kae use -i, kae run -i", "run in such a directory: kae relogin claude"} {
+		for _, want := range []string{"ordinary terminals, kae use and kae run -s use the managed login and are not affected", "kae use -i, kae run -i and directories bound to this account's own store (not its managed login)", "may run as that other account"} {
 			if !strings.Contains(c.Message.Error(), want) {
-				t.Errorf("referenced remedy lacks %q: %s", want, c.Message.Error())
+				t.Errorf("referenced text lacks %q: %s", want, c.Message.Error())
 			}
 		}
-		for _, banned := range []string{"--scope global", "kae add", "kae use claude"} {
+		for _, banned := range []string{"kae relogin", "kae pin", "kae add", "kae use claude"} {
 			if strings.Contains(c.Message.Error(), banned) {
-				t.Errorf("referenced remedy names %q, which cannot run under a reference: %s", banned, c.Message.Error())
+				t.Errorf("referenced text names %q, which is no repair under a reference: %s", banned, c.Message.Error())
 			}
 		}
 		l10ntest.UseJapanese(t)
-		if got := l10n.Render(c.Message); !strings.Contains(got, "再ログイン: kae relogin claude（そのようなディレクトリで実行します）") {
-			t.Errorf("Japanese referenced remedy: %s", got)
+		if got := l10n.Render(c.Message); !strings.Contains(got, "通常の端末、kae use、kae run -s は管理ログインを使うため影響しません") || strings.Contains(got, "再ログイン") {
+			t.Errorf("Japanese referenced text: %s", got)
 		}
 		l10n.Set(l10n.English)
 		pointClaudeSettingsAtTheOrdinaryLogin(t, app)

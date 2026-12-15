@@ -17,8 +17,8 @@ import (
 //
 // referenced is whether the real user settings name a managed login: the finding
 // stays, because kae use -i, kae run -i and bound directories still build the
-// account's credential store from the saved credential, but its remedy then
-// leaves out the global relogin, which exits 10 there (claudeOwnerReferencedRemedy).
+// account's credential store from the saved credential, but its text then
+// names no repair (claudeOwnerReferencedNote).
 func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts []account.Account, active map[string]string, toolFilter string, referenced bool) []adapter.Check {
 	checks := []adapter.Check{}
 	for _, acc := range accounts {
@@ -30,7 +30,7 @@ func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts 
 		}
 		remedy := claudeOwnerRepairRemedy(acc.Name, isActive(active, acc))
 		if referenced {
-			remedy = claudeOwnerReferencedRemedy()
+			remedy = claudeOwnerReferencedNote()
 		}
 		checks = append(checks, adapter.Check{
 			Tool: acc.Tool, Code: constants.CheckCredentialOwnerMismatch, Status: constants.StatusWarn,
@@ -86,13 +86,12 @@ func claudeOwnerRepairRemedy(accountName string, active bool) message {
 	return msgf("to replace it with a new login of that account, run outside a bound directory: kae use claude %s, then kae relogin claude %s --scope global", accountName, accountName)
 }
 
-// claudeOwnerReferencedRemedy is the remedy while the user settings name a managed
+// claudeOwnerReferencedNote replaces the remedy while the user settings name a managed
 // login. Ordinary terminals, kae use and kae run -s read that login, so the saved
 // credential matters only to the routes that build the account's credential store
-// from it; a relogin in a directory bound to the account replaces that store's login
-// and harvests it into the snapshot (docs/CLI.md § kae relogin Semantics). The global
-// relogin and kae add are not named: the first exits 10 under a reference and the
-// second declines this account's own login.
-func claudeOwnerReferencedRemedy() message {
-	return msgf("ordinary terminals, kae use and kae run -s use the managed login and are not affected, but kae use -i, kae run -i and directories bound to this account's own store (not its managed login) build the store from the saved credential and may run as that other account; to replace it with a new login, run in such a directory: kae relogin claude")
+// from it. No repair is named: the global relogin exits 10 under a reference and
+// kae add declines this account's own login; the cause goes away when those routes
+// refer to the managed login (docs/ROADMAP.md, S3).
+func claudeOwnerReferencedNote() message {
+	return msgf("ordinary terminals, kae use and kae run -s use the managed login and are not affected, but kae use -i, kae run -i and directories bound to this account's own store (not its managed login) build the store from the saved credential and may run as that other account")
 }

@@ -605,10 +605,10 @@ Acceptance checks:
   **Approve in Chrome** is the one-step form of that approval, offered on
   every Claude account so that a re-login is one press. On a Claude Overview
   row it is the row's key, the row's only action button; Settings shows it as
-  a button for each Claude account below the check lines when they are shown.
+  a button naming each Claude account below the check lines when they are shown.
   It needs browser re-login and the sign-in guide, not a readable renewal
-  status. Where it is not offered (browser re-login unavailable, or the
-  account holds a saved approval outcome), the key opens the sign-in panel as
+  status. Where it is not offered (local-only mode, browser re-login
+  unavailable, or the account holds a saved approval outcome), the key opens the sign-in panel as
   a Codex key does. Whether the renewal needs a person decides only the row's
   "Approval needed" word and, with the row's re-login warning, the key's
   warning color: a pending browser approval (`pending_browser_accounts`) or a
@@ -647,7 +647,7 @@ Acceptance checks:
   the review; each account is approved by its own press. Approving several accounts together does not exist yet: it
   waits until a same-account re-login is shown not to stop open conversations
   ([batch approval](../docs/ROADMAP.md#batch-approval-of-near-expiry-claude-logins)).
-  Codex rows keep their key, which opens the panel at Review login destination.
+  A Codex row's key opens the panel at Review login destination.
   During the operation, ask for approval in Chrome only after the CLI reports
   the visible handoff. After the CLI finishes waiting on Chrome, show the
   update in progress until its final result arrives.

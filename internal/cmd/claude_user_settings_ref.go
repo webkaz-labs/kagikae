@@ -98,6 +98,9 @@ func claudeGlobalCredential(p paths.Paths, env adapter.Env) string {
 // isolation variable and the value of the real user settings reference or the
 // one it replaced: a process an ordinary Claude started, such as the menu-bar
 // app opened from a Claude terminal, carries it, and no child reads it.
+// Managed renewal shares the routing check that calls this but still refuses
+// such a process earlier, where it resolves the login item from its own
+// environment.
 func (app *App) claudeChildRoutingOverride() bool {
 	env := app.Env
 	if env.Getenv(claudeadapter.EnvSecureStorageDir) != "" && claudeGlobalCredential(app.Paths, env) == "" {

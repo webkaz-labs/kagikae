@@ -966,8 +966,8 @@ is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
 Project keeps a matching selected binding visible when the full inventory is
 collapsed.
-Management → Account lists, below the inspector and the switch, a table of all loaded accounts (tool, account,
-saved-credential state in words, deadline, global selection); each row's actions open the
+Management → Account lists, below the inspector, a table of all loaded accounts (account,
+login state in the same words as its Overview row, deadline, global selection); each row's actions open the
 one-account inspector or the re-login guide, and narrow windows stack the rows as cards.
 Management retains the advanced switch
 controls. Demo accounts cannot be used. The management account selector uses the already-loaded
@@ -1180,7 +1180,7 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
 コマンドパレットの「アカウント」で、選択中のアカウントと認証の状態アイコンを確認できます。
-管理の「アカウント」は、検査と切替の下に、読み込み済みの全アカウントの表（ツール・アカウント・認証の状態・期限・全体での選択）を出します。
+管理の「アカウント」は、検査の下に、読み込み済みの全アカウントの表（アカウント・概要の行と同じ語の認証の状態・期限・全体での選択）を出します。
 各行の操作で 1 件ずつの検査か再ログイン案内を開けます。幅が狭いときは行をカードに積みます。
 管理画面の設定は用途ごとにまとまっています。余裕があれば操作アイコンは項目の右に並び、名前はツールチップで確認できます。
 幅が狭いときや文字が大きいときは、操作が項目名と状態の下に並びます。

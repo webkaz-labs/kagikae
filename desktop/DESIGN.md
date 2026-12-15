@@ -838,18 +838,24 @@ Overview rows reserve positions for expected Claude windows and omit unreported
 Codex windows. Empty quota cells distinguish an unavailable measurement from a
 measured zero. Provider identification and account boundaries support scanning.
 An inset account detail shows period history without resizing the rows.
-Account management lists, below the inspector and the global switch, a table of every loaded account: tool,
-account, saved-credential state, deadline and whether the account is the global
-selection. Rows keep the tool and name order and never rank accounts. The state
-is a word with an icon on the urgent ones, never an icon alone: "Re-login needed"
-for a stale credential or an expired deadline, "Expiring MM/DD" for an expiring
-one, "No expiry warning" and "Credential status unknown" otherwise. A deadline
-is written in the short form with the exact time in its tooltip and accessible
-description. Each row has an inspect action that selects the account in the
-one-account inspector below it (which stays as it is) and, when the re-login guide
-is available, a re-login guide action. Below the table width threshold (narrow
-windows, enlarged text) rows stack as cards with the same words, so nothing
-scrolls sideways. The table is read-only and fetches nothing.
+Account management lists, below the inspector, a table of every loaded account:
+account (tool and name, the row's heading), login state, deadline and whether the
+account is the global selection. Rows keep the tool and name order and never rank
+accounts. The state word is the account's Overview row verdict, computed by the
+same function: "Approval needed" for the one-step approval, "Re-login needed" for a
+stale saved credential, a pending approval or a Codex login that must be
+repeated, "Expiring MM/DD" for an expiring saved credential outside Codex, the
+shared-login word for a Claude whose warnings come from the managed login, and
+otherwise the row's neutral word or "No expiry warning". Urgent words carry an
+icon, never an icon alone. The deadline column shows the saved deadline for every
+tool (Management is the place for it), or "No expiry estimate", in the short form
+with the exact time as its tooltip and accessible description. Each row has an
+inspect action that selects the account in the inspector (not the Overview's
+selection) and moves focus to its reading details, and, when the re-login guide is
+available for the tool, a re-login guide action drawn in the warning color under
+the inspector's rule. Below the table width threshold (narrow windows, enlarged
+text) rows stack as cards with the same words and keys, so nothing scrolls
+sideways. The table is read-only and fetches nothing.
 Account management groups identity and authentication separately from global
 switching. These panels use two columns when there is room and stack at smaller
 sizes or with enlarged text. The switch preview owns its impact explanation.

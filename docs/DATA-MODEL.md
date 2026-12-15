@@ -656,7 +656,9 @@ An older kae also reads this field as an unknown member, and its Codex quota
 reads that reject unknown state members stop as unsafe.
 
 The optional `claude_shared_selection` records the time of the last Claude
-shared selection and a scope identifier derived from its account and environment.
+shared selection and a scope identifier derived from its account and environment;
+a credential directory that the real Claude user settings name (or named before)
+counts as none, since it is the ordinary Claude's own.
 The statusline uses it for later direct launches. Its `temporary_runs` are the
 intervals during which a `run -s` of an earlier kae copied a claude login into the
 global login; a claude `run -s` now changes no global login and adds none. An

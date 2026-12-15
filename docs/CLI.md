@@ -5995,7 +5995,11 @@ pin; its child reads the login record of the managed login's directory, which
 names the account, and with the user's own `CLAUDE_CONFIG_DIR` records only while
 that directory's record names the account (§ kae run Semantics). For ordinary `claude` launches, kae uses the last recorded Claude
 selection for that scope if the calling Claude process started after the
-selection and the live login identity agrees. A pre-existing or unrecognised
+selection and the live login identity agrees. An ordinary Claude that follows
+the managed login the real user settings name (or the one they named before)
+carries that credential directory in its environment; it is the same scope as
+a shell without one, so the selection recorded from a shell, or from a shell
+inside such a Claude, applies to it. A pre-existing or unrecognised
 process still displays its windows in Claude. Input with no valid windows
 preserves the previous record.
 A claude `run -s` leaves the global login alone, so ordinary Claude processes

@@ -158,6 +158,10 @@ type ClaudeRenewalRejection struct {
 	// was seen on (docs/DATA-MODEL.md § State); empty when kae could not
 	// read them.
 	Binding string `json:"binding,omitempty"`
+	// FromStatus marks a rejection the automatic Claude pass recorded from a
+	// signed-out official status, which its next check reads again and
+	// withdraws on a signed-in status for the same item revision.
+	FromStatus bool `json:"from_status,omitempty"`
 }
 
 type ClaudeTemporaryRun struct {

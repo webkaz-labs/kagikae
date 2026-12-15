@@ -84,6 +84,12 @@ type claudePassObservation struct {
 	// profileNotReady: the account has no initialized dedicated Chrome
 	// profile, so a due login waits for --setup-browser.
 	profileNotReady bool
+	// signedOutUnverified: the official status reported the login signed
+	// out without the evidence that records a rejection.
+	signedOutUnverified bool
+	// referenceStale: the user settings still name another generation than
+	// the selected one (claudeReferenceStale).
+	referenceStale bool
 }
 
 // claudeAutomaticCheck is the recorded result of one account's scheduled
@@ -95,12 +101,24 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 		Result: constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
 	}
 	if check.Result == constants.ReloginWatchUnavailable {
+		switch {
+		case observed.signedOutUnverified:
+			check.Reason = constants.ReloginAutomaticSignedOutUnverified
+		case observed.referenceStale:
+			check.Reason = constants.ReloginAutomaticReferenceStale
+		}
 		return check
 	}
 	// A rejected login the same pass renewed in the browser is fixed: the
 	// check reports the renewal, not the rejection.
 	if observed.rejected && check.Result != constants.ReloginWatchRefreshed && check.Result != constants.ReloginWatchRefreshUnconfirmed {
 		check.Reason = constants.ReloginAutomaticLoginRejected
+		return check
+	}
+	// Ordinary terminals read the generation the settings name, whose
+	// deadline the pass did not read; the selected one's would mislead.
+	if observed.referenceStale {
+		check.Reason = constants.ReloginAutomaticReferenceStale
 		return check
 	}
 	if !expires.IsZero() {
@@ -155,7 +173,12 @@ func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.P
 	}
 	err := app.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
 	row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
-	observed := claudePassObservation{expires: schedule.observed.latest, rejected: schedule.observed.rejected}
+	observed := claudePassObservation{
+		expires: schedule.observed.latest, rejected: schedule.observed.rejected,
+		signedOutUnverified: schedule.observed.signedOutUnverified,
+		// Read after the re-login, whose re-render may have moved the settings.
+		referenceStale: app.claudeReferenceStale(acc.Name),
+	}
 	if row.ManagedRenewalStatus == constants.ReloginWatchNotDue && !observed.expires.IsZero() &&
 		!observed.expires.After(app.Now().Add(reloginLeadTime)) {
 		observed.profileNotReady = !app.dedicatedChromeProfileReady(ctx, constants.ToolClaude, acc.Name)

@@ -98,6 +98,32 @@ func claudeUserSettingsReferencedAt(path string) bool {
 	return err != nil || ref.Present && ref.Value != ""
 }
 
+// claudeReferenceStale reports whether the real user settings reference, or
+// kae's real-home binding record, names a generation of account's managed
+// login other than the selected one: a re-render after a selection change
+// could not move it, so ordinary terminals still read the earlier login
+// (docs/CLI.md § Automatic login maintenance). It reads the state, the
+// selector and the settings file only, and changes nothing; anything it cannot
+// read is no finding.
+func (app *App) claudeReferenceStale(account string) bool {
+	_, selected, err := app.selectedClaudeLoginHome(account)
+	if err != nil || selected == "" {
+		return false
+	}
+	if st, err := app.loadState(); err == nil && st != nil {
+		record, ok := st.ClaudeManagedBindings[constants.ClaudeManagedBindingRealHome]
+		if ok && record.Account == account && record.LoginDir != "" && !sameClaudeGeneration(app.Paths, record.LoginDir, selected) {
+			return true
+		}
+	}
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil || !ref.Present || ref.Value == "" {
+		return false
+	}
+	owner, err := app.claudeManagedLineOwner(ref.Value)
+	return err == nil && owner == account && !sameClaudeGeneration(app.Paths, ref.Value, selected)
+}
+
 // ordinaryClaudeReadsManagedLogin reports whether the real user settings name
 // one of kae's managed logins, which the ordinary terminal then reads instead
 // of the global login. Settings kae cannot read count as no.

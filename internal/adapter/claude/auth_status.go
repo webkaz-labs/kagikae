@@ -39,7 +39,9 @@ func readClaudeAuthStatus(in io.WriteCloser, out io.Reader) (jsontext.Value, *io
 // claudeAuthStatus runs `auth status --json` under runClaudeToCompletion and
 // returns its JSON once read and the runner's short exit wait ends. finished
 // reports that the client had exited cleanly by then; a client still running
-// is not an error.
+// is not an error. On any other error the JSON it read, if any, comes back
+// beside the error, for a caller that reads a signed-out status from a client
+// that then exits non-zero.
 func claudeAuthStatus(ctx context.Context, binary, work string, env []string) (status jsontext.Value, finished bool, err error) {
 	err = runClaudeToCompletion(ctx, binary, work, env, claudeAuthStatusArgs, func(in io.WriteCloser, out io.Reader) error {
 		var readErr error
@@ -54,7 +56,7 @@ func claudeAuthStatus(ctx context.Context, binary, work string, env []string) (s
 	case errors.Is(err, runner.ErrOwnedGroupStillRunning):
 		return status, false, nil
 	default:
-		return nil, false, err
+		return status, false, err
 	}
 }
 

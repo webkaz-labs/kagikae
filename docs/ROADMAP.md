@@ -202,6 +202,21 @@ The [target account workflow](PRODUCT.md#target-account-workflow) defines the
 behavior and acceptance for ordinary and managed launch, quota, re-login and
 switching.
 
+### Batch approval of near-expiry Claude logins
+
+**人の要件（2026-12-15）:** 約 30 日のサインインの上限までは認証が切れないこと。承認は 7 日前から知らせ続け、1 操作で済むこと。
+
+The automatic Claude job and the statusline already keep a due login in view
+([CLI.md](CLI.md#automatic-login-maintenance)), one account at a time. Still
+owed: when one account enters the seven-day window, also ask for the accounts
+whose login ends within a further window (for example 14 days) in the same
+approval session, so the deadlines line up and approvals come about once a
+month. Before building it, confirm on a throwaway setup whether a same-account
+re-login stops an open conversation of that account and whether another
+account's re-login affects it (the open question in § Current work order, item
+2). If it stops, an earlier re-login adds stops instead of removing work, and
+the batch is not built.
+
 ### Account workflow delivery order
 
 Before choosing or changing a quota, renewal, or session-adoption route,

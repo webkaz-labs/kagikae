@@ -13,6 +13,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
 const (
@@ -163,7 +164,13 @@ func (app *App) stopAutomaticJob(ctx context.Context, tool string, code int) int
 // readAutomaticChecks returns the last recorded checks of accounts that are
 // still registered. It never writes.
 func (app *App) readAutomaticChecks(ctx context.Context, tool string) automaticCheckRecord {
-	dir, err := filepath.EvalSymlinks(app.Paths.StateDir)
+	return readAutomaticCheckRecord(ctx, app.Paths, tool)
+}
+
+// readAutomaticCheckRecord is readAutomaticChecks for a caller without an App,
+// such as the statusline. It takes no lock and writes nothing.
+func readAutomaticCheckRecord(ctx context.Context, p paths.Paths, tool string) automaticCheckRecord {
+	dir, err := filepath.EvalSymlinks(p.StateDir)
 	if err != nil {
 		return automaticCheckRecord{}
 	}
@@ -173,7 +180,7 @@ func (app *App) readAutomaticChecks(ctx context.Context, tool string) automaticC
 		return automaticCheckRecord{}
 	}
 	record.Accounts = slices.DeleteFunc(record.Accounts, func(check automaticAccountCheck) bool {
-		info, err := os.Lstat(app.Paths.AccountDir(tool, check.Account))
+		info, err := os.Lstat(p.AccountDir(tool, check.Account))
 		return err != nil || !info.IsDir()
 	})
 	return record
@@ -203,6 +210,10 @@ func printAutomaticChecks(tool string, checks []automaticAccountCheck) {
 			reportMessage(dedicatedChromeProfileUnavailable(tool, check.Account))
 		case constants.ReloginAutomaticLoginRejected:
 			reportMessage(claudeLoginRejectedMessage(check.Account))
+		case constants.ReloginAutomaticSignedOutUnverified:
+			reportMessage(msgf("Claude Code reported the login of claude/%s signed out, which kae could not confirm; %s", check.Account, claudeReloginGuide(check.Account)))
+		case constants.ReloginAutomaticReferenceStale:
+			reportMessage(msgf("The Claude user settings still name an earlier login of claude/%s than the selected one; to point them at the selected login, run: %s", check.Account, claudeAutomaticCheckCommand(check.Account, check.Reason)))
 		}
 	}
 }

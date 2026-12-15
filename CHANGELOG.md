@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The automatic Claude job no longer leaves a signed-out login silent. When
+  official Claude Code reports the selected login signed out, the pass records
+  a provider rejection and goes on to the browser re-login, which waits for
+  your approval, but only when the status names the selected generation and the
+  Keychain item revision, read as before around the status, is unchanged
+  across it and newer than the one kae last recorded for the generation;
+  otherwise its row in `kae relogin --automatic status claude` is
+  `unavailable` with the new reason `signed_out_unverified`. A row also
+  reports `reference_stale` when the user settings still name an earlier
+  generation after a re-login, naming `kae use claude <account>`, and then
+  shows no deadline. `kae statusline claude` appends a short note for the
+  account it names while the job is enabled: an approval is waiting, the login
+  is no longer valid or may be signed out, the settings name the previous
+  login, the login ends within seven days, or the job has stopped (no pass for
+  15 minutes while the Mac was awake). It reads only the job's record, with no
+  Keychain read, lock or child process.
 - `kae use claude <account>` switches by reference. It no longer copies the saved
   login into the global Keychain item; it writes the
   `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry in the `env` of

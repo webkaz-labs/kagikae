@@ -606,7 +606,11 @@ expiry and sign-in deadline read before the attempt (`access_expires_at`,
 no token. Reports carry the same values without the digest. The optional
 `binding` is a digest of the selected login it was seen on: the account's
 selected generation and its selector publication, and that login's Keychain
-item revision. While the same login is selected and unchanged, listings show
+item revision. A rejection the automatic Claude pass records from a signed-out
+status has a zero `access_expires_at`, no `login_ends_at` and
+`from_status` `true`: the pass reads no token, and it reads the status again
+on its next check of the account and withdraws the rejection when the same
+item revision reports a signed-in login. While the same login is selected and unchanged, listings show
 it as rejected and the scheduled Claude pass treats it as due for browser
 re-login; another selected generation or a rewritten item ends that. No
 path or credential goes into the digest's record.
@@ -806,10 +810,20 @@ Desktop app's reads, neither write the file nor take its lock. The places of an
 account's credential store and of the ordinary login, and the `kae run -s`
 observer, come with those callers.
 
+The automatic Claude pass reads the file, without its lock, to tell a login
+Claude Code signed out from a status that could not read the item: only an
+item revision newer than the generation's latest entry from a signed-in
+deadline (`relogin`, `relogin_watch` or `launch`; a `use` entry is not
+read, because `kae use` records the revision without reading the status)
+counts as signed out ([CLI.md](CLI.md#automatic-login-maintenance)).
+
 An entry is added only when the place's modification time or service differs
-from its latest entry, and each place keeps its latest eight entries. A busy
-lock or a failed write skips the entry without a warning; the file is a
-record, not an input to any decision yet. An unreadable or unknown file is
+from its latest entry; an entry other than `use` is compared with the latest
+entry other than `use`, so a revision `kae use` recorded first still gets its
+signed-in entry, which the automatic Claude pass compares against. Each place
+keeps its latest eight entries. A busy lock or a failed write skips the entry
+without a warning; the only decision that reads the file is that pass's
+sign-out check. An unreadable or unknown file is
 replaced by the next entry.
 
 ## Quota history

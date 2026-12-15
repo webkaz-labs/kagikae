@@ -2106,6 +2106,11 @@ is open. Browser renewal acquires exclusive account leases and
 stages an eligible official browser login in a new private configuration
 directory and requires a later deadline before selecting that directory.
 A missing deadline or an unverified store leaves the current selection in place.
+A status that reports `loggedIn` false is read as a sign-out, also when the
+client then exits non-zero; it counts as the selected store's only when its
+`configDirectory` names that store. The job records it as a provider rejection
+only under the further conditions of
+[Automatic login maintenance](CLI.md#automatic-login-maintenance).
 
 The [managed renewal action](CLI.md#claude-shared-config-relogin) checks an
 existing selected macOS login Keychain item and requires an independent grant.

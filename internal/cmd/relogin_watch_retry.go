@@ -199,6 +199,18 @@ func (app *App) reserveWatchBrowser(ctx context.Context, tool, name, target stri
 	})
 }
 
+// dropClaudeBrowserTarget forgets name's Claude browser handoff, as when the
+// rejection that asked for it was withdrawn.
+func (app *App) dropClaudeBrowserTarget(ctx context.Context, name string) {
+	app.changeWatchRetries(ctx, reloginWatchBrowserFile, func(retries *codexWatchRetries) (string, bool) {
+		if _, ok := retries.ClaudeBrowserTarget[name]; !ok {
+			return "", false
+		}
+		delete(retries.ClaudeBrowserTarget, name)
+		return "", true
+	})
+}
+
 func (app *App) changeWatchRetries(ctx context.Context, filename string, update func(*codexWatchRetries) (string, bool)) string {
 	empty := func() codexWatchRetries {
 		return codexWatchRetries{SchemaVersion: constants.SchemaVersion, AttemptedAt: make(map[string]time.Time)}

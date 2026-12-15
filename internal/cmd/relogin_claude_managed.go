@@ -583,6 +583,9 @@ func (app *App) observeBusyScheduledClaudeDeadline(ctx context.Context, name str
 		return err == nil && currentDir == runtimeDir && lifecycleSource.current(ctx) && runtimeSource.current(ctx) && schedule.allowed(ctx)
 	}
 	_, _ = app.observeScheduledClaudeDeadline(ctx, name, home, &guarded)
+	// The pass records what the guarded copy observed: the deadline, or the
+	// rejection or unconfirmed sign-out, of a login in use.
+	schedule.observed = guarded.observed
 }
 
 func (app *App) claudeNativeRootLocation(shared string) (string, string, error) {

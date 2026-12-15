@@ -10,6 +10,7 @@ import (
 	"time"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
@@ -48,9 +49,38 @@ func claudeServiceDigest(service string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// claudeSignOutConfirmed reports whether revision, the item revision of
+// generation home of account that an official status just reported signed
+// out, is newer than the latest revision kae recorded for that generation
+// when it read a signed-in deadline. A use entry is skipped: kae use records
+// the revision without reading the status, so it may be the signed-out one.
+// Claude Code rewrites the item when it signs a login out; a status that
+// could not read the item leaves the revision kae last saw. No entry, or a
+// file kae cannot read, confirms nothing. It reads without the lock: writers
+// replace the file atomically.
+func (app *App) claudeSignOutConfirmed(account, home string, revision keychain.LoginItemRevision) bool {
+	if revision.Modified.IsZero() || app.Paths.DataDir == "" {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(app.Paths.DataDir, claudeLoginRevisionsFile))
+	var ledger claudeLoginRevisions
+	if err != nil || json.Unmarshal(data, &ledger) != nil || ledger.SchemaVersion != claudeLoginRevisionsVersion {
+		return false
+	}
+	place := claudeManagedRevisionPlace(account, home)
+	service := claudeServiceDigest(claudeadapter.NativeConfigKeychainNamespace(home))
+	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
+		if r := ledger.Revisions[i]; r.Place == place && r.Observer != constants.ClaudeRevisionObserverUse {
+			return r.Service == service && !r.Modified.IsZero() && r.Modified.Before(revision.Modified.UTC())
+		}
+	}
+	return false
+}
+
 // noteClaudeManagedRevision records revision as the managed login generation
 // home of account, as observer saw it. It adds an entry only when the place's
-// modification time or service differs from its latest entry, and keeps the
+// modification time or service differs from its latest entry (for an observer
+// other than kae use, its latest entry other than kae use's), and keeps the
 // latest claudeLoginRevisionsPerPlace entries of each place. It is a record
 // only: a busy lock, an unreadable file or a failed write skips the entry
 // silently. Only routes that write call it.
@@ -74,13 +104,19 @@ func (app *App) noteClaudeManagedRevision(account, home, observer string, revisi
 		Place: place, Service: claudeServiceDigest(service), Modified: revision.Modified.UTC(),
 		ObservedAt: app.Now().UTC(), Observer: observer,
 	}
+	// An observation other than kae use is compared with the latest entry
+	// other than kae use: claudeSignOutConfirmed skips use entries, so a
+	// revision first recorded by kae use must still get its signed-in entry.
 	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
-		if r := ledger.Revisions[i]; r.Place == place {
-			if r.Service == entry.Service && r.Modified.Equal(entry.Modified) {
-				return
-			}
-			break
+		r := ledger.Revisions[i]
+		skipUse := observer != constants.ClaudeRevisionObserverUse && r.Observer == constants.ClaudeRevisionObserverUse
+		if r.Place != place || skipUse {
+			continue
 		}
+		if r.Service == entry.Service && r.Modified.Equal(entry.Modified) {
+			return
+		}
+		break
 	}
 	ledger.SchemaVersion = claudeLoginRevisionsVersion
 	ledger.Revisions = append(ledger.Revisions, entry)

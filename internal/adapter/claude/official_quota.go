@@ -342,15 +342,20 @@ type LoginDeadline struct {
 // parseOfficialQuotaLogin reads the JSON of `auth status --json`.
 func parseOfficialQuotaLogin(data []byte, expectedConfig string, readDeadline bool) (LoginDeadline, error) {
 	var status struct {
-		LoggedIn         bool           `json:"loggedIn"`
+		LoggedIn         *bool          `json:"loggedIn"`
 		AuthMethod       string         `json:"authMethod"`
 		APIProvider      string         `json:"apiProvider"`
 		SubscriptionType string         `json:"subscriptionType"`
 		ConfigDirectory  jsontext.Value `json:"configDirectory"`
 		LoginExpiresAt   jsontext.Value `json:"loginExpiresAt"`
 	}
-	if len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || !status.LoggedIn ||
-		status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
+	if len(data) > officialQuotaOutputLimit || json.Unmarshal(data, &status) != nil || status.LoggedIn == nil {
+		return LoginDeadline{}, errOfficialQuota
+	}
+	if !*status.LoggedIn {
+		return LoginDeadline{}, signedOutStatus(status.ConfigDirectory, expectedConfig)
+	}
+	if status.AuthMethod != "claude.ai" || status.APIProvider != "firstParty" || strings.TrimSpace(status.SubscriptionType) == "" {
 		return LoginDeadline{}, errOfficialQuota
 	}
 	if expectedConfig != "" {
@@ -373,6 +378,31 @@ func parseOfficialQuotaLogin(data []byte, expectedConfig string, readDeadline bo
 		return LoginDeadline{}, errOfficialQuota
 	}
 	return LoginDeadline{Reported: true, Latest: expiresAt.UTC()}, nil
+}
+
+// signedOutError is an auth status that reported loggedIn false. It wraps
+// errOfficialQuota, so a caller that needs a usable login sees the usual
+// error; ErrSignedOut and ErrSignedOutUnconfirmed tell the two apart.
+type signedOutError struct{ confirmed bool }
+
+func (signedOutError) Error() string { return errOfficialQuota.Error() }
+func (signedOutError) Unwrap() error { return errOfficialQuota }
+
+var (
+	// ErrSignedOut: auth status reported loggedIn false and named the
+	// expected configuration directory.
+	ErrSignedOut error = signedOutError{confirmed: true}
+	// ErrSignedOutUnconfirmed: auth status reported loggedIn false without
+	// naming the expected configuration directory.
+	ErrSignedOutUnconfirmed error = signedOutError{}
+)
+
+func signedOutStatus(config jsontext.Value, expected string) error {
+	var actual string
+	if expected != "" && json.Unmarshal(config, &actual) == nil && actual == expected {
+		return ErrSignedOut
+	}
+	return ErrSignedOutUnconfirmed
 }
 
 type officialQuotaReport struct {

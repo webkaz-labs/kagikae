@@ -3088,7 +3088,9 @@
           "type": "string",
           "enum": [
             "browser_profile_not_ready",
-            "login_rejected"
+            "login_rejected",
+            "signed_out_unverified",
+            "reference_stale"
           ]
         },
         "login_expires_at": {

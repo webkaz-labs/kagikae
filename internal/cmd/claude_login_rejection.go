@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // claudeLoginRejectedBinding binds a provider rejection to the selected
@@ -39,6 +40,27 @@ func (app *App) claudeLoginRejected(name, owner string, revision keychain.LoginI
 	}
 	binding := st.ClaudeRenewalRejections[name].Binding
 	return binding != "" && binding == claudeLoginRejectedBinding(owner, revision)
+}
+
+// claudeRejectionFromStatus reports whether name's recorded rejection was read
+// from a signed-out official status, which a later check reads again.
+func (app *App) claudeRejectionFromStatus(name string) bool {
+	st, err := app.loadState()
+	return err == nil && st != nil && st.ClaudeRenewalRejections[name].FromStatus
+}
+
+// withdrawClaudeStatusRejection drops name's rejection when it was read from
+// a status and still has binding: a signed-in status for the same login and
+// item revision showed that status wrong.
+func (app *App) withdrawClaudeStatusRejection(name, binding string) {
+	_, err := app.mutateState(func(st *state.State) {
+		if rejection, ok := st.ClaudeRenewalRejections[name]; ok && rejection.FromStatus && rejection.Binding == binding {
+			delete(st.ClaudeRenewalRejections, name)
+		}
+	})
+	if err != nil {
+		warnf("could not withdraw the rejected Claude login of claude/%s in the state file", name)
+	}
 }
 
 // claudeLoginRejectedMessage tells that the provider rejected the account's

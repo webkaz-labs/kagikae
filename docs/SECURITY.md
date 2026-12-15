@@ -160,7 +160,10 @@ date or explicit null, observation time and local binding digest in the
 private selector root. Writers serialize publication and retain newer
 observations of the same revision that agree with the current clock.
 Before reuse, verify the registered account, selector publication, selected store, routing and exact item
-revision. A quota watch can reuse a check without the item revision lookup
+revision. The automatic Claude pass decides that a login Claude Code reports
+signed out was signed out ([CLI.md](CLI.md#automatic-login-maintenance))
+from reads of the selected item's revision, as a pass that reads a deadline
+makes and no more often, and kae's own revision record. A quota watch can reuse a check without the item revision lookup
 until its next scheduled tick; [CLI.md](CLI.md#watch-launch-candidates) owns
 when. Such a reuse keeps the deadline that the reused check verified.
 Maintenance observation, launch and display, including the managed launch note

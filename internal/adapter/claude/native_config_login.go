@@ -78,11 +78,16 @@ func nativeConfigStatusDeadline(ctx context.Context, binary string, env adapter.
 	}
 	// A renewal this check started finishes under its guard.
 	deadline, _, err := nativeConfigLoginDeadline(ctx, binary, home, home, child)
-	if err != nil {
+	signedOut := errors.As(err, new(signedOutError))
+	if err != nil && !signedOut {
 		return LoginDeadline{}, err
 	}
+	// A sign-out is reported only for the directory the check started with.
 	if !sameClaudeNativeConfig(candidate, home) {
 		return LoginDeadline{}, errBrowserLogin
+	}
+	if signedOut {
+		return LoginDeadline{}, err
 	}
 	return deadline, verifyStore(ctx)
 }
@@ -236,6 +241,10 @@ func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, c
 	status, finished, err := claudeAuthStatus(ctx, binary, work, child)
 	running = claudeClientRunning(finished, err)
 	if err != nil {
+		// A client may print a signed-out status and then exit non-zero.
+		if _, parsed := parseOfficialQuotaLogin(status, home, true); errors.As(parsed, new(signedOutError)) {
+			return LoginDeadline{}, running, parsed
+		}
 		return LoginDeadline{}, running, err
 	}
 	deadline, err = parseOfficialQuotaLogin(status, home, true)

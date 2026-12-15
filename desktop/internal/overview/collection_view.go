@@ -149,7 +149,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	}
 	a.noticeBand(c, a.usageNotices(row, periods, current, now))
 	if advice := row.currentLaunchAdvice(now); advice != nil {
-		ui.Text(c, a.launchAdviceDetail(advice)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		timedTextBy(c, func(form timeForm) string { return a.launchAdviceText(advice, form) }).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
 	ui.Column(c.Key("usage-current")).FillWidth().Gap(t.Space(1)).Children(func() {
 		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).GapX(t.Space(2)).GapY(t.Space(.5)).Children(func() {

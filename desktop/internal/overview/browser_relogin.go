@@ -1021,11 +1021,12 @@ func (a *App) ordinaryCodexApprovalView(c *ui.Context, row Account, action *brow
 	if action.status != "reloginOrdinaryCodexPrepared" {
 		ui.Text(c, a.text("reloginOrdinaryCodexPrepared")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
-	note := a.text("reloginOrdinaryCodexPendingNote")
-	if !action.approvalExpiresAt.IsZero() {
-		note = fmt.Sprintf(a.text("reloginOrdinaryCodexPendingUntil"), action.approvalExpiresAt.Local().Format(localDateTimeMinutes))
-	}
-	ui.Text(c, note).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	timedTextBy(c, func(form timeForm) string {
+		if action.approvalExpiresAt.IsZero() {
+			return a.text("reloginOrdinaryCodexPendingNote")
+		}
+		return fmt.Sprintf(a.text("reloginOrdinaryCodexPendingUntil"), minuteTime(action.approvalExpiresAt, form))
+	}).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	actionButton(c.Key("relogin-ordinary-discard"), "close", a.text("reloginOrdinaryCodexDiscard"), true).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.collectionBusy || a.mutationRunning()).
 		OnClick(func() { a.runBrowserRelogin(row, browserDiscardOrdinary, browserGlobalScope, false, true) })

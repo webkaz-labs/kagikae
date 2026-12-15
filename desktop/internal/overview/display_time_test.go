@@ -88,3 +88,21 @@ func TestSharedLoginTextKeepsLongTimesOutOfTheShortForm(t *testing.T) {
 		t.Errorf("a short authentication description holds a long time: %q", text)
 	}
 }
+
+func TestClaudeSavedSpanShowsARangeOnlyAcrossAMinute(t *testing.T) {
+	observed := time.Date(2026, 11, 21, 2, 30, 0, 0, time.Local)
+	at := func(minute, second int) time.Time { return time.Date(2026, 11, 21, 2, minute, second, 0, time.Local) }
+	for _, tc := range []struct {
+		name        string
+		first, last time.Time
+		want        string
+	}{
+		{"same minute", at(1, 0), at(1, 1), "02:01"},
+		{"across a minute", at(1, 59), at(2, 1), "02:01 – 02:02"},
+		{"another day", time.Date(2026, 11, 20, 23, 59, 0, 0, time.Local), at(1, 0), "11/20 23:59 – 02:01"},
+	} {
+		if got := claudeSavedSpan(tc.first, tc.last, observed); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

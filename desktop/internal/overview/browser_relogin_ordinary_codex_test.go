@@ -169,7 +169,7 @@ func TestOrdinaryCodexRetainedApprovalAfterRelaunch(t *testing.T) {
 	j.prepareCodex()
 	j.applies <- ordinaryCodexApprovalUntil(deadline)
 	j.publish()
-	until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format(localDateTimeMinutes))
+	until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format("01/02 15:04"))
 	saved := j.a.ordinaryCodexApproval("codex/main")
 	if saved == nil || saved.preparedID != ordinaryCodexPrepared || !saved.approvalExpiresAt.Equal(deadline) ||
 		!j.view.HasText(until) || j.view.HasText(j.a.text("reloginOrdinaryCodexPendingNote")) ||
@@ -242,7 +242,7 @@ func TestOrdinaryCodexDiscardReconcilesThroughID(t *testing.T) {
 			if !tc.retry {
 				return
 			}
-			until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format(localDateTimeMinutes))
+			until := fmt.Sprintf(j.a.text("reloginOrdinaryCodexPendingUntil"), deadline.Local().Format("01/02 15:04"))
 			if !j.a.savedOrdinaryCodexApproval.approvalExpiresAt.Equal(deadline) || !j.view.HasText(until) {
 				t.Fatal("discard retry lost the known approval deadline", j.view.Texts())
 			}

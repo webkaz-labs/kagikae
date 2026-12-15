@@ -111,7 +111,7 @@ func TestAutomaticRenewalSettingsShowStoppedJobAndLastChecks(t *testing.T) {
 			view := ui.NewTester(func(c *ui.Context) { a.renewalSettings(c, false) }, 820, 900)
 			local := func(at string) string {
 				parsed, _ := time.Parse(time.RFC3339, at)
-				return parsed.Local().Format(localDateTimeMinutes)
+				return parsed.Local().Format("01/02 15:04")
 			}
 			checked, ends, stoppedAt := local("2026-12-15T01:00:00Z"), local("2026-12-28T03:00:00Z"), local("2026-12-13T09:00:00Z")
 			want := []string{

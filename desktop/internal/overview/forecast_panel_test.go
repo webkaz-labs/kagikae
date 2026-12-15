@@ -1154,7 +1154,7 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	if !hasExpected || !hasOther || expected.Bounds.Y >= other.Bounds.Y || !tt.HasText("上限目安 ~3h") || !tt.HasText(selected) {
 		t.Fatalf("weekly ETA did not open the weekly window first: weekly=%+v short=%+v", expected, other)
 	}
-	shortReset := short.ResetsAt.Local().Format("01/02 ") + a.localWeekday(short.ResetsAt) + short.ResetsAt.Local().Format(" 15:04")
+	shortReset := shortResetLiteral(a, short.ResetsAt)
 	if !tt.HasText("観測時に上限到達") || !tt.HasText("1h0m 後") || !tt.HasText(shortReset) {
 		t.Fatal("the reached five-hour period lost its reset time or observation label", tt.Texts())
 	}

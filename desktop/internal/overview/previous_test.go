@@ -85,8 +85,7 @@ func TestPreviousOverviewKeepsCodexQuotaRecordingTime(t *testing.T) {
 	if err := tt.Click(a.text("previousOverview")); err != nil {
 		t.Fatal(err)
 	}
-	const layout = "2006-01-02 15:04"
-	want := "記録時刻 " + recorded.Local().Format(layout)
+	want := "記録時刻 " + recorded.Local().Format("01/02 15:04")
 	if !tt.HasText("前回の概要 · "+testNow.Local().Format("01/02 15:04")) ||
 		!tt.HasText(want) || !tt.HasText("前回の記録 100%") || a.Accounts[0].Usage != nil {
 		t.Fatalf("previous snapshot did not keep the original record time independently: %v", tt.Texts())

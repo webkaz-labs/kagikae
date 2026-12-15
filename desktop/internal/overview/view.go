@@ -683,7 +683,7 @@ func (a *App) rowAuthWarningWord(row Account, badge string) (word string, kind a
 	case a.text("codexLoginRequired"):
 		return a.text("rowReloginNeeded"), authKindSignIn
 	case a.text("savedAuthExpiring"):
-		return a.text("savedAuthCompactExpiring"), authKindExpiring
+		return a.expiringWord(time.Time{}), authKindExpiring
 	case "", a.text("authUnknown"):
 		if row.Tool == "codex" || savedCredentialForReloginWarning(row) != "expiring" {
 			return "", authKindNone
@@ -1317,20 +1317,24 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			}
 			a.responseTimeLine(c, *row, now)
 			if !a.live {
-				if _, credential, _ := a.quotaAuthLabel(*row); credential != "" {
-					timedTextBy(c, func(form timeForm) string {
-						_, text, _ := a.quotaAuthText(*row, form)
-						return text
-					}).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				if text, ok := timedTextIf(c, func(form timeForm) string {
+					_, description, _ := a.quotaAuthText(*row, form)
+					return description
+				}); ok {
+					text.FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			}
 			a.previousWindows(c, past)
 			if row.Usage != nil {
 				for _, conflict := range row.Usage.WindowConflicts {
-					if previous := a.lastStatuslineReading(*row, conflict, now, true, exactForm); previous != "" {
-						timedTextBy(c, func(form timeForm) string {
-							return windowName(Window{ID: conflict.ID}) + " · " + a.lastStatuslineReading(*row, conflict, now, true, form)
-						}).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+					if text, ok := timedTextIf(c, func(form timeForm) string {
+						previous := a.lastStatuslineReading(*row, conflict, now, true, form)
+						if previous == "" {
+							return ""
+						}
+						return windowName(Window{ID: conflict.ID}) + " · " + previous
+					}); ok {
+						text.FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 					}
 				}
 			}

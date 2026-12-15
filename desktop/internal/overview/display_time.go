@@ -44,13 +44,19 @@ func (a *App) expiringWord(deadline time.Time) string {
 	return word + " " + deadlineDay(deadline)
 }
 
+// timeLayoutOf is the layout of secondsTime, for a caller that formats through
+// a layout.
+func timeLayoutOf(form timeForm) string {
+	if form == shortForm {
+		return localShortDateTime
+	}
+	return localDateTimeSeconds
+}
+
 // secondsTime writes a saved login deadline, a check time or a response time:
 // the short form, or the exact form with seconds.
 func secondsTime(at time.Time, form timeForm) string {
-	if form == shortForm {
-		return shortTime(at)
-	}
-	return exactTime(at)
+	return at.Local().Format(timeLayoutOf(form))
 }
 
 // minuteTime writes a shared-login or ordinary-deadline time: the short form,
@@ -93,10 +99,11 @@ func timedTextBy(c *ui.Context, build func(form timeForm) string) ui.Element {
 // timedTextIf is timedTextBy that draws nothing, and reports false, when the
 // text is empty.
 func timedTextIf(c *ui.Context, build func(form timeForm) string) (ui.Element, bool) {
-	if build(exactForm) == "" {
+	short, exact := build(shortForm), build(exactForm)
+	if exact == "" {
 		return ui.Element{}, false
 	}
-	return timedTextBy(c, build), true
+	return timedText(c, short, exact), true
 }
 
 // timedText draws body text that writes its instants in the short form, with

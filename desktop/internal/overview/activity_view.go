@@ -798,13 +798,17 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 				ui.Text(c, label).FontSize(t.Rem(.82))
 			})
 			if !sharedObservation {
-				ui.Text(c, a.timeLabelWithClock(activity.Row{ObservedAt: event.ObservedAt}, "2006-01-02 15:04:05")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				timedTextBy(c, func(form timeForm) string {
+					return a.timeLabelWithClock(activity.Row{ObservedAt: event.ObservedAt}, timeLayoutOf(form))
+				}).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			}
 		}
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 			ui.Text(c, a.text("Claude saved history", "Claude の保存履歴")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			if sharedObservation {
-				ui.Text(c, a.timeLabelWithClock(activity.Row{ObservedAt: row.ObservedAt}, "2006-01-02 15:04:05")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				timedTextBy(c, func(form timeForm) string {
+					return a.timeLabelWithClock(activity.Row{ObservedAt: row.ObservedAt}, timeLayoutOf(form))
+				}).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			}
 		})
 		return

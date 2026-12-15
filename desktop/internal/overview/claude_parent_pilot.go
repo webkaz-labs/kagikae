@@ -499,6 +499,16 @@ func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, ob
 	})
 }
 
+// claudeSavedSpan is the clock of a group of records: one clock when they share
+// a minute, else the range.
+func claudeSavedSpan(first, last, observed time.Time) string {
+	span := claudeSavedClock(first, observed)
+	if end := claudeSavedClock(last, observed); end != span {
+		span += " – " + end
+	}
+	return span
+}
+
 func claudeSavedClock(at, observed time.Time) string {
 	at, observed = at.Local(), observed.Local()
 	if at.Year() != observed.Year() {
@@ -514,10 +524,7 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 	t := c.Theme()
 	title := fmt.Sprintf(a.text("claudeParentGroup:"+string(rows[0].operation)), len(rows))
 	first, last := rows[0].at, rows[len(rows)-1].at
-	span := claudeSavedClock(first, observedAt)
-	if end := claudeSavedClock(last, observedAt); end != span {
-		span += " – " + end
-	}
+	span := claudeSavedSpan(first, last, observedAt)
 	exact := a.text("claudeParentRecorded") + " " + first.Local().Format(localDateTimePrecise)
 	if !first.Equal(last) {
 		exact += " – " + last.Local().Format(localDateTimePrecise)

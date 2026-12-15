@@ -196,7 +196,7 @@ func TestClaudeSavedDelegationDetailMarksUnknownRecordTime(t *testing.T) {
 	if err := tt.Click(activityAccessibleName(t, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"記録時刻不明", parent.Events[0].ObservedAt.Local().Format("2006-01-02 15:04:05") + " に観測"} {
+	for _, text := range []string{"記録時刻不明", parent.Events[0].ObservedAt.Local().Format("01/02 15:04") + " に観測"} {
 		if !tt.HasText(text) {
 			t.Fatalf("detail is missing %q", text)
 		}

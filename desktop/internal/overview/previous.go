@@ -243,16 +243,18 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 	case "app_server":
 		source = "sourceAppServer"
 	}
-	const layout = localDateTimeMinutes
-	text := a.text(source) + " · " + a.text("ageUnknown")
+	text, exact := a.text(source)+" · "+a.text("ageUnknown"), ""
 	if !usage.ObservedAt.IsZero() {
-		text = a.text(source) + " · " + a.quotaEvidenceTime(&usage, layout)
+		text = a.text(source) + " · " + a.quotaEvidenceTime(&usage, localShortDateTime)
+		exact = a.text(source) + " · " + a.quotaEvidenceTime(&usage, localDateTimeMinutes)
+		if !record.RecordedAt.IsZero() {
+			exact = a.quotaRecordingTimeDetails(&usage)
+		}
 	}
-	label := ui.Text(c, text).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
-	if !record.RecordedAt.IsZero() && !record.ObservedAt.IsZero() {
-		details := a.quotaRecordingTimeDetails(&usage)
-		label.Description(details).Tooltip(details)
+	if exact == "" {
+		exact = text
 	}
+	timedText(c, text, exact).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
 }
 
 func (a *App) previousWindowText(w Window, form timeForm) string {

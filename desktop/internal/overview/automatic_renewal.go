@@ -690,18 +690,23 @@ func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 	}
 	t := c.Theme()
 	line := func(text string) ui.Element { return ui.Text(c, text).FillWidth().FontSize(t.Rem(.8)) }
+	timedLine := func(build func(form timeForm) string) ui.Element {
+		return timedTextBy(c, build).FillWidth().FontSize(t.Rem(.8))
+	}
 	switch {
 	case report.stopped:
 		line(a.text("automaticRenewalStopped:" + tool))
 		if !report.stoppedAt.IsZero() {
-			line(fmt.Sprintf(a.text("automaticRenewalStoppedAt"), report.stoppedAt.Local().Format(localDateTimeMinutes)))
+			timedLine(func(form timeForm) string {
+				return fmt.Sprintf(a.text("automaticRenewalStoppedAt"), minuteTime(report.stoppedAt, form))
+			})
 		}
 		line(a.text("automaticRenewalResume:" + tool))
 	case report.status != "job_not_registered":
 		line(a.text("automaticRenewalJob:" + tool)).TextColor(t.TextMuted)
 	}
 	for _, check := range report.lastChecks {
-		line(a.automaticCheckLine(tool, check)).TextColor(t.TextMuted)
+		timedLine(func(form timeForm) string { return a.automaticCheckText(tool, check, form) }).TextColor(t.TextMuted)
 	}
 	for _, row := range a.Accounts {
 		if row.Tool == tool && a.claudeApprovalDue(row) {
@@ -711,11 +716,17 @@ func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 }
 
 func (a *App) automaticCheckLine(tool string, check automaticRenewalCheck) string {
-	checked, result := check.CheckedAt.Local().Format(localDateTimeMinutes), a.text("automaticCheck:"+check.Result)
+	return a.automaticCheckText(tool, check, exactForm)
+}
+
+// automaticCheckText is the last-check line with its times, to the minute, in
+// the chosen form.
+func (a *App) automaticCheckText(tool string, check automaticRenewalCheck, form timeForm) string {
+	checked, result := minuteTime(check.CheckedAt, form), a.text("automaticCheck:"+check.Result)
 	text := fmt.Sprintf(a.text("automaticRenewalLastCheck"), tool, check.Account, checked, result)
 	if !check.LoginExpiresAt.IsZero() {
 		text = fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), tool, check.Account, checked, result,
-			check.LoginExpiresAt.Local().Format(localDateTimeMinutes))
+			minuteTime(check.LoginExpiresAt, form))
 	}
 	if key, ok := automaticCheckReasons[check.Reason]; ok {
 		if check.Reason == automaticCheckReferenceStale {

@@ -42,8 +42,8 @@ func TestLaunchAdviceWatchLifecycle(t *testing.T) {
 		t.Fatalf("missing candidate in %q", row.Name)
 	}
 	writeTestPNG(t, renderDir, "launch-candidate-360", view.Image())
-	detail := app.launchAdviceDetail(advice)
-	providerReading := app.text("launchProviderReading") + " " + testNow.Add(-time.Minute).Local().Format(localDateTimeMinutes)
+	detail := app.launchAdviceText(advice, shortForm)
+	providerReading := app.text("launchProviderReading") + " " + testNow.Add(-time.Minute).Local().Format("01/02 15:04")
 	if err := view.Click(row.Name); err != nil || !view.HasText(detail) || !strings.Contains(detail, providerReading) {
 		t.Fatal("candidate evidence missing from details", err)
 	}

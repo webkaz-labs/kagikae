@@ -139,7 +139,7 @@ func assertAdoptionRows(t *testing.T, a *App, ids []string) {
 	tool := a.switchResult.Target.Tool
 	want := map[string][]string{
 		ids[0]: {a.text("adoptionRow:pending")},
-		ids[1]: {a.text("adoptionRow:adopted"), at.Local().Format(localDateTimeMinutes)},
+		ids[1]: {a.text("adoptionRow:adopted"), at.Local().Format("01/02 15:04")},
 		ids[2]: {a.text("adoptionRow:not_adopted"), a.text("adoptionAction:" + tool)},
 		ids[3]: {a.text("adoptionRow:unknown"), a.text("adoptionReason:indistinguishable")},
 		// An unfamiliar state is not verified, and its free text is never shown.

@@ -274,6 +274,9 @@ func (a *App) switchAdoptionView(c *ui.Context, result *switchOutcome) {
 	muted := func(text string) {
 		ui.Text(c, text).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
+	mutedTime := func(build func(form timeForm) string) {
+		timedTextBy(c, build).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
 	switch {
 	case a.adoption.cancel != nil:
 		muted(a.text("adoptionReading"))
@@ -298,7 +301,7 @@ func (a *App) switchAdoptionView(c *ui.Context, result *switchOutcome) {
 			switch row.State {
 			case adoptionAdopted:
 				if row.EvidenceAt != nil {
-					muted(row.EvidenceAt.Local().Format(localDateTimeMinutes))
+					mutedTime(func(form timeForm) string { return minuteTime(*row.EvidenceAt, form) })
 				}
 			case adoptionNotAdopted:
 				muted(a.text("adoptionAction:" + result.Target.Tool))
@@ -309,7 +312,7 @@ func (a *App) switchAdoptionView(c *ui.Context, result *switchOutcome) {
 			}
 		})
 	}
-	muted(a.text("observed") + " " + observedAt.Local().Format(localDateTimeMinutes))
+	mutedTime(func(form timeForm) string { return a.text("observed") + " " + minuteTime(observedAt, form) })
 	if stale {
 		ui.Text(c, a.text("sessionsStale")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)
 	}

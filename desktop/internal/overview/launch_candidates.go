@@ -157,6 +157,12 @@ func (r Account) currentLaunchAdvice(now time.Time) *launchAdvice {
 }
 
 func (a *App) launchAdviceDetail(r *launchAdvice) string {
+	return a.launchAdviceText(r, exactForm)
+}
+
+// launchAdviceText is the launch advice detail with its times, to the minute,
+// in the chosen form.
+func (a *App) launchAdviceText(r *launchAdvice, form timeForm) string {
 	reason := a.text("launchReason_" + r.Reason)
 	if r.Limiting != "" {
 		reason += " (" + windowName(Window{ID: r.Limiting}) + ")"
@@ -164,10 +170,10 @@ func (a *App) launchAdviceDetail(r *launchAdvice) string {
 	parts := []string{reason}
 	switch {
 	case !r.PermissionObservedAt.IsZero():
-		parts = append(parts, a.text("quotaAppServerReceived")+" "+r.PermissionObservedAt.Local().Format(localDateTimeMinutes))
+		parts = append(parts, a.text("quotaAppServerReceived")+" "+minuteTime(r.PermissionObservedAt, form))
 	case r.Reason == "ordinary_usage_denied" || r.Reason == "blocked" || r.Reason == statuslineConflictReason ||
 		r.Reason == earlyResetReason || r.ObservedAt.IsZero():
-		parts = append(parts, fmt.Sprintf(a.text("launchChecked"), r.evaluatedAt.Local().Format(localDateTimeMinutes)))
+		parts = append(parts, fmt.Sprintf(a.text("launchChecked"), minuteTime(r.evaluatedAt, form)))
 	default:
 		key := "quotaRecordTime"
 		switch r.Source {
@@ -178,13 +184,13 @@ func (a *App) launchAdviceDetail(r *launchAdvice) string {
 		case "claude_statusline":
 			key = "launchClaudeRecord"
 		}
-		parts = append(parts, a.text(key)+" "+r.ObservedAt.Local().Format(localDateTimeMinutes))
+		parts = append(parts, a.text(key)+" "+minuteTime(r.ObservedAt, form))
 	}
 	if !r.RecheckAt.IsZero() && !r.RecheckAt.Equal(r.toolRecheck) {
-		parts = append(parts, fmt.Sprintf(a.text("launchRecheck"), r.RecheckAt.Local().Format(localDateTimeMinutes)))
+		parts = append(parts, fmt.Sprintf(a.text("launchRecheck"), minuteTime(r.RecheckAt, form)))
 	}
 	if !r.toolRecheck.IsZero() {
-		parts = append(parts, fmt.Sprintf(a.text("launchToolRecheck"), r.tool, r.toolRecheck.Local().Format(localDateTimeMinutes)))
+		parts = append(parts, fmt.Sprintf(a.text("launchToolRecheck"), r.tool, minuteTime(r.toolRecheck, form)))
 	}
 	if r.incompleteTiming {
 		parts = append(parts, a.text("launchTimingIncomplete"))

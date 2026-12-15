@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -126,6 +127,82 @@ func TestStatuslineTakesTheUserSettingsRefAsTheGlobalClaude(t *testing.T) {
 	}
 	if _, scope := claudeScopedStatuslineAccount(app.Paths, envOf(map[string]string{credVar: dir})); scope != constants.ClaudeLaunchScopeDirectShared {
 		t.Fatalf("scope = %s, want the global Claude on the replaced value", scope)
+	}
+}
+
+// The ordinary Claude's statusline carries the reference in its environment
+// while kae use records the shared selection from a shell without it; both are
+// the global Claude, so a Claude started after the switch records its usage.
+func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testing.T) {
+	app, _ := userSettingsApp(t, "{}")
+	const tool = constants.ToolClaude
+	dir := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+	if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
+		t.Fatal(err)
+	}
+	credVar := credentialEnvVar(tool)
+	envOf := func(vars map[string]string) adapter.Env {
+		return adapter.Env{Home: app.Env.Home, Getenv: func(key string) string { return vars[key] }}
+	}
+	record := func(env adapter.Env) time.Time {
+		t.Helper()
+		app.Env = env
+		if err := app.saveActive(map[string]string{tool: "main"}, ""); err != nil {
+			t.Fatal(err)
+		}
+		st, err := app.loadState()
+		if err != nil || st.ClaudeSharedSelection == nil {
+			t.Fatalf("no shared selection recorded from %v: %v", env, err)
+		}
+		return st.ClaudeSharedSelection.At
+	}
+	lookup := func(start time.Time, env adapter.Env) string {
+		t.Helper()
+		name, reader, _ := claudeDirectStatuslineAccount(t.Context(), app.Paths, env, 42, app.Now().Add(time.Second),
+			func(context.Context, int) claudeLaunchTime { return claudeLaunchTime{earliest: start} }, nil)
+		defer reader.Release()
+		return name
+	}
+	// The lookup reads the lock file kae creates on its first mutation.
+	held, err := lock.Acquire(app.Paths.LocksDir(), tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.Release()
+	ordinary := envOf(map[string]string{credVar: dir})
+	for _, tc := range []struct {
+		test     string
+		recorder adapter.Env
+	}{
+		{"recorded from a shell", envOf(nil)},
+		{"recorded inside an ordinary Claude", ordinary},
+	} {
+		t.Run(tc.test, func(t *testing.T) {
+			at := record(tc.recorder)
+			if got := lookup(at.Add(time.Nanosecond), ordinary); got != "main" {
+				t.Fatalf("ordinary Claude started after the switch recorded to %q, want main", got)
+			}
+			if got := lookup(at.Add(-time.Second), ordinary); got != "" {
+				t.Fatalf("Claude started before the switch recorded to %q", got)
+			}
+			bound := envOf(map[string]string{credVar: dir, isolationEnvVar(tool): app.Paths.SharedDir("pin-a", "claude")})
+			if got := lookup(at.Add(time.Nanosecond), bound); got != "" {
+				t.Fatalf("a bound directory took the global selection as %q", got)
+			}
+			other := envOf(map[string]string{credVar: app.Paths.CredStoreDir(tool, "side")})
+			if got := lookup(at.Add(time.Nanosecond), other); got != "" {
+				t.Fatalf("a credential directory the reference does not name took the global selection as %q", got)
+			}
+		})
+	}
+	// A running Claude keeps the replaced reference until its next turn.
+	next := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+	if err := app.writeClaudeUserSettingsRef("main", next); err != nil {
+		t.Fatal(err)
+	}
+	at := record(envOf(nil))
+	if got := lookup(at.Add(time.Nanosecond), ordinary); got != "main" {
+		t.Fatalf("Claude on the replaced reference recorded to %q, want main", got)
 	}
 }
 

@@ -192,6 +192,26 @@ func claudeStatuslineScope(p paths.Paths, env adapter.Env) (name, scope string) 
 	return claudeScopedStatuslineAccount(p, env)
 }
 
+// claudeSelectionScopeEnv is the environment a Claude shared selection's scope
+// is derived from. An ordinary Claude that follows kae's user settings
+// reference carries the referenced credential directory in its environment,
+// while the selection is recorded from a shell without it; both are the global
+// Claude, so the reference (current or the one it replaced) reads as no
+// credential directory (docs/CLI.md § Claude statusline input).
+func claudeSelectionScopeEnv(p paths.Paths, env adapter.Env) func(string) string {
+	credVar := credentialEnvVar(constants.ToolClaude)
+	cred := env.Getenv(credVar)
+	if cred == "" || env.Getenv(isolationEnvVar(constants.ToolClaude)) != "" || !claudeRealHomeRefLine(p, env.Home, cred) {
+		return env.Getenv
+	}
+	return func(key string) string {
+		if key == credVar {
+			return ""
+		}
+		return env.Getenv(key)
+	}
+}
+
 func claudeRunScope(account string, getenv func(string) string) string {
 	return fmt.Sprintf("%s:%x", account, sha256.Sum256([]byte(getenv(isolationEnvVar(constants.ToolClaude))+"\x00"+
 		getenv(credentialEnvVar(constants.ToolClaude)))))
@@ -278,14 +298,15 @@ func claudeStatuslineAccount(ctx context.Context, p paths.Paths, name, configPat
 }
 
 func (app *App) recordClaudeSharedSelection(st *state.State, name string) {
-	home := app.Env.Getenv(isolationEnvVar(constants.ToolClaude))
+	getenv := claudeSelectionScopeEnv(app.Paths, app.Env)
+	home := getenv(isolationEnvVar(constants.ToolClaude))
 	if name == "" || (home != "" && !filepath.IsAbs(home)) || app.isKaeManagedHomeOverride(home) ||
-		app.Env.Getenv(credentialEnvVar(constants.ToolClaude)) != "" {
+		getenv(credentialEnvVar(constants.ToolClaude)) != "" {
 		st.ClaudeSharedSelection = nil
 		return
 	}
 	at, bootID := claudeSelectionClock(app.Now())
-	st.ClaudeSharedSelection = &state.ClaudeSharedSelection{Scope: claudeRunScope(name, app.Env.Getenv), At: at, BootID: bootID}
+	st.ClaudeSharedSelection = &state.ClaudeSharedSelection{Scope: claudeRunScope(name, getenv), At: at, BootID: bootID}
 }
 
 func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapter.Env, parent int, now time.Time,
@@ -297,7 +318,7 @@ func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapt
 	}
 	name := st.Active[constants.ToolClaude]
 	selection := *st.ClaudeSharedSelection
-	if !config.ValidName(name) || selection.At.IsZero() || selection.Scope != claudeRunScope(name, env.Getenv) {
+	if !config.ValidName(name) || selection.At.IsZero() || selection.Scope != claudeRunScope(name, claudeSelectionScopeEnv(p, env)) {
 		return "", nil, constants.ClaudeLaunchReasonSelectionUnavailable
 	}
 	clock, bootID := claudeSelectionClock(now)

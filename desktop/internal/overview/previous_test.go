@@ -28,7 +28,7 @@ func TestPreviousOverviewIsIndependentAndInvalidated(t *testing.T) {
 			if a.Accounts[0].Usage != nil || a.previousOverview == nil || a.previousOpen {
 				t.Fatal("previous data joined current row or lacks collapsed record")
 			}
-			if strings.Contains(a.previousWindowText(Window{Used: 100}, exactTimes), "0001") {
+			if strings.Contains(a.previousWindowText(Window{Used: 100}, exactForm), "0001") {
 				t.Fatal("unknown recorded reset fabricated a time")
 			}
 			record := a.previousOverview.Records[0]
@@ -114,7 +114,7 @@ func TestPreviousPeriodPresentationAndFixedComparisons(t *testing.T) {
 			a := testApp()
 			a.Japanese = tc.japanese
 			reset := testNow.Add(time.Minute)
-			resetDay := a.resetMoment(reset, shortTimes)
+			resetDay := shortResetLiteral(a, reset)
 			a.Accounts = []Account{{Tool: "codex", Name: "main", Usage: &Reading{Source: "local", ObservedAt: testNow, Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 100, ResetsAt: reset}}}}}
 			a.live = true
 			a.cliIntent = true
@@ -237,7 +237,7 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 					t.Fatalf("mixed row lost the prior usage from its help: %q", node.Description)
 				}
 				openAccountReadingDetails(t, a, tt)
-				if !tt.HasText("5h · "+a.text("previousReading")+" 100%") || !tt.HasText(a.resetMoment(short.ResetsAt, shortTimes)) {
+				if !tt.HasText("5h · "+a.text("previousReading")+" 100%") || !tt.HasText(shortResetLiteral(a, short.ResetsAt)) {
 					t.Errorf("%dpx: the expired short period lost its recorded reset or historical label", width)
 				}
 				if tt.HasText("上限目安 ~59m") != (tc.used < 100) {
@@ -360,7 +360,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			}
 			openAccountReadingDetails(t, a, tt)
 			texts = strings.Join(tt.Texts(), " ")
-			for _, want := range []string{a.resetMoment(reset7, shortTimes), a.resetMoment(reset5, shortTimes), a.text("sourceCache"), a.text("recordedReset")} {
+			for _, want := range []string{shortResetLiteral(a, reset7), shortResetLiteral(a, reset5), a.text("sourceCache"), a.text("recordedReset")} {
 				if !strings.Contains(texts, want) {
 					t.Fatalf("expanded detail lost full source/original date %q: %s", want, texts)
 				}

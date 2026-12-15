@@ -136,7 +136,7 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 			tt.Frame()
 			previous := accountDisclosure(t, tt, "claude / main")
 			if previous.Bounds.H != after.Bounds.H || !tt.HasText(tc.short) || !tt.HasText(tc.weekly) ||
-				!strings.Contains(previous.Description, a.recordedResetDescription(row.Usage.Windows[0].ResetsAt, exactTimes)) {
+				!strings.Contains(previous.Description, a.recordedResetDescription(row.Usage.Windows[0].ResetsAt, exactForm)) {
 				t.Fatalf("inactive stale row changed height or lost its recorded countdown: %v → %v, %q, %v",
 					after.Bounds, previous.Bounds, previous.Description, tt.Texts())
 			}
@@ -246,7 +246,7 @@ func TestOverviewElapsedResetKeepsCappedSibling(t *testing.T) {
 	}}
 	tt := ui.NewTester(func(c *ui.Context) { a.overviewMeters(c, row, testNow) }, 220, 160)
 	reset, found := tt.AccessByRole(ui.RoleImage, "5h "+a.text("quotaResetElapsed"))
-	if !found || !strings.Contains(reset.Description, a.fullResetTime(testNow)) {
+	if !found || !strings.Contains(reset.Description, a.exactMinuteTime(testNow)) {
 		t.Fatalf("elapsed period lacks accessible recorded reset: %+v", reset)
 	}
 	resetLabel := a.text("resetHeading") + " " + a.localResetTime(row.Usage.Windows[1].ResetsAt, false)

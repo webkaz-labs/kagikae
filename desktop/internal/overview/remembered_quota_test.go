@@ -68,8 +68,8 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 			if tray.Periods[0] != (MenuBarQuotaGauge{true, 42}) || !tray.PeriodPrevious[0] || tray.PeriodPrevious[1] ||
 				tray.Periods[1].Known != (tc.usage != "") || tray.Previous || !tray.NeedsRead || !tray.NextChange.Equal(reset) ||
 				tc.usage != "" && tray.Periods[1].Used != 34 ||
-				!strings.Contains(tray.Description, a.text("previousReading")) || !strings.Contains(tray.Description, a.fullResetTime(at)) ||
-				!strings.Contains(tray.Description, a.recordedResetDescription(reset, exactTimes)) {
+				!strings.Contains(tray.Description, a.text("previousReading")) || !strings.Contains(tray.Description, a.exactMinuteTime(at)) ||
+				!strings.Contains(tray.Description, a.recordedResetDescription(reset, exactForm)) {
 				t.Fatalf("tray previous period: %+v", tray)
 			}
 			if tc.watch {
@@ -87,11 +87,11 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 			view.Advance(time.Minute)
 			if tray := a.MenuBarQuota(); tray.Periods[0].Known || tray.PeriodPrevious[0] || !tray.NeedsRead ||
 				!view.HasText("5h "+a.text("quotaResetElapsed")) || view.HasText("42%") ||
-				!strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.fullResetTime(at)) {
+				!strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.exactMinuteTime(at)) {
 				t.Fatalf("reset did not clear the gauge while keeping historical details: %+v, %v", tray, view.Texts())
 			}
 			view.Advance(at.Add(7 * 24 * time.Hour).Sub(reset))
-			if strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.fullResetTime(at)) {
+			if strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.exactMinuteTime(at)) {
 				t.Fatalf("long-lived overview retained expired evidence: %v", view.Texts())
 			}
 		})
@@ -301,7 +301,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 					t.Errorf("overview: %v", view.Texts())
 				}
 				disclosure := accountDisclosure(t, view, "claude / main")
-				if strings.Contains(disclosure.Description, a.fullResetTime(wantAt)) != tc.superseded {
+				if strings.Contains(disclosure.Description, a.exactMinuteTime(wantAt)) != tc.superseded {
 					t.Errorf("overview description: %q", disclosure.Description)
 				}
 				if err := view.Click(disclosure.Name); err != nil {
@@ -310,8 +310,8 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				if err := view.Click(a.text("accountReadingDetails")); err != nil {
 					t.Fatal(err)
 				}
-				detail := "5h · " + a.rememberedQuotaDescription(period, now, shortTimes)
-				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.observedTime(wantAt, shortTimes)) ||
+				detail := "5h · " + a.rememberedQuotaDescription(period, now, shortForm)
+				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.text("observed")+" "+wantAt.Local().Format("01/02 15:04")) ||
 					view.HasText("5h · 50% used") == tc.superseded {
 					t.Errorf("detail %q: %v", detail, view.Texts())
 				}
@@ -487,7 +487,7 @@ func TestCLIElapsedResetPreservesIndependentClaudePeriod(t *testing.T) {
 				if ok != tc.wantWeeklyPeriod || p.Used != tc.wantWeekly || p.ResetsAt.Equal(elapsedReset) != tc.wantElapsed {
 					t.Fatalf("previous weekly period = %+v, want used=%v, elapsed=%t", p, tc.wantWeekly, tc.wantElapsed)
 				}
-				if description := a.rememberedQuotaDescription(p, now, exactTimes); tc.wantElapsed &&
+				if description := a.rememberedQuotaDescription(p, now, exactForm); tc.wantElapsed &&
 					(!strings.Contains(description, a.text("quotaResetElapsed")) || strings.Contains(description, "42%")) {
 					t.Fatalf("elapsed receipt should describe the reset without the observed percentage: %s", description)
 				}
@@ -659,7 +659,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			}
 			if tt.HasText("—") || !tt.HasText(value) || tt.HasText(previous) || !tt.HasText(reset) || strings.Contains(before.Name, percent) ||
 				!strings.Contains(before.Description, a.text("previousReading")+" "+percent) || !strings.Contains(before.Description, "1m") ||
-				!strings.Contains(before.Description, a.fullResetTime(previousAt)) ||
+				!strings.Contains(before.Description, a.exactMinuteTime(previousAt)) ||
 				len(currentWindows(a.Accounts[0], now)) != 1 || a.overviewFrameDelay(now) != 30*time.Second {
 				t.Fatal("the known period became a blank when the first partial read arrived", before, tt.Texts())
 			}

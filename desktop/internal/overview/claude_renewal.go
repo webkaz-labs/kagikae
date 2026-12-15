@@ -115,10 +115,14 @@ func (a *App) invalidateOrdinaryClaudeStore() {
 }
 
 func (a *App) ordinaryClaudeDeadlineLabel(at time.Time) string {
+	return a.ordinaryClaudeDeadlineText(at, exactForm)
+}
+
+func (a *App) ordinaryClaudeDeadlineText(at time.Time, form timeForm) string {
 	if at.IsZero() {
 		return ""
 	}
-	return fmt.Sprintf(a.text("claudeOrdinaryStoreDeadline"), at.Local().Format(localDateTimeMinutes))
+	return fmt.Sprintf(a.text("claudeOrdinaryStoreDeadline"), minuteTime(at, form))
 }
 
 func (a *App) claudeRenewalOverviewStatus() string {

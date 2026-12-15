@@ -806,17 +806,18 @@ func (a *App) savedCredentialWord(row Account) (word string, kind authKind, ok b
 }
 
 func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool) {
-	return a.quotaAuthText(row, exactTimes)
+	return a.quotaAuthText(row, exactForm)
 }
 
-// quotaAuthText is quotaAuthLabel with its saved-login times written in the
-// chosen form. The live login descriptions keep the exact form.
-func (a *App) quotaAuthText(row Account, short bool) (label, description string, dated bool) {
+// quotaAuthText is quotaAuthLabel with every instant in its description
+// written in the chosen form (credentialText, sharedLoginText and the saved
+// login helpers decide the layout); the label never carries a time of day.
+func (a *App) quotaAuthText(row Account, form timeForm) (label, description string, dated bool) {
 	if a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) {
-		return a.text("reloginAction"), a.credentialDescription(row), false
+		return a.text("reloginAction"), a.credentialText(row, form), false
 	}
 	if deadline := a.ordinaryClaudeRowDeadline(row); !deadline.IsZero() {
-		return fmt.Sprintf(a.text("claudeOrdinaryDeadlineCompact"), deadlineDay(deadline)), a.credentialDescription(row), true
+		return fmt.Sprintf(a.text("claudeOrdinaryDeadlineCompact"), deadlineDay(deadline)), a.credentialText(row, form), true
 	}
 	if a.live && row.Tool == "codex" {
 		label := ""
@@ -826,10 +827,10 @@ func (a *App) quotaAuthText(row Account, short bool) (label, description string,
 		} else if a.hasFileQuotaAuthentication(row, now) {
 			label = a.text("quotaLiveFileAuthCompact")
 		}
-		return label, a.credentialDescription(row), false
+		return label, a.credentialText(row, form), false
 	}
 	if a.live && usesClaudeSharedLoginForWarning(row) {
-		return a.sharedLoginCompact(row), a.credentialDescription(row), true
+		return a.sharedLoginCompact(row), a.credentialText(row, form), true
 	}
 	state, deadline := savedCredentialForReloginWarning(row), row.ReloginBy
 	if !a.live {
@@ -846,28 +847,28 @@ func (a *App) quotaAuthText(row Account, short bool) (label, description string,
 		label = a.text("savedAuthExpiring")
 	default:
 		if a.live {
-			return "", a.credentialDescription(row), false
+			return "", a.credentialText(row, form), false
 		}
 		label = a.authBadge(row)
 		return label, label, false
 	}
 	fields := []string{label}
 	if !deadline.IsZero() {
-		fields = append(fields, a.text("savedAuthDeadline")+": "+deadline.Local().Format(timeLayout(short)))
+		fields = append(fields, a.text("savedAuthDeadline")+": "+secondsTime(deadline, form))
 		if state == "expiring" {
 			dated = true
 			label = a.expiringWord(deadline)
 		}
 	} else if a.live {
-		fields = append(fields, a.savedExpiryText(row, timeLayout(short)))
+		fields = append(fields, a.savedExpiryText(row, form))
 	}
-	if shared := a.sharedLoginDescription(row); shared != "" {
+	if shared := a.sharedLoginText(row, form); shared != "" {
 		fields = append(fields, shared)
 	}
-	if checked := a.credentialCheckedText(row, timeLayout(short)); checked != "" {
+	if checked := a.credentialCheckedText(row, form); checked != "" {
 		fields = append(fields, checked)
 	}
-	return label, strings.Join(append(fields, a.loginStatusText(row, timeLayout(short))), " · "), dated
+	return label, strings.Join(append(fields, a.loginStatusText(row, form)), " · "), dated
 }
 
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots int) {
@@ -953,13 +954,13 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		}
 	}
 	if f := row.openStatuslinePeriod(now); f != nil && (len(windows) > 0 || len(pastWindows(row, now)) > 0) {
-		details = append(details, a.statuslinePeriodDescription(f, exactTimes))
+		details = append(details, a.statuslinePeriodDescription(f, exactForm))
 	}
 	for _, period := range row.rememberedPeriods {
 		if !period.visibleAt(now) {
 			continue
 		}
-		description := a.rememberedQuotaDescription(period, now, exactTimes)
+		description := a.rememberedQuotaDescription(period, now, exactForm)
 		if !period.ResetsAt.After(now) {
 			if period.ResetsAt.After(period.at) {
 				description = a.text("quotaResetElapsed") + " · " + description
@@ -1228,7 +1229,7 @@ func (a *App) summary(row Account, now time.Time) string {
 	}
 	if len(windows) == 0 {
 		if f := row.openStatuslinePeriod(now); f != nil {
-			return a.statuslinePeriodDescription(f, exactTimes)
+			return a.statuslinePeriodDescription(f, exactForm)
 		}
 		return a.text("noReading")
 	}
@@ -1317,8 +1318,8 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			a.responseTimeLine(c, *row, now)
 			if !a.live {
 				if _, credential, _ := a.quotaAuthLabel(*row); credential != "" {
-					timedBy(c, func(short bool) string {
-						_, text, _ := a.quotaAuthText(*row, short)
+					timedTextBy(c, func(form timeForm) string {
+						_, text, _ := a.quotaAuthText(*row, form)
 						return text
 					}).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
@@ -1326,17 +1327,17 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			a.previousWindows(c, past)
 			if row.Usage != nil {
 				for _, conflict := range row.Usage.WindowConflicts {
-					if previous := a.lastStatuslineReading(*row, conflict, now, true, exactTimes); previous != "" {
-						timedBy(c, func(short bool) string {
-							return windowName(Window{ID: conflict.ID}) + " · " + a.lastStatuslineReading(*row, conflict, now, true, short)
+					if previous := a.lastStatuslineReading(*row, conflict, now, true, exactForm); previous != "" {
+						timedTextBy(c, func(form timeForm) string {
+							return windowName(Window{ID: conflict.ID}) + " · " + a.lastStatuslineReading(*row, conflict, now, true, form)
 						}).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 					}
 				}
 			}
 			for _, period := range row.rememberedPeriods {
 				if period.visibleAt(now) {
-					timedBy(c, func(short bool) string {
-						return windowName(period.Window) + " · " + a.rememberedQuotaDescription(period, now, short)
+					timedTextBy(c, func(form timeForm) string {
+						return windowName(period.Window) + " · " + a.rememberedQuotaDescription(period, now, form)
 					}).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 				}
 			}

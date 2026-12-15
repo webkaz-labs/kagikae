@@ -93,7 +93,7 @@ func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.
 				// provider reading confirms or rejects the early reset.
 				deadline, p.value = stale.ResetsAt, a.text("earlyResetStale")+" "+usagePercent(stale.Used)
 				p.secondary = fmt.Sprintf(a.text("earlyResetUnconfirmedShort"), usagePercent(unconfirmed.Used))
-			} else if previous := a.lastStatuslineReading(row, conflict, now, false, exactTimes); previous != "" {
+			} else if previous := a.lastStatuslineReading(row, conflict, now, false, exactForm); previous != "" {
 				p.value = previous
 			}
 		}
@@ -119,7 +119,7 @@ func (a *App) reachedOverviewPeriod(row Account, w Window, old bool, description
 }
 
 func (a *App) rememberedOverviewPeriod(row Account, period rememberedQuotaPeriod, now time.Time) overviewPeriod {
-	help := a.rememberedQuotaDescription(period, now, exactTimes)
+	help := a.rememberedQuotaDescription(period, now, exactForm)
 	if period.Used >= 100 && period.ResetsAt.After(now) {
 		return a.reachedOverviewPeriod(row, period.Window, true, help)
 	}

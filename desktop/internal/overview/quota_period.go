@@ -459,7 +459,7 @@ func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, no
 // quotaPeriodDescription summarizes the readings the view shows.
 func (a *App) quotaPeriodDescription(s quotaPeriodSeries, view quotaChartSpan, choices []quotaPeriodSelection, pace bool) string {
 	segments := s.current.segments
-	text := fmt.Sprintf(a.text("quotaPeriodSpan"), windowName(Window{ID: s.ID}), a.fullResetTime(view.start), a.fullResetTime(view.end)) +
+	text := fmt.Sprintf(a.text("quotaPeriodSpan"), windowName(Window{ID: s.ID}), a.exactMinuteTime(view.start), a.exactMinuteTime(view.end)) +
 		" · " + fmt.Sprintf(a.text("quotaPeriodObservations"), len(choices))
 	if len(choices) > 0 {
 		text += " · " + fmt.Sprintf(a.text("quotaPeriodUsage"), usagePercent(choices[0].point.used), usagePercent(choices[len(choices)-1].point.used))

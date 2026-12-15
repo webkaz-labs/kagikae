@@ -165,13 +165,17 @@ func (a *App) sharedLoginCompact(row Account) string {
 }
 
 func (a *App) claudeDeadlineDescription(o *claudeLoginObservation) string {
+	return a.claudeDeadlineText(o, exactForm)
+}
+
+func (a *App) claudeDeadlineText(o *claudeLoginObservation, form timeForm) string {
 	if o == nil {
 		return a.text("claudeSharedLoginDeadlineUnknown")
 	}
 	var status string
 	switch o.State {
 	case "dated":
-		status = a.text("claudeSharedDeadline") + " · " + o.LatestExpiresAt.Local().Format(localDateTimeMinutes)
+		status = a.text("claudeSharedDeadline") + " · " + minuteTime(o.LatestExpiresAt, form)
 	case "date_not_reported":
 		status = a.text("claudeDeadlineNotReported")
 	case "not_observed":
@@ -185,5 +189,5 @@ func (a *App) claudeDeadlineDescription(o *claudeLoginObservation) string {
 	default:
 		return a.text("claudeDeadlineUnverified")
 	}
-	return status + " · " + a.text("claudeDeadlineObserved") + " · " + o.ObservedAt.Local().Format(localDateTimeMinutes)
+	return status + " · " + a.text("claudeDeadlineObserved") + " · " + minuteTime(o.ObservedAt, form)
 }

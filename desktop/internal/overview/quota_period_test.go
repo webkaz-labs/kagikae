@@ -223,11 +223,11 @@ func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
 		t.Fatal("recent range was not selected")
 	}
 	// The label counts the readings drawn: 72 at 20-minute steps in 24 hours.
-	if label := chart("7d").Name; !strings.Contains(label, a.fullResetTime(testNow.Add(-24*time.Hour))) ||
+	if label := chart("7d").Name; !strings.Contains(label, a.exactMinuteTime(testNow.Add(-24*time.Hour))) ||
 		!strings.Contains(label, "72 readings") {
 		t.Fatalf("7d range did not narrow to 24 hours: %q", label)
 	}
-	if label := chart("5h").Name; !strings.Contains(label, a.fullResetTime(contractShortReset.Add(-5*time.Hour))) {
+	if label := chart("5h").Name; !strings.Contains(label, a.exactMinuteTime(contractShortReset.Add(-5*time.Hour))) {
 		t.Fatalf("5h range changed: %q", label)
 	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "period-comparison-recent-420", view.Image())

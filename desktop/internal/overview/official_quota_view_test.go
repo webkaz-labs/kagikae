@@ -285,7 +285,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	view.Advance(shortPeriod)
 	resetLabel := "5h " + a.text("quotaResetElapsed")
 	reset, shown := view.AccessByRole(ui.RoleImage, resetLabel)
-	if !shown || !strings.Contains(reset.Description, a.fullResetTime(shortReset)) ||
+	if !shown || !strings.Contains(reset.Description, a.exactMinuteTime(shortReset)) ||
 		view.HasText(result) || view.HasText(result+stale) || !view.HasText(weeklyResult) || view.HasText(weeklyResult+stale) ||
 		!view.HasText(resultCaption) {
 		t.Fatal("five-hour reset did not replace its percentage and preserve the current weekly window")

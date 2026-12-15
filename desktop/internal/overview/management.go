@@ -894,17 +894,17 @@ func (a *App) credentialSummary(row Account) string {
 }
 
 func (a *App) reloginDeadlineLabel(row Account) string {
-	return a.reloginDeadlineText(row, localDateTimeSeconds)
+	return a.reloginDeadlineText(row, exactForm)
 }
 
-// reloginDeadlineText writes the saved login deadline with the time layout:
-// the exact one, or the short one for body text that keeps the exact time in
-// its tooltip.
-func (a *App) reloginDeadlineText(row Account, layout string) string {
+// reloginDeadlineText writes the saved login deadline in the chosen form: the
+// exact one, or the short one for body text that keeps the exact time in its
+// tooltip.
+func (a *App) reloginDeadlineText(row Account, form timeForm) string {
 	if !a.live || row.Credential == "" || row.ReloginBy.IsZero() {
 		return ""
 	}
-	return a.text("savedAuthDeadline") + ": " + row.ReloginBy.In(time.Local).Format(layout)
+	return a.text("savedAuthDeadline") + ": " + secondsTime(row.ReloginBy, form)
 }
 
 // savedLoginExpired reports a stale saved login, or an expiring one whose
@@ -914,11 +914,11 @@ func (a *App) savedLoginExpired(row Account) bool {
 }
 
 func (a *App) savedExpiryDescription(row Account) string {
-	return a.savedExpiryText(row, localDateTimeSeconds)
+	return a.savedExpiryText(row, exactForm)
 }
 
-func (a *App) savedExpiryText(row Account, layout string) string {
-	if deadline := a.reloginDeadlineText(row, layout); deadline != "" {
+func (a *App) savedExpiryText(row Account, form timeForm) string {
+	if deadline := a.reloginDeadlineText(row, form); deadline != "" {
 		return deadline
 	}
 	if row.Tool == "codex" {
@@ -931,23 +931,23 @@ func (a *App) savedExpiryText(row Account, layout string) string {
 }
 
 func (a *App) credentialCheckedLabel(row Account) string {
-	return a.credentialCheckedText(row, localDateTimeSeconds)
+	return a.credentialCheckedText(row, exactForm)
 }
 
-func (a *App) credentialCheckedText(row Account, layout string) string {
+func (a *App) credentialCheckedText(row Account, form timeForm) string {
 	at := retainedManagementTime(row.SavedAuthObservedAt, a.accountObservedAt)
 	if !a.live || row.Credential == "" || at.IsZero() {
 		return ""
 	}
-	return a.savedCredentialCheckedText(at, layout)
+	return a.savedCredentialCheckedText(at, form)
 }
 
 func (a *App) savedCredentialCheckedLabel(at time.Time) string {
-	return a.savedCredentialCheckedText(at, localDateTimeSeconds)
+	return a.savedCredentialCheckedText(at, exactForm)
 }
 
-func (a *App) savedCredentialCheckedText(at time.Time, layout string) string {
-	return a.text("authCheckedAt") + ": " + at.Local().Format(layout)
+func (a *App) savedCredentialCheckedText(at time.Time, form timeForm) string {
+	return a.text("authCheckedAt") + ": " + secondsTime(at, form)
 }
 
 func (a *App) codexLoginLabel(row Account) string {
@@ -962,10 +962,10 @@ func (a *App) codexLoginLabel(row Account) string {
 }
 
 func (a *App) loginStatusDescription(row Account) string {
-	return a.loginStatusText(row, localDateTimeSeconds)
+	return a.loginStatusText(row, exactForm)
 }
 
-func (a *App) loginStatusText(row Account, layout string) string {
+func (a *App) loginStatusText(row Account, form timeForm) string {
 	status := a.text("authSessionState")
 	if !a.live {
 		return status
@@ -978,7 +978,7 @@ func (a *App) loginStatusText(row Account, layout string) string {
 		if row.LiveFileStatus == quotaLiveFileSampled {
 			evidence = a.text("quotaLiveFileSampled")
 		}
-		status += " · " + evidence + " · " + at.Local().Format(layout)
+		status += " · " + evidence + " · " + secondsTime(at, form)
 	}
 	return status
 }
@@ -1003,23 +1003,34 @@ func (a *App) hasFileQuotaAuthentication(row Account, now time.Time) bool {
 }
 
 func (a *App) sharedLoginDescription(row Account) string {
+	return a.sharedLoginText(row, exactForm)
+}
+
+// sharedLoginText describes the shared login's selection and deadline in the
+// chosen form.
+func (a *App) sharedLoginText(row Account, form timeForm) string {
 	selected := row.SharedConfigLoginAt
 	if selected.IsZero() {
 		if row.SharedLoginObservation != nil && !row.SharedLoginObservation.withdrawn {
-			return a.claudeDeadlineDescription(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()))
+			return a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
 		}
 		return ""
 	}
-	updated := a.text("claudeSharedLoginUpdated") + " · " + selected.Local().Format(localDateTimeMinutes)
-	return updated + " · " + a.claudeDeadlineDescription(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()))
+	updated := a.text("claudeSharedLoginUpdated") + " · " + minuteTime(selected, form)
+	return updated + " · " + a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
 }
 
 func (a *App) credentialDescription(row Account) string {
+	return a.credentialText(row, exactForm)
+}
+
+// credentialText is the row's credential description in the chosen form.
+func (a *App) credentialText(row Account, form timeForm) string {
 	var fields []string
-	if deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeRowDeadline(row)); deadline != "" {
+	if deadline := a.ordinaryClaudeDeadlineText(a.ordinaryClaudeRowDeadline(row), form); deadline != "" {
 		fields = append(fields, deadline)
 	}
-	if shared := a.sharedLoginDescription(row); shared != "" {
+	if shared := a.sharedLoginText(row, form); shared != "" {
 		fields = append(fields, shared)
 	}
 	fields = append(fields, a.text("authSnapshot")+": "+a.credentialSummary(row))
@@ -1029,16 +1040,16 @@ func (a *App) credentialDescription(row Account) string {
 	if a.ordinaryClaudeReloginDue(row) {
 		fields = append(fields, a.text("reloginOrdinaryClaudeDue"))
 	}
-	if expiry := a.savedExpiryDescription(row); expiry != "" {
+	if expiry := a.savedExpiryText(row, form); expiry != "" {
 		fields = append(fields, expiry)
 	}
 	if a.live && usesClaudeSharedLoginForWarning(row) && a.savedLoginExpired(row) {
 		fields = append(fields, a.text("savedAuthRoutesNote"))
 	}
-	if checked := a.credentialCheckedLabel(row); checked != "" {
+	if checked := a.credentialCheckedText(row, form); checked != "" {
 		fields = append(fields, checked)
 	}
-	login := a.loginStatusDescription(row)
+	login := a.loginStatusText(row, form)
 	if a.live && row.Tool == "codex" {
 		fields = slices.Insert(fields, 0, login)
 	} else {

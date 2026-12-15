@@ -113,7 +113,7 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 				detail.Advance(250 * time.Millisecond)
 				text := strings.Join(detail.Texts(), " ")
 				if !detail.HasText("前回 48%") || !detail.HasText("1時間") || strings.Contains(text, "不一致") || strings.Contains(text, "89%") ||
-					!strings.Contains(text, a.text("previousReading")+" 48%") || !strings.Contains(text, a.observedTime(time.Date(2026, 11, 16, 8, 12, 0, 0, time.UTC), shortTimes)) {
+					!strings.Contains(text, a.text("previousReading")+" 48%") || !strings.Contains(text, time.Date(2026, 11, 16, 8, 12, 0, 0, time.UTC).Local().Format("01/02 15:04")) {
 					t.Fatalf("detail reclaimed a conflicted window: %v", detail.Texts())
 				}
 			}
@@ -184,7 +184,7 @@ func TestClaudeStatuslineFallbackTakesPriorityOverQuotaHistory(t *testing.T) {
 				a.applyQuota(snapshot)
 			}
 			if tray := a.MenuBarQuota(); tray.Periods != [2]MenuBarQuotaGauge{{true, 21}, {true, 34}} ||
-				!strings.Contains(tray.Description, a.text("sourceLocal")+" · "+a.fullResetTime(testNow.Add(-5*time.Minute))) {
+				!strings.Contains(tray.Description, a.text("sourceLocal")+" · "+a.exactMinuteTime(testNow.Add(-5*time.Minute))) {
 				t.Fatalf("tray dropped the selected statusline fallback: %+v", tray)
 			}
 			view := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: testNow})
@@ -307,10 +307,10 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 				a.Now = func() time.Time { return now }
 				a.applyQuota(watch)
 				row = a.Accounts[0]
-				want := "7d 61% · " + a.text("sourceLocal") + " · " + a.observedTime(f.ObservedAt, shortTimes)
+				want := "7d 61% · " + a.text("sourceLocal") + " · " + f.ObservedAt.Local().Format("01/02 15:04")
 				view := ui.NewTesterWith(func(c *ui.Context) { a.accountRow(c, row, now, 0) }, 360, 600, ui.TesterOptions{Now: now})
 				label := accountDisclosure(t, view, "claude / main")
-				if label.Name != "claude / main · 7d 61% · "+a.text("sourceLocal")+" · "+a.fullResetTime(f.ObservedAt) || !view.HasText("61%") || strings.Contains(label.Description, "61%") {
+				if label.Name != "claude / main · 7d 61% · "+a.text("sourceLocal")+" · "+a.exactMinuteTime(f.ObservedAt) || !view.HasText("61%") || strings.Contains(label.Description, "61%") {
 					t.Errorf("overview should describe the meter once: name %q, description %q, view %v", label.Name, label.Description, view.Texts())
 				}
 				update := a.quotaRowUpdate(row, now)
@@ -323,7 +323,7 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 				}
 				detail.Advance(250 * time.Millisecond)
 				if detail.HasText(a.text("noReading")) || detail.HasText(a.text("noReadingHint")) ||
-					!detail.HasText(want+" · "+a.recordedResetDescription(f.Window.ResetsAt, shortTimes)) || !detail.HasText(update.text()) {
+					!detail.HasText(want+" · "+a.text("recordedReset")+" "+shortResetLiteral(a, f.Window.ResetsAt)) || !detail.HasText(update.text()) {
 					t.Errorf("detail missed or contradicted the statusline reading: %v", detail.Texts())
 				}
 				if got := a.summary(row, f.Window.ResetsAt); got != a.text("noReading") {
@@ -334,7 +334,7 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 					primary.Windows = []Window{{ID: "five_hour", Minutes: 300, Used: 22, ResetsAt: now.Add(-time.Minute)}}
 					row.Usage = &primary
 					detail = ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, now, true) }, 360, 620, ui.TesterOptions{Now: now})
-					if !detail.HasText(a.text("previousReading")+" · 5h 22%") || !detail.HasText(want+" · "+a.recordedResetDescription(f.Window.ResetsAt, shortTimes)) {
+					if !detail.HasText(a.text("previousReading")+" · 5h 22%") || !detail.HasText(want+" · "+a.text("recordedReset")+" "+shortResetLiteral(a, f.Window.ResetsAt)) {
 						t.Errorf("open fallback hid the elapsed sibling: %v", detail.Texts())
 					}
 				}

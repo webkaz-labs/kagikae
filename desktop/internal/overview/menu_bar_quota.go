@@ -197,7 +197,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: period.Used}
 		status.PeriodPrevious[i] = true
 		status.Description += "\n" + a.menuBarPeriodUsage(period.Window) + " · " + a.text("previousReading") + " · " +
-			a.text("observed") + " " + a.fullResetTime(period.at) + " · " + a.recordedResetDescription(period.ResetsAt, exactTimes)
+			a.text("observed") + " " + a.exactMinuteTime(period.at) + " · " + a.recordedResetDescription(period.ResetsAt, exactForm)
 		for _, deadline := range []time.Time{period.ResetsAt, period.at.Add(rememberedQuotaRetention)} {
 			if status.NextChange.IsZero() || deadline.Before(status.NextChange) {
 				status.NextChange = deadline
@@ -279,7 +279,7 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 			ok = ok && !a.preSwitchUsage(local)
 			periodDue = !f.freshAt(now)
 			periodPrevious = a.failed || overviewRefreshing || !f.displayFreshAt(now)
-			source = " · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
+			source = " · " + a.text("sourceLocal") + " · " + a.exactMinuteTime(f.ObservedAt)
 			for _, deadline := range []time.Time{f.FreshUntil, f.DisplayFreshUntil} {
 				if deadline.After(now) && (status.NextChange.IsZero() || deadline.Before(status.NextChange)) {
 					status.NextChange = deadline

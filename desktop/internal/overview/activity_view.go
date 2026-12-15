@@ -845,12 +845,16 @@ func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 		ui.Text(c, a.text("Working directory: ", "作業ディレクトリ: ")+directory).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 	}
 	ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		recordTime := a.text("Record time unknown", "記録時刻不明")
-		if row.OccurredAt != nil {
-			recordTime = a.text("Record time: ", "記録時刻: ") + row.OccurredAt.Local().Format(localDateTimeSeconds)
+		if row.OccurredAt == nil {
+			ui.Text(c, a.text("Record time unknown", "記録時刻不明")).FillWidth().FontSize(t.Rem(.82))
+		} else {
+			timedTextBy(c, func(form timeForm) string {
+				return a.text("Record time: ", "記録時刻: ") + secondsTime(*row.OccurredAt, form)
+			}).FillWidth().FontSize(t.Rem(.82))
 		}
-		ui.Text(c, recordTime).FillWidth().FontSize(t.Rem(.82))
-		ui.Text(c, a.text("Observed at: ", "観測時刻: ")+row.ObservedAt.Local().Format(localDateTimeSeconds)).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+		timedTextBy(c, func(form timeForm) string {
+			return a.text("Observed at: ", "観測時刻: ") + secondsTime(row.ObservedAt, form)
+		}).FillWidth().FontSize(t.Rem(.78)).TextColor(t.TextMuted)
 	})
 	ui.Text(c, a.text("Actual login: unknown", "実際のログイン: 不明")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 	ui.Text(c, a.text("Source trial · execution times unknown", "取得元の試行・実行時刻は不明")).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)

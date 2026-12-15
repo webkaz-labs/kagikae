@@ -52,11 +52,9 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 	if !view.HasText("side-project") || view.HasText("/fixture/project") {
 		t.Fatal("saved activity did not retain the short project name")
 	}
-	// The short form drops seconds, so responses a second apart share one clock.
-	group := "Reads ×2 · " + claudeSavedClock(*first.OccurredAt, at)
-	if end := claudeSavedClock(*second.OccurredAt, at); end != claudeSavedClock(*first.OccurredAt, at) {
-		group += " – " + end
-	}
+	// The short form drops seconds, so responses a second apart share one
+	// clock and the group shows no range.
+	group := "Reads ×2 · " + at.Local().Format("15:04")
 	recordLabel := func(event activity.Event, result string) string {
 		return "Read, Recorded " + event.OccurredAt.Local().Format("2006-01-02 15:04:05.999999999") + ", " + result
 	}
@@ -83,7 +81,7 @@ func TestClaudeSavedActivityCollapsesRepeatedResponses(t *testing.T) {
 			t.Fatal("expanded group lost a record or its exact time")
 		}
 	}
-	searchGroup := "Searches ×2 · " + claudeSavedClock(*searchFirst.OccurredAt, at)
+	searchGroup := "Searches ×2 · " + at.Local().Format("15:04")
 	view.Key(0, ui.KeyTab)
 	if !view.Focused(searchGroup) {
 		t.Fatal("keyboard could not proceed to the next group")

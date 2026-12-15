@@ -98,8 +98,8 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			return
 		}
 		if details && !rowProvenance && !report.ObservedAt.IsZero() {
-			timedBy(c, func(short bool) string {
-				return a.text(timestamp) + "  " + report.ObservedAt.Local().Format(timeLayout(short))
+			timedTextBy(c, func(form timeForm) string {
+				return a.text(timestamp) + "  " + secondsTime(report.ObservedAt, form)
 			}).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}
 		if report.Truncated {

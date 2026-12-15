@@ -177,8 +177,8 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		}
 		if row.Usage != nil {
 			if f := row.openStatuslinePeriod(now); f != nil {
-				timedBy(c, func(short bool) string {
-					return a.statuslinePeriodDescription(f, short) + " · " + a.recordedResetDescription(f.Window.ResetsAt, short)
+				timedTextBy(c, func(form timeForm) string {
+					return a.statuslinePeriodDescription(f, form) + " · " + a.recordedResetDescription(f.Window.ResetsAt, form)
 				}).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 			for _, conflict := range row.Usage.WindowConflicts {
@@ -243,7 +243,7 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 	if len(trend) == 0 && !row.hasSavedDetailPoint(w, now) {
 		if at, verified := row.quotaDetailObservation(now); !at.IsZero() && !at.After(now) {
 			trend = forecastTrend{{at: at, used: w.Used}}
-			hint = a.text("forecastHistoryOne") + " · " + a.fullResetTime(at)
+			hint = a.text("forecastHistoryOne") + " · " + a.exactMinuteTime(at)
 			if verified {
 				guide = verifiedQuotaChartPeriod(w, trend)
 			}

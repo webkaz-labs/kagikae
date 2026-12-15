@@ -137,7 +137,7 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 	view.Frame()
 	view.Key(0, ui.KeyEnter)
 	label := a.text("accountReadingDetails")
-	_, shortEvidence, _ := a.quotaAuthText(a.Accounts[1], shortTimes)
+	_, shortEvidence, _ := a.quotaAuthText(a.Accounts[1], shortForm)
 	if !a.detailOpen || view.HasText(deadline) || view.HasText(shortEvidence) {
 		t.Fatal("initial detail must keep the exact deadline behind its disclosure", view.Texts())
 	}

@@ -268,7 +268,7 @@ func (a *App) quotaHistoryDescription(f Forecast) string {
 	if hint == "" {
 		hint = a.text("forecastHistoryOne")
 	}
-	return a.fullResetTime(f.Trend[len(f.Trend)-1].at) + " · " + hint
+	return a.exactMinuteTime(f.Trend[len(f.Trend)-1].at) + " · " + hint
 }
 
 // sharedHistoryRecordedAt gives the recording minute every saved period ends at,
@@ -293,7 +293,7 @@ func sharedHistoryRecordedAt(history quotaOverviewHistory) (time.Time, bool) {
 func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quotaChartSpan, recorded bool) {
 	t := c.Theme()
 	last := f.Trend[len(f.Trend)-1]
-	timeLabel := a.fullResetTime(last.at)
+	timeLabel := a.exactMinuteTime(last.at)
 	estimate := a.savedEstimateOf(f)
 	chartDescription := a.quotaChartDescription(estimate.description, guide)
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {

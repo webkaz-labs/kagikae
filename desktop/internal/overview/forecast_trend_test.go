@@ -223,7 +223,7 @@ func TestQuotaDetailsSingleRolloutPointRequiresRecordTime(t *testing.T) {
 	const label = "5h · 70% left"
 	heading, ok := view.AccessByRole(ui.RoleHeading, label)
 	guide := a.text("quotaEvenUseGuide")
-	if !ok || !strings.Contains(heading.Description, a.fullResetTime(recorded)) || !strings.Contains(heading.Description, guide) {
+	if !ok || !strings.Contains(heading.Description, a.exactMinuteTime(recorded)) || !strings.Contains(heading.Description, guide) {
 		t.Fatalf("rollout observation lost its original recorded time or guide: %+v", heading)
 	}
 	row.Usage.Observation.RecordedAt = quotaRecordTime{}

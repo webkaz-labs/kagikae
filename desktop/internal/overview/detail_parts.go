@@ -91,15 +91,15 @@ func (a *App) statusWord(c *ui.Context, tier statusTier) {
 	case tierNear:
 		key, color, icon = "usageStateNear", t.Warning, true
 	}
-	if c.Preferences().HighContrast {
-		color = t.Text
-	}
 	stateWord(c, a.text(key), color, icon)
 }
 
 // stateWord draws a state as words, with an icon when it is urgent.
 func stateWord(c *ui.Context, word string, color ui.Color, icon bool) {
 	t := c.Theme()
+	if c.Preferences().HighContrast {
+		color = t.Text
+	}
 	ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
 		if icon {
 			ui.Icon(c, actionIcons["warning"]).Size(12, 12).Shrink(0).TextColor(color).AccessHidden(true)

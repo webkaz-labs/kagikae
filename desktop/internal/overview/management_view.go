@@ -77,10 +77,14 @@ func managementRailWidth(c *ui.Context) float32 {
 	return 144
 }
 
-func managementWideContent(c *ui.Context) bool {
+// managementContentFits reports whether the management content has minWidth
+// at standard text size.
+func managementContentFits(c *ui.Context, minWidth float32) bool {
 	width, _ := c.Size()
-	return width-managementRailWidth(c)-2*c.Theme().Space(3) >= 640 && c.Preferences().TextScale <= 1
+	return width-managementRailWidth(c)-2*c.Theme().Space(3) >= minWidth && c.Preferences().TextScale <= 1
 }
+
+func managementWideContent(c *ui.Context) bool { return managementContentFits(c, 640) }
 
 var managementSections = [...]struct {
 	id          managementSection

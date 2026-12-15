@@ -6,156 +6,155 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// accountAuthState is the saved-credential state a row of the all-accounts
-// table writes as a word: "ok", "expiring", "stale" or "" for unknown. An
-// expiring credential whose deadline has passed reads as stale.
-func (a *App) accountAuthState(row Account) (state string, by time.Time) {
+// accountsTableMinWidth is the content width the table needs at standard text
+// size; narrower windows and enlarged text stack the rows as cards.
+const accountsTableMinWidth = 520
+
+// accountsDeadline is the saved-credential deadline a row shows; ok is false
+// when no estimate exists.
+func (a *App) accountsDeadline(row Account) (by time.Time, ok bool) {
 	if a.live {
-		state, by = row.Credential, row.ReloginBy
+		by = row.ReloginBy
+		ok = row.Credential != ""
 	} else {
-		credential := a.fixture.auth[row.key()]
-		state, by = credential.state, credential.by
+		by = a.fixture.auth[row.key()].by
+		ok = true
 	}
-	switch state {
-	case "ok", "stale":
-	case "expiring":
-		if !by.IsZero() && !by.After(a.Now()) {
-			state = "stale"
-		}
-	default:
-		state = ""
-	}
-	return state, by
+	return by, ok && !by.IsZero()
 }
 
-// accountStateWord draws the credential state as words, never as an icon alone.
-func (a *App) accountStateWord(c *ui.Context, state string, by time.Time) {
+// accountsRowView is one account of the table, drawn by the table's cells or
+// by a card's parts. The pieces are built once per row.
+type accountsRowView struct {
+	row                                        Account
+	inspected                                  bool
+	identity, state, deadline, active, actions func()
+}
+
+func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 	t := c.Theme()
-	word, color, icon := a.text("authUnknown"), t.TextMuted, false
-	switch state {
-	case "ok":
-		word = a.text("authOK")
-	case "stale":
-		word, color, icon = a.text("authStale"), t.Danger, true
-	case "expiring":
-		word, color, icon = a.text("accountStateExpiring"), t.Warning, true
-		if !by.IsZero() {
-			word += " " + by.Local().Format("01/02")
-		}
-	}
-	if c.Preferences().HighContrast {
-		color = t.Text
-	}
-	stateWord(c, word, color, icon)
-}
-
-// accountsTableWide reports whether the all-accounts table has room for its
-// columns; narrower windows and enlarged text stack the rows as cards.
-func accountsTableWide(c *ui.Context) bool {
-	width, _ := c.Size()
-	return width-managementRailWidth(c)-2*c.Theme().Space(3) >= 520 && c.Preferences().TextScale <= 1
-}
-
-// managementAccountsTable lists every loaded account with its credential state
-// in words. It keeps the tool and name order and never ranks accounts.
-func (a *App) managementAccountsTable(c *ui.Context) {
-	rows := visible(a.Accounts, "")
-	if len(rows) == 0 {
-		return
-	}
-	t := c.Theme()
-	selected := a.managementSelectedAccount().key()
-	deadline := func(row Account, by time.Time) {
-		if by.IsZero() || row.Credential == "" && a.live {
-			ui.Text(c, a.text("savedAuthNoEstimate")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			return
-		}
-		timedText(c, shortTime(by), exactTime(by)).FontSize(t.Rem(.8))
-	}
-	active := func(row Account) {
-		if globalMarked(row) {
-			ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.8))
-		}
-	}
-	actions := func(row Account, state string) {
-		ui.Row(c).Wrap().Gap(t.Space(.5)).Children(func() {
-			label := a.text("accountInspect") + " · " + row.Tool + " " + row.Name
-			key := "accounts-inspect:" + row.key()
-			actionButton(c.Key(key), "manage", label, false).FocusBind(&a.managementFocusTarget, key).OnClick(func() {
-				if a.live {
-					a.SetManagementAccount(row.key())
-				} else {
-					a.selected = row.key()
-				}
+	inspected := a.managementSelectedAccount().key()
+	var views []accountsRowView
+	for _, row := range visible(a.Accounts, "") {
+		word, warn := a.accountAuthWord(row)
+		by, hasDeadline := a.accountsDeadline(row)
+		v := accountsRowView{row: row, inspected: row.key() == inspected}
+		v.identity = func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+				toolIdentity(c, row.Tool)
+				ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
 			})
-			if state != "ok" && a.reloginGuideAvailable(row) {
-				reloginKey := "accounts-relogin:" + row.key()
-				reloginIconButton(c.Key(reloginKey), a.text("accountReloginOpen")+" · "+row.Tool+" "+row.Name, state != "").
-					FocusBind(&a.managementFocusTarget, reloginKey).OnClick(func() {
-					a.enterReloginGuide(row.key(), reloginFromManagement)
-				})
+		}
+		v.state = func() {
+			color := t.TextMuted
+			if warn {
+				color = t.Warning
 			}
-		})
-	}
-	title := a.text("accountsTableTitle")
-	a.managementAccountPanel(c, "key", title, t.TextMuted, func() {
-		if !accountsTableWide(c) {
-			ui.Column(c.Key("accounts-cards")).FillWidth().Gap(t.Space(1.5)).Role(ui.RoleTable).Label(title).Children(func() {
-				for _, row := range rows {
-					state, by := a.accountAuthState(row)
-					card := ui.Column(c.Key(row.key())).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
-						Background(t.Background).Radius(t.Radius).Role(ui.RoleRow)
-					if row.key() == selected {
-						card.Border(1, a.periodOutline(c))
-					}
-					card.Children(func() {
-						ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-							toolIdentity(c, row.Tool)
-							ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
-						})
-						a.accountStateWord(c, state, by)
-						deadline(row, by)
-						active(row)
-						actions(row, state)
+			stateWord(c, word, color, warn)
+		}
+		v.deadline = func() {
+			if !hasDeadline {
+				ui.Text(c, a.text("authDeadlineUnavailable")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				return
+			}
+			timedText(c, shortTime(by), exactTime(by)).FontSize(t.Rem(.8))
+		}
+		v.active = func() {
+			if globalMarked(row) {
+				ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.8))
+			}
+		}
+		v.actions = func() {
+			ui.Row(c).Wrap().Gap(t.Space(.5)).Children(func() {
+				inspectKey := "accounts-inspect:" + row.key()
+				actionButton(c.Key(inspectKey), "manage", a.text("accountInspect")+" · "+row.Tool+" "+row.Name, false).
+					FocusBind(&a.managementFocusTarget, inspectKey).OnClick(func() {
+					a.SetManagementAccount(row.key())
+					a.managementFocusTarget = "management-account-details:" + row.key()
+				})
+				if a.reloginGuideAvailable(row) {
+					reloginKey := "accounts-relogin:" + row.key()
+					reloginIconButton(c.Key(reloginKey), a.text("accountReloginOpen")+" · "+row.Tool+" "+row.Name, a.reloginRowWarns(row)).
+						FocusBind(&a.managementFocusTarget, reloginKey).OnClick(func() {
+						a.enterReloginGuide(row.key(), reloginFromManagement)
 					})
 				}
 			})
-			return
 		}
-		columns := []tableColumn{
-			{a.text("accountsColumnTool"), .8},
-			{a.text("accountsColumnAccount"), 1},
-			{a.text("accountsColumnState"), 1.3},
-			{a.text("accountsColumnDeadline"), 1.1},
-			{a.text("accountsColumnActive"), 1.1},
-			{a.text("accountsColumnActions"), .8},
+		views = append(views, v)
+	}
+	return views
+}
+
+// managementAccountsTable lists every loaded account with the same login word
+// as its Overview row. It keeps the tool and name order and never ranks
+// accounts.
+func (a *App) managementAccountsTable(c *ui.Context) {
+	views := a.accountsRowViews(c)
+	if len(views) == 0 {
+		return
+	}
+	title := a.text("accountsTableTitle")
+	a.managementAccountPanel(c, "key", title, c.Theme().TextMuted, func() {
+		if managementContentFits(c, accountsTableMinWidth) {
+			a.accountsTable(c, title, views)
+		} else {
+			a.accountsCards(c, views)
 		}
-		readOnlyTable(c.Key("accounts-table"), title, columns, tableRows{
-			count: len(rows),
-			key:   func(i int) string { return rows[i].key() },
-			style: func(i int, row ui.Element) {
-				if rows[i].key() == selected {
-					row.Border(1, a.periodOutline(c))
+	})
+}
+
+// accountsTable gives one row per account; its row, cell and table keys match
+// the cards', so focus survives a change of layout.
+func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView) {
+	t := c.Theme()
+	columns := []tableColumn{
+		{a.text("accountsColumnAccount"), 1.4},
+		{a.text("accountsColumnState"), 1.3},
+		{a.text("accountsColumnDeadline"), 1.1},
+		{a.text("accountsColumnActive"), 1.1},
+		{a.text("accountsColumnActions"), .8},
+	}
+	readOnlyTable(c.Key("accounts-table"), title, columns, tableRows{
+		count: len(views),
+		key:   func(i int) string { return views[i].row.key() },
+		style: func(i int, row ui.Element) {
+			if views[i].inspected {
+				row.Border(1, a.periodOutline(c))
+			}
+		},
+		cell: func(i, column int) {
+			v := views[i]
+			[]func(){v.identity, v.state, v.deadline, v.active, v.actions}[column]()
+		},
+	}).Padding(t.Space(1), 0).Background(t.Background).Radius(t.Radius)
+}
+
+// accountsCards stacks one card per account at narrow widths or larger text.
+func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
+	t := c.Theme()
+	ui.Column(c.Key("accounts-table")).FillWidth().Gap(t.Space(1.5)).Children(func() {
+		for _, v := range views {
+			card := ui.Column(c.Key(v.row.key())).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
+				Background(t.Background).Radius(t.Radius)
+			if v.inspected {
+				card.Border(1, a.periodOutline(c))
+			}
+			card.Children(func() {
+				part := func(column int, draw func()) {
+					ui.Column(c.Key(column)).FillWidth().Gap(t.Space(.25)).AlignItems(ui.Start).Children(draw)
 				}
-			},
-			cell: func(i, column int) {
-				row := rows[i]
-				state, by := a.accountAuthState(row)
-				switch column {
-				case 0:
-					toolIdentity(c, row.Tool)
-				case 1:
-					ui.Text(c, row.Name).Bold().FontSize(t.Rem(.85))
-				case 2:
-					a.accountStateWord(c, state, by)
-				case 3:
-					deadline(row, by)
-				case 4:
-					active(row)
-				default:
-					actions(row, state)
+				part(0, v.identity)
+				part(1, v.state)
+				part(2, func() {
+					ui.Text(c, a.text("accountsColumnDeadline")).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+					v.deadline()
+				})
+				if globalMarked(v.row) {
+					part(3, v.active)
 				}
-			},
-		}).Padding(t.Space(1), 0).Background(t.Background).Radius(t.Radius)
+				part(4, v.actions)
+			})
+		}
 	})
 }

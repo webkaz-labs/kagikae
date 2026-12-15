@@ -691,6 +691,81 @@ func (a *App) rowAuthWarningWord(row Account, badge string) string {
 	return badge
 }
 
+// authWordKind is how a row draws its login word.
+type authWordKind int
+
+const (
+	authWordNone      authWordKind = iota
+	authWordDated                  // the badge, a text word: a dated deadline
+	authWordSignedIn               // a key icon: a signed-in managed Codex login
+	authWordWarning                // the warning word for a badge
+	authWordInfo                   // a neutral info icon
+	authWordBadgeless              // the warning word for a row with no badge
+)
+
+// rowAuthWord is the login word of an account row and whether it warns.
+type rowAuthWord struct {
+	kind authWordKind
+	text string
+	warn bool
+}
+
+// rowAuthPresentation decides the login word of an account row that does not
+// offer the one-step approval, from the badge and dated flag quotaAuthLabel
+// returned. A saved-auth-expired badge has its own line and gets no word here.
+// The Overview rows and the Management accounts table both use it.
+func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuthWord {
+	if badge == "" || badge == a.text("authUnknown") {
+		if word := a.rowAuthWarningWord(row, badge); word != "" {
+			return rowAuthWord{authWordBadgeless, word, true}
+		}
+		return rowAuthWord{}
+	}
+	if badge == a.text("savedAuthExpired") {
+		return rowAuthWord{}
+	}
+	warn := !(dated && a.live && (usesClaudeSharedLoginForWarning(row) || !a.ordinaryClaudeRowDeadline(row).IsZero()) ||
+		a.live && row.Tool == "codex" && row.managedLogin.stateAt(a.Now()) != codexLoginRequired && !a.reloginApprovalPending(row))
+	switch {
+	case dated:
+		return rowAuthWord{authWordDated, badge, warn}
+	case a.live && badge == a.text("codexLoginSignedIn"):
+		return rowAuthWord{authWordSignedIn, badge, false}
+	case warn:
+		return rowAuthWord{authWordWarning, a.rowAuthWarningWord(row, badge), true}
+	}
+	return rowAuthWord{authWordInfo, badge, false}
+}
+
+// accountAuthWord is the word and warning flag the Management accounts table
+// gives an account: the same verdict as its Overview row.
+func (a *App) accountAuthWord(row Account) (word string, warn bool) {
+	if a.claudeApprovalDue(row) {
+		return a.text("rowApprovalNeeded"), true
+	}
+	badge, _, dated := a.quotaAuthLabel(row)
+	if badge == a.text("savedAuthExpired") {
+		return badge, true
+	}
+	if shown := a.rowAuthPresentation(row, badge, dated); shown.kind != authWordNone {
+		return shown.text, shown.warn
+	}
+	if badge != "" {
+		return badge, false
+	}
+	state := row.Credential
+	if !a.live {
+		state = a.fixture.auth[row.key()].state
+	}
+	if state == "stale" {
+		return a.text("rowReloginNeeded"), true
+	}
+	if summary := a.credentialSummary(row); summary != "" {
+		return summary, false
+	}
+	return a.text("authOK"), false
+}
+
 func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool) {
 	if a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) {
 		return a.text("reloginAction"), a.credentialDescription(row), false
@@ -998,26 +1073,22 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						}
 						authWord(a.text("rowApprovalNeeded"), t.Warning, help)
 					}
-					if !approval && badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
+					if shown := a.rowAuthPresentation(row, badge, dated); !approval {
 						color := t.Warning
-						if dated && a.live && (usesClaudeSharedLoginForWarning(row) || !a.ordinaryClaudeRowDeadline(row).IsZero()) ||
-							a.live && row.Tool == "codex" && row.managedLogin.stateAt(a.Now()) != codexLoginRequired && !a.reloginApprovalPending(row) {
+						if !shown.warn {
 							color = t.TextMuted
 						}
-						switch {
-						case dated:
-							authWord(badge, color, authDescription)
-						case a.live && badge == a.text("codexLoginSignedIn"):
+						switch shown.kind {
+						case authWordDated:
+							authWord(shown.text, color, authDescription)
+						case authWordSignedIn:
 							ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
-						case color == t.Warning:
-							authWord(a.rowAuthWarningWord(row, badge), color, authDescription)
-						default:
+						case authWordWarning:
+							authWord(shown.text, color, authDescription)
+						case authWordInfo:
 							ui.Icon(c, actionIcons["info"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
-						}
-					}
-					if !approval && (badge == "" || badge == a.text("authUnknown")) {
-						if word := a.rowAuthWarningWord(row, badge); word != "" {
-							authWord(word, t.Warning, a.credentialDescription(row))
+						case authWordBadgeless:
+							authWord(shown.text, color, a.credentialDescription(row))
 						}
 					}
 					if indicator != "" {

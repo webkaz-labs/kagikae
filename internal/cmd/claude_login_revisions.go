@@ -79,7 +79,8 @@ func (app *App) claudeSignOutConfirmed(account, home string, revision keychain.L
 
 // noteClaudeManagedRevision records revision as the managed login generation
 // home of account, as observer saw it. It adds an entry only when the place's
-// modification time or service differs from its latest entry, and keeps the
+// modification time or service differs from its latest entry (for an observer
+// other than kae use, its latest entry other than kae use's), and keeps the
 // latest claudeLoginRevisionsPerPlace entries of each place. It is a record
 // only: a busy lock, an unreadable file or a failed write skips the entry
 // silently. Only routes that write call it.
@@ -103,12 +104,13 @@ func (app *App) noteClaudeManagedRevision(account, home, observer string, revisi
 		Place: place, Service: claudeServiceDigest(service), Modified: revision.Modified.UTC(),
 		ObservedAt: app.Now().UTC(), Observer: observer,
 	}
-	// A signed-in observation is compared with the latest one of its kind:
-	// claudeSignOutConfirmed skips use entries, so a revision first recorded
-	// by kae use must still get its signed-in entry.
+	// An observation other than kae use is compared with the latest entry
+	// other than kae use: claudeSignOutConfirmed skips use entries, so a
+	// revision first recorded by kae use must still get its signed-in entry.
 	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
 		r := ledger.Revisions[i]
-		if r.Place != place || observer != constants.ClaudeRevisionObserverUse && r.Observer == constants.ClaudeRevisionObserverUse {
+		skipUse := observer != constants.ClaudeRevisionObserverUse && r.Observer == constants.ClaudeRevisionObserverUse
+		if r.Place != place || skipUse {
 			continue
 		}
 		if r.Service == entry.Service && r.Modified.Equal(entry.Modified) {

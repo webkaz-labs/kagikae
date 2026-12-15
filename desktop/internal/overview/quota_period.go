@@ -440,7 +440,9 @@ func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, no
 	t := c.Theme()
 	ui.Column(c.Key("quota-period")).FillWidth().Gap(t.Space(1)).Children(func() {
 		ui.Row(c).FillWidth().Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			ui.Text(c, a.text("quotaPeriodTitle")).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85))
+			// The short heading leaves room for the controls on one line; the
+			// section's name is the accessible name.
+			ui.Text(c, a.text("quotaPeriodTitleShort")).Bold().Role(ui.RoleHeading).Level(3).FontSize(t.Rem(.85)).Label(a.text("quotaPeriodTitle"))
 			ui.Row(c).Wrap().Gap(t.Space(.75)).Children(func() {
 				if weekly {
 					ui.Segmented(c.Key("quota-period-range"), &a.quotaPeriodRange,

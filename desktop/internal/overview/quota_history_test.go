@@ -70,7 +70,7 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 	}
 	view.Frame()
 	replayed, hasReplay := view.AccessByRole(ui.RoleHeading, ("7d"+testSeparator(a.Japanese))+a.quotaCapacity(row.Usage.Windows[0], true))
-	if !hasReplay || replayed.Description != "" || !view.HasText("7d、50% 使用") {
+	if !hasReplay || replayed.Description != "前回 50%" || !view.HasText("7d、50% 使用") {
 		t.Fatalf("show saved history without a second point at cache probe time: %+v, %v", replayed, view.Texts())
 	}
 

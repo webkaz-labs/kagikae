@@ -83,6 +83,7 @@ var messages = map[string][2]string{
 	"forecastHistoryRecorded":         {"Recorded %s", "記録 %s"},
 	"forecastHistoryOne":              {"One reading", "観測 1 件"},
 	"quotaPeriodTitle":                {"History (reset period)", "履歴（リセット期間）"},
+	"quotaPeriodTitleShort":           {"Reset period", "リセット期間"},
 	"quotaPeriodRange":                {"Time range", "表示範囲"},
 	"quotaPeriodFull":                 {"Full period", "期間全体"},
 	"quotaPeriodRecent":               {"Last 24h", "直近 24 時間"},
@@ -511,11 +512,6 @@ var messages = map[string][2]string{
 	"quotaObservationDetails":            {"Forecast conditions and reasons", "予測の条件と理由"},
 	"usageCurrentTitle":                  {"Current usage", "いまの利用枠"},
 	"usageForecastTitle":                 {"Forecast", "予測"},
-	"usageColumnWindow":                  {"Window", "窓"},
-	"usageColumnRemaining":               {"Left (used)", "残り（使用）"},
-	"usageColumnReset":                   {"Reset", "リセット"},
-	"usageColumnForecast":                {"Forecast / status", "予測／状態"},
-	"usageColumnStatus":                  {"Status", "状態"},
 	"usageRemainingUsed":                 {"%s (%s used)", "%s（使用 %s）"},
 	"usageResetIn":                       {"in %s", "%s 後"},
 	"usageAsOf":                          {"As of %s", "%s 時点"},
@@ -1176,6 +1172,11 @@ func (a *App) previousValue(value string) string { return fmt.Sprintf(a.text("pr
 // joinParts joins items with the separator. A part that can be a sentence is
 // always joined with joinParts: a Japanese item that ends a sentence with 。
 // needs no separator after it.
+// joinList joins the nouns of one item with the list separator.
+func (a *App) joinList(parts ...string) string {
+	return joinParts(a.Japanese, a.listSeparator(), parts)
+}
+
 func (a *App) joinParts(parts ...string) string {
 	return joinParts(a.Japanese, a.separator(), parts)
 }

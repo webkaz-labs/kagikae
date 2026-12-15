@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -137,8 +138,8 @@ func (a *App) usageNotices(row Account, periods []detailPeriod, current []Window
 	return notices
 }
 
-// quotaDetail draws the attention band and the Current usage, Forecast and
-// History sections of the account details.
+// quotaDetail draws the attention band, the period cards, and the History and
+// Forecast sections of the account details.
 func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	t := c.Theme()
 	old := a.readingStale(row, now)
@@ -157,10 +158,6 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		timedTextBy(c, func(form timeForm) string { return a.launchAdviceText(advice, form) }).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
 	ui.Column(c.Key("usage-current")).FillWidth().Gap(t.Space(1)).Children(func() {
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).GapX(t.Space(2)).GapY(t.Space(.5)).Children(func() {
-			sectionHeading(c, a.text("usageCurrentTitle"))
-			a.readingNote(c, row, now)
-		})
 		if len(current) == 0 && (len(pastWindows(row, now)) > 0 || row.openStatuslinePeriod(now) == nil) {
 			ui.Text(c, a.summary(row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
@@ -174,11 +171,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 			for i, p := range periods {
 				views[i] = a.newPeriodView(c, row, p, now, old, showForecasts, fromOutlook)
 			}
-			if tableFits(c) {
-				a.usageTable(c, views, showForecasts)
-			} else {
-				a.usageCards(c, views)
-			}
+			a.usageCards(c, views)
 		}
 		if row.Usage != nil {
 			if f := row.openStatuslinePeriod(now); f != nil {
@@ -214,21 +207,26 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 			ui.Text(c, a.text("isolatedGlobal")+": "+row.IsolatedAccount).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 	})
-	a.forecastSection(c, row, periods, now, showForecasts, unavailable)
 	a.quotaPeriodCharts(c, row, current, now, savedEstimates)
 	a.quotaHistoryDetails(c, row, now, current)
+	a.forecastSection(c, row, periods, now, showForecasts, unavailable)
 }
 
-// periodView draws the parts of one period, shared by the table row and the card.
+// periodView draws the parts of one period's card.
 type periodView struct {
 	period detailPeriod
 	// identity draws the window name, which carries the period heading as its
 	// accessible name.
 	identity func()
-	usage    func()
-	reset    func()
+	// trend draws the window's small trend chart, when it has one.
+	trend func()
+	// reset draws the reset's short form, with its exact form in the tooltip
+	// and the accessible description.
+	reset func()
+	// forecast draws the limit-estimate action, or a note that refreshes.
 	forecast func()
-	status   func()
+	// status draws the status word of a period that is not normal.
+	status func()
 }
 
 func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time.Time, old, showForecasts, fromOutlook bool) periodView {
@@ -258,70 +256,43 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 	if p.selected {
 		heading = a.joinParts(heading, a.text("forecastSelected"))
 	}
-	description := a.quotaChartDescription(hint, guide)
-	if p.folded {
-		if description != "" {
-			description += "\n"
-		}
-		description += p.reason
+	// The card shows the remaining capacity; the description ends with the
+	// usage.
+	var lines []string
+	if chart := a.quotaChartDescription(hint, guide); chart != "" {
+		lines = append(lines, chart)
 	}
-	described := hint != "" || p.folded
+	if p.folded {
+		lines = append(lines, p.reason)
+	}
+	description := strings.Join(append(lines, a.usageCellText(w, old, displayStale)), "\n")
 	v := periodView{period: p}
 	v.identity = func() {
-		label := ui.Text(c, a.windowName(w)).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.85)).
-			TextColor(meterColor(c, w, held)).Label(heading)
-		if described {
-			label.Description(description).Tooltip(description)
-		}
+		ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.85)).
+			TextColor(meterColor(c, w, held)).Description(description).Tooltip(description)
 		if p.selected {
 			ui.Text(c, a.text("forecastSelected")).FontSize(t.Rem(.7)).TextColor(t.TextMuted).AccessHidden(true)
 		}
 	}
-	bar := func() {
-		// The cell's text gives the values; the list keeps the labelled meters.
-		fill, track := meterColor(c, w, held), t.Border
-		if c.Preferences().HighContrast {
-			track = t.TextMuted
+	v.trend = func() {
+		if hint != "" {
+			quotaSparkline(c, trend, true, guide)
 		}
-		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Height(t.Space(.5)).AccessHidden(true).IgnoreInput(true).
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(r, track, r.H/2)
-				if w.Used > 0 {
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * float32(min(w.Used, 100)/100), H: r.H}, fill, r.H/2)
-				}
-			})
-	}
-	v.usage = func() {
-		ui.Text(c, a.usageCellText(w, old, displayStale)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Text)
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			bar()
-			if hint != "" {
-				quotaSparkline(c, trend, true, guide)
-			}
-		})
 	}
 	v.reset = func() {
-		lines := []string{a.text("resetUnknown")}
+		text := a.text("resetUnknown")
 		if !w.ResetsAt.IsZero() {
 			if displayStale {
-				lines = []string{a.text("recordedReset"), a.localResetTime(w.ResetsAt, true)}
+				text = a.joinList(a.text("recordedReset"), a.localResetTime(w.ResetsAt, true))
 			} else {
-				lines = []string{fmt.Sprintf(a.text("usageResetIn"), duration(w.ResetsAt.Sub(now))), a.localResetTime(w.ResetsAt, true)}
+				text = a.joinList(fmt.Sprintf(a.text("usageResetIn"), duration(w.ResetsAt.Sub(now))), a.localResetTime(w.ResetsAt, true))
 			}
 		}
 		details := a.resetDescription(w, now, displayStale)
-		emphasis := !displayStale && w.Used == 100 && !w.ResetsAt.IsZero()
-		ui.Column(c).Gap(t.Space(.25)).Tooltip(details).Children(func() {
-			for i, line := range lines {
-				label := ui.Text(c, line).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-				if i == 0 {
-					label.Description(details)
-				}
-				if emphasis {
-					label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
-				}
-			}
-		})
+		label := ui.Text(c, text).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Description(details).Tooltip(details)
+		if !displayStale && w.Used == 100 && !w.ResetsAt.IsZero() {
+			label.Bold().FontSize(t.Rem(.85)).TextColor(t.Text)
+		}
 	}
 	v.forecast = func() {
 		if !showForecasts {
@@ -336,45 +307,22 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 				FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })
 			return
 		}
-		if note := p.note; note.label != "" {
-			label := ui.Text(c, note.label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(note.description).Tooltip(note.description)
-			if note.refreshAfter > 0 {
-				label.Bold().TextColor(t.Text)
-				if !c.WindowHidden() {
-					c.After(note.refreshAfter)
-				}
+		// A note that counts down keeps its place and its refresh here. The
+		// other notes and the reasons no estimate is shown are the period's
+		// Forecast line.
+		if note := p.note; note.label != "" && note.refreshAfter > 0 {
+			ui.Text(c, note.label).Bold().FontSize(t.Rem(.8)).Description(note.description).Tooltip(note.description)
+			if !c.WindowHidden() {
+				c.After(note.refreshAfter)
 			}
-			return
 		}
-		// Without an estimate, the full reason is the tooltip, the accessible
-		// description, the period's Forecast line and a line in the
-		// forecast conditions disclosure.
-		if p.attention != "" {
-			ui.Text(c, p.attention).FontSize(t.Rem(.8)).TextColor(t.Warning).Description(p.reason).Tooltip(p.reason)
-			return
-		}
-		if p.folded {
-			// The saved estimate under the chart speaks for this period.
-			return
-		}
-		if p.eta == 0 {
-			if label := a.compactForecastLabel(a.currentForecastState(row, w, now, old)); label != "" {
-				ui.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Description(p.reason).Tooltip(p.reason)
-				return
-			}
-			ui.Icon(c, actionIcons["info"]).Size(14, 14).Role(ui.RoleImage).
-				TextColor(t.TextMuted).Label(p.reason).Tooltip(p.reason)
-			return
-		}
-		ui.Text(c, p.reason).FontSize(t.Rem(.8)).TextColor(t.Text).
-			Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
 	}
 	v.status = func() {
-		// A stale reading, a failed read or a rejected authentication claims
-		// no status; the band and the note report it. Normal is also left out
-		// beside a refreshing, waiting or inactive reading.
+		// Only a period that is not normal has a word. A stale reading, a
+		// failed read or a rejected authentication claims no status; the band
+		// and the reading section report it.
 		failed := row.RequestAuthentication == quotaRequestAuthRejected || p.attention == a.text("forecastAttentionReadFailed")
-		if old || failed || p.tier == tierNormal && p.attention != "" {
+		if old || failed || p.tier == tierNormal {
 			return
 		}
 		a.statusWord(c, p.tier)
@@ -407,67 +355,33 @@ func (a *App) periodOutline(c *ui.Context) ui.Color {
 	return c.Theme().Accent
 }
 
-// usageForecastColumn is the forecast column's index and the key of its cell.
-const usageForecastColumn = 3
-
-// usageTable gives one row per period at standard text size.
-func (a *App) usageTable(c *ui.Context, views []periodView, showForecasts bool) {
-	t := c.Theme()
-	last := a.text("usageColumnStatus")
-	if showForecasts {
-		last = a.text("usageColumnForecast")
-	}
-	columns := []tableColumn{
-		{a.text("usageColumnWindow"), .55},
-		{a.text("usageColumnRemaining"), 1.15},
-		{a.text("usageColumnReset"), 1},
-		{last, 1.3},
-	}
-	// The table, its rows and the forecast cell share their keys with the
-	// cards, so focus on an estimate survives a change of layout.
-	readOnlyTable(c.Key("quota-periods"), a.text("usageCurrentTitle"), columns, tableRows{
-		count: len(views),
-		key:   func(i int) string { return windowKey(views[i].period.window.ID, views[i].period.window.Minutes) },
-		style: func(i int, row ui.Element) {
-			if views[i].period.selected {
-				row.Border(1, a.periodOutline(c))
-			}
-		},
-		cell: func(i, column int) {
-			v := views[i]
-			switch column {
-			case 0:
-				v.identity()
-			case 1:
-				v.usage()
-			case 2:
-				v.reset()
-			default:
-				v.forecast()
-				v.status()
-			}
-		},
-	}).Padding(t.Space(1), 0).Background(t.Background).Radius(t.Radius)
-}
-
-// usageCards stacks one card per period at larger text sizes or narrow widths.
+// usageCards gives one card per period: two periods sit side by side where
+// tableFits allows, otherwise the cards stack. A card is two lines, the
+// heading with the small chart and the reset with the status word of a period
+// that is not normal, then the limit-estimate action when there is one.
 func (a *App) usageCards(c *ui.Context, views []periodView) {
 	t := c.Theme()
-	ui.Column(c.Key("quota-periods")).FillWidth().Gap(t.Space(1.5)).Children(func() {
+	cards := ui.Column(c.Key("quota-periods")).FillWidth().Gap(t.Space(1.5))
+	if len(views) == 2 && tableFits(c) {
+		cards.Grid().Columns(2).AlignItems(ui.Stretch)
+	}
+	cards.Children(func() {
 		for _, v := range views {
 			w := v.period.window
-			card := ui.Column(c.Key(windowKey(w.ID, w.Minutes))).FillWidth().MinWidth(0).Gap(t.Space(1)).Padding(t.Space(1.5)).Background(t.Background).Radius(t.Radius)
+			card := ui.Column(c.Key(windowKey(w.ID, w.Minutes))).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.25)).Background(t.Background).Radius(t.Radius)
 			if v.period.selected {
 				card.Border(1, a.periodOutline(c))
 			}
 			card.Children(func() {
-				v.identity()
-				v.usage()
-				v.reset()
-				ui.Column(c.Key(usageForecastColumn)).FillWidth().Gap(t.Space(.5)).AlignItems(ui.Start).Children(func() {
-					v.forecast()
+				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).GapX(t.Space(1)).GapY(t.Space(.25)).Children(func() {
+					v.identity()
+					v.trend()
+				})
+				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).GapX(t.Space(1)).GapY(t.Space(.25)).Children(func() {
+					v.reset()
 					v.status()
 				})
+				v.forecast()
 			})
 		}
 	})
@@ -668,7 +582,7 @@ func (a *App) responseTimeLine(c *ui.Context, row Account, now time.Time) {
 }
 
 // readingNote gives the reading's time, source, age and stale label once,
-// beside the Current usage heading.
+// under the Current usage heading that opens Reading and authentication.
 func (a *App) readingNote(c *ui.Context, row Account, now time.Time) {
 	if row.Usage == nil || len(row.Usage.Windows) == 0 {
 		return
@@ -698,6 +612,7 @@ func (a *App) readingNote(c *ui.Context, row Account, now time.Time) {
 		observedAt = replayAt
 	}
 	moment, exact, age := a.readingTime(row, observedAt, replayAt, now)
+	ui.Text(c, a.text("usageCurrentTitle")).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.8))
 	ui.Row(c).Wrap().AlignItems(ui.Center).GapX(t.Space(1.5)).GapY(t.Space(.25)).Children(func() {
 		if moment != "" {
 			timedText(c, moment, exact).FontSize(t.Rem(.75)).TextColor(t.TextMuted)

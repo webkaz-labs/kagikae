@@ -191,8 +191,8 @@ func stateWord(c *ui.Context, word string, color ui.Color, icon bool) {
 	})
 }
 
-// tableFits reports whether a read-only table has room: at standard text size
-// and not narrower than 440. Otherwise the same rows stack as cards.
+// tableFits reports whether side-by-side parts have room: at standard text
+// size and not narrower than 440. Otherwise they stack.
 func tableFits(c *ui.Context) bool {
 	width, _ := c.Size()
 	return width >= 440 && c.Preferences().TextScale <= 1

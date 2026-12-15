@@ -350,14 +350,14 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			if err := tt.Click(accountDisclosure(t, a.Japanese, tt, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+(testSeparator(a.Japanese)+"5h 100%"+testSeparator(a.Japanese)+"7d 84%")) {
-				t.Fatal("detail must initially summarize the previous periods with their source", tt.Texts())
+			if !tt.HasText(a.text("previousReading") + (testSeparator(a.Japanese) + "5h 100%" + testSeparator(a.Japanese) + "7d 84%")) {
+				t.Fatal("detail must initially summarize the previous periods", tt.Texts())
 			}
+			openAccountReadingDetails(t, a, tt)
 			asOf, found := tt.Access(fmt.Sprintf(a.text("usageAsOf"), observedAt.Local().Format("01/02 15:04")))
 			if !found || asOf.Description != observedAt.Local().Format("2006-01-02 15:04:05") {
 				t.Fatalf("the reading note lost its date or exact time: %+v", asOf)
 			}
-			openAccountReadingDetails(t, a, tt)
 			texts = strings.Join(tt.Texts(), " ")
 			for _, want := range []string{shortResetLiteral(a, reset7), shortResetLiteral(a, reset5), a.text("sourceCache"), a.text("recordedReset")} {
 				if !strings.Contains(texts, want) {

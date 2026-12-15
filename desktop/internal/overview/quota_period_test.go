@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -590,7 +591,7 @@ func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
 	})
 	t.Run("reason folds into the heading", func(t *testing.T) {
 		heading, ok := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], false))
-		if !ok || !strings.HasSuffix(heading.Description, reason) {
+		if !ok || !strings.Contains(heading.Description, reason) {
 			t.Fatalf("the folded reason left the period heading: %+v", heading)
 		}
 		var beside []ui.AccessInfo
@@ -599,10 +600,9 @@ func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
 				beside = append(beside, item)
 			}
 		}
-		// Only the 7d period, without a saved estimate, keeps its info icon
-		// and its Forecast line.
-		if len(beside) != 2 || beside[0].Role != ui.RoleImage || beside[1].Role == ui.RoleImage {
-			t.Fatalf("want only the 7d card's info icon and Forecast line, got %+v", beside)
+		// Only the 7d period, without a saved estimate, has a Forecast line.
+		if len(beside) != 1 || beside[0].Role == ui.RoleImage {
+			t.Fatalf("want only the 7d Forecast line, got %+v", beside)
 		}
 	})
 	t.Run("details list every reason", func(t *testing.T) {
@@ -638,14 +638,9 @@ func TestChartedPeriodKeepsFailedAndWaitingReasons(t *testing.T) {
 				if !view.HasText(a.historicalQuotaEstimate(row.QuotaHistory[0], testNow.Add(-2*time.Minute))) {
 					t.Fatalf("the saved estimate left its chart: %v", view.Texts())
 				}
-				words := 0
-				for _, item := range view.AccessAll() {
-					if item.Name == a.text(tc.word) && item.Description == reason {
-						words++
-					}
-				}
-				if words != 2 {
-					t.Fatalf("Japanese=%t: want %q beside both periods with the reason %q, got %d: %v", japanese, a.text(tc.word), reason, words, view.Texts())
+				// The cards carry no reading-state word; the Forecast section keeps the reason.
+				if !view.HasText(reason) {
+					t.Fatalf("Japanese=%t: want the reason %q in the Forecast section: %v", japanese, reason, view.Texts())
 				}
 				heading, _ := view.AccessByRole(ui.RoleHeading, ("5h"+testSeparator(a.Japanese))+a.quotaCapacity(row.Usage.Windows[0], false))
 				if strings.Contains(heading.Description, reason) {
@@ -675,6 +670,75 @@ func TestSavedSegmentOfAnotherResetStaysListed(t *testing.T) {
 // short word or icon does for the full reason it stands for.
 func hasAccessDescription(view *ui.Tester, description string) bool {
 	return slices.ContainsFunc(view.AccessAll(), func(item ui.AccessInfo) bool { return item.Description == description })
+}
+
+// The inset card opens with the two period cards and the 5h period's whole
+// chart in view, from its 100% tick to the time line under it, with History
+// after the cards and no Current usage heading above them.
+func TestInsetDetailShowsTheFiveHourChartWithoutScrolling(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		for _, size := range []struct {
+			width int
+			scale float32
+		}{{450, 1}, {450, 1.5}, {360, 1}} {
+			name := fmt.Sprintf("ja-%t-%d-%.1fx", japanese, size.width, size.scale)
+			t.Run(name, func(t *testing.T) {
+				a := testApp()
+				a.Japanese, a.live, a.collectionState = japanese, true, "collecting"
+				row := usageStateRow(51.5, 30, 0)
+				a.Accounts = []Account{row}
+				a.openDetail(row.key())
+				a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: contractSeries(t)}
+				view := ui.NewTesterWith(a.View, size.width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: size.scale, ReduceMotion: true}})
+				if _, ok := view.AccessByRole(ui.RoleHeading, a.text("usageCurrentTitle")); ok {
+					t.Fatal("Current usage heads the cards instead of Reading and authentication")
+				}
+				chartName := "5h period"
+				if japanese {
+					chartName = "5h の期間"
+				}
+				var chart ui.AccessInfo
+				for _, item := range view.AccessAll() {
+					if item.Role == ui.RoleImage && strings.HasPrefix(item.Name, chartName) {
+						chart = item
+						break
+					}
+				}
+				viewport, ok := view.AccessByRole(ui.RoleScroll, a.text("details"))
+				if !ok || chart.Name == "" {
+					t.Fatalf("missing the card or its 5h chart: card=%+v chart=%+v", viewport, chart)
+				}
+				heading := func(text string) ui.AccessInfo {
+					item, ok := view.AccessByRole(ui.RoleHeading, text)
+					if !ok {
+						t.Fatalf("missing heading %q", text)
+					}
+					return item
+				}
+				if first, history := heading(a.joinParts("5h", a.quotaCapacity(row.Usage.Windows[0], false))), heading(a.text("quotaPeriodTitle")); history.Bounds.Y <= first.Bounds.Y {
+					t.Fatalf("History must follow the period cards: %+v %+v", first.Bounds, history.Bounds)
+				}
+				writeTestPNG(t, os.Getenv("KAE_USAGE_DETAIL_RENDERS"), "inset-"+name, view.Image())
+				if size.width != 450 || size.scale != 1 {
+					return
+				}
+				// The time line under the plot names the latest reading.
+				clock := testNow.Add(-2 * time.Minute).Local().Format("01/02 15:04")
+				timeLine := clock + " · 51.5% used"
+				if japanese {
+					timeLine = clock + " 時点で 51.5% 使用"
+				}
+				line, found := view.Find(timeLine)
+				if !found {
+					t.Fatalf("missing the chart's time line: %q", view.Texts())
+				}
+				bottom := viewport.Bounds.Y + viewport.Bounds.H
+				if chart.Offscreen || chart.Bounds.Y < viewport.Bounds.Y || chart.Bounds.Y+chart.Bounds.H > bottom || line.Y < viewport.Bounds.Y || line.Y+line.H > bottom {
+					t.Fatalf("the 5h plot is outside the card's first screen: chart=%+v line=%+v card=%+v", chart.Bounds, line, viewport.Bounds)
+				}
+			})
+		}
+	}
 }
 
 func findChart(t *testing.T, view *ui.Tester, id string) ui.AccessInfo {

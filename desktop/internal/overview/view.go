@@ -1238,7 +1238,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 	t := c.Theme()
 	past := pastWindows(*row, now)
 	hasStatuslinePeriod := row.openStatuslinePeriod(now) != nil
-	content := ui.Column(c).FillWidth().Gap(t.Space(1.5))
+	content := ui.Column(c).FillWidth().Gap(t.Space(1))
 	if showHeading {
 		content.Padding(t.Space(2), t.Space(3)).Background(t.Surface).Radius(t.Radius)
 	} else {
@@ -1251,6 +1251,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		a.claudeLoginMismatchDetail(c, *row)
 		a.quotaDetail(c, *row, now)
 		evidence := func() {
+			a.readingNote(c, *row, now)
 			if update := a.quotaRowUpdate(*row, now); update.reason != "" && row.RequestAuthentication != quotaRequestAuthRejected {
 				ui.Text(c, update.text(a.separator())).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				if row.UnavailableReason == quotaClaudeWorkerWaitEnded && !a.localQuotaOnly() {

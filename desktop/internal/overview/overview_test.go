@@ -272,8 +272,8 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused(drawerHeading(a)) {
 		t.Fatal("selection did not open focused detail")
 	}
-	if node := accountDisclosure(t, a.Japanese, tt, "codex / side"); !node.Expanded || !strings.Contains(node.Name, "5h 100%") || !tt.HasText("Source: remembered reading") {
-		t.Fatal("account did not expose its expanded state, usage value, or source")
+	if node := accountDisclosure(t, a.Japanese, tt, "codex / side"); !node.Expanded || !strings.Contains(node.Name, "5h 100%") {
+		t.Fatal("account did not expose its expanded state or usage value")
 	}
 	heading, ok := tt.AccessByRole(ui.RoleHeading, drawerHeading(a))
 	if !ok {
@@ -916,7 +916,8 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, w := range row.Usage.Windows {
-			for _, reset := range []string{fmt.Sprintf(a.text("usageResetIn"), duration(w.ResetsAt.Sub(now))), a.localResetTime(w.ResetsAt, true)} {
+			// The reset's short form is one text: the countdown, then the date.
+			for _, reset := range []string{fmt.Sprintf(a.text("usageResetIn"), duration(w.ResetsAt.Sub(now))) + map[bool]string{false: " · ", true: "・"}[a.Japanese] + a.localResetTime(w.ResetsAt, true)} {
 				scrollToDetailItem(t, a, tt, reset)
 				bounds, found := tt.Find(reset)
 				if !found || bounds.X < 0 || bounds.X+bounds.W > float32(width) || bounds.H <= 0 {

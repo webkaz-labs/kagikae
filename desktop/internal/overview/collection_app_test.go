@@ -792,7 +792,7 @@ func TestOverviewRedrawsWhenForecastExpires(t *testing.T) {
 			if !tc.outlook {
 				a.openDetail(row.key())
 				tt.Frame()
-				if !hasAccessDescription(tt, a.text("forecastEstimateElapsed")) {
+				if !tt.HasText(a.text("forecastEstimateElapsed")) {
 					t.Fatal("account details did not explain the elapsed estimate")
 				}
 				fresh, err := decodeQuota(quotaFixture(t))
@@ -1414,13 +1414,12 @@ func TestForecastSyntheticViews(t *testing.T) {
 				shortLabel := ("5h" + testSeparator(a.Japanese)) + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[0], false)
 				weeklyLabel := ("7d" + testSeparator(a.Japanese)) + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[1], false)
 				fiveHour, shortOK := tt.AccessByRole(ui.RoleHeading, shortLabel)
-				_, table := tt.AccessByRole(ui.RoleTable, a.text("usageCurrentTitle"))
-				if !shortOK || fiveHour.Offscreen || table != (appearance.width == 450 && appearance.prefs.TextScale <= 1) {
-					t.Fatalf("the 5h period must lead, in a table only at standard width and text size: 5h=%+v table=%t", fiveHour.Bounds, table)
+				if _, table := tt.AccessByRole(ui.RoleTable, a.text("usageCurrentTitle")); !shortOK || fiveHour.Offscreen || table {
+					t.Fatalf("the 5h period must lead, as a card and not a table: 5h=%+v table=%t", fiveHour.Bounds, table)
 				}
 				weekly := scrollToDetailItem(t, a, tt, weeklyLabel)
 				fiveHour, _ = tt.AccessByRole(ui.RoleHeading, shortLabel)
-				if weekly.Bounds.Y <= fiveHour.Bounds.Y {
+				if weekly.Bounds.Y < fiveHour.Bounds.Y || weekly.Bounds.Y < fiveHour.Bounds.Y+1 && weekly.Bounds.X <= fiveHour.Bounds.X {
 					t.Fatalf("the period reaching its limit before the reset must come first: 5h=%+v 7d=%+v", fiveHour.Bounds, weekly.Bounds)
 				}
 				if !strings.Contains(fiveHour.Description, a.text("forecastHistoryOne")) || tt.HasText(("5h"+testSeparator(a.Japanese)+"30% ")+a.text("used")) {
@@ -1489,45 +1488,45 @@ func TestAccountDetailUsageStates(t *testing.T) {
 		{
 			name: "normal", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, charts: true,
 			en: expect{
-				texts:    []string{"5h: Limit expected in about 1h28m, before the reset in 3h0m.", "Limit before reset", "48% (52% used)", "in 3h0m", "Limit ~1h28m, if the current pace continues", "Not enough observations", "Previous pace: limit", "History (reset period)"},
+				texts:    []string{"5h: Limit expected in about 1h28m, before the reset in 3h0m.", "Limit before reset", "in 3h0m", "Limit ~1h28m, if the current pace continues", "Not enough observations", "Previous pace: limit", "History (reset period)"},
 				headings: []string{"5h · 48% left", "7d · 70% left"},
 			},
 			ja: expect{
-				texts:    []string{"5h: 約 1h28m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "48%（使用 52%）", "3h0m 後", "上限目安 ~1h28m（今のペースが続く場合）", "観測がまだ不足しています", "前回ペース:", "履歴（リセット期間）"},
+				texts:    []string{"5h: 約 1h28m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "3h0m 後", "上限目安 ~1h28m（今のペースが続く場合）", "観測がまだ不足しています", "前回ペース:", "履歴（リセット期間）"},
 				headings: []string{"5h、残り 48%", "7d、残り 70%"},
 			},
 		},
 		{
 			name: "near-limit", row: func() Account { return usageStateRow(92, 85, 22*60) },
 			en: expect{
-				texts:    []string{"5h: Limit expected in about 20m, before the reset in 3h0m.", "Limit before reset", "Near limit", "8% (92% used)", "15% (85% used)"},
+				texts:    []string{"5h: Limit expected in about 20m, before the reset in 3h0m.", "Limit before reset", "Near limit"},
 				headings: []string{"5h · 8% left", "7d · 15% left"},
 			},
 			ja: expect{
-				texts:    []string{"5h: 約 20m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "上限に近い", "8%（使用 92%）", "15%（使用 85%）"},
+				texts:    []string{"5h: 約 20m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "上限に近い"},
 				headings: []string{"5h、残り 8%", "7d、残り 15%"},
 			},
 		},
 		{
 			name: "reached", row: func() Account { return usageStateRow(100, 70, 0) },
 			en: expect{
-				texts:    []string{"5h: Limit reached. Resets in 3h0m.", "At limit", "0% (100% used)", "Reached at observation"},
+				texts:    []string{"5h: Limit reached. Resets in 3h0m.", "At limit", "Reached at observation"},
 				headings: []string{"5h · 100%", "7d · 30% left"},
 			},
 			ja: expect{
-				texts:    []string{"5h: 上限に達しています。リセットは 3h0m 後です。", "上限", "0%（使用 100%）", "観測時に上限到達"},
+				texts:    []string{"5h: 上限に達しています。リセットは 3h0m 後です。", "上限", "観測時に上限到達"},
 				headings: []string{"5h、100%", "7d、残り 30%"},
 			},
 		},
 		{
 			name: "stale", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, later: 2 * time.Hour,
 			en: expect{
-				texts:    []string{"Showing a stale reading.", "Stale reading", "Prev.52%", "Recorded reset"},
+				texts:    []string{"Showing a stale reading.", "Prev.52%", "Recorded reset"},
 				headings: []string{"5h · Prev.52%", "7d · Prev.30%"},
 				absent:   []string{"Limit before reset", "Normal"},
 			},
 			ja: expect{
-				texts:    []string{"古い記録を表示しています。", "古い記録", "前回 52%", "記録上のリセット"},
+				texts:    []string{"古い記録を表示しています。", "前回 52%", "記録上のリセット"},
 				headings: []string{"5h、前回 52%", "7d、前回 30%"},
 				absent:   []string{"リセット前に上限", "正常"},
 			},
@@ -1549,14 +1548,14 @@ func TestAccountDetailUsageStates(t *testing.T) {
 		{
 			name: "no-estimate", row: func() Account { return usageStateRow(20, 10, 0) },
 			en: expect{
-				texts:    []string{"Normal", "80% (20% used)", "Learning", "Not enough observations"},
+				texts:    []string{"Not enough observations"},
 				headings: []string{"5h · 80% left", "7d · 90% left"},
-				absent:   []string{"Limit expected", "Limit reached", "Showing a stale reading."},
+				absent:   []string{"Limit expected", "Limit reached", "Showing a stale reading.", "Normal", "Learning"},
 			},
 			ja: expect{
-				texts:    []string{"正常", "80%（使用 20%）", "観測中", "観測がまだ不足しています"},
+				texts:    []string{"観測がまだ不足しています"},
 				headings: []string{"5h、残り 80%", "7d、残り 90%"},
-				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。"},
+				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。", "正常", "観測中"},
 			},
 		},
 	} {
@@ -1590,22 +1589,24 @@ func TestAccountDetailUsageStates(t *testing.T) {
 								t.Fatalf("unexpected %q: %q", text, tt.Texts())
 							}
 						}
-						previous := float32(-1)
+						// Cards sit side by side on one line at standard size, so the
+						// order is by line, then by column.
+						previous := ui.Rect{Y: -1}
 						for _, heading := range want.headings {
 							item, ok := tt.AccessByRole(ui.RoleHeading, heading)
-							if !ok || item.Bounds.Y <= previous || item.Bounds.X+item.Bounds.W > float32(width) {
+							sameLine := item.Bounds.Y-previous.Y < 1 && previous.Y-item.Bounds.Y < 1
+							if !ok || item.Bounds.Y < previous.Y-1 || sameLine && item.Bounds.X <= previous.X || item.Bounds.X+item.Bounds.W > float32(width) {
 								t.Fatalf("period heading %q is missing, out of order or clipped: %+v", heading, item)
 							}
-							previous = item.Bounds.Y
+							previous = item.Bounds
 						}
-						for _, section := range []string{"usageCurrentTitle", "usageForecastTitle", "accountReadingDetails"} {
+						for _, section := range []string{"usageForecastTitle", "accountReadingDetails"} {
 							if _, ok := tt.AccessByRole(ui.RoleHeading, a.text(section)); !ok {
 								t.Fatalf("missing section heading %q", a.text(section))
 							}
 						}
-						_, table := tt.AccessByRole(ui.RoleTable, a.text("usageCurrentTitle"))
-						if table != (width == 460 && scale == 1) {
-							t.Fatalf("table = %t at width %d and text scale %.1f", table, width, scale)
+						if _, table := tt.AccessByRole(ui.RoleTable, a.text("usageCurrentTitle")); table {
+							t.Fatalf("Current usage drew a table at width %d and text scale %.1f", width, scale)
 						}
 						renders := os.Getenv("KAE_USAGE_DETAIL_RENDERS")
 						if renders != "" {
@@ -1615,8 +1616,8 @@ func TestAccountDetailUsageStates(t *testing.T) {
 						// The inset card at the lower edge of the account list.
 						a.openDetail(row.key())
 						inset := ui.NewTesterWith(a.View, width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale, ReduceMotion: true}})
-						if _, ok := inset.AccessByRole(ui.RoleHeading, a.text("usageCurrentTitle")); !ok || !inset.HasText(want.texts[0]) {
-							t.Fatalf("the inset card lost its first section or notice: %q", inset.Texts())
+						if _, ok := inset.AccessByRole(ui.RoleHeading, want.headings[0]); !ok || !inset.HasText(want.texts[0]) {
+							t.Fatalf("the inset card lost its first period or notice: %q", inset.Texts())
 						}
 						if renders != "" {
 							writeTestPNG(t, renders, name+"-inset", inset.Image())
@@ -1942,18 +1943,14 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 		if err := view.Click(account.Name); err != nil {
 			t.Fatal(err)
 		}
-		// At a compact width each period is a card: its estimate or status
-		// follows its heading, before the next period.
+		// At a compact width each period is a card: its estimate follows its
+		// heading, before the next period. The 7d status stays in the overview
+		// and the Forecast section.
 		estimate := scrollToDetailItem(t, a, view, "上限目安 ~59m、5h").Bounds
 		shortCard, ok := view.Find("5h、残り 70%")
 		longCard, longOK := view.Find("7d、残り 55%")
 		if !ok || !longOK || estimate.Y <= shortCard.Y || estimate.Y >= longCard.Y {
 			t.Fatalf("%s: estimate %v is not in the 5h card %v before the 7d card %v", tc.state, estimate, shortCard, longCard)
-		}
-		status := scrollToDetailItem(t, a, view, strings.TrimPrefix(tc.compact, "7d ")).Bounds
-		longCard, ok = view.Find("7d、残り 55%")
-		if !ok || status.Y <= longCard.Y || status.X+status.W > width {
-			t.Fatalf("%s: 7d status %v is not in its card %v", tc.state, status, longCard)
 		}
 		view.Key(0, ui.KeyEscape)
 	}
@@ -2059,7 +2056,14 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 				}
 				label := windowName(w) + " · " + value
 				heading, ok := tt.Find(label)
-				reset, hasReset := tt.Find(w.ResetsAt.Local().Format("01/02 Mon 15:04"))
+				// The reset's short form is one text: the countdown, then the date.
+				var reset ui.Rect
+				hasReset := false
+				for _, text := range tt.Texts() {
+					if strings.HasPrefix(text, "in ") && strings.HasSuffix(text, w.ResetsAt.Local().Format("01/02 Mon 15:04")) {
+						reset, hasReset = tt.Find(text)
+					}
+				}
 				if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
 					t.Fatalf("period/reset order for %q: heading=%+v reset=%+v", label, heading, reset)
 				}

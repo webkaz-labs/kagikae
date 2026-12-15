@@ -814,7 +814,7 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	const pending = "予測は次の定期取得待ち"
 	row := a.Accounts[0]
 	detail := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, a.Now(), true) }, 360, 500)
-	if !hasAccessDescription(detail, pending) {
+	if !detail.HasText(pending) {
 		t.Fatal("account detail does not explain the shared forecast wait", detail.Texts())
 	}
 	a.toggleForecast()
@@ -1000,7 +1000,7 @@ func TestForecastEventAccountRoundTrip(t *testing.T) {
 				focus = clock
 			}
 			tt.Frame()
-			if tc.change == "elapsed" && (!tt.HasText(a.text("details")+": claude/main") || tt.HasText(a.text("limitEstimate")) || !hasAccessDescription(tt, a.text("forecast_stale"))) {
+			if tc.change == "elapsed" && (!tt.HasText(a.text("details")+": claude/main") || tt.HasText(a.text("limitEstimate")) || !tt.HasText(a.text("forecast_stale"))) {
 				t.Fatal("expired estimate remained visible or closed its account detail", tt.Texts())
 			}
 			if a.forecastDetail.event != "" {

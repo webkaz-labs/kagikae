@@ -105,7 +105,7 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 		t.Fatal(err)
 	}
 	heading, ok := view.AccessByRole(ui.RoleHeading, "5h、残り 70%")
-	const description = "直近 20m の実測、30% から 30%\n点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。"
+	const description = "直近 20m の実測、30% から 30%\n点線は、期間の開始からリセットまで均等に使う場合の目安です（0% から 100%）。\n70%（使用 30%）"
 	if !ok || heading.Description != description || !view.HasText(a.text("forecastFlatCompact")) {
 		t.Fatalf("missing the flat period's observed trend or forecast state: %+v %q", heading, view.Texts())
 	}
@@ -115,7 +115,7 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 	a.Accounts[0].Forecasts[0].ResetsAt = reset
 	view.Frame()
 	heading, ok = view.AccessByRole(ui.RoleHeading, "5h、残り 70%")
-	if !ok || heading.Description != "直近 20m の実測、30% から 30%" {
+	if !ok || heading.Description != "直近 20m の実測、30% から 30%\n70%（使用 30%）" {
 		t.Fatalf("expected only the observed line where it touches the guide: %+v", heading)
 	}
 }
@@ -191,7 +191,7 @@ func TestQuotaDetailsEvenUseGuideWithOneReading(t *testing.T) {
 			if !ok || !strings.HasPrefix(lines[0], a.text("forecastHistoryOne")) {
 				t.Fatalf("missing single observation: %+v", heading)
 			}
-			got := strings.Join(lines[1:], "\n")
+			got := strings.Join(lines[1:len(lines)-1], "\n")
 			if got != tc.want {
 				t.Fatalf("guide = %q, want %q", got, tc.want)
 			}

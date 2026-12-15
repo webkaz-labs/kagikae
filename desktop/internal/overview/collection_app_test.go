@@ -1395,7 +1395,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatalf("reached account lost its labeled reset or accessible countdown: %+v", reset)
 				}
 
-				compactDeadline := a.text("savedAuthCompactDeadline") + " " + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
+				compactDeadline := a.text("savedAuthCompactExpiring") + " " + snapshot.Accounts[0].ReloginBy.Local().Format("01/02")
 				if !tt.HasText(compactDeadline) || !strings.Contains(account.Description, a.text("savedAuthExpiring")) {
 					t.Fatal("compact deadline or recorded expiry classification missing")
 				}

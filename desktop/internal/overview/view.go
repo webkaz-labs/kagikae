@@ -666,6 +666,16 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 	})
 }
 
+// rowAuthWarningWord is the account row's word for a login that needs action,
+// so the warning does not rest on color alone (DESIGN.md § Overview rows).
+func (a *App) rowAuthWarningWord(badge string) string {
+	switch badge {
+	case a.text("savedAuthStale"), a.text("reloginAction"), a.text("codexLoginRequired"):
+		return a.text("rowReloginNeeded")
+	}
+	return badge
+}
+
 func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool) {
 	if a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) {
 		return a.text("reloginAction"), a.credentialDescription(row), false
@@ -711,7 +721,7 @@ func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool
 		fields = append(fields, a.text("savedAuthDeadline")+": "+deadline.Local().Format(localDateTimeSeconds))
 		if state == "expiring" {
 			dated = true
-			label = a.text("savedAuthCompactDeadline") + " " + deadline.Local().Format("01/02")
+			label = a.text("savedAuthCompactExpiring") + " " + deadline.Local().Format("01/02")
 		}
 	} else if a.live {
 		fields = append(fields, a.savedExpiryDescription(row))
@@ -974,10 +984,13 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						case a.live && badge == a.text("codexLoginSignedIn"):
 							ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
 						case color == t.Warning:
-							ui.Icon(c, actionIcons["warning"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
+							ui.Text(c, a.rowAuthWarningWord(badge)).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
 						default:
 							ui.Icon(c, actionIcons["info"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
 						}
+					}
+					if (badge == "" || badge == a.text("authUnknown")) && !savedAuthExpired && a.reloginRowWarns(row) {
+						ui.Text(c, a.text("rowReloginNeeded")).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(t.Warning).Tooltip(a.credentialDescription(row))
 					}
 					if indicator != "" {
 						color := t.TextMuted

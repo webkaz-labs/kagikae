@@ -1480,7 +1480,7 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			a.Accounts = append(a.Accounts, filler...)
 			setFixtureSwitchSelection(a.Accounts, "claude", "main2", switchShared)
 			a.reconcile()
-			badge := a.text("savedAuthCompactDeadline") + " 12/06"
+			badge := a.text("savedAuthCompactExpiring") + " 12/06"
 			const name = "main2"
 			var textW, lineH, nameW, prefixW float32
 			view := ui.NewTesterWith(func(c *ui.Context) {

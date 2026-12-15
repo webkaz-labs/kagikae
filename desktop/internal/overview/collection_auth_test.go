@@ -915,9 +915,9 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 					a.accountObservedAt = testNow
 					a.Manage = func() { t.Fatal("render invoked management") }
 					tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: dark, Preferences: ui.Preferences{TextScale: 1.5}})
-					compactEstimate, savedEstimate := "Est.", "Saved expiry estimate"
+					compactEstimate, savedEstimate := "Expiring", "Saved expiry estimate"
 					if japanese {
-						compactEstimate, savedEstimate = "目安", "保存済み認証の期限目安"
+						compactEstimate, savedEstimate = "期限間近", "保存済み認証の期限目安"
 					}
 					for i, day := range []string{"11/18", "11/19"} {
 						if !tt.HasText(compactEstimate + " " + day) {
@@ -1068,7 +1068,7 @@ func TestOverviewSeparatesClaudeSharedLoginFromSnapshotDeadline(t *testing.T) {
 			row.GlobalMode, row.IsolatedAccount = "isolated", row.Name
 			row.ReloginWarningStore = reloginWarningSavedCredential
 			label, detail, dated = a.quotaAuthLabel(row)
-			if !dated || label != "目安 "+row.ReloginBy.Local().Format("01/02") ||
+			if !dated || label != "期限間近 "+row.ReloginBy.Local().Format("01/02") ||
 				!strings.Contains(detail, a.text("claudeSharedLoginDeadlineUnknown")) ||
 				!strings.Contains(detail, a.reloginDeadlineLabel(row)) {
 				t.Fatalf("isolated overview label %q and detail %q should show the saved expiry separately", label, detail)

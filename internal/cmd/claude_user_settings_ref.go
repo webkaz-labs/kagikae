@@ -61,7 +61,8 @@ func claudeUserSettingsRefOf(path string, data []byte) (claudeUserSettingsRef, e
 }
 
 // claudeRealHomeRefLine reports whether credential, the Claude credential
-// variable of a process without an isolation variable, is the reference in
+// variable of a process without an isolation variable (claudeGlobalCredential
+// checks that), is the reference in
 // the real user settings under home, or the value the real-home record says it
 // replaced: the ordinary global Claude following kae's reference, not a bound
 // shell. A running Claude keeps the replaced value until its next turn.

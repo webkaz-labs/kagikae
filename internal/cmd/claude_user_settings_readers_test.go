@@ -170,17 +170,22 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 	}
 	ordinary := envOf(map[string]string{credVar: dir})
 	userConfig := t.TempDir()
+	// global is the account a launch records to after a selection from the
+	// global scope, own after one from the user's own config directory.
 	launches := []struct {
-		test   string
-		after  time.Duration
-		env    adapter.Env
-		result string
+		test        string
+		after       time.Duration
+		env         adapter.Env
+		global, own string
 	}{
-		{"ordinary Claude started after the switch", time.Nanosecond, ordinary, "main"},
-		{"ordinary Claude started before the switch", -time.Second, ordinary, ""},
-		{"bound directory", time.Nanosecond, envOf(map[string]string{credVar: dir, isolationEnvVar(tool): app.Paths.SharedDir("pin-a", "claude")}), ""},
-		{"user's own config directory with the reference", time.Nanosecond, envOf(map[string]string{credVar: dir, isolationEnvVar(tool): userConfig}), ""},
-		{"credential directory the reference does not name", time.Nanosecond, envOf(map[string]string{credVar: app.Paths.CredStoreDir(tool, "side")}), ""},
+		{"ordinary Claude started after the switch", time.Nanosecond, ordinary, "main", ""},
+		{"ordinary Claude started before the switch", -time.Second, ordinary, "", ""},
+		{"bound directory", time.Nanosecond, envOf(map[string]string{credVar: dir, isolationEnvVar(tool): app.Paths.SharedDir("pin-a", "claude")}), "", ""},
+		// The reference stays a credential directory in the user's own config
+		// directory, which is its own scope.
+		{"user's own config directory with the reference", time.Nanosecond, envOf(map[string]string{credVar: dir, isolationEnvVar(tool): userConfig}), "", ""},
+		{"user's own config directory without the reference", time.Nanosecond, envOf(map[string]string{isolationEnvVar(tool): userConfig}), "", "main"},
+		{"credential directory the reference does not name", time.Nanosecond, envOf(map[string]string{credVar: app.Paths.CredStoreDir(tool, "side")}), "", ""},
 	}
 	for _, recorder := range []struct {
 		test string
@@ -188,20 +193,17 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 	}{
 		{"recorded from a shell", envOf(nil)},
 		{"recorded inside an ordinary Claude", ordinary},
-		// The user's own config directory is its own scope: the reference
-		// stays a credential directory there.
 		{"recorded from the user's own config directory", envOf(map[string]string{isolationEnvVar(tool): userConfig})},
 	} {
 		t.Run(recorder.test, func(t *testing.T) {
 			at := record(t, recorder.env)
 			for _, tc := range launches {
+				want := tc.global
 				if recorder.env.Getenv(isolationEnvVar(tool)) != "" {
-					// From the user's own config directory, only a launch there
-					// without the reference shares its scope.
-					tc.result = ""
+					want = tc.own
 				}
-				if got := lookup(at.Add(tc.after), tc.env); got != tc.result {
-					t.Errorf("%s: account = %q, want %q", tc.test, got, tc.result)
+				if got := lookup(at.Add(tc.after), tc.env); got != want {
+					t.Errorf("%s: account = %q, want %q", tc.test, got, want)
 				}
 			}
 		})

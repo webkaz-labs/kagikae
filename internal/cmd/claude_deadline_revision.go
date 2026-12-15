@@ -55,7 +55,7 @@ func (app *App) boundedClaudeStoreRevision(ctx context.Context, configured, name
 	if ctx.Err() != nil {
 		return claudeDeadlineRevisionResponse{}, ctx.Err()
 	}
-	if claudeNativeRoutingOverride(app.Env) || len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) != 0 {
+	if app.claudeChildRoutingOverride() {
 		return claudeDeadlineRevisionResponse{}, os.ErrInvalid
 	}
 	self, err := os.Executable()

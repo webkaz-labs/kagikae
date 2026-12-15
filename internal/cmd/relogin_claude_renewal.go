@@ -470,8 +470,7 @@ func (app *App) claudeRenewalSnapshot(ctx context.Context, capture account.Accou
 }
 
 func (app *App) claudeRenewalRouting(ctx context.Context, home string) bool {
-	if claudeNativeRoutingOverride(app.Env) || len((claude.Claude{}).CredentialOverrideWarnings(app.Env)) != 0 ||
-		checkClaudeNativePolicy(app.Env.GOOS) != nil || checkClaudeNativeFiles(home) != nil {
+	if app.claudeChildRoutingOverride() || checkClaudeNativePolicy(app.Env.GOOS) != nil || checkClaudeNativeFiles(home) != nil {
 		return false
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".credentials.json")); !errors.Is(err, fs.ErrNotExist) {

@@ -90,6 +90,37 @@ func claudeGlobalCredential(p paths.Paths, env adapter.Env) string {
 	return credential
 }
 
+// claudeChildRoutingOverride reports a Claude authentication override in the
+// process environment for a check whose Claude child gets an environment kae
+// builds whole: the managed-store quota read, managed renewal and the login
+// revision worker. The credential directory variable is no override there while
+// claudeGlobalCredential reads it as none: a process an ordinary Claude
+// started, such as the menu-bar app opened from a Claude terminal, carries the
+// reference kae wrote into the real user settings, and no child reads it.
+func (app *App) claudeChildRoutingOverride() bool {
+	env := app.Env
+	if env.Getenv(claudeadapter.EnvSecureStorageDir) != "" && claudeGlobalCredential(app.Paths, env) == "" {
+		// Absent rather than empty, as applyGlobalScope masks: Claude refuses an
+		// empty value.
+		getenv, lookup := env.Getenv, env.LookupEnv
+		env.Getenv = func(key string) string {
+			if key == claudeadapter.EnvSecureStorageDir {
+				return ""
+			}
+			return getenv(key)
+		}
+		if lookup != nil {
+			env.LookupEnv = func(key string) (string, bool) {
+				if key == claudeadapter.EnvSecureStorageDir {
+					return "", false
+				}
+				return lookup(key)
+			}
+		}
+	}
+	return claudeNativeRoutingOverride(env) || len((claudeadapter.Claude{}).CredentialOverrideWarnings(env)) != 0
+}
+
 // claudeUserSettingsNamed reports whether the real user settings name a
 // credential directory; a file kae cannot read counts as naming one.
 func (app *App) claudeUserSettingsNamed() bool {

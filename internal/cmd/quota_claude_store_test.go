@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -862,6 +863,94 @@ func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
 			check("ordinary listing", 1, string(constants.UsageDeliveryCacheReplay))
 			now = now.Add(usageReadingTTL)
 			check("ordinary listing after the reading ages", 1, string(constants.UsageDeliveryCacheReplay))
+		})
+	}
+}
+
+// A process an ordinary Claude started, such as the menu-bar app opened from a
+// Claude terminal (2026-12-15), inherits the credential directory entry kae
+// wrote into the real user settings. The store read, the login revision worker
+// and renewal give their Claude child an environment kae builds whole, so that
+// value overrides nothing there; any other value still does.
+func TestClaudeStoreQuotaReadsBesideTheInheritedUserSettingsReference(t *testing.T) {
+	windows := []usagelimit.Window{
+		{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)},
+	}
+	for _, tc := range []struct {
+		name  string
+		value func(home string) string
+		want  bool
+	}{
+		{name: "the user settings reference", value: func(home string) string { return home }, want: true},
+		{name: "a directory the settings do not name", value: func(home string) string { return filepath.Join(filepath.Dir(home), fixtureOldClaudeNativeStoreName) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, home := claudeStoreQuotaFixture(t, true)
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			if _, err := app.mutateState(func(st *state.State) {
+				setClaudeManagedBinding(st, constants.ClaudeManagedBindingRealHome, state.ClaudeManagedBinding{Account: capture.Name, LoginDir: home})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, app.claudeUserSettingsPath(), `{"env":{"`+claude.EnvSecureStorageDir+`":"`+home+`"}}`)
+			inherited := tc.value(home)
+			getenv, lookup := app.Env.Getenv, app.Env.LookupEnv
+			app.Env.Getenv = func(key string) string {
+				if key == claude.EnvSecureStorageDir {
+					return inherited
+				}
+				return getenv(key)
+			}
+			app.Env.LookupEnv = func(key string) (string, bool) {
+				if key == claude.EnvSecureStorageDir {
+					return inherited, true
+				}
+				return lookup(key)
+			}
+			// The real login revision worker runs, so its own check of the
+			// environment is part of the route.
+			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}
+			originalLookup, originalRun := selectedClaudeBrowserRevision, runner.RunOwnedProtocolPipeGroup
+			t.Cleanup(func() {
+				selectedClaudeBrowserRevision = originalLookup
+				runner.RunOwnedProtocolPipeGroup = originalRun
+			})
+			selectedClaudeBrowserRevision = func(context.Context, *App, string) (keychain.LoginItemRevision, error) { return revision, nil }
+			workers := 0
+			runner.RunOwnedProtocolPipeGroup = func(ctx context.Context, _, _ string, env, _ []string, talk func(io.WriteCloser, io.Reader) error) error {
+				workers++
+				if slices.ContainsFunc(env, func(entry string) bool { return strings.HasPrefix(entry, claude.EnvSecureStorageDir+"=") }) {
+					t.Fatal("the revision worker inherited the credential directory variable")
+				}
+				var response bytes.Buffer
+				request := &claudeDeadlineRequestPipe{}
+				request.finish = func() error {
+					if exchangeClaudeDeadlineRevision(ctx, request, &response, func(string) *App { return app }) != constants.ExitOK {
+						return os.ErrInvalid
+					}
+					return nil
+				}
+				return talk(request, &response)
+			}
+			reads := stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				return claude.StoreQuota{Windows: windows, IdentityDigest: capture.ClaudeIdentityDigest, Started: true}, nil
+			})
+
+			probe, reason := app.claudeStoreQuotaProbeWithReason(t.Context(), capture)
+			if !tc.want {
+				if probe != nil || reason != constants.QuotaClaudeStoreLoginUnavailable {
+					t.Fatalf("probe = %v, reason = %q; want none with %s", probe != nil, reason, constants.QuotaClaudeStoreLoginUnavailable)
+				}
+				return
+			}
+			if probe == nil {
+				t.Fatalf("no store probe beside the inherited reference (reason %q)", reason)
+			}
+			reading, ok, started, failure := probe.read(t.Context())
+			if !ok || !started || failure != claudeStoreQuotaNoDiagnostic || len(reading.Windows) != 1 || *reads != 1 || workers != 2 {
+				t.Fatalf("read = %v started %v failure %d windows %d reads %d workers %d", ok, started, failure, len(reading.Windows), *reads, workers)
+			}
 		})
 	}
 }

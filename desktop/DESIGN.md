@@ -867,8 +867,9 @@ Where the Overview row says nothing about a Codex saved credential, the table
 fills in from the CLI's own saved-credential judgment, because Management is
 the place for details: stale reads "Re-login needed", expiring reads
 "Expiring MM/DD" (the same word for Codex), anything else "No expiry warning".
-A row whose warnings come from another source, or from none, is not filled in
-and reads "No expiry warning". A filled-in word takes the warning
+Only a row where the Overview row shows no word is filled in; a row whose
+warnings come from another source, or from none, and that shows no word reads
+"No expiry warning". A filled-in word takes the warning
 color only where the inspector's re-login key would warn, and a row with no
 warning source never shows a warning. Urgent words carry an icon, never an icon
 alone. The deadline column shows the saved deadline for every tool, or "No
@@ -1545,14 +1546,20 @@ none of their information.
   the weekday for a reset. A status word that gives a deadline writes the date
   alone (`Expiring 01/02`), assembled in one place for the Overview row, the
   login badge and the Management accounts table. The tooltip and accessibility
-  description give the exact local time: with seconds, except for a reset,
-  which gives the date, weekday and minute. An accessibility description that
+  description give the exact local time, and the precision follows the
+  purpose: seconds for a saved login deadline and check time, the client
+  response time and the Activity record and observation times; the date and
+  minute for the shared login and the ordinary deadline; the date, weekday and
+  minute for a reset and for a reading's observation time; the full precision
+  for a Claude delegation's launch time. An accessibility description that
   replaces the on-screen text starts with the short form shown, then the exact
   one. This covers the reading note, the reset cells, the client response
-  time, the saved login deadline and check time (in Reading and
-  authentication and in Management), the previous windows, remembered periods
-  and statusline readings in Reading and authentication, and the launch times
-  of Claude delegations.
+  time, the saved and shared login times (in Reading and authentication and in
+  Management), the previous windows, remembered periods and statusline
+  readings in Reading and authentication, the launch times of Claude
+  delegations and the Activity record and observation times. A saved Claude
+  record shows its clock to the minute, so responses in the same minute share
+  one clock and a group of them shows no range.
 - Escape keeps the card's order: an expanded Forecast conditions disclosure
   closes first, then the card. The card's height limit and the row positions
   stay unchanged.

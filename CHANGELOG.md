@@ -24,12 +24,19 @@
   runs on the run's login too. The run exits `10` when the entry directory
   (`run-entry/` under the data directory) is a link, another kind of file or
   another user's; remove it, then run the command again. The entry stops a
-  `claude` with exit `10` when its `CLAUDE_CONFIG_DIR` names kae's Claude home,
+  `claude` with exit `10` when its `CLAUDE_CONFIG_DIR` names another kae Claude home,
   when its `--settings` cannot be merged, or after 16 entries in one chain of
-  processes. When the identity record of `~/.claude.json` changed during the run,
-  kae writes it back and warns after the child that a `claude` that bypassed the
-  entry may have run on the global login; the warning does not change the exit
-  code. `kae account rm claude` exits `10` for the account the entry or
+  processes. The child's `CLAUDE_CONFIG_DIR`, and that of a `claude` the entry starts
+  without one, names the managed login's directory, the private configuration
+  directory `kae run claude <account>` uses, prepared as that launch prepares it,
+  without its sign-in status check or its refusal of authentication overrides in
+  the environment; a preparation that fails stops the run with that launch's exit.
+  The child's `claude` keeps its account record there, so `~/.claude.json` does not change
+  during or after the run and kae writes nothing back. With the user's own
+  `CLAUDE_CONFIG_DIR` the child keeps it; when the identity record there changed
+  during the run, kae writes it back and warns that the run's `claude` most likely
+  changed it; the warning does not change the exit code. `kae account rm claude`
+  exits `10` for the account the entry or
   kae's record names, even with `--force`. While the entry holds a non-empty
   value, or the settings cannot be read, `kae add claude <account>` without
   `--restore` for an inactive account restores the previous login instead of

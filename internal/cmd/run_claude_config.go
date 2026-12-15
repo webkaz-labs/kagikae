@@ -56,37 +56,17 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 			return finish(opts, err)
 		}
 	}
-	nativeApp, err := app.withCanonicalClaudeData(ctx)
-	if err != nil {
-		return finish(opts, err)
-	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 	if err != nil {
 		return finish(opts, err)
 	}
 	defer releaseLocks(lifecycle)
-	parallel := app.claudeRunAllowsParallel()
-	runLock, prepare, err := app.acquireClaudeSharedRun(ctx, target.Account, relink || !parallel)
+	launch, err := app.acquireClaudeLaunchLeases(ctx, target.Account, relink)
 	if err != nil {
 		return finish(opts, err)
 	}
-	defer runLock.Close()
-	native, err := nativeApp.acquireClaudeNativeLease(ctx, target.Account, !prepare, false)
-	if err != nil && exitOf(err) == constants.ExitLockBusy && prepare && parallel && !relink {
-		native, err = nativeApp.acquireClaudeNativeLease(ctx, target.Account, true, false)
-		if err == nil {
-			prepare = false
-			if err := runLock.Downgrade(); err != nil {
-				native.Close()
-				return finish(opts, errf(constants.ExitLockBusy, claudePreparationBusy, target.Account))
-			}
-		}
-	}
-	if err != nil {
-		return finish(opts, err)
-	}
-	defer native.Close()
-	runLeases := []*lock.Lock{runLock, native}
+	defer launch.release()
+	nativeApp, runLeases, prepare, parallel := launch.native, launch.leases, launch.prepare, launch.parallel
 
 	// Resolved under the account's native lease, which a rename of the
 	// account holds exclusively: a renamed account's login stays where its
@@ -173,6 +153,58 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		ctx = runner.WithRunLocks(ctx, locks...)
 	}
 	return launchSharedConfigChild(ctx, opts, constants.ToolClaude, env, locks, child)
+}
+
+// claudeLaunchLeases is what a Claude shared-config launch holds while its child
+// runs after the claude isolation lifecycle reader: the account's run lock and
+// native lease. prepare reports that both leases are exclusive, so the launch may
+// prepare the home; native is app scoped to the canonical data directory.
+type claudeLaunchLeases struct {
+	native            *App
+	leases            []*lock.Lock
+	prepare, parallel bool
+}
+
+// release closes the leases in the reverse order of acquireClaudeLaunchLeases.
+func (l claudeLaunchLeases) release() {
+	for i := len(l.leases) - 1; i >= 0; i-- {
+		l.leases[i].Close()
+	}
+}
+
+// acquireClaudeLaunchLeases takes the leases of a shared-config launch of account
+// (docs/ADAPTERS.md § Claude shared-config launch). The caller holds the claude
+// isolation lifecycle reader, which comes first in the global lock order
+// (docs/ARCHITECTURE.md § Locking). It prefers the exclusive side for preparation
+// and, unless exclusive asks for it alone, falls back to the shared side when
+// another launch of the account holds the native lease. kae run -s takes the same
+// leases for its claude child after its tool locks (run_claude_reference.go).
+func (app *App) acquireClaudeLaunchLeases(ctx context.Context, account string, exclusive bool) (claudeLaunchLeases, error) {
+	nativeApp, err := app.withCanonicalClaudeData(ctx)
+	if err != nil {
+		return claudeLaunchLeases{}, err
+	}
+	parallel := app.claudeRunAllowsParallel()
+	runLock, prepare, err := app.acquireClaudeSharedRun(ctx, account, exclusive || !parallel)
+	if err != nil {
+		return claudeLaunchLeases{}, err
+	}
+	native, err := nativeApp.acquireClaudeNativeLease(ctx, account, !prepare, false)
+	if err != nil && exitOf(err) == constants.ExitLockBusy && prepare && parallel && !exclusive {
+		native, err = nativeApp.acquireClaudeNativeLease(ctx, account, true, false)
+		if err == nil {
+			prepare = false
+			if downgradeErr := runLock.Downgrade(); downgradeErr != nil {
+				native.Close()
+				err = errf(constants.ExitLockBusy, claudePreparationBusy, account)
+			}
+		}
+	}
+	if err != nil {
+		runLock.Close()
+		return claudeLaunchLeases{}, err
+	}
+	return claudeLaunchLeases{native: nativeApp, leases: []*lock.Lock{runLock, native}, prepare: prepare, parallel: parallel}, nil
 }
 
 func claudeSharedRunArgs(child []string) ([]string, error) {

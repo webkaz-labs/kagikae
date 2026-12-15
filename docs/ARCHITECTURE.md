@@ -442,12 +442,17 @@ returns before step 2 (no locks, no backup).
 ## Run Transaction (`run -s`, the real-home mode)
 
 `kae run -s` extends the switch transaction around a child process. A claude target
-applies nothing: after the locks it takes the account's shared native lease and checks
-the selected managed login as a switch does, points the child alone at it
-(`--settings` and the child's environment, with kae's claude entry, made before the
-locks, first on the child's `PATH` for a `claude` a descendant starts), backs up
-only the identity artifacts, and after the child writes the identity back only when it changed, warning then, and
-recaptures nothing ([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool.
+applies nothing: without the user's own `CLAUDE_CONFIG_DIR` it takes the claude
+isolation lifecycle reader before the tool locks and, after them, the account's run
+lock and native lease as `kae run claude <account>` does (with that value, only the
+native lease, shared), checks the selected managed login as a switch does,
+prepares that login's directory as the shared-config launch does and points the
+child alone at it (`CLAUDE_CONFIG_DIR`, `--settings` and the child's environment,
+with kae's claude entry, made before the locks, first on the child's `PATH` for a
+`claude` a descendant starts), backs up only the identity artifacts and recaptures
+nothing. Only under the user's own `CLAUDE_CONFIG_DIR`, which the child keeps, does
+it write the identity back after the child, when it changed, warning then
+([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool.
 `kae run claude <account>` defaults to the process-scoped launch described in
 [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.
 
@@ -595,8 +600,9 @@ guard and never skips this lock. The global acquisition order is isolation
 lifecycle → tool → config → state; commands that do not need an outer lock skip
 it without reversing the order.
 
-Claude `run -i` and `--shared-config` take the same per-account credential
-lease after the lifecycle reader. Preparation requires the exclusive side.
+Claude `run -i`, `--shared-config` and a claude `run -s` in the managed login's
+directory take the same per-account credential lease after the lifecycle reader.
+Preparation requires the exclusive side.
 A launcher can hold the shared side after read-only validation under that lock.
 The detached process-exit guard retains the lifecycle and credential locks until
 the child exits. If the host cannot watch process exit, ordinary launches retain

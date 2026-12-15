@@ -2025,8 +2025,9 @@ The macOS explicit file path keeps the lease exclusive. Covered binding
 operations such as `kae pin` return `lock_busy` while the lease is held.
 
 `kae run -s` uses the real home and holds the per-tool lock for the full child run.
-For claude it changes no global login and its child reads the managed login
-through `--settings`; other tools have their previous login restored.
+For claude it changes no global login: its child reads the managed login through
+`--settings` and runs in that login's directory
+(§ Claude shared-config launch); other tools have their previous login restored.
 
 ### Claude shared-config launch
 
@@ -2047,6 +2048,14 @@ saved snapshot and the account credential store used by other modes intact.
 The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
 model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
+A claude `kae run -s` names the same selected directory as its child's
+`CLAUDE_CONFIG_DIR` unless the user's own value is set, and prepares it before the
+child starts under the same leases with the same preparation (links, authentication
+settings, inherited approvals and trust, the recheck of the selection), without
+the sign-in status check or the refusal of authentication overrides in the
+environment, so the child's account record stays in that directory's
+`.claude.json` (§ kae run Semantics in
+[CLI.md](CLI.md)).
 
 The opt-in `kae run -i --managed-login claude <account>` shares that selected
 login with the account's global isolated home until Pin, `use -i` and `run -i`

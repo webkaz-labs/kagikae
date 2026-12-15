@@ -463,7 +463,7 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	}
 	switch runMode {
 	case runModeShared:
-		code, err := app.runAuthTransaction(ctx, targets, childCmd)
+		code, err := app.runAuthTransaction(ctx, opts, targets, childCmd)
 		if err != nil {
 			return finish(opts, err)
 		}
@@ -867,9 +867,12 @@ func (app *App) envModeEnv(ctx context.Context, be secret.Backend, tool, account
 // account snapshots, then restore the previous live state. It shares the
 // lock-backup-apply-restore skeleton with buildSwitch (docs/ARCHITECTURE.md
 // "Run Transaction") but diverges after apply, so the two stay separate.
-func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, childCmd []string) (int, error) {
+func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets []runTarget, childCmd []string) (int, error) {
 	childEnv := []string{runAccountEnv(targets)}
-	var claudeTarget string
+	// userConfig is the user's own CLAUDE_CONFIG_DIR, which a claude child keeps.
+	// Without one (private) the child runs in its managed login's directory, so
+	// Claude keeps its account record there and not in ~/.claude.json.
+	var claudeTarget, userConfig string
 	for _, target := range targets {
 		if target.Tool != constants.ToolClaude {
 			continue
@@ -891,11 +894,10 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			value := original.Getenv(key)
 			return value, original.IsSet(key)
 		}
-		if key := isolationEnvVar(constants.ToolClaude); original.IsSet(key) && !global.IsSet(key) {
-			childEnv = append(childEnv, key)
-		}
+		userConfig = global.Getenv(isolationEnvVar(constants.ToolClaude))
 		break
 	}
+	private := userConfig == ""
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)
 	if err != nil {
 		return 0, err
@@ -917,6 +919,16 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	for i, plan := range plans {
 		tools[i] = plan.Tool
 	}
+	// A claude child in its login's directory takes the leases of a shared-config
+	// launch, whose isolation lifecycle reader comes before the tool locks in the
+	// global order (docs/ARCHITECTURE.md § Locking).
+	if claudeTarget != "" && private {
+		lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
+		if err != nil {
+			return 0, err
+		}
+		defer releaseLocks(lifecycle)
+	}
 	// The lock is held for the entire child run: shared mode mutates the live
 	// credential store, so a concurrent switch would corrupt the restore.
 	locks, err := app.acquireLocks(tools)
@@ -930,8 +942,8 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		return 0, err
 	}
 	// A claude child runs on the account's managed login, held under its lease for the
-	// child run, and the claude plan keeps only the identity artifacts it may write back.
-	loginDir, releaseLease, err := app.adoptRunClaudeReference(ctx, plans)
+	// child run, and the claude plan keeps only the identity artifacts the backup holds.
+	loginDir, releaseLease, err := app.adoptRunClaudeReference(ctx, opts, plans, private)
 	if err != nil {
 		return 0, err
 	}
@@ -942,7 +954,11 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	copied := slices.DeleteFunc(slices.Clone(plans), func(plan toolPlan) bool { return plan.Reference != "" })
 	var identitySpecs []artifact.Spec
 	if loginDir != "" {
-		identitySpecs = plans[slices.IndexFunc(plans, func(plan toolPlan) bool { return plan.Reference != "" })].Specs
+		// Only the user's own directory holds a record the run may have to put back:
+		// the login's directory keeps the child's record away from ~/.claude.json.
+		if !private {
+			identitySpecs = plans[slices.IndexFunc(plans, func(plan toolPlan) bool { return plan.Reference != "" })].Specs
+		}
 		// A claude child takes the login through --settings, which wins over the real
 		// user settings. Any other child starts as given, and a claude it starts by
 		// name reaches the login through kae's claude entry on its PATH.
@@ -950,9 +966,13 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 			return 0, err
 		}
 		childEnv = append(childEnv, entry.env(loginDir, os.Getpid())...)
-		credential := credentialEnvVar(constants.ToolClaude)
+		credential, config := credentialEnvVar(constants.ToolClaude), isolationEnvVar(constants.ToolClaude)
+		if private {
+			// In place of a kae home the caller's environment may name.
+			childEnv = append(childEnv, config+"="+loginDir)
+		}
 		scope := claudeRunScope(claudeTarget, func(key string) string {
-			if key == credential {
+			if key == credential || (key == config && private) {
 				return loginDir
 			}
 			return app.Env.Getenv(key)
@@ -1157,10 +1177,11 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 	for _, plan := range copied {
 		restore[plan.Tool] = true
 	}
-	// Of the claude plan only the identity record is the run's to put back, and only
-	// when it changed during the run: writing it unchanged could race another writer of
-	// the file. kae cannot tell the child's change from another writer's, such as a
-	// /login in another terminal, so it puts back either.
+	// Of the claude plan only the identity record of the user's own CLAUDE_CONFIG_DIR is
+	// the run's to put back, and only when it changed during the run: writing it
+	// unchanged could race another writer of the file. kae cannot tell the child's
+	// change from another writer's, such as a /login in another terminal, so it puts
+	// back either. A child in its login's directory leaves ~/.claude.json to the others.
 	identityChanged := false
 	if identitySpecs != nil {
 		after, _, err := readLiveValues(ctx, app.Env.Keychain(), identitySpecs)
@@ -1181,9 +1202,10 @@ func (app *App) runAuthTransaction(ctx context.Context, targets []runTarget, chi
 		infof("previous auth state restored (backup %s)", meta.ID)
 	}
 	if identityChanged {
-		// kae cannot tell which process changed it: a claude that bypassed kae's
-		// entry, claude itself or another writer.
-		warnf("the account in ~/.claude.json changed while the child ran and kae wrote it back; a claude that bypassed kae's entry (started by absolute path, for example) may have run on the global login instead of claude/%s, or claude itself may have rewritten it", claudeTarget)
+		// Claude records the account it runs on there (docs/CLI.md § kae run
+		// Semantics), although another writer could have changed it too.
+		warnf("the account in %s changed while the child ran and kae wrote it back: claude records there the account it runs on, so the child's claude/%s most likely changed it",
+			filepath.Join(userConfig, ".claude.json"), claudeTarget)
 	}
 
 	if runErr != nil && !errors.Is(runErr, context.Canceled) {

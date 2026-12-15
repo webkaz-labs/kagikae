@@ -287,7 +287,7 @@ func (app *App) prepareClaudeRunEntry(ctx context.Context) (claudeRunEntry, erro
 	}
 	real, err := app.resolveClaudeMiseBinary(ctx, found)
 	if err != nil {
-		warnf("could not resolve the mise shim %s; a claude the child starts by name runs on the global login", found)
+		warnf("could not resolve the mise shim %s; a claude the child starts by name does not pass through kae's entry", found)
 		return claudeRunEntry{}, nil
 	}
 	if err := app.ensureClaudeRunEntry(ctx); err != nil {
@@ -363,13 +363,14 @@ func cmdClaudeRunEntry(args []string) int {
 
 // startClaudeThroughEntry starts the real claude in place of the entry in
 // entryDir. Under an active mark it merges the run's managed login into the
-// arguments' --settings, points the credential variable at it and starts the
-// executable the run resolved; a CLAUDE_CONFIG_DIR naming a kae-owned home
-// (kaeHome) stops it, since that home keeps its own login, and any other stays
-// as it is. Otherwise it starts the first other claude on the mark's PATH with
-// the arguments unchanged, without the mark and without a credential variable
-// that still names the mark's login. It returns only when it cannot
-// start claude.
+// arguments' --settings, points the credential variable at it, gives an unset or
+// empty CLAUDE_CONFIG_DIR the login's directory and starts the executable the run
+// resolved; a CLAUDE_CONFIG_DIR naming another kae-owned home (kaeHome) stops it,
+// since that home keeps its own login, and the login's directory or the user's
+// own stays as it is. Otherwise it starts the first other claude on the mark's
+// PATH with the arguments unchanged, without the mark and without a credential
+// variable or CLAUDE_CONFIG_DIR that still names the mark's login. It returns only
+// when it cannot start claude.
 func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 	getenv func(string) string, kaeHome func(string) bool,
 ) error {
@@ -379,19 +380,28 @@ func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 			"kae's claude entry was reached %d times in one chain of processes: a claude on PATH starts claude by name again, which would never end; start the real claude by its path", depth)
 	}
 	active := mark.active()
+	configKey := isolationEnvVar(constants.ToolClaude)
 	env := clearedClaudeRunMark()
 	if active {
 		env = mark.environ()
-	} else if credential := credentialEnvVar(constants.ToolClaude); mark.login != "" && getenv(credential) == mark.login {
-		// The run that set the login has ended: its login goes with its mark, and a
-		// value of the user's own stays.
-		env = append(env, credential)
+	} else if mark.login != "" {
+		// The run that set the login has ended: its login and directory go with its
+		// mark, and a value of the user's own stays.
+		for _, key := range []string{credentialEnvVar(constants.ToolClaude), configKey} {
+			if getenv(key) == mark.login {
+				env = append(env, key)
+			}
+		}
 	}
 	env = append(env, claudeRunEntryDepthEnv+"="+strconv.Itoa(depth+1))
 	real := ""
 	if active {
-		configKey := isolationEnvVar(constants.ToolClaude)
-		if home := getenv(configKey); home != "" && kaeHome(home) {
+		switch home := getenv(configKey); {
+		case home == "":
+			// The run's child had the login's directory (docs/CLI.md § kae run
+			// Semantics), so ~/.claude.json keeps no record of this claude.
+			env = append(env, configKey+"="+mark.login)
+		case home != mark.login && kaeHome(home):
 			return errf(constants.ExitUnsafeRefused,
 				"%s names kae's Claude home %s, which keeps its own login, so kae will not run it on the login of the kae run -s around it; leave that directory or unset %s, then start claude again",
 				configKey, home, configKey)

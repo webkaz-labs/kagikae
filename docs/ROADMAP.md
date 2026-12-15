@@ -421,11 +421,11 @@ record, the copies without the entry in kae-owned configuration directories, the
 `--settings` override of shared-config launches and the readers that treat it as
 kae's ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). It records the selected
 generation's item revision after the write. A claude `kae run -s` points its child
-alone at the managed login through `--settings`, reaches a `claude` that a child of
-another command starts through kae's entry on the child's `PATH`, and changes no
-global login. Still open: a `claude` started without the entry is not detected while
-it runs, and the warning after the child sees only a change to the identity record
-of `~/.claude.json`. Still
+alone at the managed login through `--settings` and runs it in that login's
+directory, reaches a `claude` that a child of another command starts through kae's
+entry on the child's `PATH`, and changes no global login, `~/.claude.json` included.
+Still open: a `claude` started without the entry and without the run's
+`CLAUDE_CONFIG_DIR` is not detected while it runs. Still
 open: `kae ls --full` and `kae doctor` do not yet show the last updated login. The live acceptance of the reference
 ([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)) is a
 person's `kae use` after installation.

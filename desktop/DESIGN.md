@@ -117,8 +117,9 @@ Acceptance checks:
   known future reset. Sort reached windows by reset time. Follow them with
   eligible conditional estimates from the
   account rows in time order. When both appear, a compact action beside the
-  heading shows the shortest estimate, its window and its account. At larger
-  text sizes it can move below the heading. Activate it to scroll and focus
+  heading shows the shortest estimate in two lines: the estimate
+  (「次の上限目安 ~1h26m」), then its window and account (「5h、claude / main」).
+  When it does not fit beside the heading it moves below it. Activate it to scroll and focus
   the corresponding event. If focus is on an estimate or its shortcut
   when it disappears, focus returns to the clock control. In local-only mode,
   show recorded 100% windows with a known future reset and a recent, attributable
@@ -213,6 +214,8 @@ Acceptance checks:
   Give the account name a flexible line of its own. Tooltips and accessible
   labels retain the complete name and status. Account details open in an
   inset card at the lower edge without changing the quota cells or row positions.
+  The card is as tall as its content, up to the height limit below, so an
+  account with no reading gets a short card.
   A compact date identifies a saved login deadline in the row, with its full
   meaning available to assistive technology and in the tooltip. A login that
   needs action is also named in words on the name line, in the warning color,
@@ -930,9 +933,21 @@ When the candidate clears, return focus to the summary or the filter.
 With no warning, keep the key beside Refresh and allow account selection
 without interpreting an unknown verdict as a warning.
 
+The warnings above the account list share one attention band, the same part as
+the account details' band: the plaintext Claude login, the login of another
+account and the moved plaintext login below. They sort by severity (danger,
+warning, then information; the band itself sorts, whatever order it is given),
+the band shows at most two lines, and the count
+(「ほか 1 件」) is a button that shows the rest and turns into "Show fewer"
+(「表示を減らす」). With two lines or fewer the band is always closed. Each line has a word and an icon, and a line that has help
+gives it as its tooltip and accessibility description. A line that carries an
+action keeps it (the Dismiss button of the moved notice), so the count opens
+that line rather than dropping it. Dismissing moves focus to the first account
+row. With no warning the band is absent.
+
 When the latest account listing or watch snapshot reports a
 [`claude_plaintext_fallback`](../docs/CLI.md#kae-ls-semantics) path, show one
-compact warning above the account list: "Plaintext Claude login found. Check
+warning line in that band: "Plaintext Claude login found. Check
 kae doctor." (「平文の Claude のログインがあります。kae doctor を確認してください。」).
 Its tooltip and accessibility description name each path, say that kae moves
 the file into a preservation record once no Claude uses it, and say that
@@ -959,10 +974,14 @@ it. The finding is used only when `tool` is `claude`, `account` and
 exists; the copy action appears only when `relogin_command` is exactly
 `kae relogin claude` followed by `account`. The tray menu shows the same line. The app shows no email address or
 provider ID, and changes nothing back. Each listing replaces the finding, and a
-listing without the field clears it; a watch snapshot keeps the last one.
+listing without the field clears it; a watch snapshot keeps the last one. The
+band above the list also gets a warning line, "claude / main: Signed in as side"
+(「claude / main: side でログイン中」), while that row is listed; its tooltip and
+accessibility description are the menu bar line with the re-login command. The
+row keeps its badge.
 
 When a watch snapshot reports a `claude_plaintext_moves` entry with outcome
-`moved`, show one compact notice above the account list: "Moved a plaintext
+`moved`, show one information line in that band: "Moved a plaintext
 Claude login into kae's preservation." (「平文の Claude のログインを kae の保全記録へ移しました。」).
 Its tooltip and accessibility description name each moved path with the
 `kae preservation restore <id>` command that puts it back. A Dismiss button
@@ -1577,10 +1596,16 @@ none of their information.
 
 - The attention band holds at most two static lines, ordered by severity, then
   the count of the others ("2 more", 「ほか 2 件」); a line about one period names
-  its window. It reports a fresh reading at 100% with its reset, an estimate
-  (numeric or rough) that reaches the limit before the reset, then a stale
-  reading, a failed read or a rejected authentication. Each line has a word and
-  an icon; color only reinforces them. The band is not a live region.
+  its window. An expired saved credential (stale, or expiring with its deadline
+  passed; 「保存済み認証の期限が切れています。」) leads the band as a danger
+  line, before every limit line, because nothing else the account does works
+  until it is renewed.
+  Then come a fresh reading at 100% with its reset, an estimate (numeric or
+  rough) that reaches the limit before the reset, a failed read or a rejected
+  authentication, and a stale reading. Outlook's event detail reports it the
+  same way, so the deadline line under Reading and authentication is never the
+  only cue. Each line has a word and an icon; color only reinforces them. The
+  band is not a live region.
 - Current usage keeps a short note beside its heading: the reading time, its
   source, its age (「2m 前」) and the stale label when it applies. The note is
   the one place the body states the reading time, so the time does not repeat in
@@ -1640,7 +1665,18 @@ none of their information.
   minute for a reset and for a reading's observation time; the full precision
   for a Claude delegation's launch time. An accessibility description that
   replaces the on-screen text starts with the short form shown, then the exact
-  one. This covers the reading note, the reset cells, the client response
+  one. An Overview account row's accessible description opens with the state
+  that most needs the person (a login to renew or approve, a login of another
+  account), then gives each other item as a sentence of its own with its instants
+  in the short form, and ends with "Exact times:" (「正確な時刻:」) followed by
+  the name of each item that has a time (a window, or the item's own label) and
+  only its exact instants, never the item's whole sentence again. Each instant
+  carries its own name once, and one with another meaning is named as such: a
+  window's recorded reset and its estimated next reset are two entries. An
+  instant that has no label of its own keeps the words before it (「リセットまで 2h13m、2026-11-16 20:13 月」). The lead is the
+  word the row draws: a pending approval, the saved-credential expiry line, or a
+  login word in the warning color; a row that draws no word (an expiring Codex
+  saved credential, say) gets no lead. This covers the reading note, the reset cells, the client response
   time, the saved and shared login times (in Reading and authentication and in
   Management), the previous windows, remembered periods and statusline
   readings in Reading and authentication, the launch times of Claude

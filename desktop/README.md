@@ -1637,10 +1637,15 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 (`タイムライン試作・架空データ` in Japanese).
 It uses fixed fictional session/action batches and never connects to the `kae` CLI,
 reads session sources, loads collection preferences, or changes the quota view.
+In every session list, sessions with a recorded input request or a failed action
+come first. A band under the session count states each count above zero;
+pressing it moves focus to the first such session. The same list under the
+Tool tab of Management behaves the same way. The note on observed times
+is the tooltip of each time, not a footer.
 Choose a fictional example from its menu, expand a session's actions, and open
 recorded metadata. In **Parallel work**, the parent's collapsed **Subagents**
 section shows the direct child count and names the child branch with a recorded
-input request. If several branches have requests, it shows their count. Expand
+input request or failed action. If several branches have them, it shows their count. Expand
 the section to open each subagent's own activity. Child record details
 display the path from the parent session by name. Back and Escape restore the originating
 control. **Codex session tree** shows a fictional project. Expand **Subagents**
@@ -1674,10 +1679,6 @@ A default partial-coverage note shared by all descendants appears once on the di
 Individual outcomes and warnings stay with each child.
 The example distinguishes a recorded tool response from a verified exit code
 and can use the same manual Apple task-label helper.
-In the session list, sessions with a recorded input request or a failed action
-come first. When any exist, a band under the session count states both counts;
-pressing it moves focus to the first such session. The note on observed times
-is the tooltip of each time, not a footer.
 
 ```sh
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
@@ -1714,8 +1715,12 @@ control to stop generation and keep the selected model.
 固定した架空のセッションと操作だけを表示し、`kae` への接続、実際のセッション情報の参照、
 利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
+どのセッション一覧でも、入力要求の記録または実行失敗があるセッションを先頭に並べます。
+セッション数の下の帯には、件数のある方を表示し、押すと最初の該当セッションへ移ります。
+管理画面の「ツール」タブの一覧も同じです。
+観測した時刻についての注記は、画面の下端ではなく各時刻のツールチップに表示します。
 「並行作業」では、親セッションの下に折りたたんだ「サブエージェント」を表示します。
-直属の件数に加え、入力要求の記録を含む子の名前を表示します。該当する子が複数なら、その件数を表示します。
+直属の件数に加え、入力要求の記録または実行失敗を含む子の名前を表示します。該当する子が複数なら、その件数を表示します。
 展開すると、各エージェントの操作を開けます。
 子の操作の詳細には、親からたどったセッション名が表示されます。
 「Codexのセッションツリー」では、架空のプロジェクトを表示します。
@@ -1742,9 +1747,6 @@ control to stop generation and keep the selected model.
 子ごとの操作と、親からたどった名前を確認できます。
 すべての子孫に共通する記録範囲の注記は、見出しに一度だけ表示します。
 個別の結果や警告は各カードで確認できます。
-セッションの一覧では、入力要求の記録または実行失敗があるセッションを先頭に並べます。
-該当があるときは、セッション数の下の帯に両方の件数を表示し、押すと最初の該当セッションへ移ります。
-観測した時刻についての注記は、画面の下端ではなく各時刻のツールチップに表示します。
 
 Apple SDK 26 以降で[署名付きアプリをビルド](#current-caller-records-trial)すると、同梱の Apple ヘルパーで手動の
 「AI 作業名」を利用できます。開発用ビルドでは、別途ビルドしたヘルパーの絶対パスを

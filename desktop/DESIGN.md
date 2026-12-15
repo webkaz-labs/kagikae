@@ -2131,9 +2131,9 @@ projected request without carrying the provider's child identifier or result tex
 In fictional parallel work, the Codex session tree and Claude saved work,
 keep the parent visible and collapse its subagents by default. Show the count
 of direct children for each delegation level. A collapsed section names the
-child branch containing a recorded input request. If several child branches
-contain requests, show their count. The accessibility description identifies
-these as recorded requests.
+child branch containing a recorded input request or a failed action, with the
+word for each. If several child branches contain them, show their count. The
+accessibility description identifies these as recorded requests or failures.
 Expanding a child opens its own recorded actions. Closing a section containing
 the selection returns the topic target to its parent.
 In the embedded Claude saved-work view, Escape returns from record details
@@ -2216,13 +2216,17 @@ subagent level, that holds a recorded input request or a failed action (a tool
 error or a nonzero exit) moves ahead of the others, whether the item is its own
 or in a descendant branch. Order is stable: both groups keep source order.
 The count of sessions stays a plain muted line. When the list holds a request
-or a failure, an attention band under it states both counts in words
-("Input requests 1 · Failed actions 1" / `入力要求 1 件・実行失敗 1 件`). It uses
+or a failure, an attention band under it states each count that is above zero,
+in words ("Input requests 1 · Failed actions 1" / `入力要求 1 件・実行失敗 1 件`;
+a list with only requests names only them). It uses
 the shared attention band look, danger when a failure exists and warning
 otherwise, with an icon on the line; color only reinforces the words. The band is
 one button: pressing it opens the subagent disclosures on the path and moves
 focus to the first such session. With no request and no failure, no band is
-drawn. Failed actions are not ranked against input requests.
+drawn. The band also stands in the Management Claude saved-work list, where the
+order applies. While a record's details are open the band is not a control; its
+counts stay in the line under the title. Failed actions are not ranked against
+input requests.
 
 The note that observed times are labelled and reports do not verify results
 belongs to the times, not to the screen edge. Each time in the list carries it
@@ -2231,7 +2235,7 @@ state example gives its own note that each time is when the state was observed.
 No footer repeats either.
 
 In the current Codex view the category counts follow a visible caption that
-says pressing one filters the records. A missing-observation row names its
+says pressing a category filters the records. A missing-observation row names its
 reason in one sentence: records outside the range that was read are not shown,
 so some actions may be missing.
 

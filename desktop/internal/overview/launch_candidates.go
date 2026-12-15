@@ -3,7 +3,6 @@ package overview
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -195,5 +194,5 @@ func (a *App) launchAdviceText(r *launchAdvice, form timeForm) string {
 	if r.incompleteTiming {
 		parts = append(parts, a.text("launchTimingIncomplete"))
 	}
-	return strings.Join(parts, a.separator())
+	return a.joinParts(parts...)
 }

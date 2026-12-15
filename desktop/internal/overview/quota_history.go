@@ -268,7 +268,7 @@ func (a *App) quotaHistoryDescription(f Forecast) string {
 	if hint == "" {
 		hint = a.text("forecastHistoryOne")
 	}
-	return a.exactMinuteTime(f.Trend[len(f.Trend)-1].at) + a.separator() + hint
+	return a.joinParts(a.exactMinuteTime(f.Trend[len(f.Trend)-1].at), hint)
 }
 
 // sharedHistoryRecordedAt gives the recording minute every saved period ends at,
@@ -299,7 +299,7 @@ func (a *App) quotaHistoryPeriod(c *ui.Context, w Window, f Forecast, guide quot
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 		group := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Tooltip(chartDescription)
 		group.Children(func() {
-			label := a.windowName(w) + a.separator() + usagePercent(last.used) + " " + a.text("used")
+			label := a.joinParts(a.windowName(w), usagePercent(last.used)+" "+a.text("used"))
 			ui.Text(c, label).Bold().FontSize(t.Rem(.85)).Description(chartDescription)
 			quotaSparkline(c, f.Trend, true, guide)
 		})

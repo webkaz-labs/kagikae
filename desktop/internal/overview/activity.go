@@ -74,6 +74,10 @@ func (a *ActivityPreview) text(en, ja string) string {
 
 func (a *ActivityPreview) separator() string { return catalogText(a.Japanese, "separator") }
 
+func (a *ActivityPreview) joinParts(parts ...string) string {
+	return joinParts(a.Japanese, a.separator(), parts)
+}
+
 func (a *ActivityPreview) listSeparator() string { return catalogText(a.Japanese, "listSeparator") }
 
 func (a *ActivityPreview) setScenario(scenario string) {

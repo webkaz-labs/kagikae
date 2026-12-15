@@ -16,6 +16,7 @@ func japaneseResetDuration(duration string) string {
 var messages = map[string][2]string{
 	"separator":                            {" · ", "、"},
 	"listSeparator":                        {" · ", "・"},
+	"itemSlash":                            {" / ", "、"},
 	"rangeSeparator":                       {" – ", " から "},
 	"missingValue":                         {"—", "-"},
 	"desktopLinkPlaceholder":               {"codex://threads/…", "codex://threads/..."},
@@ -276,8 +277,8 @@ var messages = map[string][2]string{
 	"quickSwitchDirectoryList":           {"View bound directories", "固定された作業先の一覧"},
 	"quickSwitchProjectBinding":          {"View selected project binding", "選択中の作業先の固定を確認"},
 	"switchBindingContext":               {"The global switch leaves directory bindings unchanged. A recorded binding does not verify a running session’s login.", "グローバル切替では作業先の固定は変わりません。固定の記録から実行中のセッションのログイン先は確認できません。"},
-	"quickSwitchScope":                   {"Global / shared", "グローバル、共有モード"},
-	"switchIsolatedScope":                {"Global / isolated", "グローバル、独立モード"},
+	"quickSwitchScope":                   {"Global / shared", "グローバル・共有モード"},
+	"switchIsolatedScope":                {"Global / isolated", "グローバル・独立モード"},
 	"switchModeLabel":                    {"Switch environment", "切替先の環境"},
 	"switchModeShared":                   {"Shared", "共有環境"},
 	"switchModeIsolated":                 {"Isolated", "独立環境"},
@@ -1135,6 +1136,9 @@ func (a *App) separator() string { return a.text("separator") }
 
 func (a *App) listSeparator() string { return a.text("listSeparator") }
 
+// itemSlash joins items that English separates with a slash.
+func (a *App) itemSlash() string { return a.text("itemSlash") }
+
 func (a *App) rangeSeparator() string { return a.text("rangeSeparator") }
 
 func (a *App) missingValue() string { return a.text("missingValue") }
@@ -1142,13 +1146,18 @@ func (a *App) missingValue() string { return a.text("missingValue") }
 // previousValue is a compact previous-period value such as Prev.52%.
 func (a *App) previousValue(value string) string { return fmt.Sprintf(a.text("previousValue"), value) }
 
-// joinParts joins items with the separator. A Japanese item that ends a
-// sentence with 。 needs no separator after it.
+// joinParts joins items with the separator. A part that can be a sentence is
+// always joined with joinParts: a Japanese item that ends a sentence with 。
+// needs no separator after it.
 func (a *App) joinParts(parts ...string) string {
+	return joinParts(a.Japanese, a.separator(), parts)
+}
+
+func joinParts(japanese bool, separator string, parts []string) string {
 	var b strings.Builder
 	for i, part := range parts {
-		if i > 0 && !(a.Japanese && strings.HasSuffix(parts[i-1], "。")) {
-			b.WriteString(a.separator())
+		if i > 0 && !(japanese && strings.HasSuffix(parts[i-1], "。")) {
+			b.WriteString(separator)
 		}
 		b.WriteString(part)
 	}

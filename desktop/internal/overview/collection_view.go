@@ -12,7 +12,7 @@ import (
 func (a *App) collectionStatus() string {
 	text := a.text("collection_" + a.collectionState)
 	if a.collectionWarning {
-		text += a.separator() + a.text("collectionWarning")
+		text = a.joinParts(text, a.text("collectionWarning"))
 	}
 	return text
 }
@@ -178,7 +178,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		if row.Usage != nil {
 			if f := row.openStatuslinePeriod(now); f != nil {
 				timedTextBy(c, func(form timeForm) string {
-					return a.statuslinePeriodDescription(f, form) + a.separator() + a.recordedResetDescription(f.Window.ResetsAt, form)
+					return a.joinParts(a.statuslinePeriodDescription(f, form), a.recordedResetDescription(f.Window.ResetsAt, form))
 				}).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 			for _, conflict := range row.Usage.WindowConflicts {
@@ -243,15 +243,15 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 	if len(trend) == 0 && !row.hasSavedDetailPoint(w, now) {
 		if at, verified := row.quotaDetailObservation(now); !at.IsZero() && !at.After(now) {
 			trend = forecastTrend{{at: at, used: w.Used}}
-			hint = a.text("forecastHistoryOne") + a.separator() + a.exactMinuteTime(at)
+			hint = a.joinParts(a.text("forecastHistoryOne"), a.exactMinuteTime(at))
 			if verified {
 				guide = verifiedQuotaChartPeriod(w, trend)
 			}
 		}
 	}
-	heading := a.windowName(w) + a.separator() + reading
+	heading := a.joinParts(a.windowName(w), reading)
 	if p.selected {
-		heading += a.separator() + a.text("forecastSelected")
+		heading = a.joinParts(heading, a.text("forecastSelected"))
 	}
 	description := a.quotaChartDescription(hint, guide)
 	if p.folded {
@@ -325,7 +325,7 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 		if p.eta > 0 && !fromOutlook {
 			event := forecastEventKey(accountKey, row.Usage, w)
 			key := forecastEstimatePrefix + event
-			hint := a.text("forecastJumpToEstimate") + a.separator() + a.text("forecastOverview") + a.separator() + a.text("conditionalPace")
+			hint := a.joinParts(a.text("forecastJumpToEstimate"), a.text("forecastOverview"), a.text("conditionalPace"))
 			actionButtonBase(c.Key(key), "clock", p.reason, true).Padding(t.Space(.75), t.Space(1)).
 				Label(p.reason+a.separator()+a.windowName(w)).Description(hint).Tooltip(hint).
 				FocusBind(&a.focusTarget, key).OnClick(func() { a.openForecastEstimate(event) })

@@ -151,7 +151,7 @@ func TestQuickSwitchListFirst(t *testing.T) {
 	a.chooseFilter("codex")
 	a.Japanese = true
 	tt.Frame()
-	if _, ok := tt.Access("切替の確認 codex / side (グローバル、共有モード)"); !ok {
+	if _, ok := tt.Access("切替の確認 codex / side (グローバル・共有モード)"); !ok {
 		t.Fatal("Japanese list action omitted the localized scope")
 	}
 	a.Japanese = false
@@ -344,7 +344,7 @@ func TestQuickSwitchRequiresPreviewForNewEnvironment(t *testing.T) {
 		}
 	}
 
-	click("切替の確認 codex / side (グローバル、共有モード)")
+	click("切替の確認 codex / side (グローバル・共有モード)")
 	lateShared := receiveUpdate(t, updates)
 	if request := <-requests; request.Args[1] != "-s" {
 		t.Fatal("initial review did not request shared preview", request)
@@ -1068,11 +1068,11 @@ func TestQuickSwitchOverviewSeparatesRestartIssuesFromCredentialApplication(t *t
 			}
 			a.switchResult = &result
 			view := ui.NewTester(a.View, 360, 500)
-			summary := ("Last switch" + testSeparator(a.Japanese) + "codex / side / CLI reported credentials applied" + testSeparator(a.Japanese)) + tc.notice + (testSeparator(a.Japanese) + "Some sessions may need reopening")
+			summary := ("Last switch" + testSeparator(a.Japanese) + "codex / side / CLI reported credentials applied" + testSeparator(a.Japanese)) + tc.notice + testSeparator(a.Japanese) + "Some sessions may need reopening"
 			const adoption = "New login in open sessions unverified"
 			summary += " / Global / shared"
 			if tc.japanese {
-				summary = "前回の切替、codex / side / CLI が認証情報の適用を報告しました、" + tc.notice + "、端末によっては要再開 / グローバル、共有モード"
+				summary = "前回の切替、codex / side、CLI が認証情報の適用を報告しました、" + tc.notice + "、端末によっては要再開、グローバル・共有モード"
 			}
 			status, ok := view.AccessByRole(ui.RoleStatus, summary)
 			if !ok || status.Offscreen {
@@ -1189,7 +1189,7 @@ func TestQuickSwitchAnnouncesCompletedPreviewWithoutMovingFocus(t *testing.T) {
 	a.startQuickSwitch("codex/side")
 	receiveUpdate(t, updates)()
 	tt.Frame()
-	want := "切替の計画を確認できます。codex / side。グローバル、共有モード。再起動を許可しない。"
+	want := "切替の計画を確認できます。codex / side。グローバル・共有モード。再起動を許可しない。"
 	if got := tt.Announcements(); !slices.Equal(got, []string{want}) || !tt.Focused(a.text("quickSwitchBack")) {
 		t.Fatalf("completed preview without pending frame: announcements=%q, back focused=%v", got, tt.Focused(a.text("quickSwitchBack")))
 	}
@@ -1201,7 +1201,7 @@ func TestQuickSwitchAnnouncesCompletedPreviewWithoutMovingFocus(t *testing.T) {
 		}
 		receiveUpdate(t, updates)()
 		tt.Frame()
-		want = "切替の計画を確認できませんでした。codex / side。グローバル、共有モード。再起動を許可。"
+		want = "切替の計画を確認できませんでした。codex / side。グローバル・共有モード。再起動を許可。"
 		if got := tt.Announcements(); !slices.Equal(got, []string{want}) || !tt.Focused(a.text("switchPreview")) {
 			t.Fatalf("failed preview: announcements=%q, retry focused=%v", got, tt.Focused(a.text("switchPreview")))
 		}
@@ -1217,7 +1217,7 @@ func TestQuickSwitchAnnouncesCompletedPreviewWithoutMovingFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	late()
 	tt.Frame()
-	if got := tt.Announcements(); len(got) != 0 || !tt.Focused("切替の確認 codex / side (グローバル、共有モード)") {
+	if got := tt.Announcements(); len(got) != 0 || !tt.Focused("切替の確認 codex / side (グローバル・共有モード)") {
 		t.Fatalf("discarded preview announced or source focus lost: %q", got)
 	}
 
@@ -1619,7 +1619,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 						if phase == "result" {
 							contextLabel := ("Global / shared" + testSeparator(a.Japanese) + "Restart allowed")
 							if japanese {
-								contextLabel = "グローバル、共有モード、再起動を許可"
+								contextLabel = "グローバル・共有モード、再起動を許可"
 							}
 							if !tt.HasText(a.text("switchUnknown")) || !tt.HasText(contextLabel) || !tt.HasText("codex / side") {
 								t.Fatal("reason changed unconfirmed outcome or provenance")

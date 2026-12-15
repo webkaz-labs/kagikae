@@ -254,11 +254,11 @@ func (row Account) rememberedPeriod(id string) (rememberedQuotaPeriod, bool) {
 func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod, now time.Time, form timeForm) string {
 	observed := a.text("observed") + " " + a.observedTime(period.at, form)
 	if !period.ResetsAt.After(period.at) {
-		return a.text("quotaResetElapsed") + " " + a.resetTime(period.ResetsAt, form) + a.separator() + observed
+		return a.joinParts(a.text("quotaResetElapsed")+" "+a.resetTime(period.ResetsAt, form), observed)
 	}
-	description := a.previousWindowText(period.Window, form) + a.separator() + observed
+	description := a.joinParts(a.previousWindowText(period.Window, form), observed)
 	if period.ResetsAt.After(now) {
-		description += a.separator() + duration(period.ResetsAt.Sub(now))
+		description = a.joinParts(description, duration(period.ResetsAt.Sub(now)))
 	}
 	return description
 }
@@ -311,5 +311,5 @@ func (f *statuslineFallback) localAccount(row Account) Account {
 }
 
 func (a *App) statuslinePeriodDescription(f *statuslineFallback, form timeForm) string {
-	return a.windowName(f.Window) + " " + usagePercent(f.Window.Used) + a.separator() + a.text("sourceLocal") + a.separator() + a.observedTime(f.ObservedAt, form)
+	return a.joinParts(a.windowName(f.Window)+" "+usagePercent(f.Window.Used), a.text("sourceLocal"), a.observedTime(f.ObservedAt, form))
 }

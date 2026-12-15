@@ -531,8 +531,8 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 	}
 	key := c.Key("claude-saved-group-" + strconv.Itoa(index))
 	open := (*expanded)[index]
-	ui.ButtonBase(key).Role(ui.RoleDisclosure).Label(title + a.separator() + span).Expanded(open).
-		Description(a.text("claudeParentResponse") + a.separator() + exact).Tooltip(exact).FillWidth().Padding(t.Space(1)).
+	ui.ButtonBase(key).Role(ui.RoleDisclosure).Label(a.joinParts(title, span)).Expanded(open).
+		Description(a.joinParts(a.text("claudeParentResponse"), exact)).Tooltip(exact).FillWidth().Padding(t.Space(1)).
 		Radius(t.Radius).Background(t.SurfaceHover).Justify(ui.Start).OnClick(func() {
 		if *expanded == nil {
 			*expanded = make(map[int]bool)
@@ -559,7 +559,7 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 func (a *App) claudeDirectLaunchSummary(at time.Time) (visible, exact string) {
 	launch := a.text("claudeParentDelegationLaunch") + a.separator()
 	visible = launch + shortTime(at)
-	return visible, visible + a.separator() + at.Local().Format(localDateTimePrecise) + a.separator() + a.text("claudeDirectLaunchSource")
+	return visible, a.joinParts(visible, at.Local().Format(localDateTimePrecise), a.text("claudeDirectLaunchSource"))
 }
 
 func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {

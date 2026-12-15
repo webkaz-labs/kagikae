@@ -928,7 +928,7 @@ func (a *App) savedExpiryText(row Account, form timeForm) string {
 		if a.live && row.Credential == "" {
 			return ""
 		}
-		return a.text("savedAuthNoEstimate") + a.separator() + a.text("codexSavedAuthNoEstimate")
+		return a.joinParts(a.text("savedAuthNoEstimate"), a.text("codexSavedAuthNoEstimate"))
 	}
 	return a.text("savedAuthNoEstimate")
 }
@@ -974,14 +974,14 @@ func (a *App) loginStatusText(row Account, form timeForm) string {
 		return status
 	}
 	if row.Tool == "codex" {
-		status = a.text("codexManagedLogin") + a.separator() + a.codexLoginLabel(row)
+		status = a.joinParts(a.text("codexManagedLogin"), a.codexLoginLabel(row))
 	}
 	if at := a.quotaAuthenticationAt(row, a.Now()); !at.IsZero() {
 		evidence := a.text("quotaRequestAuthAccepted")
 		if row.LiveFileStatus == quotaLiveFileSampled {
 			evidence = a.text("quotaLiveFileSampled")
 		}
-		status += a.separator() + evidence + a.separator() + secondsTime(at, form)
+		status = a.joinParts(status, evidence, secondsTime(at, form))
 	}
 	return status
 }
@@ -1019,8 +1019,8 @@ func (a *App) sharedLoginText(row Account, form timeForm) string {
 		}
 		return ""
 	}
-	updated := a.text("claudeSharedLoginUpdated") + a.separator() + minuteTime(selected, form)
-	return updated + a.separator() + a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
+	updated := a.joinParts(a.text("claudeSharedLoginUpdated"), minuteTime(selected, form))
+	return a.joinParts(updated, a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form))
 }
 
 func (a *App) credentialDescription(row Account) string {
@@ -1058,5 +1058,5 @@ func (a *App) credentialText(row Account, form timeForm) string {
 	} else {
 		fields = append(fields, login)
 	}
-	return strings.Join(fields, a.separator())
+	return a.joinParts(fields...)
 }

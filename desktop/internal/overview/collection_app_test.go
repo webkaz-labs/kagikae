@@ -1407,7 +1407,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if err := tt.Click(accountDisclosure(t, a.Japanese, tt, "claude / main").Name); err != nil {
 					t.Fatal(err)
 				}
-				badge, found := tt.Find(estimate + (testSeparator(a.Japanese) + "5h"))
+				badge, found := tt.Find(estimate + testSeparator(a.Japanese) + "5h")
 				if !found || badge.X < 0 || badge.X+badge.W > float32(appearance.width) {
 					t.Fatalf("expanded detail lost its 5h forecast action: %+v", badge)
 				}

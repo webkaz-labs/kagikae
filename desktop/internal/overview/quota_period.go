@@ -462,7 +462,7 @@ func (a *App) quotaPeriodDescription(s quotaPeriodSeries, view quotaChartSpan, c
 	text := fmt.Sprintf(a.text("quotaPeriodSpan"), a.windowName(Window{ID: s.ID}), a.exactMinuteTime(view.start), a.exactMinuteTime(view.end)) +
 		a.separator() + fmt.Sprintf(a.text("quotaPeriodObservations"), len(choices))
 	if len(choices) > 0 {
-		text += a.separator() + fmt.Sprintf(a.text("quotaPeriodUsage"), usagePercent(choices[0].point.used), usagePercent(choices[len(choices)-1].point.used))
+		text = a.joinParts(text, fmt.Sprintf(a.text("quotaPeriodUsage"), usagePercent(choices[0].point.used), usagePercent(choices[len(choices)-1].point.used)))
 	}
 	if breaks := len(segments) - 1; breaks > 0 {
 		text += "\n" + fmt.Sprintf(a.text("quotaPeriodBreaks"), breaks)

@@ -540,7 +540,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 					a.summary(a.projections[0]),
 					a.text("Theme not obtained", "テーマ未取得"),
 					a.text("Observation gap", "観測の欠落"),
-					a.text(("Saved records from the app's launching Codex session" + testSeparator(a.Japanese) + "Selected account link unverified"), "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
+					a.text("Saved records from the app's launching Codex session · Selected account link unverified", "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
 				} {
 					if !tt.HasText(label) {
 						t.Fatal("unknown context or approved evidence missing", label)

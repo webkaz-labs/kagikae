@@ -117,8 +117,8 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			short = append(short, a.text("sessionWait:"+flag))
 			full = append(full, a.text("sessionFlag:"+flag))
 		}
-		reason := strings.Join(short, a.separator())
-		fullReason := strings.Join(full, a.separator())
+		reason := a.joinParts(short...)
+		fullReason := a.joinParts(full...)
 		description := fullReason
 		var title, shortID string
 		tooltip, label := row.ThreadID, row.ThreadID
@@ -129,11 +129,11 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			title = shortID
 		} else {
 			title, tooltip = filepath.Base(*row.CWD), *row.CWD
-			label = title + a.separator() + fullReason
+			label = a.joinParts(title, fullReason)
 			if shortID != "" {
-				label += a.separator() + shortID
+				label = a.joinParts(label, shortID)
 			}
-			description = row.ThreadID + a.separator() + *row.CWD
+			description = a.joinParts(row.ThreadID, *row.CWD)
 		}
 		ui.ButtonBase(c.Key(fmt.Sprintf("%s@%p", key, report))).Role(ui.RoleButton).
 			Label(label).Description(description).FillWidth().Gap(t.Space(1)).
@@ -353,7 +353,7 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		if a.managedCallerActivityAvailable(observed.id, result) {
 			openActivity = func() { a.openManagedActivityFromList(observed.id, result, generation) }
 		}
-		a.sessionListRow(c, observed, strings.Join(links, a.separator()), openActivity)
+		a.sessionListRow(c, observed, a.joinParts(links...), openActivity)
 	}
 	a.sessionSearchFeedback(c.Key("managed-session-filter-feedback"), len(rows) > 0 && !matched)
 }
@@ -448,15 +448,15 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	if shortIDOnly {
 		label, title, titleTooltip = suffix, suffix, identifier
 	}
-	description := a.sessionStatusDescription(row) + a.separator() + identifier
+	description := a.joinParts(a.sessionStatusDescription(row), identifier)
 	if row.cwd != nil {
-		description += a.separator() + *row.cwd
+		description = a.joinParts(description, *row.cwd)
 	}
 	if relationship != "" {
-		description += a.separator() + relationship
+		description = a.joinParts(description, relationship)
 	}
 	if row.stale {
-		description += a.separator() + a.text("sessionsStale")
+		description = a.joinParts(description, a.text("sessionsStale"))
 	}
 	disabled := a.mutationRunning() || a.collectionBusy
 	generation := a.sessionGeneration

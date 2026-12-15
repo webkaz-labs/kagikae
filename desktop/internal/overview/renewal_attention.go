@@ -61,7 +61,7 @@ func (a *App) renewalAttention() []string {
 			}
 			line := tool + "/" + account + ": " + a.text(key)
 			if command := claudeReloginCommand(row); command != "" {
-				line += a.separator() + command
+				line = a.joinParts(line, command)
 			}
 			lines = append(lines, line)
 		}

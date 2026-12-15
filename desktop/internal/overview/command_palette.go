@@ -55,7 +55,7 @@ func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showA
 				if target, ok := a.switchTargetForAccount(row, false); ok {
 					items = append(items, command.Item{
 						ID:       "switch:" + row.key(),
-						Title:    target.Account + a.separator() + target.Tool + a.separator() + a.text("commandReviewSwitch"),
+						Title:    a.joinParts(target.Account, target.Tool, a.text("commandReviewSwitch")),
 						Keywords: a.text("commandSwitchKeywords"), Detail: blocked, Disabled: blocked != "",
 					})
 				}

@@ -259,7 +259,7 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 			ui.Text(c, a.text("pinPreviewWarning")).TextColor(t.Warning)
 		}
 		if plan.ReviewDigest != "" && a.Switcher != nil {
-			description := target.directory + a.separator() + label + " " + a.text("bindingMode:"+target.mode)
+			description := a.joinParts(target.directory, label+" "+a.text("bindingMode:"+target.mode))
 			actionButtonBase(c.Key(pinApplyFocus), "check", a.text("pinApplyAction"), true).AlignSelf(ui.Start).
 				Description(description).Tooltip(description).
 				Background(t.Accent.Alpha(.14)).TextColor(t.Accent).

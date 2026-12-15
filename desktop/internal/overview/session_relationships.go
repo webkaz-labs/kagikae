@@ -85,7 +85,7 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 			}
 		}
 		if waiting > 0 {
-			section += a.separator() + fmt.Sprintf(a.text("sessionSubagentsWaiting"), waiting)
+			section = a.joinParts(section, fmt.Sprintf(a.text("sessionSubagentsWaiting"), waiting))
 		}
 	}
 	a.sessionDisclosure(c, "session-subagents", section, &a.sessionChildrenOpen)
@@ -98,16 +98,16 @@ func (a *App) sessionRelationshipsView(c *ui.Context, row observedSession) {
 		observation := managedSession(child, report.ObservedAt, row.stale)
 		key := sessionChildKey(child.ThreadID)
 		label := fmt.Sprintf(a.text("sessionChild"), child.ThreadID)
-		description := a.sessionStatusDescription(observation) + a.separator() + a.sessionObservationLabel(observation.observed, localDateTimePrecise)
+		description := a.joinParts(a.sessionStatusDescription(observation), a.sessionObservationLabel(observation.observed, localDateTimePrecise))
 		shortID := report.threadIDLabel(child.ThreadID)
 		title, tooltip := shortID, child.ThreadID
 		if observation.cwd != nil {
 			title = a.sessionLocation(observation.cwd)
 			tooltip = title
-			description += a.separator() + *observation.cwd
+			description = a.joinParts(description, *observation.cwd)
 		}
 		if observation.stale {
-			description += a.separator() + a.text("sessionsStale")
+			description = a.joinParts(description, a.text("sessionsStale"))
 		}
 		ui.ButtonBase(c.Key(key)).FillWidth().Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Label(label).
 			Description(description).
@@ -143,7 +143,7 @@ func (a *App) sessionParentAction(c *ui.Context, row observedSession) {
 	}
 	description := a.text("threadID") + ": " + parent
 	if destination.cwd != nil {
-		description = a.sessionLocation(destination.cwd) + a.separator() + description
+		description = a.joinParts(a.sessionLocation(destination.cwd), description)
 	}
 	key := "session-parent:" + parent
 	actionButtonBase(c.Key(key), "parent", a.text("sessionParent"), true).Description(description).Tooltip(description).

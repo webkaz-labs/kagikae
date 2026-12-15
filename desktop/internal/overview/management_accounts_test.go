@@ -136,10 +136,10 @@ func TestManagementAccountsTable(t *testing.T) {
 			}
 			// Only rows whose tool has a guide offer the re-login action; the
 			// Cursor row does not.
-			if tt.HasText(a.text("accountReloginOpen") + (testSeparator(a.Japanese) + "cursor main")) {
+			if tt.HasText(a.text("accountReloginOpen") + testSeparator(a.Japanese) + "cursor main") {
 				t.Fatal("a Cursor row offered a re-login action")
 			}
-			if err := tt.Click(a.text("accountReloginOpen") + (testSeparator(a.Japanese) + "claude side")); err != nil {
+			if err := tt.Click(a.text("accountReloginOpen") + testSeparator(a.Japanese) + "claude side"); err != nil {
 				t.Fatal(err)
 			}
 			if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+"claude/side" {

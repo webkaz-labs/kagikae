@@ -261,7 +261,7 @@ func (a *App) suppliedClaudeRow(c *ui.Context, row *claudeSessionDisplayRow, hea
 				ui.Text(c, a.text(claudeJobLabel(row.Lifecycle))).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 			if row.CWD != "" {
-				label := a.text("sessionCWD") + a.separator() + location
+				label := a.joinParts(a.text("sessionCWD"), location)
 				actionButton(c.Key("location"), "info", label, false).Role(ui.RoleDisclosure).Expanded(row.locationOpen).
 					OnClick(func() { row.locationOpen = !row.locationOpen })
 			}
@@ -309,7 +309,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			label := a.text("claudeTimeline")
 			name := label
 			if workName != "" {
-				name += a.separator() + workName
+				name = a.joinParts(name, workName)
 			}
 			actionButton(c.Key(row.fixtureKey), "activity", label, true).Label(name).
 				Description(a.text("claudeSessionsPreview")).

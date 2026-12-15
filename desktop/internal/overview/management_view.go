@@ -994,7 +994,7 @@ func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool, 
 	t := c.Theme()
 	title := pin.Directory
 	if compact {
-		title = a.text("selectedBinding") + a.separator() + filepath.Base(pin.Directory)
+		title = a.joinParts(a.text("selectedBinding"), filepath.Base(pin.Directory))
 	}
 	projectBindingRow(c, title, pin.Directory, func() {
 		for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
@@ -1026,7 +1026,7 @@ func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool, 
 		if choose != nil {
 			label := a.text("chooseProject")
 			actionButtonBase(c.Key("project:"+pin.Directory), "folder", label, true).
-				Label(label + a.separator() + pin.Directory).Tooltip(pin.Directory).HandleInput(ignoreRepeatedActivation).OnClick(choose)
+				Label(a.joinParts(label, pin.Directory)).Tooltip(pin.Directory).HandleInput(ignoreRepeatedActivation).OnClick(choose)
 		}
 	})
 }
@@ -1178,7 +1178,7 @@ func (a *App) placeRows(c *ui.Context, rows []place) {
 			if row.InEffect {
 				effect = "inEffect"
 			}
-			ui.Text(c, a.text(exists)+" / "+a.text(effect)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			ui.Text(c, a.text(exists)+a.itemSlash()+a.text(effect)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			ui.Text(c, strings.TrimSpace(fmt.Sprintf("%s %s %s %s", row.Source, row.Mode, row.Account, strings.Join(row.Applies, ", ")))).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		})
 	}

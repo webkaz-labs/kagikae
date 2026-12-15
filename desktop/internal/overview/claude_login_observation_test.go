@@ -106,7 +106,7 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 						t.Fatal(err)
 					}
 					render.Frame()
-					_, shown := render.AccessByRole(ui.RoleButton, a.text("reloginGuide")+(testSeparator(a.Japanese)+"claude / side"))
+					_, shown := render.AccessByRole(ui.RoleButton, a.text("reloginGuide")+testSeparator(a.Japanese)+"claude / side")
 					if !shown || !render.HasText(tc.want) {
 						t.Fatal("missing visible inactive account receipt", render.Texts())
 					}

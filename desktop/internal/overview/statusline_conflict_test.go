@@ -120,7 +120,7 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 			for _, invalidTime := range []string{"2026-10-31T08:12:00Z", "2026-11-16T09:12:00Z"} {
 				project(week, strings.Replace(conflict, "2026-11-16T08:12:00Z", invalidTime, 1), "local", "2026-11-16T09:00:00Z", false)
 				tt := ui.NewTesterWith(a.View, 360, 620, ui.TesterOptions{Now: testNow})
-				if !tt.HasText(a.missingValue()) || tt.HasText("前回 48%") || !tt.HasText("1 時間") {
+				if !tt.HasText("-") || tt.HasText("前回 48%") || !tt.HasText("1 時間") {
 					t.Fatalf("invalid prior observation %s: %v", invalidTime, tt.Texts())
 				}
 			}

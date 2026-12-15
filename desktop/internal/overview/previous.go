@@ -188,7 +188,7 @@ func pastWindows(row Account, now time.Time) []Window {
 func (a *App) previousWindows(c *ui.Context, windows []Window) {
 	for _, w := range windows {
 		timedTextBy(c, func(form timeForm) string {
-			return a.windowName(w) + a.separator() + a.previousWindowText(w, form)
+			return a.joinParts(a.windowName(w), a.previousWindowText(w, form))
 		}).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
 	}
 }
@@ -245,8 +245,8 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 	}
 	text, exact := a.text(source)+a.separator()+a.text("ageUnknown"), ""
 	if !usage.ObservedAt.IsZero() {
-		text = a.text(source) + a.separator() + a.quotaEvidenceTime(&usage, localShortDateTime)
-		exact = a.text(source) + a.separator() + a.quotaEvidenceTime(&usage, localDateTimeMinutes)
+		text = a.joinParts(a.text(source), a.quotaEvidenceTime(&usage, localShortDateTime))
+		exact = a.joinParts(a.text(source), a.quotaEvidenceTime(&usage, localDateTimeMinutes))
 		if !record.RecordedAt.IsZero() {
 			exact = a.quotaRecordingTimeDetails(&usage)
 		}
@@ -258,7 +258,7 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 }
 
 func (a *App) previousWindowText(w Window, form timeForm) string {
-	return a.text("previousReading") + " " + usagePercent(w.Used) + a.separator() + a.recordedResetDescription(w.ResetsAt, form)
+	return a.joinParts(a.text("previousReading")+" "+usagePercent(w.Used), a.recordedResetDescription(w.ResetsAt, form))
 }
 
 func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
@@ -276,7 +276,7 @@ func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
 	if a.Japanese {
 		countdown = japaneseResetDuration(countdown)
 	}
-	return a.text("estimatedNextReset") + a.separator() + countdown + a.separator() + a.exactMinuteTime(next)
+	return a.joinParts(a.text("estimatedNextReset"), countdown, a.exactMinuteTime(next))
 }
 
 func (a *App) previousDescription(row Account, now time.Time, includeUsage bool) string {
@@ -286,18 +286,18 @@ func (a *App) previousDescription(row Account, now time.Time, includeUsage bool)
 	}
 	description := a.text("previousPeriodHint")
 	for _, w := range windows {
-		description += a.separator() + a.windowName(w) + ": "
+		description = a.joinParts(description, a.windowName(w)+": ")
 		if includeUsage {
 			description += a.previousWindowText(w, exactForm)
 		} else {
 			description += a.recordedResetDescription(w.ResetsAt, exactForm)
 		}
 		if hint := a.nextWeeklyResetHint(row, w, now); hint != "" {
-			description += a.separator() + hint
+			description = a.joinParts(description, hint)
 		}
 	}
 	if !row.Usage.ObservedAt.IsZero() {
-		description += a.separator() + a.quotaEvidenceTime(row.Usage, localDateTimeMinutes)
+		description = a.joinParts(description, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
 	}
 	return description
 }

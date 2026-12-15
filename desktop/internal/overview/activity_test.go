@@ -584,8 +584,8 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{TextScale: tc.scale, HighContrast: tc.high}})
 			viewport, _ := tt.Access(a.text("Activity content", "操作の記録"))
 			children := a.text("Subagents (2)", "サブエージェント（2 件）")
-			signal := a.text(("Research" + testSeparator(a.Japanese) + "Recorded input request"), "調査・入力要求の記録")
-			label := a.text(("Research" + testSeparator(a.Japanese) + "Input request"), "調査・入力要求")
+			signal := a.text("Research · Recorded input request", "調査・入力要求の記録")
+			label := a.text("Research · Input request", "調査・入力要求")
 			disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children)
 			caption, captionFound := tt.Find(label)
 			if !ok || disclosure.Description != signal || disclosure.Bounds.X+disclosure.Bounds.W > float32(tc.width)+1 || disclosure.Bounds.Y+disclosure.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H || !captionFound || caption.W <= 0 || caption.X+caption.W > disclosure.Bounds.X+disclosure.Bounds.W {
@@ -842,7 +842,7 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 			t.Fatalf("historical request became a runtime waiting state: %q", got)
 		}
 		tt := ui.NewTester(a.View, 450, 700)
-		if !tt.HasText(a.text(("Research" + testSeparator(a.Japanese) + "Input request"), "調査・入力要求")) {
+		if !tt.HasText(a.text("Research · Input request", "調査・入力要求")) {
 			t.Fatal("collapsed card hid the recorded input request")
 		}
 		children := a.text("Subagents (2)", "サブエージェント（2 件）")
@@ -877,14 +877,14 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 		})
 		a.projections[1].Rows = nil
 		tt.Frame()
-		descendant := a.text(("Implementation" + testSeparator(a.Japanese) + "Recorded input request"), "実装・入力要求の記録")
+		descendant := a.text("Implementation · Recorded input request", "実装・入力要求の記録")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Description != descendant {
 			t.Fatal("parent did not name the branch containing only nested requests", disclosure)
 		}
 		a.projections[1].Rows = projection.Rows
 		tt.Frame()
 		multiple := a.text("Recorded input requests in 2 child branches", "子 2 件の配下で入力要求を記録")
-		label := a.text(("Input requests" + testSeparator(a.Japanese) + "2 branches"), "入力要求・子 2 件")
+		label := a.text("Input requests · 2 branches", "入力要求・子 2 件")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Expanded || disclosure.Description != multiple || !tt.HasText(label) {
 			t.Fatal("collapsed group did not distinguish requests across children", disclosure)
 		}
@@ -892,7 +892,7 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 			t.Fatal(err)
 		}
 		nested := implementation.Name + " / " + a.text("Subagents (1)", "サブエージェント（1 件）")
-		description := a.text(("Regression review" + testSeparator(a.Japanese) + "Recorded input request"), "回帰確認・入力要求の記録")
+		description := a.text("Regression review · Recorded input request", "回帰確認・入力要求の記録")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, nested); !ok || disclosure.Expanded || disclosure.Description != description {
 			t.Fatal("nested section did not name its own branch", disclosure)
 		}

@@ -195,7 +195,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		ordinaryReloginCommand: "kae relogin claude",
 	}
 	view := ui.NewTester(a.View, 360, 500)
-	key := a.text("reloginGuide") + (testSeparator(a.Japanese) + "claude / main")
+	key := a.text("reloginGuide") + testSeparator(a.Japanese) + "claude / main"
 	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 1 || candidates[0].Name != "main" {
 		t.Fatalf("ordinary warning attached to the wrong account: %+v", candidates)
 	}
@@ -644,7 +644,7 @@ func TestReloginGuideRefresh(t *testing.T) {
 			}}
 			a.applyQuota(snapshot)
 			overview := ui.NewTester(a.View, 360, 600)
-			shortcut := a.text("reloginGuide") + (testSeparator(a.Japanese) + "claude / side")
+			shortcut := a.text("reloginGuide") + testSeparator(a.Japanese) + "claude / side"
 			if err := overview.Click(shortcut); err != nil {
 				t.Fatal(err)
 			}

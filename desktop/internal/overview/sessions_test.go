@@ -949,7 +949,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	a.openSessionDetail(root)
 	view.Frame()
 	section := "Subagents (1)"
-	waitingSection := section + (testSeparator(a.Japanese) + "Waiting (1)")
+	waitingSection := section + testSeparator(a.Japanese) + "Waiting (1)"
 	child := "Open subagent thread-alt"
 	childRole := a.text("sessionSubagentRole")
 	disclosure, shown := view.AccessByRole(ui.RoleDisclosure, waitingSection)
@@ -961,7 +961,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	}
 	observationLabel := a.text("observed") + " " + observed.Local().Format("01/02 15:04")
 	childNode, found := view.AccessByRole(ui.RoleButton, child)
-	expectedChildDescription := ("Waiting for user input" + testSeparator(a.Japanese) + "Active" + testSeparator(a.Japanese) + "Observed ") + observed.Local().Format("2006-01-02 15:04:05.999999999") + (testSeparator(a.Japanese) + "/fixture/side-project/imports")
+	expectedChildDescription := ("Waiting for user input" + testSeparator(a.Japanese) + "Active" + testSeparator(a.Japanese) + "Observed ") + observed.Local().Format("2006-01-02 15:04:05.999999999") + testSeparator(a.Japanese) + "/fixture/side-project/imports"
 	if a.sessionDetail.threadID != "thread-main" || !view.HasText(a.text("sessionFlag:waiting_on_user_input")) ||
 		!view.HasText(observationLabel) || !view.HasText("imports") || !found || childNode.Description != expectedChildDescription || view.HasText("thread-unrelated") {
 		t.Fatal("child metadata did not retain parent, status, time and exact membership")
@@ -976,7 +976,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 		t.Fatal("child detail did not identify the verified subagent beside its project")
 	}
 	childThread := a.text("threadID") + ": thread-alt"
-	if view.HasText(childThread) || view.HasText(childRole+(testSeparator(a.Japanese)+"thread-alt")) {
+	if view.HasText(childThread) || view.HasText(childRole+testSeparator(a.Japanese)+"thread-alt") {
 		t.Fatal("child exposed its full identifier before opening Session identifiers")
 	}
 	if err := view.Click(a.text("sessionIdentifiers")); err != nil {

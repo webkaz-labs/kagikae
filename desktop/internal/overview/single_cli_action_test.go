@@ -35,8 +35,8 @@ func TestCLIConnectedStartupUsesOneCLIAction(t *testing.T) {
 				if _, ok := tt.AccessByRole(ui.RoleButton, other); ok {
 					t.Fatalf("connected state exposed duplicate CLI action %q", other)
 				}
-				status := a.text("liveCompact") + " / " + a.text("usedCompact")
-				if tt.HasText(status) || !strings.Contains(cli.Description, a.overviewSourceLabel()+" / "+a.text("usedCompact")) {
+				status := a.text("liveCompact") + testItemSlash(a.Japanese) + a.text("usedCompact")
+				if tt.HasText(status) || !strings.Contains(cli.Description, a.overviewSourceLabel()+testItemSlash(a.Japanese)+a.text("usedCompact")) {
 					t.Fatalf("the connected source should appear only in refresh help: %+v", cli)
 				}
 				help := a.text("cacheHint") + "\n" + a.text("cacheCompact")
@@ -88,7 +88,7 @@ func TestSyntheticOverviewKeepsSeparateRefreshAndCLIRead(t *testing.T) {
 			if !demoOK || !cliOK || demo.Bounds.W <= 0 || cli.Bounds.W <= 0 {
 				t.Fatal("synthetic overview lost its two distinct visible actions")
 			}
-			if demo.Description != a.overviewSourceLabel()+" / "+a.text("usedCompact")+"\n"+demoName ||
+			if demo.Description != a.overviewSourceLabel()+testItemSlash(a.Japanese)+a.text("usedCompact")+"\n"+demoName ||
 				cli.Description != a.text("cacheHint")+"\n"+a.text("cacheCompact") {
 				t.Fatalf("synthetic action help changed: demo=%+v cli=%+v", demo, cli)
 			}

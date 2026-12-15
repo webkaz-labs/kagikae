@@ -134,9 +134,9 @@ func (a *App) claudeRenewalOverviewStatus() string {
 	if r.failed {
 		status = "automaticRenewalFailed"
 	}
-	label := a.text("claudeRenewalOverview") + a.separator() + a.text(status)
+	label := a.joinParts(a.text("claudeRenewalOverview"), a.text(status))
 	if deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeStoreDeadline()); deadline != "" {
-		return label + "\nClaude" + a.separator() + deadline
+		return a.joinParts(label+"\nClaude", deadline)
 	}
 	return label
 }

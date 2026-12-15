@@ -488,7 +488,7 @@ func (a *App) accountInventoryStatus(c *ui.Context) {
 	}
 	help := label
 	if description != "" {
-		help += a.separator() + description
+		help = a.joinParts(help, description)
 	}
 	ui.Icon(c, actionIcons[icon]).Size(size, size).Shrink(0).TextColor(color).
 		Role(ui.RoleStatus).Label(label).Description(description).Tooltip(help)

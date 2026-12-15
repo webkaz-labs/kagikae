@@ -88,7 +88,7 @@ func (a *App) approveInChromeDescription(row Account) string {
 }
 
 func (a *App) approveInChromeLabel(row Account) string {
-	return a.text("reloginOneStepApprove") + a.separator() + row.Tool + " / " + row.Name
+	return a.joinParts(a.text("reloginOneStepApprove"), row.Tool+" / "+row.Name)
 }
 
 // approveInChromeIcon is the Overview row's button.

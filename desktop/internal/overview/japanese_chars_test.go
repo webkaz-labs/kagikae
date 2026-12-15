@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/width"
@@ -54,14 +55,24 @@ func TestDesktopJapaneseHasNoAmbiguousCharacters(t *testing.T) {
 					mark(japanese, n.Args[1])
 				}
 			case *ast.ValueSpec:
-				if len(n.Names) != 1 || n.Names[0].Name != "messages" || len(n.Values) != 1 {
+				if filepath.Base(path) != "i18n.go" || len(n.Names) != 1 || n.Names[0].Name != "messages" || len(n.Values) != 1 {
 					return true
 				}
-				for _, entry := range n.Values[0].(*ast.CompositeLit).Elts {
-					if pair, ok := entry.(*ast.KeyValueExpr).Value.(*ast.CompositeLit); ok && len(pair.Elts) == 2 {
-						mark(english, pair.Elts[0])
-						mark(japanese, pair.Elts[1])
+				catalog, ok := n.Values[0].(*ast.CompositeLit)
+				if !ok {
+					t.Fatalf("%s: messages is not a composite literal", fset.Position(n.Pos()))
+				}
+				for _, entry := range catalog.Elts {
+					kv, ok := entry.(*ast.KeyValueExpr)
+					if !ok {
+						t.Fatalf("%s: a messages entry is not a key and a pair", fset.Position(entry.Pos()))
 					}
+					pair, ok := kv.Value.(*ast.CompositeLit)
+					if !ok || len(pair.Elts) != 2 {
+						t.Fatalf("%s: a messages value is not an English and Japanese pair", fset.Position(kv.Pos()))
+					}
+					mark(english, pair.Elts[0])
+					mark(japanese, pair.Elts[1])
 				}
 			}
 			return true
@@ -96,6 +107,8 @@ func TestDesktopJapaneseHasNoAmbiguousCharacters(t *testing.T) {
 	}
 }
 
+// isTextCall reports whether fun names a two-language text function: the
+// text methods and the tr closures of the windows.
 func isTextCall(fun ast.Expr) bool {
 	switch fun := fun.(type) {
 	case *ast.Ident:
@@ -133,6 +146,10 @@ func TestJapaneseDurationsAndJoinsFollowTheStyle(t *testing.T) {
 		english.rangeSeparator() != " – " || english.missingValue() != "—" || english.listSeparator() != " · " {
 		t.Errorf("English marks changed: %q", got)
 	}
+	japanese := &App{Japanese: true}
+	if japanese.rangeSeparator() != " から " || japanese.missingValue() != "-" {
+		t.Errorf("Japanese marks changed: range %q, missing %q", japanese.rangeSeparator(), japanese.missingValue())
+	}
 	// A Japanese sentence that ends with 。 takes no separator after it.
 	if got := (&App{Japanese: true}).joinParts("説明です。", "時刻", "出典"); got != "説明です。時刻、出典" {
 		t.Errorf("joinParts = %q", got)
@@ -146,4 +163,24 @@ func testSeparator(japanese bool) string {
 		return "、"
 	}
 	return " · "
+}
+
+func TestPreviousDescriptionTakesNoSeparatorAfterTheJapaneseSentence(t *testing.T) {
+	a := testApp()
+	a.Japanese = true
+	row := Account{Tool: "claude", Name: "main", Usage: &Reading{Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 40, ResetsAt: testNow.Add(-time.Hour)}}}}
+	reset := testNow.Add(-time.Hour).Local()
+	want := "記録上のリセット時刻を過ぎました。現在の残量は不明です。詳細で記録の日時とリセット日時を確認できます。5h: 前回の記録 40%、記録上のリセット " +
+		reset.Format("2006-01-02 15:04") + " " + string([]rune("日月火水木金土")[reset.Weekday()])
+	if got := a.previousDescription(row, testNow, true); got != want {
+		t.Errorf("previousDescription = %q, want %q", got, want)
+	}
+}
+
+// testItemSlash is the mark between items that English joins with a slash.
+func testItemSlash(japanese bool) string {
+	if japanese {
+		return "、"
+	}
+	return " / "
 }

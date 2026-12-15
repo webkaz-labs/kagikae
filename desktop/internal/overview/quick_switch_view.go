@@ -193,7 +193,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			if ready && intent.Restart && !intent.KeepDesktop {
 				button = "quickSwitchApplyDesktop"
 			}
-			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text(button)).FillWidth().Disabled(!ready).Description(a.text(apply) + ": " + label + " / " + a.switchScope(intent) + " / " + policy).OnClick(a.applySwitch)
+			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text(button)).FillWidth().Disabled(!ready).Description(a.text(apply) + ": " + label + a.itemSlash() + a.switchScope(intent) + a.itemSlash() + policy).OnClick(a.applySwitch)
 		})
 	}
 }
@@ -337,7 +337,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			addNotice("quickSwitchSessionNotice", false)
 		}
 	}
-	summary := label + " / " + outcome + " / " + a.switchScope(target)
+	summary := label + a.itemSlash() + outcome + a.itemSlash() + a.switchScope(target)
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(1.5)).Gap(t.Space(.5)).
 			Radius(t.Radius).Background(t.Surface).Children(func() {

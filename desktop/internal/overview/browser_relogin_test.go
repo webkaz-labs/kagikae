@@ -611,7 +611,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	oldInventory := receiveUpdate(t, updates)
 	a.Manage = func() { t.Fatal("inline relogin opened Management") }
 	view := ui.NewTester(a.View, 450, 500)
-	keyLabel := a.text("reloginGuide") + (testSeparator(a.Japanese) + "codex / main")
+	keyLabel := a.text("reloginGuide") + testSeparator(a.Japanese) + "codex / main"
 	if err := view.Click(keyLabel); err != nil {
 		t.Fatal(err)
 	}

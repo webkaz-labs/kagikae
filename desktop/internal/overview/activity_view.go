@@ -430,7 +430,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 		if signalDescription != "" {
 			hints = append(hints, signalDescription)
 		}
-		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(strings.Join(hints, a.separator())).
+		ui.ButtonBase(c.Key(key)).Role(ui.RoleDisclosure).Expanded(open).Label(label).Description(a.joinParts(hints...)).
 			FillWidth().Justify(ui.Start).Padding(4, 5).FocusBind(&a.focusTarget, key).
 			OnClick(func() {
 				a.subagentsOpen[ref] = !open
@@ -631,14 +631,14 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				display = a.text("No observed actions", "観測した操作はありません")
 				shownKind = ""
 			}
-			description = timestamp + a.separator() + display + a.separator() + description
+			description = a.joinParts(timestamp, display, description)
 			warnings := a.activityWarnings(p, sharedCoverage, shownKind)
 			warning = strings.Join(warnings, a.listSeparator())
 			if sharedCoverage {
 				warnings = append(warnings, a.text("Observation gap", "観測に欠落"))
 			}
 			if len(warnings) != 0 {
-				description += a.separator() + strings.Join(warnings, a.listSeparator())
+				description = a.joinParts(description, strings.Join(warnings, a.listSeparator()))
 			}
 		} else {
 			display = a.rowLabel(last)
@@ -707,7 +707,7 @@ func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Ses
 			a.focusTarget = "activity-back"
 		}
 	}
-	accessibleLabel := label + a.separator() + a.timeLabel(row)
+	accessibleLabel := a.joinParts(label, a.timeLabel(row))
 	description := a.text("Open recorded metadata", "記録の詳細を開く")
 	if showGap {
 		description = a.gapReason() + a.text(" · ", "") + description
@@ -788,7 +788,7 @@ func (a *ActivityPreview) metadataView(c *ui.Context) {
 				label = a.text("Action started", "操作開始の記録")
 			}
 			if row.Count > 1 && event.Label != "" {
-				label += a.separator() + event.Label
+				label = a.joinParts(label, event.Label)
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				timestamp := ui.Text(c, recordTime).FontSize(t.Rem(.74)).TextColor(t.TextMuted)

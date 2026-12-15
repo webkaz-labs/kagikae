@@ -109,6 +109,7 @@ func TestDoctorReportsAClaudeSnapshotHoldingAnotherAccountsCredential(t *testing
 			withTargetRecaptureEnv(t, tc.keychain, func(env targetRecaptureEnv) {
 				app, ctx := env.app, context.Background()
 				seedClaudeAttribution(t, env)
+				pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, which leaves the finding out
 				saveClaudeCredentialOf(t, app, tc.account, tc.user, tc.org)
 				if tc.identity != "" {
 					be, ref := testBackend(t, app), account.SecretRef(constants.ToolClaude, tc.account, claude.OAuthIdentityArtifact)
@@ -177,12 +178,37 @@ func TestDoctorOwnerMismatchHonorsTheToolFilter(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		app := env.app
 		seedClaudeAttribution(t, env)
+		pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, which leaves the finding out
 		saveClaudeCredentialOf(t, app, "side", "stranger-uuid", "org-1")
 		if rows := ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, constants.ToolCodex, doctorOptIns{}).Checks)); len(rows) != 0 {
 			t.Errorf("a codex-filtered report must not carry the claude finding: %+v", rows)
 		}
 		if rows := ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, "", doctorOptIns{}).Checks)); len(rows) != 1 {
 			t.Errorf("an unfiltered report must carry the finding once, got %+v", rows)
+		}
+	})
+}
+
+// While the user settings name a managed login, nothing reads the saved credential
+// and no command repairs it, so doctor leaves the finding out; it returns once the
+// reference is gone.
+func TestDoctorOwnerMismatchIsLeftOutWhileTheSettingsNameAManagedLogin(t *testing.T) {
+	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+		app := env.app
+		seedClaudeAttribution(t, env)
+		saveClaudeCredentialOf(t, app, "side", "stranger-uuid", "org-1")
+		if !app.ordinaryClaudeReadsManagedLogin() {
+			t.Fatal("the switch by reference should leave the settings naming a managed login")
+		}
+		found := func() int {
+			return len(ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, constants.ToolClaude, doctorOptIns{}).Checks)))
+		}
+		if got := found(); got != 0 {
+			t.Errorf("under a reference the finding must be left out, got %d", got)
+		}
+		pointClaudeSettingsAtTheOrdinaryLogin(t, app)
+		if got := found(); got != 1 {
+			t.Errorf("without the reference the finding must return, got %d", got)
 		}
 	})
 }
@@ -194,6 +220,7 @@ func TestDoctorReadsEachClaudeSnapshotPayloadOnce(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		app := env.app
 		seedClaudeAttribution(t, env)
+		pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, which leaves the finding out
 		saveClaudeCredentialOf(t, app, "side", "stranger-uuid", "org-1")
 		counter := &countingBackend{Backend: testBackend(t, app), gets: map[string]int{}}
 		app.backendForTest = counter

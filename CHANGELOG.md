@@ -405,6 +405,9 @@
   See [Codex browser login verification](docs/CLI.md#codex-browser-login-verification).
 - Japanese re-login guidance now reads `再ログイン: <command>` in CLI output, the
   Claude statusline and Desktop; English output is unchanged.
+- `kae doctor` no longer reports `credential_owner_mismatch` while the Claude user
+  settings name a managed login, since nothing reads the saved credential and no
+  command repairs it then; it reports it again once the entry is gone.
 - Desktop Settings shows **Resume automatic renewal** for a stopped Claude job
   (`job_binding_stale`). It runs `kae relogin --automatic disable claude` and then
   `kae relogin --automatic enable claude`.

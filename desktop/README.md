@@ -1637,8 +1637,8 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 (`タイムライン試作・架空データ` in Japanese).
 It uses fixed fictional session/action batches and never connects to the `kae` CLI,
 reads session sources, loads collection preferences, or changes the quota view.
-In every session list, sessions with a recorded input request or a failed action
-come first. A band under the session count states each count above zero;
+In a session list that holds a recorded input request or a failed action,
+those sessions come first. A band under the session count states each count above zero;
 pressing it moves focus to the first such session. The same list under the
 Tool tab of Management behaves the same way. The note on observed times
 is the tooltip of each time, not a footer.
@@ -1715,7 +1715,7 @@ control to stop generation and keep the selected model.
 固定した架空のセッションと操作だけを表示し、`kae` への接続、実際のセッション情報の参照、
 利用枠の計測設定の読込は行いません。メニューから例を選び、セッションの操作と記録の詳細を
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
-どのセッション一覧でも、入力要求の記録または実行失敗があるセッションを先頭に並べます。
+入力要求の記録または実行失敗を含むセッション一覧では、該当するセッションを先頭に並べます。
 セッション数の下の帯には、件数のある方を表示し、押すと最初の該当セッションへ移ります。
 管理画面の「ツール」タブの一覧も同じです。
 観測した時刻についての注記は、画面の下端ではなく各時刻のツールチップに表示します。

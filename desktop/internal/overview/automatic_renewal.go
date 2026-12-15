@@ -709,7 +709,7 @@ func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 		timedLine(func(form timeForm) string { return a.automaticCheckText(tool, check, form) }).TextColor(t.TextMuted)
 	}
 	for _, row := range a.Accounts {
-		if row.Tool == tool && a.claudeApprovalDue(row) {
+		if row.Tool == tool && a.claudeOneStepOffered(row) {
 			a.approveInChromeButton(c, row)
 		}
 	}

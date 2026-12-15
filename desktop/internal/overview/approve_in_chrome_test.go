@@ -2,6 +2,8 @@ package overview
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -32,6 +34,15 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 		busy     bool
 	}{
 		{"pending approval applies", pending, runner.ReadResult{Stdout: []byte(ready)}, true, "reloginBrowserClaudeApplied", "", false, false},
+		{"an account that needs no person applies", func(*App) {}, runner.ReadResult{Stdout: []byte(ready)}, true, "reloginBrowserClaudeApplied", "", false, false},
+		{"an unreadable renewal status applies", func(a *App) { a.claudeRenewal.failed = true }, runner.ReadResult{Stdout: []byte(ready)}, true, "reloginBrowserClaudeApplied", "", false, false},
+		{"the selected account with an ordinary reminder reviews shared-config", func(a *App) {
+			a.Accounts[1].ReloginCommand = claudeCommand("side")
+			a.claudeRenewal.report.status = "active"
+			a.claudeRenewal.report.ordinaryReloginAccount = "side"
+			a.claudeRenewal.report.ordinaryReloginGeneration = a.Accounts[1].QuotaGeneration
+			a.claudeRenewal.report.ordinaryReloginCommand = "kae relogin claude"
+		}, runner.ReadResult{Stdout: []byte(ready)}, true, "reloginBrowserClaudeApplied", "", true, false},
 		{"relogin needed on the selected account reviews shared-config", func(a *App) {
 			a.claudeRenewal.report.lastChecks = []automaticRenewalCheck{{Account: "side", Result: "relogin_needed", CheckedAt: time.Now()}}
 		}, runner.ReadResult{Stdout: []byte(ready)}, true, "reloginBrowserClaudeApplied", "", true, false},
@@ -62,10 +73,15 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 			overview := ui.NewTester(a.View, 360, 600)
 			row := a.Accounts[1]
 			label := a.approveInChromeLabel(row)
-			if !overview.HasText(a.text("reloginGuide") + " · claude / side") {
-				t.Fatal("the row lost its key button", overview.Texts())
+			// The Claude key is the one-step approval: one button, no separate key.
+			key, ok := overview.AccessByRole(ui.RoleButton, label)
+			if !ok || overview.HasText(a.text("reloginGuide")+" · claude / side") {
+				t.Fatal("the row's key is not the one-step approval", overview.Texts())
 			}
 			desc := a.approveInChromeDescription(row)
+			if !strings.Contains(key.Description, desc) {
+				t.Fatal("the key does not name the account, store and profile before the press", key.Description)
+			}
 			if !strings.Contains(desc, "claude / side") || !strings.Contains(desc, a.text("reloginInlineScope")) {
 				t.Fatal("the button does not name the account and the login store before the press", desc)
 			}
@@ -95,6 +111,10 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 			}
 			overview.KeyDown(ui.KeyEnter)
 			expect(true)
+			overview.Frame()
+			if a.focusTarget != browserPrimaryFocus {
+				t.Fatal("the review's progress lost focus to the copy action", overview.Texts())
+			}
 			a.collectionBusy = tc.busy
 			receiveUpdate(t, updates)()
 			a.collectionBusy = false
@@ -201,6 +221,89 @@ func TestApproveInChromeOnlyForAccountsThatNeedAPerson(t *testing.T) {
 	}
 }
 
+// Every Claude account with browser re-login is offered the one-step approval;
+// whether its renewal needs a person no longer matters.
+func TestApproveInChromeOfferedOnEveryClaudeAccount(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	for _, tc := range []struct {
+		name    string
+		row     Account
+		failed  bool
+		outcome bool
+		want    bool
+	}{
+		{name: "an account that needs no person", row: Account{Tool: "claude", Name: "side"}, want: true},
+		{name: "the globally selected account", row: Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared"}, want: true},
+		{name: "an unreadable renewal status", row: Account{Tool: "claude", Name: "side"}, failed: true, want: true},
+		{name: "a saved approval outcome", row: Account{Tool: "claude", Name: "side"}, outcome: true},
+		{name: "a Codex account", row: Account{Tool: "codex", Name: "side"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("an unrequested CLI call")
+				return runner.ReadResult{}, errRead
+			})
+			t.Cleanup(a.Close)
+			a.Publish, a.Manage = func(func()) {}, func() {}
+			a.Accounts = []Account{tc.row}
+			a.claudeRenewal.failed = tc.failed
+			if tc.outcome {
+				a.browserApprovalOutcomes = map[string]*browserRelogin{tc.row.key(): {}}
+			}
+			if got := a.claudeOneStepOffered(tc.row); got != tc.want {
+				t.Fatalf("offered = %v, want %v", got, tc.want)
+			}
+			if a.claudeApprovalDue(tc.row) {
+				t.Fatal("an account that needs no person reads Approval needed")
+			}
+		})
+	}
+}
+
+// The key and the Settings buttons fit a narrow window in both languages, for a
+// row that needs a person and one that does not.
+func TestApproveInChromeFitsNarrowWindow(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	for _, japanese := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ja=%t", japanese), func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("an unrequested CLI call")
+				return runner.ReadResult{}, errRead
+			})
+			t.Cleanup(a.Close)
+			a.Publish, a.Manage = func(func()) {}, func() {}
+			a.Japanese = japanese
+			a.Accounts = []Account{{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"}, {Tool: "claude", Name: "side"}, {Tool: "codex", Name: "main"}}
+			a.claudeRenewal.report = automaticRenewalReport{status: "active", lastChecks: []automaticRenewalCheck{
+				{Account: "side", Result: "relogin_needed", CheckedAt: time.Now()},
+				{Account: "main", Result: "not_due", CheckedAt: time.Now()},
+			}}
+			const width = 450
+			overview := ui.NewTester(a.View, width, 600)
+			settings := ui.NewTester(func(c *ui.Context) { a.renewalSettings(c, false) }, width, 900)
+			lang := map[bool]string{false: "en", true: "ja"}[japanese]
+			writeTestPNG(t, os.Getenv("KAE_RELOGIN_BULK_RENDER_DIR"), "approve-key-overview-450-"+lang, overview.Image())
+			writeTestPNG(t, os.Getenv("KAE_RELOGIN_BULK_RENDER_DIR"), "approve-key-settings-450-"+lang, settings.Image())
+			for _, name := range []string{"main", "side"} {
+				label := a.approveInChromeLabel(accountRegistration(a.Accounts, "claude", name))
+				for _, view := range []*ui.Tester{overview, settings} {
+					button, ok := view.AccessByRole(ui.RoleButton, label)
+					if !ok || button.Offscreen || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > width {
+						t.Fatal("the approval does not fit", name, button, view.Texts())
+					}
+				}
+			}
+			if !overview.HasText(a.text("rowApprovalNeeded")) || !overview.HasText(a.text("reloginGuide")+testSeparator(japanese)+"codex / main") {
+				t.Fatal("the rows lost the approval word or the Codex key", overview.Texts())
+			}
+		})
+	}
+}
+
 // Settings offers the same press beside the check lines and runs it in the
 // Management guide, where Back returns to Management.
 func TestApproveInChromeInSettingsOpensTheGuideAndReviews(t *testing.T) {
@@ -221,8 +324,8 @@ func TestApproveInChromeInSettingsOpensTheGuideAndReviews(t *testing.T) {
 		{Account: "alt", Result: "not_due", CheckedAt: time.Now()},
 	}}
 	view := ui.NewTester(func(c *ui.Context) { a.renewalSettings(c, false) }, 820, 900)
-	if view.HasText(a.approveInChromeLabel(a.Accounts[1])) {
-		t.Fatal("an account that needs no person offered the approval")
+	if !view.HasText(a.approveInChromeLabel(a.Accounts[1])) {
+		t.Fatal("an account that needs no person lost the approval", view.Texts())
 	}
 	if err := view.Click(a.approveInChromeLabel(a.Accounts[0])); err != nil {
 		t.Fatal(err, view.Texts())

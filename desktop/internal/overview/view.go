@@ -568,14 +568,9 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 		counts[row.Tool]++
 		key := row.key()
 		accountIndex[key] = i
-		slots := 0
 		if a.reloginGuideAvailable(row) {
-			slots++
+			actionSlots = 1
 		}
-		if a.claudeApprovalDue(row) {
-			slots++
-		}
-		actionSlots = max(actionSlots, slots)
 		if row.Tool != last {
 			if last == "claude" && showShared {
 				refs = append(refs, overviewRowRef{"shared-claude", ""})
@@ -670,8 +665,8 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 
 // rowAuthWarningWord is the name line's word for a login that needs action, so
 // the row's warning does not rest on color alone (desktop/DESIGN.md, overview
-// rows). The caller shows "Approval needed" first for a row offering the
-// one-step approval. A badge-less row otherwise gets a word only for an
+// rows). The caller shows "Approval needed" first for a Claude row whose
+// renewal needs a person (claudeApprovalDue). A badge-less row otherwise gets a word only for an
 // expiring saved credential outside Codex, whose row shows its server login and
 // leaves the saved deadline to details; a rejected quota request alone keeps
 // its own indicator.
@@ -712,8 +707,8 @@ type rowAuthWord struct {
 	shown       bool
 }
 
-// rowAuthPresentation decides the login word of an account row that does not
-// offer the one-step approval, from the badge and dated flag quotaAuthLabel
+// rowAuthPresentation decides the login word of an account row whose renewal
+// does not need a person (claudeApprovalDue), from the badge and dated flag quotaAuthLabel
 // returned. A saved-auth-expired badge has its own line and gets no word here.
 // The Overview rows draw it; the Management accounts table starts from it.
 func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuthWord {
@@ -1130,10 +1125,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				actions.Width(float32(actionSlots)*overviewActionSize + float32(actionSlots-1)*t.Space(.5) + t.Space(2))
 			}
 			actions.Children(func() {
-				if a.claudeApprovalDue(row) {
-					a.approveInChromeIcon(c, row)
-				}
-				if authEligible {
+				if authEligible && a.claudeOneStepOffered(row) {
+					a.approveInChromeKey(c, row)
+				} else if authEligible {
 					key := reloginGuidePrefix + rowKey
 					label := a.joinParts(a.text("reloginGuide"), row.Tool+" / "+row.Name)
 					evidence := a.credentialDescription(row)

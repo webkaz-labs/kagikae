@@ -63,7 +63,7 @@ func TestClaudeGlobalReloginGuideCopiesCLICommand(t *testing.T) {
 	row := Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "expiring", ReloginCommand: claudeCommand("side")}
 	a.Accounts = []Account{row}
 	view := ui.NewTester(a.View, 360, 600)
-	if err := view.Click(a.text("reloginGuide") + " · claude / side"); err != nil {
+	if err := openOverviewPanel(a, view, "claude/side"); err != nil {
 		t.Fatal(err)
 	}
 	openAdvancedReloginIfAvailable(t, a, view)
@@ -153,7 +153,7 @@ func TestOverviewRejectedRequestOffersReloginWithFreshCapture(t *testing.T) {
 			a.Manage = func() {}
 			a.Publish = func(func()) { t.Error("navigation published a CLI result") }
 			overview := ui.NewTester(a.View, 360, 600)
-			if err := overview.Click(a.text("reloginGuide") + " · " + tool + " / side"); err != nil {
+			if err := openOverviewPanel(a, overview, tool+"/side"); err != nil {
 				t.Fatal(err)
 			}
 			if !overview.HasText(a.text("reloginRequestRejected")) || !overview.HasText(a.text("reloginBrowserReview")) {
@@ -178,6 +178,27 @@ func openAdvancedReloginIfAvailable(t *testing.T, a *App, overview *ui.Tester) {
 	}
 }
 
+// overviewKeyLabel is the label of an Overview row's key: Approve in Chrome on a
+// Claude row offering the one-step approval, the re-login guide otherwise.
+func overviewKeyLabel(a *App, tool, name string) string {
+	if row := accountRegistration(a.Accounts, tool, name); a.claudeOneStepOffered(row) {
+		return a.approveInChromeLabel(row)
+	}
+	return a.text("reloginGuide") + testSeparator(a.Japanese) + tool + " / " + name
+}
+
+// openOverviewPanel opens a row's sign-in panel without starting a review, as a
+// key pressed during a collection does, so a test can reach the panel's own
+// actions on a Claude row whose key is the one-step approval.
+func openOverviewPanel(a *App, view *ui.Tester, key string) error {
+	if !slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool { return row.key() == key }) {
+		return fmt.Errorf("no visible account %s", key)
+	}
+	a.openReloginGuide(key, ui.Rect{})
+	view.Frame()
+	return nil
+}
+
 func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Fatal("opening the ordinary re-login guide invoked the CLI")
@@ -195,11 +216,11 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		ordinaryReloginCommand: "kae relogin claude",
 	}
 	view := ui.NewTester(a.View, 360, 500)
-	key := a.text("reloginGuide") + testSeparator(a.Japanese) + "claude / main"
+	key := func() string { return overviewKeyLabel(a, "claude", "main") }
 	if _, candidates := a.reloginOverviewAccounts(); len(candidates) != 1 || candidates[0].Name != "main" {
 		t.Fatalf("ordinary warning attached to the wrong account: %+v", candidates)
 	}
-	if err := view.Click(key); err != nil {
+	if err := openOverviewPanel(a, view, "claude/main"); err != nil {
 		t.Fatal(err, view.Texts())
 	}
 	view.Frame()
@@ -207,7 +228,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		t.Fatal("the ordinary panel did not focus the global command", view.Texts())
 	}
 	view.Key(0, ui.KeyEscape)
-	if !view.Focused(key) {
+	if !view.Focused(key()) {
 		t.Fatal("closing the ordinary panel did not restore focus")
 	}
 	a.Accounts[0].Active, a.Accounts[1].Active = false, true
@@ -221,7 +242,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		browserCtx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		a.browserRelogin = &browserRelogin{key: "claude/main", mode: browserApplyClaude, cancel: cancel}
-		if err := view.Click(key); err != nil {
+		if err := openOverviewPanel(a, view, "claude/main"); err != nil {
 			t.Fatal(err)
 		}
 		view.Frame()
@@ -241,7 +262,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 		if a.reloginRowWarns(a.Accounts[0]) {
 			t.Fatal("an ordinary estimate alone triggered a warning")
 		}
-		if err := view.Click(key); err != nil {
+		if err := openOverviewPanel(a, view, "claude/main"); err != nil {
 			t.Fatal(err, view.Texts())
 		}
 		view.Frame()
@@ -271,7 +292,7 @@ func TestOrdinaryClaudeReloginOpensInOverview(t *testing.T) {
 	a.focusTarget = a.reloginGuideFocus("claude/main")
 	view.SetClipboard("existing")
 	view.Frame()
-	if !view.Focused(key) {
+	if !view.Focused(key()) {
 		t.Fatal("the ordinary re-login entry did not receive focus", view.Texts())
 	}
 	view.KeyDown(ui.KeyEnter)
@@ -413,8 +434,19 @@ func TestReloginGuideNavigation(t *testing.T) {
 			a.ReturnOverview = func() { opened = false; a.RestoreManagementFocus() }
 			a.Publish = func(func()) { t.Error("navigation published a CLI result") }
 			overview := ui.NewTester(a.View, tc.width, 600)
-			name := tc.tool + " / side"
-			label := a.text("reloginGuide") + testSeparator(a.Japanese) + name
+			label := overviewKeyLabel(a, tc.tool, "side")
+			// Enter on a Claude key starts the one-step approval, so the panel
+			// opens directly there.
+			reopenFromKey := func() {
+				t.Helper()
+				if tc.tool == "claude" && runtime.GOOS == "darwin" {
+					if err := openOverviewPanel(a, overview, target.key()); err != nil {
+						t.Fatal(err)
+					}
+					return
+				}
+				overview.Key(0, ui.KeyEnter)
+			}
 			access, ok := overview.AccessByRole(ui.RoleButton, label)
 			if !ok || !access.Focusable || access.Offscreen ||
 				math.Abs(float64(access.Bounds.W)-34) > .01 || math.Abs(float64(access.Bounds.H)-34) > .01 ||
@@ -424,7 +456,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checkedExact) {
 				t.Fatal("guidance button lacks its full deadline or check time", access)
 			}
-			if err := overview.Click(label); err != nil {
+			if err := openOverviewPanel(a, overview, target.key()); err != nil {
 				t.Fatal(err)
 			}
 			openAdvancedReloginIfAvailable(t, a, overview)
@@ -513,7 +545,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if opened || !overview.Focused(label) || a.filter != tc.tool || a.detailOpen || a.selected != tc.tool+"/main" {
 				t.Fatal("return lost overview filter, disclosure, selection or guidance focus")
 			}
-			overview.Key(0, ui.KeyEnter)
+			reopenFromKey()
 			openAdvancedReloginIfAvailable(t, a, overview)
 			management.Frame()
 			if !opened || management.HasText("kae relogin "+tc.tool) {
@@ -540,7 +572,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if opened || !overview.Focused(label) || a.reloginRowWarns(*target) {
 				t.Fatal("a healthy, non-global account should keep its neutral key and return focus")
 			}
-			overview.Key(0, ui.KeyEnter)
+			reopenFromKey()
 			openAdvancedReloginIfAvailable(t, a, overview)
 			management.Frame()
 			if !opened || a.managementOrigin != reloginGuidePrefix+target.key() || target.Active ||

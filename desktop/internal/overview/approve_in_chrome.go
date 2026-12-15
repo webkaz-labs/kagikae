@@ -10,15 +10,23 @@ import (
 
 const approveInChromeKeyPrefix = "approve-in-chrome:"
 
-// claudeApprovalDue reports a Claude account whose automatic renewal needs a
-// person: a pending browser approval or a last check in the attention table.
-// Its row offers the one-step approval (desktop/DESIGN.md). After an Apply this
-// app confirmed, only a check newer than it counts, and a saved approval
-// outcome withdraws the offer.
+// claudeOneStepOffered reports a Claude account whose key, and Settings
+// button, is the one-step approval (desktop/DESIGN.md): every Claude account
+// with browser re-login and the sign-in guide, whether or not its renewal needs
+// a person. A saved approval outcome withdraws the offer.
+func (a *App) claudeOneStepOffered(row Account) bool {
+	return row.Tool == "claude" && !a.localQuotaOnly() && a.reloginGuideAvailable(row) && a.canBrowserRelogin(row) &&
+		a.browserApprovalOutcomes[row.key()] == nil
+}
+
+// claudeApprovalDue reports a Claude account offered the one-step approval
+// whose automatic renewal needs a person: a pending browser approval or a last
+// check in the attention table. It decides the row's "Approval needed" word and
+// the key's warning color. After an Apply this app confirmed, only a check
+// newer than it counts.
 func (a *App) claudeApprovalDue(row Account) bool {
 	renewal := &a.claudeRenewal
-	if row.Tool != "claude" || a.localQuotaOnly() || !a.reloginGuideAvailable(row) || !a.canBrowserRelogin(row) || renewal.failed ||
-		a.browserApprovalOutcomes[row.key()] != nil {
+	if !a.claudeOneStepOffered(row) || renewal.failed {
 		return false
 	}
 	pending := slices.Contains(renewal.report.pendingBrowserAccounts, row.Name)
@@ -48,7 +56,7 @@ func (a *App) noteClaudeApproved(row Account) {
 // its result would offer Continue in Chrome, the Apply that follows it
 // (continueOneStep). The panel or guide it opens shows every other result.
 func (a *App) approveInChrome(row Account, inline bool, anchor ui.Rect) {
-	if a.closed || !a.claudeApprovalDue(row) {
+	if a.closed || !a.claudeOneStepOffered(row) {
 		return
 	}
 	if inline {
@@ -62,6 +70,11 @@ func (a *App) approveInChrome(row Account, inline bool, anchor ui.Rect) {
 		return
 	}
 	a.runBrowserReloginStep(row, "preview", browserSharedScope, false, inline, true)
+	if inline && a.browserRelogin != nil && a.browserRelogin.key == row.key() && a.browserRelogin.cancel != nil {
+		// The review's progress holds focus, not the copy action the panel may
+		// prefer for an ordinary reminder.
+		a.focusTarget = browserPrimaryFocus
+	}
 }
 
 // continueOneStep starts the Apply after a one-step review while that review
@@ -91,13 +104,19 @@ func (a *App) approveInChromeLabel(row Account) string {
 	return a.joinParts(a.text("reloginOneStepApprove"), row.Tool+" / "+row.Name)
 }
 
-// approveInChromeIcon is the Overview row's button.
-func (a *App) approveInChromeIcon(c *ui.Context, row Account) {
+// approveInChromeKey is a Claude Overview row's key when it offers the
+// one-step approval. It keeps the key's focus name, so the panel returns focus
+// to it, and the row's credential evidence after the description. A press while
+// another operation or a collection runs opens the panel without the review.
+func (a *App) approveInChromeKey(c *ui.Context, row Account) {
 	label, description := a.approveInChromeLabel(row), a.approveInChromeDescription(row)
-	key := approveInChromeKeyPrefix + row.key()
-	control := managementIconAction(c.Key(key), "check", label).TextColor(c.Theme().Warning).
+	if evidence := a.credentialDescription(row); evidence != "" {
+		description += "\n" + evidence
+	}
+	key := reloginGuidePrefix + row.key()
+	control := reloginIconButton(c.Key(key), label, a.reloginRowWarns(row) || a.claudeApprovalDue(row)).
 		Description(description).Tooltip(label+"\n"+description).FocusBind(&a.focusTarget, key).
-		HandleInput(ignoreRepeatedActivation).Disabled(a.collectionBusy || a.mutationRunning())
+		HandleInput(ignoreRepeatedActivation)
 	control.OnClick(func() { a.approveInChrome(row, true, control.Bounds()) })
 }
 

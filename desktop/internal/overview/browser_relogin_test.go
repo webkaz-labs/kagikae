@@ -897,8 +897,15 @@ func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
 			if tool == "codex" {
 				apply = a.text("reloginBrowserStart")
 			}
-			keyLabel := a.text("reloginGuide") + " · " + tool + " / side"
-			click(keyLabel)
+			keyLabel := overviewKeyLabel(a, tool, "side")
+			if tool == "claude" {
+				// The Claude key is the one-step approval; this journey reviews from the panel.
+				if err := openOverviewPanel(a, view, "claude/side"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				click(keyLabel)
+			}
 			if !view.HasText(a.text("reloginAction")+" · "+tool+" / side") || !view.Focused(review) ||
 				view.HasText(apply) || len(requests) != 0 || a.selected != tool+"/main" {
 				t.Fatal("account key did not open the exact target with read-only review focused", view.Texts())
@@ -1466,10 +1473,9 @@ var globalClaudeArgs = []string{"relogin", "claude", "main", "--json", "--scope"
 
 func (j *globalClaudeJourney) open() {
 	j.t.Helper()
-	if err := j.view.Click(j.a.text("reloginGuide") + " · claude / main"); err != nil {
+	if err := openOverviewPanel(j.a, j.view, "claude/main"); err != nil {
 		j.t.Fatal(err, j.view.Texts())
 	}
-	j.view.Frame()
 }
 
 // review opens the panel and completes a global preview with preview.

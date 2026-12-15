@@ -173,7 +173,7 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 				if a.selected != nil {
 					// Opening a record's details hides the band; keep its counts in the line.
 					if counts := a.attentionText(); counts != "" {
-						caption += " / " + counts
+						caption = a.joinSlashed(caption, counts)
 					}
 				}
 				modelChoices := a.returnToTool == nil && a.lunaTopicRequest != nil
@@ -690,7 +690,7 @@ func (a *ActivityPreview) actionView(c *ui.Context, session activity.Session, ro
 func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Session, row activity.Row, grouped bool) ui.Element {
 	t := c.Theme()
 	key := activityRowKey(session.Ref, row)
-	label := a.rowLabel(row) + " / " + a.resultLabel(row)
+	label := a.joinSlashed(a.rowLabel(row), a.resultLabel(row))
 	showGap := row.Kind == activity.Gap && (a.current != nil || a.scenario == "claude-saved")
 	if showGap {
 		label = a.rowLabel(row)
@@ -842,7 +842,7 @@ func (a *ActivityPreview) currentMetadataView(c *ui.Context) {
 	}
 	heading := a.resultLabel(row)
 	if currentDigestCategory(row) != "" {
-		heading = a.rowLabel(row) + " / " + heading
+		heading = a.joinSlashed(a.rowLabel(row), heading)
 	}
 	ui.Text(c, heading).FillWidth().Role(ui.RoleHeading).Level(2).Bold().FontSize(t.Rem(1.15))
 	if directory := a.current.workingDirectory; directory != "" {

@@ -153,7 +153,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			if err := tt.Click("記録を開く"); err != nil {
 				t.Fatal(err)
 			}
-			editRequest := activityAccessibleName(t, a.Japanese, tt, "編集 / 呼出の記録")
+			editRequest := activityAccessibleName(t, a.Japanese, tt, "編集、呼出の記録")
 			rect, ok := tt.Find(editRequest)
 			if !ok {
 				t.Fatal("record absent")
@@ -174,7 +174,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			if !a.current.loading || currentRefreshRows(a) != 500 || !tt.HasText("前回の記録（再取得中）") || a.listScroll.Y != beforeScroll {
 				t.Fatal("previous records not retained and labelled while pending")
 			}
-			if width == 450 && (a.selected == nil || !tt.HasText("編集 / 呼出の記録")) {
+			if width == 450 && (a.selected == nil || !tt.HasText("編集、呼出の記録")) {
 				t.Fatal("chosen detail lost while pending")
 			}
 			if width == 360 && !tt.HasText("ツールの記録 499 件・不完全な観測") {
@@ -199,14 +199,14 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 				t.Fatal("unchanged numeric scroll reset")
 			}
 			if width == 450 {
-				if a.selected == nil || a.selected.CurrentKey != survivor || !tt.HasText("編集 / 呼出の記録") {
+				if a.selected == nil || a.selected.CurrentKey != survivor || !tt.HasText("編集、呼出の記録") {
 					t.Fatal("unchanged chosen key lost")
 				}
 				tt.Key(0, ui.KeyEscape)
-				if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "編集 / 呼出の記録")) {
+				if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "編集、呼出の記録")) {
 					t.Fatal("back focus not restored")
 				}
-				if err := tt.Click(activityAccessibleName(t, a.Japanese, tt, "編集 / 呼出の記録")); err != nil {
+				if err := tt.Click(activityAccessibleName(t, a.Japanese, tt, "編集、呼出の記録")); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -219,7 +219,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			}
 			(<-r.queue)()
 			tt.Frame()
-			if width == 450 && (a.selected == nil || a.selected.CurrentKey != survivor || !tt.HasText("編集 / 呼出の記録")) {
+			if width == 450 && (a.selected == nil || a.selected.CurrentKey != survivor || !tt.HasText("編集、呼出の記録")) {
 				t.Fatal("append rebound chosen record to ordinal")
 			}
 			saved := a.selected

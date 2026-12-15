@@ -78,6 +78,12 @@ func (a *ActivityPreview) joinParts(parts ...string) string {
 	return joinParts(a.Japanese, a.separator(), parts)
 }
 
+func (a *ActivityPreview) itemSlash() string { return catalogText(a.Japanese, "itemSlash") }
+
+func (a *ActivityPreview) joinSlashed(parts ...string) string {
+	return joinParts(a.Japanese, a.itemSlash(), parts)
+}
+
 func (a *ActivityPreview) listSeparator() string { return catalogText(a.Japanese, "listSeparator") }
 
 func (a *ActivityPreview) setScenario(scenario string) {

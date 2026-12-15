@@ -117,7 +117,7 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	read := activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/input_test.go / 終了未観測")
+	read := activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/input_test.go、終了未観測")
 	if err := tt.Click(read); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	nested := activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/cases.go / 応答あり")
+	nested := activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/cases.go、応答あり")
 	if err := tt.Click(nested); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestClaudeSavedTimelineDistinguishesLaunchFromOutcome(t *testing.T) {
 	parent.Events[1].OccurredAt = &launchTime
 	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
 	tt := ui.NewTester(a.View, 360, 610)
-	label := activityAccessibleName(t, a.Japanese, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")
+	label := activityAccessibleName(t, a.Japanese, tt, "サブエージェントへの委譲、起動の記録あり・結果不明")
 	if tt.HasText("呼出の記録") || !tt.HasText("起動の記録あり・結果不明") {
 		t.Fatal("the Claude list must fit the paired launch in one row")
 	}
@@ -193,7 +193,7 @@ func TestClaudeSavedDelegationDetailMarksUnknownRecordTime(t *testing.T) {
 	parent.Events[0].OccurredAt = nil
 	a.setScenarioBatches("claude-saved", []activity.Batch{parent})
 	tt := ui.NewTester(a.View, 360, 610)
-	if err := tt.Click(activityAccessibleName(t, a.Japanese, tt, "サブエージェントへの委譲 / 起動の記録あり・結果不明")); err != nil {
+	if err := tt.Click(activityAccessibleName(t, a.Japanese, tt, "サブエージェントへの委譲、起動の記録あり・結果不明")); err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{"記録時刻不明", parent.Events[0].ObservedAt.Local().Format("01/02 15:04") + " に観測"} {

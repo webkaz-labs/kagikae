@@ -121,7 +121,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-digest-%d-missing-%t-old-%t", tc.width, tc.missingTime, tc.previousDay), tt.Image())
 			heading, ok := tt.AccessByRole(ui.RoleHeading, "作業場所: side-project")
 			context, contextOK := tt.AccessByRole(ui.RoleDisclosure, "この記録について")
-			digest, digestOK := tt.Find("コマンド / 応答の記録")
+			digest, digestOK := tt.Find("コマンド、応答の記録")
 			disclosure, disclosureOK := tt.Find("記録を開く")
 			if !ok || !contextOK || !digestOK || !disclosureOK || heading.Bounds.X >= context.Bounds.X || heading.Bounds.Y >= digest.Y || digest.Y >= disclosure.Y {
 				t.Fatal("working location, topic context, digest and disclosure are out of order", heading, context, digest, disclosure)
@@ -135,7 +135,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if !hasAccessDescription(tt, a.gapReason()+"記録の詳細を開く") {
 				t.Fatal("the gap row's spoken description lost its reason")
 			}
-			if tt.HasText("記録 "+observed.Local().Format("15:04")) || tt.HasText("編集 / 呼出の記録") {
+			if tt.HasText("記録 "+observed.Local().Format("15:04")) || tt.HasText("編集、呼出の記録") {
 				t.Fatal("collection time labelled as record time or details left open")
 			}
 			const openLatest = "最後の記録を開く"
@@ -149,7 +149,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			path, pathOK := tt.Find("作業ディレクトリ: /code/side-project")
 			observedTime, observedOK := tt.Find("観測時刻: " + observed.Local().Format("01/02 15:04"))
 			back, backOK := tt.AccessByRole(ui.RoleButton, "戻る")
-			if !pathOK || !observedOK || !backOK || back.Bounds.W >= float32(tc.width)/3 || path.Y >= observedTime.Y || !tt.HasText("コマンド / 応答の記録") || !tt.Focused("戻る") {
+			if !pathOK || !observedOK || !backOK || back.Bounds.W >= float32(tc.width)/3 || path.Y >= observedTime.Y || !tt.HasText("コマンド、応答の記録") || !tt.Focused("戻る") {
 				t.Fatal("latest detail lost its working location or record", tt.Texts())
 			}
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-latest-detail-%d-missing-%t-old-%t", tc.width, tc.missingTime, tc.previousDay), tt.Image())
@@ -164,8 +164,8 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if err := tt.Click("エージェント連携 2 件"); err != nil {
 				t.Fatal(err)
 			}
-			const notice = "サブエージェントの完了通知 / 活動通知の記録"
-			if !tt.Focused("全件を表示") || !tt.HasText("連携 / 呼出の記録") || !tt.HasText(notice) || !tt.HasText("観測の欠落") || tt.HasText("編集 / 呼出の記録") {
+			const notice = "サブエージェントの完了通知、活動通知の記録"
+			if !tt.Focused("全件を表示") || !tt.HasText("連携、呼出の記録") || !tt.HasText(notice) || !tt.HasText("観測の欠落") || tt.HasText("編集、呼出の記録") {
 				t.Fatal("coordination filter did not isolate its records and keep coverage visible")
 			}
 			if err := tt.Click(activityAccessibleName(t, a.Japanese, tt, notice)); err != nil {
@@ -190,7 +190,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 				t.Fatal(err)
 			}
 			var previous float32
-			for _, detail := range []string{"読み込み / 呼出の記録", "検索 / 応答の記録", "観測の欠落", "編集 / 呼出の記録", "連携 / 呼出の記録", notice, "コード・未分類 / 呼出の記録", "コマンド / 応答の記録"} {
+			for _, detail := range []string{"読み込み、呼出の記録", "検索、応答の記録", "観測の欠落", "編集、呼出の記録", "連携、呼出の記録", notice, "コード・未分類、呼出の記録", "コマンド、応答の記録"} {
 				r, ok := tt.Find(activityAccessibleName(t, a.Japanese, tt, detail))
 				if !ok || r.Y <= previous {
 					t.Fatalf("expanded record %q is absent or outside source order: %+v", detail, r)
@@ -244,7 +244,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 				}
 				latest = node.Bounds.Y
 			}
-			readBase := a.rowLabel(activity.Row{Kind: activity.ToolRequest, Label: "read"}) + " / " + a.resultLabel(activity.Row{Kind: activity.ToolRequest})
+			readBase := a.rowLabel(activity.Row{Kind: activity.ToolRequest, Label: "read"}) + testItemSlash(a.Japanese) + a.resultLabel(activity.Row{Kind: activity.ToolRequest})
 			readNames := map[string]bool{}
 			for _, node := range tt.AccessAll() {
 				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, readBase+testSeparator(a.Japanese)) {
@@ -254,7 +254,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			firstRead := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &earlier}
 			secondRead := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at}
 			nameFor := func(row activity.Row) string {
-				return a.rowLabel(row) + " / " + a.resultLabel(row) + testSeparator(a.Japanese) + a.timeLabel(row)
+				return a.rowLabel(row) + testItemSlash(a.Japanese) + a.resultLabel(row) + testSeparator(a.Japanese) + a.timeLabel(row)
 			}
 			if len(readNames) != 2 || !readNames[nameFor(firstRead)] || !readNames[nameFor(secondRead)] {
 				t.Fatalf("same action rows are not distinguished by their recorded times: %+v", readNames)
@@ -264,7 +264,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			if err := tt.Click(commandRequestName); err != nil {
 				t.Fatal(err)
 			}
-			header, ok := tt.AccessByRole(ui.RoleHeading, "コマンド / 呼出の記録")
+			header, ok := tt.AccessByRole(ui.RoleHeading, "コマンド、呼出の記録")
 			recordTime, timed := tt.Find("記録時刻: " + recorded.Local().Format("01/02 15:04"))
 			collectionTime, seen := tt.Find("観測時刻: " + at.Local().Format("01/02 15:04"))
 			if !ok || !timed || !seen || header.Bounds.Y >= recordTime.Y || recordTime.Y >= collectionTime.Y || header.Bounds.X+header.Bounds.W > float32(width) {
@@ -280,7 +280,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			if err := tt.Click(commandResponseName); err != nil {
 				t.Fatal(err)
 			}
-			header, ok = tt.AccessByRole(ui.RoleHeading, "コマンド / 応答の記録")
+			header, ok = tt.AccessByRole(ui.RoleHeading, "コマンド、応答の記録")
 			missing, unknown := tt.Find("記録時刻不明")
 			observed, seen := tt.Find("観測時刻: " + at.Local().Format("01/02 15:04"))
 			if !ok || !unknown || !seen || header.Bounds.Y >= missing.Y || missing.Y >= observed.Y || observed.X+observed.W > float32(width) || tt.HasText("記録時刻: "+at.Local().Format("01/02 15:04")) || tt.HasText("記録時刻: "+recorded.Local().Format("01/02 15:04")) {
@@ -292,7 +292,7 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			projection.Rows = append(projection.Rows[:6:6], projection.Rows[7:]...)
 			a.projections[0] = projection
 			tt.Frame()
-			if a.selected == nil || a.selected.CurrentKey != recordKey || !tt.HasText("コマンド / 応答の記録") {
+			if a.selected == nil || a.selected.CurrentKey != recordKey || !tt.HasText("コマンド、応答の記録") {
 				t.Fatal("a change in adjacent records hid the selected record")
 			}
 			tt.Key(0, ui.KeyEscape)
@@ -336,7 +336,7 @@ func TestCurrentRecordAccessibleNamesIncludeEventTimeEnglish(t *testing.T) {
 	first := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &earlier}
 	second := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at}
 	nameFor := func(row activity.Row) string {
-		return a.rowLabel(row) + " / " + a.resultLabel(row) + testSeparator(a.Japanese) + a.timeLabel(row)
+		return a.rowLabel(row) + testItemSlash(a.Japanese) + a.resultLabel(row) + testSeparator(a.Japanese) + a.timeLabel(row)
 	}
 	for _, name := range []string{nameFor(first), nameFor(second)} {
 		if node, ok := tt.AccessByRole(ui.RoleButton, name); !ok || node.Name != name {
@@ -381,7 +381,7 @@ func currentStructureFixture(count int) *ActivityPreview {
 func TestCurrentStructureCollapsedRecordsKeepCoverage(t *testing.T) {
 	a := currentStructureFixture(80)
 	tt := ui.NewTester(a.View, 450, 500)
-	for _, text := range []string{"作業場所不明", "ツールの記録 80 件", "コード・未分類 / 応答の記録", "観測の欠落"} {
+	for _, text := range []string{"作業場所不明", "ツールの記録 80 件", "コード・未分類、応答の記録", "観測の欠落"} {
 		if !tt.HasText(text) {
 			t.Fatal("required unknown or coverage state missing", text)
 		}
@@ -442,11 +442,11 @@ func TestCurrentStructureDisclosureMetadataAndFocus(t *testing.T) {
 		t.Fatal("approved record detail missing")
 	}
 	writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), "current-expanded-safe-records", tt.Image())
-	record := activityAccessibleName(t, a.Japanese, tt, "コマンド / 呼出の記録")
+	record := activityAccessibleName(t, a.Japanese, tt, "コマンド、呼出の記録")
 	if err := tt.Click(record); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.Focused("戻る") || !tt.HasText("コマンド / 呼出の記録") || tt.HasText("private") {
+	if !tt.Focused("戻る") || !tt.HasText("コマンド、呼出の記録") || tt.HasText("private") {
 		t.Fatal("restricted detail or focus missing")
 	}
 	writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), "current-restricted-detail", tt.Image())
@@ -641,16 +641,16 @@ func TestCurrentDigestCategoryOpensFilteredRecords(t *testing.T) {
 			if err := tt.Click("編集 1 件"); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.Focused("全件を表示") || tt.HasText("読み込み / 呼出の記録") || tt.HasText("検索 / 呼出の記録") {
+			if !tt.Focused("全件を表示") || tt.HasText("読み込み、呼出の記録") || tt.HasText("検索、呼出の記録") {
 				t.Fatal("category navigation failed", a.focusTarget)
 			}
-			for _, label := range []string{"編集 / 応答の記録", "コマンド / ツールの実行失敗", "観測の欠落"} {
+			for _, label := range []string{"編集、応答の記録", "コマンド、ツールの実行失敗", "観測の欠落"} {
 				if _, ok := tt.AccessByRole(ui.RoleButton, activityAccessibleName(t, a.Japanese, tt, label)); !ok {
 					t.Fatal("missing", label)
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-filtered-edit-%d", width), tt.Image())
-			editResponse := activityAccessibleName(t, a.Japanese, tt, "編集 / 応答の記録")
+			editResponse := activityAccessibleName(t, a.Japanese, tt, "編集、応答の記録")
 			if err := tt.Click(editResponse); err != nil {
 				t.Fatal(err)
 			}
@@ -682,7 +682,7 @@ func TestCurrentDigestCategoryOpensFilteredRecords(t *testing.T) {
 					gaps++
 				}
 			}
-			if groups != 2 || gaps != 2 || tt.HasText("編集 / 応答の記録") {
+			if groups != 2 || gaps != 2 || tt.HasText("編集、応答の記録") {
 				t.Fatal("filtered groups crossed observation boundary", groups, gaps)
 			}
 			a.Close()
@@ -712,7 +712,7 @@ func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
 	if err := tt.Click("編集 2 件"); err != nil {
 		t.Fatal(err)
 	}
-	editResponse := activityAccessibleName(t, a.Japanese, tt, "編集 / 応答の記録")
+	editResponse := activityAccessibleName(t, a.Japanese, tt, "編集、応答の記録")
 	if err := tt.Click(editResponse); err != nil {
 		t.Fatal(err)
 	}
@@ -729,7 +729,7 @@ func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
 		t.Fatal("reclassification lost the exact detail or hid its return row")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "その他 / 応答の記録")) {
+	if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "その他、応答の記録")) {
 		t.Fatal("Back did not focus the reclassified response", a.focusTarget)
 	}
 	if err := tt.Click("記録を閉じる"); err != nil {
@@ -754,14 +754,14 @@ func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
 	for range 2 {
 		tt.Key(0, ui.KeyTab)
 	}
-	if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "編集 / 応答の記録")) || a.selected != nil {
+	if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "編集、応答の記録")) || a.selected != nil {
 		t.Fatal("list response did not receive keyboard focus", a.focusTarget)
 	}
 	result.Batch.Events = []activity.Event{response, command, event("record-4", activity.ToolRequest, "edit")}
 	tt.Key(ui.Cmd, ui.KeyR)
 	(<-queue)()
 	tt.Frame()
-	if a.current.recordFilter != "" || !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "その他 / 応答の記録")) {
+	if a.current.recordFilter != "" || !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "その他、応答の記録")) {
 		t.Fatal("refresh hid the focused reclassified response", a.focusTarget)
 	}
 	if err := tt.Click("記録を閉じる"); err != nil {

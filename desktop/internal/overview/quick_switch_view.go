@@ -337,7 +337,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 			addNotice("quickSwitchSessionNotice", false)
 		}
 	}
-	summary := label + a.itemSlash() + outcome + a.itemSlash() + a.switchScope(target)
+	summary := a.joinSlashed(label, outcome, a.switchScope(target))
 	ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(2)).Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(1.5)).Gap(t.Space(.5)).
 			Radius(t.Radius).Background(t.Surface).Children(func() {

@@ -500,11 +500,11 @@ func (a *App) forecastClock(c *ui.Context, now time.Time, events []limitEvent) {
 			countdown := compactDuration(event.window.ResetsAt.Sub(now))
 			account := strings.Replace(event.account, "/", " / ", 1)
 			compact = a.text("resetHeading") + " " + countdown
-			detail = a.joinParts(account, a.windowName(event.window)+a.separator())
+			parts := []string{account, a.windowName(event.window)}
 			if event.recorded {
-				detail += a.text("forecastLocalReached") + a.separator()
+				parts = append(parts, a.text("forecastLocalReached"))
 			}
-			detail += a.resetDescription(event.window, now, false)
+			detail = a.joinParts(append(parts, a.resetDescription(event.window, now, false))...)
 		}
 	}
 	var clock ui.Element
@@ -868,7 +868,7 @@ func (a *App) quotaAuthText(row Account, form timeForm) (label, description stri
 	if checked := a.credentialCheckedText(row, form); checked != "" {
 		fields = append(fields, checked)
 	}
-	return label, strings.Join(append(fields, a.loginStatusText(row, form)), a.separator()), dated
+	return label, a.joinParts(append(fields, a.loginStatusText(row, form))...), dated
 }
 
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots int) {

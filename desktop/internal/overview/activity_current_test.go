@@ -49,7 +49,7 @@ func TestCurrentProjectionAllowlistAndRecordSemantics(t *testing.T) {
 	}
 	a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, projection.Rows[0])}
 	tt = ui.NewTester(a.View, 450, 700)
-	if !tt.HasText("コマンド / 呼出の記録") || !tt.HasText("記録時刻: "+mustQuotaTestTime(t, "2026-11-17T12:00:00Z").Local().Format("01/02 15:04")) || !tt.HasText("実行時刻は不明") || tt.HasText("session_id: current") {
+	if !tt.HasText("コマンド、呼出の記録") || !tt.HasText("記録時刻: "+mustQuotaTestTime(t, "2026-11-17T12:00:00Z").Local().Format("01/02 15:04")) || !tt.HasText("実行時刻は不明") || tt.HasText("session_id: current") {
 		t.Fatal("restricted metadata view missing")
 	}
 	if got := activityTopicInput(projection); len(got.Events) != 0 {
@@ -87,7 +87,7 @@ func TestCurrentStructuredCommandOutcomeVisibleInTimelineAndDetails(t *testing.T
 	}
 	a.selected = &activitySelection{CurrentKey: activityRowKey(projection.Session.Ref, row)}
 	tt = ui.NewTester(a.View, 450, 700)
-	if !tt.HasText("コマンド / コマンド終了 2") || tt.HasText("実際のログインとコマンドの結果: 不明") {
+	if !tt.HasText("コマンド、コマンド終了 2") || tt.HasText("実際のログインとコマンドの結果: 不明") {
 		t.Fatal("missing or contradictory command details")
 	}
 	if got := activityTopicInput(projection); len(got.Events) != 0 {

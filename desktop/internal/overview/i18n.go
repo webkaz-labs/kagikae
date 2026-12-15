@@ -1136,8 +1136,13 @@ func (a *App) separator() string { return a.text("separator") }
 
 func (a *App) listSeparator() string { return a.text("listSeparator") }
 
-// itemSlash joins items that English separates with a slash.
+// itemSlash joins items that English separates with a slash; joinSlashed joins
+// them, taking sentences into account like joinParts.
 func (a *App) itemSlash() string { return a.text("itemSlash") }
+
+func (a *App) joinSlashed(parts ...string) string {
+	return joinParts(a.Japanese, a.itemSlash(), parts)
+}
 
 func (a *App) rangeSeparator() string { return a.text("rangeSeparator") }
 

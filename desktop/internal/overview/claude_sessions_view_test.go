@@ -323,7 +323,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	const stateTab = "プロセスの観測"
 	const expand = "side-project / 入力検証 / 操作を開く"
 	const editLabel = "編集: internal/input.go"
-	const savedRow = "編集: internal/input.go / 応答あり"
+	const savedRow = "編集: internal/input.go、応答あり"
 	renderDir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
 	writeTestPNG(t, renderDir, "claude-tool-with-timeline-ja", tt.Image())
 	if button, ok := tt.AccessByRole(ui.RoleButton, entry); !ok || !strings.HasSuffix(button.Description, "\n"+a.text("claudeSessionsPreview")) {
@@ -456,7 +456,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	writeTestPNG(t, renderDir, "claude-management-timeline-ja", tt.Image())
 
-	row := activityAccessibleName(t, a.Japanese, tt, "入力待ち / 状態の観測")
+	row := activityAccessibleName(t, a.Japanese, tt, "入力待ち、状態の観測")
 	if err := tt.Click(row); err != nil {
 		t.Fatal(err)
 	}
@@ -778,7 +778,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	const requirements = "internal/requirements.go"
-	readRequirements := activityAccessibleName(t, a.Japanese, tt, "読み込み: "+requirements+" / 応答あり")
+	readRequirements := activityAccessibleName(t, a.Japanese, tt, "読み込み: "+requirements+"、応答あり")
 	if err := tt.Click(readRequirements); err != nil {
 		t.Fatal(err)
 	}
@@ -804,7 +804,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	const examples = "internal/examples.go"
-	read := activityAccessibleName(t, a.Japanese, tt, "読み込み: "+examples+" / 応答あり")
+	read := activityAccessibleName(t, a.Japanese, tt, "読み込み: "+examples+"、応答あり")
 	if err := tt.Click(read); err != nil {
 		t.Fatal(err)
 	}
@@ -873,8 +873,8 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 		}
 	}
 	for _, child := range []struct{ name, read string }{
-		{"仕様調査", "読み込み: internal/requirements.go / 応答あり"},
-		{"境界値の確認", "読み込み: internal/input_test.go / 終了未観測"},
+		{"仕様調査", "読み込み: internal/requirements.go、応答あり"},
+		{"境界値の確認", "読み込み: internal/input_test.go、終了未観測"},
 	} {
 		open := child.name + " / 操作を開く"
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, open); !ok || !disclosure.Focusable || disclosure.Expanded {
@@ -899,7 +899,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/examples.go / 応答あり")
+	activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/examples.go、応答あり")
 }
 
 func TestClaudeFictionalTimelineReconcilesReplacement(t *testing.T) {
@@ -1216,7 +1216,7 @@ func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	researchRow := activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/requirements.go / 応答あり")
+	researchRow := activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/requirements.go、応答あり")
 	for i := 0; i < 32 && !tt.Focused(researchRow); i++ {
 		tt.Key(0, ui.KeyTab)
 	}

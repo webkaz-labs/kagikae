@@ -199,7 +199,7 @@ func TestActivityDetailsKeepTheCounts(t *testing.T) {
 	row := a.projections[0].Rows[0]
 	a.selected = &activitySelection{Session: a.projections[0].Session, Row: row}
 	tt := ui.NewTester(a.View, 450, 560)
-	if !tt.HasText("3 セッション / 入力要求 1 件・実行失敗 1 件") {
+	if !tt.HasText("3 セッション、入力要求 1 件・実行失敗 1 件") {
 		t.Fatal("opening a record dropped the counts")
 	}
 }

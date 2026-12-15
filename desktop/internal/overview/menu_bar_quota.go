@@ -279,7 +279,7 @@ func (a *App) menuBarCurrentQuota(row Account, label string, now time.Time, stat
 			ok = ok && !a.preSwitchUsage(local)
 			periodDue = !f.freshAt(now)
 			periodPrevious = a.failed || overviewRefreshing || !f.displayFreshAt(now)
-			source = a.joinParts(a.separator()+a.text("sourceLocal"), a.exactMinuteTime(f.ObservedAt))
+			source = a.separator() + a.joinParts(a.text("sourceLocal"), a.exactMinuteTime(f.ObservedAt))
 			for _, deadline := range []time.Time{f.FreshUntil, f.DisplayFreshUntil} {
 				if deadline.After(now) && (status.NextChange.IsZero() || deadline.Before(status.NextChange)) {
 					status.NextChange = deadline

@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/ui"
+
 	"golang.org/x/text/width"
 )
 
@@ -183,4 +185,34 @@ func testItemSlash(japanese bool) string {
 		return "、"
 	}
 	return " / "
+}
+
+func TestJapaneseSentencesAreFollowedWithoutASeparator(t *testing.T) {
+	a := testApp()
+	a.live, a.Japanese = true, true
+	// A stale saved login with a shared login whose deadline is unverified for a
+	// reason: the reason is a sentence, and the checked time follows it directly.
+	row := Account{
+		Tool: "claude", Name: "main", Credential: "stale", ReloginWarningStore: reloginWarningSavedCredential,
+		SharedConfigLoginAt: testNow.Add(-time.Hour), SavedAuthObservedAt: testNow.Add(-time.Minute),
+		SharedLoginObservation: &claudeLoginObservation{State: "unverified", Reason: claudeLoginClockReversed},
+	}
+	a.Now = func() time.Time { return testNow }
+	_, description, _ := a.quotaAuthText(row, exactForm)
+	want := "古い保存認証、保存済み認証の期限目安なし、共有実行用認証の更新日時、" + testNow.Add(-time.Hour).Local().Format("2006-01-02 15:04") +
+		"、共有実行用認証の期限は未確認、確認中にシステムの時刻が戻りました。保存済み認証の確認時刻: " +
+		testNow.Add(-time.Minute).Local().Format("2006-01-02 15:04:05") + "、実行中のセッションの認証状態は不明"
+	if description != want {
+		t.Errorf("quotaAuthText = %q, want %q", description, want)
+	}
+
+	// A switch that stopped for a reason: the reason ends with 。, so the scope
+	// follows it directly, and the scope joins its words with ・.
+	target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true}
+	a.switchResult = &switchOutcome{Target: target, ErrorCode: "codex_turn_wait_timeout"}
+	view := ui.NewTester(a.View, 360, 500)
+	const summary = "前回の切替、codex / side、切り替えを中止しました。Codex のターンが完了したら、もう一度お試しください。グローバル・共有モード"
+	if _, ok := view.AccessByRole(ui.RoleStatus, summary); !ok {
+		t.Errorf("the switch summary %q is missing", summary)
+	}
 }

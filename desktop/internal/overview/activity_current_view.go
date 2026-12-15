@@ -173,7 +173,7 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 				if c.Preferences().HighContrast {
 					background = t.SurfaceHover
 				}
-				record := a.rowLabel(*last) + " / " + a.resultLabel(*last)
+				record := a.joinSlashed(a.rowLabel(*last), a.resultLabel(*last))
 				key := activityRowKey(ref, *last)
 				ui.ButtonBase(c.Key(currentLatestKey)).FillWidth().Padding(7, 8).Radius(t.Radius).Background(background).
 					Label(a.text("Open the last record", "最後の記録を開く")).Description(record+a.separator()+clock).

@@ -294,7 +294,7 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const row, open, recordLabel = "side-project / main", "保存された作業記録を開く", "コマンド / 呼出の記録"
+	const row, open, recordLabel = "side-project / main", "保存された作業記録を開く", "コマンド、呼出の記録"
 	click(row)
 	click(open)
 	receiveUpdate(t, updates)()

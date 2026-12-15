@@ -111,7 +111,7 @@ func TestDoctorReportsAClaudeSnapshotHoldingAnotherAccountsCredential(t *testing
 			withTargetRecaptureEnv(t, tc.keychain, func(env targetRecaptureEnv) {
 				app, ctx := env.app, context.Background()
 				seedClaudeAttribution(t, env)
-				pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, which leaves the finding out
+				pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, under which the finding names no remedy
 				saveClaudeCredentialOf(t, app, tc.account, tc.user, tc.org)
 				if tc.identity != "" {
 					be, ref := testBackend(t, app), account.SecretRef(constants.ToolClaude, tc.account, claude.OAuthIdentityArtifact)
@@ -180,7 +180,7 @@ func TestDoctorOwnerMismatchHonorsTheToolFilter(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		app := env.app
 		seedClaudeAttribution(t, env)
-		pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, which leaves the finding out
+		pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, under which the finding names no remedy
 		saveClaudeCredentialOf(t, app, "side", "stranger-uuid", "org-1")
 		if rows := ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, constants.ToolCodex, doctorOptIns{}).Checks)); len(rows) != 0 {
 			t.Errorf("a codex-filtered report must not carry the claude finding: %+v", rows)
@@ -244,7 +244,7 @@ func TestDoctorReadsEachClaudeSnapshotPayloadOnce(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		app := env.app
 		seedClaudeAttribution(t, env)
-		pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, which leaves the finding out
+		pointClaudeSettingsAtTheOrdinaryLogin(t, app) // the switch left a reference, under which the finding names no remedy
 		saveClaudeCredentialOf(t, app, "side", "stranger-uuid", "org-1")
 		counter := &countingBackend{Backend: testBackend(t, app), gets: map[string]int{}}
 		app.backendForTest = counter

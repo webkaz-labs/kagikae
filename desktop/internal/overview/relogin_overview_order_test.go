@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,12 +96,25 @@ func TestReloginListRowShowsItsStateWordOnce(t *testing.T) {
 		return row
 	}
 	stale := reloginSaved("claude", "side", "stale")
+	// 通常ログインの期限目安が Overview の語になる行（main が選択中）。保存済みは期限間近。
+	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
+	estimate := reloginSaved("claude", "main", "expiring")
+	estimate.Active, estimate.QuotaGeneration = true, generation
+	withEstimate := func(a *App) {
+		a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryStore: ordinaryClaudeStoreEstimate{
+			account: "main", generation: generation, deadline: time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local),
+		}}
+	}
+	signedInStale := codex(codexLoginSignedIn, "stale")
 	for _, tc := range []struct {
 		name      string
 		row       Account
 		setup     func(a *App) // 承認の経路を使う行（darwin のみ）
 		tier      reloginTier
 		candidate bool
+		word      string // 期待する語のキー。空なら accountAuthWord の語
+		wordOf    func(a *App) string
+		seen      string // 語が置き換えた Overview の語（日本語・英語とも同じ字面ではないので存在だけ見る）
 	}{
 		{name: "stale", row: stale, tier: reloginTierExpired, candidate: true},
 		{name: "approval due", row: Account{Tool: "claude", Name: "side"}, setup: checkDue, tier: reloginTierApproval, candidate: true},
@@ -110,6 +124,16 @@ func TestReloginListRowShowsItsStateWordOnce(t *testing.T) {
 		{name: "codex stale", row: codex("", "stale"), tier: reloginTierExpired, candidate: true},
 		{name: "codex expiring", row: codex("", "expiring"), tier: reloginTierExpiring, candidate: true},
 		{name: "codex sign in again", row: codex(codexLoginRequired, "ok"), tier: reloginTierExpired},
+		// 保存済み認証が期限間近なら、サインインが必要な Codex も候補に入る。
+		{name: "codex sign in again with an expiring snapshot", row: codex(codexLoginRequired, "expiring"), tier: reloginTierExpired, candidate: true},
+		// Overview の語が別でも、保存済み認証の状態で段と語を決める。
+		{name: "codex signed in with a stale snapshot", row: signedInStale, tier: reloginTierExpired, candidate: true, word: "rowReloginNeeded", seen: codexLoginSignedIn},
+		{
+			name: "claude estimate with an expiring snapshot", row: estimate, setup: withEstimate, tier: reloginTierExpiring, candidate: true, seen: "estimate",
+			wordOf: func(a *App) string {
+				return a.text("savedAuthCompactExpiring") + " " + estimate.ReloginBy.Local().Format("01/02")
+			},
+		},
 	} {
 		if tc.setup != nil && runtime.GOOS != "darwin" {
 			continue
@@ -122,14 +146,22 @@ func TestReloginListRowShowsItsStateWordOnce(t *testing.T) {
 				}
 				state := a.reloginStateOf(a.Accounts[0])
 				word, _ := a.accountAuthWord(a.Accounts[0])
-				if state.tier != tc.tier || state.candidate != tc.candidate || state.word != word {
-					t.Fatalf("%s: tier %v candidate %t word %q, want %v %t %q", tc.name, state.tier, state.candidate, state.word, tc.tier, tc.candidate, word)
+				switch {
+				case tc.wordOf != nil:
+					word = tc.wordOf(a)
+				case tc.word != "":
+					word = a.text(tc.word)
+				}
+				if state.tier != tc.tier || state.candidate != tc.candidate || state.word != word || (state.seen != "") != (tc.seen != "") {
+					t.Fatalf("%s: tier %v candidate %t word %q seen %q, want %v %t %q", tc.name, state.tier, state.candidate, state.word, state.seen, tc.tier, tc.candidate, word)
 				}
 				tt := ui.NewTesterWith(a.View, view.width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
+				// 部分一致の重複も数える: 語はこの 1 行の中にちょうど 1 回だけ出る。
+				// (The key's own label in the header names the state too; it is not the row.)
 				count := 0
 				for _, text := range tt.Texts() {
-					if text == word {
-						count++
+					if !strings.HasPrefix(text, a.text("reloginAction")+" · ") {
+						count += strings.Count(text, word)
 					}
 				}
 				if count != 1 {

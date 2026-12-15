@@ -2,7 +2,7 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
-func (a *App) overviewUpdateControls(c *ui.Context, showRelogin bool, candidates []Account) {
+func (a *App) overviewUpdateControls(c *ui.Context, showRelogin bool, candidates []reloginState) {
 	t := c.Theme()
 	label := a.text("commandPalette")
 	palette := ui.ButtonBase(c.Key(paletteButtonKey)).Label(label).Tooltip(label).

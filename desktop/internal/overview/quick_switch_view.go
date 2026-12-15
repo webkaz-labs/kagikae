@@ -95,7 +95,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			policy := a.switchPolicyControls(c, "quick-switch-restart", intent, !ok || a.collectionBusy || a.mutationRunning())
 			// A reviewed plan states an allowed restart in the band and the table,
 			// and leaves its long explanation to the plan details.
-			if restartFolded = reviewed && policy == switchRestartClients; !restartFolded {
+			if restartFolded = reviewed && policy == policyRestartClients; !restartFolded {
 				a.switchPolicyNote(c, policy)
 			}
 			if !ok {
@@ -162,7 +162,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			})
 			if a.quickSwitchDetails {
 				if restartFolded {
-					a.switchPolicyNote(c, switchRestartClients)
+					a.switchPolicyNote(c, policyRestartClients)
 				}
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				if target.Mode == switchShared {

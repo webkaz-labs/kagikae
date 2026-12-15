@@ -1430,7 +1430,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						}
 						policy, fullPolicy := "Restart not allowed", "switchLeave"
 						if large {
-							policy, fullPolicy = "Restart allowed", "switchRestartClients"
+							policy, fullPolicy = "Restart allowed", "policyRestartClients"
 						}
 						if japanese {
 							policy = "再起動を許可しない"
@@ -1478,7 +1478,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 							if control, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !control.Expanded {
 								t.Fatal("plan details did not expose its expanded state")
 							}
-							if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchResidents")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")) || !tt.HasText(resident) || (tool == "codex" && large) != tt.HasText(a.switchPolicyText(switchRestartClients)) {
+							if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchResidents")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")) || !tt.HasText(resident) || (tool == "codex" && large) != tt.HasText(a.switchPolicyText(policyRestartClients)) {
 								t.Fatal("full plan/resident evidence is not reachable")
 							}
 							texts := strings.Join(tt.Texts(), "\n")

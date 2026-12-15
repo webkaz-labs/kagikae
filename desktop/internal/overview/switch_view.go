@@ -167,12 +167,12 @@ func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarge
 		restart := target.Restart
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			choice := ui.Checkbox(c.Key(key), &restart, "").Shrink(0).Disabled(disabled).
-				Description(a.switchPolicyText(switchRestartClients)).OnChange(func() { a.setSwitchRestart(restart) })
+				Description(a.switchPolicyText(policyRestartClients)).OnChange(func() { a.setSwitchRestart(restart) })
 			label := ui.Text(c, a.text("quickSwitchRestart")).Grow(1).MinWidth(0).FontSize(t.Rem(.85))
 			choice.LabelledBy(label)
 		})
 		if restart {
-			policy = switchRestartClients
+			policy = policyRestartClients
 		} else {
 			return ""
 		}
@@ -182,13 +182,13 @@ func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarge
 	return policy
 }
 
-// switchRestartClients names the explanation of an allowed restart. It has no
+// policyRestartClients names the explanation of an allowed restart. It has no
 // entry of its own: switchPolicyText builds it from the two sentences that the
 // review's band also uses.
-const switchRestartClients = "switchRestartClients"
+const policyRestartClients = "policyRestartClients"
 
 func (a *App) switchPolicyText(policy string) string {
-	if policy != switchRestartClients {
+	if policy != policyRestartClients {
 		return a.text(policy)
 	}
 	return a.text("switchRestartTurns") + a.text("switchRestartSeparator") + a.text("switchRestartChatGPT")

@@ -46,7 +46,7 @@ func TestQuickSwitchReviewPutsImpactsInABandAndResidentsInATable(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleStatus, band+" "+a.text("switchRestartTurns")); !ok {
 				t.Fatalf("%s: the impacts are not announced as a status", where)
 			}
-			if tt.HasText(a.switchPolicyText(switchRestartClients)) || tt.HasText(a.text("switchAdvisory")) {
+			if tt.HasText(a.switchPolicyText(policyRestartClients)) || tt.HasText(a.text("switchAdvisory")) {
 				t.Fatalf("%s: the long explanations should wait in the plan details: %v", where, tt.Texts())
 			}
 			columns := []string{a.text("residentColumnTarget"), a.text("residentColumnCurrent"), a.text("residentColumnPlan")}
@@ -64,7 +64,7 @@ func TestQuickSwitchReviewPutsImpactsInABandAndResidentsInATable(t *testing.T) {
 			if err := tt.Click(a.text("quickSwitchDetails")); err != nil {
 				t.Fatalf("%s: %v", where, err)
 			}
-			if !tt.HasText(a.switchPolicyText(switchRestartClients)) || !tt.HasText(a.text("switchAdvisory")) {
+			if !tt.HasText(a.switchPolicyText(policyRestartClients)) || !tt.HasText(a.text("switchAdvisory")) {
 				t.Fatalf("%s: the plan details lost the explanations: %v", where, tt.Texts())
 			}
 		}

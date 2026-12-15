@@ -62,11 +62,14 @@ func (a *App) View(c *ui.Context) {
 			a.focusTarget = focused
 		}
 	}
-	reloginAccounts, reloginCandidates := a.reloginOverviewAccounts()
+	// Each account is judged once a frame; the key and the list share it.
+	reloginStates := a.reloginOverviewStates()
+	reloginAccounts, reloginCandidates := reloginStateRows(reloginStates)
 	if len(reloginCandidates) != 0 {
 		a.reloginOverviewAll = false
 	}
-	reloginRows := a.reloginOverviewRows(reloginAccounts, reloginCandidates)
+	reloginListStates := a.reloginListStates(reloginStates)
+	reloginRows, _ := reloginStateRows(reloginListStates)
 	a.reconcileReloginOverview(c, reloginRows, reloginAccounts, reloginCandidates)
 	if a.reloginOverviewOpen || a.accountInventory.watchConflict {
 		a.readVisibleAccountInventory(c)
@@ -190,7 +193,7 @@ func (a *App) View(c *ui.Context) {
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
 		a.filters(c.Key("overview-filter-bar"), providers, now, forecastEvents, !a.reloginOverviewOpen, func(controls *ui.Context) {
-			a.overviewUpdateControls(controls, !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0, reloginCandidates)
+			a.overviewUpdateControls(controls, !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0, slices.DeleteFunc(slices.Clone(reloginStates), func(state reloginState) bool { return !state.candidate }))
 		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if a.reloginOverviewOpen {
@@ -199,7 +202,7 @@ func (a *App) View(c *ui.Context) {
 					ui.Text(c.Key("claude-ordinary-store-deadline"), "Claude · "+deadline).FillWidth().
 						Padding(t.Space(.5), t.Space(2)).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 				}
-				a.reloginOverviewList(c, reloginRows)
+				a.reloginOverviewList(c, reloginListStates)
 				return
 			}
 		}
@@ -736,32 +739,76 @@ func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuth
 // inspector's re-login key would warn. A row whose warnings come from another
 // source, or from none, is not filled in (savedCredentialForReloginWarning).
 func (a *App) accountAuthWord(row Account) (word string, warn bool) {
+	word, warn, _ = a.accountAuth(row)
+	return word, warn
+}
+
+// authKind is what a row's login word asks of the person.
+type authKind int
+
+const (
+	authKindNone     authKind = iota // no warning
+	authKindRenew                    // a login to renew
+	authKindApproval                 // an approval due
+	authKindExpiring                 // a deadline coming
+)
+
+// accountAuth is accountAuthWord with the kind of its word, so a screen that
+// orders accounts by need does not read the kind back from the words.
+func (a *App) accountAuth(row Account) (word string, warn bool, kind authKind) {
 	if a.claudeApprovalDue(row) {
-		return a.text("rowApprovalNeeded"), true
+		return a.text("rowApprovalNeeded"), true, authKindApproval
 	}
 	badge, _, dated := a.quotaAuthLabel(row)
 	if badge == a.text("savedAuthExpired") {
-		return badge, true
+		return badge, true, authKindRenew
 	}
 	if shown := a.rowAuthPresentation(row, badge, dated); shown.shown {
-		return shown.text, shown.warn
+		return shown.text, shown.warn, a.rowAuthKind(row, badge, shown.warn)
 	}
 	if badge != "" {
-		return badge, false
+		return badge, false, authKindNone
 	}
 	if a.live {
-		switch savedCredentialForReloginWarning(row) {
-		case "stale":
-			return a.text("rowReloginNeeded"), a.reloginRowWarns(row)
-		case "expiring":
-			word = a.text("savedAuthCompactExpiring")
-			if !row.ReloginBy.IsZero() {
-				word += " " + row.ReloginBy.Local().Format("01/02")
-			}
-			return word, a.reloginRowWarns(row)
+		if word, kind, ok := a.savedCredentialWord(row); ok {
+			return word, a.reloginRowWarns(row), kind
 		}
 	}
-	return a.text("authOK"), false
+	return a.text("authOK"), false, authKindNone
+}
+
+// rowAuthKind is the kind of a word the Overview row shows for badge. A
+// warning asks to renew unless the saved credential is only expiring, which a
+// dated badge or rowAuthWarningWord words as a coming deadline.
+func (a *App) rowAuthKind(row Account, badge string, warn bool) authKind {
+	switch {
+	case badge == a.text("savedAuthStale"), badge == a.text("reloginAction"), badge == a.text("codexLoginRequired"):
+		return authKindRenew
+	case badge == a.text("savedAuthExpiring"):
+		return authKindExpiring
+	case !warn:
+		return authKindNone
+	case savedCredentialForReloginWarning(row) == "expiring":
+		return authKindExpiring
+	}
+	return authKindRenew
+}
+
+// savedCredentialWord is the word for a saved credential that needs renewing
+// or is about to expire, with its kind: the one place the table and the
+// re-login list build it. ok is false for a credential with no such state.
+func (a *App) savedCredentialWord(row Account) (word string, kind authKind, ok bool) {
+	switch savedCredentialForReloginWarning(row) {
+	case "stale":
+		return a.text("rowReloginNeeded"), authKindRenew, true
+	case "expiring":
+		word = a.text("savedAuthCompactExpiring")
+		if !row.ReloginBy.IsZero() {
+			word += " " + row.ReloginBy.Local().Format("01/02")
+		}
+		return word, authKindExpiring, true
+	}
+	return "", authKindNone, false
 }
 
 func (a *App) quotaAuthLabel(row Account) (label, description string, dated bool) {

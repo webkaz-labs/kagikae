@@ -325,14 +325,15 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	a.accountInventory.watchConflict = false
 	codex.Usage = nil
 	claude.SharedConfigLoginAt, claude.Credential = time.Time{}, ""
-	for _, tc := range []struct{ observed, label string }{
-		{"", "状態未確認"}, {codexLoginSignedIn, "ログイン済み"}, {codexLoginRequired, "再ログインが必要"},
+	for _, tc := range []struct {
+		observed, label string
+		detail          string // the line under the word, which leaves out the part equal to the word
+	}{
+		{"", "状態未確認", "共有ログイン"}, {codexLoginSignedIn, "ログイン済み", "共有ログイン"}, {codexLoginRequired, "再ログインが必要", "共有ログイン"},
 	} {
 		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
-		// The word leads the row and the scope is its detail: the part that
-		// equals the word is not repeated.
-		if !view.HasText(tc.label) || !view.HasText("共有ログイン") && !view.HasText("共有ログイン · "+tc.label) {
+		if !view.HasText(tc.label) || !view.HasText(tc.detail) {
 			t.Fatal("missing account-scoped Codex sign-in state", tc.observed, view.Texts())
 		}
 		if tc.observed == codexLoginSignedIn {
@@ -367,15 +368,18 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 		t.Fatal("new warning did not switch the open list and restore focus to the summary", view.Texts())
 	}
 	a.Accounts[1].RequestAuthentication = quotaRequestAuthRejected
-	for _, tc := range []struct{ observed, status string }{
-		{"", a.text("authStale")}, // the word leads the row; the detail line keeps the rejection
-		{codexLoginSignedIn, "共有ログイン · " + a.text("codexLoginSignedIn") +
-			" · " + a.text("authSnapshot") + ": " + a.text("authStale")},
+	rejected := a.text("quotaRowAuthRejected")
+	for _, tc := range []struct {
+		observed string
+		texts    []string // the word, and the detail line that keeps the rest
+	}{
+		{"", []string{a.text("authStale"), rejected}},
+		// The saved credential's state is the word, so its part names the snapshot only.
+		{codexLoginSignedIn, []string{a.text("rowReloginNeeded"), "共有ログイン · " + a.text("codexLoginSignedIn") + " · " + a.text("authSnapshot") + " · " + rejected}},
 	} {
 		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
-		rejected := a.text("quotaRowAuthRejected")
-		if tc.observed != "" && !view.HasText(tc.status+" · "+rejected) || tc.observed == "" && (!view.HasText(tc.status) || !view.HasText(rejected)) {
+		if slices.ContainsFunc(tc.texts, func(text string) bool { return !view.HasText(text) }) {
 			t.Fatal("saved warning or quota rejection not visible", tc.observed, view.Texts())
 		}
 		if node, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel); !ok || !strings.Contains(node.Description, rejected) {

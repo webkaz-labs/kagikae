@@ -70,8 +70,8 @@ var jaChecks = map[string]string{
 
 	// claude_owner_mismatch.go.
 	"snapshot %q holds a saved credential of another account than the one it records, so kae declines that account's own later logins; %s":        "スナップショット %q は、記録しているアカウントとは別のアカウントの認証情報を保存しています。そのため kae は、そのアカウント自身の以後のログインを取り込みません。%s。",
-	"to replace it with a new login of that account, run outside a bound directory: kae relogin claude %s --scope global":                         "そのアカウントの新しいログインで置き換えるには、固定したディレクトリの外で kae relogin claude %s --scope global を実行してください",
-	"to replace it with a new login of that account, run outside a bound directory: kae use claude %s, then kae relogin claude %s --scope global": "そのアカウントの新しいログインで置き換えるには、固定したディレクトリの外で kae use claude %s を実行してから kae relogin claude %s --scope global を実行してください",
+	"to replace it with a new login of that account, run outside a bound directory: kae relogin claude %s --scope global":                         "再ログイン: kae relogin claude %s --scope global（固定したディレクトリの外で実行します。保存済みのログインを新しいログインで置き換えます）",
+	"to replace it with a new login of that account, run outside a bound directory: kae use claude %s, then kae relogin claude %s --scope global": "先に、固定したディレクトリの外で kae use claude %s を実行してください。続けて、再ログイン: kae relogin claude %s --scope global（固定したディレクトリの外で実行します。保存済みのログインを新しいログインで置き換えます）",
 
 	// identity_drift.go.
 	"%s/%s: recorded identity is not an account record; kae cannot use it to attribute credentials; %s":                                                                                               "%s/%s: 保存されたログイン識別子は、アカウントの記録の形式ではありません。そのため kae は、認証情報の持ち主の判断にそれを使えません。%s。",

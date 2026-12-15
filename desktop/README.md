@@ -666,6 +666,7 @@ pauses the current watch and rejects its late results without changing the saved
 choice; use Resume to collect again. Quitting alone retains the saved choice.
 The Overview source choice (**CLI reading**, **Synthetic demo**) switches only when a
 button is pressed, and **Read CLI** beside it retries a CLI read that failed.
+When the overview shows the demo but management holds a CLI reading, **Use synthetic demo** beside the choice returns to the demo.
 
 A CLI build needs the watch flags for the selected mode and
 `ls account --cached-only --json`. Deleting history in the default mode requires

@@ -1004,14 +1004,6 @@ func (a *App) credentialCheckedValue(row Account, form timeForm) string {
 	return secondsTime(at, form)
 }
 
-func (a *App) savedCredentialCheckedLabel(at time.Time) string {
-	return a.savedCredentialCheckedText(at, exactForm)
-}
-
-func (a *App) savedCredentialCheckedText(at time.Time, form timeForm) string {
-	return a.text("authCheckedAt") + ": " + secondsTime(at, form)
-}
-
 func (a *App) codexLoginLabel(row Account) string {
 	switch row.managedLogin.stateAt(a.Now()) {
 	case codexLoginSignedIn:

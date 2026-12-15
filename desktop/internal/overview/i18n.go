@@ -1177,9 +1177,17 @@ var messages = map[string][2]string{
 
 func (a *App) separator() string { return a.text("separator") }
 
+// sourceLines maps each source name a line names on its own to that line's
+// key.
+var sourceLines = map[string]string{
+	"sourceLocal":     "sourceLocalLine",
+	"sourceCache":     "sourceCacheLine",
+	"sourceAppServer": "sourceAppServerLine",
+}
+
 // sourceText is a reading's source as a line of its own, "Source: …"; the
 // Reading and authentication table gives the source name (key) alone.
-func (a *App) sourceText(key string) string { return a.text(key + "Line") }
+func (a *App) sourceText(key string) string { return a.text(sourceLines[key]) }
 
 func (a *App) listSeparator() string { return a.text("listSeparator") }
 

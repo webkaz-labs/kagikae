@@ -6695,12 +6695,17 @@ Credential-health checks (warn-level):
   recapture filed another account's credential while `~/.claude.json` had no
   `oauthAccount`; the owner comparison declines that account's own later logins
   (§ kae add Semantics). Warn once per snapshot, inactive ones included; honor the
-  tool filter. Doctor leaves the check out, without a row, while the real user
-  settings name a managed login (§ Recovery guidance): the ordinary terminal, `kae use`,
-  `kae run -s` and managed launches then read the managed login, not the saved
-  credential, and the only repair, the global relogin, exits `10`
-  (`ordinary_uses_managed_login`). The check runs again once the entry is gone.
-  Offline; it runs with the other snapshot checks and needs the secret
+  tool filter. While the real user settings name a managed
+  login (§ Recovery guidance) the finding stays, because `kae use -i`, `kae run -i`
+  and bound directories still build the account's credential store from the saved
+  credential (§ kae quota Semantics, [ADAPTERS.md](ADAPTERS.md) § Per-directory credential store)
+  and can then run as the other account. Its message then says the ordinary
+  terminal, `kae use` and `kae run -s` use the managed login and are not affected,
+  and names the repair that still runs: `kae relogin claude` in a directory bound to
+  that account, which replaces the store's login and harvests it into the snapshot
+  (§ kae relogin Semantics). It does not name the global relogin, which exits `10`
+  (`ordinary_uses_managed_login`) there, or `kae add`, whose owner comparison
+  declines the login. Offline; it runs with the other snapshot checks and needs the secret
   backend. Doctor's snapshot readers share one read cache (`credentialHealthChecks`
   says how), so this check adds no read of a saved credential and
   `identity_record_invalid` reads no identity record a second time. Only positive

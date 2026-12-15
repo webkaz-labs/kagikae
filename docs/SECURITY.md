@@ -354,7 +354,7 @@ records contain no prompts, credentials, environment values or socket paths.
   login. Read-only throughout: the sweep never writes or deletes an item.
 - The `credential_owner_mismatch` doctor check reads each claude snapshot's saved
   credential and recorded identity from kae's secret store and compares their account
-  and organization ids; it reads nothing while the Claude user settings name a managed login. **Offline** and read-only; the message names only the snapshot
+  and organization ids. **Offline** and read-only; the message names only the snapshot
   and a suggested command — never an id, an email or a token.
 - The `companion_token_drift` doctor check resolves a token companion's live
   login (e.g. `gh api user`) and compares it to the recorded `expected_login`.

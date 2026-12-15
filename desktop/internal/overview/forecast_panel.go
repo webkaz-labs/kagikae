@@ -226,6 +226,12 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 		a.forecastList.Key = func(i int) any {
 			return events[i].key
 		}
+		// The same-pace condition applies to the numeric estimates only; a rough row
+		// states its own basis.
+		listNote := ""
+		if slices.ContainsFunc(events, func(e limitEvent) bool { return e.eta > 0 && !e.rough }) {
+			listNote = a.text("conditionalPace")
+		}
 		ui.List(c.Key("events"), &a.forecastList, len(events), func(i int) {
 			e := events[i]
 			tool, _, _ := strings.Cut(e.account, "/")
@@ -237,9 +243,9 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				hint = a.text("forecastRoughBasis")
 			}
 			usage := usagePercent(e.window.Used)
-			untilReset := e.window.ResetsAt.Sub(now)
-			resetLine, resetDescription := a.outlookResetLines(e, now)
-			beforeReset := e.eta > 0 && !e.window.ResetsAt.IsZero() && (e.rough || e.eta < untilReset)
+			resetLine := a.outlookResetLine(e, now)
+			// limitEvents lists only estimates that fall before the reset.
+			beforeReset := e.eta > 0
 			usageColor := t.TextMuted
 			if e.eta == 0 {
 				reached := "100%"
@@ -268,8 +274,8 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 					spoken += " · " + a.text("forecastRoughBasis")
 				}
 			}
-			if resetDescription != "" {
-				spoken += " · " + resetDescription
+			if resetLine != "" {
+				spoken += " · " + resetLine
 			}
 			if beforeReset {
 				spoken += " · " + a.text("usageStateBeforeReset")
@@ -325,26 +331,25 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 					ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 				})
 			})
-		}).FillWidth().Grow(1).Gap(t.Space(1)).Focusable().Label(a.text("forecastEvents")).Description(a.text("conditionalPace"))
+		}).FillWidth().Grow(1).Gap(t.Space(1)).Focusable().Label(a.text("forecastEvents")).Description(listNote)
 	})
 }
 
-// outlookResetLines gives a row's visible reset line and the same reset for the
-// accessibility description, with dates in the screen's short form. Both are
-// empty when the reset time is unknown for an estimate.
-func (a *App) outlookResetLines(e limitEvent, now time.Time) (string, string) {
+// outlookResetLine gives a row's reset line, which the row also speaks, with
+// dates in the screen's short form. It is empty when the reset time is unknown
+// for an estimate.
+func (a *App) outlookResetLine(e limitEvent, now time.Time) string {
 	if e.window.ResetsAt.IsZero() {
 		if e.eta == 0 {
-			unknown := a.text("resetUnknown")
-			return unknown, unknown
+			return a.text("resetUnknown")
 		}
-		return "", ""
+		return ""
 	}
 	line := a.text("reset") + " " + compactDuration(e.window.ResetsAt.Sub(now))
 	if e.eta == 0 {
 		line += " · " + a.localResetTime(e.window.ResetsAt, true)
 	}
-	return line, line
+	return line
 }
 
 func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {

@@ -373,6 +373,9 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 		strings.Contains(button.Description, "（") || strings.Contains(button.Description, "2026-11-16") {
 		t.Fatalf("reset date not visible or accessible: %+v", button)
 	}
+	if list, ok := tt.AccessByRole(ui.RoleList, a.text("forecastEvents")); !ok || list.Description != "" {
+		t.Fatalf("a list of reached rows carries the same-pace note: %+v", list)
+	}
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}

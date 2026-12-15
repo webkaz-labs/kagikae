@@ -3444,10 +3444,12 @@ isolated and shared-config scopes, never the global store, and the name must
 match its verified binding; if more than one distinct store qualifies, choose
 one with `--scope` (exit `64`, reason `ambiguous_scope`).
 
-The isolation and credential values a bound directory's mise fragment exports
-into an activated shell are kae's own: the managed relogin and its checks run
-without them, as a global switch does, so they are not counted as
-authentication overrides. Overrides the user set still stop it.
+Isolation and credential values that point into kae's own directories, such as
+those a bound directory's mise fragment or the global fragment of
+`kae use -i` exports into an activated shell, or the home `kae run -i` gives
+its child, are kae's: the managed relogin and its checks run without them, as
+a global switch does, so they are not counted as authentication overrides.
+Overrides the user set still stop it.
 
 When the renewed managed login is kae's current Claude account and the real
 user settings have no `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry yet, such as

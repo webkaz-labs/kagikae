@@ -183,7 +183,8 @@ full name when it is shortened. Select an account to open a card at the
 bottom while keeping overview rows in place. Compare remaining quota, resets,
 and available estimates by period. The cards stack when space is tight.
 A row shows a short expiry date
-when available. Its tooltip
+when available, as **Expiring 11/19**. A login that needs action is named in
+words on the name line, such as **Re-login needed**. Its tooltip
 gives the full estimate. Details start with quota and account actions. Open the
 supporting information for the reading source, age and saved credential status.
 The detail header offers **Switch options** when available. Click outside the
@@ -1432,7 +1433,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 これらの項目がない古いCLIの結果も読み取れます。古いnative版は未知の項目を拒否するため、
 native版を先に更新するか、CLIと同時に更新してください。
 手動取得も同じ保存済み認証の分類と期限目安を使います。
-概要の対象行には、期限間近の保存済み認証の月日が表示されます。行の鍵にポインタを重ねるか、
+概要の対象行には、期限間近の保存済み認証の月日が「期限間近 11/19」の形で表示されます。対応が要るログインは、名前の行に「再ログインが必要」などの語でも表示されます。行の鍵にポインタを重ねるか、
 詳細の「読み取りと認証」を開くと、保存済み認証の状態、端末の時刻に合わせた期限目安、確認時刻が分かります。
 期限目安がない場合は、その旨を表示します。共有実行用認証については、確認できたログイン状態や記録上の更新日時を示します。
 時計が進んでも、保持した記録の認証分類を再判定しません。

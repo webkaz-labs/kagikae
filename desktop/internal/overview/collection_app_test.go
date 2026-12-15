@@ -170,7 +170,7 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 			t.Fatal("source remained editable during collection or lost its state", node)
 		}
 		if trial {
-			if err := tt.Click(a.text("useDemo")); err != nil {
+			if err := tt.Click(a.text("sourceChoiceDemo")); err != nil {
 				t.Fatal(err)
 			}
 			for a.loading {
@@ -441,7 +441,7 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	}
 	a.setManagementSection(managementApp)
 	settings := ui.NewTester(a.ManagementView, 560, 650)
-	if err := settings.Click(a.text("useDemo")); err != nil {
+	if err := settings.Click(a.text("sourceChoiceDemo")); err != nil {
 		t.Fatal(err)
 	}
 	late()

@@ -136,11 +136,9 @@ type App struct {
 	management                       *managementResult
 	managementAppReading             *managementResult
 	managementSection                managementSection
-	managementBindingsOpen           bool
 	managementFixtureDirectoriesOpen bool
 	managementScopeHelpOpen          bool
 	managementToolDetailsOpen        bool
-	switchBindingsOpen               bool
 	managementFocusTarget            string
 	pinApplyControl                  ui.Handle
 	pinReadFocusRing                 bool

@@ -596,31 +596,16 @@ func TestManagementBoundDirectoryLoadsAndFocusesSelectedProject(t *testing.T) {
 			}
 			a.focusTarget = "overview-untouched"
 			tt := ui.NewTester(a.ManagementView, 820, 650)
-			label := fmt.Sprintf(a.text("projectBindingsCount"), 20)
-			// Keyboard focus reveals the native disclosure without a second navigation mechanism.
-			for i := 0; i < 12 && !tt.Focused(label); i++ {
-				tt.Key(0, ui.KeyTab)
+			label := "Project bindings (20)"
+			if _, ok := tt.AccessByRole(ui.RoleTable, label); !ok || !tt.HasText(label) {
+				t.Fatal("the bindings are not listed as a table under their count")
 			}
-			if !tt.Focused(label) {
-				t.Fatal("disclosure not keyboard reachable")
+			if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); ok {
+				t.Fatal("the bindings are still behind a disclosure")
 			}
-			info, ok := tt.Access(label)
-			if !ok || info.Role != ui.RoleDisclosure || info.Expanded {
-				t.Fatal("collapsed state absent", info)
+			if !tt.HasText(a.text("partial")) || calls.Load() != 0 {
+				t.Fatal("the listed inventory hides the partial state or read data")
 			}
-			if !tt.HasText(a.text("partial")) {
-				t.Fatal("collapsed inventory hides partial state")
-			}
-			tt.Key(0, ui.KeySpace)
-			expanded, _ := tt.Access(label)
-			if !a.managementBindingsOpen || !expanded.Expanded || calls.Load() != 0 {
-				t.Fatal("opening bindings read data")
-			}
-			tt.Key(0, ui.KeySpace)
-			if a.managementBindingsOpen || !tt.Focused(label) || calls.Load() != 0 {
-				t.Fatal("collapse moved focus or performed IO")
-			}
-			tt.Key(0, ui.KeySpace)
 			for _, pin := range a.management.Pins {
 				if !tt.HasText(pin.Directory) {
 					t.Fatal("full path missing", pin.Directory)
@@ -634,16 +619,21 @@ func TestManagementBoundDirectoryLoadsAndFocusesSelectedProject(t *testing.T) {
 			}
 			a.collectionBusy = busy
 			tt.Frame()
-			// Disclosure retains focus; the next twenty Tab presses traverse the existing cards.
-			for i := 0; i < 20; i++ {
+			// One Tab goes from a row's action to the next row's, so every row is reachable.
+			choose := func(i int) string { return "Choose this project · " + a.management.Pins[i].Directory }
+			for i := 0; i < 80 && !tt.Focused(choose(18)); i++ {
 				tt.Key(0, ui.KeyTab)
 			}
-			if !tt.Focused("Choose this project · " + a.management.Pins[19].Directory) {
-				t.Fatal("twentieth bound directory not keyboard reachable")
+			if !tt.Focused(choose(18)) {
+				t.Fatal("the bound directories are not keyboard reachable")
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused(choose(19)) {
+				t.Fatal("Tab did not move to the next row's action")
 			}
 			tt.Key(0, ui.KeySpace)
 			tt.Frame()
-			if a.Project != a.management.Pins[19].Directory || a.managementBindingsOpen || a.managementLoading == busy {
+			if a.Project != a.management.Pins[19].Directory || a.managementLoading == busy {
 				t.Fatal("selection changed scope incorrectly or did not respect collection busy state")
 			}
 			target := a.text("project")
@@ -653,7 +643,7 @@ func TestManagementBoundDirectoryLoadsAndFocusesSelectedProject(t *testing.T) {
 			if a.focusTarget != "overview-untouched" || a.management.Scope.Project == a.Project {
 				t.Fatal("management stole overview focus or relabelled old scope")
 			}
-			info, _ = tt.Access(target)
+			info, _ := tt.Access(target)
 			if info.Bounds.Y < 0 || info.Bounds.Y+info.Bounds.H > 650 {
 				t.Fatal("return focus is offscreen", info)
 			}
@@ -689,13 +679,16 @@ func TestManagementCollapsedProjectBinding(t *testing.T) {
 			if !tt.HasText("固定の内容、"+filepath.Base(pin.Directory)) || !tt.HasText("ツリーモード / main") || !tt.HasText("codex / side") || !tt.HasText("claude / main") {
 				t.Fatal("collapsed Project omits the recorded mode, profile or accounts")
 			}
-			if tt.HasText(pin.Stores["codex"]) || tt.HasText(a.text("chooseProject")) {
-				t.Fatal("collapsed Project shows inventory details or a redundant selection action")
+			if !tt.HasText(pin.Stores["codex"]) {
+				t.Fatal("the bindings table omits the recorded store")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "この作業先を選択、"+pin.Directory); ok {
+				t.Fatal("the selected binding offers a redundant selection action")
 			}
 			a.setProject(filepath.Join(pin.Directory, "nested"))
 			tt.Frame()
 			const missing = "この取得結果に、選択したパスと完全一致する固定はありません。"
-			if _, ok := tt.AccessByRole(ui.RoleStatus, missing); !ok || !tt.HasText(a.text("partial")) || tt.HasText("ツリーモード / main") || calls.Load() != 0 {
+			if _, ok := tt.AccessByRole(ui.RoleStatus, missing); !ok || !tt.HasText(a.text("partial")) || tt.HasText("固定の内容、"+filepath.Base(pin.Directory)) || calls.Load() != 0 {
 				t.Fatal("nested project lacked scoped guidance, retained another directory's record or invoked IO", tt.Texts())
 			}
 			if !tt.HasText(a.text("inventoryContext")+": "+inventory.InventoryDir) ||
@@ -749,7 +742,7 @@ func TestManagementProjectBoundAccountRoute(t *testing.T) {
 	tt.KeyRepeat(0, ui.KeySpace)
 	tt.KeyUp(ui.KeySpace)
 	if a.managementSection != managementProject || a.Project != pin.Directory || a.management != snapshot ||
-		a.managementScope() != scope || a.managementBindingsOpen || !tt.Focused(link) {
+		a.managementScope() != scope || !tt.Focused(link) {
 		t.Fatal("holding Back did not restore the original Project scope, disclosure and focus")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -770,7 +763,7 @@ func TestManagementUnavailableBindingsStayVisible(t *testing.T) {
 	a.management.PinsState = "unavailable"
 	tt := ui.NewTester(a.ManagementView, 820, 650)
 	label := fmt.Sprintf(a.text("projectBindingsCount"), 0)
-	if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !tt.HasText(a.text("unavailable")) || tt.HasText(a.text("noEntries")) {
+	if !tt.HasText(label) || !tt.HasText(a.text("unavailable")) || tt.HasText(a.text("noEntries")) {
 		t.Fatal("unavailable collapsed inventory presented as successful empty result")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "This reading has no exact binding for the selected directory."); ok {
@@ -960,15 +953,16 @@ func TestInlineSettingsLayout(t *testing.T) {
 				}
 			}
 			source, hasSource := tt.AccessByRole(ui.RoleHeading, a.text("overviewSource"))
-			state, hasState := tt.AccessByRole(ui.RoleStatus, a.overviewSourceLabel())
-			if !hasSource || !hasState || state.Bounds.X != source.Bounds.X || state.Bounds.Y < source.Bounds.Y+source.Bounds.H {
-				t.Fatalf("source status must sit below its label at width %d, scale %.1f: %v, %v", width, scale, source.Bounds, state.Bounds)
+			cliChoice, hasCLI := tt.AccessByRole(ui.RoleButton, "CLI の記録")
+			demoChoice, hasDemo := tt.AccessByRole(ui.RoleButton, "架空のデモ")
+			if !hasSource || !hasCLI || !hasDemo || cliChoice.Current != ui.CurrentItem || demoChoice.Current != ui.CurrentNone {
+				t.Fatalf("the source choice must name both sources with the CLI selected at width %d, scale %.1f: %v, %v", width, scale, cliChoice, demoChoice)
 			}
-			sourceAction, hasSourceAction := tt.AccessByRole(ui.RoleButton, a.text("useDemo"))
-			collectionAction, hasCollectionAction := tt.AccessByRole(ui.RoleButton, a.text("collectionStart"))
-			if !hasSourceAction || !hasCollectionAction || sourceAction.Bounds.X != collectionAction.Bounds.X ||
-				(sourceAction.Bounds.Y >= state.Bounds.Y+state.Bounds.H) != (width < 400 || scale > 1) {
-				t.Fatalf("expected aligned actions alongside their settings at width %d, scale %.1f: %v, %v", width, scale, sourceAction.Bounds, collectionAction.Bounds)
+			for _, choice := range []ui.AccessInfo{cliChoice, demoChoice} {
+				if choice.Offscreen || choice.Bounds.X < 0 || choice.Bounds.X+choice.Bounds.W > float32(width) ||
+					choice.Bounds.Y+choice.Bounds.H <= source.Bounds.Y {
+					t.Fatalf("source choice outside the pane at width %d, scale %.1f: %v", width, scale, choice.Bounds)
+				}
 			}
 			if width >= 740 && scale == 1 {
 				heading, ok := tt.AccessByRole(ui.RoleHeading, a.text("theme"))
@@ -985,9 +979,9 @@ func TestInlineSettingsLayout(t *testing.T) {
 			if width == 360 && scale > 1 {
 				a.live = false
 				tt.Frame()
-				read, found := tt.AccessByRole(ui.RoleButton, a.text("readCompact"))
+				read, found := tt.AccessByRole(ui.RoleButton, "CLI の記録")
 				if !found || read.Offscreen || read.Bounds.X+read.Bounds.W > float32(width) {
-					t.Fatalf("the second source action must fit while accounts are pending: %+v", read)
+					t.Fatalf("the CLI source choice must fit while accounts are pending: %+v", read)
 				}
 			}
 			if calls.Load() != 0 {

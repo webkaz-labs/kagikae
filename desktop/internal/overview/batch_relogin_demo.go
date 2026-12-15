@@ -92,7 +92,7 @@ func (d *batchReloginDemo) selectionView(c *ui.Context) {
 	ui.Text(c, title).Bold().Role(ui.RoleHeading).Level(3)
 	ui.CheckboxGroup(c, d.text("Select all", "すべて選択"), func() {
 		// The demo's card insets the table by its padding on both sides.
-		if accountsTableFits(c, 2*t.Space(3)) {
+		if managementTableFits(c, accountsTableMinWidth, 2*t.Space(3)) {
 			d.selectionTable(c)
 		} else {
 			d.selectionCards(c)
@@ -149,13 +149,13 @@ func (d *batchReloginDemo) selectionTable(c *ui.Context) {
 func (d *batchReloginDemo) selectionCards(c *ui.Context) {
 	for i, account := range batchReloginAccounts {
 		view, ok := d.table.views[account.key]
-		accountsCardFrame(c, account.key).Children(func() {
-			accountsCardPart(c, 0, func() { d.selectionCheckbox(c, i) })
+		tableCardFrame(c, account.key).Children(func() {
+			tableCardPart(c, 0, func() { d.selectionCheckbox(c, i) })
 			if !ok {
 				return
 			}
-			accountsCardPart(c, 1, view.state)
-			accountsCardPart(c, 2, func() { accountsDeadlineCardPart(c, d.table.columns[2].title, view.deadline) })
+			tableCardPart(c, 1, view.state)
+			tableCardPart(c, 2, func() { tableCardTitled(c, d.table.columns[2].title, view.deadline) })
 		})
 	}
 }

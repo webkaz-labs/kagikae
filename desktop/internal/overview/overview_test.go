@@ -959,7 +959,13 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 			}{
 				{"managementAccount", "", []string{a.text("managementDemo"), a.authBadge(a.Accounts[1])}},
 				{"managementTool", "directories", []string{a.text("globalRecorded") + ": main", a.text("definitionUnconnected")}},
-				{"managementProject", "bindingStorePaths", []string{"~/code/side-project", "claude / side", "shared", "isolated", a.text("missingFixture")}},
+				{"managementProject", "", []string{
+					"~/code/side-project", "claude / side", "shared", "isolated",
+					map[bool]string{false: "No store", true: "保存先なし"}[japanese],
+					map[bool]string{false: "Store", true: "保存先"}[japanese],
+					"~/.local/share/kagikae/isolation/demo-side/claude/shared",
+					"~/.local/share/kagikae/isolation/demo-main/claude/isolated/main/config",
+				}},
 				{"managementApp", "settingsLocation", []string{"~/.config/kagikae/config.toml"}},
 			} {
 				openManagementTab(t, mt, a, section.label)

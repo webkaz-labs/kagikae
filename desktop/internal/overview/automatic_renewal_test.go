@@ -1014,7 +1014,7 @@ func TestSettingsRenewalActionAlignment(t *testing.T) {
 				if _, shown := view.AccessByRole(ui.RoleTooltip, full); !shown {
 					t.Fatal("hovering the watcher status did not reveal its full text")
 				}
-				for _, key := range []string{"useDemo", "collectionStart", "collectionStop"} {
+				for _, key := range []string{"collectionStart", "collectionStop"} {
 					if key == "collectionStop" {
 						a.collectionEnabled = true
 						a.collectionState = "collecting"

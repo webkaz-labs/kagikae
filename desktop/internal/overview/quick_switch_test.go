@@ -1279,8 +1279,6 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				a.chooseFilter("codex")
 				a.selected = "codex/main"
 				a.Project = project
-				ordinaryOpen := project != ""
-				a.managementBindingsOpen = ordinaryOpen
 				result := &switchOutcome{Target: switchTarget{Tool: "codex", Account: "side"}, Confirmed: true, Applied: true}
 				a.switchResult = result
 				scope := a.managementScope()
@@ -1297,7 +1295,7 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 					a.Accounts = append(a.Accounts, row)
 				}
 				overview := ui.NewTester(a.View, width, 500)
-				destination, focus := a.text("quickSwitchDirectoryList"), fmt.Sprintf(a.text("projectBindingsCount"), 2)
+				destination, focus := a.text("quickSwitchDirectoryList"), "この作業先を選択、/code/main-app"
 				if project != "" {
 					destination, focus = a.text("quickSwitchProjectBinding"), a.text("project")
 				}
@@ -1322,7 +1320,7 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				if !opened || a.managementLoading || a.managementSection != managementProject || !management.Focused(focus) || !management.HasText(a.text("switchBindingContext")) {
 					t.Fatal("destination or focus was lost", management.Texts(), focus)
 				}
-				if management.HasText("独立モード / main") != (project == "") || management.HasText("独立モード / side") != (project == "" || project == "/code/side-project") || management.HasText(a.text("projectBindingAbsent")) != (project == "/code/side-project/nested") {
+				if !management.HasText("独立モード / main") || !management.HasText("独立モード / side") || management.HasText(a.text("projectBindingAbsent")) != (project == "/code/side-project/nested") {
 					t.Fatal("recorded inventory was presented under the wrong project", management.Texts())
 				}
 				if management.HasText(a.text("storeUninspected")) {
@@ -1341,9 +1339,8 @@ func TestQuickSwitchBindingNavigation(t *testing.T) {
 				}
 				chooseOverviewCommand(t, overview, a, a.text("managementProject"))
 				management.Frame()
-				disclosure, ok := management.AccessByRole(ui.RoleDisclosure, fmt.Sprintf(a.text("projectBindingsCount"), 2))
-				if !ok || disclosure.Expanded != ordinaryOpen || management.HasText(a.text("switchBindingContext")) {
-					t.Fatal("palette Project inherited the switch route's disclosure state", disclosure)
+				if management.HasText(a.text("switchBindingContext")) {
+					t.Fatal("palette Project inherited the switch route's context")
 				}
 			})
 		}

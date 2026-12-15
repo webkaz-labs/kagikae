@@ -102,7 +102,6 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 }
 
 func (a *App) switchModeView(c *ui.Context, target switchTarget, disabled bool) ui.Element {
-	t := c.Theme()
 	modes := [...]switchMode{switchShared, switchIsolated}
 	selected := 0
 	if target.Mode == switchIsolated {
@@ -110,26 +109,13 @@ func (a *App) switchModeView(c *ui.Context, target switchTarget, disabled bool) 
 	}
 	labels := [...]string{a.text("switchModeShared"), a.text("switchModeIsolated")}
 	parts := ui.SegmentedBase(c, &selected, len(modes))
-	parts.Track.Label(a.text("switchModeLabel")).Padding(t.Space(.5)).Gap(t.Space(.5)).
-		Radius(t.Radius).Background(t.Surface).Border(1, t.Border).
+	choiceTrack(c, parts.Track.Label(a.text("switchModeLabel"))).
 		OnChange(func() { a.setSwitchMode(modes[selected]) }).Children(func() {
 		for i, label := range labels {
 			option := target
 			option.Mode = modes[i]
-			choice := parts.Segment(i).Label(label).Disabled(disabled || !option.eligible()).
-				Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius)
-			isSelected := i == selected
-			if isSelected {
-				choice.Background(t.Background).Border(1, t.Border)
-			}
-			choice.Children(func() {
-				ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-					if isSelected {
-						ui.Icon(c, actionIcons["check"]).Size(14, 14).AccessHidden(true)
-					}
-					ui.Text(c, label).SingleLine().FontSize(t.Rem(.85))
-				})
-			})
+			choice := parts.Segment(i).Label(label).Disabled(disabled || !option.eligible())
+			choiceOption(c, choice, label, i == selected)
 		}
 	})
 	return parts.Track

@@ -188,3 +188,62 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 	})
 	return table
 }
+
+// choiceTrack styles the track that holds the buttons of a choice between a
+// few named options.
+func choiceTrack(c *ui.Context, track ui.Element) ui.Element {
+	t := c.Theme()
+	return track.Padding(t.Space(.5)).Gap(t.Space(.5)).Radius(t.Radius).Background(t.Surface).Border(1, t.Border)
+}
+
+// choiceOption styles one option of a choice and draws its label: the
+// selected option is raised and shows a check mark.
+func choiceOption(c *ui.Context, option ui.Element, label string, selected bool) {
+	t := c.Theme()
+	option.Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius)
+	if selected {
+		option.Background(t.Background).Border(1, t.Border)
+	}
+	option.Children(func() {
+		ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			if selected {
+				ui.Icon(c, actionIcons["check"]).Size(14, 14).AccessHidden(true)
+			}
+			ui.Text(c, label).SingleLine().FontSize(t.Rem(.85))
+		})
+	})
+}
+
+// managementTableFits reports whether a table of minWidth has its width in
+// the management window at standard text size. inset is the width a
+// surrounding card takes on both sides.
+func managementTableFits(c *ui.Context, minWidth, inset float32) bool {
+	return managementContentFits(c, minWidth+inset)
+}
+
+// tableCardStack is the column of cards that stands in for a table at narrow
+// widths or larger text; the caller labels it and draws the cards.
+func tableCardStack(c *ui.Context, key string) ui.Element {
+	return ui.Column(c.Key(key)).FillWidth().Gap(c.Theme().Space(1.5))
+}
+
+// tableCardFrame is the frame of one row's card, the stacked form of a table
+// row.
+func tableCardFrame(c *ui.Context, key string) ui.Element {
+	t := c.Theme()
+	return ui.Column(c.Key(key)).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
+		Background(t.Background).Radius(t.Radius)
+}
+
+// tableCardPart is one column's content in a card; its key is the column
+// index, as in the table's cells.
+func tableCardPart(c *ui.Context, column int, draw func()) {
+	ui.Column(c.Key(column)).FillWidth().MinWidth(0).Gap(c.Theme().Space(.25)).AlignItems(ui.Start).Children(draw)
+}
+
+// tableCardTitled draws a column's small title above its value in a card.
+func tableCardTitled(c *ui.Context, title string, value func()) {
+	t := c.Theme()
+	ui.Text(c, title).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+	value()
+}

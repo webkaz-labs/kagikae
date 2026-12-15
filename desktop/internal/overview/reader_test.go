@@ -555,9 +555,6 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	checkRequests(project)
-	if err := tt.Click(bindingsLabel); err != nil {
-		t.Fatal(err)
-	}
 	for _, text := range []string{a.text("partial"), filepath.Join(root, "recorded-store"), a.text("storeUninspected")} {
 		if !tt.HasText(text) {
 			t.Fatalf("live management omitted %q", text)
@@ -760,14 +757,11 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 			t.Fatal("tool-only CLI view exposed synthetic account details", text)
 		}
 	}
-	if err := tt.Click(fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))); err != nil {
-		t.Fatal(err)
-	}
 	if !tt.HasText("claude / side") {
 		t.Fatal("tool-only view lost unknown attribution or CLI binding")
 	}
 	openManagementTab(t, tt, a, "managementApp")
-	if !tt.HasText(a.text("demoCompact")) || !tt.HasText(a.text("liveCompact")) {
+	if !tt.HasText(a.text("sourceChoiceDemo")) || !tt.HasText(a.text("liveCompact")) {
 		t.Fatal("App settings should distinguish demo quota from CLI configuration locations")
 	}
 	openManagementTab(t, tt, a, "managementAccount")

@@ -182,9 +182,7 @@ func (a *App) requestManagementFor(section managementSection, account, origin st
 	case "accounts-open":
 		a.managementFocusTarget = "managementAccount"
 	case "manage":
-		if !a.managementIsCLI() {
-			a.managementFocusTarget = "management-bindings"
-		} else if a.Reader != nil {
+		if a.managementIsCLI() && a.Reader != nil {
 			a.managementFocusTarget = "project"
 		}
 	}
@@ -253,13 +251,12 @@ func (a *App) requestSwitchBindings() {
 	}
 	a.setManagementSection(managementProject)
 	a.managementOrigin = switchBindingsKey
-	a.switchBindingsOpen = !absolutePath(a.Project)
 	a.managementFocusTarget = "project"
-	if a.switchBindingsOpen {
+	if !absolutePath(a.Project) {
 		switch {
-		case a.management != nil:
-			a.managementFocusTarget = "management-bindings"
-		case !a.managementLoading && !a.collectionBusy:
+		case a.management != nil && len(a.management.Pins) > 0:
+			a.managementFocusTarget = bindingChooseFocus(a.management.Pins[0].Directory)
+		case a.management == nil && !a.managementLoading && !a.collectionBusy:
 			a.managementFocusTarget = projectReadFocus
 		}
 	}
@@ -859,29 +856,22 @@ func (a *App) managementSelectedAccount() Account {
 	return Account{}
 }
 
+// fixtureBindings shows the demo bindings in the Project table. A binding
+// whose store is absent keeps the path it would use below the state word.
 func (a *App) fixtureBindings(c *ui.Context) {
-	t := c.Theme()
+	rows := make([]bindingRow, 0, len(a.fixture.pins))
 	for _, pin := range a.fixture.pins {
-		projectBindingRow(c, pin.directory, pin.directory, func() {
-			ui.Text(c, "claude / "+pin.account).FontSize(t.Rem(.85))
-			if !a.Japanese {
-				// The mark between the account and its mode is a visual divider only.
-				ui.Text(c, strings.TrimSpace(a.separator())).TextColor(t.TextMuted).AccessHidden(true)
-			}
-			ui.Text(c, a.text("bindingMode:"+pin.mode)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-			if pin.missing {
-				ui.Text(c, a.text("missingFixture")).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)
-			}
+		state := storeListed
+		if pin.missing {
+			state = storeMissing
+		}
+		rows = append(rows, bindingRow{
+			state:     state,
+			directory: pin.directory, accounts: []string{"claude / " + pin.account},
+			mode: a.text("bindingMode:" + pin.mode), stores: []bindingStore{{path: pin.store}},
 		})
 	}
-	a.managementBindingToggle(c, a.text("bindingStorePaths"), &a.managementBindingsOpen)
-	if a.managementBindingsOpen {
-		for _, pin := range a.fixture.pins {
-			ui.Text(c, pin.directory).FontSize(t.Rem(.85)).Bold()
-			ui.Text(c, pin.store).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
-		ui.Text(c, a.text("pathFixture")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	}
+	a.bindingsTable(c, a.text("projectBindings"), rows, a.text("pathFixture"))
 }
 
 func (a *App) managementEnabled() bool { return !a.live || a.Reader != nil }

@@ -897,16 +897,12 @@ func (a *App) managementProjectView(c *ui.Context) {
 	if retained {
 		a.managementInventoryContext(c, result.InventoryDir, inventoryAt)
 	}
-	open := &a.managementBindingsOpen
-	if fromSwitch {
-		open = &a.switchBindingsOpen
-	}
 	selected := absolutePath(a.Project)
 	found := false
 	if selected {
 		for _, pin := range result.Pins {
 			if pin.Directory == a.Project {
-				a.connectedProjectBinding(c, pin, !fromSwitch, nil)
+				a.connectedProjectBinding(c, pin, !fromSwitch)
 				found = true
 			}
 		}
@@ -915,32 +911,47 @@ func (a *App) managementProjectView(c *ui.Context) {
 		}
 		a.projectPinPreviewView(c)
 	}
-	a.managementBindingToggle(c, fmt.Sprintf(a.text("projectBindingsCount"), len(result.Pins)), open)
-	if !*open {
-		return
-	}
+	rows := make([]bindingRow, 0, len(result.Pins))
 	for _, pin := range result.Pins {
-		if selected && pin.Directory == a.Project {
-			continue
-		}
-		a.connectedProjectBinding(c, pin, false, func() {
-			a.setProject(pin.Directory)
-			a.managementProjectEditing = false
-			*open = false
-			a.managementScroll = ui.ScrollState{}
-			a.managementFocusTarget = projectReadFocus
-			if a.canReadManagement() || a.managementLoading || a.mutationRunning() || a.collectionBusy {
-				a.managementFocusTarget = "project"
-			}
-		})
+		rows = append(rows, a.liveBindingRow(pin, selected && pin.Directory == a.Project))
 	}
+	a.bindingsTable(c, fmt.Sprintf(a.text("projectBindingsCount"), len(result.Pins)), rows, a.text("storeUninspected"))
 	if len(result.Pins) == 0 && result.PinsState != "unavailable" {
 		ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
 	}
 	if !retained {
 		a.managementInventoryContext(c, result.InventoryDir, inventoryAt)
 	}
-	a.projectBindingDetails(c, result)
+}
+
+// liveBindingRow is one recorded binding as a table row. The selected
+// directory's own actions sit in its card above the table, so its row has none.
+func (a *App) liveBindingRow(pin binding, selected bool) bindingRow {
+	row := bindingRow{directory: pin.Directory, mode: a.text("bindingMode:" + pin.Mode), selected: selected}
+	if pin.Profile != "" {
+		row.mode += " / " + pin.Profile
+	}
+	for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
+		row.accounts = append(row.accounts, tool+" / "+pin.Accounts[tool])
+		if path := pin.Stores[tool]; path != "" {
+			row.stores = append(row.stores, bindingStore{tool: tool, path: path})
+		}
+	}
+	if len(row.stores) == 0 {
+		row.state = storeUnrecorded
+	}
+	if !selected {
+		row.choose = func() {
+			a.setProject(pin.Directory)
+			a.managementProjectEditing = false
+			a.managementScroll = ui.ScrollState{}
+			a.managementFocusTarget = projectReadFocus
+			if a.canReadManagement() || a.managementLoading || a.mutationRunning() || a.collectionBusy {
+				a.managementFocusTarget = "project"
+			}
+		}
+	}
+	return row
 }
 
 func (a *App) projectReadControl(c *ui.Context) ui.Element {
@@ -1000,7 +1011,7 @@ func projectBindingRow(c *ui.Context, title, directory string, summary func()) {
 	ui.Divider(c)
 }
 
-func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool, choose func()) {
+func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool) {
 	t := c.Theme()
 	title := pin.Directory
 	if compact {
@@ -1033,51 +1044,6 @@ func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool, 
 			mode += " / " + pin.Profile
 		}
 		ui.Text(c, mode).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		if choose != nil {
-			label := a.text("chooseProject")
-			actionButtonBase(c.Key("project:"+pin.Directory), "folder", label, true).
-				Label(a.joinParts(label, pin.Directory)).Tooltip(pin.Directory).HandleInput(ignoreRepeatedActivation).OnClick(choose)
-		}
-	})
-}
-
-func (a *App) projectBindingDetails(c *ui.Context, result *managementResult) {
-	t := c.Theme()
-	hasStores := false
-	for _, pin := range result.Pins {
-		heading := false
-		for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
-			path := pin.Stores[tool]
-			if path == "" {
-				continue
-			}
-			if !heading {
-				ui.Text(c, pin.Directory).FontSize(t.Rem(.85)).Bold()
-				heading = true
-				hasStores = true
-			}
-			ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-				ui.Text(c, tool).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				ui.Text(c, path).MinWidth(0).MaxWidthPercent(100).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Selectable()
-			})
-		}
-	}
-	if hasStores {
-		ui.Text(c, a.text("storeUninspected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	}
-}
-
-func (a *App) managementBindingToggle(c *ui.Context, label string, open *bool) {
-	t := c.Theme()
-	ui.ButtonBase(c.Key("management-bindings")).Role(ui.RoleDisclosure).FillWidth().Justify(ui.Start).Padding(t.Space(1)).Radius(t.Radius).Label(label).FocusBind(&a.managementFocusTarget, "management-bindings").Expanded(*open).OnClick(func() { *open = !*open }).Children(func() {
-		ui.Row(c).Gap(t.Space(1)).Children(func() {
-			angle := float32(180)
-			if *open {
-				angle = -90
-			}
-			ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(angle).AccessHidden(true)
-			ui.Text(c, label).Bold()
-		})
 	})
 }
 

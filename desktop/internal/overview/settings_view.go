@@ -42,16 +42,7 @@ func (a *App) appSettingsControls(c *ui.Context) {
 	})
 	busy := a.mutationRunning() || a.collectionBusy
 	a.managementSurface(c, ui.Column(c.Key("source-group"))).Children(func() {
-		settingsIconRow(c.Key("settings-source-row"), a.text("overviewSource"), 2, func() {
-			ui.Text(c, a.overviewSourceLabel()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
-		}, func() {
-			if a.cliIntent || a.live || a.managementCLI {
-				managementIconAction(c.Key("settings-demo"), "mark", a.text("useDemo")).Disabled(busy).OnClick(func() { a.refresh(false) })
-			}
-			if !a.live && (a.LiveSource != nil || a.Reader != nil) {
-				managementIconAction(c.Key("settings-cli"), "sessions", a.text("readCompact")).Disabled(a.loading || busy).OnClick(func() { a.refresh(true) })
-			}
-		})
+		a.overviewSourceChoice(c.Key("settings-source-row"), busy)
 		if a.Collector != nil {
 			a.collectionSettingsControls(c, busy)
 		}
@@ -73,6 +64,64 @@ func (a *App) appSettingsControls(c *ui.Context) {
 			}
 		})
 	}
+}
+
+// overviewSourceChoice chooses between the CLI reading and the synthetic demo
+// with both names visible, as two buttons that switch only when pressed: an
+// arrow key must not discard the current readings. The button of the source
+// that is not selected does what the former switch and read actions did; a
+// source that cannot be chosen is disabled. With no source to choose, only the
+// state shows.
+func (a *App) overviewSourceChoice(c *ui.Context, busy bool) {
+	t := c.Theme()
+	cliSelected := a.cliIntent || a.live
+	// Management can hold a CLI reading while the overview shows the demo.
+	demoAvailable := cliSelected || a.managementCLI
+	cliAvailable := !a.live && (a.LiveSource != nil || a.Reader != nil)
+	choosable := demoAvailable || cliAvailable
+	var status func()
+	if !choosable || a.localQuotaOnly() {
+		status = func() {
+			ui.Text(c, a.overviewSourceLabel()).MinWidth(0).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		}
+	}
+	label := a.text("overviewSource")
+	settingsRow(c, label, 2, status, func() {
+		if !choosable {
+			return
+		}
+		choiceTrack(c, ui.Row(c.Key("settings-source-choice")).Role(ui.RoleGroup).Label(label)).Children(func() {
+			a.sourceChoiceButton(c, "settings-cli", a.text("liveCompact"), cliSelected,
+				!cliSelected && (a.loading || busy || !cliAvailable), func() { a.refresh(true) })
+			a.sourceChoiceButton(c, "settings-demo", a.text("sourceChoiceDemo"), !cliSelected,
+				cliSelected && busy, func() { a.refresh(false) })
+		})
+		if cliSelected && cliAvailable {
+			// The CLI is the chosen source but has no reading yet (a failed or
+			// pending read): the chosen button does nothing, so say how to retry.
+			actionButton(c.Key("settings-cli-retry"), "refresh", a.text("readCompact"), true).
+				Disabled(a.loading || busy).OnClick(func() { a.refresh(true) })
+		}
+		if !cliSelected && a.managementCLI {
+			actionButton(c.Key("settings-demo-return"), "mark", a.text("useDemo"), true).
+				Disabled(busy).OnClick(func() { a.refresh(false) })
+		}
+	})
+}
+
+// sourceChoiceButton is one button of the source choice. The selected one
+// shows a check mark and is current; pressing it again does nothing.
+func (a *App) sourceChoiceButton(c *ui.Context, key, label string, selected, disabled bool, switchTo func()) {
+	button := ui.ButtonBase(c.Key(key)).Label(label).Disabled(disabled).
+		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+		if !selected {
+			switchTo()
+		}
+	})
+	if selected {
+		button.Current(ui.CurrentItem)
+	}
+	choiceOption(c, button, label, selected)
 }
 
 func settingsRow(c *ui.Context, label string, level int, status, controls func()) {

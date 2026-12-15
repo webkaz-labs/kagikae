@@ -8,6 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// radioHelpIndent is the indent, in spaces, that puts a radio's help line
+// under its label rather than under the radio mark.
+const radioHelpIndent = 5.5
+
 func (a *App) menuBarQuotaSettings(c *ui.Context) {
 	if a.menuBarQuotaPrefs == nil {
 		return
@@ -39,8 +43,9 @@ func (a *App) menuBarQuotaSettings(c *ui.Context) {
 					{menuBarQuotaFixed, "menuBarQuotaFixed"},
 				} {
 					key := "settings-menu-bar-quota:" + string(option.mode)
+					help := a.text(option.key + ":help")
 					ui.Radio(row.Key(key), &mode, option.mode, a.text(option.key)).
-						FocusBind(&a.managementFocusTarget, key).OnChange(func() {
+						Description(help).FocusBind(&a.managementFocusTarget, key).OnChange(func() {
 						a.menuBarQuotaDraft = ""
 						if mode == menuBarQuotaLogo {
 							a.setMenuBarQuotaTarget(menuBarQuotaTarget{Mode: mode})
@@ -48,8 +53,11 @@ func (a *App) menuBarQuotaSettings(c *ui.Context) {
 							a.menuBarQuotaDraft = mode
 						}
 					})
+					// The line sits under its radio, indented past the radio mark.
+					ui.Text(row.Key(key+":help"), help).MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).
+						Padding(0, 0, 0, t.Space(radioHelpIndent)).AccessHidden(true)
 				}
-			}).Row().Wrap().Label(label)
+			}).Label(label)
 			if mode == menuBarQuotaActive || mode == menuBarQuotaFixed {
 				a.menuBarQuotaPicker(row, mode, current)
 				if mode == current.Mode {

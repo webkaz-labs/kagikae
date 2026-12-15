@@ -96,7 +96,7 @@ func (a *App) managementAccountsTable(c *ui.Context) {
 	}
 	title := a.text("accountsTableTitle")
 	a.managementAccountPanel(c, "key", title, c.Theme().TextMuted, func() {
-		if accountsTableFits(c, 0) {
+		if managementTableFits(c, accountsTableMinWidth, 0) {
 			a.accountsTable(c, title, views)
 		} else {
 			a.accountsCards(c, views)
@@ -123,39 +123,12 @@ func (a *App) batchReloginTable(c *ui.Context) batchReloginTable {
 // only those (the batch re-login demo) takes the leading three.
 func (a *App) accountsColumns() []tableColumn {
 	return []tableColumn{
-		{a.text("accountsColumnAccount"), 1.4},
+		{a.text("tableColumnAccount"), 1.4},
 		{a.text("accountsColumnState"), 1.3},
 		{a.text("accountsColumnDeadline"), 1.1},
 		{a.text("accountsColumnActive"), 1.1},
-		{a.text("accountsColumnActions"), .8},
+		{a.text("tableColumnActions"), .8},
 	}
-}
-
-// accountsTableFits reports whether the account-state table has its width at
-// standard text size. inset is the width a surrounding card takes on both sides.
-func accountsTableFits(c *ui.Context, inset float32) bool {
-	return managementContentFits(c, accountsTableMinWidth+inset)
-}
-
-// accountsCardFrame is the frame of one account's card, the stacked form of a
-// table row.
-func accountsCardFrame(c *ui.Context, key string) ui.Element {
-	t := c.Theme()
-	return ui.Column(c.Key(key)).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
-		Background(t.Background).Radius(t.Radius)
-}
-
-// accountsCardPart is one column's content in a card; its key is the column
-// index, as in the table's cells.
-func accountsCardPart(c *ui.Context, column int, draw func()) {
-	ui.Column(c.Key(column)).FillWidth().Gap(c.Theme().Space(.25)).AlignItems(ui.Start).Children(draw)
-}
-
-// accountsDeadlineCardPart draws the deadline's small heading above its value.
-func accountsDeadlineCardPart(c *ui.Context, title string, deadline func()) {
-	t := c.Theme()
-	ui.Text(c, title).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
-	deadline()
 }
 
 // accountsTable gives one row per account; its row, cell and table keys match
@@ -190,21 +163,20 @@ func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView
 
 // accountsCards stacks one card per account at narrow widths or larger text.
 func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
-	t := c.Theme()
-	ui.Column(c.Key("accounts-table")).FillWidth().Gap(t.Space(1.5)).Children(func() {
+	tableCardStack(c, "accounts-table").Children(func() {
 		for _, v := range views {
-			card := accountsCardFrame(c, v.row.key())
+			card := tableCardFrame(c, v.row.key())
 			if v.inspected {
 				card.Border(1, a.periodOutline(c))
 			}
 			card.Children(func() {
-				accountsCardPart(c, 0, v.identity)
-				accountsCardPart(c, 1, v.state)
-				accountsCardPart(c, 2, func() { accountsDeadlineCardPart(c, a.text("accountsColumnDeadline"), v.deadline) })
+				tableCardPart(c, 0, v.identity)
+				tableCardPart(c, 1, v.state)
+				tableCardPart(c, 2, func() { tableCardTitled(c, a.text("accountsColumnDeadline"), v.deadline) })
 				if globalMarked(v.row) {
-					accountsCardPart(c, 3, v.active)
+					tableCardPart(c, 3, v.active)
 				}
-				accountsCardPart(c, 4, v.actions)
+				tableCardPart(c, 4, v.actions)
 			})
 		}
 	})

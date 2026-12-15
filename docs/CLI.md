@@ -917,13 +917,19 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   open conversations read: not the real user settings, the global login item or
   `~/.claude.json`. The child's `CLAUDE_CONFIG_DIR` names the directory of that
   managed login, the private configuration directory `kae run claude <account>`
-  uses, which kae prepares and checks as that launch does before the backup: its
+  uses. Before the backup kae prepares it under that launch's leases with that
+  launch's preparation (the links, the check of authentication settings, inherited
+  approvals and trust, the recheck of the selection), but not that launch's sign-in
+  status check or its refusal of authentication overrides in the environment: its
   own `.claude.json` keeps Claude's account record, existing settings, saved
   projects and sessions are linked from the normal Claude home, and approvals,
   trust and user-scope MCP definitions are inherited
   ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). A preparation that
   fails stops the run with that launch's exit, such as `4` (`lock_busy`) while
   the workspace still needs trust inheritance and other launches of the account run.
+  Under the explicit macOS file driver the run holds the account's native lease
+  exclusively until the child exits, so a quota read of the managed store or the
+  maintenance job's deadline check returns `lock_busy` meanwhile.
   When the user's own `CLAUDE_CONFIG_DIR` (not a kae home) is set, the child keeps
   it instead and only the credential variable points at the login. kae passes a
   `claude` child `--settings` whose `env` names that login in
@@ -1000,7 +1006,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   `CLAUDE_SECURESTORAGE_CONFIG_DIR`, so it runs in the login's directory on the
   run's login. With the user's own `CLAUDE_CONFIG_DIR`, or once a process removes
   those variables, it runs on the login the real user settings name (the kae shell
-  function's `claude` still reaches the run's login). A wrapper `claude` ahead of the real one on `PATH`
+  function's `claude` still reaches the run's login). Under the user's own
+  `CLAUDE_CONFIG_DIR` kae does not prepare the login's directory, so a `claude`
+  the entry starts there after a process removed that value runs without the
+  shared links. A wrapper `claude` ahead of the real one on `PATH`
   is what kae resolves as the real `claude`, so when it starts `claude` by name
   again, even after it removes its own directory from `PATH`, the entry starts the
   wrapper again each time until the 16-entry stop; such a wrapper has to start the

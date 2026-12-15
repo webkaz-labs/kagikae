@@ -2049,9 +2049,12 @@ The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
 model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
 A claude `kae run -s` names the same selected directory as its child's
-`CLAUDE_CONFIG_DIR` unless the user's own value is set, and prepares and checks it
-with the same steps and leases before the child starts, so the child's account
-record stays in that directory's `.claude.json` (§ kae run Semantics in
+`CLAUDE_CONFIG_DIR` unless the user's own value is set, and prepares it before the
+child starts under the same leases with the same preparation (links, authentication
+settings, inherited approvals and trust, the recheck of the selection), without
+the sign-in status check or the refusal of authentication overrides in the
+environment, so the child's account record stays in that directory's
+`.claude.json` (§ kae run Semantics in
 [CLI.md](CLI.md)).
 
 The opt-in `kae run -i --managed-login claude <account>` shares that selected

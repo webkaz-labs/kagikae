@@ -28,8 +28,9 @@
   when its `--settings` cannot be merged, or after 16 entries in one chain of
   processes. The child's `CLAUDE_CONFIG_DIR`, and that of a `claude` the entry starts
   without one, names the managed login's directory, the private configuration
-  directory `kae run claude <account>` uses, prepared and checked as that launch
-  does; a preparation that fails stops the run with that launch's exit. The child's
+  directory `kae run claude <account>` uses, prepared as that launch prepares it,
+  without its sign-in status check or its refusal of authentication overrides in
+  the environment; a preparation that fails stops the run with that launch's exit. The child's
   `claude` keeps its account record there, so `~/.claude.json` does not change
   during or after the run and kae writes nothing back. With the user's own
   `CLAUDE_CONFIG_DIR` the child keeps it; when the identity record there changed

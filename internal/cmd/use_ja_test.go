@@ -238,3 +238,15 @@ func TestEnvReportsAreLocalized(t *testing.T) {
 		})
 	})
 }
+
+// A re-login clause that ends a stale-credential detail keeps the full stop that
+// separates it from the next clause of doctor's credential_stale message.
+func TestStaleCredentialJoinedClauseKeepsTheFullStop(t *testing.T) {
+	l10ntest.UseJapanese(t)
+	info := freshness.Info{Known: true, ExpiresAt: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}
+	detail := staleCredentialDetail(info, "claude", "main", managedRoute(false))
+	got := l10n.Render(msgf("%s; %s", detail, msgf("managed launches through kae run %s %s still work: they use the account's managed login", "claude", "main")))
+	if !strings.Contains(got, "再ログイン: kae relogin claude main。kae run claude main の管理起動は") {
+		t.Errorf("joined stale detail: %q", got)
+	}
+}

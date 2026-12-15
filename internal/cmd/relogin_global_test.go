@@ -764,7 +764,7 @@ func TestGlobalLoginRemedyFollowsActiveness(t *testing.T) {
 		{loginRoute{active: false, managedClaude: true}, "run: kae relogin claude main", "再ログイン: kae relogin claude main", "--restore"},
 		// Elsewhere it names the global login, chosen by active-ness.
 		{loginRoute{active: true}, "run: kae relogin claude (captures", "再ログイン: kae relogin claude", "--restore"},
-		{loginRoute{active: false}, "run: kae add --restore claude main", "再ログイン: kae add --restore claude main", "kae relogin claude main"},
+		{loginRoute{active: false}, "run: kae add --restore claude main", "kae add --restore claude main を実行", "kae relogin claude main"},
 	} {
 		m := globalLoginRemedy(constants.ToolClaude, "main", tc.route)
 		if !strings.Contains(m.Error(), tc.en) || strings.Contains(m.Error(), tc.notEN) {

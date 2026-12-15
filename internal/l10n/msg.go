@@ -69,8 +69,9 @@ func Unstopped(m Msg) Msg {
 
 // Bare carries m, whose Japanese text ends in a command, so that a catalog format
 // placing it before a closing full stop ("%s。") renders it without that stop: a
-// "。" after a command breaks copying it (docs/L10N-JA.md § 対処の書き方). Error()
-// and JSON stay m's English text.
+// "。" after a command breaks copying it (docs/L10N-JA.md § 対処の書き方). Only a
+// full stop at the very end of the parent's text is dropped; one in the middle
+// stays. Error() and JSON stay m's English text.
 func Bare(m Msg) Msg {
 	if m.Empty() {
 		return m

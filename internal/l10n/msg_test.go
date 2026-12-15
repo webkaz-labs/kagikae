@@ -145,6 +145,7 @@ func TestBareKeepsAFullStopFromFollowingACommand(t *testing.T) {
 		"relogin: %s": "再ログイン: %s",
 		"detail: %s":  "詳細: %s",
 		"warn: %s":    "警告: %s。",
+		"mid: %s; %s": "%s。%s",
 	})
 	bare := Bare(Msgf("relogin: %s", "kae relogin claude main"))
 	nested := Msgf("detail: %s", bare)
@@ -156,6 +157,9 @@ func TestBareKeepsAFullStopFromFollowingACommand(t *testing.T) {
 	}
 	if got := Render(Msgf("warn: %s", Msgf("detail: %s", "x"))); got != "警告: 詳細: x。" {
 		t.Errorf("plain: %q", got)
+	}
+	if got := Render(Msgf("mid: %s; %s", bare, "next")); got != "再ログイン: kae relogin claude main。next" {
+		t.Errorf("mid-sentence stop: %q", got)
 	}
 	if bare.Error() != "relogin: kae relogin claude main" {
 		t.Errorf("English: %q", bare.Error())

@@ -97,7 +97,9 @@ func renderJapanese(format string, args []any) string {
 	}
 	out := fmt.Errorf(format, localized...).Error()
 	for _, text := range bare {
-		out = strings.ReplaceAll(out, text+"。", text)
+		if strings.HasSuffix(out, text+"。") {
+			out = strings.TrimSuffix(out, "。")
+		}
 	}
 	return out
 }

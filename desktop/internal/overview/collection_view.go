@@ -157,7 +157,7 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 	if advice := row.currentLaunchAdvice(now); advice != nil {
 		timedTextBy(c, func(form timeForm) string { return a.launchAdviceText(advice, form) }).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
-	ui.Column(c.Key("usage-current")).FillWidth().Gap(t.Space(1)).Children(func() {
+	ui.Column(c.Key("usage-periods")).FillWidth().Gap(t.Space(1)).Children(func() {
 		if len(current) == 0 && (len(pastWindows(row, now)) > 0 || row.openStatuslinePeriod(now) == nil) {
 			ui.Text(c, a.summary(row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		}
@@ -215,8 +215,8 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 // periodView draws the parts of one period's card.
 type periodView struct {
 	period detailPeriod
-	// identity draws the window name, which carries the period heading as its
-	// accessible name.
+	// identity draws the period heading, whose text is also its accessible
+	// name.
 	identity func()
 	// trend draws the window's small trend chart, when it has one.
 	trend func()
@@ -257,7 +257,7 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 		heading = a.joinParts(heading, a.text("forecastSelected"))
 	}
 	// The card shows the remaining capacity; the description ends with the
-	// usage.
+	// usage, which an old reading's heading already gives.
 	var lines []string
 	if chart := a.quotaChartDescription(hint, guide); chart != "" {
 		lines = append(lines, chart)
@@ -265,14 +265,14 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 	if p.folded {
 		lines = append(lines, p.reason)
 	}
-	description := strings.Join(append(lines, a.usageCellText(w, old, displayStale)), "\n")
+	if !old {
+		lines = append(lines, a.usageDescription(w))
+	}
+	description := strings.Join(lines, "\n")
 	v := periodView{period: p}
 	v.identity = func() {
 		ui.Text(c, heading).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.85)).
 			TextColor(meterColor(c, w, held)).Description(description).Tooltip(description)
-		if p.selected {
-			ui.Text(c, a.text("forecastSelected")).FontSize(t.Rem(.7)).TextColor(t.TextMuted).AccessHidden(true)
-		}
 	}
 	v.trend = func() {
 		if hint != "" {
@@ -298,7 +298,13 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 		if !showForecasts {
 			return
 		}
-		if p.eta > 0 && !fromOutlook {
+		if p.eta > 0 && fromOutlook {
+			// The period opened from Outlook states its estimate as text.
+			ui.Text(c, p.reason).FontSize(t.Rem(.8)).TextColor(t.Text).
+				Description(a.text("conditionalPace")).Tooltip(a.text("conditionalPace"))
+			return
+		}
+		if p.eta > 0 {
 			event := forecastEventKey(accountKey, row.Usage, w)
 			key := forecastEstimatePrefix + event
 			hint := a.joinParts(a.text("forecastJumpToEstimate"), a.text("forecastOverview"), a.text("conditionalPace"))
@@ -324,11 +330,12 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 		}
 	}
 	v.status = func() {
-		// Only a period that is not normal has a word. A stale reading, a
-		// failed read or a rejected authentication claims no status; the band
-		// and the reading section report it.
+		// Only a period near its limit has a word: a period at its limit, or
+		// with a limit before the reset, is in the attention band. A stale
+		// reading, a failed read or a rejected authentication claims no
+		// status; the band and the reading section report it.
 		failed := row.RequestAuthentication == quotaRequestAuthRejected || p.attention == a.text("forecastAttentionReadFailed")
-		if old || failed || p.tier == tierNormal {
+		if old || failed || p.tier != tierNear {
 			return
 		}
 		a.statusWord(c, p.tier)
@@ -336,14 +343,9 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 	return v
 }
 
-// usageCellText gives the remaining capacity with the usage, or the old reading.
-func (a *App) usageCellText(w Window, old, displayStale bool) string {
-	if old {
-		if !displayStale {
-			return usagePercent(w.Used) + " " + a.text("used")
-		}
-		return a.previousValue(usagePercent(w.Used))
-	}
+// usageDescription gives the remaining capacity with the usage, for the
+// accessible description of a current reading's heading.
+func (a *App) usageDescription(w Window) string {
 	remaining := "0%"
 	if w.Used < 100 {
 		remaining = usagePercent(100 - w.Used)
@@ -361,8 +363,8 @@ func (a *App) periodOutline(c *ui.Context) ui.Color {
 	return c.Theme().Accent
 }
 
-// usageCards gives one card per period: two periods sit side by side where
-// tableFits allows, otherwise the cards stack. A card is two lines, the
+// usageCards gives one card per period: two periods sit side by side when
+// there is room (tableFits), otherwise the cards stack. A card is two lines, the
 // heading with the small chart and the reset with the status word of a period
 // that is not normal, then the limit-estimate action when there is one.
 func (a *App) usageCards(c *ui.Context, views []periodView) {
@@ -374,7 +376,7 @@ func (a *App) usageCards(c *ui.Context, views []periodView) {
 	cards.Children(func() {
 		for _, v := range views {
 			w := v.period.window
-			card := ui.Column(c.Key(windowKey(w.ID, w.Minutes))).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.25)).Background(t.Background).Radius(t.Radius)
+			card := ui.Column(c.Key(windowKey(w.ID, w.Minutes))).FillWidth().MinWidth(0).Gap(t.Space(.25)).Padding(t.Space(.75), t.Space(1.25)).Background(t.Background).Radius(t.Radius)
 			if v.period.selected {
 				card.Border(1, a.periodOutline(c))
 			}

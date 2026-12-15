@@ -1419,7 +1419,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 				}
 				weekly := scrollToDetailItem(t, a, tt, weeklyLabel)
 				fiveHour, _ = tt.AccessByRole(ui.RoleHeading, shortLabel)
-				if weekly.Bounds.Y < fiveHour.Bounds.Y || weekly.Bounds.Y < fiveHour.Bounds.Y+1 && weekly.Bounds.X <= fiveHour.Bounds.X {
+				if !readsBefore(fiveHour.Bounds, weekly.Bounds) {
 					t.Fatalf("the period reaching its limit before the reset must come first: 5h=%+v 7d=%+v", fiveHour.Bounds, weekly.Bounds)
 				}
 				if !strings.Contains(fiveHour.Description, a.text("forecastHistoryOne")) || tt.HasText(("5h"+testSeparator(a.Japanese)+"30% ")+a.text("used")) {
@@ -1473,8 +1473,17 @@ func usageStateRow(short, week float64, shortETA int64) Account {
 	return row
 }
 
+// readsBefore reports whether a reads before b: on an earlier line, or left of
+// it on the same line, as when two period cards sit side by side.
+func readsBefore(a, b ui.Rect) bool {
+	if a.Y-b.Y < 1 && b.Y-a.Y < 1 {
+		return a.X < b.X
+	}
+	return a.Y < b.Y
+}
+
 // TestAccountDetailUsageStates renders the account details' usage sections in
-// the five states of the usage-detail redesign, at both layouts and both
+// the states of the usage-detail redesign, at both layouts and both
 // languages. Times are left out of the expectations: they follow the local zone.
 func TestAccountDetailUsageStates(t *testing.T) {
 	type expect struct{ texts, headings, absent []string }
@@ -1483,38 +1492,51 @@ func TestAccountDetailUsageStates(t *testing.T) {
 		row    func() Account
 		later  time.Duration
 		charts bool
-		en, ja expect
+		// outlook opens the details from Outlook's selected 5h period.
+		outlook bool
+		en, ja  expect
 	}{
 		{
 			name: "normal", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, charts: true,
 			en: expect{
-				texts:    []string{"5h: Limit expected in about 1h28m, before the reset in 3h0m.", "Limit before reset", "in 3h0m", "Limit ~1h28m, if the current pace continues", "Not enough observations", "Previous pace: limit", "History (reset period)"},
+				texts:    []string{"5h: Limit expected in about 1h28m, before the reset in 3h0m.", "in 3h0m", "Limit ~1h28m, if the current pace continues", "Not enough observations", "Previous pace: limit", "History (reset period)"},
 				headings: []string{"5h · 48% left", "7d · 70% left"},
 			},
 			ja: expect{
-				texts:    []string{"5h: 約 1h28m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "3h0m 後", "上限目安 ~1h28m（今のペースが続く場合）", "観測がまだ不足しています", "前回ペース:", "履歴（リセット期間）"},
+				texts:    []string{"5h: 約 1h28m で上限に達する見込みです。リセットは 3h0m 後です。", "3h0m 後", "上限目安 ~1h28m（今のペースが続く場合）", "観測がまだ不足しています", "前回ペース:", "履歴（リセット期間）"},
 				headings: []string{"5h、残り 48%", "7d、残り 70%"},
+			},
+		},
+		{
+			name: "from-outlook", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, outlook: true,
+			en: expect{
+				texts:    []string{"Limit ~1h28m"},
+				headings: []string{"5h · 48% left · From outlook", "7d · 70% left"},
+			},
+			ja: expect{
+				texts:    []string{"上限目安 ~1h28m"},
+				headings: []string{"5h、残り 48%、見通しで選択", "7d、残り 70%"},
 			},
 		},
 		{
 			name: "near-limit", row: func() Account { return usageStateRow(92, 85, 22*60) },
 			en: expect{
-				texts:    []string{"5h: Limit expected in about 20m, before the reset in 3h0m.", "Limit before reset", "Near limit"},
+				texts:    []string{"5h: Limit expected in about 20m, before the reset in 3h0m.", "Near limit"},
 				headings: []string{"5h · 8% left", "7d · 15% left"},
 			},
 			ja: expect{
-				texts:    []string{"5h: 約 20m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "上限に近い"},
+				texts:    []string{"5h: 約 20m で上限に達する見込みです。リセットは 3h0m 後です。", "上限に近い"},
 				headings: []string{"5h、残り 8%", "7d、残り 15%"},
 			},
 		},
 		{
 			name: "reached", row: func() Account { return usageStateRow(100, 70, 0) },
 			en: expect{
-				texts:    []string{"5h: Limit reached. Resets in 3h0m.", "At limit", "Reached at observation"},
+				texts:    []string{"5h: Limit reached. Resets in 3h0m.", "Reached at observation"},
 				headings: []string{"5h · 100%", "7d · 30% left"},
 			},
 			ja: expect{
-				texts:    []string{"5h: 上限に達しています。リセットは 3h0m 後です。", "上限", "観測時に上限到達"},
+				texts:    []string{"5h: 上限に達しています。リセットは 3h0m 後です。", "観測時に上限到達"},
 				headings: []string{"5h、100%", "7d、残り 30%"},
 			},
 		},
@@ -1523,12 +1545,12 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			en: expect{
 				texts:    []string{"Showing a stale reading.", "Prev.52%", "Recorded reset"},
 				headings: []string{"5h · Prev.52%", "7d · Prev.30%"},
-				absent:   []string{"Limit before reset", "Normal"},
+				absent:   []string{"Normal"},
 			},
 			ja: expect{
 				texts:    []string{"古い記録を表示しています。", "前回 52%", "記録上のリセット"},
 				headings: []string{"5h、前回 52%", "7d、前回 30%"},
-				absent:   []string{"リセット前に上限", "正常"},
+				absent:   []string{"正常"},
 			},
 		},
 		{
@@ -1570,6 +1592,9 @@ func TestAccountDetailUsageStates(t *testing.T) {
 						a.Now = func() time.Time { return now }
 						row := state.row()
 						a.Accounts = []Account{row}
+						if state.outlook {
+							a.forecastDetail = forecastDetailRoute{account: row.key(), event: forecastEventKey(row.key(), row.Usage, row.Usage.Windows[0])}
+						}
 						if state.charts {
 							a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: contractSeries(t)}
 						}
@@ -1584,6 +1609,11 @@ func TestAccountDetailUsageStates(t *testing.T) {
 								t.Fatalf("missing %q: %q", text, tt.Texts())
 							}
 						}
+						if state.outlook {
+							if words := visibleWords(tt, a.text("forecastSelected")); words != 1 {
+								t.Fatalf("%q is visible %d times: %q", a.text("forecastSelected"), words, tt.Texts())
+							}
+						}
 						for _, text := range want.absent {
 							if tt.HasText(text) {
 								t.Fatalf("unexpected %q: %q", text, tt.Texts())
@@ -1591,11 +1621,10 @@ func TestAccountDetailUsageStates(t *testing.T) {
 						}
 						// Cards sit side by side on one line at standard size, so the
 						// order is by line, then by column.
-						previous := ui.Rect{Y: -1}
+						previous := ui.Rect{X: -1, Y: -1}
 						for _, heading := range want.headings {
 							item, ok := tt.AccessByRole(ui.RoleHeading, heading)
-							sameLine := item.Bounds.Y-previous.Y < 1 && previous.Y-item.Bounds.Y < 1
-							if !ok || item.Bounds.Y < previous.Y-1 || sameLine && item.Bounds.X <= previous.X || item.Bounds.X+item.Bounds.W > float32(width) {
+							if !ok || !readsBefore(previous, item.Bounds) || item.Bounds.X+item.Bounds.W > float32(width) {
 								t.Fatalf("period heading %q is missing, out of order or clipped: %+v", heading, item)
 							}
 							previous = item.Bounds
@@ -2057,13 +2086,7 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 				label := windowName(w) + " · " + value
 				heading, ok := tt.Find(label)
 				// The reset's short form is one text: the countdown, then the date.
-				var reset ui.Rect
-				hasReset := false
-				for _, text := range tt.Texts() {
-					if strings.HasPrefix(text, "in ") && strings.HasSuffix(text, w.ResetsAt.Local().Format("01/02 Mon 15:04")) {
-						reset, hasReset = tt.Find(text)
-					}
-				}
+				reset, hasReset := tt.Find(fmt.Sprintf("in %s", duration(w.ResetsAt.Sub(now))) + testListSeparator(false) + w.ResetsAt.Local().Format("01/02 Mon 15:04"))
 				if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
 					t.Fatalf("period/reset order for %q: heading=%+v reset=%+v", label, heading, reset)
 				}

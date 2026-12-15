@@ -678,9 +678,9 @@ func hasAccessDescription(view *ui.Tester, description string) bool {
 }
 
 // The inset card opens with the two period cards and the 5h period's whole
-// chart in view, from its 100% tick to the time line under it, with History
+// plot in view, from its 100% tick to the time line under it, with History
 // after the cards and no Current usage heading above them.
-func TestInsetDetailShowsTheFiveHourChartWithoutScrolling(t *testing.T) {
+func TestInsetDetailShowsTheWholeFiveHourPlot(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
 		for _, size := range []struct {
 			width int
@@ -733,13 +733,16 @@ func TestInsetDetailShowsTheFiveHourChartWithoutScrolling(t *testing.T) {
 				if japanese {
 					timeLine = clock + " 時点で 51.5% 使用"
 				}
+				// Find and Bounds give the part inside the visible range, so the
+				// plot and the line are whole when they are as tall as an axis
+				// label, which is not cut, and as the plot's 72 points.
+				axis, axisFound := view.Find("100%")
 				line, found := view.Find(timeLine)
-				if !found {
-					t.Fatalf("missing the chart's time line: %q", view.Texts())
+				if !axisFound || !found {
+					t.Fatalf("missing the plot's axis or time line: %q", view.Texts())
 				}
-				bottom := viewport.Bounds.Y + viewport.Bounds.H
-				if chart.Offscreen || chart.Bounds.Y < viewport.Bounds.Y || chart.Bounds.Y+chart.Bounds.H > bottom || line.Y < viewport.Bounds.Y || line.Y+line.H > bottom {
-					t.Fatalf("the 5h plot is outside the card's first screen: chart=%+v line=%+v card=%+v", chart.Bounds, line, viewport.Bounds)
+				if chart.Offscreen || chart.Bounds.H < 0.95*72 || line.H < 0.95*axis.H {
+					t.Fatalf("the 5h plot or its time line is cut: plot %v of 72, line %v of %v", chart.Bounds.H, line.H, axis.H)
 				}
 			})
 		}

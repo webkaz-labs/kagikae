@@ -160,6 +160,14 @@ func TestJapaneseDurationsAndJoinsFollowTheStyle(t *testing.T) {
 
 // testSeparator is the separator between items in the given language, written
 // out so that a test does not take its expectation from the implementation.
+// testListSeparator joins the nouns of one item.
+func testListSeparator(japanese bool) string {
+	if japanese {
+		return "・"
+	}
+	return " · "
+}
+
 func testSeparator(japanese bool) string {
 	if japanese {
 		return "、"

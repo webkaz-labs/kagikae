@@ -917,12 +917,11 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 		}
 		for _, w := range row.Usage.Windows {
 			// The reset's short form is one text: the countdown, then the date.
-			for _, reset := range []string{fmt.Sprintf(a.text("usageResetIn"), duration(w.ResetsAt.Sub(now))) + map[bool]string{false: " · ", true: "・"}[a.Japanese] + a.localResetTime(w.ResetsAt, true)} {
-				scrollToDetailItem(t, a, tt, reset)
-				bounds, found := tt.Find(reset)
-				if !found || bounds.X < 0 || bounds.X+bounds.W > float32(width) || bounds.H <= 0 {
-					t.Fatalf("%d DIP detail lost the reset for %s: %v", width, windowName(w), bounds)
-				}
+			reset := fmt.Sprintf(a.text("usageResetIn"), duration(w.ResetsAt.Sub(now))) + testListSeparator(a.Japanese) + a.localResetTime(w.ResetsAt, true)
+			scrollToDetailItem(t, a, tt, reset)
+			bounds, found := tt.Find(reset)
+			if !found || bounds.X < 0 || bounds.X+bounds.W > float32(width) || bounds.H <= 0 {
+				t.Fatalf("%d DIP detail lost the reset for %s: %v", width, windowName(w), bounds)
 			}
 		}
 		tt.Key(0, ui.KeyEscape)

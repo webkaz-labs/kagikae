@@ -1169,14 +1169,14 @@ func (a *App) missingValue() string { return a.text("missingValue") }
 // previousValue is a compact previous-period value such as Prev.52%.
 func (a *App) previousValue(value string) string { return fmt.Sprintf(a.text("previousValue"), value) }
 
-// joinParts joins items with the separator. A part that can be a sentence is
-// always joined with joinParts: a Japanese item that ends a sentence with 。
-// needs no separator after it.
 // joinList joins the nouns of one item with the list separator.
 func (a *App) joinList(parts ...string) string {
 	return joinParts(a.Japanese, a.listSeparator(), parts)
 }
 
+// joinParts joins items with the separator. A part that can be a sentence is
+// always joined with joinParts: a Japanese item that ends a sentence with 。
+// needs no separator after it.
 func (a *App) joinParts(parts ...string) string {
 	return joinParts(a.Japanese, a.separator(), parts)
 }

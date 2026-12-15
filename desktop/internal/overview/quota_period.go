@@ -438,7 +438,7 @@ func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, no
 		return
 	}
 	t := c.Theme()
-	ui.Column(c.Key("quota-period")).FillWidth().Gap(t.Space(1)).Children(func() {
+	ui.Column(c.Key("quota-period")).FillWidth().Gap(t.Space(.25)).Children(func() {
 		ui.Row(c).FillWidth().Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 			// The short heading leaves room for the controls on one line; the
 			// section's name is the accessible name.
@@ -573,7 +573,7 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 	small := t.Rem(.7)
 	const inset = 3
 	var plotWidth float32
-	ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
+	ui.Column(c).FillWidth().Gap(t.Space(.25)).Children(func() {
 		// The reading count is in the chart's accessible label and tooltip.
 		ui.Text(c, a.windowName(Window{ID: s.ID})).
 			FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)

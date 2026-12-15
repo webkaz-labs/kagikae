@@ -187,8 +187,8 @@ func TestDefaultOutlookShowsRecordedLocalLimitWithoutAnEstimate(t *testing.T) {
 	if err := view.Click(("codex / main" + testSeparator(a.Japanese) + "5h")); err != nil {
 		t.Fatal(err)
 	}
-	if !view.HasText(a.text("forecastSelected")) {
-		t.Fatal("recorded reset did not open the account period")
+	if visibleWords(view, a.text("forecastSelected")) != 1 {
+		t.Fatal("recorded reset did not open the account period, or says so twice", view.Texts())
 	}
 	reading.Source, reading.Observation.Delivery = "cache", "cache_replay"
 	if events := a.limitEvents(testNow); len(events) != 0 {
@@ -271,7 +271,7 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 		t.Fatalf("jump did not scroll and focus the shortest estimate: %+v", node)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if !tt.Focused("上限の見通しに戻る") || !tt.HasText("見通し") || !tt.HasText(a.text("forecastSelected")) {
+	if !tt.Focused("上限の見通しに戻る") || !tt.HasText("見通し") || visibleWords(tt, a.text("forecastSelected")) != 1 {
 		t.Fatal("keyboard activation did not open the selected window details")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -1279,4 +1279,13 @@ func TestOutlookListsRoughEstimateForUnevenPace(t *testing.T) {
 			t.Fatalf("rough outlook row did not open its detail: %+v", a.forecastDetail)
 		}
 	}
+}
+
+// visibleWords counts the places a word is visible on the screen.
+func visibleWords(view *ui.Tester, word string) int {
+	n := 0
+	for _, text := range view.Texts() {
+		n += strings.Count(text, word)
+	}
+	return n
 }

@@ -413,8 +413,8 @@ Acceptance checks:
   by the recorded selection label when present and the usage summary. Its help
   gives reset times, reading provenance, credential status and forecast details
   when available. Previous usage appears in help when the name summarizes
-  current windows. The source, reading time, age and stale label form the note
-  that opens Reading and authentication. The palette's Accounts command opens the
+  current windows. The reading time, its age with the stale label and its
+  source are the first rows of the table that opens Reading and authentication. The palette's Accounts command opens the
   management window for the selected account.
   Recorded global selection and a directory's binding stay distinct.
 - Codex overview rows show the login state of the account's verified
@@ -1661,17 +1661,16 @@ regrouping removes none of the information.
   controls beside its heading, and the saved segments after them.
 - The Reading and authentication heading is also its disclosure trigger,
   collapsed in the inset card and expanded in Outlook's detail. Its content is
-  one table of labels and values, so every value says which item it is; a list
-  of same-styled lines did not. The label column is as wide as its longest
-  label, and at 450 points every label stays on one line beside its value in
-  English and Japanese. Headings that span both columns divide it, and a
-  section without rows is not drawn:
+  one table of labels and values, so every value says which item it is. The
+  label column is as wide as its longest label, and at 450 points every label
+  stays on one line beside its value in English and Japanese. Headings that
+  span both columns divide it, and a section without rows is not drawn:
 
   | Section | Rows |
   |---|---|
   | Current usage (「いまの利用枠」) | time, age (「2m 前」) with the stale label, source, client response time or the notice that it is unknown, update reason |
   | Saved credential (「保存済み認証」) | state, or a check's result; expiry estimate; check time; a rejected quota request |
-  | Sign-in (「ログイン」) | shared login update time and expiry; the running session's sign-in, or Codex's App Server login |
+  | Sign-in (「ログイン」) | the shared login's update time (「更新日時」) and expiry (「期限」); the running session's sign-in, or Codex's shared App Server login (「共有 App Server のログイン」), which names the server scope |
   | Earlier readings (「以前の記録」) | previous windows, a conflicting window's last statusline reading and remembered periods, each labeled by its window |
 
   A value drops the words its label says: 「期限の目安」 reads 「なし」, not
@@ -1679,9 +1678,12 @@ regrouping removes none of the information.
   one; the stale label and a rejected request stay in the warning color. A
   check's result is announced as a status that names its label
   (「確認結果: 再ログイン間近」). The time row is the one place the body states
-  the reading time, so the time does not repeat in another format further
-  down. Notes that are sentences (no reading yet, the management connection)
-  follow the table at full width.
+  the reading time, as the time alone (「11/16 17:58」), so the time does not
+  repeat in another format further down. Notes that are sentences (a stopped
+  wait for the quota reply, no reading yet, the management connection) follow
+  the table at full width. The cells carry no table roles: the grid has no
+  subgrid, so a row element cannot hold a label and value and still share the
+  label column; assistive technology reads each label before its value.
 - Body text writes every instant in the short local form: `01/02 15:04`, with
   the weekday for a reset. A status word that gives a deadline writes the date
   alone (`Expiring 01/02`), assembled in one place for the Overview row, the

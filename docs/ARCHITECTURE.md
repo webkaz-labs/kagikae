@@ -601,7 +601,8 @@ lifecycle → tool → config → state; commands that do not need an outer lock
 it without reversing the order.
 
 Claude `run -i`, `--shared-config` and a claude `run -s` in the managed login's
-directory take the same per-account credential lease after the lifecycle reader. Preparation requires the exclusive side.
+directory take the same per-account credential lease after the lifecycle reader.
+Preparation requires the exclusive side.
 A launcher can hold the shared side after read-only validation under that lock.
 The detached process-exit guard retains the lifecycle and credential locks until
 the child exits. If the host cannot watch process exit, ordinary launches retain

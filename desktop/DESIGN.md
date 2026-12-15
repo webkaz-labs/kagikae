@@ -497,8 +497,9 @@ Acceptance checks:
   and check time, the Claude login deadline when present, and a note when the
   dedicated Chrome profile is not ready, the login is no longer valid
   (`login_rejected`), it may be signed out without confirmation
-  (`signed_out_unverified`) or the Claude settings still name an older login
-  (`reference_stale`, with `kae use claude <account>`). Lines name accounts only, never an email. A check
+  (`signed_out_unverified`) or the Claude settings still name an earlier login
+  (`reference_stale`, with `kae use claude` naming the account). Lines name
+  accounts only, never an email. A check
   `reason` the app does not know keeps its line without the note. A report
   with an unknown result or other token, an account name that cannot be a
   switch target, a repeated account, or `job_stopped_reason` without
@@ -507,8 +508,8 @@ Acceptance checks:
   bar tooltip and the tray menu add one line each, and macOS notifications are
   not used: a stopped job with its resume command, an account waiting for
   browser approval (`pending_browser_accounts`), and an account whose last
-  check needs a person (`relogin_needed`, or a rejected login,
-  `login_rejected`). A Claude account line ends with the
+  check needs a person (`relogin_needed`, a rejected login, `login_rejected`,
+  or a login that may be signed out, `signed_out_unverified`). A Claude account line ends with the
   row's `relogin_command` under the exact-match rule; a Codex account line
   names the account only. Lines name the provider and account, never an
   email or path. The tokens that need a person are one table, so a new
@@ -554,7 +555,9 @@ Acceptance checks:
   **Approve in Chrome** is the one-step form of that approval for a Claude
   account whose renewal needs a person: a pending browser approval
   (`pending_browser_accounts`) or a last check in the attention table
-  (`relogin_needed`, `login_rejected`). Its Overview row and its Settings
+  (`relogin_needed`, `login_rejected`, `signed_out_unverified`). A stale
+  settings reference (`reference_stale`) is not in that table: its fix is
+  `kae use claude`, not a re-login. Its Overview row and its Settings
   check line each show one button. An account whose Apply this app confirmed
   leaves that set until a status read reports a check newer than the Apply,
   and an account holding a saved approval outcome is not offered it. Before the
@@ -579,9 +582,9 @@ Acceptance checks:
   activation, and from Settings focus rests on the guide's status, so a held
   Enter or Space cannot reach an approval, its Cancel or Back. A running
   operation disables every other account's button; each account is approved by
-  its own press. Approving several accounts together does not exist yet:
-  [the authentication maintenance roadmap](../docs/ROADMAP.md#authentication-maintenance)
-  defers batch execution until the single-account workflow is stable.
+  its own press. Approving several accounts together does not exist yet: it
+  waits until a same-account re-login is shown not to stop open conversations
+  ([batch approval](../docs/ROADMAP.md#batch-approval-of-near-expiry-claude-logins)).
   Codex rows keep Review login destination.
   During the operation, ask for approval in Chrome only after the CLI reports
   the visible handoff. After the CLI finishes waiting on Chrome, show the

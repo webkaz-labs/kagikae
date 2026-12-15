@@ -394,7 +394,7 @@ full scope of the selected source; the two points that change how to read the
 list (it is not filtered by account or project, and each session's login is
 unknown) stay visible above it. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
-After the first managed observation, open **Source and refresh** to change the source or read again. A completed observation retains its
+After the first managed observation, open **Source: real-home managed server (change or refresh)** to change the source or read again. A completed observation retains its
 original validity when you reopen the window, including when there were no waits. The observation time, coverage
 and refresh errors stay visible when the options are closed.
 On macOS, when the managed source is unavailable, a verified launch from Codex also
@@ -1238,7 +1238,7 @@ Codex の管理画面では、取得元を選んで専用の手動取得操作�
 検索欄の表示中は Command+F（Windows・Linux は Ctrl+F）で入力欄に移動できます。検索に再取得は不要です。
 管理サーバーのサブエージェント一覧では、作業ディレクトリ名と短いスレッド ID を表示します。
 行を開くと完全な ID と作業ディレクトリのパスを確認できます。
-取得後は「取得元の選択と再取得」から取得元を変更・再取得できます。
+取得後は「取得元: 実ホームの管理サーバー（選択と再取得）」から取得元を変更・再取得できます。
 閉じていても観測時刻、観測範囲、再取得時のエラーは表示されます。
 macOS で管理サーバーから取得できず、このアプリの起動元が確認できる場合は「現在の Codex の記録」が表示されます。
 選ぶと起動元の保存された作業記録が開き、「セッション一覧に戻る」または Escape で元の操作に戻ります。

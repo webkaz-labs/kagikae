@@ -1899,7 +1899,7 @@ monitoring or evidence that an account switch reached the running session.
 
 ### Tool session lists and account tables in management
 
-- The global switch panel names its target in its title (`Switch to claude / side globally`,
+- The global switch panel names its target in its title (`Switch globally to claude / side`,
   `claude / side を全体に切り替える`); without a switchable target it keeps the plain title.
 - The batch re-login demo selects from the same table as the Account tab's
   account states: the Account, Credential status and Deadline columns, with a
@@ -1909,8 +1909,11 @@ monitoring or evidence that an account switch reached the running session.
   起動済みセッション; see [L10N-JA](../docs/L10N-JA.md)). Before a read, the
   Claude list gives one line that says what the read does and that the login is
   unknown; the statusline and coverage notes sit in a disclosure named for them
-  (Read notes, 取得の前提). A read action that cannot run names the reason beside it
-  (an operation is running; the CLI is not connected).
+  (About this read, 取得の前提). A read action that cannot run names the reason
+  beside it and in its description, together with the connection notice. The
+  Codex action says so while an operation is running or a collection is
+  refreshing; the Claude action while an operation is running. The reason stays
+  after a failed read.
 - Codex rows put the state and the observation time on one line, show the full
   thread ID once (not in both an accessible name and its description) and list
   rows that wait for approval or input first, keeping the order of the rest.
@@ -1920,9 +1923,12 @@ monitoring or evidence that an account switch reached the running session.
   unknown. The scope and connection text is the supplement; its disclosure is
   named Scope and connection (取得範囲と接続).
 - A disclosure is named for what it opens: Credential check evidence and time
-  (認証の確認の根拠と時刻) in Account, Locations and reading time
+  (認証の確認の根拠と時刻) in Account (with the Chrome profile added to the name
+  when the account can map one), Locations and reading time
   (場所の一覧と取得時刻) in Tool, Global selection and projects
-  (全体の選択と作業先の関係), and Source and refresh (取得元の選択と再取得).
+  (全体の選択と作業先の関係), and Source: real-home managed server (change or refresh)
+  (取得元: 実ホームの管理サーバー（選択と再取得）), which keeps the name of the
+  selected source (the Herdr source names its pane).
 
 ## Activity timeline and summaries
 

@@ -1,8 +1,9 @@
 package cmd
 
-// kae run -s claude points the child alone at the account's managed login, runs it in
-// that login's directory and writes no global login (docs/CLI.md § kae run Semantics). codex's `run -s` still copies
-// the snapshot in and recaptures it (run_shared_test.go).
+// kae run -s claude points the child alone at the account's managed login, runs it
+// in that login's directory and writes no global login (docs/CLI.md § kae run
+// Semantics). codex's `run -s` still copies the snapshot in and recaptures it
+// (run_shared_test.go).
 
 import (
 	"context"
@@ -139,16 +140,23 @@ func oauthAccountOf(t *testing.T, doc string) string {
 // The claude child reads the account's managed login through --settings and the
 // environment, and nothing global changes before, during or after the run: not the
 // live login item or file, the user settings (which still name side), ~/.claude.json
-// nor main's snapshot.
+// nor main's snapshot. A caller inside a kae home (a bound directory's
+// CLAUDE_CONFIG_DIR) gets the login's directory in its place.
 func TestRunSharedClaudePointsOnlyTheChildAtTheManagedLogin(t *testing.T) {
-	for _, keychain := range []bool{false, true} {
-		name := "file driver"
-		if keychain {
-			name = "Keychain driver"
-		}
-		t.Run(name, func(t *testing.T) {
-			withTargetRecaptureEnv(t, keychain, func(env targetRecaptureEnv) {
+	for _, tc := range []struct {
+		name               string
+		keychain, inKaeDir bool
+	}{
+		{"file driver", false, false},
+		{"Keychain driver", true, false},
+		{"caller in a kae home", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, tc.keychain, func(env targetRecaptureEnv) {
 				f := newRunClaudeFixture(t, env, "main", "side")
+				if tc.inKaeDir {
+					withUserClaudeConfig(f.app, f.app.Paths.IsolatedConfigDir("0123456789abcdef", constants.ToolClaude, "side"))
+				}
 				wantClaudeReference(t, f.app, "side")
 				before := f.global(t)
 
@@ -207,7 +215,8 @@ func TestRunSharedClaudeNeedsAManagedLogin(t *testing.T) {
 	})
 }
 
-// withUserClaudeConfig gives app the user's own CLAUDE_CONFIG_DIR.
+// withUserClaudeConfig gives app's environment CLAUDE_CONFIG_DIR=dir: the user's own,
+// or a kae home a bound directory exported.
 func withUserClaudeConfig(app *App, dir string) {
 	key := isolationEnvVar(constants.ToolClaude)
 	getenv, lookup := app.Env.Getenv, app.Env.LookupEnv

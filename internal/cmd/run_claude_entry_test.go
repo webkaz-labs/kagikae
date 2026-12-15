@@ -261,31 +261,38 @@ func endedPID(t *testing.T) int {
 // Without the mark of a running run, the entry starts the next claude on PATH
 // with the arguments unchanged and without the mark: no mark at all, or the mark
 // of a run that has ended (a terminal multiplexer started inside it outlives it).
-// The ended run's login leaves with its mark; a credential variable of the user's
-// own stays.
+// The ended run's login and its directory leave with its mark; a credential
+// variable or CLAUDE_CONFIG_DIR of the user's own stays.
 func TestClaudeRunEntryWithoutARunPassesThrough(t *testing.T) {
 	const own = "/opt/own-login"
-	cred := credentialEnvVar(constants.ToolClaude)
+	cred, config := credentialEnvVar(constants.ToolClaude), isolationEnvVar(constants.ToolClaude)
 	for _, tc := range []struct {
-		name string
-		env  func(t *testing.T, entry, login string, claude standInClaude) []string
-		want string // the credential variable claude gets; "" for none
+		name       string
+		env        func(t *testing.T, entry, login string, claude standInClaude) []string
+		want       string // the credential variable claude gets; "" for none
+		wantConfig string // the CLAUDE_CONFIG_DIR claude gets; "" for none
 	}{
 		{"no mark", func(_ *testing.T, entry, _ string, claude standInClaude) []string {
 			return []string{"PATH=" + filepath.Dir(entry) + ":" + claude.path(), testClaudeRecordEnv + "=" + claude.record}
-		}, ""},
+		}, "", ""},
 		{"ended run", func(t *testing.T, entry, login string, claude standInClaude) []string {
 			return markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), endedPID(t))
-		}, ""},
+		}, "", ""},
 		{"ended run with its login", func(t *testing.T, entry, login string, claude standInClaude) []string {
 			return markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), endedPID(t), cred+"="+login)
-		}, ""},
+		}, "", ""},
 		{"ended run with the user's own login", func(t *testing.T, entry, login string, claude standInClaude) []string {
 			return markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), endedPID(t), cred+"="+own)
-		}, own},
+		}, own, ""},
 		{"no mark with the user's own login", func(_ *testing.T, entry, _ string, claude standInClaude) []string {
 			return []string{"PATH=" + filepath.Dir(entry) + ":" + claude.path(), testClaudeRecordEnv + "=" + claude.record, cred + "=" + own}
-		}, own},
+		}, own, ""},
+		{"ended run with its login's directory", func(t *testing.T, entry, login string, claude standInClaude) []string {
+			return markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), endedPID(t), config+"="+login)
+		}, "", ""},
+		{"ended run with the user's own directory", func(t *testing.T, entry, login string, claude standInClaude) []string {
+			return markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), endedPID(t), config+"="+own)
+		}, "", own},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, entry, claude := entryFixture(t)
@@ -293,8 +300,9 @@ func TestClaudeRunEntryWithoutARunPassesThrough(t *testing.T) {
 			mustExit(t, constants.ExitOK, code, out)
 			starts := claude.starts(t)
 			if len(starts) != 1 || !slices.Equal(starts[0].args, []string{"--resume", "abc", "--settings", "x"}) ||
-				starts[0].credSet != (tc.want != "") || starts[0].cred != tc.want {
-				t.Errorf("claude started as %+v, want the arguments unchanged and %s=%q", starts, cred, tc.want)
+				starts[0].credSet != (tc.want != "") || starts[0].cred != tc.want ||
+				starts[0].configSet != (tc.wantConfig != "") || starts[0].config != tc.wantConfig {
+				t.Errorf("claude started as %+v, want the arguments unchanged, %s=%q and %s=%q", starts, cred, tc.want, config, tc.wantConfig)
 			}
 		})
 	}
@@ -372,22 +380,6 @@ func TestClaudeRunEntryKeepsOrRefusesClaudeConfigDir(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if starts := claude.starts(t)[3:]; len(starts) != 1 || starts[0].config != managed || starts[0].cred != managed {
 		t.Errorf("claude started as %+v, want %s=%s and the login kept", starts, config, managed)
-	}
-}
-
-// After the run has ended, the entry drops a CLAUDE_CONFIG_DIR that still names the
-// run's login, as it drops the credential variable; the user's own value stays.
-func TestClaudeRunEntryWithoutARunDropsTheLoginsDirectory(t *testing.T) {
-	_, entry, claude := entryFixture(t)
-	login, own := t.TempDir(), t.TempDir()
-	config := isolationEnvVar(constants.ToolClaude)
-	for _, value := range []string{login, own} {
-		code, out := startEntry(t, entry, markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), endedPID(t), config+"="+value))
-		mustExit(t, constants.ExitOK, code, out)
-	}
-	starts := claude.starts(t)
-	if len(starts) != 2 || starts[0].configSet || starts[1].config != own {
-		t.Errorf("claude started as %+v, want no %s for the ended run's login and %s kept", starts, config, own)
 	}
 }
 

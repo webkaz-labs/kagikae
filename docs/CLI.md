@@ -5999,7 +5999,8 @@ selection and the live login identity agrees. An ordinary Claude that follows
 the managed login the real user settings name (or the one they named before)
 carries that credential directory in its environment; it is the same scope as
 a shell without one, so the selection recorded from a shell, or from a shell
-inside such a Claude, applies to it. A pre-existing or unrecognised
+inside such a Claude, applies to it when that managed login is the selected
+account's. A pre-existing or unrecognised
 process still displays its windows in Claude. Input with no valid windows
 preserves the previous record.
 A claude `run -s` leaves the global login alone, so ordinary Claude processes

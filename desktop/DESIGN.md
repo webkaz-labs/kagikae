@@ -1550,8 +1550,10 @@ none of their information.
   purpose: seconds for a saved login deadline and check time, the client
   response time, the Activity record and observation times, the Claude session
   import time and the Management observation time; the date and minute for
-  the shared login, the ordinary deadline, the launch advice and the
-  automatic renewal checks; the date, weekday and
+  the shared login, the ordinary deadline, the launch advice, the automatic
+  renewal checks and stop time, the session adoption evidence and observation,
+  the Codex approval deadline note and the previous-record evidence line (finer
+  when the record time is known); the date, weekday and
   minute for a reset and for a reading's observation time; the full precision
   for a Claude delegation's launch time. An accessibility description that
   replaces the on-screen text starts with the short form shown, then the exact
@@ -1562,7 +1564,8 @@ none of their information.
   delegations, the Activity record and observation times, the Claude session
   import time, the Management observation time, the launch advice, the
   previous-record evidence line, the automatic renewal checks and the Codex
-  approval deadline note. A saved Claude
+  approval deadline note. A saved Claude record from another year adds the
+  year to its body clock. A saved Claude
   record shows its clock to the minute, so responses in the same minute share
   one clock and a group of them shows no range.
 - Escape keeps the card's order: an expanded Forecast conditions disclosure

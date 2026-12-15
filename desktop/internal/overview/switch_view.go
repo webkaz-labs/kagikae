@@ -183,8 +183,8 @@ func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarge
 }
 
 // policyRestartClients names the explanation of an allowed restart. It has no
-// entry of its own: switchPolicyText builds it from the two sentences that the
-// review's band also uses.
+// entry of its own: switchPolicyText builds it from two sentences, one of which
+// (switchRestartTurns) the review's band also uses.
 const policyRestartClients = "policyRestartClients"
 
 func (a *App) switchPolicyText(policy string) string {

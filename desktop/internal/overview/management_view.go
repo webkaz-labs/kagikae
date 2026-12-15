@@ -238,6 +238,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 				})
 			})
 		}
+		a.managementAccountsTable(c)
 		return
 	}
 	if a.Reader == nil {
@@ -269,6 +270,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 			a.switchView(c)
 		}
 	})
+	a.managementAccountsTable(c)
 }
 
 func (a *App) managementSurface(c *ui.Context, section ui.Element) ui.Element {

@@ -838,7 +838,7 @@ Overview rows reserve positions for expected Claude windows and omit unreported
 Codex windows. Empty quota cells distinguish an unavailable measurement from a
 measured zero. Provider identification and account boundaries support scanning.
 An inset account detail shows period history without resizing the rows.
-Account management opens with a table of every loaded account: tool,
+Account management lists, below the inspector and the global switch, a table of every loaded account: tool,
 account, saved-credential state, deadline and whether the account is the global
 selection. Rows keep the tool and name order and never rank accounts. The state
 is a word with an icon on the urgent ones, never an icon alone: "Re-login needed"

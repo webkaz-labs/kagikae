@@ -768,7 +768,8 @@ kae-managed server is already running. Details show the saved relogin deadline
 separately. Local-only mode leaves the live login unverified.
 
 When there are eligible accounts, the key beside Refresh and the palette's
-**Review re-login** open the re-login list across tool filters. A highlighted key shows the counts of stale and expiring saved
+**Review re-login** open the re-login list across tool filters, ordered by need
+(re-login needed, approval needed, expiring, no warning) with the state word on each row. A highlighted key shows the counts of stale and expiring saved
 Claude and Codex logins in its tooltip and accessible name. Claude accounts
 with a recorded shared-config login show the saved credential's expiry in
 details. The saved expiry can trigger an alert when that account is selected
@@ -991,6 +992,8 @@ uses the same target and policy without `--dry-run`. The managed-restart choice
 is available for Codex and replaces `--no-restart` with `--yes`: this allows the CLI's managed codex daemon
 restart and, where applicable, ChatGPT quit/relaunch, potentially interrupting work.
 Both switch screens show the possible impact on Codex and ChatGPT when restart is allowed.
+In the Overview review, a confirmed plan shows those interruptions as a short band,
+the resident processes as a table (target, current state, plan) and the long restart explanation in the plan details.
 For shared Codex with restart allowed, Apply waits for active turns on the
 verified global daemon and checks again before writing credentials. If the final
 check finds active work or Kae cannot verify the daemon's turn status, Apply
@@ -1455,6 +1458,7 @@ Codexの概要には、kagikaeで管理している稼働中の共有設定サ�
 
 対象アカウントがある場合は、再取得の隣の鍵や、コマンドパレットの「再ログインを確認」から、
 現在の絞り込みにかかわらず再ログインの候補を開けます。
+一覧は、再ログインが必要・承認が必要・期限間近・警告なしの順に並び、各行に状態の語を表示します。
 鍵が強調されているときは、ツールチップと読み上げで Claude と Codex の失効・期限間近の件数を確認できます。
 Claude で共有実行用ログインの記録がある行は、保存済み認証の期限目安を詳細に表示します。
 そのアカウントを全体の独立モードで選択した場合は、保存済み認証の期限を警告にも使います。
@@ -1600,6 +1604,7 @@ Claude の行には任意設定の statusline の連携が必要で、Codex の�
 `--no-restart`を`--yes`に置き換えます。これは CLI による codex の管理デーモンの再起動と、
 該当する場合の ChatGPT の終了・再起動を許可するため、作業を中断する可能性があります。
 再起動を許可すると、どちらの切替画面にも Codex と ChatGPT への影響が表示されます。
+一覧の確認画面では、確定した計画に対して、作業の中断を短い帯で、常駐プロセスを表（対象・現状・計画）で表示し、再起動の長い説明は計画の詳細に置きます。
 Claude は CLI による再起動の対象外であることを示し、常に `--no-restart` を使います。
 前に選んだ Codex の再起動方針を Claude の操作へ引き継ぎません。
 独立環境の切替は `-i` と `--no-restart` を使います。対象・環境・再起動方針を変えると、

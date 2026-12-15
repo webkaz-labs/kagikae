@@ -757,6 +757,12 @@ Acceptance checks:
   recovery commands are under a collapsed disclosure. Back from an Overview
   entry preserves its filters. Back from a direct Management entry reveals and
   focuses the account in Overview, clearing or changing filters that hide it.
+  The re-login list orders its rows by need: a login to renew, an approval due,
+  a deadline coming, then no warning. The state word leads each row in the
+  Overview row's words ("Re-login needed", "Approval needed", "Expiring") with an
+  icon for the first three; color only reinforces it. A detail line under it keeps
+  the shared-login scope, the deadline or a rejected quota request, and is left out
+  when it would only repeat the word.
   The re-login list uses the overview's header icon buttons. The back icon
   returns focus to the overview and names the account-list destination in its
   accessibility label and tooltip. Opening or returning to the re-login list
@@ -1632,9 +1638,14 @@ previews enable a new preview, never Apply.
 
 The compact review groups the target, global scope, environment selector
 and selected environment's effects. Shared mode shows the restart choice or
-its fixed explanation, with the current policy next to Apply. Keep resident
-observations visible with a short heading and put the full advisory and report
-scope in the plan details. Apply requires a successful matching preview.
+its fixed explanation, with the current policy next to Apply. Once a matching
+plan is confirmed, the effects that interrupt work lead as an attention band
+of at most two lines below the restart choice: ChatGPT quitting and reopening,
+then Codex turns started after the check. They replace the restart choice's
+long explanation, which moves to the plan details with the full advisory and
+the report scope. Keep resident observations visible with a short heading as a
+table of target, current state and plan (result once applied) at standard text
+size, and as cards with labelled values at narrow widths or larger text. Apply requires a successful matching preview.
 Changing the policy invalidates the plan. An inline preview survives quota updates while the effective selection and target
 stay valid. A change opens the review for a fresh plan. When a watch update
 discards an explicit preview, explain the update and require a fresh plan.

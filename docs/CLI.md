@@ -6699,13 +6699,21 @@ Credential-health checks (warn-level):
   login (§ Recovery guidance) the finding stays, because `kae use -i`, `kae run -i`
   and bound directories still build the account's credential store from the saved
   credential (§ kae quota Semantics, [ADAPTERS.md](ADAPTERS.md) § Per-directory credential store)
-  and can then run as the other account. Its message then says the ordinary
+  and can then run as the other account (a directory bound to the managed login does
+  not). Its message then says the ordinary
   terminal, `kae use` and `kae run -s` use the managed login and are not affected,
   and names the repair that still runs: `kae relogin claude` in a directory bound to
-  that account, which replaces the store's login and harvests it into the snapshot
-  (§ kae relogin Semantics). It does not name the global relogin, which exits `10`
-  (`ordinary_uses_managed_login`) there, or `kae add`, whose owner comparison
-  declines the login. Offline; it runs with the other snapshot checks and needs the secret
+  that account's own store (not to its managed login), which replaces the store's
+  login and, when the directories that read that store agree whose it is, harvests
+  it into the snapshot (§ kae relogin Semantics). With no such directory, bind one
+  first with `kae pin claude <account>`. When another directory reading the store
+  names another account, the harvest is refused (the warning says kae read another
+  account's name there, and under the reference it does not point at `kae use`);
+  the finding then stays until that directory is logged in as the account or
+  re-bound. A directory bound to the managed login has no store, so a relogin there
+  renews the managed login and does not clear the finding. The message does not name
+  the global relogin, which exits `10` (`ordinary_uses_managed_login`) there, or
+  `kae add`, whose owner comparison declines the login. Offline; it runs with the other snapshot checks and needs the secret
   backend. Doctor's snapshot readers share one read cache (`credentialHealthChecks`
   says how), so this check adds no read of a saved credential and
   `identity_record_invalid` reads no identity record a second time. Only positive

@@ -408,7 +408,7 @@
 - While the Claude user settings name a managed login, `kae doctor` keeps reporting
   `credential_owner_mismatch` (`kae use -i`, `kae run -i` and bound directories still
   build the account's store from the saved credential) but names the repair that
-  runs there, `kae relogin claude` in a directory bound to the account, instead of
+  runs there, `kae relogin claude` in a directory bound to the account's own store, instead of
   the global relogin, which exits `10` under a reference.
 - Desktop Settings shows **Resume automatic renewal** for a stopped Claude job
   (`job_binding_stale`). It runs `kae relogin --automatic disable claude` and then

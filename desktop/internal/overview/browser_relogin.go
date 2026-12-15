@@ -246,8 +246,9 @@ func (a *App) browserReloginScope(row Account, inline bool) string {
 
 // claudeSharedConfigNotice is the note a Claude shared-config update carries: it
 // renews the managed launches' login, which ordinary terminals also use while the
-// user settings name it; otherwise they read the global login, which the panel a
-// stopped one-step review leaves open and a --scope global re-login fix.
+// user settings name it; otherwise they read the global login, fixed by a
+// --scope global re-login, offered by the panel a stopped one-step review leaves
+// open. A result that reports the settings pointed at it carries the moved note.
 func claudeSharedConfigNotice(row Account, scope string) string {
 	switch {
 	case row.Tool != "claude" || scope != browserSharedScope:

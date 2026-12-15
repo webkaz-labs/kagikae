@@ -193,8 +193,12 @@ The timestamp's tooltip also shows when the file was updated.
 The refresh icon sits beside the filters and stays in place while the overview
 loads. Hover over it for the reading source, collection state,
 progress or the reason a refresh failed. Switch icons stay in place and are
-disabled until a usable account reading is available. Account details group usage and
-reset by window. [CLI connection and collection](#cli-connection-and-collection)
+disabled until a usable account reading is available. Account details open with
+any limit warning, then **Current usage**, **Forecast**, **History (reset period)**
+and **Reading and authentication**. Current usage gives each window's remaining
+capacity, reset and forecast in one row, with the reading's time, source and age
+beside its heading; at larger text sizes or narrow widths each window becomes a
+card. Exact times are in tooltips and accessibility descriptions. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
@@ -686,10 +690,12 @@ measurement. At 100% with a known future reset, the compact account row shows
 the reset weekday and time beside the recorded percentage. For current readings,
 the reset tooltip and account details also show the countdown in both modes.
 An elapsed ETA never changes a reading into 100%.
-In the default mode, **Estimate and response details** shows the estimate's
-assumptions and recorded response time, or that the response time is unknown,
-and lists each period's unavailable reason. Beside the period, the reason is a
-short word or an info icon with the full text in its tooltip. A failed,
+In the default mode, **Forecast** gives each period's estimate or the reason
+there is none, and **Forecast conditions and reasons** shows the estimate's
+assumptions and lists each period's unavailable reason. **Reading and
+authentication** shows the recorded response time, or that it is unknown. In
+the period's row, the reason is a short word or an info icon with the full text
+in its tooltip. A failed,
 refreshing, waiting or inactive reading, and a rejected authentication, keep
 a short word such as "Reading failed" in the warning color. When a charted
 period's saved estimate sits under its chart, a reason of another kind shows
@@ -709,7 +715,8 @@ explains the same-pace condition. Select it to jump to that row.
 From an account's inline details, select its estimate to open the same window in
 the outlook. Close the outlook to return to the estimate in the account details.
 Account details show remaining capacity, the reset, and the observed usage
-trend for each window. When a regular estimate is unavailable, increasing
+trend for each window. Windows at the limit come first, then windows expected
+to reach it before their reset, then windows at 80% or more. When a regular estimate is unavailable, increasing
 usage over a short observation period can give a rough time to the limit.
 The period heading's tooltip and accessibility description give the span and endpoint
 usage percentages, including at small widths or with enlarged text.
@@ -741,8 +748,9 @@ cached-only listing. Listings and stream lines are limited to 1 MiB.
 The account projection retains tool/account/active/usage and the CLI's snapshot
 credential classification/re-login deadline. Missing classification means unknown; an absent deadline supplies no countdown.
 Neither absence is a healthy-login assertion.
-Hover over the account's key or open details for the saved credential status,
-full local expiry estimate and check time recorded with the CLI result.
+Hover over the account's key or open **Reading and authentication** in details
+for the saved credential status, local expiry estimate and check time recorded
+with the CLI result; the details give the exact times in tooltips.
 Available estimates also appear as compact local dates for eligible accounts.
 Details flag an unavailable expiry estimate and show the evidence available for
 the shared-config login.
@@ -1384,8 +1392,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 数値を出しません。応答受信時刻は提供元の測定時刻を保証しません。
 どちらのモードでも、アカウント一覧では 100% の枠に曜日付きのリセット表示を優先します。
 目安の時間が過ぎても使用率は変えません。
-通常モードのアカウント詳細では「予測と応答の詳細」で、予測の前提と記録された応答時刻（不明な場合はその旨）、期間ごとの予測できない理由を確認できます。
-期間の横には理由を短い語か情報アイコンで示し、ポインタを重ねると全文を確認できます。
+通常モードのアカウント詳細では、「予測」で期間ごとの予測か予測できない理由を、「予測の条件と理由」で予測の前提と期間ごとの予測できない理由を確認できます。記録された応答時刻（不明な場合はその旨）は「読み取りと認証」にあります。
+期間の行には理由を短い語か情報アイコンで示し、ポインタを重ねると全文を確認できます。
 取得の失敗、更新中、取得待ち、計測の停止と認証の拒否は、「取得失敗」のような短い語を警告色で表示します。
 グラフがある枠で保存済みの予測をグラフの下に表示しているときは、それ以外の理由を期間の横に表示しません。
 展開した見出しにフォーカスしているときは、Escape で先にその詳細を閉じます。
@@ -1398,7 +1406,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 使用率が 100% でリセット時刻が分かれば「記録 100%」と表示します。両方がある場合は「次の上限目安」に
 最短の目安と枠が表示されます。ポインタを重ねると、今のペースが続く場合の目安だと確認できます。選ぶと該当する行に移動します。
 一覧から開いたアカウント詳細で上限の目安を選ぶと、見通しの同じ枠に移動します。見通しを閉じるとアカウント詳細に戻ります。
-アカウント詳細では、枠ごとの残量、リセット、使用率の推移を確認できます。
+アカウント詳細では、枠ごとの残量、リセット、使用率の推移を確認できます。上限に達した枠、リセット前に上限に達する見込みの枠、使用が 80% 以上の枠の順に並びます。
 通常の予測に必要な履歴が揃う前でも、使用率の増加を観測できれば上限までの概算を表示します。
 画面が狭い場合や文字を拡大している場合も、各枠の見出しのツールチップと読み上げ用の説明で観測期間と最初・最後の使用率を確認できます。
 端末内モードでは、新しい端末内の記録やキャッシュで
@@ -1414,8 +1422,9 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 再取得と予測はそれぞれの短い期限に従います。観測時刻はツールチップや詳細で確認できます。
 通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。
 再取得ボタンの案内は選択中のモードの更新方法を説明します。
-アカウント詳細は期間ごとに残量とリセットをまとめます。通常モードでは予測または取得結果もまとめ、
-標準の並び順は上限到達済みの枠、予測が早い枠の順です。
+アカウント詳細は、上限の注意があればその帯、「いまの利用枠」「予測」「履歴（リセット期間）」「読み取りと認証」の順に並びます。
+「いまの利用枠」は枠ごとの残量、リセット、予測を 1 行にまとめ、見出しの横に記録の時刻、取得元、経過を表示します。文字を拡大した場合や幅が狭い場合は枠ごとのカードになります。
+本文の時刻は短い形で表示し、正確な時刻はツールチップと読み上げで確認できます。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
 通常モードの自動計測では CLI が返す保存済み認証の分類と
@@ -1424,7 +1433,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 native版を先に更新するか、CLIと同時に更新してください。
 手動取得も同じ保存済み認証の分類と期限目安を使います。
 概要の対象行には、期限間近の保存済み認証の月日が表示されます。行の鍵にポインタを重ねるか、
-詳細の「記録と認証」を開くと、保存済み認証の状態、端末の時刻に合わせた期限目安、確認時刻が分かります。
+詳細の「読み取りと認証」を開くと、保存済み認証の状態、端末の時刻に合わせた期限目安、確認時刻が分かります。
 期限目安がない場合は、その旨を表示します。共有実行用認証については、確認できたログイン状態や記録上の更新日時を示します。
 時計が進んでも、保持した記録の認証分類を再判定しません。
 端末内の記録のみを表示するモードでは、アカウント詳細の「期限を確認」で保存済みの一覧を読み、

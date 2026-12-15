@@ -59,7 +59,10 @@ uses its own compact logo and optional quota gauges.
 - Keep the information that changes a decision visible, including waiting,
   failure, and the impact of a change. Put secondary scope and provenance in a
   disclosure, tooltip, or accessibility description alongside the relevant
-  control. Help must also be reachable without a pointer. Preserve the chosen
+  control. A reading's time, source and staleness decide how far its values
+  can be trusted: account details keep their short form visible as the note of
+  the current usage, and the full provenance stays on demand. Help must also be
+  reachable without a pointer. Preserve the chosen
   control and scroll position when data refreshes.
 - Standard icon actions are frameless at rest, with a circular hover and press
   fill centered in the unchanged hit area. Use the same icons for equivalent
@@ -99,7 +102,9 @@ Acceptance checks:
   accessibility description.
   At 100%, retain the reset presentation. An elapsed ETA never becomes a
   fabricated 100% reading.
-  Values are never summed or used to rank accounts. Unknown window lengths use
+  Values are never summed or used to rank accounts; the near-limit tier in
+  [Account detail sections](#account-detail-sections) orders only the periods
+  of one account. Unknown window lengths use
   their supplied duration. No reading is an explicit unknown state.
 - The clock control opens an optional quota outlook within the current tool
   and account-name filter. In the account list, the control shows the shortest
@@ -133,7 +138,7 @@ Acceptance checks:
   With an unknown reset, bind selection and return focus to the originating
   client response.
   Give a current reached window's known reset emphasis in account details,
-  with its countdown and local date on the same line when space permits.
+  with its countdown and local date together in the period's reset cell.
   The event detail's Back icon names the outlook with a compact visible label
   and a full accessibility label.
   From an event detail, Back or Escape restores the event if the same period
@@ -199,16 +204,16 @@ Acceptance checks:
   meaning available to assistive technology and in the tooltip.
   The card fits its contents up to the space available in the lower half. It
   leaves the provider and account visible in the heading, with Switch options
-  when available. Put remaining capacity, the reset and the eligible estimate
-  in each period card. Without an eligible estimate, a reason that comes from a
-  failed, refreshing, waiting or inactive reading stays visible as a short
-  word in the warning color, such as "Reading failed" (「取得失敗」) or
-  "Refreshing" (「更新中」); any other reason is a short state word or an info
-  icon. The full reason is the tooltip and accessibility description and is
-  listed in the estimate-and-response disclosure. Show the two periods side by
-  side at standard text size when they fit, and stack them at narrower widths
-  or larger text sizes. A single observation is a dated point in the
-  corresponding card. A replay with matching saved history uses the dated
+  when available. [Account detail sections](#account-detail-sections) orders
+  its contents. Each period's row or card puts remaining capacity, the reset
+  and the eligible estimate together. Without an eligible estimate, a reason
+  that comes from a failed, refreshing, waiting or inactive reading stays
+  visible as a short word in the warning color, such as "Reading failed"
+  (「取得失敗」) or "Refreshing" (「更新中」); any other reason is a short state
+  word or an info icon. The full reason is the tooltip and accessibility
+  description, the period's Forecast line and an entry in the forecast
+  conditions disclosure. A single observation is a dated point in the
+  corresponding period. A replay with matching saved history uses the dated
   saved points. Keep provenance and credential evidence available on demand. Close the card with Escape or a
   click outside it, including on the selected row. The outside click only
   dismisses the card. Focus returns
@@ -360,8 +365,8 @@ Acceptance checks:
   by the recorded selection label when present and the usage summary. Its help
   gives reset times, reading provenance, credential status and forecast details
   when available. Previous usage appears in help when the name summarizes
-  current windows. Group the source, reading age and stale label in a wrapping
-  row above the detail fields. The palette's Accounts command opens the
+  current windows. The source, reading time, age and stale label form the note
+  of the Current usage section. The palette's Accounts command opens the
   management window for the selected account.
   Recorded global selection and a directory's binding stay distinct.
 - Codex overview rows show the login state of the account's verified
@@ -1303,10 +1308,10 @@ and appears separately from current forecasts. When the reset-period chart below
 shows the same window, the chart already plots those readings: omit the saved
 segment and put its historical estimate on one line under that chart, only when
 the saved segment ends in the chart's reset period. The estimate's tooltip
-gives its recording time. The period card then leaves out its short
+gives its recording time. The period's row or card then leaves out its short
 unavailable state, so the period shows a single estimate statement; the reason
-stays in the card's tooltip, accessibility description and the
-estimate-and-response disclosure. A rejected authentication or a reason from a
+stays in the period's tooltip, accessibility description and the forecast
+conditions disclosure. A rejected authentication or a reason from a
 failed, refreshing, waiting or inactive reading is not folded and keeps its
 warning word. When there are no live events, Outlook shows saved segments
 under their own heading. When every period of an account shares the same
@@ -1354,23 +1359,23 @@ disappears once its starting reading is fifteen minutes old. It stays visible
 in a short form, such as "Previous pace: limit 20:30–20:40" (「前回ペース:
 20:30〜20:40 に上限」), that omits the date on the current local day and
 the end's date when it falls on the start's day; its tooltip and accessibility
-description give the full sentence. The
-chart has no live-trend point limit and appears only in account details, so
+description give the full sentence. It follows its period's line in the
+Forecast section. The chart has no live-trend point limit and appears only in account details, so
 overview rows keep their height.
 
 The detail identifies a missing 5h or 7d window when a fresh Codex reading includes
 the other standard window and still has a current period to display. Check the
 window IDs supplied by the CLI before filtering expired periods in the view.
 The notice describes the displayed reading, including a retained projection.
-The estimate-and-response disclosure explains the same-pace condition, shows
-the recorded client response time in local time or states that it is unknown,
-and lists each period's unavailable reason. The collapsed trigger carries the
-unknown-time notice as its tooltip and accessibility description, so it is
-reachable without expanding. While the expanded disclosure has focus, Escape
-closes it first.
+The Forecast conditions and reasons disclosure explains the same-pace
+condition and lists each period's unavailable reason. The Reading and
+authentication section shows the recorded client response time or states that
+it is unknown. An unknown time is also the collapsed forecast trigger's tooltip
+and accessibility description, so it is reachable without expanding. While the
+expanded disclosure has focus, Escape closes it first.
 Group usage and reset by window in account details, with estimates or provider
-outcomes in the default mode. In the standard order, reached windows come first,
-followed by valid estimates in order of remaining time. A shared reading keeps one original
+outcomes in the default mode. In the standard order, rows follow the status
+tiers in [Account detail sections](#account-detail-sections). A shared reading keeps one original
 observation time. In local-only mode, the settings help explains the source
 of the historical outlook.
 After a restart, the CLI may reuse a recent history chain only after a successful
@@ -1404,6 +1409,73 @@ startup without a panel, hide/reopen, stop/resume across restart, delayed stop
 before clear, clear failure, unsupported watch with manual reads, and Quit while
 results are pending. In-memory views and synthetic renders cannot establish
 those native lifecycle behaviors or live-provider forecast accuracy.
+
+### Account detail sections
+
+Account details stack an optional attention band and four headed sections in a
+fixed order: Current usage (「いまの利用枠」), Forecast (「予測」), History (reset
+period) (「履歴（リセット期間）」) and Reading and authentication (「読み取りと認証」).
+The inset card and Outlook's event detail use the same order. The sections
+regroup the period cards, chart captions and disclosures by question; they remove
+none of their information.
+
+- The attention band names the window on each line and holds at most two static
+  lines, most severe first, followed by the count of the others ("2 more",
+  「ほか 2 件」). It reports a fresh reading at 100% with its reset, an estimate
+  (numeric or rough) that reaches the limit before the reset, then a stale
+  reading, a failed read or a rejected authentication. Each line has a word and
+  an icon; color only reinforces them. The band is not a live region.
+- Current usage keeps a short note beside its heading: the reading time, its
+  source, its age (「2m 前」) and the stale label when it applies. The note is
+  the one place the body states the reading time, so the time does not repeat in
+  another format further down.
+- At standard text size, where the detail is at least 440 points wide, a
+  read-only table gives one row per current period. Its columns are Window,
+  Left (used), Reset and Forecast / status (「窓」「残り（使用）」「リセット」
+  「予測／状態」; Status alone without forecasts). The reset cell has two lines,
+  the countdown and the local date, weekday and time. At larger text sizes or
+  narrower widths, each period is a card with the same contents in the same
+  order. The row header holds the period heading, whose accessible name and
+  description stay as before (「5h · 残り 48%」), so heading navigation reaches
+  each period in both layouts. The table has no focus stops of its own.
+- Each period has a status tier. Rows sort by tier, then by the order within it.
+  A period selected from Outlook stays first with its outline.
+
+  | Tier | Condition | Status word | Order within the tier |
+  |---|---|---|---|
+  | 0 | 100% in a fresh reading | At limit (「上限」) | original order |
+  | 1 | an estimate, numeric or rough, reaches the limit before the reset | Limit before reset (「リセット前に上限」) | nearest limit first |
+  | 2 | 80% used or more | Near limit (「上限に近い」) | most used first |
+  | 3 | otherwise | Normal (「正常」) | 5h, then 7d |
+
+  A stale reading, a failed read or a rejected authentication does not move a
+  row; the band and the note report it, and its rows show no status word. The
+  80% tier orders the periods of one account and never ranks accounts.
+- Forecast gives one line per period with an estimate, a trend note or an
+  unavailable reason: the estimate with its current-pace condition, the note, or
+  the full reason, in the warning color for a failed, refreshing, waiting or
+  inactive reading. The short "If the previous period repeats" sentence follows
+  its period's line. A period whose saved estimate sits under its chart has no
+  line. The collapsed Forecast conditions and reasons (「予測の条件と理由」)
+  disclosure explains the same-pace condition and lists each period's
+  unavailable reason.
+- History (reset period) shows the reset-period charts by default in both the
+  inset card and Outlook's detail, with the range and view controls beside its
+  heading, and the saved segments after them.
+- The Reading and authentication heading is also its disclosure trigger,
+  collapsed in the inset card and expanded in Outlook's detail. It holds the
+  update reason, the client response time or the notice that it is unknown,
+  saved authentication, the session login, previous readings and the
+  management connection.
+- Body text writes an instant in the short local form: `01/02 15:04`, with the
+  weekday for a reset. The exact local time with seconds is the tooltip and
+  accessibility description.
+- Escape keeps the card's order: an expanded Forecast conditions disclosure
+  closes first, then the card. The card's height limit and the row positions
+  stay unchanged.
+- Japanese text in these sections follows [L10N-JA](../docs/L10N-JA.md),
+  except the period heading names, which keep the ` · ` separator shared with
+  the rest of the app.
 
 ### Even-use guide in quota details
 

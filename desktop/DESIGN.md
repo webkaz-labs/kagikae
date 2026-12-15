@@ -764,7 +764,10 @@ Acceptance checks:
   from the judgement the Overview row and the Management accounts table share
   (the approval first), so the three agree, and the same tiers decide which
   accounts are candidates and what the key's tooltip counts: logins to renew,
-  approvals due and deadlines coming. A Codex sign-in that is needed with no saved
+  approvals due and deadlines coming. An account whose saved credential is stale
+  or expiring stays a candidate even when its Overview row words something else
+  (an estimate, a signed-in server login): its tier follows the saved state and
+  the row's own word stays in the detail line. A Codex sign-in that is needed with no saved
   credential to renew stays out of the candidates and shows in the list of every
   account. A detail line under the word keeps the shared-login scope, the deadline
   or a rejected quota request, built from parts so that no part repeats the word.

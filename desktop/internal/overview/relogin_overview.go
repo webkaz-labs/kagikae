@@ -177,9 +177,12 @@ const (
 // from accountAuthWord, the judgement the Overview row and the Management
 // accounts table share, so the three never disagree; the tier follows from them.
 type reloginState struct {
-	row       Account
-	tier      reloginTier
-	word      string
+	row  Account
+	tier reloginTier
+	word string
+	// seen is the Overview row's own word when the saved credential's state
+	// replaced it, kept for the detail line.
+	seen      string
 	candidate bool
 }
 
@@ -199,7 +202,24 @@ func (a *App) reloginStateOf(row Account) reloginState {
 	// A Codex sign-in that is needed, with no saved credential to renew, shows
 	// in the all-accounts list only.
 	signInOnly := state.tier == reloginTierExpired && row.Tool == "codex" && savedCredentialForReloginWarning(row) != "stale"
-	state.candidate = state.tier != reloginTierClear && !signInOnly && a.reloginGuideAvailable(row)
+	candidate := state.tier != reloginTierClear && !signInOnly
+	// A saved credential to renew keeps its account a candidate, as the key
+	// counts it, when the Overview row words something else (an estimate, a
+	// signed-in server login). The tier then follows the saved state, worded as
+	// the accounts table words it.
+	if state.tier == reloginTierClear {
+		switch savedCredentialForReloginWarning(row) {
+		case "stale":
+			state.tier, state.seen, state.word = reloginTierExpired, word, a.text("rowReloginNeeded")
+		case "expiring":
+			state.tier, state.seen, state.word = reloginTierExpiring, word, a.text("savedAuthCompactExpiring")
+			if !row.ReloginBy.IsZero() {
+				state.word += " " + row.ReloginBy.Local().Format("01/02")
+			}
+		}
+		candidate = state.tier != reloginTierClear
+	}
+	state.candidate = candidate && a.reloginGuideAvailable(row)
 	return state
 }
 
@@ -462,6 +482,11 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 						parts, savedOnly := a.reloginOverviewStatusParts(row, state.candidate)
 						if savedOnly && state.tier != reloginTierClear {
 							parts = nil
+						}
+						// The Overview row's own word stays a part unless the parts already
+						// carry it or an ordinary login deadline that elaborates it.
+						if state.seen != "" && !slices.Contains(parts, state.seen) && a.ordinaryClaudeRowDeadline(row).IsZero() {
+							parts = append([]string{state.seen}, parts...)
 						}
 						parts = slices.DeleteFunc(parts, func(part string) bool { return part == state.word })
 						color := t.TextMuted

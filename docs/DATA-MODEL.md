@@ -818,9 +818,12 @@ read, because `kae use` records the revision without reading the status)
 counts as signed out ([CLI.md](CLI.md#automatic-login-maintenance)).
 
 An entry is added only when the place's modification time or service differs
-from its latest entry, and each place keeps its latest eight entries. A busy
-lock or a failed write skips the entry without a warning; the file is a
-record, not an input to any decision yet. An unreadable or unknown file is
+from its latest entry; an entry other than `use` is compared with the latest
+entry other than `use`, so a revision `kae use` recorded first still gets its
+signed-in entry, which the automatic Claude pass compares against. Each place
+keeps its latest eight entries. A busy lock or a failed write skips the entry
+without a warning; the only decision that reads the file is that pass's
+sign-out check. An unreadable or unknown file is
 replaced by the next entry.
 
 ## Quota history

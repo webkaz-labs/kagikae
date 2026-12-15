@@ -44,7 +44,7 @@ kae relogin [<tool>]                 # log in again to the current launch, bindi
                                      # tool's active global account
 kae relogin [<tool>] --dry-run [--json]  # preview the current account's store
 kae relogin <tool> <account> --dry-run [--scope <scope>]  # preview the account's store and its use
-kae relogin claude <account> [--scope directory|global]  # log in again; outside bound dirs, the managed login
+kae relogin claude <account> [--scope directory|global]  # log in again to the account's managed login
 kae relogin claude <account> --scope shared-config [--json]  # select a login for Claude shared-config
 kae relogin codex <account> [--scope shared-config] [--json]  # refresh a managed shared-config store
 kae relogin codex <account> [--scope shared-config|global] --browser-login <prepare|apply|discard> [--json]

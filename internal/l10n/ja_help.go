@@ -65,7 +65,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae relogin <tool> <account> --dry-run [--scope <scope>]
                                        preview the account's store and its use
   kae relogin claude <account> [--scope directory|global]
-                                       log in again; outside bound dirs, the managed login
+                                       log in again to the account's managed login
   kae relogin codex <account> [--scope shared-config] [--json]
                                       log in again to a managed shared-config store
   kae relogin codex <account> --browser-login prepare|apply|discard [--json]
@@ -218,7 +218,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae relogin <tool> <account> --dry-run [--scope <scope>]
                                        認証ストアの範囲と使用状況を確認
   kae relogin claude <account> [--scope directory|global]
-                                       アカウントに再ログイン（固定したディレクトリの外では管理ログイン）
+                                       アカウントの管理ログインに再ログイン
   kae relogin codex <account> [--scope shared-config] [--json]
                                       管理対象の shared-config ストアに再ログイン
   kae relogin codex <account> --browser-login prepare|apply|discard [--json]

@@ -91,12 +91,13 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 // namedClaudeReloginScopes are the scopes a named Claude relogin without
 // --scope chooses among, for the apply and its preview alike. forced means
 // the relogin takes the one scope returned without resolving a target among
-// them. Outside a bound directory it renews the account's managed login,
-// which every Claude using the account reads, and enrolls the first one
-// (docs/CLI.md § Named Claude relogin), wherever claudeNamedReloginSelectsManaged
-// says so; elsewhere it keeps the inference among every scope, which picks the
-// global login of the active account. A bound directory never infers the
-// global store (claudeInferredReloginScopes).
+// them. Wherever claudeNamedReloginSelectsManaged says so, in a bound
+// directory as well, it renews the account's managed login, which every
+// Claude using the account reads, and enrolls the first one (docs/CLI.md
+// § Named Claude relogin): a bound directory's own store takes --scope
+// directory. Elsewhere it keeps the inference among every scope, which picks
+// the global login of the active account; a bound directory there never
+// infers the global store (claudeInferredReloginScopes).
 func (app *App) namedClaudeReloginScopes(ctx context.Context) (scopes []string, forced bool, err error) {
 	unconfirmed := errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
 		withReason(constants.ReloginReasonUnavailable)
@@ -104,13 +105,15 @@ func (app *App) namedClaudeReloginScopes(ctx context.Context) (scopes []string, 
 	if err != nil {
 		return nil, false, unconfirmed
 	}
-	if _, bound, err := readReloginBinding(ctx, dir); err != nil {
+	_, bound, err := readReloginBinding(ctx, dir)
+	if err != nil {
 		return nil, false, unconfirmed
-	} else if bound {
-		return claudeInferredReloginScopes, false, nil
 	}
 	if app.claudeNamedReloginSelectsManaged() {
 		return []string{constants.ReloginScopeSharedRun}, true, nil
+	}
+	if bound {
+		return claudeInferredReloginScopes, false, nil
 	}
 	return reloginScopes, false, nil
 }

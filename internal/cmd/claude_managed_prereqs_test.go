@@ -650,3 +650,40 @@ func TestGuardedRePinChecksTheAdoptedIdentity(t *testing.T) {
 		})
 	}
 }
+
+// A named Claude relogin in a directory bound to its own store renews the
+// account's managed login without --scope where the managed relogin runs
+// (docs/CLI.md § Named Claude relogin; approval of 2026-12-16): the directory
+// store and the managed login no longer make it ambiguous. Where the managed
+// relogin cannot run, the bound directory keeps the inference, which asks for
+// --scope.
+func TestNamedClaudeReloginInABoundDirectorySelectsTheManagedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		goos, scope, reason string
+		exit                int
+	}{
+		{goos: "darwin", scope: constants.ReloginScopeSharedRun, exit: constants.ExitOK},
+		{goos: "linux", reason: constants.ReloginReasonAmbiguous, exit: constants.ExitUsage},
+	} {
+		t.Run(tc.goos, func(t *testing.T) {
+			app := overlayTestApp(t)
+			isolateProcessEnv(t, app)
+			runner.With(&runnertest.Fake{Code: 0}, func() {
+				captureClaude(t, app, "main", mainToken)
+			})
+			seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+			pinHere(t, app, modeShared)
+			app.Env.GOOS, app.Env.LookPath = tc.goos, managedClaudeFixtureLookPath
+			code, out := captureStdout(t, func() int {
+				return runReloginPreview(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, constants.ToolClaude, "main", "")
+			})
+			mustExit(t, tc.exit, code, out)
+			if tc.scope != "" && !strings.Contains(out, `"scope": "`+tc.scope+`"`) {
+				t.Fatalf("preview did not select %s: %s", tc.scope, out)
+			}
+			if tc.reason != "" && !strings.Contains(out, tc.reason) {
+				t.Fatalf("preview did not report %s: %s", tc.reason, out)
+			}
+		})
+	}
+}

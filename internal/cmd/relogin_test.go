@@ -570,7 +570,7 @@ func TestNamedClaudeReloginRefusesBeforeProvider(t *testing.T) {
 		{name: "inactive global account", account: "side", scope: "global", exit: constants.ExitNotFound},
 		{name: "directory cannot fall back", account: "main", scope: "directory", exit: constants.ExitNotFound},
 		{name: "global cannot override directory", account: "main", scope: "global", bound: true, exit: constants.ExitNotFound},
-		{name: "bound account cannot change", account: "side", bound: true, exit: constants.ExitNotFound},
+		{name: "bound account cannot change", account: "side", scope: "directory", bound: true, exit: constants.ExitNotFound},
 		{name: "bound auth symlink", account: "main", bound: true, linkedAuth: true, exit: constants.ExitUnsafeRefused},
 		{name: "recorded isolation outside activated shell", account: "main", scope: "global", isolated: true, exit: constants.ExitUnsafeRefused},
 		{name: "managed --yes without a prepared Chrome profile", account: "main", scope: "shared-config", yes: true, exit: sharedConfigExit},

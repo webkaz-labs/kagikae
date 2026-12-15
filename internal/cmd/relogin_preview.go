@@ -375,9 +375,10 @@ func (app *App) resolveReloginTarget(ctx context.Context, tool, name, requested 
 }
 
 // claudeInferredReloginScopes are the scopes a named Claude relogin without
-// --scope chooses among. The global store is never inferred: the managed login
-// is the one every Claude using the account reads (docs/CLI.md § Named Claude
-// relogin), so --scope global stays explicit.
+// --scope chooses among in a bound directory where it does not select the
+// managed login (namedClaudeReloginScopes). The global store is never
+// inferred: the managed login is the one every Claude using the account reads
+// (docs/CLI.md § Named Claude relogin), so --scope global stays explicit.
 var claudeInferredReloginScopes = slices.DeleteFunc(slices.Clone(reloginScopes), func(scope string) bool {
 	return scope == constants.ReloginScopeGlobal
 })

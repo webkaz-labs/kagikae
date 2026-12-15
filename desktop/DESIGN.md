@@ -1592,8 +1592,8 @@ headed sections in a fixed order: History (reset period)
 (「履歴（リセット期間）」), Forecast (「予測」) and Reading and authentication
 (「読み取りと認証」). The inset card and Outlook's event detail use the same
 order. The cards sit directly under the band and have no section heading; the
-Current usage heading (「いまの利用枠」) and the reading note open Reading and
-authentication. The regrouping removes none of the information.
+Current usage section (「いまの利用枠」) opens Reading and authentication. The
+regrouping removes none of the information.
 
 - The attention band holds at most two static lines, ordered by severity, then
   the count of the others ("2 more", 「ほか 2 件」); a line about one period names
@@ -1660,14 +1660,28 @@ authentication. The regrouping removes none of the information.
   default in both the inset card and Outlook's detail, with the range and view
   controls beside its heading, and the saved segments after them.
 - The Reading and authentication heading is also its disclosure trigger,
-  collapsed in the inset card and expanded in Outlook's detail. It opens with
-  the Current usage heading and its note: the reading time, its source, its age
-  (「2m 前」) and the stale label when it applies. The note is the one place the
-  body states the reading time, so the time does not repeat in another format
-  further down. It then holds the
-  update reason, the client response time or the notice that it is unknown,
-  saved authentication, the session login, previous readings and the
-  management connection.
+  collapsed in the inset card and expanded in Outlook's detail. Its content is
+  one table of labels and values, so every value says which item it is; a list
+  of same-styled lines did not. The label column is as wide as its longest
+  label, and at 450 points every label stays on one line beside its value in
+  English and Japanese. Headings that span both columns divide it, and a
+  section without rows is not drawn:
+
+  | Section | Rows |
+  |---|---|
+  | Current usage (「いまの利用枠」) | time, age (「2m 前」) with the stale label, source, client response time or the notice that it is unknown, update reason |
+  | Saved credential (「保存済み認証」) | state, or a check's result; expiry estimate; check time; a rejected quota request |
+  | Sign-in (「ログイン」) | shared login update time and expiry; the running session's sign-in, or Codex's App Server login |
+  | Earlier readings (「以前の記録」) | previous windows, a conflicting window's last statusline reading and remembered periods, each labeled by its window |
+
+  A value drops the words its label says: 「期限の目安」 reads 「なし」, not
+  「保存済み認証の期限目安なし」. Values use body text color and labels the muted
+  one; the stale label and a rejected request stay in the warning color. A
+  check's result is announced as a status that names its label
+  (「確認結果: 再ログイン間近」). The time row is the one place the body states
+  the reading time, so the time does not repeat in another format further
+  down. Notes that are sentences (no reading yet, the management connection)
+  follow the table at full width.
 - Body text writes every instant in the short local form: `01/02 15:04`, with
   the weekday for a reset. A status word that gives a deadline writes the date
   alone (`Expiring 01/02`), assembled in one place for the Overview row, the
@@ -1698,7 +1712,7 @@ authentication. The regrouping removes none of the information.
   the lead's words at its start. An item with nothing to say is skipped, so the
   description never opens with an empty sentence. An unconfirmed early reset
   gives its stale value and its unconfirmed value as two items, each with its
-  own observation time. This covers the reading note, the card reset lines, the client response
+  own observation time. This covers the reading time, the card reset lines, the client response
   time, the saved and shared login times (in Reading and authentication and in
   Management), the previous windows, remembered periods and statusline
   readings in Reading and authentication, the launch times of Claude

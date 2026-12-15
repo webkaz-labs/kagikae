@@ -82,6 +82,9 @@ func checkFactsFit(t *testing.T, view *ui.Tester, pairs [][2]string) {
 		if label.Bounds.X < 0 || value.Bounds.X+value.Bounds.W > 450 {
 			t.Errorf("%q: %q leaves the view: %+v %+v", pair[0], pair[1], label.Bounds, value.Bounds)
 		}
+		if label.Bounds.X+label.Bounds.W > value.Bounds.X {
+			t.Errorf("label %q overlaps its value %q: %+v %+v", pair[0], pair[1], label.Bounds, value.Bounds)
+		}
 	}
 	for _, pair := range pairs {
 		if label, _, _ := factItem(view, pair[0], pair[1]); label.Bounds.H > lineHeight+1 {
@@ -138,18 +141,19 @@ func TestReadingFactsTableKeepsLabelsBesideValues(t *testing.T) {
 // A connected Codex row names the shared App Server's login, as the server
 // scope its details identify; the label is written out here, not built.
 func TestReadingFactsCodexLoginNamesTheSharedServer(t *testing.T) {
+	// The shorter rows set the one-line height the long label is held to.
 	for _, tc := range []struct {
-		japanese     bool
-		label, value string
+		japanese bool
+		pairs    [][2]string
 	}{
-		{false, "Shared App Server login", "Login unverified"},
-		{true, "共有 App Server のログイン", "状態未確認"},
+		{false, [][2]string{{"Source", "Remembered reading"}, {"Reading age", "2m ago"}, {"Shared App Server login", "Login unverified"}}},
+		{true, [][2]string{{"取得元", "保存された情報"}, {"記録の経過", "2m 前"}, {"共有 App Server のログイン", "状態未確認"}}},
 	} {
 		t.Run(fmt.Sprintf("ja-%t", tc.japanese), func(t *testing.T) {
 			row := contractRow()
 			row.Tool = "codex"
 			_, view := readingFactsView(t, tc.japanese, row)
-			checkFactsFit(t, view, [][2]string{{tc.label, tc.value}})
+			checkFactsFit(t, view, tc.pairs)
 		})
 	}
 }
@@ -171,6 +175,23 @@ func TestReadingFactsSharedLoginLabelsNameTheSharedLogin(t *testing.T) {
 			_, view := readingFactsView(t, tc.japanese, row)
 			checkFactsFit(t, view, [][2]string{{tc.updated, shortTime(row.SharedConfigLoginAt)}, {tc.expiry, tc.none}})
 		})
+	}
+}
+
+// Each source name a line names on its own has a line key in both languages,
+// and the line is the name after "Source: " in the line's own case.
+func TestSourceLinesHaveTheirKeys(t *testing.T) {
+	for name, line := range sourceLines {
+		value, named := messages[name]
+		text, lined := messages[line]
+		if !named || !lined {
+			t.Fatalf("%s or %s is missing", name, line)
+		}
+		for i, prefix := range []string{"Source: ", "取得元: "} {
+			if !strings.EqualFold(text[i], prefix+value[i]) {
+				t.Errorf("%s is %q, not %q", line, text[i], prefix+value[i])
+			}
+		}
 	}
 }
 

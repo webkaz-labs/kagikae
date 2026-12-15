@@ -132,6 +132,9 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 					t.Fatalf("digest item %q is absent or clipped: %+v", visible, r)
 				}
 			}
+			if !hasAccessDescription(tt, a.gapReason()+"記録の詳細を開く") {
+				t.Fatal("the gap row's spoken description lost its reason")
+			}
 			if tt.HasText("記録 "+observed.Local().Format("15:04")) || tt.HasText("編集 / 呼出の記録") {
 				t.Fatal("collection time labelled as record time or details left open")
 			}

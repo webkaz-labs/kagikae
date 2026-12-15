@@ -167,14 +167,14 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 				ui.Text(c, a.text("Codex app-server · Session status", "Codex app-server・セッションの状態")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			} else if a.scenario != "claude-saved" || a.returnToTool == nil {
 				caption := a.countLabel()
+				if a.scenario == "claude-saved" {
+					caption = a.text("Saved tool calls and responses", "保存されたツールの呼び出しと応答")
+				}
 				if a.selected != nil {
 					// Opening a record's details hides the band; keep its counts in the line.
 					if counts := a.attentionText(); counts != "" {
 						caption += " / " + counts
 					}
-				}
-				if a.scenario == "claude-saved" {
-					caption = a.text("Saved tool calls and responses", "保存されたツールの呼び出しと応答")
 				}
 				modelChoices := a.returnToTool == nil && a.lunaTopicRequest != nil
 				if modelChoices {
@@ -197,6 +197,9 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 			}
 			if a.current == nil && a.selected == nil {
 				a.attentionBand(c)
+			} else if counts := a.attentionText(); a.current == nil && a.returnToTool != nil && a.scenario == "claude-saved" && counts != "" {
+				// The Management tab has no caption line; keep the counts beside the details.
+				ui.Text(c, counts).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			}
 		})
 		scroll := &a.listScroll
@@ -294,7 +297,10 @@ func (a *ActivityPreview) attentionCounts() (input, failed int) {
 
 // attentionText names each count above zero, or is empty when both are zero.
 func (a *ActivityPreview) attentionText() string {
-	input, failed := a.attentionCounts()
+	return a.attentionLabel(a.attentionCounts())
+}
+
+func (a *ActivityPreview) attentionLabel(input, failed int) string {
 	var parts []string
 	if input > 0 {
 		parts = append(parts, fmt.Sprintf(a.text("Input requests %d", "入力要求 %d 件"), input))
@@ -310,12 +316,12 @@ const activityAttentionKey = "activity-attention"
 // attentionBand states the counts of input requests and failed actions in one
 // button that moves to the first session holding one.
 func (a *ActivityPreview) attentionBand(c *ui.Context) {
-	text := a.attentionText()
+	input, failed := a.attentionCounts()
+	text := a.attentionLabel(input, failed)
 	if text == "" {
 		return
 	}
 	t := c.Theme()
-	_, failed := a.attentionCounts()
 	hint := a.text("Go to the first session with one", "最初の該当セッションへ移動")
 	level := noticeWarning
 	if failed > 0 {
@@ -409,9 +415,9 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 	section.Children(func() {
 		key := "activity-subagents-open:" + activitySessionKey(ref)
 		open := a.subagentsOpen[ref]
-		signal, signalDescription := "", ""
+		signal, signalDescription, signalLevel := "", "", noticeWarning
 		if !open {
-			signal, signalDescription = a.activityAttentionSignal(group.children)
+			signal, signalDescription, signalLevel = a.activityAttentionSignal(group.children)
 		}
 		coverage := ""
 		hints := []string{}
@@ -441,11 +447,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 					ui.Text(c, coverage).FontSize(t.Rem(.7)).TextColor(t.TextMuted).AccessHidden(true)
 				}
 				if signal != "" {
-					color := t.Warning
-					if c.Preferences().HighContrast {
-						color = t.Text
-					}
-					ui.Text(c, signal).MinWidth(0).FontSize(t.Rem(.7)).TextColor(color).AccessHidden(true)
+					ui.Text(c, signal).MinWidth(0).FontSize(t.Rem(.7)).TextColor(noticeColor(c, signalLevel)).AccessHidden(true)
 				}
 			})
 		})
@@ -460,7 +462,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 
 // activityAttentionSignal names, on a closed subagent section, the child
 // branch holding a recorded input request or a failed action, or their count.
-func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGroup) (label, description string) {
+func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGroup) (label, description string, level noticeLevel) {
 	var session activity.Session
 	count := 0
 	input, failed := false, false
@@ -472,7 +474,11 @@ func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGrou
 		}
 	}
 	if count == 0 {
-		return "", ""
+		return "", "", noticeWarning
+	}
+	level = noticeWarning
+	if failed {
+		level = noticeDanger
 	}
 	var words, records, branches []string
 	if input {
@@ -486,7 +492,7 @@ func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGrou
 	if count == 1 {
 		name := a.activitySessionName(session, true)
 		return name + a.text(" · ", "・") + strings.Join(words, a.text(" · ", "・")),
-			name + " · " + strings.Join(records, " · ")
+			name + a.text(" · ", "・") + strings.Join(records, a.text(" · ", "・")), level
 	}
 	switch {
 	case input && failed:
@@ -505,7 +511,7 @@ func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGrou
 			a.text("Recorded input requests in %d child branches", "子%d件の配下で入力要求を記録"),
 		}
 	}
-	return fmt.Sprintf(branches[0], count), fmt.Sprintf(branches[1], count)
+	return fmt.Sprintf(branches[0], count), fmt.Sprintf(branches[1], count), level
 }
 
 func (a *ActivityPreview) collapseActivityActions(ref activity.SessionRef) {

@@ -478,6 +478,8 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 		gap      = "観測に欠落"
 		failure  = "実行失敗 1 件"
 		pending  = "終了未観測"
+		// A closed section also names the child that holds a failure.
+		failedChild = "境界値の確認・実行失敗"
 	)
 	for _, tc := range []struct {
 		name              string
@@ -523,8 +525,12 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Key(0, ui.KeyTab)
-			if node, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || node.Expanded || node.Description != tc.wantSignal || !tt.Focused(children) {
-				t.Fatalf("collapsed subagent disclosure: %+v, want keyboard focus and description %q", node, tc.wantSignal)
+			closedDescription := failedChild
+			if tc.wantSignal != "" {
+				closedDescription = tc.wantSignal + " · " + failedChild
+			}
+			if node, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || node.Expanded || node.Description != closedDescription || !tt.Focused(children) {
+				t.Fatalf("collapsed subagent disclosure: %+v, want keyboard focus and description %q", node, closedDescription)
 			}
 			if bounds, ok := tt.Find(shared); ok != (tc.wantSignal == shared) || ok && (bounds.X < 0 || bounds.X+bounds.W > 360) {
 				t.Fatalf("collapsed coverage label: bounds %+v, found %t, want %q", bounds, ok, tc.wantSignal)
@@ -578,7 +584,7 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{TextScale: tc.scale, HighContrast: tc.high}})
 			viewport, _ := tt.Access(a.text("Activity content", "操作の記録"))
 			children := a.text("Subagents (2)", "サブエージェント（2件）")
-			signal := a.text("Research · Recorded input request", "調査 · 入力要求の記録")
+			signal := a.text("Research · Recorded input request", "調査・入力要求の記録")
 			label := a.text("Research · Input request", "調査・入力要求")
 			disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children)
 			caption, captionFound := tt.Find(label)
@@ -609,7 +615,7 @@ func TestActivityCompactBoundsAndRenders(t *testing.T) {
 				tt.Frame()
 				disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children)
 				caption, found := tt.Find(name + "・入力要求")
-				if !ok || disclosure.Description != name+" · 入力要求の記録" || !found || caption.W <= 0 ||
+				if !ok || disclosure.Description != name+"・入力要求の記録" || !found || caption.W <= 0 ||
 					caption.X+caption.W > disclosure.Bounds.X+disclosure.Bounds.W || caption.Y+caption.H > disclosure.Bounds.Y+disclosure.Bounds.H {
 					t.Fatalf("long branch name escaped its disclosure or lost its full accessible description: %+v in %+v", caption, disclosure)
 				}
@@ -871,7 +877,7 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 		})
 		a.projections[1].Rows = nil
 		tt.Frame()
-		descendant := a.text("Implementation · Recorded input request", "実装 · 入力要求の記録")
+		descendant := a.text("Implementation · Recorded input request", "実装・入力要求の記録")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, children); !ok || disclosure.Description != descendant {
 			t.Fatal("parent did not name the branch containing only nested requests", disclosure)
 		}
@@ -886,7 +892,7 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 			t.Fatal(err)
 		}
 		nested := implementation.Name + " / " + a.text("Subagents (1)", "サブエージェント（1件）")
-		description := a.text("Regression review · Recorded input request", "回帰確認 · 入力要求の記録")
+		description := a.text("Regression review · Recorded input request", "回帰確認・入力要求の記録")
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, nested); !ok || disclosure.Expanded || disclosure.Description != description {
 			t.Fatal("nested section did not name its own branch", disclosure)
 		}

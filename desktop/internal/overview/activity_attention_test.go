@@ -136,8 +136,11 @@ func TestActivityClaudeStateKeepsItsOwnTimeNote(t *testing.T) {
 		a.setScenario("claude-state")
 		tt := ui.NewTester(a.View, 450, 560)
 		note := a.text("Each time shows when the state was observed.", "時刻はそれぞれの状態を観測した時刻です。")
-		if tt.HasText(note) || !hasAccessDescription(tt, note) {
-			t.Fatal("the Claude state note is a footer or missing from the list description")
+		if tt.HasText(note) {
+			t.Fatal("the Claude state note is still a footer")
+		}
+		if !hasAccessDescription(tt, note) {
+			t.Fatal("the Claude state note is missing from the list description")
 		}
 	}
 }
@@ -163,8 +166,11 @@ func TestActivityAttentionOrdersTheListAndTheBandOpensTheParent(t *testing.T) {
 			t.Fatal("the failed child should start behind its closed section")
 		}
 		section, ok := tt.AccessByRole(ui.RoleDisclosure, a.text("Subagents (1)", "サブエージェント（1件）"))
-		if !ok || section.Description != "Broken"+a.text(" · ", " · ")+a.text("Failed action", "実行失敗") {
-			t.Fatalf("the closed section does not name the failed child: %+v", section)
+		if !ok {
+			t.Fatal("the closed subagent section is missing")
+		}
+		if want := "Broken" + a.text(" · ", "・") + a.text("Failed action", "実行失敗"); section.Description != want {
+			t.Fatalf("the closed section describes %q, want %q", section.Description, want)
 		}
 		band := a.text("Failed actions 1", "実行失敗 1 件")
 		if err := tt.Click(band); err != nil {
@@ -193,6 +199,25 @@ func TestActivityDetailsKeepTheCounts(t *testing.T) {
 	tt := ui.NewTester(a.View, 450, 560)
 	if !tt.HasText("3 セッション / 入力要求 1 件・実行失敗 1 件") {
 		t.Fatal("opening a record dropped the counts")
+	}
+}
+
+func TestActivityClaudeSavedDetailsKeepTheCounts(t *testing.T) {
+	for _, management := range []bool{false, true} {
+		a := NewActivityPreview(false)
+		a.setScenario("claude-saved")
+		if management {
+			a.returnToTool = func() {}
+		}
+		input, failed := a.attentionCounts()
+		if input+failed == 0 {
+			t.Fatal("the saved-work example holds no request or failure")
+		}
+		a.selected = &activitySelection{Session: a.projections[0].Session, Row: a.projections[0].Rows[0]}
+		tt := ui.NewTester(a.View, 450, 560)
+		if !tt.HasText(a.attentionText()) && !tt.HasText("Saved tool calls and responses / "+a.attentionText()) {
+			t.Fatalf("opening a saved record dropped the counts (management=%t)", management)
+		}
 	}
 }
 

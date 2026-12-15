@@ -76,6 +76,19 @@ func TestQuotaOutlookAnnouncesObservedTrend(t *testing.T) {
 	if !ok || !strings.Contains(event.Description, description) {
 		t.Fatalf("missing trend in the outlook row description: %+v", event)
 	}
+	// The estimate (1h) falls before the reset (2h): the row says so in words, and
+	// the same-pace note is on the list, not repeated in the row.
+	for _, want := range []string{"リセットまで 2h", "リセット前に上限"} {
+		if !view.HasText(want) || !strings.Contains(event.Description, want) {
+			t.Fatalf("outlook row lacks %q: %+v %q", want, event, view.Texts())
+		}
+	}
+	if strings.Contains(event.Description, a.text("conditionalPace")) {
+		t.Fatalf("row repeats the list note: %+v", event)
+	}
+	if list, ok := view.AccessByRole(ui.RoleList, a.text("forecastEvents")); !ok || list.Description != a.text("conditionalPace") {
+		t.Fatalf("list does not carry the same-pace note: %+v", list)
+	}
 }
 
 func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {

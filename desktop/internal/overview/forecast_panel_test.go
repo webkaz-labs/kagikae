@@ -366,10 +366,11 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 		t.Fatal(err)
 	}
 	label := "codex / main · 5h"
-	value := reached + " · リセットまで 6m（11/16 月 22:00）"
+	const resetLine = "リセットまで 6m · 11/16 月 22:00"
+	value := reached
 	button, ok = tt.AccessByRole(ui.RoleButton, label)
-	if !ok || !tt.HasText(value) || !strings.Contains(button.Description, value) ||
-		!strings.Contains(button.Description, "2026-11-16 22:00") {
+	if !ok || !tt.HasText(value) || !tt.HasText(resetLine) || !strings.Contains(button.Description, value+" · "+resetLine) ||
+		strings.Contains(button.Description, "（") || strings.Contains(button.Description, "2026-11-16") {
 		t.Fatalf("reset date not visible or accessible: %+v", button)
 	}
 	if err := tt.Click(label); err != nil {

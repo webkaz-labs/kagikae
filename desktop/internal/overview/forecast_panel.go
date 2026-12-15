@@ -237,31 +237,56 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 				hint = a.text("forecastRoughBasis")
 			}
 			usage := usagePercent(e.window.Used)
+			untilReset := e.window.ResetsAt.Sub(now)
+			resetLine, resetDescription := a.outlookResetLines(e, now)
+			beforeReset := e.eta > 0 && !e.window.ResetsAt.IsZero() && (e.rough || e.eta < untilReset)
+			usageColor := t.TextMuted
 			if e.eta == 0 {
-				reset := a.text("resetUnknown")
-				if !e.window.ResetsAt.IsZero() {
-					reset = a.text("reset") + " " + a.reachedCountdown(e.window, now, true)
-				}
 				reached := "100%"
 				if e.recorded {
 					reached = a.text("forecastLocalReached")
 				}
-				value, hint = reached+" · "+reset, a.resetDescription(e.window, now, false)
+				value, hint = reached, a.resetDescription(e.window, now, false)
 				color = meterColor(c, e.window, false)
 			} else {
 				hint = usage + " " + a.text("used") + " · " + hint
+				if beforeReset {
+					color = t.Warning
+				}
+				if e.window.Used >= nearLimitPercent {
+					usageColor = t.Warning
+				}
+				if c.Preferences().HighContrast {
+					color, usageColor = t.Text, t.Text
+				}
+			}
+			// The same-pace condition is stated once, on the list.
+			spoken := value
+			if e.eta > 0 {
+				spoken += " · " + usage + " " + a.text("used")
+				if e.rough {
+					spoken += " · " + a.text("forecastRoughBasis")
+				}
+			}
+			if resetDescription != "" {
+				spoken += " · " + resetDescription
+			}
+			if beforeReset {
+				spoken += " · " + a.text("usageStateBeforeReset")
 			}
 			trendHint := a.quotaTrendHint(e.trend)
+			if trendHint != "" {
+				spoken += " · " + trendHint
+			}
 			tooltip := hint
 			if trendHint != "" {
-				hint += " · " + trendHint
 				tooltip += "\n" + trendHint
 			}
 			key := e.key
 			open := func() {
 				a.openForecastDetail(forecastDetailRoute{account: e.account, event: key, windowLabel: windowLabel})
 			}
-			button := ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Label(name).Description(value+" · "+hint+" · "+a.text("forecastOpenAccount")).
+			button := ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Label(name).Description(spoken+" · "+a.text("forecastOpenAccount")).
 				FocusBind(&a.focusTarget, key).OnClick(open)
 			if button.Hovered() {
 				button.Background(t.SurfaceHover)
@@ -279,16 +304,47 @@ func (a *App) forecastPanel(c *ui.Context, now time.Time, events []limitEvent) {
 						if trendHint == "" {
 							label.Tooltip(tooltip)
 						}
+						if resetLine != "" || beforeReset {
+							ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+								if resetLine != "" {
+									ui.Text(c, resetLine).FontSize(t.Rem(.75)).TextColor(t.TextMuted).AccessHidden(true)
+								}
+								if beforeReset {
+									a.statusWord(c, tierBeforeReset)
+								}
+							})
+						}
 					})
 					if e.eta > 0 {
 						quotaSparkline(c, e.trend, false, quotaChartSpan{})
-						ui.Text(c, usage).Shrink(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+						percent := ui.Text(c, usage).Shrink(0).FontSize(t.Rem(.8)).TextColor(usageColor).AccessHidden(true)
+						if e.window.Used >= nearLimitPercent {
+							percent.Bold()
+						}
 					}
 					ui.Icon(c, actionIcons["back"]).Size(14, 14).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 				})
 			})
-		}).FillWidth().Grow(1).Gap(t.Space(1)).Focusable().Label(a.text("forecastEvents"))
+		}).FillWidth().Grow(1).Gap(t.Space(1)).Focusable().Label(a.text("forecastEvents")).Description(a.text("conditionalPace"))
 	})
+}
+
+// outlookResetLines gives a row's visible reset line and the same reset for the
+// accessibility description, with dates in the screen's short form. Both are
+// empty when the reset time is unknown for an estimate.
+func (a *App) outlookResetLines(e limitEvent, now time.Time) (string, string) {
+	if e.window.ResetsAt.IsZero() {
+		if e.eta == 0 {
+			unknown := a.text("resetUnknown")
+			return unknown, unknown
+		}
+		return "", ""
+	}
+	line := a.text("reset") + " " + compactDuration(e.window.ResetsAt.Sub(now))
+	if e.eta == 0 {
+		line += " · " + a.localResetTime(e.window.ResetsAt, true)
+	}
+	return line, line
 }
 
 func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {

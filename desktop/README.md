@@ -195,11 +195,11 @@ The refresh icon sits beside the filters and stays in place while the overview
 loads. Hover over it for the reading source, collection state,
 progress or the reason a refresh failed. Switch icons stay in place and are
 disabled until a usable account reading is available. Account details open with
-any limit warning, then **Current usage**, **Forecast**, **History (reset period)**
-and **Reading and authentication**. Current usage gives each window's remaining
-capacity, reset and forecast in one row, with the reading's time, source and age
-beside its heading; at larger text sizes or narrow widths each window becomes a
-card. Body text writes times in a short form, and the exact times are in tooltips and accessibility descriptions, in Management as well: the saved login deadline and check time, the previous windows and remembered periods in **Reading and authentication**. [CLI connection and collection](#cli-connection-and-collection)
+any limit warning, then one card per window (remaining capacity, a small trend chart,
+the reset, and the limit estimate when there is one), **History (reset period)**, **Forecast**
+and **Reading and authentication**. Two windows sit side by side at standard text size and a
+wide window, and the large reset-period chart follows directly under the cards. The
+reading's time, source and age open **Reading and authentication**. Body text writes times in a short form, and the exact times are in tooltips and accessibility descriptions, in Management as well: the saved login deadline and check time, the previous windows and remembered periods in **Reading and authentication**. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
@@ -1443,8 +1443,8 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 再取得と予測はそれぞれの短い期限に従います。観測時刻はツールチップや詳細で確認できます。
 通常モードはアカウントの行に取得状態を表示し、取得元の表示から保持した記録の説明を確認できます。
 再取得ボタンの案内は選択中のモードの更新方法を説明します。
-アカウント詳細は、上限の注意があればその帯、「いまの利用枠」「予測」「履歴（リセット期間）」「読み取りと認証」の順に並びます。
-「いまの利用枠」は枠ごとの残量、リセット、予測を 1 行にまとめ、見出しの横に記録の時刻、取得元、経過を表示します。文字を拡大した場合や幅が狭い場合は枠ごとのカードになります。
+アカウント詳細は、上限の注意があればその帯、枠ごとのカード、「履歴（リセット期間）」「予測」「読み取りと認証」の順に並びます。
+カードは枠ごとに残量、小さな推移の図、リセット、上限の目安があればその行動を表示します。標準の文字サイズで幅があれば 2 枠は横に並び、カードのすぐ下に大きなリセット期間の推移グラフが続きます。記録の時刻、取得元、経過は「読み取りと認証」の先頭に表示します。
 本文の時刻は短い形で表示し、正確な時刻はツールチップと読み上げで確認できます。管理画面でも同じで、保存済み認証の期限や確認時刻、「読み取りと認証」の前回の窓・記憶した期間も短い形です。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。

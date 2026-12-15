@@ -83,9 +83,9 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | usage quota | 利用枠 | 確定 | |
 | Other windows / Reading age（見出し） | その他の枠 / 記録の経過 | 確定 | 表示の仕様は [CLI.md](CLI.md#subscription-windows-in-listings) |
 | window（利用枠の） | 窓 | 確定 | 「利用枠の窓」（GUIDE.ja.md、README.ja.md）。`5h` `7d` は訳さない |
-| Current usage / Forecast / History (reset period) / Reading and authentication（見出し） | いまの利用枠 / 予測 / 履歴（リセット期間） / 読み取りと認証 | 決定 | Desktop のアカウント詳細の区分。構成は [desktop/DESIGN.md](../desktop/DESIGN.md#account-detail-sections) |
+| Current usage / History (reset period) / Forecast / Reading and authentication（見出し） | いまの利用枠 / 履歴（リセット期間） / 予測 / 読み取りと認証 | 決定 | Desktop のアカウント詳細の区分。構成は [desktop/DESIGN.md](../desktop/DESIGN.md#account-detail-sections)。いまの利用枠は読み取りと認証の先頭の小見出し |
+| Reset period（見出しの表示） | リセット期間 | 決定 | 履歴（リセット期間）の見出しは操作の横に収めるため短く表示し、読み上げの名前は全体 |
 | Forecast conditions and reasons（見出し） | 予測の条件と理由 | 決定 | Desktop のアカウント詳細の折りたたみ |
-| Window / Left (used) / Reset / Forecast / status（列見出し） | 窓 / 残り（使用） / リセット / 予測／状態 | 決定 | 予測を出さないときの列は「状態」 |
 | At limit / Limit before reset / Near limit / Normal（状態の語） | 上限 / リセット前に上限 / 上限に近い / 正常 | 決定 | Desktop の窓ごとの状態の段 |
 | as of T（記録の時刻） | T 時点 | 決定 | T は `11/16 17:58` の形。例: `11/16 17:58 時点` |
 | in N（リセットまでの時間） | N 後 | 決定 | N は `3h0m` の形のまま。例: `3h0m 後` |

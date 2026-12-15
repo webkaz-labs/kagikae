@@ -233,14 +233,11 @@ Acceptance checks:
   The card fits its contents up to the space available in the lower half. It
   leaves the provider and account visible in the heading, with Switch options
   when available. [Account detail sections](#account-detail-sections) orders
-  its contents. Each period's row or card puts remaining capacity, the reset
-  and the eligible estimate together. Without an eligible estimate, a reason
-  that comes from a failed, refreshing, waiting or inactive reading stays
-  visible as a short word in the warning color, such as "Reading failed"
-  (「取得失敗」) or "Refreshing" (「更新中」); any other reason is a short state
-  word or an info icon. The full reason is the tooltip and accessibility
-  description, the period's Forecast line and an entry in the forecast
-  conditions disclosure. A single observation is a dated point in the
+  its contents. Each period's card puts remaining capacity, the reset
+  and the eligible estimate together. Without an eligible estimate, the reason
+  is the period's Forecast line, in the warning color when it comes from a
+  failed, refreshing, waiting or inactive reading, and an entry in the
+  forecast conditions disclosure. A single observation is a dated point in the
   corresponding period. A replay with matching saved history uses the dated
   saved points. Keep provenance and credential evidence available on demand. Close the card with Escape or a
   click outside it, including on the selected row. The outside click only
@@ -414,7 +411,7 @@ Acceptance checks:
   gives reset times, reading provenance, credential status and forecast details
   when available. Previous usage appears in help when the name summarizes
   current windows. The source, reading time, age and stale label form the note
-  of the Current usage section. The palette's Accounts command opens the
+  that opens Reading and authentication. The palette's Accounts command opens the
   management window for the selected account.
   Recorded global selection and a directory's binding stay distinct.
 - Codex overview rows show the login state of the account's verified
@@ -1483,12 +1480,11 @@ and appears separately from current forecasts. When the reset-period chart below
 shows the same window, the chart already plots those readings: omit the saved
 segment and put its historical estimate on one line under that chart, only when
 the saved segment ends in the chart's reset period. The estimate's tooltip
-gives its recording time. The period's row or card then leaves out its short
-unavailable state, so the period shows a single estimate statement; the reason
-stays in the period's tooltip, accessibility description and the forecast
-conditions disclosure. A rejected authentication or a reason from a
+gives its recording time. The period's Forecast line then leaves out its unavailable
+reason, so the period shows a single estimate statement; the reason stays in
+the heading's accessible description and the forecast conditions disclosure. A rejected authentication or a reason from a
 failed, refreshing, waiting or inactive reading is not folded and keeps its
-warning word. When there are no live events, Outlook shows saved segments
+warning color in the Forecast line. When there are no live events, Outlook shows saved segments
 under their own heading. When every period of an account shares the same
 recording minute, its saved card shows that time once beside the account name;
 otherwise each period keeps its own. The card's accessibility description keeps
@@ -1587,12 +1583,13 @@ those native lifecycle behaviors or live-provider forecast accuracy.
 
 ### Account detail sections
 
-Account details stack an optional attention band and four headed sections in a
-fixed order: Current usage (「いまの利用枠」), Forecast (「予測」), History (reset
-period) (「履歴（リセット期間）」) and Reading and authentication (「読み取りと認証」).
-The inset card and Outlook's event detail use the same order. The sections
-regroup the period cards, chart captions and disclosures by question; they remove
-none of their information.
+Account details stack an optional attention band, the period cards and three
+headed sections in a fixed order: History (reset period)
+(「履歴（リセット期間）」), Forecast (「予測」) and Reading and authentication
+(「読み取りと認証」). The inset card and Outlook's event detail use the same
+order. The cards sit directly under the band and have no section heading; the
+Current usage heading (「いまの利用枠」) and the reading note open Reading and
+authentication. The regrouping removes none of the information.
 
 - The attention band holds at most two static lines, ordered by severity, then
   the count of the others ("2 more", 「ほか 2 件」); a line about one period names
@@ -1606,20 +1603,25 @@ none of their information.
   same way, so the deadline line under Reading and authentication is never the
   only cue. Each line has a word and an icon; color only reinforces them. The
   band is not a live region.
-- Current usage keeps a short note beside its heading: the reading time, its
-  source, its age (「2m 前」) and the stale label when it applies. The note is
-  the one place the body states the reading time, so the time does not repeat in
-  another format further down.
-- At standard text size, where the window is at least 440 points wide, a
-  read-only table gives one row per current period. Its columns are Window,
-  Left (used), Reset and Forecast / status (「窓」「残り（使用）」「リセット」
-  「予測／状態」; Status alone without forecasts). The reset cell has two lines,
-  the countdown and the local date, weekday and time. At larger text sizes or
-  narrower widths, each period is a card with the same contents in the same
-  order. The row header holds the period heading, whose accessible name and
-  description stay as before (「5h、残り 48%」), so heading navigation reaches
-  each period in both layouts. The table has no focus stops of its own.
-- Each period has a status tier. Rows sort by tier, then by the order within it.
+- The period cards are one card per current period, never a table: a table
+  pushed the reset-period charts below the first screen of the inset card. A
+  card has two lines. The first is the period heading
+  (「5h、残り 48%」; "5h · 48% left") with the small trend chart on the same
+  line. The second is the reset in its short form, the countdown and the
+  local date, weekday and time joined with 「・」 (「3h0m 後・11/16 月 21:00」),
+  with the exact time in the tooltip and the accessible description, then the
+  status word of a period that is not normal. A period with a limit estimate
+  has its estimate action under the two lines. There is no used-percentage
+  line or bar: the remaining capacity states it, and the heading's accessible
+  description ends with the usage (「48%（使用 52%）」). At standard text size,
+  where the window is at least 440 points wide, two periods sit side by side;
+  otherwise they stack. The cards are followed directly by the History charts,
+  so that in the inset card at 450 by 620 points, standard text size, the whole
+  5h plot (100% to 0% and the time line under it) is visible without
+  scrolling. To leave room for the History controls on that line, the History
+  heading is drawn as 「Reset period」 (「リセット期間」) and keeps
+  「History (reset period)」 as its accessible name.
+- Each period has a status tier. Cards sort by tier, then by the order within it.
   A period selected from Outlook stays first with its outline.
 
   | Tier | Condition | Status word | Order within the tier |
@@ -1627,26 +1629,30 @@ none of their information.
   | 0 | 100% in a fresh reading | At limit (「上限」) | original order |
   | 1 | an estimate, numeric or rough, reaches the limit before the reset | Limit before reset (「リセット前に上限」) | nearest limit first |
   | 2 | 80% used or more in a reading that is not stale | Near limit (「上限に近い」) | most used first |
-  | 3 | otherwise | Normal (「正常」) | 5h, then 7d |
+  | 3 | otherwise | none (Normal, 「正常」, is not shown) | 5h, then 7d |
 
   A stale reading never enters tiers 0 to 2, so it keeps its original order. A
   stale reading, a failed read or a rejected authentication does not move a
-  row; the band and the note report it, and its rows show no status word.
-  Normal is also left out beside a refreshing, waiting or inactive reading. The
-  80% tier orders the periods of one account and never ranks accounts.
-- Forecast gives one line per period with an estimate, a trend note or an
-  unavailable reason: the estimate with its current-pace condition, the note, or
+  card; the band and the reading section report it, and its card shows no
+  status word. The 80% tier orders the periods of one account and never ranks
+  accounts.
+- Forecast, after History, gives one line per period with an estimate, a trend
+  note or an unavailable reason: the estimate with its current-pace condition, the note, or
   the full reason, in the warning color for a failed, refreshing, waiting or
   inactive reading. The short "If the previous period repeats" sentence follows
   its period's line. A period whose saved estimate sits under its chart has no
   line. The collapsed Forecast conditions and reasons (「予測の条件と理由」)
   disclosure explains the same-pace condition and lists each period's
   unavailable reason.
-- History (reset period) shows the reset-period charts by default in both the
-  inset card and Outlook's detail, with the range and view controls beside its
-  heading, and the saved segments after them.
+- History (reset period) follows the cards and shows the reset-period charts by
+  default in both the inset card and Outlook's detail, with the range and view
+  controls beside its heading, and the saved segments after them.
 - The Reading and authentication heading is also its disclosure trigger,
-  collapsed in the inset card and expanded in Outlook's detail. It holds the
+  collapsed in the inset card and expanded in Outlook's detail. It opens with
+  the Current usage heading and its note: the reading time, its source, its age
+  (「2m 前」) and the stale label when it applies. The note is the one place the
+  body states the reading time, so the time does not repeat in another format
+  further down. It then holds the
   update reason, the client response time or the notice that it is unknown,
   saved authentication, the session login, previous readings and the
   management connection.

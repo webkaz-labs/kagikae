@@ -169,6 +169,7 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 		return name
 	}
 	ordinary := envOf(map[string]string{credVar: dir})
+	userConfig := t.TempDir()
 	launches := []struct {
 		test   string
 		after  time.Duration
@@ -178,6 +179,7 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 		{"ordinary Claude started after the switch", time.Nanosecond, ordinary, "main"},
 		{"ordinary Claude started before the switch", -time.Second, ordinary, ""},
 		{"bound directory", time.Nanosecond, envOf(map[string]string{credVar: dir, isolationEnvVar(tool): app.Paths.SharedDir("pin-a", "claude")}), ""},
+		{"user's own config directory with the reference", time.Nanosecond, envOf(map[string]string{credVar: dir, isolationEnvVar(tool): userConfig}), ""},
 		{"credential directory the reference does not name", time.Nanosecond, envOf(map[string]string{credVar: app.Paths.CredStoreDir(tool, "side")}), ""},
 	}
 	for _, recorder := range []struct {
@@ -186,10 +188,18 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 	}{
 		{"recorded from a shell", envOf(nil)},
 		{"recorded inside an ordinary Claude", ordinary},
+		// The user's own config directory is its own scope: the reference
+		// stays a credential directory there.
+		{"recorded from the user's own config directory", envOf(map[string]string{isolationEnvVar(tool): userConfig})},
 	} {
 		t.Run(recorder.test, func(t *testing.T) {
 			at := record(t, recorder.env)
 			for _, tc := range launches {
+				if recorder.env.Getenv(isolationEnvVar(tool)) != "" {
+					// From the user's own config directory, only a launch there
+					// without the reference shares its scope.
+					tc.result = ""
+				}
 				if got := lookup(at.Add(tc.after), tc.env); got != tc.result {
 					t.Errorf("%s: account = %q, want %q", tc.test, got, tc.result)
 				}
@@ -203,6 +213,15 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 	}
 	if got := lookup(record(t, envOf(nil)).Add(time.Nanosecond), ordinary); got != "main" {
 		t.Fatalf("Claude on the replaced reference recorded to %q, want main", got)
+	}
+	// A reference left on another account's managed login (kae add --no-login,
+	// a hand edit) does not make that login's usage the selection's.
+	other := seedClaudeGeneration(t, app, "side", "side", managedSourceFirst, true)
+	if err := app.writeClaudeUserSettingsRef("side", other); err != nil {
+		t.Fatal(err)
+	}
+	if got := lookup(record(t, envOf(nil)).Add(time.Nanosecond), envOf(map[string]string{credVar: other})); got != "" {
+		t.Fatalf("Claude on side's managed login recorded to %q while main is selected", got)
 	}
 }
 

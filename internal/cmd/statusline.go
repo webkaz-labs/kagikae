@@ -313,6 +313,13 @@ func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapt
 	if !config.ValidName(name) || selection.At.IsZero() || selection.Scope != claudeRunScope(name, claudeSelectionGetenv(p, env)) {
 		return "", nil, constants.ClaudeLaunchReasonSelectionUnavailable
 	}
+	// The scope drops kae's user settings reference, so the managed login it
+	// names must be the selected account's: a reference left on another account
+	// would otherwise take that account's usage as the selection's.
+	if credential := env.Getenv(credentialEnvVar(constants.ToolClaude)); credential != "" &&
+		claudeLoginOwner(st, claudeManagedLinePlace(p, credential)) != name {
+		return "", nil, constants.ClaudeLaunchReasonSelectionUnavailable
+	}
 	clock, bootID := claudeSelectionClock(now)
 	start := startedAt(ctx, parent)
 	if bootID != selection.BootID || !start.earliest.After(selection.At) || start.earliest.After(clock) ||

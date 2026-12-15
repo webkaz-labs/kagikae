@@ -867,11 +867,85 @@ func TestClaudeStoreQuotaReachesOrdinaryListings(t *testing.T) {
 	}
 }
 
+// overrideTestEnv sets vars in both of app's environment seams, Getenv and
+// LookupEnv, over what the fixture holds.
+func overrideTestEnv(app *App, vars map[string]string) {
+	getenv, lookup := app.Env.Getenv, app.Env.LookupEnv
+	app.Env.Getenv = func(key string) string {
+		if value, ok := vars[key]; ok {
+			return value
+		}
+		return getenv(key)
+	}
+	app.Env.LookupEnv = func(key string) (string, bool) {
+		if value, ok := vars[key]; ok {
+			return value, true
+		}
+		return lookup(key)
+	}
+}
+
+// claudeUserSettingsReferenceFixture writes loginDir into the real user
+// settings as kae's reference, with a real-home record naming it and previous.
+func claudeUserSettingsReferenceFixture(t *testing.T, app *App, account, loginDir, previous string) {
+	t.Helper()
+	if _, err := app.mutateState(func(st *state.State) {
+		setClaudeManagedBinding(st, constants.ClaudeManagedBindingRealHome, state.ClaudeManagedBinding{Account: account, LoginDir: loginDir, Previous: previous})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, app.claudeUserSettingsPath(), `{"env":{"`+claude.EnvSecureStorageDir+`":"`+loginDir+`"}}`)
+}
+
+// A process an ordinary Claude started inherits the credential directory value
+// of the real user settings, the one kae wrote or, until that Claude's next
+// turn, the one it replaced. Without CLAUDE_CONFIG_DIR that value is no
+// override for a check whose Claude child gets an environment kae builds;
+// anything else stays one.
+func TestClaudeChildRoutingOverrideLeavesTheInheritedReference(t *testing.T) {
+	const other = "/fixture/other-config"
+	for _, tc := range []struct {
+		name string
+		vars func(current, replaced string) map[string]string
+		want bool
+	}{
+		{name: "no credential directory", vars: func(string, string) map[string]string { return nil }},
+		{name: "the current reference", vars: func(current, _ string) map[string]string {
+			return map[string]string{claude.EnvSecureStorageDir: current}
+		}},
+		{name: "the value the reference replaced", vars: func(_, replaced string) map[string]string {
+			return map[string]string{claude.EnvSecureStorageDir: replaced}
+		}},
+		{name: "the reference under an isolation variable", want: true, vars: func(current, _ string) map[string]string {
+			return map[string]string{claude.EnvSecureStorageDir: current, isolationEnvVar(constants.ToolClaude): other}
+		}},
+		{name: "a value the settings do not name", want: true, vars: func(string, string) map[string]string {
+			return map[string]string{claude.EnvSecureStorageDir: other}
+		}},
+		{name: "an empty value", want: true, vars: func(string, string) map[string]string {
+			return map[string]string{claude.EnvSecureStorageDir: ""}
+		}},
+		{name: "the reference beside another override", want: true, vars: func(current, _ string) map[string]string {
+			return map[string]string{claude.EnvSecureStorageDir: current, "ANTHROPIC_BASE_URL": "https://example.com"}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, home := selectedClaudeDeadlineFixture(t)
+			replaced := filepath.Join(filepath.Dir(home), fixtureOldClaudeNativeStoreName)
+			claudeUserSettingsReferenceFixture(t, app, capture.Name, home, replaced)
+			overrideTestEnv(app, tc.vars(home, replaced))
+			if got := app.claudeChildRoutingOverride(); got != tc.want {
+				t.Fatalf("override = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // A process an ordinary Claude started, such as the menu-bar app opened from a
-// Claude terminal (2026-12-15), inherits the credential directory entry kae
-// wrote into the real user settings. The store read, the login revision worker
-// and renewal give their Claude child an environment kae builds whole, so that
-// value overrides nothing there; any other value still does.
+// Claude terminal, inherits the credential directory entry kae wrote into the
+// real user settings. The store read and the login revision worker give their
+// Claude child an environment kae builds whole, so that value overrides nothing
+// there; any other value still does.
 func TestClaudeStoreQuotaReadsBesideTheInheritedUserSettingsReference(t *testing.T) {
 	windows := []usagelimit.Window{
 		{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 21, ResetsAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)},
@@ -888,26 +962,8 @@ func TestClaudeStoreQuotaReadsBesideTheInheritedUserSettingsReference(t *testing
 			app, capture, home := claudeStoreQuotaFixture(t, true)
 			now := app.Now()
 			app.Now = func() time.Time { return now }
-			if _, err := app.mutateState(func(st *state.State) {
-				setClaudeManagedBinding(st, constants.ClaudeManagedBindingRealHome, state.ClaudeManagedBinding{Account: capture.Name, LoginDir: home})
-			}); err != nil {
-				t.Fatal(err)
-			}
-			writeFile(t, app.claudeUserSettingsPath(), `{"env":{"`+claude.EnvSecureStorageDir+`":"`+home+`"}}`)
-			inherited := tc.value(home)
-			getenv, lookup := app.Env.Getenv, app.Env.LookupEnv
-			app.Env.Getenv = func(key string) string {
-				if key == claude.EnvSecureStorageDir {
-					return inherited
-				}
-				return getenv(key)
-			}
-			app.Env.LookupEnv = func(key string) (string, bool) {
-				if key == claude.EnvSecureStorageDir {
-					return inherited, true
-				}
-				return lookup(key)
-			}
+			claudeUserSettingsReferenceFixture(t, app, capture.Name, home, "")
+			overrideTestEnv(app, map[string]string{claude.EnvSecureStorageDir: tc.value(home)})
 			// The real login revision worker runs, so its own check of the
 			// environment is part of the route.
 			revision := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: now.Add(-time.Hour).Truncate(time.Second)}

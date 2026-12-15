@@ -105,7 +105,9 @@ func TestActivityAttentionBandAndTimeNote(t *testing.T) {
 			t.Fatal("the list lost the time note")
 		}
 		// The tooltip of a time shows the note.
-		clock, ok := tt.Find(a.text("Recorded 14:33", "記録 14:33"))
+		// fixture の親の記録時刻（2026-11-17T05:33:00Z）を、実行環境の現地時刻で表示する。
+		parentClock := time.Date(2026, 11, 17, 5, 33, 0, 0, time.UTC).Local().Format("15:04")
+		clock, ok := tt.Find(a.text("Recorded ", "記録 ") + parentClock)
 		if !ok {
 			t.Fatal("the parent's time is not drawn")
 		}

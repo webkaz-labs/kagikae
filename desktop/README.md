@@ -641,7 +641,7 @@ prevent retaining seven full days. See [the CLI collector contract](../docs/CLI.
 and [history storage](../docs/DATA-MODEL.md#quota-history).
 
 Settings provides **Stop automatic collection** and **Resume automatic collection**.
-It shows progress, results and preference warnings. Open **Collection details**
+It shows progress, results and preference warnings. Open **Collection schedule and history**
 for the collection policy and estimate availability in the selected mode.
 Stop signals the owned child and waits for exit.
 In the default mode, **Stop and delete quota history** in those details opens a confirmation with
@@ -661,9 +661,11 @@ example, `~/Library/Application Support` on macOS or `$XDG_CONFIG_HOME` / `~/.co
 on Linux). The app writes a private directory/file using `0700`/`0600` and atomic
 rename. An absent file enables collection by default; unreadable or invalid
 preferences leave it stopped. A save warning means the choice may not survive
-restart. Locale and appearance are not stored there. **Use synthetic demo**
+restart. Locale and appearance are not stored there. Pressing **Synthetic demo** in the Overview source choice
 pauses the current watch and rejects its late results without changing the saved
 choice; use Resume to collect again. Quitting alone retains the saved choice.
+The Overview source choice (**CLI reading**, **Synthetic demo**) switches only when a
+button is pressed, and **Read CLI** beside it retries a CLI read that failed.
 
 A CLI build needs the watch flags for the selected mode and
 `ls account --cached-only --json`. Deleting history in the default mode requires
@@ -898,16 +900,18 @@ These metadata reads use the fixed
 Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
 Hover over the project field or move keyboard focus to it for path guidance.
-The bound directory group starts collapsed, with its count and availability
-visible in CLI mode. Demo shows compact directory summaries. Expand the group
-to inspect full paths. Directory selection buttons include the full path in
-their accessible names, and binding modes follow the language of the UI.
-With the list collapsed, the Project tab shows the selected path's exact
-binding or whether the available reading has no matching entry.
+The bound directories are always listed as a table of project, account, mode and
+store under their count, with a **Choose this project** action on each row. Demo
+shows its synthetic bindings in the same table without actions. A binding with no
+store says so in words: the CLI's record shows a muted **No recorded store**, and a
+demo binding shows **No store** in the warning color. At narrow widths or with larger text the rows stack as
+cards. Directory selection buttons include the full path in their accessible
+names, and binding modes follow the language of the UI.
+The Project tab also shows the selected path's exact binding above the table, or
+whether the available reading has no matching entry.
 Select a bound account to open its status when that account is loaded.
 **Back to Project** returns to the binding.
-Choosing a directory collapses the group, returns focus to the project field
-and starts a scoped read. For a typed path, press Enter or leave the field to confirm it.
+Choosing a directory returns focus to the project field and starts a scoped read. For a typed path, press Enter or leave the field to confirm it.
 Existing results keep their original scope while the new reading is pending.
 With an exact binding and loaded accounts, choose a tool and account in Project
 and press **Preview project rebind**. The preview uses
@@ -967,8 +971,7 @@ The folder shortcut opens the selected
 project's exact binding record or the list of bound directories when no project
 is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
-Project keeps a matching selected binding visible when the full inventory is
-collapsed.
+Project shows a matching selected binding above the bindings table.
 Management → Account lists, below the inspector, a table of all loaded accounts (account,
 login state in its Overview row's words, filled in from the CLI's saved-credential judgment where the row says nothing such as a Codex saved credential, deadline, global selection); each row's actions open the
 one-account inspector or the re-login guide, and narrow windows stack the rows as cards.
@@ -1368,7 +1371,7 @@ watch が終了した場合は、更新オプションを拒否した場合も�
 保存形式は[履歴の契約](../docs/DATA-MODEL.md#quota-history)を参照してください。
 
 アプリ設定の「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
-計測操作の進行・結果・設定保存の警告は管理画面に表示します。「計測の詳細」を開くと、計測方針と、
+計測操作の進行・結果・設定保存の警告は管理画面に表示します。「計測の間隔と履歴」を開くと、計測方針と、
 通常モードでは上限の目安が成り立つ条件を、端末内モードでは予測が出ない理由を確認できます。
 通常モードでは、この詳細にある「停止して使用率の履歴を削除」で確認画面が開きます。「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
 `kae quota clear --yes --json`を実行して
@@ -1383,8 +1386,10 @@ macOSでは通常`~/Library/Application Support`、Linuxでは`$XDG_CONFIG_HOME`
 `~/.config`です。ディレクトリは`0700`、ファイルは`0600`で書き、置き換えには
 atomic renameを使います。未作成なら計測を標準で有効にし、読めない設定や不正な値なら停止します。
 保存の警告が出た場合、次回起動時には選択が戻る場合があります。
-「架空のデモに切替」は保存済みの選択を変えずに計測を一時停止し、遅れて届いた結果も捨てます。
+取得元の選択（「CLI の記録」「架空のデモ」）の「架空のデモ」を押すと、保存済みの選択を変えずに計測を一時停止し、遅れて届いた結果も捨てます。
 「自動計測を再開」で戻れます。アプリの終了だけでは保存済みの選択は変わりません。
+取得元の選択は、ボタンを押したときだけ切り替わります。CLI の取得に失敗した場合は、横の「CLI から取得」で再試行できます。
+概要がデモで管理画面だけが CLI の取得結果を持つ場合は、「架空のデモに切替」でデモに戻せます。
 
 自動取得には選択中のモードの `quota watch` オプションと
 `ls account --cached-only --json` に対応する CLI が必要です。通常モードは baseline と complete を受け付け、
@@ -1539,13 +1544,14 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 「作業先」と「アプリ」は共通の一覧を自動取得します。ツールの場所は作業先の絶対パスが決まると取得します。
 パスをコピーするときは、「ツール」で取得結果の詳細を、「アプリ」で kae の設定場所を開きます。
-CLI の固定一覧は件数と取得状態を残して閉じています。デモでは作業先の概要を表示します。
-一覧を開くと詳しい保存先を確認できます。作業先を選ぶボタンの読み上げ名には完全なパスを含め、
-固定のモードは画面の言語で表示します。一覧を閉じた状態では選択中のパスと完全に一致する
-固定を表示し、取得結果に一致がなければその旨を表示します。
+固定の一覧は、件数の下に作業先・アカウント・モード・保存先の表として常に表示し、各行に「この作業先を選択」を置きます。
+デモの固定は、操作のない同じ表で表示します。保存先は列に出し、CLI の記録に保存先がない行は「保存先の記録なし」、デモの保存先がない行は警告色の「保存先なし」と表示します。
+幅が狭いときや文字を大きくしたときは、行をカードに積みます。
+作業先を選ぶボタンの読み上げ名には完全なパスを含め、固定のモードは画面の言語で表示します。
+選択中のパスと完全に一致する固定は表の上に表示し、取得結果に一致がなければその旨を表示します。
 固定先のツールとアカウントがアカウント一覧に読み込まれている場合は、固定先を選んでその状態を確認できます。
 「作業先に戻る」で元の固定に戻れます。
-作業先を選ぶと一覧を閉じ、読み込みを始めます。入力欄にパスを打った場合は、Enter を押すか
+作業先を選ぶとパス入力欄にフォーカスが戻り、読み込みを始めます。入力欄にパスを打った場合は、Enter を押すか
 入力欄から移動すると読み込みを始めます。前の結果は元の取得対象を表示します。
 固定の変更後に「固定の内容を読み直す」を選ぶと、取得した作業先のアカウントと固定モードを
 変更時の内容と照合します。
@@ -1585,7 +1591,7 @@ Claude の行には任意設定の statusline の連携が必要で、Codex の�
 フォルダーのアイコンから、選択中の作業先と一致する固定の記録を開けます。
 作業先が未選択の場合は固定一覧を開きます。
 一覧は作業先タブで読み込みます。概要に戻ると切替結果の操作にフォーカスが戻ります。
-作業先タブでは、選択したパスに完全一致する固定先があれば、一覧を閉じても表示します。
+作業先タブでは、選択したパスに完全一致する固定先があれば、表の上に表示します。
 固定変更の確認は、閉じるアイコンか Escape で閉じられます。選択した作業先とアカウントを保ち、
 「作業先の固定変更を確認」にフォーカスが戻ります。
 架空のデモアカウントからは実行できません。管理画面のアカウント選択には、

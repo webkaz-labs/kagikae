@@ -343,7 +343,27 @@ Acceptance checks:
   appearance and uses the overview's quota colors. The logo mirrors current
   warnings and exhaustion across the two windows, with red taking precedence
   over orange. Increase Contrast uses the system's monochrome icon. Hover for
-  the account, bar values and reading time.
+  the account, bar values and reading time. Each of the three choices (Logo
+  only, Global, Fixed) carries one visible line under its radio that says what
+  the menu bar then shows: only the logo with no gauge, the quota of the chosen
+  tool's current global account, or the quota of one chosen account that a
+  global switch does not change.
+- The Overview source in App settings is a labelled choice of two buttons,
+  「CLI の記録」 (CLI reading) and 「架空のデモ」 (Synthetic demo), not an icon
+  action: it chooses a mode that stays selected, so its words stay visible. Like
+  the shared and isolated mode choice, the selected one shows a check mark and
+  the choice changes only when a button is pressed. Tab moves between the
+  buttons and arrow keys do not switch, because a switch discards the current
+  readings. The button of the other source performs the former switch or read
+  action; an unavailable source is disabled. While the CLI is chosen but has no
+  reading (a failed or pending read), a labelled 「CLI から取得」 (Read CLI)
+  button beside the choice retries. While the demo is chosen but management
+  holds a CLI reading, a labelled 「架空のデモに切替」 (Use synthetic demo) button
+  stays beside the choice and clears that reading. When the source is the
+  local-records-only reading, its status line stays under the heading. Section
+  headings of disclosures in App settings name what they hold: Collection
+  schedule and history (「計測の間隔と履歴」) holds the interval, retention and
+  delete action.
 - The effective shared account uses an accent check mark with a tooltip and
   accessible label. Use a neutral tone for the switch arrows and give the
   switch button the standard icon hover and press feedback. Leave both icons
@@ -884,8 +904,8 @@ and keys, so nothing scrolls sideways. The table is read-only and fetches nothin
 Account management groups identity and authentication separately from global
 switching. These panels use two columns when there is room and stack at smaller
 sizes or with enlarged text. The switch preview owns its impact explanation.
-The palette's Project entry focuses the directory field in connected mode or the
-storage paths disclosure in the demo. Tab from the directory field reaches the
+The palette's Project entry focuses the directory field in connected mode; the demo
+has no focus stop there, since its bindings table is read-only. Tab from the directory field reaches the
 project refresh icon. During a read its clock and accessible status preserve
 the row geometry. A completed binding operation offers a labelled reread action.
 Use a compact header with the destination title for the Settings, Sessions and
@@ -995,9 +1015,27 @@ appearance, collection and source controls, along with the kae locations. Keep
 collection progress and warnings in the management header. During switch Apply,
 a blocked Quit opens Account and prioritizes operation feedback.
 
-Bound-directory details start collapsed behind a disclosure showing the count.
+The bound directories of the inventory are always listed, as one table under
+the heading 「作業先の固定（N 件）」 (Project bindings, with the count). The
+columns are Project, Account, Mode and Store, plus an Actions column when a row
+has an action. A connected row's action is 「この作業先を選択」 (Choose this
+project), whose accessible name includes the full directory path; the selected
+directory's row, outlined, has none because its card above the table holds its
+actions. When two records name one directory, only the first row's action takes
+keyboard focus by name. The store paths are a column, never hidden: each shows
+its tool and path under the note that a recorded store's existence is not
+inspected. A connected binding with no recorded store shows 「保存先の記録なし」
+(No recorded store) in the muted tone, since the CLI simply has none to report.
+The synthetic demo uses the same table without actions, and its absent store is
+a state word 「保存先なし」 (No store) in the warning tier, with the path it would
+use below it; the note that the paths are synthetic and not inspected stays under
+the table. When the content width is under 560 or the text is enlarged, each
+binding stacks as a card with the same labelled lines and action, keyed like the
+table's cells so focus survives the change. Opening Project from the switch
+result focuses the first row's action when inventory is loaded and no valid
+directory is selected.
 In Project, a selected path with an exact record keeps a compact binding card
-visible when the inventory is collapsed. If an available or partial inventory
+above the table. If an available or partial inventory
 has no exact match, identify the absence in that reading. Show the binding
 mode in the current UI language. Include the full directory path in each
 selection action's accessible name.

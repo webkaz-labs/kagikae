@@ -1250,59 +1250,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		}
 		a.claudeLoginMismatchDetail(c, *row)
 		a.quotaDetail(c, *row, now)
-		evidence := func() {
-			a.readingNote(c, *row, now)
-			if update := a.quotaRowUpdate(*row, now); update.reason != "" && row.RequestAuthentication != quotaRequestAuthRejected {
-				ui.Text(c, update.text(a.separator())).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				if row.UnavailableReason == quotaClaudeWorkerWaitEnded && !a.localQuotaOnly() {
-					detail := a.text("quotaClaudeWorkerWaitEndedDetail")
-					if row.Usage != nil && len(row.Usage.Windows) > 0 {
-						// Only a rendered reading is described as kept.
-						detail += " " + a.text("quotaClaudeWorkerWaitEndedPrevious")
-					}
-					ui.Text(c, detail).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				}
-			}
-			if (row.Usage == nil || len(row.Usage.Windows) == 0) && !hasStatuslinePeriod {
-				ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			}
-			a.responseTimeLine(c, *row, now)
-			if !a.live {
-				if text, ok := timedTextIf(c, func(form timeForm) string {
-					_, description, _ := a.quotaAuthText(*row, form)
-					return description
-				}); ok {
-					text.FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				}
-			}
-			a.previousWindows(c, past)
-			if row.Usage != nil {
-				for _, conflict := range row.Usage.WindowConflicts {
-					if text, ok := timedTextIf(c, func(form timeForm) string {
-						previous := a.lastStatuslineReading(*row, conflict, now, true, form)
-						if previous == "" {
-							return ""
-						}
-						return a.windowName(Window{ID: conflict.ID}) + a.separator() + previous
-					}); ok {
-						text.FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-					}
-				}
-			}
-			for _, period := range row.rememberedPeriods {
-				if period.visibleAt(now) {
-					timedTextBy(c, func(form timeForm) string {
-						return a.joinParts(a.windowName(period.Window), a.rememberedQuotaDescription(period, now, form))
-					}).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-				}
-			}
-			if a.live {
-				a.credentialDetail(c, *row)
-				if a.Reader == nil {
-					ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).FontSize(t.Rem(.8))
-				}
-			}
-		}
+		evidence := func() { a.readingFacts(c, *row, now, past, hasStatuslinePeriod) }
 		label := a.text("accountReadingDetails")
 		if a.forecastDetail.event != "" {
 			sectionHeading(c, label)

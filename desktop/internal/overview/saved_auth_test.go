@@ -129,12 +129,11 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 				!a.accountObservedAt.Equal(testNow.Add(-time.Hour)) || len(a.Accounts) != 2 {
 				t.Fatalf("whole listing changed the overview: %+v", row)
 			}
-			for _, want := range []string{
-				a.text("savedAuthResult") + ": " + a.text("authExpiring"),
-				a.text("savedAuthDeadline") + ": " + time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC).Local().Format("01/02 15:04"),
-				a.text("authCheckedAt") + ": " + testNow.Local().Format("01/02 15:04"),
+			for _, want := range [][2]string{
+				{a.text("factExpiry"), time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC).Local().Format("01/02 15:04")},
+				{a.text("factChecked"), testNow.Local().Format("01/02 15:04")},
 			} {
-				if !view.HasText(want) {
+				if !hasFact(view, want[0], want[1]) {
 					t.Fatalf("historical detail missing %q from %q", want, view.Texts())
 				}
 			}
@@ -210,8 +209,8 @@ func TestExplicitSavedAuthUnavailableAndFailure(t *testing.T) {
 			}
 			receiveUpdate(t, updates)()
 			view.Frame()
-			if !view.HasText("Saved auth check: "+tc.label) || view.HasText("CANARY") ||
-				view.HasText(a.text("authCheckedAt")+": "+testNow.Local().Format("01/02 15:04")) != tc.checked ||
+			if _, ok := view.AccessByRole(ui.RoleStatus, "Saved auth check: "+tc.label); !ok || !view.HasText(a.text("savedAuthResult")) || view.HasText("CANARY") ||
+				hasFact(view, a.text("factChecked"), testNow.Local().Format("01/02 15:04")) != tc.checked ||
 				!a.savedAuth.reloginBy.IsZero() {
 				t.Fatal("incorrect or unsafe saved read state", view.Texts())
 			}

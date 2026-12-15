@@ -169,25 +169,41 @@ func (a *App) claudeDeadlineDescription(o *claudeLoginObservation) string {
 }
 
 func (a *App) claudeDeadlineText(o *claudeLoginObservation, form timeForm) string {
+	return a.claudeDeadlineWords(o, form, false)
+}
+
+// claudeDeadlineValue is claudeDeadlineText as the value of the shared login
+// expiry row, without the words its label says.
+func (a *App) claudeDeadlineValue(o *claudeLoginObservation, form timeForm) string {
+	return a.claudeDeadlineWords(o, form, true)
+}
+
+func (a *App) claudeDeadlineWords(o *claudeLoginObservation, form timeForm, bare bool) string {
+	word := func(full, short string) string {
+		if bare {
+			return a.text(short)
+		}
+		return a.text(full)
+	}
 	if o == nil {
-		return a.text("claudeSharedLoginDeadlineUnknown")
+		return word("claudeSharedLoginDeadlineUnknown", "factClaudeDeadlineUnknown")
 	}
 	var status string
 	switch o.State {
 	case "dated":
-		status = a.joinParts(a.text("claudeSharedDeadline"), minuteTime(o.LatestExpiresAt, form))
+		status = a.joinParts(word("claudeSharedDeadline", "factClaudeLatestExpiry"), minuteTime(o.LatestExpiresAt, form))
 	case "date_not_reported":
-		status = a.text("claudeDeadlineNotReported")
+		status = word("claudeDeadlineNotReported", "factClaudeDeadlineNotReported")
 	case "not_observed":
-		return a.text("claudeDeadlineNotObserved")
+		return word("claudeDeadlineNotObserved", "factClaudeDeadlineNotObserved")
 	case "unverified":
-		status = a.text("claudeDeadlineUnverified")
+		status = word("claudeDeadlineUnverified", "factClaudeDeadlineUnverified")
 		if reason := a.text("claudeDeadlineReason:" + o.Reason); reason != "" {
 			status = a.joinParts(status, reason)
 		}
 		return status
 	default:
-		return a.text("claudeDeadlineUnverified")
+		return word("claudeDeadlineUnverified", "factClaudeDeadlineUnverified")
 	}
 	return a.joinParts(status, a.text("claudeDeadlineObserved"), minuteTime(o.ObservedAt, form))
 }

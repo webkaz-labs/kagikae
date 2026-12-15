@@ -1449,8 +1449,9 @@ func TestForecastSyntheticViews(t *testing.T) {
 				}
 				openAccountReadingDetails(t, a, tt)
 				responseAt := snapshot.Accounts[0].Usage.Observation.At.Local()
-				if item, ok := tt.Access(a.text("clientResponseTime") + ": " + responseAt.Format("01/02 15:04")); !ok || item.Description != responseAt.Format("2006-01-02 15:04:05") {
-					t.Fatalf("reading details lost the response time or its exact form: %+v", item)
+				short, exact := responseAt.Format("01/02 15:04"), responseAt.Format("2006-01-02 15:04:05")
+				if !hasFact(tt, a.text("factResponse"), short) || !slices.ContainsFunc(tt.AccessAll(), func(item ui.AccessInfo) bool { return item.Name == short && item.Description == exact }) {
+					t.Fatalf("reading details lost the response time or its exact form: %v", tt.Texts())
 				}
 			})
 		}

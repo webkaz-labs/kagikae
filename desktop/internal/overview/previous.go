@@ -243,10 +243,10 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 	case "app_server":
 		source = "sourceAppServer"
 	}
-	text, exact := a.text(source)+a.separator()+a.text("ageUnknown"), ""
+	text, exact := a.sourceText(source)+a.separator()+a.text("ageUnknown"), ""
 	if !usage.ObservedAt.IsZero() {
-		text = a.joinParts(a.text(source), a.quotaEvidenceTime(&usage, localShortDateTime))
-		exact = a.joinParts(a.text(source), a.quotaEvidenceTime(&usage, localDateTimeMinutes))
+		text = a.joinParts(a.sourceText(source), a.quotaEvidenceTime(&usage, localShortDateTime))
+		exact = a.joinParts(a.sourceText(source), a.quotaEvidenceTime(&usage, localDateTimeMinutes))
 		if !record.RecordedAt.IsZero() {
 			exact = a.quotaRecordingTimeDetails(&usage)
 		}

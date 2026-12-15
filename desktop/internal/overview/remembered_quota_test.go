@@ -310,8 +310,8 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				if err := view.Click(a.text("accountReadingDetails")); err != nil {
 					t.Fatal(err)
 				}
-				detail := "5h · " + a.rememberedQuotaDescription(period, now, shortForm)
-				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.text("observed")+" "+wantAt.Local().Format("01/02 15:04")) ||
+				detail := a.rememberedQuotaDescription(period, now, shortForm)
+				if tc.superseded != hasFact(view, "5h", detail) || tc.superseded && !strings.Contains(detail, a.text("observed")+" "+wantAt.Local().Format("01/02 15:04")) ||
 					view.HasText("5h · 50% used") == tc.superseded {
 					t.Errorf("detail %q: %v", detail, view.Texts())
 				}

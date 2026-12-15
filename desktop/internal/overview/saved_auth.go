@@ -87,68 +87,79 @@ func (a *App) savedAuthAction(c *ui.Context, key string, open *bool) {
 	})
 }
 
-func (a *App) credentialDetail(c *ui.Context, row Account) {
+// credentialFacts adds the saved credential's rows to saved, and the shared
+// login and session rows to signIn.
+func (a *App) credentialFacts(saved, signIn *factList, row Account) {
+	c := saved.c
 	t := c.Theme()
 	checkAvailable := a.savedAuthAvailable(row.key())
-	heading := a.text("authSnapshot")
+	statusLabel := a.text("factStatus")
 	status := a.credentialSummary(row)
 	// Body text uses the short form; the tooltip gives the exact one.
-	deadline := func(form timeForm) string { return a.savedExpiryText(row, form) }
-	checked := func(form timeForm) string { return a.credentialCheckedText(row, form) }
-	color := t.TextMuted
+	deadline := func(form timeForm) string { return a.savedExpiryValue(row, form) }
+	checked := func(form timeForm) string { return a.savedCheckedValue(row, form) }
+	warn := false
 	showingCheck := checkAvailable && a.savedAuth != nil && a.savedAuth.account == row.key()
 	if showingCheck {
 		check := a.savedAuth
-		heading = a.text("savedAuthResult")
+		statusLabel = a.text("savedAuthResult")
 		checkedRow := Account{Tool: row.Tool, Credential: check.credential, ReloginBy: check.reloginBy}
 		status = a.credentialSummary(checkedRow)
 		deadline = func(form timeForm) string {
 			if check.status != "" {
 				return ""
 			}
-			return a.savedExpiryText(checkedRow, form)
+			return a.savedExpiryValue(checkedRow, form)
 		}
 		if check.status != "" {
 			status = a.text(check.status)
 		}
 		if check.credential == "expiring" || check.credential == "stale" {
-			color = t.Warning
+			warn = true
 		}
 		checked = func(form timeForm) string {
 			if check.checkedAt.IsZero() {
 				return ""
 			}
-			return a.savedCredentialCheckedText(check.checkedAt, form)
+			return secondsTime(check.checkedAt, form)
 		}
 	}
-	if shared, ok := timedTextIf(c, func(form timeForm) string { return a.sharedLoginText(row, form) }); ok {
-		shared.FillWidth().FontSize(t.Rem(.8))
-	}
-	login := func() {
-		timedTextBy(c, func(form timeForm) string { return a.loginStatusText(row, form) }).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	}
-	managedLogin := a.live && row.Tool == "codex"
-	if managedLogin {
-		login()
-	}
-	summary := ui.Text(c, heading+": "+status).FontSize(t.Rem(.8)).TextColor(color)
-	if showingCheck {
-		summary.Role(ui.RoleStatus)
-	}
-	if text, ok := timedTextIf(c, deadline); ok {
-		text.FillWidth().FontSize(t.Rem(.8))
-	}
-	if text, ok := timedTextIf(c, checked); ok {
-		text.FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	}
+	saved.add(statusLabel, func() {
+		summary := factValue(c, status, "")
+		if warn {
+			summary.TextColor(t.Warning)
+		}
+		if showingCheck {
+			// The announcement names what it reports, as the row's label does.
+			summary.Role(ui.RoleStatus).Label(statusLabel + ": " + status)
+		}
+	})
+	saved.timed(a.text("factExpiry"), deadline)
+	saved.timed(a.text("factChecked"), checked)
 	if row.RequestAuthentication == quotaRequestAuthRejected {
-		rejection := ui.Text(c, a.text("quotaRowAuthRejected")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)
-		if !row.QuotaObservedAt.IsZero() {
-			stamp := a.joinParts(a.text("quotaAuthSnapshotTime"), exactTime(row.QuotaObservedAt))
-			rejection.Description(stamp).Tooltip(stamp)
-		}
+		saved.add(a.text("factQuotaRequest"), func() {
+			rejection := factValue(c, a.text("factQuotaRequestRejected"), "").TextColor(t.Warning)
+			if !row.QuotaObservedAt.IsZero() {
+				stamp := a.joinParts(a.text("quotaAuthSnapshotTime"), exactTime(row.QuotaObservedAt))
+				rejection.Description(stamp).Tooltip(stamp)
+			}
+		})
 	}
-	if !managedLogin {
-		login()
+	updated, sharedDeadline := a.sharedLoginFacts(row, shortForm)
+	exactUpdated, exactDeadline := a.sharedLoginFacts(row, exactForm)
+	signIn.text(a.text("factSharedUpdated"), updated, exactUpdated)
+	signIn.text(a.text("factSharedExpiry"), sharedDeadline, exactDeadline)
+	label, short := a.loginStatusFact(row, shortForm)
+	_, exact := a.loginStatusFact(row, exactForm)
+	signIn.text(label, short, exact)
+}
+
+// savedCheckedValue is credentialCheckedText as the value of the checked
+// row: the time alone.
+func (a *App) savedCheckedValue(row Account, form timeForm) string {
+	at := retainedManagementTime(row.SavedAuthObservedAt, a.accountObservedAt)
+	if !a.live || row.Credential == "" || at.IsZero() {
+		return ""
 	}
+	return secondsTime(at, form)
 }

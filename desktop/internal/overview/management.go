@@ -958,6 +958,21 @@ func (a *App) savedExpiryText(row Account, form timeForm) string {
 	return a.text("savedAuthNoEstimate")
 }
 
+// savedExpiryValue is savedExpiryText as the value of the expiry row: the
+// deadline alone, or None.
+func (a *App) savedExpiryValue(row Account, form timeForm) string {
+	if a.live && row.Credential != "" && !row.ReloginBy.IsZero() {
+		return secondsTime(row.ReloginBy, form)
+	}
+	if row.Tool == "codex" {
+		if a.live && row.Credential == "" {
+			return ""
+		}
+		return a.joinParts(a.text("factNone"), a.text("codexSavedAuthNoEstimate"))
+	}
+	return a.text("factNone")
+}
+
 func (a *App) credentialCheckedLabel(row Account) string {
 	return a.credentialCheckedText(row, exactForm)
 }
@@ -1001,14 +1016,37 @@ func (a *App) loginStatusText(row Account, form timeForm) string {
 	if row.Tool == "codex" {
 		status = a.joinParts(a.text("codexManagedLogin"), a.codexLoginLabel(row))
 	}
-	if at := a.quotaAuthenticationAt(row, a.Now()); !at.IsZero() {
-		evidence := a.text("quotaRequestAuthAccepted")
-		if row.LiveFileStatus == quotaLiveFileSampled {
-			evidence = a.text("quotaLiveFileSampled")
-		}
-		status = a.joinParts(status, evidence, secondsTime(at, form))
+	if evidence := a.quotaAuthenticationEvidence(row, form); evidence != "" {
+		status = a.joinParts(status, evidence)
 	}
 	return status
+}
+
+// loginStatusFact is loginStatusText as a row of the Reading and
+// authentication table: the running session, or Codex's App Server login.
+func (a *App) loginStatusFact(row Account, form timeForm) (label, value string) {
+	label, value = a.text("factSession"), a.text("factSessionUnknown")
+	if row.Tool == "codex" {
+		label, value = a.text("factAppServerLogin"), a.codexLoginLabel(row)
+	}
+	if evidence := a.quotaAuthenticationEvidence(row, form); evidence != "" {
+		value = a.joinParts(value, evidence)
+	}
+	return label, value
+}
+
+// quotaAuthenticationEvidence names the quota request that accepted the
+// login, with its time, or is empty.
+func (a *App) quotaAuthenticationEvidence(row Account, form timeForm) string {
+	at := a.quotaAuthenticationAt(row, a.Now())
+	if at.IsZero() {
+		return ""
+	}
+	evidence := a.text("quotaRequestAuthAccepted")
+	if row.LiveFileStatus == quotaLiveFileSampled {
+		evidence = a.text("quotaLiveFileSampled")
+	}
+	return a.joinParts(evidence, secondsTime(at, form))
 }
 
 func (a *App) quotaAuthenticationAt(row Account, now time.Time) time.Time {
@@ -1046,6 +1084,20 @@ func (a *App) sharedLoginText(row Account, form timeForm) string {
 	}
 	updated := a.joinParts(a.text("claudeSharedLoginUpdated"), minuteTime(selected, form))
 	return a.joinParts(updated, a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form))
+}
+
+// sharedLoginFacts is sharedLoginText as the values of the shared login
+// rows: when the shared login was updated and its expiry.
+func (a *App) sharedLoginFacts(row Account, form timeForm) (updated, deadline string) {
+	selected := row.SharedConfigLoginAt
+	if selected.IsZero() && (row.SharedLoginObservation == nil || row.SharedLoginObservation.withdrawn) {
+		return "", ""
+	}
+	deadline = a.claudeDeadlineValue(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
+	if selected.IsZero() {
+		return "", deadline
+	}
+	return minuteTime(selected, form), deadline
 }
 
 func (a *App) credentialDescription(row Account) string {

@@ -199,6 +199,81 @@ func sectionHeading(c *ui.Context, text string) ui.Element {
 	return ui.Text(c, text).Bold().Role(ui.RoleHeading).Level(3).FontSize(c.Theme().Rem(.85))
 }
 
+// factList collects the rows of a facts table: each a label and the value
+// it draws.
+type factList struct {
+	c     *ui.Context
+	facts []fact
+}
+
+type fact struct {
+	label string
+	value func()
+}
+
+// add appends a row whose value draw draws.
+func (l *factList) add(label string, draw func()) {
+	l.facts = append(l.facts, fact{label: label, value: draw})
+}
+
+// text appends a row whose value is text, with exact as its tooltip and
+// accessibility description when they differ; empty text adds no row.
+func (l *factList) text(label, text, exact string) {
+	if text == "" {
+		return
+	}
+	l.add(label, func() { factValue(l.c, text, exact) })
+}
+
+// timed appends a row whose value build writes in both forms; a value
+// empty in its exact form adds no row.
+func (l *factList) timed(label string, build func(form timeForm) string) {
+	if exact := build(exactForm); exact != "" {
+		l.text(label, build(shortForm), exact)
+	}
+}
+
+// factValue draws one value of a facts table; an empty exact form is the
+// text itself.
+func factValue(c *ui.Context, text, exact string) ui.Element {
+	if exact == "" {
+		exact = text
+	}
+	return timedText(c, text, exact).FillWidth().FontSize(c.Theme().Rem(.8))
+}
+
+// factSection is a heading and the rows under it in a facts table.
+type factSection struct {
+	heading string
+	list    factList
+}
+
+// factsTable draws sections as one table of two columns: the labels, as
+// wide as the longest of them in every section, and the values, which wrap in
+// the rest of the width. Each heading spans both columns; a section with no
+// rows draws nothing, heading included.
+func factsTable(c *ui.Context, sections ...factSection) {
+	t := c.Theme()
+	ui.Grid(c).FillWidth().MinWidth(0).ColumnTracks(ui.FitContent(), ui.Fr(1)).AlignItems(ui.Start).
+		GapX(t.Space(1.5)).GapY(t.Space(.5)).Children(func() {
+		first := true
+		for _, section := range sections {
+			if len(section.list.facts) == 0 {
+				continue
+			}
+			heading := ui.Text(c, section.heading).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.8)).ColumnSpan(-1)
+			if !first {
+				heading.MarginTop(t.Space(.75))
+			}
+			first = false
+			for _, f := range section.list.facts {
+				ui.Text(c, f.label).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.25)).AlignItems(ui.Start).Children(f.value)
+			}
+		}
+	})
+}
+
 // tableColumn is a column of a read-only table: its title and its share of
 // the width.
 type tableColumn struct {

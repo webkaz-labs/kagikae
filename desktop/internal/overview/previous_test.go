@@ -236,7 +236,7 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 					t.Fatalf("mixed row lost the prior usage from its help: %q", node.Description)
 				}
 				openAccountReadingDetails(t, a, tt)
-				if !tt.HasText(("5h"+testSeparator(a.Japanese))+a.text("previousReading")+" 100%") || !tt.HasText(shortResetLiteral(a, short.ResetsAt)) {
+				if !hasFact(tt, "5h", a.previousWindowText(short, shortForm)) || !strings.Contains(a.previousWindowText(short, shortForm), a.text("previousReading")+" 100%") || !tt.HasText(shortResetLiteral(a, short.ResetsAt)) {
 					t.Errorf("%dpx: the expired short period lost its recorded reset or historical label", width)
 				}
 				if tt.HasText("上限目安 ~59m") != (tc.used < 100) {

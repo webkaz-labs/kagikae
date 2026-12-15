@@ -786,7 +786,7 @@ func TestClaudeReplayDetailShowsOriginalProviderReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	asOf := fmt.Sprintf(a.text("usageAsOf"), receipt.Local().Format("01/02 15:04"))
-	if !view.HasText("Source: remembered reading") || !view.HasText(asOf) || !view.HasText(fmt.Sprintf(a.text("usageAgo"), "3m")) {
+	if !hasFact(view, a.text("source"), a.text("sourceCache")) || !view.HasText(asOf) || !view.HasText(fmt.Sprintf(a.text("usageAgo"), "3m")) {
 		t.Fatalf("detail must show the cached source and age from receipt: %v", view.Texts())
 	}
 	received, ok := view.Access("Claude response originally received " + receipt.Local().Format("01/02 15:04"))

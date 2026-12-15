@@ -567,34 +567,46 @@ func (a *App) quotaObservationDetails(c *ui.Context, row Account, now time.Time,
 // responseTime names the client response time, or a replayed reading's
 // receipt time, in its short form, and gives its exact form.
 func (a *App) responseTime(row Account, now time.Time) (short, exact string) {
-	if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
-		return a.text("clientResponseTime") + ": " + shortTime(responseAt), exactTime(responseAt)
+	value, exact, client := a.responseFact(row, now)
+	if client {
+		return a.text("clientResponseTime") + ": " + value, exact
 	}
-	if receiptAt := row.Usage.claudeReplayReceivedAt(); !receiptAt.IsZero() && !receiptAt.After(now) {
-		return a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
-	}
-	return "", ""
+	return value, exact
 }
 
-// responseTimeLine states the client response time or that it is unknown.
-func (a *App) responseTimeLine(c *ui.Context, row Account, now time.Time) {
+// responseFact is the value of the response row: the client response time
+// alone (client), or a replayed reading's receipt time with its words.
+func (a *App) responseFact(row Account, now time.Time) (short, exact string, client bool) {
+	if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
+		return shortTime(responseAt), exactTime(responseAt), true
+	}
+	if receiptAt := row.Usage.claudeReplayReceivedAt(); !receiptAt.IsZero() && !receiptAt.After(now) {
+		return a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaEvidenceTime(row.Usage, localDateTimeSeconds), false
+	}
+	return "", "", false
+}
+
+// responseTimeFact adds the client response time, or the notice that it is
+// unknown.
+func (a *App) responseTimeFact(list *factList, row Account, now time.Time) {
 	if row.QuotaState == "" || a.localQuotaOnly() {
 		return
 	}
-	t := c.Theme()
-	if short, exact := a.responseTime(row, now); short != "" {
-		timedText(c, short, exact).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	if short, exact, _ := a.responseFact(row, now); short != "" {
+		list.text(a.text("factResponse"), short, exact)
 	} else if row.Usage != nil && row.Usage.Observation != nil {
-		ui.Text(c, a.text("responseTimeUnknown")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		list.text(a.text("factResponse"), a.text("responseTimeUnknown"), "")
 	}
 }
 
-// readingNote gives the reading's time, source, age and stale label once,
-// under the Current usage heading that opens Reading and authentication.
-func (a *App) readingNote(c *ui.Context, row Account, now time.Time) {
+// readingNoteFacts adds the reading's time, age with the stale label, and
+// source. They appear once, under the Current usage heading that opens
+// Reading and authentication.
+func (a *App) readingNoteFacts(list *factList, row Account, now time.Time) {
 	if row.Usage == nil || len(row.Usage.Windows) == 0 {
 		return
 	}
+	c := list.c
 	t := c.Theme()
 	localFile := row.Usage.Source == "local"
 	source := "sourceCache"
@@ -620,19 +632,21 @@ func (a *App) readingNote(c *ui.Context, row Account, now time.Time) {
 		observedAt = replayAt
 	}
 	moment, exact, age := a.readingTime(row, observedAt, replayAt, now)
-	ui.Text(c, a.text("usageCurrentTitle")).Bold().Role(ui.RoleHeading).Level(4).FontSize(t.Rem(.8))
-	ui.Row(c).Wrap().AlignItems(ui.Center).GapX(t.Space(1.5)).GapY(t.Space(.25)).Children(func() {
-		if moment != "" {
-			timedText(c, moment, exact).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		}
-		ui.Text(c, a.text(source)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		if age != "" {
-			ui.Text(c, age).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-		}
-		if a.displayReadingStale(row, currentWindows(row, now), now) {
-			ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.75)).TextColor(t.Warning)
-		}
-	})
+	list.text(a.text("factTime"), moment, exact)
+	stale := a.displayReadingStale(row, currentWindows(row, now), now)
+	if age != "" || stale {
+		list.add(a.text("age"), func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).GapX(t.Space(1.5)).GapY(t.Space(.25)).Children(func() {
+				if age != "" {
+					ui.Text(c, age).FontSize(t.Rem(.8))
+				}
+				if stale {
+					ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
+				}
+			})
+		})
+	}
+	list.text(a.text("source"), a.text(source), "")
 }
 
 // readingTime names the reading's time in its short form, gives its exact

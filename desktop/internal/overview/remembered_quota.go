@@ -311,5 +311,5 @@ func (f *statuslineFallback) localAccount(row Account) Account {
 }
 
 func (a *App) statuslinePeriodDescription(f *statuslineFallback, form timeForm) string {
-	return a.joinParts(a.windowName(f.Window)+" "+usagePercent(f.Window.Used), a.text("sourceLocal"), a.observedTime(f.ObservedAt, form))
+	return a.joinParts(a.windowName(f.Window)+" "+usagePercent(f.Window.Used), a.sourceText("sourceLocal"), a.observedTime(f.ObservedAt, form))
 }

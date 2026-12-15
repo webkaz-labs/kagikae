@@ -58,7 +58,7 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 				t.Fatalf("cold mixed projection: %+v, %+v", mixed, tray)
 			}
 			mixedDetails := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &mixed, testNow, true) }, 360, 620, ui.TesterOptions{Now: testNow})
-			if !strings.Contains(strings.Join(mixedDetails.Texts(), " "), ("7d 29%"+testSeparator(a.Japanese))+a.text("sourceLocal")) {
+			if !strings.Contains(strings.Join(mixedDetails.Texts(), " "), ("7d 29%"+testSeparator(a.Japanese))+a.sourceText("sourceLocal")) {
 				t.Fatalf("missing local evidence: %v", mixedDetails.Texts())
 			}
 			replay := `,"previous_verified":true` + strings.Replace(fallback, "07:30:00Z", "08:58:00Z", 1)
@@ -188,7 +188,7 @@ func TestClaudeStatuslineFallbackTakesPriorityOverQuotaHistory(t *testing.T) {
 				t.Fatalf("tray dropped the selected statusline fallback: %+v", tray)
 			}
 			view := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: testNow})
-			if description := accountDisclosure(t, a.Japanese, view, "claude / main").Description; !strings.Contains(description, "7d 34% · "+a.text("sourceLocal")) ||
+			if description := accountDisclosure(t, a.Japanese, view, "claude / main").Description; !strings.Contains(description, "7d 34% · "+a.sourceText("sourceLocal")) ||
 				!view.HasText("34%") || view.HasText("41%") {
 				t.Fatalf("overview replaced the selected statusline fallback: %s, %v", description, view.Texts())
 			}
@@ -307,10 +307,10 @@ func TestLocalStatuslineOmittedPeriodWireAndAge(t *testing.T) {
 				a.Now = func() time.Time { return now }
 				a.applyQuota(watch)
 				row = a.Accounts[0]
-				want := "7d 61% · " + a.text("sourceLocal") + " · " + f.ObservedAt.Local().Format("01/02 15:04")
+				want := "7d 61% · " + a.sourceText("sourceLocal") + " · " + f.ObservedAt.Local().Format("01/02 15:04")
 				view := ui.NewTesterWith(func(c *ui.Context) { a.accountRow(c, row, now, 0) }, 360, 600, ui.TesterOptions{Now: now})
 				label := accountDisclosure(t, a.Japanese, view, "claude / main")
-				if label.Name != "claude / main · 7d 61% · "+a.text("sourceLocal")+" · "+a.exactMinuteTime(f.ObservedAt) || !view.HasText("61%") || strings.Contains(label.Description, "61%") {
+				if label.Name != "claude / main · 7d 61% · "+a.sourceText("sourceLocal")+" · "+a.exactMinuteTime(f.ObservedAt) || !view.HasText("61%") || strings.Contains(label.Description, "61%") {
 					t.Errorf("overview should describe the meter once: name %q, description %q, view %v", label.Name, label.Description, view.Texts())
 				}
 				update := a.quotaRowUpdate(row, now)

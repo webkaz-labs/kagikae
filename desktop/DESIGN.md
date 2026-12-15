@@ -2209,6 +2209,32 @@ The accessible name of a nested disclosure includes its spawner.
 Opening live child transcripts or consuming additional provider events
 requires source-specific approval and verification.
 
+### Attention in activity
+
+The session list puts attention first. A session, at the top level and at each
+subagent level, that holds a recorded input request or a failed action (a tool
+error or a nonzero exit) moves ahead of the others, whether the item is its own
+or in a descendant branch. Order is stable: both groups keep source order.
+The count of sessions stays a plain muted line. When the list holds a request
+or a failure, an attention band under it states both counts in words
+("Input requests 1 · Failed actions 1" / `入力要求 1 件・実行失敗 1 件`). It uses
+the shared attention band look, danger when a failure exists and warning
+otherwise, with an icon on the line; color only reinforces the words. The band is
+one button: pressing it opens the subagent disclosures on the path and moves
+focus to the first such session. With no request and no failure, no band is
+drawn. Failed actions are not ranked against input requests.
+
+The note that observed times are labelled and reports do not verify results
+belongs to the times, not to the screen edge. Each time in the list carries it
+as its tooltip, and the list's accessibility description repeats it. The Claude
+state example gives its own note that each time is when the state was observed.
+No footer repeats either.
+
+In the current Codex view the category counts follow a visible caption that
+says pressing one filters the records. A missing-observation row names its
+reason in one sentence: records outside the range that was read are not shown,
+so some actions may be missing.
+
 ### First activity slice
 
 The first runnable activity view is an explicitly fictional preview, separate

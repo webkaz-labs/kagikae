@@ -1674,6 +1674,10 @@ A default partial-coverage note shared by all descendants appears once on the di
 Individual outcomes and warnings stay with each child.
 The example distinguishes a recorded tool response from a verified exit code
 and can use the same manual Apple task-label helper.
+In the session list, sessions with a recorded input request or a failed action
+come first. When any exist, a band under the session count states both counts;
+pressing it moves focus to the first such session. The note on observed times
+is the tooltip of each time, not a footer.
 
 ```sh
 KAE_LANG=ja /tmp/kagikae-quota-desktop --activity-demo
@@ -1738,6 +1742,9 @@ control to stop generation and keep the selected model.
 子ごとの操作と、親からたどった名前を確認できます。
 すべての子孫に共通する記録範囲の注記は、見出しに一度だけ表示します。
 個別の結果や警告は各カードで確認できます。
+セッションの一覧では、入力要求の記録または実行失敗があるセッションを先頭に並べます。
+該当があるときは、セッション数の下の帯に両方の件数を表示し、押すと最初の該当セッションへ移ります。
+観測した時刻についての注記は、画面の下端ではなく各時刻のツールチップに表示します。
 
 Apple SDK 26 以降で[署名付きアプリをビルド](#current-caller-records-trial)すると、同梱の Apple ヘルパーで手動の
 「AI 作業名」を利用できます。開発用ビルドでは、別途ビルドしたヘルパーの絶対パスを

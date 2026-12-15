@@ -394,7 +394,7 @@ full scope of the selected source; the two points that change how to read the
 list (it is not filtered by account or project, and each session's login is
 unknown) stay visible above it. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
-After the first managed observation, open **Source: real-home managed server (change or refresh)** to change the source or read again. A completed observation retains its
+After the first managed observation, open **Source: Real-home managed server (change or refresh)** to change the source or read again. A completed observation retains its
 original validity when you reopen the window, including when there were no waits. The observation time, coverage
 and refresh errors stay visible when the options are closed.
 On macOS, when the managed source is unavailable, a verified launch from Codex also

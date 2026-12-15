@@ -1926,7 +1926,7 @@ monitoring or evidence that an account switch reached the running session.
   (認証の確認の根拠と時刻) in Account (with the Chrome profile added to the name
   when the account can map one), Locations and reading time
   (場所の一覧と取得時刻) in Tool, Global selection and projects
-  (全体の選択と作業先の関係), and Source: real-home managed server (change or refresh)
+  (全体の選択と作業先の関係), and Source: Real-home managed server (change or refresh)
   (取得元: 実ホームの管理サーバー（選択と再取得）), which keeps the name of the
   selected source (the Herdr source names its pane).
 

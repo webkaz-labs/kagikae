@@ -274,7 +274,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 		}
 	}
 	reading := &a.Accounts[1]
-	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04") + " · 取得時刻不明"
+	fileTime := "ファイル更新 " + reading.Usage.ObservedAt.Local().Format("01/02 15:04")
 	for i := 0; i < 25 && !list.Focused(accountDisclosure(t, list, "codex / main").Name); i++ {
 		list.Key(0, ui.KeyTab)
 	}
@@ -286,7 +286,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	if !list.HasText(a.text("sourceLocal")) || !list.HasText(windowName(reading.Usage.Windows[0])+" · 残り 64%") {
 		t.Fatal("local account details lost source or usage")
 	}
-	if !list.HasText(fileTime) {
+	if !list.HasText(fileTime) || !list.HasText(a.text("ageUnknown")) {
 		t.Fatal("keyboard-opened details did not show that the reading time is unknown")
 	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_STATE_RENDERS"), "local-file-evidence-ja", list.Image())
@@ -1411,11 +1411,17 @@ func TestForecastSyntheticViews(t *testing.T) {
 				if !found || badge.X < 0 || badge.X+badge.W > float32(appearance.width) {
 					t.Fatalf("expanded detail lost its 5h forecast action: %+v", badge)
 				}
-				fiveHour, shortOK := tt.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[0], false))
-				weekly, weeklyOK := tt.AccessByRole(ui.RoleHeading, "7d · "+a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[1], false))
-				if !shortOK || !weeklyOK || fiveHour.Offscreen || weekly.Offscreen ||
-					(weekly.Bounds.Y == fiveHour.Bounds.Y) != (appearance.width == 450) {
-					t.Fatalf("quota cards must be visible and reflow together: 5h=%+v 7d=%+v", fiveHour.Bounds, weekly.Bounds)
+				shortLabel := "5h · " + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[0], false)
+				weeklyLabel := "7d · " + a.quotaCapacity(snapshot.Accounts[0].Usage.Windows[1], false)
+				fiveHour, shortOK := tt.AccessByRole(ui.RoleHeading, shortLabel)
+				_, table := tt.AccessByRole(ui.RoleTable, a.text("usageCurrentTitle"))
+				if !shortOK || fiveHour.Offscreen || table != (appearance.width == 450 && appearance.prefs.TextScale <= 1) {
+					t.Fatalf("the 5h period must lead, in a table only at standard width and text size: 5h=%+v table=%t", fiveHour.Bounds, table)
+				}
+				weekly := scrollToDetailItem(t, a, tt, weeklyLabel)
+				fiveHour, _ = tt.AccessByRole(ui.RoleHeading, shortLabel)
+				if weekly.Bounds.Y <= fiveHour.Bounds.Y {
+					t.Fatalf("the period reaching its limit before the reset must come first: 5h=%+v 7d=%+v", fiveHour.Bounds, weekly.Bounds)
 				}
 				if !strings.Contains(fiveHour.Description, a.text("forecastHistoryOne")) || tt.HasText("5h · 30% "+a.text("used")) {
 					t.Fatal("the existing quota reading should be a point in its card, without a second history row")
@@ -1434,16 +1440,190 @@ func TestForecastSyntheticViews(t *testing.T) {
 					t.Fatal("quota details not reachable by Tab")
 				}
 				tt.Key(0, ui.KeySpace)
-				stamp := snapshot.Accounts[0].Usage.Observation.At.Local().Format("2006-01-02 15:04:05")
-				if !tt.HasText(a.text("conditionalPace")) || !tt.HasText(a.text("clientResponseTime")+": "+stamp) {
-					t.Fatal("details lost the estimate condition or exact response time")
+				if !tt.HasText(a.text("conditionalPace")) {
+					t.Fatal("details lost the estimate condition")
 				}
 				tt.Key(0, ui.KeyEscape)
 				help, _ = tt.AccessByRole(ui.RoleDisclosure, label)
 				if help.Expanded || !help.Focused || !a.detailOpen {
 					t.Fatal("Escape left the account or lost disclosure focus", help)
 				}
+				openAccountReadingDetails(t, a, tt)
+				responseAt := snapshot.Accounts[0].Usage.Observation.At.Local()
+				if item, ok := tt.Access(a.text("clientResponseTime") + ": " + responseAt.Format("01/02 15:04")); !ok || item.Description != responseAt.Format("2006-01-02 15:04:05") {
+					t.Fatalf("reading details lost the response time or its exact form: %+v", item)
+				}
 			})
+		}
+	}
+}
+
+// usageStateRow is the contract account with a fresh provider response, its
+// 5h and 7d usage, the 5h estimate in seconds after that response (0 for
+// none) and the 7d forecast state.
+func usageStateRow(short, week float64, shortETA int64) Account {
+	row := contractRow()
+	row.QuotaState, row.QuotaObservedAt = "sampled", testNow.Add(-time.Minute)
+	row.Usage.Observation = &Observation{Delivery: "remote_response", TimeBasis: "client_response", At: testNow.Add(-2 * time.Minute)}
+	row.Usage.Windows[0].Used, row.Usage.Windows[1].Used = short, week
+	shortForecast := Forecast{ID: "five_hour", Minutes: 300, State: "insufficient_history", Basis: "client_response", ResetsAt: contractShortReset}
+	if shortETA > 0 {
+		shortForecast.State, shortForecast.SecondsToLimit = "numeric", &shortETA
+	}
+	row.Forecasts = []Forecast{shortForecast, {ID: "seven_day", Minutes: 10080, State: "insufficient_history", Basis: "client_response", ResetsAt: contractWeekReset}}
+	return row
+}
+
+// TestAccountDetailUsageStates renders the account details' usage sections in
+// the five states of the usage-detail redesign, at both layouts and both
+// languages. Times are left out of the expectations: they follow the local zone.
+func TestAccountDetailUsageStates(t *testing.T) {
+	type expect struct{ texts, headings, absent []string }
+	for _, state := range []struct {
+		name   string
+		row    func() Account
+		later  time.Duration
+		charts bool
+		en, ja expect
+	}{
+		{
+			name: "normal", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, charts: true,
+			en: expect{
+				texts:    []string{"5h: Limit expected in about 1h28m, before the reset in 3h0m.", "Limit before reset", "48% (52% used)", "in 3h0m", "Limit ~1h28m, if the current pace continues", "Not enough observations", "Previous pace: limit", "History (reset period)"},
+				headings: []string{"5h · 48% left", "7d · 70% left"},
+			},
+			ja: expect{
+				texts:    []string{"5h: 約 1h28m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "48%（使用 52%）", "3h0m 後", "上限目安 ~1h28m（今のペースが続く場合）", "観測がまだ不足しています", "前回ペース:", "履歴（リセット期間）"},
+				headings: []string{"5h · 残り 48%", "7d · 残り 70%"},
+			},
+		},
+		{
+			name: "near-limit", row: func() Account { return usageStateRow(92, 85, 22*60) },
+			en: expect{
+				texts:    []string{"5h: Limit expected in about 20m, before the reset in 3h0m.", "Limit before reset", "Near limit", "8% (92% used)", "15% (85% used)"},
+				headings: []string{"5h · 8% left", "7d · 15% left"},
+			},
+			ja: expect{
+				texts:    []string{"5h: 約 20m で上限に達する見込みです。リセットは 3h0m 後です。", "リセット前に上限", "上限に近い", "8%（使用 92%）", "15%（使用 85%）"},
+				headings: []string{"5h · 残り 8%", "7d · 残り 15%"},
+			},
+		},
+		{
+			name: "reached", row: func() Account { return usageStateRow(100, 70, 0) },
+			en: expect{
+				texts:    []string{"5h: Limit reached. Resets in 3h0m.", "At limit", "0% (100% used)", "Reached at observation"},
+				headings: []string{"5h · 100%", "7d · 30% left"},
+			},
+			ja: expect{
+				texts:    []string{"5h: 上限に達しています。リセットは 3h0m 後です。", "上限", "0%（使用 100%）", "観測時に上限到達"},
+				headings: []string{"5h · 100%", "7d · 残り 30%"},
+			},
+		},
+		{
+			name: "stale", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, later: 2 * time.Hour,
+			en: expect{
+				texts:    []string{"Showing a stale reading.", "Stale reading", "Prev.52%", "Recorded reset"},
+				headings: []string{"5h · Prev.52%", "7d · Prev.30%"},
+				absent:   []string{"Limit before reset", "Normal"},
+			},
+			ja: expect{
+				texts:    []string{"古い記録を表示しています。", "古い記録", "前回52%", "記録上のリセット"},
+				headings: []string{"5h · 前回52%", "7d · 前回30%"},
+				absent:   []string{"リセット前に上限", "正常"},
+			},
+		},
+		{
+			// A stale reading stays in its original order: no near-limit tier.
+			name: "stale-near-limit", row: func() Account { return usageStateRow(50, 90, 0) }, later: 2 * time.Hour,
+			en: expect{
+				texts:    []string{"Showing a stale reading.", "Prev.90%"},
+				headings: []string{"5h · Prev.50%", "7d · Prev.90%"},
+				absent:   []string{"Near limit"},
+			},
+			ja: expect{
+				texts:    []string{"古い記録を表示しています。", "前回90%"},
+				headings: []string{"5h · 前回50%", "7d · 前回90%"},
+				absent:   []string{"上限に近い"},
+			},
+		},
+		{
+			name: "no-estimate", row: func() Account { return usageStateRow(20, 10, 0) },
+			en: expect{
+				texts:    []string{"Normal", "80% (20% used)", "Learning", "Not enough observations"},
+				headings: []string{"5h · 80% left", "7d · 90% left"},
+				absent:   []string{"Limit expected", "Limit reached", "Showing a stale reading."},
+			},
+			ja: expect{
+				texts:    []string{"正常", "80%（使用 20%）", "観測中", "観測がまだ不足しています"},
+				headings: []string{"5h · 残り 80%", "7d · 残り 90%"},
+				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。"},
+			},
+		},
+	} {
+		for _, japanese := range []bool{false, true} {
+			for _, width := range []int{360, 460} {
+				for _, scale := range []float32{1, 1.5} {
+					name := fmt.Sprintf("%s-ja-%t-%d-%.1fx", state.name, japanese, width, scale)
+					t.Run(name, func(t *testing.T) {
+						a := testApp()
+						a.Japanese, a.live, a.collectionState = japanese, true, "collecting"
+						now := testNow.Add(state.later)
+						a.Now = func() time.Time { return now }
+						row := state.row()
+						a.Accounts = []Account{row}
+						if state.charts {
+							a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: contractSeries(t)}
+						}
+						want := state.en
+						if japanese {
+							want = state.ja
+						}
+						tt := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &row, now, false) }, width, 1400,
+							ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale, ReduceMotion: true}})
+						for _, text := range want.texts {
+							if !tt.HasText(text) {
+								t.Fatalf("missing %q: %q", text, tt.Texts())
+							}
+						}
+						for _, text := range want.absent {
+							if tt.HasText(text) {
+								t.Fatalf("unexpected %q: %q", text, tt.Texts())
+							}
+						}
+						previous := float32(-1)
+						for _, heading := range want.headings {
+							item, ok := tt.AccessByRole(ui.RoleHeading, heading)
+							if !ok || item.Bounds.Y <= previous || item.Bounds.X+item.Bounds.W > float32(width) {
+								t.Fatalf("period heading %q is missing, out of order or clipped: %+v", heading, item)
+							}
+							previous = item.Bounds.Y
+						}
+						for _, section := range []string{"usageCurrentTitle", "usageForecastTitle", "accountReadingDetails"} {
+							if _, ok := tt.AccessByRole(ui.RoleHeading, a.text(section)); !ok {
+								t.Fatalf("missing section heading %q", a.text(section))
+							}
+						}
+						_, table := tt.AccessByRole(ui.RoleTable, a.text("usageCurrentTitle"))
+						if table != (width == 460 && scale == 1) {
+							t.Fatalf("table = %t at width %d and text scale %.1f", table, width, scale)
+						}
+						renders := os.Getenv("KAE_USAGE_DETAIL_RENDERS")
+						if renders != "" {
+							writeTestPNG(t, renders, name, tt.Image())
+						}
+
+						// The inset card at the lower edge of the account list.
+						a.openDetail(row.key())
+						inset := ui.NewTesterWith(a.View, width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale, ReduceMotion: true}})
+						if _, ok := inset.AccessByRole(ui.RoleHeading, a.text("usageCurrentTitle")); !ok || !inset.HasText(want.texts[0]) {
+							t.Fatalf("the inset card lost its first section or notice: %q", inset.Texts())
+						}
+						if renders != "" {
+							writeTestPNG(t, renders, name+"-inset", inset.Image())
+						}
+					})
+				}
+			}
 		}
 	}
 }
@@ -1762,15 +1942,18 @@ func TestForecastOverviewShowsStatusBesideEstimateAtCompactWidth(t *testing.T) {
 		if err := view.Click(account.Name); err != nil {
 			t.Fatal(err)
 		}
+		// At a compact width each period is a card: its estimate or status
+		// follows its heading, before the next period.
 		estimate := scrollToDetailItem(t, a, view, "上限目安 ~59m · 5h").Bounds
 		shortCard, ok := view.Find("5h · 残り 70%")
-		if !ok || shortCard.H <= 0 || estimate.Y+estimate.H <= shortCard.Y || estimate.Y >= shortCard.Y+shortCard.H {
-			t.Fatalf("%s: 5h usage %v and estimate %v are not on the same line", tc.state, shortCard, estimate)
+		longCard, longOK := view.Find("7d · 残り 55%")
+		if !ok || !longOK || estimate.Y <= shortCard.Y || estimate.Y >= longCard.Y {
+			t.Fatalf("%s: estimate %v is not in the 5h card %v before the 7d card %v", tc.state, estimate, shortCard, longCard)
 		}
 		status := scrollToDetailItem(t, a, view, strings.TrimPrefix(tc.compact, "7d ")).Bounds
-		longCard, ok := view.Find("7d · 残り 55%")
-		if !ok || longCard.H <= 0 || status.Y+status.H <= longCard.Y || status.Y >= longCard.Y+longCard.H || status.X+status.W > width {
-			t.Fatalf("%s: 7d usage %v and status %v are not on the same line", tc.state, longCard, status)
+		longCard, ok = view.Find("7d · 残り 55%")
+		if !ok || status.Y <= longCard.Y || status.X+status.W > width {
+			t.Fatalf("%s: 7d status %v is not in its card %v", tc.state, status, longCard)
 		}
 		view.Key(0, ui.KeyEscape)
 	}
@@ -1809,7 +1992,7 @@ func TestQuotaReplayWindowShowsUpdateOutcome(t *testing.T) {
 	a := testApp()
 	a.applyQuota(snapshot)
 	a.collectionState = "collecting"
-	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, a.Accounts[0], snapshot.ObservedAt, false) }, 450, 500)
+	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, a.Accounts[0], snapshot.ObservedAt) }, 450, 500)
 	if !tt.HasText("No new provider response") || tt.HasText(a.text("forecast_insufficient_history")) {
 		t.Fatal("window did not report its latest update outcome", tt.Texts())
 	}
@@ -1820,38 +2003,72 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := testApp()
-	a.applyQuota(snapshot)
-	a.collectionState = "collecting"
-	row := a.Accounts[0]
 	now := snapshot.ObservedAt
-	first := row.Usage.Windows[0]
-	second := Window{ID: "seven_day", Minutes: 10080, Used: 40, ResetsAt: now.Add(48 * time.Hour)}
-	full := Window{ID: "window_60", Minutes: 60, Used: 100, ResetsAt: now.Add(time.Hour)}
-	otherFull := Window{ID: "window_120", Minutes: 120, Used: 100, ResetsAt: now.Add(90 * time.Minute)}
-	row.Usage.Windows = []Window{first, second, full, otherFull}
-	// Both ETAs round to the same display value. The seven-day period arrives first.
-	slower, faster := int64(3630), int64(3610)
-	row.Forecasts[0].SecondsToLimit = &slower
-	row.Forecasts = append(row.Forecasts, Forecast{ID: second.ID, Minutes: second.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &faster, ResetsAt: second.ResetsAt})
-	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now, false) }, 360, 700)
-	previousY := float32(-1)
-	for _, w := range []Window{full, otherFull, second, first} {
-		value := "100%"
-		if w.Used < 100 {
-			value = fmt.Sprintf("%.0f%% left", 100-w.Used)
-		}
-		label := windowName(w) + " · " + value
-		heading, ok := tt.Find(label)
-		resetLabel := a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + w.ResetsAt.Local().Format("01/02 Mon 15:04")
-		reset, hasReset := tt.Find(resetLabel)
-		if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
-			t.Fatalf("period/reset order for %q: heading=%+v reset=%+v", label, heading, reset)
-		}
-		previousY = reset.Y
+	short := snapshot.Accounts[0].Usage.Windows[0]
+	weekly := func(used float64) Window {
+		return Window{ID: "seven_day", Minutes: 10080, Used: used, ResetsAt: now.Add(48 * time.Hour)}
 	}
-	if row.Usage.Windows[0] != first || row.Usage.Windows[1] != second {
-		t.Fatal("detail order changed the original listing order")
+	hourly := func(used float64) Window {
+		return Window{ID: "window_60", Minutes: 60, Used: used, ResetsAt: now.Add(time.Hour)}
+	}
+	numeric := func(w Window, seconds int64) Forecast {
+		return Forecast{ID: w.ID, Minutes: w.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &seconds, ResetsAt: w.ResetsAt}
+	}
+	usedShort := func(used float64) Window { w := short; w.Used = used; return w }
+	full, otherFull := hourly(100), Window{ID: "window_120", Minutes: 120, Used: 100, ResetsAt: now.Add(90 * time.Minute)}
+	for _, tc := range []struct {
+		name      string
+		windows   []Window
+		forecasts []Forecast
+		want      []Window
+	}{
+		{
+			// Both ETAs round to the same display value. The seven-day period arrives first.
+			name:      "observed limit, then exact estimate",
+			windows:   []Window{short, weekly(40), full, otherFull},
+			forecasts: []Forecast{numeric(short, 3630), numeric(weekly(40), 3610)},
+			want:      []Window{full, otherFull, weekly(40), short},
+		},
+		{
+			name:    "near limit, most used first",
+			windows: []Window{usedShort(85), weekly(95), hourly(50)},
+			want:    []Window{weekly(95), usedShort(85), hourly(50)},
+		},
+		{
+			name:    "rough and numeric estimates by limit time",
+			windows: []Window{short, weekly(40), hourly(50)},
+			forecasts: []Forecast{numeric(short, 3600), {
+				ID: "seven_day", Minutes: 10080, State: "unstable", Basis: "client_response", ResetsAt: weekly(40).ResetsAt,
+				Rough: roughForecast{LimitAt: now.Add(30 * time.Minute), ResetAt: weekly(40).ResetsAt},
+			}},
+			want: []Window{weekly(40), short, hourly(50)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			row := a.Accounts[0]
+			row.Usage.Windows, row.Forecasts = slices.Clone(tc.windows), tc.forecasts
+			tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 360, 900)
+			previousY := float32(-1)
+			for _, w := range tc.want {
+				value := "100%"
+				if w.Used < 100 {
+					value = fmt.Sprintf("%.0f%% left", 100-w.Used)
+				}
+				label := windowName(w) + " · " + value
+				heading, ok := tt.Find(label)
+				reset, hasReset := tt.Find(w.ResetsAt.Local().Format("01/02 Mon 15:04"))
+				if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
+					t.Fatalf("period/reset order for %q: heading=%+v reset=%+v", label, heading, reset)
+				}
+				previousY = reset.Y
+			}
+			if !slices.Equal(row.Usage.Windows, tc.windows) {
+				t.Fatal("detail order changed the original listing order")
+			}
+		})
 	}
 }
 
@@ -1879,17 +2096,26 @@ func TestManualQuotaDetailsKeepPeriodsWithoutForecastClaims(t *testing.T) {
 
 func TestQuotaDetailFoldsMissingResponseTime(t *testing.T) {
 	a := testApp()
-	row := Account{Tool: "claude", Name: "main", QuotaState: "sampled", Usage: &Reading{Observation: &Observation{TimeBasis: "unknown"}}}
-	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 360, 500)
+	window := Window{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: testNow.Add(time.Hour)}
+	reading := withCLIDeadlines(&Reading{ObservedAt: testNow, Windows: []Window{window}, Observation: &Observation{TimeBasis: "unknown"}}, testNow)
+	row := Account{Tool: "claude", Name: "main", QuotaState: "sampled", Usage: reading}
+	tt := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, testNow, false) }, 360, 900)
 	notice := a.text("responseTimeUnknown")
 	help, ok := tt.Access(a.text("quotaObservationDetails"))
 	if !ok || help.Expanded || help.Description != notice || tt.HasText(notice) {
-		t.Fatalf("the unknown response time is not folded into the collapsed help: %+v %v", help, tt.Texts())
+		t.Fatalf("the unknown response time is not folded into the collapsed forecast help: %+v %v", help, tt.Texts())
 	}
-	if err := tt.Click(a.text("quotaObservationDetails")); err != nil {
+	if err := tt.Click(a.text("accountReadingDetails")); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText(notice) || tt.HasText(a.text("conditionalPace")) {
-		t.Fatal("expanded help lost the notice or explained a pace without a period", tt.Texts())
+	tt.Advance(time.Second)
+	if !tt.HasText(notice) {
+		t.Fatal("reading details lost the unknown response time", tt.Texts())
+	}
+	// Without a period there is no forecast to explain.
+	row.Usage.Windows = nil
+	tt.Frame()
+	if _, ok := tt.Access(a.text("quotaObservationDetails")); ok || !tt.HasText(notice) || tt.HasText(a.text("conditionalPace")) {
+		t.Fatal("a reading without periods offered forecast help or lost the notice", tt.Texts())
 	}
 }

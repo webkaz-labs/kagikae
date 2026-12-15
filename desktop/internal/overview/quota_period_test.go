@@ -140,14 +140,14 @@ func contractView(t *testing.T, a *App, series []quotaPeriodSeries) (*ui.Tester,
 	a.live = true
 	row := contractRow()
 	a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: series}
-	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 420, 1100)
 	return view, func(id string) ui.AccessInfo { t.Helper(); return findChart(t, view, id) }
 }
 
 func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
 	a := testApp()
 	view, chart := contractView(t, a, contractSeries(t))
-	if !view.HasText("Reset period") || !view.HasText("Last 24h") {
+	if !view.HasText("History (reset period)") || !view.HasText("Last 24h") {
 		t.Fatalf("period chart or range missing: %v", view.Texts())
 	}
 	short, week := chart("5h"), chart("7d")
@@ -169,7 +169,7 @@ func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
 		t.Fatalf("scenario text = %+v %v", item, view.Texts())
 	}
 	// Once its reading is fifteen minutes old, the scenario is no longer shown.
-	stale := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, contractRow(), testNow.Add(13*time.Minute), false) }, 420, 1100)
+	stale := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, contractRow(), testNow.Add(13*time.Minute)) }, 420, 1100)
 	if strings.Contains(strings.Join(stale.Texts(), "\n"), "Previous pace") {
 		t.Fatalf("a stale scenario stayed: %v", stale.Texts())
 	}
@@ -275,8 +275,8 @@ func TestQuotaPeriodAttachesOnlyToTheSameCaptureAndReset(t *testing.T) {
 			row := contractRow()
 			a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: series}
 			edit(&row)
-			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 600)
-			if view.HasText("Reset period") {
+			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 420, 600)
+			if view.HasText(a.text("quotaPeriodTitle")) || view.HasText("Previous pace") {
 				t.Fatalf("period attached across %s", name)
 			}
 		})
@@ -569,7 +569,7 @@ func chartedSavedRow(t *testing.T, a *App) Account {
 func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
 	a := testApp()
 	row := chartedSavedRow(t, a)
-	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 420, 1100)
 	saved := row.QuotaHistory[0]
 	estimate := a.historicalQuotaEstimate(saved, testNow.Add(-2*time.Minute))
 	reason := a.forecastUnavailableReason(row, row.Usage.Windows[0], testNow)
@@ -597,9 +597,10 @@ func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
 				beside = append(beside, item)
 			}
 		}
-		// Only the 7d card, without a saved estimate, keeps its info icon.
-		if len(beside) != 1 || beside[0].Role != ui.RoleImage {
-			t.Fatalf("want only the 7d card's info icon beside its period, got %+v", beside)
+		// Only the 7d period, without a saved estimate, keeps its info icon
+		// and its Forecast line.
+		if len(beside) != 2 || beside[0].Role != ui.RoleImage || beside[1].Role == ui.RoleImage {
+			t.Fatalf("want only the 7d card's info icon and Forecast line, got %+v", beside)
 		}
 	})
 	t.Run("details list every reason", func(t *testing.T) {
@@ -630,7 +631,7 @@ func TestChartedPeriodKeepsFailedAndWaitingReasons(t *testing.T) {
 				a.Japanese = japanese
 				row := chartedSavedRow(t, a)
 				tc.set(a, &row)
-				view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
+				view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 420, 1100)
 				reason, _, _ := a.periodForecastText(row, row.Usage.Windows[0], 0, testNow, false, true)
 				if !view.HasText(a.historicalQuotaEstimate(row.QuotaHistory[0], testNow.Add(-2*time.Minute))) {
 					t.Fatalf("the saved estimate left its chart: %v", view.Texts())
@@ -657,7 +658,7 @@ func TestSavedSegmentOfAnotherResetStaysListed(t *testing.T) {
 	a := testApp()
 	row := chartedSavedRow(t, a)
 	row.QuotaHistory[0].ResetsAt = contractShortReset.Add(-5 * time.Hour)
-	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, false) }, 420, 1100)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 420, 1100)
 	if !view.HasText("5h · 52% used") {
 		t.Fatalf("a saved segment of the previous reset period left its own line: %v", view.Texts())
 	}

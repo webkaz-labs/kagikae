@@ -701,9 +701,6 @@ func (a *App) quotaPeriodChart(c *ui.Context, s quotaPeriodSeries, now time.Time
 		if saved.text != "" {
 			ui.Text(c, saved.text).FontSize(small).TextColor(t.TextMuted).Description(saved.description).Tooltip(saved.description)
 		}
-		if short, full := a.quotaPeriodScenarioText(s, now); short != "" {
-			ui.Text(c, short).FontSize(small).Description(full).Tooltip(full)
-		}
 	})
 }
 

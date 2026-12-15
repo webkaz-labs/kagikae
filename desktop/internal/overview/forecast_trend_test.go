@@ -172,7 +172,7 @@ func TestQuotaDetailsEvenUseGuideWithOneReading(t *testing.T) {
 				w.ResetsAt = time.Time{}
 			}
 			label := "5h · " + a.quotaCapacity(*w, false)
-			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, snapshot.ObservedAt, true) }, 450, 240)
+			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, snapshot.ObservedAt) }, 450, 240)
 			heading, ok := view.AccessByRole(ui.RoleHeading, label)
 			lines := strings.Split(heading.Description, "\n")
 			if !ok || !strings.HasPrefix(lines[0], a.text("forecastHistoryOne")) {
@@ -206,7 +206,7 @@ func TestQuotaDetailsSingleRolloutPointRequiresRecordTime(t *testing.T) {
 		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: testNow.Add(time.Hour)}},
 	}}
 	withCLIDeadlines(row.Usage, testNow)
-	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 240)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 240)
 	const label = "5h · 70% left"
 	heading, ok := view.AccessByRole(ui.RoleHeading, label)
 	guide := a.text("quotaEvenUseGuide")

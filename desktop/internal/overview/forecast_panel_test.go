@@ -776,15 +776,12 @@ func TestClaudeReplayDetailShowsOriginalProviderReceipt(t *testing.T) {
 	if err := view.Click(a.text("accountReadingDetails")); err != nil {
 		t.Fatal(err)
 	}
-	age := "Reading age: 3m · " + receipt.Local().Format("01/02 15:04")
-	if !view.HasText("Source: remembered reading") || !view.HasText(age) {
+	asOf := fmt.Sprintf(a.text("usageAsOf"), receipt.Local().Format("01/02 15:04"))
+	if !view.HasText("Source: remembered reading") || !view.HasText(asOf) || !view.HasText(fmt.Sprintf(a.text("usageAgo"), "3m")) {
 		t.Fatalf("detail must show the cached source and age from receipt: %v", view.Texts())
 	}
-	if err := view.Click(a.text("quotaObservationDetails")); err != nil {
-		t.Fatal(err)
-	}
-	received := "Claude response originally received " + receipt.Local().Format("2006-01-02 15:04:05")
-	if !view.HasText(received) || view.HasText(a.text("responseTimeUnknown")) || a.currentQuotaResponse(row, testNow) || len(a.limitEvents(testNow)) != 0 {
+	received, ok := view.Access("Claude response originally received " + receipt.Local().Format("01/02 15:04"))
+	if !ok || received.Description != "Claude response originally received "+receipt.Local().Format("2006-01-02 15:04:05") || view.HasText(a.text("responseTimeUnknown")) || a.currentQuotaResponse(row, testNow) || len(a.limitEvents(testNow)) != 0 {
 		t.Fatalf("verified replay must show its receipt without becoming a current response: %v", view.Texts())
 	}
 }
@@ -1153,8 +1150,8 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	if !hasExpected || !hasOther || expected.Bounds.Y >= other.Bounds.Y || !tt.HasText("上限目安 ~3h") || !tt.HasText(selected) {
 		t.Fatalf("weekly ETA did not open the weekly window first: weekly=%+v short=%+v", expected, other)
 	}
-	shortReset := "リセットまで 1h0m · " + short.ResetsAt.Local().Format("01/02 ") + a.localWeekday(short.ResetsAt) + short.ResetsAt.Local().Format(" 15:04")
-	if !tt.HasText("観測時に上限到達") || !tt.HasText(shortReset) {
+	shortReset := short.ResetsAt.Local().Format("01/02 ") + a.localWeekday(short.ResetsAt) + short.ResetsAt.Local().Format(" 15:04")
+	if !tt.HasText("観測時に上限到達") || !tt.HasText("1h0m 後") || !tt.HasText(shortReset) {
 		t.Fatal("the reached five-hour period lost its reset time or observation label", tt.Texts())
 	}
 	renderDir := os.Getenv("KAE_WINDOW_DETAIL_RENDERS")

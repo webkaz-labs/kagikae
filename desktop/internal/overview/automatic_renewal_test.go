@@ -1074,14 +1074,38 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 		wantStatus            string
 		wantNote              bool
 	}{
-		{"both steps succeed", reply{disabled, 0}, reply{active, 0}, reply{stale, 0},
-			[]string{"disable", "enable"}, "active", false},
-		{"disable leaves cleanup pending", reply{pending, 1}, reply{active, 0}, reply{pending, 0},
-			[]string{"disable", "status"}, "disabled", true},
-		{"disable fails", reply{"", 1}, reply{active, 0}, reply{stale, 0},
-			[]string{"disable", "status"}, claudeRenewalBindingStaleStatus, true},
-		{"disable succeeds and enable fails", reply{disabled, 0}, reply{"", 1}, reply{disabled, 0},
-			[]string{"disable", "enable", "status"}, "disabled", true},
+		{
+			"both steps succeed",
+			reply{disabled, 0},
+			reply{active, 0},
+			reply{stale, 0},
+			[]string{"disable", "enable"},
+			"active", false,
+		},
+		{
+			"disable leaves cleanup pending",
+			reply{pending, 1},
+			reply{active, 0},
+			reply{pending, 0},
+			[]string{"disable", "status"},
+			"disabled", true,
+		},
+		{
+			"disable fails",
+			reply{"", 1},
+			reply{active, 0},
+			reply{stale, 0},
+			[]string{"disable", "status"},
+			claudeRenewalBindingStaleStatus, true,
+		},
+		{
+			"disable succeeds and enable fails",
+			reply{disabled, 0},
+			reply{"", 1},
+			reply{disabled, 0},
+			[]string{"disable", "enable", "status"},
+			"disabled", true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()

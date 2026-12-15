@@ -1533,6 +1533,20 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			},
 		},
 		{
+			// A stale reading stays in its original order: no near-limit tier.
+			name: "stale-near-limit", row: func() Account { return usageStateRow(50, 90, 0) }, later: 2 * time.Hour,
+			en: expect{
+				texts:    []string{"Showing a stale reading.", "Prev.90%"},
+				headings: []string{"5h · Prev.50%", "7d · Prev.90%"},
+				absent:   []string{"Near limit"},
+			},
+			ja: expect{
+				texts:    []string{"古い記録を表示しています。", "前回90%"},
+				headings: []string{"5h · 前回50%", "7d · 前回90%"},
+				absent:   []string{"上限に近い"},
+			},
+		},
+		{
 			name: "no-estimate", row: func() Account { return usageStateRow(20, 10, 0) },
 			en: expect{
 				texts:    []string{"Normal", "80% (20% used)", "Learning", "Not enough observations"},
@@ -1593,7 +1607,10 @@ func TestAccountDetailUsageStates(t *testing.T) {
 						if table != (width == 460 && scale == 1) {
 							t.Fatalf("table = %t at width %d and text scale %.1f", table, width, scale)
 						}
-						writeTestPNG(t, os.Getenv("KAE_USAGE_DETAIL_RENDERS"), name, tt.Image())
+						renders := os.Getenv("KAE_USAGE_DETAIL_RENDERS")
+						if renders != "" {
+							writeTestPNG(t, renders, name, tt.Image())
+						}
 
 						// The inset card at the lower edge of the account list.
 						a.openDetail(row.key())
@@ -1601,7 +1618,9 @@ func TestAccountDetailUsageStates(t *testing.T) {
 						if _, ok := inset.AccessByRole(ui.RoleHeading, a.text("usageCurrentTitle")); !ok || !inset.HasText(want.texts[0]) {
 							t.Fatalf("the inset card lost its first section or notice: %q", inset.Texts())
 						}
-						writeTestPNG(t, os.Getenv("KAE_USAGE_DETAIL_RENDERS"), name+"-inset", inset.Image())
+						if renders != "" {
+							writeTestPNG(t, renders, name+"-inset", inset.Image())
+						}
 					})
 				}
 			}
@@ -1984,37 +2003,72 @@ func TestQuotaDetailOrdersPeriodsByObservedLimitThenExactEstimate(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := testApp()
-	a.applyQuota(snapshot)
-	a.collectionState = "collecting"
-	row := a.Accounts[0]
 	now := snapshot.ObservedAt
-	first := row.Usage.Windows[0]
-	second := Window{ID: "seven_day", Minutes: 10080, Used: 40, ResetsAt: now.Add(48 * time.Hour)}
-	full := Window{ID: "window_60", Minutes: 60, Used: 100, ResetsAt: now.Add(time.Hour)}
-	otherFull := Window{ID: "window_120", Minutes: 120, Used: 100, ResetsAt: now.Add(90 * time.Minute)}
-	row.Usage.Windows = []Window{first, second, full, otherFull}
-	// Both ETAs round to the same display value. The seven-day period arrives first.
-	slower, faster := int64(3630), int64(3610)
-	row.Forecasts[0].SecondsToLimit = &slower
-	row.Forecasts = append(row.Forecasts, Forecast{ID: second.ID, Minutes: second.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &faster, ResetsAt: second.ResetsAt})
-	tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 360, 700)
-	previousY := float32(-1)
-	for _, w := range []Window{full, otherFull, second, first} {
-		value := "100%"
-		if w.Used < 100 {
-			value = fmt.Sprintf("%.0f%% left", 100-w.Used)
-		}
-		label := windowName(w) + " · " + value
-		heading, ok := tt.Find(label)
-		reset, hasReset := tt.Find(w.ResetsAt.Local().Format("01/02 Mon 15:04"))
-		if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
-			t.Fatalf("period/reset order for %q: heading=%+v reset=%+v", label, heading, reset)
-		}
-		previousY = reset.Y
+	short := snapshot.Accounts[0].Usage.Windows[0]
+	weekly := func(used float64) Window {
+		return Window{ID: "seven_day", Minutes: 10080, Used: used, ResetsAt: now.Add(48 * time.Hour)}
 	}
-	if row.Usage.Windows[0] != first || row.Usage.Windows[1] != second {
-		t.Fatal("detail order changed the original listing order")
+	hourly := func(used float64) Window {
+		return Window{ID: "window_60", Minutes: 60, Used: used, ResetsAt: now.Add(time.Hour)}
+	}
+	numeric := func(w Window, seconds int64) Forecast {
+		return Forecast{ID: w.ID, Minutes: w.Minutes, State: "numeric", Basis: "client_response", SecondsToLimit: &seconds, ResetsAt: w.ResetsAt}
+	}
+	usedShort := func(used float64) Window { w := short; w.Used = used; return w }
+	full, otherFull := hourly(100), Window{ID: "window_120", Minutes: 120, Used: 100, ResetsAt: now.Add(90 * time.Minute)}
+	for _, tc := range []struct {
+		name      string
+		windows   []Window
+		forecasts []Forecast
+		want      []Window
+	}{
+		{
+			// Both ETAs round to the same display value. The seven-day period arrives first.
+			name:      "observed limit, then exact estimate",
+			windows:   []Window{short, weekly(40), full, otherFull},
+			forecasts: []Forecast{numeric(short, 3630), numeric(weekly(40), 3610)},
+			want:      []Window{full, otherFull, weekly(40), short},
+		},
+		{
+			name:    "near limit, most used first",
+			windows: []Window{usedShort(85), weekly(95), hourly(50)},
+			want:    []Window{weekly(95), usedShort(85), hourly(50)},
+		},
+		{
+			name:    "rough and numeric estimates by limit time",
+			windows: []Window{short, weekly(40), hourly(50)},
+			forecasts: []Forecast{numeric(short, 3600), {
+				ID: "seven_day", Minutes: 10080, State: "unstable", Basis: "client_response", ResetsAt: weekly(40).ResetsAt,
+				Rough: roughForecast{LimitAt: now.Add(30 * time.Minute), ResetAt: weekly(40).ResetsAt},
+			}},
+			want: []Window{weekly(40), short, hourly(50)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.applyQuota(snapshot)
+			a.collectionState = "collecting"
+			row := a.Accounts[0]
+			row.Usage.Windows, row.Forecasts = slices.Clone(tc.windows), tc.forecasts
+			tt := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 360, 900)
+			previousY := float32(-1)
+			for _, w := range tc.want {
+				value := "100%"
+				if w.Used < 100 {
+					value = fmt.Sprintf("%.0f%% left", 100-w.Used)
+				}
+				label := windowName(w) + " · " + value
+				heading, ok := tt.Find(label)
+				reset, hasReset := tt.Find(w.ResetsAt.Local().Format("01/02 Mon 15:04"))
+				if !ok || heading.Y <= previousY || !hasReset || reset.Y <= heading.Y {
+					t.Fatalf("period/reset order for %q: heading=%+v reset=%+v", label, heading, reset)
+				}
+				previousY = reset.Y
+			}
+			if !slices.Equal(row.Usage.Windows, tc.windows) {
+				t.Fatal("detail order changed the original listing order")
+			}
+		})
 	}
 }
 

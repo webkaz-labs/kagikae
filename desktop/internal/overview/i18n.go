@@ -500,7 +500,7 @@ var messages = map[string][2]string{
 	"usageNoticeBeforeReset":             {"%s: Limit expected in about %s, before the reset in %s.", "%s: 約 %s で上限に達する見込みです。リセットは %s 後です。"},
 	"usageNoticeRoughBeforeReset":        {"%s: Roughly %s until the limit, before the reset in %s.", "%s: 概算で約 %s で上限に達する見込みです。リセットは %s 後です。"},
 	"usageNoticeStale":                   {"Showing a stale reading.", "古い記録を表示しています。"},
-	"usageNoticeReadFailed":              {"The latest reading failed.", "最新の記録を取得できませんでした。"},
+	"usageNoticeReadFailed":              {"The latest reading failed.", "最新の読み取りに失敗しました。"},
 	"usageNoticeAuthRejected":            {"The quota request was rejected (401).", "利用枠の取得で認証を拒否されました（401）。"},
 	"noticeMore":                         {"%d more", "ほか %d 件"},
 	"forecastLineCurrentPace":            {"%s, if the current pace continues", "%s（今のペースが続く場合）"},

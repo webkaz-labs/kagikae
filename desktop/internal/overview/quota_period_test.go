@@ -276,7 +276,7 @@ func TestQuotaPeriodAttachesOnlyToTheSameCaptureAndReset(t *testing.T) {
 			a.quotaPeriod = &quotaPeriodFetch{key: quotaPeriodKey(row), accountKey: row.key(), generation: contractGeneration, series: series}
 			edit(&row)
 			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 420, 600)
-			if view.HasText("Reset period") {
+			if view.HasText(a.text("quotaPeriodTitle")) || view.HasText("Previous pace") {
 				t.Fatalf("period attached across %s", name)
 			}
 		})

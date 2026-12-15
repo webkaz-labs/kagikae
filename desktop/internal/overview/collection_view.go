@@ -49,7 +49,9 @@ func (a *App) detailPeriods(row Account, current []Window, now time.Time, old, s
 		p := detailPeriod{window: w, eta: eta, tier: tierNormal}
 		p.selected = fromOutlook && a.forecastDetail.event == forecastEventKey(accountKey, row.Usage, w)
 		switch rough := a.roughForecastExpectedAt(row, w, now); {
-		case !old && w.Used >= 100:
+		case old:
+			// A stale reading keeps its original order.
+		case w.Used >= 100:
 			p.tier = tierReached
 		case eta > 0:
 			p.tier, p.limitAt = tierBeforeReset, now.Add(eta)
@@ -89,8 +91,19 @@ func (a *App) detailPeriods(row Account, current []Window, now time.Time, old, s
 
 // usageNotices gives the attention band's lines, most severe first.
 func (a *App) usageNotices(row Account, periods []detailPeriod, current []Window, now time.Time) []notice {
+	// Outlook's selected period leads the rows; the band orders by severity.
+	bySeverity := slices.Clone(periods)
+	slices.SortStableFunc(bySeverity, func(x, y detailPeriod) int {
+		if x.tier != y.tier {
+			return cmp.Compare(x.tier, y.tier)
+		}
+		if x.tier == tierBeforeReset {
+			return x.limitAt.Compare(y.limitAt)
+		}
+		return 0
+	})
 	var notices []notice
-	for _, p := range periods {
+	for _, p := range bySeverity {
 		name, reset := windowName(p.window), p.window.ResetsAt
 		switch p.tier {
 		case tierReached:
@@ -679,21 +692,7 @@ func (a *App) readingNote(c *ui.Context, row Account, now time.Time) {
 	} else if !replayAt.IsZero() {
 		observedAt = replayAt
 	}
-	moment, exact, age := "", "", a.text("ageUnknown")
-	if !observedAt.IsZero() {
-		switch {
-		case !row.Usage.recordedAt().IsZero():
-			moment, exact, age = a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaRecordingTimeDetails(row.Usage), ""
-		case localFile:
-			moment, exact = a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
-		default:
-			moment, exact = fmt.Sprintf(a.text("usageAsOf"), shortTime(observedAt)), exactTime(observedAt)
-			if !replayAt.IsZero() {
-				exact = a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
-			}
-			age = fmt.Sprintf(a.text("usageAgo"), duration(now.Sub(observedAt)))
-		}
-	}
+	moment, exact, age := a.readingTime(row, observedAt, replayAt, now)
 	ui.Row(c).Wrap().AlignItems(ui.Center).GapX(t.Space(1.5)).GapY(t.Space(.25)).Children(func() {
 		if moment != "" {
 			timedText(c, moment, exact).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
@@ -706,6 +705,24 @@ func (a *App) readingNote(c *ui.Context, row Account, now time.Time) {
 			ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.75)).TextColor(t.Warning)
 		}
 	})
+}
+
+// readingTime names the reading's time in its short form, gives its exact
+// form, and its age when it is known; an unknown time gives only that notice.
+func (a *App) readingTime(row Account, observedAt, replayAt, now time.Time) (short, exact, age string) {
+	switch {
+	case observedAt.IsZero():
+		return "", "", a.text("ageUnknown")
+	case !row.Usage.recordedAt().IsZero():
+		return a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaRecordingTimeDetails(row.Usage), ""
+	case row.Usage.Source == "local":
+		return a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaEvidenceTime(row.Usage, localDateTimeSeconds), a.text("ageUnknown")
+	}
+	exact = exactTime(observedAt)
+	if !replayAt.IsZero() {
+		exact = a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
+	}
+	return fmt.Sprintf(a.text("usageAsOf"), shortTime(observedAt)), exact, fmt.Sprintf(a.text("usageAgo"), duration(now.Sub(observedAt)))
 }
 
 func globalMarked(row Account) bool {

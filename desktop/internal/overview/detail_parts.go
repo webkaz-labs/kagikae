@@ -148,7 +148,9 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 			}
 			row.Children(func() {
 				for j, column := range columns {
-					// A cell's key is its column index.
+					// A cell's key is its column index, so a screen that switches
+					// between this table and stacked cards can give a card's
+					// matching part the same key and keep focus inside it.
 					cell := ui.Column(c.Key(j)).Grow(column.grow).Basis(0).MinWidth(0).Gap(t.Space(.25)).AlignItems(ui.Start).Role(ui.RoleCell)
 					if j == 0 {
 						cell.Role(ui.RoleRowHeader)

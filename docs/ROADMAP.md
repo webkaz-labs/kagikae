@@ -346,7 +346,7 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-13）:** 既存の per-account store を export するピンの移行は、`use -i`・`run -i` は次の準備で自動、Pin は `kae pin` の再実行で移り、加えて dry-run つきの一括移行コマンドを用意する。旧 store は復旧用に残し、`unpin --purge` だけが消す。
 
-**承認（2026-12-13）:** 移植する `kae run -i --managed-login` は opt-in として docs に書き、Pin・`use -i`・`run -i` が既定で管理ログインを参照する段（S3）で取り除く。
+**承認（2026-12-13）:** 移植する `kae run -i --managed-login` は opt-in として docs に書き、Pin・`use -i`・`run -i` が既定で管理ログインを参照する段（S3）で取り除く。S3 では、設定が管理ログインを指している間の `credential_owner_mismatch` の警告（`kae use -i`・`kae run -i`・固定したディレクトリが保存済みのログインから store を作るため別のアカウントで動くおそれがある、という文面）も不要になるので、あわせて取り除く。
 
 **承認（2026-12-14）:** `kae use` と `kae run -s` の到達形は、本番の Keychain での前提確認（[ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)）を行わず、Claude の設定の env で管理ログインへ向ける参照の形に決める。実装には、どのログインが要求を受けて更新されたかを後から確かめられる記録を含め、使って問題が出たら再検討する。
 

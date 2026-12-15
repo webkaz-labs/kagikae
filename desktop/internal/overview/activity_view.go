@@ -167,6 +167,12 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 				ui.Text(c, a.text("Codex app-server · Session status", "Codex app-server・セッションの状態")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 			} else if a.scenario != "claude-saved" || a.returnToTool == nil {
 				caption := a.countLabel()
+				if a.selected != nil {
+					// Opening a record's details hides the band; keep its counts in the line.
+					if counts := a.attentionText(); counts != "" {
+						caption += " / " + counts
+					}
+				}
 				if a.scenario == "claude-saved" {
 					caption = a.text("Saved tool calls and responses", "保存されたツールの呼び出しと応答")
 				}
@@ -188,9 +194,9 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 						a.topicCancelAction(c)
 					}
 				})
-				if a.selected == nil {
-					a.attentionBand(c)
-				}
+			}
+			if a.current == nil && a.selected == nil {
+				a.attentionBand(c)
 			}
 		})
 		scroll := &a.listScroll
@@ -286,16 +292,9 @@ func (a *ActivityPreview) attentionCounts() (input, failed int) {
 	return input, failed
 }
 
-const activityAttentionKey = "activity-attention"
-
-// attentionBand states the counts of input requests and failed actions in one
-// button that moves to the first session holding one.
-func (a *ActivityPreview) attentionBand(c *ui.Context) {
+// attentionText names each count above zero, or is empty when both are zero.
+func (a *ActivityPreview) attentionText() string {
 	input, failed := a.attentionCounts()
-	if input+failed == 0 {
-		return
-	}
-	t := c.Theme()
 	var parts []string
 	if input > 0 {
 		parts = append(parts, fmt.Sprintf(a.text("Input requests %d", "入力要求 %d 件"), input))
@@ -303,15 +302,26 @@ func (a *ActivityPreview) attentionBand(c *ui.Context) {
 	if failed > 0 {
 		parts = append(parts, fmt.Sprintf(a.text("Failed actions %d", "実行失敗 %d 件"), failed))
 	}
-	text := strings.Join(parts, a.text(" · ", "・"))
+	return strings.Join(parts, a.text(" · ", "・"))
+}
+
+const activityAttentionKey = "activity-attention"
+
+// attentionBand states the counts of input requests and failed actions in one
+// button that moves to the first session holding one.
+func (a *ActivityPreview) attentionBand(c *ui.Context) {
+	text := a.attentionText()
+	if text == "" {
+		return
+	}
+	t := c.Theme()
+	_, failed := a.attentionCounts()
 	hint := a.text("Go to the first session with one", "最初の該当セッションへ移動")
-	level, color := noticeWarning, t.Warning
+	level := noticeWarning
 	if failed > 0 {
-		level, color = noticeDanger, t.Danger
+		level = noticeDanger
 	}
-	if c.Preferences().HighContrast {
-		color = t.Text
-	}
+	color := noticeColor(c, level)
 	band := ui.ButtonBase(c.Key(activityAttentionKey)).FillWidth().Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).
 		Label(text).Description(hint).FocusBind(&a.focusTarget, activityAttentionKey).OnClick(a.goToAttention)
 	tintNoticeBand(c, band, level)
@@ -329,14 +339,7 @@ func (a *ActivityPreview) attentionBand(c *ui.Context) {
 func (a *ActivityPreview) orderedProjections() []activity.Projection {
 	ordered := slices.Clone(a.projections)
 	slices.SortStableFunc(ordered, func(x, y activity.Projection) int {
-		switch xa, ya := projectionNeedsAttention(x), projectionNeedsAttention(y); {
-		case xa == ya:
-			return 0
-		case xa:
-			return -1
-		default:
-			return 1
-		}
+		return attentionFirst(projectionNeedsAttention(x), projectionNeedsAttention(y))
 	})
 	return ordered
 }
@@ -352,8 +355,11 @@ func (a *ActivityPreview) goToAttention() {
 			sortAttentionFirst(groups)
 			target, open, found = firstAttention(groups, nil)
 		}
-	} else if i := slices.IndexFunc(a.orderedProjections(), projectionNeedsAttention); i >= 0 {
-		target, found = a.orderedProjections()[i].Session.Ref, true
+	} else {
+		ordered := a.orderedProjections()
+		if i := slices.IndexFunc(ordered, projectionNeedsAttention); i >= 0 {
+			target, found = ordered[i].Session.Ref, true
+		}
 	}
 	if !found {
 		return
@@ -405,7 +411,7 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 		open := a.subagentsOpen[ref]
 		signal, signalDescription := "", ""
 		if !open {
-			signal, signalDescription = a.activityInputRequestSignal(group.children)
+			signal, signalDescription = a.activityAttentionSignal(group.children)
 		}
 		coverage := ""
 		hints := []string{}
@@ -452,26 +458,54 @@ func (a *ActivityPreview) activityGroupView(c *ui.Context, group activitySession
 	})
 }
 
-func (a *ActivityPreview) activityInputRequestSignal(children []activitySessionGroup) (label, description string) {
+// activityAttentionSignal names, on a closed subagent section, the child
+// branch holding a recorded input request or a failed action, or their count.
+func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGroup) (label, description string) {
 	var session activity.Session
 	count := 0
+	input, failed := false, false
 	for _, child := range children {
-		if child.hasInputRequest() {
+		if child.needsAttention() {
 			session = child.projection.Session
 			count++
+			input, failed = input || child.input, failed || child.failed
 		}
 	}
-	switch count {
-	case 0:
+	if count == 0 {
 		return "", ""
-	case 1:
-		name := a.activitySessionName(session, true)
-		return fmt.Sprintf(a.text("%s · Input request", "%s・入力要求"), name),
-			name + " · " + a.resultLabel(activity.Row{Kind: activity.InputRequest})
-	default:
-		return fmt.Sprintf(a.text("Input requests · %d branches", "入力要求・子%d件"), count),
-			fmt.Sprintf(a.text("Recorded input requests in %d child branches", "子%d件の配下で入力要求を記録"), count)
 	}
+	var words, records, branches []string
+	if input {
+		words = append(words, a.text("Input request", "入力要求"))
+		records = append(records, a.resultLabel(activity.Row{Kind: activity.InputRequest}))
+	}
+	if failed {
+		words = append(words, a.text("Failed action", "実行失敗"))
+		records = append(records, a.text("Failed action", "実行失敗"))
+	}
+	if count == 1 {
+		name := a.activitySessionName(session, true)
+		return name + a.text(" · ", "・") + strings.Join(words, a.text(" · ", "・")),
+			name + " · " + strings.Join(records, " · ")
+	}
+	switch {
+	case input && failed:
+		branches = []string{
+			a.text("Input requests · Failed actions · %d branches", "入力要求・実行失敗・子%d件"),
+			a.text("Recorded input requests and failed actions in %d child branches", "子%d件の配下で入力要求と実行失敗を記録"),
+		}
+	case failed:
+		branches = []string{
+			a.text("Failed actions · %d branches", "実行失敗・子%d件"),
+			a.text("Recorded failed actions in %d child branches", "子%d件の配下で実行失敗を記録"),
+		}
+	default:
+		branches = []string{
+			a.text("Input requests · %d branches", "入力要求・子%d件"),
+			a.text("Recorded input requests in %d child branches", "子%d件の配下で入力要求を記録"),
+		}
+	}
+	return fmt.Sprintf(branches[0], count), fmt.Sprintf(branches[1], count)
 }
 
 func (a *ActivityPreview) collapseActivityActions(ref activity.SessionRef) {
@@ -544,7 +578,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 			if row.Kind == activity.InputRequest || row.Kind == activity.Gap {
 				color = t.Warning
 			}
-			if row.Result != nil && (row.Result.ToolError || row.Result.ExitCode != nil && *row.Result.ExitCode != 0) {
+			if rowFailed(row) {
 				color = t.Danger
 			}
 		}
@@ -668,7 +702,7 @@ func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Ses
 	accessibleLabel := label + " · " + a.timeLabel(row)
 	description := a.text("Open recorded metadata", "記録の詳細を開く")
 	if showGap {
-		description = a.gapReason() + " · " + description
+		description = a.gapReason() + a.text(" · ", "") + description
 	}
 	button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(accessibleLabel).Description(description).FocusBind(&a.focusTarget, key).OnClick(click)
 	if grouped {

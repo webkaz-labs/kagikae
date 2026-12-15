@@ -126,7 +126,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if !ok || !contextOK || !digestOK || !disclosureOK || heading.Bounds.X >= context.Bounds.X || heading.Bounds.Y >= digest.Y || digest.Y >= disclosure.Y {
 				t.Fatal("working location, topic context, digest and disclosure are out of order", heading, context, digest, disclosure)
 			}
-			for _, visible := range []string{"最後の記録（取得範囲）", recordTime, "作業記録 7 件・不完全な観測", "読み込み・検索 2 件", "編集 1 件", "コマンド 1 件", "エージェント連携 2 件", "残りの記録 1 件", "押すと分類で絞り込めます", "観測の欠落"} {
+			for _, visible := range []string{"最後の記録（取得範囲）", recordTime, "作業記録 7 件・不完全な観測", "読み込み・検索 2 件", "編集 1 件", "コマンド 1 件", "エージェント連携 2 件", "残りの記録 1 件", "分類を押すと記録を絞り込めます。", "観測の欠落", "読み取った範囲の外の記録は表示していないため、抜けている操作があるかもしれません。"} {
 				r, ok := tt.Find(visible)
 				if !ok || r.X < 0 || r.X+r.W > float32(tc.width) || r.Y+r.H > 650 {
 					t.Fatalf("digest item %q is absent or clipped: %+v", visible, r)

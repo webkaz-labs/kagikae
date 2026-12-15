@@ -183,7 +183,7 @@ func (a *ActivityPreview) activityWarnings(p activity.Projection, sharedCoverage
 		if row.Kind == activity.Gap && !(sharedCoverage && projectedCoverage(row)) {
 			gaps++
 		}
-		if row.Result != nil && (row.Result.ToolError || (row.Result.ExitCode != nil && *row.Result.ExitCode != 0)) {
+		if rowFailed(row) {
 			failures++
 		}
 	}

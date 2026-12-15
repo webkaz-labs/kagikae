@@ -6,14 +6,14 @@ import (
 	"github.com/webkaz-labs/kagikae/desktop/internal/activity"
 )
 
+// activitySessionGroup is a session with its subagents. input and failed say
+// whether the session or any descendant holds a recorded input request or a
+// failed action; groupActivitySessions computes them once, from the leaves up.
 type activitySessionGroup struct {
 	projection activity.Projection
 	children   []activitySessionGroup
-}
-
-func (g activitySessionGroup) hasInputRequest() bool {
-	return slices.ContainsFunc(g.projection.Rows, func(row activity.Row) bool { return row.Kind == activity.InputRequest }) ||
-		slices.ContainsFunc(g.children, activitySessionGroup.hasInputRequest)
+	input      bool
+	failed     bool
 }
 
 // rowFailed reports a tool error or a nonzero exit code.
@@ -21,15 +21,37 @@ func rowFailed(row activity.Row) bool {
 	return row.Result != nil && (row.Result.ToolError || row.Result.ExitCode != nil && *row.Result.ExitCode != 0)
 }
 
-// needsAttention reports that the session itself holds a recorded input
+// projectionAttention reports whether the session itself holds a recorded input
 // request or a failed action.
-func projectionNeedsAttention(p activity.Projection) bool {
-	return slices.ContainsFunc(p.Rows, func(row activity.Row) bool { return row.Kind == activity.InputRequest || rowFailed(row) })
+func projectionAttention(p activity.Projection) (input, failed bool) {
+	return slices.ContainsFunc(p.Rows, func(row activity.Row) bool { return row.Kind == activity.InputRequest }),
+		slices.ContainsFunc(p.Rows, rowFailed)
 }
 
-// needsAttention reports the same for the session or any descendant.
-func (g activitySessionGroup) needsAttention() bool {
-	return projectionNeedsAttention(g.projection) || slices.ContainsFunc(g.children, activitySessionGroup.needsAttention)
+// projectionNeedsAttention reports a recorded input request or a failed action in the session itself.
+func projectionNeedsAttention(p activity.Projection) bool {
+	input, failed := projectionAttention(p)
+	return input || failed
+}
+
+// withAttention fills the flags of a group with no subagents.
+func (g activitySessionGroup) withAttention() activitySessionGroup {
+	g.input, g.failed = projectionAttention(g.projection)
+	return g
+}
+
+func (g activitySessionGroup) needsAttention() bool { return g.input || g.failed }
+
+// attentionFirst orders a before b when only a needs attention.
+func attentionFirst(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	default:
+		return 1
+	}
 }
 
 // sortAttentionFirst moves the groups that need attention ahead of the others,
@@ -39,14 +61,7 @@ func sortAttentionFirst(groups []activitySessionGroup) {
 		sortAttentionFirst(groups[i].children)
 	}
 	slices.SortStableFunc(groups, func(a, b activitySessionGroup) int {
-		switch x, y := a.needsAttention(), b.needsAttention(); {
-		case x == y:
-			return 0
-		case x:
-			return -1
-		default:
-			return 1
-		}
+		return attentionFirst(a.needsAttention(), b.needsAttention())
 	})
 }
 
@@ -97,8 +112,11 @@ func groupActivitySessions(projections []activity.Projection) ([]activitySession
 	collect = func(index int) activitySessionGroup {
 		visited[index] = true
 		group := activitySessionGroup{projection: projections[index]}
+		group.input, group.failed = projectionAttention(group.projection)
 		for _, child := range children[index] {
-			group.children = append(group.children, collect(child))
+			collected := collect(child)
+			group.children = append(group.children, collected)
+			group.input, group.failed = group.input || collected.input, group.failed || collected.failed
 		}
 		return group
 	}
@@ -109,7 +127,7 @@ func groupActivitySessions(projections []activity.Projection) ([]activitySession
 	// A root walk cannot reach a cycle. Keep that component's sessions visible individually.
 	for index, p := range projections {
 		if !visited[index] {
-			groups = append(groups, activitySessionGroup{projection: p})
+			groups = append(groups, activitySessionGroup{projection: p}.withAttention())
 		}
 	}
 	return groups, true

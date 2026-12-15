@@ -33,7 +33,6 @@ func (a *App) noticeBand(c *ui.Context, notices []notice) {
 		return
 	}
 	t := c.Theme()
-	high := c.Preferences().HighContrast
 	shown := notices[:min(len(notices), noticeBandLines)]
 	band := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius)
 	tintNoticeBand(c, band, notices[0].level)
@@ -43,19 +42,26 @@ func (a *App) noticeBand(c *ui.Context, notices []notice) {
 			if i == len(shown)-1 && len(notices) > len(shown) {
 				text += " " + fmt.Sprintf(a.text("noticeMore"), len(notices)-len(shown))
 			}
-			color := t.Warning
-			if n.level == noticeDanger {
-				color = t.Danger
-			}
-			if high {
-				color = t.Text
-			}
+			color := noticeColor(c, n.level)
 			ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
 				ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).TextColor(color).AccessHidden(true)
 				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.Text)
 			})
 		}
 	})
+}
+
+// noticeColor is the icon color of a notice line; high contrast uses the text color.
+func noticeColor(c *ui.Context, level noticeLevel) ui.Color {
+	t := c.Theme()
+	switch {
+	case c.Preferences().HighContrast:
+		return t.Text
+	case level == noticeDanger:
+		return t.Danger
+	default:
+		return t.Warning
+	}
 }
 
 // tintNoticeBand gives a band its tint, or an outline in high contrast, so that

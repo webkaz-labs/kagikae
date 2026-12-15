@@ -68,7 +68,7 @@ var jaReports = map[string]string{
 	"The destination history has a record of this conversation.":                      "再開先の会話履歴に、この会話のセッション記録があります。",
 	"The destination history has no record of this conversation.":                     "再開先の会話履歴に、この会話のセッション記録はありません。",
 	"Could not check the destination history for this conversation.":                  "再開先の会話履歴に、この会話のセッション記録があるか確認できませんでした。",
-	"Sign in as %s/%s in Chrome. Then run kae relogin %s %s.":                         "Chrome で %s/%s に対応するアカウントにログインし、kae relogin %s %s を実行してください。",
+	"Sign in as %s/%s in Chrome. Then run kae relogin %s %s.":                         "Chrome で %s/%s に対応するアカウントにログインしてください。再ログイン: kae relogin %s %s",
 	"managed login":              "管理ログイン",
 	"managed account store":      "管理対象のアカウントストア",
 	"temporary shared launch":    "一時的な共有起動",

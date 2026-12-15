@@ -79,7 +79,7 @@ var jaWarnings = map[string]string{
 	"could not migrate the pre-split %s credential in %s (%v); any copy still there is one nothing reads, and a refresh of it elsewhere would invalidate this account's": "分割前の %s の認証情報（%s）を移行できませんでした（%v）。まだそこに残っているコピーはどこからも読まれず、別の場所でそれをリフレッシュすると、このアカウントの認証情報が無効になります。",
 
 	// dircred_checks.go.
-	"to verify the bound account, in that directory run: kae status; stop other sessions using that account's credential; to log in inside that directory as the bound account, run: cd %s && kae relogin %s": "固定したアカウントを確認するには、そのディレクトリで kae status を実行してください。そのアカウントの認証情報を使っている他のセッションを止めてください。そのディレクトリ内で固定したアカウントとしてログインするには、cd %s && kae relogin %s を実行してください",
+	"to verify the bound account, in that directory run: kae status; stop other sessions using that account's credential; to log in inside that directory as the bound account, run: cd %s && kae relogin %s": "固定したアカウントを確認するには、そのディレクトリで kae status を実行してください。そのアカウントの認証情報を使っている他のセッションを止めてください。再ログイン: cd %s && kae relogin %s（そのディレクトリで、固定したアカウントとして実行します）",
 
 	"a plaintext Claude credential is at %s; Claude started without Keychain access runs on it instead of the selected account; see docs/CLI.md Recovery guidance":                                             "平文の Claude 認証情報が %s にあります。キーチェーンを使えない状態で起動した Claude は、選んだアカウントではなくこのファイルで動きます。docs/CLI.md の Recovery guidance を参照してください",
 	"kae cannot launch a login for %s; before manual login in %s, verify the bound account and that mise activation, trust and the tool environment select its bound store; see docs/CLI.md Recovery guidance": "kae は %s のログインを起動できません。%s で手動ログインする前に、固定したアカウントと、mise の有効化・信頼設定・ツールの環境がその固定したストアを選んでいることを確認してください。docs/CLI.md の Recovery guidance を参照してください",

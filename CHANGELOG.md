@@ -405,3 +405,6 @@
   See [Codex browser login verification](docs/CLI.md#codex-browser-login-verification).
 - Japanese re-login guidance now reads `再ログイン: <command>` in CLI output, the
   Claude statusline and Desktop; English output is unchanged.
+- Desktop Settings shows **Resume automatic renewal** for a stopped Claude job
+  (`job_binding_stale`). It runs `kae relogin --automatic disable claude` and then
+  `kae relogin --automatic enable claude`.

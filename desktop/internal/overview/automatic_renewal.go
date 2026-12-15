@@ -202,6 +202,10 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		if r.failed || a.collectionBusy || !canEnable {
 			return
 		}
+	case claudeRenewalResume:
+		if !claude || r.failed || a.collectionBusy || r.report.status != claudeRenewalBindingStaleStatus {
+			return
+		}
 	case "disable":
 		canDisable := r.report.status == "enabled" || claude && (r.report.status == "active" ||
 			r.report.status == "job_not_registered" || r.report.status == claudeRenewalBindingStaleStatus ||
@@ -231,27 +235,50 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	reader, write, publish := a.Reader, r.write, a.Publish
 	usePersistent := persistent != nil && (action != "status" || claude && !persistent.unavailable)
 	go func() {
-		args := []string{"relogin", "--automatic", action}
-		if claude {
-			args = append(args, "claude")
+		invoke := func(step string) (runner.ReadResult, error) {
+			args := []string{"relogin", "--automatic", step}
+			if claude {
+				args = append(args, "claude")
+			}
+			requestArgs := runner.ReadRequest{
+				Binary: reader.binary, Dir: reader.dir, Args: append(args, "--json"),
+				IncludeOrdinaryDeadline: includeOrdinaryDeadline,
+			}
+			run := write
+			if step == "status" {
+				run = runner.SwitchRun(reader.run)
+			}
+			if usePersistent {
+				requestArgs.Binary = persistent.binary
+				requestArgs.Dir = filepath.Dir(persistent.binary)
+				run = persistent.runner.SwitchCommand
+				if step == "status" {
+					run = runner.SwitchRun(persistent.runner.ReadCommand)
+				}
+			}
+			return run(ctx, requestArgs)
 		}
-		requestArgs := runner.ReadRequest{
-			Binary: reader.binary, Dir: reader.dir, Args: append(args, "--json"),
-			IncludeOrdinaryDeadline: includeOrdinaryDeadline,
+		// Resuming a stopped Claude job is the CLI's documented pair, disable
+		// then enable (docs/CLI.md § Automatic login maintenance): enable alone
+		// refuses a job bound to another kae installation.
+		steps := []string{action}
+		if action == claudeRenewalResume {
+			steps = []string{"disable", "enable"}
 		}
-		run := write
-		if action == "status" {
-			run = runner.SwitchRun(reader.run)
-		}
-		if usePersistent {
-			requestArgs.Binary = persistent.binary
-			requestArgs.Dir = filepath.Dir(persistent.binary)
-			run = persistent.runner.SwitchCommand
-			if action == "status" {
-				run = runner.SwitchRun(persistent.runner.ReadCommand)
+		var result runner.ReadResult
+		var err error
+		halted := false
+		for i, step := range steps {
+			result, err = invoke(step)
+			if i == len(steps)-1 {
+				break
+			}
+			if mid, midOK := decodeToolAutomaticRenewal(result.Stdout, claude); err != nil || result.ExitCode != 0 ||
+				!midOK || mid.status != "disabled" || mid.claudeCleanupPending() || ctx.Err() != nil {
+				halted = true
+				break
 			}
 		}
-		result, err := run(ctx, requestArgs)
 		stableChanged := usePersistent && err != nil && persistent.check(persistent.binary) != nil
 		report, ok := decodeToolAutomaticRenewal(result.Stdout, claude)
 		switch {
@@ -263,7 +290,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 			ok = err == nil && ((action == "status" || action == claudeRenewalFirstEnable) && result.ExitCode == 0 ||
 				action == "disable" && result.ExitCode > 0)
 		default:
-			ok = ok && err == nil && result.ExitCode == 0
+			ok = ok && err == nil && result.ExitCode == 0 && !halted
 		}
 		cancel()
 		close(request.done)

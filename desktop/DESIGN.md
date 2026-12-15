@@ -1089,11 +1089,14 @@ use that helper. English text is unchanged.
   the `/` of `claude / main`. A sentence that ends with 。 takes no separator
   after it. A part that can be a sentence is joined with `joinParts`, never with
   `+ separator +` (`Join(…, separator)` included).
-- Items that English joins with a slash in code (the switch summary, the usage
-  source line) use `itemSlash` (` / ` in English, `、` in Japanese). The switch
-  scope is one item and joins its words with ・ (グローバル・共有モード). The
-  table column name 予測／状態 names two alternative columns and keeps its
-  full-width slash.
+- Every slash that code uses to join items (a row label and its result, the
+  caption and its counts, the switch summary, the usage source line) is
+  `itemSlash` (` / ` in English, `、` in Japanese; `joinSlashed` when a part can be
+  a sentence). The switch scope is one item and joins its words with ・
+  (グローバル・共有モード). The slash that stays names a hierarchy or a field
+  list, not joined items: `claude / main`, a session and its topic, a group and
+  its kind, a scope and its project, a mode and its profile, the session
+  reference fields, and the table column name 予測／状態.
 - Nouns listed inside one item use `listSeparator` (` · ` in English, `・` in
   Japanese), as in 入力要求・実行失敗. Code does not write the middle dot as a
   literal, and a catalog string joins its items with 、.

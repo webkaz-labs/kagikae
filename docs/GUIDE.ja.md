@@ -870,6 +870,8 @@ Claude のスナップショットに保存済みの認証が別アカウント�
 同じように取り込まれません。`kae relogin claude <account> --scope global` で置き換えてください。
 `kae doctor` はこの状態を `credential_owner_mismatch` として警告します。有効でないアカウントは、
 先に固定したディレクトリの外で `kae use claude <account>` で切り替えてから実行してください。
+Claude のユーザー設定が管理ログインを指している間は、通常の端末も `kae use` も保存済みのログインを読まず、
+上のグローバルの再ログインも終了コード 10 で止まるため、この警告は出ません。設定の参照を外すと、また出ます。
 
 codex は、ChatGPT アプリ、管理デーモン（`codex app-server daemon`）、長時間のセッションが
 切替やログインの後も常駐し、前のアカウントを使い続ける場合があります。`kae use`、`kae add`、

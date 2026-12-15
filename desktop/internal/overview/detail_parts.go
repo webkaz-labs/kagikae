@@ -36,14 +36,7 @@ func (a *App) noticeBand(c *ui.Context, notices []notice) {
 	high := c.Preferences().HighContrast
 	shown := notices[:min(len(notices), noticeBandLines)]
 	band := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius)
-	switch {
-	case high:
-		band.Border(1, t.Text)
-	case notices[0].level == noticeDanger:
-		band.Background(t.Danger.Alpha(.12))
-	default:
-		band.Background(t.Warning.Alpha(.12))
-	}
+	tintNoticeBand(c, band, notices[0].level)
 	band.Children(func() {
 		for i, n := range shown {
 			text := n.text
@@ -63,6 +56,20 @@ func (a *App) noticeBand(c *ui.Context, notices []notice) {
 			})
 		}
 	})
+}
+
+// tintNoticeBand gives a band its tint, or an outline in high contrast, so that
+// a band that is a button looks like one that is static text.
+func tintNoticeBand(c *ui.Context, band ui.Element, level noticeLevel) {
+	t := c.Theme()
+	switch {
+	case c.Preferences().HighContrast:
+		band.Border(1, t.Text)
+	case level == noticeDanger:
+		band.Background(t.Danger.Alpha(.12))
+	default:
+		band.Background(t.Warning.Alpha(.12))
+	}
 }
 
 // statusTier orders the periods of one account, most urgent first. It never

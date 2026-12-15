@@ -16,6 +16,55 @@ func (g activitySessionGroup) hasInputRequest() bool {
 		slices.ContainsFunc(g.children, activitySessionGroup.hasInputRequest)
 }
 
+// rowFailed reports a tool error or a nonzero exit code.
+func rowFailed(row activity.Row) bool {
+	return row.Result != nil && (row.Result.ToolError || row.Result.ExitCode != nil && *row.Result.ExitCode != 0)
+}
+
+// needsAttention reports that the session itself holds a recorded input
+// request or a failed action.
+func projectionNeedsAttention(p activity.Projection) bool {
+	return slices.ContainsFunc(p.Rows, func(row activity.Row) bool { return row.Kind == activity.InputRequest || rowFailed(row) })
+}
+
+// needsAttention reports the same for the session or any descendant.
+func (g activitySessionGroup) needsAttention() bool {
+	return projectionNeedsAttention(g.projection) || slices.ContainsFunc(g.children, activitySessionGroup.needsAttention)
+}
+
+// sortAttentionFirst moves the groups that need attention ahead of the others,
+// at every level, and keeps the source order within each side.
+func sortAttentionFirst(groups []activitySessionGroup) {
+	for i := range groups {
+		sortAttentionFirst(groups[i].children)
+	}
+	slices.SortStableFunc(groups, func(a, b activitySessionGroup) int {
+		switch x, y := a.needsAttention(), b.needsAttention(); {
+		case x == y:
+			return 0
+		case x:
+			return -1
+		default:
+			return 1
+		}
+	})
+}
+
+// firstAttention finds the first session, in display order, that itself holds
+// a request or a failure, with the ancestors a reader must open to see it.
+func firstAttention(groups []activitySessionGroup, ancestors []activity.SessionRef) (activity.SessionRef, []activity.SessionRef, bool) {
+	for _, g := range groups {
+		ref := g.projection.Session.Ref
+		if projectionNeedsAttention(g.projection) {
+			return ref, ancestors, true
+		}
+		if target, path, ok := firstAttention(g.children, append(slices.Clone(ancestors), ref)); ok {
+			return target, path, true
+		}
+	}
+	return activity.SessionRef{}, nil, false
+}
+
 func (g activitySessionGroup) sharesPartialCoverage() bool {
 	rows := g.projection.Rows
 	return g.projection.Availability == activity.Partial && len(rows) > 0 &&

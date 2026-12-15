@@ -194,6 +194,7 @@ func (a *ActivityPreview) currentSessionView(c *ui.Context, p activity.Projectio
 			ui.Text(c, a.summary(p)).FontSize(t.Rem(.78)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 			if !a.expanded[ref] {
 				grouping := a.text("Remaining records include unclassified code and other tools.", "残りの記録にはコード未分類とその他のツールが含まれます。")
+				ui.Text(c, a.text("Filter the records by category", "押すと分類で絞り込めます")).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 				ui.Row(c).Role(ui.RoleGroup).Label(a.text("Activity records by category", "分類別の作業記録")).Description(grouping).Tooltip(grouping).FillWidth().Wrap().Gap(4).Children(func() {
 					for _, category := range []string{"read", "edit", "command", "coordination", "other"} {
 						if count := counts[category]; count > 0 {

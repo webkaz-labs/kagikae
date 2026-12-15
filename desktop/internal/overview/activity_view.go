@@ -188,6 +188,9 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 						a.topicCancelAction(c)
 					}
 				})
+				if a.selected == nil {
+					a.attentionBand(c)
+				}
 			}
 		})
 		scroll := &a.listScroll
@@ -198,13 +201,14 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 		if a.scenario == "claude-state" || a.scenario == codexMetadataScenario {
 			contentLabel = a.text("Session observations", "状態の観測記録")
 		}
-		ui.Scroll(c.Key("activity-content")).Label(contentLabel).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
+		ui.Scroll(c.Key("activity-content")).Label(contentLabel).Description(a.timeNote()).TrackScroll(scroll).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Padding(0, 12, 12).Gap(9).Children(func() {
 				grouped := a.groupedSessions()
 				var groups []activitySessionGroup
 				valid := true
 				if grouped && a.selected == nil {
 					groups, valid = groupActivitySessions(a.projections)
+					sortAttentionFirst(groups)
 				}
 				if a.failed || !valid {
 					ui.Text(c, a.text("Cannot display this fictional example", "この架空の例を表示できません")).Role(ui.RoleAlert)
@@ -234,34 +238,131 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 					}
 					return
 				}
-				for _, projection := range a.projections {
+				for _, projection := range a.orderedProjections() {
 					a.sessionView(c, projection, false, false)
 				}
 			})
 		})
-		if a.current == nil && a.scenario != "claude-saved" && a.scenario != codexMetadataScenario {
-			footer := a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")
-			if a.scenario == "claude-state" {
-				footer = a.text("Each time shows when the state was observed.", "時刻はそれぞれの状態を観測した時刻です。")
-			}
-			ui.Text(c, footer).Padding(8, 12).FontSize(t.Rem(.67)).TextColor(t.TextMuted)
-		}
 	})
 }
 
+// timeNote says what the times of the list mean. Each time carries it as its
+// tooltip and the list as its description, so no footer has to repeat it.
+func (a *ActivityPreview) timeNote() string {
+	switch {
+	case a.current != nil || a.scenario == "claude-saved" || a.scenario == codexMetadataScenario:
+		return ""
+	case a.scenario == "claude-state":
+		return a.text("Each time shows when the state was observed.", "時刻はそれぞれの状態を観測した時刻です。")
+	}
+	return a.text("Observed times are labelled. Reports do not verify results.", "取得時刻には「観測」を表示。報告と結果は区別します。")
+}
+
+// timeText draws a time of the list with the note on what times mean.
+func (a *ActivityPreview) timeText(c *ui.Context, text string) ui.Element {
+	element := ui.Text(c, text)
+	if note := a.timeNote(); note != "" {
+		element.Tooltip(note)
+	}
+	return element
+}
+
 func (a *ActivityPreview) countLabel() string {
-	input, failed := 0, 0
+	return a.text(fmt.Sprintf("%d sessions", len(a.projections)), fmt.Sprintf("%d セッション", len(a.projections)))
+}
+
+// attentionCounts counts the recorded input requests and the failed actions.
+func (a *ActivityPreview) attentionCounts() (input, failed int) {
 	for _, p := range a.projections {
 		for _, r := range p.Rows {
 			if r.Kind == activity.InputRequest {
 				input++
 			}
-			if r.Result != nil && (r.Result.ToolError || r.Result.ExitCode != nil && *r.Result.ExitCode != 0) {
+			if rowFailed(r) {
 				failed++
 			}
 		}
 	}
-	return a.text(fmt.Sprintf("%d sessions / %d input requests / %d failed actions", len(a.projections), input, failed), fmt.Sprintf("%d セッション / 入力要求 %d / 実行失敗 %d", len(a.projections), input, failed))
+	return input, failed
+}
+
+const activityAttentionKey = "activity-attention"
+
+// attentionBand states the counts of input requests and failed actions in one
+// button that moves to the first session holding one.
+func (a *ActivityPreview) attentionBand(c *ui.Context) {
+	input, failed := a.attentionCounts()
+	if input+failed == 0 {
+		return
+	}
+	t := c.Theme()
+	var parts []string
+	if input > 0 {
+		parts = append(parts, fmt.Sprintf(a.text("Input requests %d", "入力要求 %d 件"), input))
+	}
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf(a.text("Failed actions %d", "実行失敗 %d 件"), failed))
+	}
+	text := strings.Join(parts, a.text(" · ", "・"))
+	hint := a.text("Go to the first session with one", "最初の該当セッションへ移動")
+	level, color := noticeWarning, t.Warning
+	if failed > 0 {
+		level, color = noticeDanger, t.Danger
+	}
+	if c.Preferences().HighContrast {
+		color = t.Text
+	}
+	band := ui.ButtonBase(c.Key(activityAttentionKey)).FillWidth().Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius).
+		Label(text).Description(hint).FocusBind(&a.focusTarget, activityAttentionKey).OnClick(a.goToAttention)
+	tintNoticeBand(c, band, level)
+	band.Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).TextColor(color).AccessHidden(true)
+			ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.8)).Bold().AccessHidden(true)
+			ui.Icon(c, actionIcons["back"]).Size(12, 12).Shrink(0).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
+		})
+	})
+}
+
+// orderedProjections lists the sessions of an ungrouped example with those
+// needing attention first.
+func (a *ActivityPreview) orderedProjections() []activity.Projection {
+	ordered := slices.Clone(a.projections)
+	slices.SortStableFunc(ordered, func(x, y activity.Projection) int {
+		switch xa, ya := projectionNeedsAttention(x), projectionNeedsAttention(y); {
+		case xa == ya:
+			return 0
+		case xa:
+			return -1
+		default:
+			return 1
+		}
+	})
+	return ordered
+}
+
+// goToAttention opens the subagent sections above the first session holding an
+// input request or a failure and moves focus to its actions.
+func (a *ActivityPreview) goToAttention() {
+	var target activity.SessionRef
+	var open []activity.SessionRef
+	found := false
+	if a.groupedSessions() {
+		if groups, valid := groupActivitySessions(a.projections); valid {
+			sortAttentionFirst(groups)
+			target, open, found = firstAttention(groups, nil)
+		}
+	} else if i := slices.IndexFunc(a.orderedProjections(), projectionNeedsAttention); i >= 0 {
+		target, found = a.orderedProjections()[i].Session.Ref, true
+	}
+	if !found {
+		return
+	}
+	for _, ref := range open {
+		a.subagentsOpen[ref] = true
+	}
+	a.selectActivitySession(target)
+	a.focusTarget = "activity-expand:" + activitySessionKey(target)
 }
 
 func (a *ActivityPreview) examplesMenu(m *ui.Menu) {
@@ -470,7 +571,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 		}
 		if len(p.Rows) == 0 {
 			if child {
-				ui.Text(c, a.timeLabel(activity.Row{ObservedAt: p.ObservedAt})).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				a.timeText(c, a.timeLabel(activity.Row{ObservedAt: p.ObservedAt})).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			}
 			return
 		}
@@ -520,7 +621,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				if a.scenario == "claude-saved" && a.expanded[ref] && !compactChild {
 					ui.Text(c, label).FontSize(t.Rem(.74)).Grow(1)
 				} else {
-					ui.Text(c, timestamp).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+					a.timeText(c, timestamp).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 					status := ui.Text(c, display).FontSize(t.Rem(.74)).Grow(1).MinWidth(0).Tooltip(display)
 					if !compactChild {
 						status.SingleLine()
@@ -565,24 +666,33 @@ func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Ses
 		}
 	}
 	accessibleLabel := label + " · " + a.timeLabel(row)
-	button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(accessibleLabel).Description(a.text("Open recorded metadata", "記録の詳細を開く")).FocusBind(&a.focusTarget, key).OnClick(click)
+	description := a.text("Open recorded metadata", "記録の詳細を開く")
+	if showGap {
+		description = a.gapReason() + " · " + description
+	}
+	button := ui.ButtonBase(c.Key(key)).FillWidth().Padding(7).Radius(t.Radius).Label(accessibleLabel).Description(description).FocusBind(&a.focusTarget, key).OnClick(click)
 	if grouped {
 		button.Padding(4, 8).Radius(0).Background(t.SurfaceHover)
 	}
 	return button.Children(func() {
 		if showGap || grouped {
-			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
-				ui.Text(c, label).FontSize(t.Rem(.76)).Grow(1).MinWidth(0)
-				if grouped {
-					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Column(c).FillWidth().Gap(2).Children(func() {
+				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+					a.timeText(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+					ui.Text(c, label).FontSize(t.Rem(.76)).Grow(1).MinWidth(0)
+					if grouped {
+						ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
+					}
+				})
+				if showGap {
+					ui.Text(c, a.gapReason()).FillWidth().FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 				}
 			})
 			return
 		}
 		ui.Column(c).FillWidth().Gap(3).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-				ui.Text(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+				a.timeText(c, a.timeLabel(row)).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
 				ui.Text(c, a.rowLabel(row)).FontSize(t.Rem(.8)).Grow(1).MinWidth(0)
 			})
 			if row.Kind != activity.SessionState {
@@ -590,6 +700,12 @@ func (a *ActivityPreview) activityRecordView(c *ui.Context, session activity.Ses
 			}
 		})
 	})
+}
+
+// gapReason says in one sentence what a missing-observation row means.
+func (a *ActivityPreview) gapReason() string {
+	return a.text("Records outside the range that was read are not shown, so some actions may be missing.",
+		"読み取った範囲の外の記録は表示していないため、抜けている操作があるかもしれません。")
 }
 
 func (a *ActivityPreview) metadataView(c *ui.Context) {

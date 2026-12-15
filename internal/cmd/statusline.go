@@ -94,11 +94,14 @@ func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, 
 	// A /login as another account shows in the ordinary terminal's next
 	// statusline; the statusline only reports it (docs/CLI.md § Claude
 	// statusline input).
-	label, mismatch := claudeStatuslineIdentity(p, env, name, ownScope)
+	account, label, mismatch := claudeStatuslineIdentity(p, env, name, ownScope)
 	if label != "" {
 		summary = withStatuslineWarning(label, summary)
 	}
 	warning = cmp.Or(claudeStatuslineWarning(ctx, p, env, now), mismatch)
+	if warning == "" && claudeStatuslineUsesManagedLogin(p, env, ownScope) {
+		warning = claudeStatuslineLoginNote(ctx, p, env.Home, account, now)
+	}
 	return summary, warning, err
 }
 

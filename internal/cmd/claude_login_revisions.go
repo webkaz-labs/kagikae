@@ -48,6 +48,32 @@ func claudeServiceDigest(service string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// claudeSignOutConfirmed reports whether revision, the item revision of
+// generation home of account that an official status just reported signed
+// out, is newer than the latest revision kae recorded for that generation.
+// Claude Code rewrites the item when it signs a login out; a status that
+// could not read the item leaves the revision kae last saw. No entry, or a
+// file kae cannot read, confirms nothing. It reads without the lock: writers
+// replace the file atomically.
+func (app *App) claudeSignOutConfirmed(account, home string, revision keychain.LoginItemRevision) bool {
+	if revision.Modified.IsZero() || app.Paths.DataDir == "" {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(app.Paths.DataDir, claudeLoginRevisionsFile))
+	var ledger claudeLoginRevisions
+	if err != nil || json.Unmarshal(data, &ledger) != nil || ledger.SchemaVersion != claudeLoginRevisionsVersion {
+		return false
+	}
+	place := claudeManagedRevisionPlace(account, home)
+	service := claudeServiceDigest(claudeadapter.NativeConfigKeychainNamespace(home))
+	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
+		if r := ledger.Revisions[i]; r.Place == place {
+			return r.Service == service && !r.Modified.IsZero() && r.Modified.Before(revision.Modified.UTC())
+		}
+	}
+	return false
+}
+
 // noteClaudeManagedRevision records revision as the managed login generation
 // home of account, as observer saw it. It adds an entry only when the place's
 // modification time or service differs from its latest entry, and keeps the

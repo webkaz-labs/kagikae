@@ -150,6 +150,13 @@ func TestClaudeAutomaticCheckNamesMissingBrowserProfile(t *testing.T) {
 		{constants.ReloginWatchReloginNeeded, claudePassObservation{rejected: true}, constants.ReloginAutomaticLoginRejected, false},
 		{constants.ReloginWatchRefreshed, claudePassObservation{rejected: true}, "", false},
 		{constants.ReloginWatchRefreshUnconfirmed, claudePassObservation{rejected: true}, "", false},
+		// An unconfirmed sign-out explains an unavailable row; it comes
+		// before a stale reference, which in turn hides the deadline.
+		{constants.ReloginWatchUnavailable, claudePassObservation{signedOutUnverified: true, referenceStale: true}, constants.ReloginAutomaticSignedOutUnverified, false},
+		{constants.ReloginWatchUnavailable, claudePassObservation{referenceStale: true}, constants.ReloginAutomaticReferenceStale, false},
+		{constants.ReloginWatchReloginNeeded, claudePassObservation{rejected: true, referenceStale: true}, constants.ReloginAutomaticLoginRejected, false},
+		{constants.ReloginWatchNotDue, claudePassObservation{expires: soon, profileNotReady: true, referenceStale: true}, constants.ReloginAutomaticReferenceStale, false},
+		{constants.ReloginWatchRefreshed, claudePassObservation{expires: later, referenceStale: true}, constants.ReloginAutomaticReferenceStale, false},
 	} {
 		check := claudeAutomaticCheck("main", tc.status, tc.observed, now)
 		if check.Reason != tc.reason || check.LoginExpiresAt.IsZero() == tc.dated || !validToken(check.Result) {

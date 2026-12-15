@@ -606,7 +606,9 @@ expiry and sign-in deadline read before the attempt (`access_expires_at`,
 no token. Reports carry the same values without the digest. The optional
 `binding` is a digest of the selected login it was seen on: the account's
 selected generation and its selector publication, and that login's Keychain
-item revision. While the same login is selected and unchanged, listings show
+item revision. A rejection the automatic Claude pass records from a signed-out
+status has a zero `access_expires_at` and no `login_ends_at`: the pass reads
+no token. While the same login is selected and unchanged, listings show
 it as rejected and the scheduled Claude pass treats it as due for browser
 re-login; another selected generation or a rewritten item ends that. No
 path or credential goes into the digest's record.

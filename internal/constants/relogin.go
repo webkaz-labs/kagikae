@@ -58,8 +58,18 @@ const ReloginAutomaticBrowserProfileNotReady ReloginAutomaticCheckReason = "brow
 // before its deadline, so the pass treated it as due for browser re-login.
 const ReloginAutomaticLoginRejected ReloginAutomaticCheckReason = "login_rejected"
 
+// ReloginAutomaticSignedOutUnverified: official Claude Code reported the
+// selected login signed out, without the evidence that records a rejection.
+const ReloginAutomaticSignedOutUnverified ReloginAutomaticCheckReason = "signed_out_unverified"
+
+// ReloginAutomaticReferenceStale: the real user settings, or kae's real-home
+// binding record, still name a generation of the account's managed login
+// other than the selected one.
+const ReloginAutomaticReferenceStale ReloginAutomaticCheckReason = "reference_stale"
+
 func (ReloginAutomaticCheckReason) Tokens() []string {
-	return Strings(ReloginAutomaticBrowserProfileNotReady, ReloginAutomaticLoginRejected)
+	return Strings(ReloginAutomaticBrowserProfileNotReady, ReloginAutomaticLoginRejected,
+		ReloginAutomaticSignedOutUnverified, ReloginAutomaticReferenceStale)
 }
 
 // ReloginAutomaticCheckResult is the watch status a scheduled pass recorded

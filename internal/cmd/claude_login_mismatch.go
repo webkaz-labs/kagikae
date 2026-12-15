@@ -75,8 +75,9 @@ func claudeCurrentLoginMismatch(p paths.Paths, home string, st *state.State) (cl
 // account, or kae's current Claude account for an ordinary real-home session,
 // so a /login is made as the right one; "" when neither is known. warning is
 // that session's login of another account, read only where Claude is enabled.
-// name and scope are claudeStatuslineScope's, computed once by the caller.
-func claudeStatuslineIdentity(p paths.Paths, env adapter.Env, name, scope string) (label, warning string) {
+// name and scope are claudeStatuslineScope's, computed once by the caller;
+// account is the account label names.
+func claudeStatuslineIdentity(p paths.Paths, env adapter.Env, name, scope string) (account, label, warning string) {
 	if name == "" && claudeRealHomeSharedSession(env, scope) {
 		if st, err := state.Load(p.StateFile()); err == nil && st.Synced[constants.ToolClaude] == "" {
 			name = st.Active[constants.ToolClaude]
@@ -93,7 +94,7 @@ func claudeStatuslineIdentity(p paths.Paths, env adapter.Env, name, scope string
 	if name != "" {
 		label = "kae:" + name
 	}
-	return label, warning
+	return name, label, warning
 }
 
 // claudeStatuslineToolEnabled reports whether the configuration leaves Claude

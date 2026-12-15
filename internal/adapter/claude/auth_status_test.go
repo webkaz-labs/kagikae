@@ -5,6 +5,7 @@ package claude
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -147,5 +148,37 @@ while [ ! -e release ]; do sleep 0.05; done
 			t.Fatal("the status check stopped a renewing client")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A client that prints a signed-out status and exits non-zero reports the
+// sign-out, not a failed command.
+func TestNativeConfigLoginDeadlineReadsASignedOutStatus(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, config string
+		exit         int
+		want         error
+	}{
+		{"named directory, exit 1", "$PWD", 1, ErrSignedOut},
+		{"named directory, exit 0", "$PWD", 0, ErrSignedOut},
+		{"another directory", "/elsewhere", 1, ErrSignedOutUnconfirmed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			binary := filepath.Join(dir, "claude-fixture")
+			script := "#!/bin/sh\nprintf '{\"loggedIn\":false,\"configDirectory\":\"%s\"}\\n' \"" + tc.config + "\"\nexit " + string(rune('0'+tc.exit)) + "\n"
+			if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = nativeConfigLoginDeadline(t.Context(), binary, dir, dir, []string{"PATH=/usr/bin:/bin"})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }

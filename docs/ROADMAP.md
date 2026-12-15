@@ -468,6 +468,10 @@ generation as referenced for a time window after a selection change.
 
 **承認（2026-12-13）:** fragment が世代を指す束縛ディレクトリでアカウント名なしの `kae relogin` は、そのディレクトリに結び付いたアカウントの管理ログインを、アカウントの native lease を取って更新する（`kae relogin claude <account> --scope shared-config` と同じ動き）。同じディレクトリの `kae preservation restore` は世代を上書きせず、断って指し直し方を案内する。global の束縛での扱いはこの承認に含めない。
 
+**承認（2026-12-16）:** 束縛したディレクトリの中の名前付き `kae relogin claude <account>` は、`--scope` を求めずにそのアカウントの管理ログインを更新する（`--scope shared-config` と同じ動き）。ディレクトリ自身の store を更新するのは `--scope` で明示したときだけとする。
+
+**承認（2026-12-16）:** 選択中のアカウントの管理ログインを再ログインで更新し、実 `~/.claude/settings.json` に参照がまだ無いときは、`kae use` と同じ書き方と安全条件（ロック、利用者が書いた値を上書きしない、uninstall で消せる、rollback）で参照を新しい管理ログインへ向ける。参照が既にあれば今の書き直しのままとし、選択中でないアカウントの再ログインは参照を書かない。
+
 **承認（2026-12-13）:** `kae account rename` は、`claude_managed_bindings` の記録（global と束縛ディレクトリの両方）の `account` を新しい名前へ引き継ぎ、改名したアカウントは同じ管理ログインを参照し続ける。
 
 **承認（2026-12-13）:** `claude_managed_bindings` の記録を持つ `state.json` は、報告の `schema_version` とは別に持つ状態の版を上げ、記録を知らない古い kae には読ませない（新しい kae が書いたと断って止まる）。拒否が効くのはこの版の確認を実装した kae からで、確認を持たない既存の古い kae は引き続き記録を落とす（[DATA-MODEL.md](DATA-MODEL.md) § State を参照）。

@@ -1711,7 +1711,9 @@ the 2026-12-14 fixture). An ordinary `claude` started without kae therefore
 follows a `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the
 real Claude home's `settings.json`. That entry is the reference through
 which `kae use` points it at a generation of the account's managed login
-([CLI.md](CLI.md) § kae use Semantics), and `kae run -s` points its child
+([CLI.md](CLI.md) § kae use Semantics), which a re-login of kae's current Claude
+account also writes through that switch while the entry is absent
+([CLI.md](CLI.md) § Named Claude relogin), and `kae run -s` points its child
 alone at that managed login through `--settings` (§ kae run Semantics in
 [CLI.md](CLI.md)). A running Claude, open conversations included, reads a changed
 value at its next turn. When the entry is removed, a running Claude keeps the

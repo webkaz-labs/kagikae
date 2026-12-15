@@ -148,8 +148,9 @@ Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証スト
 候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。
 Codex の共有実行環境では、`kae relogin` または `kae relogin codex` が管理ストアを確認し、
 起動時のアカウントを選択します。
-macOS では、固定したディレクトリの外で `kae relogin claude <account>` を実行すると、ブラウザー承認を行い、
+macOS では、`kae relogin claude <account>` を実行すると（固定したディレクトリの中でも同じです）、ブラウザー承認を行い、
 そのアカウントの管理ログインを選択します。通常の端末を含め、そのアカウントを使うすべての Claude がこのログインを使います。kae が案内する Claude の再ログインはこの 1 つです。
+kae の現在の Claude アカウントでは、Claude のユーザー設定がまだログインを指していなければ、通常の端末もそのログインへ移します。
 `kae relogin claude <account> --scope directory` または `--scope global` で、
 固定先またはグローバルのストアに再ログインできます。失効した認証の更新方法は
 [復旧ガイド](docs/GUIDE.ja.md#認証の復旧)を参照してください。

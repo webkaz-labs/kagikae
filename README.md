@@ -271,9 +271,11 @@ Inside a Codex shared-config launch, `kae relogin` or `kae relogin codex`
 selects the launched account after verifying its managed store.
 In other contexts, `kae relogin <tool>` logs in again as the bound account
 inside a bound directory and as the tool's active global account elsewhere.
-On macOS, `kae relogin claude <account>` outside a bound directory approves and
+On macOS, `kae relogin claude <account>`, inside a bound directory as well, approves and
 selects the account's managed login, which every Claude using the account reads,
-ordinary terminals included; it is the one Claude re-login kae names. Use
+ordinary terminals included; it is the one Claude re-login kae names. For kae's
+current Claude account it also points ordinary terminals at that login when the
+Claude user settings do not name one yet. Use
 `kae relogin claude <account> --scope directory` or `--scope global` to require
 the corresponding current store. See
 [Named Claude relogin](docs/CLI.md#named-claude-relogin) and

@@ -894,10 +894,19 @@ func (a *App) reloginDeadlineLabel(row Account) string {
 // exact one, or the short one for body text that keeps the exact time in its
 // tooltip.
 func (a *App) reloginDeadlineText(row Account, form timeForm) string {
+	if deadline := a.reloginDeadlineValue(row, form); deadline != "" {
+		return a.text("savedAuthDeadline") + ": " + deadline
+	}
+	return ""
+}
+
+// reloginDeadlineValue is the saved login deadline alone, or empty when a
+// connected app has none to show.
+func (a *App) reloginDeadlineValue(row Account, form timeForm) string {
 	if !a.live || row.Credential == "" || row.ReloginBy.IsZero() {
 		return ""
 	}
-	return a.text("savedAuthDeadline") + ": " + secondsTime(row.ReloginBy, form)
+	return secondsTime(row.ReloginBy, form)
 }
 
 // savedCredentialState is the saved credential's state and deadline: the
@@ -949,28 +958,29 @@ func (a *App) savedExpiryText(row Account, form timeForm) string {
 	if deadline := a.reloginDeadlineText(row, form); deadline != "" {
 		return deadline
 	}
-	if row.Tool == "codex" {
-		if a.live && row.Credential == "" {
-			return ""
-		}
-		return a.joinParts(a.text("savedAuthNoEstimate"), a.text("codexSavedAuthNoEstimate"))
-	}
-	return a.text("savedAuthNoEstimate")
+	return a.noSavedExpiry(row, "savedAuthNoEstimate")
 }
 
 // savedExpiryValue is savedExpiryText as the value of the expiry row: the
 // deadline alone, or None.
 func (a *App) savedExpiryValue(row Account, form timeForm) string {
-	if a.live && row.Credential != "" && !row.ReloginBy.IsZero() {
-		return secondsTime(row.ReloginBy, form)
+	if deadline := a.reloginDeadlineValue(row, form); deadline != "" {
+		return deadline
 	}
-	if row.Tool == "codex" {
-		if a.live && row.Credential == "" {
-			return ""
-		}
-		return a.joinParts(a.text("factNone"), a.text("codexSavedAuthNoEstimate"))
+	return a.noSavedExpiry(row, "factNone")
+}
+
+// noSavedExpiry says, with the word none names, that the row has no saved
+// expiry estimate, and why for Codex; a connected Codex row without a saved
+// credential says nothing.
+func (a *App) noSavedExpiry(row Account, none string) string {
+	if row.Tool != "codex" {
+		return a.text(none)
 	}
-	return a.text("factNone")
+	if a.live && row.Credential == "" {
+		return ""
+	}
+	return a.joinParts(a.text(none), a.text("codexSavedAuthNoEstimate"))
 }
 
 func (a *App) credentialCheckedLabel(row Account) string {
@@ -978,11 +988,20 @@ func (a *App) credentialCheckedLabel(row Account) string {
 }
 
 func (a *App) credentialCheckedText(row Account, form timeForm) string {
+	if checked := a.credentialCheckedValue(row, form); checked != "" {
+		return a.text("authCheckedAt") + ": " + checked
+	}
+	return ""
+}
+
+// credentialCheckedValue is when the saved credential was checked, alone, or
+// empty when a connected app has no check to show.
+func (a *App) credentialCheckedValue(row Account, form timeForm) string {
 	at := retainedManagementTime(row.SavedAuthObservedAt, a.accountObservedAt)
 	if !a.live || row.Credential == "" || at.IsZero() {
 		return ""
 	}
-	return a.savedCredentialCheckedText(at, form)
+	return secondsTime(at, form)
 }
 
 func (a *App) savedCredentialCheckedLabel(at time.Time) string {
@@ -1075,29 +1094,32 @@ func (a *App) sharedLoginDescription(row Account) string {
 // sharedLoginText describes the shared login's selection and deadline in the
 // chosen form.
 func (a *App) sharedLoginText(row Account, form timeForm) string {
-	selected := row.SharedConfigLoginAt
-	if selected.IsZero() {
-		if row.SharedLoginObservation != nil && !row.SharedLoginObservation.withdrawn {
-			return a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
-		}
-		return ""
+	updated, deadline := a.sharedLoginParts(row, form, false)
+	if updated == "" {
+		return deadline
 	}
-	updated := a.joinParts(a.text("claudeSharedLoginUpdated"), minuteTime(selected, form))
-	return a.joinParts(updated, a.claudeDeadlineText(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form))
+	return a.joinParts(a.joinParts(a.text("claudeSharedLoginUpdated"), updated), deadline)
 }
 
 // sharedLoginFacts is sharedLoginText as the values of the shared login
 // rows: when the shared login was updated and its expiry.
 func (a *App) sharedLoginFacts(row Account, form timeForm) (updated, deadline string) {
+	return a.sharedLoginParts(row, form, true)
+}
+
+// sharedLoginParts is the shared login's update time, empty when none was
+// selected, and its expiry, with the words a label would say unless bare.
+// Both are empty for a row without a shared login to describe.
+func (a *App) sharedLoginParts(row Account, form timeForm, bare bool) (updated, deadline string) {
 	selected := row.SharedConfigLoginAt
 	if selected.IsZero() && (row.SharedLoginObservation == nil || row.SharedLoginObservation.withdrawn) {
 		return "", ""
 	}
-	deadline = a.claudeDeadlineValue(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form)
-	if selected.IsZero() {
-		return "", deadline
+	deadline = a.claudeDeadlineWords(row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()), form, bare)
+	if !selected.IsZero() {
+		updated = minuteTime(selected, form)
 	}
-	return minuteTime(selected, form), deadline
+	return updated, deadline
 }
 
 func (a *App) credentialDescription(row Account) string {

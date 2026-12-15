@@ -354,7 +354,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				t.Fatal("detail must initially summarize the previous periods", tt.Texts())
 			}
 			openAccountReadingDetails(t, a, tt)
-			asOf, found := tt.Access(fmt.Sprintf(a.text("usageAsOf"), observedAt.Local().Format("01/02 15:04")))
+			_, asOf, found := factItem(tt, a.text("factTime"), observedAt.Local().Format("01/02 15:04"))
 			if !found || asOf.Description != observedAt.Local().Format("2006-01-02 15:04:05") {
 				t.Fatalf("the reading note lost its date or exact time: %+v", asOf)
 			}

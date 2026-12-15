@@ -514,7 +514,6 @@ var messages = map[string][2]string{
 	"usageForecastTitle":                 {"Forecast", "予測"},
 	"usageRemainingUsed":                 {"%s (%s used)", "%s（使用 %s）"},
 	"usageResetIn":                       {"in %s", "%s 後"},
-	"usageAsOf":                          {"As of %s", "%s 時点"},
 	"usageAgo":                           {"%s ago", "%s 前"},
 	"usageStateBeforeReset":              {"Limit before reset", "リセット前に上限"},
 	"usageStateNear":                     {"Near limit", "上限に近い"},
@@ -1093,6 +1092,29 @@ var messages = map[string][2]string{
 	"sourceAppServer":           {"Codex App Server", "Codex App Server"},
 	"quotaAppServerReceived":    {"Codex App Server response received", "Codex App Server の応答受信時刻"},
 	"sourceProvider":            {"Provider response", "提供元の応答"},
+	"sourceLocalLine":           {"Source: local tool reading", "取得元: ツールの記録"},
+	"sourceCacheLine":           {"Source: remembered reading", "取得元: 保存された情報"},
+	"sourceAppServerLine":       {"Source: Codex App Server", "取得元: Codex App Server"},
+	"independent":               {"Windows are independent. Capacity is never added across accounts.", "各期間の上限は独立しています。アカウント間の残量は合算しません。"},
+	"cacheHint":                 {"Manual reads respect the CLI cache; they do not force a provider request.", "手動取得でも CLI のキャッシュが適用されます。通信の強制更新ではありません。"},
+	"localQuotaReadHint":        {"Refresh from local records and the saved CLI cache.", "端末内の記録と CLI のキャッシュから更新します。"},
+	"watchRefreshHint":          {"Reload saved readings between scheduled usage checks.", "定期計測の間に、保存済みの記録を読み直します。"},
+	"legend":                    {"Percentages show used quota.", "数字は使用率です。"},
+	"accounts":                  {"Accounts", "アカウント"},
+	"all":                       {"All tools", "すべてのツール"},
+	"theme":                     {"Appearance", "表示設定"},
+	"system":                    {"System", "システム"},
+	"light":                     {"Light", "ライト"},
+	"dark":                      {"Dark", "ダーク"},
+	"filter":                    {"Filter tools", "ツールで絞り込み"},
+	"details":                   {"Account details", "アカウント詳細"},
+	"bindingColumnProject":      {"Project", "作業先"},
+	"bindingColumnMode":         {"Mode", "モード"},
+	"bindingColumnStore":        {"Store", "保存先"},
+	"bindingStoreNone":          {"No store", "保存先なし"},
+	"bindingStoreUnrecorded":    {"No recorded store", "保存先の記録なし"},
+	"sourceChoiceDemo":          {"Synthetic demo", "架空のデモ"},
+
 	// Labels and values of the Reading and authentication table. A value
 	// drops the words its label already says.
 	"factTime":                      {"Time", "時刻"},
@@ -1105,36 +1127,17 @@ var messages = map[string][2]string{
 	"factQuotaRequestRejected":      {"Authentication rejected (401)", "認証を拒否（401）"},
 	"factNone":                      {"None", "なし"},
 	"factSignIn":                    {"Sign-in", "ログイン"},
-	"factSharedUpdated":             {"Shared login updated", "共有の更新日時"},
-	"factSharedExpiry":              {"Shared login expiry", "共有の期限"},
+	"factSharedUpdated":             {"Updated", "更新日時"},
+	"factSharedExpiry":              {"Expiry", "期限"},
 	"factSession":                   {"Running session", "実行中のセッション"},
 	"factSessionUnknown":            {"Sign-in unknown", "認証状態は不明"},
-	"factAppServerLogin":            {"App Server login", "App Server のログイン"},
+	"factAppServerLogin":            {"Shared App Server login", "共有 App Server のログイン"},
 	"factEarlier":                   {"Earlier readings", "以前の記録"},
 	"factClaudeLatestExpiry":        {"Latest possible", "最長"},
 	"factClaudeDeadlineNotReported": {"Not reported", "報告なし"},
 	"factClaudeDeadlineUnverified":  {"Unverified", "未確認"},
 	"factClaudeDeadlineNotObserved": {"No check recorded", "確認の記録なし"},
 	"factClaudeDeadlineUnknown":     {"No estimate", "目安なし"},
-	"independent":                   {"Windows are independent. Capacity is never added across accounts.", "各期間の上限は独立しています。アカウント間の残量は合算しません。"},
-	"cacheHint":                     {"Manual reads respect the CLI cache; they do not force a provider request.", "手動取得でも CLI のキャッシュが適用されます。通信の強制更新ではありません。"},
-	"localQuotaReadHint":            {"Refresh from local records and the saved CLI cache.", "端末内の記録と CLI のキャッシュから更新します。"},
-	"watchRefreshHint":              {"Reload saved readings between scheduled usage checks.", "定期計測の間に、保存済みの記録を読み直します。"},
-	"legend":                        {"Percentages show used quota.", "数字は使用率です。"},
-	"accounts":                      {"Accounts", "アカウント"},
-	"all":                           {"All tools", "すべてのツール"},
-	"theme":                         {"Appearance", "表示設定"},
-	"system":                        {"System", "システム"},
-	"light":                         {"Light", "ライト"},
-	"dark":                          {"Dark", "ダーク"},
-	"filter":                        {"Filter tools", "ツールで絞り込み"},
-	"details":                       {"Account details", "アカウント詳細"},
-	"bindingColumnProject":          {"Project", "作業先"},
-	"bindingColumnMode":             {"Mode", "モード"},
-	"bindingColumnStore":            {"Store", "保存先"},
-	"bindingStoreNone":              {"No store", "保存先なし"},
-	"bindingStoreUnrecorded":        {"No recorded store", "保存先の記録なし"},
-	"sourceChoiceDemo":              {"Synthetic demo", "架空のデモ"},
 
 	"overviewAppearance":                  {"Window background", "ウィンドウの背景"},
 	"overviewAppearance:standard":         {"Opaque", "不透明"},
@@ -1175,8 +1178,8 @@ var messages = map[string][2]string{
 func (a *App) separator() string { return a.text("separator") }
 
 // sourceText is a reading's source as a line of its own, "Source: …"; the
-// Reading and authentication table gives the source name alone.
-func (a *App) sourceText(key string) string { return a.text("source") + ": " + a.text(key) }
+// Reading and authentication table gives the source name (key) alone.
+func (a *App) sourceText(key string) string { return a.text(key + "Line") }
 
 func (a *App) listSeparator() string { return a.text("listSeparator") }
 

@@ -54,7 +54,7 @@ func TestClaudeStatuslineConflictProjections(t *testing.T) {
 			mixed := a.Accounts[0]
 			tray := a.MenuBarQuota()
 			if len(currentWindows(mixed, testNow)) != 1 || tray.Periods != [2]MenuBarQuotaGauge{{true, 12}, {true, 29}} ||
-				tray.PeriodPrevious != [2]bool{false, true} || !strings.Contains(tray.Description, a.text("sourceLocal")) {
+				tray.PeriodPrevious != [2]bool{false, true} || !strings.Contains(tray.Description, a.sourceText("sourceLocal")) {
 				t.Fatalf("cold mixed projection: %+v, %+v", mixed, tray)
 			}
 			mixedDetails := ui.NewTesterWith(func(c *ui.Context) { a.detail(c, &mixed, testNow, true) }, 360, 620, ui.TesterOptions{Now: testNow})
@@ -184,7 +184,7 @@ func TestClaudeStatuslineFallbackTakesPriorityOverQuotaHistory(t *testing.T) {
 				a.applyQuota(snapshot)
 			}
 			if tray := a.MenuBarQuota(); tray.Periods != [2]MenuBarQuotaGauge{{true, 21}, {true, 34}} ||
-				!strings.Contains(tray.Description, a.text("sourceLocal")+" · "+a.exactMinuteTime(testNow.Add(-5*time.Minute))) {
+				!strings.Contains(tray.Description, a.sourceText("sourceLocal")+" · "+a.exactMinuteTime(testNow.Add(-5*time.Minute))) {
 				t.Fatalf("tray dropped the selected statusline fallback: %+v", tray)
 			}
 			view := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: testNow})

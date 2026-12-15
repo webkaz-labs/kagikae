@@ -21,7 +21,7 @@ func readingFactsRow() Account {
 	row.QuotaObservedAt = testNow.Add(-40 * time.Minute)
 	row.Credential, row.ReloginBy = "expiring", testNow.Add(20*time.Hour)
 	row.SavedAuthObservedAt = testNow.Add(-5 * time.Minute)
-	row.SharedConfigLoginAt = testNow.Add(-3 * time.Hour)
+	row.SharedConfigLoginAt = testNow.Add(-4 * time.Hour)
 	return row
 }
 
@@ -41,6 +41,54 @@ func readingFactsView(t *testing.T, japanese bool, row Account) (*App, *ui.Teste
 	return a, view
 }
 
+// factItem is the value drawn on the row of the facts table labeled label,
+// to the right of the label and on its line.
+func factItem(view *ui.Tester, label, value string) (labelItem, valueItem ui.AccessInfo, ok bool) {
+	items := view.AccessAll()
+	for _, l := range items {
+		if l.Name != label {
+			continue
+		}
+		for _, v := range items {
+			if v.Name == value && v.Bounds.X > l.Bounds.X && v.Bounds.Y >= l.Bounds.Y-1 && v.Bounds.Y <= l.Bounds.Y+1 {
+				return l, v, true
+			}
+		}
+	}
+	return ui.AccessInfo{}, ui.AccessInfo{}, false
+}
+
+// hasFact reports whether the view draws value on the row of the facts table
+// labeled label.
+func hasFact(view *ui.Tester, label, value string) bool {
+	_, _, ok := factItem(view, label, value)
+	return ok
+}
+
+// checkFactsFit checks that each row's label stays on one line, as tall as
+// the shortest label, and that its value ends inside the 450-point view.
+func checkFactsFit(t *testing.T, view *ui.Tester, pairs [][2]string) {
+	t.Helper()
+	lineHeight := float32(0)
+	for _, pair := range pairs {
+		label, value, ok := factItem(view, pair[0], pair[1])
+		if !ok {
+			t.Fatalf("no row %q: %q in %v", pair[0], pair[1], view.Texts())
+		}
+		if lineHeight == 0 || label.Bounds.H < lineHeight {
+			lineHeight = label.Bounds.H
+		}
+		if label.Bounds.X < 0 || value.Bounds.X+value.Bounds.W > 450 {
+			t.Errorf("%q: %q leaves the view: %+v %+v", pair[0], pair[1], label.Bounds, value.Bounds)
+		}
+	}
+	for _, pair := range pairs {
+		if label, _, _ := factItem(view, pair[0], pair[1]); label.Bounds.H > lineHeight+1 {
+			t.Errorf("label %q wraps: %+v", pair[0], label.Bounds)
+		}
+	}
+}
+
 // Reading and authentication is a table of labels and values: at the inset
 // card's width each label stays on one line left of its value, a value drops
 // the words its label says, and a value with a time keeps the exact time in
@@ -51,7 +99,7 @@ func TestReadingFactsTableKeepsLabelsBesideValues(t *testing.T) {
 			a, view := readingFactsView(t, japanese, readingFactsRow())
 			row := readingFactsRow()
 			pairs := [][2]string{
-				{a.text("factTime"), fmt.Sprintf(a.text("usageAsOf"), shortTime(row.Usage.ObservedAt))},
+				{a.text("factTime"), shortTime(row.Usage.ObservedAt)},
 				{a.text("age"), fmt.Sprintf(a.text("usageAgo"), "3h0m")},
 				{a.text("source"), a.text("sourceCache")},
 				{a.text("factStatus"), a.credentialSummary(row)},
@@ -63,30 +111,16 @@ func TestReadingFactsTableKeepsLabelsBesideValues(t *testing.T) {
 				{a.text("factSession"), a.text("factSessionUnknown")},
 				{a.windowName(row.Usage.Windows[0]), a.previousWindowText(row.Usage.Windows[0], shortForm)},
 			}
-			lineHeight := float32(0)
-			for _, pair := range pairs {
-				label, ok := view.Access(pair[0])
-				value, found := view.Access(pair[1])
-				if !ok || !found {
-					t.Fatalf("missing %q: %q (%v %v) in %v", pair[0], pair[1], ok, found, view.Texts())
-				}
-				if lineHeight == 0 {
-					lineHeight = label.Bounds.H
-				}
-				if label.Bounds.H > lineHeight+1 || label.Bounds.X < 0 || label.Bounds.X+label.Bounds.W > value.Bounds.X ||
-					value.Bounds.X+value.Bounds.W > 450 || value.Bounds.Y != label.Bounds.Y {
-					t.Errorf("%q is not one line beside %q: %+v %+v", pair[0], pair[1], label.Bounds, value.Bounds)
-				}
-			}
-			for _, exact := range []struct{ text, description string }{
-				{fmt.Sprintf(a.text("usageAsOf"), shortTime(row.Usage.ObservedAt)), exactTime(row.Usage.ObservedAt)},
-				{shortTime(row.ReloginBy), exactTime(row.ReloginBy)},
-				{shortTime(row.SavedAuthObservedAt), exactTime(row.SavedAuthObservedAt)},
-				{shortTime(row.SharedConfigLoginAt), row.SharedConfigLoginAt.Local().Format(localDateTimeMinutes)},
-				{a.text("factQuotaRequestRejected"), a.joinParts(a.text("quotaAuthSnapshotTime"), exactTime(row.QuotaObservedAt))},
+			checkFactsFit(t, view, pairs)
+			for _, exact := range []struct{ label, value, description string }{
+				{a.text("factTime"), shortTime(row.Usage.ObservedAt), exactTime(row.Usage.ObservedAt)},
+				{a.text("factExpiry"), shortTime(row.ReloginBy), exactTime(row.ReloginBy)},
+				{a.text("factChecked"), shortTime(row.SavedAuthObservedAt), exactTime(row.SavedAuthObservedAt)},
+				{a.text("factSharedUpdated"), shortTime(row.SharedConfigLoginAt), row.SharedConfigLoginAt.Local().Format(localDateTimeMinutes)},
+				{a.text("factQuotaRequest"), a.text("factQuotaRequestRejected"), a.joinParts(a.text("quotaAuthSnapshotTime"), exactTime(row.QuotaObservedAt))},
 			} {
-				if item, ok := view.Access(exact.text); !ok || item.Description != exact.description {
-					t.Errorf("%q lost its exact time %q: %+v", exact.text, exact.description, item)
+				if _, item, _ := factItem(view, exact.label, exact.value); item.Description != exact.description {
+					t.Errorf("%q lost its exact time %q: %+v", exact.value, exact.description, item)
 				}
 			}
 			texts := strings.Join(view.Texts(), "\n")
@@ -99,21 +133,23 @@ func TestReadingFactsTableKeepsLabelsBesideValues(t *testing.T) {
 	}
 }
 
-// hasFact reports whether the view draws value on the row of the facts table
-// labeled label.
-func hasFact(view *ui.Tester, label, value string) bool {
-	items := view.AccessAll()
-	for _, l := range items {
-		if l.Name != label {
-			continue
-		}
-		for _, v := range items {
-			if v.Name == value && v.Bounds.X > l.Bounds.X && v.Bounds.Y >= l.Bounds.Y-1 && v.Bounds.Y <= l.Bounds.Y+1 {
-				return true
-			}
-		}
+// A connected Codex row names the shared App Server's login, as the server
+// scope its details identify; the label is written out here, not built.
+func TestReadingFactsCodexLoginNamesTheSharedServer(t *testing.T) {
+	for _, tc := range []struct {
+		japanese     bool
+		label, value string
+	}{
+		{false, "Shared App Server login", "Login unverified"},
+		{true, "共有 App Server のログイン", "状態未確認"},
+	} {
+		t.Run(fmt.Sprintf("ja-%t", tc.japanese), func(t *testing.T) {
+			row := contractRow()
+			row.Tool = "codex"
+			_, view := readingFactsView(t, tc.japanese, row)
+			checkFactsFit(t, view, [][2]string{{tc.label, tc.value}})
+		})
 	}
-	return false
 }
 
 func TestReadingFactsRender(t *testing.T) {

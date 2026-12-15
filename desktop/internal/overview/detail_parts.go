@@ -202,7 +202,6 @@ func sectionHeading(c *ui.Context, text string) ui.Element {
 // factList collects the rows of a facts table: each a label and the value
 // it draws.
 type factList struct {
-	c     *ui.Context
 	facts []fact
 }
 
@@ -218,18 +217,18 @@ func (l *factList) add(label string, draw func()) {
 
 // text appends a row whose value is text, with exact as its tooltip and
 // accessibility description when they differ; empty text adds no row.
-func (l *factList) text(label, text, exact string) {
+func (l *factList) text(c *ui.Context, label, text, exact string) {
 	if text == "" {
 		return
 	}
-	l.add(label, func() { factValue(l.c, text, exact) })
+	l.add(label, func() { factValue(c, text, exact) })
 }
 
 // timed appends a row whose value build writes in both forms; a value
 // empty in its exact form adds no row.
-func (l *factList) timed(label string, build func(form timeForm) string) {
+func (l *factList) timed(c *ui.Context, label string, build func(form timeForm) string) {
 	if exact := build(exactForm); exact != "" {
-		l.text(label, build(shortForm), exact)
+		l.text(c, label, build(shortForm), exact)
 	}
 }
 

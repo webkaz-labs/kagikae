@@ -534,7 +534,7 @@ func (row Account) quotaDetailObservation(now time.Time) (at time.Time, verified
 func (a *App) quotaObservationDetails(c *ui.Context, row Account, now time.Time, unavailable []string) {
 	t := c.Theme()
 	unknown := ""
-	if short, _ := a.responseTime(row, now); short == "" && row.Usage != nil && row.Usage.Observation != nil {
+	if short, _ := a.responseFact(row, now); short == "" && row.Usage != nil && row.Usage.Observation != nil {
 		unknown = a.text("responseTimeUnknown")
 	}
 	group := ui.Column(c).FillWidth().Gap(t.Space(1))
@@ -564,49 +564,39 @@ func (a *App) quotaObservationDetails(c *ui.Context, row Account, now time.Time,
 	})
 }
 
-// responseTime names the client response time, or a replayed reading's
-// receipt time, in its short form, and gives its exact form.
-func (a *App) responseTime(row Account, now time.Time) (short, exact string) {
-	value, exact, client := a.responseFact(row, now)
-	if client {
-		return a.text("clientResponseTime") + ": " + value, exact
-	}
-	return value, exact
-}
-
 // responseFact is the value of the response row: the client response time
-// alone (client), or a replayed reading's receipt time with its words.
-func (a *App) responseFact(row Account, now time.Time) (short, exact string, client bool) {
+// alone, or a replayed reading's receipt time with its words, in its short
+// form, and its exact form. Both are empty when neither is known.
+func (a *App) responseFact(row Account, now time.Time) (short, exact string) {
 	if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
-		return shortTime(responseAt), exactTime(responseAt), true
+		return shortTime(responseAt), exactTime(responseAt)
 	}
 	if receiptAt := row.Usage.claudeReplayReceivedAt(); !receiptAt.IsZero() && !receiptAt.After(now) {
-		return a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaEvidenceTime(row.Usage, localDateTimeSeconds), false
+		return a.quotaEvidenceTime(row.Usage, localShortDateTime), a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
 	}
-	return "", "", false
+	return "", ""
 }
 
 // responseTimeFact adds the client response time, or the notice that it is
 // unknown.
-func (a *App) responseTimeFact(list *factList, row Account, now time.Time) {
+func (a *App) responseTimeFact(c *ui.Context, list *factList, row Account, now time.Time) {
 	if row.QuotaState == "" || a.localQuotaOnly() {
 		return
 	}
-	if short, exact, _ := a.responseFact(row, now); short != "" {
-		list.text(a.text("factResponse"), short, exact)
+	if short, exact := a.responseFact(row, now); short != "" {
+		list.text(c, a.text("factResponse"), short, exact)
 	} else if row.Usage != nil && row.Usage.Observation != nil {
-		list.text(a.text("factResponse"), a.text("responseTimeUnknown"), "")
+		list.text(c, a.text("factResponse"), a.text("responseTimeUnknown"), "")
 	}
 }
 
 // readingNoteFacts adds the reading's time, age with the stale label, and
 // source. They appear once, under the Current usage heading that opens
 // Reading and authentication.
-func (a *App) readingNoteFacts(list *factList, row Account, now time.Time) {
+func (a *App) readingNoteFacts(c *ui.Context, list *factList, row Account, now time.Time) {
 	if row.Usage == nil || len(row.Usage.Windows) == 0 {
 		return
 	}
-	c := list.c
 	t := c.Theme()
 	localFile := row.Usage.Source == "local"
 	source := "sourceCache"
@@ -632,7 +622,7 @@ func (a *App) readingNoteFacts(list *factList, row Account, now time.Time) {
 		observedAt = replayAt
 	}
 	moment, exact, age := a.readingTime(row, observedAt, replayAt, now)
-	list.text(a.text("factTime"), moment, exact)
+	list.text(c, a.text("factTime"), moment, exact)
 	stale := a.displayReadingStale(row, currentWindows(row, now), now)
 	if age != "" || stale {
 		list.add(a.text("age"), func() {
@@ -646,11 +636,13 @@ func (a *App) readingNoteFacts(list *factList, row Account, now time.Time) {
 			})
 		})
 	}
-	list.text(a.text("source"), a.text(source), "")
+	list.text(c, a.text("source"), a.text(source), "")
 }
 
 // readingTime names the reading's time in its short form, gives its exact
 // form, and its age when it is known; an unknown time gives only that notice.
+// The short form of a plain observation is the time alone, as the value of
+// the time row.
 func (a *App) readingTime(row Account, observedAt, replayAt, now time.Time) (short, exact, age string) {
 	switch {
 	case observedAt.IsZero():
@@ -664,7 +656,7 @@ func (a *App) readingTime(row Account, observedAt, replayAt, now time.Time) (sho
 	if !replayAt.IsZero() {
 		exact = a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
 	}
-	return fmt.Sprintf(a.text("usageAsOf"), shortTime(observedAt)), exact, fmt.Sprintf(a.text("usageAgo"), duration(now.Sub(observedAt)))
+	return shortTime(observedAt), exact, fmt.Sprintf(a.text("usageAgo"), duration(now.Sub(observedAt)))
 }
 
 func globalMarked(row Account) bool {

@@ -172,12 +172,8 @@ func (a *App) claudeDeadlineText(o *claudeLoginObservation, form timeForm) strin
 	return a.claudeDeadlineWords(o, form, false)
 }
 
-// claudeDeadlineValue is claudeDeadlineText as the value of the shared login
-// expiry row, without the words its label says.
-func (a *App) claudeDeadlineValue(o *claudeLoginObservation, form timeForm) string {
-	return a.claudeDeadlineWords(o, form, true)
-}
-
+// claudeDeadlineWords is claudeDeadlineText, or, when bare, the value of the
+// shared login expiry row without the words its label says.
 func (a *App) claudeDeadlineWords(o *claudeLoginObservation, form timeForm, bare bool) string {
 	word := func(full, short string) string {
 		if bare {

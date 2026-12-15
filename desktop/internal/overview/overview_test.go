@@ -157,7 +157,7 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 		t.Fatalf("keyboard could not reveal the exact expiry in the drawer: %+v (viewport %v)", detail, viewport.Bounds)
 	}
 	observed := testNow.Add(-22 * time.Minute).Local()
-	age, found := view.Access(fmt.Sprintf(a.text("usageAsOf"), observed.Format("01/02 15:04")))
+	_, age, found := factItem(view, a.text("factTime"), observed.Format("01/02 15:04"))
 	if !found || age.Description != observed.Format("2006-01-02 15:04:05") || !view.HasText(fmt.Sprintf(a.text("usageAgo"), "22m")) {
 		t.Fatal("reading age lost its full accessible timestamp", age)
 	}

@@ -769,8 +769,8 @@ Acceptance checks:
   (an estimate, a signed-in server login): its tier follows the saved state and
   the row's own word stays in the detail line, where the snapshot part names the
   snapshot without repeating its value. A Codex sign-in that is needed stays out of
-  the candidates and shows in the list of every account, unless its saved credential
-  is stale or expiring: then it is a candidate in the tier of a login to renew and
+  the candidates and shows in the list of every account, unless it waits for a browser
+  approval or its saved credential is stale or expiring: then it is a candidate in the tier of a login to renew and
   the key counts it as one. A detail line under the word keeps the shared-login scope, the deadline
   or a rejected quota request, built from parts so that no part repeats the word.
   The re-login list uses the overview's header icon buttons. The back icon

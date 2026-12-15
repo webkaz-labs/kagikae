@@ -154,6 +154,26 @@ func TestReadingFactsCodexLoginNamesTheSharedServer(t *testing.T) {
 	}
 }
 
+// The Claude shared login rows name the shared login in their labels, since
+// the Sign-in section also holds the running session; the labels are written
+// out here, not built.
+func TestReadingFactsSharedLoginLabelsNameTheSharedLogin(t *testing.T) {
+	row := readingFactsRow()
+	for _, tc := range []struct {
+		japanese        bool
+		updated, expiry string
+		none            string
+	}{
+		{false, "Shared login updated", "Shared login expiry", "No estimate"},
+		{true, "共有の更新日時", "共有の期限", "目安なし"},
+	} {
+		t.Run(fmt.Sprintf("ja-%t", tc.japanese), func(t *testing.T) {
+			_, view := readingFactsView(t, tc.japanese, row)
+			checkFactsFit(t, view, [][2]string{{tc.updated, shortTime(row.SharedConfigLoginAt)}, {tc.expiry, tc.none}})
+		})
+	}
+}
+
 func TestReadingFactsRender(t *testing.T) {
 	stage := os.Getenv("KAE_READING_FACTS_STAGE")
 	if stage != "" {

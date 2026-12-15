@@ -770,7 +770,7 @@ separately. Local-only mode leaves the live login unverified.
 When there are eligible accounts, the key beside Refresh and the palette's
 **Review re-login** open the re-login list across tool filters, ordered by need
 (re-login needed, approval needed, expiring, no warning) with the state word on each row. A highlighted key shows the counts of stale and expiring saved
-Claude and Codex logins in its tooltip and accessible name. Claude accounts
+Claude and Codex logins and of approvals due in its tooltip and accessible name. Claude accounts
 with a recorded shared-config login show the saved credential's expiry in
 details. The saved expiry can trigger an alert when that account is selected
 in global isolated mode. The neutral key
@@ -1459,7 +1459,7 @@ Codexの概要には、kagikaeで管理している稼働中の共有設定サ�
 対象アカウントがある場合は、再取得の隣の鍵や、コマンドパレットの「再ログインを確認」から、
 現在の絞り込みにかかわらず再ログインの候補を開けます。
 一覧は、再ログインが必要・承認が必要・期限間近・警告なしの順に並び、各行に状態の語を表示します。
-鍵が強調されているときは、ツールチップと読み上げで Claude と Codex の失効・期限間近の件数を確認できます。
+鍵が強調されているときは、ツールチップと読み上げで Claude と Codex の失効・期限間近・承認が必要な件数を確認できます。
 Claude で共有実行用ログインの記録がある行は、保存済み認証の期限目安を詳細に表示します。
 そのアカウントを全体の独立モードで選択した場合は、保存済み認証の期限を警告にも使います。
 案内から戻ると元の項目にフォーカスが戻り、絞り込みも保たれます。

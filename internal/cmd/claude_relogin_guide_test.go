@@ -52,7 +52,7 @@ func TestClaudeReloginGuidanceNamesTheOneCommand(t *testing.T) {
 
 func managedRoute(active bool) loginRoute { return loginRoute{active: active, managedClaude: true} }
 
-// With the empty value a rollback writes in the real user settings, ordinary
+// With the empty value a restore writes in the real user settings, ordinary
 // terminals read the global login and the re-login leaves them there, so the
 // active account's remedy adds the switch that moves them to the managed login
 // the one re-login renews. With no entry, as right after an upgrade, the

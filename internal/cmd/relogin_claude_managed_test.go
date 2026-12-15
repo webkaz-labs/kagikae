@@ -355,6 +355,11 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		wantExit                                                                                                      int
 		busy, mismatch, cancel, unclear, virgin, localSettings, localLinkOverride, trust, trustDeclined, removedTrust bool
 		rotate, missingCredential, inheritedTrust, revokedTrust, handoff, firstProfile                                bool
+		// active makes the account kae's current Claude account, whose relogin
+		// points user settings without an entry at the new login; text reads the
+		// text output, and switchBusy holds the Claude tool lock, so the switch
+		// after the login cannot run.
+		active, text, switchBusy bool
 	}{
 		{name: "verified"},
 		{name: "prepare profile in one step", firstProfile: true},
@@ -394,11 +399,18 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "executable disappears during first approval", virgin: true, lateChange: "executable", wantExit: constants.ExitUnsupported},
 		{name: "security is shadowed during first approval", virgin: true, lateChange: "security", wantExit: constants.ExitUnsafeRefused},
 		{name: "writer might still be running", unclear: true, reason: constants.ReloginReasonBrowserCleanupFailed},
+		{name: "current account without a user settings entry moves ordinary terminals", active: true},
+		{name: "current account move in the text output", active: true, text: true},
+		{name: "current account whose switch cannot run keeps the login", active: true, switchBusy: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
 			if tc.handoff {
 				env["KAE_RELOGIN_HEADLESS"] = "1"
+			}
+			if tc.active {
+				// The switch that follows reads the global login from a file.
+				env[constants.EnvKaeClaudeDriver] = constants.DriverValueFile
 			}
 			homeDir, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -423,6 +435,26 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			}
 			if tc.firstProfile {
 				app.Config.Browser = nil
+			}
+			if tc.active {
+				ref := account.SecretRef(constants.ToolClaude, name, claude.OAuthIdentityArtifact)
+				if err := testBackend(t, app).Set(t.Context(), ref, []byte(record)); err != nil {
+					t.Fatal(err)
+				}
+				if tc.switchBusy {
+					held, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolClaude)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer held.Release()
+				}
+				if _, err := app.mutateState(func(st *state.State) {
+					st.Active = map[string]string{constants.ToolClaude: name}
+				}); err != nil {
+					t.Fatal(err)
+				}
+				// The real user settings exist without a credential directory entry.
+				writeFile(t, app.claudeUserSettingsPath(), "{}")
 			}
 			if tc.scheduled != "" {
 				app.Config.Browser = nil
@@ -803,13 +835,55 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				if tc.rotate {
 					scope = ""
 				}
+				format := formatJSON
+				if tc.text {
+					format = formatText
+				}
 				code, stdout, stderr := captureBoth(t, func() int {
-					return runNamedClaudeRelogin(ctx, app, commonOpts{Format: formatJSON}, name, scope, stage)
+					return runNamedClaudeRelogin(ctx, app, commonOpts{Format: format}, name, scope, stage)
 				})
 				mustExit(t, constants.ExitOK, code, stdout+stderr)
-				want := managedClaudeReloginReport{1, "claude", name, "shared-config", "applied", nil}
-				if report := decodeReport[managedClaudeReloginReport](t, stdout, "relogin_claude_managed_report"); stderr != "" || report != want {
-					t.Fatalf("unexpected managed relogin report: stdout=%q stderr=%q", stdout, stderr)
+				// The new output names the account and the backup only.
+				for _, private := range []string{email, "fixture-user", "new provider login"} {
+					if strings.Contains(stdout+stderr, private) {
+						t.Fatalf("relogin output carries %q: stdout=%q stderr=%q", private, stdout, stderr)
+					}
+				}
+				moved := tc.active && !tc.switchBusy
+				// The switch's own recapture notes that this fixture's global
+				// login is empty, as kae use claude does.
+				stderr = strings.ReplaceAll(stderr, "kae: warning: claude is logged out; snapshot claude/main left unchanged\n", "")
+				if moved {
+					ref, err := app.readClaudeUserSettingsRef()
+					if err != nil || !ref.Present || canonicalPath(t, ref.Value) != canonicalPath(t, home) {
+						t.Fatalf("user settings reference = %+v, %v; want the new login %s; stdout=%q stderr=%q", ref, err, home, stdout, stderr)
+					}
+				}
+				if tc.switchBusy {
+					if !strings.Contains(stderr, "ordinary Claude terminals do not use it yet") || !strings.Contains(stderr, claudeManagedUseCommand(name)) {
+						t.Fatalf("the failed switch does not warn with kae use: %q", stderr)
+					}
+				} else if stderr != "" {
+					t.Fatalf("unexpected warning: %q", stderr)
+				}
+				if tc.text {
+					if !strings.Contains(stdout, "Ordinary Claude terminals now use the managed login of claude/main (backup ") {
+						t.Fatalf("text output does not name the move: %q", stdout)
+					}
+					return
+				}
+				report := decodeReport[managedClaudeSelectionReport](t, stdout, "relogin_claude_managed_report")
+				want := managedClaudeSelectionReport{managedClaudeReloginReport: managedClaudeReloginReport{
+					SchemaVersion: 1, Tool: "claude", Account: name, Scope: "shared-config", Status: "applied",
+				}}
+				if moved {
+					if report.BackupID == "" {
+						t.Fatal("the move reported no backup")
+					}
+					want.UserSettingsReferenceWritten, want.BackupID = true, report.BackupID
+				}
+				if report != want {
+					t.Fatalf("unexpected managed relogin report: %+v, want %+v", report, want)
 				}
 			})
 			switch {

@@ -365,7 +365,7 @@ var reportSchemaTypes = []struct {
 	{"env_list_report", reflect.TypeFor[envListReport]()},
 	{"relogin_automatic_report", reflect.TypeFor[automaticReloginReport]()},
 	{"relogin_automatic_claude_report", reflect.TypeFor[claudeAutomaticReport]()},
-	{"relogin_claude_managed_report", reflect.TypeFor[managedClaudeReloginReport]()},
+	{"relogin_claude_managed_report", reflect.TypeFor[managedClaudeSelectionReport]()},
 	{"relogin_claude_global_report", reflect.TypeFor[globalClaudeReloginReport]()},
 	{"relogin_codex_report", reflect.TypeFor[managedCodexReloginReport]()},
 	{"relogin_due_report", reflect.TypeFor[reloginDueReport]()},

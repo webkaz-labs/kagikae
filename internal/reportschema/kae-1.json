@@ -3341,6 +3341,14 @@
         },
         "managed_renewal_rejected": {
           "$ref": "#/$defs/claude_renewal_rejection"
+        },
+        "user_settings_reference_written": {
+          "description": "the relogin pointed the real Claude user settings, which had no credential directory entry, at the new managed login",
+          "const": true
+        },
+        "backup_id": {
+          "description": "the switch backup that holds what the user settings named before the relogin pointed them",
+          "type": "string"
         }
       }
     },

@@ -142,7 +142,7 @@ func TestClaudeLoginMismatchInReports(t *testing.T) {
 	}
 }
 
-// On macOS while the real user settings hold the empty value a rollback
+// On macOS while the real user settings hold the empty value a restore
 // writes, ordinary terminals read the global login the /login wrote and the
 // re-login leaves them there, so the notice and the statusline add kae use
 // claude after the one re-login, which stays the command a report carries. No

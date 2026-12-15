@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -654,37 +655,99 @@ func TestGuardedRePinChecksTheAdoptedIdentity(t *testing.T) {
 // A named Claude relogin in a directory bound to its own store renews the
 // account's managed login without --scope where the managed relogin runs
 // (docs/CLI.md § Named Claude relogin; approval of 2026-12-16): the directory
-// store and the managed login no longer make it ambiguous. Where the managed
-// relogin cannot run, the bound directory keeps the inference, which asks for
-// --scope.
+// store and the managed login no longer make it ambiguous. The isolation
+// values the directory's mise fragment exports into an activated shell are
+// kae's own, so they neither keep the managed relogin from being selected nor
+// refuse it as authentication overrides, with or without a user settings
+// reference; the same holds for a directory on the managed login (approval of
+// 2026-12-13). Where the managed relogin cannot run, the bound directory keeps
+// the inference, which asks for --scope.
 func TestNamedClaudeReloginInABoundDirectorySelectsTheManagedLogin(t *testing.T) {
 	for _, tc := range []struct {
-		goos, scope, reason string
-		exit                int
+		name, goos, scope, reason        string
+		exit                             int
+		exported, referenced, managedDir bool
 	}{
-		{goos: "darwin", scope: constants.ReloginScopeSharedRun, exit: constants.ExitOK},
-		{goos: "linux", reason: constants.ReloginReasonAmbiguous, exit: constants.ExitUsage},
+		{name: "darwin", goos: "darwin", scope: constants.ReloginScopeSharedRun, exit: constants.ExitOK},
+		{name: "darwin activated shell", goos: "darwin", scope: constants.ReloginScopeSharedRun, exit: constants.ExitOK, exported: true},
+		{name: "darwin activated shell with a reference", goos: "darwin", scope: constants.ReloginScopeSharedRun, exit: constants.ExitOK, exported: true, referenced: true},
+		{name: "darwin activated managed directory", goos: "darwin", scope: constants.ReloginScopeSharedRun, exit: constants.ExitOK, exported: true, managedDir: true},
+		{name: "linux", goos: "linux", reason: constants.ReloginReasonAmbiguous, exit: constants.ExitUsage},
 	} {
-		t.Run(tc.goos, func(t *testing.T) {
-			app := overlayTestApp(t)
-			isolateProcessEnv(t, app)
-			runner.With(&runnertest.Fake{Code: 0}, func() {
-				captureClaude(t, app, "main", mainToken)
-			})
-			seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
-			pinHere(t, app, modeShared)
+		t.Run(tc.name, func(t *testing.T) {
+			var app *App
+			var dir string
+			if tc.managedDir {
+				app, dir, _, _ = managedPinFixture(t)
+				isolateProcessEnv(t, app)
+			} else {
+				app = overlayTestApp(t)
+				isolateProcessEnv(t, app)
+				runner.With(&runnertest.Fake{Code: 0}, func() {
+					captureClaude(t, app, "main", mainToken)
+				})
+				generation := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+				dir = pinHere(t, app, modeShared)
+				if tc.referenced {
+					writeFile(t, app.claudeUserSettingsPath(), `{"env":{"`+claudeadapter.EnvSecureStorageDir+`":`+strconv.Quote(canonicalPath(t, generation))+`}}`)
+					if !app.ordinaryClaudeReadsManagedLogin() {
+						t.Fatal("the fixture should name the managed login in the user settings")
+					}
+				}
+			}
+			if tc.exported {
+				bound, _, err := readReloginBinding(t.Context(), dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				exportClaudeBinding(app, bound.HomeDirs[constants.ToolClaude], bound.CredDirs[constants.ToolClaude])
+			}
 			app.Env.GOOS, app.Env.LookPath = tc.goos, managedClaudeFixtureLookPath
+			if tc.goos == "darwin" {
+				if err := app.managedClaudeReloginEnvironment(); err != nil {
+					t.Fatalf("the managed relogin refuses the binding's own values: %v", err)
+				}
+			}
 			code, out := captureStdout(t, func() int {
 				return runReloginPreview(t.Context(), app, commonOpts{Format: formatJSON, DryRun: true}, constants.ToolClaude, "main", "")
 			})
 			mustExit(t, tc.exit, code, out)
-			if tc.scope != "" && !strings.Contains(out, `"scope": "`+tc.scope+`"`) {
-				t.Fatalf("preview did not select %s: %s", tc.scope, out)
+			var report struct {
+				Scope  string `json:"scope"`
+				Reason string `json:"reason"`
 			}
-			if tc.reason != "" && !strings.Contains(out, tc.reason) {
-				t.Fatalf("preview did not report %s: %s", tc.reason, out)
+			if err := json.Unmarshal([]byte(out), &report); err != nil {
+				t.Fatal(err)
+			}
+			if report.Scope != tc.scope || report.Reason != tc.reason {
+				t.Fatalf("preview scope %q reason %q, want %q and %q: %s", report.Scope, report.Reason, tc.scope, tc.reason, out)
 			}
 		})
+	}
+}
+
+// exportClaudeBinding makes app's environment the one a shell activated in a
+// bound directory has: the fragment's isolation and credential values.
+func exportClaudeBinding(app *App, home, credential string) {
+	exported := map[string]string{
+		isolationEnvVar(constants.ToolClaude):  home,
+		credentialEnvVar(constants.ToolClaude): credential,
+	}
+	getenv, lookup := app.Env.Getenv, app.Env.LookupEnv
+	app.Env.Getenv = func(key string) string {
+		if value, ok := exported[key]; ok {
+			return value
+		}
+		return getenv(key)
+	}
+	app.Env.LookupEnv = func(key string) (string, bool) {
+		if value, ok := exported[key]; ok {
+			return value, true
+		}
+		if lookup == nil {
+			return "", false
+		}
+		return lookup(key)
 	}
 }
 
@@ -692,13 +755,14 @@ func TestNamedClaudeReloginInABoundDirectorySelectsTheManagedLogin(t *testing.T)
 // have no credential directory entry at the managed login it selected, through
 // the switch kae use claude runs (docs/CLI.md § Named Claude relogin; approval
 // of 2026-12-16). An entry that exists, another account and a global isolated
-// selection are left alone, and a switch that cannot write warns with the
-// command that can, leaving the re-login's result to the caller.
-func TestReloginPointsUnsetUserSettingsAtTheManagedLogin(t *testing.T) {
+// selection are left alone; a settings file the writer refuses is a warning
+// with its reason, and a precondition that changed under the switch's lock
+// writes nothing.
+func TestReloginPointsAbsentUserSettingsAtTheManagedLogin(t *testing.T) {
 	const empty = `{"env":{"` + claudeadapter.EnvSecureStorageDir + `":""}}`
 	for _, tc := range []struct {
 		name, account, settings string
-		synced, linked          bool
+		synced, linked, raced   bool
 		points                  bool
 		warning                 string
 	}{
@@ -706,7 +770,8 @@ func TestReloginPointsUnsetUserSettingsAtTheManagedLogin(t *testing.T) {
 		{name: "empty value a restore wrote", account: "main", settings: empty},
 		{name: "account that is not active", account: "side"},
 		{name: "global isolated selection", account: "main", synced: true},
-		{name: "settings file kae does not write", account: "main", linked: true, warning: "to point them at it, run: kae use claude main"},
+		{name: "settings file kae does not write", account: "main", linked: true, warning: "is not a regular file of the current user with one link"},
+		{name: "entry written before the switch's lock", account: "main", raced: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -740,7 +805,20 @@ func TestReloginPointsUnsetUserSettingsAtTheManagedLogin(t *testing.T) {
 			backups := backupCount(t, app)
 			var backupID string
 			_, stderr := captureStderr(t, func() int {
-				backupID = app.pointUnsetClaudeUserSettings(t.Context(), commonOpts{Format: formatText}, tc.account)
+				if !tc.raced {
+					backupID = app.pointAbsentClaudeUserSettings(t.Context(), commonOpts{Format: formatText}, tc.account)
+					return constants.ExitOK
+				}
+				// Another writer sets the entry after the check before the
+				// switch's lock: the check under the lock stops the switch
+				// before its backup.
+				ctx := withSwitchPrecondition(t.Context(), func() error {
+					writeFile(t, settings, empty)
+					return app.absentClaudeUserSettings("main")
+				})
+				if _, err := buildSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main"); !errors.Is(err, errSwitchPreconditionChanged) {
+					t.Fatalf("switch under a changed precondition: %v", err)
+				}
 				return constants.ExitOK
 			})
 			if tc.points {
@@ -756,11 +834,25 @@ func TestReloginPointsUnsetUserSettingsAtTheManagedLogin(t *testing.T) {
 			if backupID != "" || backupCount(t, app) != backups {
 				t.Fatalf("a re-login that must leave the settings alone switched: %q", backupID)
 			}
-			if !strings.Contains(stderr, tc.warning) || tc.warning == "" && stderr != "" {
+			if tc.warning == "" && stderr != "" {
+				t.Fatalf("unexpected warning %q", stderr)
+			}
+			if !strings.Contains(stderr, tc.warning) {
 				t.Fatalf("stderr %q, want %q", stderr, tc.warning)
 			}
-			if after, err := app.readClaudeUserSettingsRef(); err != nil || after != before {
-				t.Fatalf("settings reference changed: %+v -> %+v (%v)", before, after, err)
+			if tc.warning != "" && strings.Contains(stderr, claudeManagedUseCommand("main")) {
+				t.Fatalf("a refusal kae use shares names kae use: %q", stderr)
+			}
+			noSecrets(t, stderr)
+			after, err := app.readClaudeUserSettingsRef()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.raced {
+				before = claudeUserSettingsRef{Present: true}
+			}
+			if after != before {
+				t.Fatalf("settings reference changed: %+v -> %+v", before, after)
 			}
 		})
 	}

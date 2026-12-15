@@ -1048,7 +1048,7 @@ func TestManagedClaudeRenewalEntryPoint(t *testing.T) {
 			}
 			if tc.status != "" {
 				var decoded managedClaudeReloginReport
-				want := managedClaudeReloginReport{1, "claude", name, "shared-config", tc.status, nil}
+				want := managedClaudeReloginReport{SchemaVersion: 1, Tool: "claude", Account: name, Scope: "shared-config", Status: tc.status}
 				if tc.status == constants.ReloginWatchReloginNeeded {
 					want.Rejected = &claudeRenewalRejection{AccessExpiresAt: deadline.UTC().Truncate(time.Millisecond), LoginEndsAt: loginEnds}
 				}

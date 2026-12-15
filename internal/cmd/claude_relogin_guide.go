@@ -8,8 +8,8 @@ import (
 )
 
 // claudeReloginArgv is the one Claude re-login kae names for an account: the
-// named form, which outside a bound directory renews the account's managed
-// login that every Claude using the account reads (docs/CLI.md § Recovery
+// named form, which renews the account's managed login, in a bound directory
+// as well, that every Claude using the account reads (docs/CLI.md § Recovery
 // guidance). JSON reports carry it as relogin_command so that readers run it
 // instead of composing their own.
 func claudeReloginArgv(account string) []string {

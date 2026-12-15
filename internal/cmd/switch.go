@@ -337,6 +337,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if err != nil {
 		return nil, err
 	}
+	if precondition, ok := ctx.Value(switchPreconditionKey{}).(func() error); ok {
+		if err := precondition(); err != nil {
+			return nil, err
+		}
+	}
 	if turnPeer != nil {
 		if err := app.recheckCodexTurns(ctx, turnPeer); err != nil {
 			return nil, err
@@ -405,6 +410,28 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)
 	return report, nil
+}
+
+// switchPreconditionKey carries a check a caller of buildSwitch needs to hold
+// under the switch's locks, before its backup and first write
+// (withSwitchPrecondition).
+type switchPreconditionKey struct{}
+
+// switchPreconditionChanged is what a switch precondition returns when what
+// its caller checked before the locks no longer holds; the switch writes
+// nothing, and the caller says nothing either.
+type switchPreconditionChanged struct{}
+
+func (switchPreconditionChanged) Error() string { return "the switch precondition no longer holds" }
+
+var errSwitchPreconditionChanged error = switchPreconditionChanged{}
+
+// withSwitchPrecondition makes buildSwitchTargets run check once it holds the
+// tool locks and the reference leases, and stop before the backup with check's
+// error: a re-login points the user settings only while they still have no
+// entry (pointAbsentClaudeUserSettings).
+func withSwitchPrecondition(ctx context.Context, check func() error) context.Context {
+	return context.WithValue(ctx, switchPreconditionKey{}, check)
 }
 
 // switchTargetsOf maps each planned tool to the account it switches to.

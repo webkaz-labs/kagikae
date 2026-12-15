@@ -34,6 +34,16 @@ type managedClaudeReloginReport struct {
 	Rejected      *claudeRenewalRejection `json:"managed_renewal_rejected,omitempty"`
 }
 
+// managedClaudeSelectionReport is the report of a relogin that selected a new
+// managed login. UserSettingsReferenceWritten and BackupID say that it also
+// pointed the real user settings at that login and which switch backup holds
+// what they named before (pointAbsentClaudeUserSettings).
+type managedClaudeSelectionReport struct {
+	managedClaudeReloginReport
+	UserSettingsReferenceWritten bool   `json:"user_settings_reference_written,omitempty"`
+	BackupID                     string `json:"backup_id,omitempty"`
+}
+
 func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name, scope string, stage claudeNativeLoginStage) int {
 	scope, err := app.namedClaudeReloginScope(ctx, name, scope)
 	if err != nil {
@@ -45,15 +55,23 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
+	// The managed login is the account's, not a bound directory's: the
+	// isolation values a directory's mise fragment exported are not this
+	// login's overrides, and the user settings it may point are the real
+	// home's (applyGlobalScope).
+	app.applyGlobalScope()
 	ctx = browserHandoffContext(ctx, opts.Format)
 	if err := app.reloginManagedClaude(ctx, name, stage, app.allowsManagedChromeEnrollment(opts)); err != nil {
 		return finish(opts, err)
 	}
-	backupID := app.pointUnsetClaudeUserSettings(ctx, opts, name)
+	backupID := app.pointAbsentClaudeUserSettings(ctx, opts, name)
 	if opts.Format == formatJSON {
-		return encodeJSON(managedClaudeReloginReport{
-			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: name,
-			Scope: constants.ReloginScopeSharedRun, Status: constants.ReloginStatusApplied,
+		return encodeJSON(managedClaudeSelectionReport{
+			managedClaudeReloginReport: managedClaudeReloginReport{
+				SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: name,
+				Scope: constants.ReloginScopeSharedRun, Status: constants.ReloginStatusApplied,
+			},
+			UserSettingsReferenceWritten: backupID != "", BackupID: backupID,
 		})
 	}
 	reportf("Selected the new Claude shared-config login for claude/%s.", name)
@@ -63,33 +81,61 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 	return constants.ExitOK
 }
 
-// pointUnsetClaudeUserSettings points the real Claude user settings at the
+// pointAbsentClaudeUserSettings points the real Claude user settings at the
 // managed login a re-login of kae's current Claude account has just selected,
 // while they have no credential directory entry yet, and returns the switch's
-// backup ID (docs/CLI.md § Named Claude relogin). It runs the switch kae use
-// claude <account> runs, so the Claude tool lock, the account's shared native
-// lease, the backup, the refusal of a value kae did not write, the real-home
-// record and the restore on failure are that switch's. An entry that exists,
-// the empty value a restore writes included, another account and a global
-// isolated selection, under which ordinary terminals do not read the real
-// home, are left alone. A switch that fails is a warning naming kae use
-// claude, which leaves the re-login's exit code as it is.
-func (app *App) pointUnsetClaudeUserSettings(ctx context.Context, opts commonOpts, name string) string {
-	st, err := app.loadState()
-	if err != nil || st.Active[constants.ToolClaude] != name || st.Synced[constants.ToolClaude] != "" {
+// backup ID, "" when it wrote nothing (docs/CLI.md § Named Claude relogin). It
+// runs the switch kae use claude <account> runs, so the Claude tool lock, the
+// account's shared native lease, the backup, the refusal of a value kae did not
+// write, the real-home record and the restore on failure are that switch's; the
+// conditions are checked again under that lock (absentClaudeUserSettings). An
+// entry that exists, the empty value a restore writes included, another
+// account and a global isolated selection, under which ordinary terminals do
+// not read the real home, are left alone. A switch that fails is a warning,
+// which leaves the re-login's exit code as it is.
+//
+// It skips what runSwitch adds around buildSwitch: the account-move approval
+// offer, the teardown of a global isolation (there is none here), the resident
+// reconcile (Claude holds none) and the login-mismatch notice (the account
+// does not change).
+func (app *App) pointAbsentClaudeUserSettings(ctx context.Context, opts commonOpts, name string) string {
+	if app.absentClaudeUserSettings(name) != nil {
 		return ""
 	}
-	if ref, err := app.readClaudeUserSettingsRef(); err != nil || ref.Present {
+	// A settings file the writer refuses (a link, another hard link, another
+	// owner) stops kae use the same way, so its reason is the remedy. The
+	// directory only fills the value the check encodes.
+	if _, err := app.planClaudeUserSettingsWrite(app.Paths.ClaudeSharedRunDir(name)); err != nil {
+		warnf("the new managed login of claude/%s is selected, but ordinary Claude terminals do not use it yet: %v", name, err)
 		return ""
 	}
 	opts.DryRun = false
+	ctx = withSwitchPrecondition(ctx, func() error { return app.absentClaudeUserSettings(name) })
 	report, err := buildSwitch(ctx, app, opts, constants.ToolClaude, name)
-	if err != nil {
+	switch {
+	case errors.Is(err, errSwitchPreconditionChanged):
+		return ""
+	case err != nil:
 		warnf("the new managed login of claude/%s is selected, but ordinary Claude terminals do not use it yet: %v; to point them at it, run: %s",
 			name, err, claudeManagedUseCommand(name))
 		return ""
 	}
 	return report.BackupID
+}
+
+// absentClaudeUserSettings is nil while a re-login of name may point the real
+// user settings at its managed login: name is kae's current Claude account,
+// Claude has no global isolated selection and the settings have no credential
+// directory entry. Settings kae cannot read count as having one.
+func (app *App) absentClaudeUserSettings(name string) error {
+	st, err := app.loadState()
+	if err != nil || st.Active[constants.ToolClaude] != name || st.Synced[constants.ToolClaude] != "" {
+		return errSwitchPreconditionChanged
+	}
+	if ref, err := app.readClaudeUserSettingsRef(); err != nil || ref.Present {
+		return errSwitchPreconditionChanged
+	}
+	return nil
 }
 
 func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested string) (string, error) {
@@ -152,7 +198,7 @@ func (app *App) namedClaudeReloginScopes(ctx context.Context) (scopes []string, 
 }
 
 // claudeNamedReloginSelectsManaged reports whether the named Claude relogin
-// outside a bound directory selects the account's managed login: wherever
+// selects the account's managed login, in a bound directory as well: wherever
 // that relogin can run, and while the real user settings name a managed
 // login, which the ordinary terminal then reads and whose global counterpart
 // refuseUnreadClaudeGlobalLogin refuses. There a relogin that cannot run says
@@ -171,12 +217,25 @@ func (app *App) claudeManagedReloginAvailable() bool {
 
 // managedClaudeReloginBlocked is what stops the managed Claude relogin here:
 // a platform other than macOS, or the authentication overrides and policy
-// substitutions checkClaudeNativeLaunchEnvironment refuses.
+// substitutions checkClaudeNativeLaunchEnvironment refuses. It reads the
+// environment the relogin runs under (runNamedClaudeRelogin): the isolation
+// values a bound directory's mise fragment exported are kae's own, not
+// overrides of the account's managed login, and stay out of it.
 func (app *App) managedClaudeReloginBlocked() error {
 	if app.Env.GOOS != "darwin" {
 		return errf(constants.ExitUnsupported, "browser login verification requires macOS")
 	}
-	return app.checkClaudeNativeLaunchEnvironment()
+	return app.globalScopedView().checkClaudeNativeLaunchEnvironment()
+}
+
+// globalScopedView is app with applyGlobalScope applied, leaving app as it is.
+func (app *App) globalScopedView() *App {
+	if app.globalScope {
+		return app
+	}
+	scoped := *app
+	scoped.applyGlobalScope()
+	return &scoped
 }
 
 // managedClaudeReloginEnvironment is managedClaudeReloginBlocked, saying while

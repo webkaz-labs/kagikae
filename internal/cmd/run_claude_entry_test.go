@@ -137,6 +137,8 @@ func TestRunSharedClaudeEntryReachesAClaudeTheChildStarts(t *testing.T) {
 	}{
 		{"child", []string{"sh", "-c", "claude --print hi"}},
 		{"grandchild", []string{"sh", "-c", `sh -c "claude --print hi"`}},
+		// The entry gives the login's directory back to a claude whose shell dropped it.
+		{"without CLAUDE_CONFIG_DIR", []string{"sh", "-c", "unset CLAUDE_CONFIG_DIR; claude --print hi"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
@@ -160,6 +162,9 @@ func TestRunSharedClaudeEntryReachesAClaudeTheChildStarts(t *testing.T) {
 				}
 				if !starts[0].credSet || canonicalPath(t, starts[0].cred) != want {
 					t.Errorf("claude's %s = %q, want %s", claudeadapter.EnvSecureStorageDir, starts[0].cred, want)
+				}
+				if !starts[0].configSet || canonicalPath(t, starts[0].config) != want {
+					t.Errorf("claude's CLAUDE_CONFIG_DIR = %q (set: %v), want the login's directory %s", starts[0].config, starts[0].configSet, want)
 				}
 				if rest := withoutSettings(starts[0].args); !slices.Equal(rest, []string{"--print", "hi"}) {
 					t.Errorf("claude's own arguments changed: %q", starts[0].args)
@@ -349,6 +354,40 @@ func TestClaudeRunEntryKeepsOrRefusesClaudeConfigDir(t *testing.T) {
 	starts := claude.starts(t)
 	if len(starts) != 1 || starts[0].config != own || starts[0].cred != login {
 		t.Errorf("claude started as %+v, want %s=%s kept and the run's login", starts, config, own)
+	}
+
+	// Unset or empty, it becomes the login's directory, where the run's child runs.
+	for _, unset := range [][]string{{home}, {home, config + "="}} {
+		code, out = startEntry(t, entry, markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), os.Getpid(), unset...))
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	if starts := claude.starts(t)[1:]; len(starts) != 2 || starts[0].config != login || starts[1].config != login {
+		t.Errorf("claude started as %+v, want %s=%s", starts, config, login)
+	}
+
+	// The login's directory is a kae-owned home, and the run's own: it stays.
+	managed := filepath.Join(app.Paths.ClaudeSharedRunDir("main"), "generation")
+	code, out = startEntry(t, entry, markEnv(entry, claude.path(), managed, filepath.Join(claude.bin, "claude"), os.Getpid(),
+		home, config+"="+managed))
+	mustExit(t, constants.ExitOK, code, out)
+	if starts := claude.starts(t)[3:]; len(starts) != 1 || starts[0].config != managed || starts[0].cred != managed {
+		t.Errorf("claude started as %+v, want %s=%s and the login kept", starts, config, managed)
+	}
+}
+
+// After the run has ended, the entry drops a CLAUDE_CONFIG_DIR that still names the
+// run's login, as it drops the credential variable; the user's own value stays.
+func TestClaudeRunEntryWithoutARunDropsTheLoginsDirectory(t *testing.T) {
+	_, entry, claude := entryFixture(t)
+	login, own := t.TempDir(), t.TempDir()
+	config := isolationEnvVar(constants.ToolClaude)
+	for _, value := range []string{login, own} {
+		code, out := startEntry(t, entry, markEnv(entry, claude.path(), login, filepath.Join(claude.bin, "claude"), endedPID(t), config+"="+value))
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	starts := claude.starts(t)
+	if len(starts) != 2 || starts[0].configSet || starts[1].config != own {
+		t.Errorf("claude started as %+v, want no %s for the ended run's login and %s kept", starts, config, own)
 	}
 }
 
@@ -648,13 +687,17 @@ func TestRunSharedClaudeProfileStartsAnotherChild(t *testing.T) {
 	})
 }
 
-// A claude that bypasses the entry and changes ~/.claude.json is not seen while it
-// runs; after the child kae writes the identity back and warns, without changing
-// the child's exit code and without printing a token.
+// Under the user's own CLAUDE_CONFIG_DIR, a claude that changes the identity in that
+// directory is not seen while it runs; after the child kae writes the identity back
+// and warns that the run's claude most likely changed it, without changing the
+// child's exit code and without printing a token.
 func TestRunSharedClaudeWarnsWhenTheIdentityChanged(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		f := newRunClaudeFixture(t, env, "main", "side")
-		path := filepath.Join(f.app.Env.Home, ".claude.json")
+		own := t.TempDir()
+		path := filepath.Join(own, ".claude.json")
+		writeFile(t, path, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "side-uuid@example.com")+`}`)
+		withUserClaudeConfig(f.app, own)
 		before := readFile(t, path)
 		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
 			writeFile(t, path, `{"oauthAccount":`+claudeOAuthAccount("stranger-uuid", "stranger@example.com")+`}`)
@@ -665,7 +708,7 @@ func TestRunSharedClaudeWarnsWhenTheIdentityChanged(t *testing.T) {
 		})
 		mustExit(t, 3, code, out+stderr)
 		noSecrets(t, out+stderr)
-		if !strings.Contains(stderr, "~/.claude.json changed while the child ran") || !strings.Contains(stderr, "claude/main") {
+		if !strings.Contains(stderr, path+" changed while the child ran") || !strings.Contains(stderr, "claude/main most likely changed it") {
 			t.Errorf("no warning for the changed identity: %q", stderr)
 		}
 		if got, want := oauthAccountOf(t, readFile(t, path)), oauthAccountOf(t, before); got != want {
@@ -678,7 +721,7 @@ func TestRunSharedClaudeWarnsWhenTheIdentityChanged(t *testing.T) {
 			return runRun(context.Background(), f.app, commonOpts{Format: formatText}, runModeShared, constants.ToolClaude, "main", []string{"sh"})
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
-		if strings.Contains(stderr, "~/.claude.json changed") {
+		if strings.Contains(stderr, "changed while the child ran") {
 			t.Errorf("a run that changed nothing warned: %q", stderr)
 		}
 	})

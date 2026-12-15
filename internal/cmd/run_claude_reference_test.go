@@ -1,7 +1,7 @@
 package cmd
 
-// kae run -s claude points the child alone at the account's managed login and writes
-// no global login (docs/CLI.md § kae run Semantics). codex's `run -s` still copies
+// kae run -s claude points the child alone at the account's managed login, runs it in
+// that login's directory and writes no global login (docs/CLI.md § kae run Semantics). codex's `run -s` still copies
 // the snapshot in and recaptures it (run_shared_test.go).
 
 import (
@@ -165,6 +165,14 @@ func TestRunSharedClaudePointsOnlyTheChildAtTheManagedLogin(t *testing.T) {
 				if v, ok := envValue(got.env, claudeadapter.EnvSecureStorageDir); !ok || canonicalPath(t, v) != want {
 					t.Errorf("the child's %s = %q (set: %v), want %s", claudeadapter.EnvSecureStorageDir, v, ok, want)
 				}
+				if v, ok := envValue(got.env, isolationEnvVar(constants.ToolClaude)); !ok || canonicalPath(t, v) != want {
+					t.Errorf("the child's CLAUDE_CONFIG_DIR = %q (set: %v), want main's managed login %s", v, ok, want)
+				}
+				// Prepared as a shared-config launch prepares it: saved projects are
+				// shared with the normal Claude home.
+				if info, err := os.Lstat(filepath.Join(want, "projects")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+					t.Errorf("the login's directory does not link the shared projects: %v", err)
+				}
 				if v, ok := envValue(got.env, constants.EnvKaeClaudeRunAccount); !ok || !strings.HasPrefix(v, "main:") {
 					t.Errorf("the child's %s = %q (set: %v), want main's scope", constants.EnvKaeClaudeRunAccount, v, ok)
 				}
@@ -199,19 +207,70 @@ func TestRunSharedClaudeNeedsAManagedLogin(t *testing.T) {
 	})
 }
 
-// ~/.claude.json holds the identity ordinary claude shows. A child that rewrites it
-// gets it back from the backup; a child that leaves it alone does not see the file
-// written at all.
-func TestRunSharedClaudeRestoresOnlyAnIdentityTheChildChanged(t *testing.T) {
+// withUserClaudeConfig gives app the user's own CLAUDE_CONFIG_DIR.
+func withUserClaudeConfig(app *App, dir string) {
+	key := isolationEnvVar(constants.ToolClaude)
+	getenv, lookup := app.Env.Getenv, app.Env.LookupEnv
+	app.Env.Getenv = func(name string) string {
+		if name == key {
+			return dir
+		}
+		return getenv(name)
+	}
+	app.Env.LookupEnv = func(name string) (string, bool) {
+		if name == key {
+			return dir, true
+		}
+		if lookup == nil {
+			value := getenv(name)
+			return value, value != ""
+		}
+		return lookup(name)
+	}
+}
+
+// In the login's directory the child's claude keeps its account record there, so
+// kae writes nothing back: a change another process makes to ~/.claude.json while
+// the child runs, such as a /login in another terminal, stays, without a warning.
+func TestRunSharedClaudeLeavesClaudeJSONToOtherWriters(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		f := newRunClaudeFixture(t, env, "main", "side")
 		path := filepath.Join(f.app.Env.Home, ".claude.json")
-		before := readFile(t, path)
+		other := `{"oauthAccount":` + claudeOAuthAccount("stranger-uuid", "stranger@example.com") + `,"projects":{}}`
 
 		code, out, stderr, _ := f.run(t, commonOpts{Format: formatText}, []string{"claude"}, func() {
+			writeFile(t, path, other)
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if got := readFile(t, path); got != other {
+			t.Errorf("kae rewrote another process's ~/.claude.json: %s, want %s", got, other)
+		}
+		if strings.Contains(stderr, "changed while the child ran") {
+			t.Errorf("a run in the login's directory warned about ~/.claude.json: %q", stderr)
+		}
+	})
+}
+
+// With the user's own CLAUDE_CONFIG_DIR the child keeps it, and the identity in that
+// directory, which ordinary Claude reads too, is the run's to put back: a child that
+// rewrites it gets it back from the backup; a child that leaves it alone does not see
+// the file written at all.
+func TestRunSharedClaudeRestoresOnlyAnIdentityTheChildChanged(t *testing.T) {
+	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+		f := newRunClaudeFixture(t, env, "main", "side")
+		own := t.TempDir()
+		path := filepath.Join(own, ".claude.json")
+		writeFile(t, path, `{"oauthAccount":`+claudeOAuthAccount("side-uuid", "side-uuid@example.com")+`,"projects":{}}`)
+		withUserClaudeConfig(f.app, own)
+		before := readFile(t, path)
+
+		code, out, stderr, got := f.run(t, commonOpts{Format: formatText}, []string{"claude"}, func() {
 			writeFile(t, path, `{"oauthAccount":`+claudeOAuthAccount("stranger-uuid", "stranger@example.com")+`,"projects":{}}`)
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
+		if v, set := envValue(got.env, isolationEnvVar(constants.ToolClaude)); set && v != own {
+			t.Errorf("the child's CLAUDE_CONFIG_DIR = %q, want the user's own %s kept", v, own)
+		}
 		// Only the identity goes back: the rest of the file is the child's to change.
 		if got, want := oauthAccountOf(t, readFile(t, path)), oauthAccountOf(t, before); got != want {
 			t.Errorf("the identity the child rewrote was not restored: %s, want %s", got, want)

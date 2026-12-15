@@ -71,6 +71,16 @@ func claudeReloginGuide(account string) message {
 	return l10n.Bare(msgf("to sign in again, run: kae relogin claude %s", account))
 }
 
+// claudeAutomaticCheckCommand is the command that resolves an automatic Claude
+// check of account with reason: kae use claude when the user settings name an
+// earlier generation, else the account's re-login.
+func claudeAutomaticCheckCommand(account string, reason constants.ReloginAutomaticCheckReason) string {
+	if reason == constants.ReloginAutomaticReferenceStale {
+		return claudeManagedUseCommand(account)
+	}
+	return claudeReloginCommand(account)
+}
+
 // claudeManagedReloginGuide is claudeReloginGuide for the managed re-login of
 // the active account. With moveOrdinary (loginRoute.moveOrdinary) it adds the
 // switch that points ordinary terminals at the managed login it renews.

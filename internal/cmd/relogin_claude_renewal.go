@@ -326,7 +326,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 				binding = claudeLoginRejectedBinding(owner, revision)
 			}
 		}
-		app.recordClaudeRenewalRejection(name, rejected, expectedIdentity, binding)
+		app.recordClaudeRenewalRejection(name, rejected, expectedIdentity, binding, false)
 		return claudeRenewalOutcome{Status: constants.ReloginWatchReloginNeeded, Rejected: rejected}, nil
 	}
 	if namespaceVerified(ctx) && verify(ctx, true) {
@@ -340,15 +340,16 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 }
 
 // recordClaudeRenewalRejection keeps the latest rejection for name in
-// state.json, with the identity digest the reports leave out.
-func (app *App) recordClaudeRenewalRejection(name string, rejected *claudeRenewalRejection, identity, binding string) {
+// state.json, with the identity digest the reports leave out. fromStatus
+// marks one read from a signed-out official status (state.ClaudeRenewalRejection).
+func (app *App) recordClaudeRenewalRejection(name string, rejected *claudeRenewalRejection, identity, binding string, fromStatus bool) {
 	_, err := app.mutateState(func(st *state.State) {
 		if st.ClaudeRenewalRejections == nil {
 			st.ClaudeRenewalRejections = map[string]state.ClaudeRenewalRejection{}
 		}
 		st.ClaudeRenewalRejections[name] = state.ClaudeRenewalRejection{
 			At: app.Now().UTC(), AccessExpiresAt: rejected.AccessExpiresAt, LoginEndsAt: rejected.LoginEndsAt, IdentityDigest: identity,
-			Binding: binding,
+			Binding: binding, FromStatus: fromStatus,
 		}
 	})
 	if err != nil {

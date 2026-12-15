@@ -3130,7 +3130,8 @@ not read the item leaves it unchanged. A newer revision is not proof on its
 own, because Claude Code also rewrites the item at each ordinary token
 renewal; so a rejection recorded this way is not final. Each later pass of
 the account reads the official status again, and a signed-in status for the
-same item revision withdraws the rejection. A client that prints the status and
+same item revision withdraws the rejection, with the browser handoff it asked
+for unless the deadline it reads is within seven days. A client that prints the status and
 then exits non-zero counts the same. Otherwise the row is `unavailable` with
 `signed_out_unverified`. The check reads only the selected item's revision,
 as a pass that reads a deadline does and no more often; a status that fails

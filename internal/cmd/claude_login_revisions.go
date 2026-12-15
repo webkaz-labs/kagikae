@@ -10,6 +10,7 @@ import (
 	"time"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
@@ -50,7 +51,9 @@ func claudeServiceDigest(service string) string {
 
 // claudeSignOutConfirmed reports whether revision, the item revision of
 // generation home of account that an official status just reported signed
-// out, is newer than the latest revision kae recorded for that generation.
+// out, is newer than the latest revision kae recorded for that generation
+// when it read a signed-in deadline. A use entry is skipped: kae use records
+// the revision without reading the status, so it may be the signed-out one.
 // Claude Code rewrites the item when it signs a login out; a status that
 // could not read the item leaves the revision kae last saw. No entry, or a
 // file kae cannot read, confirms nothing. It reads without the lock: writers
@@ -67,7 +70,7 @@ func (app *App) claudeSignOutConfirmed(account, home string, revision keychain.L
 	place := claudeManagedRevisionPlace(account, home)
 	service := claudeServiceDigest(claudeadapter.NativeConfigKeychainNamespace(home))
 	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
-		if r := ledger.Revisions[i]; r.Place == place {
+		if r := ledger.Revisions[i]; r.Place == place && r.Observer != constants.ClaudeRevisionObserverUse {
 			return r.Service == service && !r.Modified.IsZero() && r.Modified.Before(revision.Modified.UTC())
 		}
 	}

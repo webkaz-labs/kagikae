@@ -21,26 +21,37 @@ const fixtureOldClaudeNativeStoreName = "store-fedcba9876543210fedcba9876543210"
 
 // A signed-out status records a rejection, and so starts the browser
 // re-login, only with a named configuration directory, an unchanged revision
-// and a revision newer than kae last recorded (docs/CLI.md § Automatic login
-// maintenance).
+// and a revision newer than kae last recorded from a signed-in deadline
+// (docs/CLI.md § Automatic login maintenance).
 func TestScheduledClaudeSignOutRecordsARejectionOnlyWithEvidence(t *testing.T) {
-	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)}
+	base := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)}
+	older := base.Modified.Add(-time.Hour)
+	type entry struct {
+		observer string
+		modified time.Time
+	}
 	for _, tc := range []struct {
 		name     string
 		err      error
-		recorded *time.Time // the latest recorded revision time, nil for none
+		recorded []entry // the revision record, oldest first
+		changed  bool    // the item revision changes during the status
 		rejected bool
 	}{
-		{name: "older recorded revision", err: claude.ErrSignedOut, recorded: new(revision.Modified.Add(-time.Hour)), rejected: true},
+		{name: "older recorded revision", err: claude.ErrSignedOut, recorded: []entry{{constants.ClaudeRevisionObserverWatch, older}}, rejected: true},
 		{name: "no recorded revision", err: claude.ErrSignedOut},
-		{name: "same recorded revision", err: claude.ErrSignedOut, recorded: new(revision.Modified)},
-		{name: "configuration directory not named", err: claude.ErrSignedOutUnconfirmed, recorded: new(revision.Modified.Add(-time.Hour))},
+		{name: "same recorded revision", err: claude.ErrSignedOut, recorded: []entry{{constants.ClaudeRevisionObserverWatch, base.Modified}}},
+		{name: "configuration directory not named", err: claude.ErrSignedOutUnconfirmed, recorded: []entry{{constants.ClaudeRevisionObserverWatch, older}}},
+		{name: "revision changes during the status", err: claude.ErrSignedOut, recorded: []entry{{constants.ClaudeRevisionObserverWatch, older}}, changed: true},
+		// kae use records the revision without reading the status.
+		{name: "kae use recorded the signed-out revision", err: claude.ErrSignedOut, recorded: []entry{
+			{constants.ClaudeRevisionObserverWatch, older}, {constants.ClaudeRevisionObserverUse, base.Modified},
+		}, rejected: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app, capture, home, stage, attempts := scheduledClaudeBrowserFixture(t, revision)
-			if tc.recorded != nil {
-				app.noteClaudeManagedRevision(capture.Name, home, constants.ClaudeRevisionObserverWatch,
-					keychain.LoginItemRevision{Identity: revision.Identity, Modified: *tc.recorded})
+			revision := base
+			app, capture, home, stage, attempts := scheduledClaudeBrowserFixture(t, &revision)
+			for _, e := range tc.recorded {
+				app.noteClaudeManagedRevision(capture.Name, home, e.observer, keychain.LoginItemRevision{Identity: base.Identity, Modified: e.modified})
 			}
 			schedule := &claudeBrowserSchedule{
 				configuredData: app.Paths.DataDir, capture: capture,
@@ -49,22 +60,27 @@ func TestScheduledClaudeSignOutRecordsARejectionOnlyWithEvidence(t *testing.T) {
 					if err := check(ctx); err != nil {
 						t.Fatal(err)
 					}
+					if tc.changed {
+						revision.Modified = revision.Modified.Add(time.Second)
+					}
 					return claude.LoginDeadline{}, tc.err
 				},
 			}
 			status := claudeScheduledBrowserStatus(app.reloginManagedClaudeWithSchedule(t.Context(), capture.Name, stage, false, schedule))
 			owner := app.claudeDeadlineOwner(t.Context(), capture, home)
-			recorded := app.claudeLoginRejected(capture.Name, owner, revision)
+			recorded := app.claudeLoginRejected(capture.Name, owner, base)
 			observed := claudePassObservation{rejected: schedule.observed.rejected, signedOutUnverified: schedule.observed.signedOutUnverified}
 			check := claudeAutomaticCheck(capture.Name, status, observed, app.Now())
 			if tc.rejected {
-				if status != constants.ReloginWatchReloginNeeded || !recorded || *attempts != 1 || check.Reason != constants.ReloginAutomaticLoginRejected {
+				if status != constants.ReloginWatchReloginNeeded || !recorded || !app.claudeRejectionFromStatus(capture.Name) ||
+					*attempts != 1 || check.Reason != constants.ReloginAutomaticLoginRejected {
 					t.Fatalf("status %s, recorded %v, attempts %d, check %+v", status, recorded, *attempts, check)
 				}
 				return
 			}
-			if status != constants.ReloginWatchUnavailable || recorded || *attempts != 0 || check.Reason != constants.ReloginAutomaticSignedOutUnverified {
-				t.Fatalf("status %s, recorded %v, attempts %d, check %+v", status, recorded, *attempts, check)
+			if status != constants.ReloginWatchUnavailable || app.claudeRejectionBinding(capture.Name) != "" || *attempts != 0 ||
+				check.Reason != constants.ReloginAutomaticSignedOutUnverified {
+				t.Fatalf("status %s, rejection %q, attempts %d, check %+v", status, app.claudeRejectionBinding(capture.Name), *attempts, check)
 			}
 			_, text := captureStdout(t, func() int { printAutomaticChecks(constants.ToolClaude, []automaticAccountCheck{check}); return 0 })
 			if !strings.Contains(text, "Claude Code reported the login of claude/main signed out, which kae could not confirm; to sign in again, run: kae relogin claude main") {
@@ -74,10 +90,65 @@ func TestScheduledClaudeSignOutRecordsARejectionOnlyWithEvidence(t *testing.T) {
 	}
 }
 
+// A rejection read from a signed-out status is read again on the next check:
+// a signed-out status keeps it, a signed-in status for the same revision
+// withdraws it.
+func TestScheduledClaudeStatusRejectionIsReadAgain(t *testing.T) {
+	for _, signedIn := range []bool{false, true} {
+		t.Run(map[bool]string{false: "still signed out", true: "signed in"}[signedIn], func(t *testing.T) {
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)}
+			app, capture, home, stage, _ := scheduledClaudeBrowserFixture(t, &revision)
+			app.noteClaudeManagedRevision(capture.Name, home, constants.ClaudeRevisionObserverWatch,
+				keychain.LoginItemRevision{Identity: revision.Identity, Modified: revision.Modified.Add(-time.Hour)})
+			reads := 0
+			pass := func(answer func() (claude.LoginDeadline, error)) string {
+				schedule := &claudeBrowserSchedule{
+					configuredData: app.Paths.DataDir, capture: capture,
+					allowed: func(context.Context) bool { return true },
+					observe: func(ctx context.Context, _ string, _ adapter.Env, _ string, check func(context.Context) error) (claude.LoginDeadline, error) {
+						reads++
+						if err := check(ctx); err != nil {
+							t.Fatal(err)
+						}
+						return answer()
+					},
+				}
+				return claudeScheduledBrowserStatus(app.reloginManagedClaudeWithSchedule(t.Context(), capture.Name, stage, false, schedule))
+			}
+			signedOut := func() (claude.LoginDeadline, error) { return claude.LoginDeadline{}, claude.ErrSignedOut }
+			if got := pass(signedOut); got != constants.ReloginWatchReloginNeeded || app.claudeRejectionBinding(capture.Name) == "" {
+				t.Fatalf("first pass: %s", got)
+			}
+			second := signedOut
+			if signedIn {
+				second = func() (claude.LoginDeadline, error) {
+					return claude.LoginDeadline{Reported: true, Latest: app.Now().Add(30 * 24 * time.Hour)}, nil
+				}
+			}
+			got := pass(second)
+			if reads != 2 {
+				t.Fatalf("the second pass did not read the status again: %d reads", reads)
+			}
+			if signedIn != (app.claudeRejectionBinding(capture.Name) == "") {
+				t.Fatalf("signed in %v: status %s, rejection %q", signedIn, got, app.claudeRejectionBinding(capture.Name))
+			}
+			// A not-due login loses the handoff the rejection asked for; the
+			// first attempt's retry wait may still hold the account.
+			retries, err := app.readWatchRetries(t.Context(), reloginWatchBrowserFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pending := retries.ClaudeBrowserTarget[capture.Name] != ""; signedIn == pending || signedIn && got == constants.ReloginWatchReloginNeeded {
+				t.Fatalf("signed in %v: status %s, handoff kept %v", signedIn, got, pending)
+			}
+		})
+	}
+}
+
 // scheduledClaudeBrowserFixture prepares a selected managed login of main with
-// a ready dedicated profile, Keychain revision lookups that answer revision,
+// a ready dedicated profile, Keychain revision lookups that answer *revision,
 // and a stage that counts browser attempts, each ending at the user handoff.
-func scheduledClaudeBrowserFixture(t *testing.T, revision keychain.LoginItemRevision) (*App, account.Account, string, func(context.Context, string, adapter.Env, string, func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error), *int) {
+func scheduledClaudeBrowserFixture(t *testing.T, revision *keychain.LoginItemRevision) (*App, account.Account, string, func(context.Context, string, adapter.Env, string, func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error), *int) {
 	t.Helper()
 	stubClaudeDeadlineRevisionFromSelected(t)
 	stubChromeForeground(t, func(context.Context, string, string, func(context.Context) bool) bool {
@@ -111,7 +182,7 @@ func scheduledClaudeBrowserFixture(t *testing.T, revision keychain.LoginItemRevi
 	writeFile(t, filepath.Join(selected, ".claude.json"), `{"oauthAccount":`+record+`}`)
 	savedReader := selectedClaudeBrowserRevision
 	t.Cleanup(func() { selectedClaudeBrowserRevision = savedReader })
-	selectedClaudeBrowserRevision = func(context.Context, *App, string) (keychain.LoginItemRevision, error) { return revision, nil }
+	selectedClaudeBrowserRevision = func(context.Context, *App, string) (keychain.LoginItemRevision, error) { return *revision, nil }
 	const approval = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
 	stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded, true)
 	attempts := new(int)
@@ -258,14 +329,17 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := claudeStatuslineLoginNote(t.Context(), app.Paths, app.Env.Home, "main", now); got != tc.want {
+			env := adapter.Env{Home: app.Env.Home, Getenv: func(string) string { return "" }}
+			if got := claudeStatuslineLoginNote(t.Context(), app.Paths, env, constants.ClaudeLaunchScopeTemporaryShared, "main", now); got != tc.want {
 				t.Fatalf("note = %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestClaudeStatuslineUsesManagedLogin(t *testing.T) {
+// The note names the account whose managed login the session runs on: in an
+// ordinary terminal the one the user settings name, not the label's.
+func TestClaudeStatuslineMaintainedAccount(t *testing.T) {
 	app := testApp(t, nil)
 	env := adapter.Env{Home: app.Env.Home, Getenv: func(string) string { return "" }}
 	settings := filepath.Join(env.Home, ".claude", claudeUserSettingsName)
@@ -274,14 +348,14 @@ func TestClaudeStatuslineUsesManagedLogin(t *testing.T) {
 	for _, tc := range []struct {
 		scope    string
 		settings string
-		want     bool
+		want     string
 	}{
-		{scope: constants.ClaudeLaunchScopeTemporaryShared, want: true},
-		{scope: constants.ClaudeLaunchScopeManagedLogin, want: true},
+		{scope: constants.ClaudeLaunchScopeTemporaryShared, want: "side"},
+		{scope: constants.ClaudeLaunchScopeManagedLogin, want: "side"},
 		{scope: constants.ClaudeLaunchScopeAccountStore},
 		{scope: constants.ClaudeLaunchScopeUnmanaged},
 		{scope: constants.ClaudeLaunchScopeDirectShared},
-		{scope: constants.ClaudeLaunchScopeDirectShared, settings: `{"env":{"` + claude.EnvSecureStorageDir + `":"` + managed + `"}}`, want: true},
+		{scope: constants.ClaudeLaunchScopeDirectShared, settings: `{"env":{"` + claude.EnvSecureStorageDir + `":"` + managed + `"}}`, want: "main"},
 		{scope: constants.ClaudeLaunchScopeDirectShared, settings: `{"env":{"` + claude.EnvSecureStorageDir + `":"/elsewhere/store"}}`},
 	} {
 		if tc.settings != "" {
@@ -289,8 +363,8 @@ func TestClaudeStatuslineUsesManagedLogin(t *testing.T) {
 		} else {
 			_ = os.Remove(settings)
 		}
-		if got := claudeStatuslineUsesManagedLogin(app.Paths, env, tc.scope); got != tc.want {
-			t.Errorf("scope %s, settings %q: %v", tc.scope, tc.settings, got)
+		if got := claudeStatuslineMaintainedAccount(app.Paths, env, tc.scope, "side"); got != tc.want {
+			t.Errorf("scope %s, settings %q: %q", tc.scope, tc.settings, got)
 		}
 	}
 }

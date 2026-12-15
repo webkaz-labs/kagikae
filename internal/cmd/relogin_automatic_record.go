@@ -213,7 +213,7 @@ func printAutomaticChecks(tool string, checks []automaticAccountCheck) {
 		case constants.ReloginAutomaticSignedOutUnverified:
 			reportMessage(msgf("Claude Code reported the login of claude/%s signed out, which kae could not confirm; %s", check.Account, claudeReloginGuide(check.Account)))
 		case constants.ReloginAutomaticReferenceStale:
-			reportMessage(msgf("The Claude user settings still name an earlier login of claude/%s than the selected one; to point them at the selected login, run: %s", check.Account, claudeManagedUseCommand(check.Account)))
+			reportMessage(msgf("The Claude user settings still name an earlier login of claude/%s than the selected one; to point them at the selected login, run: %s", check.Account, claudeAutomaticCheckCommand(check.Account, check.Reason)))
 		}
 	}
 }

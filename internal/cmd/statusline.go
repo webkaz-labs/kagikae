@@ -99,8 +99,8 @@ func claudeStatuslineParts(ctx context.Context, p paths.Paths, env adapter.Env, 
 		summary = withStatuslineWarning(label, summary)
 	}
 	warning = cmp.Or(claudeStatuslineWarning(ctx, p, env, now), mismatch)
-	if warning == "" && claudeStatuslineUsesManagedLogin(p, env, ownScope) {
-		warning = claudeStatuslineLoginNote(ctx, p, env.Home, account, now)
+	if warning == "" {
+		warning = claudeStatuslineLoginNote(ctx, p, env, ownScope, account, now)
 	}
 	return summary, warning, err
 }

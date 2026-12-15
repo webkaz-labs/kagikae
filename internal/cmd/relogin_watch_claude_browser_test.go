@@ -282,6 +282,13 @@ func TestScheduledClaudePassObservesSelectedDeadlineWithoutBrowser(t *testing.T)
 			if retries, err := app.readWatchRetries(t.Context(), reloginWatchBrowserFile); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("a deadline observation touched browser reservations: %+v, %v", retries, err)
 			}
+			if tc.name == "shared account" {
+				// A login in use keeps its deadline in the check record.
+				record := app.readAutomaticChecks(t.Context(), constants.ToolClaude)
+				if len(record.Accounts) != 1 || !record.Accounts[0].LoginExpiresAt.Equal(deadline) {
+					t.Fatalf("check record of a login in use = %+v", record)
+				}
+			}
 			if tc.name == "no profile" {
 				// A second pass overwrites the account's row instead of adding one.
 				checkClaudePassRecord(t, app, capture.Name, now, deadline)

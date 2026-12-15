@@ -100,29 +100,47 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		}
 		return nil
 	}
-	if app.claudeLoginRejected(name, proof.owner, proof.revision) {
-		// The official status of a rejected login is not needed: the
-		// rejection makes it due now, as a deadline within the lead time does.
-		observedAt := app.Now().UTC()
-		current := func(ctx context.Context) bool {
-			return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
-		}
+	// A rejection makes the login due now, as a deadline within the lead
+	// time does, so its official status is not needed; one the pass read
+	// from a signed-out status is read again, and a signed-in status for the
+	// same item revision withdraws it.
+	rejected := func(current func(context.Context) bool) (scheduledClaudeDeadline, error) {
 		if !current(ctx) {
 			return scheduledClaudeDeadline{}, os.ErrInvalid
 		}
 		schedule.observed = scheduledClaudeDeadline{rejected: true, revision: proof.revision, current: current}
 		return schedule.observed, nil
 	}
+	wasRejected := app.claudeLoginRejected(name, proof.owner, proof.revision)
+	if wasRejected && !app.claudeRejectionFromStatus(name) {
+		observedAt := app.Now().UTC()
+		return rejected(func(ctx context.Context) bool {
+			return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
+		})
+	}
 	observed, err := schedule.observe(ctx, binary, app.Env, home, selected)
 	observedAt := app.Now().UTC()
 	current := func(ctx context.Context) bool {
 		return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
 	}
-	if errors.Is(err, claude.ErrSignedOut) || errors.Is(err, claude.ErrSignedOutUnconfirmed) {
+	signedOut := errors.Is(err, claude.ErrSignedOut) || errors.Is(err, claude.ErrSignedOutUnconfirmed)
+	if err != nil && wasRejected {
+		// Still signed out, or unread: the rejection stands.
+		return rejected(current)
+	}
+	if signedOut {
 		return app.observeScheduledClaudeSignOut(ctx, name, home, *proof, errors.Is(err, claude.ErrSignedOut), current, schedule)
 	}
 	if err != nil || !current(ctx) {
 		return scheduledClaudeDeadline{}, os.ErrInvalid
+	}
+	if wasRejected {
+		app.withdrawClaudeStatusRejection(name, claudeLoginRejectedBinding(proof.owner, proof.revision))
+		// The handoff the rejection asked for goes too, unless the deadline
+		// makes the login due anyway.
+		if observed.Latest.IsZero() || observed.Latest.After(app.Now().Add(reloginLeadTime)) {
+			app.dropClaudeBrowserTarget(ctx, name)
+		}
 	}
 	app.saveClaudeLoginDeadline(ctx, capture, home, proof.revision, observed, observedAt, proof.owner, constants.ClaudeRevisionObserverWatch, current)
 	schedule.observed = scheduledClaudeDeadline{latest: observed.Latest, revision: proof.revision, current: current}
@@ -136,13 +154,15 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 func (app *App) observeScheduledClaudeSignOut(ctx context.Context, name, home string, proof claudeSelectedLogin,
 	namedConfig bool, current func(context.Context) bool, schedule *claudeBrowserSchedule,
 ) (scheduledClaudeDeadline, error) {
-	if !namedConfig || !current(ctx) || !app.claudeSignOutConfirmed(name, home, proof.revision) {
-		schedule.observed = scheduledClaudeDeadline{signedOutUnverified: true}
-		return scheduledClaudeDeadline{}, os.ErrInvalid
+	// The revision record is a file: it is checked before current, which
+	// reads the item revision again.
+	confirmed := namedConfig && app.claudeSignOutConfirmed(name, home, proof.revision) && current(ctx)
+	if confirmed {
+		app.recordClaudeRenewalRejection(name, &claudeRenewalRejection{}, proof.capture.ClaudeIdentityDigest,
+			claudeLoginRejectedBinding(proof.owner, proof.revision), true)
+		confirmed = app.claudeLoginRejected(name, proof.owner, proof.revision) && current(ctx)
 	}
-	app.recordClaudeRenewalRejection(name, &claudeRenewalRejection{}, proof.capture.ClaudeIdentityDigest,
-		claudeLoginRejectedBinding(proof.owner, proof.revision))
-	if !app.claudeLoginRejected(name, proof.owner, proof.revision) || !current(ctx) {
+	if !confirmed {
 		schedule.observed = scheduledClaudeDeadline{signedOutUnverified: true}
 		return scheduledClaudeDeadline{}, os.ErrInvalid
 	}

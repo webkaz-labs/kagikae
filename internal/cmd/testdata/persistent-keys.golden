@@ -17,6 +17,7 @@ claude_renewal_rejections{}.access_expires_at time
 claude_renewal_rejections{}.login_ends_at? time
 claude_renewal_rejections{}.identity_digest string
 claude_renewal_rejections{}.binding? string
+claude_renewal_rejections{}.from_status? bool
 claude_plaintext_restored? map{time}
 claude_plaintext_kept? map{object}
 claude_plaintext_kept{}.device integer

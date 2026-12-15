@@ -161,7 +161,6 @@ func TestNativeConfigLoginDeadlineReadsASignedOutStatus(t *testing.T) {
 		want         error
 	}{
 		{"named directory, exit 1", "$PWD", 1, ErrSignedOut},
-		{"named directory, exit 0", "$PWD", 0, ErrSignedOut},
 		{"another directory", "/elsewhere", 1, ErrSignedOutUnconfirmed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

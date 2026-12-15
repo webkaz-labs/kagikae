@@ -321,7 +321,7 @@ func TestHerdrSessionViews(t *testing.T) {
 					}
 				}
 				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("herdr-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
-				for _, key := range []string{"herdrSessionsScope", "herdrSessionsConnection", "sessionsAuth"} {
+				for _, key := range []string{"herdrSessionsScope", "herdrSessionsConnection", "sessionsContextNote"} {
 					if tt.HasText(a.text(key)) {
 						t.Fatal("collapsed source details still shown", key)
 					}
@@ -329,7 +329,7 @@ func TestHerdrSessionViews(t *testing.T) {
 				if err := tt.Click(a.text("sessionsSourceDetails")); err != nil {
 					t.Fatal(err)
 				}
-				for _, key := range []string{"herdrSessionsScope", "herdrSessionsConnection", "sessionsAuth"} {
+				for _, key := range []string{"herdrSessionsScope", "herdrSessionsConnection", "sessionsContextNote"} {
 					if !tt.HasText(a.text(key)) {
 						t.Fatal("expanded source details missing", key)
 					}

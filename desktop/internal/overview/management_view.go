@@ -219,6 +219,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 					FocusBind(&a.managementFocusTarget, "batch-relogin-back").OnClick(a.closeBatchReloginDemo)
 			})
 			demo.Japanese = a.Japanese
+			demo.table = a.batchReloginTable(c)
 			demo.View(c)
 			return
 		}
@@ -411,7 +412,7 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 				})
 			}
 			ui.Row(c).MaxWidthPercent(100).Children(func() {
-				a.sessionDisclosure(c, key, a.text("toolReadingDetails"), open)
+				a.sessionDisclosure(c, key, a.text("accountCheckDetails"), open)
 			})
 		})
 		if row.RequestAuthentication == quotaRequestAuthRejected {

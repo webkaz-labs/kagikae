@@ -233,15 +233,33 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 		ui.Text(c, notice).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
 	}
 	generation := a.sessionGeneration
+	busy := a.sessionRequestBusy() || a.mutationRunning() || a.collectionBusy
+	description := notice
+	if busy && !missingCaller && !a.sessionLoading {
+		description = a.text("sessionsReadBusy")
+	}
 	actionButton(c.Key(readKey), "refresh", a.text("sessionsRead"), true).AlignSelf(ui.Start).
-		Description(notice).
+		Description(description).
 		FocusBind(&a.managementFocusTarget, readKey).
-		Disabled(missingCaller || a.sessionLoading || a.sessionRequestBusy() || a.mutationRunning() || a.collectionBusy).
+		Disabled(missingCaller || a.sessionLoading || busy).
 		OnClick(func() {
 			if generation == a.sessionGeneration {
 				a.readSessions()
 			}
 		})
+	if busy && !missingCaller && !a.sessionLoading {
+		a.sessionReadBlockedNote(c, "sessionsReadBusy")
+	}
+}
+
+// sessionReadBlockedNote says, beside a read action that cannot run, why it
+// cannot. An empty key draws nothing.
+func (a *App) sessionReadBlockedNote(c *ui.Context, key string) {
+	if key == "" {
+		return
+	}
+	t := c.Theme()
+	ui.Text(c, a.text(key)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 }
 
 func (a *App) sessionReadStatus(c *ui.Context) {
@@ -279,8 +297,33 @@ func (a *App) sessionDisclosure(c *ui.Context, key, label string, open *bool) {
 	})
 }
 
+// sessionReadingPoints states the two points that change how a session list
+// is read, under a heading: what the list is not filtered by, and that the
+// login of each session is unknown. They stay visible; the supplement below
+// them folds.
+func (a *App) sessionReadingPoints(c *ui.Context) {
+	t := c.Theme()
+	lead, body := "sessionsNoFilterLead", "sessionsNoFilterBody"
+	if a.sessionSource == sessionSourceHerdr {
+		lead, body = "sessionsHerdrPaneLead", "sessionsHerdrPaneBody"
+	}
+	ui.Column(c.Key("sessions-reading-points")).FillWidth().Gap(t.Space(.75)).Children(func() {
+		sectionHeading(c, a.text("sessionsPointsTitle"))
+		for _, point := range [...][2]string{{lead, body}, {"sessionsLoginLead", "sessionsLoginBody"}} {
+			ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(1.5)).Children(func() {
+				ui.Box(c).Size(5, 5).Shrink(0).Margin(t.Rem(.45), 0, 0, 0).Radius(3).Background(t.TextMuted).AccessHidden(true)
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(t.Space(.25)).Children(func() {
+					ui.Text(c, a.text(point[0])).Bold().FontSize(t.Rem(.85))
+					ui.Text(c, a.text(point[1])).FillWidth().FontSize(t.Rem(.85))
+				})
+			})
+		}
+	})
+}
+
 func (a *App) sessionSourceDetails(c *ui.Context) {
 	t := c.Theme()
+	a.sessionReadingPoints(c)
 	a.sessionDisclosure(c, "sessions-source-details", a.text("sessionsSourceDetails"), &a.sessionSourceDetailsOpen)
 	if !a.sessionSourceDetailsOpen {
 		return
@@ -289,7 +332,7 @@ func (a *App) sessionSourceDetails(c *ui.Context) {
 	if a.sessionSource == sessionSourceHerdr {
 		scope, connection = "herdrSessionsScope", "herdrSessionsConnection"
 	}
-	for _, key := range []string{scope, "sessionsAuth", connection} {
+	for _, key := range []string{scope, "sessionsContextNote", connection} {
 		ui.Text(c, a.text(key)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 	}
 	if a.sessionSource == sessionSourceHerdr && !a.herdrCallerPresent {
@@ -309,14 +352,19 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		if result.State == "partial" {
 			statusColor = t.Warning
 		}
-		ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			ui.Text(c, a.text("sessions:"+result.State)).FontSize(t.Rem(.85)).TextColor(statusColor).Role(ui.RoleStatus)
 			if *result.Truncated {
 				ui.Text(c, a.text("sessionsTruncated")).FontSize(t.Rem(.85)).TextColor(t.Warning)
 			}
+			if stale {
+				ui.Text(c, a.text("sessionsStale")).TextColor(t.Warning)
+			}
+			a.sessionObservedTime(c, result.ObservedAt)
 		})
+	} else {
+		a.sessionObservedView(c, result.ObservedAt, stale)
 	}
-	a.sessionObservedView(c, result.ObservedAt, stale)
 	if len(result.Sessions) == 0 && result.State == "available" && !stale {
 		ui.Text(c, a.text("sessionsEmpty")).FillWidth().TextColor(t.TextMuted)
 	}
@@ -329,9 +377,16 @@ func (a *App) managedSessionsView(c *ui.Context) {
 	}
 	query := a.sessionSearch(c, "managed-session-filter", &a.sessionFilter, "sessionFilterHint", len(rows))
 	if slices.ContainsFunc(rows, sessionRowWaiting) {
+		// Rows that wait come first; the rest keep the observed order.
 		rows = slices.Clone(rows)
 		slices.SortStableFunc(rows, func(left, right sessionRow) int {
-			return len(right.ActiveFlags) - len(left.ActiveFlags)
+			switch leftWaits, rightWaits := sessionRowWaiting(left), sessionRowWaiting(right); {
+			case leftWaits == rightWaits:
+				return 0
+			case leftWaits:
+				return -1
+			}
+			return 1
 		})
 	}
 	matched := false
@@ -448,7 +503,11 @@ func (a *App) sessionRowView(c *ui.Context, row observedSession, relationship st
 	if shortIDOnly {
 		label, title, titleTooltip = suffix, suffix, identifier
 	}
-	description := a.joinParts(a.sessionStatusDescription(row), identifier)
+	description := a.sessionStatusDescription(row)
+	// The label already names the identifier when its short form is the whole.
+	if suffix != identifier {
+		description = a.joinParts(description, identifier)
+	}
 	if row.cwd != nil {
 		description = a.joinParts(description, *row.cwd)
 	}

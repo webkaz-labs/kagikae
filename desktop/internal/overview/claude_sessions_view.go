@@ -51,7 +51,7 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 	compact := report.Preview && (report.State == "available" || report.State == "partial")
 	details := !compact || a.claudeSessionListDetailsOpen
 	rowProvenance := slices.ContainsFunc(report.Rows, func(row claudeSessionDisplayRow) bool { return row.source != "" })
-	title, source, auth, timestamp := "claudeSessionsTitle", "claudeSessionsSource", "claudeSessionsAuth", "observed"
+	title, source, auth, timestamp := "sessionsTitle", "claudeSessionsSource", "claudeSessionsAuth", "observed"
 	headingLevel := 2
 	if report.supplied {
 		title, source, auth, timestamp = "claudeSessionSnapshotTitle", "claudeSessionSnapshotSource", "claudeSessionSnapshotScope", "claudeSessionSnapshotImported"

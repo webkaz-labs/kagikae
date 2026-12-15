@@ -34,15 +34,32 @@ func claudeLiveObservation(report claudeSessionsReport) claudeSessionObservation
 	return observation
 }
 
+// claudeReadBlockedReason is the catalog key that says why the Claude read
+// action cannot run, or "" when the reason is not one to name here.
+func (a *App) claudeReadBlockedReason() string {
+	switch {
+	case a.closed:
+		return ""
+	case a.Reader == nil || a.Publish == nil || !a.managementIsCLI():
+		return "sessionsReadDisconnected"
+	case a.mutationRunning():
+		return "sessionsReadBusy"
+	}
+	return ""
+}
+
 // claudeLiveSessionsView is the connected Claude tab without a supplied list
 // or parent: the read action, its progress or failure, and the last list.
 func (a *App) claudeLiveSessionsView(c *ui.Context) {
 	t := c.Theme()
 	const key = "claude-sessions-read"
 	if a.claudeLive.report == nil {
-		ui.Text(c, a.text("claudeSessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
+		ui.Text(c, a.text("sessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
 		ui.Text(c, a.text("claudeSessionsReadHint")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-		ui.Text(c, a.text("claudeSessionsAuth")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		a.sessionDisclosure(c, "claude-sessions-notes", a.text("claudeSessionsNotes"), &a.claudeSessionsNotesOpen)
+		if a.claudeSessionsNotesOpen {
+			ui.Text(c, a.text("claudeSessionsNotesBody")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		}
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
 		actionButton(c.Key(key), "refresh", a.text("claudeSessionsRead"), true).FocusBind(&a.managementFocusTarget, key).
@@ -52,6 +69,8 @@ func (a *App) claudeLiveSessionsView(c *ui.Context) {
 			ui.Text(c, a.text("claudeSessionsReading")).FontSize(t.Rem(.82)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		case a.claudeLive.failed:
 			ui.Text(c, a.text("claudeSessionsReadFailed")).FontSize(t.Rem(.82)).TextColor(t.Warning).Role(ui.RoleStatus)
+		case !a.canReadClaudeLive():
+			a.sessionReadBlockedNote(c, a.claudeReadBlockedReason())
 		}
 	})
 	if a.claudeLive.report != nil {

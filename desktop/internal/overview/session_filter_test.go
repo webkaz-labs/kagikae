@@ -68,7 +68,7 @@ func TestManagedSessionFilter(t *testing.T) {
 				continue
 			}
 			for _, id := range []string{mainID, sideID, "unknown-alt"} {
-				if strings.Contains(node.Description, id) {
+				if strings.Contains(node.Name+" "+node.Description, id) {
 					ids = append(ids, id)
 				}
 			}

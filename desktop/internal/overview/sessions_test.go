@@ -788,7 +788,7 @@ func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
 			}
 			a.setManagementTool("claude")
 			tt.Frame()
-			if tt.HasText(a.text("sessionsTitle")) {
+			if tt.HasText(a.text("sessionsManagedActions")) || tt.HasText(a.text("sessionsPointsTitle")) {
 				t.Fatal("Codex session section appeared for another tool")
 			}
 		})
@@ -831,7 +831,7 @@ func TestSessionManagementViews(t *testing.T) {
 					}
 				}
 				writeTestPNG(t, os.Getenv("KAE_SESSIONS_RENDER_DIR"), fmt.Sprintf("sessions-ja%v-dark%v-%d", japanese, dark, width), tt.Image())
-				for _, key := range []string{"sessionsScope", "sessionsAuth", "sessionsConnection"} {
+				for _, key := range []string{"sessionsScope", "sessionsContextNote", "sessionsConnection"} {
 					if tt.HasText(a.text(key)) {
 						t.Fatal("collapsed source details still shown", key)
 					}
@@ -839,7 +839,7 @@ func TestSessionManagementViews(t *testing.T) {
 				if err := tt.Click(a.text("sessionsSourceDetails")); err != nil {
 					t.Fatal(err)
 				}
-				for _, key := range []string{"sessionsScope", "sessionsAuth", "sessionsConnection"} {
+				for _, key := range []string{"sessionsScope", "sessionsContextNote", "sessionsConnection"} {
 					if !tt.HasText(a.text(key)) {
 						t.Fatal("expanded source details missing", key)
 					}

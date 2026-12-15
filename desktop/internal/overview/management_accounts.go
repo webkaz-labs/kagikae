@@ -104,6 +104,19 @@ func (a *App) managementAccountsTable(c *ui.Context) {
 	})
 }
 
+// batchReloginTable lends the batch re-login demo the account states and
+// column titles of the table above.
+func (a *App) batchReloginTable(c *ui.Context) batchReloginTable {
+	table := batchReloginTable{
+		columns: [3]string{a.text("accountsColumnAccount"), a.text("accountsColumnState"), a.text("accountsColumnDeadline")},
+		views:   make(map[string]accountsRowView),
+	}
+	for _, view := range a.accountsRowViews(c) {
+		table.views[view.row.Tool+" / "+view.row.Name] = view
+	}
+	return table
+}
+
 // accountsTable gives one row per account; its row, cell and table keys match
 // the cards', so focus survives a change of layout.
 func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView) {

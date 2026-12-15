@@ -82,7 +82,7 @@ func (p *ClaudeSessionListPilot) View(c *ui.Context) {
 		font = "Hiragino Sans, Yu Gothic UI, Meiryo, Noto Sans CJK JP, Noto Sans JP"
 	}
 	ui.Column(c).Fill().Lang(lang).Font(font).Background(t.Background).TextColor(t.Text).Children(func() {
-		ui.Scroll(c.Key("claude-session-snapshot")).Focusable().Label(a.text("claudeSessionsTitle")).
+		ui.Scroll(c.Key("claude-session-snapshot")).Focusable().Label(a.text("sessionsTitle")).
 			FillWidth().Grow(1).TrackScroll(&p.scroll).
 			Padding(t.Space(2)).Children(func() {
 			a.claudeSessionsView(c, p.report)

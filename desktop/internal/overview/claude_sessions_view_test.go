@@ -67,7 +67,7 @@ func TestClaudeSessionListPilot(t *testing.T) {
 		}
 	}
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Claude セッション") {
+	if !tt.Focused("起動済みセッション") {
 		t.Fatal("keyboard cannot reach snapshot scrolling")
 	}
 	tt.Key(0, ui.KeyEnd)
@@ -284,7 +284,7 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 	a.setManagementTool("claude")
 	a.setManagementSection(managementTool)
 	tt := ui.NewTester(a.ManagementView, 360, 500)
-	for _, label := range []string{"Claude セッション", "実ホームで Claude Code が起動中として記録しているセッションを取得します。statusline の設定は不要です。", "実際のログイン先・取得対象の範囲は不明です。"} {
+	for _, label := range []string{"起動済みセッション", "実ホームで Claude Code が起動中として記録しているセッションを取得します。実際のログイン先は不明です。", "取得の前提"} {
 		bounds, ok := tt.Find(label)
 		if !ok || bounds.X < 0 || bounds.X+bounds.W > 361 || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
 			t.Fatalf("Claude metadata entry fell outside the initial viewport: %q %+v", label, bounds)

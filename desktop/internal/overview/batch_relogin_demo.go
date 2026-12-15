@@ -32,11 +32,25 @@ var batchReloginAccounts = [...]struct {
 }{
 	{"claude / main", batchReloginVerified},
 	{"claude / side", batchReloginMismatch},
-	{"codex / alt", batchReloginVerified},
+	{"codex / side", batchReloginVerified},
 }
+
+// batchReloginTable is what the selection table borrows from the Account
+// tab's account states: the column titles and each account's state and
+// deadline, keyed by the account's label. A demo without it shows the
+// accounts alone.
+type batchReloginTable struct {
+	columns [3]string
+	views   map[string]accountsRowView
+}
+
+// batchReloginTableMinWidth is the width the selection table needs at standard
+// text size; narrower windows and larger text stack each row as a card.
+const batchReloginTableMinWidth = 420
 
 type batchReloginDemo struct {
 	Japanese bool
+	table    batchReloginTable
 
 	selected [len(batchReloginAccounts)]bool
 	queue    []int
@@ -79,15 +93,17 @@ func (d *batchReloginDemo) selectionView(c *ui.Context) {
 	title := d.text("Choose accounts", "アカウントを選択")
 	ui.Text(c, title).Bold().Role(ui.RoleHeading).Level(3)
 	ui.CheckboxGroup(c, d.text("Select all", "すべて選択"), func() {
-		for i, account := range batchReloginAccounts {
-			ui.Checkbox(c.Key(account.label), &d.selected[i], account.label).FocusBind(&d.focus, account.label)
+		if managementContentFits(c, batchReloginTableMinWidth+2*t.Space(3)) {
+			d.selectionTable(c)
+		} else {
+			d.selectionCards(c)
 		}
 	}).FillWidth().Gap(t.Space(1))
 	hasSelection := false
 	for _, selected := range d.selected {
 		hasSelection = hasSelection || selected
 	}
-	d.action(c, "review", "key", d.text("Review selected accounts", "選択したアカウントを確認"), func() {
+	review := d.action(c, "review", "key", d.text("Review selected accounts", "選択したアカウントを確認"), func() {
 		for i, selected := range d.selected {
 			if selected {
 				d.queue = append(d.queue, i)
@@ -95,6 +111,60 @@ func (d *batchReloginDemo) selectionView(c *ui.Context) {
 		}
 		d.focus = "approve"
 	}).Disabled(!hasSelection)
+	if !hasSelection {
+		reason := d.text("Select at least one account to review.", "確認するアカウントを 1 件以上選んでください。")
+		review.Description(reason)
+		ui.Text(c, reason).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	}
+}
+
+// selectionCheckbox is the account cell of a selection row: its check box.
+func (d *batchReloginDemo) selectionCheckbox(c *ui.Context, i int) {
+	account := batchReloginAccounts[i]
+	ui.Checkbox(c.Key(account.label), &d.selected[i], account.label).FocusBind(&d.focus, account.label)
+}
+
+// selectionTable is the Account tab's table of account states with a check
+// box in its Account cell.
+func (d *batchReloginDemo) selectionTable(c *ui.Context) {
+	columns := []tableColumn{{d.table.columns[0], 1.4}, {d.table.columns[1], 1.3}, {d.table.columns[2], 1.1}}
+	readOnlyTable(c, d.text("Account states", "全アカウントの状態"), columns, tableRows{
+		count: len(batchReloginAccounts),
+		key:   func(i int) string { return batchReloginAccounts[i].label },
+		cell: func(i, column int) {
+			view, ok := d.table.views[batchReloginAccounts[i].label]
+			switch {
+			case column == 0:
+				d.selectionCheckbox(c, i)
+			case !ok:
+			case column == 1:
+				view.state()
+			default:
+				view.deadline()
+			}
+		},
+	})
+}
+
+// selectionCards stacks each account of the selection as a card at narrow
+// widths or larger text.
+func (d *batchReloginDemo) selectionCards(c *ui.Context) {
+	t := c.Theme()
+	for i, account := range batchReloginAccounts {
+		view, ok := d.table.views[account.label]
+		ui.Column(c.Key("card:" + account.label)).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
+			Background(t.Background).Radius(t.Radius).Children(func() {
+			d.selectionCheckbox(c, i)
+			if !ok {
+				return
+			}
+			view.state()
+			ui.Column(c).FillWidth().Gap(t.Space(.25)).AlignItems(ui.Start).Children(func() {
+				ui.Text(c, d.table.columns[2]).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+				view.deadline()
+			})
+		})
+	}
 }
 
 func (d *batchReloginDemo) accountView(c *ui.Context) {

@@ -239,7 +239,7 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					if tt.HasText(stamp) || !saved {
 						t.Fatal("account status must stay visible with routine timing collapsed")
 					}
-					details := a.text("toolReadingDetails")
+					details := a.text("accountCheckDetails")
 					if err := tt.Click(details); err != nil {
 						t.Fatal(err)
 					}
@@ -284,7 +284,7 @@ func TestManagementAccountGrid(t *testing.T) {
 		view.SetPreferences(ui.Preferences{TextScale: size.scale, ReduceMotion: true})
 		view.Frame()
 		target, ok := view.AccessByRole(ui.RoleGroup, a.text("inspectAccount"))
-		operation, found := view.AccessByRole(ui.RoleGroup, a.text("switchTitle"))
+		operation, found := view.AccessByRole(ui.RoleGroup, strings.Replace(a.text("switchTitleTarget"), "%s", "codex / side", 1))
 		left, right := target.Bounds, operation.Bounds
 		if !ok || !found || left.W <= 0 || right.W <= 0 {
 			t.Fatalf("%+v: missing target or operation group", size)
@@ -486,7 +486,7 @@ func TestManagementRefreshRemovesFocusedProvider(t *testing.T) {
 			view := ui.NewTester(a.ManagementView, 560, 650)
 			label := tc.tool
 			if tc.focusDetails {
-				label = a.text("toolReadingDetails")
+				label = a.text("accountCheckDetails")
 			}
 			if err := view.Click(label); err != nil || !view.Focused(label) {
 				t.Fatal("could not focus", label, err)

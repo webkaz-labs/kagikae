@@ -73,7 +73,7 @@ func TestManagedSessionReadDisclosure(t *testing.T) {
 	if err := tt.Click(a.text("sessionsSourceDetails")); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText(a.text("sessionsAuth")) {
+	if !tt.HasText(a.text("sessionsLoginBody")) {
 		t.Fatal("source details lost actual login uncertainty")
 	}
 	if err := tt.Click(a.text("sessionsSource:herdr")); err != nil {

@@ -212,6 +212,7 @@ type App struct {
 	herdrSessions                *herdrSessionReport
 	sessionSource                string
 	sessionSourceDetailsOpen     bool
+	claudeSessionsNotesOpen      bool
 	sessionControlsOpen          bool
 	sessionFilter                string
 	herdrExpectedSessionID       string

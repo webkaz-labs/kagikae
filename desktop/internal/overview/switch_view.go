@@ -16,7 +16,13 @@ const (
 )
 
 func (a *App) switchView(c *ui.Context) {
-	a.managementAccountPanel(c, "mark", a.text("switchTitle"), c.Theme().Accent, func() {
+	title := a.text("switchTitle")
+	// A running or finished operation keeps its own target in its text, so the
+	// title names the target only while the selection is the one to switch.
+	if target, ok := a.switchTarget(); ok && !a.switchApplying && a.switchResult == nil {
+		title = fmt.Sprintf(a.text("switchTitleTarget"), target.Tool+" / "+target.Account)
+	}
+	a.managementAccountPanel(c, "mark", title, c.Theme().Accent, func() {
 		a.managementSwitchControls(c)
 	})
 }

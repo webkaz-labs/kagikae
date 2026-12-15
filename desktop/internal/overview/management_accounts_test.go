@@ -75,7 +75,7 @@ func TestAccountAuthWordMatchesTheOverviewJudgment(t *testing.T) {
 		{"claude/delta", ok, never},
 		// Codex's saved credential is filled in from the CLI's judgment.
 		{"codex/alt", expiring, always},
-		{"codex/main", relogin, func(a *App, row Account) bool { return a.canBrowserRelogin(row) }},
+		{"codex/main", relogin, func(*App, Account) bool { return runtime.GOOS == "darwin" }},
 		{"codex/side", relogin, always},
 		{"codex/zeta", ok, never},
 		{"cursor/main", ok, never},

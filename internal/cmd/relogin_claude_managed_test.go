@@ -360,6 +360,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		// text output, and switchBusy holds the Claude tool lock, so the switch
 		// after the login cannot run.
 		active, text, switchBusy bool
+		// exported runs the relogin from a shell activated in a bound
+		// directory: the fragment's values are in the environment.
+		exported bool
 	}{
 		{name: "verified"},
 		{name: "prepare profile in one step", firstProfile: true},
@@ -402,6 +405,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "current account without a user settings entry moves ordinary terminals", active: true},
 		{name: "current account move in the text output", active: true, text: true},
 		{name: "current account whose switch cannot run keeps the login", active: true, switchBusy: true},
+		{name: "current account from an activated bound directory", active: true, exported: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
@@ -455,6 +459,10 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				}
 				// The real user settings exist without a credential directory entry.
 				writeFile(t, app.claudeUserSettingsPath(), "{}")
+				if tc.exported {
+					dir := seedClaudePin(t, app, name)
+					exportClaudeBinding(app, app.Paths.SharedDir(paths.PinID(dir), constants.ToolClaude), app.credStoreDir(constants.ToolClaude, name))
+				}
 			}
 			if tc.scheduled != "" {
 				app.Config.Browser = nil
@@ -848,6 +856,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					if strings.Contains(stdout+stderr, private) {
 						t.Fatalf("relogin output carries %q: stdout=%q stderr=%q", private, stdout, stderr)
 					}
+				}
+				if strings.Contains(stderr, "kae pin") {
+					t.Fatalf("the relogin warned that a global change misses the bound directory: %q", stderr)
 				}
 				moved := tc.active && !tc.switchBusy
 				// The switch's own recapture notes that this fixture's global

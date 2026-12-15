@@ -3347,7 +3347,7 @@
           "const": true
         },
         "backup_id": {
-          "description": "the switch backup that holds what the user settings named before the relogin pointed them",
+          "description": "the switch backup that kae rollback restores",
           "type": "string"
         }
       }

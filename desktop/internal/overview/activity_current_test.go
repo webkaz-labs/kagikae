@@ -144,7 +144,7 @@ func TestCurrentReadCoalescingRetentionRefreshAndClose(t *testing.T) {
 	}
 	a.selected = &activitySelection{CurrentKey: activityRowKey(a.projections[0].Session.Ref, a.projections[0].Rows[0])}
 	a.RefreshCurrent()
-	if a.selected == nil || len(a.projections) != 1 || !a.current.loading || a.current.workingDirectory != fixture.WorkingDirectory || a.currentStatus() != ("Previous records"+a.separator()+"refreshing…") {
+	if a.selected == nil || len(a.projections) != 1 || !a.current.loading || a.current.workingDirectory != fixture.WorkingDirectory || a.currentStatus() != "Previous records · refreshing…" {
 		t.Fatal("refresh lost previous records or freshness label")
 	}
 	<-a.current.done
@@ -241,7 +241,7 @@ func TestCurrentPendingEmptyUnavailableAndFocusThrottle(t *testing.T) {
 	result := currentFixture()
 	result.Batch.Events = nil
 	projection, _ := currentActivityProjection(result)
-	if got := a.summary(projection); got != ("No tool records in the bounded read" + a.separator() + "incomplete evidence") {
+	if got := a.summary(projection); got != "No tool records in the bounded read · incomplete evidence" {
 		t.Fatal(got)
 	}
 	a.projections = []activity.Projection{{Availability: activity.Unavailable}}

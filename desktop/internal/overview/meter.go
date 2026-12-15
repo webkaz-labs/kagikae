@@ -96,17 +96,17 @@ func switchUsageKey(row Account) switchUsageObservation {
 }
 
 type quotaUpdate struct {
-	icon, reason, recordingTime, separator string
+	icon, reason, recordingTime string
 }
 
-func (update quotaUpdate) text() string {
+func (update quotaUpdate) text(separator string) string {
 	if update.reason == "" {
 		return update.recordingTime
 	}
 	if update.recordingTime == "" {
 		return update.reason
 	}
-	return update.reason + update.separator + update.recordingTime
+	return update.reason + separator + update.recordingTime
 }
 
 // quotaReasonUpdate is the indicator and text of the row's reason when its
@@ -129,12 +129,6 @@ func (a *App) quotaReasonUpdate(row Account, state string, now time.Time) (quota
 // Snapshot publication and client response times describe different events,
 // especially when a collector replays a cache.
 func (a *App) quotaRowUpdate(row Account, now time.Time) quotaUpdate {
-	update := a.quotaRowUpdateParts(row, now)
-	update.separator = a.separator()
-	return update
-}
-
-func (a *App) quotaRowUpdateParts(row Account, now time.Time) quotaUpdate {
 	var reasonShown quotaUpdate
 	reasonUpdate := func(state string) bool {
 		var ok bool
@@ -400,11 +394,11 @@ func (a *App) statuslineConflictHint(row Account, id string, now time.Time) stri
 			return hint
 		}
 		if s := conflict.StaleReading; s != nil && !s.ResetsAt.IsZero() && !s.ResetsAt.After(now) {
-			return a.text("earlyResetEnded") + a.separator() + a.recordedResetDescription(conflict.ResetsAt, exactForm)
+			return a.joinParts(a.text("earlyResetEnded"), a.recordedResetDescription(conflict.ResetsAt, exactForm))
 		}
 		return a.text("unknown")
 	}
-	hint := a.text("statuslineConflictHint") + a.separator() + a.recordedResetDescription(conflict.ResetsAt, exactForm)
+	hint := a.joinParts(a.text("statuslineConflictHint"), a.recordedResetDescription(conflict.ResetsAt, exactForm))
 	if previous := a.lastStatuslineReading(row, conflict, now, true, exactForm); previous != "" {
 		hint += a.separator() + previous
 	}

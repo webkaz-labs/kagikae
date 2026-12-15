@@ -105,11 +105,11 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 				{ID: "seven_day", Minutes: 10080, Used: 62},
 			}
 			tt := ui.NewTesterWith(a.View, tc.width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
-			before := accountDisclosure(t, tt, "claude / main")
+			before := accountDisclosure(t, a.Japanese, tt, "claude / main")
 			row.Usage.Windows[0].ResetsAt = testNow.Add(2*time.Hour + 12*time.Minute)
 			row.Usage.Windows[1].ResetsAt = testNow.Add(76 * time.Hour)
 			tt.Frame()
-			after := accountDisclosure(t, tt, "claude / main")
+			after := accountDisclosure(t, a.Japanese, tt, "claude / main")
 			if before.Bounds.H != after.Bounds.H || !strings.Contains(after.Description, a.text("reset")+" 2h12m") {
 				t.Fatalf("compact countdown changed row height or lost accessible detail: %v → %v, %q", before.Bounds, after.Bounds, after.Description)
 			}
@@ -126,7 +126,7 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 			row.Usage.ObservedAt = testNow.Add(-readingFreshness)
 			withCLIDeadlines(row.Usage, testNow)
 			tt.Frame()
-			rechecking := accountDisclosure(t, tt, "claude / main")
+			rechecking := accountDisclosure(t, a.Japanese, tt, "claude / main")
 			if rechecking.Bounds.H != after.Bounds.H || !a.readingStale(*row, testNow) || tt.HasText(a.text("staleCompact")) ||
 				!strings.Contains(rechecking.Description, a.text("reset")+" 2h12m") {
 				t.Fatalf("a due refresh changed the countdown or row height: %v → %v, %q",
@@ -135,7 +135,7 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 			row.Usage.ObservedAt = testNow.Add(-quotaDisplayFreshness)
 			withCLIDeadlines(row.Usage, testNow)
 			tt.Frame()
-			previous := accountDisclosure(t, tt, "claude / main")
+			previous := accountDisclosure(t, a.Japanese, tt, "claude / main")
 			if previous.Bounds.H != after.Bounds.H || !tt.HasText(tc.short) || !tt.HasText(tc.weekly) ||
 				!strings.Contains(previous.Description, a.recordedResetDescription(row.Usage.Windows[0].ResetsAt, exactForm)) {
 				t.Fatalf("inactive stale row changed height or lost its recorded countdown: %v → %v, %q, %v",
@@ -183,7 +183,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 		t.Fatalf("a due refresh must not show a previous-reading indicator: %+v", update)
 	}
 	detail := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 320)
-	if _, ok := detail.AccessByRole(ui.RoleHeading, ("7d" + a.separator() + "62% used")); !ok {
+	if _, ok := detail.AccessByRole(ui.RoleHeading, "7d · 62% used"); !ok {
 		t.Fatalf("the detail must show observed usage while a refresh is due: %v", detail.Texts())
 	}
 	if got := a.overviewFrameDelay(reading.ObservedAt.Add(quotaDisplayFreshness - 15*time.Second)); got != 15*time.Second {
@@ -207,7 +207,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 		t.Fatal("a reading without an observation time must not appear current")
 	}
 	detail.Frame()
-	if _, ok := detail.AccessByRole(ui.RoleHeading, ("7d"+a.separator())+fmt.Sprintf(a.text("previousValue"), "62%")); !ok {
+	if _, ok := detail.AccessByRole(ui.RoleHeading, "7d · "+fmt.Sprintf(a.text("previousValue"), "62%")); !ok {
 		t.Fatalf("the detail must describe usage without claiming current capacity: %v", detail.Texts())
 	}
 }

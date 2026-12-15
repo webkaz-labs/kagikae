@@ -192,7 +192,7 @@ func TestConnectedClaudeSnapshotHasNoLiveReadOrSavedActivity(t *testing.T) {
 	if !tt.HasText("side-project") {
 		t.Fatal("an internal management reset discarded the pending snapshot")
 	}
-	if err := tt.Click(a.text("sessionCWD") + (a.separator() + "side-project")); err != nil {
+	if err := tt.Click(a.text("sessionCWD") + " · side-project"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("/code/side-project") {
@@ -414,7 +414,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	writeTestPNG(t, renderDir, "claude-management-saved-expanded-ja", tt.Image())
 
-	savedRowName := activityAccessibleName(t, tt, savedRow)
+	savedRowName := activityAccessibleName(t, a.Japanese, tt, savedRow)
 	viewport, ok := tt.Access("操作の記録")
 	if !ok {
 		t.Fatal("missing activity viewport")
@@ -456,7 +456,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	}
 	writeTestPNG(t, renderDir, "claude-management-timeline-ja", tt.Image())
 
-	row := activityAccessibleName(t, tt, "入力待ち / 状態の観測")
+	row := activityAccessibleName(t, a.Japanese, tt, "入力待ち / 状態の観測")
 	if err := tt.Click(row); err != nil {
 		t.Fatal(err)
 	}
@@ -636,7 +636,7 @@ func TestClaudeFixtureTimelineRetainsHerdrWhenCLIUnavailable(t *testing.T) {
 		!view.HasText(a.text("sessionsStale")) || view.HasText(a.text("claudeSessionsSource")) {
 		t.Fatal("CLI unavailability hid or relabelled the remaining observation", view.Texts())
 	}
-	if err := view.Click(("Open saved activity" + a.separator() + "side-project / Input validation")); err != nil {
+	if err := view.Click("Open saved activity · side-project / Input validation"); err != nil {
 		t.Fatal(err)
 	}
 	if !view.HasText(a.text("claudeStatusWaiting")) || !view.HasText(a.text("claudeWaitingPermission")) || !view.HasText(a.text("sessionsStale")) {
@@ -778,7 +778,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	const requirements = "internal/requirements.go"
-	readRequirements := activityAccessibleName(t, tt, "読み込み: "+requirements+" / 応答あり")
+	readRequirements := activityAccessibleName(t, a.Japanese, tt, "読み込み: "+requirements+" / 応答あり")
 	if err := tt.Click(readRequirements); err != nil {
 		t.Fatal(err)
 	}
@@ -804,7 +804,7 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	const examples = "internal/examples.go"
-	read := activityAccessibleName(t, tt, "読み込み: "+examples+" / 応答あり")
+	read := activityAccessibleName(t, a.Japanese, tt, "読み込み: "+examples+" / 応答あり")
 	if err := tt.Click(read); err != nil {
 		t.Fatal(err)
 	}
@@ -883,7 +883,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 		if err := tt.Click(open); err != nil {
 			t.Fatal(err)
 		}
-		activityAccessibleName(t, tt, child.read)
+		activityAccessibleName(t, a.Japanese, tt, child.read)
 		if err := tt.Click(child.name + " / 操作を閉じる"); err != nil {
 			t.Fatal(err)
 		}
@@ -899,7 +899,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	activityAccessibleName(t, tt, "読み込み: internal/examples.go / 応答あり")
+	activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/examples.go / 応答あり")
 }
 
 func TestClaudeFictionalTimelineReconcilesReplacement(t *testing.T) {
@@ -909,7 +909,7 @@ func TestClaudeFictionalTimelineReconcilesReplacement(t *testing.T) {
 			a.setManagementTool("claude")
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 560, 560)
-			for _, label := range []string{("Open saved activity" + a.separator() + "side-project / Input validation"), scenario} {
+			for _, label := range []string{"Open saved activity · side-project / Input validation", scenario} {
 				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
 				}
@@ -1018,12 +1018,12 @@ func TestClaudeFictionalTimelineDiscardsUnboundSavedReplacement(t *testing.T) {
 			a.setManagementTool("claude")
 			a.setManagementSection(managementTool)
 			tt := ui.NewTester(a.ManagementView, 560, 640)
-			for _, label := range []string{("Open saved activity" + a.separator() + "side-project / Input validation"), "side-project / Input validation / Show actions"} {
+			for _, label := range []string{("Open saved activity" + testSeparator(a.Japanese) + "side-project / Input validation"), "side-project / Input validation / Show actions"} {
 				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
 				}
 			}
-			action := activityAccessibleName(t, tt, "Edit: internal/input.go / Response recorded")
+			action := activityAccessibleName(t, a.Japanese, tt, "Edit: internal/input.go / Response recorded")
 			if err := tt.Click(action); err != nil {
 				t.Fatal(err)
 			}
@@ -1216,7 +1216,7 @@ func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	researchRow := activityAccessibleName(t, tt, "読み込み: internal/requirements.go / 応答あり")
+	researchRow := activityAccessibleName(t, a.Japanese, tt, "読み込み: internal/requirements.go / 応答あり")
 	for i := 0; i < 32 && !tt.Focused(researchRow); i++ {
 		tt.Key(0, ui.KeyTab)
 	}

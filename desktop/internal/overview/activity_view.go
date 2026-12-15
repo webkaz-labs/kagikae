@@ -310,7 +310,7 @@ func (a *ActivityPreview) attentionLabel(input, failed int) string {
 	if failed > 0 {
 		parts = append(parts, fmt.Sprintf(a.text("Failed actions %d", "実行失敗 %d 件"), failed))
 	}
-	return strings.Join(parts, a.text(" · ", "・"))
+	return strings.Join(parts, a.listSeparator())
 }
 
 const activityAttentionKey = "activity-attention"
@@ -493,8 +493,8 @@ func (a *ActivityPreview) activityAttentionSignal(children []activitySessionGrou
 	}
 	if count == 1 {
 		name := a.activitySessionName(session, true)
-		return name + a.text(" · ", "・") + strings.Join(words, a.text(" · ", "・")),
-			name + a.text(" · ", "・") + strings.Join(records, a.text(" · ", "・")), level
+		return name + a.listSeparator() + strings.Join(words, a.listSeparator()),
+			name + a.listSeparator() + strings.Join(records, a.listSeparator()), level
 	}
 	switch {
 	case input && failed:
@@ -633,12 +633,12 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 			}
 			description = timestamp + a.separator() + display + a.separator() + description
 			warnings := a.activityWarnings(p, sharedCoverage, shownKind)
-			warning = strings.Join(warnings, a.text(" · ", "・"))
+			warning = strings.Join(warnings, a.listSeparator())
 			if sharedCoverage {
 				warnings = append(warnings, a.text("Observation gap", "観測に欠落"))
 			}
 			if len(warnings) != 0 {
-				description += a.separator() + strings.Join(warnings, a.text(" · ", "・"))
+				description += a.separator() + strings.Join(warnings, a.listSeparator())
 			}
 		} else {
 			display = a.rowLabel(last)

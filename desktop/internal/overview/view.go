@@ -338,7 +338,7 @@ func (a *App) sharedQuotaDescription(reading *Reading) string {
 	if !reading.ObservedAt.IsZero() {
 		when += a.separator() + a.quotaEvidenceTime(reading, "01/02 15:04")
 	}
-	return a.text("sharedClaudeQuotaExplanation") + a.separator() + when
+	return a.joinParts(a.text("sharedClaudeQuotaExplanation"), when)
 }
 
 func (a *App) sharedQuotaDisclosure(c *ui.Context, reading *Reading) {
@@ -884,7 +884,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		label += a.separator() + a.text("launchCandidate")
 	}
 	update := a.quotaRowUpdate(row, now)
-	indicator := update.text()
+	indicator := update.text(a.separator())
 	if indicator != "" {
 		details = append(details, indicator)
 	}
@@ -1302,7 +1302,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		a.quotaDetail(c, *row, now)
 		evidence := func() {
 			if update := a.quotaRowUpdate(*row, now); update.reason != "" && row.RequestAuthentication != quotaRequestAuthRejected {
-				ui.Text(c, update.text()).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				ui.Text(c, update.text(a.separator())).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				if row.UnavailableReason == quotaClaudeWorkerWaitEnded && !a.localQuotaOnly() {
 					detail := a.text("quotaClaudeWorkerWaitEndedDetail")
 					if row.Usage != nil && len(row.Usage.Windows) > 0 {

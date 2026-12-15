@@ -152,7 +152,7 @@ func TestOfficialClaudeQuotaRedrawsStaleWindowAtItsReset(t *testing.T) {
 	}, 350, 200)
 	view.Frame()
 	view.Advance(readingFreshness + untilReset - time.Millisecond)
-	stale := ("7d" + a.separator() + "71%" + a.separator()) + a.text("staleCompact")
+	stale := "7d · 71% · " + a.text("staleCompact")
 	if !view.HasText(stale) {
 		t.Fatal("weekly percentage became unavailable before its recorded reset")
 	}
@@ -210,7 +210,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	a.Accounts = []Account{{Tool: "claude", Name: "main"}}
 	a.chooseFilter("claude")
 	view.Frame()
-	account := accountDisclosure(t, view, "claude / main")
+	account := accountDisclosure(t, a.Japanese, view, "claude / main")
 	forecast := a.limitEvents(testNow)
 	view.Key(0, ui.KeyEnter)
 	receiveUpdate(t, updates)()
@@ -224,7 +224,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 	resultCaption := a.text("officialClaudeQuotaResult")
 	_, sharedAvailable := view.AccessByRole(ui.RoleDisclosure, a.text("sharedClaudeQuotaCompact"))
 	if !view.HasText(resultCaption) || !view.HasText(result) || !view.HasText(weeklyResult) || !view.HasText(a.text("resetUnknown")) ||
-		!sharedAvailable || accountDisclosure(t, view, "claude / main").Name != account.Name ||
+		!sharedAvailable || accountDisclosure(t, a.Japanese, view, "claude / main").Name != account.Name ||
 		a.Accounts[0].Usage != nil || a.sharedClaudeUsage != local || !reflect.DeepEqual(a.limitEvents(testNow), forecast) ||
 		!view.Focused(action) {
 		t.Fatalf("official reading changed local usage, account, reset, or focus: %q", view.Texts())
@@ -281,7 +281,7 @@ func TestOfficialClaudeQuotaRetainsLocalReadingAndCancelsFromKeyboard(t *testing
 
 	originalNow, start := a.Now, view.Now()
 	a.Now = func() time.Time { return testNow.Add(view.Now().Sub(start)) }
-	stale := a.separator() + a.text("staleCompact")
+	stale := " · " + a.text("staleCompact")
 	view.Advance(shortPeriod)
 	resetLabel := "5h " + a.text("quotaResetElapsed")
 	reset, shown := view.AccessByRole(ui.RoleImage, resetLabel)

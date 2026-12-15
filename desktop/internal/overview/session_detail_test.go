@@ -97,7 +97,7 @@ func TestManagedSessionDetailDisplaysStaleStatusUntilRowDisappears(t *testing.T)
 	a.setManagementSection(managementTool)
 	tt := ui.NewTester(a.ManagementView, 450, 1400)
 	node, ok := tt.AccessByRole(ui.RoleButton, "Working directory unknown / thread-main")
-	if !ok || !strings.HasPrefix(node.Description, ("Waiting for approval"+a.separator()+"Active")) {
+	if !ok || !strings.HasPrefix(node.Description, "Waiting for approval · Active") {
 		t.Fatalf("session row did not announce its fresh wait first: %+v", node)
 	}
 	if err := tt.Click("Working directory unknown / thread-main"); err != nil {

@@ -135,8 +135,8 @@ func TestAutomaticRenewalShowsARejectedLoginAndKeepsUnknownReasons(t *testing.T)
 			t.Errorf("unknown reason row %q", got)
 		}
 		want := []string{
-			"claude/main: " + a.text("renewalAttention:login_rejected") + (a.separator() + "kae relogin claude main"),
-			"claude/alt: " + a.text("renewalAttention:signed_out_unverified") + (a.separator() + "kae relogin claude alt"),
+			"claude/main: " + a.text("renewalAttention:login_rejected") + (testSeparator(a.Japanese) + "kae relogin claude main"),
+			"claude/alt: " + a.text("renewalAttention:signed_out_unverified") + (testSeparator(a.Japanese) + "kae relogin claude alt"),
 		}
 		if got := a.MenuBarNotices(); !slices.Equal(got, want) {
 			t.Errorf("menu bar notices %q, want %q", got, want)

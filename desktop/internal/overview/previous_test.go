@@ -217,9 +217,9 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 			a.Now = func() time.Time { return observed.Add(tc.age) }
 			row := a.Accounts[0]
 			a.openDetail(row.key())
-			label := fmt.Sprintf(("7d" + a.separator() + "%.0f%%"), tc.used)
+			label := fmt.Sprintf(("7d" + testSeparator(a.Japanese) + "%.0f%%"), tc.used)
 			if tc.old {
-				label = "7d" + a.separator() + fmt.Sprintf(a.text("previousValue"), fmt.Sprintf("%.0f%%", tc.used))
+				label = "7d" + testSeparator(a.Japanese) + fmt.Sprintf(a.text("previousValue"), fmt.Sprintf("%.0f%%", tc.used))
 			} else if tc.age >= readingFreshness {
 				label += " " + a.text("used")
 			} else if tc.used < 100 {
@@ -228,7 +228,7 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 			for _, width := range []int{360, 450} {
 				tt := ui.NewTesterWith(a.View, width, 660, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
 				writeTestPNG(t, os.Getenv("KAE_PERIOD_FRESHNESS_RENDERS"), fmt.Sprintf("%s-ja-%d", tc.name, width), tt.Image())
-				node := accountDisclosure(t, tt, "claude / main")
+				node := accountDisclosure(t, a.Japanese, tt, "claude / main")
 				if strings.Contains(node.Name, a.text("stale")) != tc.old || !tt.HasText(label) {
 					t.Errorf("%dpx: wrong weekly freshness for %q: %q", width, label, node.Description)
 				}
@@ -236,7 +236,7 @@ func TestWatchMixedResetPresentation(t *testing.T) {
 					t.Fatalf("mixed row lost the prior usage from its help: %q", node.Description)
 				}
 				openAccountReadingDetails(t, a, tt)
-				if !tt.HasText(("5h"+a.separator())+a.text("previousReading")+" 100%") || !tt.HasText(shortResetLiteral(a, short.ResetsAt)) {
+				if !tt.HasText(("5h"+testSeparator(a.Japanese))+a.text("previousReading")+" 100%") || !tt.HasText(shortResetLiteral(a, short.ResetsAt)) {
 					t.Errorf("%dpx: the expired short period lost its recorded reset or historical label", width)
 				}
 				if tt.HasText("上限目安 ~59m") != (tc.used < 100) {
@@ -308,22 +308,22 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			a.Accounts[2].Usage.Source = "local"
 			const height = 560
 			tt := ui.NewTesterWith(a.View, tc.width, height, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
-			rowHeight := accountDisclosure(t, tt, "claude / main").Bounds.H
+			rowHeight := accountDisclosure(t, a.Japanese, tt, "claude / main").Bounds.H
 			for _, row := range a.Accounts {
-				node := accountDisclosure(t, tt, row.Tool+" / "+row.Name)
+				node := accountDisclosure(t, a.Japanese, tt, row.Tool+" / "+row.Name)
 				maxHeight := 60 * tc.scale
 				if delta := node.Bounds.H - rowHeight; delta < -1 || delta > 1 || node.Bounds.H <= 0 ||
 					node.Bounds.H > maxHeight || node.Bounds.Y+node.Bounds.H > height {
 					t.Fatalf("historical row no longer compact/reachable: %s %+v", row.key(), node.Bounds)
 				}
-				summary := ("Previous" + a.separator() + "5h 100%" + a.separator() + "7d 84%")
+				summary := ("Previous" + testSeparator(a.Japanese) + "5h 100%" + testSeparator(a.Japanese) + "7d 84%")
 				if tc.japanese {
 					summary = "前回の記録、5h 100%、7d 84%"
 				}
 				if tt.HasText(fmt.Sprintf(a.text("previousValue"), "100%")) || tt.HasText(fmt.Sprintf(a.text("previousValue"), "84%")) {
 					t.Fatal("collapsed history repeated previous percentages", tt.Texts())
 				}
-				if want := row.Tool + " / " + row.Name + a.separator() + summary; node.Name != want {
+				if want := row.Tool + " / " + row.Name + testSeparator(a.Japanese) + summary; node.Name != want {
 					t.Fatalf("previous-only disclosure name = %q, want %q", node.Name, want)
 				}
 				if strings.Contains(node.Description, "%") || !strings.Contains(node.Description, a.text("previousPeriodHint")) ||
@@ -331,7 +331,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 					!strings.Contains(node.Description, reset7Day) {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
 				}
-				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+a.separator()); hasEstimate != (row.Tool == "claude") {
+				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+testSeparator(a.Japanese)); hasEstimate != (row.Tool == "claude") {
 					t.Fatalf("unexpected next weekly reset for %s: %s", row.key(), node.Description)
 				}
 				if row.Usage.Source == "local" && (!strings.Contains(node.Description, a.text("quotaFileUpdated")) || strings.Contains(node.Description, "original observation") || strings.Contains(node.Description, "元の観測時刻")) {
@@ -347,10 +347,10 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 				t.Fatal("collapsed history repeats full dates or current no-reading placeholder", texts)
 			}
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-compact", tt.Image())
-			if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
+			if err := tt.Click(accountDisclosure(t, a.Japanese, tt, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+(a.separator()+"5h 100%"+a.separator()+"7d 84%")) {
+			if !tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+(testSeparator(a.Japanese)+"5h 100%"+testSeparator(a.Japanese)+"7d 84%")) {
 				t.Fatal("detail must initially summarize the previous periods with their source", tt.Texts())
 			}
 			asOf, found := tt.Access(fmt.Sprintf(a.text("usageAsOf"), observedAt.Local().Format("01/02 15:04")))
@@ -367,11 +367,11 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			writeTestPNG(t, os.Getenv("KAE_DENSITY_RENDERS"), tc.name+"-details", tt.Image())
 			a.Now = func() time.Time { return testNow.Add(6 * 24 * time.Hour) }
 			tt.Frame()
-			if after := accountDisclosure(t, tt, "claude / main"); strings.Contains(after.Description, a.text("estimatedNextReset")) {
+			if after := accountDisclosure(t, a.Japanese, tt, "claude / main"); strings.Contains(after.Description, a.text("estimatedNextReset")) {
 				t.Fatal("the projected weekly reset rolled over without a new observation", after.Description)
 			}
 			tt.Key(0, ui.KeyEscape)
-			account := accountDisclosure(t, tt, "claude / main")
+			account := accountDisclosure(t, a.Japanese, tt, "claude / main")
 			if a.detailOpen || account.Expanded || !account.Focused {
 				t.Fatalf("Escape must close the detail panel and restore row focus: %+v", account)
 			}

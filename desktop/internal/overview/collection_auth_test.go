@@ -110,11 +110,11 @@ func TestQuotaSavedCredentialReplacesManualAndWatch(t *testing.T) {
 			a.Japanese = true
 			const unknown = "認証の判定不明"
 			view := ui.NewTester(a.View, 450, 500)
-			node := accountDisclosure(t, view, "claude / main")
+			node := accountDisclosure(t, a.Japanese, view, "claude / main")
 			if view.HasText(unknown) || !strings.Contains(node.Description, unknown) || strings.Contains(node.Description, a.text("authCheckedAt")) {
 				t.Fatal("unknown classification should be available without a visible warning or invented check time", node)
 			}
-			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+			if err := view.Click(accountDisclosure(t, a.Japanese, view, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
 			openAccountReadingDetails(t, a, view)
@@ -173,14 +173,14 @@ func TestQuotaCredentialChangeIsDescribedNeutrally(t *testing.T) {
 			a.applyQuota(snapshot)
 			a.collectionState = "collecting"
 			view := ui.NewTester(a.View, 360, 520)
-			update := a.quotaRowUpdate(a.Accounts[0], snapshot.ObservedAt).text()
+			update := a.quotaRowUpdate(a.Accounts[0], snapshot.ObservedAt).text(testSeparator(a.Japanese))
 			if update != tc.want || !view.HasText("56%") {
 				t.Fatalf("update missing or drops the weekly reading: %q", update)
 			}
 			if glyph, ok := view.Find(tc.want); !ok || glyph.W != 14 {
 				t.Fatal("the compact update glyph omitted the reason")
 			}
-			row := accountDisclosure(t, view, "codex / main")
+			row := accountDisclosure(t, a.Japanese, view, "codex / main")
 			if !strings.Contains(row.Description, tc.want) {
 				t.Fatal("the account's accessible description omitted the reason")
 			}
@@ -206,16 +206,16 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		a.Japanese = i == 1
 		view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
 		cached := []string{"Saved reading", "保存済みの記録"}[i]
-		update := want + a.separator() + cached
-		description := accountDisclosure(t, view, "claude / main").Description
+		update := want + testSeparator(a.Japanese) + cached
+		description := accountDisclosure(t, a.Japanese, view, "claude / main").Description
 		readingTime := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04")
-		glyph, ok := view.Find(update + a.separator() + readingTime)
-		if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(); got != update ||
+		glyph, ok := view.Find(update + testSeparator(a.Japanese) + readingTime)
+		if got := a.quotaRowUpdate(row, snapshot.ObservedAt).text(testSeparator(a.Japanese)); got != update ||
 			!ok || glyph.W != 14 || view.HasText(a.text("quotaRowCredentialChanged")) ||
 			!strings.Contains(description, update) || !strings.Contains(description, readingTime) {
 			t.Fatalf("collapsed account lacks the saved reading or its original time: %q", description)
 		}
-		if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+		if err := view.Click(accountDisclosure(t, a.Japanese, view, "claude / main").Name); err != nil {
 			t.Fatal(err)
 		}
 		openAccountReadingDetails(t, a, view)
@@ -237,17 +237,17 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		local.Source = "local"
 		rowWithLocal := row
 		rowWithLocal.Usage = &local
-		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(); got != want+a.separator()+a.text("quotaRetainedLocal") {
+		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(testSeparator(a.Japanese)); got != want+testSeparator(a.Japanese)+a.text("quotaRetainedLocal") {
 			t.Fatalf("local reading lost its source: %q", got)
 		}
 		rowWithLocal.Usage = nil
-		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(); got != want {
+		if got := a.quotaRowUpdate(rowWithLocal, snapshot.ObservedAt).text(testSeparator(a.Japanese)); got != want {
 			t.Fatalf("rejection without retained reading: %q", got)
 		}
 	}
 	a.Now = func() time.Time { return row.Usage.Windows[0].ResetsAt.Add(time.Minute) }
 	view := ui.NewTester(a.View, 360, 520)
-	description := accountDisclosure(t, view, "claude / main").Description
+	description := accountDisclosure(t, a.Japanese, view, "claude / main").Description
 	if stamp := a.quotaEvidenceTime(row.Usage, "2006-01-02 15:04"); strings.Count(description, stamp) != 1 {
 		t.Fatalf("previous-period timestamp should be read once: %q", description)
 	}
@@ -343,8 +343,8 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 			view := ui.NewTester(a.View, 450, 1000)
 			view.Frame()
 			row := a.Accounts[0]
-			node := accountDisclosure(t, view, "claude / alt")
-			update := a.quotaRowUpdate(row, a.Now()).text()
+			node := accountDisclosure(t, a.Japanese, view, "claude / alt")
+			update := a.quotaRowUpdate(row, a.Now()).text(testSeparator(a.Japanese))
 			glyph, ok := view.Find(update)
 			if !ok || glyph.W != 14 || !strings.Contains(node.Description, tc.reason) ||
 				!view.HasText("23%") || !view.HasText("55%") || a.reloginRowWarns(row) {
@@ -373,7 +373,7 @@ func TestQuotaSavedCredentialUnavailableReasonInNativeOverview(t *testing.T) {
 				}
 				a.applyQuota(next)
 				nextRow := a.Accounts[0]
-				if got := strings.Contains(a.quotaRowUpdate(nextRow, a.Now()).text(), tc.reason); got != (nextRaw == fresh && tc.showWithFresh) {
+				if got := strings.Contains(a.quotaRowUpdate(nextRow, a.Now()).text(testSeparator(a.Japanese)), tc.reason); got != (nextRaw == fresh && tc.showWithFresh) {
 					t.Fatal("unexpected collection reason on next reading", nextRaw)
 				}
 			}
@@ -703,7 +703,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			a.selected = "codex/main"
 			view := ui.NewTester(a.View, 450, 1000)
 			view.Frame()
-			node := accountDisclosure(t, view, "codex / main")
+			node := accountDisclosure(t, a.Japanese, view, "codex / main")
 			if glyph, ok := view.Find(tc.badge); !ok || glyph.W != 14 || !strings.Contains(node.Description, tc.label) {
 				t.Fatal("collapsed account omitted scoped file-login evidence", node, view.Texts())
 			}
@@ -721,13 +721,13 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			row := a.Accounts[0]
 			row.Credential = "stale"
-			want := tc.badge + a.separator() + a.text("authSnapshot") + ": " + a.text("authStale")
+			want := tc.badge + testSeparator(a.Japanese) + a.text("authSnapshot") + ": " + a.text("authStale")
 			if got := a.reloginOverviewStatus(row, true); got != want {
 				t.Fatalf("re-login list lost its saved warning or file evidence: %q", got)
 			}
 			row.managedLogin = codexLoginObservation{codexLoginRequired, snapshot.ObservedAt}
-			want = a.text("codexLoginScope") + a.separator() + a.text("codexLoginRequired") +
-				a.separator() + a.text("authSnapshot") + ": " + a.text("authStale")
+			want = a.text("codexLoginScope") + testSeparator(a.Japanese) + a.text("codexLoginRequired") +
+				testSeparator(a.Japanese) + a.text("authSnapshot") + ": " + a.text("authStale")
 			if label, description, _ := a.quotaAuthLabel(row); label != a.text("codexLoginRequired") ||
 				!strings.Contains(description, tc.label) || a.reloginOverviewStatus(row, true) != want {
 				t.Fatalf("file evidence overrode managed login or its saved warning: %q, %q", label, description)
@@ -740,7 +740,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			auth := a.loginStatusDescription(a.Accounts[0])
 			verifiedAt := a.Accounts[0].Usage.Observation.At.Local().Format(localDateTimeSeconds)
-			if !strings.Contains(auth, tc.label+a.separator()+verifiedAt) || !strings.Contains(auth, "App Server") ||
+			if !strings.Contains(auth, tc.label+testSeparator(a.Japanese)+verifiedAt) || !strings.Contains(auth, "App Server") ||
 				!strings.Contains(auth, a.text("codexLoginUnverified")) || strings.Contains(auth, a.text("codexLoginSignedIn")) {
 				t.Fatalf("file response failed to preserve its time or asserted an active managed login: %q", auth)
 			}
@@ -763,7 +763,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			if view.HasText(tc.label) || view.HasText(a.text("sourceCache")) || !view.HasText(a.text("sourceProvider")) || !view.HasText(tc.forecastLabel) {
 				t.Fatal("an unmarked snapshot retained trial provenance or lost its forecast state")
 			}
-			if _, description, _ := a.quotaAuthLabel(a.Accounts[0]); !strings.Contains(description, a.text("quotaRequestAuthAccepted")+a.separator()+verifiedAt) ||
+			if _, description, _ := a.quotaAuthLabel(a.Accounts[0]); !strings.Contains(description, a.text("quotaRequestAuthAccepted")+testSeparator(a.Japanese)+verifiedAt) ||
 				!strings.Contains(description, a.text("codexLoginUnverified")) {
 				t.Fatalf("provider response and managed login need separate evidence: %q", description)
 			}
@@ -820,7 +820,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			}
 			a.detailOpen = false
 			view.Frame()
-			if _, ok := view.Find(tc.badge); ok || strings.Contains(accountDisclosure(t, view, "codex / main").Description, tc.label) {
+			if _, ok := view.Find(tc.badge); ok || strings.Contains(accountDisclosure(t, a.Japanese, view, "codex / main").Description, tc.label) {
 				t.Fatal("unmarked account retained compact file-login source")
 			}
 		})
@@ -852,7 +852,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 			row := a.Accounts[0]
 			label, description, _ := a.quotaAuthLabel(row)
 			if label != "" || strings.Contains(description, "Quota fetched with verified Codex file login") ||
-				a.reloginOverviewStatus(row, false) != ("Shared login"+a.separator()+"Login unverified") {
+				a.reloginOverviewStatus(row, false) != ("Shared login"+testSeparator(a.Japanese)+"Login unverified") {
 				t.Fatalf("obsolete file response supplied authentication evidence: %q, %q, %q", label, description, a.reloginOverviewStatus(row, false))
 			}
 		})
@@ -923,7 +923,7 @@ func TestSavedCredentialDeadlinePresentation(t *testing.T) {
 						if !tt.HasText(compactEstimate + " " + day) {
 							t.Fatalf("recorded deadline absent: %s", day)
 						}
-						node := accountDisclosure(t, tt, a.Accounts[i].Tool+" / "+a.Accounts[i].Name)
+						node := accountDisclosure(t, a.Japanese, tt, a.Accounts[i].Tool+" / "+a.Accounts[i].Name)
 						t.Logf("ROW index=%d bounds=%+v visible=%t", i, node.Bounds, node.Bounds.Y+node.Bounds.H <= 500)
 						if !strings.Contains(node.Description, savedEstimate) ||
 							!strings.Contains(node.Description, a.Accounts[i].ReloginBy.Local().Format("2006-01-02 15:04:05")) ||
@@ -1016,7 +1016,7 @@ func TestCodexLoginStatusDoesNotReplaceSavedDeadline(t *testing.T) {
 		}
 		a.applyQuota(s)
 		label, description, _ := a.quotaAuthLabel(a.Accounts[0])
-		if label != tc.badge || !strings.HasPrefix(description, a.text("codexManagedLogin")+a.separator()+tc.label) ||
+		if label != tc.badge || !strings.HasPrefix(description, a.text("codexManagedLogin")+testSeparator(a.Japanese)+tc.label) ||
 			!strings.Contains(description, "保存済み認証: 期限の目安なし") || strings.Contains(description, a.text("authUnknown")) {
 			t.Fatalf("overview=%q, description=%q; want badge %q and %q with separate saved deadline", label, description, tc.badge, tc.label)
 		}
@@ -1099,7 +1099,7 @@ func TestSavedExpiryEvidenceKeepsUnverifiedRowsNeutral(t *testing.T) {
 	a.Reader = &Reader{}
 	a.Manage = func() { t.Fatal("hover must not open management") }
 	view := ui.NewTester(func(c *ui.Context) { a.accountRow(c, row, testNow, 1) }, 450, 250)
-	key := a.text("reloginGuide") + (a.separator() + "claude / main")
+	key := a.text("reloginGuide") + " · claude / main"
 	button, ok := view.AccessByRole(ui.RoleButton, key)
 	if !ok {
 		t.Fatal("overview has no account key")

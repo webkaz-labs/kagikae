@@ -168,7 +168,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			if !tt.Focused("全件を表示") || !tt.HasText("連携 / 呼出の記録") || !tt.HasText(notice) || !tt.HasText("観測の欠落") || tt.HasText("編集 / 呼出の記録") {
 				t.Fatal("coordination filter did not isolate its records and keep coverage visible")
 			}
-			if err := tt.Click(activityAccessibleName(t, tt, notice)); err != nil {
+			if err := tt.Click(activityAccessibleName(t, a.Japanese, tt, notice)); err != nil {
 				t.Fatal(err)
 			}
 			if _, ok := tt.AccessByRole(ui.RoleHeading, notice); !ok {
@@ -191,7 +191,7 @@ func TestCurrentSavedRecordDigest(t *testing.T) {
 			}
 			var previous float32
 			for _, detail := range []string{"読み込み / 呼出の記録", "検索 / 応答の記録", "観測の欠落", "編集 / 呼出の記録", "連携 / 呼出の記録", notice, "コード・未分類 / 呼出の記録", "コマンド / 応答の記録"} {
-				r, ok := tt.Find(activityAccessibleName(t, tt, detail))
+				r, ok := tt.Find(activityAccessibleName(t, a.Japanese, tt, detail))
 				if !ok || r.Y <= previous {
 					t.Fatalf("expanded record %q is absent or outside source order: %+v", detail, r)
 				}
@@ -247,14 +247,14 @@ func TestCurrentRecordGroupsKeepSourceOrderAndDetail(t *testing.T) {
 			readBase := a.rowLabel(activity.Row{Kind: activity.ToolRequest, Label: "read"}) + " / " + a.resultLabel(activity.Row{Kind: activity.ToolRequest})
 			readNames := map[string]bool{}
 			for _, node := range tt.AccessAll() {
-				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, readBase+a.separator()) {
+				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, readBase+testSeparator(a.Japanese)) {
 					readNames[node.Name] = true
 				}
 			}
 			firstRead := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &earlier}
 			secondRead := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at}
 			nameFor := func(row activity.Row) string {
-				return a.rowLabel(row) + " / " + a.resultLabel(row) + a.separator() + a.timeLabel(row)
+				return a.rowLabel(row) + " / " + a.resultLabel(row) + testSeparator(a.Japanese) + a.timeLabel(row)
 			}
 			if len(readNames) != 2 || !readNames[nameFor(firstRead)] || !readNames[nameFor(secondRead)] {
 				t.Fatalf("same action rows are not distinguished by their recorded times: %+v", readNames)
@@ -336,7 +336,7 @@ func TestCurrentRecordAccessibleNamesIncludeEventTimeEnglish(t *testing.T) {
 	first := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &earlier}
 	second := activity.Row{Kind: activity.ToolRequest, Label: "read", ObservedAt: at, OccurredAt: &at}
 	nameFor := func(row activity.Row) string {
-		return a.rowLabel(row) + " / " + a.resultLabel(row) + a.separator() + a.timeLabel(row)
+		return a.rowLabel(row) + " / " + a.resultLabel(row) + testSeparator(a.Japanese) + a.timeLabel(row)
 	}
 	for _, name := range []string{nameFor(first), nameFor(second)} {
 		if node, ok := tt.AccessByRole(ui.RoleButton, name); !ok || node.Name != name {
@@ -442,7 +442,7 @@ func TestCurrentStructureDisclosureMetadataAndFocus(t *testing.T) {
 		t.Fatal("approved record detail missing")
 	}
 	writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), "current-expanded-safe-records", tt.Image())
-	record := activityAccessibleName(t, tt, "コマンド / 呼出の記録")
+	record := activityAccessibleName(t, a.Japanese, tt, "コマンド / 呼出の記録")
 	if err := tt.Click(record); err != nil {
 		t.Fatal(err)
 	}
@@ -540,7 +540,7 @@ func TestCurrentReportedLocationHeadsRecordsAndEmptyReadings(t *testing.T) {
 					a.summary(a.projections[0]),
 					a.text("Theme not obtained", "テーマ未取得"),
 					a.text("Observation gap", "観測の欠落"),
-					a.text(("Saved records from the app's launching Codex session" + a.separator() + "Selected account link unverified"), "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
+					a.text(("Saved records from the app's launching Codex session" + testSeparator(a.Japanese) + "Selected account link unverified"), "アプリを起動した Codex セッションの保存記録・選択アカウントとの対応は未確認"),
 				} {
 					if !tt.HasText(label) {
 						t.Fatal("unknown context or approved evidence missing", label)
@@ -645,12 +645,12 @@ func TestCurrentDigestCategoryOpensFilteredRecords(t *testing.T) {
 				t.Fatal("category navigation failed", a.focusTarget)
 			}
 			for _, label := range []string{"編集 / 応答の記録", "コマンド / ツールの実行失敗", "観測の欠落"} {
-				if _, ok := tt.AccessByRole(ui.RoleButton, activityAccessibleName(t, tt, label)); !ok {
+				if _, ok := tt.AccessByRole(ui.RoleButton, activityAccessibleName(t, a.Japanese, tt, label)); !ok {
 					t.Fatal("missing", label)
 				}
 			}
 			writeTestPNG(t, os.Getenv("KAE_CURRENT_STRUCTURE_RENDER_DIR"), fmt.Sprintf("current-filtered-edit-%d", width), tt.Image())
-			editResponse := activityAccessibleName(t, tt, "編集 / 応答の記録")
+			editResponse := activityAccessibleName(t, a.Japanese, tt, "編集 / 応答の記録")
 			if err := tt.Click(editResponse); err != nil {
 				t.Fatal(err)
 			}
@@ -712,7 +712,7 @@ func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
 	if err := tt.Click("編集 2 件"); err != nil {
 		t.Fatal(err)
 	}
-	editResponse := activityAccessibleName(t, tt, "編集 / 応答の記録")
+	editResponse := activityAccessibleName(t, a.Japanese, tt, "編集 / 応答の記録")
 	if err := tt.Click(editResponse); err != nil {
 		t.Fatal(err)
 	}
@@ -729,7 +729,7 @@ func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
 		t.Fatal("reclassification lost the exact detail or hid its return row")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !tt.Focused(activityAccessibleName(t, tt, "その他 / 応答の記録")) {
+	if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "その他 / 応答の記録")) {
 		t.Fatal("Back did not focus the reclassified response", a.focusTarget)
 	}
 	if err := tt.Click("記録を閉じる"); err != nil {
@@ -754,14 +754,14 @@ func TestCurrentFilterReconcilesAfterRefresh(t *testing.T) {
 	for range 2 {
 		tt.Key(0, ui.KeyTab)
 	}
-	if !tt.Focused(activityAccessibleName(t, tt, "編集 / 応答の記録")) || a.selected != nil {
+	if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "編集 / 応答の記録")) || a.selected != nil {
 		t.Fatal("list response did not receive keyboard focus", a.focusTarget)
 	}
 	result.Batch.Events = []activity.Event{response, command, event("record-4", activity.ToolRequest, "edit")}
 	tt.Key(ui.Cmd, ui.KeyR)
 	(<-queue)()
 	tt.Frame()
-	if a.current.recordFilter != "" || !tt.Focused(activityAccessibleName(t, tt, "その他 / 応答の記録")) {
+	if a.current.recordFilter != "" || !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "その他 / 応答の記録")) {
 		t.Fatal("refresh hid the focused reclassified response", a.focusTarget)
 	}
 	if err := tt.Click("記録を閉じる"); err != nil {

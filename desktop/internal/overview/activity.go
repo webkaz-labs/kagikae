@@ -72,7 +72,9 @@ func (a *ActivityPreview) text(en, ja string) string {
 	return en
 }
 
-func (a *ActivityPreview) separator() string { return a.text(" · ", "、") }
+func (a *ActivityPreview) separator() string { return catalogText(a.Japanese, "separator") }
+
+func (a *ActivityPreview) listSeparator() string { return catalogText(a.Japanese, "listSeparator") }
 
 func (a *ActivityPreview) setScenario(scenario string) {
 	a.setScenarioBatches(scenario, activityDemoBatches(scenario, a.Japanese))
@@ -167,7 +169,7 @@ func (a *ActivityPreview) summary(p activity.Projection) string {
 		if latest.Kind == activity.Action && latest.Phase != activity.Finished {
 			parts = append(parts, a.text("End not observed", "終了未観測"))
 		}
-		return strings.Join(parts, a.text(" · ", "・"))
+		return strings.Join(parts, a.listSeparator())
 	}
 	return a.resultLabel(latestProjectedActivityRow(p))
 }

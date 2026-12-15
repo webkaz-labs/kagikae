@@ -92,7 +92,7 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			if view.HasText(action) {
 				t.Fatal("account list offered the detail action")
 			}
-			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+			if err := view.Click(accountDisclosure(t, a.Japanese, view, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
 			button := scrollToDetailItem(t, a, view, action)
@@ -107,7 +107,7 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			writeTestPNG(t, os.Getenv("KAE_SAVED_AUTH_RENDER_DIR"), fmt.Sprintf("help-360-ja%t", japanese), view.Image())
 			view.Move(1, 1)
 			view.Advance(time.Second)
-			before := accountDisclosure(t, view, "claude / main")
+			before := accountDisclosure(t, a.Japanese, view, "claude / main")
 			writeTestPNG(t, os.Getenv("KAE_SAVED_AUTH_RENDER_DIR"), fmt.Sprintf("before-360-ja%t", japanese), view.Image())
 			if !japanese {
 				for i := 0; i < 30 && !view.Focused(action); i++ {
@@ -122,7 +122,7 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			}
 			receiveUpdate(t, updates)()
 			view.Frame()
-			after := accountDisclosure(t, view, "claude / main")
+			after := accountDisclosure(t, a.Japanese, view, "claude / main")
 			row := a.Accounts[0]
 			if calls.Load() != 1 || before.Name != after.Name || before.Description != after.Description || row.Credential != "" || row.Active ||
 				row.GlobalMode != "unknown" || row.Usage.Windows[0].Used != 16 || a.reloginRowWarns(row) ||
@@ -151,7 +151,7 @@ func TestExplicitSavedAuthKeepsUsageAndCurrentWarningsIndependent(t *testing.T) 
 			if a.savedAuth != nil || view.HasText(action) || view.HasText(a.text("savedAuthResult")) {
 				t.Fatal("detail close retained explicit result")
 			}
-			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil || a.savedAuth != nil || calls.Load() != 1 {
+			if err := view.Click(accountDisclosure(t, a.Japanese, view, "claude / main").Name); err != nil || a.savedAuth != nil || calls.Load() != 1 {
 				t.Fatalf("reopening detail ran a read: %v", err)
 			}
 		})

@@ -171,7 +171,7 @@ func TestActivityAttentionOrdersTheListAndTheBandOpensTheParent(t *testing.T) {
 		if !ok {
 			t.Fatal("the closed subagent section is missing")
 		}
-		if want := "Broken" + a.text(a.separator(), "・") + a.text("Failed action", "実行失敗"); section.Description != want {
+		if want := "Broken" + a.text(testSeparator(a.Japanese), "・") + a.text("Failed action", "実行失敗"); section.Description != want {
 			t.Fatalf("the closed section describes %q, want %q", section.Description, want)
 		}
 		band := a.text("Failed actions 1", "実行失敗 1 件")

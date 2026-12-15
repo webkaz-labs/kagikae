@@ -478,7 +478,7 @@ func (a *App) windowName(w Window) string {
 	if name := windowName(w); name != "" {
 		return name
 	}
-	return a.text("missingValue")
+	return a.missingValue()
 }
 
 // UnmarshalJSON requires a measured percentage; omission is unknown, not zero.

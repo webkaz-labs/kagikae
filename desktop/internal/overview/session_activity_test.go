@@ -300,7 +300,7 @@ func TestHerdrSavedRecordBackReturnsOneLevel(t *testing.T) {
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	click("記録を開く")
-	record := activityAccessibleName(t, tt, recordLabel)
+	record := activityAccessibleName(t, a.Japanese, tt, recordLabel)
 	for _, escape := range []bool{false, true} {
 		click(record)
 		if !tt.Focused("作業記録に戻る") || tt.HasText("セッション詳細に戻る") {

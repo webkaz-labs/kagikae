@@ -285,19 +285,19 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 		{"ambiguous shared", func(a *App) {
 			a.Accounts[1].Active = true
 			setFixtureSwitchSelection(a.Accounts, "codex", "", switchShared)
-		}, [2]MenuBarQuotaGauge{}, ("codex" + a.separator() + "Unknown")},
+		}, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
 		{"unknown mode", func(a *App) {
 			for i := range a.Accounts {
 				a.Accounts[i].setGlobalSelection(nil)
 				a.Accounts[i].setCLISelection(nil)
 			}
-		}, [2]MenuBarQuotaGauge{}, ("codex" + a.separator() + "Unknown")},
-		{"failed CLI", func(a *App) { a.failed = true }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, ("codex/main" + a.separator() + "Previous")},
-		{"failed CLI without a confirmed selection", func(a *App) { a.failed, a.accountPartial = true, true }, [2]MenuBarQuotaGauge{}, ("codex" + a.separator() + "Unknown")},
-		{"CLI intent", func(a *App) { a.live, a.cliIntent = false, true }, [2]MenuBarQuotaGauge{}, ("codex" + a.separator() + "Unknown")},
-		{"connected demo view", func(a *App) { a.live, a.Reader = false, &Reader{} }, [2]MenuBarQuotaGauge{}, ("codex" + a.separator() + "Unknown")},
-		{"demo", func(a *App) { a.live = false }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, ("Demo" + a.separator() + "codex/main")},
-		{"unverified pre-switch", func(a *App) { a.switchUsageAfter = now }, [2]MenuBarQuotaGauge{}, ("codex/main" + a.separator() + "Unknown")},
+		}, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
+		{"failed CLI", func(a *App) { a.failed = true }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "codex/main · Previous"},
+		{"failed CLI without a confirmed selection", func(a *App) { a.failed, a.accountPartial = true, true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
+		{"CLI intent", func(a *App) { a.live, a.cliIntent = false, true }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
+		{"connected demo view", func(a *App) { a.live, a.Reader = false, &Reader{} }, [2]MenuBarQuotaGauge{}, "codex · Unknown"},
+		{"demo", func(a *App) { a.live = false }, [2]MenuBarQuotaGauge{{true, 99.99}, {}}, "Demo · codex/main"},
+		{"unverified pre-switch", func(a *App) { a.switchUsageAfter = now }, [2]MenuBarQuotaGauge{}, "codex/main · Unknown"},
 		{"switch target's cached account reading", func(a *App) {
 			a.switchUsageAfter = now
 			a.Accounts[0].Active, a.Accounts[1].Active = false, true
@@ -305,7 +305,7 @@ func TestMenuBarQuotaEffectiveSelection(t *testing.T) {
 			reading := *a.Accounts[1].Usage
 			reading.Observation = &Observation{Delivery: "cache_replay", TimeBasis: "unknown"}
 			a.Accounts[1].Usage = &reading
-		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, ("codex/side" + a.separator() + "Previous" + a.separator() + "7d 0% used")},
+		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, "codex/side · Previous · 7d 0% used"},
 		{"fixed", func(a *App) {
 			a.menuBarQuotaTarget = menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "side"}
 		}, [2]MenuBarQuotaGauge{{}, {true, 0}}, "codex/side"},
@@ -344,7 +344,7 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	a.collectionState = "stopped"
 	got := a.MenuBarQuota()
 	if got.Periods != [2]MenuBarQuotaGauge{{true, 99.99}, {true, 100}} || !got.NextChange.Equal(short.ResetsAt) ||
-		!strings.Contains(got.Description, ("5h <100% used"+a.separator()+"7d 100% used")) ||
+		!strings.Contains(got.Description, "5h <100% used · 7d 100% used") ||
 		!strings.Contains(got.Description, "Collection off") {
 		t.Fatalf("stopped collection lost valid readings or reset boundary: %+v", got)
 	}
@@ -387,7 +387,7 @@ func TestMenuBarQuotaWindowBoundaries(t *testing.T) {
 	reading.ObservedAt = now.Add(-10 * time.Minute)
 	cached := a.MenuBarQuota()
 	if cached.Previous || !cached.NeedsRead || cached.Periods != [2]MenuBarQuotaGauge{{true, 99.99}, {}} ||
-		!cached.NextChange.Equal(now.Add(time.Minute)) || strings.Contains(cached.Description, (a.separator()+"Previous"+a.separator())) {
+		!cached.NextChange.Equal(now.Add(time.Minute)) || strings.Contains(cached.Description, " · Previous · ") {
 		t.Fatalf("expected the unreset window to stay visible while the tray requests a read: %+v", cached)
 	}
 	for _, at := range []time.Time{{}, now.Add(time.Second)} {
@@ -481,7 +481,7 @@ func TestMenuBarQuotaDisplayAgeAndRecheck(t *testing.T) {
 				got.PeriodPrevious != [2]bool{false, tc.needsRead} {
 				t.Fatalf("wrong gauges, read state, or next deadline %v: %+v", next, got)
 			}
-			if strings.Contains(got.Description, (a.separator()+"Previous"+a.separator())) != tc.prior ||
+			if strings.Contains(got.Description, " · Previous · ") != tc.prior ||
 				strings.Contains(got.Description, a.text("quotaAppServerReceived")) != tc.appServerReceipt ||
 				!strings.Contains(got.Description, observed.Local().Format(localDateTimeSeconds)) {
 				t.Fatalf("wrong evidence label or observation time: %q", got.Description)
@@ -694,7 +694,7 @@ func TestOverviewRefreshKeepsOnlyApplicableManagedLogin(t *testing.T) {
 				want = "状態未確認"
 			}
 			view := ui.NewTester(a.View, 450, 500)
-			if description := accountDisclosure(t, view, "codex / main").Description; !strings.Contains(description, a.text("codexManagedLogin")+a.separator()+want) {
+			if description := accountDisclosure(t, a.Japanese, view, "codex / main").Description; !strings.Contains(description, a.text("codexManagedLogin")+testSeparator(a.Japanese)+want) {
 				t.Fatalf("wrong login shown after %s: %s", route, description)
 			}
 		})
@@ -727,7 +727,7 @@ func TestMenuBarQuotaShowsHeldRowAsPrevious(t *testing.T) {
 		t.Fatalf("a current row is not shown as current: %+v", got)
 	}
 	a.Accounts[0].awaitingWatch = true
-	if got := a.MenuBarQuota(); !got.Periods[0].Known || !got.Previous || !strings.Contains(got.Description, (a.separator()+"Previous"+a.separator())) {
+	if got := a.MenuBarQuota(); !got.Periods[0].Known || !got.Previous || !strings.Contains(got.Description, " · Previous · ") {
 		t.Fatalf("a held row is shown as current usage: %+v", got)
 	}
 }
@@ -777,8 +777,8 @@ func TestMenuBarQuotaKeepsMeasuredZeroWithoutReset(t *testing.T) {
 		previous [2]bool
 		usage    string
 	}{
-		{"fresh zero", 9 * time.Minute, 0, [2]MenuBarQuotaGauge{{true, 0}, {true, 40}}, [2]bool{}, ("5h 0% used" + a.separator() + "7d 40% used")},
-		{"zero due for a recheck", 12 * time.Minute, 0, [2]MenuBarQuotaGauge{{true, 0}, {true, 40}}, [2]bool{true, false}, ("5h 0% used" + a.separator() + "Previous" + a.separator() + "7d 40% used")},
+		{"fresh zero", 9 * time.Minute, 0, [2]MenuBarQuotaGauge{{true, 0}, {true, 40}}, [2]bool{}, "5h 0% used · 7d 40% used"},
+		{"zero due for a recheck", 12 * time.Minute, 0, [2]MenuBarQuotaGauge{{true, 0}, {true, 40}}, [2]bool{true, false}, "5h 0% used · Previous · 7d 40% used"},
 		{"elapsed reset", 12 * time.Minute, 5 * time.Minute, [2]MenuBarQuotaGauge{{}, {true, 40}}, [2]bool{}, "7d 40% used"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -790,7 +790,7 @@ func TestMenuBarQuotaKeepsMeasuredZeroWithoutReset(t *testing.T) {
 			a.Now = func() time.Time { return observed.Add(tc.age) }
 			got := a.MenuBarQuota()
 			if got.Periods != tc.periods || got.PeriodPrevious != tc.previous || !got.NeedsRead == (tc.age >= readingFreshness) ||
-				!strings.Contains(got.Description, ("claude/side"+a.separator())+tc.usage+"\n") {
+				!strings.Contains(got.Description, "claude/side · "+tc.usage+"\n") {
 				t.Fatalf("menu bar diverged from the listed reading: %+v", got)
 			}
 		})

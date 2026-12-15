@@ -864,7 +864,10 @@ func (a *App) fixtureBindings(c *ui.Context) {
 	for _, pin := range a.fixture.pins {
 		projectBindingRow(c, pin.directory, pin.directory, func() {
 			ui.Text(c, "claude / "+pin.account).FontSize(t.Rem(.85))
-			ui.Text(c, strings.TrimSpace(a.separator())).TextColor(t.TextMuted).AccessHidden(true)
+			if !a.Japanese {
+				// The mark between the account and its mode is a visual divider only.
+				ui.Text(c, strings.TrimSpace(a.separator())).TextColor(t.TextMuted).AccessHidden(true)
+			}
 			ui.Text(c, a.text("bindingMode:"+pin.mode)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			if pin.missing {
 				ui.Text(c, a.text("missingFixture")).FontSize(t.Rem(.8)).TextColor(t.Warning).Role(ui.RoleStatus)

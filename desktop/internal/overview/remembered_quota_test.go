@@ -87,11 +87,11 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 			view.Advance(time.Minute)
 			if tray := a.MenuBarQuota(); tray.Periods[0].Known || tray.PeriodPrevious[0] || !tray.NeedsRead ||
 				!view.HasText("5h "+a.text("quotaResetElapsed")) || view.HasText("42%") ||
-				!strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.exactMinuteTime(at)) {
+				!strings.Contains(accountDisclosure(t, a.Japanese, view, "claude / main").Description, a.exactMinuteTime(at)) {
 				t.Fatalf("reset did not clear the gauge while keeping historical details: %+v, %v", tray, view.Texts())
 			}
 			view.Advance(at.Add(7 * 24 * time.Hour).Sub(reset))
-			if strings.Contains(accountDisclosure(t, view, "claude / main").Description, a.exactMinuteTime(at)) {
+			if strings.Contains(accountDisclosure(t, a.Japanese, view, "claude / main").Description, a.exactMinuteTime(at)) {
 				t.Fatalf("long-lived overview retained expired evidence: %v", view.Texts())
 			}
 		})
@@ -300,7 +300,7 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 					view.HasText("70%") || view.HasText("77%") || tc.weeklyReplay && !view.HasText("41%") {
 					t.Errorf("overview: %v", view.Texts())
 				}
-				disclosure := accountDisclosure(t, view, "claude / main")
+				disclosure := accountDisclosure(t, a.Japanese, view, "claude / main")
 				if strings.Contains(disclosure.Description, a.exactMinuteTime(wantAt)) != tc.superseded {
 					t.Errorf("overview description: %q", disclosure.Description)
 				}
@@ -310,9 +310,9 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				if err := view.Click(a.text("accountReadingDetails")); err != nil {
 					t.Fatal(err)
 				}
-				detail := ("5h" + a.separator()) + a.rememberedQuotaDescription(period, now, shortForm)
+				detail := "5h · " + a.rememberedQuotaDescription(period, now, shortForm)
 				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.text("observed")+" "+wantAt.Local().Format("01/02 15:04")) ||
-					view.HasText(("5h"+a.separator()+"50% used")) == tc.superseded {
+					view.HasText("5h · 50% used") == tc.superseded {
 					t.Errorf("detail %q: %v", detail, view.Texts())
 				}
 			})
@@ -649,7 +649,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, 450, 620, ui.TesterOptions{Now: now})
 			a.Now = tt.Now
 			name := "claude / " + tc.name
-			before := accountDisclosure(t, tt, name)
+			before := accountDisclosure(t, a.Japanese, tt, name)
 			previous := "前回の記録 " + previousAt.Local().Format("01/02 15:04")
 			percent := usagePercent(tc.used)
 			value, reset := percent, "1 分"
@@ -657,7 +657,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 				value = fmt.Sprintf(a.text("previousValue"), percent)
 				reset = a.text("resetHeading") + " " + a.localResetTime(oldWindow.ResetsAt, false)
 			}
-			if tt.HasText(a.text("missingValue")) || !tt.HasText(value) || tt.HasText(previous) || !tt.HasText(reset) || strings.Contains(before.Name, percent) ||
+			if tt.HasText(a.missingValue()) || !tt.HasText(value) || tt.HasText(previous) || !tt.HasText(reset) || strings.Contains(before.Name, percent) ||
 				!strings.Contains(before.Description, a.text("previousReading")+" "+percent) || !strings.Contains(before.Description, "1m") ||
 				!strings.Contains(before.Description, a.exactMinuteTime(previousAt)) ||
 				len(currentWindows(a.Accounts[0], now)) != 1 || a.overviewFrameDelay(now) != 30*time.Second {
@@ -666,7 +666,7 @@ func TestClaudePartialQuotaKeepsVerifiedPeriodAcrossReset(t *testing.T) {
 			now = oldWindow.ResetsAt
 			tt.Advance(30 * time.Second)
 			resetLabel := windowName(oldWindow) + " " + a.text("quotaResetElapsed")
-			after := accountDisclosure(t, tt, name)
+			after := accountDisclosure(t, a.Japanese, tt, name)
 			if hasEstimate := strings.Contains(after.Description, a.text("estimatedNextReset")); hasEstimate != (tc.period == "seven_day") {
 				t.Fatalf("unexpected reset estimate in the retained period help: %q", after.Description)
 			}

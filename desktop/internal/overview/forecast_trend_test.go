@@ -68,11 +68,11 @@ func TestQuotaOutlookAnnouncesObservedTrend(t *testing.T) {
 	}
 	wide.Move(usage.X-18, usage.Y+usage.H/2)
 	wide.Advance(time.Second)
-	if !wide.HasText("30% " + a.text("used") + a.separator() + a.text("conditionalPace") + "\n" + description) {
+	if !wide.HasText("30% " + a.text("used") + testSeparator(a.Japanese) + a.text("conditionalPace") + "\n" + description) {
 		t.Fatal("hovering the graph did not explain the observed usage", wide.Texts())
 	}
 	view := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-	event, ok := view.AccessByRole(ui.RoleButton, ("claude / main" + a.separator() + "5h"))
+	event, ok := view.AccessByRole(ui.RoleButton, ("claude / main" + testSeparator(a.Japanese) + "5h"))
 	if !ok || !strings.Contains(event.Description, description) {
 		t.Fatalf("missing trend in the outlook row description: %+v", event)
 	}
@@ -101,7 +101,7 @@ func TestQuotaDetailsShowObservedTrendWithoutAnETA(t *testing.T) {
 	a.Now = func() time.Time { return snapshot.ObservedAt }
 	a.applyQuota(snapshot)
 	view := ui.NewTester(a.View, 450, 550)
-	if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+	if err := view.Click(accountDisclosure(t, a.Japanese, view, "claude / main").Name); err != nil {
 		t.Fatal(err)
 	}
 	heading, ok := view.AccessByRole(ui.RoleHeading, "5h、残り 70%")
@@ -138,7 +138,7 @@ func TestOverviewDescribesObservedForecastEvidence(t *testing.T) {
 	view := newOverviewClockTester(a, snapshot.ObservedAt.Add(readingFreshness-3*time.Second))
 	const rough = "概算、リセットが先"
 	const flat = "横ばい"
-	description := accountDisclosure(t, view, "claude / main").Description
+	description := accountDisclosure(t, a.Japanese, view, "claude / main").Description
 	if !strings.Contains(description, "5h "+rough) || !strings.Contains(description, "7d "+flat) || strings.Contains(description, "観測中") {
 		t.Fatalf("account description does not match the current forecasts: %q", description)
 	}
@@ -154,7 +154,7 @@ func TestOverviewDescribesObservedForecastEvidence(t *testing.T) {
 		}
 	}
 	view.Advance(time.Second)
-	description = accountDisclosure(t, view, "claude / main").Description
+	description = accountDisclosure(t, a.Japanese, view, "claude / main").Description
 	if strings.Contains(description, rough) || strings.Contains(description, flat) || view.HasText(flat) {
 		t.Fatalf("stale observations still describe a current forecast: %q", description)
 	}
@@ -184,7 +184,7 @@ func TestQuotaDetailsEvenUseGuideWithOneReading(t *testing.T) {
 			if !tc.haveReset {
 				w.ResetsAt = time.Time{}
 			}
-			label := ("5h" + a.separator()) + a.quotaCapacity(*w, false)
+			label := ("5h" + testSeparator(a.Japanese)) + a.quotaCapacity(*w, false)
 			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, snapshot.ObservedAt) }, 450, 240)
 			heading, ok := view.AccessByRole(ui.RoleHeading, label)
 			lines := strings.Split(heading.Description, "\n")
@@ -309,8 +309,8 @@ func TestRoughQuotaOutlookLabel(t *testing.T) {
 		name, state, want      string
 		resetAfter, limitAfter time.Duration
 	}{
-		{"reset first", "insufficient_history", ("Rough pace" + a.separator() + "reset first"), time.Hour, 0},
-		{"rounding keeps limit before reset", "insufficient_history", ("Rough limit" + a.separator() + "1h20m"), 85 * time.Minute, 80 * time.Minute},
+		{"reset first", "insufficient_history", "Rough pace · reset first", time.Hour, 0},
+		{"rounding keeps limit before reset", "insufficient_history", "Rough limit · 1h20m", 85 * time.Minute, 80 * time.Minute},
 		{"numeric estimate takes precedence", "numeric", "", 2 * time.Hour, time.Hour},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,7 +339,7 @@ func TestRoughQuotaOutlookRequiresUsableCLIResult(t *testing.T) {
 		{"CLI withheld estimate", `{}`, "", 0},
 		{"null estimate", `null`, "", 0},
 		{"invalid CLI estimate", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"invalid"}`, "", 0},
-		{"CLI estimate and reset bound", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, ("Rough limit" + a.separator() + "10m"), 0},
+		{"CLI estimate and reset bound", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "Rough limit · 10m", 0},
 		{"CLI estimate expires", `{"reset_at":"2026-11-17T00:30:00Z","limit_at":"2026-11-17T00:10:00Z"}`, "", 10 * time.Minute},
 		{"CLI reset-first expires at bound", `{"reset_at":"2026-11-17T00:30:00Z"}`, "", 30 * time.Minute},
 		{"reset after forecast window", `{"reset_at":"2026-11-17T01:30:00Z"}`, "", 0},
@@ -395,7 +395,7 @@ func TestQuotaDetailRoughOutlookExpires(t *testing.T) {
 			}
 			a.toggleForecast()
 			view.Frame()
-			if err := view.Click(accountDisclosure(t, view, "claude / main").Name); err != nil {
+			if err := view.Click(accountDisclosure(t, a.Japanese, view, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
 			item, ok := view.Access(tc.label)

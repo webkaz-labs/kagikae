@@ -266,7 +266,7 @@ func TestReviewedSwitchRestoresGlobalMenuBarQuota(t *testing.T) {
 				t.Fatalf("wrong gauges after selection readback: %+v", status)
 			}
 			view := ui.NewTester(a.View, 450, 500)
-			if node := accountDisclosure(t, view, "codex / side"); !strings.Contains(node.Name, a.text("activeCompact")) {
+			if node := accountDisclosure(t, a.Japanese, view, "codex / side"); !strings.Contains(node.Name, a.text("activeCompact")) {
 				t.Fatal("the confirmed selection did not appear in the overview", node)
 			}
 			if restartFails {

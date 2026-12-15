@@ -315,7 +315,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		if warning {
 			noticeColor = warningColor
 		}
-		notice := a.text("quickSwitchOutcomeSeparator") + a.text(key)
+		notice := a.separator() + a.text(key)
 		spans = append(spans, ui.Span{Text: notice, Color: noticeColor})
 		outcome += notice
 	}

@@ -611,7 +611,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	oldInventory := receiveUpdate(t, updates)
 	a.Manage = func() { t.Fatal("inline relogin opened Management") }
 	view := ui.NewTester(a.View, 450, 500)
-	keyLabel := a.text("reloginGuide") + (a.separator() + "codex / main")
+	keyLabel := a.text("reloginGuide") + (testSeparator(a.Japanese) + "codex / main")
 	if err := view.Click(keyLabel); err != nil {
 		t.Fatal(err)
 	}
@@ -656,7 +656,7 @@ func TestCompletedBrowserReloginRejectsQueuedReadings(t *testing.T) {
 	if !view.Focused(keyLabel) {
 		t.Fatal("Escape did not return focus to the account key", view.Texts())
 	}
-	if description := accountDisclosure(t, view, "codex / main").Description; !strings.Contains(description, "ログイン済み") ||
+	if description := accountDisclosure(t, a.Japanese, view, "codex / main").Description; !strings.Contains(description, "ログイン済み") ||
 		strings.Contains(description, "承認待ち") || strings.Contains(description, "再ログインが必要") {
 		t.Fatal("overview did not show the new observation", description)
 	}
@@ -721,7 +721,7 @@ func TestClaudeBrowserApplyFromOverviewSummary(t *testing.T) {
 				}
 			}
 			overview := ui.NewTester(a.View, 360, 600)
-			accountLabel := a.text("reloginGuide") + (a.separator() + "claude / side")
+			accountLabel := a.text("reloginGuide") + " · claude / side"
 			click(overview, a.text("reloginAction"))
 			click(overview, accountLabel)
 			guide := ui.NewTester(a.ManagementView, 360, 700)
@@ -897,9 +897,9 @@ func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
 			if tool == "codex" {
 				apply = a.text("reloginBrowserStart")
 			}
-			keyLabel := a.text("reloginGuide") + a.separator() + tool + " / side"
+			keyLabel := a.text("reloginGuide") + " · " + tool + " / side"
 			click(keyLabel)
-			if !view.HasText(a.text("reloginAction")+a.separator()+tool+" / side") || !view.Focused(review) ||
+			if !view.HasText(a.text("reloginAction")+" · "+tool+" / side") || !view.Focused(review) ||
 				view.HasText(apply) || len(requests) != 0 || a.selected != tool+"/main" {
 				t.Fatal("account key did not open the exact target with read-only review focused", view.Texts())
 			}

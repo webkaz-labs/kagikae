@@ -627,7 +627,7 @@ func TestManagementBoundDirectoryLoadsAndFocusesSelectedProject(t *testing.T) {
 				}
 			}
 			for _, pin := range a.management.Pins[18:] {
-				label := ("Choose this project" + a.separator()) + pin.Directory
+				label := "Choose this project · " + pin.Directory
 				if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
 					t.Fatal("same-name directory lacked a distinct action", label)
 				}
@@ -638,7 +638,7 @@ func TestManagementBoundDirectoryLoadsAndFocusesSelectedProject(t *testing.T) {
 			for i := 0; i < 20; i++ {
 				tt.Key(0, ui.KeyTab)
 			}
-			if !tt.Focused(("Choose this project" + a.separator()) + a.management.Pins[19].Directory) {
+			if !tt.Focused("Choose this project · " + a.management.Pins[19].Directory) {
 				t.Fatal("twentieth bound directory not keyboard reachable")
 			}
 			tt.Key(0, ui.KeySpace)
@@ -725,7 +725,7 @@ func TestManagementProjectBoundAccountRoute(t *testing.T) {
 	}
 	a.managementOrigin = "manage"
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, ("Inspect account" + a.separator() + "claude / alt")); ok || !tt.HasText("claude / alt") {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Inspect account · claude / alt"); ok || !tt.HasText("claude / alt") {
 		t.Fatal("a binding with no exact loaded account did not stay text")
 	}
 	for i := 0; i < 12 && !tt.Focused(link); i++ {

@@ -28,7 +28,7 @@ func TestLaunchAdviceWatchLifecycle(t *testing.T) {
 	app := testApp()
 	app.applyQuota(decode(""))
 	view := ui.NewTester(app.View, 360, 620)
-	baseline := accountDisclosure(t, view, "codex / main")
+	baseline := accountDisclosure(t, app.Japanese, view, "codex / main")
 	app.applyQuota(decode(candidate))
 	view.Frame()
 	r := app.Accounts[0]
@@ -37,7 +37,7 @@ func TestLaunchAdviceWatchLifecycle(t *testing.T) {
 		t.Fatal("candidate validity deadline")
 	}
 	renderDir := os.Getenv("KAE_QUOTA_STATE_RENDERS")
-	row := accountDisclosure(t, view, "codex / main")
+	row := accountDisclosure(t, app.Japanese, view, "codex / main")
 	if row.Bounds != baseline.Bounds || !strings.Contains(row.Name, "50%") || !strings.Contains(row.Name, app.text("launchCandidate")) {
 		t.Fatalf("missing candidate in %q", row.Name)
 	}

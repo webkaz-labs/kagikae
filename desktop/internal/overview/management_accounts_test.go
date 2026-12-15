@@ -136,10 +136,10 @@ func TestManagementAccountsTable(t *testing.T) {
 			}
 			// Only rows whose tool has a guide offer the re-login action; the
 			// Cursor row does not.
-			if tt.HasText(a.text("accountReloginOpen") + (a.separator() + "cursor main")) {
+			if tt.HasText(a.text("accountReloginOpen") + (testSeparator(a.Japanese) + "cursor main")) {
 				t.Fatal("a Cursor row offered a re-login action")
 			}
-			if err := tt.Click(a.text("accountReloginOpen") + (a.separator() + "claude side")); err != nil {
+			if err := tt.Click(a.text("accountReloginOpen") + (testSeparator(a.Japanese) + "claude side")); err != nil {
 				t.Fatal(err)
 			}
 			if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+"claude/side" {
@@ -153,7 +153,7 @@ func TestManagementAccountsInspectAction(t *testing.T) {
 	a := accountsTableApp(t)
 	selected := a.selected
 	tt := ui.NewTester(a.ManagementView, 820, 2200)
-	if err := tt.Click(a.text("accountInspect") + (a.separator() + "codex side")); err != nil {
+	if err := tt.Click(a.text("accountInspect") + " · codex side"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -179,7 +179,7 @@ func TestManagementAccountsDemo(t *testing.T) {
 	if tt.HasText(a.text("accountReloginOpen")) {
 		t.Fatal("a demo row offered a re-login action")
 	}
-	if err := tt.Click(a.text("accountInspect") + (a.separator() + "claude side")); err != nil {
+	if err := tt.Click(a.text("accountInspect") + " · claude side"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

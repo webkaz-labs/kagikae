@@ -97,7 +97,7 @@ func TestLimitEventsAfterCredentialChangeRequireNewResponse(t *testing.T) {
 	a.Now = func() time.Time { return now }
 	a.toggleForecast()
 	view := ui.NewTester(a.View, 450, 500)
-	if err := view.Click(("codex / main" + a.separator() + "5h")); err != nil {
+	if err := view.Click("codex / main · 5h"); err != nil {
 		t.Fatal(err)
 	}
 	if !view.HasText(a.text("forecast_reached")) {
@@ -180,11 +180,11 @@ func TestDefaultOutlookShowsRecordedLocalLimitWithoutAnEstimate(t *testing.T) {
 	a.toggleForecast()
 	view := ui.NewTester(a.View, 360, 500)
 	view.Frame()
-	button, ok := view.AccessByRole(ui.RoleButton, ("codex / main" + a.separator() + "5h"))
+	button, ok := view.AccessByRole(ui.RoleButton, ("codex / main" + testSeparator(a.Japanese) + "5h"))
 	if !ok || !strings.Contains(button.Description, "記録 100%") || !strings.Contains(button.Description, a.text("reset")) {
 		t.Fatalf("recorded reset missing from the outlook: %+v", button)
 	}
-	if err := view.Click(("codex / main" + a.separator() + "5h")); err != nil {
+	if err := view.Click(("codex / main" + testSeparator(a.Japanese) + "5h")); err != nil {
 		t.Fatal(err)
 	}
 	if !view.HasText(a.text("forecastSelected")) {
@@ -365,11 +365,11 @@ func testOutlookResetDate(t *testing.T, localOnly bool, availability, reached st
 	if err := tt.Click(clock); err != nil {
 		t.Fatal(err)
 	}
-	label := ("codex / main" + a.separator() + "5h")
+	label := ("codex / main" + testSeparator(a.Japanese) + "5h")
 	const resetLine = "リセットまで 6m、11/16 月 22:00"
 	value := reached
 	button, ok = tt.AccessByRole(ui.RoleButton, label)
-	if !ok || !tt.HasText(value) || !tt.HasText(resetLine) || !strings.Contains(button.Description, value+a.separator()+resetLine) ||
+	if !ok || !tt.HasText(value) || !tt.HasText(resetLine) || !strings.Contains(button.Description, value+testSeparator(a.Japanese)+resetLine) ||
 		strings.Contains(button.Description, "（") || strings.Contains(button.Description, "2026-11-16") {
 		t.Fatalf("reset date not visible or accessible: %+v", button)
 	}
@@ -451,13 +451,13 @@ func TestForecastPanelPreservesAccountSearch(t *testing.T) {
 	if !a.forecastOpen || !tt.HasText("上限目安 ~59m") || a.forecastList.Key == nil {
 		t.Fatal("forecast did not open the matching window")
 	}
-	event, ok := tt.AccessByRole(ui.RoleButton, ("claude / main" + a.separator() + "5h"))
+	event, ok := tt.AccessByRole(ui.RoleButton, ("claude / main" + testSeparator(a.Japanese) + "5h"))
 	if !ok || !tt.HasText("30%") || !strings.Contains(event.Description, "30% "+a.text("used")) {
 		t.Fatal("forecast event did not expose the observed usage", event)
 	}
 	a.Accounts[0].Usage.Windows[0].Used = 99.8
 	tt.Frame()
-	event, ok = tt.AccessByRole(ui.RoleButton, ("claude / main" + a.separator() + "5h"))
+	event, ok = tt.AccessByRole(ui.RoleButton, ("claude / main" + testSeparator(a.Japanese) + "5h"))
 	if !ok || !strings.Contains(event.Description, "<100% "+a.text("used")) {
 		t.Fatal("forecast rounded a below-limit reading to 100%", event)
 	}
@@ -773,8 +773,8 @@ func TestClaudeReplayDetailShowsOriginalProviderReceipt(t *testing.T) {
 	withCLIDeadlines(row.Usage, testNow)
 	a.Accounts = []Account{row}
 	view := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, testNow, true) }, 450, 500)
-	point, found := view.AccessByRole(ui.RoleHeading, ("5h" + a.separator() + "70% left"))
-	if !found || !strings.Contains(point.Description, ("One reading"+a.separator())+receipt.Local().Format("2006-01-02 15:04")) {
+	point, found := view.AccessByRole(ui.RoleHeading, "5h · 70% left")
+	if !found || !strings.Contains(point.Description, "One reading · "+receipt.Local().Format("2006-01-02 15:04")) {
 		t.Fatalf("chart point must show the original receipt time: %+v", point)
 	}
 	if err := view.Click(a.text("accountReadingDetails")); err != nil {
@@ -850,12 +850,12 @@ func TestSharedCodexForecastWaitsForScheduledReading(t *testing.T) {
 	if _, ok := view.AccessByRole(ui.RoleStatus, pending); !ok {
 		t.Fatal("local reading after refresh must show a forecast wait", view.Texts())
 	}
-	if got := a.quotaRowUpdate(a.Accounts[0], a.Now()).text(); !strings.Contains(got, pending) {
+	if got := a.quotaRowUpdate(a.Accounts[0], a.Now()).text(testSeparator(a.Japanese)); !strings.Contains(got, pending) {
 		t.Fatalf("local refresh row status = %q, want %q", got, pending)
 	}
 	snapshot.RefreshProjection = false
 	apply()
-	if view.HasText(pending) || !strings.Contains(a.quotaRowUpdate(a.Accounts[0], a.Now()).text(), a.text("quotaRetainedLocal")) {
+	if view.HasText(pending) || !strings.Contains(a.quotaRowUpdate(a.Accounts[0], a.Now()).text(testSeparator(a.Japanese)), a.text("quotaRetainedLocal")) {
 		t.Fatal("an unmarked scheduled read with local data must identify the available source")
 	}
 	snapshot.RefreshProjection = true
@@ -938,7 +938,7 @@ func TestForecastEventAccountRoundTrip(t *testing.T) {
 			a.accountQuery = "A"
 			a.selected, a.detailOpen = "claude/alt", tc.expanded
 			tt := ui.NewTesterWith(a.View, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
-			clock, event := a.text("forecastOverview"), ("claude / main" + a.separator() + "5h")
+			clock, event := a.text("forecastOverview"), "claude / main · 5h"
 			if tc.expanded {
 				a.focusTarget = "forecast"
 				tt.Frame()
@@ -1035,7 +1035,7 @@ func TestForecastEventReturnsAfterReorder(t *testing.T) {
 	if err := tt.Click(a.text("forecastOverview")); err != nil {
 		t.Fatal(err)
 	}
-	event := ("claude / alt-00" + a.separator() + "5h")
+	event := "claude / alt-00 · 5h"
 	if err := tt.Click(event); err != nil {
 		t.Fatal(err)
 	}
@@ -1068,7 +1068,7 @@ func TestAccountEstimateOpensItsOutlookEvent(t *testing.T) {
 	a.chooseFilter("claude")
 	a.accountQuery = "MAI"
 	tt := ui.NewTester(a.View, 420, 650)
-	if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
+	if err := tt.Click(accountDisclosure(t, a.Japanese, tt, "claude / main").Name); err != nil {
 		t.Fatal(err)
 	}
 	const estimate, event = "Limit ~3h · 7d", "claude / main · 7d"
@@ -1150,7 +1150,7 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	}
 	const selected = "7d、残り 64%、見通しで選択"
 	expected, hasExpected := tt.AccessByRole(ui.RoleHeading, selected)
-	other, hasOther := tt.AccessByRole(ui.RoleHeading, ("5h" + a.separator() + "100%"))
+	other, hasOther := tt.AccessByRole(ui.RoleHeading, ("5h" + testSeparator(a.Japanese) + "100%"))
 	if !hasExpected || !hasOther || expected.Bounds.Y >= other.Bounds.Y || !tt.HasText("上限目安 ~3h") || !tt.HasText(selected) {
 		t.Fatalf("weekly ETA did not open the weekly window first: weekly=%+v short=%+v", expected, other)
 	}
@@ -1163,7 +1163,7 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 	row.Usage.Windows[1].ResetsAt = week.ResetsAt.Add(time.Hour)
 	tt.Frame()
 	replacement, hasReplacement := tt.AccessByRole(ui.RoleHeading, "7d、残り 64%")
-	other, hasOther = tt.AccessByRole(ui.RoleHeading, ("5h" + a.separator() + "100%"))
+	other, hasOther = tt.AccessByRole(ui.RoleHeading, ("5h" + testSeparator(a.Japanese) + "100%"))
 	const unavailable = "7d、選んだ期間の現在の記録なし"
 	_, hasNotice := tt.AccessByRole(ui.RoleStatus, unavailable)
 	if !hasReplacement || !hasOther || replacement.Bounds.Y <= other.Bounds.Y || !hasNotice || !tt.HasText(unavailable) || tt.HasText(selected) {

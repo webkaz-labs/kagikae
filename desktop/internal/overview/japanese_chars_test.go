@@ -16,17 +16,16 @@ import (
 
 // TestDesktopJapaneseHasNoAmbiguousCharacters enforces docs/L10N-JA.md 使える文字
 // over the Desktop source: no East Asian Ambiguous character (the middle dot,
-// the ellipsis, arrows, the multiplication sign and the like) in a Japanese
-// string. The scan is by syntax, so it sees what a.text(en, ja) writes directly
-// and what the messages catalog holds. A literal counts as Japanese when it is
-// the second argument of a two-argument text call, the second element of a
-// catalog pair, or holds kana or CJK ideographs. A bare middle-dot literal
-// outside an English position is a code-built separator that a Japanese render
-// would reuse, so it fails too: build it with a.separator() instead.
+// the ellipsis, arrows, the multiplication sign and the like) in any string or
+// rune literal outside an English position. English positions are the first
+// argument of a two-argument text or tr call and the first element of a pair in
+// the messages catalog; every other literal may reach a Japanese render, so the
+// scan is by syntax and does not guess which ones do. The scan does not see
+// Japanese text that code builds from non-literal parts.
 func TestDesktopJapaneseHasNoAmbiguousCharacters(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()
-	checked := 0
+	japaneseLiterals := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -54,32 +53,34 @@ func TestDesktopJapaneseHasNoAmbiguousCharacters(t *testing.T) {
 					mark(english, n.Args[0])
 					mark(japanese, n.Args[1])
 				}
-			case *ast.CompositeLit:
-				if len(n.Elts) == 2 && isStringLit(n.Elts[0]) && isStringLit(n.Elts[1]) && filepath.Base(path) == "i18n.go" {
-					mark(english, n.Elts[0])
-					mark(japanese, n.Elts[1])
+			case *ast.ValueSpec:
+				if len(n.Names) != 1 || n.Names[0].Name != "messages" || len(n.Values) != 1 {
+					return true
+				}
+				for _, entry := range n.Values[0].(*ast.CompositeLit).Elts {
+					if pair, ok := entry.(*ast.KeyValueExpr).Value.(*ast.CompositeLit); ok && len(pair.Elts) == 2 {
+						mark(english, pair.Elts[0])
+						mark(japanese, pair.Elts[1])
+					}
 				}
 			}
 			return true
 		})
 		ast.Inspect(file, func(n ast.Node) bool {
 			lit, ok := n.(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING {
+			if !ok || (lit.Kind != token.STRING && lit.Kind != token.CHAR) || english[lit] {
 				return true
 			}
 			value, err := strconv.Unquote(lit.Value)
 			if err != nil {
 				return true
 			}
-			if english[lit] {
-				return true
-			}
 			if japanese[lit] || hasJapanese(value) {
-				checked++
+				japaneseLiterals++
 			}
 			for _, r := range value {
 				if width.LookupRune(r).Kind() == width.EastAsianAmbiguous {
-					t.Errorf("%s: %q holds the East Asian Ambiguous character %q (docs/L10N-JA.md 使える文字: use the 代替表記)", fset.Position(lit.Pos()), value, r)
+					t.Errorf("%s: %s holds the East Asian Ambiguous character %q (docs/L10N-JA.md 使える文字: use the 代替表記)", fset.Position(lit.Pos()), lit.Value, r)
 					break
 				}
 			}
@@ -90,13 +91,11 @@ func TestDesktopJapaneseHasNoAmbiguousCharacters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checked < 500 {
-		t.Fatalf("scanned only %d Japanese strings: the walk or the detection broke", checked)
+	if japaneseLiterals < len(messages) {
+		t.Fatalf("scanned %d Japanese literals for %d catalog entries: the walk or the detection broke", japaneseLiterals, len(messages))
 	}
 }
 
-// isTextCall reports whether fun names a two-language text function: the
-// text methods and the tr closures of the windows.
 func isTextCall(fun ast.Expr) bool {
 	switch fun := fun.(type) {
 	case *ast.Ident:
@@ -121,7 +120,7 @@ func hasJapanese(s string) bool {
 	return false
 }
 
-func TestJapaneseJoinsAndDurationsFollowTheStyle(t *testing.T) {
+func TestJapaneseDurationsAndJoinsFollowTheStyle(t *testing.T) {
 	for _, tc := range []struct{ duration, want string }{
 		{"2h12m", "2 時間 12 分"}, {"3d4h", "3 日 4 時間"}, {"59m", "59 分"}, {"1h", "1 時間"},
 	} {
@@ -129,18 +128,22 @@ func TestJapaneseJoinsAndDurationsFollowTheStyle(t *testing.T) {
 			t.Errorf("japaneseResetDuration(%q) = %q, want %q", tc.duration, got, tc.want)
 		}
 	}
-	for _, tc := range []struct {
-		japanese                                     bool
-		separator, rangeSeparator, missing, previous string
-	}{
-		{false, " · ", " – ", "—", "Prev.52%"},
-		{true, "、", " から ", "-", "前回 52%"},
-	} {
-		a := &App{Japanese: tc.japanese}
-		if a.separator() != tc.separator || a.text("rangeSeparator") != tc.rangeSeparator ||
-			a.text("missingValue") != tc.missing || a.previousValue("52%") != tc.previous {
-			t.Errorf("japanese=%v: separator %q, range %q, missing %q, previous %q", tc.japanese,
-				a.separator(), a.text("rangeSeparator"), a.text("missingValue"), a.previousValue("52%"))
-		}
+	english := &App{}
+	if got := english.joinParts("A.", "B", "C"); got != "A. · B · C" || english.previousValue("52%") != "Prev.52%" ||
+		english.rangeSeparator() != " – " || english.missingValue() != "—" || english.listSeparator() != " · " {
+		t.Errorf("English marks changed: %q", got)
 	}
+	// A Japanese sentence that ends with 。 takes no separator after it.
+	if got := (&App{Japanese: true}).joinParts("説明です。", "時刻", "出典"); got != "説明です。時刻、出典" {
+		t.Errorf("joinParts = %q", got)
+	}
+}
+
+// testSeparator is the separator between items in the given language, written
+// out so that a test does not take its expectation from the implementation.
+func testSeparator(japanese bool) string {
+	if japanese {
+		return "、"
+	}
+	return " · "
 }

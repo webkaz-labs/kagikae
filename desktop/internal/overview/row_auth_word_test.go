@@ -124,8 +124,8 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 					tt.Move(0, 0)
 					tt.Advance(time.Second)
 				}
-				main := accountDisclosure(t, tt, row.Tool+" / main").Bounds
-				got := accountDisclosure(t, tt, row.Tool+" / side").Bounds
+				main := accountDisclosure(t, a.Japanese, tt, row.Tool+" / main").Bounds
+				got := accountDisclosure(t, a.Japanese, tt, row.Tool+" / side").Bounds
 				if math.Abs(float64(got.H-main.H)) > 1 || got.X != main.X || got.W != main.W {
 					t.Fatalf("%s ja=%t %+v: row %+v changed shape from %+v", tc.name, japanese, view, got, main)
 				}

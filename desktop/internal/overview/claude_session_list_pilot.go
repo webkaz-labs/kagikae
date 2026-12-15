@@ -17,16 +17,16 @@ type ClaudeSessionListPilot struct {
 
 // NewClaudeSessionListPilot retains only the fields used by the supplied snapshot view.
 func NewClaudeSessionListPilot(japanese bool, report claudemetadata.Report) *ClaudeSessionListPilot {
-	return &ClaudeSessionListPilot{view: App{Japanese: japanese}, report: suppliedClaudeSessionSnapshot(report)}
+	return &ClaudeSessionListPilot{view: App{Japanese: japanese}, report: suppliedClaudeSessionSnapshot(japanese, report)}
 }
 
-func suppliedClaudeSessionSnapshot(report claudemetadata.Report) claudeSessionObservation {
+func suppliedClaudeSessionSnapshot(japanese bool, report claudemetadata.Report) claudeSessionObservation {
 	snapshot := claudeSessionObservation{
 		supplied: true, State: report.State, ObservedAt: report.ObservedAt, Truncated: report.Truncated,
 		Rows: make([]claudeSessionDisplayRow, 0, len(report.Rows)),
 	}
 	locationCounts, locationSeen := map[string]int{}, map[string]int{}
-	separator := new(App).separator()
+	separator := (&App{Japanese: japanese}).separator()
 	for _, row := range report.Rows {
 		locationCounts[filepath.Base(row.CWD)]++
 	}
@@ -51,7 +51,7 @@ func suppliedClaudeSessionSnapshot(report claudemetadata.Report) claudeSessionOb
 
 // ConfigureClaudeSessionSnapshot attaches one already projected, explicitly supplied list.
 func (a *App) ConfigureClaudeSessionSnapshot(report claudemetadata.Report) {
-	a.claudeSessionSnapshot = suppliedClaudeSessionSnapshot(report)
+	a.claudeSessionSnapshot = suppliedClaudeSessionSnapshot(a.Japanese, report)
 	a.claudeSessionFilter = ""
 }
 

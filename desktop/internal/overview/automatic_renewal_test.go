@@ -575,7 +575,7 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	}
 	assertCall("enable-first-use")
 	panel.Frame()
-	renewalStatus := a.text("claudeRenewalOverview") + a.separator() + a.text("claudeRenewalScheduled")
+	renewalStatus := a.text("claudeRenewalOverview") + " · " + a.text("claudeRenewalScheduled")
 	settingsButton, settingsFound := panel.AccessByRole(ui.RoleButton, a.text("settingsAction"))
 	if panel.HasText(renewalStatus) || !settingsFound || !strings.Contains(settingsButton.Description, renewalStatus) ||
 		a.automaticRenewal.report.status != "disabled" || panel.HasText(a.text("claudeRenewalEnable")) {

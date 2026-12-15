@@ -174,11 +174,11 @@ func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
 		t.Fatalf("a stale scenario stayed: %v", stale.Texts())
 	}
 	// The newest reading is the default readout; Left steps to the reading before it.
-	newest := quotaPeriodTime(testNow.Add(-2*time.Minute)) + (a.separator() + "51.5% used")
+	newest := quotaPeriodTime(testNow.Add(-2*time.Minute)) + " · 51.5% used"
 	if !view.HasText(newest) {
 		t.Fatalf("newest readout missing: %v", view.Texts())
 	}
-	if !view.HasText(quotaPeriodTime(testNow.Add(-3*time.Minute)) + (a.separator() + "29.92% used")) {
+	if !view.HasText(quotaPeriodTime(testNow.Add(-3*time.Minute)) + " · 29.92% used") {
 		t.Fatalf("weekly percentage readout is missing or overprecise: %v", view.Texts())
 	}
 	writeTestPNG(t, os.Getenv("KAE_QUOTA_HISTORY_RENDER_DIR"), "period-comparison-cumulative-420", view.Image())
@@ -191,7 +191,7 @@ func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
 	view.Frame()
 	view.Key(0, ui.KeyLeft)
 	view.Frame()
-	before := quotaPeriodTime(testNow.Add(-7*time.Minute)) + (a.separator() + "51% used")
+	before := quotaPeriodTime(testNow.Add(-7*time.Minute)) + " · 51% used"
 	if !view.HasText(before) {
 		t.Fatalf("Left did not select the earlier reading: %v", view.Texts())
 	}
@@ -204,7 +204,7 @@ func TestAccountDetailComparesThePreviousPeriod(t *testing.T) {
 	}
 	view.Key(0, ui.KeyHome)
 	view.Frame()
-	if !view.HasText(quotaPeriodTime(testNow.Add(-117*time.Minute)) + (a.separator() + "40% used")) {
+	if !view.HasText(quotaPeriodTime(testNow.Add(-117*time.Minute)) + " · 40% used") {
 		t.Fatalf("Home did not select the first reading: %v", view.Texts())
 	}
 
@@ -351,7 +351,7 @@ func TestQuotaPeriodNarrowChartAndSmallPace(t *testing.T) {
 	view.Frame()
 	view.Key(0, ui.KeyHome)
 	view.Frame()
-	if !view.HasText(quotaPeriodTime(testNow.Add(-117*time.Minute)) + (a.separator() + "40% used")) {
+	if !view.HasText(quotaPeriodTime(testNow.Add(-117*time.Minute)) + " · 40% used") {
 		t.Fatal("keyboard focus did not reach narrow chart")
 	}
 	choice := quotaPeriodSelection{rate: &quotaPeriodRate{perHour: .006}}
@@ -529,7 +529,7 @@ func TestQuotaPeriodChartKeepsCountAndPreviousSentenceAccessible(t *testing.T) {
 	view, chart := contractView(t, a, series)
 	texts := view.Texts()
 	if !slices.Contains(texts, "5h") || slices.ContainsFunc(texts, func(s string) bool {
-		return strings.HasPrefix(s, ("5h"+a.separator())) && strings.Contains(s, "readings")
+		return strings.HasPrefix(s, "5h · ") && strings.Contains(s, "readings")
 	}) {
 		t.Fatalf("the chart caption still shows the reading count: %v", texts)
 	}
@@ -576,7 +576,7 @@ func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
 	estimate := a.historicalQuotaEstimate(saved, testNow.Add(-2*time.Minute))
 	reason := a.forecastUnavailableReason(row, row.Usage.Windows[0], testNow)
 	t.Run("estimate under its chart", func(t *testing.T) {
-		if view.HasText(("5h" + a.separator() + "52% used")) {
+		if view.HasText("5h · 52% used") {
 			t.Fatalf("the saved segment was repeated beside the chart that plots it: %v", view.Texts())
 		}
 		item, ok := view.Access(estimate)
@@ -589,7 +589,7 @@ func TestChartedPeriodCarriesItsSavedEstimate(t *testing.T) {
 		}
 	})
 	t.Run("reason folds into the heading", func(t *testing.T) {
-		heading, ok := view.AccessByRole(ui.RoleHeading, ("5h"+a.separator())+a.quotaCapacity(row.Usage.Windows[0], false))
+		heading, ok := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], false))
 		if !ok || !strings.HasSuffix(heading.Description, reason) {
 			t.Fatalf("the folded reason left the period heading: %+v", heading)
 		}
@@ -647,7 +647,7 @@ func TestChartedPeriodKeepsFailedAndWaitingReasons(t *testing.T) {
 				if words != 2 {
 					t.Fatalf("Japanese=%t: want %q beside both periods with the reason %q, got %d: %v", japanese, a.text(tc.word), reason, words, view.Texts())
 				}
-				heading, _ := view.AccessByRole(ui.RoleHeading, ("5h"+a.separator())+a.quotaCapacity(row.Usage.Windows[0], false))
+				heading, _ := view.AccessByRole(ui.RoleHeading, ("5h"+testSeparator(a.Japanese))+a.quotaCapacity(row.Usage.Windows[0], false))
 				if strings.Contains(heading.Description, reason) {
 					t.Fatalf("a failed or waiting reason was folded into the heading: %+v", heading)
 				}
@@ -661,11 +661,11 @@ func TestSavedSegmentOfAnotherResetStaysListed(t *testing.T) {
 	row := chartedSavedRow(t, a)
 	row.QuotaHistory[0].ResetsAt = contractShortReset.Add(-5 * time.Hour)
 	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 420, 1100)
-	if !view.HasText(("5h" + a.separator() + "52% used")) {
+	if !view.HasText("5h · 52% used") {
 		t.Fatalf("a saved segment of the previous reset period left its own line: %v", view.Texts())
 	}
 	reason := a.forecastUnavailableReason(row, row.Usage.Windows[0], testNow)
-	heading, _ := view.AccessByRole(ui.RoleHeading, ("5h"+a.separator())+a.quotaCapacity(row.Usage.Windows[0], false))
+	heading, _ := view.AccessByRole(ui.RoleHeading, "5h · "+a.quotaCapacity(row.Usage.Windows[0], false))
 	if strings.Contains(heading.Description, reason) {
 		t.Fatalf("the reason folded under an estimate the chart does not carry: %+v", heading)
 	}

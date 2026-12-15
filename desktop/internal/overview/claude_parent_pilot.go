@@ -504,7 +504,7 @@ func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, ob
 func (a *App) claudeSavedSpan(first, last, observed time.Time) string {
 	span := claudeSavedClock(first, observed)
 	if end := claudeSavedClock(last, observed); end != span {
-		span += a.text("rangeSeparator") + end
+		span += a.rangeSeparator() + end
 	}
 	return span
 }
@@ -527,7 +527,7 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 	span := a.claudeSavedSpan(first, last, observedAt)
 	exact := a.text("claudeParentRecorded") + " " + first.Local().Format(localDateTimePrecise)
 	if !first.Equal(last) {
-		exact += a.text("rangeSeparator") + last.Local().Format(localDateTimePrecise)
+		exact += a.rangeSeparator() + last.Local().Format(localDateTimePrecise)
 	}
 	key := c.Key("claude-saved-group-" + strconv.Itoa(index))
 	open := (*expanded)[index]

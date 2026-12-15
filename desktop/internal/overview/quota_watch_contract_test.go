@@ -375,7 +375,7 @@ func checkWatchContractRow(t *testing.T, a *App, row Account, w watchContractRow
 	}
 	if w.advice.detail != "" {
 		detail := a.launchAdviceDetail(advice)
-		if !strings.HasPrefix(detail, w.advice.detail) || strings.Contains(detail, a.separator()+strings.Split(a.text("launchRecheck"), " %s")[0]+" ") != !w.advice.recheck.IsZero() {
+		if !strings.HasPrefix(detail, w.advice.detail) || strings.Contains(detail, "、"+strings.Split(a.text("launchRecheck"), " %s")[0]+" ") != !w.advice.recheck.IsZero() {
 			fail("launch advice details %q, want start %q and a next check %t", detail, w.advice.detail, !w.advice.recheck.IsZero())
 		}
 	}

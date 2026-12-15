@@ -84,7 +84,7 @@ func (a *App) overviewPeriod(row Account, w Window, present, old bool, now time.
 			p.description += "\n" + note.label + "\n" + note.description
 		}
 	} else {
-		p.kind, p.value, p.description = overviewPeriodMissing, a.text("missingValue"), a.text("unknown")
+		p.kind, p.value, p.description = overviewPeriodMissing, a.missingValue(), a.text("unknown")
 		if conflict := row.Usage.windowConflict(w.ID); conflict.ResetsAt.After(now) {
 			deadline = conflict.ResetsAt
 			p.description = a.statuslineConflictHint(row, w.ID, now)

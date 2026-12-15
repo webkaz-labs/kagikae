@@ -64,14 +64,14 @@ func TestReloginListOrdersRowsByTier(t *testing.T) {
 				tt := ui.NewTesterWith(a.View, view.width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
 				var last float32 = -1
 				for _, name := range tc.order {
-					button, ok := tt.AccessByRole(ui.RoleButton, a.text("reloginGuide")+a.separator()+name)
+					button, ok := tt.AccessByRole(ui.RoleButton, a.text("reloginGuide")+testSeparator(a.Japanese)+name)
 					if !ok || button.Bounds.Y <= last {
 						t.Fatalf("ja=%t %+v: %s is missing or out of order: %v", japanese, view, name, tt.Texts())
 					}
 					last = button.Bounds.Y
 				}
 				for _, name := range tc.absent {
-					if _, ok := tt.AccessByRole(ui.RoleButton, a.text("reloginGuide")+a.separator()+name); ok {
+					if _, ok := tt.AccessByRole(ui.RoleButton, a.text("reloginGuide")+testSeparator(a.Japanese)+name); ok {
 						t.Fatalf("ja=%t %+v: %s joined the candidates", japanese, view, name)
 					}
 				}
@@ -165,7 +165,7 @@ func TestReloginListRowShowsItsStateWordOnce(t *testing.T) {
 				// (The key's own label in the header names the state too; it is not the row.)
 				count := 0
 				for _, text := range tt.Texts() {
-					if !strings.HasPrefix(text, a.text("reloginAction")+a.separator()) {
+					if !strings.HasPrefix(text, a.text("reloginAction")+testSeparator(a.Japanese)) {
 						count += strings.Count(text, word)
 					}
 				}

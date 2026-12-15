@@ -153,7 +153,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			if err := tt.Click("記録を開く"); err != nil {
 				t.Fatal(err)
 			}
-			editRequest := activityAccessibleName(t, tt, "編集 / 呼出の記録")
+			editRequest := activityAccessibleName(t, a.Japanese, tt, "編集 / 呼出の記録")
 			rect, ok := tt.Find(editRequest)
 			if !ok {
 				t.Fatal("record absent")
@@ -171,7 +171,7 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 			oldClick := a.currentRowClick(oldFirst, oldFirst)
 			gate := r.begin()
 			tt.Frame()
-			if !a.current.loading || currentRefreshRows(a) != 500 || !tt.HasText("前回の記録を再取得中") || a.listScroll.Y != beforeScroll {
+			if !a.current.loading || currentRefreshRows(a) != 500 || !tt.HasText("前回の記録（再取得中）") || a.listScroll.Y != beforeScroll {
 				t.Fatal("previous records not retained and labelled while pending")
 			}
 			if width == 450 && (a.selected == nil || !tt.HasText("編集 / 呼出の記録")) {
@@ -203,10 +203,10 @@ func TestCurrentRefreshPreservesReadableRecordsAndSelection(t *testing.T) {
 					t.Fatal("unchanged chosen key lost")
 				}
 				tt.Key(0, ui.KeyEscape)
-				if !tt.Focused(activityAccessibleName(t, tt, "編集 / 呼出の記録")) {
+				if !tt.Focused(activityAccessibleName(t, a.Japanese, tt, "編集 / 呼出の記録")) {
 					t.Fatal("back focus not restored")
 				}
-				if err := tt.Click(activityAccessibleName(t, tt, "編集 / 呼出の記録")); err != nil {
+				if err := tt.Click(activityAccessibleName(t, a.Japanese, tt, "編集 / 呼出の記録")); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -274,7 +274,7 @@ func TestCurrentRefreshFailureCancelClose(t *testing.T) {
 				gate := r.begin()
 				close(gate)
 				<-a.current.done
-				if currentRefreshRows(a) != 500 || a.selected == nil || a.currentStatus() != "前回の記録を再取得中" {
+				if currentRefreshRows(a) != 500 || a.selected == nil || a.currentStatus() != "前回の記録（再取得中）" {
 					t.Fatal("pending failure lost previous evidence or freshness label")
 				}
 				(<-r.queue)()
@@ -282,7 +282,7 @@ func TestCurrentRefreshFailureCancelClose(t *testing.T) {
 					t.Fatal("source binding failure did not fail closed", a.current.reason)
 				}
 				tt := ui.NewTester(a.View, 450, 500)
-				if !tt.HasText("観測できません") || tt.HasText("前回の記録を再取得中") {
+				if !tt.HasText("観測できません") || tt.HasText("前回の記録（再取得中）") {
 					t.Fatal("failed source relabelled fresh")
 				}
 				oldClick()

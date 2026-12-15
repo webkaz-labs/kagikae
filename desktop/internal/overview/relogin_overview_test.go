@@ -103,7 +103,7 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 	}
 	a.claudeRenewal.report.ordinaryReloginAccount = ""
 	view := ui.NewTester(a.View, 480, 560)
-	mainLabel := a.text("reloginGuide") + (a.separator() + "claude / main")
+	mainLabel := a.text("reloginGuide") + " · claude / main"
 	row, found := view.AccessByRole(ui.RoleButton, mainLabel)
 	if !found || !strings.HasPrefix(row.Description, deadline) || !slices.Contains(view.Texts(), deadline) || view.HasText(header) {
 		t.Fatalf("the matching row should show the estimate before the saved evidence and omit the header: %v, %q", view.Texts(), row.Description)
@@ -303,7 +303,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	}
 	const quotaConfirmed = "利用枠で認証確認済み"
 	row, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
-	if !view.HasText(quotaConfirmed) || !ok || !strings.HasPrefix(row.Description, a.text("codexManagedLogin")+a.separator()+a.text("codexLoginUnverified")) ||
+	if !view.HasText(quotaConfirmed) || !ok || !strings.HasPrefix(row.Description, a.text("codexManagedLogin")+testSeparator(a.Japanese)+a.text("codexLoginUnverified")) ||
 		!strings.Contains(row.Description, "保存済み認証: 期限の目安なし") || strings.Contains(row.Description, a.text("authUnknown")) ||
 		!strings.Contains(row.Description, a.text("quotaRequestAuthAccepted")) {
 		t.Fatal("quota authentication should keep the saved and managed scopes distinct", view.Texts(), row)
@@ -338,7 +338,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 			claudeRow, _ := view.AccessByRole(ui.RoleButton, accountLabel)
 			codexRow, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel)
 			if !ok || codexRow.Bounds.H != claudeRow.Bounds.H ||
-				!strings.HasPrefix(codexRow.Description, a.text("codexManagedLogin")+a.separator()+tc.label) ||
+				!strings.HasPrefix(codexRow.Description, a.text("codexManagedLogin")+testSeparator(a.Japanese)+tc.label) ||
 				!strings.Contains(codexRow.Description, "保存済み認証: 期限の目安なし") {
 				t.Fatal("compact Codex status should fit on one row and name its scope in the description", codexRow)
 			}
@@ -373,7 +373,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	}{
 		{"", []string{a.text("authStale"), rejected}},
 		// The saved credential's state is the word, so its part names the snapshot only.
-		{codexLoginSignedIn, []string{a.text("rowReloginNeeded"), "共有ログイン、" + a.text("codexLoginSignedIn") + a.separator() + a.text("authSnapshot") + a.separator() + rejected}},
+		{codexLoginSignedIn, []string{a.text("rowReloginNeeded"), "共有ログイン、" + a.text("codexLoginSignedIn") + testSeparator(a.Japanese) + a.text("authSnapshot") + testSeparator(a.Japanese) + rejected}},
 	} {
 		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
@@ -498,7 +498,7 @@ func TestAccountInventoryRefreshUsesSavedReportDuringWatch(t *testing.T) {
 			a.applyQuota(snapshot)
 			if tc.overview {
 				view := ui.NewTester(a.View, 360, 560)
-				label := a.text("reloginAction") + a.separator() + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
+				label := a.text("reloginAction") + " · " + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
 				if err := view.Click(label); err != nil {
 					t.Fatal(err, view.Texts())
 				}
@@ -785,7 +785,7 @@ func TestAccountInventoryRevalidatesOnReturnWithCollectionStopped(t *testing.T) 
 	}
 	a.ConfigureOverview(reader)
 	view := ui.NewTester(a.View, 360, 560)
-	label := a.text("reloginAction") + a.separator() + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
+	label := a.text("reloginAction") + " · " + fmt.Sprintf(a.text("reloginSummaryExpired"), 1)
 	if err := view.Click(label); err != nil {
 		t.Fatal(err)
 	}
@@ -978,8 +978,8 @@ func TestAccountInventoryKeepsWatchQuotaWhileWatchCollects(t *testing.T) {
 				{"ja", true, "アカウント変更後の利用枠を確認中"},
 			} {
 				a.Japanese = lang.japanese
-				if got := strings.Contains(a.quotaRowUpdate(shown, testNow).text(), lang.text); got != tc.held {
-					t.Fatalf("%s status %q, held %v", lang.name, a.quotaRowUpdate(shown, testNow).text(), tc.held)
+				if got := strings.Contains(a.quotaRowUpdate(shown, testNow).text(testSeparator(a.Japanese)), lang.text); got != tc.held {
+					t.Fatalf("%s status %q, held %v", lang.name, a.quotaRowUpdate(shown, testNow).text(testSeparator(a.Japanese)), tc.held)
 				}
 			}
 			if !tc.held {

@@ -549,7 +549,7 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if !a.managementLoading || !visible || !stillVisible || before.Bounds != during.Bounds {
 		t.Fatal("refreshing the same project must preserve the bindings control position", before.Bounds, during.Bounds)
 	}
-	if link, shown := tt.AccessByRole(ui.RoleButton, a.text("inspectAccount")+(a.separator()+"claude / side")); !shown || !link.Disabled {
+	if link, shown := tt.AccessByRole(ui.RoleButton, a.text("inspectAccount")+" · claude / side"); !shown || !link.Disabled {
 		t.Fatal("the remembered binding account should stay visible and disabled during refresh", link)
 	}
 	receiveUpdate(t, updates)()
@@ -833,7 +833,7 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 				t.Fatal("keyboard refresh help must retain policy and attribution", refresh)
 			}
 			for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {
-				row := accountDisclosure(t, tt, name)
+				row := accountDisclosure(t, a.Japanese, tt, name)
 				if row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > panelHeight {
 					t.Fatalf("CLI row outside account viewport (ja=%v dark=%v) %s row=%+v", japanese, dark, name, row.Bounds)
 				}

@@ -15,6 +15,7 @@ func japaneseResetDuration(duration string) string {
 
 var messages = map[string][2]string{
 	"separator":                            {" · ", "、"},
+	"listSeparator":                        {" · ", "・"},
 	"rangeSeparator":                       {" – ", " から "},
 	"missingValue":                         {"—", "-"},
 	"desktopLinkPlaceholder":               {"codex://threads/…", "codex://threads/..."},
@@ -117,7 +118,7 @@ var messages = map[string][2]string{
 	"claudeRenewal":                 {"Claude automatic renewal", "Claude のログイン自動更新"},
 	"claudeRenewalOverview":         {"Claude renewal", "Claude 自動更新"},
 	"claudeRenewalScheduled":        {"Scheduled", "定期実行を設定済み"},
-	"claudeRenewalNotRegistered":    {"On · Scheduled job not registered", "オン / 定期実行ジョブは未登録"},
+	"claudeRenewalNotRegistered":    {"On · Scheduled job not registered", "オン、定期実行ジョブは未登録"},
 	"claudeRenewalSetupRequired":    {"Run kae init to set up renewal.", "更新を設定するには kae init を実行してください。"},
 	"claudeRenewalOff":              {"Off", "オフ"},
 	"claudeRenewalUnavailable":      {"Unavailable", "利用できません"},
@@ -135,8 +136,8 @@ var messages = map[string][2]string{
 	"automaticRenewalDisable":       {"Turn off automatic renewal", "自動更新をオフにする"},
 	"automaticRenewalStart":         {"Start background watcher", "バックグラウンド監視を開始"},
 	"automaticRenewalPending":       {"Review automatic renewal in the overview.", "自動更新は概要画面で確認できます。"},
-	"automaticRenewalOn":            {"On · Background watcher running", "オン / バックグラウンドで実行中"},
-	"automaticRenewalNotRunning":    {"On · Background watcher is not running", "オン / バックグラウンド監視は停止中"},
+	"automaticRenewalOn":            {"On · Background watcher running", "オン、バックグラウンドで実行中"},
+	"automaticRenewalNotRunning":    {"On · Background watcher is not running", "オン、バックグラウンド監視は停止中"},
 	"automaticRenewalOff":           {"Off", "オフ"},
 	"automaticRenewalUnsupported":   {"Unavailable with the connected CLI or on this system", "接続先の CLI またはこのシステムでは利用できません"},
 	"automaticRenewalReading":       {"Checking renewal settings…", "自動更新の設定を確認中"},
@@ -150,14 +151,14 @@ var messages = map[string][2]string{
 	"settingsRenewalHelp":           {"About automatic renewal", "自動更新について"},
 	"settingsRenewalReview":         {"Review in Overview", "概要で確認"},
 	"settingsRenewalWatcherRunning": {"Watcher running", "監視中"},
-	"settingsRenewalWatcherStopped": {"On · Watcher stopped", "オン / 監視停止中"},
+	"settingsRenewalWatcherStopped": {"On · Watcher stopped", "オン、監視停止中"},
 	"settingsRenewalCheckFailed":    {"Could not confirm setting", "設定を確認できません"},
 	"settingsRenewalScheduled":      {"Scheduled", "定期実行"},
-	"settingsRenewalJobMissing":     {"On · Job not registered", "オン / ジョブ未登録"},
-	"settingsRenewalJobStopped":     {"On · Job stopped", "オン / ジョブ停止中"},
+	"settingsRenewalJobMissing":     {"On · Job not registered", "オン、ジョブ未登録"},
+	"settingsRenewalJobStopped":     {"On · Job stopped", "オン、ジョブ停止中"},
 	"claudeRenewalResumeFailed":     {"Could not resume automatic renewal. The status above is the current one.", "自動更新を再開できませんでした。上の状態が現在の状態です。"},
 	"claudeRenewalResumeAction":     {"Resume automatic renewal", "自動更新を再開する"},
-	"claudeRenewalStopped":          {"On · Stopped", "オン / 停止中"},
+	"claudeRenewalStopped":          {"On · Stopped", "オン、停止中"},
 	// The job sentences, stop reasons and resume commands match the CLI's
 	// text status (docs/CLI.md § Automatic login maintenance).
 	"automaticRenewalJob:codex":              {"kae renews a Codex login when its access token expires within 5 minutes, using the account's own Chrome profile when the browser is needed. When approval is needed, it waits for you.", "kae は、Codex のアクセストークンの期限まで 5 分以内になるとログインを更新します。ブラウザーが必要なときは、そのアカウント専用の Chrome プロファイルを使います。承認の操作が必要なときは、操作を待ちます。"},
@@ -206,8 +207,8 @@ var messages = map[string][2]string{
 	"collectionCodexLiveFileHelp":           {"For this launch. After the saved token expires, scheduled collection can use the selected isolated Codex login if its user and workspace match the saved login.", "今回の起動中のみ有効です。保存済みトークンの期限切れ後、選択中の Codex 独立環境のユーザーとワークスペースが保存済みの認証と一致すれば定期取得に使います。"},
 	"collectionCodexLiveFileStopFirst":      {"Stop automatic collection to change the Codex source.", "Codex の取得元を変更するには、自動計測を停止してください。"},
 	"collectionCodexSelectionNone":          {"No global isolated Codex account selected", "Codex のグローバル独立環境は未選択"},
-	"collectionCodexSelectionRecorded":      {"Recorded isolated selection · %s", "独立環境の選択記録 / %s"},
-	"collectionCodexSharedFile":             {"Use shared Codex login · %s", "Codex の共有ログインを使う / %s"},
+	"collectionCodexSelectionRecorded":      {"Recorded isolated selection · %s", "独立環境の選択記録、%s"},
+	"collectionCodexSharedFile":             {"Use shared Codex login · %s", "Codex の共有ログインを使う、%s"},
 	"collectionCodexSharedFileHelp":         {"For this launch. Only this account is checked on schedule, after its saved token expires and the current login matches.", "今回の起動中のみ有効です。保存済みトークンの期限切れ後、現在のログインと一致したこのアカウントだけを定期取得します。"},
 	"collectionCodexSharedSelectionChanged": {"The chosen shared account is no longer confirmed as active.", "選んだ共有アカウントを使用中と確認できません。"},
 
@@ -275,8 +276,8 @@ var messages = map[string][2]string{
 	"quickSwitchDirectoryList":           {"View bound directories", "固定された作業先の一覧"},
 	"quickSwitchProjectBinding":          {"View selected project binding", "選択中の作業先の固定を確認"},
 	"switchBindingContext":               {"The global switch leaves directory bindings unchanged. A recorded binding does not verify a running session’s login.", "グローバル切替では作業先の固定は変わりません。固定の記録から実行中のセッションのログイン先は確認できません。"},
-	"quickSwitchScope":                   {"Global / shared", "グローバル / 共有モード"},
-	"switchIsolatedScope":                {"Global / isolated", "グローバル / 独立モード"},
+	"quickSwitchScope":                   {"Global / shared", "グローバル、共有モード"},
+	"switchIsolatedScope":                {"Global / isolated", "グローバル、独立モード"},
 	"switchModeLabel":                    {"Switch environment", "切替先の環境"},
 	"switchModeShared":                   {"Shared", "共有環境"},
 	"switchModeIsolated":                 {"Isolated", "独立環境"},
@@ -308,7 +309,7 @@ var messages = map[string][2]string{
 	"quickSwitchCheckLocalSelection":     {"Check current selection", "現在の選択を確認"},
 	"quickSwitchInOverview":              {"The switch review is open in the overview. Account and project inspection do not change its target.", "一覧から切替を確認中です。アカウントや作業先の参照で切替先は変わりません。"},
 	"quickSwitchRunning":                 {"Switch running", "切替を実行中"},
-	"quickSwitchLast":                    {"Last switch · %s", "前回の切替 / %s"},
+	"quickSwitchLast":                    {"Last switch · %s", "前回の切替、%s"},
 	"quickSwitchAppliedShort":            {"Switched", "切り替え済み"},
 	"quickSwitchApplied":                 {"CLI reported credentials applied", "CLI が認証情報の適用を報告しました"},
 	"quickSwitchUnconfirmed":             {"Outcome unconfirmed", "切替の結果は未確認"},
@@ -596,7 +597,6 @@ var messages = map[string][2]string{
 	"quotaReason_claude_store_deferred":            {"Deferred to the next update", "次回の更新に回しました"},
 	"quotaReason_claude_store_not_started":         {"Quota read could not start", "利用枠の取得を開始できませんでした"},
 
-	"quickSwitchOutcomeSeparator":          {" · ", "、"},
 	"quickSwitchNoRestart":                 {"No restart", "再起動なし"},
 	"quickSwitchSessionNotice":             {"Some sessions may need reopening", "端末によっては要再開"},
 	"quickSwitchDaemon:restarted":          {"Daemon restarted", "デーモン再起動済み"},
@@ -1126,18 +1126,41 @@ var messages = map[string][2]string{
 	"menuBarQuotaSaveFailed":              {"Could not save the menu bar quota setting.", "メニューバーの利用枠設定を保存できません。"},
 }
 
-// separator joins the parts of a description or tooltip. Japanese avoids the
-// East Asian Ambiguous middle dot (docs/L10N-JA.md 使える文字) and the slash that
-// separates a tool from an account name.
+// The helpers below read the Japanese-aware marks of the catalog. Japanese avoids
+// the East Asian Ambiguous characters (docs/L10N-JA.md 使える文字); the separator
+// between items is 、 because a slash collides with the / of claude / main, and
+// the list separator between nouns inside one item is ・.
+
 func (a *App) separator() string { return a.text("separator") }
+
+func (a *App) listSeparator() string { return a.text("listSeparator") }
+
+func (a *App) rangeSeparator() string { return a.text("rangeSeparator") }
+
+func (a *App) missingValue() string { return a.text("missingValue") }
 
 // previousValue is a compact previous-period value such as Prev.52%.
 func (a *App) previousValue(value string) string { return fmt.Sprintf(a.text("previousValue"), value) }
 
-func (a *App) text(key string) string {
-	index := 0
-	if a.Japanese {
-		index = 1
+// joinParts joins items with the separator. A Japanese item that ends a
+// sentence with 。 needs no separator after it.
+func (a *App) joinParts(parts ...string) string {
+	var b strings.Builder
+	for i, part := range parts {
+		if i > 0 && !(a.Japanese && strings.HasSuffix(parts[i-1], "。")) {
+			b.WriteString(a.separator())
+		}
+		b.WriteString(part)
 	}
-	return messages[key][index]
+	return b.String()
 }
+
+// catalogText is the catalog entry of key in the given language.
+func catalogText(japanese bool, key string) string {
+	if japanese {
+		return messages[key][1]
+	}
+	return messages[key][0]
+}
+
+func (a *App) text(key string) string { return catalogText(a.Japanese, key) }

@@ -1068,9 +1068,9 @@ Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.
 The Tool tab keeps the current global selection and directory availability visible.
-About account selection explains how project bindings and running sessions
-relate to the global selection. Reading details opens the full paths, original
-scope and timestamp. If selection changes, keep the warning, original scope and time visible with
+Global selection and projects explains how project bindings and running sessions
+relate to the global selection. Locations and reading time opens the full paths,
+original scope and timestamp. If selection changes, keep the warning, original scope and time visible with
 the results. Fictional Claude paths open from the Tool directories disclosure.
 
 ## Japanese text
@@ -1896,6 +1896,33 @@ details and open activity header. The redraw uses retained data and preserves
 the independently checked saved-activity binding.
 Authentication stays unknown. This is manual observation, not automatic
 monitoring or evidence that an account switch reached the running session.
+
+### Tool session lists and account tables in management
+
+- The global switch panel names its target in its title (`Switch to claude / side globally`,
+  `claude / side を全体に切り替える`); without a switchable target it keeps the plain title.
+- The batch re-login demo selects from the same table as the Account tab's
+  account states: the Account, Credential status and Deadline columns, with a
+  checkbox in the Account cell. Narrow windows and larger text stack each row as
+  a card. A review button that cannot be pressed yet says why next to it.
+- Claude and Codex head the session list with the same term (Existing sessions,
+  起動済みセッション; see [L10N-JA](../docs/L10N-JA.md)). Before a read, the
+  Claude list gives one line that says what the read does and that the login is
+  unknown; the statusline and coverage notes sit in a disclosure named for them
+  (Read notes, 取得の前提). A read action that cannot run names the reason beside it
+  (an operation is running; the CLI is not connected).
+- Codex rows put the state and the observation time on one line, show the full
+  thread ID once (not in both an accessible name and its description) and list
+  rows that wait for approval or input first, keeping the order of the rest.
+- Below the Codex list, two points change how the list is read and stay visible
+  under a heading with bullets: the list is not filtered by account or project
+  (the Herdr source names its one pane instead) and the login of each session is
+  unknown. The scope and connection text is the supplement; its disclosure is
+  named Scope and connection (取得範囲と接続).
+- A disclosure is named for what it opens: Credential check evidence and time
+  (認証の確認の根拠と時刻) in Account, Locations and reading time
+  (場所の一覧と取得時刻) in Tool, Global selection and projects
+  (全体の選択と作業先の関係), and Source and refresh (取得元の選択と再取得).
 
 ## Activity timeline and summaries
 

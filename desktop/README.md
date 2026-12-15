@@ -173,8 +173,8 @@ their setting when there is room. In smaller windows or at larger text sizes,
 actions can move below the label and status. Hover over an icon for its action name.
 On macOS, the window controls sit in the header above the sidebar and content.
 Drag the free space in the header to move the window.
-Open **Reading details** for exact status and timestamps. Global switching
-has its own panel beside them at wider sizes and below them in a narrow
+Open **Credential check evidence and time** for exact status and timestamps. Global
+switching has its own panel beside them at wider sizes and below them in a narrow
 layout or with larger text. Review the switch plan to see its impact before
 applying it.
 
@@ -389,11 +389,12 @@ server on each launch. Selecting a source performs no read. The separate manual
 session action runs `kae sessions codex --json` for the managed source. It observes
 only the existing real-home managed server; it does not start a server or resume/send input to a thread. Initialization
 can cause Codex-side network access and stored-login reload/refresh, as the notice
-before the action explains. **Source details** below the results explains the
-full scope and interpretation of the selected source. Opening windows, ordinary management reads and quota
+before the action explains. **Scope and connection** below the results explains the
+full scope of the selected source; the two points that change how to read the
+list (it is not filtered by account or project, and each session's login is
+unknown) stay visible above it. Opening windows, ordinary management reads and quota
 collection do not request sessions. The supplied CLI must support this command.
-After the first managed observation, open **Managed server · Source and refresh
-options** to change the source or read again. A completed observation retains its
+After the first managed observation, open **Source and refresh** to change the source or read again. A completed observation retains its
 original validity when you reopen the window, including when there were no waits. The observation time, coverage
 and refresh errors stay visible when the options are closed.
 On macOS, when the managed source is unavailable, a verified launch from Codex also
@@ -778,7 +779,8 @@ opens all registered Claude and Codex accounts, including unknown verdicts.
 Returning from a guide restores focus and preserves the filter. Both entries
 use the account list already loaded in the app.
 With no CLI connected, **Try batch re-login** in Management → Account
-lets you select fictional accounts and review approval, failure, and skip
+lets you select fictional accounts from a table of their credential status and
+deadline, and review approval, failure, and skip
 results one account at a time. The demo stays within the window.
 
 Each connected Claude and Codex account row has a key, regardless of the
@@ -803,7 +805,7 @@ the profile or a first-time Claude destination, look under **Other sign-in
 options** for setup. For an existing profile mapping, check the folder and its
 mapping in `kae edit`.
 To change the browser used next time, open **Chrome profile** under
-**Reading details** in Account or **Other sign-in options** in the re-login guide. Select an
+**Credential check evidence and time** in Account or **Other sign-in options** in the re-login guide. Select an
 existing Chrome profile or **Dedicated Chrome**, then save.
 
 To set up dedicated Chrome ahead of time or verify a temporary login, open
@@ -921,7 +923,7 @@ selected project's recorded account and mode with those from the Apply result.
 After an unknown result, reread to see whether the recorded binding matches
 the request while the Apply outcome remains unconfirmed. After a refusal or an
 unknown result, reread before reviewing another change.
-Expand the reading details in Tool or the configuration location in App to select
+Expand **Locations and reading time** in Tool or the configuration location in App to select
 and copy a path. Copy uses the displayed path;
 it does not reread files or change settings.
 The CLI owns binding resolution and path discovery. Kae locations are directories,
@@ -1187,8 +1189,8 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 各行の操作で 1 件ずつの検査か再ログイン案内を開けます。幅が狭いときは行をカードに積みます。
 管理画面の設定は用途ごとにまとまっています。余裕があれば操作アイコンは項目の右に並び、名前はツールチップで確認できます。
 幅が狭いときや文字が大きいときは、操作が項目名と状態の下に並びます。
-正確な状態や確認時刻は「取得の詳細」にあります。「全体のアカウント切替」は
-別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
+正確な状態や確認時刻は「認証の確認の根拠と時刻」にあります。切替先を見出しに入れた
+「claude / side を全体に切り替える」は別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
 切替の計画で適用前に影響範囲を確認できます。
 
 一覧では利用枠の上に名前を表示し、省略された名前はツールチップで確認できます。
@@ -1236,7 +1238,7 @@ Codex の管理画面では、取得元を選んで専用の手動取得操作�
 検索欄の表示中は Command+F（Windows・Linux は Ctrl+F）で入力欄に移動できます。検索に再取得は不要です。
 管理サーバーのサブエージェント一覧では、作業ディレクトリ名と短いスレッド ID を表示します。
 行を開くと完全な ID と作業ディレクトリのパスを確認できます。
-取得後は「実ホームの管理サーバー、取得オプション」から取得元を変更・再取得できます。
+取得後は「取得元の選択と再取得」から取得元を変更・再取得できます。
 閉じていても観測時刻、観測範囲、再取得時のエラーは表示されます。
 macOS で管理サーバーから取得できず、このアプリの起動元が確認できる場合は「現在の Codex の記録」が表示されます。
 選ぶと起動元の保存された作業記録が開き、「セッション一覧に戻る」または Escape で元の操作に戻ります。
@@ -1464,7 +1466,7 @@ Claude で共有実行用ログインの記録がある行は、保存済み認�
 そのアカウントを全体の独立モードで選択した場合は、保存済み認証の期限を警告にも使います。
 案内から戻ると元の項目にフォーカスが戻り、絞り込みも保たれます。
 CLI に未接続のときは「管理」→「アカウント」の「一括再ログインを試す」で、
-架空アカウントを選び、1件ずつ承認して成功・失敗・スキップを確認できます。
+認証の状態と期限の表から架空アカウントを選び、1件ずつ承認して成功・失敗・スキップを確認できます。
 
 CLI に接続した Claude と Codex では、全体の選択にかかわらず、各行の鍵から再ログイン案内を開けます。
 期限間近、保存済みの承認の適用待ち、またはブラウザログインを利用できる状態で認証が古い・拒否された行では、鍵を強調します。
@@ -1482,7 +1484,7 @@ macOSでは「管理」→「アカウント」の「ブラウザでログイン
 「専用 Chrome を開く」が表示された場合は、そこで Chrome にログインしてからウィンドウを閉じ、保存先を確認し直します。
 プロファイルや Claude の初回の保存先を確認できない場合は、「その他のログイン操作」から設定できます。
 Chrome プロファイルを紐づけ済みの場合は、フォルダと `kae edit` の紐づけを確認してください。
-次に使う Chrome を変更するには、アカウント画面の「取得の詳細」か再ログイン案内の
+次に使う Chrome を変更するには、アカウント画面の「認証の確認の根拠と時刻」か再ログイン案内の
 「その他のログイン操作」から「Chrome プロファイル」を開きます。既存プロファイル
 または「専用 Chrome」を選び、保存します。
 
@@ -1533,7 +1535,7 @@ Codex のセッション行を開くと、作業場所・取得元・観測時�
 Codex セッションと一致すると、一覧の行の横とセッション詳細から、同じウィンドウで保存された作業記録を開けます。
 保存ファイルを照合できない場合も、Herdr が観測した状態は残ります。「戻る」と Escape は一段ずつ戻ります。
 記録の詳細から作業記録の一覧へ、一覧からセッション詳細へ戻れます。
-取得ボタンの直前に接続時の注意を表示し、取得範囲や観測状態の説明は一覧の下にある「取得元の詳細」で確認できます。
+取得ボタンの直前に接続時の注意を表示し、一覧の読み方（アカウントや作業先で絞り込まないこと、各セッションのログイン先は不明であること）は一覧の下に表示し、取得範囲と接続の説明は「取得範囲と接続」で確認できます。
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 「作業先」と「アプリ」は共通の一覧を自動取得します。ツールの場所は作業先の絶対パスが決まると取得します。
 パスをコピーするときは、「ツール」で取得結果の詳細を、「アプリ」で kae の設定場所を開きます。

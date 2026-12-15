@@ -1548,8 +1548,10 @@ none of their information.
   login badge and the Management accounts table. The tooltip and accessibility
   description give the exact local time, and the precision follows the
   purpose: seconds for a saved login deadline and check time, the client
-  response time and the Activity record and observation times; the date and
-  minute for the shared login and the ordinary deadline; the date, weekday and
+  response time, the Activity record and observation times, the Claude session
+  import time and the Management observation time; the date and minute for
+  the shared login, the ordinary deadline, the launch advice and the
+  automatic renewal checks; the date, weekday and
   minute for a reset and for a reading's observation time; the full precision
   for a Claude delegation's launch time. An accessibility description that
   replaces the on-screen text starts with the short form shown, then the exact
@@ -1557,7 +1559,10 @@ none of their information.
   time, the saved and shared login times (in Reading and authentication and in
   Management), the previous windows, remembered periods and statusline
   readings in Reading and authentication, the launch times of Claude
-  delegations and the Activity record and observation times. A saved Claude
+  delegations, the Activity record and observation times, the Claude session
+  import time, the Management observation time, the launch advice, the
+  previous-record evidence line, the automatic renewal checks and the Codex
+  approval deadline note. A saved Claude
   record shows its clock to the minute, so responses in the same minute share
   one clock and a group of them shows no range.
 - Escape keeps the card's order: an expanded Forecast conditions disclosure

@@ -2845,10 +2845,10 @@ Contract:
   another directory reading the same account's store disagrees about whose login it
   holds, the harvest declines — running the login itself buys this command no exception,
   and `docs/ADAPTERS.md` § Per-directory credential store carries what was measured when
-  one was built. While the real user settings name a managed login the warnings
-  leave out the `kae use` clause, because `kae use` then points ordinary Claude at
-  the managed login and applies no snapshot copy. What it costs is real: the
-  account snapshot keeps a copy this login has invalidated, so `kae use <tool> <account>` would apply a dead one. So the warning names
+  one was built. What it costs is real: the account snapshot keeps a copy this
+  login has invalidated, so `kae use <tool> <account>` would apply a dead one.
+  While the real user settings name a managed login, `kae use` applies no snapshot
+  copy, so neither this warning nor the other refusals name it. So the warning names
   the **directory** that disagrees and what has to become true — that it name this
   account too — rather than a command: that directory may be a bound one, where
   `kae relogin` inside it is the fix, or a globally isolated home, where it is not, and
@@ -6703,8 +6703,8 @@ Credential-health checks (warn-level):
   credential (§ kae quota Semantics, [ADAPTERS.md](ADAPTERS.md) § Per-directory
   credential store) and can then run as the other account. Its message then says only
   that the ordinary terminal, `kae use` and `kae run -s` use the managed login and
-  are not affected and that those three routes may run as the other account. It
-  names no repair: the global relogin exits `10` (`ordinary_uses_managed_login`)
+  are not affected and that `kae use -i`, `kae run -i` and directories bound to the
+  account's own store may run as the other account. It names no repair: the global relogin exits `10` (`ordinary_uses_managed_login`)
   there and `kae add` declines the login. The cause goes away when `kae use -i`,
   `kae run -i` and bound directories refer to the managed login
   ([ROADMAP.md](ROADMAP.md) § Per-account credential store convergence, S3).

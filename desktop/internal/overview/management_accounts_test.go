@@ -160,7 +160,7 @@ func TestManagementAccountsInspectAction(t *testing.T) {
 	if a.ManagementAccount != "codex/side" || a.selected != selected {
 		t.Fatal("the inspect action did not select the account for inspection only", a.ManagementAccount, a.selected)
 	}
-	if !tt.Focused(a.text("accountCheckDetails")) {
+	if !tt.Focused(a.text("accountCheckDetailsChrome")) {
 		t.Fatal("focus did not move to the inspector's details", a.managementFocusTarget)
 	}
 }

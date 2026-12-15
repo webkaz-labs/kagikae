@@ -380,6 +380,15 @@ func scheduleManagedLoginExpiry(c *ui.Context, row Account, now time.Time) {
 	}
 }
 
+// accountCheckDetailsLabel names the details disclosure of an account: the
+// check evidence and time, and the Chrome profile when the account can map one.
+func (a *App) accountCheckDetailsLabel(row Account) string {
+	if a.chromeMappingAvailable(row) {
+		return a.text("accountCheckDetailsChrome")
+	}
+	return a.text("accountCheckDetails")
+}
+
 func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 	t := c.Theme()
 	mapping := a.chromeMappingAvailable(row)
@@ -412,7 +421,7 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 				})
 			}
 			ui.Row(c).MaxWidthPercent(100).Children(func() {
-				a.sessionDisclosure(c, key, a.text("accountCheckDetails"), open)
+				a.sessionDisclosure(c, key, a.accountCheckDetailsLabel(row), open)
 			})
 		})
 		if row.RequestAuthentication == quotaRequestAuthRejected {

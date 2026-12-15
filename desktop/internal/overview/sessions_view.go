@@ -167,7 +167,7 @@ func (a *App) sessionsView(c *ui.Context) {
 		managedResult := !herdr && a.sessions.hasObservation()
 		readKey := "sessions-read"
 		if managedResult {
-			a.sessionDisclosure(c, readKey, a.text("sessionsManagedActions"), &a.sessionControlsOpen)
+			a.sessionDisclosure(c, readKey, a.sessionActionsLabel(), &a.sessionControlsOpen)
 			readKey = "sessions-reread"
 		}
 		if !managedResult || a.sessionControlsOpen {
@@ -233,23 +233,50 @@ func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
 		ui.Text(c, notice).FillWidth().FontSize(t.Rem(.85)).TextColor(color).Role(ui.RoleStatus)
 	}
 	generation := a.sessionGeneration
-	busy := a.sessionRequestBusy() || a.mutationRunning() || a.collectionBusy
-	description := notice
-	if busy && !missingCaller && !a.sessionLoading {
-		description = a.text("sessionsReadBusy")
+	reason := a.sessionReadBlockedReason()
+	var description []string
+	if reason != "" {
+		description = append(description, a.text(reason))
+	}
+	if notice != "" {
+		description = append(description, notice)
 	}
 	actionButton(c.Key(readKey), "refresh", a.text("sessionsRead"), true).AlignSelf(ui.Start).
-		Description(description).
+		Description(a.joinParts(description...)).
 		FocusBind(&a.managementFocusTarget, readKey).
-		Disabled(missingCaller || a.sessionLoading || busy).
+		Disabled(missingCaller || a.sessionLoading || reason != "").
 		OnClick(func() {
 			if generation == a.sessionGeneration {
 				a.readSessions()
 			}
 		})
-	if busy && !missingCaller && !a.sessionLoading {
-		a.sessionReadBlockedNote(c, "sessionsReadBusy")
+	a.sessionReadBlockedNote(c, reason)
+}
+
+// sessionReadBlockedReason is the catalog key of the reason the Codex read
+// action cannot run now: another operation, or a collection, is running. A
+// loading read and a missing caller say so in their own status, so they give
+// none. It is "" when nothing is in the way.
+func (a *App) sessionReadBlockedReason() string {
+	if a.sessionLoading || (a.sessionSource == sessionSourceHerdr && !a.herdrCallerPresent) {
+		return ""
 	}
+	if a.sessionRequestBusy() || a.mutationRunning() || a.collectionBusy {
+		return "sessionsReadBusy"
+	}
+	return ""
+}
+
+// sessionActionsLabel names the disclosure of the source and refresh actions
+// after the source it holds.
+func (a *App) sessionActionsLabel() string {
+	return fmt.Sprintf(a.text("sessionsManagedActions"), a.text("sessionsSource:"+a.sessionSource))
+}
+
+// sessionLoginNote is what a session's login line says on demand: the login is
+// unknown, and the session context is not the quota.
+func (a *App) sessionLoginNote() string {
+	return a.joinParts(a.text("sessionsLoginBody"), a.text("sessionsContextNote"))
 }
 
 // sessionReadBlockedNote says, beside a read action that cannot run, why it
@@ -358,7 +385,7 @@ func (a *App) managedSessionsView(c *ui.Context) {
 				ui.Text(c, a.text("sessionsTruncated")).FontSize(t.Rem(.85)).TextColor(t.Warning)
 			}
 			if stale {
-				ui.Text(c, a.text("sessionsStale")).TextColor(t.Warning)
+				ui.Text(c, a.text("sessionsStale")).FontSize(t.Rem(.85)).TextColor(t.Warning)
 			}
 			a.sessionObservedTime(c, result.ObservedAt)
 		})

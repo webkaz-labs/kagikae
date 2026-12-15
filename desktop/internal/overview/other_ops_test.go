@@ -148,7 +148,7 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 	openManagementTab(t, tt, a, "managementTool")
 	_, readPresent := tt.Access(a.text("refreshProject"))
 	_, settingsPresent := tt.Access(a.text("settingsAction"))
-	if !tt.HasText(a.text("sessionsManagedActions")) || readPresent || settingsPresent {
+	if !tt.HasText(a.sessionActionsLabel()) || readPresent || settingsPresent {
 		t.Fatal("session connection is missing or other controls leak into tool scope")
 	}
 	if !reflect.DeepEqual(commands, []string{"ls pin --json", "ls kae --json"}) || !tt.HasText("Choose an absolute directory in Project to see tool locations.") {

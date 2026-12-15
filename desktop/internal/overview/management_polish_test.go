@@ -13,10 +13,10 @@ import (
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
-// renderPolishSizes writes the view at the widths and text sizes the screens
+// renderAtSizes writes the view at the widths and text sizes the screens
 // are checked at, when KAE_POLISH_RENDER_DIR names a directory. prepare puts
 // each fresh view in the state to draw.
-func renderPolishSizes(t *testing.T, name string, view func(*ui.Context), prepare func(*ui.Tester)) {
+func renderAtSizes(t *testing.T, name string, view func(*ui.Context), prepare func(*ui.Tester)) {
 	t.Helper()
 	directory := os.Getenv("KAE_POLISH_RENDER_DIR")
 	if directory == "" {
@@ -35,8 +35,8 @@ func renderPolishSizes(t *testing.T, name string, view func(*ui.Context), prepar
 	}
 }
 
-// polishLabels picks the English or the Japanese literal of a check.
-func polishLabels(en, ja string, japanese bool) string {
+// langText picks the English or the Japanese literal of a check.
+func langText(en, ja string, japanese bool) string {
 	if japanese {
 		return ja
 	}
@@ -56,14 +56,28 @@ func TestGlobalSwitchPanelNamesItsTarget(t *testing.T) {
 		a.accountObservedAt = testNow
 		a.requestManagementFor(managementAccount, "codex/side", "detail-manage")
 		view := ui.NewTester(a.ManagementView, 820, 650)
-		title := polishLabels("Switch globally to codex / side", "codex / side を全体に切り替える", japanese)
+		title := langText("Switch globally to codex / side", "codex / side を全体に切り替える", japanese)
 		if _, ok := view.AccessByRole(ui.RoleGroup, title); !ok {
 			t.Fatalf("japanese=%v: no switch panel named %q: %v", japanese, title, view.Texts())
 		}
-		if view.HasText(polishLabels("Switch account globally", "全体のアカウント切替", japanese)) {
+		if view.HasText(langText("Switch account globally", "全体のアカウント切替", japanese)) {
 			t.Fatal("the plain title stayed beside the named one")
 		}
-		renderPolishSizes(t, "switch-title-"+polishLabels("en", "ja", japanese), a.ManagementView, nil)
+		renderAtSizes(t, "switch-title-"+langText("en", "ja", japanese), a.ManagementView, nil)
+		// While an operation runs, and once it has a result, the title does not
+		// follow the selection.
+		plain := langText("Switch account globally", "全体のアカウント切替", japanese)
+		for _, state := range []struct {
+			name     string
+			applying bool
+			result   *switchOutcome
+		}{{"applying", true, nil}, {"result", false, &switchOutcome{}}} {
+			a.switchApplying, a.switchResult = state.applying, state.result
+			view.Frame()
+			if _, named := view.AccessByRole(ui.RoleGroup, title); named || !view.HasText(plain) {
+				t.Fatalf("japanese=%v %s: the title must be the plain one: %v", japanese, state.name, view.Texts())
+			}
+		}
 	}
 }
 
@@ -102,7 +116,7 @@ func TestBatchReloginDemoSelectsFromTheAccountStateTable(t *testing.T) {
 			t.Fatal("the reason stayed after an account was selected")
 		}
 	}
-	renderPolishSizes(t, "batch-selection-en", a0.ManagementView, func(view *ui.Tester) {
+	renderAtSizes(t, "batch-selection-en", a0.ManagementView, func(view *ui.Tester) {
 		if a0.managementBatchRelogin != nil {
 			return // the app keeps the demo open and "claude / side" selected
 		}
@@ -126,7 +140,7 @@ func TestBatchReloginDemoSelectsFromTheAccountStateTable(t *testing.T) {
 			t.Fatalf("Japanese batch selection omitted %q: %v", want, view.Texts())
 		}
 	}
-	renderPolishSizes(t, "batch-selection-ja", a.ManagementView, func(view *ui.Tester) {
+	renderAtSizes(t, "batch-selection-ja", a.ManagementView, func(view *ui.Tester) {
 		if a.managementBatchRelogin != nil {
 			return
 		}
@@ -142,20 +156,25 @@ func TestClaudeSessionListReadsAsOneLineAndNamesWhyItCannotRead(t *testing.T) {
 			return runner.ReadResult{}, errRead
 		})
 		a.Japanese = japanese
+		a.Publish = func(func()) {}
 		a.ManagementAccount = "claude/main"
 		a.setManagementTool("claude")
 		a.setManagementSection(managementTool)
 		view := ui.NewTester(a.ManagementView, 820, 700)
-		heading := polishLabels("Existing sessions", "起動済みセッション", japanese)
-		hint := polishLabels("Reads the sessions Claude Code lists as running in the real home. The actual login is unknown.",
+		heading := langText("Existing sessions", "起動済みセッション", japanese)
+		hint := langText("Reads the sessions Claude Code lists as running in the real home. The actual login is unknown.",
 			"実ホームで Claude Code が起動中として記録しているセッションを取得します。実際のログイン先は不明です。", japanese)
-		notes := polishLabels("Read notes", "取得の前提", japanese)
-		body := polishLabels("No statusline is needed. The coverage of the source is unknown.", "statusline の設定は不要です。取得対象の範囲は不明です。", japanese)
-		reason := polishLabels("The CLI is not connected, so sessions cannot be read.", "CLI に接続していないため取得できません。", japanese)
-		for _, want := range []string{heading, hint, notes, reason} {
+		notes := langText("About this read", "取得の前提", japanese)
+		body := langText("No statusline is needed. The coverage of the source is unknown.", "statusline の設定は不要です。取得対象の範囲は不明です。", japanese)
+		reason := langText("An operation is running. Read after it finishes.", "別の操作を実行中です。終わってから取得してください。", japanese)
+		read := a.text("claudeSessionsRead")
+		for _, want := range []string{heading, hint, notes} {
 			if !view.HasText(want) {
 				t.Fatalf("japanese=%v: Claude session list omitted %q: %v", japanese, want, view.Texts())
 			}
+		}
+		if button, ok := view.AccessByRole(ui.RoleButton, read); !ok || button.Disabled || view.HasText(reason) {
+			t.Fatal("an idle app must offer the read without a reason", button)
 		}
 		if view.HasText(body) {
 			t.Fatal("the note is open before it is asked for")
@@ -167,11 +186,26 @@ func TestClaudeSessionListReadsAsOneLineAndNamesWhyItCannotRead(t *testing.T) {
 			t.Fatal("the note did not open")
 		}
 		a.claudeSessionsNotesOpen = false
-		renderPolishSizes(t, "claude-sessions-"+polishLabels("en", "ja", japanese), a.ManagementView, nil)
+		// An operation that is running blocks the read, and the reason stays
+		// after a failed read.
+		a.switchApplying = true
+		for _, failed := range []bool{false, true} {
+			a.claudeLive.failed = failed
+			view.Frame()
+			button, ok := view.AccessByRole(ui.RoleButton, read)
+			if !ok || !button.Disabled || !strings.Contains(button.Description, reason) || !view.HasText(reason) {
+				t.Fatalf("japanese=%v failed=%v: the blocked read does not say why: %+v %v", japanese, failed, button, view.Texts())
+			}
+			if failed != view.HasText(a.text("claudeSessionsReadFailed")) {
+				t.Fatal("the failure text does not follow the failure")
+			}
+		}
+		a.claudeLive.failed = false
+		renderAtSizes(t, "claude-sessions-running-"+langText("en", "ja", japanese), a.ManagementView, nil)
 	}
 }
 
-func TestCodexSessionListLine(t *testing.T) {
+func TestCodexSessionListLineAndReadReason(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
 		a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 			return runner.ReadResult{}, errRead
@@ -186,44 +220,70 @@ func TestCodexSessionListLine(t *testing.T) {
 		a.setManagementTool("codex")
 		a.setManagementSection(managementTool)
 		view := ui.NewTester(a.ManagementView, 820, 900)
-		state := polishLabels("Sessions observed", "観測済み", japanese)
+		state := langText("Sessions observed", "観測済み", japanese)
 		stateBounds, ok := view.Find(state)
 		var timeBounds ui.Rect
 		timeOK := false
 		for _, node := range view.AccessAll() {
-			if strings.HasPrefix(node.Name, polishLabels("Observed ", "観測時刻 ", japanese)) {
+			if strings.HasPrefix(node.Name, langText("Observed ", "観測時刻 ", japanese)) {
 				timeBounds, timeOK = node.Bounds, true
 			}
 		}
 		if !ok || !timeOK || stateBounds.Y != timeBounds.Y && (stateBounds.Y+stateBounds.H < timeBounds.Y || timeBounds.Y+timeBounds.H < stateBounds.Y) {
 			t.Fatalf("japanese=%v: state and observation time are not on one line: %+v %+v", japanese, stateBounds, timeBounds)
 		}
+		unknown := langText("Working directory unknown", "作業ディレクトリ不明", japanese)
 		var names []string
 		for _, node := range view.AccessAll() {
-			if node.Role == ui.RoleButton && slices.Contains([]string{"side-project / thread-idle", "side-project / thread-main", polishLabels("Working directory unknown", "作業ディレクトリ不明", japanese) + " / thread-alt"}, node.Name) {
+			if node.Role == ui.RoleButton && slices.Contains([]string{"side-project / thread-idle", "side-project / thread-main", unknown + " / thread-alt"}, node.Name) {
 				names = append(names, node.Name)
-				if node.Name == "side-project / thread-main" && strings.Count(node.Description, "thread-main") != 0 {
+				if node.Name == "side-project / thread-main" && strings.Contains(node.Description, "thread-main") {
 					t.Fatalf("the thread ID is repeated in the description: %q", node.Description)
 				}
 			}
 		}
-		want := []string{"side-project / thread-main", "side-project / thread-idle", polishLabels("Working directory unknown", "作業ディレクトリ不明", japanese) + " / thread-alt"}
+		want := []string{"side-project / thread-main", "side-project / thread-idle", unknown + " / thread-alt"}
 		if !slices.Equal(names, want) {
 			t.Fatalf("japanese=%v: rows %v, want the waiting row first then the rest in order: %v", japanese, names, want)
 		}
 		for _, want := range []string{
-			polishLabels("How to read this list", "この一覧の読み方", japanese),
-			polishLabels("Not filtered", "絞り込みなし", japanese),
-			polishLabels("Login unknown", "ログイン先は不明", japanese),
+			langText("How to read this list", "この一覧の読み方", japanese),
+			langText("Not filtered", "絞り込みなし", japanese),
+			langText("Login unknown", "ログイン先は不明", japanese),
 		} {
 			if !view.HasText(want) {
 				t.Fatalf("japanese=%v: list omitted %q: %v", japanese, want, view.Texts())
 			}
 		}
-		connection := polishLabels("Scope and connection", "取得範囲と接続", japanese)
+		connection := langText("Scope and connection", "取得範囲と接続", japanese)
 		if !view.HasText(connection) || view.HasText(a.text("sessionsConnection")) {
 			t.Fatal("the connection supplement is not folded under its name")
 		}
-		renderPolishSizes(t, "codex-sessions-"+polishLabels("en", "ja", japanese), a.ManagementView, nil)
+		actions := langText("Source: Real-home managed server (change or refresh)", "取得元: 実ホームの管理サーバー（選択と再取得）", japanese)
+		if !view.HasText(actions) {
+			t.Fatalf("japanese=%v: the actions disclosure lost its source name: %v", japanese, view.Texts())
+		}
+		renderAtSizes(t, "codex-sessions-"+langText("en", "ja", japanese), a.ManagementView, nil)
+
+		// A running operation, and a collection that is refreshing, each block
+		// the read and say so; the connection notice stays in the description.
+		if err := view.Click(actions); err != nil {
+			t.Fatal(err)
+		}
+		reason := langText("An operation is running. Read after it finishes.", "別の操作を実行中です。終わってから取得してください。", japanese)
+		notice := langText("Codex initialization may use the network or reload or refresh authentication.", "初期化時に通信や認証の再読み込み・リフレッシュが発生する場合があります。", japanese)
+		reread := a.text("sessionsRead")
+		for _, state := range []struct {
+			name                 string
+			applying, collecting bool
+		}{{"operation", true, false}, {"collection", false, true}} {
+			a.switchApplying, a.collectionBusy = state.applying, state.collecting
+			view.Frame()
+			button, ok := view.AccessByRole(ui.RoleButton, reread)
+			if !ok || !button.Disabled || !strings.Contains(button.Description, reason) || !strings.Contains(button.Description, notice) || !view.HasText(reason) {
+				t.Fatalf("japanese=%v %s: the blocked read does not say why: %+v", japanese, state.name, button)
+			}
+		}
+		renderAtSizes(t, "codex-sessions-running-"+langText("en", "ja", japanese), a.ManagementView, nil)
 	}
 }

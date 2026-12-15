@@ -174,7 +174,7 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 				a.sessionRelationshipsView(c, row)
 			}
 			ui.Text(c, a.text("sessionLoginUnknown")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).
-				Tooltip(a.text("sessionsAuth"))
+				Tooltip(a.sessionLoginNote())
 			a.sessionDisclosure(c, "session-identifiers", a.text("sessionIdentifiers"), &a.sessionIdentifiersOpen)
 			if !a.sessionIdentifiersOpen {
 				return

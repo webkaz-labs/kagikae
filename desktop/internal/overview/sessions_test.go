@@ -459,7 +459,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	if opens != 2 || a.sessionLoading || sessionReads.Load() != 1 || a.managementScope() != scope {
 		t.Fatal("count triggered a read, changed observation scope or missed the session section")
 	}
-	if a.sessionFilter != "" || !management.Focused(a.text("sessionsManagedActions")) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
+	if a.sessionFilter != "" || !management.Focused(a.sessionActionsLabel()) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
 		t.Fatal("route did not focus the observed session section")
 	}
 	if row, ok := management.AccessByRole(ui.RoleButton, a.text("sessionCWDUnknown")+" / ead-overflow"); !ok || !strings.Contains(row.Description, "thread-overflow") {
@@ -788,7 +788,7 @@ func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
 			}
 			a.setManagementTool("claude")
 			tt.Frame()
-			if tt.HasText(a.text("sessionsManagedActions")) || tt.HasText(a.text("sessionsPointsTitle")) {
+			if tt.HasText(a.sessionActionsLabel()) || tt.HasText(a.text("sessionsPointsTitle")) {
 				t.Fatal("Codex session section appeared for another tool")
 			}
 		})
@@ -816,7 +816,7 @@ func TestSessionManagementViews(t *testing.T) {
 					})
 				}
 				tt := ui.NewTesterWith(view, width, 1800, ui.TesterOptions{Dark: dark})
-				if err := tt.Click(a.text("sessionsManagedActions")); err != nil {
+				if err := tt.Click(a.sessionActionsLabel()); err != nil {
 					t.Fatal(err)
 				}
 				for _, text := range []string{a.text("sessionsRead"), a.text("sessionsScopeShort"), a.text("sessionsConnectionWarning"), a.text("sessions:partial"), a.text("sessionFlag:waiting_on_user_input")} {
@@ -989,7 +989,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	if err := view.Click(a.text("sessionIdentifiers")); err != nil {
 		t.Fatal(err)
 	}
-	if login, ok := view.AccessByRole(ui.RoleText, a.text("sessionLoginUnknown")); !ok || login.Description != a.text("sessionsAuth") {
+	if login, ok := view.AccessByRole(ui.RoleText, a.text("sessionLoginUnknown")); !ok || login.Description != "The actual login of each session is unknown. IDs, activity and working directory do not establish an account. · Session context is separate from subscription quota." {
 		t.Fatalf("login guidance must appear once: %+v", login)
 	}
 	parentAction, ok := view.AccessByRole(ui.RoleButton, a.text("sessionParent"))

@@ -284,7 +284,7 @@ func TestManagementAccountGrid(t *testing.T) {
 		view.SetPreferences(ui.Preferences{TextScale: size.scale, ReduceMotion: true})
 		view.Frame()
 		target, ok := view.AccessByRole(ui.RoleGroup, a.text("inspectAccount"))
-		operation, found := view.AccessByRole(ui.RoleGroup, strings.Replace(a.text("switchTitleTarget"), "%s", "codex / side", 1))
+		operation, found := view.AccessByRole(ui.RoleGroup, fmt.Sprintf(a.text("switchTitleTarget"), "codex / side"))
 		left, right := target.Bounds, operation.Bounds
 		if !ok || !found || left.W <= 0 || right.W <= 0 {
 			t.Fatalf("%+v: missing target or operation group", size)

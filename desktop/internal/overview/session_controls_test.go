@@ -26,7 +26,7 @@ func TestManagedSessionReadDisclosure(t *testing.T) {
 	a.Publish = func(fn func()) { updates <- fn }
 	a.setManagementSection(managementTool)
 	tt := ui.NewTester(a.ManagementView, 450, 1400)
-	read, actions, warning := a.text("sessionsRead"), a.text("sessionsManagedActions"), a.text("sessionsConnectionWarning")
+	read, actions, warning := a.text("sessionsRead"), a.sessionActionsLabel(), a.text("sessionsConnectionWarning")
 	if !tt.HasText(warning) || tt.HasText(actions) {
 		t.Fatal("first read lacks its explicit source and warning")
 	}

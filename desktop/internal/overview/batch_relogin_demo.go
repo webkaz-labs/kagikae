@@ -26,27 +26,25 @@ const (
 	batchReloginSkipped
 )
 
+// batchReloginAccounts are the demo's accounts: the label the person reads and
+// the Account.key() of the account whose state the table borrows.
 var batchReloginAccounts = [...]struct {
-	label   string
-	outcome batchReloginOutcome
+	label, key string
+	outcome    batchReloginOutcome
 }{
-	{"claude / main", batchReloginVerified},
-	{"claude / side", batchReloginMismatch},
-	{"codex / side", batchReloginVerified},
+	{"claude / main", "claude/main", batchReloginVerified},
+	{"claude / side", "claude/side", batchReloginMismatch},
+	{"codex / side", "codex/side", batchReloginVerified},
 }
 
 // batchReloginTable is what the selection table borrows from the Account
 // tab's account states: the column titles and each account's state and
-// deadline, keyed by the account's label. A demo without it shows the
-// accounts alone.
+// deadline, keyed by Account.key(). A demo without it shows the accounts alone.
 type batchReloginTable struct {
-	columns [3]string
+	title   string
+	columns []tableColumn
 	views   map[string]accountsRowView
 }
-
-// batchReloginTableMinWidth is the width the selection table needs at standard
-// text size; narrower windows and larger text stack each row as a card.
-const batchReloginTableMinWidth = 420
 
 type batchReloginDemo struct {
 	Japanese bool
@@ -93,7 +91,8 @@ func (d *batchReloginDemo) selectionView(c *ui.Context) {
 	title := d.text("Choose accounts", "アカウントを選択")
 	ui.Text(c, title).Bold().Role(ui.RoleHeading).Level(3)
 	ui.CheckboxGroup(c, d.text("Select all", "すべて選択"), func() {
-		if managementContentFits(c, batchReloginTableMinWidth+2*t.Space(3)) {
+		// The demo's card insets the table by its padding on both sides.
+		if accountsTableFits(c, 2*t.Space(3)) {
 			d.selectionTable(c)
 		} else {
 			d.selectionCards(c)
@@ -127,12 +126,11 @@ func (d *batchReloginDemo) selectionCheckbox(c *ui.Context, i int) {
 // selectionTable is the Account tab's table of account states with a check
 // box in its Account cell.
 func (d *batchReloginDemo) selectionTable(c *ui.Context) {
-	columns := []tableColumn{{d.table.columns[0], 1.4}, {d.table.columns[1], 1.3}, {d.table.columns[2], 1.1}}
-	readOnlyTable(c, d.text("Account states", "全アカウントの状態"), columns, tableRows{
+	readOnlyTable(c, d.table.title, d.table.columns, tableRows{
 		count: len(batchReloginAccounts),
 		key:   func(i int) string { return batchReloginAccounts[i].label },
 		cell: func(i, column int) {
-			view, ok := d.table.views[batchReloginAccounts[i].label]
+			view, ok := d.table.views[batchReloginAccounts[i].key]
 			switch {
 			case column == 0:
 				d.selectionCheckbox(c, i)
@@ -149,20 +147,15 @@ func (d *batchReloginDemo) selectionTable(c *ui.Context) {
 // selectionCards stacks each account of the selection as a card at narrow
 // widths or larger text.
 func (d *batchReloginDemo) selectionCards(c *ui.Context) {
-	t := c.Theme()
 	for i, account := range batchReloginAccounts {
-		view, ok := d.table.views[account.label]
-		ui.Column(c.Key("card:" + account.label)).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
-			Background(t.Background).Radius(t.Radius).Children(func() {
-			d.selectionCheckbox(c, i)
+		view, ok := d.table.views[account.key]
+		accountsCardFrame(c, account.key).Children(func() {
+			accountsCardPart(c, 0, func() { d.selectionCheckbox(c, i) })
 			if !ok {
 				return
 			}
-			view.state()
-			ui.Column(c).FillWidth().Gap(t.Space(.25)).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, d.table.columns[2]).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
-				view.deadline()
-			})
+			accountsCardPart(c, 1, view.state)
+			accountsCardPart(c, 2, func() { accountsDeadlineCardPart(c, d.table.columns[2].title, view.deadline) })
 		})
 	}
 }

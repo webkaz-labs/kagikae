@@ -61,7 +61,7 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 			t.Fatal("no Chrome mapping response")
 		}
 	}
-	details, mapping := a.text("accountCheckDetails"), a.text("chromeMapping")
+	details, mapping := a.text("accountCheckDetailsChrome"), a.text("chromeMapping")
 	if err := view.Click(details); err != nil {
 		t.Fatal(err)
 	}

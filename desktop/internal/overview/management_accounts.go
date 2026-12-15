@@ -96,7 +96,7 @@ func (a *App) managementAccountsTable(c *ui.Context) {
 	}
 	title := a.text("accountsTableTitle")
 	a.managementAccountPanel(c, "key", title, c.Theme().TextMuted, func() {
-		if managementContentFits(c, accountsTableMinWidth) {
+		if accountsTableFits(c, 0) {
 			a.accountsTable(c, title, views)
 		} else {
 			a.accountsCards(c, views)
@@ -108,27 +108,61 @@ func (a *App) managementAccountsTable(c *ui.Context) {
 // column titles of the table above.
 func (a *App) batchReloginTable(c *ui.Context) batchReloginTable {
 	table := batchReloginTable{
-		columns: [3]string{a.text("accountsColumnAccount"), a.text("accountsColumnState"), a.text("accountsColumnDeadline")},
+		title:   a.text("accountsTableTitle"),
+		columns: a.accountsColumns()[:3],
 		views:   make(map[string]accountsRowView),
 	}
 	for _, view := range a.accountsRowViews(c) {
-		table.views[view.row.Tool+" / "+view.row.Name] = view
+		table.views[view.row.key()] = view
 	}
 	return table
 }
 
-// accountsTable gives one row per account; its row, cell and table keys match
-// the cards', so focus survives a change of layout.
-func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView) {
-	t := c.Theme()
-	columns := []tableColumn{
+// accountsColumns defines the columns of the account-state table: the Account,
+// Credential status and Deadline columns come first, so a screen that shows
+// only those (the batch re-login demo) takes the leading three.
+func (a *App) accountsColumns() []tableColumn {
+	return []tableColumn{
 		{a.text("accountsColumnAccount"), 1.4},
 		{a.text("accountsColumnState"), 1.3},
 		{a.text("accountsColumnDeadline"), 1.1},
 		{a.text("accountsColumnActive"), 1.1},
 		{a.text("accountsColumnActions"), .8},
 	}
-	readOnlyTable(c.Key("accounts-table"), title, columns, tableRows{
+}
+
+// accountsTableFits reports whether the account-state table has its width at
+// standard text size. inset is the width a surrounding card takes on both sides.
+func accountsTableFits(c *ui.Context, inset float32) bool {
+	return managementContentFits(c, accountsTableMinWidth+inset)
+}
+
+// accountsCardFrame is the frame of one account's card, the stacked form of a
+// table row.
+func accountsCardFrame(c *ui.Context, key string) ui.Element {
+	t := c.Theme()
+	return ui.Column(c.Key(key)).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
+		Background(t.Background).Radius(t.Radius)
+}
+
+// accountsCardPart is one column's content in a card; its key is the column
+// index, as in the table's cells.
+func accountsCardPart(c *ui.Context, column int, draw func()) {
+	ui.Column(c.Key(column)).FillWidth().Gap(c.Theme().Space(.25)).AlignItems(ui.Start).Children(draw)
+}
+
+// accountsDeadlineCardPart draws the deadline's small heading above its value.
+func accountsDeadlineCardPart(c *ui.Context, title string, deadline func()) {
+	t := c.Theme()
+	ui.Text(c, title).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+	deadline()
+}
+
+// accountsTable gives one row per account; its row, cell and table keys match
+// the cards', so focus survives a change of layout.
+func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView) {
+	t := c.Theme()
+	readOnlyTable(c.Key("accounts-table"), title, a.accountsColumns(), tableRows{
 		count: len(views),
 		key:   func(i int) string { return views[i].row.key() },
 		style: func(i int, row ui.Element) {
@@ -159,25 +193,18 @@ func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
 	t := c.Theme()
 	ui.Column(c.Key("accounts-table")).FillWidth().Gap(t.Space(1.5)).Children(func() {
 		for _, v := range views {
-			card := ui.Column(c.Key(v.row.key())).FillWidth().MinWidth(0).Gap(t.Space(.75)).Padding(t.Space(1.5)).
-				Background(t.Background).Radius(t.Radius)
+			card := accountsCardFrame(c, v.row.key())
 			if v.inspected {
 				card.Border(1, a.periodOutline(c))
 			}
 			card.Children(func() {
-				part := func(column int, draw func()) {
-					ui.Column(c.Key(column)).FillWidth().Gap(t.Space(.25)).AlignItems(ui.Start).Children(draw)
-				}
-				part(0, v.identity)
-				part(1, v.state)
-				part(2, func() {
-					ui.Text(c, a.text("accountsColumnDeadline")).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
-					v.deadline()
-				})
+				accountsCardPart(c, 0, v.identity)
+				accountsCardPart(c, 1, v.state)
+				accountsCardPart(c, 2, func() { accountsDeadlineCardPart(c, a.text("accountsColumnDeadline"), v.deadline) })
 				if globalMarked(v.row) {
-					part(3, v.active)
+					accountsCardPart(c, 3, v.active)
 				}
-				part(4, v.actions)
+				accountsCardPart(c, 4, v.actions)
 			})
 		}
 	})

@@ -2,8 +2,18 @@ package overview
 
 import "github.com/egoist/mygo/ui"
 
+// claudeReadBlockedReason is the catalog key of the reason the Claude read
+// action cannot run now, or "" when nothing in the way is one to tell the
+// person. It is the one place that decides it.
+func (a *App) claudeReadBlockedReason() string {
+	if a.mutationRunning() {
+		return "sessionsReadBusy"
+	}
+	return ""
+}
+
 func (a *App) canReadClaudeLive() bool {
-	return !a.closed && !a.mutationRunning() && a.Reader != nil && a.Publish != nil && a.claudeLive.cancel == nil &&
+	return !a.closed && a.claudeReadBlockedReason() == "" && a.Reader != nil && a.Publish != nil && a.claudeLive.cancel == nil &&
 		a.managementIsCLI() && a.managementTool() == "claude"
 }
 
@@ -34,20 +44,6 @@ func claudeLiveObservation(report claudeSessionsReport) claudeSessionObservation
 	return observation
 }
 
-// claudeReadBlockedReason is the catalog key that says why the Claude read
-// action cannot run, or "" when the reason is not one to name here.
-func (a *App) claudeReadBlockedReason() string {
-	switch {
-	case a.closed:
-		return ""
-	case a.Reader == nil || a.Publish == nil || !a.managementIsCLI():
-		return "sessionsReadDisconnected"
-	case a.mutationRunning():
-		return "sessionsReadBusy"
-	}
-	return ""
-}
-
 // claudeLiveSessionsView is the connected Claude tab without a supplied list
 // or parent: the read action, its progress or failure, and the last list.
 func (a *App) claudeLiveSessionsView(c *ui.Context) {
@@ -62,16 +58,20 @@ func (a *App) claudeLiveSessionsView(c *ui.Context) {
 		}
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
-		actionButton(c.Key(key), "refresh", a.text("claudeSessionsRead"), true).FocusBind(&a.managementFocusTarget, key).
+		reason := a.claudeReadBlockedReason()
+		button := actionButton(c.Key(key), "refresh", a.text("claudeSessionsRead"), true).FocusBind(&a.managementFocusTarget, key).
 			Disabled(!a.canReadClaudeLive()).OnClick(a.readClaudeLive)
+		if reason != "" {
+			button.Description(a.text(reason))
+		}
 		switch {
 		case a.claudeLive.cancel != nil:
 			ui.Text(c, a.text("claudeSessionsReading")).FontSize(t.Rem(.82)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		case a.claudeLive.failed:
 			ui.Text(c, a.text("claudeSessionsReadFailed")).FontSize(t.Rem(.82)).TextColor(t.Warning).Role(ui.RoleStatus)
-		case !a.canReadClaudeLive():
-			a.sessionReadBlockedNote(c, a.claudeReadBlockedReason())
 		}
+		// The reason stands beside the action after a failed read too.
+		a.sessionReadBlockedNote(c, reason)
 	})
 	if a.claudeLive.report != nil {
 		a.claudeSessionsView(c, claudeLiveObservation(*a.claudeLive.report))

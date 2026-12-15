@@ -234,10 +234,12 @@ Acceptance checks:
   leaves the provider and account visible in the heading, with Switch options
   when available. [Account detail sections](#account-detail-sections) orders
   its contents. Each period's card puts remaining capacity, the reset
-  and the eligible estimate together. Without an eligible estimate, the reason
-  is the period's Forecast line, in the warning color when it comes from a
-  failed, refreshing, waiting or inactive reading, and an entry in the
-  forecast conditions disclosure. A single observation is a dated point in the
+  and the eligible estimate together. Without an eligible estimate, a reason
+  that comes from a failed, refreshing, waiting or inactive reading stays
+  visible as a short word in the warning color, such as "Reading failed"
+  (「取得失敗」) or "Refreshing" (「更新中」), under the card's two lines. The
+  full reason is the tooltip and accessibility description, the period's
+  Forecast line and an entry in the forecast conditions disclosure. A single observation is a dated point in the
   corresponding period. A replay with matching saved history uses the dated
   saved points. Keep provenance and credential evidence available on demand. Close the card with Escape or a
   click outside it, including on the selected row. The outside click only
@@ -1480,11 +1482,11 @@ and appears separately from current forecasts. When the reset-period chart below
 shows the same window, the chart already plots those readings: omit the saved
 segment and put its historical estimate on one line under that chart, only when
 the saved segment ends in the chart's reset period. The estimate's tooltip
-gives its recording time. The period's Forecast line then leaves out its unavailable
-reason, so the period shows a single estimate statement; the reason stays in
-the heading's accessible description and the forecast conditions disclosure. A rejected authentication or a reason from a
+gives its recording time. The period's row or card then leaves out its short unavailable state, so the
+period shows a single estimate statement; the reason stays in the period's
+tooltip, accessibility description and the forecast conditions disclosure. A rejected authentication or a reason from a
 failed, refreshing, waiting or inactive reading is not folded and keeps its
-warning color in the Forecast line. When there are no live events, Outlook shows saved segments
+warning word. When there are no live events, Outlook shows saved segments
 under their own heading. When every period of an account shares the same
 recording minute, its saved card shows that time once beside the account name;
 otherwise each period keeps its own. The card's accessibility description keeps
@@ -1611,7 +1613,9 @@ authentication. The regrouping removes none of the information.
   local date, weekday and time joined with 「・」 (「3h0m 後・11/16 月 21:00」),
   with the exact time in the tooltip and the accessible description, then the
   status word of a period that is not normal. A period with a limit estimate
-  has its estimate action under the two lines. There is no used-percentage
+  has its estimate action under the two lines; without one, the short word of
+  a failed, refreshing, waiting or inactive reading is there in the warning
+  color. There is no used-percentage
   line or bar: the remaining capacity states it, and the heading's accessible
   description ends with the usage (「48%（使用 52%）」). At standard text size,
   where the window is at least 440 points wide, two periods sit side by side;
@@ -1619,8 +1623,8 @@ authentication. The regrouping removes none of the information.
   so that in the inset card at 450 by 620 points, standard text size, the whole
   5h plot (100% to 0% and the time line under it) is visible without
   scrolling. To leave room for the History controls on that line, the History
-  heading is drawn as 「Reset period」 (「リセット期間」) and keeps
-  「History (reset period)」 as its accessible name.
+  heading is drawn as 「Reset period」 (「リセット期間」), its visible name, and
+  keeps 「History (reset period)」 as its accessible name.
 - Each period has a status tier. Cards sort by tier, then by the order within it.
   A period selected from Outlook stays first with its outline.
 

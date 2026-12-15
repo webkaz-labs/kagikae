@@ -638,9 +638,14 @@ func TestChartedPeriodKeepsFailedAndWaitingReasons(t *testing.T) {
 				if !view.HasText(a.historicalQuotaEstimate(row.QuotaHistory[0], testNow.Add(-2*time.Minute))) {
 					t.Fatalf("the saved estimate left its chart: %v", view.Texts())
 				}
-				// The cards carry no reading-state word; the Forecast section keeps the reason.
-				if !view.HasText(reason) {
-					t.Fatalf("Japanese=%t: want the reason %q in the Forecast section: %v", japanese, reason, view.Texts())
+				words := 0
+				for _, item := range view.AccessAll() {
+					if item.Name == a.text(tc.word) && item.Description == reason {
+						words++
+					}
+				}
+				if words != 2 || !view.HasText(reason) {
+					t.Fatalf("Japanese=%t: want %q beside both periods with the reason %q, got %d: %v", japanese, a.text(tc.word), reason, words, view.Texts())
 				}
 				heading, _ := view.AccessByRole(ui.RoleHeading, ("5h"+testSeparator(a.Japanese))+a.quotaCapacity(row.Usage.Windows[0], false))
 				if strings.Contains(heading.Description, reason) {

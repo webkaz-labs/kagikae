@@ -308,13 +308,19 @@ func (a *App) newPeriodView(c *ui.Context, row Account, p detailPeriod, now time
 			return
 		}
 		// A note that counts down keeps its place and its refresh here. The
-		// other notes and the reasons no estimate is shown are the period's
-		// Forecast line.
+		// other notes are the period's Forecast line.
 		if note := p.note; note.label != "" && note.refreshAfter > 0 {
 			ui.Text(c, note.label).Bold().FontSize(t.Rem(.8)).Description(note.description).Tooltip(note.description)
 			if !c.WindowHidden() {
 				c.After(note.refreshAfter)
 			}
+			return
+		}
+		// Without an estimate, the short word of a failed, refreshing, waiting
+		// or inactive reading stays in the warning color; the full reason is
+		// the tooltip, the accessible description and the Forecast line.
+		if p.attention != "" {
+			ui.Text(c, p.attention).FontSize(t.Rem(.8)).TextColor(t.Warning).Description(p.reason).Tooltip(p.reason)
 		}
 	}
 	v.status = func() {

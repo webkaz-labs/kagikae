@@ -950,10 +950,6 @@ func savedStateExpired(state string, deadline, now time.Time) bool {
 	return state == "stale" || state == "expiring" && !deadline.IsZero() && !deadline.After(now)
 }
 
-func (a *App) savedExpiryDescription(row Account) string {
-	return a.savedExpiryText(row, exactForm)
-}
-
 func (a *App) savedExpiryText(row Account, form timeForm) string {
 	if deadline := a.reloginDeadlineText(row, form); deadline != "" {
 		return deadline

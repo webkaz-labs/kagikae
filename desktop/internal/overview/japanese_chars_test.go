@@ -121,11 +121,6 @@ func isTextCall(fun ast.Expr) bool {
 	return false
 }
 
-func isStringLit(e ast.Expr) bool {
-	lit, ok := e.(*ast.BasicLit)
-	return ok && lit.Kind == token.STRING
-}
-
 func hasJapanese(s string) bool {
 	for _, r := range s {
 		if unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han) {

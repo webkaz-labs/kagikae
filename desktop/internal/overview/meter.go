@@ -699,11 +699,6 @@ func (a *App) accountMeters(c *ui.Context, row Account, now time.Time) {
 	})
 }
 
-func (a *App) reachedCountdown(w Window, now time.Time, showDate bool) string {
-	relative, moment := a.reachedResetParts(w, now, showDate)
-	return relative + moment
-}
-
 func (a *App) reachedResetParts(w Window, now time.Time, showDate bool) (string, string) {
 	return duration(w.ResetsAt.Sub(now)), fmt.Sprintf(a.text("resetMoment"), a.localResetTime(w.ResetsAt, showDate))
 }

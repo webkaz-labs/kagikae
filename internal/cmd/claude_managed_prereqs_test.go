@@ -687,3 +687,81 @@ func TestNamedClaudeReloginInABoundDirectorySelectsTheManagedLogin(t *testing.T)
 		})
 	}
 }
+
+// A re-login of kae's current Claude account points real user settings that
+// have no credential directory entry at the managed login it selected, through
+// the switch kae use claude runs (docs/CLI.md § Named Claude relogin; approval
+// of 2026-12-16). An entry that exists, another account and a global isolated
+// selection are left alone, and a switch that cannot write warns with the
+// command that can, leaving the re-login's result to the caller.
+func TestReloginPointsUnsetUserSettingsAtTheManagedLogin(t *testing.T) {
+	const empty = `{"env":{"` + claudeadapter.EnvSecureStorageDir + `":""}}`
+	for _, tc := range []struct {
+		name, account, settings string
+		synced, linked          bool
+		points                  bool
+		warning                 string
+	}{
+		{name: "active account without an entry", account: "main", points: true},
+		{name: "empty value a restore wrote", account: "main", settings: empty},
+		{name: "account that is not active", account: "side"},
+		{name: "global isolated selection", account: "main", synced: true},
+		{name: "settings file kae does not write", account: "main", linked: true, warning: "to point them at it, run: kae use claude main"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			captureClaudeAt(t, app, "side", sideToken, app.Now().Add(time.Hour))
+			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+			seedManagedLoginsOf(t, app, "main", "side")
+			settings := app.claudeUserSettingsPath()
+			if tc.settings != "" {
+				writeFile(t, settings, tc.settings)
+			}
+			if tc.linked {
+				// A second hard link: readable, but not the writer's to replace.
+				if _, err := os.Stat(settings); err != nil {
+					writeFile(t, settings, "{}")
+				}
+				if err := os.Link(settings, filepath.Join(t.TempDir(), "settings.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.synced {
+				if _, err := app.mutateState(func(st *state.State) {
+					st.Synced = map[string]string{constants.ToolClaude: "main"}
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := app.readClaudeUserSettingsRef()
+			if err != nil {
+				t.Fatal(err)
+			}
+			backups := backupCount(t, app)
+			var backupID string
+			_, stderr := captureStderr(t, func() int {
+				backupID = app.pointUnsetClaudeUserSettings(t.Context(), commonOpts{Format: formatText}, tc.account)
+				return constants.ExitOK
+			})
+			if tc.points {
+				wantClaudeReference(t, app, tc.account)
+				if record, ok := managedRecord(t, app, constants.ClaudeManagedBindingRealHome); !ok || record.Account != tc.account || !record.PreviousAbsent {
+					t.Fatalf("real-home record = %+v, %v", record, ok)
+				}
+				if backupID == "" || backupCount(t, app) != backups+1 || activeClaude(t, app) != "main" {
+					t.Fatalf("the switch took no backup or moved the active account: %q", backupID)
+				}
+				return
+			}
+			if backupID != "" || backupCount(t, app) != backups {
+				t.Fatalf("a re-login that must leave the settings alone switched: %q", backupID)
+			}
+			if !strings.Contains(stderr, tc.warning) || tc.warning == "" && stderr != "" {
+				t.Fatalf("stderr %q, want %q", stderr, tc.warning)
+			}
+			if after, err := app.readClaudeUserSettingsRef(); err != nil || after != before {
+				t.Fatalf("settings reference changed: %+v -> %+v (%v)", before, after, err)
+			}
+		})
+	}
+}

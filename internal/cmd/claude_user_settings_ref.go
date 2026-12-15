@@ -135,14 +135,18 @@ func (app *App) claudeUserSettingsNamed() bool {
 // ordinary Claude past the global login item: an entry with a non-empty value.
 // A file kae cannot read counts as one.
 func (app *App) claudeUserSettingsReferenced() bool {
-	return claudeUserSettingsReferencedAt(app.claudeUserSettingsPath())
+	ref, err := app.readClaudeUserSettingsRef()
+	return err != nil || ref.Present && ref.Value != ""
 }
 
-// claudeUserSettingsReferencedAt is claudeUserSettingsReferenced for the user
-// settings file at path, for a caller without an App such as the statusline.
-func claudeUserSettingsReferencedAt(path string) bool {
+// claudeUserSettingsEmptyAt reports whether the user settings file at path
+// holds the empty credential directory value a restore writes, which selects
+// the global login: a re-login of the active account leaves it as it is, so
+// its remedy adds kae use claude (loginRoute.moveOrdinary). An absent entry,
+// another value and a file kae cannot read report false.
+func claudeUserSettingsEmptyAt(path string) bool {
 	ref, err := readClaudeUserSettingsRefAt(path)
-	return err != nil || ref.Present && ref.Value != ""
+	return err == nil && ref.Present && ref.Value == ""
 }
 
 // claudeReferenceStale reports whether the real user settings reference, or

@@ -536,10 +536,11 @@ var jaReports = map[string]string{
 	"Completed preservation rm for %s":      "保全記録 %s を削除しました",
 
 	// rebind_preview.go
-	"Would re-bind %s in %s from account %s to %s (%s)":          "%[2]s の %[1]s をアカウント %[3]s から %[4]s に固定し直す予定です（%[5]s）",
-	"Would clear the directory's profile and companion bindings": "このディレクトリのプロファイルと周辺ツールの設定を解除する予定です",
-	"Would apply profile %s and its companion bindings":          "プロファイル %s とその周辺ツールの設定を反映する予定です",
-	"Selected the new Claude shared-config login for claude/%s.": "claude/%s の共有起動で使う新しいログインを選択しました。",
+	"Would re-bind %s in %s from account %s to %s (%s)":                             "%[2]s の %[1]s をアカウント %[3]s から %[4]s に固定し直す予定です（%[5]s）",
+	"Would clear the directory's profile and companion bindings":                    "このディレクトリのプロファイルと周辺ツールの設定を解除する予定です",
+	"Would apply profile %s and its companion bindings":                             "プロファイル %s とその周辺ツールの設定を反映する予定です",
+	"Selected the new Claude shared-config login for claude/%s.":                    "claude/%s の共有起動で使う新しいログインを選択しました。",
+	"Ordinary Claude terminals now use the managed login of claude/%s (backup %s).": "通常の Claude の端末は claude/%s の管理ログインを使うようになりました（バックアップ %s）。",
 
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
 	"Write these approvals to Claude's configuration? [y/N]: ": "これらの許可を Claude の設定に書き込む場合は y を入力してください [y/N]: ",

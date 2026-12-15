@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -50,10 +52,12 @@ func TestClaudeReloginGuidanceNamesTheOneCommand(t *testing.T) {
 
 func managedRoute(active bool) loginRoute { return loginRoute{active: active, managedClaude: true} }
 
-// With no reference in the real user settings, as right after an upgrade,
-// ordinary terminals read the global login, so the active account's remedy
-// adds the switch that moves them to the managed login the one re-login
-// renews. The command a report carries stays that re-login, and an inactive
+// With the empty value a rollback writes in the real user settings, ordinary
+// terminals read the global login and the re-login leaves them there, so the
+// active account's remedy adds the switch that moves them to the managed login
+// the one re-login renews. With no entry, as right after an upgrade, the
+// re-login of the active account points them itself and the remedy adds
+// nothing. The command a report carries stays that re-login, and an inactive
 // account, or the active one under the reference, gets no extra step
 // (docs/CLI.md § Recovery guidance).
 func TestClaudeReloginGuideMovesOrdinaryTerminalsWithoutTheReference(t *testing.T) {
@@ -92,6 +96,12 @@ func TestClaudeReloginGuideMovesOrdinaryTerminalsWithoutTheReference(t *testing.
 		}
 	}
 	t.Run("no reference", func(t *testing.T) {
+		check(t, "main", true, false)
+		check(t, "side", false, false)
+	})
+	t.Run("empty value", func(t *testing.T) {
+		writeFile(t, app.claudeUserSettingsPath(), `{"env":{"`+claudeadapter.EnvSecureStorageDir+`":""}}`)
+		t.Cleanup(func() { _ = os.Remove(app.claudeUserSettingsPath()) })
 		check(t, "main", true, true)
 		check(t, "side", false, false)
 	})

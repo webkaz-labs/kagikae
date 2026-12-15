@@ -49,6 +49,7 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 	if err := app.reloginManagedClaude(ctx, name, stage, app.allowsManagedChromeEnrollment(opts)); err != nil {
 		return finish(opts, err)
 	}
+	backupID := app.pointUnsetClaudeUserSettings(ctx, opts, name)
 	if opts.Format == formatJSON {
 		return encodeJSON(managedClaudeReloginReport{
 			SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Account: name,
@@ -56,7 +57,39 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 		})
 	}
 	reportf("Selected the new Claude shared-config login for claude/%s.", name)
+	if backupID != "" {
+		reportf("Ordinary Claude terminals now use the managed login of claude/%s (backup %s).", name, backupID)
+	}
 	return constants.ExitOK
+}
+
+// pointUnsetClaudeUserSettings points the real Claude user settings at the
+// managed login a re-login of kae's current Claude account has just selected,
+// while they have no credential directory entry yet, and returns the switch's
+// backup ID (docs/CLI.md § Named Claude relogin). It runs the switch kae use
+// claude <account> runs, so the Claude tool lock, the account's shared native
+// lease, the backup, the refusal of a value kae did not write, the real-home
+// record and the restore on failure are that switch's. An entry that exists,
+// the empty value a restore writes included, another account and a global
+// isolated selection, under which ordinary terminals do not read the real
+// home, are left alone. A switch that fails is a warning naming kae use
+// claude, which leaves the re-login's exit code as it is.
+func (app *App) pointUnsetClaudeUserSettings(ctx context.Context, opts commonOpts, name string) string {
+	st, err := app.loadState()
+	if err != nil || st.Active[constants.ToolClaude] != name || st.Synced[constants.ToolClaude] != "" {
+		return ""
+	}
+	if ref, err := app.readClaudeUserSettingsRef(); err != nil || ref.Present {
+		return ""
+	}
+	opts.DryRun = false
+	report, err := buildSwitch(ctx, app, opts, constants.ToolClaude, name)
+	if err != nil {
+		warnf("the new managed login of claude/%s is selected, but ordinary Claude terminals do not use it yet: %v; to point them at it, run: %s",
+			name, err, claudeManagedUseCommand(name))
+		return ""
+	}
+	return report.BackupID
 }
 
 func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested string) (string, error) {

@@ -86,7 +86,7 @@ func claudeStatuslineIdentity(p paths.Paths, env adapter.Env, name, scope string
 				// no Keychain. The platform stands in for the managed relogin
 				// check (loginRoutes), which needs the launch environment.
 				m.moveOrdinary = env.GOOS == "darwin" &&
-					!claudeUserSettingsReferencedAt(filepath.Join(env.Home, ".claude", claudeUserSettingsName))
+					claudeUserSettingsEmptyAt(filepath.Join(env.Home, ".claude", claudeUserSettingsName))
 				warning = m.statusline()
 			}
 		}

@@ -142,11 +142,13 @@ func TestClaudeLoginMismatchInReports(t *testing.T) {
 	}
 }
 
-// On macOS with no credential directory in the real user settings, ordinary
-// terminals read the global login the /login wrote, so the notice and the
-// statusline add kae use claude after the one re-login, which stays the
-// command a report carries. A value kae did not write, and another platform,
-// add nothing (docs/CLI.md § Claude login of another account).
+// On macOS while the real user settings hold the empty value a rollback
+// writes, ordinary terminals read the global login the /login wrote and the
+// re-login leaves them there, so the notice and the statusline add kae use
+// claude after the one re-login, which stays the command a report carries. No
+// entry (the re-login then points them itself), a value kae did not write,
+// and another platform add nothing (docs/CLI.md § Claude login of another
+// account).
 func TestClaudeLoginMismatchAddsTheSwitchWithoutTheReference(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -154,7 +156,7 @@ func TestClaudeLoginMismatchAddsTheSwitchWithoutTheReference(t *testing.T) {
 		settings string
 		move     bool
 	}{
-		{name: "no settings", goos: "darwin", move: true},
+		{name: "no settings", goos: "darwin"},
 		{name: "empty value", goos: "darwin", settings: `{"env":{"` + claudeadapter.EnvSecureStorageDir + `":""}}`, move: true},
 		{name: "own value", goos: "darwin", settings: `{"env":{"` + claudeadapter.EnvSecureStorageDir + `":"/elsewhere"}}`},
 		{name: "linux", goos: "linux"},

@@ -1087,7 +1087,13 @@ use that helper. English text is unchanged.
 - Items that code joins into one description, tooltip or accessible name use
   `separator` (` · ` in English, `、` in Japanese). A slash would collide with
   the `/` of `claude / main`. A sentence that ends with 。 takes no separator
-  after it (`joinParts`).
+  after it. A part that can be a sentence is joined with `joinParts`, never with
+  `+ separator +` (`Join(…, separator)` included).
+- Items that English joins with a slash in code (the switch summary, the usage
+  source line) use `itemSlash` (` / ` in English, `、` in Japanese). The switch
+  scope is one item and joins its words with ・ (グローバル・共有モード). The
+  table column name 予測／状態 names two alternative columns and keeps its
+  full-width slash.
 - Nouns listed inside one item use `listSeparator` (` · ` in English, `・` in
   Japanese), as in 入力要求・実行失敗. Code does not write the middle dot as a
   literal, and a catalog string joins its items with 、.

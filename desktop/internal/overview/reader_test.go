@@ -248,7 +248,7 @@ func TestAccountListingShowsCodexAppServerReceipt(t *testing.T) {
 			if err := detail.Click(a.text("accountReadingDetails")); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(strings.Join(detail.Texts(), " "), a.text("sourceAppServer")) {
+			if !hasFact(detail, a.text("source"), a.text("sourceAppServer")) {
 				t.Fatalf("details lost App Server provenance: %v", detail.Texts())
 			}
 		})

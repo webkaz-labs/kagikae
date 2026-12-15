@@ -201,7 +201,13 @@ Acceptance checks:
   labels retain the complete name and status. Account details open in an
   inset card at the lower edge without changing the quota cells or row positions.
   A compact date identifies a saved login deadline in the row, with its full
-  meaning available to assistive technology and in the tooltip.
+  meaning available to assistive technology and in the tooltip. A login that
+  needs action is also named in words on the name line, in the warning color,
+  so the state does not rest on color alone: "Re-login needed"
+  (「再ログインが必要」) for a stale, rejected or approval-due login, "Expiring"
+  (「期限間近」) before an expiring deadline's date, and the short state word
+  otherwise. The words take the place of the warning icon, so the row keeps its
+  height and its columns; neutral login states keep the info icon.
   The card fits its contents up to the space available in the lower half. It
   leaves the provider and account visible in the heading, with Switch options
   when available. [Account detail sections](#account-detail-sections) orders

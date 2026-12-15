@@ -1429,7 +1429,7 @@ none of their information.
   source, its age (「2m 前」) and the stale label when it applies. The note is
   the one place the body states the reading time, so the time does not repeat in
   another format further down.
-- At standard text size, where the detail is at least 440 points wide, a
+- At standard text size, where the window is at least 440 points wide, a
   read-only table gives one row per current period. Its columns are Window,
   Left (used), Reset and Forecast / status (「窓」「残り（使用）」「リセット」
   「予測／状態」; Status alone without forecasts). The reset cell has two lines,
@@ -1449,7 +1449,8 @@ none of their information.
   | 3 | otherwise | Normal (「正常」) | 5h, then 7d |
 
   A stale reading, a failed read or a rejected authentication does not move a
-  row; the band and the note report it, and its rows show no status word. The
+  row; the band and the note report it, and its rows show no status word.
+  Normal is also left out beside a refreshing, waiting or inactive reading. The
   80% tier orders the periods of one account and never ranks accounts.
 - Forecast gives one line per period with an estimate, a trend note or an
   unavailable reason: the estimate with its current-pace condition, the note, or
@@ -1467,8 +1468,9 @@ none of their information.
   update reason, the client response time or the notice that it is unknown,
   saved authentication, the session login, previous readings and the
   management connection.
-- Body text writes an instant in the short local form: `01/02 15:04`, with the
-  weekday for a reset. The exact local time with seconds is the tooltip and
+- The reading note, the reset cells, the client response time and the saved
+  login times write an instant in the short local form: `01/02 15:04`, with
+  the weekday for a reset. The exact local time with seconds is the tooltip and
   accessibility description.
 - Escape keeps the card's order: an expanded Forecast conditions disclosure
   closes first, then the card. The card's height limit and the row positions

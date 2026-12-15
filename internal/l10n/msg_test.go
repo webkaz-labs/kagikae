@@ -137,3 +137,27 @@ func TestListJoinsBySelectedLanguage(t *testing.T) {
 		t.Error("an empty List is the zero Msg")
 	}
 }
+
+// A Bare message keeps a closing full stop of its parent from following it, also
+// when a plain message in between carries it; its own text and English stay.
+func TestBareKeepsAFullStopFromFollowingACommand(t *testing.T) {
+	withJapanese(t, map[string]string{
+		"relogin: %s": "再ログイン: %s",
+		"detail: %s":  "詳細: %s",
+		"warn: %s":    "警告: %s。",
+	})
+	bare := Bare(Msgf("relogin: %s", "kae relogin claude main"))
+	nested := Msgf("detail: %s", bare)
+	if got := Render(Msgf("warn: %s", bare)); got != "警告: 再ログイン: kae relogin claude main" {
+		t.Errorf("direct: %q", got)
+	}
+	if got := Render(Msgf("warn: %s", nested)); got != "警告: 詳細: 再ログイン: kae relogin claude main" {
+		t.Errorf("nested: %q", got)
+	}
+	if got := Render(Msgf("warn: %s", Msgf("detail: %s", "x"))); got != "警告: 詳細: x。" {
+		t.Errorf("plain: %q", got)
+	}
+	if bare.Error() != "relogin: kae relogin claude main" {
+		t.Errorf("English: %q", bare.Error())
+	}
+}

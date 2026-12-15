@@ -72,7 +72,7 @@ var jaWarnings = map[string]string{
 
 	"%s, so this write replaces it": "%s。そのため、この書き込みでそのコピーを置き換えます。",
 
-	"the %s identity cache in this directory still names the account it was bound to before, and kae could not remove it (%v), so the next bind may read it as this directory's own and replace the credential kae just kept; in this directory, run: kae relogin %s": "このディレクトリの %s のログイン中アカウントの記録は以前に固定していたアカウントを指したままで、kae は削除できませんでした（%v）。そのため次に固定するとき、このディレクトリ自身のものと読み取られて、kae がいま残した認証情報を置き換えるおそれがあります。このディレクトリで kae relogin %s を実行してください。",
+	"the %s identity cache in this directory still names the account it was bound to before, and kae could not remove it (%v), so the next bind may read it as this directory's own and replace the credential kae just kept; in this directory, run: kae relogin %s": "このディレクトリの %s のログイン中アカウントの記録は以前に固定していたアカウントを指したままで、kae は削除できませんでした（%v）。そのため次に固定するとき、このディレクトリ自身のものと読み取られて、kae がいま残した認証情報を置き換えるおそれがあります。再ログイン: kae relogin %s（このディレクトリで実行します）",
 
 	"could not apply %s's identity cache for account %s in this directory (%v); %s may display another account until you log in inside it": "このディレクトリで、アカウント %[2]s 用の %[1]s のログイン中アカウントの記録を適用できませんでした（%[3]v）。このディレクトリ内でログインするまで、%[4]s が別のアカウントを表示することがあります。",
 

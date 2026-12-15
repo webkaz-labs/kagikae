@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
 // claudeReloginArgv is the one Claude re-login kae names for an account: the
@@ -67,7 +68,7 @@ func claudeReloginCommand(account string) string {
 // claudeReloginGuide is the remedy clause every Claude re-login message ends
 // with, so the wording and the command have one source.
 func claudeReloginGuide(account string) message {
-	return msgf("to sign in again, run: kae relogin claude %s", account)
+	return l10n.Bare(msgf("to sign in again, run: kae relogin claude %s", account))
 }
 
 // claudeManagedReloginGuide is claudeReloginGuide for the managed re-login of

@@ -403,3 +403,5 @@
 - On macOS, `kae relogin codex <account> --verify-browser` checks that a login
   from the configured Chrome profile matches both the saved user and workspace.
   See [Codex browser login verification](docs/CLI.md#codex-browser-login-verification).
+- Japanese re-login guidance now reads `再ログイン: <command>` in CLI output, the
+  Claude statusline and Desktop; English output is unchanged.

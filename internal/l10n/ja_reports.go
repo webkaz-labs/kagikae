@@ -14,7 +14,7 @@ var jaReports = map[string]string{
 	"ordinary Claude login could not be matched to the saved credential":  "通常起動の Claude 認証を保存済み認証と照合できませんでした",
 	"Ordinary Claude login deadline: %s":                                  "通常起動の Claude のログイン期限目安 %s",
 	"The ordinary Claude login for claude/%s needs attention; %s":         "通常起動の claude/%s は再ログイン時期です。%s",
-	"to sign in again outside a bound directory, run: kae relogin claude": "再ログインするには、固定していないディレクトリで kae relogin claude を実行してください",
+	"to sign in again outside a bound directory, run: kae relogin claude": "再ログイン: kae relogin claude（固定していないディレクトリで実行します）",
 
 	"Claude automatic login maintenance is scheduled.":                                   "Claude の認証の自動更新を設定済みです。",
 	"Claude automatic login maintenance is off.":                                         "Claude の認証の自動更新はオフです。",
@@ -28,7 +28,7 @@ var jaReports = map[string]string{
 
 	"The scheduled Claude job is loaded and its binding file is missing. Verify ownership before removing the job.": "Claude の自動更新ジョブは登録されていますが、対応する設定ファイルがありません。ジョブを削除する前に所有元を確認してください。",
 
-	"Ordinary Claude sign-in due. In the same shell, run claude auth login": "通常起動の Claude は再ログイン時期です。同じシェルで claude auth login を実行してください",
+	"Ordinary Claude sign-in due. In the same shell, run claude auth login": "通常起動の Claude は再ログイン時期です。再ログイン: claude auth login（同じシェルで実行します）",
 
 	"Claude automatic login maintenance is busy. Retry after the current operation finishes.": "Claude の認証の自動更新を処理中です。処理が終わってからもう一度実行してください。",
 
@@ -83,10 +83,10 @@ var jaReports = map[string]string{
 	"The saved login record is unavailable.":                          "保存済みのアカウント記録を確認できません。",
 	"The local login record is unavailable.":                          "端末内のアカウント記録を確認できません。",
 	"plaintext Claude login found; run kae doctor":                    "平文の Claude のログインがあります。kae doctor を確認してください",
-	"signed in as %s, not %s; run %s":                                 "%[2]s ではなく %[1]s でログイン中です。%[3]s を実行してください",
-	"signed in as %s, not %s; run %s, then %s":                        "%[2]s ではなく %[1]s でログイン中です。%[3]s を実行してから %[4]s を実行してください",
-	"signed in as another account, not %s; run %s, then %s":           "%s ではない別のアカウントでログイン中です。%s を実行してから %s を実行してください",
-	"signed in as another account, not %s; run %s":                    "%s ではない別のアカウントでログイン中です。%s を実行してください",
+	"signed in as %s, not %s; run %s":                                 "%[2]s ではなく %[1]s でログイン中です。再ログイン: %[3]s",
+	"signed in as %s, not %s; run %s, then %s":                        "%[2]s ではなく %[1]s でログイン中です。再ログイン: %[3]s。続けて %[4]s を実行してください",
+	"signed in as another account, not %s; run %s, then %s":           "%s ではない別のアカウントでログイン中です。再ログイン: %s。続けて %s を実行してください",
+	"signed in as another account, not %s; run %s":                    "%s ではない別のアカウントでログイン中です。再ログイン: %s",
 	"no Keychain access in this session; run kae doctor":              "このセッションではキーチェーンを使えません。kae doctor を確認してください",
 	"A plaintext Claude credential exists beside the Keychain store.": "キーチェーンの保存先とは別に、平文の Claude の認証情報があります。",
 	"The local and saved login records disagree.":                     "端末内のアカウント記録と保存済みのアカウント記録が一致しません。",

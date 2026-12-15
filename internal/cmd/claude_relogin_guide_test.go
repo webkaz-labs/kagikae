@@ -77,7 +77,7 @@ func TestClaudeReloginGuideMovesOrdinaryTerminalsWithoutTheReference(t *testing.
 				text := l10n.Render(m)
 				if !strings.Contains(text, claudeReloginCommand(account)) || strings.Contains(text, move) != wantMove ||
 					wantMove && !strings.Contains(text, claudeManagedUseCommand(account)) ||
-					lang == "ja" && !strings.Contains(text, "を実行") {
+					lang == "ja" && !strings.Contains(text, "再ログイン: ") {
 					t.Errorf("%s %s active=%v: %q", lang, account, active, text)
 				}
 			}

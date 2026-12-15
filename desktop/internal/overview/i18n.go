@@ -608,7 +608,7 @@ var messages = map[string][2]string{
 	"switchReason:codex_turn_status_unavailable": {"Switch stopped. Could not verify Codex turn status.", "Codex のターン状態を確認できず、切り替えを中止しました。"},
 	"switchReason:codex_turn_wait_canceled":      {"Switch canceled while checking Codex turns.", "Codex のターン確認中に切り替えを中止しました。"},
 	"switchReason:codex_turn_started":            {"Switch stopped. A Codex turn started. Try again when it finishes.", "Codex のターンが始まったため切り替えを中止しました。ターンが完了したら、もう一度お試しください。"},
-	"switchReason:managed_login_required":        {"Switch stopped. This account has no managed login. Sign in with kae relogin claude %s.", "このアカウントには管理ログインがないため、切り替えを中止しました。kae relogin claude %s でログインしてください。"},
+	"switchReason:managed_login_required":        {"Switch stopped. This account has no managed login. Sign in with kae relogin claude %s.", "このアカウントには管理ログインがないため、切り替えを中止しました。再ログイン: kae relogin claude %s"},
 	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. When Claude's settings do not point at a managed login, ordinary terminals (the global login) are not fixed by it; to fix them, update from the row of the globally selected account.", "管理起動用のログインの更新です。Claude の設定が管理ログインを指していない場合、通常の端末（全体）のログインは直りません。全体を直すには、全体で選択中のアカウントの行から更新してください。"},
 	"reloginClaudeSharedConfigOrdinaryFollows":   {"This renews the login for managed launches. Ordinary terminals use this login too, because Claude's settings point at it.", "管理起動用のログインの更新です。Claude の設定がこのログインを指しているため、通常の端末もこのログインを使います。"},
 

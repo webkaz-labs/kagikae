@@ -2880,8 +2880,8 @@ Contract:
   one was built. What it costs is real: the account snapshot keeps a copy this
   login has invalidated, so `kae use <tool> <account>` would apply a dead one.
   While the real user settings name a managed login, `kae use` applies no snapshot
-  copy, so neither this warning nor the other refusals name it. So the warning names
-  the **directory** that disagrees and what has to become true — that it name this
+  copy, so neither this warning nor the other refusals name it. Instead the warning
+  names the **directory** that disagrees and what has to become true — that it name this
   account too — rather than a command: that directory may be a bound one, where
   `kae relogin` inside it is the fix, or a globally isolated home, where it is not, and
   only the user knows which account they meant it to run. It names no remedy command for

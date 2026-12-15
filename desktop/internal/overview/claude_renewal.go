@@ -11,6 +11,7 @@ import (
 const (
 	claudeRenewalProgressFocus = "claude-renewal-progress"
 	claudeRenewalFirstEnable   = "enable-first-use"
+	claudeRenewalResume        = "resume"
 )
 
 func (a *App) claudeRenewalOverview(c *ui.Context) {
@@ -168,6 +169,9 @@ func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 			a.renewalSettingsStatus(c, "automaticRenewalPending")
 		default:
 			a.renewalSettingsStatus(c, claudeRenewalStatus(r.report))
+			if r.resumeFailed {
+				a.renewalSettingsStatus(c, "claudeRenewalResumeFailed")
+			}
 			switch r.report.reason {
 			case "job_cleanup_failed":
 				a.renewalSettingsStatus(c, "claudeRenewalCleanupPending")
@@ -180,7 +184,7 @@ func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 		if action, label := claudeRenewalPrimaryAction(r); action != "" {
 			a.claudeRenewalSettingsAction(c, busy, action, label)
 		}
-		if r.request == nil && !r.failed && r.report.status == "job_not_registered" {
+		if r.request == nil && !r.failed && (r.report.status == "job_not_registered" || r.report.status == claudeRenewalBindingStaleStatus) {
 			a.claudeRenewalSettingsAction(c, busy, "disable", "automaticRenewalDisable")
 		}
 	})
@@ -196,8 +200,10 @@ func claudeRenewalPrimaryAction(r *automaticRenewal) (action, label string) {
 		return "disable", "claudeRenewalRetryDisable"
 	}
 	switch r.report.status {
-	case "active", claudeRenewalBindingStaleStatus:
+	case "active":
 		return "disable", "automaticRenewalDisable"
+	case claudeRenewalBindingStaleStatus:
+		return claudeRenewalResume, "claudeRenewalResumeAction"
 	case "job_not_registered":
 		return "enable", "claudeRenewalRegister"
 	case "disabled":
@@ -216,7 +222,7 @@ func (a *App) claudeRenewalSettingsAction(c *ui.Context, busy bool, action, labe
 	}
 	icon := "key"
 	switch {
-	case label == "claudeRenewalRegister":
+	case label == "claudeRenewalRegister", action == claudeRenewalResume:
 		icon = "refresh"
 	case action == "disable":
 		icon = "close"

@@ -29,6 +29,7 @@ const (
 	kindPlain     msgKind = iota // a catalog format and its arguments
 	kindOf                       // only carries an error (Of)
 	kindUnstopped                // only drops its argument's closing full stop (Unstopped)
+	kindBare                     // only keeps a full stop from following its argument (Bare)
 	kindList                     // only joins verbatim items (List)
 )
 
@@ -64,6 +65,18 @@ func Unstopped(m Msg) Msg {
 		return m
 	}
 	return Msg{kind: kindUnstopped, format: "%s", args: []any{m}, english: m.english}
+}
+
+// Bare carries m, whose Japanese text ends in a command, so that a catalog format
+// placing it before a closing full stop ("%s。") renders it without that stop: a
+// "。" after a command breaks copying it (docs/L10N-JA.md § 対処の書き方). Only a
+// full stop at the very end of the parent's text is dropped; one in the middle
+// stays. Error() and JSON stay m's English text.
+func Bare(m Msg) Msg {
+	if m.Empty() {
+		return m
+	}
+	return Msg{kind: kindBare, format: "%s", args: []any{m}, english: m.english}
 }
 
 // listSeparators join a List's items: ", " in English, "、" in Japanese

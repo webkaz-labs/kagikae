@@ -50,6 +50,10 @@ func Render(err error) string {
 			if cause, ok := args[0].(error); ok {
 				return Render(cause)
 			}
+		case kindBare:
+			if inner, ok := args[0].(Msg); ok {
+				return Render(inner)
+			}
 		case kindUnstopped:
 			if inner, ok := args[0].(Msg); ok {
 				return strings.TrimSuffix(Render(inner), "。")
@@ -81,14 +85,41 @@ func japanese(format string) (string, bool) {
 // error included, is inserted verbatim.
 func renderJapanese(format string, args []any) string {
 	localized := make([]any, len(args))
+	var bare []string
 	for i, arg := range args {
 		if m, ok := arg.(Message); ok {
-			localized[i] = localizedError{text: Render(m), cause: m}
+			text := Render(m)
+			localized[i] = localizedError{text: text, cause: m}
+			bare = collectBare(m, bare)
 			continue
 		}
 		localized[i] = arg
 	}
-	return fmt.Errorf(format, localized...).Error()
+	out := fmt.Errorf(format, localized...).Error()
+	for _, text := range bare {
+		if strings.HasSuffix(out, text+"。") {
+			out = strings.TrimSuffix(out, "。")
+		}
+	}
+	return out
+}
+
+// collectBare appends the rendering of every Bare message at or inside m, which
+// renderJapanese keeps a closing full stop from following.
+func collectBare(m Message, bare []string) []string {
+	msg, ok := m.(Msg)
+	if !ok {
+		return bare
+	}
+	if msg.kind == kindBare {
+		bare = append(bare, Render(msg))
+	}
+	for _, arg := range msg.args {
+		if inner, ok := arg.(Message); ok {
+			bare = collectBare(inner, bare)
+		}
+	}
+	return bare
 }
 
 // localizedError stands in for a Message argument while its parent renders, so

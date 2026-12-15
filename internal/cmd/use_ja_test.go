@@ -142,7 +142,7 @@ func useReportCases() []useReportCase {
 			en: "kae: warning: claude: snapshot credential is stale: it expired 2026-09-01T00:00:00Z and has no refresh token; " +
 				"to sign in again, run: kae relogin claude main\n",
 			ja: "kae: warning: claude: スナップショットの認証情報が失効しています: 認証情報は 2026-09-01T00:00:00Z に期限切れになり、リフレッシュトークンもありません。" +
-				"再ログインするには kae relogin claude main を実行してください。\n",
+				"再ログイン: kae relogin claude main\n",
 		},
 	}
 }

@@ -764,6 +764,75 @@ func TestReloginLogsIntoTheBoundStoreAndCapturesItBack(t *testing.T) {
 	}
 }
 
+// While the user settings name a managed login, kae use points ordinary Claude at the
+// managed login and applies no snapshot copy, so a relogin whose harvest is refused
+// does not send the user to kae use (docs/CLI.md § kae relogin Semantics). The three
+// refusals are the generic one (no identity cache to compare) and the ones where
+// another reader of the store, a bound directory or the global isolated home of
+// kae use -i, names another account. The snapshot stays as it was in each.
+func TestReloginRefusalUnderAReferenceNamesNoKaeUse(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reader string // "dir" or "home": another reader of the store that names side; "nocache": the login leaves no identity cache
+		why    string // what the warning must say
+	}{
+		{"a bound directory names another account", "dir", "disagree about whose login it is"},
+		{"the global isolated home names another account", "home", "disagree about whose login it is"},
+		{"the store has no identity cache after the login", "nocache", "cannot confirm the claude login now in this directory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			ctx := context.Background()
+			now := app.Now()
+			captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
+			switch tc.reader {
+			case "dir":
+				_, other := bindClaudeHere(t, app, "main")
+				writeFile(t, filepath.Join(other, ".claude.json"), claudeIdentityFile("side-uuid"))
+			case "home":
+				home, err := app.prepareGlobalIsolatedHome(ctx, testBackend(t, app), constants.ToolClaude, "main", false, dirCredentialBind)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(home, ".claude.json"), claudeIdentityFile("side-uuid"))
+			}
+			_, storeDir := bindClaudeHere(t, app, "main")
+			if err := app.writeClaudeUserSettingsValue("main", enrollClaudeManagedLogin(t, app, "main")); err != nil {
+				t.Fatal(err)
+			}
+			if !app.ordinaryClaudeReadsManagedLogin() {
+				t.Fatal("the settings should name a managed login")
+			}
+
+			const refreshed = "sk-ant-oat01-RELOGGED-aaaa"
+			var seen []string
+			login := loginInto(t, constants.ToolClaude, refreshed, "main-uuid", now.Add(30*time.Hour), &seen)
+			withInteractive(t, func(ctx context.Context, env []string, name string, args ...string) (int, error) {
+				code, err := login(ctx, env, name, args...)
+				if tc.reader == "nocache" {
+					if err := os.Remove(filepath.Join(storeDir, ".claude.json")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return code, err
+			})
+			code, _, stderr := captureBoth(t, func() int {
+				return runRelogin(ctx, app, commonOpts{Format: formatText}, "")
+			})
+			mustExit(t, constants.ExitOK, code, stderr)
+			if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); strings.Contains(got, refreshed) {
+				t.Fatalf("a refused harvest must keep the snapshot unchanged: %s", got)
+			}
+			if !strings.Contains(stderr, tc.why) {
+				t.Errorf("the refusal must say %q: %q", tc.why, stderr)
+			}
+			if strings.Contains(stderr, "kae use") {
+				t.Errorf("under the reference the refusal must not point at kae use: %q", stderr)
+			}
+		})
+	}
+}
+
 // A harvest that cannot save the newer login must not be reported as a capture.
 // This is the case that fails if captureBackAfterRelogin stops requiring preserved.
 func TestReloginDoesNotReportCaptureWhenSnapshotSaveFails(t *testing.T) {

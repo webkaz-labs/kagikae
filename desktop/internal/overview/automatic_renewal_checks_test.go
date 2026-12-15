@@ -140,6 +140,9 @@ func TestAutomaticRenewalSettingsShowStoppedJobAndLastChecks(t *testing.T) {
 			if view.HasText(a.text("automaticRenewalJob:claude")) || view.HasText(a.text("claudeRenewalScheduled")) {
 				t.Fatal("a stopped Claude job was shown as scheduled")
 			}
+			if _, ok := view.AccessByRole(ui.RoleButton, fmt.Sprintf(a.text("automaticRenewalActionName"), "Claude", a.text("claudeRenewalResumeAction"))); !ok {
+				t.Fatalf("a stopped Claude job offered no resume button: %v", view.Texts())
+			}
 			if err := view.Click(fmt.Sprintf(a.text("automaticRenewalActionName"), "Claude", a.text("automaticRenewalDisable"))); err != nil {
 				t.Fatal("a stopped Claude job offered no way to turn it off", err)
 			}

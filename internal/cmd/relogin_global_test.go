@@ -760,10 +760,10 @@ func TestGlobalLoginRemedyFollowsActiveness(t *testing.T) {
 	}{
 		// Where the managed relogin runs, a Claude account's remedy does not
 		// depend on whether it is active.
-		{loginRoute{active: true, managedClaude: true}, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
-		{loginRoute{active: false, managedClaude: true}, "run: kae relogin claude main", "kae relogin claude main を実行", "--restore"},
+		{loginRoute{active: true, managedClaude: true}, "run: kae relogin claude main", "再ログイン: kae relogin claude main", "--restore"},
+		{loginRoute{active: false, managedClaude: true}, "run: kae relogin claude main", "再ログイン: kae relogin claude main", "--restore"},
 		// Elsewhere it names the global login, chosen by active-ness.
-		{loginRoute{active: true}, "run: kae relogin claude (captures", "kae relogin claude を実行", "--restore"},
+		{loginRoute{active: true}, "run: kae relogin claude (captures", "再ログイン: kae relogin claude", "--restore"},
 		{loginRoute{active: false}, "run: kae add --restore claude main", "kae add --restore claude main を実行", "kae relogin claude main"},
 	} {
 		m := globalLoginRemedy(constants.ToolClaude, "main", tc.route)

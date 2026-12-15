@@ -87,6 +87,9 @@ type automaticRenewal struct {
 	request                *automaticRenewalRequest
 	ordinaryDeadlineReadAt time.Time
 	failed                 bool
+	// resumeFailed: the last resume did not complete; report is the status the
+	// CLI gave afterwards.
+	resumeFailed bool
 }
 
 func (r *automaticRenewal) writing() bool {
@@ -202,6 +205,10 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		if r.failed || a.collectionBusy || !canEnable {
 			return
 		}
+	case claudeRenewalResume:
+		if !claude || r.failed || a.collectionBusy || r.report.status != claudeRenewalBindingStaleStatus {
+			return
+		}
 	case "disable":
 		canDisable := r.report.status == "enabled" || claude && (r.report.status == "active" ||
 			r.report.status == "job_not_registered" || r.report.status == claudeRenewalBindingStaleStatus ||
@@ -216,7 +223,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	if action != "status" && a.persistentKaeUnavailable() {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), automaticRenewalTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), automaticRenewalBudget(action))
 	request := &automaticRenewalRequest{action: action, cancel: cancel, done: make(chan struct{})}
 	r.request = request
 	if r.writing() {
@@ -231,27 +238,34 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 	reader, write, publish := a.Reader, r.write, a.Publish
 	usePersistent := persistent != nil && (action != "status" || claude && !persistent.unavailable)
 	go func() {
-		args := []string{"relogin", "--automatic", action}
-		if claude {
-			args = append(args, "claude")
-		}
-		requestArgs := runner.ReadRequest{
-			Binary: reader.binary, Dir: reader.dir, Args: append(args, "--json"),
-			IncludeOrdinaryDeadline: includeOrdinaryDeadline,
-		}
-		run := write
-		if action == "status" {
-			run = runner.SwitchRun(reader.run)
-		}
-		if usePersistent {
-			requestArgs.Binary = persistent.binary
-			requestArgs.Dir = filepath.Dir(persistent.binary)
-			run = persistent.runner.SwitchCommand
-			if action == "status" {
-				run = runner.SwitchRun(persistent.runner.ReadCommand)
+		invoke := func(ctx context.Context, step string) (runner.ReadResult, error) {
+			args := []string{"relogin", "--automatic", step}
+			if claude {
+				args = append(args, "claude")
 			}
+			requestArgs := runner.ReadRequest{
+				Binary: reader.binary, Dir: reader.dir, Args: append(args, "--json"),
+				IncludeOrdinaryDeadline: includeOrdinaryDeadline,
+			}
+			run := write
+			if step == "status" {
+				run = runner.SwitchRun(reader.run)
+			}
+			if usePersistent {
+				requestArgs.Binary = persistent.binary
+				requestArgs.Dir = filepath.Dir(persistent.binary)
+				run = persistent.runner.SwitchCommand
+				if step == "status" {
+					run = runner.SwitchRun(persistent.runner.ReadCommand)
+				}
+			}
+			return run(ctx, requestArgs)
 		}
-		result, err := run(ctx, requestArgs)
+		outcome := runRenewalSteps(ctx, action, claude, invoke)
+		result, err := outcome.result, outcome.err
+		// A resume that stopped or failed leaves the job in a state only the CLI
+		// knows, so the screen adopts a fresh status read and notes the failure.
+		resumeFailed := outcome.failed
 		stableChanged := usePersistent && err != nil && persistent.check(persistent.binary) != nil
 		report, ok := decodeToolAutomaticRenewal(result.Stdout, claude)
 		switch {
@@ -260,7 +274,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 		case action == "status" && result.ExitCode == 64:
 			report, ok = automaticRenewalReport{status: "unsupported"}, true
 		case ok && report.claudeCleanupPending():
-			ok = err == nil && ((action == "status" || action == claudeRenewalFirstEnable) && result.ExitCode == 0 ||
+			ok = err == nil && ((action == "status" || action == claudeRenewalFirstEnable || resumeFailed) && result.ExitCode == 0 ||
 				action == "disable" && result.ExitCode > 0)
 		default:
 			ok = ok && err == nil && result.ExitCode == 0
@@ -272,6 +286,7 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 				return
 			}
 			r.request = nil
+			r.resumeFailed = resumeFailed && ok
 			if stableChanged {
 				persistent.unavailable = true
 			}
@@ -312,6 +327,57 @@ func (a *App) requestToolAutomaticRenewal(r *automaticRenewal, action string) {
 			}
 		})
 	}()
+}
+
+// automaticRenewalBudget bounds a whole request; each CLI call also has its own
+// automaticRenewalTimeout.
+func automaticRenewalBudget(action string) time.Duration {
+	if action == claudeRenewalResume {
+		return automaticRenewalTimeout * 3 // disable, enable and the status read after a failure
+	}
+	return automaticRenewalTimeout
+}
+
+type renewalOutcome struct {
+	result runner.ReadResult
+	err    error
+	// failed: a resume stopped before its last step or its last step failed;
+	// result is then the status read that follows, not a step.
+	failed bool
+}
+
+// runRenewalSteps runs the CLI calls of action, each under its own timeout.
+// A resume of a stopped Claude job is the documented pair, disable then enable
+// (docs/CLI.md § Automatic login maintenance): enable alone refuses a job bound
+// to another kae installation. It stops after a disable that does not leave the
+// job disabled and, on any failure, reads the status once.
+func runRenewalSteps(ctx context.Context, action string, claude bool, invoke func(context.Context, string) (runner.ReadResult, error)) renewalOutcome {
+	step := func(name string) (runner.ReadResult, error) {
+		stepCtx, cancel := context.WithTimeout(ctx, automaticRenewalTimeout)
+		defer cancel()
+		return invoke(stepCtx, name)
+	}
+	if action != claudeRenewalResume {
+		result, err := step(action)
+		return renewalOutcome{result: result, err: err}
+	}
+	failed := func(result runner.ReadResult, err error, wantDisabled bool) bool {
+		report, ok := decodeToolAutomaticRenewal(result.Stdout, claude)
+		return err != nil || result.ExitCode != 0 || !ok || ctx.Err() != nil ||
+			wantDisabled && (report.status != "disabled" || report.claudeCleanupPending())
+	}
+	result, err := step("disable")
+	if !failed(result, err, true) {
+		result, err = step("enable")
+		if !failed(result, err, false) {
+			return renewalOutcome{result: result, err: err}
+		}
+	}
+	if ctx.Err() != nil {
+		return renewalOutcome{result: result, err: err, failed: true}
+	}
+	result, err = step("status")
+	return renewalOutcome{result: result, err: err, failed: true}
 }
 
 // claudeAutomaticRenewalWire is the Claude status report: the shared fields

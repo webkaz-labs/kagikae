@@ -73,6 +73,10 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 			if got := strings.Contains(l10n.Render(check), ja); got != tc.want {
 				t.Fatalf("Japanese managed launch note = %v, want %v: %s", got, tc.want, l10n.Render(check))
 			}
+			// The re-login clause ends the first sentence, so its stop stays.
+			if got := strings.Contains(l10n.Render(check), "main。kae run"); got != tc.want {
+				t.Fatalf("Japanese full stop before the managed launch note = %v, want %v: %s", got, tc.want, l10n.Render(check))
+			}
 		})
 	}
 }

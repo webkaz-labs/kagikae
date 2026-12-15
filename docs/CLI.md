@@ -2877,8 +2877,10 @@ Contract:
   another directory reading the same account's store disagrees about whose login it
   holds, the harvest declines — running the login itself buys this command no exception,
   and `docs/ADAPTERS.md` § Per-directory credential store carries what was measured when
-  one was built. What it costs is real: the account snapshot keeps a copy this login has
-  invalidated, so `kae use <tool> <account>` would apply a dead one. So the warning names
+  one was built. What it costs is real: the account snapshot keeps a copy this
+  login has invalidated, so `kae use <tool> <account>` would apply a dead one.
+  While the real user settings name a managed login, `kae use` applies no snapshot
+  copy, so neither this warning nor the other refusals name it. So the warning names
   the **directory** that disagrees and what has to become true — that it name this
   account too — rather than a command: that directory may be a bound one, where
   `kae relogin` inside it is the fix, or a globally isolated home, where it is not, and
@@ -6728,7 +6730,18 @@ Credential-health checks (warn-level):
   recapture filed another account's credential while `~/.claude.json` had no
   `oauthAccount`; the owner comparison declines that account's own later logins
   (§ kae add Semantics). Warn once per snapshot, inactive ones included; honor the
-  tool filter. Offline; it runs with the other snapshot checks and needs the secret
+  tool filter. While the real user settings name a managed login
+  (§ Recovery guidance) the finding stays, because `kae use -i`, `kae run -i` and
+  directories bound to the account's own store still build that store from the saved
+  credential (§ kae quota Semantics, [ADAPTERS.md](ADAPTERS.md) § Per-directory
+  credential store) and can then run as the other account. Its message then says only
+  that the ordinary terminal, `kae use` and `kae run -s` use the managed login and
+  are not affected and that `kae use -i`, `kae run -i` and directories bound to the
+  account's own store may run as the other account. It names no repair: the global relogin exits `10` (`ordinary_uses_managed_login`)
+  there and `kae add` declines the login. The cause goes away when `kae use -i`,
+  `kae run -i` and bound directories refer to the managed login
+  ([ROADMAP.md](ROADMAP.md) § Per-account credential store convergence, S3).
+  Offline; it runs with the other snapshot checks and needs the secret
   backend. Doctor's snapshot readers share one read cache (`credentialHealthChecks`
   says how), so this check adds no read of a saved credential and
   `identity_record_invalid` reads no identity record a second time. Only positive

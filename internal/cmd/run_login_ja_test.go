@@ -87,7 +87,7 @@ func failureCases() []failureCase {
 				return err
 			},
 			en:   "this directory does not bind claude; it binds codex, agy; to log in the active global claude account again, run kae relogin claude outside a bound directory",
-			ja:   "このディレクトリは claude を固定していません（固定しているツール: codex、agy）。グローバルで有効な claude のアカウントに再ログインするには、固定したディレクトリの外で kae relogin claude を実行してください",
+			ja:   "このディレクトリは claude を固定していません（固定しているツール: codex、agy）。再ログイン（グローバルで有効な claude のアカウント）: kae relogin claude（固定したディレクトリの外で実行します）",
 			exit: constants.ExitNotFound,
 		},
 		{

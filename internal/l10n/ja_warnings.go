@@ -72,7 +72,7 @@ var jaWarnings = map[string]string{
 
 	"%s, so this write replaces it": "%s。そのため、この書き込みでそのコピーを置き換えます。",
 
-	"the %s identity cache in this directory still names the account it was bound to before, and kae could not remove it (%v), so the next bind may read it as this directory's own and replace the credential kae just kept; in this directory, run: kae relogin %s": "このディレクトリの %s のログイン中アカウントの記録は以前に固定していたアカウントを指したままで、kae は削除できませんでした（%v）。そのため次に固定するとき、このディレクトリ自身のものと読み取られて、kae がいま残した認証情報を置き換えるおそれがあります。このディレクトリで kae relogin %s を実行してください。",
+	"the %s identity cache in this directory still names the account it was bound to before, and kae could not remove it (%v), so the next bind may read it as this directory's own and replace the credential kae just kept; in this directory, run: kae relogin %s": "このディレクトリの %s のログイン中アカウントの記録は以前に固定していたアカウントを指したままで、kae は削除できませんでした（%v）。そのため次に固定するとき、このディレクトリ自身のものと読み取られて、kae がいま残した認証情報を置き換えるおそれがあります。再ログイン: kae relogin %s（このディレクトリで実行します）",
 
 	"could not apply %s's identity cache for account %s in this directory (%v); %s may display another account until you log in inside it": "このディレクトリで、アカウント %[2]s 用の %[1]s のログイン中アカウントの記録を適用できませんでした（%[3]v）。このディレクトリ内でログインするまで、%[4]s が別のアカウントを表示することがあります。",
 
@@ -287,7 +287,9 @@ var jaWarnings = map[string]string{
 
 	"kae cannot confirm the %s login now in this directory is %s/%s's (%s), so it did not capture it back and that snapshot still holds its own copy; kae read another account's name in %s — this login can be captured once %s/%s is the account named there; to apply the snapshot's own copy, run: kae use %s %s": "このディレクトリにいまある %[1]s のログインが %[2]s/%[3]s のものか kae は確認できません（%[4]s）。そのため取り込み直さず、そのスナップショットには元のコピーが残っています。kae は %[5]s で別のアカウントの名前を読み取りました。そこに名前があるアカウントが %[6]s/%[7]s になれば、このログインを取り込めます。スナップショット側のコピーを適用するには kae use %[8]s %[9]s を実行してください。",
 
-	"kae cannot confirm the %s login now in this directory is %s/%s's (%s), so it did not capture it back and that snapshot still holds its own copy; to apply the snapshot's own copy, run: kae use %s %s": "このディレクトリにいまある %[1]s のログインが %[2]s/%[3]s のものか kae は確認できません（%[4]s）。そのため取り込み直さず、そのスナップショットには元のコピーが残っています。スナップショット側のコピーを適用するには kae use %[5]s %[6]s を実行してください。",
+	"kae cannot confirm the %s login now in this directory is %s/%s's (%s), so it did not capture it back and that snapshot still holds its own copy":                                                                                                           "このディレクトリにいまある %[1]s のログインが %[2]s/%[3]s のものか kae は確認できません（%[4]s）。そのため取り込み直さず、そのスナップショットには元のコピーが残っています。",
+	"kae cannot confirm the %s login now in this directory is %s/%s's (%s), so it did not capture it back and that snapshot still holds its own copy; kae read another account's name in %s — this login can be captured once %s/%s is the account named there": "このディレクトリにいまある %[1]s のログインが %[2]s/%[3]s のものか kae は確認できません（%[4]s）。そのため取り込み直さず、そのスナップショットには元のコピーが残っています。kae は %[5]s で別のアカウントの名前を読み取りました。そこに名前があるアカウントが %[6]s/%[7]s になれば、このログインを取り込めます。",
+	"kae cannot confirm the %s login now in this directory is %s/%s's (%s), so it did not capture it back and that snapshot still holds its own copy; to apply the snapshot's own copy, run: kae use %s %s":                                                     "このディレクトリにいまある %[1]s のログインが %[2]s/%[3]s のものか kae は確認できません（%[4]s）。そのため取り込み直さず、そのスナップショットには元のコピーが残っています。スナップショット側のコピーを適用するには kae use %[5]s %[6]s を実行してください。",
 
 	// restorecred.go.
 	"the live store": "現在のストア",
@@ -396,7 +398,7 @@ var jaWarnings = map[string]string{
 	"could not back up the live state kae declined to adopt: %v":                                                                            "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",
 	"run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)":                        "run -i: %s は %s で実行します。\n  （kae use -i %s と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）",
 	"Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s": "Claude アカウント %s にローカル設定（%s）があります。退避して共有に戻すには kae run --relink-shared-config claude %s を実行してください",
-	"kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, %s":   "Claude の終了後、%s の管理ログインがこのアカウントのものか確認できません。ほかのセッションで使う前に、%s",
+	"kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, %s":   "Claude の終了後、%s の管理ログインがこのアカウントのものか確認できません。%s（ほかのセッションで使う前に実行します）",
 	"run -i: claude uses the managed login of %s from %s":                                                                                   "run -i: claude は %s の管理対象のログインを %s から使います",
 	"Claude shared-config backups: %s":                         "Claude の共有設定の退避先: %s",
 	"Claude account %s has no local shared-settings overrides": "Claude アカウント %s に退避対象のローカル設定はありません",

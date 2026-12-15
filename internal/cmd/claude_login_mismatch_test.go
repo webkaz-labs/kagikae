@@ -191,7 +191,7 @@ func TestClaudeLoginMismatchAddsTheSwitchWithoutTheReference(t *testing.T) {
 				l10ntest.UseJapanese(t)
 				for _, text := range []string{l10n.Render(report.message()), report.statusline()} {
 					want(t, text)
-					if !strings.Contains(text, "実行") {
+					if !strings.Contains(text, "再ログイン: ") {
 						t.Errorf("not localized: %q", text)
 					}
 				}

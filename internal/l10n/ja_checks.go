@@ -16,11 +16,11 @@ var jaChecks = map[string]string{
 	"%d hour(s)":    "%d 時間",
 	"under an hour": "1 時間未満",
 	" (%s)":         "（%s）",
-	"confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s": "固定したディレクトリの外で、アカウント %s と意図したグローバルの認証ストアを確認してください。その認証情報を使っている他のセッションを止めてから、%s",
-	"to log in again as the active account outside a bound directory, run: kae relogin %s (captures the new login and keeps it live)": "固定したディレクトリの外で有効なアカウントに再ログインするには kae relogin %s を実行してください（新しいログインを登録し、そのまま使います）",
+	"confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s": "固定したディレクトリの外で、アカウント %s と意図したグローバルの認証ストアを確認してください。その認証情報を使っている他のセッションを止めてください。%s",
+	"to log in again as the active account outside a bound directory, run: kae relogin %s (captures the new login and keeps it live)": "再ログイン: kae relogin %s（固定したディレクトリの外で実行します。新しいログインを登録し、そのまま使います）",
 	"to log in as that account, run: kae add --restore %s %s (captures the new login and restores the previous live state)":           "そのアカウントでログインするには kae add --restore %s %s を実行してください（新しいログインを登録し、直前の状態に戻します）",
-	"to sign in again, run: kae relogin claude %s":                                                                                     "再ログインするには kae relogin claude %s を実行してください",
-	"to sign in again, run: %s, then, so ordinary terminals use that login, run: %s":                                                   "再ログインするには %s を実行し、通常の端末がそのログインを使うよう、続けて %s を実行してください",
+	"to sign in again, run: kae relogin claude %s":                                                                                     "再ログイン: kae relogin claude %s",
+	"to sign in again, run: %s, then, so ordinary terminals use that login, run: %s":                                                   "再ログイン: %s。続けて、通常の端末がそのログインを使うようにするには %s を実行してください",
 	"Claude is signed in as claude/%s, not kae's current account claude/%s; %s":                                                        "Claude が kae の現在のアカウント claude/%[2]s ではなく claude/%[1]s でログインしています。%[3]s",
 	"Claude is signed in as another account than kae's current account claude/%s; %s":                                                  "Claude が kae の現在のアカウント claude/%s とは別のアカウントでログインしています。%s",
 	"kae cannot launch a login for %s; log in again in %s as account %s using the intended global store outside a bound directory; %s": "kae は %s のログインを起動できません。固定したディレクトリの外で、意図したグローバルの認証ストアを使って、%s でアカウント %s として再度ログインしてください。%s",
@@ -40,8 +40,8 @@ var jaChecks = map[string]string{
 	"the Claude user settings use the managed Claude login of claude/%s, but kae finds no selected managed login; run: %s":                          "Claude のユーザー設定は claude/%s の管理ログインを使っていますが、選択中の管理ログインが見つかりません。%s を実行してください",
 	"the Claude user settings do not name the selected managed Claude login of claude/%s as kae renders it; to point them at it, run: %s":           "Claude のユーザー設定は、claude/%s の選択中の管理ログインを kae が書く形で指していません。そのログインを指すには %s を実行してください",
 	"%s does not name the selected managed Claude login of claude/%s as kae renders it; to adopt it, run: %s":                                       "%s は claude/%s の選択中の管理ログインを kae が書き出す形で指していません。切り替えるには %s を実行してください",
-	"the managed Claude login of claude/%s bound to %s passed its sign-in deadline (%s); to log in again, run: cd %s && kae relogin claude":         "%[2]s に固定した claude/%[1]s の管理ログインはサインインの期限（%[3]s）を過ぎています。ログインし直すには cd %[4]s && kae relogin claude を実行してください",
-	"the managed Claude login of claude/%s bound to %s needs an interactive re-login in %s (%s); to log in again, run: cd %s && kae relogin claude": "%[2]s に固定した claude/%[1]s の管理ログインは %[3]s 以内（%[4]s）に対話的な再ログインが必要です。ログインし直すには cd %[5]s && kae relogin claude を実行してください",
+	"the managed Claude login of claude/%s bound to %s passed its sign-in deadline (%s); to log in again, run: cd %s && kae relogin claude":         "%[2]s に固定した claude/%[1]s の管理ログインはサインインの期限（%[3]s）を過ぎています。再ログイン: cd %[4]s && kae relogin claude",
+	"the managed Claude login of claude/%s bound to %s needs an interactive re-login in %s (%s); to log in again, run: cd %s && kae relogin claude": "%[2]s に固定した claude/%[1]s の管理ログインは %[3]s 以内（%[4]s）に対話的な再ログインが必要です。再ログイン: cd %[5]s && kae relogin claude",
 	"managed launches through kae run %s %s still work: they use the account's managed login":                                                       "kae run %s %s の管理起動は、このアカウントの管理ログインを使うため引き続き使えます",
 	"snapshot %q %s": "スナップショット %q: %s。",
 	"the live %s credential of active account %s is stale: %s":                                                                                                                              "有効なアカウント %[2]s の現在の %[1]s の認証情報は失効しています: %[3]s。",
@@ -70,8 +70,10 @@ var jaChecks = map[string]string{
 
 	// claude_owner_mismatch.go.
 	"snapshot %q holds a saved credential of another account than the one it records, so kae declines that account's own later logins; %s":        "スナップショット %q は、記録しているアカウントとは別のアカウントの認証情報を保存しています。そのため kae は、そのアカウント自身の以後のログインを取り込みません。%s。",
-	"to replace it with a new login of that account, run outside a bound directory: kae relogin claude %s --scope global":                         "そのアカウントの新しいログインで置き換えるには、固定したディレクトリの外で kae relogin claude %s --scope global を実行してください",
-	"to replace it with a new login of that account, run outside a bound directory: kae use claude %s, then kae relogin claude %s --scope global": "そのアカウントの新しいログインで置き換えるには、固定したディレクトリの外で kae use claude %s を実行してから kae relogin claude %s --scope global を実行してください",
+	"to replace it with a new login of that account, run outside a bound directory: kae relogin claude %s --scope global":                         "保存済みのログインは新しいログインで置き換えます。再ログイン: kae relogin claude %s --scope global（固定したディレクトリの外で実行します）",
+	"to replace it with a new login of that account, run outside a bound directory: kae use claude %s, then kae relogin claude %s --scope global": "保存済みのログインは新しいログインで置き換えます。先に kae use claude %s を実行してください。続けて、再ログイン: kae relogin claude %s --scope global（どちらも固定したディレクトリの外で実行します）",
+
+	"ordinary terminals, kae use and kae run -s use the managed login and are not affected, but kae use -i, kae run -i and directories bound to this account's own store (not its managed login) build the store from the saved credential and may run as that other account": "通常の端末、kae use、kae run -s は管理ログインを使うため影響しません。kae use -i、kae run -i、このアカウントの認証ストアに固定したディレクトリ（管理ログインに固定したものを除く）は、保存済みのログインから認証ストアを作るため、別のアカウントとして動くおそれがあります",
 
 	// identity_drift.go.
 	"%s/%s: recorded identity is not an account record; kae cannot use it to attribute credentials; %s":                                                                                               "%s/%s: 保存されたログイン識別子は、アカウントの記録の形式ではありません。そのため kae は、認証情報の持ち主の判断にそれを使えません。%s。",

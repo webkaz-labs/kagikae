@@ -14,7 +14,12 @@ import (
 // § `kae doctor --json`): every claude snapshot, inactive ones included, whose saved
 // credential names another account than its own identity record. be is the cached
 // view credentialHealthChecks passes, which has already read each credential.
-func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts []account.Account, active map[string]string, toolFilter string) []adapter.Check {
+//
+// referenced is whether the real user settings name a managed login: the finding
+// stays, because kae use -i, kae run -i and bound directories still build the
+// account's credential store from the saved credential, but its text then
+// names no repair (claudeOwnerReferencedNote).
+func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts []account.Account, active map[string]string, toolFilter string, referenced bool) []adapter.Check {
 	checks := []adapter.Check{}
 	for _, acc := range accounts {
 		if acc.Tool != constants.ToolClaude || toolFilter != "" && acc.Tool != toolFilter {
@@ -23,10 +28,14 @@ func claudeOwnerMismatchChecks(ctx context.Context, be secret.Backend, accounts 
 		if !claudeSnapshotDisowned(ctx, be, acc) {
 			continue
 		}
+		remedy := claudeOwnerRepairRemedy(acc.Name, isActive(active, acc))
+		if referenced {
+			remedy = claudeOwnerReferencedNote()
+		}
 		checks = append(checks, adapter.Check{
 			Tool: acc.Tool, Code: constants.CheckCredentialOwnerMismatch, Status: constants.StatusWarn,
 			Message: msgf("snapshot %q holds a saved credential of another account than the one it records, so kae declines that account's own later logins; %s",
-				acc.Name, claudeOwnerRepairRemedy(acc.Name, isActive(active, acc))),
+				acc.Name, remedy),
 		})
 	}
 	return checks
@@ -75,4 +84,14 @@ func claudeOwnerRepairRemedy(accountName string, active bool) message {
 		return msgf("to replace it with a new login of that account, run outside a bound directory: kae relogin claude %s --scope global", accountName)
 	}
 	return msgf("to replace it with a new login of that account, run outside a bound directory: kae use claude %s, then kae relogin claude %s --scope global", accountName, accountName)
+}
+
+// claudeOwnerReferencedNote replaces the remedy while the user settings name a managed
+// login. Ordinary terminals, kae use and kae run -s read that login, so the saved
+// credential matters only to the routes that build the account's credential store
+// from it. No repair is named: the global relogin exits 10 under a reference and
+// kae add declines this account's own login; the cause goes away when those routes
+// refer to the managed login (docs/ROADMAP.md, S3).
+func claudeOwnerReferencedNote() message {
+	return msgf("ordinary terminals, kae use and kae run -s use the managed login and are not affected, but kae use -i, kae run -i and directories bound to this account's own store (not its managed login) build the store from the saved credential and may run as that other account")
 }

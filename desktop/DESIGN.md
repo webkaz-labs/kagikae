@@ -572,9 +572,9 @@ Acceptance checks:
   activation, and from Settings focus rests on the guide's status, so a held
   Enter or Space cannot reach an approval, its Cancel or Back. A running
   operation disables every other account's button; each account is approved by
-  its own press. Approving several accounts together does not exist yet: it
-  waits for the measurement of its effect on open conversations in
-  [the authentication maintenance roadmap](../docs/ROADMAP.md#authentication-maintenance).
+  its own press. Approving several accounts together does not exist yet:
+  [the authentication maintenance roadmap](../docs/ROADMAP.md#authentication-maintenance)
+  defers batch execution until the single-account workflow is stable.
   Codex rows keep Review login destination.
   During the operation, ask for approval in Chrome only after the CLI reports
   the visible handoff. After the CLI finishes waiting on Chrome, show the

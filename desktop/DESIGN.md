@@ -124,6 +124,18 @@ Acceptance checks:
   show recorded 100% windows with a known future reset and a recent, attributable
   local or cached reading.
   Show the countdown and the local date, weekday and time.
+  Every row with a known reset gives that window's time to reset in a short
+  form on its own muted line (「リセットまで 3h」). A reached row puts the local
+  date, weekday and time after the countdown, separated like the row's other
+  parts, with no parenthesis. An estimate that falls before the reset also
+  shows the status word Limit before reset (「リセット前に上限」) in the warning
+  color with an icon, so color is never the only cue. The percentage in an
+  estimate row is bold and in the warning color from 80%, and the row order
+  (reached windows, then estimates by time) does not change. The 80% emphasis
+  marks one window and never ranks accounts. The same-pace condition is stated
+  once, in the list's accessibility description, and not in each row's; a rough
+  row keeps its own basis. A row's accessibility description writes reset
+  dates in the screen's short form.
   Returning to the account list preserves its selection and
   scroll. Opening the outlook revalidates stale or missing quota through the
   same bounded path as account details. Keep eligible values and estimates

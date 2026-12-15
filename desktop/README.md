@@ -711,7 +711,10 @@ tooltip marks recorded limits and includes the account, window, date and time.
 The default mode shows reached windows with their resets and available conditional
 estimates. A recent local reading at 100% with a known reset can also appear as
 **100% recorded** for its account. When limits and estimates both appear,
-**Next estimate** shows the shortest estimate and its window. Its tooltip
+**Next estimate** shows the shortest estimate and its window. Each row shows
+the time until its window resets; an estimate that falls before the reset is
+marked **Limit before reset**, and a percentage from 80% is emphasized without
+changing the order. Its tooltip
 explains the same-pace condition. Select it to jump to that row.
 From an account's inline details, select its estimate to open the same window in
 the outlook. Close the outlook to return to the estimate in the account details.

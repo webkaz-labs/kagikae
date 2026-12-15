@@ -874,7 +874,9 @@ from refreshing tokens concurrently. Therefore:
   mode (documented; isolated mode via `use -i` / `run -i` is the supported
   path for parallel sessions);
 - a claude `kae run -s` changes no shared login: its child reads the account's
-  managed login through `--settings` ([CLI.md](CLI.md) § kae run Semantics);
+  managed login through `--settings` and, unless the user's own `CLAUDE_CONFIG_DIR`
+  is set, keeps its account record in that login's directory rather than
+  `~/.claude.json` ([CLI.md](CLI.md) § kae run Semantics);
 - for other tools, `kae run -s` recaptures refreshed credentials into the account snapshot
   before restoring the previous state, so a token refresh during the child run is
   not lost — except where kae cannot show the live state is that account's, which

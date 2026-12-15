@@ -158,7 +158,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 |------|----------|---------|
 | `--json` | structured commands | shorthand for `--format json` |
 | `--format text\|json` | structured commands | output format |
-| `--shared` / `-s` | `use`, `pin`, `run` | use shared settings; `run -s` temporarily changes the real login (for claude, the child's login only). On `kae ls` it names the tool's user level in the real home (`kae ls -s <tool>`, near `--home`); as a command, `kae s` is `status` |
+| `--shared` / `-s` | `use`, `pin`, `run` | use shared settings; `run -s` temporarily changes the real login (for claude, only the child's login and configuration directory). On `kae ls` it names the tool's user level in the real home (`kae ls -s <tool>`, near `--home`); as a command, `kae s` is `status` |
 | `--isolated` / `-i` | `use`, `pin`, `run` | private home via a kae-owned mise fragment (global: `~/.config/mise/conf.d/kagikae.toml`; per-dir: `./.config/mise/conf.d/kagikae.toml`) |
 | `--tree` / `-t` | `pin` | one private store for the bound directory's tree, kept across account switches; claude only |
 | `--env` | `run` | inject env-profile vars only (no home redirect, no lock) |
@@ -915,9 +915,20 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
 - `-s` (the default for profiles and other tools), **for claude**: the child alone runs
   on the account's selected managed login, and kae changes nothing the global login or
   open conversations read: not the real user settings, the global login item or
-  `~/.claude.json`, which kae writes back only when it changed during the run. kae passes a `claude` child `--settings` whose `env` names that
-  login in `CLAUDE_SECURESTORAGE_CONFIG_DIR`, and sets the same variable in the
-  child's environment. A `--settings` the command already has, as `--settings <value>`
+  `~/.claude.json`. The child's `CLAUDE_CONFIG_DIR` names the directory of that
+  managed login, the private configuration directory `kae run claude <account>`
+  uses, which kae prepares and checks as that launch does before the backup: its
+  own `.claude.json` keeps Claude's account record, existing settings, saved
+  projects and sessions are linked from the normal Claude home, and approvals,
+  trust and user-scope MCP definitions are inherited
+  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). A preparation that
+  fails stops the run with that launch's exit, such as `4` (`lock_busy`) while
+  the workspace still needs trust inheritance and other launches of the account run.
+  When the user's own `CLAUDE_CONFIG_DIR` (not a kae home) is set, the child keeps
+  it instead and only the credential variable points at the login. kae passes a
+  `claude` child `--settings` whose `env` names that login in
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR`, and sets the same variable in the child's
+  environment. A `--settings` the command already has, as `--settings <value>`
   or `--settings=<value>` with inline JSON or a settings file path, is read and merged
   into one inline JSON value that keeps the command's other keys and `env` entries; one
   kae cannot merge (no value, a second `--settings`, a file kae cannot read, or JSON
@@ -947,16 +958,17 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   start time, so a later process that reuses the pid does not keep the mark
   applying). Under a mark whose run is still running, the entry `claude` merges
   the same `--settings` into its arguments as above, sets
-  `CLAUDE_SECURESTORAGE_CONFIG_DIR` to the login and starts the real executable in
-  its place. A `CLAUDE_CONFIG_DIR` that names a kae-owned Claude home stops that
-  `claude` with exit `10`, since that home keeps its own login (a `claude` child of
-  the run gets that value left out instead); the user's own value stays, as it
-  does for a `claude` child; a `--settings` kae cannot merge stops
-  that `claude` with exit `10`. Without a mark, or after its run has ended (a
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` to the login, sets `CLAUDE_CONFIG_DIR` to the
+  login's directory when it is unset or empty, and starts the real executable in
+  its place. A `CLAUDE_CONFIG_DIR` that names another kae-owned Claude home stops
+  that `claude` with exit `10`, since that home keeps its own login (a `claude`
+  child of the run gets the login's directory in its place); the login's directory
+  and the user's own value stay, as they do for a `claude` child; a `--settings`
+  kae cannot merge stops that `claude` with exit `10`. Without a mark, or after its run has ended (a
   terminal multiplexer server started in the child outlives it), the entry starts the
   first other `claude` on `PATH` with its arguments unchanged and without the mark,
-  and without `CLAUDE_SECURESTORAGE_CONFIG_DIR` when that still names the run's
-  login (a value of the user's own stays).
+  and without `CLAUDE_SECURESTORAGE_CONFIG_DIR` or `CLAUDE_CONFIG_DIR` while it
+  still names the run's login (a value of the user's own stays).
   It never starts itself: a `claude` on `PATH` that starts `claude` by name again
   reaches the entry once more each time, and after 16 entries in one chain of
   processes the entry stops with exit `10`. The kae shell function's `claude` (`kae
@@ -981,19 +993,29 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   global `PATH` or shell configuration: only the child's environment carries the
   entry, and a `claude` child gets it too, so a `claude` its tools start runs on the
   same login. With no `claude` on `PATH` kae adds no entry; when mise cannot resolve
-  its shim kae adds none and warns. The entry is reached only through `PATH`: a
-  `claude` started by absolute path, under a `PATH` without the entry, or in an
-  interactive shell whose startup files put another `claude` before the entry runs
-  on the login the real user settings name (the kae shell function's `claude` still
-  reaches the run's login). A wrapper `claude` ahead of the real one on `PATH`
+  its shim kae adds none and warns. The entry is reached only through `PATH`. A
+  `claude` that bypasses it (started by absolute path, under a `PATH` without the
+  entry, or in an interactive shell whose startup files put another `claude` before
+  the entry) still inherits the child's `CLAUDE_CONFIG_DIR` and
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR`, so it runs in the login's directory on the
+  run's login. With the user's own `CLAUDE_CONFIG_DIR`, or once a process removes
+  those variables, it runs on the login the real user settings name (the kae shell
+  function's `claude` still reaches the run's login). A wrapper `claude` ahead of the real one on `PATH`
   is what kae resolves as the real `claude`, so when it starts `claude` by name
   again, even after it removes its own directory from `PATH`, the entry starts the
   wrapper again each time until the 16-entry stop; such a wrapper has to start the
-  real `claude` by its path. A bypass is not detected while it runs. When the identity
-  record of `~/.claude.json` changed during the run, kae writes it back as below and
-  warns after the child that a `claude` that bypassed the entry may have run on the
-  global login, or that `claude` itself may have rewritten the record. The warning
-  does not change the exit code.
+  real `claude` by its path. A bypass is not detected while it runs.
+  Claude records the account it runs on in the `.claude.json` of its configuration
+  directory: on 2026-12-15 the `claude -p` child of a `kae run -s claude <account>`
+  that used the real home rewrote `oauthAccount` in `~/.claude.json` to that
+  account while it ran. kae therefore never writes back `~/.claude.json` after a
+  run in the login's directory: a change there during the run comes from another
+  process, such as a `/login` in another terminal, and stays. With the user's own
+  `CLAUDE_CONFIG_DIR`, the record in that directory, which ordinary Claude reads
+  too, is the run's to put back: when it changed during the run, kae writes it back
+  as below and warns after the child that `claude` records there the account it
+  runs on, so the run's `claude` most likely changed it. The warning does not
+  change the exit code.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
   `kae relogin claude <account>`, as a switch does. kae checks
@@ -1005,11 +1027,12 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   files a later login there into the snapshot
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account
   store). After the child it recaptures nothing for claude, since the child refreshed
-  the managed login, not the snapshot, and it writes the identity record of
-  `~/.claude.json` back from its backup only when that record changed during the run.
-  Whether Claude rewrites the record for the login it runs on is not observed. The
-  child's status line records its windows only while the local login record names the
-  account (§ Claude statusline input).
+  the managed login, not the snapshot, and it writes back only the identity record
+  of the user's own `CLAUDE_CONFIG_DIR`, from its backup and only when that record
+  changed during the run. The child's status line reads the local login record of
+  the child's configuration directory, so in the login's directory it records the
+  account's windows, and with the user's own `CLAUDE_CONFIG_DIR` only while that
+  record names the account (§ Claude statusline input).
 - `-s` for every other tool: per-tool locks are held for the entire child run; the live
   state is backed up (`reason: "run"`), the target accounts applied, and after
   the child exits kae **re-resolves each tool's credential store**, then
@@ -5899,8 +5922,9 @@ the command writes those windows atomically to
 This includes Claude launched in a current shared pin, an isolated home, or
 `kae run --shared-config`. A `run -s` account applies only to the
 config and credential scope it launched with, including when started inside a
-pin; its child leaves `~/.claude.json` naming the global account, so it records
-only while that is the same account (§ kae run Semantics). For ordinary `claude` launches, kae uses the last recorded Claude
+pin; its child reads the login record of the managed login's directory, which
+names the account, and with the user's own `CLAUDE_CONFIG_DIR` records only while
+that directory's record names the account (§ kae run Semantics). For ordinary `claude` launches, kae uses the last recorded Claude
 selection for that scope if the calling Claude process started after the
 selection and the live login identity agrees. A pre-existing or unrecognised
 process still displays its windows in Claude. Input with no valid windows

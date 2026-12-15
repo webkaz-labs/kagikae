@@ -106,13 +106,13 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 		}
 	}
 	writeTestPNG(t, os.Getenv("KAE_ACTIVITY_RENDER_DIR"), "claude-saved-ja", tt.Image())
-	if err := tt.Click("side-project / 入力検証 / 操作を閉じる"); err != nil {
+	if err := tt.Click("side-project / 入力検証、操作を閉じる"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("コマンド") || tt.HasText("編集: internal/input.go") {
 		t.Fatal("collapsed card should show the latest saved action")
 	}
-	for _, name := range []string{"サブエージェント（2 件）", "境界値の確認 / 操作を開く"} {
+	for _, name := range []string{"サブエージェント（2 件）", "境界値の確認、操作を開く"} {
 		if err := tt.Click(name); err != nil {
 			t.Fatal(err)
 		}
@@ -136,8 +136,8 @@ func TestClaudeSavedTimelineUsesOnlyProjectedActions(t *testing.T) {
 		t.Fatal("child coverage detail exposed internal fields instead of its source")
 	}
 	for _, name := range []string{
-		"戻る", "境界値の確認 / 操作を閉じる",
-		"境界値の確認 / サブエージェント（1 件）", "回帰ケースの確認 / 操作を開く",
+		"戻る", "境界値の確認、操作を閉じる",
+		"境界値の確認 / サブエージェント（1 件）", "回帰ケースの確認、操作を開く",
 	} {
 		if err := tt.Click(name); err != nil {
 			t.Fatal(err)
@@ -462,7 +462,7 @@ func TestClaudeSavedChildPairsLatestOutcomeWithItsTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantLatest := a.timeLabel(latest) + "、応答あり"
-	node, ok := tt.AccessByRole(ui.RoleDisclosure, "仕様調査 / 操作を開く")
+	node, ok := tt.AccessByRole(ui.RoleDisclosure, "仕様調査、操作を開く")
 	const warnings = "実行失敗 2 件・観測に欠落"
 	if !ok || !tt.HasText("応答あり") || !strings.HasPrefix(node.Description, wantLatest) ||
 		!tt.HasText(warnings) || !strings.Contains(node.Description, warnings) {
@@ -521,7 +521,7 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 			}
 			a.setScenarioBatches("claude-saved", batches)
 			tt := ui.NewTesterWith(a.View, 360, 620, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
-			if err := tt.Click("side-project / 入力検証 / 操作を閉じる"); err != nil {
+			if err := tt.Click("side-project / 入力検証、操作を閉じる"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Key(0, ui.KeyTab)
@@ -554,7 +554,7 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := "記録 " + at.Local().Format("15:04") + testSeparator(a.Japanese) + child.status + "、時系列の操作を開閉、" + child.warnings
-				if node, ok := tt.AccessByRole(ui.RoleDisclosure, child.name+" / 操作を開く"); !ok || node.Description != want {
+				if node, ok := tt.AccessByRole(ui.RoleDisclosure, child.name+"、操作を開く"); !ok || node.Description != want {
 					t.Fatalf("%s disclosure: %+v, want description %q", child.name, node, want)
 				}
 			}
@@ -562,7 +562,7 @@ func TestClaudeSavedSharedChildCoverageAtLargeText(t *testing.T) {
 				if err := tt.Click("仕様調査 / サブエージェント（1 件）"); err != nil {
 					t.Fatal(err)
 				}
-				leaf, ok := tt.AccessByRole(ui.RoleDisclosure, "入力例の確認 / 操作を開く")
+				leaf, ok := tt.AccessByRole(ui.RoleDisclosure, "入力例の確認、操作を開く")
 				const empty = "観測した操作はありません"
 				if !ok || !tt.HasText(empty) || !strings.Contains(leaf.Description, empty) || strings.Count(leaf.Description, gap) != 1 {
 					t.Fatal("coverage-only descendant lost its empty status or recorded coverage", leaf)
@@ -849,7 +849,7 @@ func TestActivityRecordedInputRequestSurvivesLaterCommandWithoutWaitingClaim(t *
 		if err := tt.Click(children); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.Click(projection.Session.Name + " / " + a.text("Show actions", "操作を開く")); err != nil {
+		if err := tt.Click(projection.Session.Name + testItemSlash(a.Japanese) + a.text("Show actions", "操作を開く")); err != nil {
 			t.Fatal(err)
 		}
 		question := a.text("Choose whether empty input is accepted", "空欄を許可するか選んでください")

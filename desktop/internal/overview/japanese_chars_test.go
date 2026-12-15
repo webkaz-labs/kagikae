@@ -197,7 +197,6 @@ func TestJapaneseSentencesAreFollowedWithoutASeparator(t *testing.T) {
 		SharedConfigLoginAt: testNow.Add(-time.Hour), SavedAuthObservedAt: testNow.Add(-time.Minute),
 		SharedLoginObservation: &claudeLoginObservation{State: "unverified", Reason: claudeLoginClockReversed},
 	}
-	a.Now = func() time.Time { return testNow }
 	_, description, _ := a.quotaAuthText(row, exactForm)
 	want := "古い保存認証、保存済み認証の期限目安なし、共有実行用認証の更新日時、" + testNow.Add(-time.Hour).Local().Format("2006-01-02 15:04") +
 		"、共有実行用認証の期限は未確認、確認中にシステムの時刻が戻りました。保存済み認証の確認時刻: " +

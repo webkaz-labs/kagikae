@@ -653,7 +653,7 @@ func (a *ActivityPreview) sessionView(c *ui.Context, p activity.Projection, chil
 				label = a.text("Hide observations", "観測を閉じる")
 			}
 		}
-		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(name+" / "+label).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
+		ui.ButtonBase(c.Key("activity-expand:"+activitySessionKey(ref))).Role(ui.RoleDisclosure).Expanded(a.expanded[ref]).FillWidth().Padding(5, 0).Radius(t.Radius).Label(a.joinSlashed(name, label)).Description(description).FocusBind(&a.focusTarget, "activity-expand:"+activitySessionKey(ref)).OnClick(func() { a.selectActivitySession(ref); a.expanded[ref] = !a.expanded[ref] }).Children(func() {
 			ui.Row(c).FillWidth().Gap(5).Children(func() {
 				angle := float32(180)
 				if a.expanded[ref] {

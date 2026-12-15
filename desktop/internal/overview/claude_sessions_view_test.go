@@ -321,7 +321,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	const back = "ツールに戻る"
 	const savedTab = "保存作業"
 	const stateTab = "プロセスの観測"
-	const expand = "side-project / 入力検証 / 操作を開く"
+	const expand = "side-project / 入力検証、操作を開く"
 	const editLabel = "編集: internal/input.go"
 	const savedRow = "編集: internal/input.go、応答あり"
 	renderDir := os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR")
@@ -727,8 +727,8 @@ func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	}
 	const children = "サブエージェント（2 件）"
 	const nested = "仕様調査 / サブエージェント（1 件）"
-	const research = "仕様調査 / 操作を開く"
-	const leaf = "入力例の確認 / 操作を開く"
+	const research = "仕様調査、操作を開く"
+	const leaf = "入力例の確認、操作を開く"
 	assertSavedDetail := func(trail, path string) {
 		t.Helper()
 		if a.claudeTimeline.selected == nil || !tt.HasText(trail) || !tt.HasText("読み込み: "+path) ||
@@ -876,7 +876,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 		{"仕様調査", "読み込み: internal/requirements.go、応答あり"},
 		{"境界値の確認", "読み込み: internal/input_test.go、終了未観測"},
 	} {
-		open := child.name + " / 操作を開く"
+		open := child.name + "、操作を開く"
 		if disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, open); !ok || !disclosure.Focusable || disclosure.Expanded {
 			t.Fatalf("verified direct child %q lost its action disclosure: %+v", child.name, disclosure)
 		}
@@ -884,7 +884,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 			t.Fatal(err)
 		}
 		activityAccessibleName(t, a.Japanese, tt, child.read)
-		if err := tt.Click(child.name + " / 操作を閉じる"); err != nil {
+		if err := tt.Click(child.name + "、操作を閉じる"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -894,7 +894,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 	if len(a.claudeTimeline.projections) != 4 || tt.HasText("回帰ケースの確認") {
 		t.Fatal("the saved timeline must keep just the undisputed grandchild", tt.Texts())
 	}
-	for _, control := range []string{"仕様調査 / サブエージェント（1 件）", "入力例の確認 / 操作を開く"} {
+	for _, control := range []string{"仕様調査 / サブエージェント（1 件）", "入力例の確認、操作を開く"} {
 		if err := tt.Click(control); err != nil {
 			t.Fatal(err)
 		}
@@ -1194,10 +1194,10 @@ func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
 	a.setManagementSection(managementTool)
 	tt := ui.NewTesterWith(a.ManagementView, 820, 1200, ui.TesterOptions{})
 	const children = "サブエージェント（2 件）"
-	const researchOpen = "仕様調査 / 操作を開く"
-	const researchClose = "仕様調査 / 操作を閉じる"
-	const boundaryOpen = "境界値の確認 / 操作を開く"
-	const boundaryClose = "境界値の確認 / 操作を閉じる"
+	const researchOpen = "仕様調査、操作を開く"
+	const researchClose = "仕様調査、操作を閉じる"
+	const boundaryOpen = "境界値の確認、操作を開く"
+	const boundaryClose = "境界値の確認、操作を閉じる"
 	const entry = "保存した作業記録を開く、side-project / 入力検証"
 	if err := tt.Click(entry); err != nil {
 		t.Fatal(err)

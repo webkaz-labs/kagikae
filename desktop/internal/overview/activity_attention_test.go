@@ -83,7 +83,7 @@ func TestActivityAttentionBandAndTimeNote(t *testing.T) {
 		band, parent, oldFooter string
 	}{
 		{false, "Input requests 1 · Failed actions 1", "Parent session / Input validation / Show actions", "Observed times are labelled. Reports do not verify results."},
-		{true, "入力要求 1 件・実行失敗 1 件", "親セッション / 入力検証 / 操作を開く", "取得時刻には「観測」を表示。報告と結果は区別します。"},
+		{true, "入力要求 1 件・実行失敗 1 件", "親セッション / 入力検証、操作を開く", "取得時刻には「観測」を表示。報告と結果は区別します。"},
 	} {
 		a := NewActivityPreview(tc.japanese)
 		for _, size := range [][2]int{{450, 560}, {360, 560}} {
@@ -163,7 +163,7 @@ func TestActivityAttentionOrdersTheListAndTheBandOpensTheParent(t *testing.T) {
 		if !quietOK || !holderOK || holderAt.Y >= quietAt.Y {
 			t.Fatal("the parent holding a failed child is not drawn before the quiet one", holderAt, quietAt)
 		}
-		brokenOpen := "Broken / " + a.text("Show actions", "操作を開く")
+		brokenOpen := "Broken" + testItemSlash(a.Japanese) + a.text("Show actions", "操作を開く")
 		if _, ok := tt.AccessByRole(ui.RoleDisclosure, brokenOpen); ok {
 			t.Fatal("the failed child should start behind its closed section")
 		}

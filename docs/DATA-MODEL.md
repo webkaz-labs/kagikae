@@ -607,8 +607,10 @@ no token. Reports carry the same values without the digest. The optional
 `binding` is a digest of the selected login it was seen on: the account's
 selected generation and its selector publication, and that login's Keychain
 item revision. A rejection the automatic Claude pass records from a signed-out
-status has a zero `access_expires_at` and no `login_ends_at`: the pass reads
-no token. While the same login is selected and unchanged, listings show
+status has a zero `access_expires_at`, no `login_ends_at` and
+`from_status` `true`: the pass reads no token, and it reads the status again
+on its next check of the account and withdraws the rejection when the same
+item revision reports a signed-in login. While the same login is selected and unchanged, listings show
 it as rejected and the scheduled Claude pass treats it as due for browser
 re-login; another selected generation or a rewritten item ends that. No
 path or credential goes into the digest's record.
@@ -810,8 +812,10 @@ observer, come with those callers.
 
 The automatic Claude pass reads the file, without its lock, to tell a login
 Claude Code signed out from a status that could not read the item: only an
-item revision newer than the generation's latest entry counts as signed out
-([CLI.md](CLI.md#automatic-login-maintenance)).
+item revision newer than the generation's latest entry from a signed-in
+deadline (`relogin`, `relogin_watch` or `launch`; a `use` entry is not
+read, because `kae use` records the revision without reading the status)
+counts as signed out ([CLI.md](CLI.md#automatic-login-maintenance)).
 
 An entry is added only when the place's modification time or service differs
 from its latest entry, and each place keeps its latest eight entries. A busy

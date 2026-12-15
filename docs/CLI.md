@@ -3049,6 +3049,9 @@ only reports it and changes no settings; the text status names
 `kae use claude <account>`, which points the settings at the selected login.
 A row carries one reason, in this order: `login_rejected`,
 `signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
+An `unavailable` row is the exception: it carries only
+`signed_out_unverified` or `reference_stale`, even while a rejection is
+recorded.
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. A `reference_stale` row omits it: the selected
 generation's deadline is not the deadline of the login ordinary terminals
@@ -3112,19 +3115,26 @@ selected login (the `rejected` state of the
 managed login estimate in
 [Claude shared-config relogin](#claude-shared-config-relogin)), which counts
 as due before its deadline. A rejected login skips the official status
-read. When the official status of the selected login reports `loggedIn`
+read, except a rejection the pass itself recorded from a signed-out status
+(below). When the official status of the selected login reports `loggedIn`
 false, the pass records a provider rejection, as a managed renewal does, and
 continues as for any rejected login only when all of these hold: the status
 names the selected generation as its `configDirectory`; the Keychain item
 revision the pass read before the status is the same after it, which also
 shows that the login Keychain was usable and the item exists; and that
 revision is newer than the latest revision kae recorded for the generation
+when it read a signed-in deadline
 ([DATA-MODEL.md](DATA-MODEL.md#claude-login-revisions)). Claude Code
 rewrites the item when it signs a login out, while a status that merely could
-not read the item leaves it unchanged. A client that prints the status and
+not read the item leaves it unchanged. A newer revision is not proof on its
+own, because Claude Code also rewrites the item at each ordinary token
+renewal; so a rejection recorded this way is not final. Each later pass of
+the account reads the official status again, and a signed-in status for the
+same item revision withdraws the rejection. A client that prints the status and
 then exits non-zero counts the same. Otherwise the row is `unavailable` with
-`signed_out_unverified`. The check reads nothing from the Keychain beyond the
-reads the pass made before. The job uses the official browser login, checks
+`signed_out_unverified`. The check reads only the selected item's revision,
+as a pass that reads a deadline does and no more often; a status that fails
+the directory or revision-record condition adds no read. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
 the same account is idle and maintenance remains enabled. When the browser
 requires user action, the job waits for named relogin and skips repeat
@@ -5957,10 +5967,11 @@ changes neither the exit code nor what is recorded.
 The statusline also keeps the login the automatic Claude job maintains in
 view ([Automatic login maintenance](#automatic-login-maintenance)). It reads
 only the job's check record, within its 64 KiB limit, and the job's plist by
-`lstat`: no Keychain, lock or child process. It applies to the account the
-label names in an ordinary real-home session whose user settings name a
-managed login, a `kae run -s` child and a managed-login launch, and only
-while the job's plist exists. It appends one short note, the first that
+`lstat`: no Keychain, lock or child process. It applies only while the
+job's plist exists, to the account whose managed login the session runs on:
+the account the label names for a `kae run -s` child or a managed-login
+launch, and in an ordinary real-home session the account whose managed login
+the user settings name. It appends one short note, the first that
 applies: the browser re-login waits for approval (`relogin_needed`); the
 login is no longer valid (`login_rejected`) or may be signed out
 (`signed_out_unverified`); the user settings still name the previous login

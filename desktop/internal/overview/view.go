@@ -668,8 +668,11 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 
 // rowAuthWarningWord is the name line's word for a login that needs action, so
 // the row's warning does not rest on color alone (desktop/DESIGN.md, overview
-// rows). A badge-less row gets a word only for an approval or an expiring saved
-// credential: a rejected quota request alone keeps its own indicator.
+// rows). The caller shows "Approval needed" first for a row offering the
+// one-step approval. A badge-less row otherwise gets a word only for an
+// expiring saved credential outside Codex, whose row shows its server login and
+// leaves the saved deadline to details; a rejected quota request alone keeps
+// its own indicator.
 func (a *App) rowAuthWarningWord(row Account, badge string) string {
 	switch badge {
 	case a.text("savedAuthStale"), a.text("reloginAction"), a.text("codexLoginRequired"):
@@ -677,16 +680,13 @@ func (a *App) rowAuthWarningWord(row Account, badge string) string {
 	case a.text("savedAuthExpiring"):
 		return a.text("savedAuthCompactExpiring")
 	case "", a.text("authUnknown"):
-		switch {
-		case a.claudeApprovalDue(row):
-			return a.text("rowApprovalNeeded")
-		case savedCredentialForReloginWarning(row) == "expiring":
-			if row.ReloginBy.IsZero() {
-				return a.text("savedAuthCompactExpiring")
-			}
-			return a.text("savedAuthCompactExpiring") + " " + row.ReloginBy.Local().Format("01/02")
+		if row.Tool == "codex" || savedCredentialForReloginWarning(row) != "expiring" {
+			return ""
 		}
-		return ""
+		if row.ReloginBy.IsZero() {
+			return a.text("savedAuthCompactExpiring")
+		}
+		return a.text("savedAuthCompactExpiring") + " " + row.ReloginBy.Local().Format("01/02")
 	}
 	return badge
 }
@@ -990,7 +990,15 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					authWord := func(text string, color ui.Color, help string) {
 						ui.Text(c, text).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(help)
 					}
-					if badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
+					approval := a.claudeApprovalDue(row)
+					if approval {
+						help := authDescription
+						if badge != "" && badge != a.text("authUnknown") {
+							help = badge + "\n" + help
+						}
+						authWord(a.text("rowApprovalNeeded"), t.Warning, help)
+					}
+					if !approval && badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
 						color := t.Warning
 						if dated && a.live && (usesClaudeSharedLoginForWarning(row) || !a.ordinaryClaudeRowDeadline(row).IsZero()) ||
 							a.live && row.Tool == "codex" && row.managedLogin.stateAt(a.Now()) != codexLoginRequired && !a.reloginApprovalPending(row) {
@@ -1007,7 +1015,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 							ui.Icon(c, actionIcons["info"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
 						}
 					}
-					if badge == "" || badge == a.text("authUnknown") {
+					if !approval && (badge == "" || badge == a.text("authUnknown")) {
 						if word := a.rowAuthWarningWord(row, badge); word != "" {
 							authWord(word, t.Warning, a.credentialDescription(row))
 						}

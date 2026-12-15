@@ -3,8 +3,8 @@ package overview
 import (
 	"context"
 	"math"
+	"regexp"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -20,33 +20,45 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 	saved := func(credential string, by time.Time) Account {
 		return Account{Tool: "claude", Name: "side", Credential: credential, ReloginBy: by, GlobalMode: "shared", ReloginWarningStore: reloginWarningSavedCredential}
 	}
-	codex := func(state string) Account {
-		row := Account{Tool: "codex", Name: "side", GlobalMode: "shared"}
-		row.managedLogin = codexLoginObservation{state, testNow}
+	codex := func(state string, credential string) Account {
+		row := Account{Tool: "codex", Name: "side", GlobalMode: "shared", Credential: credential, ReloginBy: deadline, ReloginWarningStore: reloginWarningSavedCredential}
+		if state != "" {
+			row.managedLogin = codexLoginObservation{state, testNow}
+		}
 		return row
 	}
-	expiringCodex := Account{Tool: "codex", Name: "side", GlobalMode: "shared", Credential: "expiring", ReloginBy: deadline, ReloginWarningStore: reloginWarningSavedCredential}
+	shared := Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "ok",
+		SharedConfigLoginAt: testNow.Add(-time.Hour), ReloginWarningStore: reloginWarningManagedLogin}
 	rejected := saved("ok", time.Time{})
 	rejected.RequestAuthentication = quotaRequestAuthRejected
+	checkDue := func(a *App) {
+		a.claudeRenewal.report.lastChecks = []automaticRenewalCheck{{Account: "side", Result: "relogin_needed", CheckedAt: testNow}}
+	}
 	for _, tc := range []struct {
 		name   string
 		row    Account
-		due    bool // Chrome での承認を出す行（darwin のみ）
+		setup  func(a *App) // 承認の経路を使う行（darwin のみ）
 		word   string
 		wordOf func(a *App) string
 	}{
 		{name: "ok", row: saved("ok", time.Time{})},
 		{name: "stale", row: saved("stale", time.Time{}), word: "rowReloginNeeded"},
 		{name: "expiring without a deadline", row: saved("expiring", time.Time{}), word: "savedAuthCompactExpiring"},
-		{name: "codex sign in again", row: codex(codexLoginRequired), word: "rowReloginNeeded"},
-		{name: "codex signed in", row: codex(codexLoginSignedIn)},
-		{name: "codex unverified with an expiring saved credential", row: expiringCodex, wordOf: func(a *App) string {
+		{name: "expiring with a deadline", row: saved("expiring", deadline), wordOf: func(a *App) string {
 			return a.text("savedAuthCompactExpiring") + " " + deadline.Local().Format("01/02")
 		}},
+		{name: "codex sign in again", row: codex(codexLoginRequired, "ok"), word: "rowReloginNeeded"},
+		{name: "codex signed in with an expiring saved credential", row: codex(codexLoginSignedIn, "expiring")},
+		{name: "codex unverified with an expiring saved credential", row: codex("unverified", "expiring")},
+		{name: "codex without a server login and an expiring saved credential", row: codex("", "expiring")},
 		{name: "rejected quota request alone", row: rejected},
-		{name: "approval due", row: Account{Tool: "claude", Name: "side"}, due: true, word: "rowApprovalNeeded"},
+		{name: "approval due", row: Account{Tool: "claude", Name: "side"}, setup: checkDue, word: "rowApprovalNeeded"},
+		{name: "approval due on a shared login", row: shared, setup: checkDue, word: "rowApprovalNeeded"},
+		{name: "codex pending approval", row: codex("unverified", "ok"), setup: func(a *App) {
+			a.automaticRenewal.report.pendingBrowserAccounts = []string{"side"}
+		}, word: "rowReloginNeeded"},
 	} {
-		if tc.due && runtime.GOOS != "darwin" {
+		if tc.setup != nil && runtime.GOOS != "darwin" {
 			continue
 		}
 		for _, japanese := range []bool{false, true} {
@@ -61,16 +73,20 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 				a.Japanese = japanese
 				a.Manage = func() {}
 				a.accountObservedAt = testNow
-				if tc.due {
+				if tc.setup != nil {
 					a.Publish = func(func()) {}
-					a.claudeRenewal.report.lastChecks = []automaticRenewalCheck{{Account: "side", Result: "relogin_needed", CheckedAt: testNow}}
+					tc.setup(a)
 				}
 				usage := a.Accounts[0].Usage
 				row := tc.row
 				row.Usage = usage
 				a.Accounts = []Account{{Tool: row.Tool, Name: "main", Usage: usage, Credential: "ok", GlobalMode: "shared"}, row}
 				a.reconcile()
-				tt := ui.NewTesterWith(a.View, view.width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
+				var nameW float32
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					a.View(c)
+					nameW, _ = c.MeasureText(0, ui.Span{Text: "side", Size: c.Theme().Rem(.9), Weight: 700})
+				}, view.width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
 				want := ""
 				switch {
 				case tc.wordOf != nil:
@@ -79,15 +95,19 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 					want = a.text(tc.word)
 				}
 				for _, key := range []string{"rowReloginNeeded", "rowApprovalNeeded", "savedAuthCompactExpiring"} {
-					if word := a.text(key); !strings.HasPrefix(want, word) && tt.HasText(word) {
-						t.Fatalf("%s ja=%t %+v: unexpected word %q", tc.name, japanese, view, word)
+					// 行の語は「語」か「語 MM/DD」だけ。上部の要約（「期限間近 1件」）は数えない。
+					shown := regexp.MustCompile("^" + regexp.QuoteMeta(a.text(key)) + "( [0-9]{2}/[0-9]{2})?$")
+					for _, text := range tt.Texts() {
+						if shown.MatchString(text) && text != want {
+							t.Fatalf("%s ja=%t %+v: unexpected word %q", tc.name, japanese, view, text)
+						}
 					}
 				}
 				if want != "" && !tt.HasText(want) {
 					t.Fatalf("%s ja=%t %+v: row lacks %q", tc.name, japanese, view, want)
 				}
-				if !tt.HasText("side") {
-					t.Fatalf("%s ja=%t %+v: the word squeezed the account name", tc.name, japanese, view)
+				if name, ok := tt.Find("side"); !ok || name.W+.5 < nameW {
+					t.Fatalf("%s ja=%t %+v: the word squeezed the account name to %+v (needs %.1f)", tc.name, japanese, view, name, nameW)
 				}
 				main := accountDisclosure(t, tt, row.Tool+" / main").Bounds
 				got := accountDisclosure(t, tt, row.Tool+" / side").Bounds

@@ -151,19 +151,22 @@ type App struct {
 	// claudeSelectionGeneration and codexSelectionGeneration advance when a
 	// refresh changes the tool's recorded selection or its registration;
 	// global reviews bind to them.
-	claudeSelectionGeneration    uint64
-	codexSelectionGeneration     uint64
-	managementBatchRelogin       *batchReloginDemo
-	managementReloginHelpOpen    bool
-	reloginGuideReturnPending    bool
-	reloginGuideOrigin           reloginGuideOrigin
-	reloginOverviewOpen          bool
-	reloginOverviewAll           bool
-	inlineReloginKey             string
-	inlineReloginAnchor          ui.Rect
-	browserRelogin               *browserRelogin
-	chromeMapping                *chromeMapping
-	browserApprovalOutcomes      map[string]*browserRelogin
+	claudeSelectionGeneration uint64
+	codexSelectionGeneration  uint64
+	managementBatchRelogin    *batchReloginDemo
+	managementReloginHelpOpen bool
+	reloginGuideReturnPending bool
+	reloginGuideOrigin        reloginGuideOrigin
+	reloginOverviewOpen       bool
+	reloginOverviewAll        bool
+	inlineReloginKey          string
+	inlineReloginAnchor       ui.Rect
+	browserRelogin            *browserRelogin
+	chromeMapping             *chromeMapping
+	browserApprovalOutcomes   map[string]*browserRelogin
+	// claudeApprovedAt is when this app confirmed each Claude account's last
+	// managed Apply; the one-step approval waits for a later check.
+	claudeApprovedAt             map[string]time.Time
 	savedOrdinaryCodexApproval   *browserRelogin
 	projectAccountReturn         *projectAccountReturn
 	managementScroll             ui.ScrollState

@@ -26,6 +26,17 @@ func (a *App) MenuBarNotices() []string {
 	return append(lines, a.renewalAttention()...)
 }
 
+// renewalAttentionKey is the wording key of the check's reason or result that
+// needs a person; the reason is read first.
+func renewalAttentionKey(check automaticRenewalCheck) (string, bool) {
+	for _, token := range []string{check.Reason, check.Result} {
+		if key, ok := renewalAttentionTokens[token]; ok {
+			return key, true
+		}
+	}
+	return "", false
+}
+
 func (a *App) renewalAttention() []string {
 	if !a.live || a.localQuotaOnly() {
 		return nil
@@ -60,11 +71,8 @@ func (a *App) renewalAttention() []string {
 			if slices.Contains(r.report.pendingBrowserAccounts, check.Account) {
 				continue
 			}
-			for _, token := range []string{check.Reason, check.Result} {
-				if key, ok := renewalAttentionTokens[token]; ok {
-					accountLine(check.Account, key)
-					break
-				}
+			if key, ok := renewalAttentionKey(check); ok {
+				accountLine(check.Account, key)
 			}
 		}
 	}

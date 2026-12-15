@@ -220,7 +220,7 @@ func (a *App) browserReloginScope(row Account, inline bool) string {
 		// A running operation keeps its Cancel control on its own scope.
 		return action.reviewedScope()
 	}
-	if !a.selectedGlobalAccount(row) || a.reloginApprovalPending(row) || a.claudeApprovalDue(row) || a.browserApprovalOutcomes[row.key()] != nil {
+	if !a.selectedGlobalAccount(row) || a.reloginApprovalPending(row) || a.browserApprovalOutcomes[row.key()] != nil {
 		return browserSharedScope
 	}
 	// Only this panel's current review or result keeps its scope; a finished
@@ -355,10 +355,22 @@ func (a *App) browserReloginFocus(inline bool) *string {
 }
 
 func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inline bool) {
+	a.runBrowserReloginStep(row, mode, scope, automatic, inline, false)
+}
+
+// runBrowserReloginStep is runBrowserRelogin with the one-step approval's
+// choice: its review reads the shared-config login even for the globally
+// selected account, and the Apply follows it when the review offers one.
+func (a *App) runBrowserReloginStep(row Account, mode, scope string, automatic, inline, oneStep bool) {
 	key := row.key()
+	oneStep = oneStep && mode == "preview"
+	wantScope := a.browserReloginScope(row, inline)
+	if oneStep {
+		wantScope = browserSharedScope
+	}
 	saved := a.browserApprovalOutcomes[key]
 	if a.closed || !a.canBrowserRelogin(row) || a.collectionBusy || a.mutationRunning() ||
-		!a.browserReloginPresented(key, inline) || scope != a.browserReloginScope(row, inline) ||
+		!a.browserReloginPresented(key, inline) || scope != wantScope ||
 		scope == browserGlobalScope && !slices.Contains([]string{"preview", browserApplyClaude, browserPrepareOrdinary, browserDiscardOrdinary}, mode) ||
 		(saved != nil && (mode != browserApplyPrepared || saved.applyMode() != mode)) {
 		return
@@ -426,7 +438,7 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	switcher, publish := a.Switcher, a.Publish
-	state := &browserRelogin{key: key, mode: mode, scope: scope, inline: inline, guide: guide, switcher: switcher, cancel: cancel, done: make(chan struct{})}
+	state := &browserRelogin{key: key, mode: mode, scope: scope, inline: inline, guide: guide, switcher: switcher, oneStep: oneStep, cancel: cancel, done: make(chan struct{})}
 	if scope == browserGlobalScope {
 		if mode == "preview" {
 			state.registration = accountRegistration(a.Accounts, row.Tool, row.Name).QuotaGeneration.Time
@@ -509,16 +521,11 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 					return
 				}
 			}
-			if state.oneStep && mode == "preview" {
-				if ctx.Err() == nil && a.Switcher == switcher && a.reloginGuideGeneration == guide &&
-					a.browserReloginPresented(key, inline) && a.browserReloginApplyMode(row, inline) == browserApplyClaude {
-					a.runBrowserRelogin(row, browserApplyClaude, scope, false, inline)
-					if a.browserRelogin != &result {
-						return
-					}
-				} else {
-					result.oneStepStopped = true
+			if state.oneStep {
+				if ctx.Err() == nil && a.continueOneStep(row, &result) {
+					return
 				}
+				result.oneStepStopped = true
 			}
 			if a.browserReloginPresented(key, inline) && (inline || a.reloginGuideGeneration == guide) && *focus == browserCancelFocus {
 				*focus = browserPrimaryFocus
@@ -542,6 +549,9 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 // A global update leaves the shared-config handoff and observation alone.
 func (a *App) reconcileBrowserLogin(row Account, scope string) {
 	a.cancelOverviewRead()
+	if row.Tool == "claude" && scope == browserSharedScope {
+		a.noteClaudeApproved(row)
+	}
 	if scope == browserGlobalScope {
 		a.invalidateOrdinaryClaudeStore()
 	} else {
@@ -1068,7 +1078,11 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		}
 		a.browserReloginStatus(c, action, scope)
 		if action.oneStepStopped {
-			ui.Text(c, a.text("reloginOneStepStopped")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			key := "reloginOneStepStopped"
+			if applyMode == browserApplyClaude {
+				key = "reloginOneStepStoppedContinue"
+			}
+			ui.Text(c, a.text(key)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"

@@ -942,8 +942,8 @@ the band shows at most two lines, and the count
 (「表示を減らす」). With two lines or fewer the band is always closed. Each line has a word and an icon, and a line that has help
 gives it as its tooltip and accessibility description. A line that carries an
 action keeps it (the Dismiss button of the moved notice), so the count opens
-that line rather than dropping it. Dismissing moves focus to the first account
-row. With no warning the band is absent.
+that line rather than dropping it. Dismissing moves focus to the active filter,
+which is always drawn. With no warning the band is absent.
 
 When the latest account listing or watch snapshot reports a
 [`claude_plaintext_fallback`](../docs/CLI.md#kae-ls-semantics) path, show one
@@ -1676,7 +1676,11 @@ none of their information.
   instant that has no label of its own keeps the words before it (「リセットまで 2h13m、2026-11-16 20:13 月」). The lead is the
   word the row draws: a pending approval, the saved-credential expiry line, or a
   login word in the warning color; a row that draws no word (an expiring Codex
-  saved credential, say) gets no lead. This covers the reading note, the reset cells, the client response
+  saved credential, say) gets no lead, and the credential item does not repeat
+  the lead's words at its start. An item with nothing to say is skipped, so the
+  description never opens with an empty sentence. An unconfirmed early reset
+  gives its stale value and its unconfirmed value as two items, each with its
+  own observation time. This covers the reading note, the reset cells, the client response
   time, the saved and shared login times (in Reading and authentication and in
   Management), the previous windows, remembered periods and statusline
   readings in Reading and authentication, the launch times of Claude

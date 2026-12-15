@@ -132,7 +132,8 @@ type quotaProbe struct {
 	savedReadFailed      bool
 	store                *claudeStoreProbe
 	// savedFinding is what the saved read itself established: an unreadable
-	// own credential or a confirmed expiry (docs/CLI.md § Watch stream, rank 2).
+	// own credential or a confirmed expiry (docs/CLI.md § Watch stream, ranks 2
+	// and 5).
 	savedFinding string
 	// noRequestReason is the lower-ranked reason when the probe forms no
 	// request and no saved finding applies.
@@ -648,8 +649,10 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 			if !gapsOnly && !clockReversed {
 				reason = probe.noRequestReason
 			}
-			if probe.savedFinding == constants.QuotaSavedAccessExpired && !clockReversed {
-				// A gap refresh still names an expiry its own saved read found.
+			if probe.savedFinding == constants.QuotaSavedAccessExpired && !clockReversed && reason == "" {
+				// A store reason found before any read began outranks the expiry.
+				// A gap refresh omits store reasons and still names an expiry its
+				// own saved read found.
 				reason = constants.QuotaSavedAccessExpired
 				if probe.savedAccessExpiredAt.After(latestEvidenceAt) {
 					latestEvidenceAt = probe.savedAccessExpiredAt
@@ -1970,7 +1973,8 @@ func (c *quotaCollector) prepareQuotaProbe(ctx context.Context, be secret.Backen
 	}
 	switch {
 	case savedReadFailed || !savedAccessExpiredAt.IsZero():
-		// The saved read decided; only the store can name a lower rank.
+		// The saved read decided; only the store can name its own reason,
+		// which outranks an expiry.
 	case be == nil:
 		noRequestReason = constants.QuotaSavedCredentialUnreadable
 	case otherReadFailed, acc.Tool == constants.ToolClaude && !canonicalClaude && acc.Artifacts[primary].Present:

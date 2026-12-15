@@ -93,6 +93,58 @@ func TestQuotaWatchExplainsManagedStoreThatCouldNotStart(t *testing.T) {
 	}
 }
 
+// Contract: docs/CLI.md § Watch stream, ranks 4 and 5. When the saved access
+// token has expired and the managed store cannot start, the scheduled row names
+// why the store could not start. Rows without a store and gap refreshes, which
+// omit store reasons, still name the expiry.
+func TestQuotaWatchNamesStoreReasonOverExpiredSavedToken(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		storeOn  bool
+		noLogin  bool
+		goos     string
+		gapsOnly bool
+		want     string
+	}{
+		{name: "managed store off", want: constants.QuotaClaudeStoreDisabled},
+		{name: "no selected managed login", storeOn: true, noLogin: true, want: constants.QuotaClaudeStoreLoginUnavailable},
+		{name: "no managed store outside macOS", storeOn: true, noLogin: true, goos: "linux", want: constants.QuotaSavedAccessExpired},
+		{name: "gap refresh omits the store reason", storeOn: true, noLogin: true, gapsOnly: true, want: constants.QuotaSavedAccessExpired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, capture, home := claudeStoreQuotaFixture(t, tc.storeOn)
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			if tc.goos != "" {
+				app.Env.GOOS = tc.goos
+			}
+			if tc.noLogin {
+				writeFile(t, filepath.Join(home, ".claude.json"), `{}`)
+			}
+			ref := account.SecretRef(constants.ToolClaude, capture.Name, credentialArtifactName(constants.ToolClaude))
+			payload := endOfLifeClaudeCred(now.Add(-48*time.Hour), time.Hour, quotaTokenCanary)
+			if err := testBackend(t, app).Set(t.Context(), ref, []byte(payload)); err != nil {
+				t.Fatal(err)
+			}
+			stubStoreClaudeQuota(t, func(string, string) (claude.StoreQuota, error) {
+				t.Error("client started without a managed store")
+				return claude.StoreQuota{}, errors.New("unexpected read")
+			})
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("expired saved token sent a provider request")
+				return nil, errors.New("unexpected request")
+			})}
+			report, _, err := newQuotaCollector(app).collectUsage(t.Context(), false, tc.gapsOnly, nil)
+			if err != nil || len(report.Accounts) != 1 {
+				t.Fatalf("rows=%+v err=%v", report.Accounts, err)
+			}
+			if row := report.Accounts[0]; row.State != constants.QuotaWatchUnavailable || row.UnavailableReason != tc.want {
+				t.Fatalf("state=%q reason=%q, want unavailable/%q", row.State, row.UnavailableReason, tc.want)
+			}
+		})
+	}
+}
+
 // The store read itself reports why it did not start when the tick's budget
 // had run out or the selected login changed before the client started.
 func TestClaudeStoreQuotaReadReportsWhyItDidNotStart(t *testing.T) {

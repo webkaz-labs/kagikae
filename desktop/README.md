@@ -199,7 +199,7 @@ any limit warning, then **Current usage**, **Forecast**, **History (reset period
 and **Reading and authentication**. Current usage gives each window's remaining
 capacity, reset and forecast in one row, with the reading's time, source and age
 beside its heading; at larger text sizes or narrow widths each window becomes a
-card. Exact times are in tooltips and accessibility descriptions. [CLI connection and collection](#cli-connection-and-collection)
+card. Body text writes times in a short form, and the exact times are in tooltips and accessibility descriptions, in Management as well. [CLI connection and collection](#cli-connection-and-collection)
 describes the update and estimate information available in each mode.
 As source updates add, remove or resize
 rows above the viewport, the list keeps its place by a surviving row's identity.
@@ -1437,7 +1437,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 再取得ボタンの案内は選択中のモードの更新方法を説明します。
 アカウント詳細は、上限の注意があればその帯、「いまの利用枠」「予測」「履歴（リセット期間）」「読み取りと認証」の順に並びます。
 「いまの利用枠」は枠ごとの残量、リセット、予測を 1 行にまとめ、見出しの横に記録の時刻、取得元、経過を表示します。文字を拡大した場合や幅が狭い場合は枠ごとのカードになります。
-本文の時刻は短い形で表示し、正確な時刻はツールチップと読み上げで確認できます。
+本文の時刻は短い形で表示し、正確な時刻はツールチップと読み上げで確認できます。管理画面の保存済み認証の期限や確認時刻、「読み取りと認証」の前回の窓・記憶した期間も同じ形です。
 
 自動計測の結果では、共有先の選択の記録と全体の独立モードを区別し、不明なモードは不明とします。
 通常モードの自動計測では CLI が返す保存済み認証の分類と

@@ -1541,11 +1541,18 @@ none of their information.
   update reason, the client response time or the notice that it is unknown,
   saved authentication, the session login, previous readings and the
   management connection.
-- The reading note, the reset cells, the client response time and the saved
-  login times write an instant in the short local form: `01/02 15:04`, with
-  the weekday for a reset. The tooltip and accessibility description give the
-  exact local time: with seconds, except for a reset, which gives the date,
-  weekday and minute.
+- Body text writes every instant in the short local form: `01/02 15:04`, with
+  the weekday for a reset. A status word that gives a deadline writes the date
+  alone (`Expiring 01/02`), assembled in one place for the Overview row, the
+  login badge and the Management accounts table. The tooltip and accessibility
+  description give the exact local time: with seconds, except for a reset,
+  which gives the date, weekday and minute. An accessibility description that
+  replaces the on-screen text starts with the short form shown, then the exact
+  one. This covers the reading note, the reset cells, the client response
+  time, the saved login deadline and check time (in Reading and
+  authentication and in Management), the previous windows, remembered periods
+  and statusline readings in Reading and authentication, and the launch times
+  of Claude delegations.
 - Escape keeps the card's order: an expanded Forecast conditions disclosure
   closes first, then the card. The card's height limit and the row positions
   stay unchanged.

@@ -900,9 +900,7 @@ func TestOverviewAccountKeyBrowserRelogin(t *testing.T) {
 			keyLabel := overviewKeyLabel(a, tool, "side")
 			if tool == "claude" {
 				// The Claude key is the one-step approval; this journey reviews from the panel.
-				if err := openOverviewPanel(a, view, "claude/side"); err != nil {
-					t.Fatal(err)
-				}
+				openOverviewPanel(t, a, view, "claude/side")
 			} else {
 				click(keyLabel)
 			}
@@ -1473,9 +1471,7 @@ var globalClaudeArgs = []string{"relogin", "claude", "main", "--json", "--scope"
 
 func (j *globalClaudeJourney) open() {
 	j.t.Helper()
-	if err := openOverviewPanel(j.a, j.view, "claude/main"); err != nil {
-		j.t.Fatal(err, j.view.Texts())
-	}
+	openOverviewPanel(j.t, j.a, j.view, "claude/main")
 }
 
 // review opens the panel and completes a global preview with preview.

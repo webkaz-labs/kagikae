@@ -163,7 +163,8 @@ type App struct {
 	chromeMapping             *chromeMapping
 	browserApprovalOutcomes   map[string]*browserRelogin
 	// claudeApprovedAt is when this app confirmed each Claude account's last
-	// managed Apply; the one-step approval waits for a later check.
+	// managed Apply; the "Approval needed" word and the key's warning color wait
+	// for a later check.
 	claudeApprovedAt             map[string]time.Time
 	savedOrdinaryCodexApproval   *browserRelogin
 	projectAccountReturn         *projectAccountReturn

@@ -149,7 +149,7 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 	}
 }
 
-func TestApproveInChromeOnlyForAccountsThatNeedAPerson(t *testing.T) {
+func TestClaudeApprovalDueOnlyForAccountsThatNeedAPerson(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")
 	}
@@ -221,22 +221,17 @@ func TestApproveInChromeOnlyForAccountsThatNeedAPerson(t *testing.T) {
 	}
 }
 
-// Every Claude account with browser re-login is offered the one-step approval;
-// whether its renewal needs a person no longer matters.
-func TestApproveInChromeOfferedOnEveryClaudeAccount(t *testing.T) {
+// A saved approval outcome and a Codex account withhold the one-step approval;
+// the press tests above cover the accounts it is offered to.
+func TestApproveInChromeWithheld(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")
 	}
 	for _, tc := range []struct {
 		name    string
 		row     Account
-		failed  bool
 		outcome bool
-		want    bool
 	}{
-		{name: "an account that needs no person", row: Account{Tool: "claude", Name: "side"}, want: true},
-		{name: "the globally selected account", row: Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared"}, want: true},
-		{name: "an unreadable renewal status", row: Account{Tool: "claude", Name: "side"}, failed: true, want: true},
 		{name: "a saved approval outcome", row: Account{Tool: "claude", Name: "side"}, outcome: true},
 		{name: "a Codex account", row: Account{Tool: "codex", Name: "side"}},
 	} {
@@ -248,15 +243,53 @@ func TestApproveInChromeOfferedOnEveryClaudeAccount(t *testing.T) {
 			t.Cleanup(a.Close)
 			a.Publish, a.Manage = func(func()) {}, func() {}
 			a.Accounts = []Account{tc.row}
-			a.claudeRenewal.failed = tc.failed
+			a.claudeRenewal.report.pendingBrowserAccounts = []string{tc.row.Name}
 			if tc.outcome {
 				a.browserApprovalOutcomes = map[string]*browserRelogin{tc.row.key(): {}}
 			}
-			if got := a.claudeOneStepOffered(tc.row); got != tc.want {
-				t.Fatalf("offered = %v, want %v", got, tc.want)
+			if a.claudeOneStepOffered(tc.row) || a.claudeApprovalDue(tc.row) {
+				t.Fatal("the one-step approval was offered")
 			}
-			if a.claudeApprovalDue(tc.row) {
-				t.Fatal("an account that needs no person reads Approval needed")
+		})
+	}
+}
+
+// A key pressed while a collection or another operation runs opens its panel and
+// starts nothing, leaving the other account's operation in place.
+func TestApproveInChromeKeyWhileBusyOpensOnlyThePanel(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	for _, tc := range []struct {
+		name string
+		busy func(a *App)
+	}{
+		{"a collection", func(a *App) { a.collectionBusy = true }},
+		{"another account's operation", func(a *App) {
+			done := make(chan struct{})
+			close(done)
+			a.browserRelogin = &browserRelogin{key: "claude/main", mode: browserApplyClaude, cancel: func() {}, done: done}
+		}},
+		{"a pin operation", func(a *App) { a.pinOperation = &projectPinOperation{running: true} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				t.Error("a busy press invoked the CLI")
+				return runner.ReadResult{}, errRead
+			})
+			t.Cleanup(a.Close)
+			a.Publish = func(func()) { t.Error("a busy press published a result") }
+			a.Manage = func() {}
+			a.Accounts = []Account{{Tool: "claude", Name: "main"}, {Tool: "claude", Name: "side"}}
+			tc.busy(a)
+			other := a.browserRelogin
+			overview := ui.NewTester(a.View, 360, 600)
+			if err := overview.Click(a.approveInChromeLabel(a.Accounts[1])); err != nil {
+				t.Fatal(err, overview.Texts())
+			}
+			overview.Frame()
+			if a.inlineReloginKey != "claude/side" || a.browserRelogin != other {
+				t.Fatal("the busy press did not only open the panel", a.inlineReloginKey, a.browserRelogin)
 			}
 		})
 	}
@@ -295,6 +328,11 @@ func TestApproveInChromeFitsNarrowWindow(t *testing.T) {
 					if !ok || button.Offscreen || button.Bounds.X < 0 || button.Bounds.X+button.Bounds.W > width {
 						t.Fatal("the approval does not fit", name, button, view.Texts())
 					}
+				}
+			}
+			for _, name := range []string{"main", "side"} {
+				if !settings.HasText(fmt.Sprintf(a.text("reloginOneStepApproveAccount"), name)) {
+					t.Fatal("a Settings button does not name its account", settings.Texts())
 				}
 			}
 			if !overview.HasText(a.text("rowApprovalNeeded")) || !overview.HasText(a.text("reloginGuide")+testSeparator(japanese)+"codex / main") {

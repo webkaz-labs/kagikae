@@ -95,7 +95,7 @@ func (a *App) approveInChromeDescription(row Account) string {
 	scope := browserSharedScope
 	text := fmt.Sprintf(a.text("reloginOneStepDestination"), row.Tool, row.Name, a.reloginScopeText(row.Tool, scope, "reloginInlineScope"))
 	if notice := claudeSharedConfigNotice(row, scope); notice != "" {
-		text += " " + a.text(notice)
+		text = a.sentences(text, a.text(notice))
 	}
 	return text
 }
@@ -105,26 +105,33 @@ func (a *App) approveInChromeLabel(row Account) string {
 }
 
 // approveInChromeKey is a Claude Overview row's key when it offers the
-// one-step approval. It keeps the key's focus name, so the panel returns focus
-// to it, and the row's credential evidence after the description. A press while
-// another operation or a collection runs opens the panel without the review.
+// one-step approval, with the row's credential evidence after the description.
+// A press while another operation or a collection runs opens the panel without
+// the review.
 func (a *App) approveInChromeKey(c *ui.Context, row Account) {
-	label, description := a.approveInChromeLabel(row), a.approveInChromeDescription(row)
+	description := a.approveInChromeDescription(row)
 	if evidence := a.credentialDescription(row); evidence != "" {
 		description += "\n" + evidence
 	}
+	a.overviewRowKey(c, row, a.approveInChromeLabel(row), description, a.reloginRowWarns(row) || a.claudeApprovalDue(row),
+		func(anchor ui.Rect) { a.approveInChrome(row, true, anchor) })
+}
+
+// overviewRowKey is an Overview row's key button. Its focus name is the one the
+// sign-in panel returns focus to on Escape or Close.
+func (a *App) overviewRowKey(c *ui.Context, row Account, label, description string, warn bool, press func(anchor ui.Rect)) {
 	key := reloginGuidePrefix + row.key()
-	control := reloginIconButton(c.Key(key), label, a.reloginRowWarns(row) || a.claudeApprovalDue(row)).
+	control := reloginIconButton(c.Key(key), label, warn).
 		Description(description).Tooltip(label+"\n"+description).FocusBind(&a.focusTarget, key).
 		HandleInput(ignoreRepeatedActivation)
-	control.OnClick(func() { a.approveInChrome(row, true, control.Bounds()) })
+	control.OnClick(func() { press(control.Bounds()) })
 }
 
 // approveInChromeButton is the Settings check line's button.
 func (a *App) approveInChromeButton(c *ui.Context, row Account) {
 	label, description := a.approveInChromeLabel(row), a.approveInChromeDescription(row)
 	key := approveInChromeKeyPrefix + row.key()
-	actionButton(c.Key(key), "check", a.text("reloginOneStepApprove"), true).Label(label).
+	actionButton(c.Key(key), "check", fmt.Sprintf(a.text("reloginOneStepApproveAccount"), row.Name), true).Label(label).
 		Description(description).Tooltip(description).FocusBind(&a.managementFocusTarget, key).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.collectionBusy || a.mutationRunning()).
 		OnClick(func() { a.approveInChrome(row, false, ui.Rect{}) })

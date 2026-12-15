@@ -1125,16 +1125,14 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				actions.Width(float32(actionSlots)*overviewActionSize + float32(actionSlots-1)*t.Space(.5) + t.Space(2))
 			}
 			actions.Children(func() {
-				if authEligible && a.claudeOneStepOffered(row) {
+				switch {
+				case !authEligible:
+				case a.claudeOneStepOffered(row):
 					a.approveInChromeKey(c, row)
-				} else if authEligible {
-					key := reloginGuidePrefix + rowKey
+				default:
 					label := a.joinParts(a.text("reloginGuide"), row.Tool+" / "+row.Name)
-					evidence := a.credentialDescription(row)
-					control := reloginIconButton(c.Key(key), label, a.reloginRowWarns(row)).
-						Description(evidence).Tooltip(label+"\n"+evidence).FocusBind(&a.focusTarget, key).
-						HandleInput(ignoreRepeatedActivation)
-					control.OnClick(func() { a.openReloginGuide(rowKey, control.Bounds()) })
+					a.overviewRowKey(c, row, label, a.credentialDescription(row), a.reloginRowWarns(row),
+						func(anchor ui.Rect) { a.openReloginGuide(rowKey, anchor) })
 				}
 			})
 		}

@@ -812,6 +812,7 @@ var messages = map[string][2]string{
 	"reloginBrowserStart":             {"Update shared login", "共有実行用認証を更新"},
 	"reloginBrowserContinueChrome":    {"Continue in Chrome", "Chrome で続ける"},
 	"reloginOneStepApprove":           {"Approve in Chrome", "Chrome で承認"},
+	"reloginOneStepApproveAccount":    {"Approve %s in Chrome", "%s を Chrome で承認"},
 	"reloginOneStepDestination":       {"Reviews the destination of %s / %s, then opens its approval page in the Chrome profile kae uses for it. The login is saved to: %s.", "%s / %s の保存先を確認してから、kae がこのアカウントに使う Chrome プロファイルで承認ページを開きます。ログインの保存先: %s。"},
 	"reloginOneStepStopped":           {"The one-step approval stopped for review. Resolve the result shown, then review the destination again.", "1 操作での承認は確認で止まりました。表示された結果を解消してから、保存先を確認し直してください。"},
 	"reloginOneStepStoppedContinue":   {"The one-step approval stopped before Chrome. Continue in Chrome to go on.", "1 操作での承認は Chrome を開く前に止まりました。続けるには「Chrome で続ける」を押してください。"},

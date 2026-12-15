@@ -156,6 +156,8 @@ var messages = map[string][2]string{
 	"automaticRenewalLastCheckDeadline":  {"Last check of %s/%s at %s: %s, login ends %s", "%s/%s の最後の確認 %s: %s、ログイン期限 %s"},
 	"automaticCheckProfileNotReady":      {"The dedicated Chrome profile is not ready.", "専用 Chrome プロファイルが準備できていません。"},
 	"automaticCheckLoginRejected":        {"The login is no longer valid.", "ログインは無効になっています。"},
+	"automaticCheckSignedOut":            {"The login may be signed out; kae could not confirm it.", "ログインがサインアウトされている可能性があります（kae は確認できていません）。"},
+	"automaticCheckReferenceStale":       {"The Claude settings still name an older login; run kae use claude <account>.", "Claude の設定が古いログインを指したままです。kae use claude <account> を実行してください。"},
 	"renewalAttentionStopped:codex":      {"Codex automatic renewal stopped · kae relogin --automatic enable", "Codex の自動更新が停止中 · kae relogin --automatic enable"},
 	"renewalAttentionStopped:claude":     {"Claude automatic renewal stopped · kae relogin --automatic disable claude, then kae relogin --automatic enable claude", "Claude の自動更新が停止中 · kae relogin --automatic disable claude の後に kae relogin --automatic enable claude"},
 	"renewalAttentionApproval":           {"Approval waiting in Chrome", "Chrome で承認待ち"},

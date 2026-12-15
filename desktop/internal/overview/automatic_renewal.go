@@ -49,6 +49,8 @@ const (
 	automaticJobBindingStale        = "job_binding_stale"
 	automaticCheckProfileNotReady   = "browser_profile_not_ready"
 	automaticCheckLoginRejected     = "login_rejected"
+	automaticCheckSignedOut         = "signed_out_unverified"
+	automaticCheckReferenceStale    = "reference_stale"
 	claudeRenewalBindingStaleStatus = "binding_stale"
 )
 
@@ -58,6 +60,8 @@ const (
 var automaticCheckReasons = map[string]string{
 	automaticCheckProfileNotReady: "automaticCheckProfileNotReady",
 	automaticCheckLoginRejected:   "automaticCheckLoginRejected",
+	automaticCheckSignedOut:       "automaticCheckSignedOut",
+	automaticCheckReferenceStale:  "automaticCheckReferenceStale",
 }
 
 var automaticCheckResults = []string{

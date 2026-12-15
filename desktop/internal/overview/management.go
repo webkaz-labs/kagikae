@@ -894,10 +894,17 @@ func (a *App) credentialSummary(row Account) string {
 }
 
 func (a *App) reloginDeadlineLabel(row Account) string {
+	return a.reloginDeadlineText(row, localDateTimeSeconds)
+}
+
+// reloginDeadlineText writes the saved login deadline with the time layout:
+// the exact one, or the short one for body text that keeps the exact time in
+// its tooltip.
+func (a *App) reloginDeadlineText(row Account, layout string) string {
 	if !a.live || row.Credential == "" || row.ReloginBy.IsZero() {
 		return ""
 	}
-	return a.text("savedAuthDeadline") + ": " + row.ReloginBy.In(time.Local).Format(localDateTimeSeconds)
+	return a.text("savedAuthDeadline") + ": " + row.ReloginBy.In(time.Local).Format(layout)
 }
 
 // savedLoginExpired reports a stale saved login, or an expiring one whose
@@ -907,7 +914,11 @@ func (a *App) savedLoginExpired(row Account) bool {
 }
 
 func (a *App) savedExpiryDescription(row Account) string {
-	if deadline := a.reloginDeadlineLabel(row); deadline != "" {
+	return a.savedExpiryText(row, localDateTimeSeconds)
+}
+
+func (a *App) savedExpiryText(row Account, layout string) string {
+	if deadline := a.reloginDeadlineText(row, layout); deadline != "" {
 		return deadline
 	}
 	if row.Tool == "codex" {
@@ -920,15 +931,23 @@ func (a *App) savedExpiryDescription(row Account) string {
 }
 
 func (a *App) credentialCheckedLabel(row Account) string {
+	return a.credentialCheckedText(row, localDateTimeSeconds)
+}
+
+func (a *App) credentialCheckedText(row Account, layout string) string {
 	at := retainedManagementTime(row.SavedAuthObservedAt, a.accountObservedAt)
 	if !a.live || row.Credential == "" || at.IsZero() {
 		return ""
 	}
-	return a.savedCredentialCheckedLabel(at)
+	return a.savedCredentialCheckedText(at, layout)
 }
 
 func (a *App) savedCredentialCheckedLabel(at time.Time) string {
-	return a.text("authCheckedAt") + ": " + at.Local().Format(localDateTimeSeconds)
+	return a.savedCredentialCheckedText(at, localDateTimeSeconds)
+}
+
+func (a *App) savedCredentialCheckedText(at time.Time, layout string) string {
+	return a.text("authCheckedAt") + ": " + at.Local().Format(layout)
 }
 
 func (a *App) codexLoginLabel(row Account) string {
@@ -943,6 +962,10 @@ func (a *App) codexLoginLabel(row Account) string {
 }
 
 func (a *App) loginStatusDescription(row Account) string {
+	return a.loginStatusText(row, localDateTimeSeconds)
+}
+
+func (a *App) loginStatusText(row Account, layout string) string {
 	status := a.text("authSessionState")
 	if !a.live {
 		return status
@@ -955,7 +978,7 @@ func (a *App) loginStatusDescription(row Account) string {
 		if row.LiveFileStatus == quotaLiveFileSampled {
 			evidence = a.text("quotaLiveFileSampled")
 		}
-		status += " · " + evidence + " · " + at.Local().Format(localDateTimeSeconds)
+		status += " · " + evidence + " · " + at.Local().Format(layout)
 	}
 	return status
 }

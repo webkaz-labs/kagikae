@@ -92,8 +92,9 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 	checkAvailable := a.savedAuthAvailable(row.key())
 	heading := a.text("authSnapshot")
 	status := a.credentialSummary(row)
-	deadline := a.savedExpiryDescription(row)
-	checked := a.credentialCheckedLabel(row)
+	// Body text uses the short time; the tooltip gives the exact one.
+	deadline, deadlineExact := a.savedExpiryText(row, localShortDateTime), a.savedExpiryDescription(row)
+	checked, checkedExact := a.credentialCheckedText(row, localShortDateTime), a.credentialCheckedLabel(row)
 	color := t.TextMuted
 	showingCheck := checkAvailable && a.savedAuth != nil && a.savedAuth.account == row.key()
 	if showingCheck {
@@ -101,7 +102,7 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 		heading = a.text("savedAuthResult")
 		checkedRow := Account{Tool: row.Tool, Credential: check.credential, ReloginBy: check.reloginBy}
 		status = a.credentialSummary(checkedRow)
-		deadline = a.savedExpiryDescription(checkedRow)
+		deadline, deadlineExact = a.savedExpiryText(checkedRow, localShortDateTime), a.savedExpiryDescription(checkedRow)
 		if check.status != "" {
 			status = a.text(check.status)
 			deadline = ""
@@ -111,14 +112,14 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 		}
 		checked = ""
 		if !check.checkedAt.IsZero() {
-			checked = a.savedCredentialCheckedLabel(check.checkedAt)
+			checked, checkedExact = a.savedCredentialCheckedText(check.checkedAt, localShortDateTime), a.savedCredentialCheckedLabel(check.checkedAt)
 		}
 	}
 	if shared := a.sharedLoginDescription(row); shared != "" {
 		ui.Text(c, shared).FillWidth().FontSize(t.Rem(.8))
 	}
 	login := func() {
-		ui.Text(c, a.loginStatusDescription(row)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		timedText(c, a.loginStatusText(row, localShortDateTime), a.loginStatusDescription(row)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
 	managedLogin := a.live && row.Tool == "codex"
 	if managedLogin {
@@ -129,10 +130,10 @@ func (a *App) credentialDetail(c *ui.Context, row Account) {
 		summary.Role(ui.RoleStatus)
 	}
 	if deadline != "" {
-		ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.8))
+		timedText(c, deadline, deadlineExact).FillWidth().FontSize(t.Rem(.8))
 	}
 	if checked != "" {
-		ui.Text(c, checked).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		timedText(c, checked, checkedExact).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	}
 	if row.RequestAuthentication == quotaRequestAuthRejected {
 		rejection := ui.Text(c, a.text("quotaRowAuthRejected")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.Warning)

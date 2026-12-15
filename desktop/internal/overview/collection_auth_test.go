@@ -220,7 +220,7 @@ func TestQuotaRejectedCredentialPreservesSavedFreshness(t *testing.T) {
 		}
 		openAccountReadingDetails(t, a, view)
 		if !view.HasText(a.text("authSnapshot")+": "+a.text("authStale")) ||
-			!view.HasText(a.reloginDeadlineLabel(row)) || !view.HasText(a.text("authSessionState")) {
+			!view.HasText(a.reloginDeadlineText(row, localShortDateTime)) || !view.HasText(a.text("authSessionState")) {
 			t.Fatal("expanded rejection hid the saved login evidence or running-session status", view.Texts())
 		}
 		texts := view.Texts()
@@ -745,7 +745,7 @@ func TestQuotaLiveFileSampleRequiresNewResponse(t *testing.T) {
 				t.Fatalf("file response failed to preserve its time or asserted an active managed login: %q", auth)
 			}
 			responseLabel := a.Accounts[0].Usage.Observation.At.Local().Format("01/02 15:04")
-			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel, auth} {
+			for _, want := range []string{tc.label, tc.forecastLabel, a.text("quotaObservationDetails"), responseLabel, a.loginStatusText(a.Accounts[0], localShortDateTime)} {
 				if !view.HasText(want) {
 					t.Fatalf("missing detail text %q", want)
 				}
@@ -875,8 +875,8 @@ func TestQuotaRetainedSavedCredentialKeepsObservation(t *testing.T) {
 			a.detailOpen = true
 			view := ui.NewTesterWith(a.View, 450, 1000, ui.TesterOptions{})
 			openAccountReadingDetails(t, a, view)
-			checked := "Saved credential checked: " + snapshot.ObservedAt.Local().Format("2006-01-02 15:04:05")
-			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), checked, a.reloginDeadlineLabel(a.Accounts[0])} {
+			checked := "Saved credential checked: " + snapshot.ObservedAt.Local().Format("01/02 15:04")
+			for _, text := range []string{a.text("authSnapshot") + ": " + a.text("authExpiring"), checked, a.reloginDeadlineText(a.Accounts[0], localShortDateTime)} {
 				if !view.HasText(text) {
 					t.Fatal("saved observation lost its scope/time", text)
 				}

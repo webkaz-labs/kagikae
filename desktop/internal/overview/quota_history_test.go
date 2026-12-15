@@ -35,7 +35,7 @@ func TestAccountDetailShowsSavedTrendAndDatedEstimateWithoutLiveResponse(t *test
 		!row.QuotaHistory[0].latestReset().Equal(latestReset) {
 		t.Fatalf("the decoder did not keep saved forecast history independent from previous-period selection: %+v", row)
 	}
-	view := ui.NewTesterWith(func(c *ui.Context) { a.quotaDetail(c, row, now, true) }, 320, 220,
+	view := ui.NewTesterWith(func(c *ui.Context) { a.quotaDetail(c, row, now) }, 320, 220,
 		ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
 	for _, want := range []string{"7d · 50% 使用", "5h · 10% 使用", "観測時点 · 上限目安 ~1h", "観測1件"} {
 		if !view.HasText(want) {
@@ -118,7 +118,7 @@ func TestQuotaDetailsSavedTrendUsesMatchingCacheBounds(t *testing.T) {
 			},
 		}},
 	}
-	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 240)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 240)
 	const label = "5h · 30% used"
 	const guide = "The dotted guide shows even use from 0% at the start to 100% at reset."
 	item, ok := view.Access(label)
@@ -143,7 +143,7 @@ func TestQuotaDetailsEvenUseGuideForExpiredReading(t *testing.T) {
 		Observation: &Observation{Delivery: "local_file", TimeBasis: "unknown", RecordedAt: quotaRecordTime{Time: observed}},
 		Windows:     []Window{{ID: "five_hour", Minutes: 300, Used: 30, ResetsAt: observed.Add(time.Hour)}},
 	}}
-	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 240)
+	view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 240)
 	item, ok := view.Access("5h · 30% used")
 	const guide = "The dotted guide shows even use from 0% at the start to 100% at reset."
 	if !ok || !strings.Contains(item.Description, guide) {
@@ -177,7 +177,7 @@ func TestQuotaDetailsSavedTrendRequiresConsistentResets(t *testing.T) {
 				LatestResetsAt: quotaRecordTime{Time: reset.Add(tc.drift)},
 				Trend:          forecastTrend{{at: testNow.Add(-time.Minute), used: 30}},
 			}}}
-			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 200)
+			view := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 200)
 			item, ok := view.Access("5h · 30% used")
 			if !ok || strings.Contains(item.Description, a.text("quotaEvenUseGuide")) != tc.wantGuide {
 				t.Fatalf("saved trend has the wrong guide description: %+v", item)

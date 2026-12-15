@@ -285,7 +285,7 @@ func quotaUsageColor(t *ui.Theme, used float64) ui.Color {
 	if used >= 100 {
 		return t.Danger
 	}
-	if used >= 80 {
+	if used >= nearLimitPercent {
 		return t.Warning
 	}
 	return t.Success

@@ -284,7 +284,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 	observedAt := testNow.Add(-48 * time.Hour)
 	reset5, reset7 := testNow.Add(-time.Hour), testNow.Add(-24*time.Hour)
 	const dayAndMinute = time.DateOnly + " 15:04"
-	observedStamp, reset5Stamp, reset7Stamp := observedAt.Local().Format(dayAndMinute), reset5.Local().Format(dayAndMinute), reset7.Local().Format(dayAndMinute)
+	reset5Stamp, reset7Stamp := reset5.Local().Format(dayAndMinute), reset7.Local().Format(dayAndMinute)
 	reset5Day, reset7Day := reset5.Local().Format(time.DateOnly), reset7.Local().Format(time.DateOnly)
 	for _, tc := range []struct {
 		name     string
@@ -353,12 +353,16 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 			if err := tt.Click(accountDisclosure(t, tt, "claude / main").Name); err != nil {
 				t.Fatal(err)
 			}
-			if tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+" · 5h 100% · 7d 84%") {
-				t.Fatal("detail must initially summarize the previous periods", tt.Texts())
+			if !tt.HasText(a.text("sourceCache")) || !tt.HasText(a.text("previousReading")+" · 5h 100% · 7d 84%") {
+				t.Fatal("detail must initially summarize the previous periods with their source", tt.Texts())
+			}
+			asOf, found := tt.Access(fmt.Sprintf(a.text("usageAsOf"), observedAt.Local().Format("01/02 15:04")))
+			if !found || asOf.Description != observedAt.Local().Format("2006-01-02 15:04:05") {
+				t.Fatalf("the reading note lost its date or exact time: %+v", asOf)
 			}
 			openAccountReadingDetails(t, a, tt)
 			texts = strings.Join(tt.Texts(), " ")
-			for _, want := range []string{observedStamp, reset7Stamp, reset5Stamp, a.text("sourceCache"), a.text("recordedReset")} {
+			for _, want := range []string{reset7Stamp, reset5Stamp, a.text("sourceCache"), a.text("recordedReset")} {
 				if !strings.Contains(texts, want) {
 					t.Fatalf("expanded detail lost full source/original date %q: %s", want, texts)
 				}

@@ -157,8 +157,8 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 		t.Fatalf("keyboard could not reveal the exact expiry in the drawer: %+v (viewport %v)", detail, viewport.Bounds)
 	}
 	observed := testNow.Add(-22 * time.Minute).Local()
-	age, found := view.Access(a.text("age") + ": 22m · " + observed.Format("01/02 15:04"))
-	if !found || age.Description != observed.Format("2006-01-02 15:04") {
+	age, found := view.Access(fmt.Sprintf(a.text("usageAsOf"), observed.Format("01/02 15:04")))
+	if !found || age.Description != observed.Format("2006-01-02 15:04:05") || !view.HasText(fmt.Sprintf(a.text("usageAgo"), "22m")) {
 		t.Fatal("reading age lost its full accessible timestamp", age)
 	}
 	view.Key(0, ui.KeyEscape)
@@ -188,12 +188,12 @@ func TestLongAccountDetailLeavesRoomForQuotaAtMinimumSize(t *testing.T) {
 	if !ok || body.Bounds.H < 55 {
 		t.Fatalf("the account heading crowded out the detail body: %v", body.Bounds)
 	}
-	if first, ok := view.AccessByRole(ui.RoleHeading, "5h · 残り 84%"); !ok || first.Offscreen {
+	// The 7d period at 95% is near its limit, so it comes first.
+	if first, ok := view.AccessByRole(ui.RoleHeading, "7d · 残り 5%"); !ok || first.Offscreen {
 		t.Fatal("first quota reading is hidden")
 	}
-	view.Scroll(body.Bounds.X+body.Bounds.W/2, body.Bounds.Y+body.Bounds.H/2, 0, 60)
-	view.Frame()
-	if second, ok := view.AccessByRole(ui.RoleHeading, "7d · 残り 5%"); !ok || second.Offscreen {
+	second := scrollToDetailItem(t, app, view, "5h · 残り 84%")
+	if first, _ := view.AccessByRole(ui.RoleHeading, "7d · 残り 5%"); second.Bounds.Y <= first.Bounds.Y {
 		t.Fatal("scrolling cannot reach the second quota reading")
 	}
 }
@@ -272,7 +272,7 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if !a.detailOpen || a.selected != "codex/side" || !tt.Focused(drawerHeading(a)) {
 		t.Fatal("selection did not open focused detail")
 	}
-	if node := accountDisclosure(t, tt, "codex / side"); !node.Expanded || !strings.Contains(node.Name, "5h 100%") || tt.HasText("Source: remembered reading") {
+	if node := accountDisclosure(t, tt, "codex / side"); !node.Expanded || !strings.Contains(node.Name, "5h 100%") || !tt.HasText("Source: remembered reading") {
 		t.Fatal("account did not expose its expanded state, usage value, or source")
 	}
 	heading, ok := tt.AccessByRole(ui.RoleHeading, drawerHeading(a))
@@ -791,7 +791,8 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 						t.Fatal("expanded evidence repeated list meters")
 					}
 					for _, label := range recorded {
-						if !tt.HasText(label) {
+						// The reset cell puts the label and the date on their own lines.
+						if !tt.HasText(a.text("recordedReset")) || !tt.HasText(strings.TrimPrefix(label, a.text("recordedReset")+" ")) {
 							t.Fatalf("expanded evidence lost the recorded reset: %q", label)
 						}
 					}
@@ -915,10 +916,12 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, w := range row.Usage.Windows {
-			reset := a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.localResetTime(w.ResetsAt, true)
-			bounds, found := tt.Find(reset)
-			if !found || bounds.X < 0 || bounds.X+bounds.W > float32(width) || bounds.H <= 0 {
-				t.Fatalf("%d DIP detail lost the reset for %s: %v", width, windowName(w), bounds)
+			for _, reset := range []string{fmt.Sprintf(a.text("usageResetIn"), duration(w.ResetsAt.Sub(now))), a.localResetTime(w.ResetsAt, true)} {
+				scrollToDetailItem(t, a, tt, reset)
+				bounds, found := tt.Find(reset)
+				if !found || bounds.X < 0 || bounds.X+bounds.W > float32(width) || bounds.H <= 0 {
+					t.Fatalf("%d DIP detail lost the reset for %s: %v", width, windowName(w), bounds)
+				}
 			}
 		}
 		tt.Key(0, ui.KeyEscape)

@@ -181,7 +181,7 @@ func TestDisplayAgeKeepsPeriodEvidenceSeparate(t *testing.T) {
 	if update := a.quotaRowUpdate(row, testNow); update.icon != "" {
 		t.Fatalf("a due refresh must not show a previous-reading indicator: %+v", update)
 	}
-	detail := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow, true) }, 450, 320)
+	detail := ui.NewTester(func(c *ui.Context) { a.quotaDetail(c, row, testNow) }, 450, 320)
 	if _, ok := detail.AccessByRole(ui.RoleHeading, "7d · 62% used"); !ok {
 		t.Fatalf("the detail must show observed usage while a refresh is due: %v", detail.Texts())
 	}

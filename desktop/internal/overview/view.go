@@ -1141,13 +1141,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 			a.accountDetailHeading(c, row, false)
 		}
 		a.claudeLoginMismatchDetail(c, *row)
-		if len(currentWindows(*row, now)) == 0 && (len(past) > 0 || !hasStatuslinePeriod) {
-			ui.Text(c, a.summary(*row, now)).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		}
-		if advice := row.currentLaunchAdvice(now); advice != nil {
-			ui.Text(c, a.launchAdviceDetail(advice)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
-		a.quotaDetail(c, *row, now, !showHeading)
+		a.quotaDetail(c, *row, now)
 		evidence := func() {
 			if update := a.quotaRowUpdate(*row, now); update.reason != "" && row.RequestAuthentication != quotaRequestAuthRejected {
 				ui.Text(c, update.text()).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -1160,66 +1154,10 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 					ui.Text(c, detail).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			}
-			if row.Usage != nil && len(row.Usage.Windows) > 0 {
-				localFile := row.Usage.Source == "local"
-				source := "sourceCache"
-				observedAt := row.Usage.ObservedAt
-				replayAt := row.Usage.claudeReplayReceivedAt()
-				if replayAt.After(now) {
-					replayAt = time.Time{}
-				}
-				if localFile {
-					source = "sourceLocal"
-				} else if o := row.Usage.Observation; o != nil && !o.AppServerReceivedAt.IsZero() {
-					source = "sourceAppServer"
-					observedAt = o.AppServerReceivedAt.Time
-				} else if responseAt := row.quotaResponseAt(now); !responseAt.IsZero() {
-					source = "sourceProvider"
-					observedAt = responseAt
-					if row.Usage.Source == "app_server" {
-						source = "sourceAppServer"
-					} else if row.LiveFileStatus == quotaLiveFileSampled {
-						source = "quotaLiveFileSampled"
-					}
-				} else if !replayAt.IsZero() {
-					observedAt = replayAt
-				}
-				age := a.text("ageUnknown")
-				instant := ""
-				if !observedAt.IsZero() {
-					local := observedAt.Local()
-					const fullTimeLayout = localDateTimeMinutes
-					layout := "01/02 15:04"
-					if len(past) > 0 || row.RequestAuthentication == quotaRequestAuthRejected {
-						layout = fullTimeLayout
-					} else {
-						instant = local.Format(fullTimeLayout)
-					}
-					if !row.Usage.recordedAt().IsZero() {
-						age = a.quotaEvidenceTime(row.Usage, layout)
-						instant = a.quotaRecordingTimeDetails(row.Usage)
-					} else if localFile {
-						age = a.quotaEvidenceTime(row.Usage, layout) + " · " + a.text("ageUnknown")
-					} else {
-						age = a.text("age") + ": " + duration(now.Sub(observedAt)) + " · " + local.Format(layout)
-						if !replayAt.IsZero() {
-							instant = a.quotaEvidenceTime(row.Usage, localDateTimeSeconds)
-						}
-					}
-				}
-				ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).Children(func() {
-					ui.Text(c, a.text(source)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-					ageLabel := ui.Text(c, age).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-					if instant != "" {
-						ageLabel.Tooltip(instant)
-					}
-					if a.displayReadingStale(*row, currentWindows(*row, now), now) {
-						ui.Text(c, a.text("stale")).Bold().FontSize(t.Rem(.8)).TextColor(t.Warning)
-					}
-				})
-			} else if !hasStatuslinePeriod {
+			if (row.Usage == nil || len(row.Usage.Windows) == 0) && !hasStatuslinePeriod {
 				ui.Text(c, a.text("noReadingHint")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
+			a.responseTimeLine(c, *row, now)
 			if !a.live {
 				_, credential, _ := a.quotaAuthLabel(*row)
 				if credential != "" {
@@ -1248,7 +1186,9 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 				}
 			}
 		}
+		label := a.text("accountReadingDetails")
 		if a.forecastDetail.event != "" {
+			sectionHeading(c, label)
 			evidence()
 			return
 		}
@@ -1256,31 +1196,34 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 		section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1))
 		open := ui.Local(section, "open", func() bool { return false })
 		section.Children(func() {
+			// The section heading is the disclosure's trigger.
+			var disclosure ui.CollapsibleParts
+			ui.Row(c).FillWidth().Role(ui.RoleHeading).Level(3).Children(func() {
+				disclosure = ui.CollapsibleBase(c, open)
+				trigger := disclosure.Trigger.Label(label).FocusBind(&a.focusTarget, key).
+					AlignItems(ui.Center).Gap(t.Space(1)).Padding(t.Space(1)).Radius(t.Radius)
+				if trigger.Hovered() {
+					trigger.Background(t.SurfaceHover)
+				}
+				trigger.Children(func() {
+					ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180 + 90*disclosure.Progress()).AccessHidden(true)
+					ui.Text(c, label).Bold().FontSize(t.Rem(.85))
+				})
+				if *open {
+					trigger.OnShortcut(0, ui.KeyEscape, func() {
+						if c.ShortcutRepeated() {
+							return
+						}
+						if showHeading {
+							*open = false
+						} else {
+							a.closeAccountDrawer(c)
+						}
+					})
+				}
+			})
 			if a.savedAuthAvailable(row.key()) {
 				a.savedAuthAction(c, row.key(), open)
-			}
-			disclosure := ui.CollapsibleBase(c, open)
-			label := a.text("accountReadingDetails")
-			trigger := disclosure.Trigger.Label(label).FocusBind(&a.focusTarget, key).
-				AlignItems(ui.Center).Gap(t.Space(1)).Padding(t.Space(1)).Radius(t.Radius)
-			if trigger.Hovered() {
-				trigger.Background(t.SurfaceHover)
-			}
-			trigger.Children(func() {
-				ui.Icon(c, actionIcons["back"]).Size(12, 12).Rotate(180 + 90*disclosure.Progress()).AccessHidden(true)
-				ui.Text(c, label).FontSize(t.Rem(.85))
-			})
-			if *open {
-				trigger.OnShortcut(0, ui.KeyEscape, func() {
-					if c.ShortcutRepeated() {
-						return
-					}
-					if showHeading {
-						*open = false
-					} else {
-						a.closeAccountDrawer(c)
-					}
-				})
 			}
 			disclosure.Panel(evidence).FillWidth().Gap(t.Space(1))
 		})

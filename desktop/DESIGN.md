@@ -205,11 +205,13 @@ Acceptance checks:
   needs action is also named in words on the name line, in the warning color,
   so the state does not rest on color alone: "Re-login needed"
   (「再ログインが必要」) for a stale login, a pending re-login approval or a
-  Codex login that must sign in again, "Approval needed" (「承認が必要」) for a
-  row that offers the one-step Chrome approval, "Expiring" (「期限間近」),
-  followed by the deadline's date when known, for an expiring saved credential,
-  and the short state word otherwise. A rejected quota request alone gets no
-  word; its own indicator stays. The words take the place of the warning icon,
+  Codex login that must sign in again, "Expiring" (「期限間近」), followed by
+  the deadline's date when known, for an expiring saved credential, and the
+  short state word otherwise. "Approval needed" (「承認が必要」) takes precedence
+  on a row that offers the one-step Chrome approval; the replaced badge moves
+  into its tooltip. A Codex row names its server login and leaves the saved
+  deadline to details, and a rejected quota request alone gets no word; its
+  own indicator stays. The words take the place of the warning icon,
   so the row keeps its height and its columns; neutral login states keep the
   info icon.
   The card fits its contents up to the space available in the lower half. It

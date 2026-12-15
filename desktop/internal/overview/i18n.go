@@ -703,6 +703,7 @@ var messages = map[string][2]string{
 	"savedAuthDeadline":                {"Saved expiry estimate", "保存済み認証の期限目安"},
 	"savedAuthCompactExpiring":         {"Expiring", "期限間近"},
 	"rowReloginNeeded":                 {"Re-login needed", "再ログインが必要"},
+	"rowApprovalNeeded":                {"Approval needed", "承認が必要"},
 	"savedAuthRoutesNote":              {"The saved credentials have expired, but this account stays usable: kae use, kae run -s and managed launches with kae run claude use its managed login.", "保存済み認証は期限切れですが、kae use、kae run -s、kae run claude での管理起動は管理ログインを使うため、このアカウントは引き続き使えます。"},
 	"savedAuthNoEstimate":              {"No saved expiry estimate", "保存済み認証の期限目安なし"},
 	"authDeadlineUnavailable":          {"No expiry estimate", "期限の目安なし"},

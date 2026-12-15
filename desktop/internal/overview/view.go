@@ -666,12 +666,27 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 	})
 }
 
-// rowAuthWarningWord is the account row's word for a login that needs action,
-// so the warning does not rest on color alone (DESIGN.md § Overview rows).
-func (a *App) rowAuthWarningWord(badge string) string {
+// rowAuthWarningWord is the name line's word for a login that needs action, so
+// the row's warning does not rest on color alone (desktop/DESIGN.md, overview
+// rows). A badge-less row gets a word only for an approval or an expiring saved
+// credential: a rejected quota request alone keeps its own indicator.
+func (a *App) rowAuthWarningWord(row Account, badge string) string {
 	switch badge {
 	case a.text("savedAuthStale"), a.text("reloginAction"), a.text("codexLoginRequired"):
 		return a.text("rowReloginNeeded")
+	case a.text("savedAuthExpiring"):
+		return a.text("savedAuthCompactExpiring")
+	case "", a.text("authUnknown"):
+		switch {
+		case a.claudeApprovalDue(row):
+			return a.text("rowApprovalNeeded")
+		case savedCredentialForReloginWarning(row) == "expiring":
+			if row.ReloginBy.IsZero() {
+				return a.text("savedAuthCompactExpiring")
+			}
+			return a.text("savedAuthCompactExpiring") + " " + row.ReloginBy.Local().Format("01/02")
+		}
+		return ""
 	}
 	return badge
 }
@@ -972,6 +987,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						}
 						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help)
 					}
+					authWord := func(text string, color ui.Color, help string) {
+						ui.Text(c, text).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(help)
+					}
 					if badge != "" && badge != a.text("authUnknown") && !savedAuthExpired {
 						color := t.Warning
 						if dated && a.live && (usesClaudeSharedLoginForWarning(row) || !a.ordinaryClaudeRowDeadline(row).IsZero()) ||
@@ -980,17 +998,19 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						}
 						switch {
 						case dated:
-							ui.Text(c, badge).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
+							authWord(badge, color, authDescription)
 						case a.live && badge == a.text("codexLoginSignedIn"):
 							ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
 						case color == t.Warning:
-							ui.Text(c, a.rowAuthWarningWord(badge)).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(authDescription)
+							authWord(a.rowAuthWarningWord(row, badge), color, authDescription)
 						default:
 							ui.Icon(c, actionIcons["info"]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
 						}
 					}
-					if (badge == "" || badge == a.text("authUnknown")) && !savedAuthExpired && a.reloginRowWarns(row) {
-						ui.Text(c, a.text("rowReloginNeeded")).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(t.Warning).Tooltip(a.credentialDescription(row))
+					if badge == "" || badge == a.text("authUnknown") {
+						if word := a.rowAuthWarningWord(row, badge); word != "" {
+							authWord(word, t.Warning, a.credentialDescription(row))
+						}
 					}
 					if indicator != "" {
 						color := t.TextMuted

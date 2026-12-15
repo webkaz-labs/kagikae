@@ -711,11 +711,11 @@ tooltip marks recorded limits and includes the account, window, date and time.
 The default mode shows reached windows with their resets and available conditional
 estimates. A recent local reading at 100% with a known reset can also appear as
 **100% recorded** for its account. When limits and estimates both appear,
-**Next estimate** shows the shortest estimate and its window. Each row shows
-the time until its window resets; an estimate that falls before the reset is
-marked **Limit before reset**, and a percentage from 80% is emphasized without
-changing the order. Its tooltip
+**Next estimate** shows the shortest estimate and its window. Its tooltip
 explains the same-pace condition. Select it to jump to that row.
+Each row shows the time until its window resets; an estimate that falls before
+the reset is marked **Limit before reset**, and a percentage from 80% is
+emphasized without changing the order.
 From an account's inline details, select its estimate to open the same window in
 the outlook. Close the outlook to return to the estimate in the account details.
 Account details show remaining capacity, the reset, and the observed usage
@@ -1409,6 +1409,7 @@ CLIの予測を各アカウントの応答受信時刻から経過した時間�
 到達済みの枠とリセット、数値の目安がある枠を確認できます。アカウントを確認できた直近の端末内記録も、
 使用率が 100% でリセット時刻が分かれば「記録 100%」と表示します。両方がある場合は「次の上限目安」に
 最短の目安と枠が表示されます。ポインタを重ねると、今のペースが続く場合の目安だと確認できます。選ぶと該当する行に移動します。
+各行には窓のリセットまでの時間を表示し、リセットより前に上限に達する見込みの目安には「リセット前に上限」と表示します。使用率が 80% 以上なら、並び順を変えずに強調します。
 一覧から開いたアカウント詳細で上限の目安を選ぶと、見通しの同じ枠に移動します。見通しを閉じるとアカウント詳細に戻ります。
 アカウント詳細では、枠ごとの残量、リセット、使用率の推移を確認できます。上限に達した枠、リセット前に上限に達する見込みの枠、使用が 80% 以上の枠の順に並びます。
 通常の予測に必要な履歴が揃う前でも、使用率の増加を観測できれば上限までの概算を表示します。

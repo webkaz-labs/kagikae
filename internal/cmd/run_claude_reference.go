@@ -19,24 +19,22 @@ import (
 // then narrows the plan to its identity artifacts, which the run backs up. With
 // private, the child runs in the login's directory, so it takes the leases of a
 // shared-config launch and prepares that directory as the launch does
-// (docs/ADAPTERS.md § Claude shared-config launch); otherwise it holds the native
-// lease shared. It returns the login directory, "" without a claude plan, and the
-// release of what it holds.
+// (docs/ADAPTERS.md § Claude shared-config launch; the caller holds the claude
+// isolation lifecycle reader); otherwise it holds the native lease shared. It
+// returns the login directory, "" without a claude plan, and the release of what
+// it holds.
 func (app *App) adoptRunClaudeReference(ctx context.Context, opts commonOpts, plans []toolPlan, private bool) (string, func(), error) {
+	adopt := app.adoptRunClaudeLogin
+	if private {
+		adopt = func(ctx context.Context, account string) (string, func(), error) {
+			return app.prepareRunClaudeHome(ctx, opts, account)
+		}
+	}
 	for i, plan := range plans {
 		if plan.Tool != constants.ToolClaude {
 			continue
 		}
-		var dir string
-		var release func()
-		var err error
-		if private {
-			dir, release, err = app.prepareRunClaudeHome(ctx, opts, plan.Account)
-		} else {
-			var entry envDir
-			entry, release, err = app.claudeManagedAdoption(ctx, plan.Account)
-			dir = entry.dir
-		}
+		dir, release, err := adopt(ctx, plan.Account)
 		if err != nil {
 			return "", nil, err
 		}
@@ -45,6 +43,13 @@ func (app *App) adoptRunClaudeReference(ctx context.Context, opts commonOpts, pl
 		return dir, release, nil
 	}
 	return "", func() {}, nil
+}
+
+// adoptRunClaudeLogin holds account's native lease shared and resolves its
+// selected managed login, checked as a switch checks it; the release ends the lease.
+func (app *App) adoptRunClaudeLogin(ctx context.Context, account string) (string, func(), error) {
+	entry, release, err := app.claudeManagedAdoption(ctx, account)
+	return entry.dir, release, err
 }
 
 // prepareRunClaudeHome takes the leases of a shared-config launch of account,

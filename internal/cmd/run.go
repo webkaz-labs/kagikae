@@ -870,8 +870,8 @@ func (app *App) envModeEnv(ctx context.Context, be secret.Backend, tool, account
 func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets []runTarget, childCmd []string) (int, error) {
 	childEnv := []string{runAccountEnv(targets)}
 	// userConfig is the user's own CLAUDE_CONFIG_DIR, which a claude child keeps.
-	// Without one the child runs in its managed login's directory, so Claude keeps
-	// its account record there and not in ~/.claude.json.
+	// Without one (private) the child runs in its managed login's directory, so
+	// Claude keeps its account record there and not in ~/.claude.json.
 	var claudeTarget, userConfig string
 	for _, target := range targets {
 		if target.Tool != constants.ToolClaude {
@@ -897,6 +897,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		userConfig = global.Getenv(isolationEnvVar(constants.ToolClaude))
 		break
 	}
+	private := userConfig == ""
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)
 	if err != nil {
 		return 0, err
@@ -918,6 +919,16 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	for i, plan := range plans {
 		tools[i] = plan.Tool
 	}
+	// A claude child in its login's directory takes the leases of a shared-config
+	// launch, whose isolation lifecycle reader comes before the tool locks in the
+	// global order (docs/ARCHITECTURE.md § Locking).
+	if claudeTarget != "" && private {
+		lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
+		if err != nil {
+			return 0, err
+		}
+		defer releaseLocks(lifecycle)
+	}
 	// The lock is held for the entire child run: shared mode mutates the live
 	// credential store, so a concurrent switch would corrupt the restore.
 	locks, err := app.acquireLocks(tools)
@@ -932,7 +943,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	}
 	// A claude child runs on the account's managed login, held under its lease for the
 	// child run, and the claude plan keeps only the identity artifacts the backup holds.
-	loginDir, releaseLease, err := app.adoptRunClaudeReference(ctx, opts, plans, userConfig == "")
+	loginDir, releaseLease, err := app.adoptRunClaudeReference(ctx, opts, plans, private)
 	if err != nil {
 		return 0, err
 	}
@@ -945,7 +956,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	if loginDir != "" {
 		// Only the user's own directory holds a record the run may have to put back:
 		// the login's directory keeps the child's record away from ~/.claude.json.
-		if userConfig != "" {
+		if !private {
 			identitySpecs = plans[slices.IndexFunc(plans, func(plan toolPlan) bool { return plan.Reference != "" })].Specs
 		}
 		// A claude child takes the login through --settings, which wins over the real
@@ -956,12 +967,12 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		}
 		childEnv = append(childEnv, entry.env(loginDir, os.Getpid())...)
 		credential, config := credentialEnvVar(constants.ToolClaude), isolationEnvVar(constants.ToolClaude)
-		if userConfig == "" {
+		if private {
 			// In place of a kae home the caller's environment may name.
 			childEnv = append(childEnv, config+"="+loginDir)
 		}
 		scope := claudeRunScope(claudeTarget, func(key string) string {
-			if key == credential || (key == config && userConfig == "") {
+			if key == credential || (key == config && private) {
 				return loginDir
 			}
 			return app.Env.Getenv(key)

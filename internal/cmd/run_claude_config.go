@@ -56,12 +56,17 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 			return finish(opts, err)
 		}
 	}
+	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
+	if err != nil {
+		return finish(opts, err)
+	}
+	defer releaseLocks(lifecycle)
 	launch, err := app.acquireClaudeLaunchLeases(ctx, target.Account, relink)
 	if err != nil {
 		return finish(opts, err)
 	}
 	defer launch.release()
-	nativeApp, lifecycle, runLeases, prepare, parallel := launch.native, launch.lifecycle, launch.leases, launch.prepare, launch.parallel
+	nativeApp, runLeases, prepare, parallel := launch.native, launch.leases, launch.prepare, launch.parallel
 
 	// Resolved under the account's native lease, which a rename of the
 	// account holds exclusively: a renamed account's login stays where its
@@ -151,12 +156,12 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 }
 
 // claudeLaunchLeases is what a Claude shared-config launch holds while its child
-// runs: the isolation lifecycle readers, then the account's run lock and native
-// lease. prepare reports that both leases are exclusive, so the launch may prepare
-// the home; native is app scoped to the canonical data directory.
+// runs after the claude isolation lifecycle reader: the account's run lock and
+// native lease. prepare reports that both leases are exclusive, so the launch may
+// prepare the home; native is app scoped to the canonical data directory.
 type claudeLaunchLeases struct {
 	native            *App
-	lifecycle, leases []*lock.Lock
+	leases            []*lock.Lock
 	prepare, parallel bool
 }
 
@@ -165,27 +170,23 @@ func (l claudeLaunchLeases) release() {
 	for i := len(l.leases) - 1; i >= 0; i-- {
 		l.leases[i].Close()
 	}
-	releaseLocks(l.lifecycle)
 }
 
 // acquireClaudeLaunchLeases takes the leases of a shared-config launch of account
-// (docs/ADAPTERS.md § Claude shared-config launch). It prefers the exclusive side
-// for preparation and, unless exclusive asks for it alone, falls back to the shared
-// side when another launch of the account holds the native lease. kae run -s takes
-// the same leases for its claude child (run_claude_reference.go).
+// (docs/ADAPTERS.md § Claude shared-config launch). The caller holds the claude
+// isolation lifecycle reader, which comes first in the global lock order
+// (docs/ARCHITECTURE.md § Locking). It prefers the exclusive side for preparation
+// and, unless exclusive asks for it alone, falls back to the shared side when
+// another launch of the account holds the native lease. kae run -s takes the same
+// leases for its claude child after its tool locks (run_claude_reference.go).
 func (app *App) acquireClaudeLaunchLeases(ctx context.Context, account string, exclusive bool) (claudeLaunchLeases, error) {
 	nativeApp, err := app.withCanonicalClaudeData(ctx)
-	if err != nil {
-		return claudeLaunchLeases{}, err
-	}
-	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 	if err != nil {
 		return claudeLaunchLeases{}, err
 	}
 	parallel := app.claudeRunAllowsParallel()
 	runLock, prepare, err := app.acquireClaudeSharedRun(ctx, account, exclusive || !parallel)
 	if err != nil {
-		releaseLocks(lifecycle)
 		return claudeLaunchLeases{}, err
 	}
 	native, err := nativeApp.acquireClaudeNativeLease(ctx, account, !prepare, false)
@@ -201,10 +202,9 @@ func (app *App) acquireClaudeLaunchLeases(ctx context.Context, account string, e
 	}
 	if err != nil {
 		runLock.Close()
-		releaseLocks(lifecycle)
 		return claudeLaunchLeases{}, err
 	}
-	return claudeLaunchLeases{native: nativeApp, lifecycle: lifecycle, leases: []*lock.Lock{runLock, native}, prepare: prepare, parallel: parallel}, nil
+	return claudeLaunchLeases{native: nativeApp, leases: []*lock.Lock{runLock, native}, prepare: prepare, parallel: parallel}, nil
 }
 
 func claudeSharedRunArgs(child []string) ([]string, error) {

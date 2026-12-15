@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -19,7 +20,7 @@ var testScreens = []struct {
 	scale float32
 }{{450, 1}, {360, 1}, {360, 1.5}}
 
-// 切替の確認は、重要な影響を注意の帯に、常駐プロセスを表（対象／現状／計画）に出し、
+// 切替の確認は、重要な影響を注意の帯に、常駐プロセスを表（対象／現在／計画）に出し、
 // 再起動の長い説明は計画の詳細へ置く（DESIGN.md の compact review）。
 func TestQuickSwitchReviewPutsImpactsInABandAndResidentsInATable(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
@@ -71,7 +72,7 @@ func TestQuickSwitchReviewPutsImpactsInABandAndResidentsInATable(t *testing.T) {
 	}
 }
 
-// 適用後の表は、現状の列を「適用前の確認」、計画の列を「結果」と呼ぶ。
+// 適用後の表は、現在の列を「適用前」、計画の列を「結果」と呼ぶ。
 func TestQuickSwitchResultTableNamesTheStateBeforeApplying(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
 		for _, view := range testScreens {
@@ -89,7 +90,7 @@ func TestQuickSwitchResultTableNamesTheStateBeforeApplying(t *testing.T) {
 			before, result := a.text("residentColumnBefore"), a.text("residentColumnResult")
 			observed, outcome := a.text("residentObserved:present"), a.text("residentOutcome:opted_out")
 			if view.width >= 440 && view.scale <= 1 {
-				if !tt.HasText(before) || !tt.HasText(result) || !tt.HasText(observed) || !tt.HasText(outcome) || tt.HasText(a.text("residentColumnCurrent")) {
+				if !tt.HasText(before) || !tt.HasText(result) || !tt.HasText(observed) || !tt.HasText(outcome) || slices.Contains(tt.Texts(), a.text("residentColumnCurrent")) {
 					t.Fatalf("%s: the applied table lacks its columns or one row: %v", where, tt.Texts())
 				}
 			} else if !tt.HasText(before+": "+observed) || !tt.HasText(result+": "+outcome) {

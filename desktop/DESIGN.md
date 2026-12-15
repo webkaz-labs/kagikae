@@ -152,7 +152,7 @@ Acceptance checks:
   With an unknown reset, bind selection and return focus to the originating
   client response.
   Give a current reached window's known reset emphasis in account details,
-  with its countdown and local date together in the period's reset cell.
+  with its countdown and local date together in the period card's reset line.
   The event detail's Back icon names the outlook with a compact visible label
   and a full accessibility label.
   From an event detail, Back or Escape restores the event if the same period
@@ -1153,7 +1153,7 @@ use that helper. English text is unchanged.
   list, not joined items: `claude / main`, a session and its topic, a
   session and its subagents (either order), a location and its session id, a
   group and its kind, a scope and its project, a mode and its profile, the
-  session reference fields, and the table column name 予測／状態.
+  session reference fields.
 - Nouns listed inside one item use `listSeparator` (` · ` in English, `・` in
   Japanese), as in 入力要求・実行失敗. Code does not write the middle dot as a
   literal, and a catalog string joins its items with 、.
@@ -1482,7 +1482,7 @@ and appears separately from current forecasts. When the reset-period chart below
 shows the same window, the chart already plots those readings: omit the saved
 segment and put its historical estimate on one line under that chart, only when
 the saved segment ends in the chart's reset period. The estimate's tooltip
-gives its recording time. The period's row or card then leaves out its short unavailable state, so the
+gives its recording time. The period's card then leaves out its short unavailable state, so the
 period shows a single estimate statement; the reason stays in the period's
 tooltip, accessibility description and the forecast conditions disclosure. A rejected authentication or a reason from a
 failed, refreshing, waiting or inactive reading is not folded and keeps its
@@ -1612,10 +1612,11 @@ authentication. The regrouping removes none of the information.
   line. The second is the reset in its short form, the countdown and the
   local date, weekday and time joined with 「・」 (「3h0m 後・11/16 月 21:00」),
   with the exact time in the tooltip and the accessible description, then the
-  status word of a period that is not normal. A period with a limit estimate
-  has its estimate action under the two lines; without one, the short word of
-  a failed, refreshing, waiting or inactive reading is there in the warning
-  color. There is no used-percentage
+  status word of a period near its limit. A period with a limit estimate has
+  its estimate action under the two lines; opened from Outlook, the selected
+  period shows the estimate as text (「上限目安 ~1h28m」) instead. Without an
+  estimate, the short word of a failed, refreshing, waiting or inactive
+  reading is there in the warning color. There is no used-percentage
   line or bar: the remaining capacity states it, and the heading's accessible
   description ends with the usage (「48%（使用 52%）」). At standard text size,
   where the window is at least 440 points wide, two periods sit side by side;
@@ -1630,10 +1631,13 @@ authentication. The regrouping removes none of the information.
 
   | Tier | Condition | Status word | Order within the tier |
   |---|---|---|---|
-  | 0 | 100% in a fresh reading | At limit (「上限」) | original order |
-  | 1 | an estimate, numeric or rough, reaches the limit before the reset | Limit before reset (「リセット前に上限」) | nearest limit first |
+  | 0 | 100% in a fresh reading | none (the attention band says it) | original order |
+  | 1 | an estimate, numeric or rough, reaches the limit before the reset | none (the attention band says it) | nearest limit first |
   | 2 | 80% used or more in a reading that is not stale | Near limit (「上限に近い」) | most used first |
-  | 3 | otherwise | none (Normal, 「正常」, is not shown) | 5h, then 7d |
+  | 3 | otherwise | none | 5h, then 7d |
+
+  The attention band always reports tiers 0 and 1, so only a period near its
+  limit has a status word on its card.
 
   A stale reading never enters tiers 0 to 2, so it keeps its original order. A
   stale reading, a failed read or a rejected authentication does not move a
@@ -1690,7 +1694,7 @@ authentication. The regrouping removes none of the information.
   the lead's words at its start. An item with nothing to say is skipped, so the
   description never opens with an empty sentence. An unconfirmed early reset
   gives its stale value and its unconfirmed value as two items, each with its
-  own observation time. This covers the reading note, the reset cells, the client response
+  own observation time. This covers the reading note, the card reset lines, the client response
   time, the saved and shared login times (in Reading and authentication and in
   Management), the previous windows, remembered periods and statusline
   readings in Reading and authentication, the launch times of Claude

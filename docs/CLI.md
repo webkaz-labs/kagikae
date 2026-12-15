@@ -3038,8 +3038,21 @@ the profile is ready but background browser login is off), and
 selected login and did not renew it (a `refreshed` or
 `refresh_unconfirmed` row carries no rejection); the text status then says the login is no longer valid and
 names `kae relogin claude <account>`.
+`signed_out_unverified` marks an `unavailable` row whose official status
+reported the selected login signed out without the evidence that records a
+rejection (below); the text status says the login may be signed out and names
+the same re-login. `reference_stale` marks a row whose account the real user
+settings reference names, or the real-home binding record names, at a
+generation other than the selected one: the re-render after a re-login could
+not update it, so ordinary terminals still read the earlier login. The pass
+only reports it and changes no settings; the text status names
+`kae use claude <account>`, which points the settings at the selected login.
+A row carries one reason, in this order: `login_rejected`,
+`signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
 `login_expires_at` is the Claude shared-config login deadline the pass read
-through official Claude Code. Codex rows have none: the Codex check reads the
+through official Claude Code. A `reference_stale` row omits it: the selected
+generation's deadline is not the deadline of the login ordinary terminals
+read, and kae reads no other generation's item to learn that one. Codex rows have none: the Codex check reads the
 access token deadline, not the end of the sign-in. `job_stopped_reason`
 (`job_binding_stale`) and `job_stopped_at` keep the job's last stop until its
 next completed pass. Rows of accounts no longer registered are left out. The
@@ -3099,7 +3112,19 @@ selected login (the `rejected` state of the
 managed login estimate in
 [Claude shared-config relogin](#claude-shared-config-relogin)), which counts
 as due before its deadline. A rejected login skips the official status
-read. The job uses the official browser login, checks
+read. When the official status of the selected login reports `loggedIn`
+false, the pass records a provider rejection, as a managed renewal does, and
+continues as for any rejected login only when all of these hold: the status
+names the selected generation as its `configDirectory`; the Keychain item
+revision the pass read before the status is the same after it, which also
+shows that the login Keychain was usable and the item exists; and that
+revision is newer than the latest revision kae recorded for the generation
+([DATA-MODEL.md](DATA-MODEL.md#claude-login-revisions)). Claude Code
+rewrites the item when it signs a login out, while a status that merely could
+not read the item leaves it unchanged. A client that prints the status and
+then exits non-zero counts the same. Otherwise the row is `unavailable` with
+`signed_out_unverified`. The check reads nothing from the Keychain beyond the
+reads the pass made before. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
 the same account is idle and maintenance remains enabled. When the browser
 requires user action, the job waits for named relogin and skips repeat
@@ -3591,9 +3616,12 @@ login is still selected: kae recorded the rejection with the selected
 generation's publication and Keychain item revision, and a newly selected
 generation or a sign-in that rewrites the item ends it. The listing shows
 **No longer valid** in the cell and, after the table, that the account's
-login is no longer valid with `kae relogin claude <account>`. Today only a
-managed renewal that sees Claude Code sign the login out records a rejection
-(see `--renew-managed` below); quota reads do not observe one.
+login is no longer valid with `kae relogin claude <account>`. A managed
+renewal that sees Claude Code sign the login out records a rejection (see
+`--renew-managed` below), and so does the automatic Claude pass when the
+official status reports the selected login signed out under the conditions of
+[Automatic login maintenance](#automatic-login-maintenance); quota reads do
+not observe one.
 `unverified` means the stored observation or its current binding could not
 be verified. Its optional `reason` can be `shared_selection_unverified`
 (could not verify the selected account or login route), `observation_unusable`
@@ -5925,6 +5953,24 @@ named after a hash of the macOS security session, so parallel sessions keep
 separate answers and a callback starts `security` at most once a minute per
 session. A check that fails without exit 36 adds no warning. The warning
 changes neither the exit code nor what is recorded.
+
+The statusline also keeps the login the automatic Claude job maintains in
+view ([Automatic login maintenance](#automatic-login-maintenance)). It reads
+only the job's check record, within its 64 KiB limit, and the job's plist by
+`lstat`: no Keychain, lock or child process. It applies to the account the
+label names in an ordinary real-home session whose user settings name a
+managed login, a `kae run -s` child and a managed-login launch, and only
+while the job's plist exists. It appends one short note, the first that
+applies: the browser re-login waits for approval (`relogin_needed`); the
+login is no longer valid (`login_rejected`) or may be signed out
+(`signed_out_unverified`); the user settings still name the previous login
+(`reference_stale`, naming `kae use claude <account>`); the login ends
+within seven days; or the job has stopped. The job counts as stopped when its
+record holds a stop, or when neither the record nor the plist changed for 15
+minutes while the Mac has been up and awake for at least as long (boot and
+wake times from `sysctl`), so a Mac that slept is not reported. Every note
+but the settings one ends in `kae relogin claude <account>`. The Keychain and
+login-mismatch warnings take its place when they apply.
 
 When the process carries a managed per-account
 credential path or a `kae run -s` account and its local login identity agrees,

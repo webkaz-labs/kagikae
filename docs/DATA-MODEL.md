@@ -806,6 +806,11 @@ Desktop app's reads, neither write the file nor take its lock. The places of an
 account's credential store and of the ordinary login, and the `kae run -s`
 observer, come with those callers.
 
+The automatic Claude pass reads the file, without its lock, to tell a login
+Claude Code signed out from a status that could not read the item: only an
+item revision newer than the generation's latest entry counts as signed out
+([CLI.md](CLI.md#automatic-login-maintenance)).
+
 An entry is added only when the place's modification time or service differs
 from its latest entry, and each place keeps its latest eight entries. A busy
 lock or a failed write skips the entry without a warning; the file is a

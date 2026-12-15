@@ -730,10 +730,11 @@ func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuth
 
 // accountAuthWord is the word and warning flag the Management accounts table
 // gives an account. The Overview row's verdict decides it. Where the row says
-// nothing (a Codex saved credential, a row whose warnings come from elsewhere),
-// the CLI's own saved-credential judgment fills in, because Management is the
-// place for details: stale or expiring read like a Claude row, and a warning
-// color only when the inspector's re-login key would warn.
+// nothing about a Codex saved credential, the CLI's own saved-credential
+// judgment fills in, because Management is the place for details: stale or
+// expiring read like a Claude row, and a warning color only when the
+// inspector's re-login key would warn. A row whose warnings come from another
+// source, or from none, is not filled in (savedCredentialForReloginWarning).
 func (a *App) accountAuthWord(row Account) (word string, warn bool) {
 	if a.claudeApprovalDue(row) {
 		return a.text("rowApprovalNeeded"), true

@@ -844,13 +844,15 @@ account is the global selection. Rows keep the tool and name order and never ran
 accounts. The state word is the account's Overview row verdict, from the same
 function: "Approval needed" for the one-step approval, "Re-login needed" for a
 stale saved credential, a pending approval or a Codex login that must be
-repeated, "Expiring MM/DD" for an expiring saved credential outside Codex, and
+repeated, "Expiring MM/DD" (the date when known) for an expiring saved credential
+outside Codex, and
 the shared-login word for a Claude whose warnings come from the managed login.
-Where the Overview row says nothing (a Codex saved credential, a row whose
-warnings come from another source), the table fills in from the CLI's own
-saved-credential judgment, because Management is the place for details:
-stale reads "Re-login needed", expiring reads "Expiring MM/DD" (the same word
-for Codex), anything else "No expiry warning". A filled-in word takes the warning
+Where the Overview row says nothing about a Codex saved credential, the table
+fills in from the CLI's own saved-credential judgment, because Management is
+the place for details: stale reads "Re-login needed", expiring reads
+"Expiring MM/DD" (the same word for Codex), anything else "No expiry warning".
+A row whose warnings come from another source, or from none, is not filled in
+and reads "No expiry warning". A filled-in word takes the warning
 color only where the inspector's re-login key would warn, and a row with no
 warning source never shows a warning. Urgent words carry an icon, never an icon
 alone. The deadline column shows the saved deadline for every tool, or "No

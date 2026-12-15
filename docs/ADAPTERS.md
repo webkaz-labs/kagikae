@@ -1721,11 +1721,13 @@ Semantics describes. Only such a restore writes the empty value, which selects
 the ordinary login; the `real-home` record then names it, and kae treats it as
 its own.
 
-A process an ordinary Claude starts, kae included, carries that value in its
-environment. Checks whose Claude child gets an environment kae builds do not
-count it as an authentication override: the managed-store quota read, the
-selected login's deadline and revision checks, and managed renewal. The shared-config launch and
-`kae run -i --managed-login` pass their environment to Claude and still refuse it.
+A process an ordinary Claude starts, kae included, carries that value, or until
+that Claude's next turn the value it replaced, in its environment. While no
+`CLAUDE_CONFIG_DIR` is set, checks whose Claude child gets an environment kae
+builds do not count it as an authentication override: the managed-store quota
+read and the selected managed login's deadline and revision checks. The
+shared-config launch and `kae run -i --managed-login` pass their environment to
+Claude and still refuse it.
 
 The writer refuses (exit `10`) a settings file that is a link, that is not a
 regular file of the current user, that has another hard link, whose `env` is

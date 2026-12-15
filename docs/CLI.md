@@ -4694,10 +4694,11 @@ unselected and newly registered accounts. Set `KAE_QUOTA_CLAUDE_STORE=0`
 to skip this source. Request-free listings and local-only watch still use
 saved and local observations. The client and the login checks around it get an
 environment kae builds, so a `CLAUDE_SECURESTORAGE_CONFIG_DIR` that kae inherits
-from an ordinary Claude, the reference kae wrote into the real user settings
+from an ordinary Claude, the reference kae wrote into the real user settings or
+the value it replaced
 ([ADAPTERS.md](ADAPTERS.md#user-settings-reference) § User settings reference),
-does not stop this source, as when the menu-bar app is opened from a Claude
-terminal. Any other value, and any other authentication override in kae's
+does not stop this source while no `CLAUDE_CONFIG_DIR` is set, as when the
+menu-bar app is opened from a Claude terminal. Any other value, and any other authentication override in kae's
 environment, still does. This route accepts
 Claude Code 2.1.339 or later. The client runs the Agent SDK usage request in a new private
 configuration directory, with `CLAUDE_SECURESTORAGE_CONFIG_DIR` naming the

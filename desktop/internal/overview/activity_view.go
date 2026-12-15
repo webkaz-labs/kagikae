@@ -197,9 +197,11 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 			}
 			if a.current == nil && a.selected == nil {
 				a.attentionBand(c)
-			} else if counts := a.attentionText(); a.current == nil && a.returnToTool != nil && a.scenario == "claude-saved" && counts != "" {
+			} else if a.current == nil && a.returnToTool != nil && a.scenario == "claude-saved" {
 				// The Management tab has no caption line; keep the counts beside the details.
-				ui.Text(c, counts).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				if counts := a.attentionText(); counts != "" {
+					ui.Text(c, counts).FillWidth().FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				}
 			}
 		})
 		scroll := &a.listScroll

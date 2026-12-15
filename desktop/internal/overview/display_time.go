@@ -59,6 +59,15 @@ func secondsTime(at time.Time, form timeForm) string {
 	return at.Local().Format(timeLayoutOf(form))
 }
 
+// minuteLayout is the layout of a time written to the minute: the short form,
+// or the exact date and minute.
+func minuteLayout(form timeForm) string {
+	if form == shortForm {
+		return localShortDateTime
+	}
+	return localDateTimeMinutes
+}
+
 // minuteTime writes a shared-login or ordinary-deadline time: the short form,
 // or the exact date and minute.
 func minuteTime(at time.Time, form timeForm) string {

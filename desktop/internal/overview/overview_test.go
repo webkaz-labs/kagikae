@@ -882,12 +882,12 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 			shortRight = weekly.X
 		}
 		for _, reset := range []struct {
-			label, evidence string
-			period          ui.Rect
-			right           float32
+			label, countdown, exactDate string
+			period                      ui.Rect
+			right                       float32
 		}{
-			{"リセット 月 20:12", ("2h12m" + testSeparator(a.Japanese) + "2026-11-16 20:12"), short, shortRight},
-			{"リセット 木 22:00", ("3d4h" + testSeparator(a.Japanese) + "2026-11-19 22:00"), weekly, right},
+			{"リセット 月 20:12", "2h12m", "2026-11-16 20:12", short, shortRight},
+			{"リセット 木 22:00", "3d4h", "2026-11-19 22:00", weekly, right},
 		} {
 			box, found := tt.Find(reset.label)
 			if !found || box.W <= 0 || box.X < reset.period.X || box.X+box.W > reset.right ||
@@ -897,7 +897,7 @@ func TestReachedWindowResetFitsBesideAccountSwitch(t *testing.T) {
 			if width == 450 && (math.Abs(float64(box.Y-reset.period.Y)) > 1 || math.Abs(float64(used.Y-short.Y)) > 1) {
 				t.Fatalf("%q, percentage and period should share one line: reset=%v, value=%v, period=%v", reset.label, box, used, reset.period)
 			}
-			if !strings.Contains(account.Description, reset.evidence) {
+			if !strings.Contains(account.Description, reset.countdown+testSeparator(a.Japanese)) || !strings.Contains(account.Description, reset.exactDate) {
 				t.Fatalf("collapsed account lost the countdown or full reset date: %s", account.Description)
 			}
 		}
@@ -1548,7 +1548,11 @@ func TestAccountDisclosureKeepsComparisonGeometry(t *testing.T) {
 			}, testSeparator(a.Japanese))
 			view.Move(badgeBox.X+badgeBox.W/2, badgeBox.Y+badgeBox.H/2)
 			view.Advance(time.Second)
-			if !view.HasText(full) || !strings.Contains(row.Description, full) {
+			exactParts := strings.Join([]string{
+				a.text("savedAuthDeadline") + ": " + deadline.Format("2006-01-02 15:04:05"),
+				a.text("authCheckedAt") + ": " + testNow.Local().Format("2006-01-02 15:04:05"),
+			}, testSeparator(a.Japanese))
+			if !view.HasText(full) || !strings.Contains(row.Description, exactParts) {
 				t.Fatalf("missing exact deadline evidence: tooltip %t, row help %q", view.HasText(full), row.Description)
 			}
 			view.Move(0, 0)

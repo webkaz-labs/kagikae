@@ -245,6 +245,11 @@ func TestOutlookJumpsToEarliestEstimateBelowResets(t *testing.T) {
 	if !tt.HasText("claude / main") {
 		t.Fatal("shortcut must show its account before the estimate row is scrolled into view")
 	}
+	nextLine, hasNext := tt.Find("次の上限目安 ~18m")
+	targetLine, hasTarget := tt.Find("7d、claude / main")
+	if !hasNext || !hasTarget || nextLine.Y >= targetLine.Y {
+		t.Fatal("shortcut must read in two lines, the estimate above its window and account", tt.Texts())
+	}
 	shortcut, found := tt.AccessByRole(ui.RoleButton, jump)
 	if !found || !strings.Contains(shortcut.Description, condition) {
 		t.Fatal("shortcut accessibility description is missing the forecast condition", shortcut)
@@ -1140,10 +1145,14 @@ func TestForecastEventOpensItsWindowFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	const weeklyEvent = "claude / main、7d"
+	writeTestPNG(t, os.Getenv("KAE_OUTLOOK_RENDER_DIR"), "outlook-large-text", tt.Image())
 	heading, hasHeading := tt.AccessByRole(ui.RoleHeading, a.text("forecastOverview"))
 	shortcut, hasShortcut := tt.AccessByRole(ui.RoleButton, "次の上限目安 ~3h、7d、claude / main")
-	if !hasHeading || !hasShortcut || shortcut.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
-		t.Fatalf("at large text size, the shortcut must move below the heading: heading=%+v shortcut=%+v", heading, shortcut)
+	nextLine, hasNext := tt.Find("次の上限目安 ~3h")
+	targetLine, hasTarget := tt.Find("7d、claude / main")
+	if !hasHeading || !hasShortcut || !hasNext || !hasTarget || nextLine.Y >= targetLine.Y || shortcut.Bounds.X < heading.Bounds.X+heading.Bounds.W ||
+		shortcut.Bounds.X+shortcut.Bounds.W > 360 {
+		t.Fatalf("at large text size, the two-line shortcut must sit beside the heading inside the window: heading=%+v shortcut=%+v", heading, shortcut)
 	}
 	if err := tt.Click(weeklyEvent); err != nil {
 		t.Fatal(err)

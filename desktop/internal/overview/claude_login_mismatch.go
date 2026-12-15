@@ -73,17 +73,50 @@ func (a *App) claudeLoginMismatchBadge(finding *claudeLoginMismatch) string {
 
 // claudeLoginMismatchNotice is the menu bar line for the finding, or "".
 func (a *App) claudeLoginMismatchNotice() string {
+	finding := a.shownClaudeLoginMismatch()
+	if finding == nil {
+		return ""
+	}
+	return a.withReloginCommand(a.claudeLoginMismatchLine(finding, "claude/"+finding.account), finding)
+}
+
+// claudeLoginMismatchLine names the account the finding is about, then says
+// what it found.
+func (a *App) claudeLoginMismatchLine(finding *claudeLoginMismatch, account string) string {
+	return account + ": " + a.claudeLoginMismatchBadge(finding)
+}
+
+// withReloginCommand adds the finding's re-login command to a line when it has one.
+func (a *App) withReloginCommand(line string, finding *claudeLoginMismatch) string {
+	if finding.command == "" {
+		return line
+	}
+	return a.joinParts(line, finding.command)
+}
+
+// shownClaudeLoginMismatch is the finding while its account is listed, or nil.
+func (a *App) shownClaudeLoginMismatch() *claudeLoginMismatch {
 	finding := a.claudeLoginMismatch
 	if !a.live || finding == nil || !slices.ContainsFunc(a.Accounts, func(row Account) bool {
 		return row.Tool == "claude" && row.Name == finding.account
 	}) {
-		return ""
+		return nil
 	}
-	line := "claude/" + finding.account + ": " + a.claudeLoginMismatchBadge(finding)
-	if finding.command != "" {
-		line = a.joinParts(line, finding.command)
+	return finding
+}
+
+// claudeLoginMismatchWarning is the warning line above the account list; its
+// help is the menu bar line with the re-login command. The row keeps its badge.
+func (a *App) claudeLoginMismatchWarning() (notice, bool) {
+	finding := a.shownClaudeLoginMismatch()
+	if finding == nil {
+		return notice{}, false
 	}
-	return line
+	account := "claude / " + finding.account
+	return notice{
+		text: a.claudeLoginMismatchLine(finding, account), level: noticeWarning,
+		key: "claude-login-mismatch-notice", help: a.withReloginCommand(a.claudeLoginMismatchLine(finding, account), finding),
+	}, true
 }
 
 // claudeLoginMismatchDetail repeats the row's badge in its details with the

@@ -72,8 +72,15 @@ func TestClaudeLoginMismatchShowsOnRowAndCopiesRelogin(t *testing.T) {
 			if !overview.HasText(tc.badge) {
 				t.Fatalf("main's row lacks %q: %v", tc.badge, overview.Texts())
 			}
-			if strings.Count(strings.Join(overview.Texts(), "\n"), tc.badge) != 1 {
-				t.Fatalf("the badge is not on exactly one row: %v", overview.Texts())
+			// The row keeps its badge, and the band above the list names the account.
+			rows := 0
+			for _, text := range overview.Texts() {
+				if text == tc.badge {
+					rows++
+				}
+			}
+			if rows != 1 || !overview.HasText("claude / main: "+tc.badge) {
+				t.Fatalf("the badge is not on exactly one row, or the band lacks its line: %v", overview.Texts())
 			}
 			row := a.Accounts[0]
 			detail := ui.NewTester(func(c *ui.Context) { a.detail(c, &row, testNow, true) }, 450, 600)

@@ -262,42 +262,34 @@ func (a *App) previousWindowText(w Window, form timeForm) string {
 }
 
 func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
+	return a.nextWeeklyResetHintIn(row, w, now, exactForm)
+}
+
+// nextWeeklyResetHintIn is nextWeeklyResetHint with its instant in form.
+func (a *App) nextWeeklyResetHintIn(row Account, w Window, now time.Time, form timeForm) string {
+	next, countdown, ok := a.nextWeeklyReset(row, w, now)
+	if !ok {
+		return ""
+	}
+	return a.joinParts(a.text("estimatedNextReset"), countdown, a.resetTime(next, form))
+}
+
+// nextWeeklyReset is the estimated next reset of a weekly window whose reset
+// has passed, with its countdown.
+func (a *App) nextWeeklyReset(row Account, w Window, now time.Time) (next time.Time, countdown string, ok bool) {
 	const week = 7 * 24 * time.Hour
 	// Claude's documented weekly cadence is fixed. Its five-hour window starts on use.
 	if row.Tool != "claude" || w.ID != "seven_day" || w.Minutes != int(week/time.Minute) ||
 		!w.resetElapsed(now) {
-		return ""
+		return time.Time{}, "", false
 	}
-	next := w.ResetsAt.Add(week)
+	next = w.ResetsAt.Add(week)
 	if !next.After(now) {
-		return ""
+		return time.Time{}, "", false
 	}
-	countdown := strings.Replace(compactDuration(next.Sub(now)), "d0h", "d", 1)
+	countdown = strings.Replace(compactDuration(next.Sub(now)), "d0h", "d", 1)
 	if a.Japanese {
 		countdown = japaneseResetDuration(countdown)
 	}
-	return a.joinParts(a.text("estimatedNextReset"), countdown, a.exactMinuteTime(next))
-}
-
-func (a *App) previousDescription(row Account, now time.Time, includeUsage bool) string {
-	windows := pastWindows(row, now)
-	if len(windows) == 0 {
-		return ""
-	}
-	description := a.text("previousPeriodHint")
-	for _, w := range windows {
-		description = a.joinParts(description, a.windowName(w)+": ")
-		if includeUsage {
-			description += a.previousWindowText(w, exactForm)
-		} else {
-			description += a.recordedResetDescription(w.ResetsAt, exactForm)
-		}
-		if hint := a.nextWeeklyResetHint(row, w, now); hint != "" {
-			description = a.joinParts(description, hint)
-		}
-	}
-	if !row.Usage.ObservedAt.IsZero() {
-		description = a.joinParts(description, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
-	}
-	return description
+	return next, countdown, true
 }

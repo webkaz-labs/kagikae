@@ -103,31 +103,34 @@ func (a *App) usageNotices(row Account, periods []detailPeriod, current []Window
 		return 0
 	})
 	var notices []notice
+	if a.savedAuthExpiredAt(row, now) {
+		notices = append(notices, notice{text: a.text("usageNoticeSavedAuthExpired"), level: noticeDanger})
+	}
 	for _, p := range bySeverity {
 		name, reset := a.windowName(p.window), p.window.ResetsAt
 		switch p.tier {
 		case tierReached:
 			if reset.After(now) {
-				notices = append(notices, notice{fmt.Sprintf(a.text("usageNoticeReached"), name, duration(reset.Sub(now))), noticeDanger})
+				notices = append(notices, notice{text: fmt.Sprintf(a.text("usageNoticeReached"), name, duration(reset.Sub(now))), level: noticeDanger})
 			} else {
-				notices = append(notices, notice{fmt.Sprintf(a.text("usageNoticeReachedUnknownReset"), name), noticeDanger})
+				notices = append(notices, notice{text: fmt.Sprintf(a.text("usageNoticeReachedUnknownReset"), name), level: noticeDanger})
 			}
 		case tierBeforeReset:
 			key := "usageNoticeBeforeReset"
 			if p.eta == 0 {
 				key = "usageNoticeRoughBeforeReset"
 			}
-			notices = append(notices, notice{fmt.Sprintf(a.text(key), name, compactDuration(p.limitAt.Sub(now)), duration(reset.Sub(now))), noticeWarning})
+			notices = append(notices, notice{text: fmt.Sprintf(a.text(key), name, compactDuration(p.limitAt.Sub(now)), duration(reset.Sub(now))), level: noticeWarning})
 		}
 	}
 	readFailed := a.text("forecastAttentionReadFailed")
 	if row.RequestAuthentication == quotaRequestAuthRejected {
-		notices = append(notices, notice{a.text("usageNoticeAuthRejected"), noticeWarning})
+		notices = append(notices, notice{text: a.text("usageNoticeAuthRejected"), level: noticeWarning})
 	} else if slices.ContainsFunc(periods, func(p detailPeriod) bool { return p.attention == readFailed }) {
-		notices = append(notices, notice{a.text("usageNoticeReadFailed"), noticeWarning})
+		notices = append(notices, notice{text: a.text("usageNoticeReadFailed"), level: noticeWarning})
 	}
 	if a.displayReadingStale(row, current, now) {
-		notices = append(notices, notice{a.text("usageNoticeStale"), noticeWarning})
+		notices = append(notices, notice{text: a.text("usageNoticeStale"), level: noticeWarning})
 	}
 	return notices
 }

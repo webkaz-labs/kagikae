@@ -167,15 +167,20 @@ func testSeparator(japanese bool) string {
 	return " · "
 }
 
-func TestPreviousDescriptionTakesNoSeparatorAfterTheJapaneseSentence(t *testing.T) {
+func TestPreviousItemsTakeNoSeparatorAfterTheJapaneseSentence(t *testing.T) {
 	a := testApp()
 	a.Japanese = true
 	row := Account{Tool: "claude", Name: "main", Usage: &Reading{Windows: []Window{{ID: "five_hour", Minutes: 300, Used: 40, ResetsAt: testNow.Add(-time.Hour)}}}}
 	reset := testNow.Add(-time.Hour).Local()
 	want := "記録上のリセット時刻を過ぎました。現在の残量は不明です。詳細で記録の日時とリセット日時を確認できます。5h: 前回の記録 40%、記録上のリセット " +
 		reset.Format("2006-01-02 15:04") + " " + string([]rune("日月火水木金土")[reset.Weekday()])
-	if got := a.previousDescription(row, testNow, true); got != want {
-		t.Errorf("previousDescription = %q, want %q", got, want)
+	var sentences []string
+	for _, item := range a.previousItems(row, testNow, true) {
+		sentences = append(sentences, item.write(exactForm))
+	}
+	// The hint ends with 。, so the window follows it directly; each item is a sentence.
+	if got := a.sentences(sentences...); got != want+"。" {
+		t.Errorf("previous items = %q, want %q", got, want+"。")
 	}
 }
 

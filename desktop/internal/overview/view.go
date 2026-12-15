@@ -211,8 +211,7 @@ func (a *App) View(c *ui.Context) {
 		} else if a.forecastOpen {
 			a.forecastPanel(c, now, forecastEvents)
 		} else {
-			a.claudePlaintextMovedNotice(c)
-			a.claudePlaintextWarning(c)
+			a.listNoticeBand(c)
 			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				a.virtualAccounts(c, now, shared)
 			})
@@ -745,6 +744,38 @@ func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuth
 	return rowAuthWord{text: badge, icon: "info", shown: true}
 }
 
+// rowLogin is what an Overview row says about its login: a pending approval,
+// the saved-credential expiry line, and the login word of rowAuthPresentation.
+// The row draws from it and rowDescription leads with it, so they agree.
+type rowLogin struct {
+	approval, expired bool
+	badge             string // the row's login badge
+	auth              rowAuthWord
+}
+
+func (a *App) rowLoginState(row Account, badge string, dated bool) rowLogin {
+	return rowLogin{
+		approval: a.claudeApprovalDue(row),
+		expired:  badge == a.text("savedAuthExpired"),
+		badge:    badge,
+		auth:     a.rowAuthPresentation(row, badge, dated),
+	}
+}
+
+// lead is the login state the row names in words, most important first, or "".
+// An icon alone is no word, so a row that shows only an icon has no lead.
+func (l rowLogin) lead(a *App) string {
+	switch {
+	case l.approval:
+		return a.text("rowApprovalNeeded")
+	case l.expired:
+		return l.badge
+	case l.auth.shown && l.auth.warn && l.auth.icon == "":
+		return l.auth.text
+	}
+	return ""
+}
+
 // accountAuthWord is the word and warning flag the Management accounts table
 // gives an account. The Overview row's verdict decides it. Where the row says
 // nothing about a Codex saved credential, the CLI's own saved-credential
@@ -832,11 +863,7 @@ func (a *App) quotaAuthText(row Account, form timeForm) (label, description stri
 	if a.live && usesClaudeSharedLoginForWarning(row) {
 		return a.sharedLoginCompact(row), a.credentialText(row, form), true
 	}
-	state, deadline := savedCredentialForReloginWarning(row), row.ReloginBy
-	if !a.live {
-		fixture := a.fixture.auth[row.key()]
-		state, deadline = fixture.state, fixture.by
-	}
+	state, deadline := a.savedAuthWarningState(row)
 	switch state {
 	case "stale":
 		label = a.text("savedAuthStale")
@@ -878,16 +905,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	authEligible := a.reloginGuideAvailable(row)
 	identity := row.Tool + " / " + row.Name
 	label := identity
-	var details []string
 	advice := row.currentLaunchAdvice(now)
 	if advice != nil && advice.Reason == "selected" {
 		label = a.joinParts(label, a.text("launchCandidate"))
 	}
 	update := a.quotaRowUpdate(row, now)
 	indicator := update.text(a.separator())
-	if indicator != "" {
-		details = append(details, indicator)
-	}
 	marked := globalMarked(row)
 	effective := marked && row.GlobalMode != "unknown" &&
 		(row.GlobalMode != "isolated" || row.IsolatedAccount == row.Name)
@@ -898,95 +921,26 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	}
 	if marked {
 		label = a.joinParts(label, selectionLabel)
-		if row.GlobalMode == "" {
-			details = append(details, a.text("globalRecorded"))
-		}
 	}
 	label = a.joinParts(label, a.summary(row, now))
 	mismatch := a.claudeLoginMismatchFor(row)
-	if mismatch != nil {
-		details = append(details, a.claudeLoginMismatchBadge(mismatch))
-	}
 	badge, authDescription, dated := a.quotaAuthLabel(row)
-	savedAuthExpired := badge == a.text("savedAuthExpired")
-	if authDescription != "" {
-		details = append(details, authDescription)
-	}
-	hasForecast := false
-	old := a.readingStale(row, now)
+	login := a.rowLoginState(row, badge, dated)
 	windows := currentWindows(row, now)
-	for _, window := range windows {
-		details = append(details, a.windowName(window)+" "+a.resetDescription(window, now, a.displayWindowStale(row, window, now)))
-		if estimate := a.numericForecast(row, window, now); estimate != "" {
-			details = append(details, a.windowName(window)+" "+estimate)
-			hasForecast = true
-		} else {
-			note := a.currentForecastNote(row, window, now, old)
-			status := note.label
-			if status == "" {
-				status = a.compactForecastLabel(a.currentForecastState(row, window, now, old))
-			}
-			if status != "" {
-				details = append(details, a.windowName(window)+" "+status)
-			}
-			if note.refreshAfter > 0 && !c.WindowHidden() {
-				c.After(note.refreshAfter)
-			}
+	description, refreshAfter := a.rowDescription(row, now, indicator, marked, login)
+	if !c.WindowHidden() {
+		for _, after := range refreshAfter {
+			c.After(after)
 		}
-	}
-	if hasForecast {
-		details = append(details, a.text("conditionalPace"))
-	}
-	const readingTimeLayout = localDateTimeMinutes
-	previous := a.previousDescription(row, now, len(windows) > 0)
-	if previous != "" {
-		details = append(details, previous)
-	} else if len(windows) == 0 && !expectsOverviewPeriods(row) {
-		details = append(details, a.text("quotaUnsupported"))
-	} else if len(windows) > 0 && (a.live || old) && !row.Usage.ObservedAt.IsZero() && indicator == "" {
-		details = append(details, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
-	}
-	for _, id := range overviewMissingPeriods(row, windows, now) {
-		if reset := row.Usage.conflictReset(id); reset.After(now) {
-			details = append(details, a.windowName(Window{ID: id})+" "+a.statuslineConflictHint(row, id, now))
-		} else if period, known := row.rememberedPeriod(id); !known || !period.visibleAt(now) {
-			details = append(details, a.windowName(Window{ID: id})+" "+a.text("unknown"))
-		}
-	}
-	if f := row.openStatuslinePeriod(now); f != nil && (len(windows) > 0 || len(pastWindows(row, now)) > 0) {
-		details = append(details, a.statuslinePeriodDescription(f, exactForm))
-	}
-	for _, period := range row.rememberedPeriods {
-		if !period.visibleAt(now) {
-			continue
-		}
-		description := a.rememberedQuotaDescription(period, now, exactForm)
-		if !period.ResetsAt.After(now) {
-			if period.ResetsAt.After(period.at) {
-				description = a.joinParts(a.text("quotaResetElapsed"), description)
-			}
-			if hint := a.nextWeeklyResetHint(row, period.Window, now); hint != "" {
-				description = a.joinParts(description, hint)
-			}
-		}
-		details = append(details, a.windowName(period.Window)+" "+description)
 	}
 	sharedOnly := len(windows) == 0 && row.Tool == "claude" && a.currentSharedClaudeQuota(now) != nil
-	if sharedOnly {
-		details = append(details, a.text("claudeSharedOnlyHint"))
-	}
 	expanded := a.detailOpen && rowKey == a.selected
 	if a.live && row.RequestAuthentication == quotaRequestAuthRejected && row.Usage != nil &&
 		len(row.Usage.Windows) > 0 && !row.Usage.ObservedAt.IsZero() {
-		readingTime := a.quotaEvidenceTime(row.Usage, readingTimeLayout)
-		indicator = a.joinParts(indicator, readingTime)
-		if previous == "" {
-			details = append(details, readingTime)
-		}
+		indicator = a.joinParts(indicator, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
 	}
 	if badge != a.text("quotaLiveFileAuthCompact") && a.hasFileQuotaAuthentication(row, now) {
 		fileSource := a.text("quotaLiveFileSampled")
-		details = append(details, fileSource)
 		if indicator == "" {
 			indicator = fileSource
 			update.icon = "check"
@@ -1071,7 +1025,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		})
 		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
 			MinHeight(overviewActionSize).Padding(t.Space(.75), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
-			FocusBind(&a.focusTarget, "account:"+rowKey).Description(a.joinParts(details...)).
+			FocusBind(&a.focusTarget, "account:"+rowKey).Description(description).
 			HandleInput(ignoreRepeatedActivation)
 		if rowKey == a.selected {
 			button.Bind(&a.selectedAccountButton)
@@ -1104,23 +1058,22 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					if stale && !staleInIndicator {
 						help := a.text("stale")
 						if !row.Usage.ObservedAt.IsZero() {
-							help = a.joinParts(help, a.quotaEvidenceTime(row.Usage, readingTimeLayout))
+							help = a.joinParts(help, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
 						}
 						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help)
 					}
 					authWord := func(text string, color ui.Color, help string) {
 						ui.Text(c, text).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(help)
 					}
-					approval := a.claudeApprovalDue(row)
-					if approval {
+					if login.approval {
 						help := authDescription
 						if badge != "" && badge != a.text("authUnknown") {
 							help = badge + "\n" + help
 						}
 						authWord(a.text("rowApprovalNeeded"), t.Warning, help)
 					}
-					if !approval {
-						shown := a.rowAuthPresentation(row, badge, dated)
+					if !login.approval {
+						shown := login.auth
 						color := t.Warning
 						if !shown.warn {
 							color = t.TextMuted
@@ -1157,7 +1110,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
 				})
-				if savedAuthExpired {
+				if login.expired {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Tooltip(authDescription).Children(func() {
 						ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
 						ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))

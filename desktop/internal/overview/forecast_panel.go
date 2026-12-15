@@ -360,18 +360,22 @@ func (a *App) forecastNextAction(c *ui.Context, event limitEvent) {
 		eta, _ = a.roughQuotaLimitLabel(event.eta, event.window.ResetsAt.Sub(a.Now()))
 		basis = a.text("forecastRoughBasis")
 	}
-	value := a.joinParts(a.text("forecastNext")+" "+eta, window)
+	// The button reads in two lines: the estimate, then its window and account.
+	estimate := a.text("forecastNext") + " " + eta
 	account := strings.Replace(event.account, "/", " / ", 1)
-	label := a.joinParts(value, account)
+	target := a.joinParts(window, account)
+	label := a.joinParts(estimate, target)
 	hint := a.joinParts(a.text("forecastJumpToEstimate"), basis)
 	ui.ButtonBase(c).MaxWidthPercent(100).MinWidth(0).Radius(t.Radius).Padding(t.Space(1)).Background(t.SurfaceHover).
 		Label(label).Description(hint).Tooltip(label+"\n"+basis).
 		FocusBind(&a.focusTarget, forecastNextKey).OnClick(func() {
 		a.forecastRevealKey = event.key
 	}).Children(func() {
-		ui.Row(c).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-			ui.Text(c, value).Shrink(0).FontSize(t.Rem(.8)).Bold().TextColor(t.Text).AccessHidden(true)
-			ui.Text(c, account).MinWidth(t.Rem(5.5)).MaxWidthPercent(100).SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+			ui.Column(c).Shrink(1).Gap(t.Space(.25)).Children(func() {
+				ui.Text(c, estimate).Shrink(0).FontSize(t.Rem(.8)).Bold().TextColor(t.Text).AccessHidden(true)
+				ui.Text(c, target).MinWidth(t.Rem(5.5)).MaxWidthPercent(100).SingleLine().FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+			})
 			ui.Icon(c, actionIcons["back"]).Size(14, 14).Shrink(0).Rotate(-90).TextColor(t.TextMuted).AccessHidden(true)
 		})
 	})

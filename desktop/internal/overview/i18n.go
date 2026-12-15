@@ -528,10 +528,13 @@ var messages = map[string][2]string{
 	"usageNoticeReachedUnknownReset":     {"%s: Limit reached. Reset time unknown.", "%s: 上限に達しています。リセット時刻は不明です。"},
 	"usageNoticeBeforeReset":             {"%s: Limit expected in about %s, before the reset in %s.", "%s: 約 %s で上限に達する見込みです。リセットは %s 後です。"},
 	"usageNoticeRoughBeforeReset":        {"%s: Roughly %s until the limit, before the reset in %s.", "%s: 概算で約 %s で上限に達する見込みです。リセットは %s 後です。"},
+	"usageNoticeSavedAuthExpired":        {"The saved credentials have expired.", "保存済み認証の期限が切れています。"},
 	"usageNoticeStale":                   {"Showing a stale reading.", "古い記録を表示しています。"},
 	"usageNoticeReadFailed":              {"The latest reading failed.", "最新の読み取りに失敗しました。"},
 	"usageNoticeAuthRejected":            {"The quota request was rejected (401).", "利用枠の取得で認証を拒否されました（401）。"},
 	"noticeMore":                         {"%d more", "ほか %d 件"},
+	"noticeFewer":                        {"Show fewer", "表示を減らす"},
+	"exactTimes":                         {"Exact times:", "正確な時刻:"},
 	"forecastLineCurrentPace":            {"%s, if the current pace continues", "%s（今のペースが続く場合）"},
 	"clientResponseTime":                 {"Client response received", "クライアントの応答受信時刻"},
 	"quotaClaudeReplayReceived":          {"Claude response originally received", "Claude の応答受信時刻（元の記録）"},
@@ -1184,6 +1187,27 @@ func joinParts(japanese bool, separator string, parts []string) string {
 			b.WriteString(separator)
 		}
 		b.WriteString(part)
+	}
+	return b.String()
+}
+
+// sentences writes each item as a sentence of its own: it ends with a full
+// stop unless it already does or is a heading that ends with a colon, and
+// English separates sentences with a space.
+func (a *App) sentences(items ...string) string {
+	end, space := ".", " "
+	if a.Japanese {
+		end, space = "。", ""
+	}
+	var b strings.Builder
+	for i, item := range items {
+		if i > 0 && (space != "" || strings.HasSuffix(items[i-1], ":")) {
+			b.WriteString(" ")
+		}
+		b.WriteString(item)
+		if !strings.HasSuffix(item, end) && !strings.HasSuffix(item, ":") {
+			b.WriteString(end)
+		}
 	}
 	return b.String()
 }

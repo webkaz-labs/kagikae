@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -15,12 +16,30 @@ type noticeLevel int
 const (
 	noticeWarning noticeLevel = iota
 	noticeDanger
+	// noticeInfo is a line that asks for no action; it ranks after the rest.
+	noticeInfo
 )
 
-// notice is one line of an attention band.
+// severityRank orders levels, most severe first.
+func (l noticeLevel) severityRank() int {
+	switch l {
+	case noticeDanger:
+		return 0
+	case noticeWarning:
+		return 1
+	}
+	return 2
+}
+
+// notice is one line of an attention band. A line with a key is its own status
+// region named by its text; help is then its description and tooltip, and
+// trailing draws controls after the text.
 type notice struct {
-	text  string
-	level noticeLevel
+	text     string
+	level    noticeLevel
+	key      string
+	help     string
+	trailing func()
 }
 
 // noticeBandLines is how many notices the band shows; it counts the rest.
@@ -29,33 +48,77 @@ const noticeBandLines = 2
 // noticeBand draws the notices, most severe first, as static text with an
 // icon on each line; color only reinforces the words.
 func (a *App) noticeBand(c *ui.Context, notices []notice) {
+	a.noticeBandIn(c, notices, false)
+}
+
+// noticeBandIn is noticeBand; with expandable, "N more" is a button that shows
+// the rest, for a band whose lines carry information found nowhere else. The
+// band orders its lines by severity, most severe first, whatever order they
+// come in, and stays closed while they all fit.
+func (a *App) noticeBandIn(c *ui.Context, notices []notice, expandable bool) {
 	if len(notices) == 0 {
 		return
 	}
+	notices = slices.SortedStableFunc(slices.Values(notices), func(x, y notice) int {
+		return x.level.severityRank() - y.level.severityRank()
+	})
 	t := c.Theme()
-	shown := notices[:min(len(notices), noticeBandLines)]
 	band := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(1.5)).Radius(t.Radius)
 	tintNoticeBand(c, band, notices[0].level)
+	open := ui.Local(band, "notices-open", func() bool { return false })
+	if len(notices) <= noticeBandLines {
+		*open = false
+	}
+	shown := notices[:min(len(notices), noticeBandLines)]
+	hidden := len(notices) - len(shown)
+	if *open {
+		shown = notices
+	}
 	band.Children(func() {
 		for i, n := range shown {
 			text := n.text
-			if i == len(shown)-1 && len(notices) > len(shown) {
-				text += " " + fmt.Sprintf(a.text("noticeMore"), len(notices)-len(shown))
+			if !expandable && i == len(shown)-1 && hidden > 0 {
+				text += " " + a.noticeMore(hidden)
 			}
-			color := noticeColor(c, n.level)
-			ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(1)).Children(func() {
-				ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).TextColor(color).AccessHidden(true)
+			icon := "warning"
+			if n.level == noticeInfo {
+				icon = "info"
+			}
+			key := c
+			if n.key != "" {
+				key = c.Key(n.key)
+			}
+			line := ui.Row(key).FillWidth().AlignItems(ui.Start).Gap(t.Space(1))
+			if n.key != "" {
+				line.Role(ui.RoleStatus).Label(n.text).Description(n.help).Tooltip(n.help)
+			}
+			line.Children(func() {
+				ui.Icon(c, actionIcons[icon]).Size(14, 14).Shrink(0).TextColor(noticeColor(c, n.level)).AccessHidden(true)
 				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.Text)
+				if n.trailing != nil {
+					n.trailing()
+				}
 			})
+		}
+		if expandable && len(notices) > noticeBandLines {
+			label := a.noticeMore(hidden)
+			if *open {
+				label = a.text("noticeFewer")
+			}
+			ui.Button(c.Key("notices-toggle"), label).AlignSelf(ui.Start).FontSize(t.Rem(.8)).
+				Expanded(*open).OnClick(func() { *open = !*open })
 		}
 	})
 }
+
+// noticeMore is the count of the lines a band does not show.
+func (a *App) noticeMore(n int) string { return fmt.Sprintf(a.text("noticeMore"), n) }
 
 // noticeColor is the icon color of a notice line; high contrast uses the text color.
 func noticeColor(c *ui.Context, level noticeLevel) ui.Color {
 	t := c.Theme()
 	switch {
-	case c.Preferences().HighContrast:
+	case c.Preferences().HighContrast, level == noticeInfo:
 		return t.Text
 	case level == noticeDanger:
 		return t.Danger
@@ -73,6 +136,8 @@ func tintNoticeBand(c *ui.Context, band ui.Element, level noticeLevel) {
 		band.Border(1, t.Text)
 	case level == noticeDanger:
 		band.Background(t.Danger.Alpha(.12))
+	case level == noticeInfo:
+		band.Background(t.SurfaceHover)
 	default:
 		band.Background(t.Warning.Alpha(.12))
 	}

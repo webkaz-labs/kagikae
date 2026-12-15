@@ -388,18 +388,23 @@ func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
 }
 
 func (a *App) statuslineConflictHint(row Account, id string, now time.Time) string {
+	return a.statuslineConflictHintIn(row, id, now, exactForm)
+}
+
+// statuslineConflictHintIn is statuslineConflictHint with its instants in form.
+func (a *App) statuslineConflictHintIn(row Account, id string, now time.Time, form timeForm) string {
 	conflict := row.Usage.windowConflict(id)
 	if conflict.isEarlyReset() {
-		if hint := a.earlyResetHint(conflict, now); hint != "" {
+		if hint := a.earlyResetHint(conflict, now, form); hint != "" {
 			return hint
 		}
 		if s := conflict.StaleReading; s != nil && !s.ResetsAt.IsZero() && !s.ResetsAt.After(now) {
-			return a.joinParts(a.text("earlyResetEnded"), a.recordedResetDescription(conflict.ResetsAt, exactForm))
+			return a.joinParts(a.text("earlyResetEnded"), a.recordedResetDescription(conflict.ResetsAt, form))
 		}
 		return a.text("unknown")
 	}
-	hint := a.joinParts(a.text("statuslineConflictHint"), a.recordedResetDescription(conflict.ResetsAt, exactForm))
-	if previous := a.lastStatuslineReading(row, conflict, now, true, exactForm); previous != "" {
+	hint := a.joinParts(a.text("statuslineConflictHint"), a.recordedResetDescription(conflict.ResetsAt, form))
+	if previous := a.lastStatuslineReading(row, conflict, now, true, form); previous != "" {
 		hint = a.joinParts(hint, previous)
 	}
 	return hint
@@ -408,15 +413,15 @@ func (a *App) statuslineConflictHint(row Account, id string, now time.Time) stri
 // earlyResetHint describes an unconfirmed early reset: the stale provider
 // reading with its observation and reset times, then the unconfirmed value and
 // why it is unconfirmed (PRODUCT.md § Early provider resets).
-func (a *App) earlyResetHint(conflict windowConflict, now time.Time) string {
+func (a *App) earlyResetHint(conflict windowConflict, now time.Time, form timeForm) string {
 	stale, unconfirmed, ok := conflict.earlyReset(now)
 	if !ok {
 		return ""
 	}
 	return a.text("earlyResetStale") + " " + usagePercent(stale.Used) + a.separator() + a.text("observed") + " " +
-		a.exactMinuteTime(conflict.StaleReading.ObservedAt) + a.separator() + a.recordedResetDescription(stale.ResetsAt, exactForm) + "\n" +
+		a.observedTime(conflict.StaleReading.ObservedAt, form) + a.separator() + a.recordedResetDescription(stale.ResetsAt, form) + "\n" +
 		fmt.Sprintf(a.text("earlyResetUnconfirmed"), usagePercent(unconfirmed.Used)) + a.separator() + a.text("observed") + " " +
-		a.exactMinuteTime(conflict.Unconfirmed.ObservedAt)
+		a.observedTime(conflict.Unconfirmed.ObservedAt, form)
 }
 
 func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now time.Time, includeObservedAt bool, form timeForm) string {
@@ -717,13 +722,18 @@ func (a *App) recordedResetLabel(reset time.Time) string {
 }
 
 func (a *App) resetDescription(w Window, now time.Time, old bool) string {
+	return a.resetDescriptionIn(w, now, old, exactForm)
+}
+
+// resetDescriptionIn is resetDescription with its instant in form.
+func (a *App) resetDescriptionIn(w Window, now time.Time, old bool, form timeForm) string {
 	if !w.ResetsAt.After(now) {
-		return a.recordedResetDescription(w.ResetsAt, exactForm)
+		return a.recordedResetDescription(w.ResetsAt, form)
 	}
 	if old {
-		return a.joinParts(a.recordedResetDescription(w.ResetsAt, exactForm), duration(w.ResetsAt.Sub(now)))
+		return a.joinParts(a.recordedResetDescription(w.ResetsAt, form), duration(w.ResetsAt.Sub(now)))
 	}
-	return a.joinParts(a.text("reset")+" "+duration(w.ResetsAt.Sub(now)), a.exactMinuteTime(w.ResetsAt))
+	return a.joinParts(a.text("reset")+" "+duration(w.ResetsAt.Sub(now)), a.resetTime(w.ResetsAt, form))
 }
 
 func (a *App) recordedResetDescription(reset time.Time, form timeForm) string {

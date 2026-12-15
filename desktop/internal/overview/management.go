@@ -900,10 +900,45 @@ func (a *App) reloginDeadlineText(row Account, form timeForm) string {
 	return a.text("savedAuthDeadline") + ": " + secondsTime(row.ReloginBy, form)
 }
 
-// savedLoginExpired reports a stale saved login, or an expiring one whose
-// deadline has passed since the listing classified it.
-func (a *App) savedLoginExpired(row Account) bool {
-	return row.Credential == "stale" || row.Credential == "expiring" && !row.ReloginBy.IsZero() && !row.ReloginBy.After(a.Now())
+// savedAuthExpiredNow reports whether the row's saved credential has expired by the clock,
+// whichever store the row's warnings use; the managed-login routes note uses it.
+func (a *App) savedAuthExpiredNow(row Account) bool {
+	state, deadline := a.savedAuthState(row)
+	return savedAuthExpired(state, deadline, a.Now())
+}
+
+// savedAuthState is the saved credential's state and deadline as the listing
+// reports them, or as the fixture does while the app shows the demo. Use it
+// for the credential itself; savedAuthWarningState is for a row's warnings.
+func (a *App) savedAuthState(row Account) (state string, deadline time.Time) {
+	if !a.live {
+		fixture := a.fixture.auth[row.key()]
+		return fixture.state, fixture.by
+	}
+	return row.Credential, row.ReloginBy
+}
+
+// savedAuthExpired reports a stale saved credential, or an expiring one whose
+// deadline is behind now.
+func savedAuthExpired(state string, deadline, now time.Time) bool {
+	return state == "stale" || state == "expiring" && !deadline.IsZero() && !deadline.After(now)
+}
+
+// savedAuthExpiredAt reports a saved credential that has expired and that the
+// row's warnings use.
+func (a *App) savedAuthExpiredAt(row Account, now time.Time) bool {
+	state, deadline := a.savedAuthWarningState(row)
+	return savedAuthExpired(state, deadline, now)
+}
+
+// savedAuthWarningState is savedAuthState for a row whose warnings come from the
+// saved credential, and no state for any other row.
+func (a *App) savedAuthWarningState(row Account) (state string, deadline time.Time) {
+	state, deadline = a.savedAuthState(row)
+	if a.live && savedCredentialForReloginWarning(row) == "" {
+		state = ""
+	}
+	return state, deadline
 }
 
 func (a *App) savedExpiryDescription(row Account) string {
@@ -1036,7 +1071,7 @@ func (a *App) credentialText(row Account, form timeForm) string {
 	if expiry := a.savedExpiryText(row, form); expiry != "" {
 		fields = append(fields, expiry)
 	}
-	if a.live && usesClaudeSharedLoginForWarning(row) && a.savedLoginExpired(row) {
+	if a.live && usesClaudeSharedLoginForWarning(row) && a.savedAuthExpiredNow(row) {
 		fields = append(fields, a.text("savedAuthRoutesNote"))
 	}
 	if checked := a.credentialCheckedText(row, form); checked != "" {

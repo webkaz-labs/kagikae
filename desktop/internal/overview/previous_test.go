@@ -331,7 +331,7 @@ func TestHistoricalRowsStayCompactAndDetailsKeepDates(t *testing.T) {
 					!strings.Contains(node.Description, reset7Day) {
 					t.Fatal("historical evidence missing from account accessibility help", node.Description)
 				}
-				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+testSeparator(a.Japanese)); hasEstimate != (row.Tool == "claude") {
+				if hasEstimate := strings.Contains(node.Description, a.text("estimatedNextReset")+" "); hasEstimate != (row.Tool == "claude") {
 					t.Fatalf("unexpected next weekly reset for %s: %s", row.key(), node.Description)
 				}
 				if row.Usage.Source == "local" && (!strings.Contains(node.Description, a.text("quotaFileUpdated")) || strings.Contains(node.Description, "original observation") || strings.Contains(node.Description, "元の観測時刻")) {

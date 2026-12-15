@@ -133,10 +133,10 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			}
 			var impacts []notice
 			if target.Restart && !target.KeepDesktop {
-				impacts = append(impacts, notice{a.text("quickSwitchDesktopWarning"), noticeWarning})
+				impacts = append(impacts, notice{text: a.text("quickSwitchDesktopWarning"), level: noticeWarning})
 			}
 			if target.Restart {
-				impacts = append(impacts, notice{a.text("switchRestartTurns"), noticeWarning})
+				impacts = append(impacts, notice{text: a.text("switchRestartTurns"), level: noticeWarning})
 			}
 			// The band is a status, so a screen reader announces the interruptions
 			// when the plan arrives.

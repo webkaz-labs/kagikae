@@ -59,32 +59,15 @@ func (a *App) ClaudePlaintextNotice() string {
 	return a.text("claudePlaintextFallback")
 }
 
-// claudePlaintextWarning shows the warning above the account list. Its help
+// claudePlaintextWarning is the warning line above the account list. Its help
 // names each path and routes to kae doctor's steps.
-func (a *App) claudePlaintextWarning(c *ui.Context) {
+func (a *App) claudePlaintextWarning() (notice, bool) {
 	label := a.ClaudePlaintextNotice()
 	if label == "" {
-		return
+		return notice{}, false
 	}
 	help := fmt.Sprintf(a.text("claudePlaintextFallbackHelp"), strings.Join(a.claudePlaintext, "\n"))
-	claudePlaintextRow(c, "claude-plaintext-fallback", "warning", c.Theme().Warning, label, help, nil)
-}
-
-// claudePlaintextRow is the compact status row above the account list that the
-// plaintext warning and the moved notice share; trailing adds controls after
-// the text.
-func claudePlaintextRow(c *ui.Context, key, icon string, color ui.Color, label, help string, trailing func()) {
-	t := c.Theme()
-	size := t.Rem(1)
-	ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).
-		Padding(t.Space(.5), t.Space(2)).TextColor(color).
-		Role(ui.RoleStatus).Label(label).Description(help).Tooltip(help).Children(func() {
-		ui.Icon(c, actionIcons[icon]).Size(size, size).Shrink(0).AccessHidden(true)
-		ui.Text(c, label).FillWidth().FontSize(t.Rem(.82))
-		if trailing != nil {
-			trailing()
-		}
-	})
+	return notice{text: label, level: noticeWarning, key: "claude-plaintext-fallback", help: help}, true
 }
 
 // claudePlaintextMovedFile is a plaintext Claude credential the watch moved and
@@ -130,21 +113,23 @@ func (a *App) addClaudePlaintextMoved(moved []claudePlaintextMovedFile) {
 	}
 }
 
-// claudePlaintextMovedNotice shows that the watch moved plaintext Claude
-// logins, each with the command that puts it back, until it is dismissed.
-func (a *App) claudePlaintextMovedNotice(c *ui.Context) {
+// claudePlaintextMovedNotice is the line that says the watch moved plaintext
+// Claude logins, each with the command that puts it back, until it is dismissed.
+func (a *App) claudePlaintextMovedNotice(c *ui.Context) (notice, bool) {
 	if len(a.claudePlaintextMovedFiles) == 0 {
-		return
+		return notice{}, false
 	}
-	label := a.text("claudePlaintextMoved")
 	lines := make([]string, 0, len(a.claudePlaintextMovedFiles))
 	for _, m := range a.claudePlaintextMovedFiles {
 		lines = append(lines, m.path+"\n  kae preservation restore "+m.id)
 	}
 	help := fmt.Sprintf(a.text("claudePlaintextMovedHelp"), strings.Join(lines, "\n"))
-	t := c.Theme()
-	claudePlaintextRow(c, "claude-plaintext-moved", "info", t.Text, label, help, func() {
-		ui.Button(c.Key("claude-plaintext-moved-dismiss"), a.text("claudePlaintextMovedDismiss")).FontSize(t.Rem(.8)).
-			OnClick(func() { a.claudePlaintextMovedFiles = nil })
-	})
+	return notice{text: a.text("claudePlaintextMoved"), level: noticeInfo, key: "claude-plaintext-moved", help: help, trailing: func() {
+		ui.Button(c.Key("claude-plaintext-moved-dismiss"), a.text("claudePlaintextMovedDismiss")).FontSize(c.Theme().Rem(.8)).
+			OnClick(func() {
+				a.claudePlaintextMovedFiles = nil
+				// The active filter is always drawn; an account row may be scrolled out.
+				a.focusTarget = overviewFilterKey + a.filter
+			})
+	}}, true
 }

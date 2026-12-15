@@ -1238,7 +1238,7 @@ func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading boo
 	t := c.Theme()
 	past := pastWindows(*row, now)
 	hasStatuslinePeriod := row.openStatuslinePeriod(now) != nil
-	content := ui.Column(c).FillWidth().Gap(t.Space(.75))
+	content := ui.Column(c).FillWidth().Gap(t.Space(.5))
 	if showHeading {
 		content.Padding(t.Space(2), t.Space(3)).Background(t.Surface).Radius(t.Radius)
 	} else {

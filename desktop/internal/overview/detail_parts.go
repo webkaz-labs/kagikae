@@ -159,19 +159,15 @@ const (
 // nearLimitPercent is where the near-limit tier and the warning color begin.
 const nearLimitPercent = 80
 
-// statusWord draws the tier's word, with an icon for the urgent tiers.
+// statusWord draws the word of a period before its limit, with an icon: Limit
+// before reset in Outlook, Near limit on a card. A period at its limit or
+// normal has no word.
 func (a *App) statusWord(c *ui.Context, tier statusTier) {
-	t := c.Theme()
-	key, color, icon := "usageStateNormal", t.TextMuted, false
-	switch tier {
-	case tierReached:
-		key, color, icon = "usageStateReached", t.Danger, true
-	case tierBeforeReset:
-		key, color, icon = "usageStateBeforeReset", t.Warning, true
-	case tierNear:
-		key, color, icon = "usageStateNear", t.Warning, true
+	key := "usageStateNear"
+	if tier == tierBeforeReset {
+		key = "usageStateBeforeReset"
 	}
-	stateWord(c, a.text(key), color, icon)
+	stateWord(c, a.text(key), c.Theme().Warning, true)
 }
 
 // stateWord draws a state as words, with an icon when it is urgent.

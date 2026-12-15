@@ -735,14 +735,18 @@ func TestInsetDetailShowsTheWholeFiveHourPlot(t *testing.T) {
 				}
 				// Find and Bounds give the part inside the visible range, so the
 				// plot and the line are whole when they are as tall as an axis
-				// label, which is not cut, and as the plot's 72 points.
+				// label, which is not cut, and as the plot's quotaPlotHeight.
 				axis, axisFound := view.Find("100%")
 				line, found := view.Find(timeLine)
 				if !axisFound || !found {
 					t.Fatalf("missing the plot's axis or time line: %q", view.Texts())
 				}
-				if chart.Offscreen || chart.Bounds.H < 0.95*72 || line.H < 0.95*axis.H {
-					t.Fatalf("the 5h plot or its time line is cut: plot %v of 72, line %v of %v", chart.Bounds.H, line.H, axis.H)
+				if chart.Offscreen || chart.Bounds.H < 0.95*quotaPlotHeight || line.H < 0.95*axis.H {
+					t.Fatalf("the 5h plot or its time line is cut: plot %v of %v, line %v of %v", chart.Bounds.H, quotaPlotHeight, line.H, axis.H)
+				}
+				// The line keeps a margin above the card's lower edge.
+				if room := viewport.Bounds.Y + viewport.Bounds.H - (line.Y + line.H); room < 6 {
+					t.Fatalf("the time line is %v points above the card's edge, want 6", room)
 				}
 			})
 		}

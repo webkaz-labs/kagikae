@@ -366,7 +366,7 @@ func (a *App) periodOutline(c *ui.Context) ui.Color {
 // usageCards gives one card per period: two periods sit side by side when
 // there is room (tableFits), otherwise the cards stack. A card is two lines, the
 // heading with the small chart and the reset with the status word of a period
-// that is not normal, then the limit-estimate action when there is one.
+// near its limit, then the limit-estimate action when there is one.
 func (a *App) usageCards(c *ui.Context, views []periodView) {
 	t := c.Theme()
 	cards := ui.Column(c.Key("quota-periods")).FillWidth().Gap(t.Space(1.5))
@@ -376,7 +376,7 @@ func (a *App) usageCards(c *ui.Context, views []periodView) {
 	cards.Children(func() {
 		for _, v := range views {
 			w := v.period.window
-			card := ui.Column(c.Key(windowKey(w.ID, w.Minutes))).FillWidth().MinWidth(0).Gap(t.Space(.25)).Padding(t.Space(.75), t.Space(1.25)).Background(t.Background).Radius(t.Radius)
+			card := ui.Column(c.Key(windowKey(w.ID, w.Minutes))).FillWidth().MinWidth(0).Gap(t.Space(.25)).Padding(t.Space(.5), t.Space(1.25)).Background(t.Background).Radius(t.Radius)
 			if v.period.selected {
 				card.Border(1, a.periodOutline(c))
 			}

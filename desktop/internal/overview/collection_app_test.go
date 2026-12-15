@@ -1508,7 +1508,7 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			},
 		},
 		{
-			name: "from-outlook", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, outlook: true,
+			name: "from-outlook", row: func() Account { return usageStateRow(51.5, 30, 90*60) }, outlook: true, charts: true,
 			en: expect{
 				texts:    []string{"Limit ~1h28m"},
 				headings: []string{"5h · 48% left · From outlook", "7d · 70% left"},
@@ -1545,12 +1545,12 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			en: expect{
 				texts:    []string{"Showing a stale reading.", "Prev.52%", "Recorded reset"},
 				headings: []string{"5h · Prev.52%", "7d · Prev.30%"},
-				absent:   []string{"Normal"},
+				absent:   []string{"Limit expected"},
 			},
 			ja: expect{
 				texts:    []string{"古い記録を表示しています。", "前回 52%", "記録上のリセット"},
 				headings: []string{"5h、前回 52%", "7d、前回 30%"},
-				absent:   []string{"正常"},
+				absent:   []string{"見込みです"},
 			},
 		},
 		{
@@ -1572,12 +1572,12 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			en: expect{
 				texts:    []string{"Not enough observations"},
 				headings: []string{"5h · 80% left", "7d · 90% left"},
-				absent:   []string{"Limit expected", "Limit reached", "Showing a stale reading.", "Normal", "Learning"},
+				absent:   []string{"Limit expected", "Limit reached", "Showing a stale reading."},
 			},
 			ja: expect{
 				texts:    []string{"観測がまだ不足しています"},
 				headings: []string{"5h、残り 80%", "7d、残り 90%"},
-				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。", "正常", "観測中"},
+				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。"},
 			},
 		},
 	} {
@@ -1612,6 +1612,14 @@ func TestAccountDetailUsageStates(t *testing.T) {
 						if state.outlook {
 							if words := visibleWords(tt, a.text("forecastSelected")); words != 1 {
 								t.Fatalf("%q is visible %d times: %q", a.text("forecastSelected"), words, tt.Texts())
+							}
+							// The estimate is text in the selected period's card: below its
+							// heading and above History.
+							estimate, found := tt.Find(want.texts[0])
+							period, hasPeriod := tt.AccessByRole(ui.RoleHeading, want.headings[0])
+							history, hasHistory := tt.AccessByRole(ui.RoleHeading, a.text("quotaPeriodTitle"))
+							if !found || !hasPeriod || !hasHistory || estimate.Y <= period.Bounds.Y || estimate.Y >= history.Bounds.Y {
+								t.Fatalf("the estimate %q is not between the period heading and History: %v %v %v", want.texts[0], estimate, period.Bounds, history.Bounds)
 							}
 						}
 						for _, text := range want.absent {

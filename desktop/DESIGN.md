@@ -495,8 +495,10 @@ Acceptance checks:
   shows the stopped Claude status too. Below the provider's status, Settings
   lists the report's `last_checks`, one line per account with its name, result
   and check time, the Claude login deadline when present, and a note when the
-  dedicated Chrome profile is not ready or the login is no longer valid
-  (`login_rejected`). Lines name accounts only, never an email. A check
+  dedicated Chrome profile is not ready, the login is no longer valid
+  (`login_rejected`), it may be signed out without confirmation
+  (`signed_out_unverified`) or the Claude settings still name an older login
+  (`reference_stale`, with `kae use claude <account>`). Lines name accounts only, never an email. A check
   `reason` the app does not know keeps its line without the note. A report
   with an unknown result or other token, an account name that cannot be a
   switch target, a repeated account, or `job_stopped_reason` without

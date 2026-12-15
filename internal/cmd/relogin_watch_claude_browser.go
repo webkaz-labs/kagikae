@@ -111,18 +111,20 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		schedule.observed = scheduledClaudeDeadline{rejected: true, revision: proof.revision, current: current}
 		return schedule.observed, nil
 	}
+	// currentSince reports that the selected login and its revision are those
+	// observed at observedAt.
+	currentSince := func(observedAt time.Time) func(context.Context) bool {
+		return func(ctx context.Context) bool {
+			return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
+		}
+	}
 	wasRejected := app.claudeLoginRejected(name, proof.owner, proof.revision)
 	if wasRejected && !app.claudeRejectionFromStatus(name) {
-		observedAt := app.Now().UTC()
-		return rejected(func(ctx context.Context) bool {
-			return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
-		})
+		return rejected(currentSince(app.Now().UTC()))
 	}
 	observed, err := schedule.observe(ctx, binary, app.Env, home, selected)
 	observedAt := app.Now().UTC()
-	current := func(ctx context.Context) bool {
-		return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
-	}
+	current := currentSince(observedAt)
 	signedOut := errors.Is(err, claude.ErrSignedOut) || errors.Is(err, claude.ErrSignedOutUnconfirmed)
 	if err != nil && wasRejected {
 		// Still signed out, or unread: the rejection stands.

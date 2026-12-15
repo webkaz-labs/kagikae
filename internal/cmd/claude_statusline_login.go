@@ -48,10 +48,10 @@ func claudeStatuslineMaintainedAccount(p paths.Paths, env adapter.Env, scope, la
 // statusline input), for claudeStatuslineMaintainedAccount: the first of an
 // approval waiting, a login no longer valid or possibly signed out, user
 // settings naming the previous login, a login ending within reloginLeadTime,
-// and a stopped job. label is the account the statusline names. It lstats the
+// and a stopped job. account is the account the statusline names. It lstats the
 // job's plist first, then reads the user settings and the job's check record:
 // no Keychain, lock or child process. "" when nothing applies.
-func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.Env, scope, label string, now time.Time) string {
+func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.Env, scope, account string, now time.Time) string {
 	if env.Home == "" {
 		return ""
 	}
@@ -59,7 +59,7 @@ func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.E
 	if err != nil || !plist.Mode().IsRegular() {
 		return ""
 	}
-	account := claudeStatuslineMaintainedAccount(p, env, scope, label)
+	account = claudeStatuslineMaintainedAccount(p, env, scope, account)
 	if account == "" {
 		return ""
 	}
@@ -80,7 +80,7 @@ func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.E
 		command := claudeAutomaticCheckCommand(account, row.Reason)
 		switch {
 		case row.Result == constants.ReloginWatchReloginNeeded:
-			return l10n.Sprintf("%s re-login awaits your approval; run %s", account, command)
+			return l10n.Sprintf("%s re-login awaits your approval; run %s", account, relogin)
 		case row.Reason == constants.ReloginAutomaticLoginRejected:
 			return l10n.Sprintf("%s login is no longer valid; run %s", account, command)
 		case row.Reason == constants.ReloginAutomaticSignedOutUnverified:

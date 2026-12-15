@@ -103,13 +103,18 @@ func (app *App) noteClaudeManagedRevision(account, home, observer string, revisi
 		Place: place, Service: claudeServiceDigest(service), Modified: revision.Modified.UTC(),
 		ObservedAt: app.Now().UTC(), Observer: observer,
 	}
+	// A signed-in observation is compared with the latest one of its kind:
+	// claudeSignOutConfirmed skips use entries, so a revision first recorded
+	// by kae use must still get its signed-in entry.
 	for i := len(ledger.Revisions) - 1; i >= 0; i-- {
-		if r := ledger.Revisions[i]; r.Place == place {
-			if r.Service == entry.Service && r.Modified.Equal(entry.Modified) {
-				return
-			}
-			break
+		r := ledger.Revisions[i]
+		if r.Place != place || observer != constants.ClaudeRevisionObserverUse && r.Observer == constants.ClaudeRevisionObserverUse {
+			continue
 		}
+		if r.Service == entry.Service && r.Modified.Equal(entry.Modified) {
+			return
+		}
+		break
 	}
 	ledger.SchemaVersion = claudeLoginRevisionsVersion
 	ledger.Revisions = append(ledger.Revisions, entry)

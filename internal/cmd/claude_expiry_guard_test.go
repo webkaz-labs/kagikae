@@ -46,6 +46,10 @@ func TestScheduledClaudeSignOutRecordsARejectionOnlyWithEvidence(t *testing.T) {
 		{name: "kae use recorded the signed-out revision", err: claude.ErrSignedOut, recorded: []entry{
 			{constants.ClaudeRevisionObserverWatch, older}, {constants.ClaudeRevisionObserverUse, base.Modified},
 		}, rejected: true},
+		// A signed-in check of the revision kae use recorded still records it.
+		{name: "kae use, then a signed-in check of the same revision", err: claude.ErrSignedOut, recorded: []entry{
+			{constants.ClaudeRevisionObserverWatch, older}, {constants.ClaudeRevisionObserverUse, base.Modified}, {constants.ClaudeRevisionObserverWatch, base.Modified},
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			revision := base
@@ -271,6 +275,11 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 		{name: "job disabled", checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded}}},
 		{
 			name: "approval waits", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded, Reason: constants.ReloginAutomaticLoginRejected}},
+			want: "main re-login awaits your approval; " + relogin,
+		},
+		// An approval waits whatever else the row says: its remedy is the re-login.
+		{
+			name: "approval waits beside stale settings", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded, Reason: constants.ReloginAutomaticReferenceStale}},
 			want: "main re-login awaits your approval; " + relogin,
 		},
 		{

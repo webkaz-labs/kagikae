@@ -86,7 +86,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | Current usage / History (reset period) / Forecast / Reading and authentication（見出し） | いまの利用枠 / 履歴（リセット期間） / 予測 / 読み取りと認証 | 決定 | Desktop のアカウント詳細の区分。構成は [desktop/DESIGN.md](../desktop/DESIGN.md#account-detail-sections)。いまの利用枠は読み取りと認証の先頭の小見出し |
 | Reset period（見出しの表示） | リセット期間 | 決定 | 履歴（リセット期間）の見出しは操作の横に収めるため短く表示し、読み上げの名前は全体 |
 | Forecast conditions and reasons（見出し） | 予測の条件と理由 | 決定 | Desktop のアカウント詳細の折りたたみ |
-| At limit / Limit before reset / Near limit / Normal（状態の語） | 上限 / リセット前に上限 / 上限に近い / 正常 | 決定 | Desktop の窓ごとの状態の段 |
+| Limit before reset / Near limit（状態の語） | リセット前に上限 / 上限に近い | 決定 | Desktop の窓ごとの状態の段。カードは上限に近いだけ、見通しはリセット前に上限。上限と正常は語を出さない |
 | as of T（記録の時刻） | T 時点 | 決定 | T は `11/16 17:58` の形。例: `11/16 17:58 時点` |
 | in N（リセットまでの時間） | N 後 | 決定 | N は `3h0m` の形のまま。例: `3h0m 後` |
 | N more（残りの件数） | ほか N 件 | 決定 | 「代替表記」の「…」の言い換えと同じ語 |

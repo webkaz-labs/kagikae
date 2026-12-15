@@ -239,8 +239,9 @@ Acceptance checks:
   visible as a short word in the warning color, such as "Reading failed"
   (「取得失敗」) or "Refreshing" (「更新中」), under the card's two lines. The
   full reason is the tooltip and accessibility description, the period's
-  Forecast line and an entry in the forecast conditions disclosure. A single observation is a dated point in the
-  corresponding period. A replay with matching saved history uses the dated
+  Forecast line and an entry in the forecast conditions disclosure. A single
+  observation is a dated point in the corresponding period. A replay with
+  matching saved history uses the dated
   saved points. Keep provenance and credential evidence available on demand. Close the card with Escape or a
   click outside it, including on the selected row. The outside click only
   dismisses the card. Focus returns
@@ -1482,11 +1483,12 @@ and appears separately from current forecasts. When the reset-period chart below
 shows the same window, the chart already plots those readings: omit the saved
 segment and put its historical estimate on one line under that chart, only when
 the saved segment ends in the chart's reset period. The estimate's tooltip
-gives its recording time. The period's card then leaves out its short unavailable state, so the
-period shows a single estimate statement; the reason stays in the period's
-tooltip, accessibility description and the forecast conditions disclosure. A rejected authentication or a reason from a
-failed, refreshing, waiting or inactive reading is not folded and keeps its
-warning word. When there are no live events, Outlook shows saved segments
+gives its recording time. The period then has no Forecast line, so it shows a
+single estimate statement; the reason stays in the heading's accessible
+description and the forecast conditions disclosure. A rejected authentication
+or a reason from a failed, refreshing, waiting or inactive reading is not
+folded and keeps its warning word on the card. When there are no live events,
+Outlook shows saved segments
 under their own heading. When every period of an account shares the same
 recording minute, its saved card shows that time once beside the account name;
 otherwise each period keeps its own. The card's accessibility description keeps
@@ -1613,9 +1615,10 @@ authentication. The regrouping removes none of the information.
   local date, weekday and time joined with 「・」 (「3h0m 後・11/16 月 21:00」),
   with the exact time in the tooltip and the accessible description, then the
   status word of a period near its limit. A period with a limit estimate has
-  its estimate action under the two lines; opened from Outlook, the selected
-  period shows the estimate as text (「上限目安 ~1h28m」) instead. Without an
-  estimate, the short word of a failed, refreshing, waiting or inactive
+  its estimate action under the two lines. In an account's details opened from
+  Outlook, every period with an estimate shows it as text
+  (「上限目安 ~1h28m」) instead, since the action would open Outlook again.
+  Without an estimate, the short word of a failed, refreshing, waiting or inactive
   reading is there in the warning color. There is no used-percentage
   line or bar: the remaining capacity states it, and the heading's accessible
   description ends with the usage (「48%（使用 52%）」). At standard text size,
@@ -1631,8 +1634,8 @@ authentication. The regrouping removes none of the information.
 
   | Tier | Condition | Status word | Order within the tier |
   |---|---|---|---|
-  | 0 | 100% in a fresh reading | none (the attention band says it) | original order |
-  | 1 | an estimate, numeric or rough, reaches the limit before the reset | none (the attention band says it) | nearest limit first |
+  | 0 | 100% in a fresh reading | none (the band says it) | original order |
+  | 1 | an estimate, numeric or rough, reaches the limit before the reset | none (the band says it) | nearest limit first |
   | 2 | 80% used or more in a reading that is not stale | Near limit (「上限に近い」) | most used first |
   | 3 | otherwise | none | 5h, then 7d |
 
@@ -1645,8 +1648,9 @@ authentication. The regrouping removes none of the information.
   status word. The 80% tier orders the periods of one account and never ranks
   accounts.
 - Forecast, after History, gives one line per period with an estimate, a trend
-  note or an unavailable reason: the estimate with its current-pace condition, the note, or
-  the full reason, in the warning color for a failed, refreshing, waiting or
+  note or an unavailable reason: the estimate with its current-pace condition,
+  the note, or the full reason, in the warning color for a failed, refreshing,
+  waiting or
   inactive reading. The short "If the previous period repeats" sentence follows
   its period's line. A period whose saved estimate sits under its chart has no
   line. The collapsed Forecast conditions and reasons (「予測の条件と理由」)

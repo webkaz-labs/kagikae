@@ -1080,26 +1080,33 @@ Every Japanese string of the app follows [L10N-JA](../docs/L10N-JA.md): the
 argument of `text(en, ja)`, and any literal that holds kana or ideographs. That
 includes 使える文字 (no East Asian Ambiguous character such as U+00B7, the
 ellipsis, an arrow or the multiplication sign) and the space between half-width
-letters or digits and full-width text. Desktop has no exception: the
-`usagelimit` separator exception does not apply, because the app does not use
-that helper. English text is unchanged.
+letters or digits and full-width text. Desktop has no exception to those rules:
+the `usagelimit` separator exception does not apply, because the app does not
+use that helper. English text is unchanged.
 
-- Parts that code joins into one description, tooltip or accessible name use the
-  `separator` message: ` · ` in English, `、` in Japanese (a slash would collide with the `/` of
-  `claude / main`). Code does not write the middle dot as a literal.
-- A range of two instants uses `rangeSeparator`: ` – ` in English, ` から ` in
-  Japanese.
-- A progress text such as "Checking…" ends with `…` in English only.
-- A value that is missing shows `—` in English and `-` in Japanese
-  (`missingValue`; a window with neither an id nor a duration is named by it
-  too). A previous-period value is `Prev.52%` in English and
-  `前回 52%` in Japanese (`previousValue`).
+- Items that code joins into one description, tooltip or accessible name use
+  `separator` (` · ` in English, `、` in Japanese). A slash would collide with
+  the `/` of `claude / main`. A sentence that ends with 。 takes no separator
+  after it (`joinParts`).
+- Nouns listed inside one item use `listSeparator` (` · ` in English, `・` in
+  Japanese), as in 入力要求・実行失敗. Code does not write the middle dot as a
+  literal, and a catalog string joins its items with 、.
+- The one slash that stays in a catalog string is the field list of the session
+  reference (取得元 / エージェント / 種別 / ID), which names fields rather than
+  joining items. A string that mixes 、 with a colon is a sentence.
+- A range of two instants uses `rangeSeparator` (` – ` and ` から `).
+- A progress text ends with `…` in English only; Japanese has none.
+- A missing value shows `—` in English and `-` in Japanese (`missingValue`),
+  and so does the name of a window with neither an id nor a duration. A
+  previous-period value is `Prev.52%` and `前回 52%` (`previousValue`).
 - A reset countdown in Japanese separates number and unit: `2 時間 12 分`.
+- The divider between an account and its mode in the fixture bindings is not
+  drawn in Japanese.
 
 `TestDesktopJapaneseHasNoAmbiguousCharacters` reads the Desktop source by syntax
-and fails on an Ambiguous character in any of those Japanese strings, and on a
-middle-dot literal outside an English position. It does not see Japanese text
-that code builds from non-literal parts.
+and fails on an Ambiguous character in any string or rune literal outside an
+English position. It does not see Japanese text that code builds from
+non-literal parts.
 
 ## Collection and forecasts
 

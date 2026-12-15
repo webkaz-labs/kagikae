@@ -32,13 +32,13 @@ func TestOverviewReloginWarningUsesSelectedLoginScope(t *testing.T) {
 		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale", ReloginWarningStore: reloginWarningSavedCredential},
 	}
 	accounts, warnings := a.reloginOverviewAccounts()
-	if len(accounts) != 2 || len(warnings) != 1 || warnings[0].Name != "side" || a.isReloginOverviewCandidate(accounts[0]) {
+	if len(accounts) != 2 || len(warnings) != 1 || warnings[0].Name != "side" || a.isReloginOverviewCandidate(a.Accounts[0]) {
 		t.Fatalf("the selected shared login inherited its saved snapshot warning: accounts=%d warnings=%+v", len(accounts), warnings)
 	}
-	if a.reloginRowWarns(accounts[0]) || !a.reloginGuideAvailable(accounts[0]) {
+	if a.reloginRowWarns(a.Accounts[0]) || !a.reloginGuideAvailable(a.Accounts[0]) {
 		t.Fatal("the selected shared login should keep a neutral re-login action")
 	}
-	if details := a.credentialDescription(accounts[0]); !strings.Contains(details, a.text("savedAuthDeadline")) ||
+	if details := a.credentialDescription(a.Accounts[0]); !strings.Contains(details, a.text("savedAuthDeadline")) ||
 		!strings.Contains(details, a.text("claudeSharedLoginDeadlineUnknown")) {
 		t.Fatal("the saved estimate and shared login status should stay available in details", details)
 	}

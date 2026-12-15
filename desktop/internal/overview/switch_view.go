@@ -45,7 +45,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning()).AlignSelf(ui.Start)
-		a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning())
+		a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning(), false)
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
 			if a.accountInventory.watchConflict {
@@ -154,9 +154,12 @@ func (a *App) switchPreviewButton(c *ui.Context, key string) {
 	})
 }
 
-func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarget, disabled bool) {
+// switchPolicyControls draws the restart choice and its explanation. With
+// fold set, the long explanation of an allowed restart is left to the caller
+// and the result reports it, because the review states those effects elsewhere.
+func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarget, disabled, fold bool) (folded bool) {
 	if target.Mode == switchIsolated {
-		return
+		return false
 	}
 	t := c.Theme()
 	policy := "switchLeave"
@@ -169,14 +172,18 @@ func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarge
 			choice.LabelledBy(label)
 		})
 		if restart {
+			if fold {
+				return true
+			}
 			policy = "switchRestartClients"
 		} else {
-			return
+			return false
 		}
 	} else if target.Tool == "claude" {
 		policy = "switchRestartUnavailable"
 	}
 	ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	return false
 }
 
 func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {
@@ -321,6 +328,12 @@ var switchAdoptionNotices = map[string][2]string{
 	adoptionPending:    {"switchSessionAdoptionPending", "switchSessionAdoptionPending"},
 }
 
+// residentRow is one resident process of a report, as the words to show.
+type residentRow struct {
+	kind, observed, outcome string
+	unavailable             bool
+}
+
 func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact bool) {
 	if result.Target.Mode == switchIsolated {
 		if result.Warning {
@@ -333,7 +346,7 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	if compact {
 		title = a.text("switchResidentsTitle")
 	}
-	label := ui.Text(c, title).FillWidth().Bold().FontSize(c.Theme().Rem(.85))
+	label := sectionHeading(c, title).FillWidth()
 	if compact {
 		label.Description(heading).Tooltip(heading)
 	}
@@ -357,28 +370,95 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 	} else if len(result.Residents) == 0 {
 		ui.Text(c, a.text("switchNoResidents")).FillWidth().FontSize(c.Theme().Rem(.85))
 	}
+	var rows []residentRow
 	for i, resident := range result.Residents {
 		if i == merged {
 			continue
 		}
-		kind, outcome, observed := a.text("residentKind:"+resident.Kind), a.text("residentOutcome:"+resident.Outcome), a.text("residentObserved:"+resident.Observed)
-		if kind == "" || outcome == "" || observed == "" {
-			ui.Text(c, a.text("unavailable")).FillWidth().FontSize(c.Theme().Rem(.85))
+		row := residentRow{
+			kind: a.text("residentKind:" + resident.Kind), outcome: a.text("residentOutcome:" + resident.Outcome),
+			observed: a.text("residentObserved:" + resident.Observed),
+		}
+		if row.kind == "" || row.outcome == "" || row.observed == "" {
+			rows = append(rows, residentRow{unavailable: true})
 			continue
 		}
-		ui.Text(c, kind+": "+outcome).FillWidth().FontSize(c.Theme().Rem(.85))
 		// The adoption notice above already states that open sessions are unverified.
 		if checkAccount && resident.Kind == "session" && resident.Observed == "unknown" {
-			continue
+			row.observed = ""
+		} else if result.Applied && result.Target.Restart && resident.Kind == "daemon" {
+			row.observed = a.text("residentInitialDaemonCheck") + " · " + row.observed
 		}
-		if result.Applied && result.Target.Restart && resident.Kind == "daemon" {
-			observed = a.text("residentInitialDaemonCheck") + " · " + observed
+		rows = append(rows, row)
+	}
+	if compact && len(rows) > 0 {
+		a.switchResidentTable(c, result, rows)
+	} else {
+		for _, row := range rows {
+			if row.unavailable {
+				ui.Text(c, a.text("unavailable")).FillWidth().FontSize(c.Theme().Rem(.85))
+				continue
+			}
+			ui.Text(c, row.kind+": "+row.outcome).FillWidth().FontSize(c.Theme().Rem(.85))
+			if row.observed != "" {
+				ui.Text(c, row.observed).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+			}
 		}
-		ui.Text(c, observed).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 	}
 	if result.Warning {
 		ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
 	}
+}
+
+// switchResidentTable lists the resident processes as a table of target,
+// current state and plan (or result once applied) at standard text size, and
+// as stacked cards at narrow widths or larger text.
+func (a *App) switchResidentTable(c *ui.Context, result *switchOutcome, rows []residentRow) {
+	t := c.Theme()
+	plan := a.text("residentColumnPlan")
+	if result.Applied {
+		plan = a.text("residentColumnResult")
+	}
+	columns := []tableColumn{
+		{a.text("residentColumnTarget"), 1.2},
+		{a.text("residentColumnObserved"), 1.4},
+		{plan, 1.2},
+	}
+	width, _ := c.Size()
+	key := func(i int) string { return fmt.Sprint("resident-", i) }
+	// An unavailable row names itself in its first cell and leaves the rest empty.
+	value := func(row residentRow, column int) string {
+		switch {
+		case row.unavailable:
+			return [...]string{a.text("unavailable"), "", ""}[column]
+		default:
+			return [...]string{row.kind, row.observed, row.outcome}[column]
+		}
+	}
+	if width >= 440 && c.Preferences().TextScale <= 1 {
+		readOnlyTable(c.Key("resident-table"), a.text("switchResidentsTitle"), columns, tableRows{
+			count: len(rows),
+			key:   key,
+			cell: func(i, column int) {
+				if text := value(rows[i], column); text != "" {
+					ui.Text(c, text).FillWidth().FontSize(t.Rem(.8))
+				}
+			},
+		})
+		return
+	}
+	ui.Column(c.Key("resident-table")).FillWidth().Role(ui.RoleList).Label(a.text("switchResidentsTitle")).Gap(t.Space(1)).Children(func() {
+		for i, row := range rows {
+			ui.Column(c.Key(key(i))).FillWidth().MinWidth(0).Gap(t.Space(.5)).Padding(t.Space(1.5)).Background(t.Surface).Radius(t.Radius).Role(ui.RoleListItem).Children(func() {
+				ui.Text(c, value(row, 0)).FillWidth().Bold().FontSize(t.Rem(.85))
+				for column := 1; column < len(columns); column++ {
+					if text := value(row, column); text != "" {
+						ui.Text(c, columns[column].title+": "+text).FillWidth().FontSize(t.Rem(.8))
+					}
+				}
+			})
+		}
+	})
 }
 
 // switchReasonView names a stopped switch's reason; the managed-login refusal

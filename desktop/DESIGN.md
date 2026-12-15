@@ -1928,7 +1928,7 @@ monitoring or evidence that an account switch reached the running session.
   (場所の一覧と取得時刻) in Tool, Global selection and projects
   (全体の選択と作業先の関係), and Source: Real-home managed server (change or refresh)
   (取得元: 実ホームの管理サーバー（選択と再取得）), which keeps the name of the
-  selected source (the Herdr source names its pane).
+  selected source.
 
 ## Activity timeline and summaries
 

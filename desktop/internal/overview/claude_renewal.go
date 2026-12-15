@@ -169,6 +169,9 @@ func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 			a.renewalSettingsStatus(c, "automaticRenewalPending")
 		default:
 			a.renewalSettingsStatus(c, claudeRenewalStatus(r.report))
+			if r.resumeFailed {
+				a.renewalSettingsStatus(c, "claudeRenewalResumeFailed")
+			}
 			switch r.report.reason {
 			case "job_cleanup_failed":
 				a.renewalSettingsStatus(c, "claudeRenewalCleanupPending")

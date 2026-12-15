@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1052,55 +1053,68 @@ func TestSettingsRenewalActionAlignment(t *testing.T) {
 	}
 }
 
-// Resuming a stopped Claude job runs the CLI's pair, disable then enable, and
-// stops at the first step that does not leave the job disabled.
+// Resuming a stopped Claude job runs the CLI's pair, disable then enable. A step
+// that fails or leaves the job not disabled stops it, and the screen then adopts
+// a fresh status read and says the resume did not complete.
 func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
-	const stale = `{"schema_version":1,"status":"unsupported","running":false,"reason":"job_binding_stale"}`
+	const (
+		stale    = `{"schema_version":1,"status":"unsupported","running":false,"reason":"job_binding_stale"}`
+		disabled = `{"schema_version":1,"status":"disabled","running":false}`
+		pending  = `{"schema_version":1,"status":"disabled","running":false,"reason":"job_cleanup_failed"}`
+		active   = `{"schema_version":1,"status":"active","running":false}`
+	)
+	type reply struct {
+		out  string
+		exit int
+	}
 	for _, tc := range []struct {
-		name, disabled string
-		disableExit    int
-		wantCalls      []string
-		wantStatus     string
-		wantFailed     bool
+		name                  string
+		disable, enable, read reply
+		wantCalls             []string
+		wantStatus            string
+		wantNote              bool
 	}{
-		{
-			"both steps succeed", `{"schema_version":1,"status":"disabled","running":false}`, 0,
-			[]string{"disable", "enable"},
-			"active", false,
-		},
-		{
-			"disable leaves cleanup pending", `{"schema_version":1,"status":"disabled","running":false,"reason":"job_cleanup_failed"}`, 0,
-			[]string{"disable"},
-			claudeRenewalBindingStaleStatus, true,
-		},
-		{
-			"disable fails", `{"schema_version":1,"status":"disabled","running":false}`, 1,
-			[]string{"disable"},
-			claudeRenewalBindingStaleStatus, true,
-		},
+		{"both steps succeed", reply{disabled, 0}, reply{active, 0}, reply{stale, 0},
+			[]string{"disable", "enable"}, "active", false},
+		{"disable leaves cleanup pending", reply{pending, 1}, reply{active, 0}, reply{pending, 0},
+			[]string{"disable", "status"}, "disabled", true},
+		{"disable fails", reply{"", 1}, reply{active, 0}, reply{stale, 0},
+			[]string{"disable", "status"}, claudeRenewalBindingStaleStatus, true},
+		{"disable succeeds and enable fails", reply{disabled, 0}, reply{"", 1}, reply{disabled, 0},
+			[]string{"disable", "enable", "status"}, "disabled", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
 			queue := make(chan func(), 4)
 			a.Publish = func(fn func()) { queue <- fn }
+			var mu sync.Mutex
+			var calls []string
+			record := func(step string) {
+				mu.Lock()
+				defer mu.Unlock()
+				calls = append(calls, step)
+			}
 			reader, err := NewReader("/fixture/bin/kae", func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
-				return runner.ReadResult{Stdout: []byte(stale)}, nil
+				if len(req.Args) == 5 && req.Args[2] == "status" {
+					record("status")
+				}
+				return runner.ReadResult{Stdout: []byte(tc.read.out), ExitCode: tc.read.exit}, nil
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			a.ConfigureOverview(reader)
-			var calls []string
 			a.ConfigureAutomaticRenewal(func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 				if len(req.Args) != 5 || req.Args[0] != "relogin" || req.Args[1] != "--automatic" || req.Args[3] != "claude" || req.Args[4] != "--json" {
 					t.Errorf("unexpected write: %v", req.Args)
 					return runner.ReadResult{}, errRead
 				}
-				calls = append(calls, req.Args[2])
-				if req.Args[2] == "disable" {
-					return runner.ReadResult{Stdout: []byte(tc.disabled), ExitCode: tc.disableExit}, nil
+				record(req.Args[2])
+				step := tc.disable
+				if req.Args[2] == "enable" {
+					step = tc.enable
 				}
-				return runner.ReadResult{Stdout: []byte(`{"schema_version":1,"status":"active","running":false}`)}, nil
+				return runner.ReadResult{Stdout: []byte(step.out), ExitCode: step.exit}, nil
 			})
 			t.Cleanup(a.Close)
 			a.claudeRenewal.report, _ = decodeToolAutomaticRenewal([]byte(stale), true)
@@ -1109,8 +1123,11 @@ func TestClaudeAutomaticRenewalResumeRunsDisableThenEnable(t *testing.T) {
 				t.Fatal("resume was not dispatched for a stopped job")
 			}
 			drainCollection(t, queue, func() bool { return a.claudeRenewal.request == nil })
-			if !slices.Equal(calls, tc.wantCalls) || a.claudeRenewal.report.status != tc.wantStatus || a.claudeRenewal.failed != tc.wantFailed {
-				t.Fatalf("calls %v, report %+v, failed %v", calls, a.claudeRenewal.report, a.claudeRenewal.failed)
+			mu.Lock()
+			defer mu.Unlock()
+			r := a.claudeRenewal
+			if !slices.Equal(calls, tc.wantCalls) || r.report.status != tc.wantStatus || r.failed || r.resumeFailed != tc.wantNote {
+				t.Fatalf("calls %v, report %+v, failed %v, note %v", calls, r.report, r.failed, r.resumeFailed)
 			}
 		})
 	}

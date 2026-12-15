@@ -484,7 +484,8 @@ Acceptance checks:
   followed by `kae relogin --automatic enable claude` for Claude, whose row
   offers **Resume automatic renewal**: it runs that pair in order through the
   same CLI write path as the other renewal actions, stops at the first step
-  that does not leave the job disabled, and then reads the status again. The
+  that fails or does not leave the job disabled, reads the status once, shows it
+  and notes that the resume did not complete. The
   row keeps **Turn off automatic renewal** beside it. The overview tooltip
   shows the stopped Claude status too. Below the provider's status, Settings
   lists the report's `last_checks`, one line per account with its name, result

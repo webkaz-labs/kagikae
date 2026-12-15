@@ -140,6 +140,7 @@ var messages = map[string][2]string{
 	"settingsRenewalScheduled":      {"Scheduled", "定期実行"},
 	"settingsRenewalJobMissing":     {"On · Job not registered", "オン / ジョブ未登録"},
 	"settingsRenewalJobStopped":     {"On · Job stopped", "オン / ジョブ停止中"},
+	"claudeRenewalResumeFailed":     {"Could not resume automatic renewal. The status above is the current one.", "自動更新を再開できませんでした。上の状態が現在の状態です。"},
 	"claudeRenewalResumeAction":     {"Resume automatic renewal", "自動更新を再開する"},
 	"claudeRenewalStopped":          {"On · Stopped", "オン / 停止中"},
 	// The job sentences, stop reasons and resume commands match the CLI's

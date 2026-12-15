@@ -6,6 +6,7 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -38,6 +39,10 @@ const (
 	browserCancelFocus       = "relogin-browser-cancel"
 )
 
+// backupIDPattern is the form of a kae backup ID (internal/backup NewID): a UTC
+// second, with a two-digit or longer suffix for a later backup in that second.
+var backupIDPattern = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}Z(-[0-9]{2,})?$`)
+
 type browserRelogin struct {
 	key, mode, status, profile, preservation string
 	// scope is the reviewed --scope. Apply reuses it; an empty value is shared-config.
@@ -65,6 +70,11 @@ type browserRelogin struct {
 	// repeated prepare keeps the original one, so the panel shows this time
 	// rather than a lifetime counted from the latest result.
 	approvalExpiresAt time.Time
+	// settingsReferenceWritten records the CLI's report that a Claude Apply
+	// pointed the real user settings at the new login, so ordinary terminals use
+	// it; backupID is that switch's backup, kept only in kae's backup ID form.
+	settingsReferenceWritten bool
+	backupID                 string
 	// reloginCommand is the error's relogin_command of an
 	// ordinaryUsesManagedLogin refusal as one command line, when it is exactly
 	// the named re-login of the row's account (claudeReloginCommandLine).
@@ -601,6 +611,10 @@ type browserReloginReply struct {
 	ExpiresAt      string         `json:"expires_at"`
 	ReloginCommand []string       `json:"relogin_command"`
 	OK             jsontext.Value `json:"ok"`
+	// SettingsReferenceWritten and BackupID are a Claude Apply's report that it
+	// pointed the real user settings at the new login, and that switch's backup.
+	SettingsReferenceWritten bool   `json:"user_settings_reference_written"`
+	BackupID                 string `json:"backup_id"`
 }
 
 // decodeBrowserRelogin accepts only a report for the requested scope.
@@ -757,6 +771,11 @@ func decodeBrowserRelogin(row Account, mode, scope string, raw runner.ReadResult
 			result.status = "reloginBrowserClaudeApplied"
 			if scope == browserGlobalScope {
 				globalClaudeDeadline(&result, reply)
+			} else if reply.SettingsReferenceWritten {
+				result.settingsReferenceWritten = true
+				if backupIDPattern.MatchString(reply.BackupID) {
+					result.backupID = reply.BackupID
+				}
 			}
 		}
 	case "verify":
@@ -1046,7 +1065,18 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	focus := a.browserReloginFocus(inline)
 	scope := a.browserReloginScope(row, inline)
 	if notice := claudeSharedConfigNotice(row, scope); notice != "" {
-		ui.Text(c, a.text(notice)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		var backup string
+		if done := a.browserReloginFor(row.key(), scope); done != nil && done.settingsReferenceWritten &&
+			done.status == "reloginBrowserClaudeApplied" {
+			notice = "reloginClaudeSharedConfigOrdinaryMoved"
+			if done.backupID != "" {
+				backup = fmt.Sprintf(a.text("reloginClaudeSettingsBackup"), done.backupID)
+			}
+		}
+		text := ui.Text(c, a.text(notice)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		if backup != "" {
+			text.Description(backup).Tooltip(backup)
+		}
 	}
 	if previous := a.browserRelogin; previous != nil && previous.key == row.key() && previous.reviewedScope() != scope &&
 		inline && previous.mode != "preview" && previous.cancel == nil && previous.inline && previous.guide == a.reloginGuideGeneration &&

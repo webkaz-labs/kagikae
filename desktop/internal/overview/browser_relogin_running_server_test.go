@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -64,14 +65,44 @@ func TestBrowserReloginSharedConfigStatesWhetherOrdinaryTerminalsFollow(t *testi
 			t.Errorf("%s %s reference=%v: notice %q, want %q", tc.row.Tool, tc.scope, tc.row.UserSettingsReference, got, tc.want)
 		}
 	}
-	for _, japanese := range []bool{false, true} {
-		a := testApp()
-		a.Japanese = japanese
-		row := Account{Tool: "claude", Name: "main"}
-		view := ui.NewTester(func(c *ui.Context) { a.browserReloginView(c, row, false) }, 450, 400)
-		view.Frame()
-		if !view.HasText(a.text("reloginClaudeSharedConfigOrdinaryUnchanged")) {
-			t.Fatalf("japanese=%v: the Management update must say ordinary terminals are unchanged: %v", japanese, view.Texts())
+	// An Apply that pointed the real user settings at the new login says ordinary
+	// terminals moved and names its backup; a result without the field, as from
+	// an older CLI, or a global Apply keeps the earlier note.
+	const target = `"schema_version":1,"tool":"claude","account":"main","status":"applied"`
+	for _, tc := range []struct {
+		name, scope, fields, want, backup string
+	}{
+		{"no result", browserSharedScope, "", "reloginClaudeSharedConfigOrdinaryUnchanged", ""},
+		{"an older CLI", browserSharedScope, `,"scope":"shared-config"`, "reloginClaudeSharedConfigOrdinaryUnchanged", ""},
+		{"settings pointed at the login", browserSharedScope, `,"scope":"shared-config","user_settings_reference_written":true,"backup_id":"20261216T010203Z"`, "reloginClaudeSharedConfigOrdinaryMoved", "20261216T010203Z"},
+		{"a later backup in the same second", browserSharedScope, `,"scope":"shared-config","user_settings_reference_written":true,"backup_id":"20261216T010203Z-02"`, "reloginClaudeSharedConfigOrdinaryMoved", "20261216T010203Z-02"},
+		{"an unreadable backup ID", browserSharedScope, `,"scope":"shared-config","user_settings_reference_written":true,"backup_id":"../x"`, "reloginClaudeSharedConfigOrdinaryMoved", ""},
+		{"no reference written", browserSharedScope, `,"scope":"shared-config","user_settings_reference_written":false`, "reloginClaudeSharedConfigOrdinaryUnchanged", ""},
+	} {
+		for _, japanese := range []bool{false, true} {
+			a := testApp()
+			a.Japanese = japanese
+			row := Account{Tool: "claude", Name: "main"}
+			if tc.fields != "" {
+				result := decodeBrowserRelogin(row, browserApplyClaude, tc.scope, runner.ReadResult{Stdout: []byte("{" + target + tc.fields + "}")}, nil)
+				if result.status != "reloginBrowserClaudeApplied" || result.backupID != tc.backup {
+					t.Fatalf("%s: unexpected Apply result %+v", tc.name, result)
+				}
+				a.browserRelogin = &result
+			}
+			view := ui.NewTester(func(c *ui.Context) { a.browserReloginView(c, row, false) }, 450, 400)
+			view.Frame()
+			other := "reloginClaudeSharedConfigOrdinaryMoved"
+			if tc.want == other {
+				other = "reloginClaudeSharedConfigOrdinaryUnchanged"
+			}
+			if !view.HasText(a.text(tc.want)) || view.HasText(a.text(other)) {
+				t.Fatalf("%s japanese=%v: %v", tc.name, japanese, view.Texts())
+			}
+			backup := fmt.Sprintf(a.text("reloginClaudeSettingsBackup"), tc.backup)
+			if access, ok := view.AccessByRole(ui.RoleText, a.text(tc.want)); tc.backup != "" && (!ok || access.Description != backup) {
+				t.Fatalf("%s japanese=%v: the note does not name the backup: %+v", tc.name, japanese, access)
+			}
 		}
 	}
 }

@@ -94,5 +94,5 @@ func claudeOwnerRepairRemedy(accountName string, active bool) message {
 // relogin and kae add are not named: the first exits 10 under a reference and the
 // second declines this account's own login.
 func claudeOwnerReferencedRemedy() message {
-	return msgf("ordinary terminals, kae use and kae run -s use the managed login and are not affected, but kae use -i, kae run -i and directories bound to this account start from the saved credential and may run as that other account; to replace it, run in a directory bound to this account: kae relogin claude")
+	return msgf("ordinary terminals, kae use and kae run -s use the managed login and are not affected, but kae use -i, kae run -i and directories bound to this account's own store (not its managed login) build the store from the saved credential and may run as that other account; to replace it with a new login, run in such a directory: kae relogin claude")
 }

@@ -820,6 +820,10 @@ func (app *App) captureBackAfterRelogin(ctx context.Context, be secret.Backend,
 	}
 	selected, preserved, refused := app.harvestDirCredential(ctx, be, specs, tool, accountName, acc, dirs, snapshot,
 		attributionSource{Dir: dirs.Config})
+	// While the user settings name a managed login, kae use points ordinary Claude
+	// at the managed login and applies no snapshot copy, so the warnings below leave
+	// that hint out.
+	referenced := tool == constants.ToolClaude && app.ordinaryClaudeReadsManagedLogin()
 	switch {
 	case refused.Why.Empty():
 		return preserved && !bytes.Equal(selected, snapshot) && bytes.Equal(selected, observed)
@@ -867,12 +871,26 @@ func (app *App) captureBackAfterRelogin(ctx context.Context, be secret.Backend,
 			// directory in the case that produced it and there is no fixture with two, so a
 			// sentence whose verb agreed with "a directory" would read wrong the first time
 			// a second one ever appeared.
+			if referenced {
+				warnf("kae cannot confirm the %s login now in this directory is %s/%s's (%s), "+
+					"so it did not capture it back and that snapshot still holds its own copy; "+
+					"kae read another account's name in %s — this login can be "+
+					"captured once %s/%s is the account named there",
+					tool, tool, accountName, refused.Why, l10n.List(shown), tool, accountName)
+				return false
+			}
 			warnf("kae cannot confirm the %s login now in this directory is %s/%s's (%s), "+
 				"so it did not capture it back and that snapshot still holds its own copy; "+
 				"kae read another account's name in %s — this login can be "+
 				"captured once %s/%s is the account named there; "+
 				"to apply the snapshot's own copy, run: kae use %s %s",
 				tool, tool, accountName, refused.Why, l10n.List(shown), tool, accountName, tool, accountName)
+			return false
+		}
+		if referenced {
+			warnf("kae cannot confirm the %s login now in this directory is %s/%s's (%s), "+
+				"so it did not capture it back and that snapshot still holds its own copy",
+				tool, tool, accountName, refused.Why)
 			return false
 		}
 		warnf("kae cannot confirm the %s login now in this directory is %s/%s's (%s), "+

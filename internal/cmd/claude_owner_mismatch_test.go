@@ -215,7 +215,7 @@ func TestDoctorOwnerMismatchUnderAManagedLoginReferenceNamesTheBoundDirectoryRel
 			return adapter.Check{}
 		}
 		c := finding()
-		for _, want := range []string{"are not affected", "kae use -i, kae run -i", "run in a directory bound to this account: kae relogin claude"} {
+		for _, want := range []string{"are not affected", "kae use -i, kae run -i", "run in such a directory: kae relogin claude"} {
 			if !strings.Contains(c.Message.Error(), want) {
 				t.Errorf("referenced remedy lacks %q: %s", want, c.Message.Error())
 			}
@@ -226,7 +226,7 @@ func TestDoctorOwnerMismatchUnderAManagedLoginReferenceNamesTheBoundDirectoryRel
 			}
 		}
 		l10ntest.UseJapanese(t)
-		if got := l10n.Render(c.Message); !strings.Contains(got, "再ログイン: kae relogin claude（このアカウントに固定したディレクトリで実行します）") {
+		if got := l10n.Render(c.Message); !strings.Contains(got, "再ログイン: kae relogin claude（そのようなディレクトリで実行します）") {
 			t.Errorf("Japanese referenced remedy: %s", got)
 		}
 		l10n.Set(l10n.English)

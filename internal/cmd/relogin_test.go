@@ -764,6 +764,95 @@ func TestReloginLogsIntoTheBoundStoreAndCapturesItBack(t *testing.T) {
 	}
 }
 
+// The repair doctor names for a disowned saved credential while the user settings
+// name a managed login (credential_owner_mismatch): a relogin in a directory bound to
+// the account's own store replaces the store's login and harvests it into the
+// snapshot, and the finding clears. The global relogin is not an option there.
+func TestReloginInABoundDirectoryReplacesADisownedSnapshotUnderAReference(t *testing.T) {
+	app := overlayTestApp(t)
+	ctx := context.Background()
+	now := app.Now()
+	captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
+	_, storeDir := bindClaudeHere(t, app, "main")
+	credFile := dirCredFile(app, constants.ToolClaude, "main", storeDir)
+	saveClaudeCredentialOf(t, app, "main", "stranger-uuid", "org-1")
+	if err := app.writeClaudeUserSettingsValue("main", enrollClaudeManagedLogin(t, app, "main")); err != nil {
+		t.Fatal(err)
+	}
+	if !app.ordinaryClaudeReadsManagedLogin() {
+		t.Fatal("the settings should name a managed login")
+	}
+	findings := func() int {
+		return len(ownerMismatchRows(doctorRowsOf(buildDoctor(ctx, app, constants.ToolClaude, doctorOptIns{}).Checks)))
+	}
+	if got := findings(); got != 1 {
+		t.Fatalf("the fixture must start with the finding, got %d", got)
+	}
+
+	const refreshed = "sk-ant-oat01-RELOGGED-aaaa"
+	var seen []string
+	login := loginInto(t, constants.ToolClaude, refreshed, "main-uuid", now.Add(30*time.Hour), &seen)
+	withInteractive(t, func(ctx context.Context, env []string, name string, args ...string) (int, error) {
+		code, err := login(ctx, env, name, args...)
+		// The login carries the ids of its account, as a real one does.
+		writeFile(t, credFile, `{"claudeAiOauth":`+attributedClaudeOAuthIn(refreshed, "main-uuid", "org-1", now.Add(30*time.Hour), now.Add(60*24*time.Hour))+`}`)
+		return code, err
+	})
+	code, _, stderr := captureBoth(t, func() int {
+		return runRelogin(ctx, app, commonOpts{Format: formatText}, "")
+	})
+	mustExit(t, constants.ExitOK, code, stderr)
+	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(got, refreshed) {
+		t.Fatalf("the new login did not replace the disowned snapshot: %s\n%s", got, stderr)
+	}
+	if got := findings(); got != 0 {
+		t.Errorf("the finding must clear after the relogin, got %d", got)
+	}
+}
+
+// A second directory reading the same store whose identity cache names another
+// account makes the readers disagree, so the harvest is refused and the snapshot
+// stays disowned (docs/CLI.md § kae doctor --json). The refusal must not send the
+// user to kae use, which a reference makes pointless for the stale copy.
+func TestReloginUnderAReferenceKeepsADisownedSnapshotWhenReadersDisagree(t *testing.T) {
+	app := overlayTestApp(t)
+	ctx := context.Background()
+	now := app.Now()
+	captureClaudeAt(t, app, "main", mainToken, now.Add(time.Hour))
+	_, poisoned := bindClaudeHere(t, app, "main")
+	writeFile(t, filepath.Join(poisoned, ".claude.json"), claudeIdentityFile("side-uuid"))
+	_, storeDir := bindClaudeHere(t, app, "main")
+	credFile := dirCredFile(app, constants.ToolClaude, "main", storeDir)
+	saveClaudeCredentialOf(t, app, "main", "stranger-uuid", "org-1")
+	if err := app.writeClaudeUserSettingsValue("main", enrollClaudeManagedLogin(t, app, "main")); err != nil {
+		t.Fatal(err)
+	}
+
+	const refreshed = "sk-ant-oat01-RELOGGED-aaaa"
+	var seen []string
+	login := loginInto(t, constants.ToolClaude, refreshed, "main-uuid", now.Add(30*time.Hour), &seen)
+	withInteractive(t, func(ctx context.Context, env []string, name string, args ...string) (int, error) {
+		code, err := login(ctx, env, name, args...)
+		writeFile(t, credFile, `{"claudeAiOauth":`+attributedClaudeOAuthIn(refreshed, "main-uuid", "org-1", now.Add(30*time.Hour), now.Add(60*24*time.Hour))+`}`)
+		return code, err
+	})
+	code, _, stderr := captureBoth(t, func() int {
+		return runRelogin(ctx, app, commonOpts{Format: formatText}, "")
+	})
+	mustExit(t, constants.ExitOK, code, stderr)
+	if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); strings.Contains(got, refreshed) {
+		t.Fatalf("readers that disagree must keep the snapshot unchanged: %s", got)
+	}
+	if got := len(ownerMismatchRows(doctorRowsOf(buildDoctor(ctx, app, constants.ToolClaude, doctorOptIns{}).Checks))); got != 1 {
+		t.Errorf("the finding must remain, got %d", got)
+	}
+	// The refusal names the disagreement and, under the reference, does not send the
+	// user to kae use, which applies no snapshot copy there.
+	if !strings.Contains(stderr, "disagree about whose login it is") || strings.Contains(stderr, "kae use") {
+		t.Errorf("the refusal must name the disagreement without a kae use hint: %q", stderr)
+	}
+}
+
 // A harvest that cannot save the newer login must not be reported as a capture.
 // This is the case that fails if captureBackAfterRelogin stops requiring preserved.
 func TestReloginDoesNotReportCaptureWhenSnapshotSaveFails(t *testing.T) {

@@ -470,12 +470,7 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 	checks = append(checks, app.secretMissingChecks(ctx, cached, toolFilter)...)
 	if err == nil {
 		checks = append(checks, credentialConflictSnapshotChecks(ctx, cached, accounts, route, toolFilter)...)
-		// While the settings name a managed login, no consumer reads the saved
-		// credential and no command repairs it, so the finding is left out until
-		// the reference is gone (docs/CLI.md § kae doctor --json).
-		if !app.ordinaryClaudeReadsManagedLogin() {
-			checks = append(checks, claudeOwnerMismatchChecks(ctx, cached, accounts, active, toolFilter)...)
-		}
+		checks = append(checks, claudeOwnerMismatchChecks(ctx, cached, accounts, active, toolFilter, app.ordinaryClaudeReadsManagedLogin())...)
 	}
 	return append(checks, app.orphanChecks(ctx, be, toolFilter)...), activeStates
 }

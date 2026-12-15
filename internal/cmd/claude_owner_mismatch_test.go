@@ -10,6 +10,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 )
 
 func TestClaudeProfileDisowns(t *testing.T) {
@@ -189,10 +191,12 @@ func TestDoctorOwnerMismatchHonorsTheToolFilter(t *testing.T) {
 	})
 }
 
-// While the user settings name a managed login, nothing reads the saved credential
-// and no command repairs it, so doctor leaves the finding out; it returns once the
-// reference is gone.
-func TestDoctorOwnerMismatchIsLeftOutWhileTheSettingsNameAManagedLogin(t *testing.T) {
+// While the user settings name a managed login, the finding stays, because kae use -i,
+// kae run -i and bound directories build the account's store from the saved
+// credential; its remedy is then the relogin in a bound directory, never the global
+// relogin (exit 10 under a reference) or kae add. Without the reference it is the
+// global relogin again.
+func TestDoctorOwnerMismatchUnderAManagedLoginReferenceNamesTheBoundDirectoryRelogin(t *testing.T) {
 	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
 		app := env.app
 		seedClaudeAttribution(t, env)
@@ -200,15 +204,35 @@ func TestDoctorOwnerMismatchIsLeftOutWhileTheSettingsNameAManagedLogin(t *testin
 		if !app.ordinaryClaudeReadsManagedLogin() {
 			t.Fatal("the switch by reference should leave the settings naming a managed login")
 		}
-		found := func() int {
-			return len(ownerMismatchRows(doctorRowsOf(buildDoctor(context.Background(), app, constants.ToolClaude, doctorOptIns{}).Checks)))
+		finding := func() adapter.Check {
+			checks := buildDoctor(context.Background(), app, constants.ToolClaude, doctorOptIns{}).Checks
+			for _, c := range checks {
+				if c.Code == constants.CheckCredentialOwnerMismatch {
+					return c
+				}
+			}
+			t.Fatalf("no credential_owner_mismatch finding: %+v", checks)
+			return adapter.Check{}
 		}
-		if got := found(); got != 0 {
-			t.Errorf("under a reference the finding must be left out, got %d", got)
+		c := finding()
+		for _, want := range []string{"are not affected", "kae use -i, kae run -i", "run in a directory bound to this account: kae relogin claude"} {
+			if !strings.Contains(c.Message.Error(), want) {
+				t.Errorf("referenced remedy lacks %q: %s", want, c.Message.Error())
+			}
 		}
+		for _, banned := range []string{"--scope global", "kae add", "kae use claude"} {
+			if strings.Contains(c.Message.Error(), banned) {
+				t.Errorf("referenced remedy names %q, which cannot run under a reference: %s", banned, c.Message.Error())
+			}
+		}
+		l10ntest.UseJapanese(t)
+		if got := l10n.Render(c.Message); !strings.Contains(got, "再ログイン: kae relogin claude（このアカウントに固定したディレクトリで実行します）") {
+			t.Errorf("Japanese referenced remedy: %s", got)
+		}
+		l10n.Set(l10n.English)
 		pointClaudeSettingsAtTheOrdinaryLogin(t, app)
-		if got := found(); got != 1 {
-			t.Errorf("without the reference the finding must return, got %d", got)
+		if got := finding().Message.Error(); !strings.Contains(got, "kae relogin claude side --scope global") {
+			t.Errorf("without the reference the global relogin is named: %s", got)
 		}
 	})
 }

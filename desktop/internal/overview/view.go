@@ -193,7 +193,7 @@ func (a *App) View(c *ui.Context) {
 		a.quickSwitchStatus(c)
 		a.sessionWaitSummary(c, now)
 		a.filters(c.Key("overview-filter-bar"), providers, now, forecastEvents, !a.reloginOverviewOpen, func(controls *ui.Context) {
-			a.overviewUpdateControls(controls, !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0, slices.DeleteFunc(slices.Clone(reloginStates), func(state reloginState) bool { return !state.candidate }))
+			a.overviewUpdateControls(controls, !a.forecastOpen && forecastAccount == nil && len(reloginAccounts) != 0, reloginCandidateStates(reloginStates))
 		})
 		if !a.forecastOpen && forecastAccount == nil {
 			if a.reloginOverviewOpen {
@@ -676,22 +676,33 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 // expiring saved credential outside Codex, whose row shows its server login and
 // leaves the saved deadline to details; a rejected quota request alone keeps
 // its own indicator.
-func (a *App) rowAuthWarningWord(row Account, badge string) string {
+func (a *App) rowAuthWarningWord(row Account, badge string) (word string, kind authKind) {
 	switch badge {
-	case a.text("savedAuthStale"), a.text("reloginAction"), a.text("codexLoginRequired"):
-		return a.text("rowReloginNeeded")
+	case a.text("savedAuthStale"), a.text("reloginAction"):
+		return a.text("rowReloginNeeded"), authKindRenew
+	case a.text("codexLoginRequired"):
+		return a.text("rowReloginNeeded"), authKindSignIn
 	case a.text("savedAuthExpiring"):
-		return a.text("savedAuthCompactExpiring")
+		return a.text("savedAuthCompactExpiring"), authKindExpiring
 	case "", a.text("authUnknown"):
 		if row.Tool == "codex" || savedCredentialForReloginWarning(row) != "expiring" {
-			return ""
+			return "", authKindNone
 		}
 		if row.ReloginBy.IsZero() {
-			return a.text("savedAuthCompactExpiring")
+			return a.text("savedAuthCompactExpiring"), authKindExpiring
 		}
-		return a.text("savedAuthCompactExpiring") + " " + row.ReloginBy.Local().Format("01/02")
+		return a.text("savedAuthCompactExpiring") + " " + row.ReloginBy.Local().Format("01/02"), authKindExpiring
 	}
-	return badge
+	return badge, warningKind(row)
+}
+
+// warningKind is the kind of a warning that has no word of its own: a saved
+// credential only expiring is a coming deadline, anything else asks to renew.
+func warningKind(row Account) authKind {
+	if savedCredentialForReloginWarning(row) == "expiring" {
+		return authKindExpiring
+	}
+	return authKindRenew
 }
 
 // rowAuthWord is the login word of an account row, as a text word or, when
@@ -699,6 +710,7 @@ func (a *App) rowAuthWarningWord(row Account, badge string) string {
 // credential description rather than the badge's.
 type rowAuthWord struct {
 	text, icon  string
+	kind        authKind
 	warn        bool
 	ownEvidence bool
 	shown       bool
@@ -710,8 +722,8 @@ type rowAuthWord struct {
 // The Overview rows draw it; the Management accounts table starts from it.
 func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuthWord {
 	if badge == "" || badge == a.text("authUnknown") {
-		if word := a.rowAuthWarningWord(row, badge); word != "" {
-			return rowAuthWord{text: word, warn: true, ownEvidence: true, shown: true}
+		if word, kind := a.rowAuthWarningWord(row, badge); word != "" {
+			return rowAuthWord{text: word, kind: kind, warn: true, ownEvidence: true, shown: true}
 		}
 		return rowAuthWord{}
 	}
@@ -722,11 +734,16 @@ func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuth
 		a.live && row.Tool == "codex" && row.managedLogin.stateAt(a.Now()) != codexLoginRequired && !a.reloginApprovalPending(row))
 	switch {
 	case dated:
-		return rowAuthWord{text: badge, warn: warn, shown: true}
+		kind := authKindNone
+		if warn {
+			kind = warningKind(row)
+		}
+		return rowAuthWord{text: badge, kind: kind, warn: warn, shown: true}
 	case a.live && badge == a.text("codexLoginSignedIn"):
 		return rowAuthWord{text: badge, icon: "key", shown: true}
 	case warn:
-		return rowAuthWord{text: a.rowAuthWarningWord(row, badge), warn: true, shown: true}
+		word, kind := a.rowAuthWarningWord(row, badge)
+		return rowAuthWord{text: word, kind: kind, warn: true, shown: true}
 	}
 	return rowAuthWord{text: badge, icon: "info", shown: true}
 }
@@ -751,6 +768,7 @@ const (
 	authKindRenew                    // a login to renew
 	authKindApproval                 // an approval due
 	authKindExpiring                 // a deadline coming
+	authKindSignIn                   // a Codex sign-in that is needed
 )
 
 // accountAuth is accountAuthWord with the kind of its word, so a screen that
@@ -764,7 +782,7 @@ func (a *App) accountAuth(row Account) (word string, warn bool, kind authKind) {
 		return badge, true, authKindRenew
 	}
 	if shown := a.rowAuthPresentation(row, badge, dated); shown.shown {
-		return shown.text, shown.warn, a.rowAuthKind(row, badge, shown.warn)
+		return shown.text, shown.warn, shown.kind
 	}
 	if badge != "" {
 		return badge, false, authKindNone
@@ -775,23 +793,6 @@ func (a *App) accountAuth(row Account) (word string, warn bool, kind authKind) {
 		}
 	}
 	return a.text("authOK"), false, authKindNone
-}
-
-// rowAuthKind is the kind of a word the Overview row shows for badge. A
-// warning asks to renew unless the saved credential is only expiring, which a
-// dated badge or rowAuthWarningWord words as a coming deadline.
-func (a *App) rowAuthKind(row Account, badge string, warn bool) authKind {
-	switch {
-	case badge == a.text("savedAuthStale"), badge == a.text("reloginAction"), badge == a.text("codexLoginRequired"):
-		return authKindRenew
-	case badge == a.text("savedAuthExpiring"):
-		return authKindExpiring
-	case !warn:
-		return authKindNone
-	case savedCredentialForReloginWarning(row) == "expiring":
-		return authKindExpiring
-	}
-	return authKindRenew
 }
 
 // savedCredentialWord is the word for a saved credential that needs renewing

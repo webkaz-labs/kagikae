@@ -124,6 +124,11 @@ func TestReloginListRowShowsItsStateWordOnce(t *testing.T) {
 		{name: "codex stale", row: codex("", "stale"), tier: reloginTierExpired, candidate: true},
 		{name: "codex expiring", row: codex("", "expiring"), tier: reloginTierExpiring, candidate: true},
 		{name: "codex sign in again", row: codex(codexLoginRequired, "ok"), tier: reloginTierExpired},
+		// 承認待ち（ブラウザでの再ログイン）の Codex は候補に入る。
+		{name: "codex pending approval", row: codex("unverified", "ok"), setup: func(a *App) {
+			a.Publish = func(func()) {}
+			a.automaticRenewal.report.pendingBrowserAccounts = []string{"side"}
+		}, tier: reloginTierExpired, candidate: true},
 		// 保存済み認証が期限間近なら、サインインが必要な Codex も候補に入る。
 		{name: "codex sign in again with an expiring snapshot", row: codex(codexLoginRequired, "expiring"), tier: reloginTierExpired, candidate: true},
 		// Overview の語が別でも、保存済み認証の状態で段と語を決める。

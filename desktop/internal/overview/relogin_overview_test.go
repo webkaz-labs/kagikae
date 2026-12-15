@@ -325,15 +325,13 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	a.accountInventory.watchConflict = false
 	codex.Usage = nil
 	claude.SharedConfigLoginAt, claude.Credential = time.Time{}, ""
-	for _, tc := range []struct {
-		observed, label string
-		detail          string // the line under the word, which leaves out the part equal to the word
-	}{
-		{"", "状態未確認", "共有ログイン"}, {codexLoginSignedIn, "ログイン済み", "共有ログイン"}, {codexLoginRequired, "再ログインが必要", "共有ログイン"},
+	for _, tc := range []struct{ observed, label string }{
+		{"", "状態未確認"}, {codexLoginSignedIn, "ログイン済み"}, {codexLoginRequired, "再ログインが必要"},
 	} {
 		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
-		if !view.HasText(tc.label) || !view.HasText(tc.detail) {
+		// The word leads the row; the scope is the detail line under it.
+		if !view.HasText(tc.label) || !view.HasText("共有ログイン") {
 			t.Fatal("missing account-scoped Codex sign-in state", tc.observed, view.Texts())
 		}
 		if tc.observed == codexLoginSignedIn {

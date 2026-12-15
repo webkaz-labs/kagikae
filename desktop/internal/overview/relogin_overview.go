@@ -193,7 +193,7 @@ func (a *App) reloginStateOf(row Account) reloginState {
 	saved := savedCredentialForReloginWarning(row)
 	// A Codex sign-in that is needed, with no saved credential to renew, shows
 	// in the all-accounts list only.
-	signInOnly := state.tier == reloginTierExpired && row.Tool == "codex" && saved != "stale" && saved != "expiring"
+	signInOnly := kind == authKindSignIn && !a.reloginApprovalPending(row) && saved != "stale" && saved != "expiring"
 	candidate := state.tier != reloginTierClear && !signInOnly
 	// A saved credential to renew keeps its account a candidate, as the key
 	// counts it, when the Overview row words something else (an estimate, a
@@ -211,7 +211,7 @@ func reloginTierOfKind(kind authKind) reloginTier {
 	switch kind {
 	case authKindApproval:
 		return reloginTierApproval
-	case authKindRenew:
+	case authKindRenew, authKindSignIn:
 		return reloginTierExpired
 	case authKindExpiring:
 		return reloginTierExpiring
@@ -259,6 +259,11 @@ func (a *App) reloginListStates(states []reloginState) []reloginState {
 	if a.reloginOverviewAll {
 		return states
 	}
+	return reloginCandidateStates(states)
+}
+
+// reloginCandidateStates is the candidates among states, in their order.
+func reloginCandidateStates(states []reloginState) []reloginState {
 	return slices.DeleteFunc(slices.Clone(states), func(state reloginState) bool { return !state.candidate })
 }
 
@@ -400,13 +405,15 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []reloginState) {
 
 // reloginOverviewStatus is the account's status text, its parts joined.
 func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
-	parts, _ := a.reloginOverviewStatusParts(row, savedWarning)
+	parts, _ := a.reloginOverviewStatusParts(row, savedWarning, false)
 	return strings.Join(parts, " · ")
 }
 
 // reloginOverviewStatusParts is the status as its parts. savedOnly says the
 // only part is the saved credential's own summary.
-func (a *App) reloginOverviewStatusParts(row Account, savedWarning bool) (parts []string, savedOnly bool) {
+// With snapshotOnly the saved credential's part names the snapshot and not its
+// value, for a row whose word already is the saved credential's state.
+func (a *App) reloginOverviewStatusParts(row Account, savedWarning, snapshotOnly bool) (parts []string, savedOnly bool) {
 	deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeRowDeadline(row))
 	if a.ordinaryClaudeReloginDue(row) {
 		parts = []string{a.text("reloginOrdinaryClaudeDue")}
@@ -439,7 +446,11 @@ func (a *App) reloginOverviewStatusParts(row Account, savedWarning bool) (parts 
 		}
 	}
 	if savedWarning {
-		parts = append(parts, a.text("authSnapshot")+": "+saved)
+		if snapshotOnly {
+			parts = append(parts, a.text("authSnapshot"))
+		} else {
+			parts = append(parts, a.text("authSnapshot")+": "+saved)
+		}
 	}
 	return parts, false
 }
@@ -483,23 +494,12 @@ func (a *App) reloginOverviewList(c *ui.Context, states []reloginState) {
 						// the deadline or a rejected quota request. It leaves out the
 						// saved credential's summary, which the word restates, and any
 						// part equal to the word.
-						parts, savedOnly := a.reloginOverviewStatusParts(row, state.candidate)
+						parts, savedOnly := a.reloginOverviewStatusParts(row, state.candidate, state.seen != "")
 						if savedOnly && state.tier != reloginTierClear {
 							parts = nil
 						}
 						// The Overview row's own word stays a part unless the parts already
 						// carry it or an ordinary login deadline that elaborates it.
-						if state.seen != "" {
-							// The saved credential's state is the word, so its part names the
-							// snapshot without repeating the value.
-							snapshot := a.text("authSnapshot")
-							parts = slices.Clone(parts)
-							for i, part := range parts {
-								if strings.HasPrefix(part, snapshot+": ") {
-									parts[i] = snapshot
-								}
-							}
-						}
 						if state.seen != "" && !slices.Contains(parts, state.seen) && a.ordinaryClaudeRowDeadline(row).IsZero() {
 							parts = append([]string{state.seen}, parts...)
 						}

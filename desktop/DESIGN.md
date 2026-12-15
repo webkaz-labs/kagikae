@@ -224,7 +224,7 @@ Acceptance checks:
   Codex login that must sign in again, "Expiring" (「期限間近」), followed by
   the deadline's date when known, for an expiring saved credential, and the
   short state word otherwise. "Approval needed" (「承認が必要」) takes precedence
-  on a row that offers the one-step Chrome approval; the replaced badge moves
+  on a Claude row whose renewal needs a person (see **Approve in Chrome**); the replaced badge moves
   into its tooltip. A Codex row names its server login and leaves the saved
   deadline to details, and a rejected quota request alone gets no word; its
   own indicator stays. The words take the place of the warning icon,
@@ -579,7 +579,8 @@ Acceptance checks:
   attached to the same account when the menu-bar panel hides as Chrome takes
   focus. Use **Advanced options in Management** for profile settings, additional destinations
   and recovery in Management. **Review login destination** is the initial action
-  for Claude and Codex, except the one-step approval below. Opening the guide
+  for Codex and in Management; a Claude row's key starts the one-step
+  approval below. Opening the guide
   uses the selected account already in memory. The button requests a read-only shared-config preview. The reviewed
   destination and profile precede a separate confirmation to update the login.
   Require the CLI preview's Chrome review identifier for confirmation.
@@ -601,23 +602,34 @@ Acceptance checks:
   A verified pending browser approval is surfaced on the matching account row.
   The confirmed guide offers **Continue in Chrome** for a pending approval.
   It opens the reviewed profile only after the user's action.
-  **Approve in Chrome** is the one-step form of that approval for a Claude
-  account whose renewal needs a person: a pending browser approval
-  (`pending_browser_accounts`) or a last check in the attention table
-  (`relogin_needed`, `login_rejected`, `signed_out_unverified`). A stale
-  settings reference (`reference_stale`) is not in that table: its fix is
-  `kae use claude`, not a re-login. Its Overview row and its Settings
-  check line each show one button. An account whose Apply this app confirmed
-  leaves that set until a status read reports a check newer than the Apply,
-  and an account holding a saved approval outcome is not offered it. Before the
-  press, the button's label, tooltip and accessible description name the
-  account, the login store the update saves to (shared-config, with its note
-  about ordinary terminals) and that Chrome opens in the profile kae uses for
-  the account; Settings also shows that description as visible text under the
-  button. No request is made to show them. One press reviews the
-  shared-config login, the managed login the renewal job watches, even for the
-  globally selected account; Review login destination keeps its own scope
-  rule. The review is the read-only `--dry-run --json` one and, only when that
+  **Approve in Chrome** is the one-step form of that approval, offered on
+  every Claude account so that a re-login is one press. On a Claude Overview
+  row it is the row's key, the row's only action button; Settings shows it as
+  a button for each Claude account below the check lines when they are shown.
+  It needs browser re-login and the sign-in guide, not a readable renewal
+  status. Where it is not offered (browser re-login unavailable, or the
+  account holds a saved approval outcome), the key opens the sign-in panel as
+  a Codex key does. Whether the renewal needs a person decides only the row's
+  "Approval needed" word and, with the row's re-login warning, the key's
+  warning color: a pending browser approval (`pending_browser_accounts`) or a
+  last check in the attention table (`relogin_needed`, `login_rejected`,
+  `signed_out_unverified`). A stale settings reference (`reference_stale`) is
+  not in that table: its fix is `kae use claude`, not a re-login. An account
+  whose Apply this app confirmed leaves that set until a status read reports a
+  check newer than the Apply. Before the press, the key's and the button's
+  label, tooltip and accessible description name the account, the login store
+  the update saves to (shared-config, with its note about ordinary terminals)
+  and that Chrome opens in the profile kae uses for the account; the key's
+  tooltip and description then keep the row's credential evidence, and
+  Settings also shows the description as visible text under the button. No
+  request is made to show them. One press opens the row's sign-in panel, or
+  from Settings the guide, and reviews the shared-config login, the managed
+  login the renewal job watches, for every Claude account: the globally
+  selected one too, even while Claude's settings do not name a managed login.
+  The app takes the Apply's result as the CLI reports it: the CLI decides
+  whether Claude's settings then name the renewed login and prepares a
+  dedicated Chrome profile when none is mapped. After the press, the panel's
+  Review login destination reviews the store of the result it shows. The review is the read-only `--dry-run --json` one and, only when that
   result would offer **Continue in Chrome** (the same conditions: a matching
   review identifier, `apply_supported: true`, a present or preparable profile,
   no `in_use`, no settings conflict), the same Apply follows with that
@@ -630,11 +642,12 @@ Acceptance checks:
   result shown. The button and the Cancel it hands focus to ignore repeated
   activation, and from Settings focus rests on the guide's status, so a held
   Enter or Space cannot reach an approval, its Cancel or Back. A running
-  operation disables every other account's button; each account is approved by
-  its own press. Approving several accounts together does not exist yet: it
+  operation disables every other account's Settings button, and a key pressed
+  while a collection or another operation runs opens the panel without starting
+  the review; each account is approved by its own press. Approving several accounts together does not exist yet: it
   waits until a same-account re-login is shown not to stop open conversations
   ([batch approval](../docs/ROADMAP.md#batch-approval-of-near-expiry-claude-logins)).
-  Codex rows keep Review login destination.
+  Codex rows keep their key, which opens the panel at Review login destination.
   During the operation, ask for approval in Chrome only after the CLI reports
   the visible handoff. After the CLI finishes waiting on Chrome, show the
   update in progress until its final result arrives.
@@ -677,9 +690,9 @@ Acceptance checks:
   A Claude update of the shared-config login of a row the CLI reports with
   `user_settings_reference: true` states that ordinary terminals also use that
   login, because the real Claude user settings name it. For any other Claude row
-  it states that it renews the managed launches' login only, and that, when
-  Claude's settings do not point at a managed login, ordinary terminals, which
-  then read the global login, are fixed from the globally selected account's row.
+  it states that it renews the managed launches' login, and that, while
+  Claude's settings do not point at a managed login, ordinary terminals read
+  the global login instead.
   A successful Codex update that reports `method: "app_server_reauth"` also
   states that the running Codex server loaded the new login, and that use in
   later session requests is unverified. Other successful updates show only
@@ -710,8 +723,10 @@ Acceptance checks:
   verified ordinary reminder or when browser re-login is unavailable. Otherwise
   put it under **Other sign-in options**. Copying writes the command to the
   clipboard. The CLI checks the active account when the user runs it.
-  For the selected global shared Claude account, the Overview panel's
-  explicit review uses `--scope global --dry-run --json` instead of
+  A Claude key starts the shared-config review above, so the Overview panel
+  reaches the following review only when it shows no result of its own, as
+  when the one-step review could not start. For the selected global shared
+  Claude account, the Overview panel's explicit review then uses `--scope global --dry-run --json` instead of
   shared-config unless its row carries `user_settings_reference: true`, whose
   shared-config update also reaches ordinary terminals; an ordinary reminder is not required, because a credentials
   file beside the default item suppresses it. When the CLI refuses that review
@@ -882,7 +897,7 @@ Account management lists, below the inspector, a table of every loaded account:
 account (tool and name, the row's heading), login state, deadline and whether the
 account is the global selection. Rows keep the tool and name order and never rank
 accounts. The state word is the account's Overview row verdict, from the same
-function: "Approval needed" for the one-step approval, "Re-login needed" for a
+function: "Approval needed" for a Claude renewal that needs a person, "Re-login needed" for a
 stale saved credential, a pending approval or a Codex login that must be
 repeated, "Expiring MM/DD" (the date when known) for an expiring saved credential
 outside Codex, and

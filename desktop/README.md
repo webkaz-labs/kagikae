@@ -835,15 +835,19 @@ If the store is in use, close the Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`
 shared-config launches. The guide confirms selection from the CLI's Apply
 result. Older CLI previews still let you verify a temporary login.
-A Claude account that waits for browser approval, or whose last automatic check
-needs a person, also shows **Approve in Chrome** on its Overview row and in
-Settings. Its tooltip names the account and where the login is saved. One press
-reviews the destination and, when that review would offer **Continue in
-Chrome**, opens the approval page in the dedicated profile; otherwise it stops at
-the usual review result and says so. Each account is approved by its own press.
-For the active Claude account in shared global mode, the Overview sign-in
-panel's **Review login destination** asks the CLI to review the global login
-unless a shared-config approval is pending or saved. **Continue in Chrome**
+On a Claude account's Overview row, the key is **Approve in Chrome**; Settings
+also shows it for each Claude account. The key is highlighted, and the row reads
+"Approval needed", when the account waits for browser approval or its last
+automatic check needs a person. Its tooltip names the account and where the login
+is saved. One press reviews the managed login and, when that review would offer
+**Continue in Chrome**, opens the approval page in the dedicated profile, which
+the CLI prepares when none is mapped; otherwise it stops at the usual review
+result in the sign-in panel and says so. This includes the active account in
+shared global mode. Each account is approved by its own press.
+When the panel opens without a result of its own, as when the review could not
+start, for the active Claude account in shared global mode its **Review login
+destination** asks the CLI to review the global login unless a shared-config
+approval is pending or saved. **Continue in Chrome**
 appears only when that CLI preview supports Apply; the result says the login
 was renewed only when the CLI verified a later deadline, and otherwise that it
 was saved. When the preview cannot update the login here, or the CLI refuses
@@ -1507,10 +1511,12 @@ Claude では、CLI のプレビューで更新できることと、Chrome プ�
 保存先が使用中の場合は、その保存先を使う Claude セッションを終了してから、もう一度確認してください。
 Chrome で承認し、CLI が選択した認証は、以後の `kae run claude <account>` で共有設定を使う起動に適用されます。
 古い CLI を使う場合も一時ログインを確認できます。
-自動の再ログインが人の操作を待っている Claude アカウント（ブラウザでの承認待ち、または直近の確認が人の操作を要するもの）には、
-一覧の行と設定に「Chrome で承認」も出ます。ツールチップでアカウントと保存先を確認できます。1 回押すと保存先の確認を行い、
-「Chrome で続ける」が出る結果なら専用プロファイルで承認ページを開きます。それ以外の結果では通常の確認結果で止まり、その旨を示します。
-アカウントごとに 1 つずつ押します。
+Claude アカウントの一覧の行では、鍵のボタンが「Chrome で承認」です。設定にも Claude の各アカウントの「Chrome で承認」が出ます。
+自動の再ログインが人の操作を待っているとき（ブラウザでの承認待ち、または直近の確認が人の操作を要するもの）は、
+鍵が強調され、行に「承認が必要」と出ます。ツールチップでアカウントと保存先を確認できます。1 回押すと管理ログインの保存先を確認し、
+「Chrome で続ける」が出る結果なら専用プロファイルで承認ページを開きます。紐づけたプロファイルが無ければ CLI が用意します。
+それ以外の結果では再ログインパネルの通常の確認結果で止まり、その旨を示します。
+グローバルの共有モードで有効なアカウントも同じです。アカウントごとに 1 つずつ押します。
 グローバルの共有モードで有効な Codex アカウントは、概要の再ログインパネルから通常起動のログイン先を確認できます。
 「Chrome で承認を保存」で、登録済みのプロファイルを使って承認します。通常起動の認証への反映は保留中と表示します。
 条件に合う承認が保存済みなら、アプリを再起動した後でも Chrome を開かずに、元の期限とともに表示します。

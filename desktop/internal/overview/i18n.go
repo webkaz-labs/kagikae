@@ -1118,7 +1118,7 @@ var messages = map[string][2]string{
 	// Labels and values of the Reading and authentication table. A value
 	// drops the words its label already says.
 	"factTime":                      {"Time", "時刻"},
-	"factResponse":                  {"Response received", "応答の受信"},
+	"factResponse":                  {"Client response received", "クライアントの応答受信"},
 	"factUpdate":                    {"Update", "更新"},
 	"factStatus":                    {"Status", "状態"},
 	"factExpiry":                    {"Expiry estimate", "期限の目安"},

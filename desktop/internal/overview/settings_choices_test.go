@@ -33,6 +33,9 @@ func TestOverviewSourceIsALabelledChoice(t *testing.T) {
 	for i := 0; i < 40 && !tt.Focused("CLI の記録"); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
+	if !tt.Focused("CLI の記録") {
+		t.Fatal("source choice not reachable by Tab")
+	}
 	tt.Key(0, ui.KeyRight)
 	tt.Key(0, ui.KeyEnter)
 	if !a.cliIntent {

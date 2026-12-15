@@ -7,7 +7,8 @@ import (
 // listNoticeBand is the attention band above the account list. It gathers the
 // warnings that used to stack as full-width lines (a plaintext Claude login, a
 // Claude login of another account, a moved plaintext login), shows two and
-// counts the rest; the count opens them.
+// counts the rest; the count opens them. The band sorts by severity; the order
+// below only breaks ties.
 func (a *App) listNoticeBand(c *ui.Context) {
 	var notices []notice
 	for _, line := range []func() (notice, bool){

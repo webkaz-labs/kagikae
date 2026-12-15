@@ -32,8 +32,10 @@ func (l noticeLevel) severityRank() int {
 }
 
 // notice is one line of an attention band. A line with a key is its own status
-// region named by its text; help is then its description and tooltip, and
-// trailing draws controls after the text.
+// region named by its text, and the key is also the identity of its row across
+// frames; help is then its description and tooltip, and trailing draws controls
+// after the text. The band orders lines by level and keeps ties in the order
+// given; no caller sorts.
 type notice struct {
 	text     string
 	level    noticeLevel

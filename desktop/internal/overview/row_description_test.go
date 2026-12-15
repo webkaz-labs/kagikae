@@ -9,16 +9,22 @@ import (
 // describeRow is the description the app draws for a row.
 func describeRow(a *App, row Account) string {
 	badge, _, dated := a.quotaAuthLabel(row)
-	description, _ := a.rowDescription(row, testNow, "", false, a.rowLoginState(row, badge, dated))
+	description, _ := a.rowDescription(row, testNow, "", false, a.rowFactsOf(row, testNow, badge, dated))
 	return description
+}
+
+// useJST makes the local zone JST for the test, so that local times are fixed.
+func useJST(t *testing.T) {
+	t.Helper()
+	original := time.Local
+	time.Local = time.FixedZone("JST", 9*60*60)
+	t.Cleanup(func() { time.Local = original })
 }
 
 // アカウント行の読み上げ説明は、先頭に行が語で示す状態を置き、残りを項目ごとの文に分ける。
 // 時刻は画面と同じ短い形を先に、末尾の「正確な時刻」に各項目の名前と正確な時刻だけを置く。
 func TestAccountRowDescriptionLeadsWithTheStateAndSplitsSentences(t *testing.T) {
-	original := time.Local
-	time.Local = time.FixedZone("JST", 9*60*60)
-	defer func() { time.Local = original }()
+	useJST(t)
 	for _, tc := range []struct {
 		japanese bool
 		account  string
@@ -114,9 +120,7 @@ func TestDifferingPartsKeepsOnlyWhatTheExactFormChanges(t *testing.T) {
 
 // 過去のリセット（記録上のリセット）と次のリセットの目安、記憶した期間は、時刻ごとに自分の名前を 1 回だけ持つ。
 func TestAccountRowDescriptionNamesEachExactInstantOnce(t *testing.T) {
-	original := time.Local
-	time.Local = time.FixedZone("JST", 9*60*60)
-	defer func() { time.Local = original }()
+	useJST(t)
 	for _, tc := range []struct {
 		name     string
 		japanese bool
@@ -127,6 +131,10 @@ func TestAccountRowDescriptionNamesEachExactInstantOnce(t *testing.T) {
 		{"past reset", false, pastResetRow, "Saved credential: Credential status unknown · No saved expiry estimate · Running session sign-in: unknown. 5h Resets in 2h0m · 11/16 Mon 20:00. The recorded reset times have passed. Current capacity is unknown. Open details for the recorded dates and reset times. 7d: Previous 95% · Recorded reset 11/16 Mon 17:00. 7d Estimated next reset 6d23h · 11/23 Mon 17:00. Recorded 11/16 17:58. Exact times: 5h Resets in 2h0m · 2026-11-16 20:00 Mon. 7d: Recorded reset 2026-11-16 17:00 Mon. 7d Estimated next reset 6d23h · 2026-11-23 17:00 Mon. Recorded 2026-11-16 17:58."},
 		{"remembered period", true, rememberedPeriodRow, "保存済み認証: 認証の判定不明、保存済み認証の期限目安なし、実行中のセッションの認証状態は不明。5h リセットまで 2h0m、11/16 月 20:00。記録 11/16 17:58。7d 記録上のリセット時刻を経過、前回の記録 95%、記録上のリセット 11/16 月 17:00、観測時刻 11/16 15:00。7d 次のリセットの目安 6 日 23 時間、11/23 月 17:00。正確な時刻: 5h リセットまで 2h0m、2026-11-16 20:00 月。記録 2026-11-16 17:58。7d 記録上のリセット 2026-11-16 17:00 月、観測時刻 2026-11-16 15:00 月。7d 次のリセットの目安 6 日 23 時間、2026-11-23 17:00 月。"},
 		{"remembered period", false, rememberedPeriodRow, "Saved credential: Credential status unknown · No saved expiry estimate · Running session sign-in: unknown. 5h Resets in 2h0m · 11/16 Mon 20:00. Recorded 11/16 17:58. 7d Recorded reset time passed · Previous 95% · Recorded reset 11/16 Mon 17:00 · Observed 11/16 15:00. 7d Estimated next reset 6d23h · 11/23 Mon 17:00. Exact times: 5h Resets in 2h0m · 2026-11-16 20:00 Mon. Recorded 2026-11-16 17:58. 7d Recorded reset 2026-11-16 17:00 Mon · Observed 2026-11-16 15:00 Mon. 7d Estimated next reset 6d23h · 2026-11-23 17:00 Mon."},
+		{"statusline conflict", true, statuslineConflictRow, "保存済み認証: 認証の判定不明、保存済み認証の期限目安なし、実行中のセッションの認証状態は不明。7d リセットまで 3d0h、11/19 木 18:00。記録 11/16 17:58。5h 同じリセット日時のステータスライン記録で使用率が一致しません。記録上のリセット 11/16 月 19:00、前回の記録 48%、観測時刻 11/16 17:12。正確な時刻: 7d リセットまで 3d0h、2026-11-19 18:00 木。記録 2026-11-16 17:58。5h 記録上のリセット 2026-11-16 19:00 月、観測時刻 2026-11-16 17:12 月。"},
+		{"statusline conflict", false, statuslineConflictRow, "Saved credential: Credential status unknown · No saved expiry estimate · Running session sign-in: unknown. 7d Resets in 3d0h · 11/19 Thu 18:00. Recorded 11/16 17:58. 5h Claude statusline readings disagree for this reset. Usage is unknown. · Recorded reset 11/16 Mon 19:00 · Previous 48% · Observed 11/16 17:12. Exact times: 7d Resets in 3d0h · 2026-11-19 18:00 Thu. Recorded 2026-11-16 17:58. 5h Recorded reset 2026-11-16 19:00 Mon · Observed 2026-11-16 17:12 Mon."},
+		{"early reset", true, earlyResetRow, "保存済み認証: 認証の判定不明、保存済み認証の期限目安なし、実行中のセッションの認証状態は不明。7d リセットまで 3d0h、11/19 木 18:00。記録 11/16 17:58。5h 古い値 89%、観測時刻 11/16 17:12、記録上のリセット 11/16 月 18:00。5h リセットされた可能性 0%（未確認: 提供元の新しい値を未取得） 観測時刻 11/16 17:58。正確な時刻: 7d リセットまで 3d0h、2026-11-19 18:00 木。記録 2026-11-16 17:58。5h 古い値 観測時刻 2026-11-16 17:12 月、記録上のリセット 2026-11-16 18:00 月。5h リセットされた可能性 0%（未確認: 提供元の新しい値を未取得） 観測時刻 2026-11-16 17:58 月。"},
+		{"early reset", false, earlyResetRow, "Saved credential: Credential status unknown · No saved expiry estimate · Running session sign-in: unknown. 7d Resets in 3d0h · 11/19 Thu 18:00. Recorded 11/16 17:58. 5h Stale 89% · Observed 11/16 17:12 · Recorded reset 11/16 Mon 18:00. 5h Possibly reset to 0% (unconfirmed: no newer provider reading) Observed 11/16 17:58. Exact times: 7d Resets in 3d0h · 2026-11-19 18:00 Thu. Recorded 2026-11-16 17:58. 5h Stale Observed 2026-11-16 17:12 Mon · Recorded reset 2026-11-16 18:00 Mon. 5h Possibly reset to 0% (unconfirmed: no newer provider reading) Observed 2026-11-16 17:58 Mon."},
 	} {
 		a := connectedApp(tc.japanese)
 		if got := describeRow(a, tc.row(a)); got != tc.want {
@@ -157,4 +165,64 @@ func rememberedPeriodRow(a *App) Account {
 		Window: Window{ID: "seven_day", Minutes: 10080, Used: 95, ResetsAt: testNow.Add(-time.Hour)}, at: testNow.Add(-3 * time.Hour),
 	}}
 	return row
+}
+
+// statuslineConflictRow has a 7d window and a 5h window whose statusline disagrees with its reading.
+func statuslineConflictRow(a *App) Account {
+	row := a.Accounts[0]
+	used := func(v float64) *float64 { return &v }
+	usage := *row.Usage
+	usage.Windows = []Window{{ID: "seven_day", Minutes: 10080, Used: 34, ResetsAt: testNow.Add(72 * time.Hour)}}
+	usage.WindowConflicts = []windowConflict{{
+		ID: "five_hour", Reason: statuslineConflictReason, ResetsAt: testNow.Add(time.Hour),
+		LastCallback: &callbackReading{UsedPercent: used(48), ObservedAt: testNow.Add(-48 * time.Minute)},
+	}}
+	row.Usage = &usage
+	row.QuotaGeneration = quotaRecordTime{Time: testNow.Add(-24 * time.Hour)}
+	return row
+}
+
+// earlyResetRow has a 5h window that may have reset early: a stale value and an unconfirmed one, each observed at its own time.
+func earlyResetRow(a *App) Account {
+	row := a.Accounts[0]
+	used := func(v float64) *float64 { return &v }
+	usage := *row.Usage
+	usage.Windows = []Window{{ID: "seven_day", Minutes: 10080, Used: 34, ResetsAt: testNow.Add(72 * time.Hour)}}
+	usage.WindowConflicts = []windowConflict{{
+		ID: "five_hour", Reason: earlyResetReason, ResetsAt: testNow.Add(3 * time.Hour),
+		StaleReading: &staleReading{UsedPercent: used(89), ResetsAt: testNow.Add(30 * time.Second), ObservedAt: testNow.Add(-48 * time.Minute)},
+		Unconfirmed:  &callbackReading{UsedPercent: used(0), ObservedAt: testNow.Add(-2 * time.Minute)},
+	}}
+	row.Usage = &usage
+	return row
+}
+
+// 架空データの行は、認証の項目が空でも空の文で始まらない。先頭の語がある行は、認証の項目で同じ語を繰り返さない。
+func TestAccountRowDescriptionSkipsEmptyItemsAndRepeatsNoLeadWords(t *testing.T) {
+	useJST(t)
+	expired := func(a *App) Account {
+		return Account{
+			Tool: "cursor", Name: "main", Credential: "stale", ReloginBy: testNow.Add(-2 * time.Hour),
+			ReloginWarningStore: reloginWarningSavedCredential, GlobalMode: "shared",
+		}
+	}
+	demo := func(a *App) Account { return a.Accounts[0] }
+	for _, tc := range []struct {
+		name     string
+		live     bool
+		japanese bool
+		row      func(a *App) Account
+		want     string
+	}{
+		{"demo claude/main", false, true, demo, "5h リセットまで 2h13m、11/16 月 20:13。7d リセットまで 3d4h、11/19 木 22:00。正確な時刻: 5h リセットまで 2h13m、2026-11-16 20:13 月。7d リセットまで 3d4h、2026-11-19 22:00 木。"},
+		{"demo claude/main", false, false, demo, "5h Resets in 2h13m · 11/16 Mon 20:13. 7d Resets in 3d4h · 11/19 Thu 22:00. Exact times: 5h Resets in 2h13m · 2026-11-16 20:13 Mon. 7d Resets in 3d4h · 2026-11-19 22:00 Thu."},
+		{"expired cursor", true, true, expired, "保存済み認証の期限切れ。保存済み認証の期限目安: 11/16 16:00、実行中のセッションの認証状態は不明。使用量の取得対象外。正確な時刻: 保存済み認証の期限目安: 2026-11-16 16:00:00。"},
+		{"expired cursor", true, false, expired, "Saved credentials expired. Saved expiry estimate: 11/16 16:00 · Running session sign-in: unknown. Quota tracking unsupported. Exact times: Saved expiry estimate: 2026-11-16 16:00:00."},
+	} {
+		a := testApp()
+		a.Japanese, a.live = tc.japanese, tc.live
+		if got := describeRow(a, tc.row(a)); got != tc.want {
+			t.Errorf("%s ja=%t:\n got %q\nwant %q", tc.name, tc.japanese, got, tc.want)
+		}
+	}
 }

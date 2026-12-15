@@ -103,7 +103,9 @@ func (a *App) usageNotices(row Account, periods []detailPeriod, current []Window
 		return 0
 	})
 	var notices []notice
-	if a.savedAuthExpiredAt(row, now) {
+	// The band sorts by severity and keeps ties in order, so the expired
+	// credential goes first among the danger lines.
+	if a.savedAuthWarningExpired(row, now) {
 		notices = append(notices, notice{text: a.text("usageNoticeSavedAuthExpired"), level: noticeDanger})
 	}
 	for _, p := range bySeverity {

@@ -923,23 +923,20 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		label = a.joinParts(label, selectionLabel)
 	}
 	label = a.joinParts(label, a.summary(row, now))
-	mismatch := a.claudeLoginMismatchFor(row)
 	badge, authDescription, dated := a.quotaAuthLabel(row)
-	login := a.rowLoginState(row, badge, dated)
-	windows := currentWindows(row, now)
-	description, refreshAfter := a.rowDescription(row, now, indicator, marked, login)
+	facts := a.rowFactsOf(row, now, badge, dated)
+	mismatch, login, windows, sharedOnly := facts.mismatch, facts.login, facts.windows, facts.sharedOnly
+	description, refreshAfter := a.rowDescription(row, now, indicator, marked, facts)
 	if !c.WindowHidden() {
 		for _, after := range refreshAfter {
 			c.After(after)
 		}
 	}
-	sharedOnly := len(windows) == 0 && row.Tool == "claude" && a.currentSharedClaudeQuota(now) != nil
 	expanded := a.detailOpen && rowKey == a.selected
-	if a.live && row.RequestAuthentication == quotaRequestAuthRejected && row.Usage != nil &&
-		len(row.Usage.Windows) > 0 && !row.Usage.ObservedAt.IsZero() {
+	if facts.rejectedReading {
 		indicator = a.joinParts(indicator, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
 	}
-	if badge != a.text("quotaLiveFileAuthCompact") && a.hasFileQuotaAuthentication(row, now) {
+	if facts.fileSampled {
 		fileSource := a.text("quotaLiveFileSampled")
 		if indicator == "" {
 			indicator = fileSource

@@ -112,11 +112,8 @@ func (a *App) claudeLoginMismatchWarning() (notice, bool) {
 	if finding == nil {
 		return notice{}, false
 	}
-	account := "claude / " + finding.account
-	return notice{
-		text: a.claudeLoginMismatchLine(finding, account), level: noticeWarning,
-		key: "claude-login-mismatch-notice", help: a.withReloginCommand(a.claudeLoginMismatchLine(finding, account), finding),
-	}, true
+	line := a.claudeLoginMismatchLine(finding, "claude / "+finding.account)
+	return notice{text: line, level: noticeWarning, key: "claude-login-mismatch-notice", help: a.withReloginCommand(line, finding)}, true
 }
 
 // claudeLoginMismatchDetail repeats the row's badge in its details with the

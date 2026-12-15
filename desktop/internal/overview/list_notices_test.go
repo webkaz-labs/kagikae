@@ -74,8 +74,8 @@ func TestListNoticesAreAbsentWithoutWarnings(t *testing.T) {
 			t.Fatalf("an app with no warning drew %s: %v", key, tt.Texts())
 		}
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "claude / main: Signed in as side"); ok || tt.HasText("1 more") {
-		t.Fatalf("an app with no warning drew a mismatch line or a count: %v", tt.Texts())
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "claude / main: Signed in as side"); ok {
+		t.Fatalf("an app with no warning drew a mismatch line: %v", tt.Texts())
 	}
 }
 

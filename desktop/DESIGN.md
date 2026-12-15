@@ -414,8 +414,9 @@ Acceptance checks:
   gives reset times, reading provenance, credential status and forecast details
   when available. Previous usage appears in help when the name summarizes
   current windows. The reading time, its age with the stale label and its
-  source are the first rows of the table that opens Reading and authentication. The palette's Accounts command opens the
-  management window for the selected account.
+  source are the first rows of the table that opens Reading and
+  authentication. The palette's Accounts command opens the management window
+  for the selected account.
   Recorded global selection and a directory's binding stay distinct.
 - Codex overview rows show the login state of the account's verified
   kae-managed shared-config App Server when a completed watch report supplies
@@ -1670,7 +1671,7 @@ regrouping removes none of the information.
   |---|---|
   | Current usage (「いまの利用枠」) | time, age (「2m 前」) with the stale label, source, client response time or the notice that it is unknown, update reason |
   | Saved credential (「保存済み認証」) | state, or a check's result; expiry estimate; check time; a rejected quota request |
-  | Sign-in (「ログイン」) | the shared login's update time (「更新日時」) and expiry (「期限」); the running session's sign-in, or Codex's shared App Server login (「共有 App Server のログイン」), which names the server scope |
+  | Sign-in (「ログイン」) | the shared login's update time (「共有の更新日時」) and expiry (「共有の期限」); the running session's sign-in, or Codex's shared App Server login (「共有 App Server のログイン」), which names the server scope |
   | Earlier readings (「以前の記録」) | previous windows, a conflicting window's last statusline reading and remembered periods, each labeled by its window |
 
   A value drops the words its label says: 「期限の目安」 reads 「なし」, not

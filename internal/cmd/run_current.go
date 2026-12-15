@@ -52,10 +52,8 @@ func (app *App) currentRunAccount(ctx context.Context, tool string) (string, err
 	}
 	home := app.Env.Getenv(isolationEnvVar(tool))
 	credential := app.Env.Getenv(credentialEnvVar(tool))
-	if tool == constants.ToolClaude && home == "" && claudeRealHomeRefLine(app.Paths, app.Env.Home, credential) {
-		// A shell inside an ordinary Claude inherits kae's user settings
-		// reference; it is the global Claude, not a bound shell.
-		credential = ""
+	if tool == constants.ToolClaude {
+		credential = claudeGlobalCredential(app.Paths, app.Env)
 	}
 	// A generation of an account's managed login in the credential variable is
 	// the managed line an opted-in binding exports, not a managed launch path

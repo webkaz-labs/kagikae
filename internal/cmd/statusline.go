@@ -192,21 +192,17 @@ func claudeStatuslineScope(p paths.Paths, env adapter.Env) (name, scope string) 
 	return claudeScopedStatuslineAccount(p, env)
 }
 
-// claudeSelectionScopeEnv is the environment a Claude shared selection's scope
-// is derived from. An ordinary Claude that follows kae's user settings
-// reference carries the referenced credential directory in its environment,
-// while the selection is recorded from a shell without it; both are the global
-// Claude, so the reference (current or the one it replaced) reads as no
-// credential directory (docs/CLI.md § Claude statusline input).
-func claudeSelectionScopeEnv(p paths.Paths, env adapter.Env) func(string) string {
+// claudeSelectionGetenv reads the environment a Claude shared selection's
+// scope is derived from: the selection is recorded from a shell without kae's
+// user settings reference, and an ordinary Claude carries it, so the reference
+// reads as no credential directory (claudeGlobalCredential; docs/CLI.md
+// § Claude statusline input).
+func claudeSelectionGetenv(p paths.Paths, env adapter.Env) func(string) string {
 	credVar := credentialEnvVar(constants.ToolClaude)
-	cred := env.Getenv(credVar)
-	if cred == "" || env.Getenv(isolationEnvVar(constants.ToolClaude)) != "" || !claudeRealHomeRefLine(p, env.Home, cred) {
-		return env.Getenv
-	}
+	credential := claudeGlobalCredential(p, env)
 	return func(key string) string {
 		if key == credVar {
-			return ""
+			return credential
 		}
 		return env.Getenv(key)
 	}
@@ -251,15 +247,11 @@ func claudeRunChild(getenv func(string) string) string {
 }
 
 func claudeScopedStatuslineAccount(p paths.Paths, env adapter.Env) (string, string) {
-	credDir := env.Getenv(credentialEnvVar(constants.ToolClaude))
 	if name := claudeRunChild(env.Getenv); name != "" {
 		return name, constants.ClaudeLaunchScopeTemporaryShared
 	}
+	credDir := claudeGlobalCredential(p, env)
 	if credDir == "" {
-		return "", constants.ClaudeLaunchScopeDirectShared
-	}
-	if env.Getenv(isolationEnvVar(constants.ToolClaude)) == "" && claudeRealHomeRefLine(p, env.Home, credDir) {
-		// The ordinary Claude follows kae's user settings reference.
 		return "", constants.ClaudeLaunchScopeDirectShared
 	}
 	if place := claudeManagedLinePlace(p, credDir); place != "" {
@@ -298,7 +290,7 @@ func claudeStatuslineAccount(ctx context.Context, p paths.Paths, name, configPat
 }
 
 func (app *App) recordClaudeSharedSelection(st *state.State, name string) {
-	getenv := claudeSelectionScopeEnv(app.Paths, app.Env)
+	getenv := claudeSelectionGetenv(app.Paths, app.Env)
 	home := getenv(isolationEnvVar(constants.ToolClaude))
 	if name == "" || (home != "" && !filepath.IsAbs(home)) || app.isKaeManagedHomeOverride(home) ||
 		getenv(credentialEnvVar(constants.ToolClaude)) != "" {
@@ -318,7 +310,7 @@ func claudeDirectStatuslineAccount(ctx context.Context, p paths.Paths, env adapt
 	}
 	name := st.Active[constants.ToolClaude]
 	selection := *st.ClaudeSharedSelection
-	if !config.ValidName(name) || selection.At.IsZero() || selection.Scope != claudeRunScope(name, claudeSelectionScopeEnv(p, env)) {
+	if !config.ValidName(name) || selection.At.IsZero() || selection.Scope != claudeRunScope(name, claudeSelectionGetenv(p, env)) {
 		return "", nil, constants.ClaudeLaunchReasonSelectionUnavailable
 	}
 	clock, bootID := claudeSelectionClock(now)

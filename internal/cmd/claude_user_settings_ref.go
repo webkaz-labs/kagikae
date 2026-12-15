@@ -77,6 +77,18 @@ func claudeRealHomeRefLine(p paths.Paths, home, credential string) bool {
 	return ok && credential == record.Previous && claudeManagedLinePlace(p, credential) != ""
 }
 
+// claudeGlobalCredential gives the Claude credential directory variable of
+// env, or "" when it is the one an ordinary Claude carries from kae's user
+// settings reference (current or replaced) without an isolation variable: that
+// Claude and a shell inside it are the global Claude, not a bound directory.
+func claudeGlobalCredential(p paths.Paths, env adapter.Env) string {
+	credential := env.Getenv(credentialEnvVar(constants.ToolClaude))
+	if env.Getenv(isolationEnvVar(constants.ToolClaude)) == "" && claudeRealHomeRefLine(p, env.Home, credential) {
+		return ""
+	}
+	return credential
+}
+
 // claudeUserSettingsNamed reports whether the real user settings name a
 // credential directory; a file kae cannot read counts as naming one.
 func (app *App) claudeUserSettingsNamed() bool {

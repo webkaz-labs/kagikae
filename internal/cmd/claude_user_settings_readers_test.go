@@ -140,11 +140,17 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 	if err := app.writeClaudeUserSettingsRef("main", dir); err != nil {
 		t.Fatal(err)
 	}
+	// The lookup reads the lock file kae creates on its first mutation.
+	held, err := lock.Acquire(app.Paths.LocksDir(), tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.Release()
 	credVar := credentialEnvVar(tool)
 	envOf := func(vars map[string]string) adapter.Env {
 		return adapter.Env{Home: app.Env.Home, Getenv: func(key string) string { return vars[key] }}
 	}
-	record := func(env adapter.Env) time.Time {
+	record := func(t *testing.T, env adapter.Env) time.Time {
 		t.Helper()
 		app.Env = env
 		if err := app.saveActive(map[string]string{tool: "main"}, ""); err != nil {
@@ -152,46 +158,41 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 		}
 		st, err := app.loadState()
 		if err != nil || st.ClaudeSharedSelection == nil {
-			t.Fatalf("no shared selection recorded from %v: %v", env, err)
+			t.Fatalf("no shared selection recorded: %v", err)
 		}
 		return st.ClaudeSharedSelection.At
 	}
 	lookup := func(start time.Time, env adapter.Env) string {
-		t.Helper()
 		name, reader, _ := claudeDirectStatuslineAccount(t.Context(), app.Paths, env, 42, app.Now().Add(time.Second),
 			func(context.Context, int) claudeLaunchTime { return claudeLaunchTime{earliest: start} }, nil)
 		defer reader.Release()
 		return name
 	}
-	// The lookup reads the lock file kae creates on its first mutation.
-	held, err := lock.Acquire(app.Paths.LocksDir(), tool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	held.Release()
 	ordinary := envOf(map[string]string{credVar: dir})
-	for _, tc := range []struct {
-		test     string
-		recorder adapter.Env
+	launches := []struct {
+		test   string
+		after  time.Duration
+		env    adapter.Env
+		result string
+	}{
+		{"ordinary Claude started after the switch", time.Nanosecond, ordinary, "main"},
+		{"ordinary Claude started before the switch", -time.Second, ordinary, ""},
+		{"bound directory", time.Nanosecond, envOf(map[string]string{credVar: dir, isolationEnvVar(tool): app.Paths.SharedDir("pin-a", "claude")}), ""},
+		{"credential directory the reference does not name", time.Nanosecond, envOf(map[string]string{credVar: app.Paths.CredStoreDir(tool, "side")}), ""},
+	}
+	for _, recorder := range []struct {
+		test string
+		env  adapter.Env
 	}{
 		{"recorded from a shell", envOf(nil)},
 		{"recorded inside an ordinary Claude", ordinary},
 	} {
-		t.Run(tc.test, func(t *testing.T) {
-			at := record(tc.recorder)
-			if got := lookup(at.Add(time.Nanosecond), ordinary); got != "main" {
-				t.Fatalf("ordinary Claude started after the switch recorded to %q, want main", got)
-			}
-			if got := lookup(at.Add(-time.Second), ordinary); got != "" {
-				t.Fatalf("Claude started before the switch recorded to %q", got)
-			}
-			bound := envOf(map[string]string{credVar: dir, isolationEnvVar(tool): app.Paths.SharedDir("pin-a", "claude")})
-			if got := lookup(at.Add(time.Nanosecond), bound); got != "" {
-				t.Fatalf("a bound directory took the global selection as %q", got)
-			}
-			other := envOf(map[string]string{credVar: app.Paths.CredStoreDir(tool, "side")})
-			if got := lookup(at.Add(time.Nanosecond), other); got != "" {
-				t.Fatalf("a credential directory the reference does not name took the global selection as %q", got)
+		t.Run(recorder.test, func(t *testing.T) {
+			at := record(t, recorder.env)
+			for _, tc := range launches {
+				if got := lookup(at.Add(tc.after), tc.env); got != tc.result {
+					t.Errorf("%s: account = %q, want %q", tc.test, got, tc.result)
+				}
 			}
 		})
 	}
@@ -200,8 +201,7 @@ func TestStatuslineRecordsAnOrdinaryClaudeThatFollowsTheUserSettingsRef(t *testi
 	if err := app.writeClaudeUserSettingsRef("main", next); err != nil {
 		t.Fatal(err)
 	}
-	at := record(envOf(nil))
-	if got := lookup(at.Add(time.Nanosecond), ordinary); got != "main" {
+	if got := lookup(record(t, envOf(nil)).Add(time.Nanosecond), ordinary); got != "main" {
 		t.Fatalf("Claude on the replaced reference recorded to %q, want main", got)
 	}
 }

@@ -49,7 +49,11 @@ type browserRelogin struct {
 	profileReviewed, approvalPending    bool
 	dedicatedMissing, prepareOnRelogin  bool
 	claudeApplySupported                bool
-	stage                               runner.OperationStage
+	// oneStep marks a review started by Approve in Chrome; its Apply follows
+	// when the result offers Continue in Chrome. oneStepStopped marks the
+	// review that did not.
+	oneStep, oneStepStopped bool
+	stage                   runner.OperationStage
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
@@ -216,7 +220,7 @@ func (a *App) browserReloginScope(row Account, inline bool) string {
 		// A running operation keeps its Cancel control on its own scope.
 		return action.reviewedScope()
 	}
-	if !a.selectedGlobalAccount(row) || a.reloginApprovalPending(row) || a.browserApprovalOutcomes[row.key()] != nil {
+	if !a.selectedGlobalAccount(row) || a.reloginApprovalPending(row) || a.claudeApprovalDue(row) || a.browserApprovalOutcomes[row.key()] != nil {
 		return browserSharedScope
 	}
 	// Only this panel's current review or result keeps its scope; a finished
@@ -503,6 +507,17 @@ func (a *App) runBrowserRelogin(row Account, mode, scope string, automatic, inli
 				a.runBrowserRelogin(row, browserApplyPrepared, scope, true, inline)
 				if a.browserRelogin != &result {
 					return
+				}
+			}
+			if state.oneStep && mode == "preview" {
+				if ctx.Err() == nil && a.Switcher == switcher && a.reloginGuideGeneration == guide &&
+					a.browserReloginPresented(key, inline) && a.browserReloginApplyMode(row, inline) == browserApplyClaude {
+					a.runBrowserRelogin(row, browserApplyClaude, scope, false, inline)
+					if a.browserRelogin != &result {
+						return
+					}
+				} else {
+					result.oneStepStopped = true
 				}
 			}
 			if a.browserReloginPresented(key, inline) && (inline || a.reloginGuideGeneration == guide) && *focus == browserCancelFocus {
@@ -1052,6 +1067,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			return
 		}
 		a.browserReloginStatus(c, action, scope)
+		if action.oneStepStopped {
+			ui.Text(c, a.text("reloginOneStepStopped")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
 		if action.mode == "preview" {
 			label = "reloginBrowserReviewAgain"
 			needsSetup = action.dedicatedMissing && applyMode == ""

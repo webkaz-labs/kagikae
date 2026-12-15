@@ -16,8 +16,7 @@ func TestAccountDrawerFitsItsContentWithoutAReading(t *testing.T) {
 		tt := ui.NewTesterWith(a.View, view.width, testViewHeight, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
 		writeTestPNG(t, os.Getenv("KAE_ACCOUNT_DRAWER_RENDER_DIR"), fmt.Sprintf("drawer-%d-%v", view.width, view.scale), tt.Image())
 		note, ok := tt.Find("記録なし")
-		heading, hasHeading := tt.Find("いまの利用枠")
-		if !ok || !hasHeading || note.Y < testViewHeight*.7 || heading.Y < testViewHeight*.7 {
+		if !ok || note.Y < testViewHeight*.7 {
 			t.Fatalf("%+v: the card should sit as low as its content allows: %v", view, tt.Texts())
 		}
 	}

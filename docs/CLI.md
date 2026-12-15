@@ -4581,11 +4581,17 @@ The `claude_store_*` reasons above leave the cooldown untouched, because no
 SDK exchange started. A row has one reason, the first that applies:
 
 1. A managed-store reason for a read that could not start.
-2. `saved_credential_unreadable`, then `saved_access_token_expired`.
+2. `saved_credential_unreadable`.
 3. `capture_unverified`.
 4. `claude_store_disabled`, `claude_store_login_unavailable` or a
-   `claude_store_not_started` found before any read began.
-5. `saved_credential_missing` or `saved_credential_unusable`.
+   `claude_store_not_started` found before any read began. It outranks an
+   expired saved access token, because the managed store was that row's way
+   to read quota without the saved token.
+5. `saved_access_token_expired`.
+6. `saved_credential_missing` or `saved_credential_unusable`.
+
+A provider gap refresh omits `claude_store_*` reasons, so it still reports
+`saved_access_token_expired` when its own saved read found the expiry.
 
 After HTTP 401 the row reports `request_authentication` instead of a
 managed-store reason.

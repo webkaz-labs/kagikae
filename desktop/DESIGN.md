@@ -692,7 +692,13 @@ Acceptance checks:
   login, because the real Claude user settings name it. For any other Claude row
   it states that it renews the managed launches' login, and that, while
   Claude's settings do not point at a managed login, ordinary terminals read
-  the global login instead.
+  the global login instead. An Apply result with
+  `user_settings_reference_written: true` (the re-login of kae's current
+  Claude account pointed real user settings that had no reference at the new
+  login) replaces that note: ordinary terminals now use this login too, and the
+  note's tooltip and description give the result's `backup_id`, the backup
+  `kae rollback` restores. A result without the field, as from an older CLI,
+  keeps the note before it.
   A successful Codex update that reports `method: "app_server_reauth"` also
   states that the running Codex server loaded the new login, and that use in
   later session requests is unverified. Other successful updates show only

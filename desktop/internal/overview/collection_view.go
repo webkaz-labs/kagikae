@@ -165,12 +165,11 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 				FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 		if len(periods) > 0 {
-			width, _ := c.Size()
 			views := make([]periodView, len(periods))
 			for i, p := range periods {
 				views[i] = a.newPeriodView(c, row, p, now, old, showForecasts, fromOutlook)
 			}
-			if width >= 440 && c.Preferences().TextScale <= 1 {
+			if tableFits(c) {
 				a.usageTable(c, views, showForecasts)
 			} else {
 				a.usageCards(c, views)

@@ -4,74 +4,137 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
-// 再ログインの一覧は、要対応（期限切れ → 承認が必要 → 期限間近 → 警告なし）の順に並べ、
-// 状態の語を行に出す（DESIGN.md の re-login list）。
-func TestReloginListOrdersRowsByTierAndNamesTheState(t *testing.T) {
-	saved := func(tool, name, credential string) Account {
-		return Account{Tool: tool, Name: name, GlobalMode: "shared", Credential: credential, ReloginBy: testNow.Add(72 * 3600e9), ReloginWarningStore: reloginWarningSavedCredential}
-	}
-	codexSignIn := saved("codex", "alt", "ok")
+func reloginListApp(t *testing.T, japanese, all bool, accounts []Account) *App {
+	t.Helper()
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("showing the list invoked the CLI runner")
+		return runner.ReadResult{}, nil
+	})
+	a.Manage = func() {}
+	a.Japanese = japanese
+	a.Accounts = slices.Clone(accounts)
+	a.reloginOverviewOpen, a.reloginOverviewAll = true, all
+	return a
+}
+
+func reloginSaved(tool, name, credential string) Account {
+	return Account{Tool: tool, Name: name, GlobalMode: "shared", Credential: credential, ReloginBy: testNow.Add(72 * time.Hour), ReloginWarningStore: reloginWarningSavedCredential}
+}
+
+// 再ログインの一覧は、要対応（期限切れ → 承認が必要 → 期限間近 → 警告なし）の順に並べる
+// （DESIGN.md の re-login list）。
+func TestReloginListOrdersRowsByTier(t *testing.T) {
+	codexSignIn := reloginSaved("codex", "alt", "ok")
 	codexSignIn.managedLogin = codexLoginObservation{codexLoginRequired, testNow}
 	for _, tc := range []struct {
-		name     string
 		accounts []Account
-		order    []string // 上から並ぶ行の名前
-		words    map[string]string
+		all      bool
+		order    []string // 上から並ぶ行
+		absent   []string // 候補に入らない行
 	}{
 		{
-			name: "candidates",
 			accounts: []Account{
-				saved("claude", "main", "expiring"), saved("claude", "side", "stale"),
-				saved("codex", "main", "expiring"), saved("codex", "side", "stale"), saved("codex", "alt", "ok"),
+				reloginSaved("claude", "main", "expiring"), reloginSaved("claude", "side", "stale"),
+				reloginSaved("codex", "main", "expiring"), reloginSaved("codex", "side", "stale"), reloginSaved("codex", "beta", "ok"), codexSignIn,
 			},
-			order: []string{"claude / side", "codex / side", "claude / main", "codex / main"},
-			words: map[string]string{"claude / side": "rowReloginNeeded", "codex / side": "rowReloginNeeded", "claude / main": "savedAuthCompactExpiring", "codex / main": "savedAuthCompactExpiring"},
+			order:  []string{"claude / side", "codex / side", "claude / main", "codex / main"},
+			absent: []string{"codex / beta", "codex / alt"},
 		},
 		{
-			name:     "all accounts",
-			accounts: []Account{saved("claude", "main", "ok"), saved("codex", "main", "ok"), codexSignIn},
+			// 警告のない一覧では、Codex のサインイン要求が先頭に来る。
+			accounts: []Account{reloginSaved("claude", "main", "ok"), reloginSaved("codex", "main", "ok"), codexSignIn},
+			all:      true,
 			order:    []string{"codex / alt", "claude / main", "codex / main"},
-			words:    map[string]string{"codex / alt": "rowReloginNeeded", "claude / main": "authOK", "codex / main": "authOK"},
 		},
 	} {
 		for _, japanese := range []bool{false, true} {
-			for _, view := range []struct {
-				width int
-				scale float32
-			}{{450, 1}, {360, 1}, {360, 1.5}} {
-				a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-					t.Error("showing the list invoked the CLI runner")
-					return runner.ReadResult{}, nil
-				})
-				a.Manage = func() {}
-				a.Japanese = japanese
-				a.Accounts = append([]Account(nil), tc.accounts...)
-				a.reloginOverviewOpen, a.reloginOverviewAll = true, tc.name == "all accounts"
+			for _, view := range testScreens {
+				a := reloginListApp(t, japanese, tc.all, tc.accounts)
 				tt := ui.NewTesterWith(a.View, view.width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
 				var last float32 = -1
 				for _, name := range tc.order {
 					button, ok := tt.AccessByRole(ui.RoleButton, a.text("reloginGuide")+" · "+name)
 					if !ok || button.Bounds.Y <= last {
-						t.Fatalf("%s ja=%t %+v: %s is missing or out of order: %v", tc.name, japanese, view, name, tt.Texts())
+						t.Fatalf("ja=%t %+v: %s is missing or out of order: %v", japanese, view, name, tt.Texts())
 					}
 					last = button.Bounds.Y
-					if word := a.text(tc.words[name]); !tt.HasText(word) {
-						t.Fatalf("%s ja=%t %+v: %s lacks the state %q: %v", tc.name, japanese, view, name, word, tt.Texts())
+				}
+				for _, name := range tc.absent {
+					if _, ok := tt.AccessByRole(ui.RoleButton, a.text("reloginGuide")+" · "+name); ok {
+						t.Fatalf("ja=%t %+v: %s joined the candidates", japanese, view, name)
 					}
 				}
-				if tc.name == "candidates" {
-					if _, ok := tt.AccessByRole(ui.RoleButton, a.text("reloginGuide")+" · codex / alt"); ok {
-						t.Fatalf("%s: an account with no warning joined the candidates", tc.name)
+				writeTestPNG(t, os.Getenv("KAE_RELOGIN_LIST_RENDER_DIR"), fmt.Sprintf("relogin-list-%t-%t-%d-%v", tc.all, japanese, view.width, view.scale), tt.Image())
+			}
+		}
+	}
+}
+
+// 一覧の各行は、表と Overview の行と同じ判定（accountAuthWord）の語を、行にちょうど 1 回だけ出す。
+// 行ごとに 1 件だけの一覧を描いて数える。
+func TestReloginListRowShowsItsStateWordOnce(t *testing.T) {
+	checkDue := func(a *App) {
+		a.Publish = func(func()) {}
+		a.claudeRenewal.report.lastChecks = []automaticRenewalCheck{{Account: "side", Result: "relogin_needed", CheckedAt: testNow}}
+	}
+	codex := func(state, credential string) Account {
+		row := reloginSaved("codex", "side", credential)
+		if state != "" {
+			row.managedLogin = codexLoginObservation{state, testNow}
+		}
+		return row
+	}
+	stale := reloginSaved("claude", "side", "stale")
+	for _, tc := range []struct {
+		name      string
+		row       Account
+		setup     func(a *App) // 承認の経路を使う行（darwin のみ）
+		tier      reloginTier
+		candidate bool
+	}{
+		{name: "stale", row: stale, tier: reloginTierExpired, candidate: true},
+		{name: "approval due", row: Account{Tool: "claude", Name: "side"}, setup: checkDue, tier: reloginTierApproval, candidate: true},
+		{name: "expiring", row: reloginSaved("claude", "side", "expiring"), tier: reloginTierExpiring, candidate: true},
+		{name: "stale and approval due", row: stale, setup: checkDue, tier: reloginTierApproval, candidate: true},
+		{name: "no warning", row: reloginSaved("claude", "side", "ok"), tier: reloginTierClear},
+		{name: "codex stale", row: codex("", "stale"), tier: reloginTierExpired, candidate: true},
+		{name: "codex expiring", row: codex("", "expiring"), tier: reloginTierExpiring, candidate: true},
+		{name: "codex sign in again", row: codex(codexLoginRequired, "ok"), tier: reloginTierExpired},
+	} {
+		if tc.setup != nil && runtime.GOOS != "darwin" {
+			continue
+		}
+		for _, japanese := range []bool{false, true} {
+			for _, view := range testScreens {
+				a := reloginListApp(t, japanese, !tc.candidate, []Account{tc.row})
+				if tc.setup != nil {
+					tc.setup(a)
+				}
+				state := a.reloginStateOf(a.Accounts[0])
+				word, _ := a.accountAuthWord(a.Accounts[0])
+				if state.tier != tc.tier || state.candidate != tc.candidate || state.word != word {
+					t.Fatalf("%s: tier %v candidate %t word %q, want %v %t %q", tc.name, state.tier, state.candidate, state.word, tc.tier, tc.candidate, word)
+				}
+				tt := ui.NewTesterWith(a.View, view.width, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
+				count := 0
+				for _, text := range tt.Texts() {
+					if text == word {
+						count++
 					}
 				}
-				writeTestPNG(t, os.Getenv("KAE_RELOGIN_LIST_RENDER_DIR"), fmt.Sprintf("relogin-list-%s-%t-%d-%v", tc.name[:3], japanese, view.width, view.scale), tt.Image())
+				if count != 1 {
+					t.Fatalf("%s ja=%t %+v: the word %q shows %d times: %v", tc.name, japanese, view, word, count, tt.Texts())
+				}
 			}
 		}
 	}

@@ -124,6 +124,13 @@ func stateWord(c *ui.Context, word string, color ui.Color, icon bool) {
 	})
 }
 
+// tableFits reports whether a read-only table has room: at standard text size
+// and not narrower than 440. Otherwise the same rows stack as cards.
+func tableFits(c *ui.Context) bool {
+	width, _ := c.Size()
+	return width >= 440 && c.Preferences().TextScale <= 1
+}
+
 // sectionHeading names a section of a screen.
 func sectionHeading(c *ui.Context, text string) ui.Element {
 	return ui.Text(c, text).Bold().Role(ui.RoleHeading).Level(3).FontSize(c.Theme().Rem(.85))

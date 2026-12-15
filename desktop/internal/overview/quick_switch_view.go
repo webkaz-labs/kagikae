@@ -44,6 +44,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 	// reviewed is a confirmed plan for the target: the band, the resident table
 	// and the details replace the explanations of the unreviewed form.
 	reviewed := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchApplying && !a.switchPreviewing
+	restartFolded := false
 	canRead := !a.switchApplying && (a.Reader != nil || a.LiveSource != nil) &&
 		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && !ok)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
@@ -91,7 +92,12 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				}
 			})
-			restartFolded := a.switchPolicyControls(c, "quick-switch-restart", intent, !ok || a.collectionBusy || a.mutationRunning(), reviewed)
+			policy := a.switchPolicyControls(c, "quick-switch-restart", intent, !ok || a.collectionBusy || a.mutationRunning())
+			// A reviewed plan states an allowed restart in the band and the table,
+			// and leaves its long explanation to the plan details.
+			if restartFolded = reviewed && policy == switchRestartClients; !restartFolded {
+				a.switchPolicyNote(c, policy)
+			}
 			if !ok {
 				if a.focusTarget == quickSwitchPreviewKey {
 					a.focusTarget = quickSwitchBackKey
@@ -130,9 +136,11 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 				impacts = append(impacts, notice{a.text("quickSwitchDesktopWarning"), noticeWarning})
 			}
 			if target.Restart {
-				impacts = append(impacts, notice{a.text("quickSwitchTurnNotice"), noticeWarning})
+				impacts = append(impacts, notice{a.text("switchRestartTurns"), noticeWarning})
 			}
-			a.noticeBand(c, impacts)
+			// The band is a status, so a screen reader announces the interruptions
+			// when the plan arrives.
+			ui.Column(c.Key("quick-switch-impacts")).FillWidth().Role(ui.RoleStatus).Children(func() { a.noticeBand(c, impacts) })
 			a.switchResidentView(c, plan, true)
 			disclosure := ui.ButtonBase(c.Key(quickSwitchPreviewKey)).Role(ui.RoleDisclosure).
 				Label(a.text("quickSwitchDetails")).Expanded(a.quickSwitchDetails).
@@ -154,7 +162,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			})
 			if a.quickSwitchDetails {
 				if restartFolded {
-					ui.Text(c, a.text("switchRestartClients")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					a.switchPolicyNote(c, switchRestartClients)
 				}
 				ui.Text(c, a.text("switchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 				if target.Mode == switchShared {

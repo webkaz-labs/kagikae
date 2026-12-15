@@ -45,7 +45,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 	}
 	if ok && !a.switchApplying {
 		a.switchModeView(c.Key("management-switch-mode"), target, a.collectionBusy || a.mutationRunning()).AlignSelf(ui.Start)
-		a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning(), false)
+		a.switchPolicyNote(c, a.switchPolicyControls(c, "switch-restart", target, a.collectionBusy || a.mutationRunning()))
 		if !a.switchPreviewing && (a.switchPlan == nil || a.switchPlan.Target != target || !a.switchPlan.Confirmed) {
 			a.switchPreviewButton(c, switchPreviewKey)
 			if a.accountInventory.watchConflict {
@@ -154,12 +154,12 @@ func (a *App) switchPreviewButton(c *ui.Context, key string) {
 	})
 }
 
-// switchPolicyControls draws the restart choice and its explanation. With
-// fold set, the long explanation of an allowed restart is left to the caller
-// and the result reports it, because the review states those effects elsewhere.
-func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarget, disabled, fold bool) (folded bool) {
+// switchPolicyControls draws the restart choice and returns the key of the
+// policy explanation to show with it ("" for none); switchPolicyText gives its
+// words, so a screen can place the explanation elsewhere.
+func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarget, disabled bool) string {
 	if target.Mode == switchIsolated {
-		return false
+		return ""
 	}
 	t := c.Theme()
 	policy := "switchLeave"
@@ -167,23 +167,37 @@ func (a *App) switchPolicyControls(c *ui.Context, key string, target switchTarge
 		restart := target.Restart
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			choice := ui.Checkbox(c.Key(key), &restart, "").Shrink(0).Disabled(disabled).
-				Description(a.text("switchRestartClients")).OnChange(func() { a.setSwitchRestart(restart) })
+				Description(a.switchPolicyText(switchRestartClients)).OnChange(func() { a.setSwitchRestart(restart) })
 			label := ui.Text(c, a.text("quickSwitchRestart")).Grow(1).MinWidth(0).FontSize(t.Rem(.85))
 			choice.LabelledBy(label)
 		})
 		if restart {
-			if fold {
-				return true
-			}
-			policy = "switchRestartClients"
+			policy = switchRestartClients
 		} else {
-			return false
+			return ""
 		}
 	} else if target.Tool == "claude" {
 		policy = "switchRestartUnavailable"
 	}
-	ui.Text(c, a.text(policy)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	return false
+	return policy
+}
+
+// switchRestartClients names the explanation of an allowed restart. It has no
+// entry of its own: switchPolicyText builds it from the two sentences that the
+// review's band also uses.
+const switchRestartClients = "switchRestartClients"
+
+func (a *App) switchPolicyText(policy string) string {
+	if policy != switchRestartClients {
+		return a.text(policy)
+	}
+	return a.text("switchRestartTurns") + a.text("switchRestartSeparator") + a.text("switchRestartChatGPT")
+}
+
+func (a *App) switchPolicyNote(c *ui.Context, policy string) {
+	if policy != "" {
+		ui.Text(c, a.switchPolicyText(policy)).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+	}
 }
 
 func (a *App) switchPlanActions(c *ui.Context, plan *switchOutcome) {
@@ -415,16 +429,16 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 // as stacked cards at narrow widths or larger text.
 func (a *App) switchResidentTable(c *ui.Context, result *switchOutcome, rows []residentRow) {
 	t := c.Theme()
-	plan := a.text("residentColumnPlan")
+	current, plan := a.text("residentColumnCurrent"), a.text("residentColumnPlan")
 	if result.Applied {
-		plan = a.text("residentColumnResult")
+		// After Apply the current column is the state found before it.
+		current, plan = a.text("residentColumnBefore"), a.text("residentColumnResult")
 	}
 	columns := []tableColumn{
 		{a.text("residentColumnTarget"), 1.2},
-		{a.text("residentColumnObserved"), 1.4},
+		{current, 1.4},
 		{plan, 1.2},
 	}
-	width, _ := c.Size()
 	key := func(i int) string { return fmt.Sprint("resident-", i) }
 	// An unavailable row names itself in its first cell and leaves the rest empty.
 	value := func(row residentRow, column int) string {
@@ -435,7 +449,7 @@ func (a *App) switchResidentTable(c *ui.Context, result *switchOutcome, rows []r
 			return [...]string{row.kind, row.observed, row.outcome}[column]
 		}
 	}
-	if width >= 440 && c.Preferences().TextScale <= 1 {
+	if tableFits(c) {
 		readOnlyTable(c.Key("resident-table"), a.text("switchResidentsTitle"), columns, tableRows{
 			count: len(rows),
 			key:   key,

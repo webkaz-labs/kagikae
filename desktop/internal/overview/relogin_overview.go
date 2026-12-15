@@ -162,8 +162,8 @@ func (a *App) inlineReloginPanel(c *ui.Context, row Account, background Overview
 	})
 }
 
-// reloginTier orders the re-login list: the accounts that need action first,
-// then those with a deadline coming, then those with no warning.
+// reloginTier orders the re-login list: the logins to renew first, then an
+// approval due, then a deadline coming, then no warning.
 type reloginTier int
 
 const (
@@ -173,56 +173,60 @@ const (
 	reloginTierClear
 )
 
-// reloginTierOf is the tier of row. The words are the Overview row's: an
-// approval due takes the row's word first, as it does there.
-func (a *App) reloginTierOf(row Account) reloginTier {
-	credential := savedCredentialForReloginWarning(row)
+// reloginState is how the list sees one account. The word and its warning come
+// from accountAuthWord, the judgement the Overview row and the Management
+// accounts table share, so the three never disagree; the tier follows from them.
+type reloginState struct {
+	row       Account
+	tier      reloginTier
+	word      string
+	candidate bool
+}
+
+func (a *App) reloginStateOf(row Account) reloginState {
+	word, warn := a.accountAuthWord(row)
+	state := reloginState{row: row, tier: reloginTierClear, word: word}
 	switch {
 	case a.claudeApprovalDue(row):
-		return reloginTierApproval
-	case a.ordinaryClaudeReloginDue(row), credential == "stale", a.reloginApprovalPending(row),
-		a.live && row.Tool == "codex" && row.managedLogin.stateAt(a.Now()) == codexLoginRequired:
-		return reloginTierExpired
-	case credential == "expiring":
-		return reloginTierExpiring
+		state.tier = reloginTierApproval
+	case strings.HasPrefix(word, a.text("savedAuthCompactExpiring")):
+		state.tier = reloginTierExpiring
+	case warn || word == a.text("rowReloginNeeded"):
+		// A Codex login with no browser route to renew is worded the same but
+		// has no warning color; it still needs the login.
+		state.tier = reloginTierExpired
 	}
-	return reloginTierClear
+	// A Codex sign-in that is needed, with no saved credential to renew, shows
+	// in the all-accounts list only.
+	signInOnly := state.tier == reloginTierExpired && row.Tool == "codex" && savedCredentialForReloginWarning(row) != "stale"
+	state.candidate = state.tier != reloginTierClear && !signInOnly && a.reloginGuideAvailable(row)
+	return state
 }
 
-func (a *App) reloginTierWord(tier reloginTier) string {
-	switch tier {
-	case reloginTierExpired:
-		return a.text("rowReloginNeeded")
-	case reloginTierApproval:
-		return a.text("rowApprovalNeeded")
-	case reloginTierExpiring:
-		return a.text("savedAuthCompactExpiring")
+// reloginOverviewStates is every account with a guide, ordered by tier (the
+// account order within one), each judged once.
+func (a *App) reloginOverviewStates() []reloginState {
+	var states []reloginState
+	for _, row := range a.Accounts {
+		if a.reloginGuideAvailable(row) {
+			states = append(states, a.reloginStateOf(row))
+		}
 	}
-	return ""
+	slices.SortStableFunc(states, func(x, y reloginState) int { return cmp.Compare(x.tier, y.tier) })
+	return states
 }
 
-// isReloginOverviewCandidate is an account with a saved credential to renew or
-// an approval due. A Codex sign-in that is needed shows in the all-accounts
-// list, as it did before the tiers.
 func (a *App) isReloginOverviewCandidate(row Account) bool {
-	credential := savedCredentialForReloginWarning(row)
-	return a.reloginGuideAvailable(row) &&
-		(a.ordinaryClaudeReloginDue(row) || credential == "stale" || credential == "expiring" || a.claudeApprovalDue(row))
+	return a.reloginStateOf(row).candidate
 }
 
 // reloginOverviewAccounts returns every account with a guide and those that
-// need attention. Both lists keep the account order within a tier.
+// need attention, both in tier order.
 func (a *App) reloginOverviewAccounts() (accounts, candidates []Account) {
-	for _, row := range a.Accounts {
-		if a.reloginGuideAvailable(row) {
-			accounts = append(accounts, row)
-		}
-	}
-	byTier := func(x, y Account) int { return cmp.Compare(a.reloginTierOf(x), a.reloginTierOf(y)) }
-	slices.SortStableFunc(accounts, byTier)
-	for _, row := range accounts {
-		if a.isReloginOverviewCandidate(row) {
-			candidates = append(candidates, row)
+	for _, state := range a.reloginOverviewStates() {
+		accounts = append(accounts, state.row)
+		if state.candidate {
+			candidates = append(candidates, state.row)
 		}
 	}
 	return accounts, candidates
@@ -328,20 +332,28 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 	label := a.text("reloginAction")
 	key := reloginToggleKey(candidates)
 	if len(candidates) != 0 {
-		var stale, soon int
+		var stale, approval, soon int
 		ordinary := false
 		for _, row := range candidates {
-			ordinary = ordinary || a.ordinaryClaudeReloginDue(row)
-			switch savedCredentialForReloginWarning(row) {
-			case "stale":
-				stale++
-			case "expiring":
+			due := a.ordinaryClaudeReloginDue(row)
+			ordinary = ordinary || due
+			switch a.reloginStateOf(row).tier {
+			case reloginTierExpired:
+				if !due {
+					stale++
+				}
+			case reloginTierApproval:
+				approval++
+			case reloginTierExpiring:
 				soon++
 			}
 		}
 		labels := []string{label}
 		if stale > 0 {
 			labels = append(labels, fmt.Sprintf(a.text("reloginSummaryExpired"), stale))
+		}
+		if approval > 0 {
+			labels = append(labels, fmt.Sprintf(a.text("reloginSummaryApproval"), approval))
 		}
 		if soon > 0 {
 			labels = append(labels, fmt.Sprintf(a.text("reloginSummaryExpiring"), soon))
@@ -362,42 +374,50 @@ func (a *App) reloginOverviewToggle(c *ui.Context, candidates []Account) {
 	})
 }
 
+// reloginOverviewStatus is the account's status text, its parts joined.
 func (a *App) reloginOverviewStatus(row Account, savedWarning bool) string {
+	parts, _ := a.reloginOverviewStatusParts(row, savedWarning)
+	return strings.Join(parts, " · ")
+}
+
+// reloginOverviewStatusParts is the status as its parts. savedOnly says the
+// only part is the saved credential's own summary.
+func (a *App) reloginOverviewStatusParts(row Account, savedWarning bool) (parts []string, savedOnly bool) {
 	deadline := a.ordinaryClaudeDeadlineLabel(a.ordinaryClaudeRowDeadline(row))
 	if a.ordinaryClaudeReloginDue(row) {
-		label := a.text("reloginOrdinaryClaudeDue")
+		parts = []string{a.text("reloginOrdinaryClaudeDue")}
 		if deadline != "" {
-			label += " · " + deadline
+			parts = append(parts, deadline)
 		}
-		return label
+		return parts, false
 	}
 	if deadline != "" {
-		return deadline
+		return []string{deadline}, false
 	}
 	if usesClaudeSharedLoginForWarning(row) {
-		return a.sharedLoginCompact(row)
+		return []string{a.sharedLoginCompact(row)}, false
 	}
 	saved := a.credentialSummary(row)
 	if !a.live || row.Tool != "codex" {
-		return saved
+		return []string{saved}, true
 	}
 	now := a.Now()
-	status := a.text("codexLoginScope") + " · " + a.codexLoginLabel(row)
+	parts = []string{a.text("codexLoginScope"), a.codexLoginLabel(row)}
 	if row.managedLogin.stateAt(now) == "" {
 		at := a.quotaAuthenticationAt(row, now)
 		switch {
 		case row.LiveFileStatus == quotaLiveFileSampled && !at.IsZero():
-			status = a.text("quotaLiveFileAuthCompact")
+			parts = []string{a.text("quotaLiveFileAuthCompact")}
 		case row.Credential != "":
-			return saved
+			return []string{saved}, true
 		case a.collectionState == "collecting" && !a.failed && !a.accountInventory.watchConflict && !at.IsZero() && !responseTooOld(at, now):
-			return a.text("quotaRequestAuthCompact")
+			return []string{a.text("quotaRequestAuthCompact")}, false
 		}
 	}
 	if savedWarning {
-		status += " · " + a.text("authSnapshot") + ": " + saved
+		parts = append(parts, a.text("authSnapshot")+": "+saved)
 	}
-	return status
+	return parts, false
 }
 
 func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
@@ -408,12 +428,11 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 				label := a.text("reloginGuide") + " · " + row.Tool + " / " + row.Name
 				key := reloginSummaryRowPrefix + row.key()
 				description := a.credentialDescription(row)
-				savedWarning := a.isReloginOverviewCandidate(row)
+				state := a.reloginStateOf(row)
 				quotaRejected := a.live && row.Tool == "codex" && row.RequestAuthentication == quotaRequestAuthRejected
 				if quotaRejected {
 					description += " · " + a.text("quotaRowAuthRejected")
 				}
-				tier := a.reloginTierOf(row)
 				ui.ButtonBase(c.Key(key)).FillWidth().Radius(t.Radius).Padding(t.Space(1.5)).Background(t.Surface).
 					Label(label).Description(description).FocusBind(&a.focusTarget, key).
 					HandleInput(ignoreRepeatedActivation).OnClick(func() {
@@ -426,53 +445,36 @@ func (a *App) reloginOverviewList(c *ui.Context, rows []Account) {
 					}
 				}).Children(func() {
 					ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
-						status := a.reloginOverviewStatus(row, savedWarning)
 						ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 							toolIdentity(c, row.Tool)
 							ui.Text(c, row.Name).Bold().Grow(1)
-							word := a.reloginTierWord(tier)
-							if word == "" {
-								// No warning: the account's own status is the state.
-								word, status = status, ""
+							color := t.TextMuted
+							if state.tier != reloginTierClear {
+								color = t.Warning
 							}
-							a.reloginStateWord(c, tier, word)
+							stateWord(c, state.word, color, state.tier != reloginTierClear)
 							ui.Icon(c, actionIcons["back"]).Size(11, 11).Rotate(180).TextColor(t.TextMuted).AccessHidden(true)
 						})
-						// The detail line keeps what the word alone does not say: the
-						// deadline, the shared login or a rejected quota request.
-						statusColor := t.TextMuted
+						// The detail line keeps what the word does not say: the scope,
+						// the deadline or a rejected quota request. It leaves out the
+						// saved credential's summary, which the word restates, and any
+						// part equal to the word.
+						parts, savedOnly := a.reloginOverviewStatusParts(row, state.candidate)
+						if savedOnly && state.tier != reloginTierClear {
+							parts = nil
+						}
+						parts = slices.DeleteFunc(parts, func(part string) bool { return part == state.word })
+						color := t.TextMuted
 						if quotaRejected {
-							statusColor = t.Warning
-							status = strings.Join(slices.DeleteFunc([]string{status, a.text("quotaRowAuthRejected")}, func(s string) bool { return s == "" }), " · ")
+							color = t.Warning
+							parts = append(parts, a.text("quotaRowAuthRejected"))
 						}
-						if tier != reloginTierClear && status == a.credentialSummary(row) {
-							// The saved credential's own badge only repeats the state word.
-							status = ""
-						}
-						if status != "" && status != a.reloginTierWord(tier) {
-							ui.Text(c, status).FillWidth().FontSize(t.Rem(.75)).TextColor(statusColor)
+						if len(parts) != 0 {
+							ui.Text(c, strings.Join(parts, " · ")).FillWidth().FontSize(t.Rem(.75)).TextColor(color)
 						}
 					})
 				})
 			}
 		})
-	})
-}
-
-// reloginStateWord is the row's state: a bold word with an icon for an account
-// that needs action, in the Overview row's colors; color only reinforces it.
-func (a *App) reloginStateWord(c *ui.Context, tier reloginTier, word string) {
-	t := c.Theme()
-	if tier == reloginTierClear {
-		ui.Text(c, word).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		return
-	}
-	color := t.Warning
-	if c.Preferences().HighContrast {
-		color = t.Text
-	}
-	ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
-		ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).TextColor(color).AccessHidden(true)
-		ui.Text(c, word).FontSize(t.Rem(.9)).Bold().TextColor(color)
 	})
 }

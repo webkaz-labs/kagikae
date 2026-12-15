@@ -1450,7 +1450,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						// A reviewed plan states an allowed restart in the band and the table, and
 						// leaves the long explanation to the plan details.
 						describePolicy := tool == "claude" || large && state != "ready"
-						if !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("quickSwitchSessionImpact")) || tt.HasText(a.text(fullPolicy)) != describePolicy {
+						if !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("quickSwitchSessionImpact")) || tt.HasText(a.switchPolicyText(fullPolicy)) != describePolicy {
 							t.Fatal("compact review omitted effects or repeated the default policy")
 						}
 						resident := a.text("residentOutcome:opted_out") // the table's plan cell for the daemon row
@@ -1478,7 +1478,7 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 							if control, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !control.Expanded {
 								t.Fatal("plan details did not expose its expanded state")
 							}
-							if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchResidents")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")) || !tt.HasText(resident) || (tool == "codex" && large) != tt.HasText(a.text("switchRestartClients")) {
+							if !tt.HasText(a.text("switchAdvisory")) || !tt.HasText(a.text("switchResidents")) || !tt.HasText(a.text("switchAction:file")+": "+a.switchPlan.Actions[0].Target) || !tt.HasText(a.text("residentKind:daemon")) || !tt.HasText(resident) || (tool == "codex" && large) != tt.HasText(a.switchPolicyText(switchRestartClients)) {
 								t.Fatal("full plan/resident evidence is not reachable")
 							}
 							texts := strings.Join(tt.Texts(), "\n")

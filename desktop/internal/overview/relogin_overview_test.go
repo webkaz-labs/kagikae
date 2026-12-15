@@ -80,9 +80,11 @@ func TestReloginOverviewAttributesOrdinaryDeadlineOnlyToCurrentClaudeAccount(t *
 	generation := quotaRecordTime{Time: testNow.Add(-time.Hour)}
 	a.Accounts = []Account{
 		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared", Credential: "stale", QuotaGeneration: generation, ReloginWarningStore: reloginWarningSavedCredential},
-		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "stale", ReloginWarningStore: reloginWarningSavedCredential},
+		{Tool: "claude", Name: "side", GlobalMode: "shared", Credential: "ok", ReloginWarningStore: reloginWarningSavedCredential},
 	}
-	a.reloginOverviewOpen = true
+	// The Overview row words main by its estimate, so main is no candidate until
+	// the estimate stops applying; the list then shows every account.
+	a.reloginOverviewOpen, a.reloginOverviewAll = true, true
 	a.claudeRenewal.report = automaticRenewalReport{status: "active", ordinaryStore: ordinaryClaudeStoreEstimate{
 		account: "main", generation: generation, deadline: time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local),
 	}}
@@ -330,7 +332,9 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	} {
 		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
 		view.Frame()
-		if !view.HasText("共有ログイン · " + tc.label) {
+		// The word leads the row and the scope is its detail: the part that
+		// equals the word is not repeated.
+		if !view.HasText(tc.label) || !view.HasText("共有ログイン") && !view.HasText("共有ログイン · "+tc.label) {
 			t.Fatal("missing account-scoped Codex sign-in state", tc.observed, view.Texts())
 		}
 		if tc.observed == codexLoginSignedIn {
@@ -365,20 +369,22 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 		t.Fatal("new warning did not switch the open list and restore focus to the summary", view.Texts())
 	}
 	a.Accounts[1].RequestAuthentication = quotaRequestAuthRejected
-	for _, tc := range []struct{ observed, status string }{
-		{"", a.text("authStale")},
-		{codexLoginSignedIn, "共有ログイン · " + a.text("codexLoginSignedIn") +
-			" · " + a.text("authSnapshot") + ": " + a.text("authStale")},
-	} {
-		a.Accounts[1].managedLogin = codexLoginObservation{tc.observed, a.Now()}
-		view.Frame()
-		rejected := a.text("quotaRowAuthRejected")
-		if !view.HasText(tc.status + " · " + rejected) {
-			t.Fatal("saved warning or quota rejection not visible", tc.observed, view.Texts())
-		}
-		if node, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel); !ok || !strings.Contains(node.Description, rejected) {
-			t.Fatal("Codex account button should describe the quota rejection", tc.observed, node)
-		}
+	rejected := a.text("quotaRowAuthRejected")
+	// The word leads the row; the detail line keeps the rest and leaves out the
+	// part that equals the word.
+	a.Accounts[1].managedLogin = codexLoginObservation{"", a.Now()}
+	view.Frame()
+	if !view.HasText(a.text("authStale")) || !view.HasText(rejected) {
+		t.Fatal("saved warning or quota rejection not visible", view.Texts())
+	}
+	if node, ok := view.AccessByRole(ui.RoleButton, codexAccountLabel); !ok || !strings.Contains(node.Description, rejected) {
+		t.Fatal("Codex account button should describe the quota rejection", node)
+	}
+	// A server login that is signed in is worded as such, as on the Overview
+	// row, so the stale snapshot alone does not make the account a candidate.
+	a.Accounts[1].managedLogin = codexLoginObservation{codexLoginSignedIn, a.Now()}
+	if a.isReloginOverviewCandidate(a.Accounts[1]) {
+		t.Fatal("a signed-in Codex login with a stale snapshot joined the candidates")
 	}
 }
 

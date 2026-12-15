@@ -1572,12 +1572,12 @@ func TestAccountDetailUsageStates(t *testing.T) {
 			en: expect{
 				texts:    []string{"Not enough observations"},
 				headings: []string{"5h · 80% left", "7d · 90% left"},
-				absent:   []string{"Limit expected", "Limit reached", "Showing a stale reading."},
+				absent:   []string{"Limit expected", "Limit reached", "Showing a stale reading.", "Learning"},
 			},
 			ja: expect{
 				texts:    []string{"観測がまだ不足しています"},
 				headings: []string{"5h、残り 80%", "7d、残り 90%"},
-				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。"},
+				absent:   []string{"見込みです", "上限に達しています", "古い記録を表示しています。", "観測中"},
 			},
 		},
 	} {

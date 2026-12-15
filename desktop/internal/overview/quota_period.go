@@ -455,9 +455,13 @@ func (a *App) quotaPeriodCharts(c *ui.Context, row Account, current []Window, no
 					a.text("quotaPeriodCumulative"), a.text("quotaPeriodPace")).Label(a.text("quotaPeriodView"))
 			})
 		})
-		for _, s := range shown {
-			a.quotaPeriodChart(c.Key("quota-period:"+s.ID), s, now, estimates[windowKey(s.ID, s.Minutes)])
-		}
+		// The charts keep a gap between them, so the 7d chart does not read as
+		// the 5h chart's continuation.
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+			for _, s := range shown {
+				a.quotaPeriodChart(c.Key("quota-period:"+s.ID), s, now, estimates[windowKey(s.ID, s.Minutes)])
+			}
+		})
 	})
 }
 

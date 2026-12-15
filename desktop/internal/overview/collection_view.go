@@ -225,7 +225,7 @@ type periodView struct {
 	reset func()
 	// forecast draws the limit-estimate action, or a note that refreshes.
 	forecast func()
-	// status draws the status word of a period that is not normal.
+	// status draws the Near limit word of a period near its limit.
 	status func()
 }
 

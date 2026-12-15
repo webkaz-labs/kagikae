@@ -35,7 +35,7 @@ func (l noticeLevel) severityRank() int {
 // region named by its text, and the key is also the identity of its row across
 // frames; help is then its description and tooltip, and trailing draws controls
 // after the text. The band orders lines by level and keeps ties in the order
-// given; no caller sorts.
+// given, so a caller orders lines of one level itself.
 type notice struct {
 	text     string
 	level    noticeLevel

@@ -1094,7 +1094,7 @@ use that helper. English text is unchanged.
   `itemSlash` (` / ` in English, `、` in Japanese; `joinSlashed` when a part can be
   a sentence). The switch scope is one item and joins its words with ・
   (グローバル・共有モード). The slash that stays names a hierarchy or a field
-  list, not joined items: `claude / main`, a session and its topic, a group and
+  list, not joined items: `claude / main`, a session and its topic, a location and its session id, a group and
   its kind, a scope and its project, a mode and its profile, the session
   reference fields, and the table column name 予測／状態.
 - Nouns listed inside one item use `listSeparator` (` · ` in English, `・` in

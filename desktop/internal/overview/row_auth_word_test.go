@@ -27,8 +27,10 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 		}
 		return row
 	}
-	shared := Account{Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "ok",
-		SharedConfigLoginAt: testNow.Add(-time.Hour), ReloginWarningStore: reloginWarningManagedLogin}
+	shared := Account{
+		Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "ok",
+		SharedConfigLoginAt: testNow.Add(-time.Hour), ReloginWarningStore: reloginWarningManagedLogin,
+	}
 	rejected := saved("ok", time.Time{})
 	rejected.RequestAuthentication = quotaRequestAuthRejected
 	checkDue := func(a *App) {
@@ -40,6 +42,7 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 		setup  func(a *App) // 承認の経路を使う行（darwin のみ）
 		word   string
 		wordOf func(a *App) string
+		tip    func(a *App, row Account) string // 語の tooltip に含まれるもの
 	}{
 		{name: "ok", row: saved("ok", time.Time{})},
 		{name: "stale", row: saved("stale", time.Time{}), word: "rowReloginNeeded"},
@@ -53,7 +56,9 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 		{name: "codex without a server login and an expiring saved credential", row: codex("", "expiring")},
 		{name: "rejected quota request alone", row: rejected},
 		{name: "approval due", row: Account{Tool: "claude", Name: "side"}, setup: checkDue, word: "rowApprovalNeeded"},
-		{name: "approval due on a shared login", row: shared, setup: checkDue, word: "rowApprovalNeeded"},
+		{name: "approval due on a shared login", row: shared, setup: checkDue, word: "rowApprovalNeeded", tip: func(a *App, row Account) string {
+			return a.sharedLoginCompact(row) // 置き換えたバッジ
+		}},
 		{name: "codex pending approval", row: codex("unverified", "ok"), setup: func(a *App) {
 			a.automaticRenewal.report.pendingBrowserAccounts = []string{"side"}
 		}, word: "rowReloginNeeded"},
@@ -108,6 +113,16 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 				}
 				if name, ok := tt.Find("side"); !ok || name.W+.5 < nameW {
 					t.Fatalf("%s ja=%t %+v: the word squeezed the account name to %+v (needs %.1f)", tc.name, japanese, view, name, nameW)
+				}
+				if tc.tip != nil {
+					word, _ := tt.Find(want)
+					tt.Move(word.X+word.W/2, word.Y+word.H/2)
+					tt.Advance(time.Second)
+					if tip := tc.tip(a, a.Accounts[1]); !tt.HasText(tip + "\n") {
+						t.Fatalf("%s ja=%t %+v: the word's tooltip lacks the replaced badge %q", tc.name, japanese, view, tip)
+					}
+					tt.Move(0, 0)
+					tt.Advance(time.Second)
 				}
 				main := accountDisclosure(t, tt, row.Tool+" / main").Bounds
 				got := accountDisclosure(t, tt, row.Tool+" / side").Bounds

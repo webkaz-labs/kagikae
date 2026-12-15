@@ -522,9 +522,8 @@ Acceptance checks:
   attached to the same account when the menu-bar panel hides as Chrome takes
   focus. Use **Advanced options in Management** for profile settings, additional destinations
   and recovery in Management. **Review login destination** is the initial action
-  for Claude and Codex, except the one-step approval below. Opening the guide uses the selected account
-  already in
-  memory. The button requests a read-only shared-config preview. The reviewed
+  for Claude and Codex, except the one-step approval below. Opening the guide
+  uses the selected account already in memory. The button requests a read-only shared-config preview. The reviewed
   destination and profile precede a separate confirmation to update the login.
   Require the CLI preview's Chrome review identifier for confirmation.
   A change to the reviewed account, store or profile returns the user to review.
@@ -549,23 +548,34 @@ Acceptance checks:
   account whose renewal needs a person: a pending browser approval
   (`pending_browser_accounts`) or a last check in the attention table
   (`relogin_needed`, `login_rejected`). Its Overview row and its Settings
-  check line each show one button. Before the press, its label, tooltip and
-  accessible description name the account, the login store the update saves
-  to (the scope its review would use, with the shared-config note) and that
-  Chrome opens in the profile kae uses for the account; no request is made to
-  show them. One press runs the read-only `--dry-run --json` review and, only
-  when that result would offer **Continue in Chrome** (the same conditions: a
-  matching review identifier, `apply_supported: true`, a present or preparable
-  profile, no `in_use`, no settings conflict), runs the same Apply with that
+  check line each show one button. An account whose Apply this app confirmed
+  leaves that set until a status read reports a check newer than the Apply,
+  and an account holding a saved approval outcome is not offered it. Before the
+  press, the button's label, tooltip and accessible description name the
+  account, the login store the update saves to (shared-config, with its note
+  about ordinary terminals) and that Chrome opens in the profile kae uses for
+  the account; Settings also shows that description as visible text under the
+  button. No request is made to show them. One press reviews the
+  shared-config login, the managed login the renewal job watches, even for the
+  globally selected account; Review login destination keeps its own scope
+  rule. The review is the read-only `--dry-run --json` one and, only when that
+  result would offer **Continue in Chrome** (the same conditions: a matching
+  review identifier, `apply_supported: true`, a present or preparable profile,
+  no `in_use`, no settings conflict), the same Apply follows with that
   review's identifier. Nothing is applied without that matching review, so the
   separate Review page is the only step dropped. Any other result stops at the
   ordinary review result of the same panel or guide (its message, **Review
   login destination** again and the terminal routes), with one line saying the
-  one-step approval stopped for review. The button and the Cancel it hands focus
-  to ignore repeated activation, so a held Enter or Space cannot reach an
-  approval or its Cancel. A running operation disables every other account's
-  button; each account is approved by its own press, and no batch approval
-  exists. Codex rows keep Review login destination.
+  one-step approval stopped for review: asking the user to continue when the
+  result still offers **Continue in Chrome**, and otherwise to resolve the
+  result shown. The button and the Cancel it hands focus to ignore repeated
+  activation, and from Settings focus rests on the guide's status, so a held
+  Enter or Space cannot reach an approval, its Cancel or Back. A running
+  operation disables every other account's button; each account is approved by
+  its own press. Approving several accounts together does not exist yet: it
+  waits for the measurement of its effect on open conversations in
+  [the authentication maintenance roadmap](../docs/ROADMAP.md#authentication-maintenance).
+  Codex rows keep Review login destination.
   During the operation, ask for approval in Chrome only after the CLI reports
   the visible handoff. After the CLI finishes waiting on Chrome, show the
   update in progress until its final result arrives.

@@ -420,15 +420,15 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 		if a.reloginApprovalPending(row) {
 			ui.Text(c, a.text("reloginBrowserPending")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
 		}
-		if deadline := a.reloginDeadlineLabel(row); deadline != "" {
-			ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.85))
+		if a.reloginDeadlineLabel(row) != "" {
+			timedBy(c, func(short bool) string { return a.reloginDeadlineText(row, timeLayout(short)) }).FillWidth().FontSize(t.Rem(.85))
 		}
 		if *open {
 			ui.Text(c, row.Name).FillWidth().Bold()
-			ui.Text(c, a.loginStatusDescription(row)).FillWidth().FontSize(t.Rem(.85))
+			timedBy(c, func(short bool) string { return a.loginStatusText(row, timeLayout(short)) }).FillWidth().FontSize(t.Rem(.85))
 			ui.Text(c, saved).FillWidth().FontSize(t.Rem(.85))
-			if checked := a.credentialCheckedLabel(row); checked != "" {
-				ui.Text(c, checked).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			if a.credentialCheckedLabel(row) != "" {
+				timedBy(c, func(short bool) string { return a.credentialCheckedText(row, timeLayout(short)) }).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
 		}
 		if mapping && *open {
@@ -448,7 +448,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		verdict := a.credentialSummary(row)
 		if row.Tool == "codex" {
 			scheduleManagedLoginExpiry(c, row, a.Now())
-			ui.Text(c, a.loginStatusDescription(row)).Bold().FontSize(t.Rem(.9))
+			timedBy(c, func(short bool) string { return a.loginStatusText(row, timeLayout(short)) }).Bold().FontSize(t.Rem(.9))
 		} else if row.Credential == "" {
 			verdict = a.text("reloginVerdictMissing")
 		}
@@ -457,14 +457,14 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 			ui.Text(c, a.text("reloginRequestRejected")).FontSize(t.Rem(.85)).TextColor(t.Warning).FillWidth()
 		}
 		if expiring {
-			deadline := a.reloginDeadlineLabel(row)
-			if deadline == "" {
-				deadline = a.text("reloginNoDeadline")
+			if a.reloginDeadlineLabel(row) == "" {
+				ui.Text(c, a.text("reloginNoDeadline")).FillWidth().FontSize(t.Rem(.9))
+			} else {
+				timedBy(c, func(short bool) string { return a.reloginDeadlineText(row, timeLayout(short)) }).FillWidth().FontSize(t.Rem(.9))
 			}
-			ui.Text(c, deadline).FillWidth().FontSize(t.Rem(.9))
 		}
-		if checked := a.credentialCheckedLabel(row); checked != "" {
-			ui.Text(c, checked).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		if a.credentialCheckedLabel(row) != "" {
+			timedBy(c, func(short bool) string { return a.credentialCheckedText(row, timeLayout(short)) }).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if shared := a.sharedLoginDescription(row); shared != "" {
 			ui.Text(c, shared).FillWidth().FontSize(t.Rem(.85))
@@ -1145,7 +1145,8 @@ func (a *App) managementInventoryContext(c *ui.Context, dir string, at time.Time
 }
 
 func (a *App) managementReadingTime(c *ui.Context, at time.Time) {
-	ui.Text(c, a.text("observed")+": "+at.Local().Format(localDateTimeSeconds)).FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+	timedBy(c, func(short bool) string { return a.text("observed") + ": " + at.Local().Format(timeLayout(short)) }).
+		FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 }
 
 func (a *App) groupState(c *ui.Context, label, state string) {

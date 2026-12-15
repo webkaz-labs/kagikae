@@ -36,7 +36,7 @@ func TestClaudeSessionListPilot(t *testing.T) {
 		"Claude セッションのスナップショット",
 		"標準入力から取り込み",
 		"設定ルートは未確認です。セッションのログイン先は不明です。",
-		"取り込み時刻  " + at.Local().Format("2006-01-02 15:04:05"),
+		"取り込み時刻  " + at.Local().Format("01/02 15:04"),
 	} {
 		bounds, ok := tt.Find(label)
 		if !ok || bounds.X < 0 || bounds.X+bounds.W > 361 || bounds.Y < 0 || bounds.Y+bounds.H > 400 {
@@ -1160,7 +1160,7 @@ func TestClaudeSessionObservationViews(t *testing.T) {
 						t.Fatal("observation details are not reachable by keyboard")
 					}
 					tt.Key(0, ui.KeySpace)
-					if !tt.HasText(a.text("observed")+"  "+now.Local().Format("2006-01-02 15:04:05")) || !tt.HasText(a.text("claudeSessionsAuth")) {
+					if !tt.HasText(a.text("observed")+"  "+now.Local().Format("01/02 15:04")) || !tt.HasText(a.text("claudeSessionsAuth")) {
 						t.Fatal("observation details omitted source time or login limits")
 					}
 				}

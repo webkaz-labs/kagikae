@@ -197,7 +197,7 @@ func (a *App) MenuBarQuota() MenuBarQuotaStatus {
 		status.Periods[i] = MenuBarQuotaGauge{Known: true, Used: period.Used}
 		status.PeriodPrevious[i] = true
 		status.Description += "\n" + a.menuBarPeriodUsage(period.Window) + " · " + a.text("previousReading") + " · " +
-			a.text("observed") + " " + a.fullResetTime(period.at) + " · " + a.recordedResetDescription(period.ResetsAt)
+			a.text("observed") + " " + a.fullResetTime(period.at) + " · " + a.recordedResetDescription(period.ResetsAt, exactTimes)
 		for _, deadline := range []time.Time{period.ResetsAt, period.at.Add(rememberedQuotaRetention)} {
 			if status.NextChange.IsZero() || deadline.Before(status.NextChange) {
 				status.NextChange = deadline

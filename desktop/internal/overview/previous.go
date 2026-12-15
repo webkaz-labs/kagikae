@@ -187,7 +187,9 @@ func pastWindows(row Account, now time.Time) []Window {
 
 func (a *App) previousWindows(c *ui.Context, windows []Window) {
 	for _, w := range windows {
-		ui.Text(c, windowName(w)+" · "+a.previousWindowText(w)).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
+		timedBy(c, func(short bool) string {
+			return windowName(w) + " · " + a.previousWindowText(w, short)
+		}).FontSize(c.Theme().Rem(.75)).TextColor(c.Theme().TextMuted)
 	}
 }
 
@@ -253,8 +255,8 @@ func (a *App) readingEvidence(c *ui.Context, record PreviousOverviewRecord) {
 	}
 }
 
-func (a *App) previousWindowText(w Window) string {
-	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + a.recordedResetDescription(w.ResetsAt)
+func (a *App) previousWindowText(w Window, short bool) string {
+	return a.text("previousReading") + " " + usagePercent(w.Used) + " · " + a.recordedResetDescription(w.ResetsAt, short)
 }
 
 func (a *App) nextWeeklyResetHint(row Account, w Window, now time.Time) string {
@@ -284,9 +286,9 @@ func (a *App) previousDescription(row Account, now time.Time, includeUsage bool)
 	for _, w := range windows {
 		description += " · " + windowName(w) + ": "
 		if includeUsage {
-			description += a.previousWindowText(w)
+			description += a.previousWindowText(w, exactTimes)
 		} else {
-			description += a.recordedResetDescription(w.ResetsAt)
+			description += a.recordedResetDescription(w.ResetsAt, exactTimes)
 		}
 		if hint := a.nextWeeklyResetHint(row, w, now); hint != "" {
 			description += " · " + hint

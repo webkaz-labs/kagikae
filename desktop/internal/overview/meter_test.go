@@ -136,7 +136,7 @@ func TestOverviewCompactResetCountdown(t *testing.T) {
 			tt.Frame()
 			previous := accountDisclosure(t, tt, "claude / main")
 			if previous.Bounds.H != after.Bounds.H || !tt.HasText(tc.short) || !tt.HasText(tc.weekly) ||
-				!strings.Contains(previous.Description, a.recordedResetDescription(row.Usage.Windows[0].ResetsAt)) {
+				!strings.Contains(previous.Description, a.recordedResetDescription(row.Usage.Windows[0].ResetsAt, exactTimes)) {
 				t.Fatalf("inactive stale row changed height or lost its recorded countdown: %v → %v, %q, %v",
 					after.Bounds, previous.Bounds, previous.Description, tt.Texts())
 			}

@@ -156,7 +156,7 @@ func (a *App) sharedLoginCompact(row Account) string {
 	if o := row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()); o != nil {
 		switch o.State {
 		case "dated":
-			return a.text("claudeSharedDeadlineCompact") + " " + o.LatestExpiresAt.Local().Format("01/02")
+			return a.text("claudeSharedDeadlineCompact") + " " + deadlineDay(o.LatestExpiresAt)
 		case "date_not_reported":
 			return a.text("claudeDeadlineNotReported")
 		}

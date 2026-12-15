@@ -137,7 +137,8 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 	view.Frame()
 	view.Key(0, ui.KeyEnter)
 	label := a.text("accountReadingDetails")
-	if !a.detailOpen || view.HasText(deadline) {
+	_, shortEvidence, _ := a.quotaAuthText(a.Accounts[1], shortTimes)
+	if !a.detailOpen || view.HasText(deadline) || view.HasText(shortEvidence) {
 		t.Fatal("initial detail must keep the exact deadline behind its disclosure", view.Texts())
 	}
 	for i := 0; i < 20 && !view.Focused(label); i++ {
@@ -149,10 +150,9 @@ func TestDemoExpiryEvidenceOpensFromKeyboard(t *testing.T) {
 	view.Key(0, ui.KeyEnter)
 	view.Key(0, ui.KeyPageDown)
 	view.Advance(time.Second)
-	_, evidence, _ := a.quotaAuthLabel(a.Accounts[1])
-	detail, found := view.Access(evidence)
+	detail, found := view.Access(shortEvidence)
 	viewport, _ := view.AccessByRole(ui.RoleScroll, a.text("details"))
-	if !found || !strings.Contains(detail.Name, deadline) || detail.Offscreen ||
+	if !found || !strings.Contains(detail.Description, deadline) || detail.Offscreen ||
 		detail.Bounds.Y < viewport.Bounds.Y || detail.Bounds.Y+detail.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H+1 {
 		t.Fatalf("keyboard could not reveal the exact expiry in the drawer: %+v (viewport %v)", detail, viewport.Bounds)
 	}

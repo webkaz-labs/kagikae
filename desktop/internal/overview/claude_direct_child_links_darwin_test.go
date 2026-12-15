@@ -75,8 +75,8 @@ func TestClaudeDirectChildLinksAtNarrowWidth(t *testing.T) {
 			last, lastOK := view.AccessByRole(ui.RoleButton, tc.last)
 			parentRow, parentOK := view.AccessByRole(ui.RoleGroup, tc.parentRow)
 			limit, limitOK := view.AccessByRole(ui.RoleStatus, tc.limit)
-			visibleTime := tc.launch + " · " + at.Local().Format("2006-01-02 15:04:05")
-			exactTime := tc.launch + " · " + at.Local().Format("2006-01-02 15:04:05.999999999") + " · " + tc.launchSource
+			visibleTime := tc.launch + " · " + at.Local().Format("01/02 15:04")
+			exactTime := visibleTime + " · " + at.Local().Format("2006-01-02 15:04:05.999999999") + " · " + tc.launchSource
 			if !viewportOK || !firstOK || !secondOK || !lastOK || !parentOK || parentRow.Offscreen ||
 				!limitOK || limit.Offscreen || limit.Bounds.Y+limit.Bounds.H > first.Bounds.Y || !first.Focusable || !second.Focusable ||
 				first.Offscreen || second.Offscreen || !last.Offscreen ||

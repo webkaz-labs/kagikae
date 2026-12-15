@@ -69,7 +69,7 @@ func TestCLISelectedClaudePeriodShowsPreviousUntilReset(t *testing.T) {
 				tray.Periods[1].Known != (tc.usage != "") || tray.Previous || !tray.NeedsRead || !tray.NextChange.Equal(reset) ||
 				tc.usage != "" && tray.Periods[1].Used != 34 ||
 				!strings.Contains(tray.Description, a.text("previousReading")) || !strings.Contains(tray.Description, a.fullResetTime(at)) ||
-				!strings.Contains(tray.Description, a.recordedResetDescription(reset)) {
+				!strings.Contains(tray.Description, a.recordedResetDescription(reset, exactTimes)) {
 				t.Fatalf("tray previous period: %+v", tray)
 			}
 			if tc.watch {
@@ -310,8 +310,8 @@ func TestCLISupersedesEntryReplacesClaudeReplay(t *testing.T) {
 				if err := view.Click(a.text("accountReadingDetails")); err != nil {
 					t.Fatal(err)
 				}
-				detail := "5h · " + a.rememberedQuotaDescription(period, now)
-				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.fullResetTime(wantAt)) ||
+				detail := "5h · " + a.rememberedQuotaDescription(period, now, shortTimes)
+				if tc.superseded != view.HasText(detail) || tc.superseded && !strings.Contains(detail, a.observedTime(wantAt, shortTimes)) ||
 					view.HasText("5h · 50% used") == tc.superseded {
 					t.Errorf("detail %q: %v", detail, view.Texts())
 				}
@@ -487,7 +487,7 @@ func TestCLIElapsedResetPreservesIndependentClaudePeriod(t *testing.T) {
 				if ok != tc.wantWeeklyPeriod || p.Used != tc.wantWeekly || p.ResetsAt.Equal(elapsedReset) != tc.wantElapsed {
 					t.Fatalf("previous weekly period = %+v, want used=%v, elapsed=%t", p, tc.wantWeekly, tc.wantElapsed)
 				}
-				if description := a.rememberedQuotaDescription(p, now); tc.wantElapsed &&
+				if description := a.rememberedQuotaDescription(p, now, exactTimes); tc.wantElapsed &&
 					(!strings.Contains(description, a.text("quotaResetElapsed")) || strings.Contains(description, "42%")) {
 					t.Fatalf("elapsed receipt should describe the reset without the observed percentage: %s", description)
 				}

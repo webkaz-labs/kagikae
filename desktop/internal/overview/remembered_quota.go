@@ -251,12 +251,12 @@ func (row Account) rememberedPeriod(id string) (rememberedQuotaPeriod, bool) {
 	return rememberedQuotaPeriod{}, false
 }
 
-func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod, now time.Time) string {
-	observed := a.text("observed") + " " + a.fullResetTime(period.at)
+func (a *App) rememberedQuotaDescription(period rememberedQuotaPeriod, now time.Time, short bool) string {
+	observed := a.text("observed") + " " + a.observedTime(period.at, short)
 	if !period.ResetsAt.After(period.at) {
-		return a.text("quotaResetElapsed") + " " + a.fullResetTime(period.ResetsAt) + " · " + observed
+		return a.text("quotaResetElapsed") + " " + a.resetMoment(period.ResetsAt, short) + " · " + observed
 	}
-	description := a.previousWindowText(period.Window) + " · " + observed
+	description := a.previousWindowText(period.Window, short) + " · " + observed
 	if period.ResetsAt.After(now) {
 		description += " · " + duration(period.ResetsAt.Sub(now))
 	}
@@ -310,6 +310,6 @@ func (f *statuslineFallback) localAccount(row Account) Account {
 	}}
 }
 
-func (a *App) statuslinePeriodDescription(f *statuslineFallback) string {
-	return windowName(f.Window) + " " + usagePercent(f.Window.Used) + " · " + a.text("sourceLocal") + " · " + a.fullResetTime(f.ObservedAt)
+func (a *App) statuslinePeriodDescription(f *statuslineFallback, short bool) string {
+	return windowName(f.Window) + " " + usagePercent(f.Window.Used) + " · " + a.text("sourceLocal") + " · " + a.observedTime(f.ObservedAt, short)
 }

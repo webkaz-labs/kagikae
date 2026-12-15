@@ -502,12 +502,12 @@ func (a *App) claudeSavedRecordView(c *ui.Context, record claudeParentRecord, ob
 func claudeSavedClock(at, observed time.Time) string {
 	at, observed = at.Local(), observed.Local()
 	if at.Year() != observed.Year() {
-		return at.Format(localDateTimeSeconds)
+		return at.Format(localDateTimeMinutes)
 	}
 	if at.YearDay() != observed.YearDay() {
-		return at.Format("01/02 15:04:05")
+		return at.Format(localShortDateTime)
 	}
-	return at.Format("15:04:05")
+	return at.Format("15:04")
 }
 
 func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, observedAt time.Time, index int, expanded *map[int]bool) {
@@ -551,8 +551,8 @@ func (a *App) claudeSavedGroupView(c *ui.Context, rows []claudeParentRecord, obs
 
 func (a *App) claudeDirectLaunchSummary(at time.Time) (visible, exact string) {
 	launch := a.text("claudeParentDelegationLaunch") + " · "
-	return launch + at.Local().Format(localDateTimeSeconds),
-		launch + at.Local().Format(localDateTimePrecise) + " · " + a.text("claudeDirectLaunchSource")
+	visible = launch + shortTime(at)
+	return visible, visible + " · " + at.Local().Format(localDateTimePrecise) + " · " + a.text("claudeDirectLaunchSource")
 }
 
 func (a *App) claudeDirectChildSection(c *ui.Context, run *claudeParentRead) {

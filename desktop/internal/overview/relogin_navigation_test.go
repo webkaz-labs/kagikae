@@ -406,7 +406,8 @@ func TestReloginGuideNavigation(t *testing.T) {
 				target.ReloginCommand = claudeCommand("side")
 			}
 			a.accountObservedAt = testNow
-			checked := "保存済み認証の確認時刻: " + testNow.Local().Format("2006-01-02 15:04:05")
+			checked := "保存済み認証の確認時刻: " + testNow.Local().Format("01/02 15:04")
+			checkedExact := "保存済み認証の確認時刻: " + testNow.Local().Format("2006-01-02 15:04:05")
 			opened := false
 			a.Manage = func() { opened = true }
 			a.ReturnOverview = func() { opened = false; a.RestoreManagementFocus() }
@@ -420,7 +421,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 				access.Bounds.X+access.Bounds.W > float32(tc.width) {
 				t.Fatal("re-login icon is not fully visible or keyboard focusable", access)
 			}
-			if !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checked) {
+			if !strings.Contains(access.Description, a.reloginDeadlineLabel(*target)) || !strings.Contains(access.Description, checkedExact) {
 				t.Fatal("guidance button lacks its full deadline or check time", access)
 			}
 			if err := overview.Click(label); err != nil {
@@ -431,7 +432,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if !opened || a.managementSection != managementAccount || a.managementOrigin != reloginGuidePrefix+target.key() || !management.Focused(a.text("managementOverview")) {
 				t.Fatal("did not open exact account with return focus")
 			}
-			for _, text := range []string{a.text("reloginGuide"), "side", a.text("authExpiring"), a.reloginDeadlineLabel(*target), checked, a.text("reloginScope")} {
+			for _, text := range []string{a.text("reloginGuide"), "side", a.text("authExpiring"), a.reloginDeadlineText(*target, localShortDateTime), checked, a.text("reloginScope")} {
 				if !management.HasText(text) {
 					t.Fatal("guidance missing", text, management.Texts())
 				}
@@ -649,7 +650,7 @@ func TestReloginGuideRefresh(t *testing.T) {
 			}
 			management := ui.NewTester(a.ManagementView, 360, 600)
 			command := "kae relogin claude"
-			deadline := a.reloginDeadlineLabel(a.Accounts[1])
+			deadline := a.reloginDeadlineText(a.Accounts[1], localShortDateTime)
 			if err := management.Click(a.text("reloginCLIHelp")); err != nil {
 				t.Fatal(err)
 			}
@@ -731,7 +732,7 @@ func TestReloginGuideLiveRefresh(t *testing.T) {
 				t.Fatal(err)
 			}
 			management := ui.NewTester(a.ManagementView, 450, 600)
-			deadline := a.reloginDeadlineLabel(a.Accounts[1])
+			deadline := a.reloginDeadlineText(a.Accounts[1], localShortDateTime)
 			if deadline == "" || !management.HasText(deadline) {
 				t.Fatal("the expiring account's deadline was missing", management.Texts())
 			}

@@ -394,12 +394,12 @@ func (a *App) statuslineConflictHint(row Account, id string, now time.Time) stri
 			return hint
 		}
 		if s := conflict.StaleReading; s != nil && !s.ResetsAt.IsZero() && !s.ResetsAt.After(now) {
-			return a.text("earlyResetEnded") + " · " + a.recordedResetDescription(conflict.ResetsAt)
+			return a.text("earlyResetEnded") + " · " + a.recordedResetDescription(conflict.ResetsAt, exactTimes)
 		}
 		return a.text("unknown")
 	}
-	hint := a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(conflict.ResetsAt)
-	if previous := a.lastStatuslineReading(row, conflict, now, true); previous != "" {
+	hint := a.text("statuslineConflictHint") + " · " + a.recordedResetDescription(conflict.ResetsAt, exactTimes)
+	if previous := a.lastStatuslineReading(row, conflict, now, true, exactTimes); previous != "" {
 		hint += " · " + previous
 	}
 	return hint
@@ -414,12 +414,12 @@ func (a *App) earlyResetHint(conflict windowConflict, now time.Time) string {
 		return ""
 	}
 	return a.text("earlyResetStale") + " " + usagePercent(stale.Used) + " · " + a.text("observed") + " " +
-		a.fullResetTime(conflict.StaleReading.ObservedAt) + " · " + a.recordedResetDescription(stale.ResetsAt) + "\n" +
+		a.fullResetTime(conflict.StaleReading.ObservedAt) + " · " + a.recordedResetDescription(stale.ResetsAt, exactTimes) + "\n" +
 		fmt.Sprintf(a.text("earlyResetUnconfirmed"), usagePercent(unconfirmed.Used)) + " · " + a.text("observed") + " " +
 		a.fullResetTime(conflict.Unconfirmed.ObservedAt)
 }
 
-func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now time.Time, includeObservedAt bool) string {
+func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now time.Time, includeObservedAt, short bool) string {
 	previous := conflict.LastCallback
 	if previous == nil || previous.UsedPercent == nil || !conflict.ResetsAt.After(now) ||
 		row.QuotaGeneration.IsZero() || previous.ObservedAt.Before(row.QuotaGeneration.Time) ||
@@ -432,7 +432,7 @@ func (a *App) lastStatuslineReading(row Account, conflict windowConflict, now ti
 	}
 	percent := usagePercent(window.Used)
 	if includeObservedAt {
-		return a.text("previousReading") + " " + percent + " · " + a.text("observed") + " " + a.fullResetTime(previous.ObservedAt)
+		return a.text("previousReading") + " " + percent + " · " + a.text("observed") + " " + a.observedTime(previous.ObservedAt, short)
 	}
 	return a.text("previous") + " " + percent
 }
@@ -535,7 +535,7 @@ func overviewEmptyTrack(c *ui.Context, color ui.Color) ui.Element {
 func (a *App) overviewResetMeter(c *ui.Context, w Window, nextResetHint string) {
 	t := c.Theme()
 	status := a.text("quotaResetElapsed")
-	description := a.recordedResetDescription(w.ResetsAt)
+	description := a.recordedResetDescription(w.ResetsAt, exactTimes)
 	if nextResetHint != "" {
 		description += " · " + nextResetHint
 	}
@@ -718,19 +718,19 @@ func (a *App) recordedResetLabel(reset time.Time) string {
 
 func (a *App) resetDescription(w Window, now time.Time, old bool) string {
 	if !w.ResetsAt.After(now) {
-		return a.recordedResetDescription(w.ResetsAt)
+		return a.recordedResetDescription(w.ResetsAt, exactTimes)
 	}
 	if old {
-		return a.recordedResetDescription(w.ResetsAt) + " · " + duration(w.ResetsAt.Sub(now))
+		return a.recordedResetDescription(w.ResetsAt, exactTimes) + " · " + duration(w.ResetsAt.Sub(now))
 	}
 	return a.text("reset") + " " + duration(w.ResetsAt.Sub(now)) + " · " + a.fullResetTime(w.ResetsAt)
 }
 
-func (a *App) recordedResetDescription(reset time.Time) string {
+func (a *App) recordedResetDescription(reset time.Time, short bool) string {
 	if reset.IsZero() {
 		return a.text("resetUnknown")
 	}
-	return a.text("recordedReset") + " " + a.fullResetTime(reset)
+	return a.text("recordedReset") + " " + a.resetMoment(reset, short)
 }
 
 func (a *App) fullResetTime(reset time.Time) string {

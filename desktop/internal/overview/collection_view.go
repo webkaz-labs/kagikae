@@ -177,8 +177,9 @@ func (a *App) quotaDetail(c *ui.Context, row Account, now time.Time) {
 		}
 		if row.Usage != nil {
 			if f := row.openStatuslinePeriod(now); f != nil {
-				ui.Text(c, a.statuslinePeriodDescription(f)+" · "+a.recordedResetDescription(f.Window.ResetsAt)).
-					FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+				timedBy(c, func(short bool) string {
+					return a.statuslinePeriodDescription(f, short) + " · " + a.recordedResetDescription(f.Window.ResetsAt, short)
+				}).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 			for _, conflict := range row.Usage.WindowConflicts {
 				if conflict.ResetsAt.After(now) {

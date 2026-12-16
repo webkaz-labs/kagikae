@@ -716,9 +716,6 @@ func TestRootLeavesTheClaudeRunEntry(t *testing.T) {
 			entry := filepath.Join(app.Paths.ClaudeRunEntryDir(), "claude")
 			claude := newStandInClaude(t)
 			setOuterRun(t, entry, claude)
-			savedExec := execClaude
-			execClaude = func(string, []string, []string) error { return os.ErrInvalid }
-			t.Cleanup(func() { execClaude = savedExec })
 
 			captureBoth(t, func() int { return root(tc.args, testNewApp) })
 			_, kept := os.LookupEnv(constants.EnvKaeClaudeRunLogin)

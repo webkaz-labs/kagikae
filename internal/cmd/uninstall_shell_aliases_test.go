@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -46,19 +47,21 @@ func TestUninstallRemovesRegisteredShellAliases(t *testing.T) {
 			app := testApp(t, map[string]string{"MISE_CONFIG_DIR": miseDir})
 			path := filepath.Join(miseDir, tc.file)
 			writeFile(t, path, tc.content)
-			var p uninstallPlan
-			app.inspectUninstallShellAliases(&p)
+			plan := app.discoverUninstallIntegrations(t.Context(), commonOpts{DryRun: true}, nil)
+			operations := slices.DeleteFunc(plan.operations, func(op uninstallOperation) bool {
+				return op.item.Kind != constants.UninstallShellAliases
+			})
 			if tc.action == "" {
-				if len(p.operations) != 0 {
-					t.Fatalf("planned %+v", p.operations)
+				if len(operations) != 0 {
+					t.Fatalf("planned %+v", operations)
 				}
 				return
 			}
-			if len(p.operations) != 1 || p.operations[0].item.Action != tc.action || p.operations[0].item.Path != path {
-				t.Fatalf("planned %+v, want %s of %s", p.operations, tc.action, path)
+			if len(operations) != 1 || operations[0].item.Action != tc.action || operations[0].item.Path != path {
+				t.Fatalf("planned %+v, want %s of %s", operations, tc.action, path)
 			}
 			if tc.action != constants.UninstallManual {
-				if err := app.applyUninstall(p.operations[0]); err != nil {
+				if err := app.applyUninstall(operations[0]); err != nil {
 					t.Fatal(err)
 				}
 			}

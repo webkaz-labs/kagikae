@@ -312,7 +312,29 @@ func (app *App) userToolHomeEnv(tool string) (string, bool) {
 }
 
 func (app *App) isKaeManagedHomeOverride(dir string) bool {
-	return app.managedIsolationRelative(dir) != ""
+	return app.managedIsolationRelative(dir) != "" || app.isCodexAppHome(dir)
+}
+
+// isCodexAppHome reports whether dir is in an app home (kae app), which a
+// terminal or agent inside that app inherits as CODEX_HOME.
+func (app *App) isCodexAppHome(dir string) bool {
+	root := app.Paths.AppsDir()
+	return managedRootRelative(dir, root) != "" || relativePathWithinResolvedRoot(dir, root) != ""
+}
+
+// refuseInsideCodexApp refuses a command that would act on codex's login from a
+// shell of an app kae opened. The shell's CODEX_HOME holds a copy that must never
+// become a saved login, and its other variables would send the command's own
+// logout to a closed port, so kae acts from neither.
+func (app *App) refuseInsideCodexApp(tools ...string) error {
+	getenv := app.Env.Getenv
+	if app.shellEnv != nil {
+		getenv = app.shellEnv.Getenv
+	}
+	if !slices.Contains(tools, constants.ToolCodex) || !app.isCodexAppHome(getenv(isolationEnvVar(constants.ToolCodex))) {
+		return nil
+	}
+	return errf(constants.ExitUnsafeRefused, "This shell belongs to a ChatGPT app opened by kae, which uses a copy of a login. Run this command in a terminal outside that app.")
 }
 
 func (app *App) managedIsolationRelative(dir string) string {

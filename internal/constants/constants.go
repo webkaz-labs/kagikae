@@ -295,6 +295,7 @@ var checkCodes = []CheckCode{
 	CheckKeychainInteraction,
 	CheckManagedBinding,
 	CheckCurrentLoginOtherAccount,
+	CheckChatGPTApp,
 }
 
 // Doctor check codes.
@@ -385,6 +386,10 @@ const (
 	// CheckManagedBinding: a binding on an account's managed Claude login names
 	// a generation that is no longer selected, or the account has none selected.
 	CheckManagedBinding CheckCode = "managed_binding"
+	// CheckChatGPTApp: the app home of an account (kae app) needs attention: files
+	// open to other users, a login made inside the app, an old copy in an open
+	// app, or a removal that did not finish. Offline.
+	CheckChatGPTApp CheckCode = "chatgpt_app"
 )
 
 // Credential freshness states, the `credential` field of a `kae ls` /

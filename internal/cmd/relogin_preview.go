@@ -132,6 +132,9 @@ func reloginPreviewTool(accounts map[string]string, explicitTool string) (string
 }
 
 func runReloginPreview(ctx context.Context, app *App, opts commonOpts, tool, name, scope string) int {
+	if err := app.refuseInsideCodexApp(tool); err != nil {
+		return finish(opts, err)
+	}
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}

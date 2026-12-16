@@ -57,6 +57,18 @@ func (Codex) MatchRefreshTokens(left, right []byte) (same, comparable bool) {
 	return a == b && a != "", a != "" && b != ""
 }
 
+// LosesRefreshToken reports whether next is a ChatGPT login without a refresh
+// token and saved one that has it: the login copy of a ChatGPT app (AppLoginCopy)
+// in place of the login it was made from, which no renewal could undo.
+func (Codex) LosesRefreshToken(saved, next []byte) bool {
+	if _, chatGPT := ownerOf(next); !chatGPT {
+		return false
+	}
+	incoming, known := readRefreshToken(next)
+	kept, _ := readRefreshToken(saved)
+	return known && incoming == "" && kept != ""
+}
+
 func readRefreshToken(payload []byte) (string, bool) {
 	var doc struct {
 		Tokens struct {

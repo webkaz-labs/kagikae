@@ -41,6 +41,9 @@ type reloginVerificationReport struct {
 }
 
 func runReloginBrowserVerification(ctx context.Context, app *App, opts commonOpts, name string) int {
+	if err := app.refuseInsideCodexApp(constants.ToolCodex); err != nil {
+		return finish(opts, err)
+	}
 	if err := app.verifyCodexBrowserRelogin(ctx, name, codex.VerifyBrowserLogin); err != nil {
 		return finish(opts, err)
 	}

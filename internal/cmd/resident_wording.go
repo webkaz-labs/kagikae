@@ -244,6 +244,17 @@ func desktopUnknownMessage() message {
 	return msgf("codex: could not tell whether the ChatGPT app is running; if it is, quit and reopen it to move it to the live account")
 }
 
+// desktopWithheldMessage is the warning while an app kae opened (kae app) runs.
+func desktopWithheldMessage() message {
+	return msgf("A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the regular app yourself, then run kae app open codex.")
+}
+
+// desktopRelaunchWithheldMessage is the warning of an app that quit while an app
+// kae opened was starting.
+func desktopRelaunchWithheldMessage() message {
+	return msgf("codex: the ChatGPT app quit, but a ChatGPT app opened by kae is running now, so kae did not open it again. To open it, run kae app open codex.")
+}
+
 // desktopDeclinedMessage is the warning of an answer no.
 func desktopDeclinedMessage() message {
 	return msgf("codex: left the ChatGPT app running; it keeps the codex account it started with until you quit and reopen it")

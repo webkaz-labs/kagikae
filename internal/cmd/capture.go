@@ -6,6 +6,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
@@ -194,6 +195,11 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 			return account.Account{}, err
 		}
 	}
+	if plan.Tool == constants.ToolCodex {
+		if err := refuseLosingCodexRefreshToken(ctx, be, plan, values); err != nil {
+			return account.Account{}, err
+		}
+	}
 	acc := account.Account{
 		Version:    1,
 		Tool:       plan.Tool,
@@ -245,6 +251,27 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 		return account.Account{}, err
 	}
 	return acc, nil
+}
+
+// refuseLosingCodexRefreshToken keeps a saved login that can be renewed from
+// being replaced by one that cannot (docs/CREDENTIAL-RULES.md § Login copies of
+// the ChatGPT app).
+func refuseLosingCodexRefreshToken(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value) error {
+	ad := codex.Codex{}
+	for i, sp := range plan.Specs {
+		// Compared with nothing first, so an ordinary login costs no read of the store.
+		if sp.Name != credentialArtifactName(plan.Tool) || !values[i].Present || ad.Freshness(values[i].Data).HasRefresh {
+			continue
+		}
+		saved, found, err := be.Get(ctx, account.SecretRef(plan.Tool, plan.Account, sp.Name))
+		if err != nil {
+			return err
+		}
+		if found && ad.LosesRefreshToken(saved, values[i].Data) {
+			return errf(constants.ExitUnsafeRefused, "This login has no refresh token, as in the copy kae makes for the ChatGPT app. kae kept the saved login for codex/%s.", plan.Account)
+		}
+	}
+	return nil
 }
 
 func printCaptureReport(app *App, report *captureReport) {

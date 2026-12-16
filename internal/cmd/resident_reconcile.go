@@ -331,6 +331,8 @@ func noticeResidents(mode residentMode, observed string, daemon bool, apps []des
 		switch {
 		case a.entry.Observed == constants.ResidentObservedUnknown:
 			warnMessage(desktopUnknownMessage())
+		case a.withheld:
+			warnMessage(desktopWithheldMessage())
 		case a.plan.consent == consentCannotAsk:
 			warnMessage(desktopCannotAskMessage())
 		}

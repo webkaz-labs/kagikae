@@ -731,7 +731,8 @@
         "plaintext_fallback",
         "keychain_interaction",
         "managed_binding",
-        "current_login_other_account"
+        "current_login_other_account",
+        "chatgpt_app"
       ]
     },
     "check_status": {

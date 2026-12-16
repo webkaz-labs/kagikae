@@ -229,6 +229,9 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 	}
 	app := newApp(opts.ConfigPath)
 	if explicitTool == "" || explicitTool == constants.ToolCodex {
+		if err := app.refuseInsideCodexApp(constants.ToolCodex); err != nil {
+			return finish(opts, err)
+		}
 		selected, err := app.selectCodexRunHome()
 		if err != nil {
 			return finish(opts, err)

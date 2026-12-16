@@ -105,6 +105,7 @@ type desktopEntry struct {
 	entry    residentEntry
 	bundleID string
 	plan     desktopPlan
+	withheld bool // an app kae opened is running beside it
 }
 
 // planDesktopApps is the desktop half of steps 1 and 2 for a command that
@@ -124,6 +125,15 @@ func (app *App) planDesktopApps(ctx context.Context, holder adapter.ResidentHold
 		case desktopapp.StateNotRunning:
 			continue
 		case desktopapp.StateRunning:
+			// macOS cannot address one of two copies of an app, so a quit could end
+			// the one kae opened, and an open would show it instead of the regular one.
+			if stance := mode.stance(); (stance == stanceAct || stance == stanceDryRun) && len(app.runningCodexApps()) > 0 {
+				entries = append(entries, desktopEntry{entry: residentEntry{
+					Kind: constants.ResidentKindDesktopApp, Observed: constants.ResidentObservedRunning,
+					Outcome: constants.ResidentOutcomeWarned,
+				}, withheld: true})
+				continue
+			}
 			plan := planDesktop(mode, app.canPrompt)
 			entries = append(entries, desktopEntry{
 				entry: residentEntry{
@@ -202,6 +212,11 @@ func (app *App) quitDesktopApp(ctx context.Context, q pendingQuit) residentLine 
 			return warnLine(desktopDeclinedMessage())
 		}
 	}
+	// Asked again after the answer, which can take a while.
+	if len(app.runningCodexApps()) > 0 {
+		q.entry.Outcome = constants.ResidentOutcomeWarned
+		return warnLine(desktopWithheldMessage())
+	}
 	switch app.desktopAppState(ctx, q.bundleID) {
 	case desktopapp.StateRunning:
 	case desktopapp.StateNotRunning:
@@ -212,7 +227,9 @@ func (app *App) quitDesktopApp(ctx context.Context, q pendingQuit) residentLine 
 		q.entry.Outcome = constants.ResidentOutcomeWarned
 		return warnLine(desktopUnknownMessage())
 	}
-	outcome, err := app.desktopController().QuitAndRelaunch(ctx, q.bundleID)
+	controller := app.desktopController()
+	controller.RelaunchAllowed = func() bool { return len(app.runningCodexApps()) == 0 }
+	outcome, err := controller.QuitAndRelaunch(ctx, q.bundleID)
 	if err != nil {
 		// Interrupted, or a guard of desktopapp's: the quit may not have been asked.
 		q.entry.Outcome = constants.ResidentOutcomeQuitFailed
@@ -234,6 +251,8 @@ func reportDesktopOutcome(outcome desktopapp.Outcome, bundleID string) (string, 
 	case desktopapp.OutcomeRelaunchFailed:
 		return constants.ResidentOutcomeRelaunchFailed,
 			warnLine(desktopRelaunchFailedMessage(bundleID))
+	case desktopapp.OutcomeRelaunchWithheld:
+		return constants.ResidentOutcomeWarned, warnLine(desktopRelaunchWithheldMessage())
 	case desktopapp.OutcomeQuitTimeout:
 		return constants.ResidentOutcomeQuitTimeout,
 			warnLine(desktopQuitTimeoutMessage())

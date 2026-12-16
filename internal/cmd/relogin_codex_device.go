@@ -14,6 +14,9 @@ import (
 )
 
 func runDeviceCodeCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string, unavailable error) int {
+	if err := app.refuseInsideCodexApp(constants.ToolCodex); err != nil {
+		return finish(opts, err)
+	}
 	if app.Env.GOOS != "darwin" && app.Env.GOOS != "linux" {
 		return finish(opts, errf(constants.ExitUnsupported, "Codex device-code login requires macOS or Linux"))
 	}

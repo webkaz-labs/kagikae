@@ -130,6 +130,19 @@ func (app *App) codexAppHomesOf(ctx context.Context, account string) ([]codexApp
 	return append(inUse, removing...), nil
 }
 
+// codexAppAccountPreflight refuses to take the name of an account away from an
+// app home, or to give a new account one that another left behind.
+func (app *App) codexAppAccountPreflight(ctx context.Context, tool, name string) error {
+	if tool != constants.ToolCodex {
+		return nil
+	}
+	homes, err := app.codexAppHomesOf(ctx, name)
+	if err != nil || len(homes) == 0 {
+		return err
+	}
+	return errf(constants.ExitUnsafeRefused, "codex/%s has a ChatGPT app with conversations on this Mac. Run kae app rm codex %s first.", name, name)
+}
+
 func readCodexAppRecord(ctx context.Context, dir string) (codexAppRecord, error) {
 	root, err := openCodexRoot(dir)
 	if err != nil {

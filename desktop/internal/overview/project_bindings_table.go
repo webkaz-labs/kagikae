@@ -59,15 +59,15 @@ func bindingChooseFocus(directory string) string { return "project:" + directory
 // The note under it qualifies the store paths.
 func (a *App) bindingsTable(c *ui.Context, heading string, rows []bindingRow, note string) {
 	t := c.Theme()
-	sectionHeading(c, heading)
 	if len(rows) == 0 {
+		sectionHeading(c, heading)
 		return
 	}
 	columns := []tableColumn{
-		bindingColProject: {a.text("bindingColumnProject"), 1.2},
+		bindingColProject: {a.text("bindingColumnProject"), 1.6},
 		bindingColAccount: {a.text("tableColumnAccount"), 1},
-		bindingColMode:    {a.text("bindingColumnMode"), 1},
-		bindingColStore:   {a.text("bindingColumnStore"), 1.8},
+		bindingColMode:    {a.text("bindingColumnMode"), 1.15},
+		bindingColStore:   {a.text("bindingColumnStore"), 1.9},
 	}
 	if slices.ContainsFunc(rows, func(r bindingRow) bool { return r.choose != nil }) {
 		columns = append(columns, tableColumn{a.text("tableColumnActions"), 1.1})
@@ -119,8 +119,8 @@ func (a *App) bindingsTable(c *ui.Context, heading string, rows []bindingRow, no
 	}
 	// Two records can name one directory, so a row's key is its position.
 	key := func(i int) string { return fmt.Sprint("binding-", i) }
-	// The surface gives the rows or cards the panel they sit on, as in the account table.
-	a.managementSurface(c, ui.Column(c.Key("bindings-surface"))).Children(func() {
+	// The rows or cards sit in a panel under its heading, as in the account table.
+	a.managementPanel(c, "folder", heading, t.TextMuted, func() {
 		if managementContentFits(c, bindingsTableMinWidth) {
 			readOnlyTable(c.Key("bindings-table"), heading, columns, tableRows{
 				count: len(rows), key: key,

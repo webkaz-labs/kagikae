@@ -282,12 +282,15 @@ type tableColumn struct {
 
 // tableRows describes the rows of a read-only table. key identifies a row;
 // style can mark a row; cell draws the content of one cell. The first cell's
-// content names its row.
+// content names its row. center lines the cells of a row up on its middle,
+// for rows that mix one line of text with icon actions; otherwise cells start
+// at the top, as rows whose cells wrap to several lines need.
 type tableRows struct {
-	count int
-	key   func(row int) string
-	style func(row int, element ui.Element)
-	cell  func(row, column int)
+	count  int
+	key    func(row int) string
+	style  func(row int, element ui.Element)
+	cell   func(row, column int)
+	center bool
 }
 
 // readOnlyTable draws a table to read, with no focus stops of its own: a row
@@ -304,7 +307,11 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 		})
 		for i := range rows.count {
 			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.5)).AccessHidden(true)
-			row := ui.Row(c.Key(rows.key(i))).FillWidth().Role(ui.RoleRow).AlignItems(ui.Start).
+			align := ui.Start
+			if rows.center {
+				align = ui.Center
+			}
+			row := ui.Row(c.Key(rows.key(i))).FillWidth().Role(ui.RoleRow).AlignItems(align).
 				Gap(t.Space(1)).Padding(t.Space(.75), t.Space(1)).Radius(t.Radius)
 			if rows.style != nil {
 				rows.style(i, row)
@@ -378,9 +385,20 @@ func tableCardPart(c *ui.Context, column int, draw func()) {
 	ui.Column(c.Key(column)).FillWidth().MinWidth(0).Gap(c.Theme().Space(.25)).AlignItems(ui.Start).Children(draw)
 }
 
-// tableCardTitled draws a column's small title above its value in a card.
+// tableCardTitled draws a column's small title and its value in a card: the
+// title in a column of one width beside the value, so the values of a card
+// line up, or above the value when side-by-side parts have no room
+// (tableFits).
 func tableCardTitled(c *ui.Context, title string, value func()) {
 	t := c.Theme()
-	ui.Text(c, title).FontSize(t.Rem(.7)).TextColor(t.TextMuted)
-	value()
+	label := func() ui.Element { return ui.Text(c, title).FontSize(t.Rem(.7)).TextColor(t.TextMuted) }
+	if !tableFits(c) {
+		label()
+		value()
+		return
+	}
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(t.Space(1.5)).Children(func() {
+		label().Width(t.Rem(5)).Shrink(0)
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(t.Space(.25)).AlignItems(ui.Start).Children(value)
+	})
 }

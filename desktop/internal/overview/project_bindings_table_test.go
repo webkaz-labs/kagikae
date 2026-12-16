@@ -88,6 +88,9 @@ func TestConnectedBindingsAreAlwaysATableWithTheirActions(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleDisclosure, heading); ok || !tt.HasText(heading) {
 				t.Fatal("the count heading is missing or still a disclosure")
 			}
+			if _, ok := tt.AccessByRole(ui.RoleGroup, heading); !ok {
+				t.Fatal("the bindings do not sit in a panel named by their heading")
+			}
 			for _, want := range []string{
 				"作業先", "アカウント", "モード", "保存先", "codex / side", "ツリーモード / main",
 				pins[0].Stores["codex"], pins[2].Stores["codex"], "保存先の記録なし", "記録上の保存先。存在は未確認",

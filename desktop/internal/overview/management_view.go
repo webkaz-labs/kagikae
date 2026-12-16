@@ -497,7 +497,12 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	const commandFont = "Menlo, Monaco, Consolas, monospace"
 	ui.Text(c, a.text("reloginVerifyStore")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
 	ui.Text(c, a.text("reloginChecks")).FillWidth().FontSize(t.Rem(.85))
-	ui.Text(c, "kae status\nkae ls --pins").FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+	commandCard := func() ui.Element {
+		return ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).Background(t.Surface)
+	}
+	commandCard().Children(func() {
+		ui.Text(c, "kae status\nkae ls --pins").FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+	})
 	type recoveryCommand struct {
 		label, command string
 		copy           bool
@@ -516,7 +521,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 	}
 	for _, path := range commands {
-		section := ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).Background(t.Surface)
+		section := commandCard()
 		feedback := ui.Local(section, "copy", func() string { return "" })
 		section.Children(func() {
 			ui.Text(c, a.text(path.label)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -752,12 +757,11 @@ func (a *App) managementToolReading(c *ui.Context, tool string) {
 	} else if result == nil && a.managementLoading {
 		state = ""
 	}
-	a.groupState(c, "directories", state)
+	var refresh func()
 	if absolutePath(a.Project) && (tool == "claude" || tool == "codex") {
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			a.managementRefreshControl(c.Key("tool-refresh"))
-		})
+		refresh = func() { a.managementRefreshControl(c.Key("tool-refresh")) }
 	}
+	a.groupState(c, "directories", state, refresh)
 	if result == nil {
 		return
 	}
@@ -882,8 +886,13 @@ func (a *App) managementProjectView(c *ui.Context) {
 		result = a.managementAppReading
 	}
 	if result == nil {
-		if a.currentProjectPinOperation() == nil && !a.managementLoading {
-			ui.Text(c, a.text("notRead")).TextColor(t.TextMuted)
+		if a.currentProjectPinOperation() == nil {
+			state := "notRead"
+			if a.managementLoading {
+				// The read control already reports the read as a status.
+				state = "readingManagement"
+			}
+			ui.Text(c, a.text(state)).TextColor(t.TextMuted).AccessHidden(a.managementLoading)
 		}
 		return
 	}
@@ -1125,17 +1134,25 @@ func (a *App) managementReadingTime(c *ui.Context, at time.Time) {
 		FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 }
 
-func (a *App) groupState(c *ui.Context, label, state string) {
+// groupState heads a group of a tab with its name and the state of its
+// reading; actions, when not nil, draws the group's actions at the end of that
+// line.
+func (a *App) groupState(c *ui.Context, label, state string, actions func()) {
 	ui.Divider(c)
 	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Text(c, a.text(label)).Bold()
-		if state != "" {
-			color := t.TextMuted
-			if state == "partial" || state == "unavailable" {
-				color = t.Warning
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			ui.Text(c, a.text(label)).Bold()
+			if state != "" {
+				color := t.TextMuted
+				if state == "partial" || state == "unavailable" {
+					color = t.Warning
+				}
+				ui.Text(c, a.text(state)).MaxWidthPercent(100).FontSize(t.Rem(.85)).TextColor(color)
 			}
-			ui.Text(c, a.text(state)).MaxWidthPercent(100).FontSize(t.Rem(.85)).TextColor(color)
+		})
+		if actions != nil {
+			actions()
 		}
 	})
 }
@@ -1155,7 +1172,9 @@ func (a *App) placeRows(c *ui.Context, rows []place) {
 				effect = "inEffect"
 			}
 			ui.Text(c, a.text(exists)+a.itemSlash()+a.text(effect)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			ui.Text(c, strings.TrimSpace(fmt.Sprintf("%s %s %s %s", row.Source, row.Mode, row.Account, strings.Join(row.Applies, ", ")))).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			if scope := strings.TrimSpace(fmt.Sprintf("%s %s %s %s", row.Source, row.Mode, row.Account, strings.Join(row.Applies, ", "))); scope != "" {
+				ui.Text(c, scope).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
 		})
 	}
 }

@@ -143,6 +143,7 @@ func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView
 				row.Border(1, a.periodOutline(c))
 			}
 		},
+		center: true,
 		cell: func(i, column int) {
 			v := views[i]
 			switch column {
@@ -174,7 +175,7 @@ func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
 				tableCardPart(c, 1, v.state)
 				tableCardPart(c, 2, func() { tableCardTitled(c, a.text("accountsColumnDeadline"), v.deadline) })
 				if globalMarked(v.row) {
-					tableCardPart(c, 3, v.active)
+					tableCardPart(c, 3, func() { tableCardTitled(c, a.text("accountsColumnActive"), v.active) })
 				}
 				tableCardPart(c, 4, v.actions)
 			})

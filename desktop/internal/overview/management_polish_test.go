@@ -287,3 +287,96 @@ func TestCodexSessionListLineAndReadReason(t *testing.T) {
 		renderAtSizes(t, "codex-sessions-running-"+langText("en", "ja", japanese), a.ManagementView, nil)
 	}
 }
+
+// sharesLine reports whether two parts overlap vertically.
+func sharesLine(a, b ui.Rect) bool { return a.Y < b.Y+b.H && b.Y < a.Y+a.H }
+
+func TestTableCardTitlesSitBesideTheirValuesWhenThereIsRoom(t *testing.T) {
+	for _, tc := range []struct {
+		width  int
+		scale  float32
+		beside bool
+	}{{450, 1, true}, {360, 1, false}, {450, 1.5, false}} {
+		a := accountsTableApp(t)
+		a.Japanese = true
+		a.ManagementAccount = "codex/side" // keeps the global word out of the inspector
+		view := ui.NewTesterWith(a.ManagementView, tc.width, 2600, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
+		title, hasTitle := view.Find("全体での選択")
+		value, hasValue := view.Find("全体で有効")
+		if !hasTitle || !hasValue {
+			t.Fatalf("%d@%g: the global card lacks its title or value: %v", tc.width, tc.scale, view.Texts())
+		}
+		if beside := sharesLine(title, value) && title.X+title.W <= value.X; beside != tc.beside {
+			t.Fatalf("%d@%g: title beside value = %v, want %v: %+v %+v", tc.width, tc.scale, beside, tc.beside, title, value)
+		}
+		if !tc.beside && title.Y+title.H > value.Y {
+			t.Fatalf("%d@%g: the title is not above its value: %+v %+v", tc.width, tc.scale, title, value)
+		}
+	}
+}
+
+func TestAccountsTableRowsCenterWordsAndActions(t *testing.T) {
+	a := accountsTableApp(t)
+	view := ui.NewTester(a.ManagementView, 820, 2200)
+	word, hasWord := view.Find(a.text("rowReloginNeeded"))
+	action, hasAction := view.AccessByRole(ui.RoleButton, a.text("accountInspect")+" · claude side")
+	if !hasWord || !hasAction {
+		t.Fatal("the claude / side row lacks its word or inspect action", view.Texts())
+	}
+	if delta := (word.Y + word.H/2) - (action.Bounds.Y + action.Bounds.H/2); delta < -1.5 || delta > 1.5 {
+		t.Fatalf("the word and the action are not on one middle line: %+v %+v", word, action.Bounds)
+	}
+}
+
+func TestToolDirectoriesHeadingLineHoldsRefreshAndLocationsOmitEmptyLines(t *testing.T) {
+	for _, width := range []int{450, 820} {
+		a, _ := managementNavigationFixture(t)
+		a.Publish = func(func()) {}
+		a.management.Places[1].Source = "fragment"
+		a.setManagementSection(managementTool)
+		a.managementToolDetailsOpen = true
+		view := ui.NewTester(a.ManagementView, width, 1200)
+		heading, hasHeading := view.Find(a.text("directories"))
+		refresh, hasRefresh := view.AccessByRole(ui.RoleButton, a.text("refreshManagement"))
+		if !hasHeading || !hasRefresh || !sharesLine(heading, refresh.Bounds) || refresh.Bounds.X < heading.X+heading.W {
+			t.Fatalf("%d: the refresh action is not at the end of the heading line: %+v %+v", width, heading, refresh.Bounds)
+		}
+		if slices.Contains(view.Texts(), "") || !view.HasText("fragment") {
+			t.Fatalf("%d: a location drew an empty line or lost its reported source: %q", width, view.Texts())
+		}
+	}
+}
+
+func TestProjectSaysItIsReadingBeforeTheFirstResult(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		a, _ := managementNavigationFixture(t)
+		a.Japanese = japanese
+		a.Publish = func(func()) {}
+		a.management = nil
+		view := ui.NewTester(a.ManagementView, 820, 650)
+		reading := langText("Reading management information...", "管理情報を取得中です。", japanese)
+		// The line is drawn besides the read control's one-point status of the
+		// same words, and is hidden from assistive technology.
+		drawn := 0
+		for _, text := range view.Texts() {
+			if text == reading {
+				drawn++
+			}
+		}
+		if !a.managementLoading || drawn != 2 || view.HasText(a.text("notRead")) {
+			t.Fatalf("japanese=%v: the first read shows no visible reading line: %v", japanese, view.Texts())
+		}
+		named := 0
+		for _, node := range view.AccessAll() {
+			if node.Name == reading {
+				named++
+			}
+		}
+		if named != 1 {
+			t.Fatalf("japanese=%v: the read is announced %d times, want once", japanese, named)
+		}
+		if status, ok := view.AccessByRole(ui.RoleStatus, reading); !ok || status.Bounds.H > 1 {
+			t.Fatal("the read control's status no longer reports the read", status)
+		}
+	}
+}

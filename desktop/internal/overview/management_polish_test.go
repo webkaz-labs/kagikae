@@ -336,10 +336,10 @@ func TestToolDirectoriesHeadingLineHoldsRefreshAndLocationsOmitEmptyLines(t *tes
 		a.setManagementSection(managementTool)
 		a.managementToolDetailsOpen = true
 		view := ui.NewTester(a.ManagementView, width, 1200)
-		heading, hasHeading := view.Find(a.text("directories"))
+		heading, hasHeading := view.AccessByRole(ui.RoleHeading, a.text("directories"))
 		refresh, hasRefresh := view.AccessByRole(ui.RoleButton, a.text("refreshManagement"))
-		if !hasHeading || !hasRefresh || !sharesLine(heading, refresh.Bounds) || refresh.Bounds.X < heading.X+heading.W {
-			t.Fatalf("%d: the refresh action is not at the end of the heading line: %+v %+v", width, heading, refresh.Bounds)
+		if !hasHeading || !hasRefresh || !sharesLine(heading.Bounds, refresh.Bounds) || refresh.Bounds.X < heading.Bounds.X+heading.Bounds.W {
+			t.Fatalf("%d: the refresh action is not at the end of the heading line: %+v %+v", width, heading.Bounds, refresh.Bounds)
 		}
 		if slices.Contains(view.Texts(), "") || !view.HasText("fragment") {
 			t.Fatalf("%d: a location drew an empty line or lost its reported source: %q", width, view.Texts())
@@ -355,7 +355,7 @@ func TestProjectSaysItIsReadingBeforeTheFirstResult(t *testing.T) {
 		a.management = nil
 		view := ui.NewTester(a.ManagementView, 820, 650)
 		reading := langText("Reading management information...", "管理情報を取得中です。", japanese)
-		// The line is drawn besides the read control's one-point status of the
+		// The line is drawn beside the read control's one-point status of the
 		// same words, and is hidden from assistive technology.
 		drawn := 0
 		for _, text := range view.Texts() {
@@ -377,6 +377,118 @@ func TestProjectSaysItIsReadingBeforeTheFirstResult(t *testing.T) {
 		}
 		if status, ok := view.AccessByRole(ui.RoleStatus, reading); !ok || status.Bounds.H > 1 {
 			t.Fatal("the read control's status no longer reports the read", status)
+		}
+	}
+}
+
+func TestInspectorStatesCarryWordsAndDetailsDoNotRepeatTheName(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		a := accountsTableApp(t)
+		a.Japanese = japanese
+		a.ManagementAccount = "codex/side"
+		view := ui.NewTester(a.ManagementView, 820, 2200)
+		login := langText("Login: Sign in again", "ログイン: 再ログインが必要", japanese)
+		saved := langText("Saved credential: No expiry warning", "保存済み認証: 期限の警告なし", japanese)
+		for _, word := range []string{login, saved} {
+			if _, ok := view.Find(word); !ok {
+				t.Fatalf("japanese=%v: a state of the inspector has no word %q: %v", japanese, word, view.Texts())
+			}
+		}
+		if _, ok := view.AccessByRole(ui.RoleImage, saved); !ok {
+			t.Fatal("the saved-credential state lost its full statement")
+		}
+		names := func() (n int) {
+			for _, text := range view.Texts() {
+				if text == "side" {
+					n++
+				}
+			}
+			return n
+		}
+		before := names()
+		if err := view.Click(a.text("accountCheckDetailsChrome")); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+		if _, ok := view.AccessByRole(ui.RoleGroup, "codex side"); !ok || names() != before {
+			t.Fatalf("japanese=%v: the open details repeat the name or do not carry it for assistive technology: %v", japanese, view.Texts())
+		}
+	}
+}
+
+func TestBindingsRowLeadsWithItsPathAndShortensTheAction(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		a, _ := managementNavigationFixture(t)
+		a.Japanese = japanese
+		view := ui.NewTester(a.ManagementView, 820, 900)
+		pin := a.management.Pins[2]
+		path, hasPath := view.Find(pin.Directory)
+		store, hasStore := view.Find(pin.Stores["codex"])
+		table, hasTable := view.AccessByRole(ui.RoleTable, langText("Project bindings (20)", "作業先の固定（20 件）", japanese))
+		// The path is above the store and runs past where the store column
+		// starts, which a column of its own could not.
+		if !hasPath || !hasStore || !hasTable || store.Y < path.Y+path.H || path.X+path.W <= store.X {
+			t.Fatalf("japanese=%v: the path does not lead its row on a line of its own: %+v %+v %+v", japanese, path, store, table.Bounds)
+		}
+		name := langText("Choose this project · ", "この作業先を選択、", japanese) + pin.Directory
+		short := langText("Select", "選択", japanese)
+		button, ok := view.AccessByRole(ui.RoleButton, name)
+		if !ok || !slices.Contains(view.Texts(), short) || slices.Contains(view.Texts(), langText("Choose this project", "この作業先を選択", japanese)) {
+			t.Fatalf("japanese=%v: the action is not the short word under its full name: %+v", japanese, button)
+		}
+		// With no binding the panel keeps its heading and says so in the size
+		// of the state line above it.
+		a.management.Pins, a.management.PinsState = nil, "available"
+		view.Frame()
+		heading := langText("Project bindings (0)", "作業先の固定（0 件）", japanese)
+		empty, hasEmpty := view.Find(a.text("noEntries"))
+		state, hasState := view.Find(a.text("available"))
+		if _, ok := view.AccessByRole(ui.RoleGroup, heading); !ok || !hasEmpty || !hasState || empty.H-state.H > .5 || state.H-empty.H > .5 {
+			t.Fatalf("japanese=%v: the empty inventory is not a panel with a state-sized line: %+v %+v", japanese, empty, state)
+		}
+	}
+}
+
+func TestReloginGuideLeadsWithTheTableWord(t *testing.T) {
+	for _, tc := range []struct {
+		key     string
+		support func(a *App, row Account) string
+	}{
+		{"codex/main", func(a *App, row Account) string { return a.loginStatusText(row, shortForm) }},
+		{"claude/beta", func(a *App, row Account) string { return a.text("authSnapshot") + ": " + a.credentialSummary(row) }},
+	} {
+		a := accountsTableApp(t)
+		tool, name, _ := strings.Cut(tc.key, "/")
+		row := accountRegistration(a.Accounts, tool, name)
+		word, warn := a.accountAuthWord(row)
+		a.enterReloginGuide(tc.key, reloginFromManagement)
+		view := ui.NewTester(a.ManagementView, 820, 900)
+		lead, hasLead := view.Find(word)
+		support, hasSupport := view.Find(tc.support(a, row))
+		if !warn || !hasLead || !hasSupport || support.Y < lead.Y+lead.H {
+			t.Fatalf("%s: the guide does not lead with %q above %q: %+v %+v %v", tc.key, word, tc.support(a, row), lead, support, view.Texts())
+		}
+	}
+}
+
+func TestToolTabGroupsArePanels(t *testing.T) {
+	for _, tool := range []string{"claude", "codex"} {
+		a, _ := managementNavigationFixture(t)
+		a.Publish = func(func()) {}
+		a.setManagementTool(tool)
+		a.setManagementSection(managementTool)
+		view := ui.NewTester(a.ManagementView, 820, 1200)
+		mode, global, _ := a.managementGlobal()
+		selection := "globalRecorded"
+		if mode != "" {
+			selection = "sharedRecorded"
+		}
+		for _, title := range []string{a.text(selection) + ": " + global, a.text("sessionsTitle"), a.text("directories")} {
+			_, group := view.AccessByRole(ui.RoleGroup, title)
+			_, heading := view.AccessByRole(ui.RoleHeading, title)
+			if !group || !heading {
+				t.Fatalf("%s: %q is not a panel with its heading: %v", tool, title, view.Texts())
+			}
 		}
 	}
 }

@@ -871,7 +871,7 @@ func (a *App) fixtureBindings(c *ui.Context) {
 			mode: a.text("bindingMode:" + pin.mode), stores: []bindingStore{{path: pin.store}},
 		})
 	}
-	a.bindingsTable(c, a.text("projectBindings"), rows, a.text("pathFixture"))
+	a.bindingsTable(c, a.text("projectBindings"), rows, a.text("pathFixture"), "")
 }
 
 func (a *App) managementEnabled() bool { return !a.live || a.Reader != nil }

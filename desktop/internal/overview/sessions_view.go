@@ -159,48 +159,54 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 func (a *App) sessionsView(c *ui.Context) {
 	t := c.Theme()
 	herdr := a.sessionSource == sessionSourceHerdr
-	_, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
-	ui.Divider(c).Background(edge)
-	ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-		ui.Text(c, a.text("sessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
-		a.desktopLinkControl(c)
-		managedResult := !herdr && a.sessions.hasObservation()
-		readKey := "sessions-read"
-		if managedResult {
-			a.sessionDisclosure(c, readKey, a.sessionActionsLabel(), &a.sessionControlsOpen)
-			readKey = "sessions-reread"
+	entry := a.managementSessionsEntry()
+	a.managementSurface(c, ui.Column(c.Key("sessions-panel"))).Role(ui.RoleGroup).Label(a.text("sessionsTitle")).Children(func() {
+		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
+			a.managementPanelHeading(c, managementPanelHead{icon: "sessions", title: a.text("sessionsTitle"), tint: t.TextMuted})
+			a.desktopLinkControl(c)
+			managedResult := !herdr && a.sessions.hasObservation()
+			readKey := "sessions-read"
+			if managedResult {
+				a.sessionDisclosure(c, readKey, a.sessionActionsLabel(), &a.sessionControlsOpen)
+				readKey = "sessions-reread"
+			}
+			if !managedResult || a.sessionControlsOpen {
+				a.sessionReadControls(c, herdr, readKey)
+			}
+			if (!herdr || a.herdrCallerPresent) && (!managedResult || a.sessionLoading || a.sessionState == "unavailable" || a.sessionState == "unsupported") {
+				a.sessionReadStatus(c)
+			}
+			if a.canReadHerdrAfterManagedFailure() {
+				generation := a.sessionGeneration
+				actionButton(c.Key("sessions-read-caller"), "sessions", a.text("sessionsReadCaller"), true).
+					Description(a.text("herdrSessionsScopeShort")).Tooltip(a.text("herdrSessionsScopeShort")).
+					FocusBind(&a.managementFocusTarget, "sessions-read-caller").OnClick(func() {
+					a.readHerdrAfterManagedFailure(generation)
+				})
+			}
+			if a.canOpenCallerActivityAfterManagedFailure() {
+				generation, activityGeneration := a.sessionGeneration, a.sessionActivityGeneration
+				actionButton(c.Key(callerActivityListKey), "activity", a.text("activityAction"), true).
+					FocusBind(&a.managementFocusTarget, callerActivityListKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+					a.openCallerActivityAfterManagedFailure(generation, activityGeneration)
+				})
+			}
+		})
+		if herdr {
+			a.herdrSessionsView(c)
+		} else {
+			a.managedSessionsView(c)
 		}
-		if !managedResult || a.sessionControlsOpen {
-			a.sessionReadControls(c, herdr, readKey)
-		}
-		if (!herdr || a.herdrCallerPresent) && (!managedResult || a.sessionLoading || a.sessionState == "unavailable" || a.sessionState == "unsupported") {
-			a.sessionReadStatus(c)
-		}
-		if a.canReadHerdrAfterManagedFailure() {
-			generation := a.sessionGeneration
-			actionButton(c.Key("sessions-read-caller"), "sessions", a.text("sessionsReadCaller"), true).
-				Description(a.text("herdrSessionsScopeShort")).Tooltip(a.text("herdrSessionsScopeShort")).
-				FocusBind(&a.managementFocusTarget, "sessions-read-caller").OnClick(func() {
-				a.readHerdrAfterManagedFailure(generation)
-			})
-		}
-		if a.canOpenCallerActivityAfterManagedFailure() {
-			generation, activityGeneration := a.sessionGeneration, a.sessionActivityGeneration
-			actionButton(c.Key(callerActivityListKey), "activity", a.text("activityAction"), true).
-				FocusBind(&a.managementFocusTarget, callerActivityListKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
-				a.openCallerActivityAfterManagedFailure(generation, activityGeneration)
-			})
+		if !entry {
+			a.sessionSourceDetails(c)
 		}
 	})
-	if herdr {
-		a.herdrSessionsView(c)
-	} else {
-		a.managedSessionsView(c)
-	}
-	if a.managementSessionsEntry() {
+	// Entered for the sessions, the tab puts the global selection after the
+	// list and the notes on reading the list after that, as before.
+	if entry {
 		a.managementGlobalView(c)
+		a.managementSurface(c, ui.Column(c.Key("sessions-notes"))).Children(func() { a.sessionSourceDetails(c) })
 	}
-	a.sessionSourceDetails(c)
 }
 
 func (a *App) sessionReadControls(c *ui.Context, herdr bool, readKey string) {
@@ -304,7 +310,7 @@ func (a *App) sessionReadStatus(c *ui.Context) {
 		}
 		ui.Text(c, a.text(label)).FillWidth().TextColor(color).Role(ui.RoleStatus)
 	} else {
-		ui.Text(c, a.text("notRead")).FillWidth().TextColor(t.TextMuted)
+		managementEmptyState(c, a.text("notRead"))
 	}
 }
 
@@ -393,7 +399,7 @@ func (a *App) managedSessionsView(c *ui.Context) {
 		a.sessionObservedView(c, result.ObservedAt, stale)
 	}
 	if len(result.Sessions) == 0 && result.State == "available" && !stale {
-		ui.Text(c, a.text("sessionsEmpty")).FillWidth().TextColor(t.TextMuted)
+		managementEmptyState(c, a.text("sessionsEmpty"))
 	}
 	rows := result.Sessions
 	childCounts := make(map[string]int)

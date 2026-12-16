@@ -53,24 +53,31 @@ type bindingRow struct {
 // bindingChooseFocus is the focus key of a binding's choose action.
 func bindingChooseFocus(directory string) string { return "project:" + directory }
 
-// bindingsTable lists the bound directories as a table of project, account,
-// mode and store, with an action column when a row has an action, and as
-// cards when the table has no room. A binding with no store says so in words.
-// The note under it qualifies the store paths.
-func (a *App) bindingsTable(c *ui.Context, heading string, rows []bindingRow, note string) {
+// bindingsTable lists the bound directories in a panel under heading, as a
+// table whose rows lead with the project path on a line of its own and put
+// account, mode and store below it, with an action column when a row has an
+// action, and as cards when the table has no room. A binding with no store
+// says so in words. The note under it qualifies the store paths; empty, when
+// set, is what the panel says when there is no row.
+func (a *App) bindingsTable(c *ui.Context, heading string, rows []bindingRow, note, empty string) {
 	t := c.Theme()
+	head := managementPanelHead{key: "bindings", icon: "folder", title: heading, tint: t.TextMuted}
 	if len(rows) == 0 {
-		sectionHeading(c, heading)
+		a.managementPanelOf(c, head, func() {
+			if empty != "" {
+				managementEmptyState(c, empty)
+			}
+		})
 		return
 	}
 	columns := []tableColumn{
-		bindingColProject: {a.text("bindingColumnProject"), 1.6},
+		bindingColProject: {a.text("bindingColumnProject"), 1},
 		bindingColAccount: {a.text("tableColumnAccount"), 1},
-		bindingColMode:    {a.text("bindingColumnMode"), 1.15},
-		bindingColStore:   {a.text("bindingColumnStore"), 1.9},
+		bindingColMode:    {a.text("bindingColumnMode"), 1},
+		bindingColStore:   {a.text("bindingColumnStore"), 2.6},
 	}
 	if slices.ContainsFunc(rows, func(r bindingRow) bool { return r.choose != nil }) {
-		columns = append(columns, tableColumn{a.text("tableColumnActions"), 1.1})
+		columns = append(columns, tableColumn{a.text("tableColumnActions"), .8})
 	}
 	// Two records can name one directory; only the first row's action is a
 	// focus target by name.
@@ -107,9 +114,9 @@ func (a *App) bindingsTable(c *ui.Context, heading string, rows []bindingRow, no
 			}
 		case bindingColActions:
 			if r.choose != nil {
-				label := a.text("chooseProject")
-				button := actionButtonBase(c.Key(bindingChooseFocus(r.directory)), "folder", label, true).
-					Label(label + a.separator() + r.directory).Tooltip(r.directory).
+				// The visible word is short; the name still says what is chosen.
+				button := actionButtonBase(c.Key(bindingChooseFocus(r.directory)), "folder", a.text("chooseProjectShort"), true).
+					Label(a.text("chooseProject") + a.separator() + r.directory).Tooltip(r.directory).
 					HandleInput(ignoreRepeatedActivation).OnClick(r.choose)
 				if first[i] {
 					button.FocusBind(&a.managementFocusTarget, bindingChooseFocus(r.directory))
@@ -120,10 +127,10 @@ func (a *App) bindingsTable(c *ui.Context, heading string, rows []bindingRow, no
 	// Two records can name one directory, so a row's key is its position.
 	key := func(i int) string { return fmt.Sprint("binding-", i) }
 	// The rows or cards sit in a panel under its heading, as in the account table.
-	a.managementPanel(c, "folder", heading, t.TextMuted, func() {
+	a.managementPanelOf(c, head, func() {
 		if managementContentFits(c, bindingsTableMinWidth) {
 			readOnlyTable(c.Key("bindings-table"), heading, columns, tableRows{
-				count: len(rows), key: key,
+				count: len(rows), key: key, lead: true,
 				style: func(i int, row ui.Element) {
 					if rows[i].selected {
 						row.Border(1, a.periodOutline(c))

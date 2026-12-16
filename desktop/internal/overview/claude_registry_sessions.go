@@ -50,13 +50,27 @@ func (a *App) claudeLiveSessionsView(c *ui.Context) {
 	t := c.Theme()
 	const key = "claude-sessions-read"
 	if a.claudeLive.report == nil {
-		ui.Text(c, a.text("sessionsTitle")).Bold().Role(ui.RoleHeading).Level(2)
-		ui.Text(c, a.text("claudeSessionsReadHint")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-		a.sessionDisclosure(c, "claude-sessions-notes", a.text("claudeSessionsNotes"), &a.claudeSessionsNotesOpen)
-		if a.claudeSessionsNotesOpen {
-			ui.Text(c, a.text("claudeSessionsNotesBody")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-		}
+		// Before a read the heading, the notes and the action are one panel;
+		// after it the list frames itself under the same heading.
+		a.managementPanel(c, "sessions", a.text("sessionsTitle"), t.TextMuted, func() {
+			ui.Text(c, a.text("claudeSessionsReadHint")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			a.sessionDisclosure(c, "claude-sessions-notes", a.text("claudeSessionsNotes"), &a.claudeSessionsNotesOpen)
+			if a.claudeSessionsNotesOpen {
+				ui.Text(c, a.text("claudeSessionsNotesBody")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			}
+			a.claudeLiveReadRow(c)
+		})
+		return
 	}
+	a.claudeLiveReadRow(c)
+	a.claudeSessionsView(c, claudeLiveObservation(*a.claudeLive.report))
+}
+
+// claudeLiveReadRow is the read action of the Claude session list with its
+// progress, failure and blocked reason beside it.
+func (a *App) claudeLiveReadRow(c *ui.Context) {
+	t := c.Theme()
+	const key = "claude-sessions-read"
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
 		reason := a.claudeReadBlockedReason()
 		button := actionButton(c.Key(key), "refresh", a.text("claudeSessionsRead"), true).FocusBind(&a.managementFocusTarget, key).
@@ -73,7 +87,4 @@ func (a *App) claudeLiveSessionsView(c *ui.Context) {
 		// The reason stands beside the action after a failed read too.
 		a.sessionReadBlockedNote(c, reason)
 	})
-	if a.claudeLive.report != nil {
-		a.claudeSessionsView(c, claudeLiveObservation(*a.claudeLive.report))
-	}
 }

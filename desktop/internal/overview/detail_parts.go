@@ -172,19 +172,27 @@ func (a *App) statusWord(c *ui.Context, tier statusTier) {
 
 // stateWord draws a state as words, with an icon when it is urgent.
 func stateWord(c *ui.Context, word string, color ui.Color, icon bool) {
+	stateWordSized(c, word, color, icon, .75, 12)
+}
+
+// stateWordSized is stateWord at a text size in rem and an icon size, for a
+// state that leads a screen; it returns the word's text.
+func stateWordSized(c *ui.Context, word string, color ui.Color, icon bool, rem, iconSize float32) ui.Element {
 	t := c.Theme()
 	if c.Preferences().HighContrast {
 		color = t.Text
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
+	var text ui.Element
+	ui.Row(c).MaxWidthPercent(100).AlignItems(ui.Center).Gap(t.Space(.5)).Children(func() {
 		if icon {
-			ui.Icon(c, actionIcons["warning"]).Size(12, 12).Shrink(0).TextColor(color).AccessHidden(true)
+			ui.Icon(c, actionIcons["warning"]).Size(iconSize, iconSize).Shrink(0).TextColor(color).AccessHidden(true)
 		}
-		text := ui.Text(c, word).FontSize(t.Rem(.75)).TextColor(color)
+		text = ui.Text(c, word).MinWidth(0).FontSize(t.Rem(rem)).TextColor(color)
 		if icon {
 			text.Bold()
 		}
 	})
+	return text
 }
 
 // tableFits reports whether side-by-side parts have room: at standard text
@@ -284,13 +292,17 @@ type tableColumn struct {
 // style can mark a row; cell draws the content of one cell. The first cell's
 // content names its row. center lines the cells of a row up on its middle,
 // for rows that mix one line of text with icon actions; otherwise cells start
-// at the top, as rows whose cells wrap to several lines need.
+// at the top, as rows whose cells wrap to several lines need. lead gives the
+// first column the full width, as the first line of the titles and of each
+// row, for a value such as a path that a column would wrap; the other columns
+// share the line below it.
 type tableRows struct {
 	count  int
 	key    func(row int) string
 	style  func(row int, element ui.Element)
 	cell   func(row, column int)
 	center bool
+	lead   bool
 }
 
 // readOnlyTable draws a table to read, with no focus stops of its own: a row
@@ -298,12 +310,25 @@ type tableRows struct {
 func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tableRows) ui.Element {
 	t := c.Theme()
 	table := ui.Column(c).FillWidth().Role(ui.RoleTable).Label(label).Gap(t.Space(.5))
-	table.Children(func() {
-		ui.Row(c).FillWidth().Role(ui.RoleRow).Gap(t.Space(1)).Padding(0, t.Space(1)).Children(func() {
-			for _, column := range columns {
-				ui.Text(c, column.title).Grow(column.grow).Basis(0).MinWidth(0).
-					FontSize(t.Rem(.7)).TextColor(t.TextMuted).Role(ui.RoleColumnHeader)
+	// line draws the cells of the columns from first on as one line.
+	line := func(first int, align ui.Align, cell func(column int, title tableColumn) ui.Element) {
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(align).Gap(t.Space(1)).Children(func() {
+			for j := first; j < len(columns); j++ {
+				cell(j, columns[j]).Grow(columns[j].grow).Basis(0).MinWidth(0)
 			}
+		})
+	}
+	title := func(_ int, column tableColumn) ui.Element {
+		return ui.Text(c, column.title).FontSize(t.Rem(.7)).TextColor(t.TextMuted).Role(ui.RoleColumnHeader)
+	}
+	table.Children(func() {
+		ui.Column(c).FillWidth().Role(ui.RoleRow).Gap(t.Space(.25)).Padding(0, t.Space(1)).Children(func() {
+			first := 0
+			if rows.lead {
+				title(0, columns[0])
+				first = 1
+			}
+			line(first, ui.Start, title)
 		})
 		for i := range rows.count {
 			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.5)).AccessHidden(true)
@@ -311,22 +336,28 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 			if rows.center {
 				align = ui.Center
 			}
-			row := ui.Row(c.Key(rows.key(i))).FillWidth().Role(ui.RoleRow).AlignItems(align).
-				Gap(t.Space(1)).Padding(t.Space(.75), t.Space(1)).Radius(t.Radius)
+			row := ui.Column(c.Key(rows.key(i))).FillWidth().Role(ui.RoleRow).
+				Gap(t.Space(.5)).Padding(t.Space(.75), t.Space(1)).Radius(t.Radius)
 			if rows.style != nil {
 				rows.style(i, row)
 			}
-			row.Children(func() {
-				for j, column := range columns {
-					// A cell's key is its column index, so a screen that switches
-					// between this table and stacked cards can give a card's
-					// matching part the same key and keep focus inside it.
-					cell := ui.Column(c.Key(j)).Grow(column.grow).Basis(0).MinWidth(0).Gap(t.Space(.25)).AlignItems(ui.Start).Role(ui.RoleCell)
-					if j == 0 {
-						cell.Role(ui.RoleRowHeader)
-					}
-					cell.Children(func() { rows.cell(i, j) })
+			// A cell's key is its column index, so a screen that switches
+			// between this table and stacked cards can give a card's
+			// matching part the same key and keep focus inside it.
+			cell := func(j int, _ tableColumn) ui.Element {
+				cell := ui.Column(c.Key(j)).MinWidth(0).Gap(t.Space(.25)).AlignItems(ui.Start).Role(ui.RoleCell)
+				if j == 0 {
+					cell.Role(ui.RoleRowHeader)
 				}
+				return cell.Children(func() { rows.cell(i, j) })
+			}
+			row.Children(func() {
+				first := 0
+				if rows.lead {
+					cell(0, columns[0]).FillWidth()
+					first = 1
+				}
+				line(first, align, cell)
 			})
 		}
 	})

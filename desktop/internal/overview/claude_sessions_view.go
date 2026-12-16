@@ -61,17 +61,32 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 	} else if report.live {
 		source = "claudeRegistrySource"
 	}
-	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.text(title)).Bold().Role(ui.RoleHeading).Level(headingLevel)
-			if report.Preview {
-				ui.Text(c, a.text("claudeSessionsPreview")).FontSize(t.Rem(.85)).TextColor(t.Warning)
-			}
-			if compact {
-				conflict := slices.ContainsFunc(report.Rows, claudeSessionDisplayRow.hasStatusConflict)
-				a.claudeObservationControl(c, "claude-session-list-details", &a.claudeSessionListDetailsOpen, conflict)
-			}
-		})
+	status := func() {
+		if report.Preview {
+			ui.Text(c, a.text("claudeSessionsPreview")).FontSize(t.Rem(.85)).TextColor(t.Warning)
+		}
+		if compact {
+			conflict := slices.ContainsFunc(report.Rows, claudeSessionDisplayRow.hasStatusConflict)
+			a.claudeObservationControl(c, "claude-session-list-details", &a.claudeSessionListDetailsOpen, conflict)
+		}
+	}
+	// In a management tab the list is a panel like the tab's other groups; as
+	// the only content of its own window it keeps the window's title style.
+	frame := ui.Column(c)
+	if headingLevel == 2 {
+		a.managementSurface(c, frame).Gap(t.Space(2))
+	} else {
+		frame.FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface)
+	}
+	frame.Children(func() {
+		if headingLevel == 2 {
+			a.managementPanelHeading(c, managementPanelHead{icon: "sessions", title: a.text(title), tint: t.TextMuted, status: status})
+		} else {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				ui.Text(c, a.text(title)).Bold().Role(ui.RoleHeading).Level(headingLevel)
+				status()
+			})
+		}
 		if details && !rowProvenance {
 			ui.Text(c, a.text(source)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 		}

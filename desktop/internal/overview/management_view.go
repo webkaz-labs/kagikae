@@ -204,7 +204,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 				return
 			}
 		}
-		ui.Text(c, a.text("accountNotRead")).TextColor(t.TextMuted)
+		ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		return
 	}
 	hasOperation := a.switchApplying || a.switchResult != nil
@@ -225,7 +225,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 		}
 		selected := a.managementSelectedAccount()
 		if selected.Tool == "" {
-			ui.Text(c, a.text("accountNotRead")).TextColor(t.TextMuted)
+			ui.Text(c, a.text("accountNotRead")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		} else {
 			a.managementAccountIdentity(c, selected)
 			if credential := a.authBadge(selected); credential != "" {
@@ -247,7 +247,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 		return
 	}
 	if a.Reader == nil {
-		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
+		ui.Text(c, a.text("managementUnconnected")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		return
 	}
 	columns := 1
@@ -289,17 +289,60 @@ func (a *App) managementSurface(c *ui.Context, section ui.Element) ui.Element {
 		Radius(t.Radius*1.5).Background(fill).Border(1, edge)
 }
 
+// managementPanelHead is the heading line of a panel: its icon and title,
+// then status, drawn after the title and wrapping under it, and actions, drawn
+// at the end of the line. key identifies the panel among its siblings and
+// tooltip, when set, is the title's.
+type managementPanelHead struct {
+	key, icon, title, tooltip string
+	tint                      ui.Color
+	status, actions           func()
+}
+
+// managementPanel is a group of a management tab on its own surface, named by
+// its heading; every tab heads its groups this way.
 func (a *App) managementPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
-	t := c.Theme()
-	a.managementSurface(c, ui.Column(c.Key(icon))).Role(ui.RoleGroup).Label(title).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-			ui.Box(c).Size(22, 22).Center().Radius(t.Radius).Background(t.Surface.Mix(tint, .12)).AccessHidden(true).Children(func() {
-				ui.Icon(c, actionIcons[icon]).Size(15, 15).TextColor(tint).AccessHidden(true)
-			})
-			ui.Text(c, title).Bold().FontSize(t.Rem(.95)).Role(ui.RoleHeading).Level(2)
-		})
-		body()
+	a.managementPanelOf(c, managementPanelHead{key: icon, icon: icon, title: title, tint: tint}, body)
+}
+
+func (a *App) managementPanelOf(c *ui.Context, head managementPanelHead, body func()) {
+	a.managementSurface(c, ui.Column(c.Key(head.key))).Role(ui.RoleGroup).Label(head.title).Children(func() {
+		a.managementPanelHeading(c, head)
+		if body != nil {
+			body()
+		}
 	})
+}
+
+// managementPanelHeading draws the heading line of a panel, for a group that
+// frames itself.
+func (a *App) managementPanelHeading(c *ui.Context, head managementPanelHead) {
+	t := c.Theme()
+	tint := head.tint
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+		ui.Box(c).Size(22, 22).Shrink(0).Center().Radius(t.Radius).Background(t.Surface.Mix(tint, .12)).AccessHidden(true).Children(func() {
+			ui.Icon(c, actionIcons[head.icon]).Size(15, 15).TextColor(tint).AccessHidden(true)
+		})
+		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			title := ui.Text(c, head.title).MinWidth(0).MaxWidthPercent(100).Bold().FontSize(t.Rem(.95)).Role(ui.RoleHeading).Level(2)
+			if head.tooltip != "" {
+				title.Tooltip(head.tooltip)
+			}
+			if head.status != nil {
+				head.status()
+			}
+		})
+		if head.actions != nil {
+			head.actions()
+		}
+	})
+}
+
+// managementEmptyState says that a group has nothing to show, in the size of
+// the status lines around it.
+func managementEmptyState(c *ui.Context, text string) ui.Element {
+	t := c.Theme()
+	return ui.Text(c, text).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 }
 
 func (a *App) managementAccountPicker(c *ui.Context, tool string) {
@@ -344,9 +387,16 @@ func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
 
 func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
 	t := c.Theme()
-	mark := func(icon, label string, color ui.Color) {
-		ui.Icon(c, actionIcons[icon]).Size(t.Rem(1.25), t.Rem(1.25)).Role(ui.RoleImage).TextColor(color).Label(label).Tooltip(label)
+	// A state is an icon with its word, never an icon alone; label is the full
+	// statement, for the tooltip and assistive technology.
+	mark := func(icon, word, label string, color ui.Color) {
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Role(ui.RoleImage).Label(label).Tooltip(label).Children(func() {
+			ui.Icon(c, actionIcons[icon]).Size(t.Rem(1.1), t.Rem(1.1)).Shrink(0).TextColor(color).AccessHidden(true)
+			ui.Text(c, word).FontSize(t.Rem(.8)).AccessHidden(true)
+		})
 	}
+	// Codex shows two states, so each word names its subject.
+	savedWord := a.credentialSummary(row)
 	if globalMarked(row) {
 		ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.85)).Bold()
 	}
@@ -360,7 +410,8 @@ func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
 		case codexLoginRequired:
 			icon, color = "warning", t.Warning
 		}
-		mark(icon, a.loginStatusDescription(row), color)
+		mark(icon, a.text("accountMarkLogin")+": "+a.codexLoginLabel(row), a.loginStatusDescription(row), color)
+		savedWord = saved
 	}
 	icon, color := "info", t.TextMuted
 	switch row.Credential {
@@ -371,7 +422,7 @@ func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
 	case "expiring":
 		icon, color = "clock", t.Warning
 	}
-	mark(icon, saved, color)
+	mark(icon, savedWord, saved, color)
 }
 
 func scheduleManagedLoginExpiry(c *ui.Context, row Account, now time.Time) {
@@ -393,7 +444,8 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 	t := c.Theme()
 	mapping := a.chromeMappingAvailable(row)
 	key := "management-account-details:" + row.key()
-	section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1))
+	// The picker above shows the name; the group carries it for assistive technology.
+	section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1)).Role(ui.RoleGroup).Label(row.Tool + " " + row.Name)
 	open := ui.Local(section, "open", func() bool { return false })
 	mappingOpen := a.chromeMapping != nil && a.chromeMapping.key == row.key()
 	if mapping && (mappingOpen || a.managementFocusTarget == chromeMappingOpenKey) {
@@ -434,7 +486,6 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 			text.FillWidth().FontSize(t.Rem(.85))
 		}
 		if *open {
-			ui.Text(c, row.Name).FillWidth().Bold()
 			timedTextBy(c, func(form timeForm) string { return a.loginStatusText(row, form) }).FillWidth().FontSize(t.Rem(.85))
 			ui.Text(c, saved).FillWidth().FontSize(t.Rem(.85))
 			if text, ok := timedTextIf(c, func(form timeForm) string { return a.credentialCheckedText(row, form) }); ok {
@@ -455,14 +506,24 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 			toolIdentity(c, row.Tool)
 			ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2)
 		})
+		// The account table's word leads, in its color and with its icon; the
+		// login and saved-credential statements follow as its support.
+		word, warn := a.accountAuthWord(row)
+		color := t.Text
+		if warn {
+			color = t.Warning
+		}
+		stateWordSized(c, word, color, warn, .9, 14).Bold()
 		verdict := a.credentialSummary(row)
 		if row.Tool == "codex" {
 			scheduleManagedLoginExpiry(c, row, a.Now())
-			timedTextBy(c, func(form timeForm) string { return a.loginStatusText(row, form) }).Bold().FontSize(t.Rem(.9))
+			timedTextBy(c, func(form timeForm) string { return a.loginStatusText(row, form) }).FillWidth().FontSize(t.Rem(.85))
 		} else if row.Credential == "" {
 			verdict = a.text("reloginVerdictMissing")
 		}
-		ui.Text(c, verdict).FontSize(t.Rem(.9))
+		if verdict != word {
+			ui.Text(c, a.text("authSnapshot")+": "+verdict).FillWidth().FontSize(t.Rem(.85))
+		}
 		if row.RequestAuthentication == quotaRequestAuthRejected {
 			ui.Text(c, a.text("reloginRequestRejected")).FontSize(t.Rem(.85)).TextColor(t.Warning).FillWidth()
 		}
@@ -670,7 +731,7 @@ func (a *App) managementToolView(c *ui.Context) {
 		if a.managementTool() == "claude" {
 			a.claudeParentControl(c)
 		} else {
-			ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, a.text("managementUnconnected")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 		return
 	}
@@ -692,34 +753,36 @@ func (a *App) managementToolView(c *ui.Context) {
 			}
 			a.claudeSessionsView(c, *report)
 		case "codex":
-			ui.Text(c, a.text("sessionsTitle")).Bold()
-			notice := "sessionsCLIRequired"
-			if a.desktopLink.open != nil {
-				notice = "sessionsCLIManagedListing"
-			}
-			ui.Text(c, a.text(notice)).FillWidth().TextColor(t.TextMuted).Role(ui.RoleStatus)
-			a.desktopLinkControl(c)
+			a.managementPanel(c, "sessions", a.text("sessionsTitle"), t.TextMuted, func() {
+				notice := "sessionsCLIRequired"
+				if a.desktopLink.open != nil {
+					notice = "sessionsCLIManagedListing"
+				}
+				ui.Text(c, a.text(notice)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+				a.desktopLinkControl(c)
+			})
 		}
 		if a.managementSessionsEntry() {
 			a.managementGlobalView(c)
 		}
-		ui.Divider(c)
-		if tool != "claude" {
-			ui.Text(c, a.text("directoryUnconnected")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
-		}
-		a.sessionDisclosure(c, "tool-demo-directories", a.text("directories"), &a.managementFixtureDirectoriesOpen)
-		if a.managementFixtureDirectoriesOpen {
-			if tool == "claude" {
-				ui.Text(c, a.text("toolUser")+": ~/.claude")
-				ui.Text(c, a.text("toolProject")+": ~/code/side-project/.claude")
-				ui.Text(c, a.text("toolSession")+": ~/.claude/projects/-code-side-project")
+		a.managementSurface(c, ui.Column(c.Key("demo-directories"))).Children(func() {
+			if tool != "claude" {
+				ui.Text(c, a.text("directoryUnconnected")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
-			ui.Text(c, a.text("definitionUnconnected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
+			a.sessionDisclosure(c, "tool-demo-directories", a.text("directories"), &a.managementFixtureDirectoriesOpen)
+			if a.managementFixtureDirectoriesOpen {
+				if tool == "claude" {
+					ui.Text(c, a.text("toolUser")+": ~/.claude").FontSize(t.Rem(.85))
+					ui.Text(c, a.text("toolProject")+": ~/code/side-project/.claude").FontSize(t.Rem(.85))
+					ui.Text(c, a.text("toolSession")+": ~/.claude/projects/-code-side-project").FontSize(t.Rem(.85))
+				}
+				ui.Text(c, a.text("definitionUnconnected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		})
 		return
 	}
 	if a.Reader == nil {
-		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
+		ui.Text(c, a.text("managementUnconnected")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		return
 	}
 	a.managementToolPicker(c)
@@ -757,51 +820,61 @@ func (a *App) managementToolReading(c *ui.Context, tool string) {
 	} else if result == nil && a.managementLoading {
 		state = ""
 	}
-	var refresh func()
+	head := managementPanelHead{key: "directories", icon: "folder", title: a.text("directories"), tint: t.TextMuted}
+	if state != "" {
+		head.status = func() {
+			color := t.TextMuted
+			if state == "partial" || state == "unavailable" {
+				color = t.Warning
+			}
+			ui.Text(c, a.text(state)).MaxWidthPercent(100).FontSize(t.Rem(.85)).TextColor(color)
+		}
+	}
 	if absolutePath(a.Project) && (tool == "claude" || tool == "codex") {
-		refresh = func() { a.managementRefreshControl(c.Key("tool-refresh")) }
+		head.actions = func() { a.managementRefreshControl(c.Key("tool-refresh")) }
 	}
-	a.groupState(c, "directories", state, refresh)
-	if result == nil {
-		return
-	}
-	stale := result.Scope != a.managementScope()
-	if stale {
-		ui.Text(c, a.text("oldScope")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
-	}
-	showProvenance := stale || !result.retainedPlacesAt.IsZero()
-	if showProvenance {
-		a.managementToolProvenance(c, result)
-	}
-	if len(result.Places) == 0 && (state == "available" || state == "partial") {
-		ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
-	}
-	const key = "tool-reading-details"
-	section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1))
-	if a.managementToolDetailsOpen {
-		section.OnShortcut(0, ui.KeyEscape, func() {
-			if !c.ShortcutRepeated() {
-				a.managementToolDetailsOpen = false
-				a.managementFocusTarget = key
-			}
-		})
-	}
-	section.Children(func() {
-		a.sessionDisclosure(c, key, a.text("toolReadingDetails"), &a.managementToolDetailsOpen)
-		if a.managementToolDetailsOpen {
-			if !showProvenance {
-				a.managementToolProvenance(c, result)
-			}
-			a.placeRows(c, result.Places)
+	a.managementPanelOf(c, head, func() {
+		if result == nil {
 			return
 		}
-		for _, row := range result.Places {
-			exists := "missing"
-			if row.Exists {
-				exists = "exists"
-			}
-			ui.Text(c, row.Group+" / "+row.Kind+a.separator()+a.text(exists)).FillWidth().FontSize(t.Rem(.85))
+		stale := result.Scope != a.managementScope()
+		if stale {
+			ui.Text(c, a.text("oldScope")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
 		}
+		showProvenance := stale || !result.retainedPlacesAt.IsZero()
+		if showProvenance {
+			a.managementToolProvenance(c, result)
+		}
+		if len(result.Places) == 0 && (state == "available" || state == "partial") {
+			managementEmptyState(c, a.text("noEntries"))
+		}
+		const key = "tool-reading-details"
+		section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1))
+		if a.managementToolDetailsOpen {
+			section.OnShortcut(0, ui.KeyEscape, func() {
+				if !c.ShortcutRepeated() {
+					a.managementToolDetailsOpen = false
+					a.managementFocusTarget = key
+				}
+			})
+		}
+		section.Children(func() {
+			a.sessionDisclosure(c, key, a.text("toolReadingDetails"), &a.managementToolDetailsOpen)
+			if a.managementToolDetailsOpen {
+				if !showProvenance {
+					a.managementToolProvenance(c, result)
+				}
+				a.placeRows(c, result.Places)
+				return
+			}
+			for _, row := range result.Places {
+				exists := "missing"
+				if row.Exists {
+					exists = "exists"
+				}
+				ui.Text(c, row.Group+" / "+row.Kind+a.separator()+a.text(exists)).FillWidth().FontSize(t.Rem(.85))
+			}
+		})
 	})
 }
 
@@ -829,14 +902,16 @@ func (a *App) managementGlobalView(c *ui.Context) {
 	if mode != "" {
 		label = a.text("sharedRecorded")
 	}
-	ui.Text(c, label+": "+global).Bold()
-	if mode == "isolated" {
-		ui.Text(c, a.text("isolatedGlobal")+": "+isolated).Bold()
-	}
-	if mode == "unknown" {
-		ui.Text(c, a.text("selectionUnknown"))
-	}
-	a.managementScopeHelp(c)
+	t := c.Theme()
+	a.managementPanelOf(c, managementPanelHead{key: "global-selection", icon: "mark", title: label + ": " + global, tint: t.TextMuted}, func() {
+		if mode == "isolated" {
+			ui.Text(c, a.text("isolatedGlobal")+": "+isolated).FontSize(t.Rem(.9)).Bold()
+		}
+		if mode == "unknown" {
+			ui.Text(c, a.text("selectionUnknown")).FontSize(t.Rem(.85))
+		}
+		a.managementScopeHelp(c)
+	})
 }
 
 const projectReadFocus = "read"
@@ -877,7 +952,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 		return
 	}
 	if a.Reader == nil {
-		ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
+		ui.Text(c, a.text("managementUnconnected")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 		return
 	}
 	a.projectPinOutcomeView(c, read)
@@ -892,7 +967,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 				// The read control already reports the read as a status.
 				state = "readingManagement"
 			}
-			ui.Text(c, a.text(state)).TextColor(t.TextMuted).AccessHidden(a.managementLoading)
+			ui.Text(c, a.text(state)).FontSize(t.Rem(.85)).TextColor(t.TextMuted).AccessHidden(a.managementLoading)
 		}
 		return
 	}
@@ -909,9 +984,9 @@ func (a *App) managementProjectView(c *ui.Context) {
 	selected := absolutePath(a.Project)
 	found := false
 	if selected {
-		for _, pin := range result.Pins {
+		for i, pin := range result.Pins {
 			if pin.Directory == a.Project {
-				a.connectedProjectBinding(c, pin, !fromSwitch)
+				a.connectedProjectBinding(c, i, pin, !fromSwitch)
 				found = true
 			}
 		}
@@ -924,10 +999,11 @@ func (a *App) managementProjectView(c *ui.Context) {
 	for _, pin := range result.Pins {
 		rows = append(rows, a.liveBindingRow(pin, selected && pin.Directory == a.Project))
 	}
-	a.bindingsTable(c, fmt.Sprintf(a.text("projectBindingsCount"), len(result.Pins)), rows, a.text("storeUninspected"))
-	if len(result.Pins) == 0 && result.PinsState != "unavailable" {
-		ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+	empty := ""
+	if result.PinsState != "unavailable" {
+		empty = a.text("noEntries")
 	}
+	a.bindingsTable(c, fmt.Sprintf(a.text("projectBindingsCount"), len(result.Pins)), rows, a.text("storeUninspected"), empty)
 	if !retained {
 		a.managementInventoryContext(c, result.InventoryDir, inventoryAt)
 	}
@@ -1011,22 +1087,16 @@ func (a *App) projectReadControl(c *ui.Context) ui.Element {
 	return read.Disabled(a.managementLoading || a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
 }
 
-func projectBindingRow(c *ui.Context, title, directory string, summary func()) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Text(c, title).MinWidth(0).MaxWidthPercent(100).Bold().Role(ui.RoleHeading).Level(3).Tooltip(directory)
-		ui.Row(c).MaxWidthPercent(100).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(summary)
-	})
-	ui.Divider(c)
-}
-
-func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool) {
+// connectedProjectBinding is the panel of the selected directory's binding;
+// index tells two records of one directory apart.
+func (a *App) connectedProjectBinding(c *ui.Context, index int, pin binding, compact bool) {
 	t := c.Theme()
 	title := pin.Directory
 	if compact {
 		title = a.joinParts(a.text("selectedBinding"), filepath.Base(pin.Directory))
 	}
-	projectBindingRow(c, title, pin.Directory, func() {
+	head := managementPanelHead{key: fmt.Sprint("selected-binding-", index), icon: "folder", title: title, tooltip: pin.Directory, tint: t.TextMuted}
+	summary := func() {
 		for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
 			account := pin.Accounts[tool]
 			label := tool + " / " + account
@@ -1053,6 +1123,9 @@ func (a *App) connectedProjectBinding(c *ui.Context, pin binding, compact bool) 
 			mode += " / " + pin.Profile
 		}
 		ui.Text(c, mode).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+	}
+	a.managementPanelOf(c, head, func() {
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(summary)
 	})
 }
 
@@ -1064,7 +1137,7 @@ func (a *App) managementAppView(c *ui.Context) {
 		a.readVisibleManagement(c, false)
 		result = a.appManagementReading()
 		if result == nil && a.Reader == nil {
-			ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted)
+			ui.Text(c, a.text("managementUnconnected")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			return
 		}
 	}
@@ -1097,7 +1170,7 @@ func (a *App) managementAppView(c *ui.Context) {
 				a.managementInventoryContext(c, result.InventoryDir, at)
 				a.placeRows(c, result.Kae)
 				if len(result.Kae) == 0 && (result.KaeState == "available" || result.KaeState == "partial") {
-					ui.Text(c, a.text("noEntries")).TextColor(t.TextMuted)
+					ui.Text(c, a.text("noEntries")).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 				}
 			}
 		}
@@ -1134,29 +1207,6 @@ func (a *App) managementReadingTime(c *ui.Context, at time.Time) {
 		FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 }
 
-// groupState heads a group of a tab with its name and the state of its
-// reading; actions, when not nil, draws the group's actions at the end of that
-// line.
-func (a *App) groupState(c *ui.Context, label, state string, actions func()) {
-	ui.Divider(c)
-	t := c.Theme()
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			ui.Text(c, a.text(label)).Bold()
-			if state != "" {
-				color := t.TextMuted
-				if state == "partial" || state == "unavailable" {
-					color = t.Warning
-				}
-				ui.Text(c, a.text(state)).MaxWidthPercent(100).FontSize(t.Rem(.85)).TextColor(color)
-			}
-		})
-		if actions != nil {
-			actions()
-		}
-	})
-}
-
 func (a *App) placeRows(c *ui.Context, rows []place) {
 	t := c.Theme()
 	for _, row := range rows {
@@ -1172,8 +1222,9 @@ func (a *App) placeRows(c *ui.Context, rows []place) {
 				effect = "inEffect"
 			}
 			ui.Text(c, a.text(exists)+a.itemSlash()+a.text(effect)).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			if scope := strings.TrimSpace(fmt.Sprintf("%s %s %s %s", row.Source, row.Mode, row.Account, strings.Join(row.Applies, ", "))); scope != "" {
-				ui.Text(c, scope).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			scope := slices.DeleteFunc([]string{row.Source, row.Mode, row.Account, strings.Join(row.Applies, ", ")}, func(part string) bool { return part == "" })
+			if len(scope) > 0 {
+				ui.Text(c, strings.Join(scope, " ")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
 		})
 	}

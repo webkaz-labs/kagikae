@@ -93,7 +93,7 @@ Startup adds a menu-bar/tray icon without opening a window. Click it to open
 the compact 450×620 account panel; on Linux, use its Open menu item. The
 default screen uses synthetic `main`/`side` accounts. It makes no account or
 credential reads. Select an account, filter by tool, use Tab and Enter/Space,
-and choose System, Light, or Dark directly in App settings. When the CLI is
+and choose System, Light, or Dark directly in Settings. When the CLI is
 connected and a normal startup window is open, the app can load saved readings
 while waiting for the first watch result. Each outlined account row shows
 its reported quota windows at a glance. Claude keeps the 5h and 7d positions
@@ -134,7 +134,7 @@ row to open its observed session detail. An expired or
 invalidated observation clears the mark. Read session status using the explicit
 management action.
 
-In the macOS menu-bar app, choose **Window background** in **App settings** to apply Opaque,
+In the macOS menu-bar app, choose **Window background** in **Settings** to apply Opaque,
 Frosted glass, Dark glass or Clear glass to the overview and management window.
 Clear glass follows the selected System, Light or Dark appearance.
 Under **Menu bar quota**, choose
@@ -166,8 +166,8 @@ These settings persist across restarts.
 The All filter shows the registered account count. Scroll the Overview to see
 the remaining accounts in tool and account-name order. The count beside each
 tool reflects the current search. Choose **Accounts** in the command palette to
-inspect the selected account in Management. The Account view gives the
-selected name room and groups its authentication actions and status icons.
+open Management's account table on the selected account's row. An account's
+details give its name room and group its authentication actions and status icons.
 In Management, settings are grouped by purpose. Compact actions sit beside
 their setting when there is room. In smaller windows or at larger text sizes,
 actions can move below the label and status. Hover over an icon for its action name.
@@ -229,7 +229,7 @@ To open the existing menu-bar panel from the keyboard, launch with
 is opt-in for that launch. On macOS, the app reserves the configured keys
 exclusively and reports registration conflicts. The tray remains usable if
 registration fails.
-App settings shows the registration or key assignment status when `--shortcut`
+Settings shows the registration or key assignment status when `--shortcut`
 is supplied.
 If the panel has a current Codex approval or input wait count, the shortcut can
 focus the count. Press Enter or Space to open the existing observations.
@@ -359,8 +359,8 @@ Packslip のプロジェクト `github.com/webkaz-labs/kagikae/desktop` 用の�
 
 ### Saved records from a local Codex chat link
 
-On macOS, the indexed bundle shows **Codex chat link** in Management → Tool →
-Codex on ordinary interactive launches. Copy a local ChatGPT Codex
+On macOS, the indexed bundle shows **Codex chat link** in Management → Existing
+sessions → Codex on ordinary interactive launches. Copy a local ChatGPT Codex
 chat link with ⌘⌥L, paste the `codex://threads/…` link, and choose
 **Open saved records**. This opens the selected chat's bounded operation
 timeline from the default Codex home. For a locally saved CLI thread in the
@@ -369,7 +369,7 @@ matching non-archived record and a readable, owned, nonempty SQLite database,
 WAL and SHM. Use **Back to sessions** to close the timeline and return to the
 cleared input field.
 
-macOS の索引付きビルドを通常起動すると、管理 → ツール → Codex に
+macOS の索引付きビルドを通常起動すると、管理 → 起動済みセッション → Codex に
 「Codex チャットのリンク」が出ます。ChatGPT の Codex
 チャットで ⌘⌥L を押し、`codex://threads/…` のローカルリンクを貼り付けて
 「保存記録を開く」を選びます。同じ索引に保存された CLI のスレッドも、正確な
@@ -380,7 +380,7 @@ macOS の索引付きビルドを通常起動すると、管理 → ツール �
 
 ### Running sessions
 
-The overview's **Sessions** action opens the management Tool tab. It carries
+The overview's **Sessions** action opens the management **Existing sessions** page. It carries
 the Claude or Codex filter when one is selected. **Return to overview** restores
 the previous filter and account view. Navigation does not request session data.
 
@@ -492,7 +492,7 @@ The first connected overview offers **Automatic login renewal** if the CLI
 supports it and the choice is still pending. **Enable automatic renewal** lets
 kae renew eligible managed Codex logins near expiry through a user background
 watcher that can continue after the app quits. **Keep off** saves a decline.
-App Settings shows whether renewal is on and whether the watcher is running.
+Settings shows whether renewal is on and whether the watcher is running.
 You can change the shared CLI setting there after making the initial choice.
 If renewal is on and the watcher is stopped, choose **Start background watcher**.
 With a CLI that supports scheduled Claude renewal, the overview reads the
@@ -501,7 +501,7 @@ The Claude-only prompt explains that the job renews eligible managed Claude
 logins near expiry and can run after the app quits. If both choices are pending,
 the overview shows a shared note about background renewal.
 After the initial choice, the Settings icon's tooltip in the overview carries
-the Claude renewal status. App Settings shows **Scheduled** between passes and offers **Register scheduled
+the Claude renewal status. Settings shows **Scheduled** between passes and offers **Register scheduled
 job** if registration is missing. When the CLI reports that Claude renewal is
 off with cleanup pending, Settings shows **Off** and **Retry turning off**,
 including on the first read after launch. If a pass is in progress, retry when
@@ -531,7 +531,7 @@ fresh provider readings for all the periods in the file. The disclosure stays
 available if the file can show an additional period.
 The limit outlook can show the shared record separately. Its reset time
 remains visible when available.
-On macOS and Linux, open **Claude quota via statusline** in App Settings to copy
+On macOS and Linux, open **Claude quota via statusline** in Settings to copy
 a `statusLine` snippet for the connected CLI. Merge it into Claude Code's `settings.json`
 for the intended config directory. If you already use a statusline, combine
 the commands. See [Claude statusline input](../docs/CLI.md#claude-statusline-input).
@@ -568,8 +568,8 @@ default mode.
 
 Add `--quota-codex-live-file` with `--kae-binary` to opt this launch into the
 existing CLI trial. You can also select **Use current Codex login (trial)** in
-App Settings after stopping collection, then resume collection. The choice
-applies to this launch. With the trial selected, App Settings distinguishes a
+Settings after stopping collection, then resume collection. The choice
+applies to this launch. With the trial selected, Settings distinguishes a
 recorded isolated selection, no selection and an unknown state. A scheduled
 request can use the selected managed Codex isolated file login after the saved
 access token expires, when the user and workspace match. The CLI applies the
@@ -584,7 +584,7 @@ cached-only overview remains available. See [quota collection](../docs/SECURITY.
 The normal watch can use the selected Codex account's verified shared or
 global-isolated file login on a scheduled update when its saved access token
 has expired. Other registered accounts with usable saved logins continue to
-receive updates. App Settings also offers **Use shared Codex login** to
+receive updates. Settings also offers **Use shared Codex login** to
 restrict live requests to one named shared account. The full inventory remains
 visible in that mode.
 
@@ -884,20 +884,24 @@ windows follow the previous-period presentation above. Activation without a
 refresh-capable watch uses only local and cached evidence. No reading means
 unknown capacity.
 
-The management sidebar lists Account, Tool, Project and App. Select a section
-to open its detail pane on the right. In narrow windows the sections appear
-as tabs above the detail. With a section in
-focus, use the arrow keys, Home or End to change sections. Account shows
-authentication and switch details. Tool shows the recorded global selection,
-tool locations and Codex sessions. Project holds the shared binding inventory.
+The management sidebar lists Account, Project, Existing sessions and Settings.
+Select a section to open its detail pane on the right. In narrow windows the
+sections appear as tabs above the detail. With a section in
+focus, use the arrow keys, Home or End to change sections. Account leads with
+the table of every account; choose an account in it to see its details
+(quota, global switch, authentication and the projects bound to it).
+Existing sessions shows the Claude and Codex session lists and reads nothing
+when it opens. Project holds the shared binding inventory.
 Use the refresh icon beside the directory field to read that scope again.
-The palette's **Project** command opens that tab. App holds appearance, collection and source controls and
-kae locations. Refresh kae locations from the icon beside that group. The
-overview Settings button opens App settings and focuses its settings control.
-Connected Project and App views load their shared inventories automatically.
-Tool places load after you select an absolute project directory. Returning to a
-tab or restoring management rechecks its data. Cmd+R requests a refresh of the
-current tab. The Account tab and re-login list recheck the account inventory and
+The palette's **Project** command opens that section. Settings holds appearance,
+collection and source controls, kae locations and the chosen tool's
+directories. Refresh kae locations from the icon beside that group. The
+overview Settings button opens Settings and focuses its settings control.
+Connected Project and Settings views load their shared inventories automatically.
+Tool places load in Settings after you select an absolute project directory in
+Project. Returning to a section or restoring management rechecks its data.
+Cmd+R requests a refresh of the current section. The Account page and re-login
+list recheck the account inventory and
 saved authentication from local records, including while collection is stopped.
 These metadata reads use the fixed
 `kae ls account --cached-only --json`, `kae ls pin --json`,
@@ -935,7 +939,7 @@ selected project's recorded account and mode with those from the Apply result.
 After an unknown result, reread to see whether the recorded binding matches
 the request while the Apply outcome remains unconfirmed. After a refusal or an
 unknown result, reread before reviewing another change.
-Expand **Locations and reading time** in Tool or the configuration location in App to select
+Expand **Locations and reading time** or the configuration location in Settings to select
 and copy a path. Copy uses the displayed path;
 it does not reread files or change settings.
 The CLI owns binding resolution and path discovery. Kae locations are directories,
@@ -980,14 +984,23 @@ project's exact binding record or the list of bound directories when no project
 is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
 Project shows a matching selected binding above the bindings table.
-Management → Account lists, below the inspector, a table of all loaded accounts (account,
-login state in its Overview row's words, filled in from the CLI's saved-credential judgment where the row says nothing such as a Codex saved credential, deadline, global selection); each row's actions open the
-one-account inspector or the re-login guide, and narrow windows stack the rows as cards.
-The inspector shows each state as an icon with its word, and the re-login guide
+Management → Account leads with a table of all loaded accounts (account,
+login state in its Overview row's words, filled in from the CLI's saved-credential judgment where the row says nothing such as a Codex saved credential, deadline, global selection).
+Choose an account in the table to open its details: beside the table in a wide
+window, or in place of the table in a narrow window or with larger text, where
+**Back to account list** or Escape returns to the row. Narrow windows stack the
+rows as cards. Each row also offers the Overview row's switch action, where the
+Overview row offers it, and the re-login guide. The account chosen in Management
+and the one chosen in Overview are the same: opening Management shows the
+Overview selection, and Overview selects an account chosen in the table when you
+return. The details show the account's state as an icon with its word, the
+tool's recorded global selection, the current quota windows with an action to
+open history and forecasts in Overview, the switch controls, authentication and
+the projects already read that bind the account. The re-login guide
 leads with the table's word for the account.
 Management retains the advanced switch
-controls. Demo accounts cannot be used. The management account selector uses the already-loaded
-live inventory for the chosen tool; choosing an account changes only the inspected
+controls. Demo accounts cannot be used. The table uses the already-loaded
+live inventory; choosing an account changes only the inspected
 target and invalidates its preview. It does not fetch data or apply a switch.
 Recorded global selection remains separate. This native slice also refuses account
 names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
@@ -1116,7 +1129,7 @@ native acceptance checks.
 2. Use the offline render examples above to compare alignment and density.
    For materials, launch the unpackaged development binary without
    `--kae-binary` or `--window`, with temporary HOME and XDG roots.
-   Use the shared Go caches for the build. Open Overview and App settings.
+   Use the shared Go caches for the build. Open Overview and Settings.
    Change **Appearance** and **Window background** there
    and verify that the open windows update. Compare Light and Dark for
    Opaque, Frosted glass and Clear glass, and confirm that Dark glass keeps
@@ -1156,7 +1169,7 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 パネルに架空の`main`/`side`を表示します。Linuxではトレイの「概要を開く」を
 使います。起動時はシステムの言語設定に従います。シェルから起動する場合は
 `KAE_LANG=ja` または `KAE_LANG=en` でその起動の言語を指定できます。
-アプリ設定でシステム・ライト・ダークを直接選べます。
+設定でシステム・ライト・ダークを直接選べます。
 CLI に接続して通常ウィンドウで起動した場合、最初の計測結果を待つ間に保存済みの記録を表示できます。
 虫眼鏡または Command+F（Windows・Linux は Ctrl+F）で、選択中のツールのアカウント名を部分一致で検索できます。
 大文字と小文字は区別しません。
@@ -1182,7 +1195,7 @@ Claude の週間枠では、記録されたリセットの1週間後を目安と
 ほかのツールは短い名前で表示します。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 アプリとメニューバーには、鍵をかたどった K のロゴを使います。
-macOS の「アプリ設定」にある「ウィンドウの背景」で、不透明・すりガラス・
+macOS の「設定」にある「ウィンドウの背景」で、不透明・すりガラス・
 ダークガラス・クリアガラスを選べます。選んだ背景は概要と管理画面に適用されます。
 クリアガラスの色は「システム」「ライト」「ダーク」の表示設定に従います。
 「メニューバーの利用枠」では、
@@ -1197,14 +1210,19 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 これらの設定は再起動後も引き継ぎます。
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
-コマンドパレットの「アカウント」で、選択中のアカウントと認証の状態アイコンを確認できます。
-管理の「アカウント」は、検査の下に、読み込み済みの全アカウントの表（アカウント・概要の行の語を使い、行が語を出さない Codex の保存済み認証などは CLI の判断で補った認証の状態・期限・全体での選択）を出します。
-各行の操作で 1 件ずつの検査か再ログイン案内を開けます。幅が狭いときは行をカードに積みます。
-検査は各状態をアイコンと語で示し、再ログイン案内の先頭には表と同じ語を表示します。
+コマンドパレットの「アカウント」で、選択中のアカウントの行にフォーカスした表を開きます。
+管理の「アカウント」は、読み込み済みの全アカウントの表（アカウント・概要の行の語を使い、行が語を出さない Codex の保存済み認証などは CLI の判断で補った認証の状態・期限・全体での選択）から始まります。
+表でアカウントを選ぶと詳細を開きます。幅が広いときは表の右に、狭いときや文字が大きいときは表の代わりに開き、
+「アカウント一覧に戻る」または Escape で元の行に戻ります。幅が狭いときは行をカードに積みます。
+各行には概要の行と同じ切替操作（概要の行に出る場合）と再ログイン案内があります。
+管理画面と概要は選択中のアカウントを共有します。管理画面を開くと概要で選んだアカウントを表示し、
+表で選んだアカウントは概要に戻ったときに選択されます。
+詳細は名前・表と同じ認証の語・全体の選択の記録から始まり、利用枠（いまの期間の棒と、概要で履歴と予測を開く操作）、
+「claude / side を全体に切り替える」、「認証と再ログイン」、「このアカウントを固定した作業先」が続きます。
+各状態はアイコンと語で示し、再ログイン案内の先頭には表と同じ語を表示します。
 管理画面の設定は用途ごとにまとまっています。余裕があれば操作アイコンは項目の右に並び、名前はツールチップで確認できます。
 幅が狭いときや文字が大きいときは、操作が項目名と状態の下に並びます。
-正確な状態や確認時刻は「認証の確認の根拠と時刻」にあります。切替先を見出しに入れた
-「claude / side を全体に切り替える」は別のまとまりで、幅が広いと横、狭い場合や文字が大きい場合は下に並びます。
+正確な状態や確認時刻は「認証の確認の根拠と時刻」にあります。
 切替の計画で適用前に影響範囲を確認できます。
 
 一覧では利用枠の上に名前を表示し、省略された名前はツールチップで確認できます。
@@ -1237,7 +1255,7 @@ Codex の利用枠に時刻の記録があれば「記録時刻」を表示し�
 通常ウィンドウで開きます。言語のシェル指定とシステム・ライト・ダークの選択は、その起動に適用します。
 macOS のメニューバー版は、ウィンドウ背景とメニューバーの利用枠の設定を保存します。自動計測の選択も別に保存します。
 ログイン時の自動起動登録は行いません。
-`--shortcut` を指定したときは、アプリ設定でショートカットの登録・割り当て結果を確認できます。
+`--shortcut` を指定したときは、設定でショートカットの登録・割り当て結果を確認できます。
 Codex の新しい承認・入力待ちの件数が利用できる場合は、ショートカットで件数に
 フォーカスし、Enter または Space で観測済みのセッションを開けます。
 
@@ -1283,18 +1301,18 @@ blocked は承認待ちの判定ではありません。手動の参照であり
 「ログインの自動更新」を確認できます。「自動更新を有効にする」を選ぶと、kae が対象となる
 管理下の Codex ログインを期限の近くに更新します。バックグラウンド監視はアプリの終了後も
 動作できます。「オフのままにする」を選ぶと、オフの設定を保存します。
-初回の選択後はアプリ設定で切り替え、監視の実行状態を確認できます。
+初回の選択後は設定で切り替え、監視の実行状態を確認できます。
 自動更新がオンで監視が停止中の場合は「バックグラウンド監視を開始」を選べます。
 Claude の定期更新に対応する CLI では、概要を表示したときに Claude の設定を別に読み取ります。
 ウィンドウが背面で開いた場合も読み取ります。Claude だけが未選択の場合は、対象の管理下にある
 Claude ログインを期限が近づいたときに更新し、アプリの終了後もジョブが動作することを選択肢のそばに表示します。
 両方が未選択の場合は、バックグラウンド更新について共通の説明を表示します。
 初回の選択後は、概要の設定アイコンにカーソルを合わせるとClaudeの更新状態が分かります。
-アプリ設定では、実行の合間も「定期実行」と表示します。ジョブが未登録の場合は「定期実行ジョブを登録」を選べます。
+設定では、実行の合間も「定期実行」と表示します。ジョブが未登録の場合は「定期実行ジョブを登録」を選べます。
 CLI が Claude の更新はオフでジョブの削除が未完了と報告すると、起動後の初回読み取りでも
 「オフ」と「オフにする操作を再試行」を表示します。更新処理が実行中の場合は、終了後に再試行してください。
 ジョブの所有者が不明な場合は、確認してから削除を再試行してください。再試行に成功すると有効にできます。
-自動更新がオンの間は、それぞれのジョブが何をするかをアプリ設定に 1 文で表示します。
+自動更新がオンの間は、それぞれのジョブが何をするかを設定に 1 文で表示します。
 有効にしたときの kae・Codex・Claude の実行ファイルが更新などで見つからなくなると、そのジョブを「オン、停止中」と表示し、
 理由と再開のコマンドを示します。Codex は `kae relogin --automatic enable`（または「バックグラウンド監視を開始」）、
 Claude は `kae relogin --automatic disable claude` の後に `kae relogin --automatic enable claude`
@@ -1312,7 +1330,7 @@ Claude の行がないときは共有ストアの記録を一覧に表示しま�
 概要の情報アイコンを省きます。共有ファイルだけにある枠は確認できます。
 上限の見通しでは共有記録をアカウント別の枠と区別して表示できます。
 リセット時刻が分かる場合はカードに表示します。
-macOS と Linux では、アプリ設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。
+macOS と Linux では、設定の「Claude の利用枠連携」から、接続中の CLI を使う `statusLine` 設定をコピーできます。
 対象の設定ディレクトリの `settings.json` に追加してください。既存のステータスラインを使い続けるには、現在のコマンドに組み込んでください。
 [Claude ステータスラインの入力仕様](../docs/CLI.md#claude-statusline-input)を参照してください。
 
@@ -1333,10 +1351,10 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 後は、更新を同じ watch に依頼します。起動中、停止中、または計測を利用できない場合は、
 キャッシュ専用の一覧から取得できます。
 利用枠の更新時に提供元への通信やキャッシュ・履歴への書き込みは行いません。
-一覧にモード名を表示します。上限の目安が出る条件はアプリ設定で確認できます。履歴を削除する操作は通常モードで使えます。
+一覧にモード名を表示します。上限の目安が出る条件は設定で確認できます。履歴を削除する操作は通常モードで使えます。
 
 `--kae-binary` と `--quota-codex-live-file` を指定すると、この起動で CLI の試行を使います。
-アプリ設定では計測を停止して「現在の Codex 認証を使う（試行）」を選び、計測を再開できます。
+設定では計測を停止して「現在の Codex 認証を使う（試行）」を選び、計測を再開できます。
 選択は今回の起動中のみ有効です。試行を選ぶと、Codex の独立環境の選択記録、未選択、または不明の状態を表示します。
 保存済みアクセストークンが期限切れで、選択中の管理対象の独立ファイル型認証と
 ユーザー・ワークスペースが一致したとき、定期取得で現在の認証を使えます。取得先と間隔は
@@ -1348,7 +1366,7 @@ macOS と Linux では、アプリ設定の「Claude の利用枠連携」から
 通常モードの定期取得では、Codex の保存済みアクセストークンが期限切れの場合、
 選択中の共有または全体の独立環境のファイル認証を、同じユーザーとワークスペースだと確認して使います。
 有効な保存済み認証を持つほかのアカウントも、引き続き取得対象です。
-アプリ設定の「Codex の共有ログインを使う」は、問い合わせを指定した共有アカウント1件に絞る試行です。
+設定の「Codex の共有ログインを使う」は、問い合わせを指定した共有アカウント1件に絞る試行です。
 概要にはすべてのアカウントが表示されます。
 
 計測が停止中でも、準備完了時に保存済みの一覧を一度取得します。概要を開くときやアプリを非表示から戻すときは、
@@ -1381,7 +1399,7 @@ watch が終了した場合は、更新オプションを拒否した場合も�
 16 MiBの容量上限があるため、必ず7日分保存できるとは限りません。
 保存形式は[履歴の契約](../docs/DATA-MODEL.md#quota-history)を参照してください。
 
-アプリ設定の「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
+設定の「自動計測を停止」は子プロセスへ停止を求め、終了を待ちます。
 計測操作の進行・結果・設定保存の警告は管理画面に表示します。「計測の間隔と履歴」を開くと、計測方針と、
 通常モードでは上限の目安が成り立つ条件を、端末内モードでは予測が出ない理由を確認できます。
 通常モードでは、この詳細にある「停止して使用率の履歴を削除」で確認画面が開きます。「キャンセル」が初期選択です。削除を選ぶと子プロセスの終了を待ち、
@@ -1540,14 +1558,15 @@ Claude アカウントの一覧の行では、鍵のボタンが「Chrome で承
 選んだアカウントが概要に表示されるよう、必要に応じて絞り込みを調整します。
 案内の開閉では再ログインのプレビューやプロバイダーへの要求は発生しません。
 概要に戻ると、通常どおり自動更新の設定やキャッシュ済みのアカウント情報を確認する場合があります。
-管理画面の左側に「アカウント」「ツール」「作業先」「アプリ」が並び、右側に詳細が開きます。
+管理画面の左側に「アカウント」「作業先」「起動済みセッション」「設定」が並び、右側に詳細が開きます。
 ウィンドウが狭いときは、詳細の上にタブが並びます。項目にフォーカスがあるときは、
-矢印・Home・End キーで切り替えられます。「アカウント」は認証と切替、
-「ツール」はグローバルの選択記録、ツールの場所、Codex セッションを表示します。
-「作業先」に全ツール共通の固定一覧と再取得操作をまとめます。「アプリ」には外観、自動計測、
-取得元の設定と kae の場所を置きます。kae の場所は、項目の右にあるアイコンから再取得できます。
-概要の「設定」から「アプリ設定」を直接開き、設定操作にフォーカスを移します。
-概要の「セッション」は、「ツール」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
+矢印・Home・End キーで切り替えられます。「アカウント」は全アカウントの状態の表から始まり、
+表でアカウントを選ぶと、利用枠・全体の切替・認証・そのアカウントを固定した作業先を詳細に表示します。
+「起動済みセッション」は Claude と Codex のセッション一覧を表示し、開いただけでは取得しません。
+「作業先」に全ツール共通の固定一覧と再取得操作をまとめます。「設定」には外観、自動計測、
+取得元の設定と kae の場所、選んだツールのディレクトリを置きます。kae の場所は、項目の右にあるアイコンから再取得できます。
+概要の「設定」は管理画面の「設定」を開き、設定操作にフォーカスを移します。
+概要の「セッション」は、「起動済みセッション」を開きます。Claude または Codex で絞り込んでいる場合は、そのツールを選びます。
 「概要に戻る」で直前の絞り込みとアカウント表示に戻れます。画面移動だけではセッション情報を取得しません。
 Codex のセッション行を開くと、作業場所・取得元・観測時の状態・観測時刻・識別子を同じ画面で確認できます。
 観測時刻は端末の現地時刻で短く表示します。年や時差を含む日時はツールチップとアクセシビリティ情報で確認できます。
@@ -1557,8 +1576,8 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 記録の詳細から作業記録の一覧へ、一覧からセッション詳細へ戻れます。
 取得ボタンの直前に接続時の注意を表示し、一覧の読み方（アカウントや作業先で絞り込まないこと、各セッションのログイン先は不明であること）は一覧の下に表示し、取得範囲と接続の説明は「取得範囲と接続」で確認できます。
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
-「作業先」と「アプリ」は共通の一覧を自動取得します。ツールの場所は作業先の絶対パスが決まると取得します。
-パスをコピーするときは、「ツール」で取得結果の詳細を、「アプリ」で kae の設定場所を開きます。
+「作業先」と「設定」は共通の一覧を自動取得します。ツールの場所は作業先の絶対パスが決まると「設定」で取得します。
+パスをコピーするときは、「設定」で取得結果の詳細や kae の設定場所を開きます。
 固定の一覧は、件数の下に作業先・アカウント・モード・保存先の表として常に表示します。各行は作業先のパスを 1 行目に全幅で示し、「選択」を置きます。
 デモの固定は、操作のない同じ表で表示します。保存先は列に出し、CLI の記録に保存先がない行は「保存先の記録なし」、デモの保存先がない行は警告色の「保存先なし」と表示します。
 幅が狭いときや文字を大きくしたときは、行をカードに積みます。余裕があれば、アカウント・モード・保存先の列名は値の横に並びます。
@@ -1669,7 +1688,7 @@ reads session sources, loads collection preferences, or changes the quota view.
 In a session list that holds a recorded input request or a failed action,
 those sessions come first. A band under the session count states each count above zero;
 pressing it moves focus to the first such session. The same list under the
-Tool tab of Management behaves the same way. The note on observed times
+Existing sessions page of Management behaves the same way. The note on observed times
 is the tooltip of each time, not a footer.
 Choose a fictional example from its menu, expand a session's actions, and open
 recorded metadata. In **Parallel work**, the parent's collapsed **Subagents**
@@ -1680,8 +1699,8 @@ display the path from the parent session by name. Back and Escape restore the or
 control. **Codex session tree** shows a fictional project. Expand **Subagents**
 to follow nested delegations. Each card shows its state and observation time.
 The Claude session example shows observed state changes
-for a fictional project. The Tool
-tab uses the same fixture format to show session type, process state, job state
+for a fictional project. The Existing sessions
+page uses the same fixture format to show session type, process state, job state
 and waiting reason. The identified fictional Claude session shows its project
 and work name in the list. Its activity button opens with the latest saved
 action inside management. Open the action history or switch to **Process
@@ -1689,7 +1708,7 @@ observations** for the same session. The short location, process state and
 observation time stay above both tabs. The refresh control advances the
 fictional observation. A change within the same conversation keeps the
 selected tab. When the launch reports a new conversation, the view returns
-to Tool with focus on the new session. Older pane observations keep a stale
+to Existing sessions with focus on the new session. Older pane observations keep a stale
 marker. A warning icon marks a disagreement
 between the fictional CLI and Herdr observations. Open **Observation details**
 for source states, times, waiting reasons and login/scope notes. Hover over the
@@ -1699,7 +1718,7 @@ Escape closes the focused observation disclosure in place. In the saved-work
 list, Escape first looks for open actions on the focused subagent, then on the
 selected subagent. When it closes actions, focus returns to that subagent's
 disclosure. If neither has open actions, Escape returns to the session card.
-**Back to Tool** also returns to the session card.
+**Back to Existing sessions** also returns to the session card.
 Live Claude reads are unavailable in this preview.
 **Claude saved work records** projects fictional Claude JSONL into the timeline.
 The **Subagents** disclosure opens the sibling and nested activity from
@@ -1746,7 +1765,7 @@ control to stop generation and keep the selected model.
 開けます。「戻る」と Escape は元の操作へフォーカスを戻します。
 入力要求の記録または実行失敗を含むセッション一覧では、該当するセッションを先頭に並べます。
 セッション数の下の帯には、件数のある方を表示し、押すと最初の該当セッションへ移ります。
-管理画面の「ツール」タブの一覧も同じです。
+管理画面の「起動済みセッション」の一覧も同じです。
 観測した時刻についての注記は、画面の下端ではなく各時刻のツールチップに表示します。
 「並行作業」では、親セッションの下に折りたたんだ「サブエージェント」を表示します。
 直属の件数に加え、入力要求の記録または実行失敗を含む子の名前を表示します。該当する子が複数なら、その件数を表示します。
@@ -1755,7 +1774,7 @@ control to stop generation and keep the selected model.
 「Codex のセッションツリー」では、架空のプロジェクトを表示します。
 「サブエージェント」を開くと入れ子の委譲をたどれます。各カードで状態と観測時刻を確認できます。
 「Claude の状態観測」では架空のプロジェクトについて、観測した状態を時系列で確認できます。
-管理画面の「ツール」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
+管理画面の「起動済みセッション」も同じ架空データ形式を使い、セッションの種別、プロセスとジョブの状態、
 待機理由を表示します。対応する架空の Claude セッションには、一覧にプロジェクト名と作業名が表示されます。
 タイムラインを開くと、最新の保存作業が表示されます。
 操作の履歴を開いたり、同じセッションの「プロセスの観測」に切り替えたりできます。
@@ -1768,7 +1787,7 @@ control to stop generation and keep the selected model.
 作業場所やプロセス状態にポインタを置くと、完全なパスや取得元が分かります。保存作業を取得できない場合も、選んだセッションの状態は表示されます。
 「観測の詳細」にフォーカスしている間は Escape で説明を閉じます。
 保存作業の一覧では、Escape でフォーカス中の子エージェントの操作を閉じます。そこに閉じる操作がなければ、選択中の子の操作を閉じます。
-閉じた子の開閉ボタンにフォーカスが戻ります。どちらにも閉じる操作がなければ、Escape でセッション欄に戻ります。「ツールに戻る」アイコンも使えます。
+閉じた子の開閉ボタンにフォーカスが戻ります。どちらにも閉じる操作がなければ、Escape でセッション欄に戻ります。「起動済みセッションに戻る」アイコンも使えます。
 実ログを使う場合は、[Claude親セッションの試行](#selected-claude-parent-pilot)を使います。
 「Claude の保存作業記録」では、架空の Claude JSONL から操作を表示します。ツールの応答が
 記録されたことと、終了コードが確認できたことを区別します。作業名には同じ Apple ヘルパーを使えます。

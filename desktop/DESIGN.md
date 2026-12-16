@@ -267,7 +267,7 @@ Acceptance checks:
   subtle fill for account rows. Keep the provider identity and text fully
   opaque. Apply translucency to surfaces and use a quiet tint for selection.
   Reduce Transparency and Increase Contrast use the opaque surface.
-  App settings saves one background choice
+  Settings saves one background choice
   and applies it to both windows. The command palette, switch review card
   and account detail popup use the
   overview's raised surface. Give it enough tint to keep the text readable
@@ -282,7 +282,7 @@ Acceptance checks:
   A filter with a provider mark uses it with an accessible label and tooltip.
   Provider artwork retains its supplied colors and proportions.
   Selection uses a quiet surface, while focus keeps a distinct native
-  indicator. The App settings view presents theme choices directly.
+  indicator. The Settings page presents theme choices directly.
 - The overview toolbar exposes Sessions, Settings and Hide in that order.
   Account, Project and current records are palette
   commands. Keep the toolbar's positions as account details change. In
@@ -294,8 +294,9 @@ Acceptance checks:
   Text inputs keep their own keyboard interaction. Use the close icon or
   Escape to close the palette and restore focus. Leaving the overview clears
   the search.
-- The management window keeps Account, Tool, Project and App in a fixed left
-  sidebar at regular widths. The page heading and actions sit above the
+- The management window keeps Account, Project, Existing sessions and Settings
+  (アカウント, 作業先, 起動済みセッション, 設定) in a fixed left sidebar at
+  regular widths. The page heading and actions sit above the
   independently scrolling detail pane. Narrow windows and larger text can
   use a horizontal tab strip to give the detail pane more width. The labelled
   tab list binds the active tab to its panel in either layout. Arrow keys,
@@ -308,7 +309,7 @@ Acceptance checks:
   when the window is too narrow or the text is enlarged. Give the heading and navigation a
   readable surface in glass themes and place provider marks on small solid
   backplates.
-- In App settings, the menu bar quota setting defaults to Logo only. Choose
+- In Settings, the menu bar quota setting defaults to Logo only. Choose
   Global to select a tool and follow its effective global account, or Fixed to
   select one account. The global tool list is available before data loads and
   shows the resolved account when known. Both modes use the same account
@@ -351,7 +352,7 @@ Acceptance checks:
   the menu bar then shows: only the logo with no gauge, the quota of the chosen
   tool's current global account, or the quota of one chosen account that a
   global switch does not change.
-- The Overview source in App settings is a labelled choice of two buttons,
+- The Overview source in Settings is a labelled choice of two buttons,
   「CLI の記録」 (CLI reading) and 「架空のデモ」 (Synthetic demo), not an icon
   action: it chooses a mode that stays selected, so its words stay visible. Like
   the shared and isolated mode choice, the selected one shows a check mark and
@@ -364,7 +365,7 @@ Acceptance checks:
   holds a CLI reading, a labelled 「架空のデモに切替」 (Use synthetic demo) button
   stays beside the choice and clears that reading. When the source is the
   local-records-only reading, its status line stays under the heading. Section
-  headings of disclosures in App settings name what they hold: Collection
+  headings of disclosures in Settings name what they hold: Collection
   schedule and history (「計測の間隔と履歴」) holds the interval, retention and
   delete action.
 - The effective shared account uses an accent check mark with a tooltip and
@@ -404,7 +405,7 @@ Acceptance checks:
   observed limit's reset and stays separate from accounts and forecasts.
   In local-only mode, a current shared reading below the limit
   counts as a local record for the Outlook's empty state. On macOS and Linux,
-  App Settings offers a collapsed setup control for a connected CLI. The copy
+  Settings offers a collapsed setup control for a connected CLI. The copy
   action writes a `statusLine` snippet to the clipboard. The snippet uses the
   connected executable. Claude Code settings
   and launch state are outside that action.
@@ -416,7 +417,7 @@ Acceptance checks:
   current windows. The reading time, its age with the stale label and its
   source are the first rows of the table that opens Reading and
   authentication. The palette's Accounts command opens the management window
-  for the selected account.
+  on the selected account's row.
   Recorded global selection and a directory's binding stay distinct.
 - Codex overview rows show the login state of the account's verified
   kae-managed shared-config App Server when a completed watch report supplies
@@ -517,7 +518,7 @@ Acceptance checks:
   While the shared choice is pending, it shows an inline confirmation for
   eligible managed Codex logins. Enabling starts the CLI's user background
   watcher, which can continue after the app quits. **Keep off** saves a decline.
-  Both initial actions require the CLI's choice to still be pending. App Settings
+  Both initial actions require the CLI's choice to still be pending. Settings
   shows the same choice and whether its watcher is running, and provides on and
   off controls after confirmation. If renewal is on and the watcher is
   stopped, Settings offers to start it. The renewal setting is absent in demo and
@@ -828,9 +829,9 @@ Acceptance checks:
   cached account readings when eligible. Headless navigation tests can exercise
   those reads through the activation callback with a fake runner.
 - Connected management views automatically read the local CLI metadata they
-  display. The Project and App tabs can load shared inventories without a
+  display. The Project and Settings pages can load shared inventories without a
   selected project. Revalidate the visible tab on return or focus, coalescing
-  requests and respecting the refresh interval. The Account tab reads cached
+  requests and respecting the refresh interval. The Account page reads cached
   inventory, selection and saved authentication, even with resident collection
   stopped. When a watch result disagrees with a cached inventory observation,
   confirm the changed account metadata through a bounded cached-only reread.
@@ -890,18 +891,19 @@ preference storage and operational limits. The next slices follow
 
 ## Operation navigation and feedback
 
-The overview labels updates by their current data source. Settings opens the App
-tab. Accounts in the command palette opens and focuses the Account tab for the
-selected account. The palette's Project command opens Project. The outlook event
+The overview labels updates by their current data source. Settings opens the
+Settings page. Accounts in the command palette opens the Account page and
+focuses the selected account's row. The palette's Project command opens Project. The outlook event
 detail can open Account for its inspected row. Connected views with missing
 management metadata load it as they open.
 Overview rows reserve positions for expected Claude windows and omit unreported
 Codex windows. Empty quota cells distinguish an unavailable measurement from a
 measured zero. Provider identification and account boundaries support scanning.
 An inset account detail shows period history without resizing the rows.
-Account management lists, below the inspector, a table of every loaded account:
+The Account page leads with a table of every loaded account:
 account (tool and name, the row's heading), login state, deadline and whether the
-account is the global selection. Rows keep the tool and name order and never rank
+account is the global selection (the column that states the global selection
+for each row). Rows keep the tool and name order and never rank
 accounts. The state word is the account's Overview row verdict, from the same
 function: "Approval needed" for a Claude renewal that needs a person, "Re-login needed" for a
 stale saved credential, a pending approval or a Codex login that must be
@@ -915,26 +917,47 @@ the place for details: stale reads "Re-login needed", expiring reads
 Only a row where the Overview row shows no word is filled in; a row whose
 warnings come from another source, or from none, and that shows no word reads
 "No expiry warning". A filled-in word takes the warning
-color only where the inspector's re-login key would warn, and a row with no
+color only where the details' re-login key would warn, and a row with no
 warning source never shows a warning. Urgent words carry an icon, never an icon
 alone. The deadline column shows the saved deadline for every tool, or "No
 expiry estimate", in the short form with the exact time as its tooltip and
-accessible description. Each row has an inspect action that selects the account in
-the inspector (not the Overview's selection) and moves focus to its reading
-details (in the fictional view, to the account's heading), and, when the re-login
+accessible description. The table is how the page chooses an account: the
+account cell of each row selects it, says it is selected to assistive
+technology and outlines the row. The selected account is shared with Overview:
+an entry from Overview opens the account selected there (Sessions entries leave
+it for the Account page to adopt, so the session list they open does not age,
+and a running operation keeps its own), and an account chosen in the table
+becomes the Overview selection when Management returns. In a window with the
+navigation rail the selected account's details sit beside the table and focus
+stays on the row; otherwise choosing opens the details in place of the table,
+focus moves to their heading, and Back (アカウント一覧に戻る) or Escape returns
+to the table with focus on the row. When the latest listing drops the selected
+account, the selection clears and focus moves to the first remaining row of the
+same tool, or the first row. A row offers the Overview row's switch action
+where the Overview row does (the same eligibility and the same
+`startOverviewSwitch` route and conditions), and, when the re-login
 guide is available for the tool, a re-login guide action, in the warning color where
-the inspector's key would warn. Below the table width
+the details' key would warn. A Tier 2 row has neither. Beside the details, a
+row leads with its account and its actions on one line, with the other cells
+below. Below the table width
 threshold (narrow windows, enlarged text) rows stack as cards with the same words
-and keys, so nothing scrolls sideways. The table is read-only and fetches nothing.
+and keys, so nothing scrolls sideways. The table fetches nothing, and choosing
+a row reads nothing.
 A table row lines its cells up on the middle of the row, so the words and the
 icon actions read as one line. A card titles its deadline and its global
 selection. At standard text size in a window at least 440 points wide, the
 titles of a card sit in one column beside their values; otherwise each title
 sits above its value. The cards of the bindings table and of the batch
 re-login demo title their values the same way.
-Account management groups identity and authentication separately from global
-switching. These panels use two columns when there is room and stack at smaller
-sizes or with enlarged text. The switch preview owns its impact explanation.
+An account's details lead with a heading of its name, the table's word for its
+login and the tool's recorded global selection, with the Global selection and
+projects disclosure. Panels follow: Quota (the Overview row's meters and values
+for the current windows, and an action that returns to Overview with the
+account's details open for history and forecasts), the global switch, Authentication
+and re-login, and Projects bound to this account (the recorded bindings that
+name it, from the bindings Management already read; it reads nothing and says
+when Project has not read them). A Tier 2 account has no bindings panel and its
+switch panel keeps the refusal. The switch preview owns its impact explanation.
 The palette's Project entry focuses the directory field in connected mode; the demo
 has no focus stop there, since its bindings table is read-only. Tab from the directory field reaches the
 project refresh icon. During a read its clock and accessible status preserve
@@ -945,7 +968,8 @@ Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Focus the settings control on direct
 Settings entry.
 In the main management views, Escape follows the header's return to the
-overview when no dialog is open and no focused control handles it. Returning
+overview when no dialog is open and no focused control handles it. Account
+details that replaced the table return to the table first. Returning
 restores the opening control's focus. Embedded activity keeps its own Back route.
 Holding Escape after returning does not dismiss or change the overview.
 
@@ -1025,7 +1049,8 @@ lowercase hexadecimal preservation ID; an entry that fails, or a field that does
 not decode as a list of such objects, is dropped and the rest of the snapshot is
 still used.
 
-Keep the sequential re-login demo in disconnected Account management.
+Keep the sequential re-login demo in disconnected Account management, entered
+by its action below the account table.
 Its fictional selection, simulated confirmation and results stay in memory
 and use no CLI runner. Real batch execution is tracked in
 [the authentication maintenance roadmap](../docs/ROADMAP.md#authentication-maintenance).
@@ -1056,18 +1081,19 @@ inactive and bound commands. The commands that verify the account and store
 first sit on the same surface as the recovery commands.
 Show the guide deadline while the saved credential is expiring. Back restores
 the originating shortcut or its account row if the shortcut is unavailable. The
-Account tab returns to the regular account controls, and a retained switch
+Account section returns to its table, and a retained switch
 result stays reachable.
-Tool owns its recorded
-global selection, tool locations and its session controls. Project owns the
-shared bound-directory inventory, project selector and refresh control. App owns
-appearance, collection and source controls, along with the kae locations. Keep
+Account owns each account's recorded global selection. Existing sessions owns
+the session controls. Project owns the
+shared bound-directory inventory, project selector and refresh control. Settings owns
+appearance, collection and source controls, along with the kae locations and
+the tool locations. Keep
 collection progress and warnings in the management header. During switch Apply,
 a blocked Quit opens Account and prioritizes operation feedback.
 
 The bound directories of the inventory are always listed, as one table in a
 panel headed 「作業先の固定（N 件）」 (Project bindings, with the count), the
-same panel as the Account tab's account states. An inventory with no binding
+same panel as the Account page's account states. An inventory with no binding
 keeps the same panel and heading and says inside it that the reading has no
 entries. The columns are Project, Account, Mode and Store, plus an Actions
 column when a row has an action. The project path leads its row on a line of
@@ -1119,8 +1145,10 @@ does not establish the account of a running session.
 Keep availability visible. Choosing a directory collapses the group and returns
 focus to the project field while automatic reading begins.
 Keep instructions next to the project field as hover and keyboard-focus help.
-Opening Project or App obtains shared inventories. Tool places require an
-absolute project path. Choosing a bound path or committing an entered one starts
+Opening Project or Settings obtains shared inventories. Tool places require an
+absolute project path; Settings reads them with the inventories when one is
+selected, and Project and Settings share a pending read for the same scope.
+Opening Existing sessions reads nothing. Choosing a bound path or committing an entered one starts
 the scoped read. Keep the original scope and timestamps on retained results.
 Cancel stale reads when their scope changes or the window is hidden. Show session
 connection notices alongside the explicit session action.
@@ -1160,12 +1188,12 @@ ambiguous or a partial inventory has no exact project row.
 Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.
-The Tool tab keeps the current global selection and directory availability visible.
-Its groups are panels with a heading each, as in the other tabs: the global
-selection, the existing sessions and the tool directories.
-Global selection and projects explains how project bindings and running sessions
-relate to the global selection. The refresh action of the tool directories sits
-at the end of their heading line. Locations and reading time opens the full paths,
+Existing sessions keeps the tool choice and that tool's session list. Settings
+keeps directory availability visible in the tool directories panel, which has
+its own tool choice; its groups are panels with a heading each, as on the other
+pages. In an account's details, Global selection and projects explains how
+project bindings and running sessions relate to the global selection. The
+refresh action of the tool directories sits at the end of their heading line. Locations and reading time opens the full paths,
 original scope and timestamp. A location shows its source, mode, account and
 applicability on a line of their own only when the CLI reports one of them. If
 selection changes, keep the warning, original scope and time visible with the
@@ -1318,7 +1346,7 @@ snapshot and stdin protocol. The CLI can retain a numeric file-login forecast
 on manual or foreground refresh after revalidating the same verified login.
 The estimate keeps its original timestamps. A usage error before the
 first output leaves collection unavailable and the saved overview available.
-App Settings also offers the same trial above Start or Resume in the automatic
+Settings also offers the same trial above Start or Resume in the automatic
 collection controls. Its checkbox is editable after collection stops, and its
 help explains the scope and how to change it while collecting. When selected,
 show whether the inventory records an isolated Codex account. The status
@@ -1328,7 +1356,7 @@ watch's startup options without starting a watch or writing preferences.
 Capture the selected command once per watch start.
 Local-only collection has no trial control.
 
-App Settings shows a shared Codex trial when the inventory confirms one
+Settings shows a shared Codex trial when the inventory confirms one
 active shared account. The checkbox names that account. Choosing it while
 collection is stopped fixes the name for this launch and selects the owned
 watch's `--codex-shared-file ACCOUNT` option. Require `--full-inventory` with
@@ -1858,8 +1886,8 @@ The overview and Account routes use the same optional restart checkbox. Its
 accessible description and selected policy name the possible Codex daemon
 restart and ChatGPT relaunch. Preview and Apply remain separate actions.
 A restart choice in Account belongs to the selected Codex account and is
-cleared on Apply, when selecting another Codex account, or when closing or
-hiding management.
+cleared on Apply, when selecting another Codex account (from any route,
+including a row of the account table), or when closing or hiding management.
 A fixed `use -s --json --dry-run --no-restart <tool> <account>`
 request supplies the default preview; the restart choice replaces `--no-restart`
 with `--yes`. A separate Apply runs the same target/policy without `--dry-run`. Changing the target or policy invalidates
@@ -1985,7 +2013,7 @@ Resident collection and forecast controls follow [Collection and forecasts](#col
 The activity priority is recorded in [Approval — existing session visibility priority (2026-11-17)](../docs/ROADMAP.md#approval--existing-session-visibility-priority-2026-11-17).
 Connection provenance and session/account association remain explicit; an active
 account or matching directory alone is not evidence of a session's login.
-The Claude Tool panel distinguishes fictional, empty, partial and unavailable
+The Claude session panel distinguishes fictional, empty, partial and unavailable
 session results and keeps process status and job lifecycle separate. In the
 fictional Tool view, the session card opens the latest saved action in the same
 management window. Its card leads with the short work location. Process status
@@ -2054,17 +2082,17 @@ monitoring or evidence that an account switch reached the running session.
 
 ### Tool session lists and account tables in management
 
-- Every tab heads its groups the same way: a panel on its own surface whose
+- Every page heads its groups the same way: a panel on its own surface whose
   heading is the group's name, with the state of its reading after the name and
-  its actions at the end of that line. App's settings groups use the same
-  heading size and keep their controls beside the heading.
-- A state is an icon with its word, never an icon alone, in the Account
-  inspector as in the table: the saved credential's verdict, and for Codex the
+  its actions at the end of that line. The app's settings groups in Settings use
+  the same heading size and keep their controls beside the heading.
+- A state is an icon with its word, never an icon alone, in the account's
+  details as in the table: the saved credential's verdict, and for Codex the
   App Server login and the saved credential, each word naming its subject
   (ログイン: 再ログインが必要, 保存済み認証: 期限の警告なし). The full statement
   stays in the tooltip and the accessible name.
-- The inspector's open details do not repeat the account name that the picker
-  above them shows; the details group carries the tool and name for assistive
+- The Authentication and re-login panel does not repeat the account name that
+  the details' heading shows; its group carries the tool and name for assistive
   technology. For Codex they do not repeat the saved-credential statement that
   the state above them already spells out.
 - The re-login guide leads with the word the account table gives the account,
@@ -2080,13 +2108,14 @@ monitoring or evidence that an account switch reached the running session.
   and after a read: its read action, with the progress, the failure and the
   reason it cannot run, stays inside that panel, first under the heading once a
   list is shown, and keeps keyboard focus when the first list arrives. When the
-  Tool tab is entered for the Codex sessions, the notes on reading the list
-  follow the global selection as a panel headed How to read this list.
+  Existing sessions page is entered from Sessions for the Codex sessions, the
+  notes on reading the list close the page as a panel headed How to read this
+  list.
 - A line that says a group has nothing to show (no entries, not read, not
   connected) uses the size of the state lines around it.
 - The global switch panel names its target in its title (`Switch globally to claude / side`,
   `claude / side を全体に切り替える`); without a switchable target it keeps the plain title.
-- The batch re-login demo selects from the same table as the Account tab's
+- The batch re-login demo selects from the same table as the Account page's
   account states: the Account, Credential status and Deadline columns, with a
   checkbox in the Account cell. Narrow windows and larger text stack each row as
   a card. A review button that cannot be pressed yet says why next to it.
@@ -2110,8 +2139,8 @@ monitoring or evidence that an account switch reached the running session.
 - A disclosure is named for what it opens: Credential check evidence and time
   (認証の確認の根拠と時刻) in Account (with the Chrome profile added to the name
   when the account can map one), Locations and reading time
-  (場所の一覧と取得時刻) in Tool, Global selection and projects
-  (全体の選択と作業先の関係), and Source: Real-home managed server (change or refresh)
+  (場所の一覧と取得時刻) in Settings, Global selection and projects
+  (全体の選択と作業先の関係) in an account's details, and Source: Real-home managed server (change or refresh)
   (取得元: 実ホームの管理サーバー（選択と再取得）), which keeps the name of the
   selected source.
 
@@ -2195,7 +2224,7 @@ view requires the [integration checks](../docs/ROADMAP.md#session-source-integra
 Expanded live reads require separate source-specific approval covering scope,
 fields and lifetime.
 
-Open sessions from the overview into the Tool tab. Use the current Claude or
+Open sessions from the overview into the Existing sessions page. Use the current Claude or
 Codex filter as the initial tool when available. The explicit [supplied Herdr
 observation](README.md#selected-claude-parent-pilot) appears in the Claude tab of
 the connected overview. When the Sessions shortcut lands on that observation,
@@ -2378,7 +2407,7 @@ destination to the front. See the
   existing observations. Other views, including a switch review, keep their
   ordinary shortcut behavior.
   Keep the selected account and project stable as focus moves among apps.
-  App settings reports the registration or desktop assignment for a shortcut
+  Settings reports the registration or desktop assignment for a shortcut
   requested at launch.
   [MyGo launchers](https://mygo.run/docs/launchers) documents the native
   shortcut and panel pattern.

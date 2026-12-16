@@ -930,7 +930,7 @@ below are closed. Open:
    - The beta.10 development build reports signal reads and writes outside
      bindings in the command palette layer and the account drawer heading.
    - Open check: confirm natively that Escape on the history deletion
-     confirmation in App settings clears it.
+     confirmation in Settings clears it.
 
 Prepare public macOS packaging alongside account workflow work. The
 published `packslip:` mise install remains the default CLI path; adding a Desktop
@@ -1167,7 +1167,7 @@ retained usage with its original timestamp. Validate real rotation and forecast
 continuity across the selected routes. See [kae quota Semantics](CLI.md#kae-quota-semantics).
 The explicit shared-file watch is scoped to one already-selected account in
 the default Codex home, as defined in [Quota collection](SECURITY.md#quota-collection).
-App Settings exposes this trial and keeps the full inventory visible. The
+Settings exposes this trial and keeps the full inventory visible. The
 [collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
 cover a live shared weekly reading through resident Settings and the in-process
 overview tester. The [November 26 account-attributed quota watch](ACCEPTANCE.md#native-local-quota-outlook-with-existing-readings-2026-11-23)

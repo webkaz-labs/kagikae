@@ -41,9 +41,10 @@ const RenewalAnswerTimeout = 45 * time.Second
 // server kae stopped waiting for open past that timeout, and codexRenewalLimit
 // is when a server that still has not exited is stopped: no renewal it began
 // can be unanswered then.
-var codexRenewalSettle = RenewalAnswerTimeout + 5*time.Second
-
-const codexRenewalLimit = 5 * time.Minute
+const (
+	codexRenewalSettle = RenewalAnswerTimeout + 5*time.Second
+	codexRenewalLimit  = 5 * time.Minute
+)
 
 // runCodexToCompletion runs an App Server on a login it may renew. Within about
 // five minutes of access expiry the server renews on its own, and the provider

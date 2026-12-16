@@ -39,6 +39,9 @@ const CodexTUIStartupTimeout = 5 * time.Minute
 // lock meanwhile, so a launch waits longer than this for that lock.
 const CodexTUIStopGrace = time.Minute
 
+// codexTUIStopGrace is CodexTUIStopGrace except in tests.
+var codexTUIStopGrace = CodexTUIStopGrace
+
 // StartCodexTUIGuard detaches the account server from the launching terminal.
 // The caller holds the setup lock until the engine PID is published. The guard
 // inherits the credential and lifecycle leases, managed home and reference file.
@@ -174,7 +177,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 		return 1, true
 	}
 	startupDeadline := time.Now().Add(CodexTUIStartupTimeout)
-	listenerPublished := false
+	var listener codexTUIListener
 	done := make(chan error, 1)
 	go func() { done <- engine.Wait() }()
 	ticker := time.NewTicker(time.Second)
@@ -189,11 +192,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 			}
 			return 0, true
 		case <-ticker.C:
-			// The server publishes its listener just before it handles SIGTERM,
-			// so it is not stopped on the tick that first sees the listener.
-			signalReady := listenerPublished
-			listenerPublished = listenerPublished || codexTUIListenerPublished(socket)
-			if !signalReady && time.Now().Before(startupDeadline) {
+			if !listener.handlesSignals(socket) && time.Now().Before(startupDeadline) {
 				continue
 			}
 			startup.stop()
@@ -208,7 +207,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 				continue
 			}
 			_ = engine.Process.Signal(syscall.SIGTERM)
-			timer := time.NewTimer(CodexTUIStopGrace)
+			timer := time.NewTimer(codexTUIStopGrace)
 			select {
 			case <-done:
 			case <-timer.C:
@@ -284,7 +283,17 @@ func retireCodexTUIReference(homeFD int, original os.FileInfo, record []byte) {
 	}
 }
 
-func codexTUIListenerPublished(socket string) bool {
+// codexTUIListener follows a starting server by its socket.
+type codexTUIListener struct{ published bool }
+
+// handlesSignals reports a server that can be asked to stop. The server
+// publishes its listener just before it handles SIGTERM, so the call that first
+// sees the listener still reports false.
+func (l *codexTUIListener) handlesSignals(socket string) bool {
+	if l.published {
+		return true
+	}
 	info, err := os.Stat(socket)
-	return err == nil && info.Mode()&os.ModeSocket != 0
+	l.published = err == nil && info.Mode()&os.ModeSocket != 0
+	return false
 }

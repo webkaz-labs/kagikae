@@ -57,6 +57,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == leasedStdioTestWriter {
 		os.Exit(runLeasedStdioTestWriter(os.Args[2:]))
 	}
+	if grace, err := time.ParseDuration(os.Getenv(codexTUITestStopGrace)); err == nil {
+		codexTUIStopGrace = grace
+	}
 	if code, handled := ExecLockGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}

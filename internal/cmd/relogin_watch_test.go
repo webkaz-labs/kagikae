@@ -408,7 +408,7 @@ func TestReloginWatchStreamsClaudeSnapshotsAndSkipsUnreadyCodex(t *testing.T) {
 	if readFile(t, target) != string(live) {
 		t.Fatal("watch changed a healthy live credential")
 	}
-	short, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	short, cancel := context.WithTimeout(t.Context(), managedCodexIdleRefreshTimeout-time.Second)
 	defer cancel()
 	next := 1
 	bounded, err := app.foregroundReloginWatchPass(short, &next)

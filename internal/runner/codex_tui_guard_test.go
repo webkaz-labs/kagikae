@@ -19,7 +19,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
-const codexTUIGuardFixturePeer = "KAE_TEST_CODEX_TUI_GUARD_PEER"
+const (
+	codexTUIGuardFixturePeer = "KAE_TEST_CODEX_TUI_GUARD_PEER"
+	codexTUITestStopGrace    = "KAE_TEST_CODEX_TUI_STOP_GRACE"
+)
 
 const codexTUIFixtureBackfill = "state db backfill is running at /private/fixture-state; waiting up to 30s before retrying startup initialization"
 
@@ -29,8 +32,10 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 		runtimeGone     bool
 		observeExit     bool
 		slowStop        bool
+		neverStops      bool
 	}{
 		{name: "renewal in flight", reference: "original", slowStop: true},
+		{name: "outlives the stop grace", reference: "original", slowStop: true, neverStops: true},
 		{name: "original", reference: "original", observeExit: true},
 		{name: "replacement", reference: "replacement"},
 		{name: "rewritten", reference: "rewritten"},
@@ -108,6 +113,9 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			if fixture.slowStop {
 				env = append(env, "KAE_TEST_CODEX_TUI_SLOW_STOP=1")
 			}
+			if fixture.neverStops {
+				env = append(env, codexTUITestStopGrace+"=300ms")
+			}
 			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
 			if err != nil {
 				t.Fatal(err)
@@ -171,19 +179,23 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				if _, err := io.ReadFull(conn, stopping[:]); err != nil {
 					t.Fatalf("engine did not report SIGTERM: %v", err)
 				}
-				// Four seconds is past the three after which the guard once
-				// killed an engine that was still saving.
-				time.Sleep(4 * time.Second)
-				if !lock.ExistingBusy(cwd, "fixture-setup") {
-					t.Fatal("a launch could start while the engine was stopping")
-				}
-				if _, err := conn.Write([]byte{1}); err != nil {
-					t.Fatal(err)
+				if !fixture.neverStops {
+					time.Sleep(300 * time.Millisecond)
+					if !lock.ExistingBusy(cwd, "fixture-setup") {
+						t.Fatal("a launch could start while the engine was stopping")
+					}
+					if _, err := conn.Write([]byte{1}); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 
+			wantState := "writer protected"
+			if fixture.neverStops {
+				wantState = ""
+			}
 			state, err := io.ReadAll(conn)
-			if err != nil || string(state) != "writer protected" {
+			if err != nil || string(state) != wantState {
 				t.Fatalf("engine's final observation = %q, %v", state, err)
 			}
 			if fixture.observeExit {
@@ -215,6 +227,34 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				t.Fatalf("guard did not preserve %s record: %q, %v", fixture.reference, got, err)
 			}
 		})
+	}
+}
+
+// A server handles SIGTERM only just after its listener appears, so the guard
+// leaves it one more tick.
+func TestCodexTUIListenerHandlesSignalsAfterItWasSeen(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "kae-tui-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "app.sock")
+	var listener codexTUIListener
+	for range 2 {
+		if listener.handlesSignals(socket) {
+			t.Fatal("a server without a listener was ready to stop")
+		}
+	}
+	server, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	if listener.handlesSignals(socket) {
+		t.Fatal("the server was ready to stop as soon as its listener appeared")
+	}
+	if !listener.handlesSignals(socket) {
+		t.Fatal("the server was not ready to stop after its listener was seen")
 	}
 }
 

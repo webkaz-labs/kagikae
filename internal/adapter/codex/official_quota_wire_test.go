@@ -126,6 +126,17 @@ const (
 	quotaTrialDenied = `{"ordinaryUsageAllowed":false,"accountId":"trial-workspace","rateLimits":{"primary":{"usedPercent":47,"windowDurationMins":300,"resetsAt":1800000000}}}`
 )
 
+// savesOnceReleased waits for the file release, which stands for the provider's
+// answer, and exits without saving if the server's input ends first.
+const savesOnceReleased = `
+    exec 3<&0
+    { /bin/cat <&3; : > input-ended; } >/dev/null &
+    while [ ! -e release ]; do
+        [ ! -e input-ended ] || exit 83
+        /bin/sleep 0.02
+    done
+`
+
 // officialQuotaFixture prints every reply through the reply helpers
 // (app_server_schema_test.go).
 var officialQuotaFixture = `#!/bin/sh
@@ -148,8 +159,9 @@ expect before '{"id":2,"method":"account/read","params":{"refreshToken":false}}'
 ` + replyLine(`"jsonrpc":"2.0","id":2`, "account_read_result", quotaTrialAccount) + `
 expect quota '{"id":3,"method":"account/rateLimits/read"}'
 if [ "$KAE_FIXTURE_MODE" = stall ]; then
-    IFS= read -r request
-    exit 83
+` + savesOnceReleased + `
+    printf '%s\n' saved >> requests
+    exit 0
 fi
 case "$KAE_FIXTURE_MODE" in
 denied*) ` + replyLine(`"id":3`, "rate_limits_read_result", quotaTrialDenied) + ` ;;
@@ -177,10 +189,6 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("KAE_AMBIENT_TEST", "present")
-	// The stalled server keeps its input for this long after kae gives up.
-	settle := codexRenewalSettle
-	codexRenewalSettle = 200 * time.Millisecond
-	t.Cleanup(func() { codexRenewalSettle = settle })
 	for _, tc := range []struct {
 		name, mode, requests string
 		authorizes, succeeds bool
@@ -191,7 +199,7 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 		{"denial with changed account", "denied-switched", "initialize\ninitialized\nbefore\nquota\nafter\n", true, false, OrdinaryUsageUnknown},
 		{"authorization rejected", "", "initialize\ninitialized\nbefore\n", false, false, OrdinaryUsageUnknown},
 		{"duplicate final reply", "duplicate", "initialize\ninitialized\nbefore\nquota\nafter\n", true, false, OrdinaryUsageUnknown},
-		{"stalled quota response", "stall", "initialize\ninitialized\nbefore\nquota\n", true, false, OrdinaryUsageUnknown},
+		{"renewal outlasts the read", "stall", "initialize\ninitialized\nbefore\nquota\nsaved\n", true, false, OrdinaryUsageUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			workdir := t.TempDir()
@@ -201,6 +209,14 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), timeout)
 			defer cancel()
+			if tc.mode == "stall" {
+				// The provider answers after kae has given up, with time for a
+				// closed input to reach the server first.
+				context.AfterFunc(ctx, func() {
+					time.Sleep(300 * time.Millisecond)
+					_ = os.WriteFile(filepath.Join(workdir, "release"), nil, 0o600)
+				})
+			}
 			env := []string{"HOME=" + workdir, "XDG_CONFIG_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode}
 			calls := 0
 			result, err := ReadOfficialCodexQuota(ctx, binary, workdir, env, nil, func(before OfficialQuotaPrincipal) bool {

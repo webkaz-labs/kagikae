@@ -511,10 +511,10 @@ func TestCodexStartupDoesNotWriteToReplacementHome(t *testing.T) {
 }
 
 // A launch that meets a previous server still stopping says so and goes on
-// once the setup lock is free, and waits longer than the server may take.
-func TestCodexSetupWaitReportsAndOutlastsAStoppingServer(t *testing.T) {
-	if codexTUISetupWait <= runner.CodexTUIStopGrace {
-		t.Fatal("a launch gives up before the previous server may have stopped")
+// once the setup lock is free. The server has time to save a renewal.
+func TestCodexSetupWaitReportsAStoppingServer(t *testing.T) {
+	if runner.CodexTUIStopGrace <= codex.RenewalAnswerTimeout {
+		t.Fatal("a stopping server is killed before the provider has to answer its renewal")
 	}
 	dir := t.TempDir()
 	stopping, err := lock.Acquire(dir, "fixture-setup")

@@ -52,12 +52,15 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 	details := !compact || a.claudeSessionListDetailsOpen
 	rowProvenance := slices.ContainsFunc(report.Rows, func(row claudeSessionDisplayRow) bool { return row.source != "" })
 	title, source, auth, timestamp := "sessionsTitle", "claudeSessionsSource", "claudeSessionsAuth", "observed"
+	// A supplied list without a CLI is the only content of its own window;
+	// every other list is a group of a management tab.
+	inManagement := !report.supplied || a.Reader != nil
 	headingLevel := 2
+	if !inManagement {
+		headingLevel = 1
+	}
 	if report.supplied {
 		title, source, auth, timestamp = "claudeSessionSnapshotTitle", "claudeSessionSnapshotSource", "claudeSessionSnapshotScope", "claudeSessionSnapshotImported"
-		if a.Reader == nil {
-			headingLevel = 1
-		}
 	} else if report.live {
 		source = "claudeRegistrySource"
 	}
@@ -70,16 +73,16 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			a.claudeObservationControl(c, "claude-session-list-details", &a.claudeSessionListDetailsOpen, conflict)
 		}
 	}
-	// In a management tab the list is a panel like the tab's other groups; as
-	// the only content of its own window it keeps the window's title style.
+	// In a management tab the list is a panel like the tab's other groups,
+	// named by its heading; in its own window it keeps the window's title style.
 	frame := ui.Column(c)
-	if headingLevel == 2 {
-		a.managementSurface(c, frame).Gap(t.Space(2))
+	if inManagement {
+		a.managementSurface(c, frame).Gap(t.Space(2)).Role(ui.RoleGroup).Label(a.text(title))
 	} else {
 		frame.FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface)
 	}
 	frame.Children(func() {
-		if headingLevel == 2 {
+		if inManagement {
 			a.managementPanelHeading(c, managementPanelHead{icon: "sessions", title: a.text(title), tint: t.TextMuted, status: status})
 		} else {
 			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {

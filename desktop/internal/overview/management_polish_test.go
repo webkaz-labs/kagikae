@@ -405,11 +405,22 @@ func TestInspectorStatesCarryWordsAndDetailsDoNotRepeatTheName(t *testing.T) {
 			}
 			return n
 		}
-		before := names()
+		statements := func() (n int) {
+			for _, text := range view.Texts() {
+				if text == saved {
+					n++
+				}
+			}
+			return n
+		}
+		before, stated := names(), statements()
 		if err := view.Click(a.text("accountCheckDetailsChrome")); err != nil {
 			t.Fatal(err)
 		}
 		view.Frame()
+		if statements() != stated {
+			t.Fatalf("japanese=%v: the open details repeat the saved-credential statement: %v", japanese, view.Texts())
+		}
 		if _, ok := view.AccessByRole(ui.RoleGroup, "codex side"); !ok || names() != before {
 			t.Fatalf("japanese=%v: the open details repeat the name or do not carry it for assistive technology: %v", japanese, view.Texts())
 		}
@@ -450,23 +461,47 @@ func TestBindingsRowLeadsWithItsPathAndShortensTheAction(t *testing.T) {
 }
 
 func TestReloginGuideLeadsWithTheTableWord(t *testing.T) {
+	saved := func(a *App, row Account) string { return a.text("authSnapshot") + ": " + a.credentialSummary(row) }
 	for _, tc := range []struct {
 		key     string
-		support func(a *App, row Account) string
+		empty   bool // the row has no saved credential
+		support []func(a *App, row Account) string
+		absent  func(a *App, row Account) string
 	}{
-		{"codex/main", func(a *App, row Account) string { return a.loginStatusText(row, shortForm) }},
-		{"claude/beta", func(a *App, row Account) string { return a.text("authSnapshot") + ": " + a.credentialSummary(row) }},
+		// Codex keeps both statements, each naming its subject, even when the
+		// saved-credential verdict reads like the leading word.
+		{key: "codex/main", support: []func(*App, Account) string{func(a *App, row Account) string { return a.loginStatusText(row, shortForm) }, saved}},
+		{key: "claude/beta", support: []func(*App, Account) string{saved}},
+		// A verdict that is the leading word is not said twice.
+		{key: "claude/side", absent: saved},
+		// A missing verdict is one sentence, not a subject and the sentence.
+		{key: "claude/delta", empty: true, support: []func(*App, Account) string{func(a *App, _ Account) string { return a.text("reloginVerdictMissing") }},
+			absent: func(a *App, _ Account) string { return a.text("authSnapshot") + ": " + a.text("reloginVerdictMissing") }},
 	} {
 		a := accountsTableApp(t)
 		tool, name, _ := strings.Cut(tc.key, "/")
+		if tc.empty {
+			for i := range a.Accounts {
+				if a.Accounts[i].key() == tc.key {
+					a.Accounts[i].Credential = ""
+				}
+			}
+		}
 		row := accountRegistration(a.Accounts, tool, name)
-		word, warn := a.accountAuthWord(row)
+		word, _ := a.accountAuthWord(row)
 		a.enterReloginGuide(tc.key, reloginFromManagement)
 		view := ui.NewTester(a.ManagementView, 820, 900)
 		lead, hasLead := view.Find(word)
-		support, hasSupport := view.Find(tc.support(a, row))
-		if !warn || !hasLead || !hasSupport || support.Y < lead.Y+lead.H {
-			t.Fatalf("%s: the guide does not lead with %q above %q: %+v %+v %v", tc.key, word, tc.support(a, row), lead, support, view.Texts())
+		if !hasLead {
+			t.Fatalf("%s: the guide does not lead with %q: %v", tc.key, word, view.Texts())
+		}
+		for _, text := range tc.support {
+			if support, ok := view.Find(text(a, row)); !ok || support.Y < lead.Y+lead.H {
+				t.Fatalf("%s: %q does not follow the leading word: %v", tc.key, text(a, row), view.Texts())
+			}
+		}
+		if tc.absent != nil && slices.Contains(view.Texts(), tc.absent(a, row)) {
+			t.Fatalf("%s: the guide repeats %q: %v", tc.key, tc.absent(a, row), view.Texts())
 		}
 	}
 }
@@ -483,12 +518,29 @@ func TestToolTabGroupsArePanels(t *testing.T) {
 		if mode != "" {
 			selection = "sharedRecorded"
 		}
-		for _, title := range []string{a.text(selection) + ": " + global, a.text("sessionsTitle"), a.text("directories")} {
-			_, group := view.AccessByRole(ui.RoleGroup, title)
-			_, heading := view.AccessByRole(ui.RoleHeading, title)
-			if !group || !heading {
-				t.Fatalf("%s: %q is not a panel with its heading: %v", tool, title, view.Texts())
+		titles := []string{a.text(selection) + ": " + global, a.text("sessionsTitle"), a.text("directories")}
+		panels := func(when string) {
+			for _, title := range titles {
+				_, group := view.AccessByRole(ui.RoleGroup, title)
+				_, heading := view.AccessByRole(ui.RoleHeading, title)
+				if !group || !heading {
+					t.Fatalf("%s %s: %q is not a panel with its heading: %v", tool, when, title, view.Texts())
+				}
 			}
 		}
+		panels("before a read")
+		if tool == "claude" {
+			// After a read the list frames itself and keeps the same name.
+			a.claudeLive.report = &claudeSessionsReport{RegistryState: "available", ObservedAt: testNow}
+			view.Frame()
+			panels("after a read")
+		}
+	}
+	// The demo heads its directories the same way.
+	a := testApp()
+	a.setManagementSection(managementTool)
+	view := ui.NewTester(a.ManagementView, 820, 1200)
+	if _, ok := view.AccessByRole(ui.RoleGroup, a.text("directories")); !ok || !view.HasText(a.text("definitionUnconnected")) {
+		t.Fatal("the demo's tool directories are not a panel that shows its content", view.Texts())
 	}
 }

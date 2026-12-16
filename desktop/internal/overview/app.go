@@ -126,26 +126,25 @@ type App struct {
 	quotaPeriodView                  int
 	quotaPeriodRange                 int
 	// quotaPeriodPoint is the chosen observation per window of the period chart.
-	quotaPeriodPoint                 map[string]time.Time
-	officialQuotaDone                chan struct{}
-	Project                          string
-	pinAccount                       string
-	pinPreview                       *projectPinPreview
-	pinOperation                     *projectPinOperation
-	pinResults                       map[string]*projectPinOperation
-	management                       *managementResult
-	managementAppReading             *managementResult
-	managementSection                managementSection
-	managementFixtureDirectoriesOpen bool
-	managementScopeHelpOpen          bool
-	managementToolDetailsOpen        bool
-	managementFocusTarget            string
-	pinApplyControl                  ui.Handle
-	pinReadFocusRing                 bool
-	managementOrigin                 string
-	managementReloginGuide           bool
-	managementReloginOptionsOpen     bool
-	reloginGuideGeneration           uint64
+	quotaPeriodPoint             map[string]time.Time
+	officialQuotaDone            chan struct{}
+	Project                      string
+	pinAccount                   string
+	pinPreview                   *projectPinPreview
+	pinOperation                 *projectPinOperation
+	pinResults                   map[string]*projectPinOperation
+	management                   *managementResult
+	managementAppReading         *managementResult
+	managementSection            managementSection
+	managementScopeHelpOpen      bool
+	managementToolDetailsOpen    bool
+	managementFocusTarget        string
+	pinApplyControl              ui.Handle
+	pinReadFocusRing             bool
+	managementOrigin             string
+	managementReloginGuide       bool
+	managementReloginOptionsOpen bool
+	reloginGuideGeneration       uint64
 	// claudeSelectionGeneration and codexSelectionGeneration advance when a
 	// refresh changes the tool's recorded selection or its registration;
 	// global reviews bind to them.

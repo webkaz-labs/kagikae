@@ -160,9 +160,8 @@ func (a *App) sessionsView(c *ui.Context) {
 	t := c.Theme()
 	herdr := a.sessionSource == sessionSourceHerdr
 	entry := a.managementSessionsEntry()
-	a.managementSurface(c, ui.Column(c.Key("sessions-panel"))).Role(ui.RoleGroup).Label(a.text("sessionsTitle")).Children(func() {
+	a.managementPanelOf(c, managementPanelHead{key: "sessions-panel", icon: "sessions", title: a.text("sessionsTitle"), tint: t.TextMuted, dense: true}, func() {
 		ui.Column(c).FillWidth().Gap(t.Space(1)).Children(func() {
-			a.managementPanelHeading(c, managementPanelHead{icon: "sessions", title: a.text("sessionsTitle"), tint: t.TextMuted})
 			a.desktopLinkControl(c)
 			managedResult := !herdr && a.sessions.hasObservation()
 			readKey := "sessions-read"

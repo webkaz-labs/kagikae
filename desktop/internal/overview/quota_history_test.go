@@ -186,6 +186,29 @@ func TestQuotaDetailsSavedTrendRequiresConsistentResets(t *testing.T) {
 	}
 }
 
+// TestDisplayedResetToleranceWidensForLocalClaudeReadings uses the 2026-12-16
+// observation: a provider reset 1.002645 s after the statusline's whole-second
+// reset of the same period.
+func TestDisplayedResetToleranceWidensForLocalClaudeReadings(t *testing.T) {
+	reset := time.Date(2026, 12, 16, 6, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, tool, source string
+		shift              time.Duration
+		want               bool
+	}{
+		{"Claude local reading at the observed offset", "claude", "local", 1002645 * time.Microsecond, true},
+		{"Claude local reading beyond the statusline tolerance", "claude", "local", 1600 * time.Millisecond, false},
+		{"Claude cached reading at the observed offset", "claude", "cache", 1002645 * time.Microsecond, false},
+		{"Claude cached reading within the reset tolerance", "claude", "cache", 900 * time.Millisecond, true},
+		{"Codex local reading", "codex", "local", time.Nanosecond, false},
+	} {
+		row := Account{Tool: tc.tool, Name: "main", Usage: &Reading{Source: tc.source}}
+		if got := withinResetTolerance(row, reset.Add(tc.shift), reset); got != tc.want {
+			t.Errorf("%s: withinResetTolerance = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSavedOutlookCardOpensAccountDetailsAndReturns(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -53,7 +54,9 @@ func (app *App) savedAccountQuota(ctx context.Context, tool, name string) (quota
 	}
 	var cached usageEntry
 	var managed managedCodexReceipt
-	if err := readScopedQuotaCache(ctx, app.Paths.UsageCacheFile(), 0, "entries", func(d *jsontext.Decoder) error {
+	// The aggregate usage cache writer has no per-file size limit. The
+	// reader still stops at the size of the file it verified at open time.
+	if err := readScopedQuotaCache(ctx, app.Paths.UsageCacheFile(), math.MaxInt64, "entries", func(d *jsontext.Decoder) error {
 		return readScopedUsageEntry(d, tool, name, &cached)
 	}); err != nil {
 		return report, l10n.Errorf("cannot read saved quota")
@@ -98,9 +101,7 @@ func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cac
 		return
 	}
 	for _, w := range usagelimit.Normalize(usagelimit.Fresh(windows, now)) {
-		if w.Minutes > 0 && w.ID == usagelimit.IDForMinutes(w.Minutes) {
-			report.Windows = append(report.Windows, makeQuotaAccountWindow(w))
-		}
+		report.Windows = append(report.Windows, makeQuotaAccountWindow(w))
 	}
 	if len(report.Windows) > 0 {
 		report.Status = constants.QuotaSavedAvailable
@@ -129,7 +130,8 @@ func readScopedQuotaCache(ctx context.Context, path string, limit int64, collect
 		return err
 	}
 	defer file.Close()
-	d := jsontext.NewDecoder(io.LimitReader(file, source.file.Size+1))
+	limited := &io.LimitedReader{R: file, N: source.file.Size}
+	d := jsontext.NewDecoder(limited)
 	if err := readQuotaCacheDelimiter(d, '{'); err != nil {
 		return err
 	}
@@ -156,7 +158,7 @@ func readScopedQuotaCache(ctx context.Context, path string, limit int64, collect
 	if err := readQuotaCacheDelimiter(d, '}'); err != nil {
 		return err
 	}
-	if _, err := d.ReadToken(); version != constants.SchemaVersion || !seenCollection || !errors.Is(err, io.EOF) || !source.current(ctx) {
+	if _, err := d.ReadToken(); version != constants.SchemaVersion || !seenCollection || !errors.Is(err, io.EOF) || limited.N != 0 || !source.current(ctx) {
 		return fs.ErrInvalid
 	}
 	return ctx.Err()
@@ -170,6 +172,33 @@ func readQuotaCacheDelimiter(d *jsontext.Decoder, want jsontext.Kind) error {
 	if token.Kind() != want {
 		return fs.ErrInvalid
 	}
+	return nil
+}
+
+type savedQuotaWindows []usagelimit.Window
+
+func (windows *savedQuotaWindows) UnmarshalJSON(data []byte) error {
+	var entries []struct {
+		usagelimit.Window
+		UsedPercent jsontext.Value `json:"used_percent"`
+	}
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return err
+	}
+	decoded := make(savedQuotaWindows, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		window := entry.Window
+		used, ok := usagelimit.ParsePercent(entry.UsedPercent)
+		if !ok || window.Minutes <= 0 || window.Minutes > int((1<<63-1)/time.Minute) ||
+			window.ID != usagelimit.IDForMinutes(window.Minutes) || seen[window.ID] {
+			return fs.ErrInvalid
+		}
+		window.UsedPercent = used
+		seen[window.ID] = true
+		decoded = append(decoded, window)
+	}
+	*windows = decoded
 	return nil
 }
 
@@ -194,13 +223,13 @@ func readScopedUsageEntry(d *jsontext.Decoder, tool, name string, target *usageE
 				return fs.ErrInvalid
 			}
 			var receipt struct {
-				Origin                string              `json:"origin"`
-				CapturedAt            time.Time           `json:"captured_at"`
-				ObservedAt            time.Time           `json:"observed_at"`
-				ResponseAt            time.Time           `json:"response_at"`
-				SnapshotAt            time.Time           `json:"snapshot_at"`
-				Windows               []usagelimit.Window `json:"windows"`
-				ClaudeCaptureVerified bool                `json:"claude_capture_verified"`
+				Origin                string            `json:"origin"`
+				CapturedAt            time.Time         `json:"captured_at"`
+				ObservedAt            time.Time         `json:"observed_at"`
+				ResponseAt            time.Time         `json:"response_at"`
+				SnapshotAt            time.Time         `json:"snapshot_at"`
+				Windows               savedQuotaWindows `json:"windows"`
+				ClaudeCaptureVerified bool              `json:"claude_capture_verified"`
 			}
 			if err := json.Unmarshal(raw, &receipt); err != nil {
 				return err
@@ -226,9 +255,9 @@ func readScopedCodexReceipt(d *jsontext.Decoder, name string, target *managedCod
 		}
 		if key.String() == name {
 			var receipt struct {
-				CapturedAt time.Time           `json:"captured_at"`
-				ReceivedAt time.Time           `json:"received_at"`
-				Windows    []usagelimit.Window `json:"windows"`
+				CapturedAt time.Time         `json:"captured_at"`
+				ReceivedAt time.Time         `json:"received_at"`
+				Windows    savedQuotaWindows `json:"windows"`
 			}
 			err = json.UnmarshalDecode(d, &receipt)
 			*target = managedCodexReceipt{

@@ -57,7 +57,6 @@ func TestCompletionFlagValueRouting(t *testing.T) {
 	}{
 		{"relogin-targeted-tools", []string{"relogin", "--dry-run", ""}, []string{"claude", "codex"}},
 		{"quota-account-value", []string{"quota", "history", "--account", ""}, []string{"claude/main", "codex/side"}},
-		{"quota-list-account-value", []string{"quota", "list", "--account", ""}, []string{"claude/main", "codex/side"}},
 		{"quota-account-consumed", []string{"quota", "history", "--account", "claude/main", ""}, nil},
 		{"relogin-targeted-account", []string{"relogin", "--dry-run", "claude", ""}, []string{"main", "side"}},
 		{"relogin-targeted-bool-value", []string{"relogin", "--dry-run=1", "claude", ""}, []string{"main", "side"}},

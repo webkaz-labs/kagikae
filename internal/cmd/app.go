@@ -140,6 +140,7 @@ type App struct {
 	beforeAccountMutationLocksForTest func()
 	codexSocketUnusedForTest          func(context.Context, string, string) bool
 	afterAccountRmConfigEditForTest   func()
+	beforeCodexAppLoginCommitForTest  func()
 	// refusalReported holds the per-directory stores whose un-harvested credential the
 	// pin-level pass has already reported, so writeDirCredential's backstop does not say
 	// it twice (markRefusalReported; docs/CLI.md § kae pin). Scoped to **one bind**: the

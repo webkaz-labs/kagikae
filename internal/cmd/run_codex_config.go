@@ -38,10 +38,12 @@ const (
 	codexSharedInstructionOverride = "AGENTS.override.md"
 )
 
-var codexSharedItems = []struct {
+type codexSharedItem struct {
 	name string
 	dir  bool
-}{
+}
+
+var codexSharedItems = []codexSharedItem{
 	{codexSharedConfigFile, false},
 	{codexSharedInstructionsFile, false},
 	{codexSharedInstructionOverride, false},
@@ -584,43 +586,62 @@ func codexSharedSettingsAllowed(content []byte) bool {
 }
 
 func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string) error {
+	intended, err := app.linkCodexItems(ctx, root, home, sharedRoot, shared, codexSharedItems)
+	if err != nil {
+		return err
+	}
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 && !intended[entry.Name()] {
+			return codexSharedSymlinkRefused(filepath.Join(home, entry.Name()))
+		}
+	}
+	return nil
+}
+
+// linkCodexItems links each item of the shared Codex home into home and returns
+// the names that are links now.
+func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, items []codexSharedItem) (map[string]bool, error) {
 	denied := app.bondDenylistItems(constants.ToolCodex)
 	intended := map[string]bool{}
-	for _, item := range codexSharedItems {
+	for _, item := range items {
 		source := filepath.Join(shared, item.name)
 		destination := filepath.Join(home, item.name)
 
 		dest, destErr := root.Lstat(item.name)
 		if destErr != nil && !errors.Is(destErr, fs.ErrNotExist) {
-			return destErr
+			return nil, destErr
 		}
 		// Any error but a missing entry has returned above.
 		destState, _ := sharedDestState(dest, destErr)
 		if destState == sharedDestLink {
 			link, err := root.Readlink(item.name)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if link != source {
-				return codexSharedSymlinkRefused(destination)
+				return nil, codexSharedSymlinkRefused(destination)
 			}
 		}
 		// A local copy or a denied item decides before the source is checked.
 		switch sharedItemReadTarget(slices.Contains(denied, item.name), sharedSourceAvailable, destState) {
 		case sharedTargetAccount:
 			if err := checkCodexSharedEntry(destination, dest, item.dir, false); err != nil {
-				return err
+				return nil, err
 			}
 			if item.name == codexSharedConfigFile {
 				if err := checkCodexSharedSettingsAt(ctx, root, destination); err != nil {
-					return err
+					return nil, err
 				}
 			}
 			continue
 		case sharedTargetNone:
 			if destState == sharedDestLink {
 				if err := root.Remove(item.name); err != nil {
-					return err
+					return nil, err
 				}
 			}
 			continue
@@ -636,7 +657,7 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		// The history items are created empty so that new threads are shared.
 		if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
 			if err := sharedRoot.Mkdir(item.name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-				return err
+				return nil, err
 			}
 			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 		}
@@ -644,37 +665,27 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		if errors.Is(err, fs.ErrNotExist) {
 			if destState == sharedDestLink {
 				if err := root.Remove(item.name); err != nil {
-					return err
+					return nil, err
 				}
 			}
 			continue
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if item.name == codexSharedConfigFile {
 			if err := checkCodexSharedSettingsAt(ctx, sharedRoot, source); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		intended[item.name] = true
 		if errors.Is(destErr, fs.ErrNotExist) {
 			if err := root.Symlink(source, item.name); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-
-	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if entry.Type()&os.ModeSymlink != 0 && !intended[entry.Name()] {
-			return codexSharedSymlinkRefused(filepath.Join(home, entry.Name()))
-		}
-	}
-	return nil
+	return intended, nil
 }
 
 func checkCodexSharedAuthLock(home string) error {
@@ -789,18 +800,8 @@ func (app *App) newerCodexSharedSourceLogin(ctx context.Context, ad codex.Codex,
 	if !coherent || !captured || !owner.Same(capturedOwner) || !sameCapture {
 		return false
 	}
-	home, err := app.codexSharedSourceHome()
-	if err != nil {
-		return false
-	}
-	var settings quotaSourceFile
-	spec, err := codexSharedFileSpec(ctx, home, filepath.Join(home, codexSharedConfigFile), &settings)
-	if err != nil {
-		return false
-	}
-	var file quotaSourceFile
-	live, err := file.readInParent(ctx, spec.Target, true, &settings.dir)
-	if err != nil || !codexSharedAuthAllowed(live) {
+	live, current := app.readCodexSharedSourceLogin(ctx)
+	if live == nil {
 		return false
 	}
 	liveOwner, verified := ad.CapturedQuotaPrincipal(live)
@@ -808,8 +809,31 @@ func (app *App) newerCodexSharedSourceLogin(ctx context.Context, ad codex.Codex,
 	if !verified || !owner.Same(liveOwner) || !supersedes(ad.Freshness(live), prior) || !comparable || sameLive {
 		return false
 	}
-	currentHome, err := app.codexSharedSourceHome()
-	return err == nil && currentHome == home && settings.current(ctx) && file.current(ctx)
+	return current()
+}
+
+// readCodexSharedSourceLogin reads the ChatGPT file login in the user's own
+// Codex home, or nil when it has none kae can use. current reports whether that
+// home, its settings and the login are still the ones read.
+func (app *App) readCodexSharedSourceLogin(ctx context.Context) (login []byte, current func() bool) {
+	home, err := app.codexSharedSourceHome()
+	if err != nil {
+		return nil, nil
+	}
+	var settings quotaSourceFile
+	spec, err := codexSharedFileSpec(ctx, home, filepath.Join(home, codexSharedConfigFile), &settings)
+	if err != nil {
+		return nil, nil
+	}
+	var file quotaSourceFile
+	live, err := file.readInParent(ctx, spec.Target, true, &settings.dir)
+	if err != nil || !codexSharedAuthAllowed(live) {
+		return nil, nil
+	}
+	return live, func() bool {
+		currentHome, err := app.codexSharedSourceHome()
+		return err == nil && currentHome == home && settings.current(ctx) && file.current(ctx)
+	}
 }
 
 func bootstrapCodexSharedAuth(root *os.Root, path string, payload []byte) error {

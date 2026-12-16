@@ -230,6 +230,12 @@ var jaErrors = map[string]string{
 	"editor %s exited with %d; the config is left as the editor last saved it; nothing is rolled back": "エディター %s が終了コード %d で終了しました。設定ファイルはエディターが最後に保存した内容のままで、何も元に戻していません",
 	"no profile given: pass -P <name>, set %s, or set default_profile in config":                       "プロファイルが指定されていません。-P <name> を指定するか、環境変数 %s か設定ファイルの default_profile を設定してください",
 
+	// codex_app_login.go.
+	"kae has no saved ChatGPT login for codex/%s that it can copy for the app: it needs one that Codex keeps in auth.json. Run kae relogin codex %s, then retry.": "codex/%[1]s には、アプリ用に写せる保存済みの ChatGPT のログインがありません（Codex が auth.json に保存するログインが必要です）。再ログインしてから再試行してください。再ログイン: kae relogin codex %[2]s",
+	"The saved login for codex/%s has expired. Run kae relogin codex %s, then retry.":                                                                             "codex/%s の保存済みのログインは期限切れです。再ログインしてから再試行してください。再ログイン: kae relogin codex %s",
+	"kae could not make the login copy for codex/%s":                                                                                                              "codex/%s のログインの写しを作れませんでした",
+	"ChatGPT for codex/%s has its own login. kae left it unchanged. Quit that app, then run kae app rm codex %s to start over.":                                   "codex/%s の ChatGPT アプリには、アプリ内でログインした別の認証情報があります。kae は変更していません。作り直すには、そのアプリを終了してから kae app rm codex %s を実行してください。",
+	"The login of ChatGPT for codex/%s changed while kae was replacing it, so kae left it unchanged. Retry.":                                                      "codex/%s の ChatGPT アプリのログインが置き換え中に変わったため、kae は変更していません。再試行してください。",
 	// Lock contention.
 	"another kae process is switching %s; retry shortly":                                                  "別の kae プロセスが %s のアカウントを切り替えています。しばらくしてから再試行してください",
 	"another kae process is changing %s isolated account paths; retry shortly":                            "別の kae プロセスが %s の独立環境のアカウントパスを変更しています。しばらくしてから再試行してください",

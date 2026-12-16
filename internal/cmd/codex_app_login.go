@@ -1,0 +1,143 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+// codexAppSource is the login an account's ChatGPT app gets: the account's
+// login that lasts longest, without its refresh token.
+type codexAppSource struct {
+	payload []byte
+	login   codex.AppLogin
+}
+
+// codexAppLoginSource picks the copy for name among the saved login, the login
+// of the account's shared-config runs and the one in the user's own Codex home.
+// The saved login says whose login it must be, so another account's login in
+// either store is never used.
+func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppSource, error) {
+	ad := codex.Codex{}
+	newest := app.sharedCodexCapture(ctx, name)
+	saved, ok := ad.ReadAppLogin(newest)
+	if !ok {
+		return codexAppSource{}, errf(constants.ExitUnsupported,
+			"kae has no saved ChatGPT login for codex/%s that it can copy for the app: it needs one that Codex keeps in auth.json. Run kae relogin codex %s, then retry.", name, name)
+	}
+	expires := saved.Expires
+	consider := func(payload []byte) {
+		if login, ok := ad.ReadAppLogin(payload); ok && login.Principal.Same(saved.Principal) && login.Expires.After(expires) {
+			newest, expires = payload, login.Expires
+		}
+	}
+	var shared quotaSourceFile
+	if data, err := filepath.EvalSymlinks(app.Paths.DataDir); err == nil {
+		if payload, err := shared.read(ctx, filepath.Join(app.codexSharedHomeAt(data, name), codexSharedAuthFile), true); err == nil {
+			consider(payload)
+		}
+	}
+	if payload, current := app.readCodexSharedSourceLogin(ctx); payload != nil && current() {
+		consider(payload)
+	}
+	if err := ctx.Err(); err != nil {
+		return codexAppSource{}, err
+	}
+	if !app.Now().Before(expires) {
+		return codexAppSource{}, errf(constants.ExitAuthMissing,
+			"The saved login for codex/%s has expired. Run kae relogin codex %s, then retry.", name, name)
+	}
+	payload, login, ok := ad.AppLoginCopy(newest)
+	if !ok {
+		return codexAppSource{}, errf(constants.ExitError, "kae could not make the login copy for codex/%s", name)
+	}
+	return codexAppSource{payload: payload, login: login}, nil
+}
+
+// codexAppAuth is one reading of an app home's auth.json. expires is set for a
+// copy only.
+type codexAppAuth struct {
+	file    quotaSourceFile
+	state   constants.AppLogin
+	login   codex.AppLogin
+	expires time.Time
+}
+
+// readCodexAppAuth says whose login an app home holds. Anything but a login of
+// the shape kae writes is the app's own, a file kae cannot read included, so
+// nothing is written over it. owner, when known, must match too.
+func readCodexAppAuth(ctx context.Context, root *os.Root, home string, owner *codex.OfficialQuotaPrincipal, now time.Time) codexAppAuth {
+	var auth codexAppAuth
+	opened, err := auth.file.openInRoot(ctx, root, filepath.Join(home, codexSharedAuthFile), true, false)
+	payload, err := auth.file.readOpened(ctx, opened, err)
+	if errors.Is(err, fs.ErrNotExist) {
+		auth.state = constants.AppLoginMissing
+		return auth
+	}
+	login, ok := (codex.Codex{}).ReadAppLogin(payload)
+	if err != nil || !ok || login.Renewable || owner != nil && !login.Principal.Same(*owner) {
+		auth.state = constants.AppLoginOwn
+		return auth
+	}
+	auth.login, auth.expires, auth.state = login, login.Expires, constants.AppLoginCopy
+	if !now.Before(login.Expires) {
+		auth.state = constants.AppLoginExpired
+	}
+	return auth
+}
+
+func errCodexAppOwnLogin(name string) *cmdError {
+	return errf(constants.ExitUnsafeRefused,
+		"ChatGPT for codex/%s has its own login. kae left it unchanged. Quit that app, then run kae app rm codex %s to start over.", name, name)
+}
+
+// write is what kae does to the login auth read, given source: it replaces a
+// copy that source outlasts, and refuses the app's own login. A home with no
+// login is kept as it is when create is false: the app was signed out, and only
+// kae app open signs it in again.
+func (auth codexAppAuth) write(name string, source codexAppSource, create bool) (constants.AppLoginWrite, error) {
+	switch {
+	case auth.state == constants.AppLoginOwn:
+		return "", errCodexAppOwnLogin(name)
+	case auth.state == constants.AppLoginMissing && create:
+		return constants.AppLoginCreated, nil
+	case auth.state != constants.AppLoginMissing && source.login.Expires.After(auth.expires):
+		return constants.AppLoginReplaced, nil
+	}
+	return constants.AppLoginKept, nil
+}
+
+// writeCodexAppLogin carries out codexAppAuth.write for an app home. The caller
+// holds the account's app lock; the write takes Codex's own two locks and
+// replaces only the file read here.
+func (app *App) writeCodexAppLogin(ctx context.Context, name, home string, source codexAppSource, create bool) (constants.AppLoginWrite, error) {
+	root, err := openCodexRoot(home)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	auth := readCodexAppAuth(ctx, root, home, &source.login.Principal, app.Now())
+	done, err := auth.write(name, source, create)
+	if err != nil || done == constants.AppLoginKept {
+		return done, err
+	}
+	err = writeManagedCodexCredentialAt(ctx, root, &auth.file, source.payload, func() error {
+		if app.beforeCodexAppLoginCommitForTest != nil {
+			app.beforeCodexAppLoginCommitForTest()
+		}
+		return ctx.Err()
+	})
+	switch {
+	case err == nil:
+		return done, nil
+	case errors.Is(err, fs.ErrExist), errors.Is(err, errPreservationCredentialChanged), errors.Is(err, errPreservationMappingChanged):
+		return "", errf(constants.ExitLockBusy, "The login of ChatGPT for codex/%s changed while kae was replacing it, so kae left it unchanged. Retry.", name)
+	}
+	return "", err
+}

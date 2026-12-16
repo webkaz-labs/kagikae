@@ -1076,8 +1076,8 @@ column; account, mode, store and the action share the line below it, and the
 column titles are laid out the same way. A connected row's action shows
 「選択」 (Select); its accessible name stays 「この作業先を選択」 (Choose this
 project) with the full directory path. The selected directory's row, outlined,
-has none because its panel above the table holds its actions. When two records name one directory, only the first row's action takes
-keyboard focus by name. The store paths are a column, never hidden: each shows
+has none because its panel above the table holds its actions. When two records
+name one directory, only the first row's action takes keyboard focus by name. The store paths are a column, never hidden: each shows
 its tool and path under the note that a recorded store's existence is not
 inspected. A connected binding with no recorded store shows 「保存先の記録なし」
 (No recorded store) in the muted tone, since the CLI simply has none to report.
@@ -1167,8 +1167,10 @@ Global selection and projects explains how project bindings and running sessions
 relate to the global selection. The refresh action of the tool directories sits
 at the end of their heading line. Locations and reading time opens the full paths,
 original scope and timestamp. A location shows its source, mode, account and
-applicability on a line of their own only when the CLI reports one of them. If selection changes, keep the warning, original scope and time visible with
-the results. Fictional Claude paths open from the Tool directories disclosure.
+applicability on a line of their own only when the CLI reports one of them. If
+selection changes, keep the warning, original scope and time visible with the
+results. The demo heads its tool directories the same way and shows the
+fictional Claude paths under that heading.
 
 ## Japanese text
 
@@ -2062,11 +2064,18 @@ monitoring or evidence that an account switch reached the running session.
   stays in the tooltip and the accessible name.
 - The inspector's open details do not repeat the account name that the picker
   above them shows; the details group carries the tool and name for assistive
-  technology.
+  technology. For Codex they do not repeat the saved-credential statement that
+  the state above them already spells out.
 - The re-login guide leads with the word the account table gives the account,
   in the table's color and with its icon. The Codex App Server login and a
   saved-credential verdict that differs from that word follow as supporting
-  lines.
+  lines. Codex has two subjects, so its guide keeps both statements, each naming
+  its own, even when the saved verdict reads like the leading word. A Claude
+  account with no saved verdict says so in one sentence.
+- A table's cells are the direct children of their row, in the path-led table
+  too, so the row and cell keys carry keyboard focus between the table and its
+  cards. The Claude session list is a panel named Existing sessions before and
+  after a read.
 - A line that says a group has nothing to show (no entries, not read, not
   connected) uses the size of the state lines around it.
 - The global switch panel names its target in its title (`Switch globally to claude / side`,

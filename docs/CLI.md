@@ -599,8 +599,9 @@ the terminal session once the turn ends, then run
    [SECURITY.md](SECURITY.md#process-list); the files are in
    [ADAPTERS.md](ADAPTERS.md) § Resident processes.
 
-   When kae cannot read the process list or the open files within two seconds, or
-   on a platform other than macOS and Linux, the switch gives two fixed warnings
+   When kae cannot read the process list or the open files within two seconds,
+   when more than 64 such processes run, or on a platform other than macOS and
+   Linux, the switch gives two fixed warnings
    instead: codex sessions started before the switch and not connected to the
    managed daemon may keep using the previous account; and a `kae run` session
    keeps its account, while `codex --no-daemon resume <session-id>` moves a

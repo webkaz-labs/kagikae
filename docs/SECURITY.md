@@ -1253,8 +1253,8 @@ A shared Claude switch with a running session in the registry, and a switch that
 changes codex's account, read the list of the current user's processes: on macOS
 one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`. One switch reads the list at most four times: for the check of Claude
 conversations, for its repeat after a wait for Codex turns, for the count of
-codex terminals, and once more when a counted process exited before its files
-were read. A reading keeps the PID, the parent PID, the process name and
+codex terminals, and once more when the files of a counted process could not be
+read, as when it exited. A reading keeps the PID, the parent PID, the process name and
 whether the process has a terminal, for at most 16384 processes; a longer or
 unreadable list counts as not read. It never reads an argument or the
 environment of a process, which can hold a prompt or a token. The names and PIDs
@@ -1266,9 +1266,9 @@ count.
 For the count of codex terminals ([CLI.md](CLI.md) § kae use Semantics, step 6)
 kae also reads where the files and sockets of the processes named `codex` with a
 terminal are: the paths of their open descriptors and their working directory,
-not what the files hold. It takes at most 64 processes, with one, or after such
-an exit two, runs of
-`/usr/sbin/lsof -d '^txt,^mem' -F fn` for their PIDs on macOS and the links
+not what the files hold. It takes at most 64 processes, with one run of
+`/usr/sbin/lsof -d '^txt,^mem' -F fn` for their PIDs on macOS, or two when the
+first fails, and the links
 `/proc/<pid>/fd` and `/proc/<pid>/cwd` on Linux, and stops after two seconds or
 1 MiB of `lsof` output. A process whose open files it may not read, such as one
 that may not be dumped on Linux, counts as unknown. Those paths hold thread IDs and project directories. They

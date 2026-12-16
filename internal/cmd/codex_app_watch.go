@@ -26,9 +26,13 @@ func (app *App) replaceCodexAppLogins(ctx context.Context, consented func() bool
 			continue
 		}
 		if err := app.replaceCodexAppLogin(ctx, home); err != nil && ctx.Err() == nil {
-			app.warnCodexAppOnce(home.record.Account, msgf("kae did not renew the login of the ChatGPT app of codex/%s: %v", home.record.Account, err))
+			app.warnCodexAppOnce(home.record.Account, codexAppNotRenewedMessage(home.record.Account, err))
 		}
 	}
+}
+
+func codexAppNotRenewedMessage(name string, err error) message {
+	return msgf("kae did not renew the login of the ChatGPT app of codex/%s: %v", name, err)
 }
 
 func (app *App) replaceCodexAppLogin(ctx context.Context, home codexAppHome) error {

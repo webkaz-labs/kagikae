@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -235,6 +236,7 @@ func TestAppOpenRefusals(t *testing.T) {
 		args  []string
 		exit  int
 		want  string
+		lacks string
 		opens int
 	}{
 		{name: "another tool", args: []string{"open", "claude", "side"}, exit: constants.ExitUnsupported, want: "codex accounts only"},
@@ -248,6 +250,18 @@ func TestAppOpenRefusals(t *testing.T) {
 			name: "expired", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "Run kae relogin codex side, then retry.",
 			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
 				seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(-time.Minute), "saved-canary"))
+			},
+		},
+		{
+			name: "the secret store cannot be read", args: []string{"open", "codex", "side"}, exit: constants.ExitSecretStore, want: "from the secret store", lacks: "relogin",
+			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
+				app.backendForTest = failingGetBackend{testBackend(t, app)}
+			},
+		},
+		{
+			name: "no secret store", args: []string{"open", "codex", "side"}, exit: constants.ExitSecretStore, lacks: "relogin",
+			setup: func(_ *testing.T, app *App, _ *fakeChatGPTs) {
+				app.Config.Security.SecretBackend = secret.BackendKeychain
 			},
 		},
 		{
@@ -266,7 +280,7 @@ func TestAppOpenRefusals(t *testing.T) {
 			}
 			code, stdout, stderr := runApp(t, app, tc.args...)
 			mustExit(t, tc.exit, code, stdout+stderr)
-			if !strings.Contains(stderr, tc.want) || len(chatGPT.opens) != tc.opens {
+			if !strings.Contains(stderr, tc.want) || tc.lacks != "" && strings.Contains(stderr, tc.lacks) || len(chatGPT.opens) != tc.opens {
 				t.Errorf("stderr %q, %d opens", stderr, len(chatGPT.opens))
 			}
 			if homes, err := app.codexAppHomes(t.Context()); err != nil || len(homes) != tc.opens {

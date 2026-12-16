@@ -384,6 +384,10 @@ func TestDoctorReportsAppsThatNeedTheUser(t *testing.T) {
 			seedCodexAppAccount(t, app, "side", user, codexAppFixtureLogin(user, app.Now().Add(-time.Minute), "saved-canary"))
 			running(-time.Hour)(t, app, home)
 		}, want: "Run kae relogin codex side"},
+		{name: "open with the secret store unreadable", setup: func(t *testing.T, app *App, home codexAppHome) {
+			running(-time.Hour)(t, app, home)
+			app.backendForTest = failingGetBackend{testBackend(t, app)}
+		}, want: "from the secret store"},
 		{name: "signed out", setup: func(t *testing.T, _ *App, home codexAppHome) { markCodexAppRunning(t, home.dir) }},
 		{name: "signed in there", setup: func(t *testing.T, app *App, home codexAppHome) {
 			writeFile(t, filepath.Join(home.home(), codexSharedAuthFile), string(codexAppFixtureLogin(user, app.Now().Add(time.Hour), "app-canary")))

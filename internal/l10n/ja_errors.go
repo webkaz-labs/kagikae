@@ -254,6 +254,7 @@ var jaErrors = map[string]string{
 	"kae cannot read config.toml":                                                                                                       "config.toml を読み取れません",
 	"kae cannot read the record of a ChatGPT app: %s":                                                                                   "ChatGPT アプリの記録を読み取れません: %s",
 	"kae has no saved ChatGPT login for codex/%s that it can copy for the app: it needs one that Codex keeps in auth.json. Run kae relogin codex %s, then retry.": "codex/%[1]s には、アプリ用に写せる保存済みの ChatGPT のログインがありません（Codex が auth.json に保存するログインが必要です）。再ログインしてから再試行してください。再ログイン: kae relogin codex %[2]s",
+	"kae could not read the saved login for codex/%s from the secret store: %w":                                                                                   "codex/%s の保存済みのログインをシークレットストアから読み取れませんでした: %w",
 	"The saved login for codex/%s has expired. Run kae relogin codex %s, then retry.":                                                                             "codex/%s の保存済みのログインは期限切れです。再ログインしてから再試行してください。再ログイン: kae relogin codex %s",
 	"kae could not make the login copy for codex/%s":                                                                                                              "codex/%s のログインの写しを作れませんでした",
 	"ChatGPT for codex/%s has its own login. kae left it unchanged. Quit that app, then run kae app rm codex %s to start over.":                                   "codex/%s の ChatGPT アプリには、アプリ内でログインした別の認証情報があります。kae は変更していません。作り直すには、そのアプリを終了してから kae app rm codex %s を実行してください。",

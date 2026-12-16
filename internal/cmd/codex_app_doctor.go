@@ -46,6 +46,8 @@ func (app *App) codexAppChecks(ctx context.Context) []adapter.Check {
 		switch {
 		case err == nil && source.login.Expires.After(auth.expires):
 			warn(msgf("The ChatGPT app of codex/%s is open with an older login than the saved one. To replace it, run kae app open codex %s.", name, name))
+		case err != nil && exitOf(err) == constants.ExitSecretStore:
+			warn(codexAppNotRenewedMessage(name, err))
 		case err != nil && auth.state == constants.AppLoginExpired:
 			warn(msgf("The login of the ChatGPT app of codex/%s has expired. Run kae relogin codex %s, then kae app open codex %s.", name, name, name))
 		}

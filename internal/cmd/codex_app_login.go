@@ -25,7 +25,10 @@ type codexAppSource struct {
 // either store is never used.
 func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppSource, error) {
 	ad := codex.Codex{}
-	newest := app.sharedCodexCapture(ctx, name)
+	newest, err := app.readSharedCodexCapture(ctx, name)
+	if err != nil {
+		return codexAppSource{}, err
+	}
 	saved, ok := ad.ReadAppLogin(newest)
 	if !ok {
 		return codexAppSource{}, errf(constants.ExitUnsupported,

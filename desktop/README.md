@@ -910,10 +910,11 @@ store under their count, with a **Choose this project** action on each row. Demo
 shows its synthetic bindings in the same table without actions. A binding with no
 store says so in words: the CLI's record shows a muted **No recorded store**, and a
 demo binding shows **No store** in the warning color. At narrow widths or with larger text the rows stack as
-cards. Directory selection buttons include the full path in their accessible
+cards, with each column title beside its value when there is room. Directory selection buttons include the full path in their accessible
 names, and binding modes follow the language of the UI.
 The Project tab also shows the selected path's exact binding above the table, or
-whether the available reading has no matching entry.
+whether the available reading has no matching entry. While its first reading is
+in progress, it says so.
 Select a bound account to open its status when that account is loaded.
 **Back to Project** returns to the binding.
 Choosing a directory returns focus to the project field and starts a scoped read. For a typed path, press Enter or leave the field to confirm it.
@@ -1555,9 +1556,10 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 パスをコピーするときは、「ツール」で取得結果の詳細を、「アプリ」で kae の設定場所を開きます。
 固定の一覧は、件数の下に作業先・アカウント・モード・保存先の表として常に表示し、各行に「この作業先を選択」を置きます。
 デモの固定は、操作のない同じ表で表示します。保存先は列に出し、CLI の記録に保存先がない行は「保存先の記録なし」、デモの保存先がない行は警告色の「保存先なし」と表示します。
-幅が狭いときや文字を大きくしたときは、行をカードに積みます。
+幅が狭いときや文字を大きくしたときは、行をカードに積みます。余裕があれば、カードの列名は値の横に並びます。
 作業先を選ぶボタンの読み上げ名には完全なパスを含め、固定のモードは画面の言語で表示します。
 選択中のパスと完全に一致する固定は表の上に表示し、取得結果に一致がなければその旨を表示します。
+最初の取得が終わるまでは、取得中であることを表示します。
 固定先のツールとアカウントがアカウント一覧に読み込まれている場合は、固定先を選んでその状態を確認できます。
 「作業先に戻る」で元の固定に戻れます。
 作業先を選ぶとパス入力欄にフォーカスが戻り、読み込みを始めます。入力欄にパスを打った場合は、Enter を押すか

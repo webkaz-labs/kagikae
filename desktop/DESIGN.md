@@ -926,13 +926,20 @@ guide is available for the tool, a re-login guide action, in the warning color w
 the inspector's key would warn. Below the table width
 threshold (narrow windows, enlarged text) rows stack as cards with the same words
 and keys, so nothing scrolls sideways. The table is read-only and fetches nothing.
+A table row lines its cells up on the middle of the row, so the words and the
+icon actions read as one line. A card titles its deadline and its global
+selection. At standard text size in a window at least 440 points wide, the
+titles of a card sit in one column beside their values; otherwise each title
+sits above its value. The cards of the bindings table and of the batch re-login demo title their
+values the same way.
 Account management groups identity and authentication separately from global
 switching. These panels use two columns when there is room and stack at smaller
 sizes or with enlarged text. The switch preview owns its impact explanation.
 The palette's Project entry focuses the directory field in connected mode; the demo
 has no focus stop there, since its bindings table is read-only. Tab from the directory field reaches the
 project refresh icon. During a read its clock and accessible status preserve
-the row geometry. A completed binding operation offers a labelled reread action.
+the row geometry. Until the first reading arrives, the tab says that it is
+reading where it otherwise says that nothing is read. A completed binding operation offers a labelled reread action.
 Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Focus the settings control on direct
 Settings entry.
@@ -1044,7 +1051,8 @@ the new verdict. Offer terminal recovery in a collapsed section of the guide.
 For Claude, terminal recovery shows the account's `relogin_command` as one line
 with its own copy action, under the same exact-match rule, plus the command for
 a directory bound to an older per-account store. Codex keeps its active,
-inactive and bound commands.
+inactive and bound commands. The commands that verify the account and store
+first sit on the same surface as the recovery commands.
 Show the guide deadline while the saved credential is expiring. Back restores
 the originating shortcut or its account row if the shortcut is unavailable. The
 Account tab returns to the regular account controls, and a retained switch
@@ -1056,8 +1064,10 @@ appearance, collection and source controls, along with the kae locations. Keep
 collection progress and warnings in the management header. During switch Apply,
 a blocked Quit opens Account and prioritizes operation feedback.
 
-The bound directories of the inventory are always listed, as one table under
-the heading 「作業先の固定（N 件）」 (Project bindings, with the count). The
+The bound directories of the inventory are always listed, as one table in a
+panel headed 「作業先の固定（N 件）」 (Project bindings, with the count), the
+same panel as the Account tab's account states. An inventory with no binding
+keeps the heading alone. The
 columns are Project, Account, Mode and Store, plus an Actions column when a row
 has an action. A connected row's action is 「この作業先を選択」 (Choose this
 project), whose accessible name includes the full directory path; the selected
@@ -1148,8 +1158,10 @@ available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.
 The Tool tab keeps the current global selection and directory availability visible.
 Global selection and projects explains how project bindings and running sessions
-relate to the global selection. Locations and reading time opens the full paths,
-original scope and timestamp. If selection changes, keep the warning, original scope and time visible with
+relate to the global selection. The refresh action of the tool directories sits
+at the end of their heading line. Locations and reading time opens the full paths,
+original scope and timestamp. A location shows its source, mode, account and
+applicability on a line of their own only when the CLI reports one of them. If selection changes, keep the warning, original scope and time visible with
 the results. Fictional Claude paths open from the Tool directories disclosure.
 
 ## Japanese text

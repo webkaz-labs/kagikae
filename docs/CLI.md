@@ -2353,10 +2353,11 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   in again; the watch does not.
 
 Warnings do not change the exit code. One names the time until which the login works, the
-`access_expires_at` of the report: whenever kae will not renew the login, because login
-maintenance is off or the account has no login it can renew, with the commands to go on
-after that time ([Renew the login of an account's app](#renew-the-login-of-an-accounts-app));
-otherwise when it ends within 24 hours. One says that
+`access_expires_at` of the report. When login maintenance cannot renew the login, it names
+the commands to go on after that time
+([Renew the login of an account's app](#renew-the-login-of-an-accounts-app)); when
+maintenance could but is off, it names `kae relogin --automatic enable`; otherwise it
+appears only when the login ends within 24 hours. One says that
 Computer Use in one of two open ChatGPT apps can act through the other and leave
 "Stop Using" in the menu bar (openai/codex#67064). The first open adds that the app has its own history and permissions, such
 as controlling the Mac, and that after an app update ChatGPT may reopen with the
@@ -2372,8 +2373,8 @@ state the account's shared-config login is in:
 
 | Shared-config login | Commands |
 |---|---|
-| none, because the account was only added | `kae run codex <account>`, which creates it as a copy of the saved login, quit Codex, then the two `--browser-login` commands of the next row |
-| kae cannot verify that it is independent | `kae relogin codex <account> --browser-login prepare`, then `kae relogin codex <account> --browser-login apply` |
+| none, because the account was only added | `kae run codex <account>`, which creates it as a copy of the saved login, quit Codex, then the two `--browser-login` commands of the next row. When it exits `3` because the saved login has expired and the real Codex home has a newer one, go on with those two all the same |
+| kae cannot verify that it is independent, or it is not a plain ChatGPT login | `kae relogin codex <account> --browser-login prepare`, then `kae relogin codex <account> --browser-login apply` |
 | a copy of the saved login or of the one in the real Codex home, signed out, expired without a refresh token, or independent | `kae relogin codex <account>` |
 | kae cannot verify the store, or it holds another account's login | `kae add --restore codex <account>`, or `kae relogin codex` for the active account; both renew the saved login instead |
 

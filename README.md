@@ -227,19 +227,19 @@ account, `kae use` counts the open codex terminals outside the managed daemon, w
 keep the account they started with. One moves to the live account when you exit it
 once its turn ends and, in the same directory, run
 `codex --no-daemon resume <session-id>`. A terminal started with `kae run` is
-counted apart and keeps its account as intended. When kae cannot count, and after `kae add` and `kae rollback`, a fixed warning says
-that such sessions may keep using the previous account ([docs/CLI.md](docs/CLI.md) § kae use Semantics,
-§ kae add Semantics). The ChatGPT desktop app may also keep using its previous
-account. When the command changes codex's account and the app is running (macOS), kae
-asks on the terminal whether to quit and relaunch it, default No, because tasks
-running in it are interrupted. `--yes` answers yes without asking, so a script that
-already passes `--yes` quits a running app. `--no-restart`, the enter hook and
-`--dry-run` leave the app running with a warning or a plan, even with `--yes`, and so
-does a run without a terminal or with `--json` unless it passes `--yes`. `kae doctor`
-warns when codex has moved the daemon's socket where a switch cannot find it, and
-`kae doctor --yes` also when the daemon holds another account than the live
-credential or none, or when kae cannot read which one it holds; doctor itself
-never restarts it.
+counted apart and keeps its account as intended. When kae cannot count, and after
+`kae add` and `kae rollback`, a fixed warning says that such sessions may keep using
+the previous account ([docs/CLI.md](docs/CLI.md) § kae use Semantics, § kae add
+Semantics). The ChatGPT desktop app may also keep using its previous account. When the
+command changes codex's account and the app is running (macOS), kae asks on the
+terminal whether to quit and relaunch it, default No, because tasks running in it are
+interrupted. `--yes` answers yes without asking, so a script that already passes
+`--yes` quits a running app. `--no-restart`, the enter hook and `--dry-run` leave the
+app running with a warning or a plan, even with `--yes`, and so does a run without a
+terminal or with `--json` unless it passes `--yes`. `kae doctor` warns when codex has
+moved the daemon's socket where a switch cannot find it, and `kae doctor --yes` also
+when the daemon holds another account than the live credential or none, or when kae
+cannot read which one it holds; doctor itself never restarts it.
 
 `kae use` backs up the live artifacts it is about to change; `kae rollback`
 restores a selected restorable global backup. `kae use --dry-run` previews its
@@ -499,9 +499,10 @@ completion loaders above; add the rc line for `kae cd`. To write a completion fi
 by hand, use `kae completion zsh --no-function > ~/.zfunc/_kae` (the completion
 alone).
 
-Keep launching the official `claude` and `codex` commands for everyday use: they
-follow the account `kae use` selected. A `codex --no-daemon` session keeps the
-account it started with.
+Keep launching the official `claude` and `codex` commands for everyday use. `claude`
+follows the account `kae use` selected, and so does `codex` while its
+`daemon_auto_start` is on. A Codex session outside the managed daemon
+(`--no-daemon`, or automatic start off) keeps the account it started with.
 See [Ordinary claude and codex launches](docs/CLI.md#ordinary-claude-and-codex-launches).
 
 …or install a completion file:

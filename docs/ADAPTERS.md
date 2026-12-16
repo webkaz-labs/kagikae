@@ -1819,9 +1819,9 @@ Other readers treat the reference as kae's generated content:
   selected one, or an account with no selected managed login, as
   `managed_binding`;
 - the statusline takes a Claude process whose credential variable equals the
-  reference, or the value the `real-home` record says it replaced, with no isolation variable, as the ordinary global
-  Claude, not as a bound shell: a running Claude keeps the replaced value until
-  its next turn;
+  reference, or the value the `real-home` record says it replaced, with no isolation
+  variable, as the ordinary global Claude, not as a bound shell: a running Claude
+  keeps the replaced value until its next turn;
 - `kae account rm claude <account>` refuses (exit `10`, not bypassed by
   `--force`) while the readable reference or its record names the account;
   switching the global login to another account or removing the entry by hand

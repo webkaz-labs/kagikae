@@ -856,24 +856,24 @@ kae verifies both variables before using them to select a login target.
 **Keychain access before a Claude launch.** On macOS, when Claude's credential
 lives in the Keychain (the default driver), every kae launch of Claude — `-s`,
 `-i`, `--shared-config` including a managed login, and the login flows of
-`kae add`, `kae add --restore` and `kae relogin` — first checks once whether the login Keychain can be used without a dialog:
-`security show-keychain-info`, bounded to one second, before any backup or
-state change. `kae relogin claude <account> --scope shared-config`, whose
-managed login does not use the login Keychain from this terminal, is not
-checked. Exit 36 ("User interaction is not allowed") means this terminal's
-session cannot use the Keychain — one started from ssh or mosh, for example —
-and Claude would run on a plaintext fallback instead
+`kae add`, `kae add --restore` and `kae relogin` — first checks once whether the login
+Keychain can be used without a dialog: `security show-keychain-info`, bounded to one
+second, before any backup or state change. `kae relogin claude <account> --scope
+shared-config`, whose managed login does not use the login Keychain from this
+terminal, is not checked. Exit 36 ("User interaction is not allowed") means this
+terminal's session cannot use the Keychain — one started from ssh or mosh, for example
+— and Claude would run on a plaintext fallback instead
 ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). Kae then starts
 nothing and exits `10` with reason `keychain_unavailable`, asking for a
 terminal in the macOS login session, such as one inside a terminal server started
-from the desktop. An ordinary `claude` does not pass this check; its statusline
-warns instead (§ Claude statusline input).
-Any other failure of the check, a timeout included, is reported on stderr and the launch proceeds: it does not prove the
-Keychain unusable. Such a failure is kept for this session as long as the
-statusline's answer (§ Claude statusline input), so a launch within that time
-repeats the warning without asking again. `--env` launches, the file driver
-and other platforms skip the check. The result also refreshes the cached answer
-the statusline warning reads.
+from the desktop. An ordinary `claude` does not pass this check; with
+`kae statusline claude` set as its statusline, that warns instead (§ Claude
+statusline input). Any other failure of the check, a timeout included, is reported on
+stderr and the launch proceeds: it does not prove the Keychain unusable. Such a
+failure is kept for this session as long as the statusline's answer (§ Claude
+statusline input), so a launch within that time repeats the warning without asking
+again. `--env` launches, the file driver and other platforms skip the check. The
+result also refreshes the cached answer the statusline warning reads.
 
 **Moving the plaintext fallback.** When the check of that launch answers that the
 Keychain is usable, the launch then looks at each file the `plaintext_fallback`
@@ -930,21 +930,26 @@ a saved session's account, see [Resume a conversation under another account](#re
 
 ### Ordinary claude and codex launches
 
-Start `claude` and `codex` by name for everyday use: they follow the account
-`kae use` selected without a kae launcher in front. An open Claude conversation
-uses the new account from its next turn, unless it stops at Claude's account
-choice. A Codex session on the managed daemon moves too, because kae restarts the
-daemon after the switch (§ kae use Semantics). An ordinary `codex` goes through that
-daemon while Codex's `daemon_auto_start` is on, as
+Start `claude` and `codex` by name for everyday use. `claude` follows the account
+`kae use` selected without a kae launcher in front, and so does a `codex` that goes
+through the managed daemon. An open Claude conversation uses the new account from its
+next turn, unless it stops at Claude's account choice. A Codex session on the managed
+daemon moves too, because kae restarts the daemon after the switch (§ kae use
+Semantics). An ordinary `codex` goes through that daemon while Codex's
+`daemon_auto_start` is on, as
 [observed on codex-cli 0.177.3](ACCEPTANCE.md#codex-direct-sessions-across-a-shared-switch-2026-12-16).
-A `codex --no-daemon` session keeps the account it started with: exit it once its
-turn ends and, in the same directory, run `codex --no-daemon resume <session-id>`.
+A Codex session outside the managed daemon (`--no-daemon`, or automatic start off) keeps
+the account it started with: exit it once its turn ends and, in the same directory,
+run `codex --no-daemon resume <session-id>`.
 
 A bound directory or an independent home keeps its own selection in a shell where
 mise has loaded it. To keep one launch on a named account whatever `kae use`
-selects, use `kae run <tool> <account>`;
-`kae relogin <tool> <account> --scope shared-config` prepares or renews the managed
-login it uses. An app started outside the shell uses its own authentication route.
+selects, use `kae run <tool> <account>`. For Claude,
+`kae relogin claude <account> --scope shared-config` signs in to the managed login it
+uses, the first time and later. For Codex, the first `kae run codex <account>` creates
+the private store from the saved login, and `kae relogin codex <account>` renews it
+afterwards; before the store exists it exits `7`. An app started outside the shell
+uses its own authentication route.
 
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;
@@ -1024,16 +1029,16 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   starts or checks on its own (a launch of another account, an isolated run, a
   relogin) is the real one and does not carry the outer run's login. A child such a
   command starts (the child of a run, the executor of a terminal-local Codex
-  connection, the editor of `kae edit`) gets the mark and the entry back while the run is still running, unless that command points claude at a
-  login of its own (a claude target or a claude launch), whose mark then applies:
-  a nested `kae run -s codex <account> -- zsh` hands them on, so a
-  `claude` started below it still runs on the run's login. A Codex app server that kae shares between terminals does not take them,
-  since they would reach the other terminals' sessions: an interactive `codex` on
-  the shared connection (not terminal-local, as with `tools.codex.terminal_local =
-  "never"` or a Codex before 0.172.0) runs its commands in that server, so a
-  `claude` they start runs on the login the real user settings name. On the
-  terminal-local connection each terminal's executor runs them and takes the mark.
-  kae changes no
+  connection, the editor of `kae edit`) gets the mark and the entry back while the run
+  is still running, unless that command points claude at a login of its own (a claude
+  target or a claude launch), whose mark then applies: a nested `kae run -s codex
+  <account> -- zsh` hands them on, so a `claude` started below it still runs on the
+  run's login. A Codex app server that kae shares between terminals does not take
+  them, since they would reach the other terminals' sessions: an interactive `codex`
+  on the shared connection (not terminal-local, as with `tools.codex.terminal_local =
+  "never"` or a Codex before 0.172.0) runs its commands in that server, so a `claude`
+  they start runs on the login the real user settings name. On the terminal-local
+  connection each terminal's executor runs them and takes the mark. kae changes no
   global `PATH` or shell configuration: only the child's environment carries the
   entry, and a `claude` child gets it too, so a `claude` its tools start runs on the
   same login. With no `claude` on `PATH` kae adds no entry; when mise cannot resolve
@@ -1043,25 +1048,24 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the entry) still inherits the child's `CLAUDE_CONFIG_DIR` and
   `CLAUDE_SECURESTORAGE_CONFIG_DIR`, so it runs in the login's directory on the
   run's login. With the user's own `CLAUDE_CONFIG_DIR`, or once a process removes
-  those variables, it runs on the login the real user settings name. Under
-  the user's own `CLAUDE_CONFIG_DIR` kae does not prepare the login's directory, so a `claude`
-  the entry starts there after a process removed that value runs without the
-  shared links. A wrapper `claude` ahead of the real one on `PATH`
-  is what kae resolves as the real `claude`, so when it starts `claude` by name
-  again, even after it removes its own directory from `PATH`, the entry starts the
-  wrapper again each time until the 16-entry stop; such a wrapper has to start the
-  real `claude` by its path. A bypass is not detected while it runs.
-  Claude records the account it runs on in the `.claude.json` of its configuration
-  directory: on 2026-12-15 the `claude -p` child of a `kae run -s claude <account>`
-  that used the real home rewrote `oauthAccount` in `~/.claude.json` to that
-  account while it ran. kae therefore never writes back `~/.claude.json` after a
-  run in the login's directory: a change there during the run comes from another
-  process, such as a `/login` in another terminal, and stays. With the user's own
-  `CLAUDE_CONFIG_DIR`, the record in that directory, which ordinary Claude reads
-  too, is the run's to put back: when it changed during the run, kae writes it back
-  as below and warns after the child that `claude` records there the account it
-  runs on, so the run's `claude` most likely changed it. The warning does not
-  change the exit code.
+  those variables, it runs on the login the real user settings name. Under the user's own
+  `CLAUDE_CONFIG_DIR` kae does not prepare the login's directory, so a `claude` the
+  entry starts there after a process removed that value runs without the shared links.
+  A wrapper `claude` ahead of the real one on `PATH` is what kae resolves as the real
+  `claude`, so when it starts `claude` by name again, even after it removes its own
+  directory from `PATH`, the entry starts the wrapper again each time until the
+  16-entry stop; such a wrapper has to start the real `claude` by its path. A bypass
+  is not detected while it runs. Claude records the account it runs on in the
+  `.claude.json` of its configuration directory: on 2026-12-15 the `claude -p` child
+  of a `kae run -s claude <account>` that used the real home rewrote `oauthAccount` in
+  `~/.claude.json` to that account while it ran. kae therefore never writes back
+  `~/.claude.json` after a run in the login's directory: a change there during the run
+  comes from another process, such as a `/login` in another terminal, and stays. With
+  the user's own `CLAUDE_CONFIG_DIR`, the record in that directory, which ordinary
+  Claude reads too, is the run's to put back: when it changed during the run, kae
+  writes it back as below and warns after the child that `claude` records there the
+  account it runs on, so the run's `claude` most likely changed it. The warning does
+  not change the exit code.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
   `kae relogin claude <account>`, as a switch does. kae checks
@@ -1539,12 +1543,12 @@ Discovery covers those directories, the supported completion locations, the
 global mise config, `conf.d/kagikae.toml`, the `claude` and `codex` shell aliases an
 earlier kae registered in mise's global `config.local.toml` or
 `conf.d/kagikae-shared-login.toml` (`kind: "mise_shell_aliases"`), and the
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` entry kae wrote into the real Claude user settings (`kind: "claude_user_settings"`,
-an `edit` that removes only that entry; a value kae did not write is left
-alone, [ADAPTERS.md](ADAPTERS.md#user-settings-reference)). After that edit a new
-ordinary `claude` reads the default login item again, which kae no longer keeps
-current once `kae use` points at managed logins, and a running Claude keeps the
-last value until it restarts; the `real-home` record and kae's copies in its
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` entry kae wrote into the real Claude user settings
+(`kind: "claude_user_settings"`, an `edit` that removes only that entry; a value kae
+did not write is left alone, [ADAPTERS.md](ADAPTERS.md#user-settings-reference)).
+After that edit a new ordinary `claude` reads the default login item again, which kae
+no longer keeps current once `kae use` points at managed logins, and a running Claude
+keeps the last value until it restarts; the `real-home` record and kae's copies in its
 configuration directories stay with the rest of kae's data. Exact generated content is eligible
 for removal; modified, symlinked, missing-directory or inaccessible targets remain
 unresolved. Unregistered projects and custom shell rc code require manual inspection.

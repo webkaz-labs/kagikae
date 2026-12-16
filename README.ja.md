@@ -334,8 +334,9 @@ kae completion zsh --install
 補完ファイルを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` の
 ように `--no-function` を付けます。登録済みファイルの更新は `kae completion --refresh` です。
 
-普段は公式の `claude` と `codex` をそのまま起動します。どちらも `kae use` で選んだアカウントに従います。
-`codex --no-daemon` のセッションは、起動時のアカウントのまま動きます。
+普段は公式の `claude` と `codex` をそのまま起動します。`claude` は `kae use` で選んだアカウントに従います。
+`codex` も、Codex の設定 `daemon_auto_start` が有効なら従います。管理デーモンを通らない codex のセッション
+（`--no-daemon`、または自動起動が無効）は、起動時のアカウントのまま動きます。
 [普段の claude と codex の起動](docs/GUIDE.ja.md#普段の-claude-と-codex-の起動)
 
 ## 既存Codexセッションの参照

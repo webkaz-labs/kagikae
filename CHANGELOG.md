@@ -3,14 +3,20 @@
 ## Unreleased
 
 - Removed: `kae mise shared-login`, `kae completion <shell> --shared-login` and
-  `kae run --current`. Start `claude` and `codex` by name; they follow `kae use`.
-  Aliases registered earlier now stop every `claude` and `codex` in a mise shell,
-  so run `kae mise shared-login disable` before you upgrade, or afterwards delete
-  the lines from `# >>> kae mise shared-login >>>` to
-  `# <<< kae mise shared-login <<<` in `config.local.toml` of mise's global
-  directory (`MISE_CONFIG_DIR`, by default `~/.config/mise`), and
+  `kae run --current`. Start `claude` and `codex` by name: `claude` follows
+  `kae use`, and so does `codex` while its `daemon_auto_start` is on. A Codex
+  session outside the managed daemon (`--no-daemon`, or automatic start off)
+  keeps the account it started with. Only builds made before this release had
+  these commands. Aliases such a build registered now stop every `claude` and
+  `codex` in a mise shell, so run `kae mise shared-login disable` before you
+  upgrade, or afterwards delete the lines from
+  `# >>> kae mise shared-login >>>` to `# <<< kae mise shared-login <<<` in
+  `config.local.toml` of mise's global directory (`MISE_CONFIG_DIR`, or
+  `$XDG_CONFIG_HOME/mise`, by default `~/.config/mise`), and
   `conf.d/kagikae-shared-login.toml` there if it exists, then open a new shell.
-  In a shell startup file, drop `--shared-login` from the `kae completion` line.
+  `kae uninstall` removes only those registrations; delete the same aliases
+  written by hand yourself. In a shell startup file, drop `--shared-login` from
+  the `kae completion` line.
 - A `kae use` that changes codex's account counts the open codex terminals
   outside the managed daemon, which keep the account they started with, and
   says how to move one, in place of the fixed warning. The `session` item of

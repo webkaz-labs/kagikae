@@ -400,9 +400,8 @@ account's credential store, so one refresh rotates the copy they all read; the
 verified adoption across separate configuration directories. After
 enrollment, `kae run --shared-config` uses the selected native generation as its
 configuration directory, and the managed renewal action replaces only that
-generation's item.
-The two groups remain separate stores with independent renewal. Within the
-pinned group, a stock `/login` or `/logout` in one directory replaces the
+generation's item. The two groups remain separate stores with independent renewal.
+Within the pinned group, a stock `/login` or `/logout` in one directory replaces the
 credential the others read while each keeps its own cached profile, and
 `claude auth status` reports that profile rather than the credential owner.
 Routing separate-profile launches to the selected generation would extend this

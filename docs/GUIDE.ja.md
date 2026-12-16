@@ -583,21 +583,26 @@ Claude のグローバルの専用ホームが管理ログインを参照して�
 
 ### 普段の claude と codex の起動
 
-普段は `claude` と `codex` をそのまま起動します。どちらも `kae use` で選んだアカウントに従うので、
-kae を経由して起動する必要はありません。
+普段は `claude` と `codex` をそのまま起動します。`claude` は `kae use` で選んだアカウントに従い、`codex` も
+管理デーモンを通れば従うので、kae を経由して起動する必要はありません。
 
 - 開いている Claude の会話は、次のターンから新しいアカウントで動きます。会話を始めたアカウントと違うため、
   Claude が送信の前にアカウント選択を出して止まることがあります。
 - `codex` は、Codex の設定 `daemon_auto_start` が有効なら管理デーモンにつながります。切替の後に kae が
   デーモンを再起動するので、開いている会話も次のターンから新しいアカウントで動きます
   （[codex-cli 0.177.3 での観測](ACCEPTANCE.md#codex-direct-sessions-across-a-shared-switch-2026-12-16)）。
-- `codex --no-daemon` のセッションは切替に従わず、起動時のアカウントのまま動きます。ターンが終わってから終了し、
-  同じディレクトリで `codex --no-daemon resume <session-id>` を実行してください。
+- 管理デーモンを通らない codex のセッション（`--no-daemon`、または自動起動が無効）は切替に従わず、
+  起動時のアカウントのまま動きます。ターンが終わってから終了し、同じディレクトリで
+  `codex --no-daemon resume <session-id>` を実行してください。
 
 有効なディレクトリ固定と独立モードでは、そちらの選択が使われます。設定が未反映なら、mise を有効にしてから
 対象ディレクトリに入り直してください。切替に関係なく 1 回の起動だけアカウントを固定するには
-`kae run <tool> <account>` を使います。その起動が使う認証の初回のログインと再ログインは
-`kae relogin <tool> <account> --scope shared-config` で行います。
+`kae run <tool> <account>` を使います。その起動が使う認証は、ツールごとに次のように用意します。
+
+- Claude は、初回のログインも再ログインも `kae relogin claude <account> --scope shared-config` で行います。
+- Codex は、初回の `kae run codex <account>` が保存済みのログインから専用のストアを作ります。
+  `kae relogin codex <account>` はその後の更新に使います。ストアができる前に実行すると、終了コード 7 で止まります。
+
 アプリから直接起動したセッションは、アプリ側の認証経路を使います。
 
 ## mise と補完の設定
@@ -801,7 +806,8 @@ macOS でキーチェーンに認証を置いている場合、kae から Claude
 使えない場合（ssh や mosh から起動したセッションなど）は起動せず、理由
 `keychain_unavailable` で終了コード 10 を返します。macOS のログインセッションの端末
 （デスクトップで起動した端末サーバーの中の端末など）から起動し直してください。
-普段どおりに起動した `claude` はこの確認を通りません。`kae statusline claude` は、平文の認証ファイルがあるときや
+普段どおりに起動した `claude` はこの確認を通りません。
+Claude のステータスラインに `kae statusline claude` を設定している場合は、平文の認証ファイルがあるときや
 キーチェーンを使えないときに、Claude の画面のステータスラインに短い警告を表示します。
 独自の statusline スクリプトから警告だけを表示するには、同じ入力で
 `kae statusline claude --warning-only` を実行します。記録は通常と同じで、警告がなければ何も出力しません。

@@ -4306,8 +4306,13 @@ output. Use `--account` by itself as the selector.
 
 The schema-version-1 `quota_saved_account_report` contains `tool`, `account`,
 `status`, `evaluated_at`, and the same `windows` fields as the tool-wide list.
-It reads saved provider responses tied to the current registration. The
-stored request-start time is `observed_at` when present. The client receipt
+Claude uses verified saved provider responses. Codex uses saved-login responses
+from `quota watch` and verified App Server receipts, tied to the current
+registration. A Codex HTTP listing cache entry without a receipt time can
+come from either a saved or a live login. Such a reading alone yields
+`unknown` with no windows.
+
+The stored request-start time is `observed_at` when present. The client receipt
 time is `received_at`, and the time of this command’s evaluation is
 `evaluated_at`. For App Server receipts with only a receipt time,
 `observed_at` is omitted.
@@ -4319,7 +4324,8 @@ time is `received_at`, and the time of this command’s evaluation is
 | `unavailable` | No saved response or current window was found. |
 | `unknown` | Ownership or time could not be confirmed for a saved value. |
 
-An absent or elapsed window is omitted. An unreadable or invalid saved source
+An absent or elapsed window is omitted. A saved window must contain a numeric
+usage percentage between 0 and 100. An unreadable or invalid saved source
 returns a JSON error with a nonzero exit code. An unregistered account exits
 `7` (`not_found`). This route reads neither credentials nor history and makes
 no provider request or storage changes.

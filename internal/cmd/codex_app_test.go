@@ -107,7 +107,11 @@ func onlyCodexAppHome(t *testing.T, app *App) codexAppHome {
 
 func TestAppOpenStartsTheAppOnItsOwnHome(t *testing.T) {
 	app, chatGPT := codexAppFixture(t)
-	for _, name := range codexAppUnsetEnv {
+	// Written out here, so that one dropped from kae's list is missed.
+	for _, name := range []string{
+		"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", "CODEX_REVOKE_TOKEN_URL_OVERRIDE",
+		"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
+	} {
 		t.Setenv(name, "env-canary")
 	}
 	code, stdout, stderr := runApp(t, app, "open", "codex", "side")
@@ -121,7 +125,7 @@ func TestAppOpenStartsTheAppOnItsOwnHome(t *testing.T) {
 		"-n", "-b", chatGPTBundleID,
 		"--env", "CODEX_HOME=" + home.home(),
 		"--env", "CODEX_ELECTRON_USER_DATA_PATH=" + home.userData(),
-		"--env", "CODEX_REVOKE_TOKEN_URL_OVERRIDE=http://127.0.0.1:9/kae-no-revoke",
+		"--env", "CODEX_REVOKE_TOKEN_URL_OVERRIDE=https://127.0.0.1:9/kae-no-revoke",
 		"--args", "--user-data-dir=" + home.userData(),
 	}
 	if len(chatGPT.opens) != 1 || !reflect.DeepEqual(chatGPT.opens[0], want) {

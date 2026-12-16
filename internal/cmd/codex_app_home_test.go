@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -123,6 +124,7 @@ func TestCodexAppProcessReadsTheAppsOwnLock(t *testing.T) {
 
 const codexAppFixtureConfig = `# my settings
 model = "fixture-model"
+sqlite_home = "/home-of-user/databases"
 notify = ["/home-of-user/.codex/computer-use/Notifier.app/Contents/MacOS/notifier", "turn-ended"]
 
 [mcp_servers.node_repl]
@@ -151,7 +153,7 @@ func TestCodexAppConfigLeavesOutOnlyWhatTheAppWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, gone := range []string{"computer-use", "NODE_REPL_TRUSTED", "bundled", `CODEX_HOME = "/Users`} {
+	for _, gone := range []string{"computer-use", "NODE_REPL_TRUSTED", "bundled", "sqlite_home", `CODEX_HOME = "/home-of-user`} {
 		if strings.Contains(string(got), gone) {
 			t.Errorf("%q is still there:\n%s", gone, got)
 		}
@@ -161,16 +163,22 @@ func TestCodexAppConfigLeavesOutOnlyWhatTheAppWrites(t *testing.T) {
 			t.Errorf("%q is gone:\n%s", kept, got)
 		}
 	}
-	for name, tc := range map[string]struct{ in, want string }{
+	// want is the whole document that stays, decoded without kae's own list.
+	type table = map[string]any
+	keptEnv := table{"mcp_servers": table{"node_repl": table{"env": table{"KEPT": "b"}}}}
+	for name, tc := range map[string]struct {
+		in   string
+		want table // nil: the text stays as it is
+	}{
 		"the user's own notify": {in: "notify = [\"/usr/local/bin/my-notify\"]\n"},
 		"nothing to leave out":  {in: "model = 'x'   # spacing kept\n"},
 		"inline table": {
-			in:   "[mcp_servers.node_repl]\nenv = { CODEX_HOME = \"/a\", KEPT = \"b\" }\n",
-			want: `KEPT = "b"`,
+			in:   "[mcp_servers.node_repl]\nenv = { CODEX_HOME = \"/a\", NODE_REPL_TRUSTED_SERVICES = \"c\", KEPT = \"b\" }\n",
+			want: keptEnv,
 		},
 		"dotted keys": {
 			in:   "mcp_servers.node_repl.env.CODEX_HOME = \"/a\"\nmcp_servers.node_repl.env.KEPT = \"b\"\nmarketplaces.x.source = \"/h/.tmp/bundled-marketplaces/x\"\nmarketplaces.x.source_type = \"local\"\n",
-			want: `KEPT = "b"`,
+			want: keptEnv,
 		},
 	} {
 		got, err := codexAppConfig([]byte(tc.in))
@@ -178,15 +186,15 @@ func TestCodexAppConfigLeavesOutOnlyWhatTheAppWrites(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if tc.want == "" && string(got) != tc.in {
-			t.Errorf("%s: changed to %q", name, got)
+		if tc.want == nil {
+			if string(got) != tc.in {
+				t.Errorf("%s: changed to %q", name, got)
+			}
+			continue
 		}
-		var decoded map[string]any
-		if _, err := toml.Decode(string(got), &decoded); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-		if left, err := codexAppOwnKeys(got); err != nil || len(left) != 0 || !strings.Contains(string(got), tc.want) {
-			t.Errorf("%s: left %v, %v in %q", name, left, err, got)
+		var decoded table
+		if _, err := toml.Decode(string(got), &decoded); err != nil || !reflect.DeepEqual(decoded, tc.want) {
+			t.Errorf("%s: left %v, %v in %q", name, decoded, err, got)
 		}
 	}
 }
@@ -216,6 +224,13 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 	}
 	if got := prepare(); got != constants.AppConfigCopied {
 		t.Fatalf("first copy = %s", got)
+	}
+	var written struct {
+		SQLiteHome string `toml:"sqlite_home"`
+		Model      string `toml:"model"`
+	}
+	if _, err := toml.Decode(readFile(t, private), &written); err != nil || written.SQLiteHome != home.home() || written.Model != "fixture-model" {
+		t.Errorf("the app's settings = %+v, %v", written, err)
 	}
 	for name, linked := range map[string]bool{"AGENTS.md": true, "skills": true, "sessions": false, "archived_sessions": false, codexSharedConfigFile: false} {
 		info, err := os.Lstat(filepath.Join(home.home(), name))

@@ -21,8 +21,9 @@ import (
 const (
 	// codexAppNoRevokeURL is where the app sends the revocation of its logout:
 	// a closed port of this Mac, so a logout deletes the app's copy and leaves
-	// the saved login valid.
-	codexAppNoRevokeURL = "http://127.0.0.1:9/kae-no-revoke"
+	// the saved login valid. It is https because the app uses the user's HTTP
+	// proxy for it, which would get the token in plain text.
+	codexAppNoRevokeURL = "https://127.0.0.1:9/kae-no-revoke"
 	// codexAppExpiryNotice is how close to its end a login copy gets a warning.
 	codexAppExpiryNotice = 24 * time.Hour
 	codexAppStartWait    = 15 * time.Second
@@ -31,9 +32,9 @@ const (
 )
 
 // codexAppUnsetEnv is the part of kae's environment that would change which
-// home or login an app started from it uses.
+// home, conversation database or login an app started from it uses.
 var codexAppUnsetEnv = []string{
-	"CODEX_HOME", "CODEX_ELECTRON_USER_DATA_PATH", "CODEX_REVOKE_TOKEN_URL_OVERRIDE",
+	"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", "CODEX_REVOKE_TOKEN_URL_OVERRIDE",
 	"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
 }
 

@@ -22,7 +22,7 @@ import (
 
 // codexAppConfigVersion changes the digest when kae starts to leave out other
 // settings, so every app home gets a new copy.
-const codexAppConfigVersion = "1"
+const codexAppConfigVersion = "2"
 
 const codexAppPreviousConfig = codexSharedConfigFile + ".previous"
 
@@ -73,7 +73,8 @@ func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, err
 // codexAppConfig is the user's config.toml without the settings the ChatGPT app
 // writes with paths of its own Codex home: its Computer Use notifier, three
 // variables of its node_repl server and the marketplaces it unpacks there. The
-// app adds its own again. Everything else, the user's own notify included, stays.
+// app adds its own again. sqlite_home goes too: prepareCodexAppHome names the
+// app's own. Everything else, the user's own notify included, stays.
 func codexAppConfig(content []byte) ([]byte, error) {
 	keys, err := codexAppOwnKeys(content)
 	if err != nil || len(keys) == 0 {
@@ -104,6 +105,7 @@ func codexAppConfig(content []byte) ([]byte, error) {
 // app that wrote them.
 func codexAppOwnKeys(content []byte) ([][]string, error) {
 	var config struct {
+		SQLiteHome any `toml:"sqlite_home"`
 		Notify     any `toml:"notify"`
 		MCPServers map[string]struct {
 			Env map[string]any `toml:"env"`
@@ -116,6 +118,9 @@ func codexAppOwnKeys(content []byte) ([][]string, error) {
 		return nil, errf(constants.ExitUnsafeRefused, "kae cannot read config.toml")
 	}
 	var keys [][]string
+	if config.SQLiteHome != nil {
+		keys = append(keys, []string{"sqlite_home"})
+	}
 	if command, ok := config.Notify.([]any); ok && len(command) > 0 {
 		if program, ok := command[0].(string); ok && strings.Contains(program, "/computer-use/") {
 			keys = append(keys, []string{"notify"})
@@ -184,7 +189,13 @@ func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, set
 	if err := root.Rename(codexSharedConfigFile, codexAppPreviousConfig); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	if err := patch.WriteFileAtomicRoot(root, codexSharedConfigFile, settings.content, 0o600); err != nil {
+	// Codex keeps its conversation database in sqlite_home, and a value here
+	// outranks the CODEX_SQLITE_HOME that a login shell can still give the app.
+	content, err := toml.Marshal(map[string]string{"sqlite_home": home.home()})
+	if err != nil {
+		return "", err
+	}
+	if err := patch.WriteFileAtomicRoot(root, codexSharedConfigFile, append(content, settings.content...), 0o600); err != nil {
 		return "", err
 	}
 	home.record.ConfigDigest = settings.digest

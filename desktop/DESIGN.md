@@ -1078,8 +1078,8 @@ column titles are laid out the same way. A connected row's action shows
 project) with the full directory path. The selected directory's row, outlined,
 has none because its panel above the table holds its actions. When two records
 name one directory, only the first row's action takes keyboard focus by name.
-The store paths are a column, never hidden: each shows its tool and path under the note that a recorded store's existence is not
-inspected. A connected binding with no recorded store shows 「保存先の記録なし」
+The store paths are a column, never hidden: each shows its tool and path
+under the note that a recorded store's existence is not inspected. A connected binding with no recorded store shows 「保存先の記録なし」
 (No recorded store) in the muted tone, since the CLI simply has none to report.
 The synthetic demo uses the same table without actions, and its absent store is
 a state word 「保存先なし」 (No store) in the warning tier, with the path it would

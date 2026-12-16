@@ -333,11 +333,9 @@ func (a *App) sessionDisclosure(c *ui.Context, key, label string, open *bool) {
 }
 
 // sessionReadingPoints states the two points that change how a session list
-// is read, under a heading: what the list is not filtered by, and that the
-// login of each session is unknown. They stay visible; the supplement below
-// them folds.
-// sessionReadingPoints lists what changes how the list is read; headed is
-// false when a panel around it already carries the heading.
+// is read: what the list is not filtered by, and that the login of each
+// session is unknown. They stay visible; the supplement below them folds.
+// headed is false when a panel around it already carries the heading.
 func (a *App) sessionReadingPoints(c *ui.Context, headed bool) {
 	t := c.Theme()
 	lead, body := "sessionsNoFilterLead", "sessionsNoFilterBody"

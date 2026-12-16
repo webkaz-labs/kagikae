@@ -55,7 +55,7 @@ kagikae/
                           #   extern tree check
     wsrpc/                # minimal WebSocket-over-UDS JSON-RPC client (stdlib only):
                           #   fixed batches and bounded dependent calls; caller allowlists
-    desktopapp/           # darwin desktop-app quit/relaunch by bundle id through runner
+    desktopapp/           # darwin desktop-app query/open/quit/relaunch by bundle id through runner
     testutil/runnertest/  # runner fakes: sequential Expect; legacy Fake and Answer until K7
                           #   (checks name, args, Dir, Env subset, stdin; see
                           #   internal/runner/conformance_test.go); Proc
@@ -601,6 +601,14 @@ their preflight and commit. `--force` on removal changes only its active-account
 guard and never skips this lock. The global acquisition order is isolation
 lifecycle → tool → config → state; commands that do not need an outer lock skip
 it without reversing the order.
+
+The app home of a codex account (`kae app`) has a lock of its own, `codex-app-<account>`.
+`kae app open` and `kae app rm` hold it for the whole command, the start of the app
+included, and take no tool lock, so they do not wait for a Codex renewal. The login
+watch takes it inside the renewal lease and skips the app when it is busy. Account removal and
+rename take it after the tool and config locks, and rename takes both names' locks in
+name order. Codex's own login locks come inside it. `kae app open codex` without an
+account holds `codex-app`, so two of them cannot both start a regular app.
 
 Claude `run -i`, `--shared-config` and a claude `run -s` in the managed login's
 directory take the same per-account credential lease after the lifecycle reader.

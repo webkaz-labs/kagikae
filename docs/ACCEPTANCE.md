@@ -6821,6 +6821,62 @@ foreground focus. Both fixtures reached their planned quit callbacks. The
 test stopped before sending a key, leaving external key delivery and focus
 restoration unverified.
 
+## ChatGPT apps opened by kae
+
+The premises of `kae app` ([CLI.md](CLI.md) § kae app Semantics). Neither trial below ran
+the finished command, and no re-executor in this repository reaches them.
+
+### Login copy without a refresh token — isolated provider (2026-12-17)
+
+Two Codex builds, the app's bundled 0.178.0-alpha.5 and 0.177.3, ran with fictional
+logins against a local provider that stood in for OpenAI, five times per condition.
+Both behaved alike except where noted.
+
+| Condition | Result |
+|---|---|
+| sign out with the copy | the access token was sent for revocation once; no refresh request |
+| sign out, with `other_sessions` in the file | 0.178.0-alpha.5 also sent the other account's refresh token; 0.177.3 did not |
+| sign out, `CODEX_REVOKE_TOKEN_URL_OVERRIDE` at a closed port (Codex CLI only) | nothing reached the provider; the local file was deleted |
+| copy replaced by rename before its last five minutes | no refresh request; the new token was used |
+| copy left into its last five minutes | a refresh was tried, and `account/read` answered "not signed in" while turns still ran |
+| copy expired, then replaced by rename | the next turn worked |
+| copy of another workspace put in its place | not adopted; turns failed |
+| `last_refresh` absent | turns failed |
+
+What the real provider answers to a refresh with an empty token, and whether revoking an
+access token ends the login it came from, was not tried.
+
+### Two apps on one Mac (2026-12-17)
+
+Observed with the ChatGPT app 26.1212.32238 on one macOS machine, by starting it by
+hand the way `kae app open` does.
+
+- With a copy in the ordinary shape (`auth_mode` `chatgpt`) and an empty refresh token,
+  the Local Work executor connected at the first try. A copy in the
+  `chatgptAuthTokens` shape failed six times in a row.
+- `open -n -b com.openai.codex` with `--env` for `CODEX_HOME`,
+  `CODEX_ELECTRON_USER_DATA_PATH` and `CODEX_REVOKE_TOKEN_URL_OVERRIDE`, and
+  `--args --user-data-dir=…`, started the app on that place.
+- Starting it twice on the same place left one window and one process. The PID in
+  `user-data/SingletonLock` was the app's main process.
+- The app wrote the settings left out of its copy (`notify`, `CODEX_HOME`,
+  `NODE_REPL_TRUSTED_*`) with paths of its own home. The real `config.toml` did not
+  change.
+- Replacing the copy by rename while the app was open kept the executor connected.
+- Apps of two accounts were open at the same time.
+- While only such an app ran, `open -b com.openai.codex` created no process and showed
+  its window. The Dock was not tried separately.
+- Control of the Mac by dot asked for permission again in each place.
+- `user-data` came to hold entries without write permission, which an ordinary
+  recursive delete could not remove.
+
+Not yet observed: `kae app open codex` starting the regular app while another runs; whether
+the app writes a bundled marketplace again; whether dot's permission stays with a
+place; which place an app update reopens; whether `SingletonLock` goes away when the app quits; the
+renewal replacing the copy of an open app; sign-out inside the app; and `kae use` with
+such an app open. [ROADMAP.md](ROADMAP.md) § ChatGPT apps of other codex accounts
+tracks them.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

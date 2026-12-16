@@ -196,9 +196,6 @@ func errCodexReloginRunContext() error {
 }
 
 func runManagedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name string) int {
-	if err := app.refuseInsideCodexApp(constants.ToolCodex); err != nil {
-		return finish(opts, err)
-	}
 	if err := app.checkReviewedChromeProfile(ctx, constants.ToolCodex, name); err != nil {
 		return finish(opts, err)
 	}

@@ -53,9 +53,6 @@ func preparedCodexFileIdentity(source *quotaSourceFile, live, capture []byte) pr
 }
 
 func runPreparedCodexRelogin(ctx context.Context, app *App, opts commonOpts, name, action string) int {
-	if err := app.refuseInsideCodexApp(constants.ToolCodex); err != nil {
-		return finish(opts, err)
-	}
 	report, err := app.preparedCodexRelogin(ctx, name, action, codex.VerifyBrowserLogin)
 	if err != nil {
 		return finishWithPreservation(opts, err, report.PreservationID)

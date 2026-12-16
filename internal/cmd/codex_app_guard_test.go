@@ -150,6 +150,20 @@ func TestCommandsRefuseTheCodexHomeOfAnApp(t *testing.T) {
 		})
 	}
 
+	for _, args := range [][]string{
+		{"relogin", "--due", "--dry-run"},
+		{"relogin", "--automatic", "status"},
+		{"relogin", "codex", "side", "--setup-browser", "--dry-run"},
+		{"relogin", "claude", "side", "--dry-run"},
+	} {
+		inside := testAppAtHome(outside.Env.Home, map[string]string{"CODEX_HOME": home.home()})
+		inside.Config = outside.Config
+		_, stdout, stderr := captureBoth(t, func() int { return root(args, func(string) *App { return inside }) })
+		if strings.Contains(stdout+stderr, "outside that app") {
+			t.Errorf("%q is refused: %s", args, stderr)
+		}
+	}
+
 	inside := testAppAtHome(outside.Env.Home, map[string]string{"CODEX_HOME": home.home()})
 	if err := inside.refuseInsideCodexApp(constants.ToolClaude); err != nil {
 		t.Errorf("a claude command is refused too: %v", err)

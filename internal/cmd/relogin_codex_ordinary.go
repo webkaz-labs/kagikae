@@ -113,9 +113,6 @@ func ordinaryCodexReloginUnavailable() *cmdError {
 }
 
 func runOrdinaryCodexBrowserLogin(ctx context.Context, app *App, opts commonOpts, name, action string) int {
-	if err := app.refuseInsideCodexApp(constants.ToolCodex); err != nil {
-		return finish(opts, err)
-	}
 	report, err := app.ordinaryCodexBrowserLogin(ctx, name, action, app.codexBrowserStager(codex.VerifyBrowserLogin, true))
 	if err != nil {
 		return finish(opts, err)

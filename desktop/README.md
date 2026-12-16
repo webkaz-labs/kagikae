@@ -993,7 +993,8 @@ rows as cards. Each row also offers the Overview row's switch action, where the
 Overview row offers it, and the re-login guide. The account chosen in Management
 and the one chosen in Overview are the same: opening Management shows the
 Overview selection, and an account chosen in the table becomes the Overview
-selection at once (not while a switch or another operation runs). A switch that
+selection at once (not while a switch or another operation runs); if Overview's
+filter hides it, Overview shows All. A switch that
 needs its review brings Overview forward on that review from the Account page;
 on another page, **Review in Overview** at the top shows it. The details show the account's state as an icon with its word, the
 tool's recorded global selection, the current quota windows with an action to
@@ -1219,7 +1220,7 @@ macOS の「設定」にある「ウィンドウの背景」で、不透明・�
 「アカウント一覧に戻る」または Escape で元の行に戻ります。幅が狭いときは行をカードに積みます。
 各行には概要の行と同じ切替操作（概要の行に出る場合）と再ログイン案内があります。
 管理画面と概要は選択中のアカウントを共有します。管理画面を開くと概要で選んだアカウントを表示し、
-表で選んだアカウントはその場で概要でも選択されます（切替などの操作中は選べません）。
+表で選んだアカウントはその場で概要でも選択されます（切替などの操作中は選べません）。概要の絞り込みで隠れる場合は「すべて」に戻します。
 アカウントを選んでも、切替の計画が取り消されるだけで、データの取得や切替は行わず、セッション一覧とそのツールはそのまま残ります。
 行の切替で確認が必要なときは、「アカウント」を表示していれば概要が前に出て確認を開きます。ほかのページでは上端の「概要で確認」から開けます。
 詳細は名前・表と同じ認証の語・全体の選択の記録から始まり、利用枠（いまの期間の棒と、概要で履歴と予測を開く操作）、

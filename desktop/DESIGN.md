@@ -921,41 +921,50 @@ color only where the details' re-login key would warn, and a row with no
 warning source never shows a warning. Urgent words carry an icon, never an icon
 alone. The deadline column shows the saved deadline for every tool, or "No
 expiry estimate", in the short form with the exact time as its tooltip and
-accessible description. The table is how the page chooses an account: the
-account cell of each row selects it, says it is selected to assistive
-technology and outlines the row. The selected account is shared with Overview,
-with no state kept between the windows: an entry from Overview opens the
-account selected there, and an account chosen in the table becomes the Overview
-selection at once. The switch result's route to Project and the re-login guides
-keep the account they open with, and while an operation runs neither window
-changes the account (the table's choice is unavailable then). Choosing an
-account leaves the session page, its tool and Project's work in place. Where
-the content has room for the table and the details side by side (the navigation
-rail and a content width of at least 600 points at standard text size), the
-details sit beside the table and focus stays on the row, which also keeps it
-when the window narrows; otherwise choosing opens the details in place of the
-table, focus moves to their heading, and Back (アカウント一覧に戻る) or Escape
-returns to the table with focus on the row. When the latest listing drops the selected
+accessible description.
+
+The table is how the page chooses an account. The account cell of each row
+selects it, says it is selected to assistive technology and outlines the row.
+The table fetches nothing, and choosing a row reads nothing.
+
+The selected account is shared with Overview, with no state kept between the
+windows. An entry from Overview opens the account selected there. An account
+chosen in the table becomes the Overview selection at once; when Overview's
+filter or search hides it, the filter opens All and the search clears, so the
+tool filter never follows the account. The switch result's route to Project and
+the re-login guides keep the account they open with. While an operation runs,
+no window changes the account: entries open their page on the operation's
+account, the table's choice says why it waits, and a listing without the account
+keeps it until the operation ends. Choosing an account leaves the session page,
+its tool and Project's work in place; the management and session reads cover a
+tool and a project, never an account.
+
+Where the content has room for the table and the details side by side (the
+navigation rail and a content width of at least 600 points at standard text
+size), the details sit beside the table and focus stays on the row, also when
+the window narrows. Otherwise choosing opens the details in place of the table,
+focus moves to their heading, and Back (アカウント一覧に戻る) or Escape returns
+to the table with focus on the row. When the latest listing drops the selected
 account, the selection clears and focus moves to the first remaining row of the
-same tool, or the first row. A row offers the Overview row's switch action
-where the Overview row does (the same eligibility and the same
-`startOverviewSwitch` route and conditions). A switch that needs its review
-brings Overview forward on the review while the Account page is shown (hiding
-Management would close another page's work, so another page keeps it and
-shows the notice). While a review is open or a preview runs, the rows' switch
-actions are unavailable and say why (the review in Overview or the preview in
-progress), and a line says that the review is open in Overview with **Review in
-Overview** (概要で確認), which brings it forward: above the account table, or at
-the top of another page. The quota panel's route to Overview waits while that
-review is open. When the re-login
-guide is available for the tool, a re-login guide action, in the warning color where
-the details' key would warn. A Tier 2 row has neither. Beside the details, a
-row leads with its account and its actions on one line, the actions in a column
-of one width in every row, with the state and deadline cells below; the account
-cell then carries the global selection, which that table has no column for. Below the table width
-threshold (narrow windows, enlarged text) rows stack as cards with the same words
-and keys, so nothing scrolls sideways. The table fetches nothing, and choosing
-a row reads nothing.
+same tool, or the first row.
+
+A row offers the Overview row's switch action where the Overview row does, with
+the same eligibility, `startOverviewSwitch` route and conditions. A switch that
+needs its review brings Overview forward on the review while the Account page is
+shown; another page keeps its work and shows the notice, since hiding Management
+would close it. While a review is open or a preview runs, the rows' switch
+actions are unavailable and say why. A line says that the review is open in
+Overview, with **Review in Overview** (概要で確認) to bring it forward, above the
+account table or at the top of another page. The quota panel's route to
+Overview waits while that review is open. When the re-login guide is available
+for the tool, a row also has a re-login guide action, in the warning color where
+the details' key would warn. A Tier 2 row has neither.
+
+Beside the details, the table has two columns: the account cell, which also
+holds the account's state, deadline and global selection on lines of their own
+with the titles the cards use, and the actions, one width in every row. Below
+the table width threshold (narrow windows, enlarged text) rows stack as cards
+with the same words and keys, so nothing scrolls sideways.
 A table row lines its cells up on the middle of the row, so the words and the
 icon actions read as one line. A card titles its deadline and its global
 selection. At standard text size in a window at least 440 points wide, the
@@ -1201,16 +1210,15 @@ ambiguous or a partial inventory has no exact project row.
 Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.
-Existing sessions keeps the tool choice and that tool's session list. Settings
-keeps directory availability visible in the tool directories panel, which shows
-the same tool choice. That choice is Claude or Codex and independent of the
+Existing sessions keeps the tool choice and that tool's session list; the page
+is headed Sessions, since its panel is headed Existing sessions. Settings keeps
+directory availability visible in the tool directories panel, below the same
+tool choice. Both pages put that choice on its own surface above their panels. That choice is Claude or Codex and independent of the
 selected account: an entry from Overview fills in an unset choice with the
 Overview's Claude or Codex filter, Claude when a Claude observation is supplied,
 Codex with a connected CLI, otherwise Claude. The Sessions entry also takes
 the Overview's Claude or Codex filter when one is set. Choosing the tool closes
-that tool's session work and leaves the account's switch in place. A session
-read belongs to the tool and the selected project, not to the selected account.
-Settings' groups are panels with a heading each, as on the other pages. In an account's details, Global selection and projects explains how
+that tool's session work and leaves the account's switch in place. Settings' groups are panels with a heading each, as on the other pages. In an account's details, Global selection and projects explains how
 project bindings and running sessions relate to the global selection. The
 refresh action of the tool directories sits at the end of their heading line. Locations and reading time opens the full paths,
 original scope and timestamp. A location shows its source, mode, account and

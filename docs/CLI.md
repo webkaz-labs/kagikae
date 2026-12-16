@@ -6062,8 +6062,9 @@ running beside it record as before. A temporary interval an earlier kae recorded
 during it from recording until Claude is started again.
 Before writing, the command compares each window's reset time with the
 account's verified provider response for the same capture. When that response
-still has the window open and the callback names a reset more than one second
-apart, the callback is left unattributed: Claude still displays its windows
+still has the window open and the callback names a reset more than one and a
+half seconds apart (the statusline reset tolerance,
+[PRODUCT.md](PRODUCT.md#early-provider-resets)), the callback is left unattributed: Claude still displays its windows
 and the account record is not written. Another account's session that reaches
 this account's scope produces such a callback. An early provider reset leaves
 callbacks display-only until the next verified provider response.
@@ -6153,8 +6154,8 @@ when its reset is unknown. The display uses
 watches that include local usage compare a verified provider receipt with the
 dated, account-owned callback for each still-open window of the same capture.
 They use the newer receipt for its matching window even when the latest
-callback includes both windows. Matching reset times allows one second of
-difference. When that comparison uses a fresh verified receipt newer than the
+callback includes both windows. Matching reset times allows one and a half
+seconds of difference. When that comparison uses a fresh verified receipt newer than the
 callback, the receipt can also show a window whose reset is unknown if the
 callback has no current reading for that window. Such a receipt window
 replaces an elapsed `statusline_fallback` of the same window, so a retained

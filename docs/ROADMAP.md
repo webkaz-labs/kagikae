@@ -872,7 +872,10 @@ below are closed. Open:
 - Accept the Native display on the real machine.
 - Codex compares no rollout or cache reading against the App Server reset.
 - Measure before fixing tolerances, which use the one-second Claude reset
-  tolerance until then: how providers round reset times, whether
+  tolerance (one and a half seconds against a statusline reset) until then:
+  how providers round reset times (on 2026-12-16, one machine's saved Claude
+  provider resets lay from 0.894 s before to 1.003 s after the whole-minute
+  reset its statusline reported), whether
   a window starts at first use or a fixed anchor, whether idle Claude sessions
   resend older `rate_limits` to the statusline, how soon the managed SDK
   reports the new reset, whether a reset ticket moves the reset or only

@@ -158,6 +158,20 @@ const (
 	QuotaStale             QuotaAccountStatus = "stale"
 )
 
+// QuotaSavedStatus describes stored quota evidence without a login decision.
+type QuotaSavedStatus string
+
+func (QuotaSavedStatus) Tokens() []string {
+	return Strings(QuotaSavedAvailable, QuotaSavedStale, QuotaSavedUnavailable, QuotaSavedUnknown)
+}
+
+const (
+	QuotaSavedAvailable   = QuotaSavedStatus(QuotaAvailable)
+	QuotaSavedStale       = QuotaSavedStatus(QuotaStale)
+	QuotaSavedUnavailable = QuotaSavedStatus(QuotaStatusUnavailable)
+	QuotaSavedUnknown     = QuotaSavedStatus(QuotaStatusUnknown)
+)
+
 // QuotaHistoryClaudeSource is the route a Claude quota history sample was read
 // through: a saved login's GET or the managed SDK.
 type QuotaHistoryClaudeSource string

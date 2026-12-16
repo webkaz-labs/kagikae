@@ -453,6 +453,8 @@ const helpUsage = `Usage:
   kae quota claude [--json]            read quota for the default Claude Code login once
   kae quota list --tool <claude|codex> --json
                                       list saved and local account quota
+  kae quota list --account TOOL/ACCOUNT --json
+                                      show saved quota for one account
   kae quota pick --tool <claude|codex> --json [--explain]
                                       recommend an account from available quota
   kae quota history [--json]           show seven days of quota samples

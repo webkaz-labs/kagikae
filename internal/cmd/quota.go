@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list --tool TOOL --json | pick --tool TOOL --json [--explain] | history [--json] | history --account TOOL/ACCOUNT --json | clear [--yes|--dry-run] [--json]"
+	quotaSynopsis = "quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json] | watch --local-only [--json] | codex [--json] | claude [--json] | list (--tool TOOL|--account TOOL/ACCOUNT) --json | pick --tool TOOL --json [--explain] | history [--json] | history --account TOOL/ACCOUNT --json | clear [--yes|--dry-run] [--json]"
 	quotaBusy     = "quota history is in use by another quota watch or quota clear; wait for it to finish"
 )
 
@@ -78,14 +78,22 @@ func cmdQuota(ctx context.Context, args []string, newApp func(string) *App) int 
 			toolGiven = true
 		}
 	})
+	list := positional[0] == "list"
 	if accountGiven {
-		if positional[0] != "history" {
-			return usageError("--account is only valid for quota history")
+		if !list && positional[0] != "history" {
+			return usageError("--account is only valid for quota list and quota history")
 		}
-		if !validQuotaHistoryTarget(mode.account) {
+		if !validQuotaAccountTarget(mode.account) {
 			return usageError("--account requires TOOL/ACCOUNT with tool claude or codex")
 		}
-		if opts.Format != formatJSON {
+		if list {
+			if toolGiven {
+				return usageError("--account cannot be combined with --tool")
+			}
+			if opts.Format != formatJSON {
+				return usageError("quota list --account requires --json")
+			}
+		} else if opts.Format != formatJSON {
 			return usageError("quota history --account requires --json")
 		}
 	}
@@ -128,11 +136,11 @@ func cmdQuota(ctx context.Context, args []string, newApp func(string) *App) int 
 	if explainGiven && !pick {
 		return usageError("--explain is only valid for quota pick")
 	}
-	view := positional[0] == "list" || pick
+	view := list || pick
 	if toolGiven && !view {
 		return usageError("--tool is only valid for quota list and quota pick")
 	}
-	if view {
+	if view && !accountGiven {
 		if mode.tool != constants.ToolClaude && mode.tool != constants.ToolCodex {
 			return usageError("quota list and quota pick require --tool claude or --tool codex")
 		}
@@ -141,6 +149,9 @@ func cmdQuota(ctx context.Context, args []string, newApp func(string) *App) int 
 		}
 	}
 	app := newApp(opts.ConfigPath)
+	if list && accountGiven {
+		return runQuotaSavedAccount(ctx, app, opts, mode.account)
+	}
 	if view {
 		return runQuotaAccountView(ctx, app, opts, mode.tool, pick, mode.explain)
 	}

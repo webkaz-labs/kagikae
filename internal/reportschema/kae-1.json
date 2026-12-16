@@ -2792,6 +2792,57 @@
         }
       }
     },
+    "quota_saved_account_report": {
+      "description": "kae quota list --account TOOL/ACCOUNT --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "tool",
+        "account",
+        "status",
+        "evaluated_at",
+        "windows"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "tool": {
+          "$ref": "#/$defs/quota_tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/quota_saved_status"
+        },
+        "evaluated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "received_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/quota_account_window"
+          }
+        }
+      }
+    },
+    "quota_saved_status": {
+      "type": "string",
+      "enum": [
+        "available",
+        "stale",
+        "unavailable",
+        "unknown"
+      ]
+    },
     "quota_period_source": {
       "type": "string",
       "enum": [

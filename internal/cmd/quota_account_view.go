@@ -54,6 +54,13 @@ type quotaAccountWindow struct {
 	ResetsAt         time.Time `json:"resets_at,omitzero"`
 }
 
+func makeQuotaAccountWindow(window usagelimit.Window) quotaAccountWindow {
+	return quotaAccountWindow{
+		ID: window.ID, Minutes: window.Minutes, UsedPercent: window.UsedPercent,
+		RemainingPercent: 100 - window.UsedPercent, ResetsAt: window.ResetsAt.UTC(),
+	}
+}
+
 type quotaAccountPick struct {
 	SchemaVersion       int                          `json:"schema_version"`
 	Tool                constants.QuotaTool          `json:"tool"`
@@ -199,10 +206,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		row.Credential = constants.QuotaCredentialUnknown
 	}
 	for _, window := range usagelimit.Fresh(view.Windows, now) {
-		row.Windows = append(row.Windows, quotaAccountWindow{
-			ID: window.ID, Minutes: window.Minutes, UsedPercent: window.UsedPercent,
-			RemainingPercent: 100 - window.UsedPercent, ResetsAt: window.ResetsAt.UTC(),
-		})
+		row.Windows = append(row.Windows, makeQuotaAccountWindow(window))
 	}
 	if len(row.Windows) > 0 {
 		row.Delivery = view.Delivery

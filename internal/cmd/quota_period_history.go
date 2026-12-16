@@ -108,7 +108,7 @@ func (app *App) quotaAccountHistory(tool, name string) (quotaAccountHistory, err
 	return report, nil
 }
 
-func validQuotaHistoryTarget(target string) bool {
+func validQuotaAccountTarget(target string) bool {
 	tool, name, ok := strings.Cut(target, "/")
 	return ok && (tool == constants.ToolClaude || tool == constants.ToolCodex) && config.ValidFileName(name)
 }

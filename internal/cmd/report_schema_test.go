@@ -342,6 +342,7 @@ var reportSchemaTypes = []struct {
 	{"quota_history_clear_report", reflect.TypeFor[quotaClearReport]()},
 	{"quota_account_history_report", reflect.TypeFor[quotaAccountHistory]()},
 	{"quota_list_report", reflect.TypeFor[quotaAccountList]()},
+	{"quota_saved_account_report", reflect.TypeFor[quotaSavedAccountReport]()},
 	{"quota_pick_report", reflect.TypeFor[quotaAccountPick]()},
 	{"quota_watch_snapshot", reflect.TypeFor[quotaSnapshot]()},
 	{"ls_report", reflect.TypeFor[bareLsReport]()},

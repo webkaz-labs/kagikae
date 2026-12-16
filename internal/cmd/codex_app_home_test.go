@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -82,6 +83,23 @@ func TestCodexAppHomeIsPrivateAndFoundByAccount(t *testing.T) {
 	if _, err := app.codexAppHomesOf(t.Context(), "side"); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("unreadable record: %v", err)
 	}
+}
+
+// TestCodexAppProcessOfAnotherUser: the app's process id went to a process that
+// this user may not signal, as after a restart of the Mac.
+func TestCodexAppProcessOfAnotherUser(t *testing.T) {
+	for pid := 2; pid < 5000; pid++ {
+		if !errors.Is(unix.Kill(pid, 0), unix.EPERM) {
+			continue
+		}
+		home := createTestCodexAppHome(t, testApp(t, nil), "side")
+		linkCodexAppLock(t, home.dir, fmt.Sprintf("host-%d", pid))
+		if found, running := codexAppProcess(home.dir); running {
+			t.Fatalf("process = %d, %t", found, running)
+		}
+		return
+	}
+	t.Skip("no process of another user")
 }
 
 func TestCodexAppProcessReadsTheAppsOwnLock(t *testing.T) {

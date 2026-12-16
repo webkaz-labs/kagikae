@@ -127,7 +127,7 @@ func (app *App) planDesktopApps(ctx context.Context, holder adapter.ResidentHold
 		case desktopapp.StateRunning:
 			// macOS cannot address one of two copies of an app, so a quit could end
 			// the one kae opened, and an open would show it instead of the regular one.
-			if stance := mode.stance(); (stance == stanceAct || stance == stanceDryRun) && len(app.runningCodexApps()) > 0 {
+			if stance := mode.stance(); (stance == stanceAct || stance == stanceDryRun) && app.codexAppActive() {
 				entries = append(entries, desktopEntry{entry: residentEntry{
 					Kind: constants.ResidentKindDesktopApp, Observed: constants.ResidentObservedRunning,
 					Outcome: constants.ResidentOutcomeWarned,
@@ -213,7 +213,7 @@ func (app *App) quitDesktopApp(ctx context.Context, q pendingQuit) residentLine 
 		}
 	}
 	// Asked again after the answer, which can take a while.
-	if len(app.runningCodexApps()) > 0 {
+	if app.codexAppActive() {
 		q.entry.Outcome = constants.ResidentOutcomeWarned
 		return warnLine(desktopWithheldMessage())
 	}
@@ -228,7 +228,7 @@ func (app *App) quitDesktopApp(ctx context.Context, q pendingQuit) residentLine 
 		return warnLine(desktopUnknownMessage())
 	}
 	controller := app.desktopController()
-	controller.RelaunchAllowed = func() bool { return len(app.runningCodexApps()) == 0 }
+	controller.RelaunchAllowed = func() bool { return !app.codexAppActive() }
 	outcome, err := controller.QuitAndRelaunch(ctx, q.bundleID)
 	if err != nil {
 		// Interrupted, or a guard of desktopapp's: the quit may not have been asked.

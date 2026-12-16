@@ -28,20 +28,37 @@ func TestUseSendsNothingWhileAnAppOfKaeRuns(t *testing.T) {
 		name     string
 		opts     commonOpts
 		terminal bool
-		lock     string // the app's lock; "" names this process
+		lock     string                               // the app's lock; "" names this process
+		setup    func(*testing.T, *App, codexAppHome) // in place of a lock
 	}{
 		{name: "yes", opts: commonOpts{Yes: true, Format: formatJSON}},
 		{name: "on a terminal", opts: commonOpts{Format: formatText}, terminal: true},
 		{name: "dry run", opts: commonOpts{Yes: true, DryRun: true, Format: formatJSON}},
 		{name: "kae cannot tell which process it is", opts: commonOpts{Yes: true, Format: formatJSON}, lock: "host"},
+		{name: "kae cannot look", opts: commonOpts{Yes: true, Format: formatJSON}, setup: func(t *testing.T, app *App, home codexAppHome) {
+			if err := os.RemoveAll(home.dir); err != nil {
+				t.Fatal(err)
+			}
+			root := app.Paths.AppHomeRoot(constants.ToolCodex)
+			if err := os.Remove(root); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, root, "")
+		}},
+		{name: "another kae is starting it", opts: commonOpts{Yes: true, Format: formatJSON}, setup: func(t *testing.T, app *App, _ codexAppHome) {
+			holdCodexAppLock(t, app)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
 			chatgpt := f.withChatGPT(t)
 			home := createTestCodexAppHome(t, f.app, "side")
-			if tc.lock == "" {
+			switch {
+			case tc.setup != nil:
+				tc.setup(t, f.app, home)
+			case tc.lock == "":
 				markCodexAppRunning(t, home.dir)
-			} else {
+			default:
 				linkCodexAppLock(t, home.dir, tc.lock)
 			}
 			var term *fakeTerminal
@@ -59,6 +76,16 @@ func TestUseSendsNothingWhileAnAppOfKaeRuns(t *testing.T) {
 			}
 		})
 	}
+}
+
+// holdCodexAppLock takes side's app lock as another kae command would.
+func holdCodexAppLock(t *testing.T, app *App) {
+	t.Helper()
+	held, err := app.acquireCodexAppLock("side")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(held.Release)
 }
 
 // readerFunc runs a side effect at the moment the user answers.
@@ -92,10 +119,24 @@ func TestUseChecksForAnAppOfKaeUntilTheRelaunch(t *testing.T) {
 		chatgpt.wantCalls(t, "query", "query", "quit", "query")
 		requireLines(t, stderr, appWarnRelaunchWithheld)
 	})
+	t.Run("being started during the quit", func(t *testing.T) {
+		f := newResidentFixture(t)
+		chatgpt := f.withChatGPT(t)
+		chatgpt.onQuit = func() { holdCodexAppLock(t, f.app) }
+		_, stderr := f.use(t, context.Background(), commonOpts{Yes: true, Format: formatText}, constants.ToolCodex, "main")
+		chatgpt.wantCalls(t, "query", "query", "quit", "query")
+		requireLines(t, stderr, appWarnRelaunchWithheld)
+	})
 	t.Run("closed app", func(t *testing.T) {
 		f := newResidentFixture(t)
 		chatgpt := f.withChatGPT(t)
 		createTestCodexAppHome(t, f.app, "side")
+		// A lock file that nobody holds any more.
+		held, err := f.app.acquireCodexAppLock("side")
+		if err != nil {
+			t.Fatal(err)
+		}
+		held.Release()
 		f.use(t, context.Background(), commonOpts{Yes: true, Format: formatText}, constants.ToolCodex, "main")
 		chatgpt.wantRelaunched(t, 0)
 	})

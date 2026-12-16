@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -245,10 +246,13 @@ func codexAppProcess(dir string) (pid int, running bool) {
 	if err != nil || parseErr != nil || pid <= 1 {
 		return 0, true
 	}
-	if errors.Is(unix.Kill(pid, 0), unix.ESRCH) {
-		return 0, false
-	}
 	birth, err := runner.ProcessBirth(pid)
+	switch signal := unix.Kill(pid, 0); {
+	case errors.Is(signal, unix.ESRCH):
+		return 0, false
+	case errors.Is(signal, unix.EPERM) && errors.Is(err, fs.ErrInvalid):
+		return 0, false // another user's process, which took the process id later
+	}
 	seconds, _, _ := strings.Cut(birth, ".")
 	started, parseErr := strconv.ParseInt(seconds, 10, 64)
 	if err != nil || parseErr != nil {
@@ -274,6 +278,29 @@ func (app *App) runningCodexApps() []int {
 		}
 	}
 	return pids
+}
+
+// codexAppActive reports whether the regular app must be left alone because of an
+// app kae opened: one that runs, or one whose lock another kae command holds. The
+// app writes its own lock only some time after kae asked macOS for it, and until
+// then that command's lock is the only sign of it. The locks are looked at first,
+// so an app that starts in between is seen one way or the other.
+func (app *App) codexAppActive() bool {
+	return app.codexAppLockHeld() || len(app.runningCodexApps()) > 0
+}
+
+// codexAppLockHeld reports whether a kae command is using any account's app. It
+// neither waits for a lock nor keeps one.
+func (app *App) codexAppLockHeld() bool {
+	dir := app.Paths.LocksDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	return slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+		name, isLock := strings.CutSuffix(entry.Name(), ".lock")
+		return isLock && strings.HasPrefix(name, codexAppLockName("")) && lock.ExistingWriter(dir, name)
+	})
 }
 
 // codexAppSize is the bytes of the regular files in an app home. It follows no

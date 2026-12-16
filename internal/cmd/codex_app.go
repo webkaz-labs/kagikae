@@ -392,6 +392,9 @@ func (app *App) openRegularChatGPT(ctx context.Context, opts commonOpts) (appOpe
 		opened = msgf("Would open the regular ChatGPT app")
 	}
 	launch := desktopapp.Launch{Unset: codexAppUnsetEnv}
+	if app.codexAppLockHeld() {
+		return none(errf(constants.ExitLockBusy, "another kae process is using a ChatGPT app opened by kae; retry shortly"))
+	}
 	if own := app.runningCodexApps(); len(own) > 0 {
 		all, err := app.chatGPTInstances(ctx, bundle)
 		if err != nil || slices.Contains(own, 0) {

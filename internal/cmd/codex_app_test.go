@@ -310,6 +310,7 @@ func TestAppOpenRegular(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		own        string // the lock of an app kae opened
+		starting   bool   // another kae command holds that app's lock
 		pids       []int
 		queryFails bool
 		exit       int
@@ -321,6 +322,7 @@ func TestAppOpenRegular(t *testing.T) {
 		{name: "only kae's app is open", own: fmt.Sprintf("host-%d", self), pids: []int{self}, opens: [][]string{{"-n", "-b", chatGPTBundleID}}},
 		{name: "both are open", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242}, running: true},
 		{name: "kae's app is open and macOS does not answer", own: fmt.Sprintf("host-%d", self), pids: []int{self}, queryFails: true, exit: constants.ExitUnsafeRefused},
+		{name: "another kae is starting an app", starting: true, exit: constants.ExitLockBusy},
 		{name: "kae cannot read which process is its app", own: "host", pids: []int{self}, exit: constants.ExitUnsafeRefused},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -328,6 +330,9 @@ func TestAppOpenRegular(t *testing.T) {
 			t.Setenv("CODEX_HOME", "/env-canary")
 			if tc.own != "" {
 				linkCodexAppLock(t, createTestCodexAppHome(t, app, "side").dir, tc.own)
+			}
+			if tc.starting {
+				holdCodexAppLock(t, app)
 			}
 			chatGPT.pids, chatGPT.queryFails = tc.pids, tc.queryFails
 			code, stdout, stderr := runApp(t, app, "open", "codex", "--dry-run", "--json")

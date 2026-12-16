@@ -966,8 +966,9 @@ with the titles the cards use, and the actions, one width in every row. Below
 the table width threshold (narrow windows, enlarged text) rows stack as cards
 with the same words and keys, so nothing scrolls sideways.
 A table row lines its cells up on the middle of the row, so the words and the
-icon actions read as one line. A card titles its deadline and its global
-selection. At standard text size in a window at least 440 points wide, the
+icon actions read as one line. Beside the details the account table lines its
+cells up at the top, so the account and its actions share the first line.
+A card titles its deadline and its global selection. At standard text size in a window at least 440 points wide, the
 titles of a card sit in one column beside their values; otherwise each title
 sits above its value. The cards of the bindings table and of the batch
 re-login demo title their values the same way.
@@ -1213,14 +1214,18 @@ focus during Apply, the new position stays in place.
 Existing sessions keeps the tool choice and that tool's session list; the page
 is headed Sessions, since its panel is headed Existing sessions. Settings keeps
 directory availability visible in the tool directories panel, below the same
-tool choice. Both pages put that choice on its own surface above their panels. That choice is Claude or Codex and independent of the
+tool choice. Both pages put that choice on its own surface above their panels.
+That choice is Claude or Codex and independent of the
 selected account: an entry from Overview fills in an unset choice with the
 Overview's Claude or Codex filter, Claude when a Claude observation is supplied,
 Codex with a connected CLI, otherwise Claude. The Sessions entry also takes
 the Overview's Claude or Codex filter when one is set. Choosing the tool closes
-that tool's session work and leaves the account's switch in place. Settings' groups are panels with a heading each, as on the other pages. In an account's details, Global selection and projects explains how
+that tool's session work and leaves the account's switch in place. Settings'
+groups are panels with a heading each, as on the other pages. In an account's
+details, Global selection and projects explains how
 project bindings and running sessions relate to the global selection. The
-refresh action of the tool directories sits at the end of their heading line. Locations and reading time opens the full paths,
+refresh action of the tool directories sits at the end of their heading line.
+Locations and reading time opens the full paths,
 original scope and timestamp. A location shows its source, mode, account and
 applicability on a line of their own only when the CLI reports one of them. If
 selection changes, keep the warning, original scope and time visible with the

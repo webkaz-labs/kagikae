@@ -98,7 +98,7 @@ func ObserveDefaultLoginDeadline(ctx context.Context, binary string, env adapter
 	if env.GOOS != "darwin" || !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) {
 		return LoginDeadline{}, errBrowserLogin
 	}
-	work, err := newClaudeWork(ordinaryStatusWorkPrefix)
+	work, err := runner.NewKeptWork(os.TempDir(), ordinaryStatusWorkPrefix)
 	if err != nil {
 		return LoginDeadline{}, errBrowserLogin
 	}

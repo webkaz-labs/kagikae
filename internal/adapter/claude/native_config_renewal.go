@@ -168,7 +168,7 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 	if err != nil || !binaryInfo.Mode().IsRegular() || binaryInfo.Mode().Perm()&0o111 == 0 {
 		return false, errBrowserLogin
 	}
-	work, err := newClaudeWork(nativeRenewalWorkPrefix)
+	work, err := runner.NewKeptWork(os.TempDir(), nativeRenewalWorkPrefix)
 	if err != nil {
 		return false, errBrowserLogin
 	}

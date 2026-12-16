@@ -59,7 +59,7 @@ func (c Claude) ReadOfficialQuota(ctx context.Context, env adapter.Env) ([]usage
 	if err != nil || !filepath.IsAbs(binary) || !filepath.IsAbs(env.Home) {
 		return nil, ErrQuotaClientUnavailable
 	}
-	work, err := newClaudeWork(officialQuotaWorkPrefix)
+	work, err := runner.NewKeptWork(os.TempDir(), officialQuotaWorkPrefix)
 	if err != nil {
 		return nil, ErrQuotaSetupFailed
 	}

@@ -2322,12 +2322,9 @@ then checks the active owner again. [Security](SECURITY.md#concurrency)
 owns the limits on this exchange.
 The [maintenance watch](CLI.md#login-maintenance-watch) reads the access
 deadline from coherent claims in the verified live login and schedules
-the same exchange ahead of Codex's own. Codex renews from five minutes before
-access expiry, so a watch that waited for that point would race it. Kae starts 30 minutes
-before expiry, or at a quarter of the token's lifetime (`exp` minus `iat`)
-when that is shorter, and never later than Codex. A one-hour token is then due
-15 minutes ahead, one watch retry interval, and renews every 45 minutes
-instead of 55. The running route records the scheduled attempt after
+the same exchange ahead of Codex's own, at the time given there. Codex renews
+from five minutes before access expiry, so a watch that waited for that point
+would race it. The running route records the scheduled attempt after
 verifying the active login and before sending the refresh request. With
 the exclusive credential lease and a verified idle store, a short-lived
 owned App Server uses the same protocol over stdio. That route records
@@ -2336,9 +2333,9 @@ seconds to answer a renewal (`login/src/auth/manager.rs`) but, once its input
 ends, waits only 30 seconds for a request in flight
 (`CONNECTION_RPC_DRAIN_TIMEOUT`, `app-server/src/message_processor.rs`). The
 adapter therefore closes the input only when no request is unanswered and
-otherwise leaves it to the guard ([Security](SECURITY.md#concurrency)). Device-code approval runs on an
-isolated App Server and uses the same principal verification as browser
-approval before adopting a new grant.
+otherwise leaves it to the guard ([Security](SECURITY.md#concurrency)).
+Device-code approval runs on an isolated App Server and uses the same principal
+verification as browser approval before adopting a new grant.
 
 ## Login Commands
 

@@ -3033,7 +3033,9 @@ The other clients then used the same `auth.json`.
 
 After a loss the file kept the replaced refresh token, and every client failed
 once the old access token was refused. An idle App Server also renewed on its
-own inside the last five minutes before access expiry, in 3 of 3 runs. No
+own inside the last five minutes before access expiry, in 3 of 3 runs. There,
+three initialized stdio servers shared one home and received no other request;
+the first renewed 90 seconds before expiry, 270 seconds after it started. No
 answer took longer than 3 seconds, so the 30-second limit Codex's source sets
 on a closed connection was not reached. The provider's behavior was simulated.
 Kae was not part of this trial; its guard is covered by tests with stand-in

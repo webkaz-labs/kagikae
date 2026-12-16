@@ -4309,7 +4309,9 @@ The schema-version-1 `quota_saved_account_report` contains `tool`, `account`,
 Claude uses verified saved provider responses. Codex uses saved-login responses
 from `quota watch` and verified App Server receipts, tied to the current
 registration. A Codex HTTP listing cache entry without a receipt time can
-come from either a saved or a live login. Such a reading alone yields
+come from either a saved or a live login. A watch receipt requires times
+ordered from capture to request start, response receipt, completed snapshot,
+and evaluation. If the only reading lacks that evidence, the report gives
 `unknown` with no windows.
 
 The stored request-start time is `observed_at` when present. The client receipt

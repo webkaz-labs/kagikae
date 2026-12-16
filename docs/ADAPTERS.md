@@ -614,7 +614,19 @@ reaches each one:
 |---|---|
 | managed daemon (`codex app-server --managed-daemon`, controlled by `codex app-server daemon`) | probes the account it holds and restarts it when that differs ([CLI.md](CLI.md) § kae use Semantics) |
 | the codex server embedded in the ChatGPT desktop app (macOS) | quits and relaunches the app with consent; it speaks stdio to the app, so kae cannot ask it which account it holds |
-| a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | a fixed warning only; kae does not look for one. Which sessions were seen to go through the daemon is in [ACCEPTANCE.md](ACCEPTANCE.md) § Second part: switch round trips and [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the quit dialog |
+| a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | counts those on a terminal and says how to move one; a fixed warning when it cannot count ([CLI.md](CLI.md) § kae use Semantics, step 6). It neither stops nor restarts one. Which sessions were seen to go through the daemon is in [ACCEPTANCE.md](ACCEPTANCE.md) § Second part: switch round trips and [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the quit dialog |
+
+The count reads which files a codex process has open. On 2026-12-16 (codex-cli
+0.177.3, macOS) every codex process held `tmp/arg0-macos/codex-arg0*/.lock` in its
+codex home, and one with a conversation also held
+`thread-writer-locks/<thread>.lock` there and the conversation's rollout under
+`sessions/`. The locks name the home. A rollout does not: a `kae run` process had
+its rollouts under the real home's `sessions/`, which its home links, and its
+locks in its own home. The numbered SQLite files of the home (`state_5.sqlite`,
+`logs_2.sqlite`) name it when no lock does. That a terminal which goes through the
+daemon holds no writer lock and no rollout is inferred, not observed; if it did,
+it would count as staying. Compare these names again when codex moves to a new
+minor release: a process none of them fits counts as unknown.
 
 The earlier [old-account refresh check](ACCEPTANCE.md#fifth-part-an-old-account-process-refreshing-its-token)
 observed a mixed file when the outgoing account's refresh was already in flight

@@ -1952,7 +1952,12 @@ arrives. They replace the restart choice's
 long explanation, which moves to the plan details with the full advisory and
 the report scope. Keep resident observations visible with a short heading as a
 table of target, current state and plan at standard text size; once applied the
-columns read "Before applying" and "Result". Narrow widths or larger text use cards with labelled values. Apply requires a successful matching preview.
+columns read "Before applying" and "Result". Narrow widths or larger text use cards with labelled values.
+When the CLI counted the Codex terminals the switch does not move, one row shows
+how many keep their starting account, are not confirmed or have a separate
+login, and a line below the rows says how to move one. These counts never hold
+back a switch: a one-click switch applies, and its result keeps the row. Apply
+requires a successful matching preview.
 Changing the policy invalidates the plan. An inline preview survives quota updates while the effective selection and target
 stay valid. A change opens the review for a fresh plan. When a watch update
 discards an explicit preview, explain the update and require a fresh plan.

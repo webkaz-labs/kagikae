@@ -8197,6 +8197,17 @@ After a shared Codex switch from `main` to `side` on macOS, the rollout of a
 started later, kept reporting `main`'s rate limits. A `codex --no-daemon`
 started after the switch reported `side`'s.
 
+A `codex` started normally (codex-cli 0.177.3, `daemon_auto_start` on) went
+through the managed daemon, 0.166.0 at first. Across `side` to `main` and back,
+each next turn of the same conversation reported the plan and usage of the
+account the switch had selected, and kae reported the daemon `restarted`.
+`kae sessions codex` afterwards gave the adoption as `unknown` with
+`probe_failed`; the cause is not established.
+
+On the same machine a build of this count found six terminals staying and one
+with its own login, a `kae run codex`, among seven codex processes with a
+terminal. It ran the count alone, not a switch.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

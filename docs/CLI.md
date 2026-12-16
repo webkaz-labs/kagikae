@@ -568,18 +568,40 @@ the terminal session once the turn ends, then run
    app that is not installed counts as not running. When kae cannot tell whether the
    app is running at all, it warns and does nothing to it. Without `--yes`, a run
    that cannot ask — no terminal, `--json` — warns instead.
-6. **Sessions.** Whenever this command changed codex's account, kae warns, before
-   the write, that codex sessions started before the switch and not connected to
-   the managed daemon may keep using the previous account. A switch then adds one
-   more warning, the same under `--dry-run`: a session started with `kae run`
-   keeps the account it was started with, as intended, since a global switch does
-   not reach it, and `codex --no-daemon resume <session-id>` moves a
-   `codex --no-daemon` session to the live account once its turn ends and it has
-   exited. A `codex` started through the shared-login alias
-   (§ Use the managed login from ordinary shell commands) runs through
-   `kae run --current`, so it counts as a `kae run` session. `kae add` and
-   `kae rollback` do not add this warning. kae does
-   not look for such a session; the warning is a fixed sentence. Such a session's
+6. **Sessions.** When a switch changes codex's account, kae counts the codex
+   processes on a terminal that the switch does not move, and says so before the
+   write, under `--dry-run` and in the hook shape too. The switch goes on and the
+   exit code stays as it is: such a conversation is not interrupted, it keeps the
+   account it started with. One process counts once, whatever conversations and
+   subagents it has open. It counts
+   - as **staying** when its codex home is the real one and it has a conversation
+     open itself, so not through the managed daemon (`codex --no-daemon`, for
+     example). The warning gives the number and how to move one to the live
+     account: exit it once its turn ends and, in the same directory, run
+     `codex --no-daemon resume <session-id>`;
+   - as having **its own login** when its codex home is another one or its working
+     directory is inside a directory bound for codex: `kae run`, the shared-login
+     alias (§ Use the managed login from ordinary shell commands) and isolated
+     homes. A note says that these keep their account, as intended;
+   - as **unknown**, with a warning of its own, when its open files do not tell the
+     home.
+
+   A process on the real home without an open conversation of its own is not
+   counted: it goes through the managed daemon or has not started one. Processes
+   without a terminal are not looked at: the managed daemon, the ChatGPT app's
+   server and a `codex exec` in the background. Neither are codex's helper
+   processes. A `kae run --env codex` counts as staying, because it uses the real
+   codex home. How kae reads this, and what it does not read, is in
+   [SECURITY.md](SECURITY.md#process-list); the files are in
+   [ADAPTERS.md](ADAPTERS.md) § Resident processes.
+
+   When kae cannot read the process list or the open files within two seconds, or
+   on a platform other than macOS and Linux, the switch gives two fixed warnings
+   instead: codex sessions started before the switch and not connected to the
+   managed daemon may keep using the previous account; and a `kae run` session
+   keeps its account, while `codex --no-daemon resume <session-id>` moves a
+   `codex --no-daemon` session. `kae add` and `kae rollback` do not count and give
+   the first of the two when they changed codex's account. A staying session's
    token refreshes after a switch are described in [ADAPTERS.md](ADAPTERS.md)
    § Resident processes; kae does not detect a refresh in flight across the switch.
 
@@ -7269,14 +7291,18 @@ defined in `internal/constants`:
 
 | Field | Tokens |
 |---|---|
-| `kind` | `daemon` (codex's managed daemon), `desktop_app` (the ChatGPT app, macOS), `session` (codex sessions kae does not look for) |
+| `kind` | `daemon` (codex's managed daemon), `desktop_app` (the ChatGPT app, macOS), `session` (codex on a terminal, outside the managed daemon) |
 | `observed` | `absent`, `matches`, `differs`, `unknown`, `present` (the socket exists and a run that cannot restart did not connect to it) (daemon); `running`, or `unknown` when kae could not tell (desktop app, listed only in those two cases); `unknown` (session) |
 | `outcome` | `none` (nothing to do), `planned` (`--dry-run`: would restart or quit), `restarted` (the restart command exited 0 and reported the restart at kae's socket), `restart_unverified` (it exited 0, but its report could not be read or named another socket), `restart_failed`, `restart_pending` (the restart command had not finished at kae's 30 s limit, and kae left it running), `opted_out` (`--no-restart`), `warned` (a warning instead of an action), `declined` (the app prompt answered no), `relaunched`, `relaunch_failed` (the quit was observed, `open -b` failed), `quit_timeout` (the app was still running at the deadline), `quit_denied` (macOS refused permission to control the app), `quit_failed` (the quit request failed for another reason) |
 
 A `daemon` entry is present for every codex result whose switch writes the real
-codex home, or under `--dry-run` would write it. A `session` entry, outcome
-`warned`, is present when the command changes codex's account, or under `--dry-run`
-would change it. A `desktop_app` entry, listed after the daemon's and before the
+codex home, or under `--dry-run` would write it. A `session` entry is
+present when the command changes codex's account, or under `--dry-run` would
+change it. When a switch counted the terminals (§ kae use Semantics, step 6), it
+carries `terminals` with `staying`, `own_login` and `unknown`. It is then `present`
+and `warned` when one stays, `unknown` and `warned` when kae could not tell one's
+home and none stays, and otherwise `absent` with outcome `none`. Without a count it
+is `unknown` and `warned`, without `terminals`. A `desktop_app` entry, listed after the daemon's and before the
 sessions', is present under the same condition when the app reads `running` or
 `unknown`; an app that is not running, and any app off macOS, has none. Which
 `outcome` the app gets under which condition is the table in § kae use Semantics. No entry carries an account, email or plan. Adding the field kept

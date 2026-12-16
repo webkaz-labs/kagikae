@@ -1169,7 +1169,8 @@ owns the limits on how.
 name, argv or pid.** What it reads of the process list only counts and
 leaves out sessions (§ Process list). It reads no other process's argv or
 environment here. It observes a resident process through the credential probe
-below, the separate session observations (§ Existing Codex session observation
+below, the count of terminals (§ Process list), the separate session observations
+(§ Existing Codex session observation
 and § Active Codex turns before a shared switch),
 `codex app-server daemon version` (doctor and manual shared switches),
 the report `codex app-server daemon restart` prints, and an `osascript` query
@@ -1248,16 +1249,26 @@ which governs files kae writes; the daemon's memory is not one of them.
 
 ### Process list
 
-A shared Claude switch with a running session in the registry reads the list of
-the current user's processes once: on macOS one `kern.proc.uid` sysctl, on Linux
+A shared Claude switch with a running session in the registry, and a switch that
+changes codex's account, read the list of the current user's processes once: on macOS one `kern.proc.uid` sysctl, on Linux
 `/proc/<pid>/stat`. It keeps the PID, the parent PID, the process name and
 whether the process has a terminal, for at most 16384 processes; a longer or
 unreadable list counts as not read. It never reads an argument or the
 environment of a process, which can hold a prompt or a token. The names and PIDs
-decide only whether a session has a login of its own, and nothing of the list
-is printed, cached or persisted. A name can be another program's, so kae sends
+decide only which sessions to count, and nothing of the list is printed, cached
+or persisted. A name can be another program's, so kae sends
 nothing to a process it finds here, and a session it cannot place stays in the
 count.
+
+For the count of codex terminals ([CLI.md](CLI.md) § kae use Semantics, step 6)
+kae also reads where the files and sockets of the processes named `codex` with a
+terminal are: the paths of their open descriptors and their working directory,
+not what the files hold. It takes at most 64 processes, with one
+`/usr/sbin/lsof -d '^txt,^mem' -F fn` for their PIDs on macOS and the links
+`/proc/<pid>/fd` and `/proc/<pid>/cwd` on Linux, and stops after two seconds or
+1 MiB of `lsof` output. Those paths hold thread IDs and project directories. They
+stay in memory, and the report carries three counts only. A list or a read that
+fails gives the fixed warning; it never stops a switch.
 
 Outside this list, kae looks at a process it already has the PID of. `kae
 statusline claude` and the launch diagnosis read the name, parent and start time

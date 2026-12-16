@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A `kae use` that changes codex's account counts the open codex terminals
+  outside the managed daemon, which keep the account they started with, and
+  says how to move one, in place of the fixed warning. The `session` item of
+  `residents` adds `terminals` (`staying`, `own_login`, `unknown`), and its
+  `observed` and `outcome` can now also be `present` or `absent` and `none`. The
+  switch and its exit code do not change. Without a readable process list the
+  fixed warning and the previous item stay.
 - `kae use` checks open Claude conversations before a shared switch that changes
   the Claude account. When one may stop at Claude's account choice, because its
   owner has no approval for the target account, the switch exits `10`

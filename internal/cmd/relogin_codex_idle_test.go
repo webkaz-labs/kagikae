@@ -27,6 +27,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 		starts     bool
 		wantStatus string
 		wantReason string
+		saved      bool // the renewed login is on disk despite wantReason
 	}{
 		{name: "due", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
 		{name: "scheduled failure", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshUnconfirmed, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
@@ -47,6 +48,9 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 		{name: "ambiguous refresh", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "contradictory signed-out reply", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "cancelled", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "cancelled with a renewal in flight", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed, saved: true},
+		{name: "still running", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "still running in a watch", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshUnconfirmed, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -127,11 +131,18 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeFile(t, binary+".next", string(after))
-			oldRunner := runner.RunLeasedStdio
-			t.Cleanup(func() { runner.RunLeasedStdio = oldRunner })
+			oldRunner := runner.RunLeasedStdioRenewal
+			t.Cleanup(func() { runner.RunLeasedStdioRenewal = oldRunner })
 			calls := 0
-			runner.RunLeasedStdio = func(ctx context.Context, bin, cwd string, env, args []string, leases []*lock.Lock, exchange func(io.WriteCloser, io.Reader) error) error {
+			var work string
+			runner.RunLeasedStdioRenewal = func(ctx context.Context, bin, cwd string, env, args []string, leases []*lock.Lock, settle, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
 				calls++
+				work = cwd
+				// Codex gives the provider 45 seconds to answer.
+				deadline, _ := ctx.Deadline()
+				if wait := time.Until(deadline); wait <= 60*time.Second || settle <= 45*time.Second || limit <= wait+settle+45*time.Second {
+					t.Fatalf("a renewal could be cut short: wait %s, settle %s, limit %s", wait, settle, limit)
+				}
 				for _, name := range []string{codexSharedRunLockName("main"), isolationLifecycleLockName(constants.ToolCodex), constants.ToolCodex} {
 					if other, err := lock.Acquire(app.Paths.LocksDir(), name); !errors.Is(err, lock.ErrBusy) {
 						other.Release()
@@ -168,13 +179,28 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 						t.Fatalf("expected a private retry record: %v %v", info, err)
 					}
 				}
-				if tc.name == "cancelled" {
+				switch {
+				case tc.name == "cancelled":
 					cancel()
+				case tc.saved:
+					go func() {
+						for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+							if _, err := os.Stat(bin + ".sent"); err == nil {
+								break
+							}
+						}
+						cancel()
+						// Leave a runner that stops the server time to do so.
+						time.Sleep(300 * time.Millisecond)
+						_ = os.WriteFile(bin+".release", nil, 0o600)
+					}()
+				case strings.HasPrefix(tc.name, "still running"):
+					return runner.ErrOwnedGroupStillRunning
 				}
 				if tc.name == "scheduled failure" {
 					return errors.New("fixture writer exited without acknowledgement")
 				}
-				return osRunLeasedStdio(ctx, bin, cwd, env, args, leases, exchange)
+				return osRunLeasedStdioRenewal(ctx, bin, cwd, env, args, leases, settle, limit, exchange)
 			}
 
 			if tc.watch {
@@ -218,6 +244,13 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 					}
 				}
 			}
+			if work != "" {
+				_, err := os.Stat(work)
+				if kept := err == nil; kept != strings.HasPrefix(tc.name, "still running") {
+					t.Fatalf("work directory kept = %t", kept)
+				}
+				_ = os.RemoveAll(work)
+			}
 			if tc.name == "named healthy login" && readFile(t, retryPath) != "unreadable retry metadata" {
 				t.Fatal("manual renewal changed the watch's retry metadata")
 			}
@@ -225,7 +258,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				t.Fatalf("started %d owned writers, want one: %t", calls, tc.starts)
 			}
 			want := before
-			if tc.starts && tc.wantReason == "" {
+			if tc.starts && (tc.wantReason == "" || tc.saved) {
 				want = after
 			}
 			if readFile(t, target) != string(want) || !bytes.Equal(app.sharedCodexCapture(t.Context(), "main"), capture) {
@@ -278,6 +311,13 @@ printf '%%s\n' '{"id":3,"result":%s}'
 `
 		if mode == "ambiguous refresh" {
 			return server + `printf '%s\n' '{"id":4,"result":{"account":null,"requiresOpenaiAuth":true}}'
+exit 0
+`
+		}
+		if mode == "cancelled with a renewal in flight" {
+			server += `: > "$0.sent"
+while [ ! -e "$0.release" ]; do /bin/sleep 0.02; done
+/bin/cp "$0.next" "$CODEX_HOME/auth.json"
 exit 0
 `
 		}

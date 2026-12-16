@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -50,7 +52,10 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 	if err != nil {
 		return officialCodexQuotaReport{}, err
 	}
-	defer releaseLocks(locks)
+	for _, held := range locks {
+		// A standalone server that outlives the read keeps its copy locked.
+		defer held.Close()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	ad := codex.Codex{}
@@ -93,15 +98,19 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 		if lookupErr != nil || !filepath.IsAbs(binary) || !validEnv {
 			return officialCodexQuotaReport{}, unavailable
 		}
-		work, workErr := os.MkdirTemp("", "kae-codex-quota-")
+		work, workErr := runner.NewKeptWork(os.TempDir(), "kae-codex-quota-")
 		if workErr != nil {
 			return officialCodexQuotaReport{}, unavailable
 		}
-		defer os.RemoveAll(work)
+		defer func() {
+			if !errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+				_ = os.RemoveAll(work)
+			}
+		}()
 		if !route.standaloneCurrent(ad) {
 			return officialCodexQuotaReport{}, codexQuotaServerUnverified()
 		}
-		quota, err = codex.ReadOfficialCodexQuota(ctx, binary, work, env, authorize)
+		quota, err = codex.ReadOfficialCodexQuota(ctx, binary, work, env, locks, authorize)
 	}
 	if err != nil || label == "" || ctx.Err() != nil {
 		return officialCodexQuotaReport{}, unavailable

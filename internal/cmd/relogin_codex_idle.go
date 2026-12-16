@@ -7,13 +7,20 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
+
+// managedCodexIdleRefreshTimeout outlasts the 45 seconds codex gives the
+// provider to answer a renewal, with room for the App Server to start. Kae
+// leaves a server that is still running then to finish on its own.
+const managedCodexIdleRefreshTimeout = 75 * time.Second
 
 func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, store preparedCodexStore, eligible func([]byte) bool, consented func() bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
@@ -24,7 +31,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	for _, held := range toolLocks {
 		defer held.Close()
 	}
-	ctx, cancel := context.WithTimeout(ctx, managedCodexRefreshTimeout)
+	ctx, cancel := context.WithTimeout(ctx, managedCodexIdleRefreshTimeout)
 	defer cancel()
 
 	origin, spec, err := app.codexSharedPreservationOrigin(ctx, name)
@@ -102,11 +109,16 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	if err != nil || !codexManagedExecutable(binary) {
 		return report, errf(constants.ExitUnsupported, "could not find the Codex executable")
 	}
-	work, err := os.MkdirTemp("/tmp", "kae-codex-refresh-")
+	work, err := runner.NewKeptWork("/tmp", "kae-codex-refresh-")
 	if err != nil {
 		return report, unavailable
 	}
-	defer os.RemoveAll(work)
+	stillRunning := false
+	defer func() {
+		if !stillRunning {
+			_ = os.RemoveAll(work)
+		}
+	}()
 	if err := os.Mkdir(filepath.Join(work, "runtime"), 0o700); err != nil {
 		return report, unavailable
 	}
@@ -166,6 +178,11 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	if err != nil {
 		if errors.Is(err, codex.ErrManagedCodexBrowserRequired) && authorized(expected) {
 			return report, errManagedCodexBrowserNeeded
+		}
+		if errors.Is(err, codex.ErrManagedCodexRefreshRunning) {
+			stillRunning = true
+			return report, errf(constants.ExitAuthMissing, "Codex is still finishing an authentication refresh for codex/%s, so kae left it running and could not confirm the result. Wait two minutes before you run kae relogin codex %s again.", name, name).
+				withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
 		}
 		if denied != nil {
 			return report, denied

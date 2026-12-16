@@ -997,7 +997,7 @@ func TestOfficialCodexQuotaRefusesUnverifiedWriterWithoutStartingOne(t *testing.
 }
 
 func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
-	for _, change := range []string{"default home", "selected alias changes", "canonical home changes"} {
+	for _, change := range []string{"default home", "server outlives the read", "selected alias changes", "canonical home changes"} {
 		t.Run(change, func(t *testing.T) {
 			envVars := map[string]string{}
 			app := testApp(t, envVars)
@@ -1015,7 +1015,7 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 				t.Fatal(err)
 			}
 			alias := filepath.Join(app.Env.Home, "codex-alias")
-			if change != "default home" {
+			if change != "default home" && change != "server outlives the read" {
 				if err := os.Symlink(home, alias); err != nil {
 					t.Fatal(err)
 				}
@@ -1046,10 +1046,19 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 				t.Fatal("standalone read tried to connect to a different credential store")
 				return nil, errors.New("unexpected dial")
 			}
-			original := runner.RunOwnedStdio
-			t.Cleanup(func() { runner.RunOwnedStdio = original })
+			original := runner.RunLeasedStdioRenewal
+			t.Cleanup(func() { runner.RunLeasedStdioRenewal = original })
 			var input officialQuotaTestPipe
-			runner.RunOwnedStdio = func(_ context.Context, executable, workdir string, env, args []string, exchange func(io.WriteCloser, io.Reader) error) error {
+			var work string
+			runner.RunLeasedStdioRenewal = func(_ context.Context, executable, workdir string, env, args []string, leases []*lock.Lock, _, _ time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
+				work = workdir
+				if other, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex); !errors.Is(err, lock.ErrBusy) || len(leases) != 1 {
+					other.Release()
+					t.Fatalf("the server does not hold the codex lock: %v, %d leases", err, len(leases))
+				}
+				if change == "server outlives the read" {
+					return runner.ErrOwnedGroupStillRunning
+				}
 				if change == "canonical home changes" {
 					t.Fatal("standalone route launched after the approved home was replaced")
 				}
@@ -1067,6 +1076,17 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 			code, stdout, stderr := captureBoth(t, func() int {
 				return runOfficialCodexQuota(t.Context(), app, commonOpts{Format: formatJSON})
 			})
+			if _, err := os.Stat(work); work != "" && (err == nil) != (change == "server outlives the read") {
+				t.Fatalf("work directory after the read: %v", err)
+			}
+			if change == "server outlives the read" {
+				_ = os.RemoveAll(work)
+				report := decodeReport[errorReport](t, stdout, "error_report")
+				if code == 0 || report.Reason != constants.QuotaCodexReadingUnverified {
+					t.Fatalf("unfinished read exit=%d: %s%s", code, stdout, stderr)
+				}
+				return
+			}
 			if change == "canonical home changes" {
 				report := decodeReport[errorReport](t, stdout, "error_report")
 				if code == 0 || report.Reason != "codex_app_server_unverified" {

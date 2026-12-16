@@ -22,7 +22,49 @@ const (
 	leasedStdioTestOwner   = "leased-stdio-owner-fixture"
 	leasedStdioTestWriter  = "leased-stdio-writer-fixture"
 	leasedStdioTestWrapper = "leased-stdio-wrapper-fixture"
+	leasedStdioTestServer  = "leased-stdio-server-fixture"
+	leasedStdioTestRenewal = "leased-stdio-renewal-owner-fixture"
 )
+
+// runLeasedStdioTestServer stands in for a server that renews a login: it
+// publishes its process ID, saves the renewal (release's ".done" sibling) once
+// release exists, and loses it if its input ends first.
+func runLeasedStdioTestServer(release string) int {
+	fmt.Println(os.Getpid())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		_, _ = io.Copy(io.Discard, os.Stdin)
+	}()
+	for {
+		if _, err := os.Stat(release); err == nil {
+			break
+		}
+		select {
+		case <-ended:
+			return 1
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := os.WriteFile(release+".done", nil, 0o600); err != nil {
+		return 1
+	}
+	return 0
+}
+
+// runLeasedStdioTestRenewalOwner waits on a renewal until it is killed.
+func runLeasedStdioTestRenewalOwner(dir string) int {
+	self, err := os.Executable()
+	if err != nil {
+		return 1
+	}
+	_ = runLeasedStdioRenewal(context.Background(), self, dir, []string{}, []string{leasedStdioTestServer, filepath.Join(dir, "release")},
+		nil, time.Minute, 2*time.Minute, func(_ io.WriteCloser, out io.Reader) error {
+			_, err := io.Copy(os.Stdout, out)
+			return err
+		})
+	return 0
+}
 
 // runLeasedStdioTestOwner runs the writer under a lease in dir. A completion
 // limit, when given, is followed by the writer's arguments.
@@ -361,5 +403,113 @@ func TestLeasedStdioReportsAStartedGuardsFailureAsStarted(t *testing.T) {
 		})
 	if err == nil || errors.Is(err, ErrLeasedStdioNotStarted) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A renewal in flight when the caller stops waiting or dies must be saved: the
+// server loses it if its input ends first.
+func TestLeasedStdioRenewalKeepsTheInputOpenForARequestInFlight(t *testing.T) {
+	t.Parallel()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := func(t *testing.T, server int, release string) {
+		t.Helper()
+		t.Cleanup(func() { _ = unix.Kill(-server, unix.SIGKILL) })
+		if err := unix.Kill(server, 0); err != nil {
+			t.Fatalf("the server stopped with its caller: %v", err)
+		}
+		if err := os.WriteFile(release, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(10 * time.Second); !errors.Is(unix.Kill(server, 0), unix.ESRCH); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the server did not end")
+			}
+		}
+		if _, err := os.Stat(release + ".done"); err != nil {
+			t.Fatal("the renewal was lost")
+		}
+	}
+	t.Run("wait ends", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		release := filepath.Join(dir, "release")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		var server int
+		err := runLeasedStdioRenewal(ctx, self, dir, []string{}, []string{leasedStdioTestServer, release}, nil, time.Minute, 2*time.Minute,
+			func(_ io.WriteCloser, out io.Reader) error {
+				reader := bufio.NewReader(out)
+				if _, err := fmt.Fscan(reader, &server); err != nil {
+					return err
+				}
+				cancel()
+				_, err := io.Copy(io.Discard, reader)
+				return err
+			})
+		if !errors.Is(err, ErrOwnedGroupStillRunning) || server <= 1 {
+			t.Fatalf("err = %v, server %d", err, server)
+		}
+		saved(t, server, release)
+	})
+	t.Run("caller dies", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		owner := exec.Command(self, leasedStdioTestRenewal, dir)
+		owner.Dir, owner.Env = dir, []string{}
+		output, err := owner.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := owner.Start(); err != nil {
+			t.Fatal(err)
+		}
+		var server int
+		_, err = fmt.Fscan(bufio.NewReader(output), &server)
+		_ = owner.Process.Kill()
+		_ = owner.Wait()
+		if err != nil || server <= 1 {
+			t.Fatalf("invalid server readiness: %d %v", server, err)
+		}
+		saved(t, server, filepath.Join(dir, "release"))
+	})
+}
+
+// The held input ends at once when the exchange closes it, and after the
+// settle time otherwise, so the server can exit on its own.
+func TestLeasedStdioRenewalLetsTheServerExit(t *testing.T) {
+	t.Parallel()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		settle time.Duration
+		closes bool
+	}{
+		{name: "exchange closed the input", settle: time.Minute, closes: true},
+		{name: "settle time passed", settle: 200 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			err := runLeasedStdioRenewal(t.Context(), self, dir, []string{}, []string{leasedStdioTestServer, filepath.Join(dir, "release")}, nil, tc.settle, 2*time.Minute,
+				func(in io.WriteCloser, out io.Reader) error {
+					if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+						return err
+					}
+					if tc.closes {
+						_ = in.Close()
+					}
+					return errors.New("fixture exchange failure")
+				})
+			// The runner waits three seconds for the exit.
+			if err == nil || errors.Is(err, ErrOwnedGroupStillRunning) || errors.Is(err, ErrLeasedStdioNotStarted) {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }

@@ -26,7 +26,10 @@ const (
 	reloginWatchInterval     = time.Minute
 	reloginWatchCodexLead    = 5 * time.Minute
 	reloginWatchClaudeBudget = 5 * time.Second
-	reloginWatchCodexBudget  = 45 * time.Second
+	// reloginWatchCodexBudget fits one renewal that takes its whole wait after
+	// quick checks of other accounts. A pass starts no account it could not
+	// wait out, and the next pass begins there.
+	reloginWatchCodexBudget = managedCodexIdleRefreshTimeout + 15*time.Second
 )
 
 type reloginWatchReport struct {
@@ -260,7 +263,7 @@ func (app *App) checkReloginWatchMode(ctx context.Context, nextCodex *int, conse
 	for offset := range codexAccounts {
 		i := (start + offset) % len(codexAccounts)
 		name := codexAccounts[i]
-		if codexCtx.Err() != nil || time.Until(deadline) < managedCodexRefreshTimeout {
+		if codexCtx.Err() != nil || time.Until(deadline) < managedCodexIdleRefreshTimeout {
 			codexRows[i] = runningCodexWatchRow(name, constants.ReloginWatchRetryLater)
 			continue
 		}

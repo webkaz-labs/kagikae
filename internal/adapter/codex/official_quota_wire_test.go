@@ -177,6 +177,10 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("KAE_AMBIENT_TEST", "present")
+	// The stalled server keeps its input for this long after kae gives up.
+	settle := codexRenewalSettle
+	codexRenewalSettle = 200 * time.Millisecond
+	t.Cleanup(func() { codexRenewalSettle = settle })
 	for _, tc := range []struct {
 		name, mode, requests string
 		authorizes, succeeds bool
@@ -199,7 +203,7 @@ func TestOfficialCodexQuotaOwnedProcess(t *testing.T) {
 			defer cancel()
 			env := []string{"HOME=" + workdir, "XDG_CONFIG_HOME=" + workdir, "KAE_FIXTURE_MODE=" + tc.mode}
 			calls := 0
-			result, err := ReadOfficialCodexQuota(ctx, binary, workdir, env, func(before OfficialQuotaPrincipal) bool {
+			result, err := ReadOfficialCodexQuota(ctx, binary, workdir, env, nil, func(before OfficialQuotaPrincipal) bool {
 				calls++
 				user, _ := adapter.NewResidentAccount("trial-user")
 				workspace, _ := adapter.NewResidentAccount("trial-workspace")

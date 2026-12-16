@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -29,34 +31,58 @@ func (officialCodexQuotaError) Error() string { return "official Codex quota rea
 
 var errOfficialCodexQuota officialCodexQuotaError
 
+// Codex gives the provider 45 seconds to answer a login renewal, and a server
+// whose input ends waits less than that for a request in flight (30 seconds in
+// 0.177.3). codexRenewalSettle keeps the input of a server kae stopped waiting
+// for open past the 45 seconds, and codexRenewalLimit is when a server that
+// still has not exited is stopped: no renewal it began can be unanswered then.
+var codexRenewalSettle = 50 * time.Second
+
+const codexRenewalLimit = 5 * time.Minute
+
+// runCodexToCompletion runs an App Server on a login it may renew. Within about
+// five minutes of access expiry the server renews on its own, and the provider
+// may already have replaced the login when kae stops waiting, so a guard that
+// holds leases lets the server finish and save. A runner.ErrOwnedGroupStillRunning
+// error means the server still runs in workdir.
+func runCodexToCompletion(ctx context.Context, binary, workdir string, env, args []string, leases []*lock.Lock, exchange func(*officialQuotaWire) error) error {
+	return runner.RunLeasedStdioRenewal(ctx, binary, workdir, env, args, leases, codexRenewalSettle, codexRenewalLimit, ownedCodexWireExchange(exchange))
+}
+
 // ReadOfficialCodexQuota starts the absolute executable in the caller's
 // private work directory with an explicit environment for the standalone route.
-func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []string, authorize func(OfficialQuotaPrincipal) bool) (OfficialQuota, error) {
+// The server can renew the login it reads, so it runs to completion under
+// leases; runner.ErrOwnedGroupStillRunning means workdir must stay.
+func ReadOfficialCodexQuota(ctx context.Context, binary, workdir string, env []string, leases []*lock.Lock, authorize func(OfficialQuotaPrincipal) bool) (OfficialQuota, error) {
 	if authorize == nil {
 		return OfficialQuota{}, errOfficialCodexQuota
 	}
 	args := []string{"app-server", "--listen", "stdio://", "-c", officialQuotaBackend, "-c", "analytics.enabled=false"}
 	var quota OfficialQuota
-	err := withOwnedCodexWire(ctx, binary, workdir, env, args, func(wire *officialQuotaWire) error {
+	err := runCodexToCompletion(ctx, binary, workdir, env, args, leases, func(wire *officialQuotaWire) error {
 		var err error
 		quota, err = exchangeOfficialCodexQuota(ctx, wire.call, authorize)
 		return err
 	})
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		return OfficialQuota{}, err
+	}
 	if err != nil {
 		return OfficialQuota{}, errOfficialCodexQuota
 	}
 	return quota, nil
 }
 
-func withOwnedCodexWire(ctx context.Context, binary, workdir string, env, args []string, exchange func(*officialQuotaWire) error) error {
-	return runner.RunOwnedStdio(ctx, binary, workdir, env, args, ownedCodexWireExchange(exchange))
-}
-
+// ownedCodexWireExchange closes the server's input once no request is
+// outstanding, which a runner that lets the server finish relies on.
 func ownedCodexWireExchange(exchange func(*officialQuotaWire) error) func(io.WriteCloser, io.Reader) error {
 	return func(input io.WriteCloser, output io.Reader) error {
 		budget := &io.LimitedReader{R: output, N: officialCodexQuotaTotalLimit + 1}
 		wire := officialQuotaWire{input: input, output: bufio.NewReaderSize(budget, officialCodexQuotaFrameLimit+1), budget: budget, processGroup: runner.OwnedOutputProcessGroup(output)}
 		if err := exchange(&wire); err != nil {
+			if !wire.outstanding {
+				_ = input.Close()
+			}
 			return err
 		}
 		_ = input.Close()
@@ -122,6 +148,16 @@ type managedCodexRefreshError struct{}
 
 func (managedCodexRefreshError) Error() string { return "managed Codex login refresh failed" }
 
+type managedCodexRefreshRunning struct{}
+
+func (managedCodexRefreshRunning) Error() string {
+	return "managed Codex login refresh is still running"
+}
+
+// ErrManagedCodexRefreshRunning means the server still runs in its work
+// directory, holding the leases, and may yet save a renewed login.
+var ErrManagedCodexRefreshRunning managedCodexRefreshRunning
+
 type managedCodexBrowserRequired struct{}
 
 func (managedCodexBrowserRequired) Error() string { return "managed Codex server requires sign-in" }
@@ -160,8 +196,9 @@ func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket str
 }
 
 // RefreshIdleManagedCodexLogin starts one leased stdio writer in the caller's
-// authoritative managed home. A clean signed-out reply before the refresh
-// request is the only subprocess outcome that allows a browser fallback.
+// authoritative managed home and lets it finish when kae stops waiting. A clean
+// signed-out reply before the refresh request is the only subprocess outcome
+// that allows a browser fallback.
 func RefreshIdleManagedCodexLogin(ctx context.Context, binary, workdir string, env []string, leases []*lock.Lock, stored []byte, authorize, renewed func(OfficialQuotaPrincipal) bool) error {
 	if authorize == nil || ctx.Err() != nil {
 		return managedCodexRefreshError{}
@@ -171,11 +208,14 @@ func RefreshIdleManagedCodexLogin(ctx context.Context, binary, workdir string, e
 		"-c", `cli_auth_credentials_store="file"`, "-c", "features.secret_auth_storage=false",
 	}
 	var signIn managedRefreshSignIn
-	err := runner.RunLeasedStdio(ctx, binary, workdir, env, args, leases, ownedCodexWireExchange(func(wire *officialQuotaWire) error {
+	err := runCodexToCompletion(ctx, binary, workdir, env, args, leases, func(wire *officialQuotaWire) error {
 		var err error
 		signIn, err = exchangeManagedCodexRefresh(ctx, wire.call, true, stored, authorize, renewed, nil)
 		return err
-	}))
+	})
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		return ErrManagedCodexRefreshRunning
+	}
 	if err != nil || ctx.Err() != nil || signIn == managedSignInAfterRefresh {
 		return managedCodexRefreshError{}
 	}
@@ -334,9 +374,12 @@ type officialQuotaWire struct {
 	output       *bufio.Reader
 	budget       *io.LimitedReader
 	processGroup int
+	// outstanding reports a request the server has not answered.
+	outstanding bool
 }
 
 func (wire *officialQuotaWire) call(id int, requests ...string) (jsontext.Value, error) {
+	wire.outstanding = true
 	for _, request := range requests {
 		if err := wire.send(request); err != nil {
 			return nil, err
@@ -370,10 +413,17 @@ func (wire *officialQuotaWire) receive(want string) (jsontext.Value, error) {
 		if err != nil {
 			return nil, errOfficialCodexQuota
 		}
-		result, err := officialQuotaResult(frame, want)
-		if err != nil || result != nil {
-			return result, err
+		fields, method, err := officialCodexFrame(frame)
+		if err != nil {
+			return nil, err
 		}
+		if method != "" {
+			continue
+		}
+		if want != "" && string(fields["id"]) == want {
+			wire.outstanding = false
+		}
+		return officialReplyResult(fields, want)
 	}
 }
 
@@ -382,6 +432,10 @@ func officialQuotaResult(frame []byte, want string) (jsontext.Value, error) {
 	if err != nil || method != "" {
 		return nil, err
 	}
+	return officialReplyResult(fields, want)
+}
+
+func officialReplyResult(fields map[string]jsontext.Value, want string) (jsontext.Value, error) {
 	result := fields["result"]
 	if want == "" || string(fields["id"]) != want || fields["error"] != nil ||
 		fields["params"] != nil || result.Kind() != '{' {

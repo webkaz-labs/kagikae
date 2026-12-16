@@ -25,6 +25,7 @@ var dirArgument = map[string]int{
 	"RunOwnedProtocolPipeGroup":  2,
 	"RunLeasedStdio":             2,
 	"RunLeasedStdioToCompletion": 2,
+	"RunLeasedStdioRenewal":      2,
 }
 
 const runnerImport = "github.com/webkaz-labs/kagikae/internal/runner"

@@ -42,7 +42,7 @@ var osRunInteractive = runner.RunInteractive
 
 var osQueryBounded = runner.QueryBounded
 
-var osRunLeasedStdio = runner.RunLeasedStdio
+var osRunLeasedStdioRenewal = runner.RunLeasedStdioRenewal
 
 func TestMain(m *testing.M) {
 	if code, handled := runner.ExecLockGuard(os.Args[1:]); handled {
@@ -130,6 +130,7 @@ func TestMain(m *testing.M) {
 	savedOwnedProtocolPipeGroup := runner.RunOwnedProtocolPipeGroup
 	savedLeasedStdio := runner.RunLeasedStdio
 	savedLeasedStdioToCompletion := runner.RunLeasedStdioToCompletion
+	savedLeasedStdioRenewal := runner.RunLeasedStdioRenewal
 	savedChromeForeground := foregroundDedicatedChrome
 	foregroundDedicatedChrome = func(context.Context, string, string, func(context.Context) bool) bool {
 		return false
@@ -185,6 +186,10 @@ func TestMain(m *testing.M) {
 		panicUnstubbedRunner("runner.RunLeasedStdioToCompletion", name, args)
 		return nil
 	}
+	runner.RunLeasedStdioRenewal = func(_ context.Context, name, _ string, _, args []string, _ []*lock.Lock, _, _ time.Duration, _ func(io.WriteCloser, io.Reader) error) error {
+		panicUnstubbedRunner("runner.RunLeasedStdioRenewal", name, args)
+		return nil
+	}
 
 	code := m.Run()
 	runner.Default = savedDefault
@@ -198,6 +203,7 @@ func TestMain(m *testing.M) {
 	runner.RunOwnedProtocolPipeGroup = savedOwnedProtocolPipeGroup
 	runner.RunLeasedStdio = savedLeasedStdio
 	runner.RunLeasedStdioToCompletion = savedLeasedStdioToCompletion
+	runner.RunLeasedStdioRenewal = savedLeasedStdioRenewal
 	foregroundDedicatedChrome = savedChromeForeground
 	patch.SyncFile, patch.SyncDir = savedSyncFile, savedSyncDir
 	if isolatedRoot != "" {
@@ -522,6 +528,14 @@ func TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads(t *testing.T
 				_ = runner.RunLeasedStdio(context.Background(), "codex", "/tmp", []string{"TOKEN=" + secretValue}, []string{"app-server"}, nil, nil)
 			},
 			wantSeam: "runner.RunLeasedStdio",
+			wantArg:  "app-server",
+		},
+		{
+			name: "leased stdio renewal",
+			run: func() {
+				_ = runner.RunLeasedStdioRenewal(context.Background(), "codex", "/tmp", []string{"TOKEN=" + secretValue}, []string{"app-server"}, nil, 0, 0, nil)
+			},
+			wantSeam: "runner.RunLeasedStdioRenewal",
 			wantArg:  "app-server",
 		},
 	}

@@ -8,7 +8,8 @@ import (
 	"syscall"
 )
 
-// readProcessList reads /proc/<pid>/stat of the current user's processes.
+// readProcessList reads /proc/<pid>/stat of the current user's processes, and
+// the Uid of /proc/<pid>/status where the directory's owner does not tell it.
 func readProcessList() ([]processEntry, bool) {
 	dirs, err := os.ReadDir("/proc")
 	if err != nil {
@@ -25,7 +26,8 @@ func readProcessList() ([]processEntry, bool) {
 		if err != nil {
 			continue
 		}
-		if owner, ok := info.Sys().(*syscall.Stat_t); !ok || int(owner.Uid) != os.Geteuid() {
+		owner, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || int(owner.Uid) != os.Geteuid() && (owner.Uid != 0 || !statusIsOwn(path)) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(path, "stat"))
@@ -47,6 +49,24 @@ func readProcessList() ([]processEntry, bool) {
 		entries = append(entries, processEntry{PID: pid, Parent: parent, Name: name, Terminal: fields[4] != "0"})
 	}
 	return entries, true
+}
+
+// statusIsOwn reports whether the process at path runs as the current user. Root
+// owns the /proc directory of a process that may not be dumped, whoever runs it;
+// its open files stay unreadable, so a codex like that counts as unknown.
+func statusIsOwn(path string) bool {
+	data, err := os.ReadFile(filepath.Join(path, "status"))
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(data)) {
+		// Uid: real, effective, saved, filesystem.
+		if ids, ok := strings.CutPrefix(line, "Uid:"); ok {
+			fields := strings.Fields(ids)
+			return len(fields) >= 2 && fields[1] == strconv.Itoa(os.Geteuid())
+		}
+	}
+	return false
 }
 
 // splitProcStat is a stat line's process name and the fields after it.

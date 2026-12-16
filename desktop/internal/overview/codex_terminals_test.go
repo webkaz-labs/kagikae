@@ -33,9 +33,9 @@ func TestSwitchShowsCodexTerminalsItLeaves(t *testing.T) {
 		}
 		a.quickSwitchOpen, a.quickSwitchTarget, a.switchPlan = true, &target, &result
 		tt := ui.NewTester(a.View, 450, 620)
-		wants := []string{"Codex terminals outside the daemon", "Starting account: 2 · Not confirmed: 1 · Separate login: 1", "Keeps its account"}
+		wants := []string{"Codex terminals outside the daemon", "Staying on the account they started with: 2 · Not confirmed: 1 · Separate login: 1", "Keeps its account"}
 		if japanese {
-			wants = []string{"管理デーモン外の Codex の端末", "アカウントは変わらない"}
+			wants = []string{"管理デーモン外の Codex の端末", "起動時のアカウントのまま 2 件、未確認 1 件、自分のログイン 1 件", "アカウントは変わらない"}
 		}
 		for _, want := range append(wants, a.text("codexTerminalsMove")) {
 			if !tt.HasText(want) {

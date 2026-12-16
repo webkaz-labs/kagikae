@@ -2,12 +2,12 @@ package cmd
 
 import (
 	"context"
-	"path/filepath"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -94,13 +94,24 @@ func (app *App) observeCodexTerminals(ctx context.Context, home string) (counts 
 	ctx, cancel := context.WithTimeout(ctx, codexFilesLimit)
 	defer cancel()
 	files, ok := app.codexProcessFiles(ctx, pids)
-	if !ok {
-		return codexTerminals{}, false
+	if !ok || len(files) < len(pids) {
+		// A terminal that exited since the list is no terminal to count, and one
+		// such PID fails lsof's whole answer. List again and read once more.
+		now, listed := app.processes()
+		if !listed {
+			return codexTerminals{}, false
+		}
+		pids = slices.DeleteFunc(pids, func(pid int) bool { return now[pid].Name != constants.ToolCodex })
+		if !ok && len(pids) > 0 {
+			if files, ok = app.codexProcessFiles(ctx, pids); !ok {
+				return codexTerminals{}, false
+			}
+		}
 	}
 	bound := app.boundDirectories(constants.ToolCodex)
 	for _, pid := range pids {
 		open, read := files[pid]
-		own, holds, known := open.codexHome(home)
+		own, holds, known := codex.HomeOfOpenFiles(open.paths, home)
 		switch {
 		case read && withinAny(open.cwd, bound), known && !own:
 			counts.OwnLogin++
@@ -113,38 +124,6 @@ func (app *App) observeCodexTerminals(ctx context.Context, home string) (counts 
 		// through the managed daemon, or has not started one.
 	}
 	return counts, true
-}
-
-// Files codex keeps in its own home. A sessions path says nothing of the home:
-// kae run links that directory to the real home's.
-var (
-	codexHomeLock   = regexp.MustCompile(`^(/.*)/(?:tmp/arg0[^/]*/codex-arg0[^/]*/\.lock|thread-writer-locks/[^/]+\.lock)$`)
-	codexHomeSQLite = regexp.MustCompile(`^(/.*)/(?:state|logs|queue|goals|memories)_[0-9]+\.sqlite(?:-wal|-shm)?$`)
-)
-
-// codexHome reads which codex home the open files belong to: own is whether it is
-// home, and holds whether the process has a conversation open itself. known is
-// false when no file tells the home or they name several.
-func (o codexOpenPaths) codexHome(home string) (own, holds, known bool) {
-	homes := map[string]bool{}
-	for _, form := range []*regexp.Regexp{codexHomeLock, codexHomeSQLite} {
-		for _, path := range o.paths {
-			if m := form.FindStringSubmatch(path); m != nil {
-				homes[m[1]] = true
-			}
-		}
-		// The databases can be configured elsewhere; the locks cannot.
-		if len(homes) > 0 {
-			break
-		}
-	}
-	for _, path := range o.paths {
-		if strings.HasPrefix(path, filepath.Join(home, "thread-writer-locks")+"/") ||
-			strings.HasPrefix(path, filepath.Join(home, "sessions")+"/") && strings.HasSuffix(path, ".jsonl") {
-			holds = true
-		}
-	}
-	return homes[home], holds, len(homes) == 1
 }
 
 // entry is the session item of the report.

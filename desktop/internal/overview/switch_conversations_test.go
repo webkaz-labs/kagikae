@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -63,6 +64,10 @@ func TestOneClickClaudeSwitchReviewsConversationsThatMayStop(t *testing.T) {
 				if err := tt.Click(a.text("reloginCommandCopy")); err != nil || tt.Clipboard() != "kae approve claude --cross-organization" ||
 					!tt.HasText(a.text("commandCopied")) || tt.HasText(a.text("reloginCommandCopied")) {
 					t.Fatalf("copy: %v, clipboard %q, %v", err, tt.Clipboard(), tt.Texts())
+				}
+				tt.FailClipboard(errors.New("fixture denied copying"))
+				if err := tt.Click(a.text("reloginCommandCopy")); err != nil || !tt.HasText(a.text("commandCopyFailed")) {
+					t.Fatalf("failed copy: %v, %v", err, tt.Texts())
 				}
 				if err := tt.Click(a.text("switchApplyAnyway")); err != nil {
 					t.Fatal(err)

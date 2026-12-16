@@ -669,15 +669,15 @@ const commandFont = "Menlo, Monaco, Consolas, monospace"
 // copyReloginCommand writes command to the clipboard and leaves the result
 // line the caller shows in feedback.
 func copyReloginCommand(c *ui.Context, command string, feedback *string) {
-	copyCommand(c, command, feedback, "reloginCommandCopied")
+	copyCommand(c, command, feedback, "reloginCommandCopied", "reloginCommandCopyFailed")
 }
 
-// copyCommand is copyReloginCommand with the line that reports success.
-func copyCommand(c *ui.Context, command string, feedback *string, copied string) {
+// copyCommand is copyReloginCommand with the lines that report success and failure.
+func copyCommand(c *ui.Context, command string, feedback *string, copied, failed string) {
 	c.WriteClipboardThen(command, func(err error) {
 		*feedback = copied
 		if err != nil {
-			*feedback = "reloginCommandCopyFailed"
+			*feedback = failed
 		}
 	})
 }

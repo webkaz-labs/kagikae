@@ -40,6 +40,8 @@ var osLaunchWithEnv = runner.LaunchWithEnv
 
 var osRunInteractive = runner.RunInteractive
 
+var osQueryBounded = runner.QueryBounded
+
 var osRunLeasedStdio = runner.RunLeasedStdio
 
 func TestMain(m *testing.M) {

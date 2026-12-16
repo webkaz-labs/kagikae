@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package cmd
 
 import (
@@ -5,9 +7,15 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-func TestReadCodexProcessFilesFromProc(t *testing.T) {
+// The real read, lsof on macOS and /proc on Linux, of this process.
+func TestReadCodexProcessFilesOfThisProcess(t *testing.T) {
+	stub := runner.QueryBounded
+	runner.QueryBounded = osQueryBounded
+	t.Cleanup(func() { runner.QueryBounded = stub })
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -22,7 +30,10 @@ func TestReadCodexProcessFilesFromProc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, ok := readCodexProcessFiles(t.Context(), []int{os.Getpid(), 1 << 30})
+	if cwd, err = filepath.EvalSymlinks(cwd); err != nil {
+		t.Fatal(err)
+	}
+	files, ok := readCodexProcessFiles(t.Context(), []int{os.Getpid()})
 	if got := files[os.Getpid()]; !ok || len(files) != 1 || got.cwd != cwd || !slices.Contains(got.paths, path) {
 		t.Fatalf("files = %+v, %t", files, ok)
 	}

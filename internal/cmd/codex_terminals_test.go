@@ -114,6 +114,66 @@ func TestObserveCodexTerminals(t *testing.T) {
 	}
 }
 
+// A terminal that exits between the list and the read is not counted, and does
+// not cost the others their count: lsof fails for every PID when one is gone.
+func TestObserveCodexTerminalsReadsAgainWhenOneExited(t *testing.T) {
+	const home = "/home/u/.codex"
+	for _, failsWhole := range []bool{true, false} {
+		app := testApp(t, nil)
+		lists := 0
+		app.processList = func() ([]processEntry, bool) {
+			lists++
+			entries := []processEntry{{PID: 1, Name: "codex", Terminal: true}}
+			if lists == 1 {
+				entries = append(entries, processEntry{PID: 2, Name: "codex", Terminal: true})
+			}
+			return entries, true
+		}
+		app.codexProcessFiles = func(_ context.Context, pids []int) (map[int]codexOpenPaths, bool) {
+			return map[int]codexOpenPaths{1: {paths: terminalPaths(home, home, true)}}, len(pids) == 1 || !failsWhole
+		}
+		if got, ok := app.observeCodexTerminals(t.Context(), home); !ok || got != (codexTerminals{Staying: 1}) || lists != 2 {
+			t.Errorf("whole read fails = %t: counts = %+v, %t after %d lists", failsWhole, got, ok, lists)
+		}
+	}
+}
+
+func TestObserveCodexTerminalsReadsAtMostItsLimit(t *testing.T) {
+	for _, n := range []int{codexTerminalLimit, codexTerminalLimit + 1} {
+		app := testApp(t, nil)
+		var entries []processEntry
+		files := map[int]codexOpenPaths{}
+		for pid := 1; pid <= n; pid++ {
+			entries = append(entries, processEntry{PID: pid, Name: "codex", Terminal: true})
+			files[pid] = codexOpenPaths{paths: terminalPaths("/home/u/.codex", "/home/u/.codex", true)}
+		}
+		stubTerminals(app, entries, files)
+		if got, ok := app.observeCodexTerminals(t.Context(), "/home/u/.codex"); ok != (n <= codexTerminalLimit) || ok && got.Staying != n {
+			t.Errorf("%d terminals: counts = %+v, %t", n, got, ok)
+		}
+	}
+}
+
+// kae add and kae rollback keep the fixed warning and read no process.
+func TestOnlyASwitchCountsTerminals(t *testing.T) {
+	for _, op := range []residentOp{residentOpLogin, residentOpRollback, residentOpSwitch} {
+		f := newResidentFixture(t)
+		reads := 0
+		f.app.processList = func() ([]processEntry, bool) { reads++; return nil, true }
+		f.app.codexProcessFiles = func(context.Context, []int) (map[int]codexOpenPaths, bool) { reads++; return nil, true }
+		var slot residentSlot
+		changed := func(context.Context) ([]byte, bool) { return nil, false }
+		captureBoth(t, func() int {
+			f.app.planResidents(t.Context(), constants.ToolCodex, changed, nil, &slot, residentMode{op: op, noRestart: true})
+			return constants.ExitOK
+		})
+		counts := op == residentOpSwitch
+		if session := slot.Residents[len(slot.Residents)-1]; session.Kind != constants.ResidentKindSession || (session.Terminals != nil) != counts || (reads > 0) != counts {
+			t.Errorf("op %d: session %+v after %d reads", op, session, reads)
+		}
+	}
+}
+
 // A directory bound for codex links the real home's files, so only its working
 // directory tells its login apart.
 func TestObserveCodexTerminalsInABoundDirectory(t *testing.T) {

@@ -471,7 +471,8 @@ const (
 	ResidentObservedDiffers = "differs"
 	ResidentObservedUnknown = "unknown"
 	// ResidentObservedPresent is a daemon whose socket exists, read by a run that
-	// cannot restart it and so does not connect to it.
+	// cannot restart it and so does not connect to it, or, on a `session` entry, a
+	// terminal that keeps its account.
 	ResidentObservedPresent = "present"
 	// ResidentObservedRunning is the `observed` of a `desktop_app` entry: the
 	// app is running. A desktop app kae could not tell about reads
@@ -489,9 +490,10 @@ const (
 )
 
 // The `kind` of a switch report's `residents` entry: codex's managed daemon, the
-// ChatGPT desktop app, and the codex sessions kae does not look for (docs/CLI.md
-// § `kae use ... --json` (the switch report)). A session entry's `observed` is always
-// ResidentObservedUnknown.
+// ChatGPT desktop app, and codex on a terminal outside the managed daemon
+// (docs/CLI.md § `kae use ... --json` (the switch report)). A session entry's
+// `observed` is ResidentObservedPresent, ResidentObservedUnknown (kae could not
+// tell, or did not count) or ResidentObservedAbsent.
 const (
 	ResidentKindDaemon  = "daemon"
 	ResidentKindSession = "session"

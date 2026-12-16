@@ -118,7 +118,7 @@ func (a *App) switchConversationCommand(c *ui.Context, plan *switchOutcome) {
 		ui.Text(c, a.text("switchApproveHint")).FillWidth().FontSize(t.Rem(.8))
 		ui.Text(c, command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
 		actionButton(c.Key("switch-approve-copy"), "copy", a.text("reloginCommandCopy"), true).AlignSelf(ui.Start).
-			HandleInput(ignoreRepeatedActivation).OnClick(func() { copyCommand(c, command, feedback, "commandCopied") })
+			HandleInput(ignoreRepeatedActivation).OnClick(func() { copyCommand(c, command, feedback, "commandCopied", "commandCopyFailed") })
 		if *feedback != "" {
 			ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
 		}

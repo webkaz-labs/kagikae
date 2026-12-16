@@ -626,11 +626,16 @@ kae app rm codex side      # side のアプリを、この Mac の会話履歴�
 - 初回は、Mac の操作などの許可をこのアプリで改めて求められます。
 - 写しには期限があり、アプリ側では更新できません。`kae relogin --automatic enable` か `kae relogin --watch` を
   使うと kae が更新しますが、対象は、共有設定用のログインを保存済みのログインとは別に持つアカウントだけです。
-  `kae add` で登録しただけのアカウントは対象になりません。`kae run codex side` を一度実行して Codex を終了し、
-  `kae relogin codex side` で再ログインすると、以後は更新の対象になります（`kae run codex side` の前に
-  `kae relogin codex side` を実行すると、終了コード 7 で止まります）。
-- kae が更新しない場合、`kae app open codex side` が期限と必要なコマンドを表示します。再ログインした後に
-  `kae app open codex side` を実行すると、起動中のアプリにも新しい写しが入ります。
+  `kae add` で登録しただけのアカウントは対象になりません。
+- 保存済みのログインと、普段の `~/.codex/auth.json`（ある場合）の両方に `login_owner_id` が記録されていることも
+  条件です。普段のファイルには無いことが多く、どちらかに無ければ、再ログインしても自動では更新されません。
+  期限が切れるたびに再ログインが必要です。
+- kae が更新しない場合、`kae app open codex side` が期限と、そのアカウントの状態に合った再ログインの
+  コマンドを表示します。登録しただけなら、`kae run codex side` を一度実行して Codex を終了してから
+  `kae relogin codex side --browser-login prepare` と `kae relogin codex side --browser-login apply` を
+  順に実行します。Chrome プロファイルが未設定なら、この 2 つの代わりに
+  `kae relogin codex side --device-code` を使います。
+- 再ログインした後に `kae app open codex side` を実行すると、起動中のアプリにも新しい写しが入ります。
 - アプリ内でログアウトしても、消えるのは写しだけです。次に `kae app open codex side` を実行すると、
   またログイン済みで開きます。アプリ内で別にログインした場合、kae はそのログインを上書きも保存もしません。
 - アプリの更新後は、普段のアカウントで開き直すことがあります。その場合は終了してから

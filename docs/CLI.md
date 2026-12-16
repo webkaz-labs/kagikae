@@ -2327,11 +2327,9 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   app cannot renew it. kae renews it only through the account's shared-config login, and
   only when that login has a grant of its own, independent of the saved login and of the
   one in the real Codex home ([Codex shared-config relogin](#codex-shared-config-relogin)).
-  An account that was only added has no shared-config login. `kae run codex <account>`
-  creates it as a copy of the saved one, and `kae relogin codex <account>` then gives it
-  its own grant; before the store exists that command exits `7`. From then on the watch
-  or the automatic job can renew it. After a re-login, `kae app open codex <account>`
-  gives the app the new login; while the watch runs, an open app gets it without that.
+  The [steps below](#renew-the-login-of-an-accounts-app) renew it otherwise. After them,
+  `kae app open codex <account>` gives the app the new login; while the watch runs, an
+  open app gets it without that.
 - **A login made inside the app.** When the app holds anything other than kae's copy
   for this account, kae leaves it unchanged, opens nothing and exits `10`. To start
   over, quit the app and run `kae app rm codex <account>`.
@@ -2344,7 +2342,9 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   app adds its own. A `sqlite_home` is replaced by the app's own home, because Codex
   keeps its conversation database there. `AGENTS.md`, `AGENTS.override.md`, `skills`, `rules` and
   `prompts` are links to the real ones, under the checks of a shared-config launch.
-  kae never writes to the real `config.toml`.
+  kae never writes to the real `config.toml`. When the data directory has moved, the next
+  open of a closed app puts the new path in `sqlite_home` and leaves the rest of the copy as
+  it is, which the report counts as `kept`.
 - **Already open.** The same command brings the login copy up to date and opens the
   app again, which shows the window that exists.
 - **Signing out in the app** deletes the copy on this Mac only: the app is started
@@ -2354,8 +2354,9 @@ the app and waits up to 15 seconds for it to run. The account must be saved
 
 Warnings do not change the exit code. One names the time until which the login works, the
 `access_expires_at` of the report: whenever kae will not renew the login, because login
-maintenance is off or the account has no login it can renew, with the commands that change
-that; otherwise when it ends within 24 hours. One says that
+maintenance is off or the account has no login it can renew, with the commands to go on
+after that time ([Renew the login of an account's app](#renew-the-login-of-an-accounts-app));
+otherwise when it ends within 24 hours. One says that
 Computer Use in one of two open ChatGPT apps can act through the other and leave
 "Stop Using" in the menu bar (openai/codex#67064). The first open adds that the app has its own history and permissions, such
 as controlling the Mac, and that after an app update ChatGPT may reopen with the
@@ -2363,6 +2364,30 @@ regular account (openai/codex#63039 reports it on Windows).
 
 While the app is open, [the login maintenance watch](#login-maintenance-watch) and
 the automatic job replace the copy once the account's login lasts longer.
+
+### Renew the login of an account's app
+
+`kae app open`, its error for an expired login and `kae doctor` name the commands for the
+state the account's shared-config login is in:
+
+| Shared-config login | Commands |
+|---|---|
+| none, because the account was only added | `kae run codex <account>`, which creates it as a copy of the saved login, quit Codex, then the two `--browser-login` commands of the next row |
+| kae cannot verify that it is independent | `kae relogin codex <account> --browser-login prepare`, then `kae relogin codex <account> --browser-login apply` |
+| a copy of the saved login or of the one in the real Codex home, signed out, expired without a refresh token, or independent | `kae relogin codex <account>` |
+| kae cannot verify the store, or it holds another account's login | `kae add --restore codex <account>`, or `kae relogin codex` for the active account; both renew the saved login instead |
+
+`kae relogin codex <account>` exits `7` in the first state and `10` with
+`ownership_unverified` in the second, so kae does not name it alone there. Without a Chrome
+profile for the account, kae names `kae relogin codex <account> --device-code` in place of
+the two `--browser-login` commands.
+
+Whether login maintenance renews the new login from then on depends on the other two
+logins. The saved login must record `login_owner_id`, and so must the one in the real
+Codex home when there is one. The ordinary file usually lacks it. While either lacks it,
+every new login is one kae cannot tell apart from them, and nothing renews it
+automatically: the warning then says that the commands are needed each time a login
+expires. The same holds in the last state of the table.
 
 ### Open the regular app
 
@@ -2413,7 +2438,7 @@ caller decides by it and not by the text of a message:
 
 | `already_running` | `opened` | Meaning |
 |---|---|---|
-| `false` | `true` | the app was started |
+| `false` | `true` | the app was started, or, for the regular app, macOS did not say whether it was open already and was asked to open it |
 | `true` | `true` | the app was open already, and macOS was asked to show its window |
 | `true` | `false` | the regular app is open beside one kae started, where an open could show the wrong one: kae did nothing, and the first entry of `warnings` says to switch to its window |
 

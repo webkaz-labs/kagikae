@@ -841,7 +841,8 @@ the account moves no path the app has stored. It holds:
   creation that holds nothing and is not listed. A record kae cannot read stops the
   command instead of being guessed at.
 - `home/` (`0700`): the app's `CODEX_HOME`. kae writes `auth.json`, `config.toml` and
-  `config.toml.previous` there, each `0600`, and links the shared instructions, skills, rules
+  `config.toml.previous` there, each `0600`, with `sqlite_home` in `config.toml` set to
+  the present path of `home/`, and links the shared instructions, skills, rules
   and prompts. The rest, the conversations included, is the app's.
 - `user-data/` (`0700`): the app's browser data. The app keeps a `SingletonLock` link
   there while it runs, and kae tells from it whether the app is open.

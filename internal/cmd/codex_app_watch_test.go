@@ -86,3 +86,25 @@ func TestReloginWatchReplacesTheLoginOfOpenApps(t *testing.T) {
 		})
 	}
 }
+
+// TestReloginWatchReadsTheRecordUnderTheLock: a rename that finished while the
+// watch waited gave the app home to another account.
+func TestReloginWatchReadsTheRecordUnderTheLock(t *testing.T) {
+	app, _ := codexAppFixture(t)
+	home := createTestCodexAppHome(t, app, "side")
+	markCodexAppRunning(t, home.dir)
+	path := filepath.Join(home.home(), codexSharedAuthFile)
+	before := string(codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(time.Hour), ""))
+	writeFile(t, path, before)
+	renamed := home
+	renamed.record.Account = "alt"
+	if err := renamed.save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.replaceCodexAppLogin(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, path) != before {
+		t.Error("the watch replaced the login of an app that belongs to another account")
+	}
+}

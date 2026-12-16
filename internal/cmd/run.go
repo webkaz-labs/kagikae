@@ -454,7 +454,7 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 		}
 	}
 	if runMode != runModeEnv && slices.ContainsFunc(targets, func(t runTarget) bool { return t.Tool == constants.ToolClaude }) {
-		if err := app.prepareClaudeLaunch(ctx, constants.ToolClaude); err != nil {
+		if err := app.prepareClaudeLaunch(ctx); err != nil {
 			return finish(opts, err)
 		}
 	}

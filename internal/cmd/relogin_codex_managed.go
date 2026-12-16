@@ -116,16 +116,12 @@ func runHomeClassificationPath(path string) string {
 }
 
 func codexRunHomeCandidate(root, home string) bool {
-	return sharedRunHomeCandidate(root, home, codexSharedRunDir)
-}
-
-func sharedRunHomeCandidate(root, home, storeName string) bool {
 	if root == "" {
 		return false
 	}
 	for store := home; store != filepath.Dir(store); store = filepath.Dir(store) {
 		leaf := filepath.Base(store)
-		if !strings.EqualFold(leaf, storeName) {
+		if !strings.EqualFold(leaf, codexSharedRunDir) {
 			continue
 		}
 		accountDir := filepath.Dir(store)
@@ -141,7 +137,7 @@ func sharedRunHomeCandidate(root, home, storeName string) bool {
 				}
 			}
 		}
-		if leaf == storeName {
+		if leaf == codexSharedRunDir {
 			return true
 		}
 		info, err := os.Lstat(store)
@@ -149,7 +145,7 @@ func sharedRunHomeCandidate(root, home, storeName string) bool {
 			// Only an existing distinct entry disproves a case-folded match.
 			return true
 		}
-		canonical, err := os.Lstat(filepath.Join(accountDir, storeName))
+		canonical, err := os.Lstat(filepath.Join(accountDir, codexSharedRunDir))
 		if err != nil {
 			return !errors.Is(err, fs.ErrNotExist)
 		}

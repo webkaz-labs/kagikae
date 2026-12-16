@@ -358,7 +358,7 @@ func cmdClaudeRunEntry(args []string) int {
 	}
 	app := &App{Paths: osPaths()}
 	mark := readClaudeRunMark(os.Getenv)
-	return finish(opts, startClaudeThroughEntry(args[0], args[1:], mark, os.Getenv, app.isKaeManagedHomeOverride))
+	return finish(opts, startClaudeThroughEntry(args[0], args[1:], mark, app.isKaeManagedHomeOverride))
 }
 
 // startClaudeThroughEntry starts the real claude in place of the entry in
@@ -371,9 +371,7 @@ func cmdClaudeRunEntry(args []string) int {
 // PATH with the arguments unchanged, without the mark and without a credential
 // variable or CLAUDE_CONFIG_DIR that still names the mark's login. It returns only
 // when it cannot start claude.
-func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
-	getenv func(string) string, kaeHome func(string) bool,
-) error {
+func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark, kaeHome func(string) bool) error {
 	depth, _ := strconv.Atoi(mark.depth)
 	if depth >= claudeRunEntryMaxDepth {
 		return errf(constants.ExitUnsafeRefused,
@@ -388,7 +386,7 @@ func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 		// The run that set the login has ended: its login and directory go with its
 		// mark, and a value of the user's own stays.
 		for _, key := range []string{credentialEnvVar(constants.ToolClaude), configKey} {
-			if getenv(key) == mark.login {
+			if os.Getenv(key) == mark.login {
 				env = append(env, key)
 			}
 		}
@@ -396,7 +394,7 @@ func startClaudeThroughEntry(entryDir string, args []string, mark claudeRunMark,
 	env = append(env, claudeRunEntryDepthEnv+"="+strconv.Itoa(depth+1))
 	real := ""
 	if active {
-		switch home := getenv(configKey); {
+		switch home := os.Getenv(configKey); {
 		case home == "":
 			// The run's child had the login's directory (docs/CLI.md § kae run
 			// Semantics), so ~/.claude.json keeps no record of this claude.

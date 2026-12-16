@@ -50,7 +50,7 @@ func launchClaudeOverPlaintext(t *testing.T, app *App, answer proc.Result, itemC
 	var run plaintextMoveRun
 	useProc(app, security)
 	_, run.stderr = captureStderr(t, func() int {
-		run.err = app.prepareClaudeLaunch(context.Background(), constants.ToolClaude)
+		run.err = app.prepareClaudeLaunch(context.Background())
 		return 0
 	})
 	run.security = security

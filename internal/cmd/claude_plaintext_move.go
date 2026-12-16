@@ -80,8 +80,8 @@ func claudePlaintextUnused(file freshness.Info, modified, now time.Time) bool {
 // Claude. When its own check found the Keychain usable, it then moves each
 // plaintext Claude credential that is no longer in use into a preservation
 // record (docs/CLI.md § kae run Semantics). The move only warns.
-func (app *App) prepareClaudeLaunch(ctx context.Context, tool string) error {
-	answer, err := app.checkClaudeKeychainAccess(ctx, tool)
+func (app *App) prepareClaudeLaunch(ctx context.Context) error {
+	answer, err := app.checkClaudeKeychainAccess(ctx, constants.ToolClaude)
 	if err != nil {
 		return err
 	}

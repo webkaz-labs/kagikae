@@ -150,7 +150,7 @@ func (report reloginDueReport) print(opts commonOpts) {
 		}
 		deadline := "-"
 		if !row.ReloginBy.IsZero() {
-			deadline = row.ReloginBy.Local().Format("2006-01-02 15:04 MST")
+			deadline = localMinute(row.ReloginBy)
 		}
 		scope := row.Scope
 		switch row.ScopeState {

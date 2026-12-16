@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
@@ -117,6 +118,9 @@ func boundTools(accounts map[string]string) []string {
 // terminalColumns is the width a human table must fit, or zero for no limit.
 // A variable so tests can pose as a narrow terminal.
 var terminalColumns = stdoutColumns
+
+// localMinute renders a time for people, in the machine's time zone.
+func localMinute(at time.Time) string { return at.Local().Format("2006-01-02 15:04 MST") }
 
 // printTable renders rows with left-aligned, space-padded columns. When the
 // terminal is narrower than the table, a wrapped row would scatter its cells

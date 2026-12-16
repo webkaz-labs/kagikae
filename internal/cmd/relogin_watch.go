@@ -515,7 +515,7 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 }
 
 func (report reloginWatchReport) print(opts commonOpts) {
-	reportf("Login check at %s", report.CheckedAt.Local().Format("2006-01-02 15:04 MST"))
+	reportf("Login check at %s", localMinute(report.CheckedAt))
 	if len(report.Accounts) == 0 {
 		return
 	}
@@ -527,7 +527,7 @@ func (report reloginWatchReport) print(opts commonOpts) {
 		}
 		deadline := "-"
 		if !row.SnapshotReloginBy.IsZero() {
-			deadline = row.SnapshotReloginBy.Local().Format("2006-01-02 15:04 MST")
+			deadline = localMinute(row.SnapshotReloginBy)
 		}
 		rows = append(rows, []string{row.Tool + "/" + row.Account, source, row.statusLabel(), deadline})
 	}

@@ -151,8 +151,6 @@ func anotherChatGPTMessage() message {
 	return msgf("Another ChatGPT app is open. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.")
 }
 
-func codexAppDeadline(at time.Time) string { return at.Local().Format("2006-01-02 15:04 MST") }
-
 // codexAppOpening is what kae app open has read and decided before it writes.
 type codexAppOpening struct {
 	source   codexAppSource
@@ -310,9 +308,9 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 	expires := opening.source.login.Expires
 	switch {
 	case !app.codexLoginMaintained():
-		warnings = append(warnings, msgf("This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable", codexAppDeadline(expires)))
+		warnings = append(warnings, msgf("This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable", localMinute(expires)))
 	case expires.Sub(app.Now()) < codexAppExpiryNotice:
-		warnings = append(warnings, msgf("This login works in the app until %s, unless login maintenance renews it first.", codexAppDeadline(expires)))
+		warnings = append(warnings, msgf("This login works in the app until %s, unless login maintenance renews it first.", localMinute(expires)))
 	}
 	if app.otherChatGPTRunning(ctx, bundle, opening.pid) {
 		warnings = append(warnings, anotherChatGPTMessage())
@@ -456,7 +454,7 @@ func runAppList(ctx context.Context, app *App, opts commonOpts) int {
 	for _, item := range report.Apps {
 		deadline := "-"
 		if item.AccessExpiresAt != nil {
-			deadline = codexAppDeadline(*item.AccessExpiresAt)
+			deadline = localMinute(*item.AccessExpiresAt)
 		}
 		rows = append(rows, []string{
 			constants.ToolCodex + "/" + item.Account, codexAppRunningLabel(item.Running), codexAppLoginLabel(item.Login), deadline, formatMegabytes(item.SizeBytes),

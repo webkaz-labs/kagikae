@@ -2598,7 +2598,9 @@ identifiers were recorded. The open questions, including where a shared-config
 conversation stores an approval, are in
 [ROADMAP.md](ROADMAP.md) § Current work order. kae's reader
 ([SECURITY.md](SECURITY.md) § Claude conversation owner and account-move
-approvals) treats any other shape as unknown. kae's writer (`kae approve
+approvals) treats any other shape as unknown. `kae use` compares the two before
+a shared Claude switch and stops when an open conversation lacks an approval
+([CLI.md](CLI.md#kae-use-semantics)). kae's writer (`kae approve
 claude`, [CLI.md](CLI.md#kae-approve-semantics)) adds keys of this form with
 the value `true` to the real home's file and refuses any other shape; a
 shared-config run's private `.claude.json` inherits them at launch. Compare these shapes again when

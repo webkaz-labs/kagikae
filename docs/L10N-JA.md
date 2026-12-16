@@ -38,6 +38,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | session row | セッション記録の行 | 決定 | GUIDE.ja.md の「セッション記録を置く `projects/` 以下の行」に合わせる |
 | session / transcript | セッション / セッション記録 | 確定 | |
 | existing sessions (tool session list) | 起動済みセッション | 決定 | Claude と Codex のツール画面で一覧の見出しを揃える語。「Claude セッション」「起動中のセッション」は見出しに使わない |
+| account choice (Claude) | アカウント選択 | 提案 | Claude Code が、会話を始めたアカウントと違うログインで送信する前に出す選択画面 |
 | session registry (Claude) | セッション登録 | 提案 | Claude Code が `~/.claude/sessions/` に置く、起動中のセッションの記録。transcript（セッション記録）と区別する |
 | mise | mise | 訳さない | 製品名 |
 

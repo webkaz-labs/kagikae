@@ -1914,6 +1914,15 @@ or times out. The result uses the typed CLI reason and offers another attempt
 after the turn finishes. See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.
 
+A shared Claude switch can stop open conversations at Claude's account choice.
+The preview carries the CLI's count of those that may stop
+([CLI.md](../docs/CLI.md#kae-use-semantics)). One click applies only at a count of
+zero; otherwise it opens the review. The review and the Account confirmation
+show the count as an attention line and the CLI's approval command with a copy
+action, and Apply reads "Switch anyway". Only that Apply passes `--force`. The
+app never writes an approval. When a conversation opens after the preview, the
+CLI refuses without writing and the result names that reason.
+
 The overview and Account routes use the same optional restart checkbox. Its
 accessible description and selected policy name the possible Codex daemon
 restart and ChatGPT relaunch. Preview and Apply remain separate actions.

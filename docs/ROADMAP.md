@@ -61,10 +61,15 @@ stage 3 of the docs scan, filed below.
    in this order, each after the reader of approvals and conversation owners
    that exists. `kae approve claude` writes the approvals and
    `kae use claude <account>` offers its own pair on a terminal; a
-   shared-config run inherits the real home's approvals at launch. Still to
-   come: the stop in `kae use claude` before it switches, with the unapproved
-   pair in its `--json` report; the check for a resume under another account;
-   and the per-candidate stop count and approval command in the five places. How adoption reports a conversation held at the choice (a new
+   shared-config run inherits the real home's approvals at launch. A shared
+   `kae use` stops before it switches when an open conversation may stop at the
+   choice, and the Native global switch shows the count and continues only on an
+   explicit Apply ([CLI.md](CLI.md#kae-use-semantics)). Still to come: the check
+   for a resume under another account, and the per-candidate stop count and
+   approval command in the remaining places of approval 3 (`kae quota pick`,
+   `kae quota watch`, `kae ls` and the candidates of `kae use`). Verify the stop
+   on the real machine, and why one conversation without an approval continued
+   after a switch across organizations. How adoption reports a conversation held at the choice (a new
    `reason`, for example) is not decided; the design of that stage asks the
    person. First confirm whether the opposite direction needs its own approval,
    whether a same-account relogin stops, where a shared-config conversation

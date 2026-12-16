@@ -360,6 +360,8 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 
 ```text
 1. resolve tool/account (or profile -> per-tool accounts)
+   kae use, when the live claude account changes: refuse while open conversations
+   may stop at Claude's account choice (checkClaudeAccountChoice), before any lock
 2. acquire per-tool locks (all requested tools; fail fast with lock_busy)
 3. detect live state; build artifact specs per tool
    for a manual shared switch that may restart Codex, recheck its daemon and

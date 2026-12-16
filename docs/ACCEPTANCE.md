@@ -8182,6 +8182,13 @@ quota; `kae sessions claude` reported it processed under the new login. After
 lines still named the starting account afterwards. A pair across
 organizations was not tried.
 
+On 2026-12-16 a global switch from `main` to `side`, across organizations and
+without an approval of that move, left a running conversation stopped 12
+seconds later with "This session belongs to another account, so nothing was
+sent. Send a message to choose which account". Another conversation with the same
+owner kept running without the choice; why is not known. A missing approval
+therefore shows that a conversation may stop, not that it will.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

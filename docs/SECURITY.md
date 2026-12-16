@@ -1560,7 +1560,8 @@ an explicit stale/failed-refresh indication, and reject superseded callbacks.
 
 ### Claude session registry observation
 
-`kae sessions claude` and an applied shared Claude switch read Claude Code's
+`kae sessions claude`, the check of open conversations before a shared Claude
+switch and the applied switch read Claude Code's
 session registry, `sessions/` under the real home's `~/.claude`
 ([CLI.md](CLI.md) § Claude sessions). Inherited `CLAUDE_CONFIG_DIR` does not
 select it. The read connects to nothing, starts no process and writes nothing.
@@ -1593,8 +1594,9 @@ records the observed key set.
 
 ### Claude conversation owner and account-move approvals
 
-Two reads decide whether a Claude conversation would stop at a choice when its
-account changes ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions owns
+Two reads decide whether a Claude conversation may stop at a choice when its
+account changes; `kae use` makes them before a shared Claude switch
+([CLI.md](CLI.md) § kae use Semantics) ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions owns
 the observed shapes). Neither connects to anything, starts a process or writes.
 
 The approvals read opens one `.claude.json` without following a final symlink
@@ -1613,6 +1615,16 @@ and a winning line that is not in the observed form reads as unknown rather
 than falling back to an earlier line. The result is never printed or
 persisted by the read.
 
+`kae use` finds the transcripts of the running sessions the registry lists (at
+most 32, § Claude session registry observation) under the real home's
+`~/.claude/projects`: the project directory the session's `cwd` names, else the
+only directory that holds `<sessionId>.jsonl`, by listing at most 4096 entries
+and testing path existence. Its report carries counts, account labels and
+whether a pair crosses organizations; no session ID, working directory, UUID or
+email. To leave out `kae run` sessions it reads the parent PID and process name
+of at most 16 ancestors with one `kern.proc.pid` sysctl each. It reads no
+argument and no environment of another process.
+
 The approvals writer (`kae approve claude` and the confirmation of
 `kae use claude <account>`) holds the claude tool lock and reads the file again
 under it, so the plan shown before the lock is never what is written. It adds
@@ -1629,8 +1641,10 @@ read back with every added key `true`. Output and errors carry labels only.
 A shared-config run inherits approvals member by member through the
 inheritance journal, which accepts only keys in the observed form; a private
 configuration whose approvals are not in that form gets none and keeps its
-records. Before `kae use claude <account>` the offer reads only the saved
-login of `<account>` and of the account recorded as active.
+records. Before `kae use claude <account>` the check reads the saved
+identity of `<account>`, of the account recorded as active when it asks, and of
+every registered Claude account when a conversation may stop, to label its
+owner.
 
 ### Herdr session observation
 

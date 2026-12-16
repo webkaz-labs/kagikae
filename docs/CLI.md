@@ -166,6 +166,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--dry-run` | `add --no-login`, `use`, `pin <tool> <account>`, `run --relink-shared-config`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing |
 | `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
+| `--force` | `use`, `account rm`, `profile rm` | on `use`, switch even when open Claude conversations may stop at Claude's account choice (§ kae use Semantics); on `account rm`, remove even the active account; on `profile rm`, even the default profile |
 | `--no-color` | all | disable color in human text output |
 | `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each window's absolute reset time and reading's age (§ Subscription windows in listings); `--json` is unchanged |
 | `--config <path>` | all | explicit config file path (overrides XDG lookup) |
@@ -686,20 +687,64 @@ so a codex session it starts reaches the global daemon if it uses the daemon at 
 Whether a session in a `pin -s` directory reaches the global daemon is not measured
 ([ROADMAP.md](ROADMAP.md) § Hardening backlog — daily-use robustness).
 
-**Claude account-move approval before a switch.** On a terminal, without
-`--dry-run` or `--json`, `kae use claude <account>` first checks the pair from
-the live global Claude account to `<account>`, when both are registered and in
-one organization. It reads only the saved login of `<account>` and, for the
-label of the current account, of the account kae recorded as active; a live
-account kae cannot match is labelled "the current account". When the real home
-does not approve that move, it shows the pair and asks whether to write the
-approval, the same write as [`kae approve claude`](#kae-approve-semantics).
-Yes writes it and then switches; no, an unknown approvals format or a failed
-write (a warning) switches without it. The approval is written before the
-switch, so it stays when the switch itself then fails.
-Without a terminal, or with `--json`, it does not ask. The switch does not yet
-stop for conversations that would wait at Claude's account choice
-([ROADMAP.md](ROADMAP.md) § Current work order).
+**Open Claude conversations before a switch.** Claude binds a conversation to
+the account and organization it started as, and after a switch an open one can
+stop at Claude's account choice before it sends
+([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+Before a shared `kae use` that changes the live Claude account writes anything,
+kae counts the open conversations that may stop. It compares each conversation's
+owner with the target account and looks for an approval of that move in the real
+home's configuration. The form can be `kae use claude <account>`, a profile or
+a bare `kae use`. The count says that conversations may stop, not that they will:
+a conversation whose owner lacked an approval was also seen to continue.
+
+When at least one may stop, kae switches nothing and exits `10` with the reason
+`claude_account_choice`. The refusal covers the other tools of a profile too. It
+gives the count, each unapproved pair by label, and the command that writes their
+approvals: `kae approve claude`, with `--cross-organization` when a pair crosses
+organizations. An owner that is not a registered account has no such command.
+`--force` switches anyway and warns with the same count. `--yes` does not stand in
+for it, as it does not for `kae account rm --force`.
+
+- **The question on a terminal.** Without `--dry-run`, `--json` or `--force`,
+  `kae use claude <account>` first shows the approvals it lacks and asks once
+  whether to write them, with the same write as
+  [`kae approve claude`](#kae-approve-semantics). They are the move from the live
+  account, also when no conversation is open, and one per owner of a conversation
+  that may stop, all inside one organization. Yes writes them, and only
+  conversations still without an approval count. After no, or a failed write (a
+  warning), kae stops if a conversation may stop and otherwise switches. When a
+  pair across organizations or an unregistered owner would stop the switch
+  anyway, kae asks nothing. A live account kae cannot match is labelled "the
+  current account". An approval is written before the switch, so it stays when the
+  switch itself then fails. The profile forms never ask.
+- **The hook shape** (`--auto`) warns and switches. A refusal would fail again
+  each time the shell enters the directory; after the switch the recorded
+  accounts match, so the next run says nothing.
+- **`--dry-run`** reports the count as a warning and exits `0`.
+- **What kae cannot judge never refuses a switch.** A conversation whose
+  transcript or owner it cannot read, every conversation of another owner when the
+  approvals are in an unknown format, and a target whose saved login names no
+  organization count as unknown, with a warning. So does a registry that is
+  unreadable or longer than kae reads. A missing registry directory means that no
+  Claude that keeps one has run, and says nothing. Off macOS kae cannot match
+  the registry's processes; JSON reports `unsupported` without a warning.
+- **The same account is never checked.** When the live login already is the
+  target's account and organization, kae reads no conversation. A conversation
+  whose owner is the target does not count. `kae add`, `kae rollback`, `kae use -i`
+  and the switch inside a re-login make no such check.
+
+The open conversations are the running sessions of the
+[session registry](#claude-sessions), which `kae run` launches share. kae leaves
+out a session with a running `kae` process among its ancestors and one whose
+working directory is inside a directory bound for claude: each has its own
+login. Sessions of an isolated home keep another registry. Some sessions cannot be
+told apart and count although the switch does not reach them: one launched with
+`kae run --exec`, whose kae process is gone, and one started with its own
+`CLAUDE_CONFIG_DIR` or an API key. A session started in a bound directory without
+the binding's environment is left out although the switch reaches it. The
+check is one reading: a conversation opened after it, during a wait for Codex
+turns for example, is not covered.
 
 ## kae approve Semantics
 
@@ -5543,7 +5588,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `7` | `not_found` | account / profile / backup not found, or the directory is not bound (`unpin`, `pin <tool> <account>`) |
 | `8` | `permission` | file permission or access error |
 | `9` | `secret_store` | secret backend unavailable |
-| `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
+| `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, open Claude conversations may stop after a `kae use` (no `--force`), or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
 | `11` | `auth_unchanged` | the login flow left auth unchanged, or the official Claude global sign-in failed and the live credential passed the capture checks. Neither case captures a new snapshot. |
 | `64` | `usage` | usage / flag error |
 | `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
@@ -7189,6 +7234,17 @@ enumerate the store's readers or read its copy); `readers` counts the bound dire
 and isolated homes that read the store; `harvested` says this switch saved the later
 login into the snapshot. The field is absent when there was nothing to report. Adding it kept
 `schema_version` at `1`.
+
+A claude result adds `account_choice` when the check of open conversations had
+something to report (§ kae use Semantics, **Open Claude conversations before a
+switch**); the error report of a switch it refused carries the same object.
+`conversations` may stop and `unknown` are those kae could not judge. `registry`
+has the `state` and `truncated` of § Claude sessions: unless it is `available`
+and not truncated, some open conversations were not checked. `pairs` is an array
+of `{from, to, cross_organization, conversations}` by label, without `from` for an
+owner that is not a registered account. `approve_command` is the argument vector
+that writes the approvals between registered accounts, absent when no pair has
+one. Adding the object kept `schema_version` at `1`.
 
 `adopted` and `not_adopted` come only from a later reading by
 § Session adoption after a switch; the switch finishes before any later request.

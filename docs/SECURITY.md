@@ -1165,9 +1165,10 @@ the ChatGPT desktop app, and long-running codex sessions. [CLI.md](CLI.md)
 § kae use Semantics owns when kae acts on them and what it reports; this section
 owns the limits on how.
 
-**kae sends no signal to a resident process and never identifies a process by
-name, argv or pid.** It does not enumerate processes and does not read another
-process's argv. It observes a resident process through the credential probe
+**kae sends no signal to a resident process and never acts on one it found by
+name, argv or pid.** What it reads of the process list only counts and
+leaves out sessions (§ Process list). It reads no other process's argv or
+environment here. It observes a resident process through the credential probe
 below, the separate session observations (§ Existing Codex session observation
 and § Active Codex turns before a shared switch),
 `codex app-server daemon version` (doctor and manual shared switches),
@@ -1244,6 +1245,24 @@ use Semantics, step 4, gives. It runs in a session of its own, so the interrupt 
 hangup of kae's terminal does not reach it either. A failed restart does not roll
 the switch back. That is not the mixed-state rule of § Mutation Safety Rules,
 which governs files kae writes; the daemon's memory is not one of them.
+
+### Process list
+
+A shared Claude switch with a running session in the registry reads the list of
+the current user's processes once: on macOS one `kern.proc.uid` sysctl, on Linux
+`/proc/<pid>/stat`. It keeps the PID, the parent PID, the process name and
+whether the process has a terminal, for at most 16384 processes; a longer or
+unreadable list counts as not read. It never reads an argument or the
+environment of a process, which can hold a prompt or a token. The names and PIDs
+decide only whether a session has a login of its own, and nothing of the list
+is printed, cached or persisted. A name can be another program's, so kae sends
+nothing to a process it finds here, and a session it cannot place stays in the
+count.
+
+Outside this list, kae looks at a process it already has the PID of. `kae
+statusline claude` and the launch diagnosis read the name, parent and start time
+of at most four of their own ancestors to find the Claude that called them
+([CLI.md](CLI.md) § Claude statusline input).
 
 <a id="active-codex-turns-before-a-named-shared-switch"></a>
 
@@ -1578,7 +1597,9 @@ record whose `pid` differs from its file name, whose session ID or start
 times do not parse, whose `pidDomain` names another platform, or whose
 `cwd` is not an absolute, clean path of at most 4096 bytes without control
 characters (the Codex row rule). A dropped record never becomes a row or a
-count.
+count. The reading keeps only whether one was dropped although its process is
+live and may be the one it names: not a record whose `procStart` is another
+process's, and not one of another platform.
 
 A record counts as running only when one `kern.proc.pid` sysctl for its PID
 finds a live process owned by the current user whose start second equals
@@ -1595,9 +1616,10 @@ records the observed key set.
 ### Claude conversation owner and account-move approvals
 
 Two reads decide whether a Claude conversation may stop at a choice when its
-account changes; `kae use` makes them before a shared Claude switch
-([CLI.md](CLI.md) § kae use Semantics) ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions owns
-the observed shapes). Neither connects to anything, starts a process or writes.
+account changes, and `kae use` makes them before a shared Claude switch
+([CLI.md](CLI.md) § kae use Semantics). [ADAPTERS.md](ADAPTERS.md) § Verified
+Upstream Versions owns the observed shapes. Neither read connects to anything,
+starts a process or writes.
 
 The approvals read opens one `.claude.json` without following a final symlink
 and requires a regular file of at most 8 MiB. The document is parsed whole, but
@@ -1621,9 +1643,8 @@ most 32, § Claude session registry observation) under the real home's
 only directory that holds `<sessionId>.jsonl`, by listing at most 4096 entries
 and testing path existence. Its report carries counts, account labels and
 whether a pair crosses organizations; no session ID, working directory, UUID or
-email. To leave out `kae run` sessions it reads the parent PID and process name
-of at most 16 ancestors with one `kern.proc.pid` sysctl each. It reads no
-argument and no environment of another process.
+email. To leave out a session with a login of `kae run`, it reads the process
+list once (§ Process list).
 
 The approvals writer (`kae approve claude` and the confirmation of
 `kae use claude <account>`) holds the claude tool lock and reads the file again

@@ -1919,9 +1919,15 @@ The preview carries the CLI's count of those that may stop
 ([CLI.md](../docs/CLI.md#kae-use-semantics)). One click applies only at a count of
 zero; otherwise it opens the review. The review and the Account confirmation
 show the count as an attention line and the CLI's approval command with a copy
-action, and Apply reads "Switch anyway". Only that Apply passes `--force`. The
-app never writes an approval. When a conversation opens after the preview, the
-CLI refuses without writing and the result names that reason.
+action, and Apply reads "Switch anyway". A second, informational line counts those
+the CLI could not judge; they hold back neither route. Only "Switch anyway"
+passes `--force`. Because `--force` covers every conversation open when the CLI
+runs, that Apply first previews again: when the count, or one owner's, grew, the
+review shows the new count and waits for another press; otherwise the switch
+runs. A conversation that opens between that reading and the CLI's own is covered
+without having been shown. A switch applied at a count of zero carries no
+`--force`, so the CLI refuses it without writing when a conversation has opened
+since, and the result names that reason. The app never writes an approval.
 
 The overview and Account routes use the same optional restart checkbox. Its
 accessible description and selected policy name the possible Codex daemon

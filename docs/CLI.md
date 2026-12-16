@@ -702,9 +702,10 @@ When at least one may stop, kae switches nothing and exits `10` with the reason
 `claude_account_choice`. The refusal covers the other tools of a profile too. It
 gives the count, each unapproved pair by label, and the command that writes their
 approvals: `kae approve claude`, with `--cross-organization` when a pair crosses
-organizations. An owner that is not a registered account has no such command.
+organizations. That command covers every other pair of registered accounts too. An owner that is not a registered account has no such command.
 `--force` switches anyway and warns with the same count. `--yes` does not stand in
-for it, as it does not for `kae account rm --force`.
+for it, as it does not for `kae account rm --force`. With `-i` it is a usage error,
+because an isolated switch reaches none of these conversations.
 
 - **The question on a terminal.** Without `--dry-run`, `--json` or `--force`,
   `kae use claude <account>` first shows the approvals it lacks and asks once
@@ -725,8 +726,9 @@ for it, as it does not for `kae account rm --force`.
 - **What kae cannot judge never refuses a switch.** A conversation whose
   transcript or owner it cannot read, every conversation of another owner when the
   approvals are in an unknown format, and a target whose saved login names no
-  organization count as unknown, with a warning. So does a registry that is
-  unreadable or longer than kae reads. A missing registry directory means that no
+  organization count as unknown, with a warning. A registry that is
+  unreadable or longer than kae reads, or in which the record of a live process
+  is unreadable, is a warning too. A missing registry directory means that no
   Claude that keeps one has run, and says nothing. Off macOS kae cannot match
   the registry's processes; JSON reports `unsupported` without a warning.
 - **The same account is never checked.** When the live login already is the
@@ -736,15 +738,19 @@ for it, as it does not for `kae account rm --force`.
 
 The open conversations are the running sessions of the
 [session registry](#claude-sessions), which `kae run` launches share. kae leaves
-out a session with a running `kae` process among its ancestors and one whose
-working directory is inside a directory bound for claude: each has its own
-login. Sessions of an isolated home keep another registry. Some sessions cannot be
-told apart and count although the switch does not reach them: one launched with
-`kae run --exec`, whose kae process is gone, and one started with its own
-`CLAUDE_CONFIG_DIR` or an API key. A session started in a bound directory without
-the binding's environment is left out although the switch reaches it. The
-check is one reading: a conversation opened after it, during a wait for Codex
-turns for example, is not covered.
+out a session only when it can show that the session has a login of its own:
+its working directory is inside a directory bound for claude, or the process list
+has it as a direct child of a running `kae run` that keeps its launch guard
+([SECURITY.md](SECURITY.md#process-list)). Sessions of an isolated home keep
+another registry. Every other session counts, which includes some the switch
+does not reach: one launched with `kae run -s` or `kae run --exec`, one inside a
+shell that `kae run claude` started, and one with its own `CLAUDE_CONFIG_DIR` or
+an API key. A Claude started inside `kae run codex` uses the real home's login
+and counts. Two sessions the switch reaches are left out: one started in a bound
+directory without the binding's environment, and a `claude` that
+`kae run codex <account> -- claude` starts directly. The check is one reading,
+repeated after a wait for Codex turns; a conversation opened later is not
+covered.
 
 ## kae approve Semantics
 
@@ -5234,11 +5240,14 @@ The envelope's `registry` object describes the registry reading. Its `state`
 is `available` (including no running session), `unavailable` (the directory
 is missing or unreadable) or `unsupported` (kae cannot match the records'
 processes on this platform; only macOS is supported). Its `truncated` is true
-when a resource bound cut the reading; omitted sessions are not idle or closed.
+when a resource bound cut the reading, and `unreadable_records` appears as true
+when the record of a live process could not be read; omitted sessions are not
+idle or closed.
 A registry record lists a session as running only while its process exists,
 belongs to the current user and started in the same second as the record says.
 A record left by an exited process, or by an earlier process with the same PID,
-lists nothing. A malformed record lists nothing. `kae run` Claude launches
+lists nothing. A malformed record lists nothing; when its process is running,
+`unreadable_records` is true and the rows are not every running session. `kae run` Claude launches
 share the real-home registry, so running sessions can include them.
 [SECURITY.md](SECURITY.md) § Claude session registry observation owns the files
 read, the fields kept and the resource bounds.
@@ -5248,8 +5257,7 @@ object with `status` (`busy`, `idle`, or `unknown` when the record names
 neither), `started_at` and an optional valid absolute `cwd`. A row the
 statusline bridge recorded has `seen_at`, the latest callback time. A recorded
 session that is not running in the registry keeps its row without `registry`;
-while the registry is `available` and not truncated, human output marks it as
-not running. Rows
+while the reading is complete, human output marks it as not running. Rows
 of running sessions come first, newest `started_at` first, then the other
 recorded rows, newest `seen_at` first. A session ID is Claude's conversation
 identifier, not login evidence. Rate-window values, session names and
@@ -7220,8 +7228,8 @@ An `unverified` Claude result adds `open_sessions`, the number of sessions
 running in the registry (§ Claude sessions) when the switch started, read
 before the switch writes anything. Whether they moved to the new login is not
 observed. The count can include `kae run` launches, which a shared switch does
-not change. Without a readable registry, or when a resource bound truncated
-it, the field is absent, which differs from `0`.
+not change. Without a readable registry, or when its reading is incomplete (a resource
+bound or an unreadable record), the field is absent, which differs from `0`.
 Human output adds a line with the count under the same condition.
 A `pending` result is decided by the statusline records alone and has no
 `open_sessions`.
@@ -7239,8 +7247,9 @@ A claude result adds `account_choice` when the check of open conversations had
 something to report (§ kae use Semantics, **Open Claude conversations before a
 switch**); the error report of a switch it refused carries the same object.
 `conversations` may stop and `unknown` are those kae could not judge. `registry`
-has the `state` and `truncated` of § Claude sessions: unless it is `available`
-and not truncated, some open conversations were not checked. `pairs` is an array
+has the `state`, `truncated` and `unreadable_records` of § Claude sessions:
+unless it is `available` and neither of the others is true, some open
+conversations were not checked. `pairs` is an array
 of `{from, to, cross_organization, conversations}` by label, without `from` for an
 owner that is not a registered account. `approve_command` is the argument vector
 that writes the approvals between registered accounts, absent when no pair has

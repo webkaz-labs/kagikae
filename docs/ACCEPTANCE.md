@@ -8173,13 +8173,14 @@ resume check.
 
 Later the same day (Claude Code 2.1.346, build 480223d1), `kae approve claude`
 wrote both directions between `main` and `main2`, which share one
-organization; neither key was present before the write, and the rest of the real-home `.claude.json` decoded the same
-before and after. A conversation opened under `main2` in a trial directory
+organization; neither key was present before the write, and the rest of the
+real-home `.claude.json` decoded the same before and after. A conversation opened under `main2` in a trial directory
 answered one turn. After `kae use claude main` the same open conversation sent
 its next turn without the account choice, and the statusline showed `main`'s
 quota; `kae sessions claude` reported it processed under the new login. After
-`kae use claude main2` it sent again without the choice. That move returned to the account the conversation started as, so it does not show that the opposite approval took effect. Its `session-owner`
-lines still named the starting account afterwards. A pair across
+`kae use claude main2` it sent again without the choice. That move returned to the account
+the conversation started as, so it does not show that the opposite approval took
+effect. Its `session-owner` lines still named the starting account afterwards. A pair across
 organizations was not tried.
 
 On 2026-12-16 a global switch from `main` to `side`, across organizations and
@@ -8194,8 +8195,7 @@ therefore shows that a conversation may stop, not that it will.
 After a shared Codex switch from `main` to `side` on macOS, the rollout of a
 `codex --no-daemon` terminal that was already running, and of a subagent it
 started later, kept reporting `main`'s rate limits. A `codex --no-daemon`
-started after the switch reported `side`'s. Kae reported none of this: it does not look for such
-a terminal.
+started after the switch reported `side`'s.
 
 ## Real-Machine Acceptance (release only)
 

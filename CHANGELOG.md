@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `kae use` checks open Claude conversations before a shared switch that changes
+  the Claude account. When one may stop at Claude's account choice, because its
+  owner has no approval for the target account, the switch exits `10`
+  (`claude_account_choice`) before it writes anything, and the error report
+  carries `account_choice` with the count, the pairs and the `kae approve claude`
+  command. The new `--force` switches anyway; `--yes` does not. `--auto` and
+  `--dry-run` only report. A conversation kae cannot judge is a warning. Claude
+  results add `results[].account_choice`, and the registry object of `kae
+  sessions claude` adds `unreadable_records`. `--force` with `-i` exits `64`.
 - The automatic Claude job no longer leaves a signed-out login silent. When
   official Claude Code reports the selected login signed out, the pass records
   a provider rejection and goes on to the browser re-login, which waits for

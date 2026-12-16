@@ -2576,7 +2576,8 @@ undocumented layout. On 2026-12-11 the real-home registry of Claude Code
 process start in the C `ctime` form, in UTC (`Fri Dec 11 10:28:54 2026`);
 it matched the `ps` start time of the running records to the second. Only key
 names and these comparisons were inspected, not values. A changed shape drops
-records, so rows and counts disappear rather than being misattributed.
+records, so rows and counts disappear rather than being misattributed, and the
+reading says that a live process's record was unreadable.
 Compare the key set again when Claude Code moves to a new minor release.
 
 **Claude account-move approvals and conversation owner.** On 2026-12-14 Claude

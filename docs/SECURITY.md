@@ -1220,8 +1220,11 @@ with `open` and never quits one.
 
 - Whether one is running comes from the `SingletonLock` link in that app's own browser data, which
   names a process ID. kae tests that the process exists (signal 0, which delivers
-  nothing) and started no later than the link. It reads no argv or environment of it.
-  A link kae cannot read counts as a running app. The process ID is used for nothing
+  nothing), belongs to the user, and started no later than 10 seconds after the link was
+  made; a process that fails one of these took the ID later. The 10 seconds allow for
+  rounding and small clock corrections, and a process that took the ID within them counts
+  as the app. kae reads no argv or environment of it. A link or a directory kae cannot read counts as a
+  running app, and for `kae use` so does an app whose lock another kae command holds. The process ID is used for nothing
   but this and the comparison with the process IDs macOS lists for the bundle id.
 - The login in an app home is a copy without a refresh token
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies of the ChatGPT app), a
@@ -1232,9 +1235,16 @@ with `open` and never quits one.
   `CODEX_REVOKE_TOKEN_URL_OVERRIDE` naming a closed port of this Mac, so signing out
   deletes the copy and revokes nothing. A login made inside the app is not revoked
   either; to revoke it, sign out of the session in the ChatGPT account's own settings.
+- That address is an `https` one because the app's Codex follows `HTTP_PROXY`,
+  `HTTPS_PROXY` and `ALL_PROXY` for it too. With `http` a proxy received the token in
+  plain text. With `https` it receives a request to connect to port 9 of the machine it runs
+  on and no token. A proxy that answers that request itself with a certificate the Mac
+  trusts could still read it; every request of the app passes through such a proxy anyway.
 - The argv and environment given to `open` carry paths and that address, never a token.
-  kae removes `CODEX_HOME` and the OpenAI and Codex key and token variables from the
-  environment it starts the app from, so a shell's credential does not reach it.
+  kae removes `CODEX_HOME`, `CODEX_SQLITE_HOME` and the OpenAI and Codex key and token
+  variables from the environment it starts the app from. That covers only what kae
+  passes: the app reads the environment of the user's login shell itself, so a variable a shell
+  startup file exports can still reach it.
 - `kae app rm` deletes one directory that kae named, opened below its parent, and
   follows no link. It adds write permission only to directories the user owns in it,
   because the app leaves some without.

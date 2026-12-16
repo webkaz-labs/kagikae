@@ -6846,6 +6846,33 @@ Both behaved alike except where noted.
 What the real provider answers to a refresh with an empty token, and whether revoking an
 access token ends the login it came from, was not tried.
 
+### Revocation address and proxies — isolated provider (2026-12-17)
+
+The app's bundled Codex 0.178.0-alpha.5 signed out of a fictional copy, once with
+`codex logout` and once with `account/logout` of its app-server per condition, with
+`CODEX_REVOKE_TOKEN_URL_OVERRIDE` at port 9 of `127.0.0.1`, where nothing listened. A fake
+proxy on another local port kept every byte it was sent and answered `CONNECT` with success.
+Each of `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their lowercase forms was set alone, then
+all six together. Both commands and both spellings gave the same results.
+
+| Address | Proxy variable | What the proxy received |
+|---|---|---|
+| `http://127.0.0.1:9/…` | none, `HTTPS_PROXY` | nothing of the sign-out |
+| `http://127.0.0.1:9/…` | `HTTP_PROXY`, `ALL_PROXY`, all | the request with the access token, in plain text |
+| `https://127.0.0.1:9/…` | none, `HTTP_PROXY` | nothing of the sign-out |
+| `https://127.0.0.1:9/…` | `HTTPS_PROXY`, `ALL_PROXY`, all | `CONNECT 127.0.0.1:9`, then no readable token |
+
+In every condition the sign-out succeeded, the local file was deleted and nothing reached the
+provider. The proxy settings of macOS itself and a proxy that
+presents a trusted certificate were not tried.
+
+### Conversation database — isolated provider (2026-12-17)
+
+The same Codex completed one turn per condition and left its databases,
+`thread_history_1.sqlite` among them, in one place only: `CODEX_HOME` without either
+setting, the directory of `CODEX_SQLITE_HOME` when that was set, and the directory of
+`sqlite_home` in `config.toml` when that was set, with or without the variable.
+
 ### Two apps on one Mac (2026-12-17)
 
 Observed with the ChatGPT app 26.1212.32238 on one macOS machine, by starting it by

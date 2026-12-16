@@ -1561,7 +1561,9 @@ The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order
    [ACCEPTANCE.md](ACCEPTANCE.md) § Two apps on one Mac lists as not yet observed. If
    the regular app cannot be opened beside another, `kae app open codex` goes back to naming the
    way by hand.
-2. Add the action to the menu-bar app.
+2. Add the action to the menu-bar app. `kae app list --json` leaves out an app whose removal
+   is unfinished; `kae doctor` reports it, which the menu-bar app does not read, so decide there
+   whether to show it.
 
 ### Approval — external conversation resume (2026-12-10)
 

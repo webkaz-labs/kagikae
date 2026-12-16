@@ -226,9 +226,8 @@ as it is, so it leaves the daemon alone. When the command changes codex's
 account, `kae use` counts the open codex terminals outside the managed daemon, which
 keep the account they started with. One moves to the live account when you exit it
 once its turn ends and, in the same directory, run
-`codex --no-daemon resume <session-id>`. A terminal started with `kae run`, including
-through the shared-login alias, is counted apart and keeps its account as intended.
-When kae cannot count, and after `kae add` and `kae rollback`, a fixed warning says
+`codex --no-daemon resume <session-id>`. A terminal started with `kae run` is
+counted apart and keeps its account as intended. When kae cannot count, and after `kae add` and `kae rollback`, a fixed warning says
 that such sessions may keep using the previous account ([docs/CLI.md](docs/CLI.md) § kae use Semantics,
 § kae add Semantics). The ChatGPT desktop app may also keep using its previous
 account. When the command changes codex's account and the app is running (macOS), kae
@@ -500,10 +499,10 @@ completion loaders above; add the rc line for `kae cd`. To write a completion fi
 by hand, use `kae completion zsh --no-function > ~/.zfunc/_kae` (the completion
 alone).
 
-Keep launching the official `claude` and `codex` commands for everyday use.
-If you want those command names to use managed launch in a mise-activated
-shell, opt in with `kae mise shared-login enable`.
-See [Use the managed login from ordinary shell commands](docs/CLI.md#use-the-managed-login-from-ordinary-shell-commands).
+Keep launching the official `claude` and `codex` commands for everyday use: they
+follow the account `kae use` selected. A `codex --no-daemon` session keeps the
+account it started with.
+See [Ordinary claude and codex launches](docs/CLI.md#ordinary-claude-and-codex-launches).
 
 …or install a completion file:
 

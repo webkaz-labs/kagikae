@@ -7645,7 +7645,7 @@ turns on the ordinary-login check, which `disable` turned off; when
 `claude_ordinary_login_observation` was not `true` before, ask the person
 before enabling, because no command restores the managed-only setting. Use a
 shell where `env | cut -d= -f1 | grep -E '^(ANTHROPIC_|CLAUDE_)'` prints nothing, and start
-Claude through `env` as written so a `kae mise shared-login` alias does not
+Claude through `env` as written so a shell alias of that name does not
 apply. Derive the selected generation directory `G` and its Keychain service
 `S` once; `XDG_DATA_HOME` must be unset or absolute:
 

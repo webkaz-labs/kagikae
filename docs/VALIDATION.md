@@ -2600,19 +2600,6 @@ zsh -f "$HOME/check-mise-hook" 2> "$HOME/hook-stderr"
 test ! -s "$HOME/hook-stderr"
 ```
 
-On 2026-12-06, a built CLI registered aliases through `kae mise shared-login enable`
-in temporary HOME and XDG roots with mise 2026.12.2 on macOS arm64. The generated
-aliases forwarded spaces, empty arguments, literal globs, `--`, and the exit
-status in Bash and zsh with fake commands. `command codex` ran the original
-executable, and a fresh shell had neither alias after `disable`.
-
-On 2026-12-08, mise 2026.12.2 loaded the migrated aliases from
-`config.local.toml` in isolated Bash and zsh sessions. On the local Mac,
-the migration preserved the existing local settings and source-owned global
-configuration. A fresh zsh resolved both aliases through `kae run --current`.
-Dotguard accepted the resulting configuration, and the dotfiles dry-run
-planned the `awake` link.
-
 Reconfirmed 2026-09-05 on the installed v0.18.1 candidate at `b5e5815`, using
 temporary completion registration and refresh paths. Bash and zsh offered every
 required candidate above, the no-argument branch stayed empty, and the isolated

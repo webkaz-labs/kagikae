@@ -342,8 +342,8 @@ across connected clients.
 
 Use the ordinary-renewal and global-switch cases in the
 [complete acceptance matrix](PRODUCT.md#acceptance-for-the-complete-workflow)
-to scope when managed startup or the optional alias adds useful lifecycle
-coordination. Keep the existing routes through that evaluation.
+to scope when managed startup adds useful lifecycle coordination. Keep the
+existing routes through that evaluation.
 
 ### Per-account credential store convergence
 
@@ -398,9 +398,9 @@ directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the
 account's credential store, so one refresh rotates the copy they all read; the
 [file-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
 verified adoption across separate configuration directories. After
-enrollment, `kae run --shared-config` and the ordinary-shell aliases through
-`kae run --current` use the selected native generation as their configuration
-directory, and the managed renewal action replaces only that generation's item.
+enrollment, `kae run --shared-config` uses the selected native generation as its
+configuration directory, and the managed renewal action replaces only that
+generation's item.
 The two groups remain separate stores with independent renewal. Within the
 pinned group, a stock `/login` or `/logout` in one directory replaces the
 credential the others read while each keeps its own cached profile, and
@@ -1529,6 +1529,15 @@ conversation. The list serves this count and leaves Claude conversations with a
 login of `kae run` out of the check before a switch; the open files and sockets
 serve the Codex count only. [SECURITY.md](SECURITY.md#process-list) owns
 the limits.
+
+### Approval — removal of the launch aliases and `kae run --current` (2026-12-16)
+
+**Approved (2026-12-16):** kae removes `kae mise shared-login`,
+`kae completion --shared-login` and `kae run --current`, with no compatible alias
+or special message, because an ordinary `codex` follows `kae use` with Codex's
+`daemon_auto_start` on and an open Claude conversation switches on its next turn.
+`kae run <tool> <account>`, `kae use`, the other `kae mise` subcommands and the
+completion itself stay.
 
 ### Approval — external conversation resume (2026-12-10)
 

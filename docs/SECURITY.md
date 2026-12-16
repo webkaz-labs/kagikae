@@ -1846,8 +1846,8 @@ credential it holds, and a mislabelled token is undetectable afterwards
   kae command removes them, and the entry directory from its `PATH`, when it
   starts, so a `claude` kae starts or checks on its own never carries an outer
   run's login. While the outer run is still running, kae hands them back to a child
-  that does not point claude at a login of its own (the child of a run or of `kae
-  run --current`, a terminal-local Codex executor, the editor of `kae edit`). It
+  that does not point claude at a login of its own (the child of a run, a
+  terminal-local Codex executor, the editor of `kae edit`). It
   never hands them to a Codex app server it shares between terminals, which would
   carry one run's login into other terminals' sessions.
 

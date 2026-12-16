@@ -580,8 +580,7 @@ the terminal session once the turn ends, then run
      account: exit it once its turn ends and, in the same directory, run
      `codex --no-daemon resume <session-id>`;
    - as having **its own login** when its codex home is another one or its working
-     directory is inside a directory bound for codex: `kae run`, the shared-login
-     alias (§ Use the managed login from ordinary shell commands) and isolated
+     directory is inside a directory bound for codex: `kae run` and isolated
      homes. A note says that these keep their account, as intended;
    - as **unknown**, with a warning of its own, when its open files do not tell the
      home.
@@ -856,10 +855,8 @@ kae verifies both variables before using them to select a login target.
 
 **Keychain access before a Claude launch.** On macOS, when Claude's credential
 lives in the Keychain (the default driver), every kae launch of Claude — `-s`,
-`-i`, `--shared-config` including a managed login, `--current`, which the
-`kae mise shared-login` aliases call for an ordinary `claude`, and the login
-flows of `kae add`, `kae add --restore` and `kae relogin` — first checks
-once whether the login Keychain can be used without a dialog:
+`-i`, `--shared-config` including a managed login, and the login flows of
+`kae add`, `kae add --restore` and `kae relogin` — first checks once whether the login Keychain can be used without a dialog:
 `security show-keychain-info`, bounded to one second, before any backup or
 state change. `kae relogin claude <account> --scope shared-config`, whose
 managed login does not use the login Keychain from this terminal, is not
@@ -869,8 +866,8 @@ and Claude would run on a plaintext fallback instead
 ([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution). Kae then starts
 nothing and exits `10` with reason `keychain_unavailable`, asking for a
 terminal in the macOS login session, such as one inside a terminal server started
-from the desktop, and for launching Claude through a `kae mise shared-login`
-alias, which makes every ordinary `claude` pass this check first.
+from the desktop. An ordinary `claude` does not pass this check; its statusline
+warns instead (§ Claude statusline input).
 Any other failure of the check, a timeout included, is reported on stderr and the launch proceeds: it does not prove the
 Keychain unusable. Such a failure is kept for this session as long as the
 statusline's answer (§ Claude statusline input), so a launch within that time
@@ -931,57 +928,23 @@ Shared-config changes the home variables of the newly launched process and its
 descendants. It leaves the calling shell's login selection in place. To change
 a saved session's account, see [Resume a conversation under another account](#resume-a-conversation-under-another-account).
 
-### Use the managed login from ordinary shell commands
+### Ordinary claude and codex launches
 
-If your shell already uses `mise activate`, run `kae mise shared-login enable`
-once and open a new shell. The command registers the `claude` and `codex` aliases in
-an owned block in mise's global `config.local.toml` (under `MISE_CONFIG_DIR`
-or the XDG mise directory). It needs a version of mise with
-[shell alias support](https://mise.jdx.dev/shell-aliases.html).
-Run `enable` again to migrate a previous `conf.d/kagikae-shared-login.toml`
-registration. Kae removes the exact old fragment after writing the new block.
-Existing settings and unrelated aliases in `config.local.toml` are preserved.
-If either alias is already defined in the local file, conflicts with a
-definition in another global mise file, or the old fragment was customized, the command
-stops so you can reconcile the aliases yourself. With
-`MISE_GLOBAL_CONFIG_FILE` set, use shell startup registration below.
-Use `kae mise shared-login status` to check registration and
-`kae mise shared-login disable` to remove the owned registration and keep
-the local settings file. A new shell loads the new setting.
-All three actions support `--json` with `schema_version` and `enabled`.
-When switching from a startup line using `kae completion --shared-login`,
-remove that line so mise alone controls registration.
+Start `claude` and `codex` by name for everyday use: they follow the account
+`kae use` selected without a kae launcher in front. An open Claude conversation
+uses the new account from its next turn, unless it stops at Claude's account
+choice. A Codex session on the managed daemon moves too, because kae restarts the
+daemon after the switch (§ kae use Semantics). An ordinary `codex` goes through that
+daemon while Codex's `daemon_auto_start` is on, as
+[observed on codex-cli 0.177.3](ACCEPTANCE.md#codex-direct-sessions-across-a-shared-switch-2026-12-16).
+A `codex --no-daemon` session keeps the account it started with: exit it once its
+turn ends and, in the same directory, run `codex --no-daemon resume <session-id>`.
 
-For a shell without mise activation, use
-`eval "$(kae completion zsh --shared-login)"` in the startup file, substituting
-`bash` for Bash. In Fish use `kae completion fish --shared-login | source`.
-Both setup methods call `kae run --current <claude|codex> [-- ARGS]`.
-Put upstream arguments after `--`. The shared-config launcher's supported
-session arguments and connection rules still apply.
-
-Each invocation uses the tool's current global selection from `kae use`.
-It enters the same shared-config launcher as the corresponding named run.
-A configured tool home, an activated Pin, or an activated independent home keeps
-its own selection. That holds as well when the shell's Claude credential
-variable names a generation of an account's
-[managed login](ADAPTERS.md#managed-login-source). Open another managed
-session from an ordinary terminal so the launcher acquires its own lease. For a recorded Pin or independent selection
-without the applicable shell activation, the command asks you to activate it
-before launch. With mise, load the configuration using `mise activate` for your
-shell, then re-enter the directory. With no recorded selection, kae runs the
-ordinary executable. If you use the shell-function setup, remove any existing
-alias for the same name so the function can take effect.
-
-Use `kae relogin <tool> <account> --scope shared-config` to prepare or renew the
-shared login. Claude needs its provider-owned managed login, and Codex needs its
-private file login. On an account's first Codex launch through this route, kae
-reserves the empty private store for official login. Subsequent named runs use
-that login, and ask for relogin until it exists. If a private login was originally
-copied from the global store, relogin once into the private store to establish
-its own grant. When the managed launch is refused, it stops and reports the reason.
-`command claude` and `command codex` invoke the ordinary executable directly.
-App launches and processes started outside the initialized shell continue to
-use their existing authentication routes.
+A bound directory or an independent home keeps its own selection in a shell where
+mise has loaded it. To keep one launch on a named account whatever `kae use`
+selects, use `kae run <tool> <account>`;
+`kae relogin <tool> <account> --scope shared-config` prepares or renews the managed
+login it uses. An app started outside the shell uses its own authentication route.
 
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;
@@ -1055,19 +1018,16 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   still names the run's login (a value of the user's own stays).
   It never starts itself: a `claude` on `PATH` that starts `claude` by name again
   reaches the entry once more each time, and after 16 entries in one chain of
-  processes the entry stops with exit `10`. The kae shell function's `claude` (`kae
-  run --current claude`) does what the entry does while a running run's mark is set.
+  processes the entry stops with exit `10`.
   Every other kae command run in the child leaves the entry: it removes the mark from
   its own environment and the entry directory from its `PATH`, so a `claude` kae
   starts or checks on its own (a launch of another account, an isolated run, a
   relogin) is the real one and does not carry the outer run's login. A child such a
-  command starts (the child of a run or of `kae run --current`, the executor of a
-  terminal-local Codex connection, the editor of `kae edit`) gets the mark and the
-  entry back while the run is still running, unless that command points claude at a
+  command starts (the child of a run, the executor of a terminal-local Codex
+  connection, the editor of `kae edit`) gets the mark and the entry back while the run is still running, unless that command points claude at a
   login of its own (a claude target or a claude launch), whose mark then applies:
-  the kae shell function's `codex` and a nested `kae run -s codex <account> --
-  zsh` hand them on, so a `claude` started below them still runs on the run's
-  login. A Codex app server that kae shares between terminals does not take them,
+  a nested `kae run -s codex <account> -- zsh` hands them on, so a
+  `claude` started below it still runs on the run's login. A Codex app server that kae shares between terminals does not take them,
   since they would reach the other terminals' sessions: an interactive `codex` on
   the shared connection (not terminal-local, as with `tools.codex.terminal_local =
   "never"` or a Codex before 0.172.0) runs its commands in that server, so a
@@ -1083,9 +1043,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the entry) still inherits the child's `CLAUDE_CONFIG_DIR` and
   `CLAUDE_SECURESTORAGE_CONFIG_DIR`, so it runs in the login's directory on the
   run's login. With the user's own `CLAUDE_CONFIG_DIR`, or once a process removes
-  those variables, it runs on the login the real user settings name (the kae shell
-  function's `claude` still reaches the run's login). Under the user's own
-  `CLAUDE_CONFIG_DIR` kae does not prepare the login's directory, so a `claude`
+  those variables, it runs on the login the real user settings name. Under
+  the user's own `CLAUDE_CONFIG_DIR` kae does not prepare the login's directory, so a `claude`
   the entry starts there after a process removed that value runs without the
   shared links. A wrapper `claude` ahead of the real one on `PATH`
   is what kae resolves as the real `claude`, so when it starts `claude` by name
@@ -1566,7 +1525,7 @@ a `reason` token. The existing exit code retains its class.
 | `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
 | `codex_shared_refresh_conflict` | Exit `3`. The expired shared-config login has the captured refresh token, and the global file has a newer login for the same user and workspace with a different refresh token. Renew the shared-config login. |
 | `codex_shared_login_required` | Exit `3`. A managed login is missing or expired without a refresh token. |
-| `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). The message points to a terminal in the macOS login session and to the `kae mise shared-login` alias. |
+| `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). The message points to a terminal in the macOS login session. |
 | `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
 ## kae uninstall Semantics
@@ -1577,9 +1536,10 @@ consent. Non-interactive mutation requires `--yes`. Repeat `--dir` to include
 project paths beyond the retained bound-directory breadcrumbs.
 
 Discovery covers those directories, the supported completion locations, the
-global mise config, `conf.d/kagikae.toml`, and the shared login registration
-(`kind: "mise_shell_aliases"`), and the `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry
-kae wrote into the real Claude user settings (`kind: "claude_user_settings"`,
+global mise config, `conf.d/kagikae.toml`, the `claude` and `codex` shell aliases an
+earlier kae registered in mise's global `config.local.toml` or
+`conf.d/kagikae-shared-login.toml` (`kind: "mise_shell_aliases"`), and the
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` entry kae wrote into the real Claude user settings (`kind: "claude_user_settings"`,
 an `edit` that removes only that entry; a value kae did not write is left
 alone, [ADAPTERS.md](ADAPTERS.md#user-settings-reference)). After that edit a new
 ordinary `claude` reads the default login item again, which kae no longer keeps
@@ -4267,9 +4227,8 @@ The store that `relogin_warning_store` names decides whether a row is
 `blocked`. A row without that field uses the saved credential. A
 `managed_login` row is blocked when its managed login's dated
 `latest_expires_at` has passed. Its `credential` and `relogin_by` still
-describe the saved login. The managed login serves `kae run claude <account>`,
-`--shared-config` launches and, outside an activated bound directory, the
-shared-login aliases. `kae use` and `kae run -s`, including a profile run, use
+describe the saved login. The managed login serves `kae run claude <account>` and
+`--shared-config` launches. `kae use` and `kae run -s`, including a profile run, use
 the managed login too (§ kae use Semantics, § kae run Semantics), so a stale saved
 login does not stop them. `kae use -i`, `kae run -i` and bound directories read the
 account's credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account

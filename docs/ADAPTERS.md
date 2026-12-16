@@ -1705,9 +1705,8 @@ readers of rendered fragments recognize one:
   bound account under its native lease, and `kae preservation restore` there
   refuses rather than write a generation ([CLI.md](CLI.md) § kae relogin
   Semantics, § kae preservation Semantics);
-- `kae run --current` takes a shell whose credential variable names a
-  generation as a bound shell rather than a managed launch, and the statusline
-  attributes it to the generation's account with the `managed_login` scope;
+- the statusline attributes a shell whose credential variable names a
+  generation to the generation's account with the `managed_login` scope;
 - a global command hides a managed line as it hides a credential store path
   (§ Real-home resolution);
 - the isolated quota file source accepts a global fragment whose managed line
@@ -1819,9 +1818,8 @@ Other readers treat the reference as kae's generated content:
 - `kae doctor` reports a reference that names a generation other than the
   selected one, or an account with no selected managed login, as
   `managed_binding`;
-- the statusline and `kae run --current` take a Claude process whose
-  credential variable equals the reference, or the value the `real-home`
-  record says it replaced, with no isolation variable, as the ordinary global
+- the statusline takes a Claude process whose credential variable equals the
+  reference, or the value the `real-home` record says it replaced, with no isolation variable, as the ordinary global
   Claude, not as a bound shell: a running Claude keeps the replaced value until
   its next turn;
 - `kae account rm claude <account>` refuses (exit `10`, not bypassed by
@@ -2053,9 +2051,6 @@ For claude it changes no global login: its child reads the managed login through
 
 ### Claude shared-config launch
 
-The [ordinary-shell route](CLI.md#use-the-managed-login-from-ordinary-shell-commands)
-requires a selected provider-owned generation for the account.
-
 `kae run claude <account>` defaults to `--shared-config` and uses the account's existing credential
 store and a separate config directory under
 `isolation/global/claude/<account>/.shared-run/`. Claude's identity cache stays
@@ -2266,10 +2261,6 @@ value is withdrawn while an account is active, a new launch returns
 The credential and identity data stay in the stores selected for the launch.
 
 ### Codex shared-config launch
-
-The [ordinary-shell route](CLI.md#use-the-managed-login-from-ordinary-shell-commands)
-prepares an empty managed store for official relogin when necessary. It leaves
-the snapshot's credential in the snapshot.
 
 `kae run codex <account>` defaults to `--shared-config` for a captured file
 login and uses a separate, private

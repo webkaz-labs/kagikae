@@ -171,7 +171,7 @@ codex の管理デーモンは、切替後も前の認証情報を使い続け�
 `kae add --no-login` はログイン中の状態を変えないので、デーモンには何もしません。コマンドで codex のアカウントが変わった場合は、
 `kae use` は、管理デーモンに接続していない起動中の codex の端末を数え、起動時のアカウントのまま残る件数を警告します。
 ターンが終わってから終了し、同じディレクトリで `codex --no-daemon resume <session-id>` を実行すれば、
-現在有効なアカウントに移ります。`kae run` で起動した端末（shared-login のエイリアス経由を含む）は別に数え、
+現在有効なアカウントに移ります。`kae run` で起動した端末は別に数え、
 意図どおり起動時のアカウントのまま動きます。数えられないときと、`kae add`・`kae rollback` の後は、
 既存の codex セッションが前のアカウントを使い続ける場合があることを警告します。ChatGPT アプリも前のアカウントを使い続ける場合があるため、コマンドで codex の
 アカウントが変わり、アプリが起動している場合（macOS）は、アプリを終了して再起動するかを
@@ -334,9 +334,9 @@ kae completion zsh --install
 補完ファイルを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` の
 ように `--no-function` を付けます。登録済みファイルの更新は `kae completion --refresh` です。
 
-普段は公式の `claude` と `codex` をそのまま起動します。同じコマンド名で管理起動を使いたい
-場合は、mise が有効なシェルで任意に `kae mise shared-login enable` を実行できます。
-[普段のコマンドで共有設定の認証を使う](docs/GUIDE.ja.md#普段のコマンドで共有設定の認証を使う)
+普段は公式の `claude` と `codex` をそのまま起動します。どちらも `kae use` で選んだアカウントに従います。
+`codex --no-daemon` のセッションは、起動時のアカウントのまま動きます。
+[普段の claude と codex の起動](docs/GUIDE.ja.md#普段の-claude-と-codex-の起動)
 
 ## 既存Codexセッションの参照
 

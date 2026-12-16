@@ -325,6 +325,12 @@ func (w Window) Length() time.Duration {
 // differ.
 const ResetTolerance = time.Second
 
+// StatuslineResetTolerance is how far a Claude statusline reset, which has
+// whole-second resolution, can differ from a provider reset of the same
+// period, which has fractions of a second (PRODUCT.md § Early provider
+// resets).
+const StatuslineResetTolerance = ResetTolerance + time.Second/2
+
 // ResetsLaterThan reports whether w resets after r beyond tolerance.
 func (w Window) ResetsLaterThan(r time.Time, tolerance time.Duration) bool {
 	return w.ResetsAt.After(r.Add(tolerance))

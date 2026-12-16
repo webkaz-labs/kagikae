@@ -448,23 +448,39 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 	}
 	mainCallback := callback(window("five_hour", 1, "2026-12-11T06:30:00Z"), window("seven_day", 0, "2026-12-18T02:00:00Z"))
 	now := at("2026-12-11T04:22:30Z")
+	// The 2026-12-16 observation: main's verified response put its resets
+	// 1.0026 s after the whole-second resets of main's own callback.
+	jitteredMain := receipt("main", "2026-12-16T05:05:22Z", fiveHour(54, "2026-12-16T06:00:01.002645Z"), sevenDay(92, "2026-12-18T02:00:01.002663Z"))
 	for _, tc := range []struct {
 		name, account string
 		side          usageEntry
+		main          *usageEntry // mainReceipt when nil
 		input         []byte
 		now           time.Time
 		recorded      bool
 	}{
-		{"main callback on side", "side", sideReceipt, mainCallback, now, false},
-		{"main weekly window alone on side", "side", sideReceipt, callback(window("seven_day", 0, "2026-12-18T02:00:00Z")), now, false},
-		{"main callback on main", "main", sideReceipt, mainCallback, now, true},
-		{"side callback on side", "side", sideReceipt, callback(window("five_hour", 0, "2026-12-11T06:20:00Z"), window("seven_day", 33, "2026-12-14T13:00:00Z")), now, true},
-		{"side callback after its five-hour reset", "side", sideReceipt, callback(window("five_hour", 2, "2026-12-11T11:20:00Z")), at("2026-12-11T06:20:30Z"), true},
-		{"main callback on side with an unverified provider entry", "side", unverifiedSide, mainCallback, now, true},
-		{"callback without reset times on side", "side", sideReceipt, callback(`"five_hour":{"used_percentage":1}`, `"seven_day":{"used_percentage":0}`), now, true},
+		{"main callback on side", "side", sideReceipt, nil, mainCallback, now, false},
+		{"main weekly window alone on side", "side", sideReceipt, nil, callback(window("seven_day", 0, "2026-12-18T02:00:00Z")), now, false},
+		{"main callback on main", "main", sideReceipt, nil, mainCallback, now, true},
+		{"side callback on side", "side", sideReceipt, nil, callback(window("five_hour", 0, "2026-12-11T06:20:00Z"), window("seven_day", 33, "2026-12-14T13:00:00Z")), now, true},
+		{"side callback after its five-hour reset", "side", sideReceipt, nil, callback(window("five_hour", 2, "2026-12-11T11:20:00Z")), at("2026-12-11T06:20:30Z"), true},
+		{"main callback on side with an unverified provider entry", "side", unverifiedSide, nil, mainCallback, now, true},
+		{"callback without reset times on side", "side", sideReceipt, nil, callback(`"five_hour":{"used_percentage":1}`, `"seven_day":{"used_percentage":0}`), now, true},
+		{
+			"main callback within the provider's 1.0026 s reset offset", "main", sideReceipt, &jitteredMain,
+			callback(window("five_hour", 4, "2026-12-16T06:00:00Z"), window("seven_day", 77, "2026-12-18T02:00:00Z")), at("2026-12-16T05:10:00Z"), true,
+		},
+		{
+			"main callback two seconds before the provider's reset", "main", sideReceipt, &jitteredMain,
+			callback(window("five_hour", 4, "2026-12-16T05:59:59Z")), at("2026-12-16T05:10:00Z"), false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			saveUsageCache(p.UsageCacheFile(), usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{tc.side, mainReceipt}})
+			main := mainReceipt
+			if tc.main != nil {
+				main = *tc.main
+			}
+			saveUsageCache(p.UsageCacheFile(), usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{tc.side, main}})
 			isolated := p.GlobalIsolatedHomeDir("claude", tc.account)
 			writeFile(t, filepath.Join(isolated, ".claude.json"), fmt.Sprintf(`{"oauthAccount":%s}`, identities[tc.account]))
 			values := map[string]string{"CLAUDE_CONFIG_DIR": isolated, "CLAUDE_SECURESTORAGE_CONFIG_DIR": p.CredStoreDir("claude", tc.account)}

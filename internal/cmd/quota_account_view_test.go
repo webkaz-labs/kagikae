@@ -787,6 +787,87 @@ func TestClaudeStatuslineFallbackKeepsIndependentLocalWindow(t *testing.T) {
 	}
 }
 
+// TestListingShowsClaudeProviderWithinStatuslineResetTolerance uses the
+// 2026-12-16 observation: main's record disputed both windows at whole-second
+// resets, and main's verified response put the same resets a fraction to about
+// one second later. That response settles the disputes (docs/CLI.md § Claude
+// statusline input); one two seconds away names another period.
+func TestListingShowsClaudeProviderWithinStatuslineResetTolerance(t *testing.T) {
+	parse := func(v string) time.Time {
+		parsed, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	const tool = constants.ToolClaude
+	recordedAt, responseAt, now := parse("2026-12-16T01:19:39.863085Z"), parse("2026-12-16T05:05:22Z"), parse("2026-12-16T05:10:00Z")
+	for _, tc := range []struct {
+		name                 string
+		fiveReset, weekReset string
+		settled              bool
+	}{
+		{"latest response 1.0026 s after the record's resets", "2026-12-16T06:00:01.002645Z", "2026-12-18T02:00:01.002663Z", true},
+		{"previous response 0.138 s after the record's resets", "2026-12-16T06:00:00.138098Z", "2026-12-18T02:00:00.138098Z", true},
+		{"response two seconds after the record's resets", "2026-12-16T06:00:02.002645Z", "2026-12-18T02:00:02.002663Z", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			app.Now = func() time.Time { return parse("2026-12-15T05:04:53.745464Z") }
+			ref := account.SecretRef(tool, "main", credentialArtifactName(tool))
+			saveQuotaWatchClaudeCapture(t, app, "main", ref)
+			app.Now = func() time.Time { return now }
+			if err := testBackend(t, app).Set(t.Context(), ref, []byte(endOfLifeClaudeCred(now, 24*time.Hour, quotaTokenCanary))); err != nil {
+				t.Fatal(err)
+			}
+			dir := app.Paths.AccountDir(tool, "main")
+			acc, _, err := account.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest([]byte(claudeOAuthAccount("fixture-main", "you@example.com")))
+			if err := account.Save(dir, acc); err != nil {
+				t.Fatal(err)
+			}
+			record := filepath.Join(dir, "usage-exact.json")
+			writeFile(t, record, fmt.Sprintf(`{"schemaVersion":2,"owner":%q,"statusline":{"generation":%q,`+
+				`"fiveHour":{"reset":1797400800,"last":4,"previous":3,"receivedAt":%q,"conflict":true},`+
+				`"sevenDay":{"reset":1797559200,"last":77,"previous":78,"receivedAt":"2026-12-15T17:57:16.040514Z","conflict":true}}}`,
+				acc.ClaudeIdentityDigest, acc.CapturedAt.Format(time.RFC3339Nano), recordedAt.Format(time.RFC3339Nano)))
+			if err := os.Chtimes(record, recordedAt, recordedAt); err != nil {
+				t.Fatal(err)
+			}
+			saveUsageCache(app.Paths.UsageCacheFile(), usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{{
+				Tool: tool, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: acc.CapturedAt,
+				ObservedAt: responseAt, ResponseAt: responseAt, SnapshotAt: responseAt, ClaudeCaptureVerified: true,
+				Windows: []usagelimit.Window{
+					{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 54, ResetsAt: parse(tc.fiveReset)},
+					{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 92, ResetsAt: parse(tc.weekReset)},
+				},
+			}}})
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return nil, fmt.Errorf("unexpected quota request")
+			})}
+			list, err := app.listQuotaAccounts(t.Context(), tool, false)
+			if err != nil || len(list.Accounts) != 1 {
+				t.Fatalf("list=%+v err=%v", list, err)
+			}
+			row := list.Accounts[0]
+			if !tc.settled {
+				if len(row.Windows) != 0 || len(row.Conflicts) != 2 {
+					t.Fatalf("a response of other resets settled the disputes: windows=%+v conflicts=%+v", row.Windows, row.Conflicts)
+				}
+				return
+			}
+			if len(row.Conflicts) != 0 || len(row.Windows) != 2 ||
+				row.Windows[0].ID != constants.UsageWindowFiveHour || row.Windows[0].UsedPercent != 54 ||
+				row.Windows[1].ID != constants.UsageWindowSevenDay || row.Windows[1].UsedPercent != 92 {
+				t.Fatalf("verified response hidden: windows=%+v conflicts=%+v", row.Windows, row.Conflicts)
+			}
+		})
+	}
+}
+
 func TestClaudeStatuslineConflictAcrossQuotaViews(t *testing.T) {
 	t.Setenv(constants.ClaudeStatuslineHistoryEnv, "1")
 	chdirTemp(t)

@@ -349,6 +349,10 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 	lowerLaterPeriod := laterPeriod
 	lowerLaterPeriod.UsedPercent = 3
 	earlyShapedWeek := usagelimit.Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, ResetsAt: start.Add(7*24*time.Hour + time.Minute)}
+	// The 2026-12-16 observation: a provider reset 1.002663 s after the
+	// record's whole-second reset of the same period.
+	offsetLowerWeek := weekly
+	offsetLowerWeek.UsedPercent, offsetLowerWeek.ResetsAt = 41, weekly.ResetsAt.Add(1002663*time.Microsecond)
 
 	for _, tc := range []struct {
 		name        string
@@ -428,6 +432,11 @@ func TestListingReconcilesOwnedConfigQuotaWithVerifiedPeriods(t *testing.T) {
 			name: "older lower receipt of a later period leaves the newer higher reading unknown", localAt: start.Add(4 * time.Minute),
 			local:    []usagelimit.Window{five, weekly},
 			received: []usagelimit.Window{lowerLaterPeriod}, wantCurrent: []usagelimit.Window{five}, wantCompared: true,
+		},
+		{
+			name: "older lower receipt 1.0026 s after the local reset is the same period", localAt: start.Add(4 * time.Minute),
+			local:    []usagelimit.Window{five, weekly},
+			received: []usagelimit.Window{offsetLowerWeek}, wantCurrent: []usagelimit.Window{five, weekly},
 		},
 		{
 			name: "receipt of a later period rejects a local reading of the ended one", localAt: start.Add(4 * time.Minute),

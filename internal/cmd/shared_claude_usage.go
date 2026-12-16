@@ -338,17 +338,17 @@ func claudeEarlyResets(local []usagelimit.Window, recordedAt map[string]time.Tim
 			rejected = append(rejected, w.ID)
 		}
 		switch {
-		case w.InterruptedBy(scheduled.ResetsAt, usagelimit.ResetTolerance):
+		case w.InterruptedBy(scheduled.ResetsAt, usagelimit.StatuslineResetTolerance):
 			reject() // a period the provider's reset already ended
 			continue
-		case !w.ResetsLaterThan(scheduled.ResetsAt, usagelimit.ResetTolerance):
+		case !w.ResetsLaterThan(scheduled.ResetsAt, usagelimit.StatuslineResetTolerance):
 			kept = append(kept, w)
 			continue
-		case !scheduled.InterruptedBy(w.ResetsAt, usagelimit.ResetTolerance):
+		case !scheduled.InterruptedBy(w.ResetsAt, usagelimit.StatuslineResetTolerance):
 			reject() // the next period has not started yet
 			continue
 		}
-		if !at.After(providerAt) || !providerAt.Before(w.ResetsAt.Add(-w.Length()-usagelimit.ResetTolerance)) {
+		if !at.After(providerAt) || !providerAt.Before(w.ResetsAt.Add(-w.Length()-usagelimit.StatuslineResetTolerance)) {
 			reject() // the provider reading rejects the early reset
 			continue
 		}
@@ -525,7 +525,7 @@ func sameClaudeStatuslinePeriod(provider, local usagelimit.Window, now time.Time
 }
 
 func matchesStatuslineReset(provider usagelimit.Window, id string, reset time.Time) bool {
-	return provider.ID == id && !reset.IsZero() && !provider.ResetsAt.IsZero() && reset.Sub(provider.ResetsAt).Abs() <= usagelimit.ResetTolerance
+	return provider.ID == id && !reset.IsZero() && !provider.ResetsAt.IsZero() && reset.Sub(provider.ResetsAt).Abs() <= usagelimit.StatuslineResetTolerance
 }
 
 func claudeProviderFillsOmission(provider usagelimit.Window, omitted statuslineFallback, responseAt, now time.Time) bool {
@@ -552,7 +552,7 @@ func claudeProviderWindowApplies(provider usagelimit.Window, local usageView, ve
 		// A provider reading of the earlier, still-open period releases a
 		// rewind conflict only when it is newer than the conflicting record.
 		newer := responseAt.After(local.ObservedAt) && responseAt.After(local.statuslineFileAt)
-		return verified && (matchesStatuslineReset(provider, conflict.ID, conflict.ResetsAt) || newer && provider.InterruptedBy(conflict.ResetsAt, usagelimit.ResetTolerance))
+		return verified && (matchesStatuslineReset(provider, conflict.ID, conflict.ResetsAt) || newer && provider.InterruptedBy(conflict.ResetsAt, usagelimit.StatuslineResetTolerance))
 	}
 	if omitted := local.statuslineOmission; omitted != nil && provider.ID == omitted.ID {
 		return verified && provider.ResetsAt.After(now) && claudeProviderFillsOmission(provider, *omitted, responseAt, now)
@@ -792,7 +792,7 @@ func unresolvedStatuslineConflicts(conflicts []usagelimit.WindowConflict, provid
 	return slices.DeleteFunc(slices.Clone(conflicts), func(conflict usagelimit.WindowConflict) bool {
 		return slices.ContainsFunc(provided, func(w usagelimit.Window) bool {
 			return matchesStatuslineReset(w, conflict.ID, conflict.ResetsAt) ||
-				w.ID == conflict.ID && w.InterruptedBy(conflict.ResetsAt, usagelimit.ResetTolerance)
+				w.ID == conflict.ID && w.InterruptedBy(conflict.ResetsAt, usagelimit.StatuslineResetTolerance)
 		})
 	})
 }

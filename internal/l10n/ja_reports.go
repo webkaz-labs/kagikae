@@ -554,4 +554,12 @@ var jaReports = map[string]string{
 	"Would write 1 account-move approval.":                     "アカウント移動の許可を 1 件書き込む予定です。",
 	"Wrote 1 account-move approval.":                           "アカウント移動の許可を 1 件書き込みました。",
 	"the current account":                                      "現在のアカウント",
+
+	// kae use's check of open Claude conversations (internal/cmd/claude_account_choice.go).
+	"1 open Claude conversation may stop at Claude's account choice after this switch.":   "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります。",
+	"%d open Claude conversations may stop at Claude's account choice after this switch.": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります。",
+	"  %s -> %s: %d": "  %s -> %s: %d 件",
+	"  %s -> %s (different organizations): %d":    "  %s -> %s（組織が異なる）: %d 件",
+	"an unregistered account":                     "未登録のアカウント",
+	"To write approvals for these moves, run: %s": "これらの組の許可を書き込むには次を実行してください: %s",
 }

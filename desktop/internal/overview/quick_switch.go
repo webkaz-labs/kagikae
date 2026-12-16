@@ -147,7 +147,7 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 	selection, known := recordedSwitchSelection(a.Accounts, target.Tool)
 	desktopRunning := target.KeepDesktop && switchPreviewHasChatGPT(result)
 	if result.Confirmed && known && selection.Mode == target.Mode && selection.Account != target.Account &&
-		!desktopRunning && a.quickSwitchDisabledReason() == "" {
+		!desktopRunning && !result.stopsConversations() && a.quickSwitchDisabledReason() == "" {
 		a.quickSwitchFromManagement = false
 		a.applySwitchPlan(true)
 		return

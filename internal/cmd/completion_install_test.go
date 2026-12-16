@@ -500,7 +500,7 @@ func TestFlagSpecWiring(t *testing.T) {
 		// dry-run is included where withDryRun is true at the parseCommon call
 		// site, so the spec's dryRun bool cannot silently drift from the parser.
 		"add":        {"restore", "no-login", "dry-run"},
-		"use":        {"shared", "isolated", "quiet", "profile", "dry-run"},
+		"use":        {"shared", "isolated", "quiet", "profile", "dry-run", "force"},
 		"u":          {"isolated", "profile", "dry-run"},
 		"run":        {"env", "shared", "profile", "shared-config", "relink-shared-config", "dry-run", "no-prompt", "exec", "terminal-local", "pass-env", "connection-status", "pid", "thread", "resume"},
 		"pin":        {"shared", "isolated", "dry-run", "expect-plan"},

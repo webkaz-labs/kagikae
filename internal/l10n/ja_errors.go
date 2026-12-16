@@ -1013,6 +1013,10 @@ var jaErrors = map[string]string{
 	"Claude private settings differ from the new store; the previous login remains selected": "Claude の個別設定が新しい保存先と異なります。前の認証を引き続き使用します",
 	"could not verify the saved Claude account and workspace":                                "登録済みの Claude アカウントとワークスペースの一致を確認できませんでした",
 
+	// kae use's check of open Claude conversations (internal/cmd/claude_account_choice.go).
+	"1 open Claude conversation may stop at Claude's account choice after this switch; nothing was switched. To switch anyway, add --force":   "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があるため、何も切り替えていません。それでも切り替えるには --force を付けてください",
+	"%d open Claude conversations may stop at Claude's account choice after this switch; nothing was switched. To switch anyway, add --force": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があるため、何も切り替えていません。それでも切り替えるには --force を付けてください",
+
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
 	"account-move approvals are not in a known format":                                                "アカウント移動の許可が既知の形式ではありません",
 	"no Claude configuration to record account-move approvals in":                                     "アカウント移動の許可を記録する Claude の設定がありません",

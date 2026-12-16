@@ -76,6 +76,12 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			} else {
 				ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 			}
+			if text := a.switchConversationNotice(plan); text != "" {
+				ui.Column(c.Key("switch-conversations")).FillWidth().Role(ui.RoleStatus).Children(func() {
+					a.noticeBand(c, []notice{{text: text, level: noticeWarning}})
+				})
+				a.switchConversationCommand(c, plan)
+			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)
 			a.sessionDisclosure(c, switchPreviewKey, a.text("quickSwitchDetails"), &a.managementPlanDetails)
@@ -87,7 +93,11 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			}
 			context := a.joinParts(target.Tool+" / "+target.Account, a.switchScope(target), a.quickSwitchPolicy(target))
 			ui.Text(c, context).FillWidth().Bold().FontSize(t.Rem(.8))
-			apply := ui.PrimaryButton(c.Key("switch-apply"), a.text("switchConfirm")).AlignSelf(ui.Start).Description(context).
+			confirm := "switchConfirm"
+			if plan.stopsConversations() {
+				confirm = "switchApplyAnyway"
+			}
+			apply := ui.PrimaryButton(c.Key("switch-apply"), a.text(confirm)).AlignSelf(ui.Start).Description(context).
 				Disabled(a.mutationRunning() || a.collectionBusy || a.accountInventory.watchConflict)
 			apply.OnClick(func() {
 				focused := apply.Focused()

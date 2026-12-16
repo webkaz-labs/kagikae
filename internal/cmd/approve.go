@@ -152,72 +152,20 @@ func (app *App) realHomeClaudeIdentitySpec(ctx context.Context) (artifact.Spec, 
 	return spec, nil
 }
 
-// offerClaudeMoveApproval runs before `kae use claude <name>` on a terminal:
-// when the move from the live global account to name is in one organization
-// and not approved, it shows the pair and asks whether to write the approval.
-// It reads only the saved identity of name and, for the label, of the account
-// kae recorded as active. Any answer, and any failure, lets the switch go on.
-func (app *App) offerClaudeMoveApproval(ctx context.Context, name string) {
-	if !app.canPrompt() || app.requireConfig() != nil {
-		return
-	}
-	spec, err := app.realHomeClaudeIdentitySpec(ctx)
-	if err != nil {
-		return
-	}
-	live, ok := claudeadapter.AccountPartyFromIdentity(
-		claudeadapter.ParseOAuthAccountIdentity(claudeadapter.ReadOAuthIdentityArtifact(spec).Data))
-	if !ok {
-		return
-	}
-	be, err := app.secretBackend()
-	if err != nil {
-		return
-	}
-	target, ok := app.claudeAccountParty(ctx, be, name)
-	if !ok || target == live || target.Organization != live.Organization {
-		return
-	}
-	move := claudeadapter.AccountMove{From: live, To: target}
-	approvals, err := claudeadapter.CheckAccountMoveApprovals(spec.Target)
-	if err != nil || approvals.Approved(move) {
-		return
-	}
-	from := l10n.Sprintf("the current account")
-	if st, err := app.loadState(); err == nil {
-		if active := st.Active[constants.ToolClaude]; active != "" && active != name {
-			if party, ok := app.claudeAccountParty(ctx, be, active); ok && party == live {
-				from = active
-			}
-		}
-	}
-	pending := []approvePair{{From: from, To: name, move: move}}
-	printApprovePairs(false, pending)
-	if yes, asked := app.confirmYesNo(l10n.Sprintf("Write these approvals to Claude's configuration? [y/N]: ")); !asked || !yes {
-		return
-	}
-	written, err := app.writeClaudeApprovals(spec.Target, pending)
-	if err != nil {
-		warnf("the account-move approval was not written (%s); switching anyway.", l10n.Render(err))
-		return
-	}
-	printWrittenApprovals(written)
-}
-
 type claudeAccountParty struct {
 	name  string
 	party claudeadapter.AccountParty
 }
 
-// claudeAccountParty reads one registered account's provider account and
-// organization from its saved identity record.
-func (app *App) claudeAccountParty(ctx context.Context, be secret.Backend, name string) (claudeadapter.AccountParty, bool) {
+// claudeAccountIdentity is one registered account's saved identity record; zero
+// when it has none.
+func (app *App) claudeAccountIdentity(ctx context.Context, be secret.Backend, name string) claudeadapter.OAuthAccountIdentity {
 	acc, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
 	if err != nil || !found {
-		return claudeadapter.AccountParty{}, false
+		return claudeadapter.OAuthAccountIdentity{}
 	}
 	record, _ := storedPayload(ctx, be, acc, claudeadapter.OAuthIdentityArtifact)
-	return claudeadapter.AccountPartyFromIdentity(claudeadapter.ParseOAuthAccountIdentity(record))
+	return claudeadapter.ParseOAuthAccountIdentity(record)
 }
 
 // claudeAccountParties reads the account and organization of every

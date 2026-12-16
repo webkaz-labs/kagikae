@@ -337,6 +337,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                         also uninstall, account, profile, preservation, quota clear)
   --yes                 answer confirmations yes without asking
   --no-restart          warn instead of restarting codex's managed daemon (use/add/rollback)
+  --force               switch even when open Claude conversations may stop (use);
+                        remove an active account or default profile (account rm/profile rm)
   --no-color            disable color
   --config <path>       explicit config file path
 `: `フラグ（構造化出力に対応するコマンド）:
@@ -346,6 +348,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                         uninstall、account、profile、preservation、quota clear も）
   --yes                 確認を求めずに yes と回答
   --no-restart          codex の管理デーモンを再起動せずに警告（use/add/rollback）
+  --force               開いている Claude の会話が止まりうる場合も切り替え（use）。
+                        有効なアカウントや既定のプロファイルも削除（account rm/profile rm）
   --no-color            色の無効化
   --config <path>       明示する設定ファイルのパス
 `,

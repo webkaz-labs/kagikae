@@ -132,6 +132,9 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 				return
 			}
 			var impacts []notice
+			if text := a.switchConversationNotice(plan); text != "" {
+				impacts = append(impacts, notice{text: text, level: noticeWarning})
+			}
 			if target.Restart && !target.KeepDesktop {
 				impacts = append(impacts, notice{text: a.text("quickSwitchDesktopWarning"), level: noticeWarning})
 			}
@@ -141,6 +144,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			// The band is a status, so a screen reader announces the interruptions
 			// when the plan arrives.
 			ui.Column(c.Key("quick-switch-impacts")).FillWidth().Role(ui.RoleStatus).Children(func() { a.noticeBand(c, impacts) })
+			a.switchConversationCommand(c, plan)
 			a.switchResidentView(c, plan, true)
 			disclosure := ui.ButtonBase(c.Key(quickSwitchPreviewKey)).Role(ui.RoleDisclosure).
 				Label(a.text("quickSwitchDetails")).Expanded(a.quickSwitchDetails).
@@ -192,6 +196,8 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			button := "quickSwitchApply"
 			if ready && intent.Restart && !intent.KeepDesktop {
 				button = "quickSwitchApplyDesktop"
+			} else if ready && plan.stopsConversations() {
+				button = "switchApplyAnyway"
 			}
 			ui.PrimaryButton(c.Key("quick-switch-apply"), a.text(button)).FillWidth().Disabled(!ready).Description(a.text(apply) + ": " + label + a.itemSlash() + a.switchScope(intent) + a.itemSlash() + policy).OnClick(a.applySwitch)
 		})

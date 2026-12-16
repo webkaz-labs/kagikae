@@ -28,9 +28,12 @@ type switchResult struct {
 	OpenSessions *int `json:"open_sessions,omitempty"`
 	// AccountStore is what a claude switch found in the target account's own credential
 	// store (checkTargetAccountStore); nil when there was nothing to report.
-	AccountStore *accountStoreCheck         `json:"account_store,omitempty"`
-	Actions      reportschema.List[action]  `json:"actions"`
-	Warnings     reportschema.List[message] `json:"warnings"`
+	AccountStore *accountStoreCheck `json:"account_store,omitempty"`
+	// AccountChoice is the open conversations a claude switch may stop
+	// (checkClaudeAccountChoice); nil when there was nothing to report.
+	AccountChoice *claudeAccountChoice       `json:"account_choice,omitempty"`
+	Actions       reportschema.List[action]  `json:"actions"`
+	Warnings      reportschema.List[message] `json:"warnings"`
 	// residentSlot carries `residents`: what the switch observed and did about
 	// the tool's resident processes, [] for a tool without them.
 	residentSlot
@@ -104,16 +107,16 @@ func cmdUse(ctx context.Context, args []string, newApp func(string) *App) int {
 	return runSwitch(ctx, app, opts, target, name)
 }
 
-// parseUseFlags parses `kae use`'s flags and carries the two that steer the
-// resident reconcile into opts: --no-restart as NoRestart and --auto as the hook
-// shape (ResidentHook).
+// parseUseFlags parses `kae use`'s flags and carries into opts the two that
+// steer the resident reconcile, --no-restart as NoRestart and --auto as the hook
+// shape (ResidentHook), and --force.
 func parseUseFlags(flags []string) (commonOpts, useFlagValues, bool) {
 	var v useFlagValues
 	opts, ok := parseCommon("use", flags, true, func(fs *flag.FlagSet) {
 		v.fs = fs
 		registerUseFlags(fs, &v)
 	})
-	opts.NoRestart, opts.ResidentHook = v.noRestart, v.auto
+	opts.NoRestart, opts.ResidentHook, opts.Force = v.noRestart, v.auto, v.force
 	return opts, v, ok
 }
 
@@ -128,9 +131,7 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 			app.nextQuotaHandoff = make(quotaHandoff)
 		}
 	}
-	if target == constants.ToolClaude && name != "" && !opts.DryRun && opts.Format != formatJSON {
-		app.offerClaudeMoveApproval(ctx, name)
-	}
+	opts.CheckConversations = true
 	report, err := buildSwitch(ctx, app, opts, target, name)
 	if err != nil {
 		return finish(opts, err)
@@ -169,6 +170,11 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 	if err != nil {
 		return nil, err
 	}
+	// Before the wait for Codex turns, which can take minutes.
+	choice, err := app.checkClaudeAccountChoice(ctx, opts, targets, profileName == "")
+	if err != nil {
+		return nil, err
+	}
 	var turnPeer *codexTurnPeer
 	if protectedCodexSwitch(opts, targets) {
 		// A profile with an uncaptured target should fail before waiting on Codex.
@@ -187,7 +193,7 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 		}
 		reportOperationStage(ctx, codexTurnChecked)
 	}
-	return buildSwitchTargets(ctx, app, opts, targets, profileName, turnPeer)
+	return buildSwitchTargets(ctx, app, opts, targets, profileName, turnPeer, choice)
 }
 
 func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
@@ -196,7 +202,7 @@ func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
 	})
 }
 
-func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turnPeer *codexTurnPeer) (*switchReport, error) {
+func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turnPeer *codexTurnPeer, choice *claudeAccountChoice) (*switchReport, error) {
 	// Coalesce the `security` reads a single switch makes of each tool's
 	// account-agnostic keychain service: Detect, the backup, and the switch-away
 	// recapture all read it, so without a cache the recapture would multiply the
@@ -259,6 +265,10 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			res.Actions = append(res.Actions, app.claudeReferenceAction())
 		}
 		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
+		if plan.Tool == constants.ToolClaude {
+			res.AccountChoice = choice
+			res.Warnings = append(res.Warnings, choice.warnings()...)
+		}
 		// A reference plan does not apply its snapshot, so the snapshot's freshness
 		// says nothing about what goes live.
 		if opts.DryRun && beErr == nil && plan.Reference == "" {

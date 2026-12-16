@@ -67,6 +67,9 @@ type App struct {
 	// claudeRegistry replaces the Claude session registry reading in tests;
 	// nil reads the real home's registry (readClaudeRegistry).
 	claudeRegistry func() claudeadapter.RegistryReading
+	// startedUnderKae replaces the process ancestry check in tests; nil reads
+	// the process table.
+	startedUnderKae func(pid int) bool
 	// claudePlaintextMoveHook lets a test act between the steps of a launch's
 	// move of a plaintext Claude credential; nil in production.
 	claudePlaintextMoveHook func(stage, path string)
@@ -666,6 +669,8 @@ type cmdError struct {
 	conflicts    []reloginSettingsConflict
 	account      string // names the commands that clear conflicts
 	relogin      []string
+	// accountChoice is what a kae use refused for (accountChoiceError).
+	accountChoice *claudeAccountChoice
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -733,6 +738,7 @@ type errorReport struct {
 	CodexStartup   *codexStartupFailure      `json:"codex_startup,omitempty"`
 	Conflicts      []reloginSettingsConflict `json:"conflicts,omitempty"`
 	ReloginCommand []string                  `json:"relogin_command,omitempty"`
+	AccountChoice  *claudeAccountChoice      `json:"account_choice,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -752,11 +758,13 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		var startup *codexStartupFailure
 		var conflicts []reloginSettingsConflict
 		var relogin []string
+		var choice *claudeAccountChoice
 		if isClassified {
 			reason = classified.reason
 			startup = classified.codexStartup
 			conflicts = classified.conflicts
 			relogin = classified.relogin
+			choice = classified.accountChoice
 		}
 		if reason == "" && exit == constants.ExitLockBusy {
 			reason = opts.lockBusyReason
@@ -771,12 +779,14 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			CodexStartup:   startup,
 			Conflicts:      conflicts,
 			ReloginCommand: relogin,
+			AccountChoice:  choice,
 		})
 		return exit
 	}
 	fmt.Fprintln(os.Stderr, "kae:", l10n.Render(err))
 	if isClassified {
 		printReloginConflictHints(os.Stderr, classified.account, classified.conflicts)
+		printAccountChoiceHints(os.Stderr, classified.accountChoice)
 	}
 	if preservationID != "" {
 		infof("Restore the previous shared-config login with: kae preservation restore %s", preservationID)
@@ -803,11 +813,15 @@ type commonOpts struct {
 	// ResidentHook marks the hook shape (`kae use --auto`), which only warns too,
 	// even with --yes (docs/CLI.md § kae use Semantics, **Resident processes
 	// (codex)**). Both are false for every other command.
-	NoRestart        bool
-	ResidentHook     bool
-	RunNoPrompt      bool
-	RunExec          bool
-	RunExistingLogin bool
+	NoRestart    bool
+	ResidentHook bool
+	// Force carries kae use --force and CheckConversations marks a kae use
+	// run, the only one checkClaudeAccountChoice checks.
+	Force              bool
+	CheckConversations bool
+	RunNoPrompt        bool
+	RunExec            bool
+	RunExistingLogin   bool
 	// RunManagedLogin carries kae run -i --managed-login: the Claude child reads
 	// the account's selected managed login instead of the account store.
 	RunManagedLogin  bool

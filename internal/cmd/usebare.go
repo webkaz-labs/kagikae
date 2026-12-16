@@ -43,6 +43,7 @@ func runUseBare(ctx context.Context, app *App, opts commonOpts, isolated bool, p
 	if isolated {
 		return runUseIsolated(ctx, app, opts, "all", profileName)
 	}
+	opts.CheckConversations = true
 	report, err := buildUseBare(ctx, app, opts, profileName)
 	if err != nil {
 		return finish(opts, err)

@@ -19,6 +19,7 @@ func runUseAuto(ctx context.Context, app *App, opts commonOpts, profile string, 
 	// The hook shape only warns about a resident daemon, whatever the caller set,
 	// and nothing here runs the reconcile that a restart would need.
 	opts.ResidentHook = true
+	opts.CheckConversations = true
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
@@ -124,7 +125,12 @@ func buildUseAuto(ctx context.Context, app *App, opts commonOpts, profile string
 	if len(report.Preserved) != 0 {
 		appliedProfile = ""
 	}
-	sw, err := buildSwitchTargets(ctx, app, opts, selected, appliedProfile, nil)
+	// The hook shape only reports.
+	choice, err := app.checkClaudeAccountChoice(ctx, opts, selected, false)
+	if err != nil {
+		return nil, err
+	}
+	sw, err := buildSwitchTargets(ctx, app, opts, selected, appliedProfile, nil, choice)
 	if err != nil {
 		return nil, err
 	}

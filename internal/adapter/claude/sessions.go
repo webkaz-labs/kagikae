@@ -102,6 +102,44 @@ func TranscriptRecord(history, project, id string) adapter.SavedRecordState {
 	}
 }
 
+// transcriptDirLimit bounds the project directories FindTranscript looks in.
+const transcriptDirLimit = 4096
+
+// FindTranscript is the saved transcript of the running session id under
+// history, a claude config dir. A conversation stays in the project directory it
+// started in, so when the one cwd names does not hold it, the only other
+// directory that does is taken; false when none or several do. It lists
+// directory names and tests path existence, and opens no file.
+func FindTranscript(history, cwd, id string) (string, bool) {
+	if cwd != "" {
+		project := ProjectDirName(cwd)
+		if TranscriptRecord(history, project, id) == adapter.SavedRecordPresent {
+			return filepath.Join(history, HistoryItem, project, id+".jsonl"), true
+		}
+	}
+	root := filepath.Join(history, HistoryItem)
+	dir, err := os.Open(root)
+	if err != nil {
+		return "", false
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(transcriptDirLimit + 1)
+	if err != nil || len(entries) > transcriptDirLimit {
+		return "", false
+	}
+	found := ""
+	for _, entry := range entries {
+		if !entry.IsDir() || TranscriptRecord(history, entry.Name(), id) != adapter.SavedRecordPresent {
+			continue
+		}
+		if found != "" {
+			return "", false
+		}
+		found = filepath.Join(root, entry.Name(), id+".jsonl")
+	}
+	return found, found != ""
+}
+
 func isASCIIAlnum(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
 }

@@ -53,6 +53,7 @@ type switchOutcome struct {
 	Actions                              []switchAction
 	Residents                            []switchResident
 	SessionAdoption                      string // "", unverified, pending or unknown (applied shared switch)
+	AccountChoice                        *switchAccountChoice
 	ErrorCode                            string
 	Fragment, Home                       string
 }
@@ -76,10 +77,12 @@ func (target switchTarget) managedRestart() bool {
 }
 
 func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
-	return s.executeWithStages(ctx, target, preview, nil)
+	return s.executeWithStages(ctx, target, preview, false, nil)
 }
 
-func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, preview bool, onStage func(runner.OperationStage)) switchOutcome {
+// executeWithStages runs the switch or its preview. force is a review that showed
+// the conversations the switch may stop.
+func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, preview, force bool, onStage func(runner.OperationStage)) switchOutcome {
 	if !target.eligible() {
 		return switchOutcome{Target: target, Preview: preview}
 	}
@@ -97,6 +100,9 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 		args = append(args, "--no-restart")
 	case !target.KeepDesktop:
 		args = append(args, "--yes")
+	}
+	if force && !preview && target.Tool == "claude" {
+		args = append(args, "--force")
 	}
 	args = append(args, target.Tool, target.Account)
 	raw, err := s.run(ctx, runner.ReadRequest{
@@ -118,14 +124,15 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 		ErrorCode string          `json:"error_code"`
 		Reason    string          `json:"reason"`
 		Results   []struct {
-			Tool            string           `json:"tool"`
-			Account         string           `json:"account"`
-			Driver          string           `json:"driver"`
-			Applied         *bool            `json:"applied"`
-			SessionAdoption string           `json:"session_adoption"`
-			Actions         []switchAction   `json:"actions"`
-			Warnings        []string         `json:"warnings"`
-			Residents       []switchResident `json:"residents"`
+			Tool            string               `json:"tool"`
+			Account         string               `json:"account"`
+			Driver          string               `json:"driver"`
+			Applied         *bool                `json:"applied"`
+			SessionAdoption string               `json:"session_adoption"`
+			Actions         []switchAction       `json:"actions"`
+			Warnings        []string             `json:"warnings"`
+			Residents       []switchResident     `json:"residents"`
+			AccountChoice   *switchAccountChoice `json:"account_choice"`
 		} `json:"results"`
 	}
 	if json.Unmarshal(raw.Stdout, &report) != nil || report.Schema != 1 || report.OK == nil {
@@ -135,9 +142,9 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 		if !*report.OK {
 			result.ErrorCode = switchErrorCode(report.ErrorCode)
 			// A typed refusal is shown as a stopped switch: the codex turn wait only for a
-			// run that may restart, and a claude account without a managed login always.
+			// run that may restart, and the claude reasons always.
 			typed := switchRefusalLabel(report.Reason) != "" &&
-				(report.Reason == switchManagedLoginRequired || target.Restart && !preview)
+				(report.Reason == switchManagedLoginRequired || report.Reason == switchClaudeAccountChoice || target.Restart && !preview)
 			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
 				result.ErrorCode = report.Reason
 			}
@@ -148,7 +155,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 		return result
 	}
 	row := report.Results[0]
-	if row.Tool != target.Tool || row.Account != target.Account || row.Applied == nil || *row.Applied == preview || row.Actions == nil || row.Warnings == nil || row.Residents == nil || !slices.Contains(map[string][]string{"claude": {"claude-file-patch", "claude-keychain-patch"}, "codex": {"codex-auth-json", "codex-keyring"}}[target.Tool], row.Driver) {
+	if row.Tool != target.Tool || row.Account != target.Account || row.Applied == nil || *row.Applied == preview || row.Actions == nil || row.Warnings == nil || row.Residents == nil || !row.AccountChoice.valid() || !slices.Contains(map[string][]string{"claude": {"claude-file-patch", "claude-keychain-patch"}, "codex": {"codex-auth-json", "codex-keyring"}}[target.Tool], row.Driver) {
 		return result
 	}
 	for _, action := range row.Actions {
@@ -167,6 +174,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 	result.Warning = result.Warning || len(row.Warnings) > 0
 	result.Actions = row.Actions
 	result.Residents = row.Residents
+	result.AccountChoice = row.AccountChoice
 	raw.ConfirmQuotaHandoff()
 	return result
 }
@@ -186,7 +194,7 @@ func reportedSessionAdoption(applied bool, value string) string {
 func switchRefusalLabel(code string) string {
 	switch code {
 	case "codex_turn_wait_timeout", "codex_turn_status_unavailable", "codex_turn_wait_canceled", "codex_turn_started",
-		switchManagedLoginRequired:
+		switchManagedLoginRequired, switchClaudeAccountChoice:
 		return "switchReason:" + code
 	}
 	return ""
@@ -351,6 +359,7 @@ func (a *App) applySwitchPlan(inline bool) {
 	a.foregroundAttempt = time.Time{}
 	a.advanceSwitchUsageCutoff()
 	a.rememberFutureSwitchUsage()
+	force := a.switchPlan.stopsConversations()
 	a.switchApplying = true
 	if a.CloseActivity != nil {
 		a.CloseActivity()
@@ -415,7 +424,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		if collector != nil {
 			collector.WaitStopped()
 		}
-		result := switcher.executeWithStages(context.Background(), target, false, onStage)
+		result := switcher.executeWithStages(context.Background(), target, false, force, onStage)
 		publish(func() {
 			if a.closed {
 				return

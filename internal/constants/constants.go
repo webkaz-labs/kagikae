@@ -21,6 +21,10 @@ const (
 	CodexTurnStarted           = "codex_turn_started"
 )
 
+// SwitchReasonClaudeAccountChoice refuses a switch that open Claude
+// conversations may stop after, at Claude's account choice.
+const SwitchReasonClaudeAccountChoice = "claude_account_choice"
+
 // Tool identifiers.
 const (
 	ToolClaude   = "claude"

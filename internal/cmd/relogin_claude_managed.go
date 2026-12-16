@@ -94,8 +94,8 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 // not read the real home, are left alone. A switch that fails is a warning,
 // which leaves the re-login's exit code as it is.
 //
-// It skips what runSwitch adds around buildSwitch: the account-move approval
-// offer, the teardown of a global isolation (there is none here), the resident
+// It skips what runSwitch adds to buildSwitch: the check of open conversations
+// (checkClaudeAccountChoice), the teardown of a global isolation (there is none here), the resident
 // reconcile (Claude holds none) and the login-mismatch notice (the account
 // does not change).
 func (app *App) pointAbsentClaudeUserSettings(ctx context.Context, opts commonOpts, name string) string {

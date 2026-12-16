@@ -67,7 +67,10 @@ type RegistrySession struct {
 type RegistryReading struct {
 	State     string
 	Truncated bool
-	Sessions  []RegistrySession
+	// Missing is an unavailable reading of a directory that does not exist: no
+	// Claude that keeps a registry has run.
+	Missing  bool
+	Sessions []RegistrySession
 }
 
 // processStartFunc reports the start time of pid when it is a live process of
@@ -86,7 +89,7 @@ func readSessionRegistry(dir string, start processStartFunc) RegistryReading {
 	}
 	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return RegistryReading{State: constants.SessionUnavailable}
+		return RegistryReading{State: constants.SessionUnavailable, Missing: errors.Is(err, unix.ENOENT)}
 	}
 	handle := os.NewFile(uintptr(fd), dir)
 	defer handle.Close()

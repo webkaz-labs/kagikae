@@ -93,8 +93,9 @@ var jaFlags = map[string]string{
 	"write/update .mise.toml in the current directory":                "現在のディレクトリの .mise.toml を書き込みまたは更新",
 
 	// kae account rm, kae profile rm.
-	"remove even the active account, dropping it from state":    "有効なアカウントも含めて削除（状態からも除去）",
-	"remove even the default profile, clearing default_profile": "既定のプロファイルも含めて削除（default_profile も解除）",
+	"switch even when open Claude conversations may stop at Claude's account choice": "開いている Claude の会話が Claude のアカウント選択で止まりうる場合も切り替え",
+	"remove even the active account, dropping it from state":                         "有効なアカウントも含めて削除（状態からも除去）",
+	"remove even the default profile, clearing default_profile":                      "既定のプロファイルも含めて削除（default_profile も解除）",
 
 	// kae profile default.
 	"clear default_profile": "default_profile の解除",

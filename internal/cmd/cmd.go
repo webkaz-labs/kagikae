@@ -487,6 +487,8 @@ const helpFlags = `Flags (structured commands):
                         also uninstall, account, profile, preservation, quota clear)
   --yes                 answer confirmations yes without asking
   --no-restart          warn instead of restarting codex's managed daemon (use/add/rollback)
+  --force               switch even when open Claude conversations may stop (use);
+                        remove an active account or default profile (account rm/profile rm)
   --no-color            disable color
   --config <path>       explicit config file path
 `

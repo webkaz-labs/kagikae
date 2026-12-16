@@ -508,7 +508,7 @@ func wantEntry(t *testing.T, dir, want string) {
 // kae leaves the entry when it starts inside a run's child: it drops the mark and
 // the entry directory, so what it looks up and starts on its own (a managed
 // launch, an isolated run, a relogin) is the real claude without the outer
-// run's login, and it keeps the mark for kae run --current claude.
+// run's login, and it returns the mark for the children kae hands it to.
 func TestLeaveClaudeRunEntryKeepsTheOuterRunOutOfKae(t *testing.T) {
 	_, entry, claude := entryFixture(t)
 	dir := filepath.Dir(entry)
@@ -572,41 +572,6 @@ func TestRunIsolatedInsideARunCarriesNoOuterLogin(t *testing.T) {
 	}
 	if v, _ := envValue(full, "PATH"); strings.Contains(v, filepath.Dir(entry)) {
 		t.Errorf("the isolated child's PATH = %q, want no entry", v)
-	}
-}
-
-// The kae shell function's claude (kae run --current claude) inside a run's child
-// starts claude as the entry does, rather than the global Claude.
-func TestRunCurrentClaudeInsideARunStartsThroughTheEntry(t *testing.T) {
-	claude := newStandInClaude(t)
-	real := filepath.Join(claude.bin, "claude")
-	app := testApp(t, map[string]string{"PATH": claude.path()})
-	ctx := withInheritedClaudeRun(t.Context(), claudeRunMark{login: "/login", executable: real, run: claudeRunProcess(os.Getpid()), path: claude.path()})
-	var argv, env []string
-	savedExec := execClaude
-	execClaude = func(path string, args []string, environ []string) error {
-		argv, env = append([]string{path}, args[1:]...), environ
-		return os.ErrInvalid
-	}
-	t.Cleanup(func() { execClaude = savedExec })
-	// The stand-in exec returns, so the command reports a failed start; the real
-	// one does not return.
-	captureBoth(t, func() int {
-		return runCurrentArgs(ctx, commonOpts{Format: formatText}, runFlagValues{}, runModeDefault,
-			[]string{constants.ToolClaude}, []string{"--print", "hi"}, func(string) *App { return app })
-	})
-	if len(argv) == 0 || argv[0] != real {
-		t.Fatalf("claude started as %q, want %s", argv, real)
-	}
-	if dir, _, _ := settingsEnv(t, argv); dir != "/login" {
-		t.Errorf("claude got --settings naming %q, want the run's login", dir)
-	}
-	if !slices.Equal(withoutSettings(argv[1:]), []string{"--print", "hi"}) {
-		t.Errorf("claude's own arguments changed: %q", argv)
-	}
-	// The mark goes on to that claude's own descendants.
-	if v, _ := envValue(env, constants.EnvKaeClaudeRunLogin); v != "/login" {
-		t.Errorf("claude's %s = %q, want the run's login", constants.EnvKaeClaudeRunLogin, v)
 	}
 }
 
@@ -730,17 +695,16 @@ func setOuterRun(t *testing.T, entry string, claude standInClaude) {
 }
 
 // root takes every command but the entry out of a run's entry, and keeps the
-// mark for the command: --version leaves nothing behind, the entry's own command
-// keeps it, and kae run --current claude still starts claude on the run's login.
+// mark for the command: --version leaves nothing behind, and the entry's own
+// command keeps it.
 func TestRootLeavesTheClaudeRunEntry(t *testing.T) {
 	for _, tc := range []struct {
-		name                 string
-		args                 []string
-		leaves, startsClaude bool
+		name   string
+		args   []string
+		leaves bool
 	}{
-		{"version", []string{"--version"}, true, false},
-		{"entry", []string{claudeRunEntryCommand}, false, false},
-		{"run current claude", []string{"run", "--current", "claude", "--", "--print"}, true, true},
+		{"version", []string{"--version"}, true},
+		{"entry", []string{claudeRunEntryCommand}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The entry under the data directory root resolves from this process's
@@ -752,12 +716,8 @@ func TestRootLeavesTheClaudeRunEntry(t *testing.T) {
 			entry := filepath.Join(app.Paths.ClaudeRunEntryDir(), "claude")
 			claude := newStandInClaude(t)
 			setOuterRun(t, entry, claude)
-			var argv []string
 			savedExec := execClaude
-			execClaude = func(path string, args []string, _ []string) error {
-				argv = append([]string{path}, args[1:]...)
-				return os.ErrInvalid
-			}
+			execClaude = func(string, []string, []string) error { return os.ErrInvalid }
 			t.Cleanup(func() { execClaude = savedExec })
 
 			captureBoth(t, func() int { return root(tc.args, testNewApp) })
@@ -767,14 +727,6 @@ func TestRootLeavesTheClaudeRunEntry(t *testing.T) {
 			}
 			if inPath := strings.Contains(os.Getenv("PATH"), filepath.Dir(entry)); inPath == tc.leaves {
 				t.Errorf("after kae %q PATH = %q", tc.args, os.Getenv("PATH"))
-			}
-			if tc.startsClaude {
-				if len(argv) == 0 {
-					t.Fatal("kae run --current claude did not start claude")
-				}
-				if dir, _, _ := settingsEnv(t, argv); dir != "/outer-login" {
-					t.Errorf("claude got --settings naming %q, want the run's login", dir)
-				}
 			}
 		})
 	}
@@ -838,7 +790,7 @@ func TestKeepClaudeRunHandsTheOuterRunToOtherChildren(t *testing.T) {
 
 // Each launch a kae command inside a running run's child starts without pointing
 // claude at a login of its own hands its child that run's mark and entry, reached
-// through root as the kae shell function or a nested kae command reaches it:
+// through root as a nested kae command reaches it:
 // kae run -s codex side -- zsh is the example docs/CLI.md names.
 func TestRootHandsTheOuterRunToOtherChildren(t *testing.T) {
 	captureCodex := func(t *testing.T, app *App) {
@@ -853,7 +805,14 @@ func TestRootHandsTheOuterRunToOtherChildren(t *testing.T) {
 		args  []string
 		setup func(t *testing.T, app *App)
 	}{
-		{"run current codex", []string{"run", "--current", "codex"}, nil},
+		{"run --shared-config", []string{"run", "codex", "side", "--", "codex", "--no-daemon"}, func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), codexChatGPTAuth(residentSide, "codex-side-token"))
+			writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"file\"\n")
+			code, out := captureStdout(t, func() int {
+				return runCapture(t.Context(), app, commonOpts{Format: formatText}, "codex", "side")
+			})
+			mustExit(t, constants.ExitOK, code, out)
+		}},
 		{"run -s", []string{"run", "-s", "codex", "side", "--", "zsh"}, captureCodex},
 		{"run -i", []string{"run", "-i", "codex", "side", "--", "zsh"}, captureCodex},
 		{"run --env", []string{"run", "--env", "codex", "ci", "--", "zsh"}, func(t *testing.T, app *App) {

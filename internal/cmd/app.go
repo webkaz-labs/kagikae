@@ -825,7 +825,6 @@ type commonOpts struct {
 	CheckConversations bool
 	RunNoPrompt        bool
 	RunExec            bool
-	RunExistingLogin   bool
 	// RunManagedLogin carries kae run -i --managed-login: the Claude child reads
 	// the account's selected managed login instead of the account store.
 	RunManagedLogin  bool

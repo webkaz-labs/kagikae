@@ -515,8 +515,6 @@ func TestRunManagedLoginRequiresAnIsolatedClaudeAccount(t *testing.T) {
 	for _, args := range [][]string{
 		{"--managed-login", "claude", "main"},
 		{"--managed-login", "--shared-config", "claude", "main"},
-		{"--managed-login", "--current", "claude"},
-		{"-i", "--managed-login", "--current", "claude"},
 		{"-i", "--managed-login", "--connection-status", "codex", "main"},
 		{"-i", "--managed-login", "--resume", "00000000-0000-4000-8000-000000000000", "claude", "main"},
 	} {

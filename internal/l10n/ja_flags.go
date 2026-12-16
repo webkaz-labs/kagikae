@@ -74,8 +74,6 @@ var jaFlags = map[string]string{
 
 	// kae run.
 	"inject the env-profile vars only (no home redirect, no lock)":                             "環境変数プロファイルの変数だけを注入（ホームの差し替えなし、ロックなし）",
-	"start Claude or Codex using the selected managed login":                                   "選択中のアカウントの共有設定で Claude または Codex を起動",
-	"also route plain claude and codex commands through kae run --current":                     "普段の claude と codex を kae run --current から起動",
 	"share settings and sessions with a private account login":                                 "設定とセッションを共有し、指定アカウントの認証で起動",
 	"with -i, use the Claude account's selected managed login for credentials":                 "-i と併用し、Claude アカウントで選択中の管理対象のログインを使う",
 	"require verifiable Claude login and workspace setup before launch":                        "Claude のログイン、初期設定、作業先の信頼を起動前に確認",

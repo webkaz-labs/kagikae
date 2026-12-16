@@ -32,11 +32,8 @@ const miseInitSynopsis = "mise init [--profile NAME] [--auto] [--write]"
 // former isolation modes (home/overlay/bond/pin) are gone: bind a directory
 // with `kae pin -s|-i|-t`, which owns its own mise fragment.
 func cmdMise(ctx context.Context, args []string, newApp func(string) *App) int {
-	if len(args) != 0 && args[0] == "shared-login" {
-		return cmdMiseSharedLogin(args[1:], newApp)
-	}
 	if len(args) == 0 || args[0] != "init" {
-		return usageLine(miseInitSynopsis + " | kae " + miseSharedLoginSynopsis)
+		return usageLine(miseInitSynopsis)
 	}
 	flags, positionals := splitArgs(args[1:], "--profile", "P", "--mode")
 	var profileName, mode string

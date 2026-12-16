@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Removed: `kae mise shared-login`, `kae completion <shell> --shared-login` and
+  `kae run --current`. Start `claude` and `codex` by name; they follow `kae use`.
+  Aliases registered earlier now stop every `claude` and `codex` in a mise shell,
+  so run `kae mise shared-login disable` before you upgrade, or afterwards delete
+  the lines from `# >>> kae mise shared-login >>>` to
+  `# <<< kae mise shared-login <<<` in `config.local.toml` of mise's global
+  directory (`MISE_CONFIG_DIR`, by default `~/.config/mise`), and
+  `conf.d/kagikae-shared-login.toml` there if it exists, then open a new shell.
+  In a shell startup file, drop `--shared-login` from the `kae completion` line.
 - A `kae use` that changes codex's account counts the open codex terminals
   outside the managed daemon, which keep the account they started with, and
   says how to move one, in place of the fixed warning. The `session` item of
@@ -152,9 +161,8 @@
   `10`. `kae preservation restore` into such a directory exits `10`. Re-running
   `kae pin` or `kae use -i` keeps the binding on the managed login and exits
   `10` (`managed_login_required`) without a selected login, or `4` while the
-  native lease is busy. `kae run --current` accepts such a shell unless it is a
-  `kae run -i --managed-login` child. Adopting a managed login exits `10` when
-  its selected generation signs in as another account (`ownership_mismatch`)
+  native lease is busy. Adopting a managed login exits `10` when its
+  selected generation signs in as another account (`ownership_mismatch`)
   or its identity cannot be read (`ownership_unverified`); the message names
   `kae relogin claude <account>`, or a new capture when the saved capture records
   no identity. `kae pin --expect-plan` makes that check before it writes the
@@ -262,9 +270,6 @@
 - Codex shared switches distinguish the updated default login from a daemon
   restart and unverified adoption by open sessions in the CLI and Native.
 
-- `kae mise shared-login enable` registers shell aliases in mise's untracked
-  `config.local.toml` and migrates the previous `conf.d` registration.
-
 - Manual shared profile switches that include Codex wait for active turns,
   then recheck the daemon before applying the profile. A refusal leaves all
   profile accounts in place and uses the existing switch reason codes.
@@ -310,10 +315,6 @@
 - On macOS, Codex shared-config startup can recover an orphaned App Server
   reference when the process checks find no matching socket or working directory
   even if a process has the directory open through a file descriptor.
-
-- `kae mise shared-login enable` registers ordinary Claude and Codex launches
-  with the managed login in mise-activated shells. Other shells can load the
-  same launch behavior with `kae completion <shell> --shared-login`.
 
 - `KAE_QUOTA_REFRESH_PROJECTION=1` enables the existing `refresh_projection`
   JSON field for requested quota watch snapshots in every watch mode.

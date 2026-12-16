@@ -28,7 +28,7 @@ func TestClaudeReloginGuidanceNamesTheOneCommand(t *testing.T) {
 		{"global remedy, inactive account", "side", func() error { return globalLoginRemedy(constants.ToolClaude, "side", managedRoute(false)) }},
 		{"global remedy, active account", "main", func() error { return globalLoginRemedy(constants.ToolClaude, "main", managedRoute(true)) }},
 		{"no managed login on switch", "side", func() error { return claudeManagedLoginRequired("side") }},
-		{"no managed login on launch", "side", func() error { return sharedLoginRequired(constants.ToolClaude, "side") }},
+		{"no managed login on launch", "side", func() error { return claudeManagedLoginMissing(constants.ExitAuthMissing, "side") }},
 		{"enrollment command", "side", func() error { return msgf("run: %s", claudeReloginCommand("side")) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,7 +213,7 @@ func TestLsReloginCommandOnLinux(t *testing.T) {
 // A refusal that a Claude re-login clears carries the command as an argument
 // vector, so readers such as the desktop app run it instead of composing one.
 func TestClaudeReloginCommandInErrorReports(t *testing.T) {
-	for _, err := range []error{claudeManagedLoginRequired("side"), sharedLoginRequired(constants.ToolClaude, "side")} {
+	for _, err := range []error{claudeManagedLoginRequired("side"), claudeManagedLoginMissing(constants.ExitAuthMissing, "side")} {
 		code, out := captureStdout(t, func() int { return finish(commonOpts{Format: formatJSON}, err) })
 		var report struct {
 			ReloginCommand []string `json:"relogin_command"`
@@ -222,12 +222,6 @@ func TestClaudeReloginCommandInErrorReports(t *testing.T) {
 			!slices.Equal(report.ReloginCommand, []string{"kae", "relogin", "claude", "side"}) {
 			t.Fatalf("exit %d, report %s", code, out)
 		}
-	}
-	code, out := captureStdout(t, func() int {
-		return finish(commonOpts{Format: formatJSON}, sharedLoginRequired(constants.ToolCodex, "side"))
-	})
-	if code == constants.ExitOK || strings.Contains(out, "relogin_command") {
-		t.Fatalf("a Codex refusal names a Claude relogin: %s", out)
 	}
 }
 

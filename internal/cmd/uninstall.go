@@ -134,7 +134,7 @@ func runUninstall(ctx context.Context, app *App, opts commonOpts, dirs []string,
 	}
 	binaryItem := plan.report.Items[len(plan.report.Items)-1]
 	if exit == constants.ExitOK && plan.receipt != nil {
-		removed, err := app.removeUninstallExecutable(*plan.receipt, checkIntegrations)
+		removed, err := installation.Remove(app.Paths.InstallationsDir(), *plan.receipt, checkIntegrations)
 		if removed {
 			plan.report.Binary = constants.UninstallRemoved
 			binaryItem.Outcome = constants.UninstallRemoved
@@ -317,7 +317,7 @@ func (app *App) discoverUninstallIntegrations(ctx context.Context, opts commonOp
 	}
 	app.inspectUninstallGlobal(&p)
 	app.inspectUninstallClaudeSettings(&p)
-	app.inspectMiseSharedLogin(&p)
+	app.inspectUninstallShellAliases(&p)
 	// The installation recipe is user-owned: it must be removed deliberately so a
 	// later package-manager install cannot silently recreate the integrations.
 	recipe := filepath.Join(filepath.Dir(app.Paths.MiseGlobalFragmentFile()), "kagikae-install.toml")
@@ -375,14 +375,6 @@ func (p *uninstallPlan) inspectFile(kind, path, directory string, recognize func
 }
 
 func (app *App) applyUninstall(op uninstallOperation) error {
-	if op.item.Kind == constants.UninstallShellAliases {
-		lock, err := app.acquireMiseSharedLogin()
-		if err != nil {
-			return err
-		}
-		defer lock.Release()
-		return op.file.Apply(op.remainder)
-	}
 	if op.item.Kind == constants.UninstallGlobal {
 		return app.applyUninstallGlobal(op)
 	}
@@ -407,15 +399,6 @@ func (app *App) applyUninstall(op uninstallOperation) error {
 	}
 	defer l.Release()
 	return op.file.Apply(op.remainder)
-}
-
-func (app *App) removeUninstallExecutable(receipt installation.Receipt, checkIntegrations func() error) (bool, error) {
-	lock, err := app.acquireMiseSharedLogin()
-	if err != nil {
-		return false, err
-	}
-	defer lock.Release()
-	return installation.Remove(app.Paths.InstallationsDir(), receipt, checkIntegrations)
 }
 
 // inspectUninstallClaudeSettings plans the removal of the user settings

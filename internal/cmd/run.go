@@ -104,13 +104,10 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	if err != nil {
 		return finish(opts, err)
 	}
-	// --current, --connection-status and --resume return before runRun, which
-	// checks the target.
-	if v.managedLogin && (runMode != runModeIsolated || v.current || v.status || v.resume != nil) {
+	// --connection-status and --resume return before runRun, which checks the
+	// target.
+	if v.managedLogin && (runMode != runModeIsolated || v.status || v.resume != nil) {
 		return finish(opts, managedLoginUsageError())
-	}
-	if v.current {
-		return runCurrentArgs(ctx, opts, v, runMode, positionals, childCmd, newApp)
 	}
 	if v.status {
 		return runCodexStatusArgs(ctx, opts, v, runMode, positionals, childCmd, newApp)

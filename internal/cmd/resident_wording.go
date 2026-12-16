@@ -146,15 +146,14 @@ func (op residentOp) session(dryRun bool) message {
 }
 
 // sessionRoutes is the warning a switch adds after its session warning, the same
-// for a real run and --dry-run: a session kae run started for a fixed account,
-// the shared-login alias's included, does not follow a global switch by design,
-// and a direct codex --no-daemon session moves by being resumed. kae add and kae
+// for a real run and --dry-run: a session kae run started for a fixed account
+// does not follow a global switch by design, and a direct codex --no-daemon session moves by being resumed. kae add and kae
 // rollback do not give it.
 func (op residentOp) sessionRoutes() (m message, ok bool) {
 	if op != residentOpSwitch {
 		return message{}, false
 	}
-	return msgf("a codex session started with kae run, including through the shared-login alias, keeps the account it was started with, as intended; to move a codex --no-daemon session to the live account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"), true
+	return msgf("a codex session started with kae run keeps the account it was started with, as intended; to move a codex --no-daemon session to the live account, exit it once its turn ends and run: codex --no-daemon resume <session-id>"), true
 }
 
 // restartPending is the warning of a restart command kae stopped waiting for and

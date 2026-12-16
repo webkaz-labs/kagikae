@@ -27,9 +27,8 @@ func processTableOf(entries []processEntry) processTable {
 // runsOnKaeLogin reports whether the list shows that kae run started pid with a
 // login of its own: kae is its parent and keeps the launch's guard, another
 // child named kae without a terminal, beside it. Such a guard holds the locks
-// of a shared-config or isolated launch; kae run --current without a recorded
-// account has none, and a process further down, a claude inside kae run codex
-// for example, has another parent. Anything else is not shown.
+// of a shared-config or isolated launch; kae run --env has none, and a process
+// further down, a claude inside kae run codex for example, has another parent. Anything else is not shown.
 func (t processTable) runsOnKaeLogin(pid int) bool {
 	parent, ok := t[t[pid].Parent]
 	if !ok || parent.Name != toolName {

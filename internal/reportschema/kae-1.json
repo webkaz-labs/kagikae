@@ -1873,23 +1873,6 @@
         }
       }
     },
-    "mise_shared_login_report": {
-      "description": "kae mise shared-login enable|disable|status --json",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schema_version",
-        "enabled"
-      ],
-      "properties": {
-        "schema_version": {
-          "$ref": "#/$defs/schema_version"
-        },
-        "enabled": {
-          "type": "boolean"
-        }
-      }
-    },
     "period_record": {
       "type": "object",
       "additionalProperties": false,

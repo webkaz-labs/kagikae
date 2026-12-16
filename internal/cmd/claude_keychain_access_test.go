@@ -144,33 +144,13 @@ func TestClaudeLaunchesStopWithoutKeychainAccess(t *testing.T) {
 			if code != constants.ExitUnsafeRefused || *started != 0 || !strings.Contains(out, constants.RunReasonKeychainUnavailable) {
 				t.Fatalf("exit %d, started %d, output %s", code, *started, out)
 			}
-			// The way out: a login-session terminal, and the alias that checks first.
-			for _, hint := range []string{"terminal in the macOS login session", "terminal server started from the desktop", "kae mise shared-login alias"} {
+			// The way out: a login-session terminal.
+			for _, hint := range []string{"terminal in the macOS login session", "terminal server started from the desktop"} {
 				if !strings.Contains(out, hint) {
 					t.Fatalf("the refusal lacks %q: %s", hint, out)
 				}
 			}
 		})
-	}
-}
-
-// kae run --current, which the shared-login aliases call for an ordinary
-// claude, asks before starting Claude too. Through the root on macOS only,
-// where the production environment selects the Keychain driver.
-func TestRunCurrentClaudeStopsWithoutKeychainAccess(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the production environment selects the Keychain driver on macOS only")
-	}
-	chdirTemp(t)
-	app := testApp(t, nil)
-	isolateProcessEnv(t, app)
-	t.Setenv(constants.EnvKaeClaudeDriver, "")
-	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(app.Env.Home, "pinned"))
-	calls := stubLoginKeychain(t, app, keychainRefused)
-	started := stubClaudeChild(t)
-	code, out := captureStdout(t, func() int { return root([]string{"run", "--current", "--json", "claude"}, sameProc(app)) })
-	if *calls != 1 || *started != 0 || code != constants.ExitUnsafeRefused || !strings.Contains(out, constants.RunReasonKeychainUnavailable) {
-		t.Fatalf("checks %d, started %d, exit %d, output %s", *calls, *started, code, out)
 	}
 }
 
@@ -281,24 +261,6 @@ func TestClaudeStatuslineAppendsTheWarning(t *testing.T) {
 	if err != nil || !strings.HasSuffix(summary, "no Keychain access in this session; run kae doctor") ||
 		!strings.Contains(summary, "12%") {
 		t.Fatalf("summary %q, err %v", summary, err)
-	}
-}
-
-// A launch through --current for the selected account asks once, in runRun.
-func TestRunCurrentNamedClaudeAsksOnce(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the production environment selects the Keychain driver on macOS only")
-	}
-	chdirTemp(t)
-	app := plaintextFallbackApp(t, nil)
-	isolateProcessEnv(t, app)
-	t.Setenv(constants.EnvKaeClaudeDriver, "")
-	// A usable answer lets the first check pass, so a second one would count.
-	calls := stubLoginKeychain(t, app, keychainUsable)
-	stubClaudeChild(t)
-	code, out := captureStdout(t, func() int { return root([]string{"run", "--current", "--json", "claude"}, sameProc(app)) })
-	if *calls != 1 {
-		t.Fatalf("checked %d times, want 1 (exit %d, output %s)", *calls, code, out)
 	}
 }
 

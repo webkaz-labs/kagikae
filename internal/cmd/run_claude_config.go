@@ -81,9 +81,6 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		}
 		return nativeApp.runClaudeNativeConfig(ctx, opts, target, child, app.Paths.DataDir, nativeShared, selected, lifecycle, runLeases, prepare, parallel)
 	}
-	if opts.RunExistingLogin {
-		return finish(opts, sharedLoginRequired(constants.ToolClaude, target.Account))
-	}
 	if err := nativeApp.checkClaudeConfiguredData(app.Paths.DataDir); err != nil {
 		return finish(opts, err)
 	}

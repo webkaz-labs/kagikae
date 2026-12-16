@@ -307,36 +307,6 @@ func TestManagedLoginDeadlineCheck(t *testing.T) {
 	}
 }
 
-// kae run --current in a shell whose credential variable names a generation
-// starts the tool as in any bound shell rather than refusing it as a managed
-// launch path; a shared-run home still refuses.
-func TestRunCurrentAcceptsAManagedLine(t *testing.T) {
-	app := managedSourceApp(t)
-	generation := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
-	for _, tc := range []struct {
-		name, home string
-		// child scopes the process as a kae run -i --managed-login child.
-		child, refused bool
-	}{
-		{name: "bound shell", home: app.Paths.SharedDir("0000000000000000", constants.ToolClaude)},
-		{name: "shared-config launch", home: app.Paths.ClaudeSharedRunDir("main"), refused: true},
-		{name: "managed-login child", home: app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), child: true, refused: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env := map[string]string{isolationEnvVar(constants.ToolClaude): tc.home, credentialEnvVar(constants.ToolClaude): generation}
-			if tc.child {
-				env[constants.EnvKaeClaudeRunAccount] = claudeRunScope("main", func(key string) string { return env[key] })
-			}
-			scoped := *app
-			scoped.Env.Getenv = func(key string) string { return env[key] }
-			name, err := scoped.currentRunAccount(t.Context(), constants.ToolClaude)
-			if (exitOf(err) == constants.ExitUnsafeRefused) != tc.refused || name != "" {
-				t.Fatalf("account %q, err %v", name, err)
-			}
-		})
-	}
-}
-
 // After kae account rename, the managed login stays under the old name and the
 // renamed account reaches it through the recorded place: readers attribute the
 // old-path generation to the new name, re-pin keeps the binding on it, and the

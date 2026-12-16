@@ -24,8 +24,8 @@ import (
 // account, "stranger" for an unregistered one, "apikey" for main's account
 // without an account sign-in, "none" for a transcript without an owner line, or
 // "" for no transcript. launch is how its process was started: "" from a shell,
-// "guarded" by kae run with a login of its own, "unguarded" by kae run --current
-// without a recorded account, or "codex" inside a guarded kae run codex.
+// "guarded" by kae run with a login of its own, "unguarded" by kae run --env, or
+// "codex" inside a guarded kae run codex.
 type choiceSession struct {
 	owner, dir, launch string
 }
@@ -185,7 +185,7 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 		}, report: true},
 		{name: "an owner without an account sign-in", sessions: []choiceSession{{owner: "apikey"}}, target: "alt", unknown: 1, report: true},
 		{name: "kae run with its own login", sessions: []choiceSession{{owner: "main", launch: "guarded"}}, target: "side"},
-		{name: "kae run --current without a recorded account", sessions: []choiceSession{{owner: "main", launch: "unguarded"}}, target: "side", refused: true, want: "main>side cross=true n=1", command: cross},
+		{name: "kae run --env", sessions: []choiceSession{{owner: "main", launch: "unguarded"}}, target: "side", refused: true, want: "main>side cross=true n=1", command: cross},
 		{name: "claude inside kae run codex", sessions: []choiceSession{{owner: "main", launch: "codex"}}, target: "side", refused: true, want: "main>side cross=true n=1", command: cross},
 		{name: "an unreadable process list", sessions: []choiceSession{{owner: "main", launch: "guarded"}}, target: "side", arrange: func(_ *testing.T, app *App, _ string) {
 			app.processList = func() ([]processEntry, bool) { return nil, false }

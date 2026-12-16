@@ -97,8 +97,6 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        sharing settings and sessions via the selected login
   kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
-  kae run --current <claude|codex> [-- ARGS]
-                                       launch with the selected managed login
   kae run -i --managed-login claude <account> [-- C]
                                        isolated home with the selected managed login
   kae run --relink-shared-config [--dry-run] claude <account>
@@ -109,8 +107,6 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae mise init [-P profile] [--auto] [--write]
                                        render the auth-mode tasks + opt-in hook
                                        (bind directories with kae pin instead)
-  kae mise shared-login enable|disable|status
-                                       manage shared-login aliases in mise shells
   kae accounts [-f] [--json]           registered accounts
   kae account rm|rename|set-identity ...
                                        manage a captured account: rm <tool>
@@ -171,8 +167,6 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the
                                        completion alone, for a completion file)
-  kae completion <shell> --shared-login
-                                       route plain claude and codex through kae run
   kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
   kae help | --help | -h
@@ -251,8 +245,6 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        設定とセッションを共有し、指定の認証で起動
   kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
-  kae run --current <claude|codex> [-- ARGS]
-                                       選択中のアカウントの共有設定で起動
   kae run -i --managed-login claude <account> [-- C]
                                        独立ホームで、選択中の管理対象のログインを使って起動
   kae run --relink-shared-config [--dry-run] claude <account>
@@ -263,8 +255,6 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae mise init [-P profile] [--auto] [--write]
                                        auth モードのタスクと任意のフックを生成
                                        （ディレクトリの固定には kae pin を使用）
-  kae mise shared-login enable|disable|status
-                                       mise シェルで共有ログインを有効化・解除・確認
   kae accounts [-f] [--json]           登録済みのアカウント
   kae account rm|rename|set-identity ...
                                        登録済みアカウントの管理: rm <tool> <account>
@@ -324,8 +314,6 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae rollback [--to <backup-id>]      バックアップを復元
   kae completion <bash|zsh|fish>       シェル補完のスクリプトと kae のシェル関数を
                                        表示（--no-function: 補完だけ。補完ファイル用）
-  kae completion <shell> --shared-login
-                                       普段の claude と codex を共有設定で起動
   kae schema --json                    --json の報告の JSON Schema を表示
   kae version | --version | -v
   kae help | --help | -h

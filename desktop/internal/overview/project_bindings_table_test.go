@@ -146,6 +146,35 @@ func TestTwoRecordsForOneDirectoryListTwoRows(t *testing.T) {
 				if !tt.HasText("作業先の固定（21 件）") {
 					t.Fatal("the count heading omits the repeated record")
 				}
+				if !size.table {
+					return
+				}
+				// The second record's action has no focus target of its own, so
+				// only the row and cell keys carry its focus from the table to
+				// the cards.
+				second := func() bool {
+					index := 0
+					for _, node := range tt.AccessAll() {
+						if node.Role == ui.RoleButton && node.Name == name {
+							if index == 1 {
+								return node.Focused
+							}
+							index++
+						}
+					}
+					return false
+				}
+				for i := 0; i < 80 && !second(); i++ {
+					tt.Key(0, ui.KeyTab)
+				}
+				if !second() {
+					t.Fatal("the second record's action is not keyboard reachable")
+				}
+				tt.SetSize(450, 900)
+				tt.Frame()
+				if _, table := tt.AccessByRole(ui.RoleTable, "作業先の固定（21 件）"); table || !second() {
+					t.Fatalf("focus did not follow the second record from the table to its card: table=%v", table)
+				}
 			})
 		}
 	}

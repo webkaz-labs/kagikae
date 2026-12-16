@@ -310,25 +310,37 @@ type tableRows struct {
 func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tableRows) ui.Element {
 	t := c.Theme()
 	table := ui.Column(c).FillWidth().Role(ui.RoleTable).Label(label).Gap(t.Space(.5))
-	// line draws the cells of the columns from first on as one line.
-	line := func(first int, align ui.Align, cell func(column int, title tableColumn) ui.Element) {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(align).Gap(t.Space(1)).Children(func() {
-			for j := first; j < len(columns); j++ {
-				cell(j, columns[j]).Grow(columns[j].grow).Basis(0).MinWidth(0)
-			}
-		})
+	// A line is the titles or one row. Its cells are its direct children, so a
+	// cell's key (its column index) is all that stands between the row's key
+	// and the cell's content: a screen that switches between this table and
+	// stacked cards gives a card's matching part the same key and keeps focus
+	// inside it. With lead the line is a grid whose first cell spans every
+	// column and whose other cells share the line below.
+	line := func(c *ui.Context, align ui.Align) ui.Element {
+		if !rows.lead {
+			return ui.Row(c).FillWidth().AlignItems(align).Gap(t.Space(1))
+		}
+		tracks := make([]ui.Track, 0, len(columns)-1)
+		for _, column := range columns[1:] {
+			tracks = append(tracks, ui.Fr(column.grow))
+		}
+		return ui.Grid(c).FillWidth().ColumnTracks(tracks...).AlignItems(align).GapX(t.Space(1)).GapY(t.Space(.5))
 	}
-	title := func(_ int, column tableColumn) ui.Element {
-		return ui.Text(c, column.title).FontSize(t.Rem(.7)).TextColor(t.TextMuted).Role(ui.RoleColumnHeader)
+	place := func(j int, cell ui.Element) {
+		switch {
+		case !rows.lead:
+			cell.Grow(columns[j].grow).Basis(0).MinWidth(0)
+		case j == 0:
+			cell.ColumnSpan(-1).MinWidth(0)
+		default:
+			cell.MinWidth(0)
+		}
 	}
 	table.Children(func() {
-		ui.Column(c).FillWidth().Role(ui.RoleRow).Gap(t.Space(.25)).Padding(0, t.Space(1)).Children(func() {
-			first := 0
-			if rows.lead {
-				title(0, columns[0])
-				first = 1
+		line(c, ui.Start).Role(ui.RoleRow).Padding(0, t.Space(1)).Children(func() {
+			for j, column := range columns {
+				place(j, ui.Text(c, column.title).FontSize(t.Rem(.7)).TextColor(t.TextMuted).Role(ui.RoleColumnHeader))
 			}
-			line(first, ui.Start, title)
 		})
 		for i := range rows.count {
 			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.5)).AccessHidden(true)
@@ -336,28 +348,19 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 			if rows.center {
 				align = ui.Center
 			}
-			row := ui.Column(c.Key(rows.key(i))).FillWidth().Role(ui.RoleRow).
-				Gap(t.Space(.5)).Padding(t.Space(.75), t.Space(1)).Radius(t.Radius)
+			row := line(c.Key(rows.key(i)), align).Role(ui.RoleRow).Padding(t.Space(.75), t.Space(1)).Radius(t.Radius)
 			if rows.style != nil {
 				rows.style(i, row)
 			}
-			// A cell's key is its column index, so a screen that switches
-			// between this table and stacked cards can give a card's
-			// matching part the same key and keep focus inside it.
-			cell := func(j int, _ tableColumn) ui.Element {
-				cell := ui.Column(c.Key(j)).MinWidth(0).Gap(t.Space(.25)).AlignItems(ui.Start).Role(ui.RoleCell)
-				if j == 0 {
-					cell.Role(ui.RoleRowHeader)
-				}
-				return cell.Children(func() { rows.cell(i, j) })
-			}
 			row.Children(func() {
-				first := 0
-				if rows.lead {
-					cell(0, columns[0]).FillWidth()
-					first = 1
+				for j := range columns {
+					cell := ui.Column(c.Key(j)).Gap(t.Space(.25)).AlignItems(ui.Start).Role(ui.RoleCell)
+					if j == 0 {
+						cell.Role(ui.RoleRowHeader)
+					}
+					place(j, cell)
+					cell.Children(func() { rows.cell(i, j) })
 				}
-				line(first, align, cell)
 			})
 		}
 	})

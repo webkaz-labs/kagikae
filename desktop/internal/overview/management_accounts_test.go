@@ -190,3 +190,22 @@ func TestManagementAccountsDemo(t *testing.T) {
 		t.Fatal("focus did not move to the inspected account's heading")
 	}
 }
+
+func TestManagementAccountsFocusFollowsTableToCards(t *testing.T) {
+	a := accountsTableApp(t)
+	tt := ui.NewTester(a.ManagementView, 820, 2600)
+	action := a.text("accountInspect") + " · codex side"
+	for i := 0; i < 80 && !tt.Focused(action); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(action) {
+		t.Fatal("the row's inspect action is not keyboard reachable")
+	}
+	// Nothing rebinds the focus: the row and cell keys alone carry it.
+	a.managementFocusTarget = ""
+	tt.SetSize(450, 2600)
+	tt.Frame()
+	if tt.HasText(a.text("accountsColumnState")) || !tt.Focused(action) {
+		t.Fatal("focus did not follow the row from the table to its card", tt.HasText(a.text("accountsColumnState")))
+	}
+}

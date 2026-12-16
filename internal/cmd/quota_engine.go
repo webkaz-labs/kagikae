@@ -1137,7 +1137,8 @@ func (c *quotaCollector) collectUsageWithAcquisition(ctx context.Context, includ
 func quotaLocalResetChanged(local usageView, cached usageEntry) bool {
 	var tolerance time.Duration
 	if cached.Tool == constants.ToolClaude {
-		tolerance = usagelimit.ResetTolerance
+		// The local file holds statusline resets; the cache holds provider ones.
+		tolerance = usagelimit.StatuslineResetTolerance
 	}
 	return local.Delivery == constants.UsageDeliveryLocalFile && cached.Origin == constants.UsageOriginRemote &&
 		slices.ContainsFunc(local.Windows, func(current usagelimit.Window) bool {

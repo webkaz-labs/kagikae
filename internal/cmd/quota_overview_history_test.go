@@ -1274,7 +1274,9 @@ func TestQuotaLocalResetDistinguishesClaudePrecisionFromRollover(t *testing.T) {
 	}{
 		{"claude", -250 * time.Millisecond, false},
 		{"claude", 900 * time.Millisecond, false},
-		{"claude", time.Second + time.Microsecond, true},
+		// 2026-12-16: a provider reset 1.002645 s after the statusline's.
+		{"claude", 1002645 * time.Microsecond, false},
+		{"claude", 1500*time.Millisecond + time.Microsecond, true},
 		{"codex", 250 * time.Millisecond, true},
 	} {
 		w := usagelimit.Window{ID: "seven_day", Minutes: 10080, ResetsAt: reset}

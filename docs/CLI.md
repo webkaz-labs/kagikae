@@ -4987,7 +4987,9 @@ deadline in `resets_at`. Series containing restored points still require exact
 deadlines. Other windows require exact deadlines as well. This leaves moving
 relative Codex resets continuity-unknown.
 When comparing Claude's account-owned local reading to the saved response, a
-reset difference of up to one second leaves live continuity in place.
+reset difference of up to one and a half seconds (the statusline reset
+tolerance, [PRODUCT.md](PRODUCT.md#early-provider-resets)) leaves live
+continuity in place.
 
 The endpoint candidate requires at least three distinct response times spanning
 at least twenty minutes. It uses the nearest earlier endpoint at least twenty

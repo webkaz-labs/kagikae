@@ -46,7 +46,22 @@ type switchResident struct {
 	Kind     string `json:"kind"`
 	Observed string `json:"observed"`
 	Outcome  string `json:"outcome"`
+	// Terminals is the session item's counts when the CLI observed them.
+	Terminals *switchTerminals `json:"terminals"`
 }
+
+// switchTerminals counts the open Codex terminals a shared switch does not move.
+type switchTerminals struct {
+	Staying  int `json:"staying"`
+	OwnLogin int `json:"own_login"`
+	Unknown  int `json:"unknown"`
+}
+
+// valid accepts no counts, and counts on the session item only.
+func (n *switchTerminals) valid(kind string) bool {
+	return n == nil || kind == "session" && n.Staying >= 0 && n.OwnLogin >= 0 && n.Unknown >= 0
+}
+
 type switchOutcome struct {
 	Target                               switchTarget
 	Preview, Confirmed, Applied, Warning bool
@@ -178,7 +193,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 		}
 	}
 	for _, resident := range row.Residents {
-		if !slices.Contains([]string{"daemon", "desktop_app", "session"}, resident.Kind) || !slices.Contains([]string{"absent", "matches", "differs", "unknown", "present", "running"}, resident.Observed) || !slices.Contains([]string{"none", "planned", "restarted", "restart_unverified", "restart_failed", "restart_pending", "opted_out", "warned", "declined", "relaunched", "relaunch_failed", "quit_timeout", "quit_denied", "quit_failed"}, resident.Outcome) {
+		if !slices.Contains([]string{"daemon", "desktop_app", "session"}, resident.Kind) || !slices.Contains([]string{"absent", "matches", "differs", "unknown", "present", "running"}, resident.Observed) || !slices.Contains([]string{"none", "planned", "restarted", "restart_unverified", "restart_failed", "restart_pending", "opted_out", "warned", "declined", "relaunched", "relaunch_failed", "quit_timeout", "quit_denied", "quit_failed"}, resident.Outcome) || !resident.Terminals.valid(resident.Kind) {
 			return result
 		}
 	}

@@ -373,7 +373,7 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 		notice := notices[0]
 		if checkAccount {
 			merged = slices.IndexFunc(result.Residents, func(r switchResident) bool {
-				return r.Kind == "session" && r.Outcome == "warned" && r.Observed == "unknown"
+				return r.Kind == "session" && r.Outcome == "warned" && r.Observed == "unknown" && r.Terminals == nil
 			})
 			if merged >= 0 {
 				notice = notices[1]
@@ -392,6 +392,10 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 		row := residentRow{
 			kind: a.text("residentKind:" + resident.Kind), outcome: a.text("residentOutcome:" + resident.Outcome),
 			observed: a.text("residentObserved:" + resident.Observed),
+		}
+		if resident.Terminals != nil {
+			rows = append(rows, a.codexTerminalsRow(resident.Terminals))
+			continue
 		}
 		if row.kind == "" || row.outcome == "" || row.observed == "" {
 			rows = append(rows, residentRow{unavailable: true})
@@ -419,9 +423,38 @@ func (a *App) switchResidentView(c *ui.Context, result *switchOutcome, compact b
 			}
 		}
 	}
+	if slices.ContainsFunc(result.Residents, func(r switchResident) bool { return r.Terminals != nil && r.Terminals.Staying > 0 }) {
+		ui.Text(c, a.text("codexTerminalsMove")).FillWidth().FontSize(c.Theme().Rem(.8))
+	}
 	if result.Warning {
 		ui.Text(c, a.text("switchWarnings")).FillWidth().TextColor(c.Theme().Warning).FontSize(c.Theme().Rem(.85))
 	}
+}
+
+// codexTerminalsRow is the session row with the CLI's counts: the terminals that
+// keep their account, then those it could not judge and those with a login of
+// their own.
+func (a *App) codexTerminalsRow(n *switchTerminals) residentRow {
+	row := residentRow{kind: a.text("codexTerminals"), observed: a.text("codexTerminalsNone"), outcome: a.text("codexTerminalsNothing")}
+	var counts []string
+	add := func(n int, key string) {
+		if n > 0 {
+			counts = append(counts, fmt.Sprintf(a.text(key), n))
+		}
+	}
+	add(n.Staying, "codexTerminalsStaying")
+	add(n.Unknown, "codexTerminalsUnknown")
+	add(n.OwnLogin, "codexTerminalsOwnLogin")
+	if len(counts) > 0 {
+		row.observed = a.joinParts(counts...)
+	}
+	switch {
+	case n.Staying > 0:
+		row.outcome = a.text("codexTerminalsKeep")
+	case n.Unknown > 0:
+		row.outcome = a.text("residentOutcome:warned")
+	}
+	return row
 }
 
 // switchResidentTable lists the resident processes as a table of target,

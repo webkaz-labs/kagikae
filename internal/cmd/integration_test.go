@@ -69,7 +69,10 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 // testNewApp is the App factory the tests hand to a command in place of
 // productionApp: the same App, with a fresh testProc as its Env.Proc.
 func testNewApp(configPath string) *App {
-	return newAppWithProc(configPath, newTestProc())
+	app := newAppWithProc(configPath, newTestProc())
+	// The developer's own codex terminals are no fixture.
+	app.codexProcessFiles = nil
+	return app
 }
 
 // testProc is the Env.Proc of cmd's test Apps, so no test asks the real Keychain.

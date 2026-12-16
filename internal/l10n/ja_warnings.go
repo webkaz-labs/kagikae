@@ -339,7 +339,13 @@ var jaWarnings = map[string]string{
 
 	"codex: kae's check was the first program to identify itself to the managed daemon, so the threads the daemon creates from now on name kae_probe as their client until it restarts; to clear it, run: %s": "codex: kae の確認が、管理デーモンに名乗った最初のプログラムになったため、デーモンがこれから作るスレッドは、デーモンを再起動するまでクライアント名が kae_probe になります。元に戻すには、%s を実行してください。",
 
-	"codex sessions started before the switch and not connected to the managed daemon may keep using the previous account": "管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。",
+	"codex: 1 open terminal outside the managed daemon keeps the account it started with; to move it to the live account, exit it once its turn ends and, in the same directory, run: codex --no-daemon resume <session-id>":     "codex: 管理デーモンに接続していない起動中の端末 1 件は、起動時のアカウントのままです。現在有効なアカウントへ移すには、ターンが終わってから終了し、同じディレクトリで次を実行してください: codex --no-daemon resume <session-id>",
+	"codex: %d open terminals outside the managed daemon keep the account they started with; to move one to the live account, exit it once its turn ends and, in the same directory, run: codex --no-daemon resume <session-id>": "codex: 管理デーモンに接続していない起動中の端末 %d 件は、起動時のアカウントのままです。現在有効なアカウントへ移すには、ターンが終わってから終了し、同じディレクトリで次を実行してください: codex --no-daemon resume <session-id>",
+	"codex: could not tell whether 1 open terminal keeps the account it started with":                                              "codex: 起動中の端末 1 件は、起動時のアカウントのままかどうか分かりません",
+	"codex: could not tell whether %d open terminals keep the account they started with":                                           "codex: 起動中の端末 %d 件は、起動時のアカウントのままかどうか分かりません",
+	"codex: 1 open terminal has a login of its own (kae run, a bound directory or an isolated home) and keeps it, as intended":     "codex: 起動中の端末 1 件は自分のログインを使っており（kae run、固定したディレクトリ、独立環境）、意図どおりそのままです",
+	"codex: %d open terminals have a login of their own (kae run, a bound directory or an isolated home) and keep it, as intended": "codex: 起動中の端末 %d 件は自分のログインを使っており（kae run、固定したディレクトリ、独立環境）、意図どおりそのままです",
+	"codex sessions started before the switch and not connected to the managed daemon may keep using the previous account":         "管理デーモンに接続していない既存の codex セッションは、前のアカウントを使い続ける場合があります。",
 
 	"a codex session started with kae run, including through the shared-login alias, keeps the account it was started with, as intended; to move a codex --no-daemon session to the live account, exit it once its turn ends and run: codex --no-daemon resume <session-id>": "kae run で起動した codex セッションは、shared-login のエイリアス経由のものも含め、意図どおり起動時のアカウントのまま動きます。codex --no-daemon のセッションは、ターンが終わってから終了してください。そのうえで codex --no-daemon resume <session-id> を実行し、現在有効な codex アカウントで同じ会話を開き直してください。",
 

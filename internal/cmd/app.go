@@ -69,6 +69,10 @@ type App struct {
 	claudeRegistry func() claudeadapter.RegistryReading
 	// processList replaces the process list in tests; nil reads the system's.
 	processList func() ([]processEntry, bool)
+	// codexProcessFiles reads the open files of codex processes for the count of
+	// terminals a switch leaves; production sets it. Nil on an App a test builds
+	// directly, whose switches then give the fixed session warning.
+	codexProcessFiles codexProcessFilesFunc
 	// claudePlaintextMoveHook lets a test act between the steps of a launch's
 	// move of a plaintext Claude credential; nil in production.
 	claudePlaintextMoveHook func(stage, path string)
@@ -205,7 +209,8 @@ func newAppWithProc(configPath string, run proc.Runner) *App {
 		openTerminal: func() (*textui.Terminal, bool) {
 			return textui.Open(os.Stdin, os.Getenv("TERM"))
 		},
-		desktopApps: adapter.ResidentHolder.DesktopApps,
+		desktopApps:       adapter.ResidentHolder.DesktopApps,
+		codexProcessFiles: readCodexProcessFiles,
 	}
 	app.claudeRenewal = app.localClaudeRenewalStores(ordinaryLoginUID, user.LookupId, keychain.ReadLoginSilently, app.Env.Keychain().ReadLoginThroughSecurity)
 	return app

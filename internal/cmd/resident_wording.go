@@ -127,7 +127,9 @@ func probeOriginatorMessage(manual string) message {
 	return msgf("codex: kae's check was the first program to identify itself to the managed daemon, so the threads the daemon creates from now on name kae_probe as their client until it restarts; to clear it, run: %s", manual)
 }
 
-// session is the fixed warning about codex sessions kae does not look for; dryRun
+// session is the fixed warning about codex sessions kae did not count: the login
+// flow and kae rollback never do, and a switch whose count failed gives it in
+// place of codexTerminals.notice. dryRun
 // says what the command would do (the login flow has no --dry-run).
 func (op residentOp) session(dryRun bool) message {
 	switch {

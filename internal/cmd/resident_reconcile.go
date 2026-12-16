@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"path/filepath"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -24,6 +25,8 @@ type residentEntry struct {
 	Kind     string `json:"kind"`
 	Observed string `json:"observed"`
 	Outcome  string `json:"outcome"`
+	// Terminals is the session item's counts, when kae observed them.
+	Terminals *codexTerminals `json:"terminals,omitempty"`
 }
 
 // residentSlot is what a report keeps per tool for the reconcile: the
@@ -192,16 +195,25 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 	// about and get no entry.
 	var apps []desktopEntry
 	appBase := 0
+	var terminals codexTerminals
+	counted := false
 	if changes {
 		apps = app.planDesktopApps(ctx, holder, mode)
 		appBase = len(residents)
 		for _, a := range apps {
 			residents = append(residents, a.entry)
 		}
-		residents = append(residents, residentEntry{
+		session := residentEntry{
 			Kind: constants.ResidentKindSession, Observed: constants.ResidentObservedUnknown,
 			Outcome: constants.ResidentOutcomeWarned,
-		})
+		}
+		if _, isCodex := holder.(codex.Codex); isCodex && mode.op == residentOpSwitch && app.codexProcessFiles != nil {
+			// The socket is <home>/app-server-control/<name> of the physical home.
+			if terminals, counted = app.observeCodexTerminals(ctx, filepath.Dir(filepath.Dir(spec.Socket))); counted {
+				session = terminals.entry()
+			}
+		}
+		residents = append(residents, session)
 	}
 	manual := func() string { return app.residentRestartCommand(holder, spec) }
 	noticeResidents(mode, probe.observed, daemonOffTarget(probe.observed, changes), apps, manual)
@@ -212,7 +224,9 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 		warnMessage(probeOriginatorMessage(manual()))
 	}
 	// The session warning follows the notice, so the entries are built above it.
-	if changes {
+	if counted {
+		terminals.notice()
+	} else if changes {
 		warnMessage(mode.op.session(mode.dryRun))
 		if routes, ok := mode.op.sessionRoutes(); ok {
 			warnMessage(routes)

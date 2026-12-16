@@ -914,6 +914,30 @@
         }
       }
     },
+    "codex_terminals": {
+      "description": "Codex processes on a terminal that a switch of the real home does not move.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "staying",
+        "own_login",
+        "unknown"
+      ],
+      "properties": {
+        "staying": {
+          "description": "Hold a conversation outside the managed daemon and keep the account they started with.",
+          "type": "integer"
+        },
+        "own_login": {
+          "description": "Have a login of their own: kae run, a bound directory or an isolated home.",
+          "type": "integer"
+        },
+        "unknown": {
+          "description": "kae could not tell their codex home.",
+          "type": "integer"
+        }
+      }
+    },
     "companion_item": {
       "type": "object",
       "additionalProperties": false,
@@ -3727,6 +3751,9 @@
         },
         "outcome": {
           "type": "string"
+        },
+        "terminals": {
+          "$ref": "#/$defs/codex_terminals"
         }
       }
     },

@@ -1661,7 +1661,7 @@ only directory that holds `<sessionId>.jsonl`, by listing at most 4096 entries
 and testing path existence. Its report carries counts, account labels and
 whether a pair crosses organizations; no session ID, working directory, UUID or
 email. To leave out a session with a login of `kae run`, it reads the process
-list once (§ Process list).
+list (§ Process list).
 
 The approvals writer (`kae approve claude` and the confirmation of
 `kae use claude <account>`) holds the claude tool lock and reads the file again

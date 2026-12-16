@@ -992,16 +992,18 @@ window, or in place of the table in a narrow window or with larger text, where
 rows as cards. Each row also offers the Overview row's switch action, where the
 Overview row offers it, and the re-login guide. The account chosen in Management
 and the one chosen in Overview are the same: opening Management shows the
-Overview selection, and Overview selects an account chosen in the table when you
-return. The details show the account's state as an icon with its word, the
+Overview selection, and an account chosen in the table becomes the Overview
+selection at once (not while a switch or another operation runs). A switch that
+needs its review brings Overview forward on that review. The details show the account's state as an icon with its word, the
 tool's recorded global selection, the current quota windows with an action to
 open history and forecasts in Overview, the switch controls, authentication and
 the projects already read that bind the account. The re-login guide
 leads with the table's word for the account.
 Management retains the advanced switch
 controls. Demo accounts cannot be used. The table uses the already-loaded
-live inventory; choosing an account changes only the inspected
-target and invalidates its preview. It does not fetch data or apply a switch.
+live inventory; choosing an account selects it in Management and Overview and
+invalidates its switch preview, and leaves the session list and its tool in
+place. It does not fetch data or apply a switch.
 Recorded global selection remains separate. This native slice also refuses account
 names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
 switch request, even when present in the inventory, and labels them unavailable for
@@ -1216,7 +1218,9 @@ macOS の「設定」にある「ウィンドウの背景」で、不透明・�
 「アカウント一覧に戻る」または Escape で元の行に戻ります。幅が狭いときは行をカードに積みます。
 各行には概要の行と同じ切替操作（概要の行に出る場合）と再ログイン案内があります。
 管理画面と概要は選択中のアカウントを共有します。管理画面を開くと概要で選んだアカウントを表示し、
-表で選んだアカウントは概要に戻ったときに選択されます。
+表で選んだアカウントはその場で概要でも選択されます（切替などの操作中は選べません）。
+アカウントを選んでも、切替の計画が取り消されるだけで、データの取得や切替は行わず、セッション一覧とそのツールはそのまま残ります。
+行の切替で確認が必要なときは、概要が前に出て確認を開きます。
 詳細は名前・表と同じ認証の語・全体の選択の記録から始まり、利用枠（いまの期間の棒と、概要で履歴と予測を開く操作）、
 「claude / side を全体に切り替える」、「認証と再ログイン」、「このアカウントを固定した作業先」が続きます。
 各状態はアイコンと語で示し、再ログイン案内の先頭には表と同じ語を表示します。

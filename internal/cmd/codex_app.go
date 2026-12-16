@@ -185,37 +185,9 @@ func (app *App) openCodexApp(ctx context.Context, opts commonOpts, name string) 
 		}
 		defer held.Release()
 	}
-	opening, err := app.readCodexAppOpening(ctx, name)
+	opening, report, err := app.planCodexAppOpening(ctx, opts, bundle, name)
 	if err != nil {
 		return none(err)
-	}
-	report := appOpenReport{
-		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Account: name,
-		AlreadyRunning: opening.running, AccessExpiresAt: &opening.source.login.Expires,
-		LoginCopy: constants.AppLoginCreated, Config: constants.AppConfigCopied,
-		Warnings: app.codexAppOpenWarnings(ctx, bundle, name, opening),
-	}
-	if !opening.first {
-		root, err := openCodexRoot(opening.home.home())
-		if err != nil {
-			return none(err)
-		}
-		auth := readCodexAppAuth(ctx, root, opening.home.home(), &opening.source.login.Principal, app.Now())
-		root.Close()
-		if report.LoginCopy, err = auth.write(name, opening.source, true); err != nil {
-			return none(err)
-		}
-		if report.LoginCopy == constants.AppLoginKept {
-			report.AccessExpiresAt = &auth.expires
-		}
-		report.Config = opening.home.configWrite(opening.settings)
-		if opening.running {
-			// The app has its settings open; it gets the new ones when it next starts.
-			report.Config = constants.AppConfigKept
-		}
-		if report.Config == constants.AppConfigCopied {
-			report.Warnings = append(report.Warnings, msgf("Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.", codexAppPreviousConfig))
-		}
 	}
 	if opts.DryRun {
 		return report, msgf("Would open ChatGPT for codex/%s", name), nil
@@ -254,6 +226,44 @@ func (app *App) openCodexApp(ctx context.Context, opts commonOpts, name string) 
 		return report, msgf("ChatGPT for codex/%s was already open", name), nil
 	}
 	return report, msgf("Opened ChatGPT for codex/%s", name), nil
+}
+
+// planCodexAppOpening reads what an open of name's app depends on and says in the
+// report what the open does. It writes nothing, so a dry run ends with it.
+func (app *App) planCodexAppOpening(ctx context.Context, opts commonOpts, bundle, name string) (codexAppOpening, appOpenReport, error) {
+	opening, err := app.readCodexAppOpening(ctx, name)
+	if err != nil {
+		return opening, appOpenReport{}, err
+	}
+	report := appOpenReport{
+		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Account: name,
+		AlreadyRunning: opening.running, AccessExpiresAt: &opening.source.login.Expires,
+		LoginCopy: constants.AppLoginCreated, Config: constants.AppConfigCopied,
+		Warnings: app.codexAppOpenWarnings(ctx, bundle, name, opening),
+	}
+	if !opening.first {
+		root, err := openCodexRoot(opening.home.home())
+		if err != nil {
+			return opening, appOpenReport{}, err
+		}
+		auth := readCodexAppAuth(ctx, root, opening.home.home(), &opening.source.login.Principal, app.Now())
+		root.Close()
+		if report.LoginCopy, err = auth.write(name, opening.source, true); err != nil {
+			return opening, appOpenReport{}, err
+		}
+		if report.LoginCopy == constants.AppLoginKept {
+			report.AccessExpiresAt = &auth.expires
+		}
+		report.Config = opening.home.configWrite(opening.settings)
+		if opening.running {
+			// The app has its settings open; it gets the new ones when it next starts.
+			report.Config = constants.AppConfigKept
+		}
+		if report.Config == constants.AppConfigCopied {
+			report.Warnings = append(report.Warnings, msgf("Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.", codexAppPreviousConfig))
+		}
+	}
+	return opening, report, nil
 }
 
 func errCodexAppNotOpened() *cmdError {

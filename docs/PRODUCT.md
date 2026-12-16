@@ -352,14 +352,17 @@ is the safe direction.
   record is an attribution error that these rules cannot detect.
 - The reset tolerance is one second for Claude until the
   [measurements](ROADMAP.md#early-provider-resets-and-reset-tickets) set
-  others. A Claude statusline reset has whole-second resolution, so its
-  tolerance against a provider reset, which has fractions of a second, is one
-  and a half seconds. For a window of length L, a reading whose reset R′ is later than the
-  open period's scheduled reset R by more than the reset tolerance, while R′ − L
-  is before R, indicates an early reset. Reset times can be rounded, so R′ − L
+  others. The statusline reset tolerance, between a Claude statusline reset
+  and a provider reset, is one and a half seconds: provider resets were
+  measured up to about one second either side of the whole-minute reset the
+  statusline reported. For a window of length L, a reading whose reset R′ is
+  later than the open period's scheduled reset R by more than the reset
+  tolerance, or the statusline reset tolerance when one of R and R′ is a
+  statusline reset and the other a provider reset, while R′ − L is before R,
+  indicates an early reset. Reset times can be rounded, so R′ − L
   only approximates the start of the new period.
 - A Claude statusline record is not kept when its reset differs by more than
-  the reset tolerance from a still-open window of the account's own verified
+  the statusline reset tolerance from a still-open window of the account's own verified
   provider response for the same capture. While such a window is open, the
   statusline cannot indicate an early reset, and the next provider reading
   confirms one. For a statusline record, the unconfirmed state below therefore

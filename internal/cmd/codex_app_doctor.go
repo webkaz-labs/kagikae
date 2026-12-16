@@ -11,7 +11,7 @@ import (
 )
 
 // codexAppChecks reports the app homes that need the user: a healthy one has no
-// entry. It reads files only.
+// entry. It opens and changes nothing.
 func (app *App) codexAppChecks(ctx context.Context) []adapter.Check {
 	var checks []adapter.Check
 	warn := func(m message) {
@@ -49,7 +49,7 @@ func (app *App) codexAppChecks(ctx context.Context) []adapter.Check {
 		case err != nil && exitOf(err) == constants.ExitSecretStore:
 			warn(codexAppNotRenewedMessage(name, err))
 		case err != nil && auth.state == constants.AppLoginExpired:
-			warn(msgf("The login of the ChatGPT app of codex/%s has expired. To renew it, %s, then run kae app open codex %s.", name, app.codexAppReloginStep(ctx, name, app.codexLoginRenewal(ctx, name)), name))
+			warn(msgf("The login of the ChatGPT app of codex/%s has expired. To renew it, %s, then run kae app open codex %s.", name, app.codexAppReloginStep(name, app.codexLoginRenewal(ctx, name, source.saved)), name))
 		}
 	}
 	return checks

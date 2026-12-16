@@ -323,9 +323,11 @@ func (app *App) readCodexAppOpening(ctx context.Context, name string) (codexAppO
 // expires is the end of the login it has then.
 func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, opening codexAppOpening, expires time.Time) []message {
 	warnings := []message{}
+	saved := opening.source.saved
+	renewal := app.codexLoginRenewal(ctx, name, saved)
 	switch {
-	case !app.codexLoginRenewable(ctx, name):
-		warnings = append(warnings, app.codexAppNotRenewableMessage(ctx, name, expires))
+	case !app.codexLoginRenewable(ctx, name, renewal):
+		warnings = append(warnings, app.codexAppNotRenewableMessage(ctx, name, saved, renewal, expires))
 	case !app.codexLoginMaintained():
 		warnings = append(warnings, msgf("This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable", localMinute(expires)))
 	case expires.Sub(app.Now()) < codexAppExpiryNotice:
@@ -344,10 +346,9 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 
 // codexAppNotRenewableMessage is for a login that nothing renews by itself: how to go
 // on after it ends, and whether that is needed once or each time.
-func (app *App) codexAppNotRenewableMessage(ctx context.Context, name string, expires time.Time) message {
-	renewal := app.codexLoginRenewal(ctx, name)
-	step := app.codexAppReloginStep(ctx, name, renewal)
-	if renewal != managedCodexRenewalBlocked && app.codexApprovedLoginRenewable(ctx, name) {
+func (app *App) codexAppNotRenewableMessage(ctx context.Context, name string, saved []byte, renewal managedCodexRenewal, expires time.Time) message {
+	step := app.codexAppReloginStep(name, renewal)
+	if renewal != managedCodexRenewalBlocked && app.codexApprovedLoginRenewable(ctx, name, saved) {
 		return msgf("This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)
 	}
 	return msgf("This login works in the app until %s. kae cannot renew the logins of codex/%s automatically. Each time one expires, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)

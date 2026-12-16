@@ -18,10 +18,11 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // namedReloginCommands are the commands a step of codexAppReloginStep can name.
-var namedReloginCommands = regexp.MustCompile("kae (?:run codex main|add --restore codex main|relogin codex main(?: --browser-login (?:prepare|apply)| --device-code)?)")
+var namedReloginCommands = regexp.MustCompile("kae (?:run codex main|add --restore codex main|relogin codex(?: main(?: --browser-login (?:prepare|apply)| --device-code)?)?)")
 
 // TestAppReloginStepsGoThrough runs the commands kae app open names, through the
 // code behind them, for each state the account's logins can be in.
@@ -37,6 +38,10 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 		store        string // whose login the shared-config store has; "" is no store
 		lacks        []string
 		refreshed    bool // Codex renews its copy during kae run
+		renewedHome  bool // the ordinary login is never the expired one
+		noRefresh    bool // the ordinary login has no refresh token
+		apiKey       bool // the shared-config login has an API key too
+		active       bool
 		noChrome     bool
 		step         string
 		lastsForGood bool // the watch renews the login from then on
@@ -47,17 +52,21 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 		{name: "only added, saved login unmarked, renewed by Codex", lacks: []string{"saved"}, refreshed: true, step: run + browser},
 		{name: "only added, ordinary login unmarked", lacks: []string{"ordinary"}, step: run + browser},
 		{name: "only added, no Chrome profile", noChrome: true, step: run + device, lastsForGood: true},
+		{name: "only added, newer ordinary login", renewedHome: true, step: run + browser, lastsForGood: true},
 		{name: "the saved login's copy", store: "saved", step: plain, lastsForGood: true},
 		{name: "the saved login's copy, both unmarked", store: "saved", lacks: []string{"saved", "ordinary"}, step: plain},
 		{name: "the ordinary login's copy", store: "ordinary", step: plain, lastsForGood: true},
 		{name: "signed out", store: "missing", step: plain, lastsForGood: true},
 		{name: "signed out, ordinary login unmarked", store: "missing", lacks: []string{"ordinary"}, step: plain},
+		{name: "signed out, ordinary login without a refresh token", store: "missing", noRefresh: true, step: plain},
 		{name: "independent", store: "own", lastsForGood: true},
 		{name: "saved login unmarked", store: "own", lacks: []string{"saved"}, step: browser},
 		{name: "ordinary login unmarked", store: "own", lacks: []string{"ordinary"}, step: browser},
 		{name: "both unmarked", store: "own", lacks: []string{"saved", "ordinary"}, step: browser},
 		{name: "both unmarked, no Chrome profile", store: "own", lacks: []string{"saved", "ordinary"}, noChrome: true, step: device},
+		{name: "with an API key", store: "own", apiKey: true, step: browser, lastsForGood: true},
 		{name: "another account's", store: "other", step: "run kae add --restore codex main"},
+		{name: "another account's, active", store: "other", active: true, step: "run kae relogin codex"},
 	} {
 		for _, expired := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/expired=%t", tc.name, expired), func(t *testing.T) {
@@ -83,7 +92,19 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 					return payload
 				}
 				seedCodexAppAccount(t, app, "main", officialQuotaFixtureUser, login("saved"))
-				writeFile(t, codexAuthFile(app), string(login("ordinary")))
+				if expired && tc.renewedHome {
+					ends = app.Now().Add(48 * time.Hour)
+				}
+				ordinary := login("ordinary")
+				if tc.noRefresh {
+					ordinary = bytes.ReplaceAll(ordinary, []byte(`"refresh_token":"ordinary-canary",`), nil)
+				}
+				writeFile(t, codexAuthFile(app), string(ordinary))
+				if tc.active {
+					if _, err := app.mutateState(func(st *state.State) { st.Active[constants.ToolCodex] = "main" }); err != nil {
+						t.Fatal(err)
+					}
+				}
 				home := app.codexSharedRunHome("main")
 				store := filepath.Join(home, codexSharedAuthFile)
 				if tc.store != "" {
@@ -94,8 +115,18 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 				case "other":
 					writeFile(t, store, string(codexAppFixtureLogin(officialQuotaFixtureOtherUser, ends, "other-canary")))
 				default:
-					writeFile(t, store, string(login(tc.store)))
+					payload := login(tc.store)
+					if tc.apiKey {
+						payload = bytes.Replace(payload, []byte("{"), []byte(`{"OPENAI_API_KEY":"key-canary",`), 1)
+					}
+					writeFile(t, store, string(payload))
 				}
+				withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+					if tc.refreshed {
+						writeFile(t, store, strings.ReplaceAll(readFile(t, store), "saved-canary", "renewed-canary"))
+					}
+					return constants.ExitOK, nil
+				})
 
 				rounds := 0
 				approve := func(dir string) (codex.OfficialQuotaPrincipal, error) {
@@ -114,13 +145,15 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 					var err error
 					switch command {
 					case "kae run codex main":
-						copied := app.sharedCodexCapture(t.Context(), "main")
-						if tc.refreshed {
-							copied = bytes.ReplaceAll(copied, []byte("saved-canary"), []byte("renewed-canary"))
+						want := constants.ExitOK
+						if expired && tc.renewedHome {
+							want = constants.ExitAuthMissing // and the next command goes on from there
 						}
-						writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
-						writeFile(t, store, string(copied))
-					case "kae add --restore codex main":
+						code, stdout, stderr := captureBoth(t, func() int {
+							return runRun(t.Context(), app, commonOpts{Format: formatText}, runModeDefault, constants.ToolCodex, "main", []string{"codex", "exec", "fixture"})
+						})
+						mustExit(t, want, code, stdout+stderr)
+					case "kae add --restore codex main", "kae relogin codex":
 						ends = app.Now().Add(time.Duration(rounds+2) * 48 * time.Hour)
 						err = testBackend(t, app).Set(t.Context(), account.SecretRef(constants.ToolCodex, "main", "auth"), login("saved"))
 					case "kae relogin codex main":
@@ -148,9 +181,9 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 					rounds++
 				}
 
-				if expired {
+				if expired && !tc.renewedHome {
 					step := tc.step
-					if tc.store == "own" && len(tc.lacks) == 0 {
+					if step == "" {
 						step = plain
 					}
 					code, stdout, stderr := runApp(t, app, "open", "codex", "main")
@@ -168,9 +201,9 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 					}
 					follow(stderr)
 				}
-				// The first open tells how to go on; after that, again and again unless
-				// the login lasts for good.
-				for range 3 {
+				// The first open tells how to go on; the next one tells it again unless the
+				// login lasts for good.
+				for range 2 {
 					code, stdout, stderr := runApp(t, app, "open", "codex", "main", "--json")
 					mustExit(t, constants.ExitOK, code, stdout+stderr)
 					report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
@@ -202,7 +235,10 @@ func TestCodexLoginRenewableWhileServed(t *testing.T) {
 	app, _ := codexAppFixture(t)
 	shareCodexLogin(t, app, "own", app.Now().Add(time.Hour))
 	seedMissingCodexRuntime(t, app.codexSharedRunHome("side"))
-	if app.codexLoginRenewable(t.Context(), "side") {
+	renewable := func() bool {
+		return app.codexLoginRenewable(t.Context(), "side", app.codexLoginRenewal(t.Context(), "side", app.sharedCodexCapture(t.Context(), "side")))
+	}
+	if renewable() {
 		t.Error("a login with a server that ended counts as renewable")
 	}
 	held, err := lock.AcquireShared(app.Paths.LocksDir(), codexSharedRunLockName("side"))
@@ -210,7 +246,7 @@ func TestCodexLoginRenewableWhileServed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Release()
-	if !app.codexLoginRenewable(t.Context(), "side") {
+	if !renewable() {
 		t.Error("the login of a running server does not count as renewable")
 	}
 }

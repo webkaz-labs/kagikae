@@ -53,19 +53,11 @@ func (ad Codex) CompareManagedLoginGrants(current, source []byte) ManagedLoginGr
 	return ManagedLoginGrantUnverified
 }
 
-// NextManagedLogin compares the login that the next approval would give, which has
-// a grant of its own, with a login that exists. It says before the approval whether
-// the two can be told apart after it, so current is not read.
-type NextManagedLogin struct{}
-
-func (NextManagedLogin) CompareManagedLoginGrants(_, source []byte) ManagedLoginGrantRelation {
-	login := readManagedLoginRevision(source)
-	refresh, _ := readRefreshToken(source)
-	var absent adapter.ResidentAccount
-	if login.refreshed.IsZero() || login.grant == absent || refresh == "" {
-		return ManagedLoginGrantUnverified
-	}
-	return ManagedLoginGrantIndependent
+// NextManagedLogin stands in for the login that the next approval gives, which has a
+// grant, a refresh token and a refresh time of its own. CompareManagedLoginGrants says
+// with it, before the approval, whether another login can be told apart from that one.
+func NextManagedLogin() []byte {
+	return []byte(`{"last_refresh":"2026-01-01T00:00:00Z","tokens":{"login_owner_id":"kae-next-login","refresh_token":"kae-next-login"}}`)
 }
 
 // ExpiredManagedLoginWithoutRefresh identifies a dated, coherent login that

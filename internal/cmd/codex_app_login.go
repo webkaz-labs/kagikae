@@ -18,19 +18,20 @@ import (
 type codexAppSource struct {
 	payload []byte
 	login   codex.AppLogin
+	saved   []byte // the saved login as it is, for codexLoginRenewal
 }
 
 // codexAppLoginSource picks the copy for name among the saved login, the login
 // of the account's shared-config runs and the one in the user's own Codex home.
 // The saved login says whose login it must be, so another account's login in
-// either store is never used.
+// either store is never used. The error for an expired login comes with saved.
 func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppSource, error) {
 	ad := codex.Codex{}
-	newest, err := app.readSharedCodexCapture(ctx, name)
+	capture, err := app.readSharedCodexCapture(ctx, name)
 	if err != nil {
 		return codexAppSource{}, err
 	}
-	saved, ok := ad.ReadAppLogin(newest)
+	saved, ok := ad.ReadAppLogin(capture)
 	if !ok {
 		// Only a new capture replaces the saved login; a re-login of the
 		// shared-config store does not.
@@ -39,7 +40,7 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 		return codexAppSource{}, errf(constants.ExitUnsupported,
 			"kae has no saved ChatGPT login for codex/%s that it can copy for the app: it needs one that Codex keeps in auth.json; %s", name, accountLoginRemedy(constants.ToolCodex, name, route))
 	}
-	expires := saved.Expires
+	newest, expires := capture, saved.Expires
 	consider := func(payload []byte) {
 		if login, ok := ad.ReadAppLogin(payload); ok && login.Principal.Same(saved.Principal) && login.Expires.After(expires) {
 			newest, expires = payload, login.Expires
@@ -58,26 +59,28 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 		return codexAppSource{}, err
 	}
 	if !app.Now().Before(expires) {
-		return codexAppSource{}, errf(constants.ExitAuthMissing,
-			"The saved login for codex/%s has expired. To renew it, %s, then retry.", name, app.codexAppReloginStep(ctx, name, app.codexLoginRenewal(ctx, name)))
+		return codexAppSource{saved: capture}, errf(constants.ExitAuthMissing,
+			"The saved login for codex/%s has expired. To renew it, %s, then retry.", name, app.codexAppReloginStep(name, app.codexLoginRenewal(ctx, name, capture)))
 	}
 	payload, login, ok := ad.AppLoginCopy(newest)
 	if !ok {
 		return codexAppSource{}, errf(constants.ExitError, "kae could not make the login copy for codex/%s", name)
 	}
-	return codexAppSource{payload: payload, login: login}, nil
+	return codexAppSource{payload: payload, login: login, saved: capture}, nil
 }
 
 // codexAppReloginStep is how codex/name gets a new login that its app can use, as a
-// clause. It names only commands that renewal lets through. Whether the login watch
-// can renew that login is codexApprovedLoginRenewable.
-func (app *App) codexAppReloginStep(ctx context.Context, name string, renewal managedCodexRenewal) message {
+// clause. It names only commands that lead there in the state renewal. Whether the
+// login watch can renew that login is codexApprovedLoginRenewable.
+func (app *App) codexAppReloginStep(name string, renewal managedCodexRenewal) message {
 	switch renewal {
 	case managedCodexRenewalDirect, managedCodexRenewalApproval:
 		return msgf("run kae relogin codex %s", name)
 	case managedCodexRenewalNoStore:
 		// Codex may refresh the copy it starts with, and then kae can no longer
-		// tell that it came from the saved login.
+		// tell that it came from the saved login. When the saved login has expired and
+		// the ordinary one is newer, kae run stops with exit 3 and makes the store
+		// without a login; the approval then fills it.
 		return msgf("run kae run codex %s, quit Codex, %s", name, app.codexApprovalStep(name))
 	case managedCodexRenewalUnverified:
 		return app.codexApprovalStep(name)

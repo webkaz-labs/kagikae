@@ -1204,7 +1204,7 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 			}
 		}
 		name := ui.Text(c, title).Grow(1).Basis(0).MinWidth(0).Bold().Role(ui.RoleHeading).Level(2).
-			Label(heading).Tooltip(row.Name).FontSize(t.Rem(.95))
+			Label(heading).Tooltip(row.Name).FontSize(t.Rem(panelHeadingRem))
 		if compact {
 			name.MaxLines(2).TabStop(false).FocusBind(&a.focusTarget, accountDrawerHeadingKey)
 		}

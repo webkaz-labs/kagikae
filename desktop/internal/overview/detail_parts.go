@@ -170,6 +170,19 @@ func (a *App) statusWord(c *ui.Context, tier statusTier) {
 	stateWord(c, a.text(key), c.Theme().Warning, true)
 }
 
+// panelHeadingRem is the text size of a panel's or a group's heading, in rem.
+const panelHeadingRem = .95
+
+// stateWordColor is the color of a state's word: the warning color when it
+// warns, otherwise the muted tone. The account table and the re-login guide
+// both take it from here.
+func stateWordColor(c *ui.Context, warn bool) ui.Color {
+	if warn {
+		return c.Theme().Warning
+	}
+	return c.Theme().TextMuted
+}
+
 // stateWord draws a state as words, with an icon when it is urgent.
 func stateWord(c *ui.Context, word string, color ui.Color, icon bool) {
 	stateWordSized(c, word, color, icon, .75, 12)

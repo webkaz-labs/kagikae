@@ -534,6 +534,11 @@ func TestToolTabGroupsArePanels(t *testing.T) {
 			a.claudeLive.report = &claudeSessionsReport{RegistryState: "available", ObservedAt: testNow}
 			view.Frame()
 			panels("after a read")
+			group, _ := view.AccessByRole(ui.RoleGroup, a.text("sessionsTitle"))
+			read, ok := view.AccessByRole(ui.RoleButton, a.text("claudeSessionsRead"))
+			if inside := read.Bounds.Y >= group.Bounds.Y && read.Bounds.Y+read.Bounds.H <= group.Bounds.Y+group.Bounds.H; !ok || !inside {
+				t.Fatalf("the read action left its panel after a read: %+v %+v", read.Bounds, group.Bounds)
+			}
 		}
 	}
 	// The demo heads its directories the same way.

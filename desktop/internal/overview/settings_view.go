@@ -154,7 +154,7 @@ func settingsRowDetails(c *ui.Context, label string, level int, status func()) u
 		heading := ui.Text(c, label).Bold().MinWidth(0).Role(ui.RoleHeading).Level(level)
 		if level == 2 {
 			// A group's own heading reads at the size of the other tabs' panels.
-			heading.FontSize(c.Theme().Rem(.95))
+			heading.FontSize(c.Theme().Rem(panelHeadingRem))
 		}
 		if status != nil {
 			status()
@@ -229,7 +229,7 @@ func (a *App) settingsDisclosure(c *ui.Context, focus, label, description string
 		header := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1))
 		header.Children(func() {
 			if content == nil {
-				ui.Text(c, label).Bold().FontSize(t.Rem(.95)).Role(ui.RoleHeading).Level(2)
+				ui.Text(c, label).Bold().FontSize(t.Rem(panelHeadingRem)).Role(ui.RoleHeading).Level(2)
 			} else {
 				trigger := ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(label).Description(description).Expanded(*open).
 					AlignSelf(ui.Start).MaxWidthPercent(100).AlignItems(ui.Center).Padding(t.Space(1)).Gap(t.Space(1)).Radius(t.Radius).

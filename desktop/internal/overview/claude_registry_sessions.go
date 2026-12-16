@@ -48,11 +48,10 @@ func claudeLiveObservation(report claudeSessionsReport) claudeSessionObservation
 // or parent: the read action, its progress or failure, and the last list.
 func (a *App) claudeLiveSessionsView(c *ui.Context) {
 	t := c.Theme()
-	const key = "claude-sessions-read"
 	if a.claudeLive.report == nil {
 		// Before a read the heading, the notes and the action are one panel;
-		// after it the list frames itself under the same heading.
-		a.managementPanel(c, "sessions", a.text("sessionsTitle"), t.TextMuted, func() {
+		// after it the list is that panel, with the action first under its heading.
+		a.managementPanelOf(c, managementPanelHead{key: claudeSessionsPanelKey, icon: "sessions", title: a.text("sessionsTitle"), tint: t.TextMuted}, func() {
 			ui.Text(c, a.text("claudeSessionsReadHint")).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
 			a.sessionDisclosure(c, "claude-sessions-notes", a.text("claudeSessionsNotes"), &a.claudeSessionsNotesOpen)
 			if a.claudeSessionsNotesOpen {
@@ -62,8 +61,7 @@ func (a *App) claudeLiveSessionsView(c *ui.Context) {
 		})
 		return
 	}
-	a.claudeLiveReadRow(c)
-	a.claudeSessionsView(c, claudeLiveObservation(*a.claudeLive.report))
+	a.claudeSessionsViewLed(c, claudeLiveObservation(*a.claudeLive.report), func() { a.claudeLiveReadRow(c) })
 }
 
 // claudeLiveReadRow is the read action of the Claude session list with its
@@ -71,7 +69,8 @@ func (a *App) claudeLiveSessionsView(c *ui.Context) {
 func (a *App) claudeLiveReadRow(c *ui.Context) {
 	t := c.Theme()
 	const key = "claude-sessions-read"
-	ui.Row(c).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
+	// The row's key keeps the action's identity when the panel's other lines change.
+	ui.Row(c.Key(key + "-row")).FillWidth().Wrap().Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
 		reason := a.claudeReadBlockedReason()
 		button := actionButton(c.Key(key), "refresh", a.text("claudeSessionsRead"), true).FocusBind(&a.managementFocusTarget, key).
 			Disabled(!a.canReadClaudeLive()).OnClick(a.readClaudeLive)

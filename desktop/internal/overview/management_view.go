@@ -330,7 +330,7 @@ func (a *App) managementPanelHeading(c *ui.Context, head managementPanelHead) {
 			ui.Icon(c, actionIcons[head.icon]).Size(15, 15).TextColor(tint).AccessHidden(true)
 		})
 		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			title := ui.Text(c, head.title).MinWidth(0).MaxWidthPercent(100).Bold().FontSize(t.Rem(.95)).Role(ui.RoleHeading).Level(2)
+			title := ui.Text(c, head.title).MinWidth(0).MaxWidthPercent(100).Bold().FontSize(t.Rem(panelHeadingRem)).Role(ui.RoleHeading).Level(2)
 			if head.tooltip != "" {
 				title.Tooltip(head.tooltip)
 			}
@@ -518,11 +518,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		// The account table's word leads, in its color and with its icon; the
 		// login and saved-credential statements follow as its support.
 		word, warn := a.accountAuthWord(row)
-		color := t.Text
-		if warn {
-			color = t.Warning
-		}
-		stateWordSized(c, word, color, warn, .9, 14).Bold()
+		stateWordSized(c, word, stateWordColor(c, warn), warn, .9, 14).Bold()
 		saved := a.text("authSnapshot") + ": " + a.credentialSummary(row)
 		switch {
 		case row.Tool == "codex":

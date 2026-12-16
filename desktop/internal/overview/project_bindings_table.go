@@ -70,8 +70,10 @@ func (a *App) bindingsTable(c *ui.Context, heading string, rows []bindingRow, no
 		})
 		return
 	}
+	// The project path leads its row at the full width, so its column has no
+	// share of the line below it.
 	columns := []tableColumn{
-		bindingColProject: {a.text("bindingColumnProject"), 1},
+		bindingColProject: {title: a.text("bindingColumnProject")},
 		bindingColAccount: {a.text("tableColumnAccount"), 1},
 		bindingColMode:    {a.text("bindingColumnMode"), 1},
 		bindingColStore:   {a.text("bindingColumnStore"), 2.6},

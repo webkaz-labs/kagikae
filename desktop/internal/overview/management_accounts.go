@@ -46,11 +46,7 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 			})
 		}
 		v.state = func() {
-			color := t.TextMuted
-			if warn {
-				color = t.Warning
-			}
-			stateWord(c, word, color, warn)
+			stateWord(c, word, stateWordColor(c, warn), warn)
 		}
 		v.deadline = func() {
 			if !hasDeadline {

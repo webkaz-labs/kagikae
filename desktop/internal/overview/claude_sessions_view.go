@@ -47,6 +47,13 @@ type claudeTimelineSelection struct {
 }
 
 func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation) {
+	a.claudeSessionsViewLed(c, report, nil)
+}
+
+// claudeSessionsViewLed is claudeSessionsView with lead, when not nil, drawn
+// first under the heading: the action that reads the list belongs to the
+// list's group.
+func (a *App) claudeSessionsViewLed(c *ui.Context, report claudeSessionObservation, lead func()) {
 	t := c.Theme()
 	compact := report.Preview && (report.State == "available" || report.State == "partial")
 	details := !compact || a.claudeSessionListDetailsOpen
@@ -73,22 +80,9 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			a.claudeObservationControl(c, "claude-session-list-details", &a.claudeSessionListDetailsOpen, conflict)
 		}
 	}
-	// In a management tab the list is a panel like the tab's other groups,
-	// named by its heading; in its own window it keeps the window's title style.
-	frame := ui.Column(c)
-	if inManagement {
-		a.managementSurface(c, frame).Gap(t.Space(2)).Role(ui.RoleGroup).Label(a.text(title))
-	} else {
-		frame.FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface)
-	}
-	frame.Children(func() {
-		if inManagement {
-			a.managementPanelHeading(c, managementPanelHead{icon: "sessions", title: a.text(title), tint: t.TextMuted, status: status})
-		} else {
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				ui.Text(c, a.text(title)).Bold().Role(ui.RoleHeading).Level(headingLevel)
-				status()
-			})
+	body := func() {
+		if lead != nil {
+			lead()
 		}
 		if details && !rowProvenance {
 			ui.Text(c, a.text(source)).FillWidth().FontSize(t.Rem(.82)).TextColor(t.TextMuted)
@@ -146,8 +140,26 @@ func (a *App) claudeSessionsView(c *ui.Context, report claudeSessionObservation)
 			}
 		}
 		a.sessionSearchFeedback(c.Key("claude-session-filter-feedback"), len(report.Rows) > 0 && !matched)
+	}
+	// In a management tab the list is the tab's sessions panel, with the key
+	// the panel has before a read, so what holds focus in it keeps it; in its
+	// own window it keeps the window's title style.
+	if inManagement {
+		a.managementPanelOf(c, managementPanelHead{key: claudeSessionsPanelKey, icon: "sessions", title: a.text(title), tint: t.TextMuted, status: status}, body)
+		return
+	}
+	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(3)).Radius(t.Radius).Background(t.Surface).Children(func() {
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			ui.Text(c, a.text(title)).Bold().Role(ui.RoleHeading).Level(headingLevel)
+			status()
+		})
+		body()
 	})
 }
+
+// claudeSessionsPanelKey identifies the Claude sessions panel of a management
+// tab before and after a read.
+const claudeSessionsPanelKey = "sessions"
 
 func (a *App) matchesClaudeSession(row claudeSessionDisplayRow, query string) bool {
 	return matchesSessionFilter(row.ID, &row.CWD, query) ||

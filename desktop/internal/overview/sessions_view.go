@@ -197,14 +197,17 @@ func (a *App) sessionsView(c *ui.Context) {
 			a.managedSessionsView(c)
 		}
 		if !entry {
-			a.sessionSourceDetails(c)
+			a.sessionSourceDetails(c, true)
 		}
 	})
-	// Entered for the sessions, the tab puts the global selection after the
-	// list and the notes on reading the list after that, as before.
+	// Entered for the sessions, the list comes first and the global selection
+	// follows it, since the entry asked for the sessions; the notes on reading
+	// the list qualify both, so they close the tab as a panel of their own.
 	if entry {
 		a.managementGlobalView(c)
-		a.managementSurface(c, ui.Column(c.Key("sessions-notes"))).Children(func() { a.sessionSourceDetails(c) })
+		a.managementPanelOf(c, managementPanelHead{key: "sessions-notes", icon: "info", title: a.text("sessionsPointsTitle"), tint: t.TextMuted}, func() {
+			a.sessionSourceDetails(c, false)
+		})
 	}
 }
 
@@ -333,14 +336,18 @@ func (a *App) sessionDisclosure(c *ui.Context, key, label string, open *bool) {
 // is read, under a heading: what the list is not filtered by, and that the
 // login of each session is unknown. They stay visible; the supplement below
 // them folds.
-func (a *App) sessionReadingPoints(c *ui.Context) {
+// sessionReadingPoints lists what changes how the list is read; headed is
+// false when a panel around it already carries the heading.
+func (a *App) sessionReadingPoints(c *ui.Context, headed bool) {
 	t := c.Theme()
 	lead, body := "sessionsNoFilterLead", "sessionsNoFilterBody"
 	if a.sessionSource == sessionSourceHerdr {
 		lead, body = "sessionsHerdrPaneLead", "sessionsHerdrPaneBody"
 	}
 	ui.Column(c.Key("sessions-reading-points")).FillWidth().Gap(t.Space(.75)).Children(func() {
-		sectionHeading(c, a.text("sessionsPointsTitle"))
+		if headed {
+			sectionHeading(c, a.text("sessionsPointsTitle"))
+		}
 		for _, point := range [...][2]string{{lead, body}, {"sessionsLoginLead", "sessionsLoginBody"}} {
 			ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(1.5)).Children(func() {
 				ui.Box(c).Size(5, 5).Shrink(0).Margin(t.Rem(.45), 0, 0, 0).Radius(3).Background(t.TextMuted).AccessHidden(true)
@@ -353,9 +360,9 @@ func (a *App) sessionReadingPoints(c *ui.Context) {
 	})
 }
 
-func (a *App) sessionSourceDetails(c *ui.Context) {
+func (a *App) sessionSourceDetails(c *ui.Context, headed bool) {
 	t := c.Theme()
-	a.sessionReadingPoints(c)
+	a.sessionReadingPoints(c, headed)
 	a.sessionDisclosure(c, "sessions-source-details", a.text("sessionsSourceDetails"), &a.sessionSourceDetailsOpen)
 	if !a.sessionSourceDetailsOpen {
 		return

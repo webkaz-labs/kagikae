@@ -101,3 +101,29 @@ func TestClaudeLiveSessionListFailure(t *testing.T) {
 		t.Fatal("failure not stated", tt.Texts())
 	}
 }
+
+// The read action stays the same control across the first read, so keyboard
+// focus stays on it when the list arrives.
+func TestClaudeLiveReadKeepsFocusAcrossTheFirstRead(t *testing.T) {
+	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(claudeLiveJSON(`{"state":"available","truncated":false}`, ""))}, nil
+	})
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	a.setManagementTool("claude")
+	a.setManagementSection(managementTool)
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	read := a.text("claudeSessionsRead")
+	for i := 0; i < 40 && !tt.Focused(read); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(read) {
+		t.Fatal("the read action is not keyboard reachable")
+	}
+	tt.Key(0, ui.KeyEnter)
+	receiveUpdate(t, updates)()
+	tt.Frame()
+	if a.claudeLive.report == nil || !tt.Focused(read) {
+		t.Fatal("focus left the read action when the first list arrived", a.claudeLive.report != nil)
+	}
+}

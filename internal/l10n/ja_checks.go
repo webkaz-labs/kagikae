@@ -155,7 +155,7 @@ var jaChecks = map[string]string{
 	"The ChatGPT app of codex/%s has a file that other users of this Mac can reach: %s. Remove their access with chmod go= on it.":                 "codex/%s の ChatGPT アプリに、この Mac の他のユーザーがアクセスできるファイルがあります: %s。chmod go= で権限を外してください。",
 	"The ChatGPT app of codex/%s has its own login, which kae does not save or renew. To start over, quit that app, then run kae app rm codex %s.": "codex/%s の ChatGPT アプリには、アプリ内でログインした別の認証情報があります。kae はこれを保存も更新もしません。作り直すには、そのアプリを終了してから kae app rm codex %s を実行してください。",
 	"The ChatGPT app of codex/%s is open with an older login than the saved one. To replace it, run kae app open codex %s.":                        "codex/%s の ChatGPT アプリは、保存済みのものより古いログインで起動中です。新しくするには kae app open codex %s を実行してください。",
-	"The login of the ChatGPT app of codex/%s has expired. Run kae relogin codex %s, then kae app open codex %s.":                                  "codex/%s の ChatGPT アプリのログインは期限切れです。kae relogin codex %s を実行してから kae app open codex %s を実行してください。",
+	"The login of the ChatGPT app of codex/%s has expired. To renew it, %s, then run kae app open codex %s.":                                       "codex/%s の ChatGPT アプリのログインは期限切れです。更新するには、%sした後に kae app open codex %s を実行してください。",
 
 	// copilot.go.
 	"COPILOT_HOME is relative: copilot resolves it against its own working directory, so kae only writes the file copilot reads while both run from the same directory (set an absolute path)": "COPILOT_HOME が相対パスです。copilot は自身の作業ディレクトリを基準に解決するため、kae が copilot の読むファイルに書けるのは、両方が同じディレクトリから動いている間だけです（絶対パスを設定してください）。",

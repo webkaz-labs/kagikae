@@ -84,6 +84,17 @@ func codexAppFixture(t *testing.T) (*App, *fakeChatGPTs) {
 	return app, fake
 }
 
+// shareCodexLogin gives side a shared-config login that ends at expires. With
+// grant "saved" it is the saved login's own, as the first kae run codex leaves
+// it, with another one it can be renewed.
+func shareCodexLogin(t *testing.T, app *App, grant string, expires time.Time) {
+	t.Helper()
+	seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, runningCodexLoginFixture(app.Now(), expires, "saved", "saved-canary"))
+	home := app.codexSharedRunHome("side")
+	writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+	writeFile(t, filepath.Join(home, codexSharedAuthFile), string(runningCodexLoginFixture(app.Now(), expires, grant, grant+"-canary")))
+}
+
 func runApp(t *testing.T, app *App, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	code, stdout, stderr = captureBoth(t, func() int {
@@ -117,7 +128,7 @@ func TestAppOpenStartsTheAppOnItsOwnHome(t *testing.T) {
 	}
 	code, stdout, stderr := runApp(t, app, "open", "codex", "side")
 	mustExit(t, constants.ExitOK, code, stderr)
-	if stdout != "Opened ChatGPT for codex/side\n" || !strings.Contains(stderr, "kae relogin --automatic enable") ||
+	if stdout != "Opened ChatGPT for codex/side\n" || !strings.Contains(stderr, "works in the app until") ||
 		!strings.Contains(stderr, "its own conversation history") || strings.Contains(stderr, "Another ChatGPT") {
 		t.Errorf("stdout %q, stderr %q", stdout, stderr)
 	}
@@ -189,15 +200,31 @@ func TestAppOpenWarnings(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		maintained bool
+		grant      string // of the shared-config login; "" is none
 		lasts      time.Duration
+		keeps      time.Duration // the app's own copy lasts this long
 		other      bool
 		queryFails bool
 		want       []string
 		absent     []string
 	}{
-		{name: "maintained", maintained: true, lasts: 48 * time.Hour, absent: []string{"works in the app until", "Another ChatGPT"}},
-		{name: "maintained and near its end", maintained: true, lasts: time.Hour, want: []string{"unless login maintenance renews it"}},
-		{name: "not maintained", lasts: 48 * time.Hour, want: []string{"kae relogin --automatic enable"}},
+		{name: "maintained", maintained: true, grant: "own", lasts: 48 * time.Hour, absent: []string{"works in the app until", "Another ChatGPT"}},
+		{name: "maintained and near its end", maintained: true, grant: "own", lasts: time.Hour, want: []string{"unless login maintenance renews it"}},
+		{
+			name: "maintained with a longer copy in the app", maintained: true, grant: "own", lasts: time.Hour, keeps: 2 * time.Hour,
+			want: []string{"unless login maintenance renews it"},
+		},
+		{name: "not maintained", grant: "own", lasts: 48 * time.Hour, want: []string{"kae relogin --automatic enable"}},
+		{
+			name: "maintained, only added", maintained: true, lasts: 48 * time.Hour,
+			want:   []string{"cannot renew the login of codex/side", "run kae run codex side, quit Codex, run kae relogin codex side, then run kae app open codex side"},
+			absent: []string{"renews it first"},
+		},
+		{
+			name: "maintained, with the saved login's own grant", maintained: true, grant: "saved", lasts: time.Hour,
+			want:   []string{"cannot renew the login of codex/side", "To continue after that, run kae relogin codex side, then"},
+			absent: []string{"renews it first", "kae run codex"},
+		},
 		{name: "regular app open", maintained: true, lasts: 48 * time.Hour, other: true, want: []string{"openai/codex#67064"}},
 		{name: "instances unknown", maintained: true, lasts: 48 * time.Hour, queryFails: true, absent: []string{"Another ChatGPT"}},
 	} {
@@ -205,8 +232,15 @@ func TestAppOpenWarnings(t *testing.T) {
 			app, chatGPT := codexAppFixture(t)
 			seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser,
 				codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(tc.lasts), "saved-canary"))
+			if tc.grant != "" {
+				shareCodexLogin(t, app, tc.grant, app.Now().Add(tc.lasts))
+			}
 			if tc.maintained {
 				app.Config.AutomaticLoginMaintenance = &enabled
+			}
+			if tc.keeps != 0 {
+				home := createTestCodexAppHome(t, app, "side")
+				writeFile(t, filepath.Join(home.home(), codexSharedAuthFile), string(codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(tc.keeps), "")))
 			}
 			if tc.other {
 				chatGPT.pids = []int{4242}
@@ -214,7 +248,12 @@ func TestAppOpenWarnings(t *testing.T) {
 			chatGPT.queryFails = tc.queryFails
 			code, stdout, stderr := runApp(t, app, "open", "codex", "side", "--json")
 			mustExit(t, constants.ExitOK, code, stdout+stderr)
-			got := strings.Join(decodeReport[appOpenReportWire](t, stdout, "app_open_report").Warnings, "\n")
+			report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
+			got := strings.Join(report.Warnings, "\n")
+			if want := app.Now().Add(max(tc.lasts, tc.keeps)); !report.AccessExpiresAt.Equal(want) ||
+				strings.Contains(got, "works in the app until") && !strings.Contains(got, "until "+localMinute(want)) {
+				t.Errorf("the login ends %s, reported as %s: %s", want, report.AccessExpiresAt, got)
+			}
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
 					t.Errorf("warnings lack %q: %s", want, got)
@@ -247,9 +286,21 @@ func TestAppOpenRefusals(t *testing.T) {
 			setup: func(_ *testing.T, app *App, _ *fakeChatGPTs) { app.desktopGOOS = "linux" },
 		},
 		{
-			name: "expired", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "Run kae relogin codex side, then retry.",
+			name: "expired", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "To renew it, run kae run codex side, quit Codex, run kae relogin codex side, then retry.",
 			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
 				seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(-time.Minute), "saved-canary"))
+			},
+		},
+		{
+			name: "expired, with a shared-config login", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "To renew it, run kae relogin codex side, then retry.",
+			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
+				shareCodexLogin(t, app, "own", app.Now().Add(-time.Minute))
+			},
+		},
+		{
+			name: "an API key", args: []string{"open", "codex", "side"}, exit: constants.ExitUnsupported, want: "kae add --restore codex side",
+			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
+				seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, []byte(`{"auth_mode":"apikey","OPENAI_API_KEY":"saved-canary"}`))
 			},
 		},
 		{

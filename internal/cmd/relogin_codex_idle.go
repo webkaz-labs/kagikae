@@ -201,6 +201,33 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	return report, nil
 }
 
+// codexLoginRenewable reports whether the login watch can renew codex/name's
+// shared-config login without a browser: the conditions refreshIdleManagedCodex puts
+// on the store and the logins, read without its locks. A store that a running
+// shared server uses is renewed through that server.
+func (app *App) codexLoginRenewable(ctx context.Context, name string) bool {
+	_, spec, err := app.codexSharedStoreOrigin(ctx, name)
+	if err != nil {
+		return false
+	}
+	served := app.hasRunningCodexReference(name) && lock.ExistingBusy(app.Paths.LocksDir(), codexSharedRunLockName(name))
+	if _, _, err := app.codexSharedPreservationOrigin(ctx, name); err != nil && !served {
+		return false
+	}
+	var file quotaSourceFile
+	login, err := file.read(ctx, spec.Target, true)
+	if err != nil {
+		return false
+	}
+	ad := codex.Codex{}
+	capture := app.sharedCodexCapture(ctx, name)
+	saved, savedOK := ad.CapturedQuotaPrincipal(capture)
+	owner, ownerOK := ad.CapturedQuotaPrincipal(login)
+	return savedOK && ownerOK && saved.Same(owner) && !ad.ManagedLoginRefreshDeadline(login).IsZero() &&
+		ad.CompareManagedLoginGrants(login, capture) == codex.ManagedLoginGrantIndependent &&
+		app.managedLoginGrantRelationToGlobal(ctx, ad, name, login) == codex.ManagedLoginGrantIndependent
+}
+
 func codexManagedAuthLockIdle(home string) bool {
 	const flags = unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
 	fd, err := unix.Open(filepath.Join(home, "auth.lock"), flags, 0)

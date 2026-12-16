@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -124,6 +125,12 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				seedCodexWatchPreparation(t, app, "main", before, capture, start)
 			case "named healthy login":
 				writeFile(t, retryPath, "unreadable retry metadata")
+			}
+
+			// What kae app open says about the login agrees with what the watch does.
+			blocked := slices.Contains([]string{"copied grant", "unknown grant", "stale socket reference", "competing daemon"}, tc.name)
+			if got := app.codexLoginRenewable(ctx, "main"); got == blocked {
+				t.Errorf("renewable = %v", got)
 			}
 
 			binary := filepath.Join(t.TempDir(), "codex")

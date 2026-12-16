@@ -31,8 +31,12 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 	}
 	saved, ok := ad.ReadAppLogin(newest)
 	if !ok {
+		// Only a new capture replaces the saved login; a re-login of the
+		// shared-config store does not.
+		st, stateErr := app.loadState()
+		route := app.loginRoute(constants.ToolCodex, stateErr == nil && st.Active[constants.ToolCodex] == name)
 		return codexAppSource{}, errf(constants.ExitUnsupported,
-			"kae has no saved ChatGPT login for codex/%s that it can copy for the app: it needs one that Codex keeps in auth.json. Run kae relogin codex %s, then retry.", name, name)
+			"kae has no saved ChatGPT login for codex/%s that it can copy for the app: it needs one that Codex keeps in auth.json; %s", name, accountLoginRemedy(constants.ToolCodex, name, route))
 	}
 	expires := saved.Expires
 	consider := func(payload []byte) {
@@ -54,13 +58,23 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 	}
 	if !app.Now().Before(expires) {
 		return codexAppSource{}, errf(constants.ExitAuthMissing,
-			"The saved login for codex/%s has expired. Run kae relogin codex %s, then retry.", name, name)
+			"The saved login for codex/%s has expired. To renew it, %s, then retry.", name, app.codexAppReloginStep(ctx, name))
 	}
 	payload, login, ok := ad.AppLoginCopy(newest)
 	if !ok {
 		return codexAppSource{}, errf(constants.ExitError, "kae could not make the login copy for codex/%s", name)
 	}
 	return codexAppSource{payload: payload, login: login}, nil
+}
+
+// codexAppReloginStep is how codex/name gets a login that its app can use and
+// that the login watch can renew from then on, as a clause. kae relogin codex
+// needs the shared-config store that the first kae run codex makes.
+func (app *App) codexAppReloginStep(ctx context.Context, name string) message {
+	if target, err := app.reloginCodexSharedTarget(ctx, name); err == nil && target.scope == "" {
+		return msgf("run kae run codex %s, quit Codex, run kae relogin codex %s", name, name)
+	}
+	return msgf("run kae relogin codex %s", name)
 }
 
 // codexAppAuth is one reading of an app home's auth.json. expires is set for a

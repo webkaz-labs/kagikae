@@ -240,7 +240,6 @@ func (app *App) planCodexAppOpening(ctx context.Context, opts commonOpts, bundle
 		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Account: name,
 		AlreadyRunning: opening.running, AccessExpiresAt: &opening.source.login.Expires,
 		LoginCopy: constants.AppLoginCreated, Config: constants.AppConfigCopied,
-		Warnings: app.codexAppOpenWarnings(ctx, bundle, name, opening),
 	}
 	if !opening.first {
 		root, err := openCodexRoot(opening.home.home())
@@ -260,9 +259,10 @@ func (app *App) planCodexAppOpening(ctx context.Context, opts commonOpts, bundle
 			// The app has its settings open; it gets the new ones when it next starts.
 			report.Config = constants.AppConfigKept
 		}
-		if report.Config == constants.AppConfigCopied {
-			report.Warnings = append(report.Warnings, msgf("Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.", codexAppPreviousConfig))
-		}
+	}
+	report.Warnings = app.codexAppOpenWarnings(ctx, bundle, name, opening, *report.AccessExpiresAt)
+	if !opening.first && report.Config == constants.AppConfigCopied {
+		report.Warnings = append(report.Warnings, msgf("Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.", codexAppPreviousConfig))
 	}
 	return opening, report, nil
 }
@@ -314,10 +314,13 @@ func (app *App) readCodexAppOpening(ctx context.Context, name string) (codexAppO
 	return opening, nil
 }
 
-func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, opening codexAppOpening) []message {
+// codexAppOpenWarnings is what the user should know about the app that opens.
+// expires is the end of the login it has then.
+func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, opening codexAppOpening, expires time.Time) []message {
 	warnings := []message{}
-	expires := opening.source.login.Expires
 	switch {
+	case !app.codexLoginRenewable(ctx, name):
+		warnings = append(warnings, msgf("This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.", localMinute(expires), name, app.codexAppReloginStep(ctx, name), name))
 	case !app.codexLoginMaintained():
 		warnings = append(warnings, msgf("This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable", localMinute(expires)))
 	case expires.Sub(app.Now()) < codexAppExpiryNotice:
@@ -345,9 +348,9 @@ func (app *App) otherChatGPTRunning(ctx context.Context, bundle string, pid int)
 	return slices.ContainsFunc(running, func(other int) bool { return other != pid })
 }
 
-// codexLoginMaintained reports whether something renews saved codex logins, and
-// with them the app's copy: the automatic job, or a kae relogin --watch that
-// runs now.
+// codexLoginMaintained reports whether something renews the codex logins that can
+// be renewed (codexLoginRenewable), and with them the app's copy: the automatic
+// job, or a kae relogin --watch that runs now.
 func (app *App) codexLoginMaintained() bool {
 	if enabled := app.Config.AutomaticLoginMaintenance; enabled != nil && *enabled {
 		return true

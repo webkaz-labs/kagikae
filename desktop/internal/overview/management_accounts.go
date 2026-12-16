@@ -95,7 +95,7 @@ func (a *App) managementAccountsTable(c *ui.Context) {
 		return
 	}
 	title := a.text("accountsTableTitle")
-	a.managementAccountPanel(c, "key", title, c.Theme().TextMuted, func() {
+	a.managementPanel(c, "key", title, c.Theme().TextMuted, func() {
 		if managementTableFits(c, accountsTableMinWidth, 0) {
 			a.accountsTable(c, title, views)
 		} else {

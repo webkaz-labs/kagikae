@@ -259,7 +259,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 		if operationFirst {
 			a.switchView(c)
 		}
-		a.managementAccountPanel(c, "manage", a.text("inspectAccount"), t.TextMuted, func() {
+		a.managementPanel(c, "manage", a.text("inspectAccount"), t.TextMuted, func() {
 			a.managementToolPicker(c)
 			if a.live {
 				a.managementAccountPicker(c, a.managementTool())
@@ -289,7 +289,7 @@ func (a *App) managementSurface(c *ui.Context, section ui.Element) ui.Element {
 		Radius(t.Radius*1.5).Background(fill).Border(1, edge)
 }
 
-func (a *App) managementAccountPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
+func (a *App) managementPanel(c *ui.Context, icon, title string, tint ui.Color, body func()) {
 	t := c.Theme()
 	a.managementSurface(c, ui.Column(c.Key(icon))).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {

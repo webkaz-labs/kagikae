@@ -22,7 +22,7 @@ func (a *App) switchView(c *ui.Context) {
 	if target, ok := a.switchTarget(); ok && !a.switchApplying && a.switchResult == nil {
 		title = fmt.Sprintf(a.text("switchTitleTarget"), target.Tool+" / "+target.Account)
 	}
-	a.managementAccountPanel(c, "mark", title, c.Theme().Accent, func() {
+	a.managementPanel(c, "mark", title, c.Theme().Accent, func() {
 		a.managementSwitchControls(c)
 	})
 }

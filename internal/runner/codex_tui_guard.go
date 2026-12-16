@@ -32,6 +32,13 @@ const (
 // Codex can index existing rollout history before publishing its listener.
 const CodexTUIStartupTimeout = 5 * time.Minute
 
+// CodexTUIStopGrace is how long the guard lets the account server exit after
+// SIGTERM before it kills it. The server finishes a login renewal in flight
+// first, and codex allows the provider 45 seconds to answer one; killing the
+// server before it saves the answer loses the login. The guard holds the setup
+// lock meanwhile, so a launch waits longer than this for that lock.
+const CodexTUIStopGrace = time.Minute
+
 // StartCodexTUIGuard detaches the account server from the launching terminal.
 // The caller holds the setup lock until the engine PID is published. The guard
 // inherits the credential and lifecycle leases, managed home and reference file.
@@ -182,8 +189,11 @@ func CodexTUIGuard(args []string) (int, bool) {
 			}
 			return 0, true
 		case <-ticker.C:
+			// The server publishes its listener just before it handles SIGTERM,
+			// so it is not stopped on the tick that first sees the listener.
+			signalReady := listenerPublished
 			listenerPublished = listenerPublished || codexTUIListenerPublished(socket)
-			if !listenerPublished && time.Now().Before(startupDeadline) {
+			if !signalReady && time.Now().Before(startupDeadline) {
 				continue
 			}
 			startup.stop()
@@ -198,7 +208,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 				continue
 			}
 			_ = engine.Process.Signal(syscall.SIGTERM)
-			timer := time.NewTimer(3 * time.Second)
+			timer := time.NewTimer(CodexTUIStopGrace)
 			select {
 			case <-done:
 			case <-timer.C:

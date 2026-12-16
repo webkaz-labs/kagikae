@@ -22,6 +22,13 @@ type codexStartupProgress struct {
 	started   time.Time
 	next      time.Duration
 	indexSeen bool
+	setup     bool
+}
+
+// newCodexSetupProgress reports a wait for the setup lock, which another
+// launch or a previous server that is still stopping holds.
+func newCodexSetupProgress(note func(message)) *codexStartupProgress {
+	return &codexStartupProgress{note: note, started: time.Now(), next: 5 * time.Second, setup: true}
 }
 
 func newCodexStartupProgress(note func(message)) *codexStartupProgress {
@@ -38,7 +45,12 @@ func (p *codexStartupProgress) tick(now time.Time) {
 	}
 	elapsed := now.Sub(p.started)
 	if elapsed >= p.next {
-		p.note(msgf("Waiting for the Codex app-server (%d seconds elapsed).", int(elapsed/time.Second)))
+		seconds := int(elapsed / time.Second)
+		if p.setup {
+			p.note(msgf("Waiting for another Codex launch or the previous app-server to finish (%d seconds elapsed).", seconds))
+		} else {
+			p.note(msgf("Waiting for the Codex app-server (%d seconds elapsed).", seconds))
+		}
 		p.next = elapsed + 10*time.Second
 	}
 }

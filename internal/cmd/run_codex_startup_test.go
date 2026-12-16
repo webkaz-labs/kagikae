@@ -509,3 +509,33 @@ func TestCodexStartupDoesNotWriteToReplacementHome(t *testing.T) {
 		})
 	}
 }
+
+// A launch that meets a previous server still stopping says so and goes on
+// once the setup lock is free, and waits longer than the server may take.
+func TestCodexSetupWaitReportsAndOutlastsAStoppingServer(t *testing.T) {
+	if codexTUISetupWait <= runner.CodexTUIStopGrace {
+		t.Fatal("a launch gives up before the previous server may have stopped")
+	}
+	dir := t.TempDir()
+	stopping, err := lock.Acquire(dir, "fixture-setup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopping.Release()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var notes []string
+	progress := newCodexSetupProgress(func(note message) {
+		notes = append(notes, note.Error())
+		stopping.Release()
+	})
+	progress.next = 0
+	gate, err := waitCodexTUISetup(ctx, dir, "fixture-setup", progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate.Release()
+	if len(notes) != 1 || !strings.HasPrefix(notes[0], "Waiting for another Codex launch or the previous app-server to finish") {
+		t.Fatalf("notes = %q", notes)
+	}
+}

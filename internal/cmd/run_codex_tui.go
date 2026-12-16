@@ -184,8 +184,8 @@ func (app *App) connectCodexTUI(ctx context.Context, target runTarget, launch co
 	}
 	setup := "codex-tui-setup-" + target.Account
 	clients := "codex-tui-clients-" + target.Account
-	setupCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
-	gate, err := waitCodexTUISetup(setupCtx, app.Paths.LocksDir(), setup)
+	setupCtx, cancel := context.WithTimeout(ctx, codexTUISetupWait)
+	gate, err := waitCodexTUISetup(setupCtx, app.Paths.LocksDir(), setup, newCodexSetupProgress(launch.startupNote))
 	cancel()
 	if err != nil {
 		return "", nil, nil, err
@@ -203,7 +203,11 @@ func (app *App) connectCodexTUI(ctx context.Context, target runTarget, launch co
 	return socket, env, client, nil
 }
 
-func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, error) {
+// codexTUISetupWait outlasts a previous server's stop, which holds the setup
+// lock, with room for its cleanup.
+const codexTUISetupWait = runner.CodexTUIStopGrace + 15*time.Second
+
+func waitCodexTUISetup(ctx context.Context, lockDir, name string, progress *codexStartupProgress) (*lock.Lock, error) {
 	ticker := time.NewTicker(40 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -218,7 +222,8 @@ func waitCodexTUISetup(ctx context.Context, lockDir, name string) (*lock.Lock, e
 				result.exit = constants.ExitLockBusy
 			}
 			return nil, result
-		case <-ticker.C:
+		case now := <-ticker.C:
+			progress.tick(now)
 		}
 	}
 }

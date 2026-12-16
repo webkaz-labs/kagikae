@@ -28,7 +28,9 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 		name, reference string
 		runtimeGone     bool
 		observeExit     bool
+		slowStop        bool
 	}{
+		{name: "renewal in flight", reference: "original", slowStop: true},
 		{name: "original", reference: "original", observeExit: true},
 		{name: "replacement", reference: "replacement"},
 		{name: "rewritten", reference: "rewritten"},
@@ -38,6 +40,7 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 		{name: "replacement and runtime gone", reference: "replacement", runtimeGone: true},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
 			home := filepath.Join(t.TempDir(), "home")
 			if err := os.Mkdir(home, 0o700); err != nil {
 				t.Fatal(err)
@@ -59,7 +62,7 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer listener.Close()
-			deadline := time.Now().Add(10 * time.Second)
+			deadline := time.Now().Add(20 * time.Second)
 			if err := listener.SetDeadline(deadline); err != nil {
 				t.Fatal(err)
 			}
@@ -101,6 +104,9 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			env := []string{"HOME=" + home, "CODEX_HOME=" + home, codexTUIGuardFixturePeer + "=" + control, "KAE_TEST_CODEX_TUI_LOCK_DIR=" + cwd}
 			if fixture.runtimeGone {
 				env = append(env, "KAE_TEST_CODEX_TUI_REMOVE_RUNTIME=1")
+			}
+			if fixture.slowStop {
+				env = append(env, "KAE_TEST_CODEX_TUI_SLOW_STOP=1")
 			}
 			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
 			if err != nil {
@@ -160,6 +166,21 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 				})
 			}
 			client.Release()
+			if fixture.slowStop {
+				var stopping [1]byte
+				if _, err := io.ReadFull(conn, stopping[:]); err != nil {
+					t.Fatalf("engine did not report SIGTERM: %v", err)
+				}
+				// Four seconds is past the three after which the guard once
+				// killed an engine that was still saving.
+				time.Sleep(4 * time.Second)
+				if !lock.ExistingBusy(cwd, "fixture-setup") {
+					t.Fatal("a launch could start while the engine was stopping")
+				}
+				if _, err := conn.Write([]byte{1}); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			state, err := io.ReadAll(conn)
 			if err != nil || string(state) != "writer protected" {
@@ -329,8 +350,17 @@ func runCodexTUIGuardFixture(args []string) int {
 	defer conn.Close()
 	select {
 	case <-ctx.Done():
-	case <-time.After(10 * time.Second):
+	case <-time.After(20 * time.Second):
 		return 1
+	}
+	if os.Getenv("KAE_TEST_CODEX_TUI_SLOW_STOP") == "1" {
+		var release [1]byte
+		if _, err := conn.Write([]byte{1}); err != nil {
+			return 1
+		}
+		if _, err := io.ReadFull(conn, release[:]); err != nil {
+			return 1
+		}
 	}
 	if _, err := io.WriteString(os.Stderr, codexTUIFixtureBackfill+"\n"); err != nil {
 		return 1

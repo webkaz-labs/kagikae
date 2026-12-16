@@ -153,10 +153,12 @@ func fakeClaudeClient(args []string) int {
 							os.Exit(1)
 						}
 						_ = os.WriteFile(root.path("secret"), []byte(strconv.Itoa(root.generation()+1)), 0o600)
+						root.event("client: renewal saved")
+						// The worker closes the input once the lock is gone, so
+						// the save is announced before that.
+						close(saved)
 						_ = os.Remove(filepath.Join(store, storeRefreshLockOwner))
 						_ = os.Remove(filepath.Join(store, storeRefreshLock))
-						root.event("client: renewal saved")
-						close(saved)
 					}()
 				}
 				_ = os.WriteFile(filepath.Join(config, ".claude.json"), []byte(`{"oauthAccount":`+fakeAccount+`}`), 0o600)

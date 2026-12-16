@@ -3015,6 +3015,30 @@ without a second exchange. The saved capture and global fixture
 credential stayed byte-identical. This repeat used a disposable store
 and made no changes to the scheduled live trial.
 
+#### Codex processes ending during a login renewal
+
+On 2026-12-16, stock Codex CLI 0.177.3 ran with fictional credentials, a
+loopback provider and a sandbox that denied other network access and the real
+Codex home. The fixture accepted a renewal, delayed its answer by 1.5 to 3
+seconds and ended the process before the answer arrived, 12 times per row.
+The other clients then used the same `auth.json`.
+
+| How the process ended | Login on disk |
+|---|---|
+| Input closed just after start | Renewed; the process waited for the answer |
+| Input closed once running | Renewed; the process waited for the answer |
+| `SIGTERM` once running | Renewed; the process waited for the answer |
+| `SIGTERM` just after start | Lost in 12 of 12; the process exited at once |
+| `SIGKILL` | Lost in 12 of 12 |
+
+After a loss the file kept the replaced refresh token, and every client failed
+once the old access token was refused. An idle App Server also renewed on its
+own inside the last five minutes before access expiry, in 3 of 3 runs. No
+answer took longer than 3 seconds, so the 30-second limit Codex's source sets
+on a closed connection was not reached. The provider's behavior was simulated.
+Kae was not part of this trial; its guard is covered by tests with stand-in
+processes.
+
 #### Browser approval on a running Codex App Server
 
 On 2026-12-01, stock Codex 0.172.0 ran in a temporary home with a

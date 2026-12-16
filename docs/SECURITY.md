@@ -420,7 +420,8 @@ from an earlier engine or without an engine identity leave the read
 unavailable. A declared upstream daemon control path indicates a possible
 writer and causes refusal. For a standalone read, kae resolves an existing
 directory, checks that it is distinct from a managed account store and passes
-that directory to the owned Codex subprocess. A dangling or ambiguous path makes the read
+that directory to the guarded Codex subprocess, which
+[finishes a renewal](#concurrency) even when kae stops waiting. A dangling or ambiguous path makes the read
 unavailable. The per-tool lock excludes concurrent kagikae account
 operations. Standalone Codex, desktop clients without a declared control
 path and external logins can access a store outside that lock.
@@ -1049,6 +1050,26 @@ For an idle managed store, the same refresh exchange uses a private stdio
 session with the official executable. The lease excludes managed launches
 and is held until the authentication writer stops, including if the launcher
 exits. A failed persistence check leaves the outcome unconfirmed.
+
+Kae does not stop a Codex App Server that may be renewing a login. The
+provider can have replaced the login before Codex saves it, so ending the
+process between the two [loses the login](ACCEPTANCE.md#codex-processes-ending-during-a-login-renewal).
+The idle renewal and the standalone quota read run under a detached guard that
+holds the leases. When kae stops waiting or exits with a request unanswered,
+the guard keeps the server's input open for 50 more seconds, past the 45
+seconds Codex gives the provider, and then closes it so that the server exits on its own.
+The private work directory stays while the server runs. A server that has not
+exited five minutes after its start is stopped, so that it cannot hold the
+account forever. The guard of a shared App Server sends `SIGTERM` once the last
+client has left and allows it a minute before `SIGKILL`.
+
+These limits do not cover every loss. A shared server still running a turn
+after that minute is killed, whether or not the turn is renewing the login.
+A shared server that never publishes its listener gets `SIGTERM` after five
+minutes, possibly before it handles the signal. Codex 0.177.3 waits 30 seconds
+for the requests of a closed connection, so a provider answer that takes longer
+can be lost when a shared server stops. A machine shutdown, a crash or a signal
+from outside kae ends the server at once.
 
 Default named relogin and explicit prepared approval can apply a browser
 login to a verified managed terminal-local App Server running stock Codex

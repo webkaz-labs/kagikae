@@ -33,6 +33,15 @@
   `--dry-run` only report. A conversation kae cannot judge is a warning. Claude
   results add `results[].account_choice`, and the registry object of `kae
   sessions claude` adds `unreadable_records`. `--force` with `-i` exits `64`.
+- kae no longer cuts off a Codex login renewal, which could sign the account
+  out. An idle renewal (`kae relogin codex <account>`, the watch and the
+  automatic job) waits up to 75 seconds, and a renewal or a standalone
+  `kae quota codex` read that kae stops waiting for, by timeout, Ctrl-C or
+  kae's own exit, is left to finish while the Codex lock stays held. A shared
+  App Server gets a minute instead of three seconds to exit after its last
+  client, and a launch for that account waits up to 75 seconds and says so.
+  Scheduled Codex renewals start up to 30 minutes before access expiry (a
+  quarter of the token's lifetime when that is shorter) instead of five.
 - The automatic Claude job no longer leaves a signed-out login silent. When
   official Claude Code reports the selected login signed out, the pass records
   a provider rejection and goes on to the browser re-login, which waits for

@@ -1254,10 +1254,14 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   app-server with other terminals using the same account and launch
   environment. Kae starts the server on demand. Codex can index saved
   sessions before publishing its listener. Each launch waits up to five
-  minutes for the listener, with a separate 12-second setup-lock wait.
+  minutes for the listener, with a separate setup-lock wait of up to 75
+  seconds.
   Compatible launches can wait for the same starting server, including after
   the first launch is canceled. If no clients remain, the server stops once
   the listener is published or five minutes have elapsed since it started.
+  Kae asks the server to stop and gives it up to a minute to finish, so that
+  a login renewal in flight is saved. A launch for the same account meanwhile
+  waits on the setup lock and says so after five seconds.
   Put an initial prompt after Codex's own `--`, for
   example `kae run codex side -- codex -- "Review this change"`.
   The shared route accepts `--model`, `--no-alt-screen`, and the
@@ -3016,8 +3020,8 @@ The Claude variant can also read the ordinary login deadline.
 What the job does fits in one sentence per tool, which the text status prints.
 For Claude: kae signs each Claude account in again with its own Chrome profile
 from 7 days before its login ends. When approval is needed, it waits for you.
-For Codex: kae renews a Codex login when its access token expires within 5
-minutes, using the account's own Chrome profile when the browser is needed.
+For Codex: kae renews a Codex login up to 30 minutes before its access token
+expires, using the account's own Chrome profile when the browser is needed.
 When approval is needed, it waits for you. The Claude half needs an initialized
 dedicated Chrome profile, as described below.
 
@@ -3256,8 +3260,12 @@ cannot be read, or `automatic` otherwise. These rows describe local evidence whi
 owns the lease. Use `kae relogin --automatic status` to observe the background
 job. The foreground watch runs its own Codex checks when it acquires the lease.
 
-For Codex the watch can renew a verified independent shared-config login when
-its current access token expires within five minutes or has already expired.
+For Codex the watch can renew a verified independent shared-config login from
+30 minutes before its current access token expires, or from the last quarter of
+the token's lifetime when that is shorter, and after it has expired. The
+lifetime runs from the token's issue time to its expiry. When the issue time is
+unreadable, or a quarter of the lifetime is under five minutes, the renewal is
+due five minutes before expiry, when Codex itself renews.
 It uses the running terminal-local App Server if available. If the managed
 store is idle, kae holds its exclusive credential lease and runs a short-lived
 official App Server on standard input and output. A normal managed App Server
@@ -3279,9 +3287,12 @@ the watch restarts or the login changes under the same label. If the record
 cannot be safely read or written, the watch skips the renewal and reports
 `unavailable`. Use [named relogin](#codex-shared-config-relogin) when the
 login needs attention before the watch can retry. Manual relogin and
-browser approval use their own checks and leases. If the Codex checks
-reach their time budget, the next pass starts with the accounts that were
-deferred. An account being recaptured can be absent until the next pass.
+browser approval use their own checks and leases. One pass spends up to 90
+seconds on Codex. It starts an account only while 75 seconds remain, the time
+it waits for one idle renewal, and reports the others as `retry_later`; the
+next pass starts with them. A renewal that outlasts that wait, or that Ctrl-C
+interrupts, is not stopped: the row is `refresh_unconfirmed`, the App Server
+finishes on its own, and the account stays locked until it exits. An account being recaptured can be absent until the next pass.
 
 For Claude the watch checks the saved expiry estimate and reports when a
 re-login is approaching or needed. For the effective Claude Code store, run
@@ -3839,8 +3850,11 @@ even when the account is also used globally or in a bound directory.
   when the saved capture and the ordinary `auth.json` both record
   `login_owner_id`; when either lacks it, the command refuses with `ownership_unverified`
   and `--browser-login prepare` followed by `--browser-login apply` renews the
-  store. The server is stopped before the
-  command releases its lease. If a fresh approval is needed, macOS opens the
+  store. The command waits up to 75 seconds for the renewal. If it is still
+  running then, or you press Ctrl-C, kae leaves the server to finish and save
+  the login, exits `3` with `managed_refresh_unconfirmed` and says to wait two
+  minutes. The server keeps the store's lease and the Codex lock until it exits,
+  so other kae commands for Codex exit `4` meanwhile. If a fresh approval is needed, macOS opens the
   configured Chrome profile and applies the verified login in the same command.
   On macOS, this command and `--browser-login apply` can clear a leftover
   terminal-local reference when its runtime directory is gone and no process
@@ -4168,7 +4182,9 @@ subprocess requires an existing, unambiguous home and an absent App Server
 control path.
 
 Both routes require one matching registered account. Codex may renew its
-login during the request. The command displays the windows once, writes no
+login during the request. The command gives up after 20 seconds, but a
+standalone App Server that has not answered is left to finish any renewal and
+keeps the Codex lock until it exits. The command displays the windows once, writes no
 quota cache or history, and starts no model turn. JSON includes
 `schema_version`, the tool and registered account label, `received_at` on
 the client clock and normalized `windows`, with `resets_at` when known.

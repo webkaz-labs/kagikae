@@ -207,6 +207,8 @@ The [target account workflow](PRODUCT.md#target-account-workflow) defines the
 behavior and acceptance for ordinary and managed launch, quota, re-login and
 switching.
 
+**承認（2026-12-16）:** Codex のログインの更新を kae が途中で打ち切らないようにする（待機中の更新、共有 App Server の停止、利用枠の読み取り）。あわせて、更新を始める時期を Codex 自身より前（期限の 30 分前と、トークンの寿命の一定割合の、短い方）に早める。
+
 ### Batch approval of near-expiry Claude logins
 
 **人の要件（2026-12-15）:** 約 30 日のサインインの上限までは認証が切れないこと。承認は 7 日前から知らせ続け、1 操作で済むこと。

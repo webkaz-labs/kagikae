@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 		saved      bool // the renewed login is on disk despite wantReason
 	}{
 		{name: "due", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
+		{name: "due ahead of codex", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
 		{name: "scheduled failure", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshUnconfirmed, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "cooldown", watch: true, wantStatus: constants.ReloginWatchRetryLater},
 		{name: "ancestor sync failure", watch: true, wantStatus: constants.ReloginWatchUnavailable},
@@ -60,7 +62,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
 			backend := testBackend(t, app)
 			start := app.Now()
-			expires := start.Add(reloginWatchCodexLead)
+			expires := start.Add(5 * time.Minute)
 			if strings.Contains(tc.name, "healthy") {
 				expires = start.Add(time.Hour)
 			}
@@ -68,6 +70,8 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			before := runningCodexLoginFixture(start.Add(-time.Hour), expires, "managed", "fixture-managed")
 			after := runningCodexLoginFixture(start, start.Add(time.Hour), "managed", "fixture-renewed")
 			switch tc.name {
+			case "due ahead of codex":
+				before = withCodexIssueTime(t, runningCodexLoginFixture(start.Add(-time.Hour), start.Add(20*time.Minute), "managed", "fixture-managed"), start.Add(-240*time.Hour))
 			case "copied grant":
 				before = capture
 			case "unknown grant":
@@ -329,6 +333,31 @@ printf '%%s\n' '{"id":5,"result":%s}'
 	}
 	return server + `if IFS= read -r request; then exit 84; fi
 `
+}
+
+// withCodexIssueTime adds an issue time to the tokens of a fixture login.
+func withCodexIssueTime(t *testing.T, login []byte, issued time.Time) []byte {
+	t.Helper()
+	var document map[string]any
+	if err := json.Unmarshal(login, &document); err != nil {
+		t.Fatal(err)
+	}
+	tokens := document["tokens"].(map[string]any)
+	for _, name := range []string{"id_token", "access_token"} {
+		parts := strings.Split(tokens[name].(string), ".")
+		claims, err := base64.RawURLEncoding.DecodeString(parts[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		claims = fmt.Appendf(nil, `{"iat":%d,%s`, issued.Unix(), claims[1:])
+		parts[1] = base64.RawURLEncoding.EncodeToString(claims)
+		tokens[name] = strings.Join(parts, ".")
+	}
+	updated, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return updated
 }
 
 func seedCodexWatchPreparation(t *testing.T, app *App, account string, live, capture []byte, expiry time.Time) {

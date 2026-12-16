@@ -66,6 +66,8 @@ type quotaLogin struct {
 	owner  chatGPTIdentity
 	bearer string
 	expiry int64
+	// issued is the access token's issue time, or 0 when it is unreadable.
+	issued int64
 }
 
 func (login quotaLogin) expiredAt(now time.Time) bool { return login.expiry <= now.Unix() }
@@ -98,7 +100,7 @@ func parseQuotaLogin(payload []byte) (quotaLogin, bool) {
 		strings.ContainsFunc(doc.Tokens.AccountID, invalidUsageHeaderRune) {
 		return quotaLogin{}, false
 	}
-	return quotaLogin{owner: id.Auth.chatGPTIdentity, bearer: doc.Tokens.AccessToken, expiry: bearer.Expiry}, true
+	return quotaLogin{owner: id.Auth.chatGPTIdentity, bearer: doc.Tokens.AccessToken, expiry: bearer.Expiry, issued: bearer.issuedAt()}, true
 }
 
 type quotaTokenClaims struct {
@@ -106,8 +108,19 @@ type quotaTokenClaims struct {
 		chatGPTIdentity
 		Other quotaJSONMembers `json:",embed"`
 	} `json:"https://api.openai.com/auth"`
-	Expiry int64            `json:"exp"`
+	Expiry int64 `json:"exp"`
+	// Issued only tunes the renewal schedule, so a malformed value is not an
+	// error.
+	Issued jsontext.Value   `json:"iat"`
 	Other  quotaJSONMembers `json:",embed"`
+}
+
+func (claims quotaTokenClaims) issuedAt() int64 {
+	var issued int64
+	if claims.Other.hasAlias("iat") || json.Unmarshal(claims.Issued, &issued) != nil {
+		return 0
+	}
+	return issued
 }
 
 func parseQuotaClaims(token string) (quotaTokenClaims, bool) {

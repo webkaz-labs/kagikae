@@ -24,7 +24,6 @@ const (
 	reloginWatchReportLock   = "relogin-watch-report"
 	reloginWatchBusy         = "another kae relogin watcher is already running"
 	reloginWatchInterval     = time.Minute
-	reloginWatchCodexLead    = 5 * time.Minute
 	reloginWatchClaudeBudget = 5 * time.Second
 	// reloginWatchCodexBudget fits one renewal that takes its whole wait after
 	// quick checks of other accounts. A pass starts no account it could not
@@ -477,11 +476,11 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 	var deferred string
 	eligible := func(live []byte) bool {
 		now := app.Now()
-		deadline := (codex.Codex{}).ManagedLoginRefreshDeadline(live)
+		due := (codex.Codex{}).ManagedLoginRefreshStart(live)
 		switch {
-		case deadline.IsZero():
+		case due.IsZero():
 			return false
-		case deadline.After(now.Add(reloginWatchCodexLead)):
+		case due.After(now):
 			row.Status = constants.ReloginWatchNotDue
 			return false
 		}

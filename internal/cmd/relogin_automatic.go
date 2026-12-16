@@ -144,7 +144,7 @@ func (report automaticReloginReport) printCodex() {
 		default:
 			reportf("Automatic login maintenance is on but the background job is not running.")
 		}
-		reportf("kae renews a Codex login when its access token expires within 5 minutes, using the account's own Chrome profile when the browser is needed. When approval is needed, it waits for you.")
+		reportf("kae renews a Codex login up to 30 minutes before its access token expires, using the account's own Chrome profile when the browser is needed. When approval is needed, it waits for you.")
 		printAutomaticChecks(constants.ToolCodex, report.LastChecks)
 	}
 }

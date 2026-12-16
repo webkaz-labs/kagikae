@@ -994,7 +994,8 @@ Overview row offers it, and the re-login guide. The account chosen in Management
 and the one chosen in Overview are the same: opening Management shows the
 Overview selection, and an account chosen in the table becomes the Overview
 selection at once (not while a switch or another operation runs). A switch that
-needs its review brings Overview forward on that review. The details show the account's state as an icon with its word, the
+needs its review brings Overview forward on that review from the Account page;
+on another page, **Review in Overview** at the top shows it. The details show the account's state as an icon with its word, the
 tool's recorded global selection, the current quota windows with an action to
 open history and forecasts in Overview, the switch controls, authentication and
 the projects already read that bind the account. The re-login guide
@@ -1220,7 +1221,7 @@ macOS の「設定」にある「ウィンドウの背景」で、不透明・�
 管理画面と概要は選択中のアカウントを共有します。管理画面を開くと概要で選んだアカウントを表示し、
 表で選んだアカウントはその場で概要でも選択されます（切替などの操作中は選べません）。
 アカウントを選んでも、切替の計画が取り消されるだけで、データの取得や切替は行わず、セッション一覧とそのツールはそのまま残ります。
-行の切替で確認が必要なときは、概要が前に出て確認を開きます。
+行の切替で確認が必要なときは、「アカウント」を表示していれば概要が前に出て確認を開きます。ほかのページでは上端の「概要で確認」から開けます。
 詳細は名前・表と同じ認証の語・全体の選択の記録から始まり、利用枠（いまの期間の棒と、概要で履歴と予測を開く操作）、
 「claude / side を全体に切り替える」、「認証と再ログイン」、「このアカウントを固定した作業先」が続きます。
 各状態はアイコンと語で示し、再ログイン案内の先頭には表と同じ語を表示します。

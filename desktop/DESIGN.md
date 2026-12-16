@@ -940,10 +940,14 @@ account, the selection clears and focus moves to the first remaining row of the
 same tool, or the first row. A row offers the Overview row's switch action
 where the Overview row does (the same eligibility and the same
 `startOverviewSwitch` route and conditions). A switch that needs its review
-brings Overview forward on the review; while a review is open or a preview runs,
-the rows' switch actions are unavailable, and above the table a line says that
-the review is open in Overview with **Review in Overview** (概要で確認), which
-brings it forward. When the re-login
+brings Overview forward on the review while the Account page is shown (hiding
+Management would close another page's work, so another page keeps it and
+shows the notice). While a review is open or a preview runs, the rows' switch
+actions are unavailable and say why (the review in Overview or the preview in
+progress), and a line says that the review is open in Overview with **Review in
+Overview** (概要で確認), which brings it forward: above the account table, or at
+the top of another page. The quota panel's route to Overview waits while that
+review is open. When the re-login
 guide is available for the tool, a re-login guide action, in the warning color where
 the details' key would warn. A Tier 2 row has neither. Beside the details, a
 row leads with its account and its actions on one line, the actions in a column
@@ -961,7 +965,7 @@ re-login demo title their values the same way.
 An account's details lead with a heading of its name, the table's word for its
 login and the tool's recorded global selection, with the Global selection and
 projects disclosure. Panels follow: Quota (the Overview row's meters and values
-for the current windows, and an action that returns to Overview with the
+for the current windows, one window per line beside the table, and an action that returns to Overview with the
 account's details open for history and forecasts), the global switch, Authentication
 and re-login, and Projects bound to this account (the recorded bindings that
 name it, from the bindings Management already read; it reads nothing and says
@@ -1202,10 +1206,11 @@ keeps directory availability visible in the tool directories panel, which shows
 the same tool choice. That choice is Claude or Codex and independent of the
 selected account: an entry from Overview fills in an unset choice with the
 Overview's Claude or Codex filter, Claude when a Claude observation is supplied,
-Codex with a connected CLI, otherwise Claude, and the Sessions entry follows the
-filter as before. Choosing the tool closes that tool's session work and leaves
-the account's switch in place; its groups are panels with a heading each, as on the other
-pages. In an account's details, Global selection and projects explains how
+Codex with a connected CLI, otherwise Claude. The Sessions entry also takes
+the Overview's Claude or Codex filter when one is set. Choosing the tool closes
+that tool's session work and leaves the account's switch in place. A session
+read belongs to the tool and the selected project, not to the selected account.
+Settings' groups are panels with a heading each, as on the other pages. In an account's details, Global selection and projects explains how
 project bindings and running sessions relate to the global selection. The
 refresh action of the tool directories sits at the end of their heading line. Locations and reading time opens the full paths,
 original scope and timestamp. A location shows its source, mode, account and

@@ -1522,10 +1522,12 @@ it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding
 open Codex conversations stay on the previous account after a Codex switch, and
 how to move them, in place of the fixed warning. The switch still goes on.
 
-**Approved (2026-12-16):** for these counts kae reads the current user's process
-list (PID, parent PID, name, start time, whether it has a terminal) and where the
-files and sockets codex has open are. It does not read arguments, environments
-or the content of a conversation. [SECURITY.md](SECURITY.md#process-list) owns
+**Approved (2026-12-16):** kae reads the current user's process list (PID, parent
+PID, name, start time, whether it has a terminal) and where the files and sockets
+codex has open are. It does not read arguments, environments or the content of a
+conversation. The list serves this count and leaves Claude conversations with a
+login of `kae run` out of the check before a switch; the open files and sockets
+serve the Codex count only. [SECURITY.md](SECURITY.md#process-list) owns
 the limits.
 
 ### Approval — external conversation resume (2026-12-10)

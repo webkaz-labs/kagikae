@@ -623,9 +623,9 @@ codex home, and one with a conversation also held
 `sessions/`. The locks name the home. A rollout does not: a `kae run` process had
 its rollouts under the real home's `sessions/`, which its home links, and its
 locks in its own home. The numbered SQLite files of the home (`state_5.sqlite`,
-`logs_2.sqlite`) name it when no lock does. That a terminal which goes through the
-daemon holds no writer lock and no rollout is inferred, not observed; if it did,
-it would count as staying. Compare these names again when codex moves to a new
+`logs_2.sqlite`) name it when no lock does. On the same day one terminal
+(codex-cli 0.177.3) connected to a managed daemon (0.178.0) held no writer lock
+and no rollout, so it did not count; that is a single observation. Compare these names again when codex moves to a new
 minor release: a process none of them fits counts as unknown.
 
 The earlier [old-account refresh check](ACCEPTANCE.md#fifth-part-an-old-account-process-refreshing-its-token)

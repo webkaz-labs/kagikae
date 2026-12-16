@@ -8206,7 +8206,8 @@ account the switch had selected, and kae reported the daemon `restarted`.
 
 On the same machine a build of this count found six terminals staying and one
 with its own login, a `kae run codex`, among seven codex processes with a
-terminal. It ran the count alone, not a switch.
+terminal. It ran the count alone, not a switch. One more terminal, connected to
+a managed daemon 0.178.0, held neither a writer lock nor a rollout.
 
 ## Real-Machine Acceptance (release only)
 

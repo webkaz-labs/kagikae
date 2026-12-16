@@ -587,7 +587,11 @@ the terminal session once the turn ends, then run
      home.
 
    A process on the real home without an open conversation of its own is not
-   counted: it goes through the managed daemon or has not started one. Processes
+   counted: it goes through the managed daemon or has not started one. A
+   `codex --no-daemon` that has not started one is left out although a message sent
+   there still runs on the account it started with; exit it and start codex again.
+   A codex started in a bound directory without the binding's environment counts as
+   having its own login although it uses the real home's. Processes
    without a terminal are not looked at: the managed daemon, the ChatGPT app's
    server and a `codex exec` in the background. Neither are codex's helper
    processes. A `kae run --env codex` counts as staying, because it uses the real
@@ -7292,7 +7296,7 @@ defined in `internal/constants`:
 | Field | Tokens |
 |---|---|
 | `kind` | `daemon` (codex's managed daemon), `desktop_app` (the ChatGPT app, macOS), `session` (codex on a terminal, outside the managed daemon) |
-| `observed` | `absent`, `matches`, `differs`, `unknown`, `present` (the socket exists and a run that cannot restart did not connect to it) (daemon); `running`, or `unknown` when kae could not tell (desktop app, listed only in those two cases); `unknown` (session) |
+| `observed` | `absent`, `matches`, `differs`, `unknown`, `present` (the socket exists and a run that cannot restart did not connect to it) (daemon); `running`, or `unknown` when kae could not tell (desktop app, listed only in those two cases); `present` (a terminal keeps its account), `unknown` (kae could not tell, or did not count) or `absent` (session) |
 | `outcome` | `none` (nothing to do), `planned` (`--dry-run`: would restart or quit), `restarted` (the restart command exited 0 and reported the restart at kae's socket), `restart_unverified` (it exited 0, but its report could not be read or named another socket), `restart_failed`, `restart_pending` (the restart command had not finished at kae's 30 s limit, and kae left it running), `opted_out` (`--no-restart`), `warned` (a warning instead of an action), `declined` (the app prompt answered no), `relaunched`, `relaunch_failed` (the quit was observed, `open -b` failed), `quit_timeout` (the app was still running at the deadline), `quit_denied` (macOS refused permission to control the app), `quit_failed` (the quit request failed for another reason) |
 
 A `daemon` entry is present for every codex result whose switch writes the real

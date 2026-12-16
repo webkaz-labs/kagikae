@@ -1250,8 +1250,13 @@ which governs files kae writes; the daemon's memory is not one of them.
 ### Process list
 
 A shared Claude switch with a running session in the registry, and a switch that
-changes codex's account, read the list of the current user's processes once: on macOS one `kern.proc.uid` sysctl, on Linux
-`/proc/<pid>/stat`. It keeps the PID, the parent PID, the process name and
+changes codex's account, read the list of the current user's processes: on macOS
+one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`, with the `Uid` line of
+`/proc/<pid>/status` when root owns the directory, as for a process that may not
+be dumped. One switch reads the list at most four times: for the check of Claude
+conversations, for its repeat after a wait for Codex turns, for the count of
+codex terminals, and once more when a counted process exited before its files
+were read. A reading keeps the PID, the parent PID, the process name and
 whether the process has a terminal, for at most 16384 processes; a longer or
 unreadable list counts as not read. It never reads an argument or the
 environment of a process, which can hold a prompt or a token. The names and PIDs
@@ -1263,7 +1268,8 @@ count.
 For the count of codex terminals ([CLI.md](CLI.md) § kae use Semantics, step 6)
 kae also reads where the files and sockets of the processes named `codex` with a
 terminal are: the paths of their open descriptors and their working directory,
-not what the files hold. It takes at most 64 processes, with one
+not what the files hold. It takes at most 64 processes, with one, or after such
+an exit two, runs of
 `/usr/sbin/lsof -d '^txt,^mem' -F fn` for their PIDs on macOS and the links
 `/proc/<pid>/fd` and `/proc/<pid>/cwd` on Linux, and stops after two seconds or
 1 MiB of `lsof` output. Those paths hold thread IDs and project directories. They
@@ -1893,5 +1899,6 @@ on 2026-12-10 and is limited to path existence:
 | upstream CLIs | detection, official login flows and `kae run` child execution | inherited stdio and command-specific store/environment; `run --env` exposes selected secrets to the child |
 | `codex app-server daemon restart` | restart codex's managed daemon after a switch changed the account it holds | argv and environment from the adapter; `CODEX_HOME` set to the switched home, never inherited; no credential in argv or environment (§ Resident processes) |
 | `codex app-server daemon version` | `doctor resident_drift`: read the managed daemon's reported status and socket path; enabled by default, as the local acceptance observed that it starts no daemon and answers with IP traffic denied | `CODEX_HOME` set to the real home, never inherited; 5 s deadline; only `status` and `socketPath` are read from its output, and neither is printed (§ Resident processes) |
+| `lsof` (macOS) | count the codex terminals a switch leaves: the open file paths and the working directory of at most 64 processes named `codex` | `/usr/sbin/lsof` with PIDs only in argv; two-second deadline and 1 MiB of output; the paths hold thread IDs and project directories, stay in memory and are never printed (§ Process list) |
 | `osascript` (macOS) | ask whether the ChatGPT app is running; quit it with consent | fixed script per allowlisted bundle id; with exit 0, stdout `true` means running, and `false` or `absent` (the app is not installed) not running; anything else means kae cannot tell, and it then acts on nothing; stderr is localized, so the only things read from it are the Apple Events error numbers `-1743` (automation not permitted) and `-1712` (the quit request timed out; kae keeps waiting) (§ Resident processes) |
 | `open -b` (macOS) | relaunch the ChatGPT app after its quit was observed | allowlisted bundle id only, through `runner.Launch` |

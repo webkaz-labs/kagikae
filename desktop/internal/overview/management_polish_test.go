@@ -475,8 +475,10 @@ func TestReloginGuideLeadsWithTheTableWord(t *testing.T) {
 		// A verdict that is the leading word is not said twice.
 		{key: "claude/side", absent: saved},
 		// A missing verdict is one sentence, not a subject and the sentence.
-		{key: "claude/delta", empty: true, support: []func(*App, Account) string{func(a *App, _ Account) string { return a.text("reloginVerdictMissing") }},
-			absent: func(a *App, _ Account) string { return a.text("authSnapshot") + ": " + a.text("reloginVerdictMissing") }},
+		{
+			key: "claude/delta", empty: true, support: []func(*App, Account) string{func(a *App, _ Account) string { return a.text("reloginVerdictMissing") }},
+			absent: func(a *App, _ Account) string { return a.text("authSnapshot") + ": " + a.text("reloginVerdictMissing") },
+		},
 	} {
 		a := accountsTableApp(t)
 		tool, name, _ := strings.Cut(tc.key, "/")

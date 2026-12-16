@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `kae app open codex <account>` opens the ChatGPT app with another saved codex
+  account beside the regular one (macOS). The app gets a copy of the saved login
+  without its refresh token, so no browser approval is needed, and keeps its own
+  conversations and settings. `kae relogin --watch` and the automatic job keep the
+  copy of an open app current. `kae app list` shows these apps, `kae app rm codex
+  <account>` deletes one with its conversations on this Mac, and `kae app open codex`
+  opens the regular app, which the Dock may not do while another one runs. While such
+  an app runs, `kae use`, `kae add` and `kae rollback` neither quit nor relaunch
+  ChatGPT and warn instead. `kae account rm` refuses an account that has an app, a
+  codex command typed in a terminal inside such an app exits `10`, and `kae doctor` reports
+  `chatgpt_app`.
+- A codex capture no longer replaces a saved login that can be renewed with one that
+  has no refresh token. It exits `10` and keeps the saved login.
+- The note after Ctrl-C in `kae relogin --watch` says that Codex usually finishes
+  within two minutes; it can take longer.
 - Removed: `kae mise shared-login`, `kae completion <shell> --shared-login` and
   `kae run --current`. Start `claude` and `codex` by name: `claude` follows
   `kae use`, and so does `codex` while its `daemon_auto_start` is on. A Codex

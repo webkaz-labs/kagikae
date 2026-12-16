@@ -2393,6 +2393,40 @@ out one whose removal is unfinished, which the text output and `kae doctor` name
 `kae app rm` reports `removed` and `size_bytes`. No report carries a token, an email
 address or a path.
 
+One example of each:
+
+<!-- schema: #/$defs/app_open_report -->
+```json
+{
+  "schema_version": 1,
+  "dry_run": false,
+  "tool": "codex",
+  "account": "side",
+  "already_running": false,
+  "login_copy": "created",
+  "access_expires_at": "2026-12-20T01:23:45Z",
+  "config": "copied",
+  "warnings": []
+}
+```
+
+<!-- schema: #/$defs/app_list_report -->
+```json
+{
+  "schema_version": 1,
+  "apps": [
+    {"tool": "codex", "account": "side", "running": true, "login": "copy",
+     "access_expires_at": "2026-12-20T01:23:45Z", "size_bytes": 188000000}
+  ]
+}
+```
+
+<!-- schema: #/$defs/app_rm_report -->
+```json
+{"schema_version": 1, "dry_run": false, "tool": "codex", "account": "side",
+ "removed": true, "size_bytes": 188000000}
+```
+
 ## kae account Semantics
 
 `kae account rm <tool> <account>` deletes a captured account: its snapshot

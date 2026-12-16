@@ -73,13 +73,32 @@ func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, err
 // codexAppConfig is the user's config.toml without the settings the ChatGPT app
 // writes with paths of its own Codex home: its Computer Use notifier, three
 // variables of its node_repl server and the marketplaces it unpacks there. The
-// app adds its own again. sqlite_home goes too: prepareCodexAppHome names the
-// app's own. Everything else, the user's own notify included, stays.
+// app adds its own again. sqlite_home goes too: writeConfig names the app's own.
+// Everything else, the user's own notify included, stays. A UTF-8 byte order mark
+// goes, because TOML takes one only at the start and kae writes a line before this
+// content.
 func codexAppConfig(content []byte) ([]byte, error) {
+	content = bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
 	keys, err := codexAppOwnKeys(content)
 	if err != nil || len(keys) == 0 {
 		return content, err
 	}
+	edited, err := codexAppConfigWithout(content, keys)
+	if err != nil {
+		return nil, err
+	}
+	left, err := codexAppOwnKeys(edited)
+	if err != nil {
+		return nil, err
+	}
+	if len(left) > 0 {
+		return nil, l10n.Errorf("kae could not leave out %s", parser.Key(left[0]).String())
+	}
+	return edited, nil
+}
+
+// codexAppConfigWithout is content without keys.
+func codexAppConfigWithout(content []byte, keys [][]string) ([]byte, error) {
 	document, err := tomledit.Parse(bytes.NewReader(content))
 	if err != nil {
 		return nil, patch.RedactTOMLEditError(err, content)
@@ -90,13 +109,6 @@ func codexAppConfig(content []byte) ([]byte, error) {
 	var edited bytes.Buffer
 	if err := tomledit.Format(&edited, document); err != nil {
 		return nil, err
-	}
-	left, err := codexAppOwnKeys(edited.Bytes())
-	if err != nil {
-		return nil, err
-	}
-	if len(left) > 0 {
-		return nil, l10n.Errorf("kae could not leave out %s", parser.Key(left[0]).String())
 	}
 	return edited.Bytes(), nil
 }
@@ -168,7 +180,7 @@ func (h codexAppHome) configWrite(settings codexAppSettings) constants.AppConfig
 // prepareCodexAppHome gives an app that is not running the user's current
 // settings. It copies config.toml only when the user's changed, because the app
 // writes to its own copy; the copy it replaces is kept once, as
-// config.toml.previous.
+// config.toml.previous. A copy it keeps still gets the home's present path.
 func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, settings codexAppSettings) (constants.AppConfigWrite, error) {
 	root, err := openCodexRoot(home.home())
 	if err != nil {
@@ -184,20 +196,44 @@ func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, set
 		return "", err
 	}
 	if home.configWrite(settings) == constants.AppConfigKept {
-		return constants.AppConfigKept, nil
+		return constants.AppConfigKept, home.keepSQLiteHome(root)
 	}
 	if err := root.Rename(codexSharedConfigFile, codexAppPreviousConfig); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	// Codex keeps its conversation database in sqlite_home, and a value here
-	// outranks the CODEX_SQLITE_HOME that a login shell can still give the app.
-	content, err := toml.Marshal(map[string]string{"sqlite_home": home.home()})
-	if err != nil {
-		return "", err
-	}
-	if err := patch.WriteFileAtomicRoot(root, codexSharedConfigFile, append(content, settings.content...), 0o600); err != nil {
+	if err := home.writeConfig(root, settings.content); err != nil {
 		return "", err
 	}
 	home.record.ConfigDigest = settings.digest
 	return constants.AppConfigCopied, home.save()
+}
+
+// writeConfig writes content, which has no sqlite_home, as the app's config.toml.
+// Codex keeps its conversation database in sqlite_home, and a value here outranks
+// the CODEX_SQLITE_HOME that a login shell can still give the app.
+func (h codexAppHome) writeConfig(root *os.Root, content []byte) error {
+	own, err := toml.Marshal(map[string]string{"sqlite_home": h.home()})
+	if err != nil {
+		return err
+	}
+	return patch.WriteFileAtomicRoot(root, codexSharedConfigFile, append(own, content...), 0o600)
+}
+
+// keepSQLiteHome gives the app's own config.toml the home's present path, which
+// changes with the data directory, and leaves the app's other settings as they are.
+func (h codexAppHome) keepSQLiteHome(root *os.Root) error {
+	content, err := root.ReadFile(codexSharedConfigFile)
+	if err != nil {
+		return err
+	}
+	var config struct {
+		SQLiteHome string `toml:"sqlite_home"`
+	}
+	if _, err := toml.Decode(string(content), &config); err == nil && config.SQLiteHome == h.home() {
+		return nil
+	}
+	if content, err = codexAppConfigWithout(content, [][]string{{"sqlite_home"}}); err != nil {
+		return l10n.Errorf("prepare the app's settings from %s: %w", filepath.Join(h.home(), codexSharedConfigFile), err)
+	}
+	return h.writeConfig(root, content)
 }

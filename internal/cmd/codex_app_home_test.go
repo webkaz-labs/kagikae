@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -190,6 +191,7 @@ func TestCodexAppConfigLeavesOutOnlyWhatTheAppWrites(t *testing.T) {
 	}{
 		"the user's own notify": {in: "notify = [\"/usr/local/bin/my-notify\"]\n"},
 		"nothing to leave out":  {in: "model = 'x'   # spacing kept\n"},
+		"byte order mark":       {in: "\xef\xbb\xbfmarketplaces.x.source = \"/h/.tmp/bundled-marketplaces/x\"\nmodel = \"x\"\n", want: table{"model": "x"}},
 		"inline table": {
 			in:   "[mcp_servers.node_repl]\nenv = { CODEX_HOME = \"/a\", NODE_REPL_TRUSTED_SERVICES = \"c\", KEPT = \"b\" }\n",
 			want: keptEnv,
@@ -260,6 +262,33 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 	if got := prepare(); got != constants.AppConfigKept || !strings.Contains(readFile(t, private), "wrote = true") {
 		t.Fatalf("unchanged settings = %s", got)
 	}
+	// The data directory moves, and the app's own changes stay.
+	moved := filepath.Join(app.Env.Home, "moved")
+	if err := os.Rename(app.Paths.DataDir, moved); err != nil {
+		t.Fatal(err)
+	}
+	app.Paths.DataDir = moved
+	home = onlyCodexAppHome(t, app)
+	private = filepath.Join(home.home(), codexSharedConfigFile)
+	if got := prepare(); got != constants.AppConfigKept || !strings.Contains(home.home(), "/moved/") || !strings.Contains(readFile(t, private), "wrote = true") {
+		t.Fatalf("settings after the move = %s in %s", got, home.home())
+	}
+	if _, err := toml.Decode(readFile(t, private), &written); err != nil || written.SQLiteHome != home.home() {
+		t.Errorf("sqlite_home after the move = %+v, %v", written, err)
+	}
+	if _, err := os.Lstat(private + ".previous"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the move kept a previous config.toml: %v", err)
+	}
+	// A byte order mark at the start of the user's file does not end up inside.
+	writeFile(t, config, "\xef\xbb\xbf"+codexAppFixtureConfig)
+	if got := prepare(); got != constants.AppConfigCopied {
+		t.Fatalf("settings with a byte order mark = %s", got)
+	}
+	written.Model = ""
+	if _, err := toml.Decode(readFile(t, private), &written); err != nil || written.SQLiteHome != home.home() || written.Model != "fixture-model" {
+		t.Errorf("settings with a byte order mark = %+v, %v", written, err)
+	}
+	writeFile(t, private, readFile(t, private)+"\n[app]\nwrote = true\n")
 	writeFile(t, config, codexAppFixtureConfig+"\n[added]\nby = \"user\"\n")
 	if got := prepare(); got != constants.AppConfigCopied {
 		t.Fatalf("changed settings = %s", got)

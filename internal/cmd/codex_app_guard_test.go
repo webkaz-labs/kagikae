@@ -115,6 +115,22 @@ func TestCommandsRefuseTheCodexHomeOfAnApp(t *testing.T) {
 	runner.Default = noSubprocess{t}
 	t.Cleanup(func() { runner.Default = fails })
 
+	refused := func(t *testing.T, codexHome string, args []string) {
+		t.Helper()
+		inside := testAppAtHome(outside.Env.Home, map[string]string{"CODEX_HOME": codexHome})
+		inside.Config = outside.Config
+		code, stdout, stderr := captureBoth(t, func() int { return root(args, func(string) *App { return inside }) })
+		mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
+		if !strings.Contains(stderr, "outside that app") {
+			t.Errorf("stderr = %q", stderr)
+		}
+		if got := snapshotPayload(t, outside, testBackend(t, outside), constants.ToolCodex, "side"); got != saved {
+			t.Error("the saved login changed")
+		}
+		if got := readFile(t, filepath.Join(codexHome, codexSharedAuthFile)); got != login {
+			t.Error("the app's login changed")
+		}
+	}
 	for _, args := range [][]string{
 		{"use", "codex", "side"},
 		{"use", "codex", "side", "--dry-run"},
@@ -133,21 +149,7 @@ func TestCommandsRefuseTheCodexHomeOfAnApp(t *testing.T) {
 		{"relogin", "codex", "side", "--verify-browser"},
 		{"run", "-s", "codex", "side", "--", "true"},
 	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			inside := testAppAtHome(outside.Env.Home, map[string]string{"CODEX_HOME": home.home()})
-			inside.Config = outside.Config
-			code, stdout, stderr := captureBoth(t, func() int { return root(args, func(string) *App { return inside }) })
-			mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
-			if !strings.Contains(stderr, "outside that app") {
-				t.Errorf("stderr = %q", stderr)
-			}
-			if got := snapshotPayload(t, outside, testBackend(t, outside), constants.ToolCodex, "side"); got != saved {
-				t.Error("the saved login changed")
-			}
-			if got := readFile(t, filepath.Join(home.home(), codexSharedAuthFile)); got != login {
-				t.Error("the app's login changed")
-			}
-		})
+		t.Run(strings.Join(args, " "), func(t *testing.T) { refused(t, home.home(), args) })
 	}
 
 	for _, args := range [][]string{
@@ -170,6 +172,56 @@ func TestCommandsRefuseTheCodexHomeOfAnApp(t *testing.T) {
 	}
 	if inside.kaeManagedHomeKind(home.home()) != "" || inside.realToolHome(constants.ToolCodex) != filepath.Join(outside.Env.Home, ".codex") {
 		t.Error("the app home counts as a bound directory or as the user's own Codex home")
+	}
+
+	// The apps moved to another disk behind a link while one of them ran.
+	root := outside.Paths.AppHomeRoot(constants.ToolCodex)
+	moved := moveBehindLink(t, root)
+	for _, args := range [][]string{
+		{"use", "codex", "side"},
+		{"add", "--no-login", "codex", "alt"},
+		{"relogin", "codex", "side"},
+	} {
+		t.Run("behind a link: "+strings.Join(args, " "), func(t *testing.T) {
+			refused(t, filepath.Join(moved, filepath.Base(home.dir), codexAppHomeDir), args)
+		})
+	}
+}
+
+// moveBehindLink moves dir away, leaves a link in its place and returns where it
+// went.
+func moveBehindLink(t *testing.T, dir string) string {
+	t.Helper()
+	away, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(away, filepath.Base(dir))
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, dir); err != nil {
+		t.Fatal(err)
+	}
+	return moved
+}
+
+// TestAppHomesBehindALinkAreRefused: kae creates no app home below a link, so it
+// uses none there either, and cannot say that none of them runs.
+func TestAppHomesBehindALinkAreRefused(t *testing.T) {
+	for _, linked := range []string{"apps", "apps/codex"} {
+		t.Run(linked, func(t *testing.T) {
+			app, chatGPT := codexAppFixture(t)
+			createTestCodexAppHome(t, app, "side")
+			moveBehindLink(t, filepath.Join(app.Paths.DataDir, linked))
+			for _, args := range [][]string{{"list"}, {"open", "codex", "side"}, {"open", "codex", "side", "--dry-run"}, {"rm", "codex", "side", "--yes"}} {
+				code, stdout, stderr := runApp(t, app, args...)
+				mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
+			}
+			if len(chatGPT.opens) != 0 || len(app.runningCodexApps()) == 0 {
+				t.Errorf("%d opens, running apps %v", len(chatGPT.opens), app.runningCodexApps())
+			}
+		})
 	}
 }
 

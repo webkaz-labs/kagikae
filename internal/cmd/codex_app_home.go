@@ -66,17 +66,25 @@ func (app *App) acquireCodexAppLock(account string) (*lock.Lock, error) {
 
 // codexAppDirs lists the app homes by directory without reading their records,
 // so a check that must not miss a running app does not depend on one. A
-// directory kae did not name is not listed.
+// directory kae did not name is not listed. Below the data directory no link is
+// followed, as in createCodexAppHome.
 func (app *App) codexAppDirs() ([]string, error) {
-	root := app.Paths.AppHomeRoot(constants.ToolCodex)
-	entries, err := os.ReadDir(root)
+	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	root, err = filepath.EvalSymlinks(root)
+	root := app.codexSharedPathAt(data, app.Paths.AppHomeRoot(constants.ToolCodex))
+	for _, dir := range []string{filepath.Dir(root), root} {
+		if _, err := codexSharedEntry(dir, true, false); errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
 	}

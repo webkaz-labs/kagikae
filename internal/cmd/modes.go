@@ -319,7 +319,10 @@ func (app *App) isKaeManagedHomeOverride(dir string) bool {
 // terminal or agent inside that app inherits as CODEX_HOME.
 func (app *App) isCodexAppHome(dir string) bool {
 	root := app.Paths.AppsDir()
-	return managedRootRelative(dir, root) != "" || relativePathWithinResolvedRoot(dir, root) != ""
+	return managedRootRelative(dir, root) != "" || relativePathWithinResolvedRoot(dir, root) != "" ||
+		// The tool's directory can be a link of its own, which kae app refuses but an
+		// app opened before may still run from.
+		relativePathWithinResolvedRoot(dir, app.Paths.AppHomeRoot(constants.ToolCodex)) != ""
 }
 
 // refuseInsideCodexApp refuses a command that would act on codex's login from a

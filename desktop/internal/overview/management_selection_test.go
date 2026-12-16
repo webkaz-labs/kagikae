@@ -866,6 +866,8 @@ func TestManagementPurposeEntry(t *testing.T) {
 		}{
 			{"settings", "system", "managementSettings", true, "settings"},
 			{"sessions-open", "sessionsRead", "sessionsAction", false, "sessions-open"},
+			// A first Sessions entry with no filter and a connected CLI opens Codex.
+			{"sessions-first", "sessionsRead", "sessionsAction", false, "sessions-open"},
 			{"manage", "refreshProject", "management", false, paletteButtonKey},
 			{"accounts-open", "codex side", "management", true, paletteButtonKey},
 			{"detail-manage", "codex side", "management", true, "detail-manage"},
@@ -884,6 +886,12 @@ func TestManagementPurposeEntry(t *testing.T) {
 				case "sessions-open":
 					a.chooseFilter("codex")
 					a.requestSessions()
+				case "sessions-first":
+					a.ManagementTool = ""
+					a.requestSessions()
+					if a.managementTool() != "codex" {
+						t.Fatal("a first Sessions entry with a connected CLI did not open Codex", a.managementTool())
+					}
 				case "manage":
 					a.requestManagement(managementProject)
 				case "accounts-open":
@@ -913,7 +921,7 @@ func TestManagementPurposeEntry(t *testing.T) {
 				if entry.focused && !tt.Focused(action) {
 					t.Fatalf("%s did not focus %q", origin, action)
 				}
-				if a.ManagementAccount != "codex/side" && origin != "sessions-open" {
+				if a.ManagementAccount != "codex/side" {
 					t.Fatal("the entry did not open the account selected in Overview", a.ManagementAccount)
 				}
 				t.Logf("%s width=%d action y=%.1f bottom=%.1f", origin, width, node.Bounds.Y, node.Bounds.Y+node.Bounds.H)

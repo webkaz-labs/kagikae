@@ -649,9 +649,7 @@ func TestSessionObservationExpiryPublishesAndRejectsSupersededTimer(t *testing.T
 }
 
 func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
-	// The session list is independent of the selected account, so choosing
-	// one is not among the changes that reject a read.
-	for _, change := range []string{"project", "tool", "demo", "close", "apply", "source"} {
+	for _, change := range []string{"account", "project", "tool", "demo", "close", "apply", "source"} {
 		t.Run(change, func(t *testing.T) {
 			updates := make(chan func(), 4)
 			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -688,6 +686,14 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 				receiveUpdate(t, updates)()
 			}
 			late()
+			if change == "account" {
+				// The list does not depend on the selected account: the read
+				// completes, leaving nothing loading.
+				if a.sessions == nil || a.sessionLoading || a.sessionCancel != nil {
+					t.Fatal("an account choice left the session read loading or dropped its result")
+				}
+				return
+			}
 			if a.sessions != nil || a.sessionLoading || wait {
 				t.Fatal("late callback crossed request/source/Apply/Close generation")
 			}

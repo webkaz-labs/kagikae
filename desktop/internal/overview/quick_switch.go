@@ -53,6 +53,16 @@ func (a *App) switchPreviousRow(row Account) bool {
 	return a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name
 }
 
+// rowSelectionLabel is the label of a row's recorded global selection and
+// whether the row shows one; during a switch the previous account keeps it.
+func (a *App) rowSelectionLabel(row Account) (string, bool) {
+	marked, _, _ := a.rowGlobalMark(row)
+	if a.switchPreviousRow(row) {
+		return a.text("quickSwitchPrevious"), marked
+	}
+	return a.activeLabel(row), marked
+}
+
 // rowGlobalMark is how a row shows the recorded global selection: whether it
 // is marked, whether that selection is in effect, and its mode. During a
 // switch the previous account keeps its mark.
@@ -135,9 +145,13 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 		return
 	}
 	a.openQuickSwitchReview()
-	if a.quickSwitchFromManagement {
+	// Bringing Overview forward hides Management, which closes the work of a
+	// page in progress; only the account page, where the switch started and
+	// nothing else is open, gives way. Elsewhere the page shows the notice.
+	if a.quickSwitchFromManagement && a.managementSection == managementAccount && !a.managementReloginGuide {
 		a.showQuickSwitchReviewInOverview()
 	}
+	a.quickSwitchFromManagement = false
 	if desktopRunning {
 		a.quickSwitchTarget.KeepDesktop = false
 		a.previewSwitch()

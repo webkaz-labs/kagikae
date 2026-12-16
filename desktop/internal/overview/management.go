@@ -294,6 +294,7 @@ func (a *App) requestSessions() {
 	if a.Manage == nil || !a.managementEnabled() {
 		return
 	}
+	a.ensureManagementTool()
 	a.adoptOverviewAccount()
 	// The Overview's Claude or Codex filter leads; otherwise the page keeps its
 	// own tool choice (managementTool).
@@ -351,9 +352,9 @@ func (a *App) RestoreManagementFocus() {
 		// control.
 		a.focusTarget = "account:" + a.selected
 	}
-	if detail := a.managementOverviewDetail; detail != "" {
-		// Overview leaves its outlook, switch review and re-login list for the
-		// account's details.
+	if detail := a.managementOverviewDetail; detail != "" && !a.quickSwitchOpen {
+		// Overview leaves its outlook and re-login list for the account's
+		// details; an open switch review stays (the action waits for it).
 		a.managementOverviewDetail = ""
 		a.revealManagementReloginAccount(detail)
 		if a.selected == detail {
@@ -370,6 +371,7 @@ func (a *App) RestoreManagementFocus() {
 			a.focusTarget = a.reloginGuideFocus(key)
 		}
 	}
+	a.managementOverviewDetail = ""
 	a.reloginGuideOrigin = reloginFromOverview
 	a.managementOrigin = ""
 }
@@ -817,6 +819,10 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		activeTab.Controls(panel)
 		panel.Children(func() {
+			if a.managementSection != managementAccount || a.managementReloginGuide {
+				// A review started from the account table waits in Overview.
+				ui.Box(c).FillWidth().Padding(0, t.Space(3), t.Space(1)).Children(func() { a.managementQuickSwitchNotice(c) })
+			}
 			if (a.managementSection != managementAccount || a.managementReloginGuide) && (a.switchApplying || a.switchResult != nil) {
 				label := "switchLast"
 				if a.switchApplying {

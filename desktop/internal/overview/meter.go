@@ -369,13 +369,19 @@ func overviewMissingPeriods(row Account, windows []Window, now time.Time) []stri
 }
 
 func (a *App) overviewMeters(c *ui.Context, row Account, now time.Time) {
+	a.overviewMetersIn(c, row, now, 2)
+}
+
+// overviewMetersIn draws the Overview row's meters in at most maxColumns
+// columns, for a narrower place that shows the same values.
+func (a *App) overviewMetersIn(c *ui.Context, row Account, now time.Time, maxColumns int) {
 	t := c.Theme()
 	periods, empty, hint := a.overviewPeriods(row, now)
 	if empty != "" {
 		ui.Text(c, empty).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(hint)
 		return
 	}
-	columns := 2
+	columns := maxColumns
 	if c.Preferences().TextScale > 1 || len(periods) == 1 {
 		columns = 1
 	}

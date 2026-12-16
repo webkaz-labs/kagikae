@@ -164,6 +164,14 @@ func (a *App) readHerdrAfterManagedFailure(generation uint64) {
 	a.readSessions()
 }
 
+// sessionScope is what a session read belongs to: its tool and the selected
+// project. The list does not depend on the selected account.
+func (a *App) sessionScope() managementScope {
+	scope := a.managementScope()
+	scope.Account = ""
+	return scope
+}
+
 func (a *App) readSessions() {
 	if !a.canReadSessions() {
 		return
@@ -180,7 +188,7 @@ func (a *App) readSessions() {
 	if a.SessionWaitChanged != nil {
 		a.SessionWaitChanged(false)
 	}
-	generation, scope, source := a.sessionGeneration, a.managementScope(), a.sessionSource
+	generation, scope, source := a.sessionGeneration, a.sessionScope(), a.sessionSource
 	expectedID := a.herdrExpectedSessionID
 	reader, publish := a.Reader, a.Publish
 	done := make(chan struct{})
@@ -197,7 +205,7 @@ func (a *App) readSessions() {
 		// Close waits for subprocess IO, never for a synchronous main-thread publisher.
 		close(done)
 		publish(func() {
-			if a.closed || ctx.Err() != nil || generation != a.sessionGeneration || source != a.sessionSource || scope != a.managementScope() || !a.managementIsCLI() {
+			if a.closed || ctx.Err() != nil || generation != a.sessionGeneration || source != a.sessionSource || scope != a.sessionScope() || !a.managementIsCLI() {
 				return
 			}
 			if !a.managementWindowPresented() {

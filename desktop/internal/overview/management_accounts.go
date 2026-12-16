@@ -47,7 +47,7 @@ func (a *App) accountsDeadline(row Account) (by time.Time, ok bool) {
 // by a card's parts. The pieces are built once per row.
 type accountsRowView struct {
 	row                                        Account
-	inspected                                  bool
+	inspected, marked                          bool
 	identity, state, deadline, active, actions func()
 	// identityBeside is the account cell beside the details, which carries
 	// the global selection that the table there has no column for.
@@ -61,14 +61,15 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 	for _, row := range visible(a.Accounts, "") {
 		word, warn := a.accountAuthWord(row)
 		by, hasDeadline := a.accountsDeadline(row)
-		v := accountsRowView{row: row, inspected: row.key() == inspected}
+		selection, marked := a.rowSelectionLabel(row)
+		v := accountsRowView{row: row, inspected: row.key() == inspected, marked: marked}
 		v.identity = func() {
 			a.accountsSelectControl(c, row, v.inspected)
 		}
 		v.identityBeside = func() {
 			a.accountsSelectControl(c, row, v.inspected)
-			if globalMarked(row) {
-				ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			if marked {
+				ui.Text(c, selection).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			}
 		}
 		v.state = func() {
@@ -82,8 +83,8 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 			timedText(c, shortTime(by), exactTime(by)).FontSize(t.Rem(.8))
 		}
 		v.active = func() {
-			if globalMarked(row) {
-				ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.8))
+			if marked {
+				ui.Text(c, selection).FontSize(t.Rem(.8))
 			}
 		}
 		v.actions = func() {
@@ -110,8 +111,14 @@ func (a *App) accountsSelectControl(c *ui.Context, row Account, selected bool) {
 	t := c.Theme()
 	key := accountsSelectKey(row.key())
 	label := row.Tool + " " + row.Name
-	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(a.text("accountInspect")).AccessSelected(selected).
-		Disabled(a.mutationRunning()).
+	help, blocked := a.text("accountInspect"), ""
+	if a.mutationRunning() {
+		// A running operation keeps the account its progress belongs to.
+		blocked = a.quickSwitchDisabledReason()
+		help = a.joinParts(help, blocked)
+	}
+	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(help).AccessSelected(selected).
+		Disabled(a.mutationRunning()).Description(blocked).
 		Padding(t.Space(.5), t.Space(.75)).Margin(-t.Space(.5), -t.Space(.75)).Radius(t.Radius).
 		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.selectManagementAccount(row.key(), managementAccountSplit(c)) })
@@ -137,10 +144,11 @@ func (a *App) selectManagementAccount(key string, split bool) {
 	a.SetManagementAccount(key)
 	a.revealOverviewAccount(key)
 	a.managementFocusTarget = accountsSelectKey(key)
+	// Only a page without room for both replaces the table, so a choice
+	// beside the details keeps the row when the window narrows, whatever
+	// entry opened the details before.
+	a.managementAccountDetail = !split
 	if !split {
-		// Only a page without room for both replaces the table, so a
-		// choice beside the details keeps the row when the window narrows.
-		a.managementAccountDetail = true
 		a.managementScroll = ui.ScrollState{}
 		a.managementFocusTarget = managementAccountHeadingKey(key)
 	}
@@ -180,10 +188,14 @@ func (a *App) accountsSwitchAction(c *ui.Context, row Account) {
 	}
 	label := a.quickSwitchActionLabel(target)
 	reason := a.quickSwitchDisabledReason()
-	if reason == "" && (a.quickSwitchTarget != nil || a.switchPreviewing) {
-		// Another switch is under review or being previewed; a second one must
-		// not replace it unseen.
+	// Another switch under review or being previewed must not be replaced
+	// unseen; the reason says which.
+	switch {
+	case reason != "":
+	case a.quickSwitchTarget != nil && a.quickSwitchOpen:
 		reason = a.text("quickSwitchInOverview")
+	case a.quickSwitchTarget != nil || a.switchPreviewing:
+		reason = a.text("switchPreviewing")
 	}
 	a.quickSwitchActionButton(actionButton(c.Key(key), "mark", label, false), label, reason,
 		&a.managementFocusTarget, key, func() { a.startManagementRowSwitch(row.key()) })
@@ -344,7 +356,7 @@ func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
 				tableCardPart(c, 0, v.identity)
 				tableCardPart(c, 1, v.state)
 				tableCardPart(c, 2, func() { tableCardTitled(c, a.text("accountsColumnDeadline"), v.deadline) })
-				if globalMarked(v.row) {
+				if v.marked {
 					tableCardPart(c, 3, func() { tableCardTitled(c, a.text("accountsColumnActive"), v.active) })
 				}
 				tableCardPart(c, 4, v.actions)
@@ -415,14 +427,24 @@ func (a *App) managementAccountHeading(c *ui.Context, row Account) {
 func (a *App) managementAccountQuota(c *ui.Context, row Account) {
 	t := c.Theme()
 	a.managementPanel(c, "clock", a.text("accountQuotaTitle"), t.TextMuted, func() {
-		a.overviewMeters(c, row, a.Now())
+		// Beside the table the details are narrow, so each window takes a line.
+		columns := 2
+		if managementAccountSplit(c) {
+			columns = 1
+		}
+		a.overviewMetersIn(c, row, a.Now(), columns)
 		if a.ReturnOverview == nil {
 			return
 		}
 		key := "account-quota-overview:" + row.key()
-		actionButton(c.Key(key), "activity", a.text("accountQuotaHistory"), true).AlignSelf(ui.Start).
-			FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).OnClick(func() {
-			if a.ReturnOverview == nil {
+		// Overview's open switch review stays until the person leaves it.
+		reviewing := a.quickSwitchTarget != nil && a.quickSwitchOpen
+		history := actionButton(c.Key(key), "activity", a.text("accountQuotaHistory"), true).AlignSelf(ui.Start).Disabled(reviewing)
+		if reviewing {
+			history.Description(a.text("quickSwitchInOverview")).Tooltip(a.text("quickSwitchInOverview"))
+		}
+		history.FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+			if a.ReturnOverview == nil || a.quickSwitchOpen {
 				return
 			}
 			a.managementOverviewDetail = row.key()

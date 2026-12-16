@@ -907,10 +907,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	update := a.quotaRowUpdate(row, now)
 	indicator := update.text(a.separator())
 	marked, effective, mode := a.rowGlobalMark(row)
-	selectionLabel := a.activeLabel(row)
-	if a.switchPreviousRow(row) {
-		selectionLabel = a.text("quickSwitchPrevious")
-	}
+	selectionLabel, _ := a.rowSelectionLabel(row)
 	if marked {
 		label = a.joinParts(label, selectionLabel)
 	}

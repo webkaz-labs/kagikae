@@ -496,3 +496,57 @@ func managementAccountSplitAt(width int, scale float32) bool {
 	tt.Frame()
 	return split
 }
+
+func TestManagementAccountsDetailEntryThenWideChoiceKeepsFocusWhenNarrowed(t *testing.T) {
+	a := accountsTableApp(t)
+	a.Manage = func() {}
+	a.requestManagementFor(managementAccount, "claude/main", "detail-manage")
+	tt := ui.NewTester(a.ManagementView, 820, 2200)
+	if err := tt.Click("codex side"); err != nil || !tt.Focused("codex side") {
+		t.Fatal("choosing beside the details did not keep the row's focus", err)
+	}
+	tt.SetSize(450, 2200)
+	tt.Frame()
+	if !tt.HasText(a.text("accountsTableTitle")) || !tt.Focused("codex side") || a.managementAccountDetail {
+		t.Fatal("the entry's details replaced the table after a choice beside them", tt.Texts())
+	}
+}
+
+func TestManagementToolChoiceKeepsTheAccountsSwitchPlan(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("choosing a tool invoked the CLI")
+		return runner.ReadResult{}, errRead
+	})
+	target, ok := a.switchTarget()
+	if !ok {
+		t.Fatal("missing management target")
+	}
+	plan := &switchOutcome{Target: target, Confirmed: true}
+	a.switchPlan = plan
+	a.setManagementTool("claude")
+	if a.switchPlan != plan || a.managementTool() != "claude" {
+		t.Fatal("the session and places tool discarded the account's switch plan")
+	}
+}
+
+func TestManagementRowSwitchReviewWaitsOnAnotherPage(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{}, errRead
+	})
+	updates := make(chan func(), 2)
+	a.Publish = func(fn func()) { updates <- fn }
+	setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
+	overview := 0
+	a.ReturnOverview = func() { overview++; a.RestoreManagementFocus() }
+	a.setManagementSection(managementAccount)
+	a.startManagementRowSwitch("codex/side")
+	a.setManagementSection(managementSessions)
+	receiveUpdate(t, updates)()
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	if overview != 0 || !a.quickSwitchOpen || !tt.HasText(a.text("quickSwitchInOverview")) {
+		t.Fatal("the review hid Management over another page's work or left no notice", overview, a.quickSwitchOpen)
+	}
+	if err := tt.Click(a.text("quickSwitchReviewInOverview")); err != nil || overview != 1 {
+		t.Fatal("the notice did not bring the review forward", err, overview)
+	}
+}

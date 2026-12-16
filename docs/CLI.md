@@ -2432,6 +2432,7 @@ One example of each:
   "tool": "codex",
   "account": "side",
   "already_running": false,
+  "opened": true,
   "login_copy": "created",
   "access_expires_at": "2026-12-20T01:23:45Z",
   "config": "copied",

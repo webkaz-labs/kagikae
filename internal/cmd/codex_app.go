@@ -130,15 +130,20 @@ type appOpenReport struct {
 	Tool            constants.ToolName         `json:"tool"`
 	Account         string                     `json:"account,omitempty"`
 	AlreadyRunning  bool                       `json:"already_running"`
+	Opened          bool                       `json:"opened"` // macOS was asked to open the app, or a dry run would ask
 	LoginCopy       constants.AppLoginWrite    `json:"login_copy,omitempty"`
 	AccessExpiresAt *time.Time                 `json:"access_expires_at,omitempty"`
 	Config          constants.AppConfigWrite   `json:"config,omitempty"`
 	Warnings        reportschema.List[message] `json:"warnings"`
 }
 
-// print writes the result line, then the warnings.
+// print writes the result line, then the warnings. A report has no result line, so
+// one of an open that kae left out carries it as the first warning.
 func (r appOpenReport) print(opts commonOpts, result message) int {
 	if opts.Format == formatJSON {
+		if !r.Opened {
+			r.Warnings = slices.Insert(r.Warnings, 0, result)
+		}
 		return encodeJSON(r)
 	}
 	reportMessage(result)
@@ -238,7 +243,7 @@ func (app *App) planCodexAppOpening(ctx context.Context, opts commonOpts, bundle
 	}
 	report := appOpenReport{
 		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Account: name,
-		AlreadyRunning: opening.running, AccessExpiresAt: &opening.source.login.Expires,
+		AlreadyRunning: opening.running, Opened: true, AccessExpiresAt: &opening.source.login.Expires,
 		LoginCopy: constants.AppLoginCreated, Config: constants.AppConfigCopied,
 	}
 	if !opening.first {
@@ -388,7 +393,7 @@ func (app *App) openRegularChatGPT(ctx context.Context, opts commonOpts) (appOpe
 		defer held.Release()
 	}
 	report := appOpenReport{
-		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Warnings: []message{},
+		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Opened: true, Warnings: []message{},
 	}
 	opened := msgf("Opened the regular ChatGPT app")
 	if opts.DryRun {
@@ -405,7 +410,7 @@ func (app *App) openRegularChatGPT(ctx context.Context, opts commonOpts) (appOpe
 		}
 		report.Warnings = append(report.Warnings, anotherChatGPTMessage())
 		if slices.ContainsFunc(all, func(pid int) bool { return !slices.Contains(own, pid) }) {
-			report.AlreadyRunning = true
+			report.AlreadyRunning, report.Opened = true, false
 			return report, msgf("The regular ChatGPT app is already open. Switch to its window."), nil
 		}
 		launch.New = true

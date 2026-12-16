@@ -306,6 +306,7 @@
         "dry_run",
         "tool",
         "already_running",
+        "opened",
         "warnings"
       ],
       "properties": {
@@ -322,6 +323,9 @@
           "type": "string"
         },
         "already_running": {
+          "type": "boolean"
+        },
+        "opened": {
           "type": "boolean"
         },
         "login_copy": {

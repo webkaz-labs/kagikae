@@ -161,7 +161,7 @@ func TestAppOpenStartsTheAppOnItsOwnHome(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, stderr)
 	validateReport(t, stdout, "app_open_report")
 	report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
-	if !report.AlreadyRunning || report.LoginCopy != "kept" || report.Config != "kept" || stderr != "" {
+	if !report.AlreadyRunning || !report.Opened || report.LoginCopy != "kept" || report.Config != "kept" || stderr != "" {
 		t.Errorf("second open = %+v, stderr %q", report, stderr)
 	}
 	if len(chatGPT.opens) != 2 || !reflect.DeepEqual(chatGPT.opens[1], want) {
@@ -190,6 +190,7 @@ type appOpenReportWire struct {
 	DryRun          bool      `json:"dry_run"`
 	Account         string    `json:"account"`
 	AlreadyRunning  bool      `json:"already_running"`
+	Opened          bool      `json:"opened"`
 	LoginCopy       string    `json:"login_copy"`
 	Config          string    `json:"config"`
 	Warnings        []string  `json:"warnings"`
@@ -362,7 +363,7 @@ func TestAppDryRunsWriteNothing(t *testing.T) {
 	code, stdout, stderr := runApp(t, app, "open", "codex", "side", "--dry-run", "--json")
 	mustExit(t, constants.ExitOK, code, stderr)
 	validateReport(t, stdout, "app_open_report")
-	if report := decodeReport[appOpenReportWire](t, stdout, "app_open_report"); !report.DryRun || report.LoginCopy != "created" || report.Config != "copied" {
+	if report := decodeReport[appOpenReportWire](t, stdout, "app_open_report"); !report.DryRun || report.AlreadyRunning || !report.Opened || report.LoginCopy != "created" || report.Config != "copied" {
 		t.Errorf("report = %+v", report)
 	}
 	if _, err := os.Lstat(app.Paths.AppsDir()); !os.IsNotExist(err) || len(chatGPT.opens) != 0 {
@@ -400,12 +401,12 @@ func TestAppOpenRegular(t *testing.T) {
 				holdCodexAppLock(t, app)
 			}
 			chatGPT.pids, chatGPT.queryFails = tc.pids, tc.queryFails
-			code, stdout, stderr := runApp(t, app, "open", "codex", "--dry-run", "--json")
-			mustExit(t, tc.exit, code, stdout+stderr)
+			code, predicted, stderr := runApp(t, app, "open", "codex", "--dry-run", "--json")
+			mustExit(t, tc.exit, code, predicted+stderr)
 			if len(chatGPT.opens) != 0 {
 				t.Fatalf("dry run opened %q", chatGPT.opens)
 			}
-			code, stdout, stderr = runApp(t, app, "open", "codex", "--json")
+			code, stdout, stderr := runApp(t, app, "open", "codex", "--json")
 			mustExit(t, tc.exit, code, stdout+stderr)
 			if !reflect.DeepEqual(chatGPT.opens, tc.opens) {
 				t.Errorf("opens = %q, want %q", chatGPT.opens, tc.opens)
@@ -419,8 +420,18 @@ func TestAppOpenRegular(t *testing.T) {
 			}
 			validateReport(t, stdout, "app_open_report")
 			report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
-			if report.AlreadyRunning != tc.running || (len(report.Warnings) > 0) != (tc.own != "") {
+			if report.AlreadyRunning != tc.running || report.Opened != (len(tc.opens) > 0) || (len(report.Warnings) > 0) != (tc.own != "") {
 				t.Errorf("report = %+v", report)
+			}
+			if !report.Opened && !strings.Contains(report.Warnings[0], "Switch to its window") {
+				t.Errorf("nothing was opened, and the report does not say so: %q", report.Warnings)
+			}
+			if _, stdout, stderr := runApp(t, app, "open", "codex", "--dry-run"); strings.Contains(stdout, "Switch to its window") == report.Opened || strings.Contains(stderr, "Switch to its window") {
+				t.Errorf("stdout %q, stderr %q", stdout, stderr)
+			}
+			dry := decodeReport[appOpenReportWire](t, predicted, "app_open_report")
+			if dry.DryRun = false; !reflect.DeepEqual(dry, report) {
+				t.Errorf("dry run = %+v, open = %+v", dry, report)
 			}
 		})
 	}

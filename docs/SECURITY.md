@@ -1251,9 +1251,7 @@ which governs files kae writes; the daemon's memory is not one of them.
 
 A shared Claude switch with a running session in the registry, and a switch that
 changes codex's account, read the list of the current user's processes: on macOS
-one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`, with the `Uid` line of
-`/proc/<pid>/status` when root owns the directory, as for a process that may not
-be dumped. One switch reads the list at most four times: for the check of Claude
+one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`. One switch reads the list at most four times: for the check of Claude
 conversations, for its repeat after a wait for Codex turns, for the count of
 codex terminals, and once more when a counted process exited before its files
 were read. A reading keeps the PID, the parent PID, the process name and
@@ -1272,7 +1270,8 @@ not what the files hold. It takes at most 64 processes, with one, or after such
 an exit two, runs of
 `/usr/sbin/lsof -d '^txt,^mem' -F fn` for their PIDs on macOS and the links
 `/proc/<pid>/fd` and `/proc/<pid>/cwd` on Linux, and stops after two seconds or
-1 MiB of `lsof` output. Those paths hold thread IDs and project directories. They
+1 MiB of `lsof` output. A process whose open files it may not read, such as one
+that may not be dumped on Linux, counts as unknown. Those paths hold thread IDs and project directories. They
 stay in memory, and the report carries three counts only. A list or a read that
 fails gives the fixed warning; it never stops a switch.
 

@@ -7,8 +7,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Root owns the /proc directory of a process that may not be dumped; its status
-// still names the user. Run as root, the owner is the user either way.
+// A process that may not be dumped keeps its user on /proc/<pid>, so it stays in
+// the list although root owns its open files. Run as root, both are the user's.
 func TestReadProcessListKeepsAProcessThatMayNotBeDumped(t *testing.T) {
 	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
 		t.Skip("cannot change dumpable: ", err)

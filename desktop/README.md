@@ -906,11 +906,13 @@ Choose an absolute project directory before resolving
 its tool places; the subprocess uses that directory, not the desktop's cwd.
 Hover over the project field or move keyboard focus to it for path guidance.
 The bound directories are always listed as a table of project, account, mode and
-store under their count, with a **Choose this project** action on each row. Demo
+store under their count; each row leads with its project path on a line of its
+own and has a **Select** action. Demo
 shows its synthetic bindings in the same table without actions. A binding with no
 store says so in words: the CLI's record shows a muted **No recorded store**, and a
 demo binding shows **No store** in the warning color. At narrow widths or with larger text the rows stack as
-cards, with each column title beside its value when there is room. Directory selection buttons include the full path in their accessible
+cards, with the Account, Mode and Store titles beside their values when there is
+room. Directory selection buttons include the full path in their accessible
 names, and binding modes follow the language of the UI.
 The Project tab also shows the selected path's exact binding above the table, or
 whether the available reading has no matching entry. While its first reading is
@@ -981,6 +983,8 @@ Project shows a matching selected binding above the bindings table.
 Management → Account lists, below the inspector, a table of all loaded accounts (account,
 login state in its Overview row's words, filled in from the CLI's saved-credential judgment where the row says nothing such as a Codex saved credential, deadline, global selection); each row's actions open the
 one-account inspector or the re-login guide, and narrow windows stack the rows as cards.
+The inspector shows each state as an icon with its word, and the re-login guide
+leads with the table's word for the account.
 Management retains the advanced switch
 controls. Demo accounts cannot be used. The management account selector uses the already-loaded
 live inventory for the chosen tool; choosing an account changes only the inspected
@@ -1196,6 +1200,7 @@ macOS の「アプリ設定」にある「ウィンドウの背景」で、不�
 コマンドパレットの「アカウント」で、選択中のアカウントと認証の状態アイコンを確認できます。
 管理の「アカウント」は、検査の下に、読み込み済みの全アカウントの表（アカウント・概要の行の語を使い、行が語を出さない Codex の保存済み認証などは CLI の判断で補った認証の状態・期限・全体での選択）を出します。
 各行の操作で 1 件ずつの検査か再ログイン案内を開けます。幅が狭いときは行をカードに積みます。
+検査は各状態をアイコンと語で示し、再ログイン案内の先頭には表と同じ語を表示します。
 管理画面の設定は用途ごとにまとまっています。余裕があれば操作アイコンは項目の右に並び、名前はツールチップで確認できます。
 幅が狭いときや文字が大きいときは、操作が項目名と状態の下に並びます。
 正確な状態や確認時刻は「認証の確認の根拠と時刻」にあります。切替先を見出しに入れた
@@ -1554,9 +1559,9 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 起動元を対象にした「現在の Codex の記録」は、概要から引き続き開けます。
 「作業先」と「アプリ」は共通の一覧を自動取得します。ツールの場所は作業先の絶対パスが決まると取得します。
 パスをコピーするときは、「ツール」で取得結果の詳細を、「アプリ」で kae の設定場所を開きます。
-固定の一覧は、件数の下に作業先・アカウント・モード・保存先の表として常に表示し、各行に「この作業先を選択」を置きます。
+固定の一覧は、件数の下に作業先・アカウント・モード・保存先の表として常に表示します。各行は作業先のパスを 1 行目に全幅で示し、「選択」を置きます。
 デモの固定は、操作のない同じ表で表示します。保存先は列に出し、CLI の記録に保存先がない行は「保存先の記録なし」、デモの保存先がない行は警告色の「保存先なし」と表示します。
-幅が狭いときや文字を大きくしたときは、行をカードに積みます。余裕があれば、カードの列名は値の横に並びます。
+幅が狭いときや文字を大きくしたときは、行をカードに積みます。余裕があれば、アカウント・モード・保存先の列名は値の横に並びます。
 作業先を選ぶボタンの読み上げ名には完全なパスを含め、固定のモードは画面の言語で表示します。
 選択中のパスと完全に一致する固定は表の上に表示し、取得結果に一致がなければその旨を表示します。
 最初の取得が終わるまでは、取得中であることを表示します。

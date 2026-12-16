@@ -930,8 +930,8 @@ A table row lines its cells up on the middle of the row, so the words and the
 icon actions read as one line. A card titles its deadline and its global
 selection. At standard text size in a window at least 440 points wide, the
 titles of a card sit in one column beside their values; otherwise each title
-sits above its value. The cards of the bindings table and of the batch re-login demo title their
-values the same way.
+sits above its value. The cards of the bindings table and of the batch
+re-login demo title their values the same way.
 Account management groups identity and authentication separately from global
 switching. These panels use two columns when there is room and stack at smaller
 sizes or with enlarged text. The switch preview owns its impact explanation.
@@ -939,7 +939,8 @@ The palette's Project entry focuses the directory field in connected mode; the d
 has no focus stop there, since its bindings table is read-only. Tab from the directory field reaches the
 project refresh icon. During a read its clock and accessible status preserve
 the row geometry. Until the first reading arrives, the tab says that it is
-reading where it otherwise says that nothing is read. A completed binding operation offers a labelled reread action.
+reading where it otherwise says that nothing is read. A completed binding
+operation offers a labelled reread action.
 Use a compact header with the destination title for the Settings, Sessions and
 switch-result binding entry points. Focus the settings control on direct
 Settings entry.
@@ -1067,12 +1068,15 @@ a blocked Quit opens Account and prioritizes operation feedback.
 The bound directories of the inventory are always listed, as one table in a
 panel headed 「作業先の固定（N 件）」 (Project bindings, with the count), the
 same panel as the Account tab's account states. An inventory with no binding
-keeps the heading alone. The
-columns are Project, Account, Mode and Store, plus an Actions column when a row
-has an action. A connected row's action is 「この作業先を選択」 (Choose this
-project), whose accessible name includes the full directory path; the selected
-directory's row, outlined, has none because its card above the table holds its
-actions. When two records name one directory, only the first row's action takes
+keeps the same panel and heading and says inside it that the reading has no
+entries. The columns are Project, Account, Mode and Store, plus an Actions
+column when a row has an action. The project path leads its row on a line of
+its own at the full width of the table, so a path does not wrap inside a
+column; account, mode, store and the action share the line below it, and the
+column titles are laid out the same way. A connected row's action shows
+「選択」 (Select); its accessible name stays 「この作業先を選択」 (Choose this
+project) with the full directory path. The selected directory's row, outlined,
+has none because its panel above the table holds its actions. When two records name one directory, only the first row's action takes
 keyboard focus by name. The store paths are a column, never hidden: each shows
 its tool and path under the note that a recorded store's existence is not
 inspected. A connected binding with no recorded store shows 「保存先の記録なし」
@@ -1085,8 +1089,8 @@ binding stacks as a card with the same labelled lines and action, keyed like the
 table's cells so focus survives the change. Opening Project from the switch
 result focuses the first row's action when inventory is loaded and no valid
 directory is selected.
-In Project, a selected path with an exact record keeps a compact binding card
-above the table. If an available or partial inventory
+In Project, a selected path with an exact record keeps a compact binding panel
+above the table, headed by the binding's name. If an available or partial inventory
 has no exact match, identify the absence in that reading. Show the binding
 mode in the current UI language. Include the full directory path in each
 selection action's accessible name.
@@ -1157,6 +1161,8 @@ Keyboard Apply hands focus to that project's read control. Once the control is
 available again, a fresh key press can reload the project. If the user moves
 focus during Apply, the new position stays in place.
 The Tool tab keeps the current global selection and directory availability visible.
+Its groups are panels with a heading each, as in the other tabs: the global
+selection, the existing sessions and the tool directories.
 Global selection and projects explains how project bindings and running sessions
 relate to the global selection. The refresh action of the tool directories sits
 at the end of their heading line. Locations and reading time opens the full paths,
@@ -2045,6 +2051,24 @@ monitoring or evidence that an account switch reached the running session.
 
 ### Tool session lists and account tables in management
 
+- Every tab heads its groups the same way: a panel on its own surface whose
+  heading is the group's name, with the state of its reading after the name and
+  its actions at the end of that line. App's settings groups use the same
+  heading size and keep their controls beside the heading.
+- A state is an icon with its word, never an icon alone, in the Account
+  inspector as in the table: the saved credential's verdict, and for Codex the
+  App Server login and the saved credential, each word naming its subject
+  (ログイン: 再ログインが必要, 保存済み認証: 期限の警告なし). The full statement
+  stays in the tooltip and the accessible name.
+- The inspector's open details do not repeat the account name that the picker
+  above them shows; the details group carries the tool and name for assistive
+  technology.
+- The re-login guide leads with the word the account table gives the account,
+  in the table's color and with its icon. The Codex App Server login and a
+  saved-credential verdict that differs from that word follow as supporting
+  lines.
+- A line that says a group has nothing to show (no entries, not read, not
+  connected) uses the size of the state lines around it.
 - The global switch panel names its target in its title (`Switch globally to claude / side`,
   `claude / side を全体に切り替える`); without a switchable target it keeps the plain title.
 - The batch re-login demo selects from the same table as the Account tab's

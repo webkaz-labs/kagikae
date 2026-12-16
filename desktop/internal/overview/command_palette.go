@@ -105,7 +105,7 @@ func (a *App) commandPalette(c *ui.Context, background OverviewBackground, showA
 	case "activity":
 		a.requestActivity()
 	case "settings":
-		a.requestAppSettings()
+		a.requestSettings()
 	case "relogin":
 		a.openReloginOverview()
 	}

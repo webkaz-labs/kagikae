@@ -39,7 +39,7 @@ func (a *App) CloseDesktopLinkActivity() {
 }
 
 func (a *App) desktopLinkEligible() bool {
-	tool := a.managementTool()
+	tool := a.sessionTool()
 	if !a.managementIsCLI() {
 		tool = a.managementFixtureTool()
 	}

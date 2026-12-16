@@ -213,7 +213,7 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 		t.Error("operation navigation invoked the CLI")
 		return runner.ReadResult{}, errRead
 	})
-	a.ManagementTool = "claude"
+	a.SessionTool = "claude"
 	a.Manage = func() {}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -225,11 +225,11 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 	if err := overview.Click(a.text("settingsAction")); err != nil {
 		t.Fatal(err)
 	}
-	if a.ManagementTool != "claude" || a.managementSection != managementSettings {
+	if a.SessionTool != "claude" || a.managementSection != managementSettings {
 		t.Fatal("opening app settings discarded management context")
 	}
 	chooseOverviewCommand(t, overview, a, a.text("managementProject"))
-	if a.managementSection != managementProject || a.ManagementTool != "claude" || !a.managementLoading || a.managementGeneration != generation || ctx.Err() != nil {
+	if a.managementSection != managementProject || a.SessionTool != "claude" || !a.managementLoading || a.managementGeneration != generation || ctx.Err() != nil {
 		t.Fatal("opening Project changed the selected tool or cancelled the existing read")
 	}
 	tt := ui.NewTester(a.ManagementView, 560, 500)

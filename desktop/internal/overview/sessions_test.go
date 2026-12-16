@@ -30,7 +30,7 @@ func sessionApp(t *testing.T, run runner.ReadRun) *App {
 	a := testApp()
 	a.live = true
 	a.ManagementAccount = "codex/main"
-	a.ManagementTool = "codex"
+	a.SessionTool = "codex"
 	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), run)
 	return a
 }
@@ -143,8 +143,8 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 	a.requestManagement(managementProject)
 	a.SetManagementAccount("codex/side")
 	a.setProject(filepath.Join(t.TempDir(), "project"))
-	a.setManagementTool("claude")
-	a.setManagementTool("codex")
+	a.setSessionTool("claude")
+	a.setSessionTool("codex")
 	a.applyQuota(quotaSnapshot{ObservedAt: testNow})
 	a.readManagement()
 	receiveUpdate(t, updates)()
@@ -174,9 +174,9 @@ func TestSessionsExplicitReadAndRetention(t *testing.T) {
 	for _, blocked := range []string{"apply", "drain", "tool", "demo", "closed"} {
 		a.switchApplying = blocked == "apply"
 		a.collectionBusy = blocked == "drain"
-		a.ManagementTool = "codex"
+		a.SessionTool = "codex"
 		if blocked == "tool" {
-			a.ManagementTool = "claude"
+			a.SessionTool = "claude"
 		}
 		a.live, a.managementCLI = blocked != "demo", false
 		a.closed = blocked == "closed"
@@ -494,7 +494,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 
 func TestSessionWaitShortcutDrawsFocusRing(t *testing.T) {
 	a := sessionApp(t, nil)
-	a.ManagementTool = "codex"
+	a.SessionTool = "codex"
 	opens := 0
 	a.Manage = func() { opens++ }
 	var report sessionReport
@@ -571,7 +571,7 @@ func TestShortcutLeavesFocusAloneWithoutAnActionableWait(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a := testApp()
-			a.live, a.ManagementTool = true, "codex"
+			a.live, a.SessionTool = true, "codex"
 			a.Manage = func() { t.Error("shortcut opened management") }
 			a.focusTarget = "sessions-open"
 			a.sessions = &sessionReport{ObservedAt: a.Now(), Sessions: []sessionRow{
@@ -649,7 +649,7 @@ func TestSessionObservationExpiryPublishesAndRejectsSupersededTimer(t *testing.T
 }
 
 func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
-	for _, change := range []string{"account", "project", "tool", "demo", "close", "apply", "source"} {
+	for _, change := range []string{"account", "inventory", "project", "tool", "demo", "close", "apply", "source"} {
 		t.Run(change, func(t *testing.T) {
 			updates := make(chan func(), 4)
 			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -667,10 +667,14 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 				a.setSessionSource(sessionSourceHerdr)
 			case "account":
 				a.SetManagementAccount("codex/side")
+			case "inventory":
+				// A listing without the selected account clears it.
+				a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return row.key() == a.ManagementAccount })
+				a.reconcileManagementAccount()
 			case "project":
 				a.setProject(t.TempDir())
 			case "tool":
-				a.setManagementTool("claude")
+				a.setSessionTool("claude")
 			case "demo":
 				a.refresh(false)
 				receiveUpdate(t, updates)()
@@ -686,7 +690,7 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 				receiveUpdate(t, updates)()
 			}
 			late()
-			if change == "account" {
+			if change == "account" || change == "inventory" {
 				// The list does not depend on the selected account: the read
 				// completes, leaving nothing loading.
 				if a.sessions == nil || a.sessionLoading || a.sessionCancel != nil {
@@ -800,7 +804,7 @@ func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
 					t.Fatal("unavailable/unsupported erased original successful observation")
 				}
 			}
-			a.setManagementTool("claude")
+			a.setSessionTool("claude")
 			tt.Frame()
 			if tt.HasText(a.sessionActionsLabel()) || tt.HasText(a.text("sessionsPointsTitle")) {
 				t.Fatal("Codex session section appeared for another tool")

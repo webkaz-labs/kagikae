@@ -54,7 +54,7 @@ func switchApp(t *testing.T, run runner.SwitchRun) *App {
 	setFixtureSwitchSelection(a.Accounts, "claude", "", switchShared)
 	setFixtureSwitchSelection(a.Accounts, "codex", "", switchShared)
 	a.ManagementAccount = "codex/side"
-	a.ManagementTool = "codex"
+	a.SessionTool = "codex"
 	var err error
 	a.Switcher, err = NewSwitcher(filepath.Join(t.TempDir(), "kae"), run)
 	if err != nil {

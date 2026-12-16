@@ -113,7 +113,7 @@ func TestManagementAccountsTable(t *testing.T) {
 			a := accountsTableApp(t)
 			a.Japanese = tc.japanese
 			tt := ui.NewTesterWith(a.ManagementView, tc.width, 2200, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
-			if tt.HasText(a.text("accountsColumnState")) != tc.table {
+			if _, table := tt.AccessByRole(ui.RoleTable, a.text("accountsTableTitle")); table != tc.table {
 				t.Fatal("table or card layout chosen wrongly", tt.Texts())
 			}
 			if !tc.table && !tt.HasText(a.text("accountsColumnDeadline")) {
@@ -169,7 +169,7 @@ func TestManagementAccountsRowSelectsTheAccount(t *testing.T) {
 	}
 	// Overview selects the same account when Management returns to it.
 	a.RestoreManagementFocus()
-	if a.selected != "codex/side" || a.focusTarget != paletteButtonKey && a.focusTarget != "" {
+	if a.selected != "codex/side" || a.focusTarget != "" {
 		t.Fatal("Overview did not share the account Management selected", a.selected, a.focusTarget)
 	}
 }
@@ -330,23 +330,23 @@ func TestManagementAccountsQuotaLeadsToOverviewHistory(t *testing.T) {
 func TestManagementSessionsEntryKeepsSessionsAndTheirTool(t *testing.T) {
 	a, _ := managementNavigationFixture(t)
 	a.Manage = func() {}
-	a.ManagementTool = "codex"
+	a.SessionTool = "codex"
 	a.SetManagementAccount("codex/main")
 	truncated := false
 	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: &truncated}
 	a.selected = "cursor/main"
 	a.requestSessions()
-	if a.ManagementAccount != "cursor/main" || a.managementTool() != "codex" || a.sessions == nil || a.sessionStale {
+	if a.ManagementAccount != "cursor/main" || a.sessionTool() != "codex" || a.sessions == nil || a.sessionStale {
 		t.Fatal("the Sessions entry did not adopt the Overview account while keeping its tool and list",
-			a.ManagementAccount, a.managementTool(), a.sessionStale)
+			a.ManagementAccount, a.sessionTool(), a.sessionStale)
 	}
 	tt := ui.NewTester(a.ManagementView, 820, 1400)
 	openManagementTab(t, tt, a, "managementAccount")
 	if err := tt.Click("claude side"); err != nil {
 		t.Fatal(err)
 	}
-	if a.managementTool() != "codex" || a.sessionStale || a.selected != "claude/side" {
-		t.Fatal("choosing an account changed the session tool, aged the list or left Overview behind", a.managementTool(), a.sessionStale, a.selected)
+	if a.sessionTool() != "codex" || a.sessionStale || a.selected != "claude/side" {
+		t.Fatal("choosing an account changed the session tool, aged the list or left Overview behind", a.sessionTool(), a.sessionStale, a.selected)
 	}
 }
 
@@ -477,7 +477,8 @@ func TestManagementAccountsTableBesideTheDetailsAlignsItsColumns(t *testing.T) {
 			cell++
 		}
 	}
-	if rows < 3 || len(columns) != 4 {
+	// Beside the details the table has the account cell and the actions.
+	if rows < 3 || len(columns) != 2 {
 		t.Fatal("the table beside the details lacks its rows or cells", rows, columns)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleColumnHeader, a.text("accountsColumnActive")); ok {
@@ -523,8 +524,8 @@ func TestManagementToolChoiceKeepsTheAccountsSwitchPlan(t *testing.T) {
 	}
 	plan := &switchOutcome{Target: target, Confirmed: true}
 	a.switchPlan = plan
-	a.setManagementTool("claude")
-	if a.switchPlan != plan || a.managementTool() != "claude" {
+	a.setSessionTool("claude")
+	if a.switchPlan != plan || a.sessionTool() != "claude" {
 		t.Fatal("the session and places tool discarded the account's switch plan")
 	}
 }
@@ -548,5 +549,36 @@ func TestManagementRowSwitchReviewWaitsOnAnotherPage(t *testing.T) {
 	}
 	if err := tt.Click(a.text("quickSwitchReviewInOverview")); err != nil || overview != 1 {
 		t.Fatal("the notice did not bring the review forward", err, overview)
+	}
+}
+
+func TestManagementAccountChoiceKeepsProjectRereadNotice(t *testing.T) {
+	a, calls := managementNavigationFixture(t)
+	a.management.Scope = a.managementScope()
+	a.management.pinReadback = "pinRereadDiffers"
+	a.setManagementSection(managementProject)
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	if !tt.HasText(a.text("pinRereadDiffers")) {
+		t.Fatal("fixture did not show the reread notice")
+	}
+	a.SetManagementAccount("claude/main")
+	tt.Frame()
+	if !tt.HasText(a.text("pinRereadDiffers")) || a.managementLoading || calls.Load() != 0 {
+		t.Fatal("choosing an account dropped the reread notice or read the project again")
+	}
+}
+
+func TestManagementTableChoiceOpensAllInOverview(t *testing.T) {
+	a := accountsTableApp(t)
+	a.chooseFilter("claude")
+	a.accountQuery = "side"
+	tool := a.sessionTool()
+	tt := ui.NewTester(a.ManagementView, 820, 2200)
+	if err := tt.Click("codex side"); err != nil {
+		t.Fatal(err)
+	}
+	if a.filter != "" || a.accountQuery != "side" || a.selected != "codex/side" || a.sessionTool() != tool {
+		t.Fatal("a choice outside the filter did not open All with the search kept, or moved the session tool",
+			a.filter, a.accountQuery, a.selected, a.sessionTool())
 	}
 }

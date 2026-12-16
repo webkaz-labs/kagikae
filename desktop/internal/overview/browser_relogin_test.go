@@ -192,7 +192,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			a.cliIntent = false
 			a.managementSection = managementAccount
 			a.ManagementAccount = tc.tool + "/side"
-			a.ManagementTool = tc.tool
+			a.SessionTool = tc.tool
 			a.managementAccountDetail = true
 			view := ui.NewTester(a.ManagementView, 450, 700)
 			click := func(key string) {
@@ -1101,7 +1101,7 @@ func TestBrowserReloginReopenedGuideRequiresExplicitApply(t *testing.T) {
 	defer a.Close()
 	a.Publish = func(f func()) { published <- f }
 	a.managementSection = managementAccount
-	a.ManagementTool = "codex"
+	a.SessionTool = "codex"
 	a.managementAccountDetail = true
 	view := ui.NewTester(a.ManagementView, 450, 700)
 	open := func() {
@@ -1240,7 +1240,7 @@ func TestBrowserReloginDispatchFiltersStages(t *testing.T) {
 		t.Cleanup(a.Close)
 		a.Publish = func(update func()) { updates <- update }
 		a.managementSection = managementAccount
-		a.ManagementTool = "claude"
+		a.SessionTool = "claude"
 		a.ManagementAccount = "claude/side"
 		a.managementReloginGuide = true
 		a.managementOrigin = reloginGuidePrefix + "claude/side"
@@ -1275,7 +1275,7 @@ func TestBrowserReloginQuitDoesNotWaitForChromeProgressPublisher(t *testing.T) {
 		<-release
 	}
 	a.managementSection = managementAccount
-	a.ManagementTool = "claude"
+	a.SessionTool = "claude"
 	a.ManagementAccount = "claude/side"
 	a.managementReloginGuide = true
 	a.managementOrigin = reloginGuidePrefix + "claude/side"
@@ -1308,7 +1308,7 @@ func TestBrowserReloginCancelSurvivesLeavingGuide(t *testing.T) {
 	})
 	a.Publish = func(f func()) { published <- f }
 	a.managementSection = managementAccount
-	a.ManagementTool = "claude"
+	a.SessionTool = "claude"
 	a.ManagementAccount = "claude/side"
 	a.managementReloginGuide = true
 	a.managementOrigin = reloginGuidePrefix + "claude/side"

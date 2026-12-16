@@ -52,10 +52,10 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	}
 	obs := ClaudeParentObservation{FileSelection: selection, Source: "herdr", Status: "busy", ObservedAt: testNow}
 	a.setManagementSection(managementProject)
-	a.setManagementTool("codex")
+	a.setSessionTool("codex")
 	a.managementFocusTarget = projectReadFocus
 	if !a.ConfigureClaudeParentPilot(obs, &selection) || a.managementSection != managementProject ||
-		a.managementTool() != "codex" || a.managementFocusTarget != projectReadFocus {
+		a.sessionTool() != "codex" || a.managementFocusTarget != projectReadFocus {
 		t.Fatal("Claude binding redirected resident management")
 	}
 	a.claudeParentBinding.read = func(context.Context, bool, func([]claudeParentRecord) bool) claudeParentData {
@@ -186,7 +186,7 @@ func testResidentClaudeParentDismissedOnDemoSelection(t *testing.T, connected bo
 			return nil, ctx.Err()
 		}
 	}
-	a.setManagementTool("claude")
+	a.setSessionTool("claude")
 	a.setManagementSection(managementSessions)
 	selection := claudeactivity.FileSelection{
 		ConfigRoot: "/fixture/config", ProjectComponent: "fictional",

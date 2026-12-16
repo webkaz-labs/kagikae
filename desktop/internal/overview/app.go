@@ -86,7 +86,7 @@ type App struct {
 	SessionWaitChanged               func(bool)
 	ClaudeSessionSnapshotDismissed   func()
 	ManagementAccount                string
-	ManagementTool                   string
+	SessionTool                      string
 	managementCLI                    bool
 	fixture                          managementFixture
 	Reader                           *Reader
@@ -134,7 +134,7 @@ type App struct {
 	pinOperation              *projectPinOperation
 	pinResults                map[string]*projectPinOperation
 	management                *managementResult
-	managementAppReading      *managementResult
+	managementSettingsReading *managementResult
 	managementSection         managementSection
 	managementScopeHelpOpen   bool
 	managementToolDetailsOpen bool
@@ -594,45 +594,36 @@ func (a *App) cancelManagementRead() {
 }
 
 func (a *App) managementScope() managementScope {
-	account := ""
-	if a.live {
-		for _, row := range a.Accounts {
-			if row.key() == a.ManagementAccount && row.Tool == a.managementTool() {
-				account = row.key()
-				break
-			}
-		}
-	}
 	project := ""
 	if absolutePath(a.Project) {
 		project = a.Project
 	}
-	return managementScope{Account: account, Tool: a.managementTool(), Project: project}
+	return managementScope{Tool: a.sessionTool(), Project: project}
 }
 
-// managementTool is the tool of the session list and of the tool places:
+// sessionTool is the tool of the session list and of the tool places:
 // Claude or Codex, chosen on those pages and independent of the selected
 // account. An entry from Overview fills in an unset choice
-// (ensureManagementTool); until then it is Claude.
-func (a *App) managementTool() string {
-	if a.ManagementTool == "claude" || a.ManagementTool == "codex" {
-		return a.ManagementTool
+// (ensureSessionTool); until then it is Claude.
+func (a *App) sessionTool() string {
+	if a.SessionTool == "claude" || a.SessionTool == "codex" {
+		return a.SessionTool
 	}
 	return "claude"
 }
 
-// ensureManagementTool fills in an unset tool choice when Management opens,
+// ensureSessionTool fills in an unset tool choice when Management opens,
 // so the choice stays put while the filter or the connection changes.
-func (a *App) ensureManagementTool() {
-	if a.ManagementTool != "claude" && a.ManagementTool != "codex" {
-		a.ManagementTool = a.defaultManagementTool()
+func (a *App) ensureSessionTool() {
+	if a.SessionTool != "claude" && a.SessionTool != "codex" {
+		a.SessionTool = a.defaultSessionTool()
 	}
 }
 
-// defaultManagementTool is the tool a session page opens on without a choice:
+// defaultSessionTool is the tool a session page opens on without a choice:
 // the Overview's Claude or Codex filter, Claude when a Claude observation is
 // supplied, Codex with a connected CLI, otherwise Claude.
-func (a *App) defaultManagementTool() string {
+func (a *App) defaultSessionTool() string {
 	switch {
 	case a.filter == "codex" || a.filter == "claude":
 		return a.filter
@@ -661,8 +652,6 @@ func (a *App) SetManagementAccount(key string) {
 	if a.quickSwitchTarget == nil {
 		a.invalidateSwitchPreview()
 	}
-	// The places read is scoped by the account of its tool.
-	a.cancelManagementRead()
 	if strings.HasPrefix(key, "codex/") && key != a.switchRestartAccount {
 		a.switchRestartAccount = ""
 	}
@@ -691,16 +680,16 @@ func (a *App) canReadManagement() bool {
 	return !a.closed && !a.mutationRunning() && !a.collectionBusy && a.Reader != nil && a.Publish != nil
 }
 
-func (a *App) appManagementReading() *managementResult {
-	if a.managementAppReading != nil {
-		return a.managementAppReading
+func (a *App) settingsManagementReading() *managementResult {
+	if a.managementSettingsReading != nil {
+		return a.managementSettingsReading
 	}
 	return a.management
 }
 
 func (a *App) discardManagementReadings() {
 	a.management = nil
-	a.managementAppReading = nil
+	a.managementSettingsReading = nil
 }
 
 const managementRevalidationInterval = 30 * time.Second
@@ -724,7 +713,7 @@ func (a *App) readVisibleManagement(c *ui.Context, retry bool) {
 		// directory when there is one to resolve them in.
 		if scope.Project == "" || (scope.Tool != "claude" && scope.Tool != "codex") || a.currentProjectPinOperation() != nil {
 			scope = managementScope{}
-			previous = a.appManagementReading()
+			previous = a.settingsManagementReading()
 		} else if a.management != nil && a.management.Scope == scope {
 			previous = a.management
 		}
@@ -739,7 +728,7 @@ func (a *App) readVisibleManagement(c *ui.Context, retry bool) {
 			}
 		}
 		if previous == nil && scope.Project == "" {
-			previous = a.managementAppReading
+			previous = a.managementSettingsReading
 		}
 	default:
 		return
@@ -797,12 +786,12 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 					a.focusProjectRead()
 				}
 			}
-			result.retainUnavailable(a.appManagementReading(), a.management)
+			result.retainUnavailable(a.settingsManagementReading(), a.management)
 			if appReading {
-				a.managementAppReading = &result
+				a.managementSettingsReading = &result
 			} else {
 				a.management = &result
-				a.managementAppReading = nil
+				a.managementSettingsReading = nil
 			}
 		})
 	}()
@@ -810,11 +799,11 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 
 func (a *App) managementIsCLI() bool { return a.cliIntent || a.live || a.managementCLI }
 
-// setManagementTool chooses the tool of the session list and the tool
+// setSessionTool chooses the tool of the session list and the tool
 // places. It closes that tool's session work and leaves the account's switch
 // in place.
-func (a *App) setManagementTool(tool string) {
-	if (tool != "claude" && tool != "codex") || a.managementTool() == tool {
+func (a *App) setSessionTool(tool string) {
+	if (tool != "claude" && tool != "codex") || a.sessionTool() == tool {
 		return
 	}
 	a.claudeSessionFilter = ""
@@ -823,7 +812,7 @@ func (a *App) setManagementTool(tool string) {
 	a.clearDesktopLinkDraft()
 	a.invalidateSessions()
 	a.cancelManagementRead()
-	a.ManagementTool = tool
+	a.SessionTool = tool
 }
 
 func (a *App) ActivityEnabled() bool {

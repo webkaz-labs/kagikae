@@ -40,7 +40,7 @@ func (a *App) sessionWaitRowVisible(threadID string) bool {
 }
 
 func (a *App) canOpenSessionWaitRow() bool {
-	return a.Manage != nil && a.managementIsCLI() && a.managementTool() == "codex" && !a.sessionLoading && !a.mutationRunning() && !a.collectionBusy
+	return a.Manage != nil && a.managementIsCLI() && a.sessionTool() == "codex" && !a.sessionLoading && !a.mutationRunning() && !a.collectionBusy
 }
 
 func (a *App) canFocusSessionWaitSummary() bool {
@@ -87,7 +87,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			a.sessionWaitShortcutFocus = false
 			if !a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0 {
 				a.adoptOverviewAccount()
-				a.setManagementTool("codex")
+				a.setSessionTool("codex")
 				a.setManagementSection(managementSessions)
 				a.sessionFilter = ""
 				a.managementOrigin = sessionWaitSummaryKey

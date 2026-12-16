@@ -52,7 +52,7 @@ func TestClaudeLiveSessionList(t *testing.T) {
 			})
 			updates := make(chan func(), 2)
 			a.Publish = func(fn func()) { updates <- fn }
-			a.setManagementTool("claude")
+			a.setSessionTool("claude")
 			a.setManagementSection(managementSessions)
 			tt := ui.NewTester(a.ManagementView, 450, 900)
 			if calls != 0 || !tt.HasText(a.text("claudeSessionsReadHint")) {
@@ -92,7 +92,7 @@ func TestClaudeLiveSessionListFailure(t *testing.T) {
 	})
 	updates := make(chan func(), 2)
 	a.Publish = func(fn func()) { updates <- fn }
-	a.setManagementTool("claude")
+	a.setSessionTool("claude")
 	a.setManagementSection(managementSessions)
 	a.readClaudeLive()
 	receiveUpdate(t, updates)()
@@ -110,7 +110,7 @@ func TestClaudeLiveReadKeepsFocusAcrossTheFirstRead(t *testing.T) {
 	})
 	updates := make(chan func(), 2)
 	a.Publish = func(fn func()) { updates <- fn }
-	a.setManagementTool("claude")
+	a.setSessionTool("claude")
 	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	read := a.text("claudeSessionsRead")

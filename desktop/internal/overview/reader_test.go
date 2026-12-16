@@ -81,7 +81,7 @@ func TestReaderFixedCommandsAndPartialGroups(t *testing.T) {
 			if err != nil || calls != 0 {
 				t.Fatal("constructor ran CLI", err)
 			}
-			result := reader.management(context.Background(), managementScope{Account: test.tool + "/main", Tool: test.tool, Project: test.project})
+			result := reader.management(context.Background(), managementScope{Tool: test.tool, Project: test.project})
 			wantCalls := 2
 			if test.wantPlaces != "notRead" {
 				wantCalls = 3
@@ -321,7 +321,9 @@ func receiveUpdate(t *testing.T, updates <-chan func()) func() {
 func TestManagementReadGenerationAndLifetime(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "kae")
-	for _, change := range []string{"project", "invalid project", "account", "section", "hidden", "hidden before callback", "close", "quit", "demo"} {
+	// The management reads use no account, so choosing one is not among the
+	// changes that cancel them.
+	for _, change := range []string{"project", "invalid project", "section", "hidden", "hidden before callback", "close", "quit", "demo"} {
 		t.Run(change, func(t *testing.T) {
 			a := testApp()
 			a.live = true
@@ -381,8 +383,6 @@ func TestManagementReadGenerationAndLifetime(t *testing.T) {
 					t.Fatal("committing the path did not restart the inventory read")
 				}
 				receiveUpdate(t, updates)()
-			case "account":
-				a.SetManagementAccount("codex/main")
 			case "section":
 				openManagementTab(t, tt, a, "managementAccount")
 			case "hidden":
@@ -502,12 +502,12 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if tt.HasText(a.text("scopeExplanation")) {
 		t.Fatal("keyboard activation did not collapse account selection help")
 	}
-	a.setManagementTool("codex")
+	a.setSessionTool("codex")
 	tt.Frame()
 	if !tt.HasText(a.text("globalRecorded")+": main") || a.managementLoading || a.ManagementAccount != "claude/side" {
 		t.Fatal("the session or places tool changed the inspected account or its global selection")
 	}
-	a.setManagementTool("claude")
+	a.setSessionTool("claude")
 	openManagementTab(t, tt, a, "managementProject")
 	if err := tt.Click(a.text("project")); err != nil {
 		t.Fatal(err)
@@ -534,7 +534,7 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	checkRequests(project)
-	if a.management == nil || a.management.Scope.Account != "claude/side" || a.management.ObservedAt != testNow {
+	if a.management == nil || a.management.Scope.Tool != "claude" || a.management.ObservedAt != testNow {
 		t.Fatal("automatic reading lost selected scope or observation time")
 	}
 	bindingsLabel := fmt.Sprintf(a.text("projectBindingsCount"), len(a.management.Pins))
@@ -562,7 +562,7 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	openManagementTab(t, tt, a, "managementSettings")
 	label := a.text("toolReadingDetails")
 	placePath := filepath.Join(root, "side-project", ".claude")
-	scope := a.text("resultScope") + ": claude/side / " + a.Project
+	scope := a.text("resultScope") + ": claude / " + a.Project
 	at := a.text("observed") + ": " + testNow.Local().Format("01/02 15:04")
 	if !tt.HasText(a.text("missing")) || tt.HasText(placePath) || tt.HasText(scope) || tt.HasText(at) {
 		t.Fatal("matching results must keep availability visible and exact paths and provenance collapsed")
@@ -590,18 +590,13 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if !tt.HasText(filepath.Join(root, "config-directory")) {
 		t.Fatal("app omitted its configuration directory")
 	}
+	// The places do not depend on the selected account: choosing another one
+	// keeps the reading current.
 	a.SetManagementAccount("claude/main")
 	tt.Frame()
-	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || !tt.HasText(at) {
-		t.Fatal("changing the account in the same project did not revalidate the retained places reading")
+	if a.managementLoading || tt.HasText(a.text("oldScope")) {
+		t.Fatal("changing the account made the places reading old or read it again")
 	}
-	receiveUpdate(t, updates)()
-	tt.Frame()
-	checkRequests(a.Project)
-	if tt.HasText(a.text("oldScope")) || a.management.Scope.Account != "claude/main" {
-		t.Fatal("Tool still showed a previous account after the scoped read completed")
-	}
-	scope = a.text("resultScope") + ": claude/main / " + a.Project
 	a.setProject(filepath.Join(root, "second"))
 	tt.Frame()
 	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || !tt.HasText(at) {
@@ -747,7 +742,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	want := []string{"ls pin --json", "ls kae --json", "ls claude --places-only --json"}
-	if !reflect.DeepEqual(commands, want) || a.live || !a.managementCLI || a.management.Scope.Account != "" {
+	if !reflect.DeepEqual(commands, want) || a.live || !a.managementCLI || a.management.Scope.Tool != "claude" {
 		t.Fatal("management read required or invented an account", commands)
 	}
 	for _, text := range []string{a.text("managementDemo"), a.text("globalRecorded") + ": main", a.text("authSoon") + " 2d"} {
@@ -789,9 +784,9 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	if !a.failed || !a.live || a.Accounts[0].Credential != "ok" || a.accountObservedAt != testNow {
 		t.Fatal("failed account refresh changed source or credential observation")
 	}
-	a.setManagementTool("codex")
-	if a.managementScope().Account != "" {
-		t.Fatal("different tool was paired with selected account")
+	a.setSessionTool("codex")
+	if a.managementScope().Tool != "codex" {
+		t.Fatal("the places scope kept the previous tool or took an account")
 	}
 }
 

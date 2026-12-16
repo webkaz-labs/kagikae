@@ -179,7 +179,7 @@ func TestClaudeParentPilotRejectsLatePublication(t *testing.T) {
 		{"hide", func(a *App) { a.HideManagement() }},
 		{"close", func(a *App) { a.CloseManagement() }},
 		{"minimize or app-hide", func(a *App) { a.DismissClaudeParent() }},
-		{"switch tool", func(a *App) { a.setManagementTool("codex") }},
+		{"switch tool", func(a *App) { a.setSessionTool("codex") }},
 		{"switch section", func(a *App) { a.setManagementSection(managementProject) }},
 		{"disabled lifecycle", func(a *App) { a.DisableClaudeParentSavedActivity() }},
 	} {

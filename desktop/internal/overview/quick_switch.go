@@ -36,6 +36,14 @@ func (a *App) quickSwitchActionButton(button ui.Element, label, reason string, f
 	return button.Tooltip(label)
 }
 
+// quickSwitchPendingStatus stands in a row's switch slot while its switch
+// runs, holding the slot's key and focus.
+func (a *App) quickSwitchPendingStatus(c *ui.Context, key string, focus *string) {
+	ui.Box(c.Key(key)).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Role(ui.RoleStatus).
+		Label(a.text("quickSwitchRunning")).FocusBind(focus, key).
+		Children(func() { ui.Spinner(c).Size(14, 14).AccessHidden(true) })
+}
+
 // showQuickSwitchReviewInOverview brings Overview forward on its open switch
 // review.
 func (a *App) showQuickSwitchReviewInOverview() {

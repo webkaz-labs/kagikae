@@ -180,7 +180,7 @@ func (a *App) View(c *ui.Context) {
 					FocusBind(&a.focusTarget, "sessions-open").
 					Disabled(a.Manage == nil || !a.managementEnabled()).OnClick(a.requestSessions)
 				settings := actionButton(c.Key("settings"), "settings", a.text("settingsAction"), false).
-					MarginStart(t.Space(1.5)).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestAppSettings)
+					MarginStart(t.Space(1.5)).FocusBind(&a.focusTarget, "settings").Disabled(a.Manage == nil).OnClick(a.requestSettings)
 				if status := a.claudeRenewalOverviewStatus(); status != "" {
 					help := a.text("settingsAction") + "\n" + status
 					settings.Description(help).Tooltip(help)
@@ -974,9 +974,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		slot.Children(func() {
 			switch {
 			case a.overviewSwitchPending(rowKey):
-				ui.Box(c.Key("quick-switch:"+rowKey)).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Role(ui.RoleStatus).
-					Label(a.text("quickSwitchRunning")).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
-					Children(func() { ui.Spinner(c).Size(14, 14).AccessHidden(true) })
+				a.quickSwitchPendingStatus(c, "quick-switch:"+rowKey, &a.focusTarget)
 			case marked && !quickOffered:
 				status := ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Tooltip(selectionLabel)
 				if effective && mode == "shared" {

@@ -129,10 +129,10 @@ func TestManagementProjectUsesSelectedToolAfterOpeningApp(t *testing.T) {
 	}
 	a.ConfigureOverview(reader)
 	t.Cleanup(a.Close)
-	a.ManagementTool = "claude" // the places tool chosen earlier
-	a.requestAppSettings()
+	a.SessionTool = "claude" // the places tool chosen earlier
+	a.requestSettings()
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	if a.ManagementAccount != a.selected || a.managementTool() != "claude" {
+	if a.ManagementAccount != a.selected || a.sessionTool() != "claude" {
 		t.Fatal("opening Settings did not inherit the selected overview account or kept the chosen tool")
 	}
 	receiveUpdate(t, updates)()
@@ -142,7 +142,7 @@ func TestManagementProjectUsesSelectedToolAfterOpeningApp(t *testing.T) {
 	}
 	a.requestManagement(managementProject)
 	tt.Frame()
-	if a.ManagementAccount != a.selected || a.managementTool() != "claude" || a.managementLoading {
+	if a.ManagementAccount != a.selected || a.sessionTool() != "claude" || a.managementLoading {
 		t.Fatal("opening Project after Settings did not keep the account, tool and same-scope reading")
 	}
 }
@@ -207,7 +207,7 @@ func TestManagementActivationRetriesEachTabAndKeepsPriorMetadata(t *testing.T) {
 			}
 			reading := func() *managementResult {
 				if tc.section == managementSettings {
-					return a.appManagementReading()
+					return a.settingsManagementReading()
 				}
 				return a.management
 			}

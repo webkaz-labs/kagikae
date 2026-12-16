@@ -158,7 +158,7 @@ func TestClaudeSessionListReadsAsOneLineAndNamesWhyItCannotRead(t *testing.T) {
 		a.Japanese = japanese
 		a.Publish = func(func()) {}
 		a.ManagementAccount = "claude/main"
-		a.setManagementTool("claude")
+		a.setSessionTool("claude")
 		a.setManagementSection(managementSessions)
 		view := ui.NewTester(a.ManagementView, 820, 700)
 		heading := langText("Existing sessions", "起動済みセッション", japanese)
@@ -217,7 +217,7 @@ func TestCodexSessionListLineAndReadReason(t *testing.T) {
 			{ThreadID: "thread-main", Status: "active", ActiveFlags: []string{"waiting_on_approval"}, CWD: &work},
 			{ThreadID: "thread-alt", Status: "active", ActiveFlags: []string{}},
 		}}
-		a.setManagementTool("codex")
+		a.setSessionTool("codex")
 		a.setManagementSection(managementSessions)
 		view := ui.NewTester(a.ManagementView, 820, 900)
 		state := langText("Sessions observed", "観測済み", japanese)
@@ -528,7 +528,7 @@ func TestSessionsAndSettingsGroupsArePanels(t *testing.T) {
 	for _, tool := range []string{"claude", "codex"} {
 		a, _ := managementNavigationFixture(t)
 		a.Publish = func(func()) {}
-		a.setManagementTool(tool)
+		a.setSessionTool(tool)
 		a.setManagementSection(managementSessions)
 		view := ui.NewTester(a.ManagementView, 820, 1200)
 		titles := []string{a.text("sessionsTitle")}

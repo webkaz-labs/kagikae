@@ -19,7 +19,7 @@ func TestOverviewSourceIsALabelledChoice(t *testing.T) {
 	a.ReturnOverview = func() {}
 	a.Japanese = true
 	a.cliIntent = true
-	a.requestAppSettings()
+	a.requestSettings()
 	tt := ui.NewTester(a.ManagementView, 450, 650)
 	cli, hasCLI := tt.AccessByRole(ui.RoleButton, "CLI の記録")
 	demo, hasDemo := tt.AccessByRole(ui.RoleButton, "架空のデモ")
@@ -58,7 +58,7 @@ func TestDemoOverviewWithACLIManagementReadingCanReturnToTheDemo(t *testing.T) {
 	a.ReturnOverview = func() {}
 	a.Japanese = true
 	a.cliIntent, a.live, a.managementCLI = false, false, true
-	a.requestAppSettings()
+	a.requestSettings()
 	tt := ui.NewTester(a.ManagementView, 450, 650)
 	if demo, ok := tt.AccessByRole(ui.RoleButton, "架空のデモ"); !ok || demo.Current != ui.CurrentItem {
 		t.Fatal("the demo should be the selected source", demo)
@@ -98,7 +98,7 @@ func TestMenuBarQuotaChoicesSayWhatTheyShow(t *testing.T) {
 				a.ReturnOverview = func() {}
 				a.Japanese = tc.japanese
 				a.ConfigureMenuBarQuota(MenuBarQuotaPreferences{Path: filepath.Join(t.TempDir(), "menu-bar.json")})
-				a.requestAppSettings()
+				a.requestSettings()
 				tt := ui.NewTesterWith(a.ManagementView, size.width, 900, ui.TesterOptions{Preferences: ui.Preferences{TextScale: size.scale}})
 				for _, help := range tc.helps {
 					if !tt.HasText(help) {
@@ -136,7 +136,7 @@ func TestFailedCLIReadCanBeRetriedFromTheSourceChoice(t *testing.T) {
 			}
 			a.Manage = func() {}
 			a.ReturnOverview = func() {}
-			a.requestAppSettings()
+			a.requestSettings()
 			tt := ui.NewTester(a.ManagementView, 450, 650)
 			if cli, ok := tt.AccessByRole(ui.RoleButton, tc.cli); !ok || cli.Current != ui.CurrentItem {
 				t.Fatal("the CLI choice should stay selected after a failed read")

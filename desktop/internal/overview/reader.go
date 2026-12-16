@@ -29,7 +29,9 @@ type accountResult struct {
 	claudeLoginMismatch *claudeLoginMismatch
 }
 type (
-	managementScope  struct{ Account, Tool, Project string }
+	// managementScope is what a management read covers: the tool of the
+	// places and the selected project. The CLI requests use no account.
+	managementScope  struct{ Tool, Project string }
 	managementResult struct {
 		pinReadback                      string
 		Scope                            managementScope

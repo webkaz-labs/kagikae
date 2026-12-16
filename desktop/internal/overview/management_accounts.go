@@ -49,9 +49,9 @@ type accountsRowView struct {
 	row                                        Account
 	inspected, marked                          bool
 	identity, state, deadline, active, actions func()
-	// identityBeside is the account cell beside the details, which carries
-	// the global selection that the table there has no column for.
-	identityBeside func()
+	// summary is the account cell beside the details: the account with its
+	// state, deadline and global selection, which that table has no columns for.
+	summary func()
 }
 
 func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
@@ -66,10 +66,12 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 		v.identity = func() {
 			a.accountsSelectControl(c, row, v.inspected)
 		}
-		v.identityBeside = func() {
+		v.summary = func() {
 			a.accountsSelectControl(c, row, v.inspected)
+			v.state()
+			tableCardTitled(c, a.text("accountsColumnDeadline"), v.deadline)
 			if marked {
-				ui.Text(c, selection).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+				tableCardTitled(c, a.text("accountsColumnActive"), v.active)
 			}
 		}
 		v.state = func() {
@@ -118,7 +120,9 @@ func (a *App) accountsSelectControl(c *ui.Context, row Account, selected bool) {
 		help = a.joinParts(help, blocked)
 	}
 	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(help).AccessSelected(selected).
-		Disabled(a.mutationRunning()).Description(blocked).
+		// Still focusable while an operation runs, so an entry can rest on the
+		// row; choosing does nothing then (selectManagementAccount).
+		AccessDisabled(a.mutationRunning()).Description(blocked).
 		Padding(t.Space(.5), t.Space(.75)).Margin(-t.Space(.5), -t.Space(.75)).Radius(t.Radius).
 		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.selectManagementAccount(row.key(), managementAccountSplit(c)) })
@@ -182,8 +186,7 @@ func (a *App) accountsSwitchAction(c *ui.Context, row Account) {
 	}
 	key := "accounts-switch:" + row.key()
 	if a.overviewSwitchPending(row.key()) {
-		ui.Box(c.Key(key)).Size(28, 28).Center().Role(ui.RoleStatus).Label(a.text("quickSwitchRunning")).
-			FocusBind(&a.managementFocusTarget, key).Children(func() { ui.Spinner(c).Size(14, 14).AccessHidden(true) })
+		a.quickSwitchPendingStatus(c, key, &a.managementFocusTarget)
 		return
 	}
 	label := a.quickSwitchActionLabel(target)
@@ -240,8 +243,9 @@ const managementQuickSwitchReviewKey = "management-quick-switch-review"
 
 // managementAccountsTable lists every loaded account, starting from its
 // Overview row's login word (see accountAuthWord). It keeps the tool and name
-// order and never ranks accounts. Beside the details (split) each row leads
-// with its account on a line of its own.
+// order and never ranks accounts. Beside the details (split) the table has
+// two columns: the account with its state, deadline and global selection, and
+// the actions.
 func (a *App) managementAccountsTable(c *ui.Context, split bool) {
 	views := a.accountsRowViews(c)
 	if len(views) == 0 {
@@ -293,18 +297,19 @@ func (a *App) accountsSelectedStyle(c *ui.Context, element ui.Element) {
 }
 
 // accountsTable gives one row per account; its row, cell and table keys match
-// the cards', so focus survives a change of layout. lead puts each account
-// on a line of its own above its other cells.
-func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView, lead bool) {
+// the cards', so focus survives a change of layout. beside is the narrow
+// table next to the details.
+func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView, beside bool) {
 	t := c.Theme()
 	columns := a.accountsColumns()
-	// Beside the details, the account cell carries the global selection, so
-	// the table leaves out that column; its other cells keep their keys.
+	// Beside the details, the account cell carries the state, deadline and
+	// global selection on lines of their own, and the actions keep one width;
+	// the cells keep their keys, so focus follows a change of layout.
 	keys := []int{0, 1, 2, 3, 4}
 	var actionsWidth float32
-	if lead {
-		columns = []tableColumn{columns[0], columns[1], columns[2], columns[4]}
-		keys = []int{0, 1, 2, 4}
+	if beside {
+		columns = []tableColumn{{a.text("accountsColumnSummary"), 1}, columns[4]}
+		keys = []int{0, 4}
 		actionsWidth = accountsActionsWidth
 	}
 	readOnlyTable(c.Key("accounts-table"), title, columns, tableRows{
@@ -318,16 +323,15 @@ func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView
 				row.Border(1, ui.Transparent)
 			}
 		},
-		center:      true,
-		lead:        lead,
-		leadActions: actionsWidth,
-		cellKey:     func(column int) int { return keys[column] },
+		center:    !beside,
+		lastWidth: actionsWidth,
+		cellKey:   func(column int) int { return keys[column] },
 		cell: func(i, column int) {
 			v := views[i]
 			switch keys[column] {
 			case 0:
-				if lead {
-					v.identityBeside()
+				if beside {
+					v.summary()
 				} else {
 					v.identity()
 				}
@@ -467,7 +471,7 @@ func (a *App) managementAccountPins(c *ui.Context, row Account) {
 	if a.managementIsCLI() {
 		result := a.management
 		if result == nil {
-			result = a.managementAppReading
+			result = a.managementSettingsReading
 		}
 		if result == nil {
 			state = ""
@@ -477,11 +481,7 @@ func (a *App) managementAccountPins(c *ui.Context, row Account) {
 				if pin.Accounts[row.Tool] != row.Name {
 					continue
 				}
-				mode := a.text("bindingMode:" + pin.Mode)
-				if pin.Profile != "" {
-					mode += " / " + pin.Profile
-				}
-				pins = append(pins, pinned{pin.Directory, mode})
+				pins = append(pins, pinned{pin.Directory, a.bindingModeText(pin)})
 			}
 		}
 	} else if row.Tool == "claude" {

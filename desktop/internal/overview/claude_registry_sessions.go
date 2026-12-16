@@ -14,7 +14,7 @@ func (a *App) claudeReadBlockedReason() string {
 
 func (a *App) canReadClaudeLive() bool {
 	return !a.closed && a.claudeReadBlockedReason() == "" && a.Reader != nil && a.Publish != nil && a.claudeLive.cancel == nil &&
-		a.managementIsCLI() && a.managementTool() == "claude"
+		a.managementIsCLI() && a.sessionTool() == "claude"
 }
 
 // readClaudeLive is the connected Claude tab's explicit read

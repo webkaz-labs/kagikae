@@ -126,7 +126,7 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 			})
 			a.Accounts = []Account{{Tool: "codex", Name: name}}
 			a.ManagementAccount = ""
-			a.ManagementTool = "codex"
+			a.SessionTool = "codex"
 			tt := ui.NewTester(a.ManagementView, 360, 1000)
 			openManagementTab(t, tt, a, "managementAccount")
 			if _, ok := a.switchTarget(); ok {
@@ -154,7 +154,7 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 				t.Error("nonlive or absent inventory reached switch runner")
 				return runner.ReadResult{}, errRead
 			})
-			a.ManagementTool = "codex"
+			a.SessionTool = "codex"
 			switch state {
 			case "empty":
 				a.Accounts = nil
@@ -190,7 +190,7 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 						return runner.ReadResult{}, errRead
 					})
 					a.Japanese = japanese
-					a.ManagementTool = "codex"
+					a.SessionTool = "codex"
 					a.ManagementAccount = "claude/main"
 					a.accountObservedAt = testNow
 					for i := range a.Accounts {
@@ -488,7 +488,7 @@ func TestSessionsLeaveTheGlobalSelectionToAccountDetails(t *testing.T) {
 			if connected {
 				a, _ = managementNavigationFixture(t)
 			}
-			a.setManagementTool("codex")
+			a.setSessionTool("codex")
 			for _, origin := range []string{"", "sessions-open"} {
 				a.setManagementSection(managementSessions)
 				a.managementOrigin = origin
@@ -860,18 +860,22 @@ func TestManagementPurposeEntry(t *testing.T) {
 		for _, entry := range []struct {
 			origin, action, heading string
 			// focused says the action holds focus on arrival; back is the
-			// Overview focus key after the return.
-			focused bool
-			back    string
+			// Overview focus key after the return; tool, when set, is the
+			// session tool the entry opens.
+			focused    bool
+			back, tool string
 		}{
-			{"settings", "system", "managementSettings", true, "settings"},
-			{"sessions-open", "sessionsRead", "sessionsAction", false, "sessions-open"},
+			{"settings", "system", "managementSettings", true, "settings", ""},
+			{"sessions-open", "sessionsRead", "sessionsAction", false, "sessions-open", "codex"},
 			// A first Sessions entry with no filter and a connected CLI opens Codex.
-			{"sessions-first", "sessionsRead", "sessionsAction", false, "sessions-open"},
-			{"manage", "refreshProject", "management", false, paletteButtonKey},
-			{"accounts-open", "codex side", "management", true, paletteButtonKey},
-			{"detail-manage", "codex side", "management", true, "detail-manage"},
-			{"operation", "switchApplying", "management", false, ""},
+			{"sessions-first", "sessionsRead", "sessionsAction", false, "sessions-open", "codex"},
+			{"manage", "refreshProject", "management", false, paletteButtonKey, ""},
+			{"accounts-open", "codex side", "management", true, paletteButtonKey, ""},
+			{"detail-manage", "codex side", "management", true, "detail-manage", ""},
+			// While a switch runs, the entries open the page on its account.
+			{"accounts-open-running", "codex side", "management", true, paletteButtonKey, ""},
+			{"detail-manage-running", "codex side", "management", true, "detail-manage", ""},
+			{"operation", "switchApplying", "management", false, "", ""},
 		} {
 			origin := entry.origin
 			t.Run(fmt.Sprintf("%s/%d", origin, width), func(t *testing.T) {
@@ -882,15 +886,21 @@ func TestManagementPurposeEntry(t *testing.T) {
 				a.selected = "codex/side"
 				switch origin {
 				case "settings":
-					a.requestAppSettings()
+					a.requestSettings()
 				case "sessions-open":
 					a.chooseFilter("codex")
 					a.requestSessions()
 				case "sessions-first":
-					a.ManagementTool = ""
+					a.SessionTool = ""
 					a.requestSessions()
-					if a.managementTool() != "codex" {
-						t.Fatal("a first Sessions entry with a connected CLI did not open Codex", a.managementTool())
+				case "accounts-open-running", "detail-manage-running":
+					a.switchApplying = true
+					a.switchRunningTarget = switchTarget{Tool: "codex", Account: "side"}
+					a.selected, a.detailOpen = "claude/main", true
+					if origin == "accounts-open-running" {
+						a.requestManagement(managementAccount)
+					} else {
+						a.requestManagementFor(managementAccount, "claude/main", "detail-manage")
 					}
 				case "manage":
 					a.requestManagement(managementProject)
@@ -920,6 +930,9 @@ func TestManagementPurposeEntry(t *testing.T) {
 				}
 				if entry.focused && !tt.Focused(action) {
 					t.Fatalf("%s did not focus %q", origin, action)
+				}
+				if entry.tool != "" && a.sessionTool() != entry.tool {
+					t.Fatalf("%s opened the %s sessions, want %s", origin, a.sessionTool(), entry.tool)
 				}
 				if a.ManagementAccount != "codex/side" {
 					t.Fatal("the entry did not open the account selected in Overview", a.ManagementAccount)
@@ -960,7 +973,7 @@ func TestInlineSettingsLayout(t *testing.T) {
 			a.collectionState = "stopped"
 			a.ShortcutStatus = ShortcutFailed
 			a.Japanese = true
-			a.requestAppSettings()
+			a.requestSettings()
 			tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
 			for _, control := range []struct {
 				key  string
@@ -1020,7 +1033,7 @@ func TestShortcutStatusInAppSettings(t *testing.T) {
 	a, calls := managementNavigationFixture(t)
 	a.Manage = func() {}
 	a.Japanese = true
-	a.requestAppSettings()
+	a.requestSettings()
 	tt := ui.NewTester(a.ManagementView, 450, 500)
 	if tt.HasText(a.text("globalShortcut")) {
 		t.Fatal("shortcut status without launch option")

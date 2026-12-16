@@ -19,7 +19,7 @@ const (
 	ShortcutWindowOnly ShortcutStatus = "shortcutWindowOnly"
 )
 
-func (a *App) appSettingsControls(c *ui.Context) {
+func (a *App) settingsControls(c *ui.Context) {
 	t := c.Theme()
 	a.managementSurface(c, ui.Column(c.Key("appearance-group"))).Children(func() {
 		settingsRow(c.Key("settings-appearance-row"), a.text("theme"), 2, nil, func() {

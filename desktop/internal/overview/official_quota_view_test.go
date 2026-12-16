@@ -27,7 +27,7 @@ func TestLeavingOverviewCancelsOfficialClaudeQuota(t *testing.T) {
 				t.Error("hidden overview did not restore the quota action focus target")
 			}
 		}},
-		{"settings", (*App).requestAppSettings},
+		{"settings", (*App).requestSettings},
 		{"sessions", (*App).requestSessions},
 		{"current activity", (*App).requestActivity},
 		{"demo", func(a *App) {

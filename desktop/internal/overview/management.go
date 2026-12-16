@@ -109,9 +109,9 @@ func (a *App) setManagementSection(section managementSection) {
 }
 
 type projectAccountReturn struct {
-	directory, tool, account      string
-	previousAccount, previousTool string
-	scroll                        ui.ScrollState
+	directory, tool, account string
+	previousAccount          string
+	scroll                   ui.ScrollState
 }
 
 const projectAccountBackFocus = "project-account-back"
@@ -139,7 +139,7 @@ func (a *App) inspectProjectAccount(directory, tool, account string) {
 	}
 	origin := &projectAccountReturn{
 		directory: directory, tool: tool, account: account,
-		previousAccount: a.ManagementAccount, previousTool: a.ManagementTool, scroll: a.managementScroll,
+		previousAccount: a.ManagementAccount, scroll: a.managementScroll,
 	}
 	a.SetManagementAccount(tool + "/" + account)
 	a.setManagementSection(managementAccount)
@@ -154,7 +154,6 @@ func (a *App) returnToProjectAccountOrigin() {
 		return
 	}
 	a.SetManagementAccount(origin.previousAccount)
-	a.ManagementTool = origin.previousTool
 	a.setManagementSection(managementProject)
 	if _, enabled := a.projectAccountInspection(origin.directory, origin.tool, origin.account); enabled {
 		a.managementScroll = origin.scroll
@@ -176,10 +175,11 @@ func (a *App) requestManagementFor(section managementSection, account, origin st
 	if !a.managementEnabled() {
 		return
 	}
-	a.ensureManagementTool()
+	a.ensureSessionTool()
 	// Management and Overview share the selected account: an entry opens the
 	// account it names, or the one selected in Overview.
-	if section == managementAccount || account != "" && account != a.ManagementAccount && !a.mutationRunning() {
+	// A running operation keeps its account: the entry only opens the page.
+	if !a.mutationRunning() && (section == managementAccount || account != "" && account != a.ManagementAccount) {
 		a.SetManagementAccount(account)
 	}
 	a.setManagementSection(section)
@@ -190,13 +190,13 @@ func (a *App) requestManagementFor(section managementSection, account, origin st
 		// shared selection, or on the section without one.
 		a.managementAccountDetail = false
 		a.managementFocusTarget = "managementAccount"
-		if account != "" {
-			a.managementFocusTarget = accountsSelectKey(account)
+		if a.ManagementAccount != "" {
+			a.managementFocusTarget = accountsSelectKey(a.ManagementAccount)
 		}
 	case "detail-manage":
 		// The entry names its account, so a narrow window opens its details.
 		a.managementAccountDetail = true
-		a.managementFocusTarget = managementAccountHeadingKey(account)
+		a.managementFocusTarget = managementAccountHeadingKey(a.ManagementAccount)
 	case "manage":
 		if a.managementIsCLI() && a.Reader != nil {
 			a.managementFocusTarget = "project"
@@ -279,9 +279,9 @@ func (a *App) requestSwitchBindings() {
 	a.Manage()
 }
 
-func (a *App) requestAppSettings() {
+func (a *App) requestSettings() {
 	if a.Manage != nil {
-		a.ensureManagementTool()
+		a.ensureSessionTool()
 		a.adoptOverviewAccount()
 		a.setManagementSection(managementSettings)
 		a.managementOrigin = "settings"
@@ -294,15 +294,15 @@ func (a *App) requestSessions() {
 	if a.Manage == nil || !a.managementEnabled() {
 		return
 	}
-	a.ensureManagementTool()
+	a.ensureSessionTool()
 	a.adoptOverviewAccount()
 	// The Overview's Claude or Codex filter leads; otherwise the page keeps its
-	// own tool choice (managementTool).
-	tool := a.managementTool()
+	// own tool choice (sessionTool).
+	tool := a.sessionTool()
 	if a.filter == "codex" || a.filter == "claude" {
 		tool = a.filter
 	}
-	a.setManagementTool(tool)
+	a.setSessionTool(tool)
 	a.setManagementSection(managementSessions)
 	a.managementOrigin = "sessions-open"
 	a.managementFocusTarget = "management-tool:" + tool
@@ -412,12 +412,14 @@ func (a *App) revealOverviewAccount(key string) bool {
 		if row.key() != key {
 			continue
 		}
+		// A filter that hides the account opens All, so the tool filter (and
+		// the official quota check it scopes) never follows the account.
 		query := strings.ToLower(strings.TrimSpace(a.accountQuery))
 		if !strings.Contains(strings.ToLower(row.Name), query) {
 			a.accountQuery = ""
 		}
 		if a.filter != "" && a.filter != row.Tool {
-			a.chooseFilter(row.Tool)
+			a.filter = ""
 		}
 		if a.selected == key {
 			return false
@@ -458,7 +460,7 @@ func (a *App) ShowManagementOperation() {
 }
 
 func (a *App) managementFixtureTool() string {
-	if tool := a.managementTool(); tool != "" {
+	if tool := a.sessionTool(); tool != "" {
 		return tool
 	}
 	return a.managementSelectedAccount().Tool
@@ -612,7 +614,9 @@ func (a *App) managementHeading(rail bool) string {
 			return a.text("managementSettings")
 		}
 	case managementSessions:
-		if a.managementSessionsEntry() {
+		// The page's panel is headed Existing sessions, so the page itself
+		// is named Sessions rather than repeating it.
+		if a.managementSessionsEntry() || rail {
 			return a.text("sessionsAction")
 		}
 	case managementProject:

@@ -611,7 +611,7 @@ func TestDirectManagementReloginBackRevealsAccountOnOverviewActivation(t *testin
 	a.chooseFilter("claude")
 	a.accountQuery = "main"
 	a.setManagementSection(managementAccount)
-	a.ManagementTool, a.ManagementAccount = "codex", "codex/side"
+	a.SessionTool, a.ManagementAccount = "codex", "codex/side"
 	a.managementAccountDetail = true
 	guide := ui.NewTester(a.ManagementView, 450, 600)
 	if err := guide.Click(a.text("reloginBrowserOpenGuide")); err != nil {

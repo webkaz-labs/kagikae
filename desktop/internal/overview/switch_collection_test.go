@@ -471,7 +471,7 @@ func TestManagementGlobalUsesCurrentTool(t *testing.T) {
 	})
 	a.live = true
 	a.ManagementAccount = "claude/main"
-	a.ManagementTool = "codex"
+	a.SessionTool = "codex"
 	for _, tc := range []struct {
 		mode, isolated  string
 		active, missing bool
@@ -486,7 +486,7 @@ func TestManagementGlobalUsesCurrentTool(t *testing.T) {
 		if !tc.missing {
 			a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Active: tc.active, GlobalMode: tc.mode, IsolatedAccount: tc.isolated})
 		}
-		mode, shared, isolated := a.managementGlobal(a.managementTool())
+		mode, shared, isolated := a.managementGlobal(a.sessionTool())
 		wantMode := tc.mode
 		if tc.missing {
 			wantMode = "unknown"
@@ -508,7 +508,7 @@ func TestManagementGlobalUsesCurrentTool(t *testing.T) {
 		if tc.mode == "isolated" && !tt.HasText(a.text("isolatedGlobal")+": side") {
 			t.Fatal("selected other tool supplied isolation")
 		}
-		a.ManagementAccount, a.ManagementTool = "claude/main", "codex"
+		a.ManagementAccount, a.SessionTool = "claude/main", "codex"
 	}
 }
 
@@ -550,7 +550,7 @@ func TestSwitchRejectsLateAccountAndManagementReads(t *testing.T) {
 	if a.switchPlan == nil || !a.switchPlan.Confirmed {
 		t.Fatal("missing preview")
 	}
-	a.managementAppReading = &managementResult{KaeState: "available"}
+	a.managementSettingsReading = &managementResult{KaeState: "available"}
 	a.applySwitch()
 	waitSignal(t, applyStarted, "Apply not started")
 	lateManagement := receiveUpdate(t, queue)
@@ -559,7 +559,7 @@ func TestSwitchRejectsLateAccountAndManagementReads(t *testing.T) {
 	before := append([]Account(nil), a.Accounts...)
 	lateAccount()
 	lateManagement()
-	if !reflect.DeepEqual(a.Accounts, before) || a.management != nil || a.managementAppReading != nil || !a.trayQuotaPending || a.managementLoading {
+	if !reflect.DeepEqual(a.Accounts, before) || a.management != nil || a.managementSettingsReading != nil || !a.trayQuotaPending || a.managementLoading {
 		t.Fatal("old read restored pre-Apply projection")
 	}
 	a.Close()

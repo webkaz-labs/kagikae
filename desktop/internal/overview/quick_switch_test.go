@@ -599,7 +599,7 @@ func TestQuickSwitchReviewIndependentOfManagement(t *testing.T) {
 				case "account":
 					a.SetManagementAccount(map[string]string{"codex": "claude/main", "claude": "codex/side"}[tool])
 				case "tool":
-					a.setManagementTool(map[string]string{"codex": "claude", "claude": "codex"}[tool])
+					a.setSessionTool(map[string]string{"codex": "claude", "claude": "codex"}[tool])
 				case "project":
 					a.setProject(t.TempDir())
 				case "management closed":

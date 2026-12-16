@@ -1312,7 +1312,7 @@ func TestOverviewAccountSearch(t *testing.T) {
 	a := testApp()
 	a.Japanese = true
 	a.Accounts = manyAccountRows()
-	a.ManagementAccount, a.ManagementTool = "claude/main", "claude"
+	a.ManagementAccount, a.SessionTool = "claude/main", "claude"
 	var calls atomic.Int32
 	a.LiveSource = func(context.Context) ([]Account, error) { calls.Add(1); return nil, errRead }
 	a.Publish = func(f func()) { f() }
@@ -1365,7 +1365,7 @@ func TestOverviewAccountSearch(t *testing.T) {
 	if a.accountQuery != "" || a.selected != "codex/alt-side" || !a.accountSearchOpen {
 		t.Fatal("clear displaced matching selection", a.selected)
 	}
-	if calls.Load() != 0 || a.filter != "codex" || a.ManagementAccount != "claude/main" || a.ManagementTool != "claude" || !reflect.DeepEqual(a.Accounts, before) {
+	if calls.Load() != 0 || a.filter != "codex" || a.ManagementAccount != "claude/main" || a.SessionTool != "claude" || !reflect.DeepEqual(a.Accounts, before) {
 		t.Fatal("search changed source or management state")
 	}
 }

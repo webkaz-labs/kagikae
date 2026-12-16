@@ -461,7 +461,7 @@ func TestAutomaticRenewalConsentAndSettingsUseSharedCLIChoice(t *testing.T) {
 			if panel.HasText(enable) || panel.HasText(decline) {
 				t.Fatal("resolved consent still shown")
 			}
-			a.requestAppSettings()
+			a.requestSettings()
 			assertCall("status")
 			settings := ui.NewTester(a.ManagementView, 820, 650)
 			if initial == "accept" {

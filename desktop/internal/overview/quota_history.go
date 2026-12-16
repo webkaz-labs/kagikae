@@ -120,8 +120,8 @@ func (a *App) currentCardCovers(row Account, f Forecast, current []Window, at, n
 	})
 }
 
-// quotaResetTolerance is how far a reset may move and stay the same period;
-// the CLI's projection uses the same tolerance.
+// quotaResetTolerance is how far a saved reset may move and stay the same
+// period; the CLI's projection uses the same tolerance.
 func quotaResetTolerance(row Account) time.Duration {
 	if row.Tool == "claude" {
 		return time.Second
@@ -129,9 +129,21 @@ func quotaResetTolerance(row Account) time.Duration {
 	return 0
 }
 
-// withinResetTolerance reports whether two resets name the same period.
+// displayedResetTolerance is quotaResetTolerance between a displayed window and
+// a saved series. A Claude local reading shows statusline resets, which are
+// compared with provider ones within the CLI's statusline reset tolerance
+// (PRODUCT.md § Early provider resets).
+func displayedResetTolerance(row Account) time.Duration {
+	if row.Tool == "claude" && row.Usage != nil && row.Usage.Source == "local" {
+		return 1500 * time.Millisecond
+	}
+	return quotaResetTolerance(row)
+}
+
+// withinResetTolerance reports whether a displayed window's reset and a saved
+// series' reset name the same period.
 func withinResetTolerance(row Account, x, y time.Time) bool {
-	tolerance, delta := quotaResetTolerance(row), x.Sub(y)
+	tolerance, delta := displayedResetTolerance(row), x.Sub(y)
 	return delta >= -tolerance && delta <= tolerance
 }
 

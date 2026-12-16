@@ -1543,8 +1543,9 @@ app runs `kae quota history --account <tool>/<account> --json` when the detail
 opens, including through accessibility while the window is covered. The open
 detail refreshes after a new reading while visible. A result attaches only to the same
 account, capture generation, window and reset, within Claude's one-second
-tolerance. The horizontal domain is the whole period, from reset minus its
-length to the reset; a 7d chart also offers the last 24 hours up to now or the
+tolerance, or one and a half seconds when the account shows a local (statusline)
+reading, whose whole-second resets are compared with the provider's. The
+horizontal domain is the whole period, from reset minus its length to the reset; a 7d chart also offers the last 24 hours up to now or the
 reset, clipped to the period. Compact Full period/Last 24h and Cumulative/Pace segmented controls
 above the charts keep their choice while the app runs; the range control
 appears only with a 7d chart. Cumulative plots each observation on a fixed

@@ -119,7 +119,9 @@ func validQuotaHistoryTarget(target string) bool {
 // has no reset is omitted.
 func quotaPeriodWindows(samples []quotaHistorySample, key toolAccount, generations quotaGenerations, now time.Time) []quotaPeriodWindow {
 	windows := []quotaPeriodWindow{}
-	var tolerance time.Duration // Native's attachment uses the same tolerance
+	// Provider readings with each other; Native's attachment uses the same
+	// tolerance except against a local (statusline) reading.
+	var tolerance time.Duration
 	if key.tool == constants.ToolClaude {
 		tolerance = usagelimit.ResetTolerance
 	}

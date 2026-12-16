@@ -129,10 +129,11 @@ func TestManagementProjectUsesSelectedToolAfterOpeningApp(t *testing.T) {
 	}
 	a.ConfigureOverview(reader)
 	t.Cleanup(a.Close)
+	a.ManagementTool = "claude" // the places tool chosen earlier
 	a.requestAppSettings()
 	tt := ui.NewTester(a.ManagementView, 820, 650)
 	if a.ManagementAccount != a.selected || a.managementTool() != "claude" {
-		t.Fatal("opening Settings did not inherit the selected overview account and tool")
+		t.Fatal("opening Settings did not inherit the selected overview account or kept the chosen tool")
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()

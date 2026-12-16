@@ -247,6 +247,7 @@ func (a *App) switchTargetForAccount(row Account, restart bool) (switchTarget, b
 }
 
 func (a *App) invalidateSwitchPreview() {
+	a.quickSwitchFromManagement = false
 	if a.quickSwitchAuto {
 		a.quickSwitchTarget = nil
 		a.quickSwitchAuto = false

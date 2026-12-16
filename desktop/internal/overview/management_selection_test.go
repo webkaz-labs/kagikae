@@ -284,7 +284,11 @@ func TestManagementAccountGrid(t *testing.T) {
 		preview := a.text("switchPreview")
 		button, ok := view.AccessByRole(ui.RoleButton, preview)
 		rect, drawn := view.Find(preview)
-		if !ok || !button.Focusable || button.Disabled || !drawn || rect.X < right.X || rect.X+rect.W > right.X+right.W {
+		// The details put the heading and quota first, so only the smallest
+		// window at enlarged text scrolls to the preview.
+		scrolls := size.width < 400 && size.scale > 1
+		if !ok || !button.Focusable || button.Disabled || !drawn || rect.X < right.X ||
+			rect.X+rect.W > right.X+right.W || !scrolls && (button.Offscreen || rect.Y+rect.H > float32(size.height)) {
 			t.Fatalf("%+v: preview is not available in the operation group: %+v / %v", size, button, rect)
 		}
 		if a.ManagementAccount != "codex/side" || calls.Load() != 0 {
@@ -885,6 +889,7 @@ func TestManagementPurposeEntry(t *testing.T) {
 				case "accounts-open":
 					a.requestManagement(managementAccount)
 				case "detail-manage":
+					a.detailOpen = true
 					a.requestManagementFor(managementAccount, "codex/side", "detail-manage")
 				case "operation":
 					a.switchApplying = true

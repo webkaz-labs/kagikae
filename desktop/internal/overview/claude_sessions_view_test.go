@@ -166,7 +166,7 @@ func TestConnectedClaudeSnapshotHasNoLiveReadOrSavedActivity(t *testing.T) {
 		return runner.ReadResult{}, errRead
 	})
 	a.ConfigureOverview(a.Reader)
-	a.ManagementAccount = ""
+	a.ManagementAccount, a.ManagementTool = "", ""
 	a.Manage = func() {}
 	a.ConfigureClaudeSessionSnapshot(claudemetadata.Report{
 		State: "available", ObservedAt: testNow,

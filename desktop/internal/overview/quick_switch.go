@@ -25,6 +25,34 @@ func (a *App) quickSwitchActionLabel(target switchTarget) string {
 	return a.quickSwitchLabel(target)
 }
 
+// quickSwitchActionButton makes button a row's switch action: label names
+// the switch, reason (when set) blocks it and is its help, and activation runs
+// start. The Overview row and the account table share it.
+func (a *App) quickSwitchActionButton(button ui.Element, label, reason string, focus *string, key string, start func()) ui.Element {
+	button.Disabled(reason != "").FocusBind(focus, key).HandleInput(ignoreRepeatedActivation).OnClick(start)
+	if reason != "" {
+		return button.Description(reason).Tooltip(a.joinParts(label, reason))
+	}
+	return button.Tooltip(label)
+}
+
+// showQuickSwitchReviewInOverview brings Overview forward on its open switch
+// review.
+func (a *App) showQuickSwitchReviewInOverview() {
+	a.quickSwitchFromManagement = false
+	if a.ReturnOverview == nil || a.quickSwitchTarget == nil || !a.quickSwitchOpen {
+		return
+	}
+	a.ReturnOverview()
+	a.focusTarget = quickSwitchBackKey
+}
+
+// switchPreviousRow reports the account a running switch leaves, which keeps
+// its mark until the switch ends.
+func (a *App) switchPreviousRow(row Account) bool {
+	return a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name
+}
+
 // rowGlobalMark is how a row shows the recorded global selection: whether it
 // is marked, whether that selection is in effect, and its mode. During a
 // switch the previous account keeps its mark.
@@ -32,7 +60,7 @@ func (a *App) rowGlobalMark(row Account) (marked, effective bool, mode string) {
 	mode = row.GlobalMode
 	marked = globalMarked(row)
 	effective = marked && mode != "unknown" && (mode != "isolated" || row.IsolatedAccount == row.Name)
-	if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
+	if a.switchPreviousRow(row) {
 		marked, effective = true, true
 		mode = "shared"
 		if a.quickSwitchPrevious.Mode == switchIsolated {
@@ -102,10 +130,14 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 	desktopRunning := target.KeepDesktop && switchPreviewHasChatGPT(result)
 	if result.Confirmed && known && selection.Mode == target.Mode && selection.Account != target.Account &&
 		!desktopRunning && a.quickSwitchDisabledReason() == "" {
+		a.quickSwitchFromManagement = false
 		a.applySwitchPlan(true)
 		return
 	}
 	a.openQuickSwitchReview()
+	if a.quickSwitchFromManagement {
+		a.showQuickSwitchReviewInOverview()
+	}
 	if desktopRunning {
 		a.quickSwitchTarget.KeepDesktop = false
 		a.previewSwitch()

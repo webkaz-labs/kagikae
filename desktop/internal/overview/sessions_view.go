@@ -61,7 +61,7 @@ func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generat
 	if generation != a.sessionGeneration || report != a.sessions || !a.canOpenSessionWaitRow() || !a.sessionWaitRowVisible(threadID) {
 		return
 	}
-	a.deferOverviewAccount()
+	a.adoptOverviewAccount()
 	a.setManagementSection(managementSessions)
 	a.managementOrigin = sessionWaitRowPrefix + threadID
 	id := sessionIdentity{threadID: threadID}
@@ -86,7 +86,7 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			FocusBind(&a.focusTarget, sessionWaitSummaryKey).OnClick(func() {
 			a.sessionWaitShortcutFocus = false
 			if !a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0 {
-				a.deferOverviewAccount()
+				a.adoptOverviewAccount()
 				a.setManagementTool("codex")
 				a.setManagementSection(managementSessions)
 				a.sessionFilter = ""

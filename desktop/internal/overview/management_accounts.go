@@ -12,6 +12,14 @@ import (
 // size; narrower windows and enlarged text stack the rows as cards.
 const accountsTableMinWidth = 520
 
+// accountsSplitMinWidth is the content width for the table and the details
+// side by side: the table without its global column (account, state and
+// deadline cells and the fixed actions) beside the details' panels.
+const accountsSplitMinWidth = 600
+
+// accountsActionsWidth fits a row's switch and re-login actions.
+const accountsActionsWidth = 72
+
 // accountsSelectKey is the key of the control that selects an account in the
 // table, in its row cell and in its card.
 func accountsSelectKey(key string) string { return "accounts-inspect:" + key }
@@ -41,6 +49,9 @@ type accountsRowView struct {
 	row                                        Account
 	inspected                                  bool
 	identity, state, deadline, active, actions func()
+	// identityBeside is the account cell beside the details, which carries
+	// the global selection that the table there has no column for.
+	identityBeside func()
 }
 
 func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
@@ -53,6 +64,12 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 		v := accountsRowView{row: row, inspected: row.key() == inspected}
 		v.identity = func() {
 			a.accountsSelectControl(c, row, v.inspected)
+		}
+		v.identityBeside = func() {
+			a.accountsSelectControl(c, row, v.inspected)
+			if globalMarked(row) {
+				ui.Text(c, a.activeLabel(row)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			}
 		}
 		v.state = func() {
 			stateWord(c, word, stateWordColor(c, warn), warn)
@@ -94,6 +111,7 @@ func (a *App) accountsSelectControl(c *ui.Context, row Account, selected bool) {
 	key := accountsSelectKey(row.key())
 	label := row.Tool + " " + row.Name
 	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(a.text("accountInspect")).AccessSelected(selected).
+		Disabled(a.mutationRunning()).
 		Padding(t.Space(.5), t.Space(.75)).Margin(-t.Space(.5), -t.Space(.75)).Radius(t.Radius).
 		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.selectManagementAccount(row.key(), managementAccountSplit(c)) })
@@ -112,16 +130,17 @@ func (a *App) accountsSelectControl(c *ui.Context, row Account, selected bool) {
 // Overview. Where the details replace the table, focus moves to their heading;
 // beside the table it stays on the row.
 func (a *App) selectManagementAccount(key string, split bool) {
-	if a.closed || !slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.key() == key }) {
+	// A running operation keeps the account its progress belongs to.
+	if a.closed || a.mutationRunning() || !slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.key() == key }) {
 		return
 	}
-	if a.ManagementAccount != key {
-		a.SetManagementAccount(key)
-	}
-	a.managementAccountChosen = true
-	a.managementAccountDetail = true
+	a.SetManagementAccount(key)
+	a.revealOverviewAccount(key)
 	a.managementFocusTarget = accountsSelectKey(key)
 	if !split {
+		// Only a page without room for both replaces the table, so a
+		// choice beside the details keeps the row when the window narrows.
+		a.managementAccountDetail = true
 		a.managementScroll = ui.ScrollState{}
 		a.managementFocusTarget = managementAccountHeadingKey(key)
 	}
@@ -161,13 +180,51 @@ func (a *App) accountsSwitchAction(c *ui.Context, row Account) {
 	}
 	label := a.quickSwitchActionLabel(target)
 	reason := a.quickSwitchDisabledReason()
-	button := actionButton(c.Key(key), "mark", label, false).Disabled(reason != "").
-		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
-		OnClick(func() { a.startOverviewSwitch(row.key()) })
-	if reason != "" {
-		button.Description(reason).Tooltip(a.joinParts(label, reason))
+	if reason == "" && (a.quickSwitchTarget != nil || a.switchPreviewing) {
+		// Another switch is under review or being previewed; a second one must
+		// not replace it unseen.
+		reason = a.text("quickSwitchInOverview")
+	}
+	a.quickSwitchActionButton(actionButton(c.Key(key), "mark", label, false), label, reason,
+		&a.managementFocusTarget, key, func() { a.startManagementRowSwitch(row.key()) })
+}
+
+// startManagementRowSwitch starts the Overview row's switch from the account
+// table. A switch that needs its review brings Overview forward, where the
+// review opens: at once when the selection is unknown, otherwise when the
+// preview asks for it.
+func (a *App) startManagementRowSwitch(key string) {
+	if a.quickSwitchTarget != nil || a.switchPreviewing {
+		return
+	}
+	a.startOverviewSwitch(key)
+	switch {
+	case a.quickSwitchTarget == nil || a.quickSwitchSource != key:
+	case a.quickSwitchOpen:
+		a.showQuickSwitchReviewInOverview()
+	default:
+		a.quickSwitchFromManagement = true
 	}
 }
+
+// managementQuickSwitchNotice says, above the account table, that a switch
+// review is open in Overview, with the action that shows it.
+func (a *App) managementQuickSwitchNotice(c *ui.Context) {
+	if a.quickSwitchTarget == nil || !a.quickSwitchOpen || a.switchApplying {
+		return
+	}
+	t := c.Theme()
+	ui.Row(c.Key("management-quick-switch-notice")).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Role(ui.RoleStatus).Children(func() {
+		ui.Text(c, a.text("quickSwitchInOverview")).Grow(1).Basis(0).MinWidth(t.Rem(12)).FontSize(t.Rem(.85)).TextColor(t.Warning)
+		if a.ReturnOverview != nil {
+			actionButton(c.Key(managementQuickSwitchReviewKey), "back", a.text("quickSwitchReviewInOverview"), true).
+				FocusBind(&a.managementFocusTarget, managementQuickSwitchReviewKey).HandleInput(ignoreRepeatedActivation).
+				OnClick(a.showQuickSwitchReviewInOverview)
+		}
+	})
+}
+
+const managementQuickSwitchReviewKey = "management-quick-switch-review"
 
 // managementAccountsTable lists every loaded account, starting from its
 // Overview row's login word (see accountAuthWord). It keeps the tool and name
@@ -228,22 +285,40 @@ func (a *App) accountsSelectedStyle(c *ui.Context, element ui.Element) {
 // on a line of its own above its other cells.
 func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView, lead bool) {
 	t := c.Theme()
-	readOnlyTable(c.Key("accounts-table"), title, a.accountsColumns(), tableRows{
+	columns := a.accountsColumns()
+	// Beside the details, the account cell carries the global selection, so
+	// the table leaves out that column; its other cells keep their keys.
+	keys := []int{0, 1, 2, 3, 4}
+	var actionsWidth float32
+	if lead {
+		columns = []tableColumn{columns[0], columns[1], columns[2], columns[4]}
+		keys = []int{0, 1, 2, 4}
+		actionsWidth = accountsActionsWidth
+	}
+	readOnlyTable(c.Key("accounts-table"), title, columns, tableRows{
 		count: len(views),
 		key:   func(i int) string { return views[i].row.key() },
 		style: func(i int, row ui.Element) {
 			if views[i].inspected {
 				a.accountsSelectedStyle(c, row)
+			} else {
+				// The same edge in every row keeps the cells on one x.
+				row.Border(1, ui.Transparent)
 			}
 		},
 		center:      true,
 		lead:        lead,
-		leadActions: lead,
+		leadActions: actionsWidth,
+		cellKey:     func(column int) int { return keys[column] },
 		cell: func(i, column int) {
 			v := views[i]
-			switch column {
+			switch keys[column] {
 			case 0:
-				v.identity()
+				if lead {
+					v.identityBeside()
+				} else {
+					v.identity()
+				}
 			case 1:
 				v.state()
 			case 2:

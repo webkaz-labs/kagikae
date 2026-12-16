@@ -309,7 +309,9 @@ type tableColumn struct {
 // first column the full width, as the first line of the titles and of each
 // row, for a value such as a path that a column would wrap; the other columns
 // share the line below it. leadActions, with lead, keeps the last column
-// (the row's actions) at the end of the first line, as wide as its content.
+// (the row's actions) at the end of the first line at that fixed width, the
+// same in every row so the columns line up. cellKey, when set, is the key of
+// a column's cells, for a table that leaves out columns its cards keep.
 type tableRows struct {
 	count       int
 	key         func(row int) string
@@ -317,7 +319,8 @@ type tableRows struct {
 	cell        func(row, column int)
 	center      bool
 	lead        bool
-	leadActions bool
+	leadActions float32
+	cellKey     func(column int) int
 }
 
 // readOnlyTable draws a table to read, with no focus stops of its own: a row
@@ -339,8 +342,8 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 		for _, column := range columns[1:] {
 			tracks = append(tracks, ui.Fr(column.grow))
 		}
-		if rows.leadActions {
-			tracks[len(tracks)-1] = ui.FitContent()
+		if rows.leadActions > 0 {
+			tracks[len(tracks)-1] = ui.Fixed(rows.leadActions)
 		}
 		return ui.Grid(c).FillWidth().ColumnTracks(tracks...).AlignItems(align).GapX(t.Space(1)).GapY(t.Space(.5))
 	}
@@ -349,11 +352,11 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 		switch {
 		case !rows.lead:
 			cell.Grow(columns[j].grow).Basis(0).MinWidth(0)
-		case rows.leadActions && j == 0:
+		case rows.leadActions > 0 && j == 0:
 			cell.ColumnStart(1).ColumnSpan(last - 1).RowStart(1).MinWidth(0)
-		case rows.leadActions && j == last:
+		case rows.leadActions > 0 && j == last:
 			cell.ColumnStart(last).RowStart(1)
-		case rows.leadActions:
+		case rows.leadActions > 0:
 			cell.ColumnStart(j).RowStart(2).MinWidth(0)
 		case j == 0:
 			cell.ColumnSpan(-1).MinWidth(0)
@@ -379,7 +382,11 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 			}
 			row.Children(func() {
 				for j := range columns {
-					cell := ui.Column(c.Key(j)).Gap(t.Space(.25)).AlignItems(ui.Start).Role(ui.RoleCell)
+					key := j
+					if rows.cellKey != nil {
+						key = rows.cellKey(j)
+					}
+					cell := ui.Column(c.Key(key)).Gap(t.Space(.25)).AlignItems(ui.Start).Role(ui.RoleCell)
 					if j == 0 {
 						cell.Role(ui.RoleRowHeader)
 					}

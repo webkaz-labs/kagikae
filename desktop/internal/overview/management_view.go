@@ -74,8 +74,12 @@ func managementRailWidth(c *ui.Context) float32 {
 	if width < 720 || c.Preferences().TextScale > 1 {
 		return 0
 	}
-	return 176
+	return managementRailPoints
 }
+
+// managementRailPoints is the navigation rail's width, room for its longest
+// label (起動済みセッション).
+const managementRailPoints = 176
 
 // managementContentFits reports whether the management content has minWidth
 // at standard text size.
@@ -85,8 +89,10 @@ func managementContentFits(c *ui.Context, minWidth float32) bool {
 }
 
 // managementWideContent reports room for a second column of controls: the
-// content width of an 820-point window beside the navigation.
-func managementWideContent(c *ui.Context) bool { return managementContentFits(c, 620) }
+// content width of an 820-point window beside the navigation rail.
+func managementWideContent(c *ui.Context) bool {
+	return managementContentFits(c, 820-managementRailPoints-2*c.Theme().Space(3))
+}
 
 var managementSections = [...]struct {
 	id          managementSection
@@ -202,6 +208,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 		}
 	}
 	a.reconcileManagementAccount()
+	a.managementQuickSwitchNotice(c)
 	selected := a.managementSelectedAccount()
 	split := managementAccountSplit(c)
 	detail := selected.Tool != "" && (split || a.managementAccountDetail)
@@ -228,7 +235,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 	t := c.Theme()
 	tracks := []ui.Track{ui.Fr(1)}
 	if split {
-		tracks = append(tracks, ui.Fr(1.15))
+		tracks = []ui.Track{ui.Fr(1.2), ui.Fr(1)}
 	}
 	// The page keeps one structure in every layout, so the keys of the table
 	// and of the details carry focus when the window changes width.
@@ -258,7 +265,9 @@ func (a *App) managementAccountView(c *ui.Context) {
 // managementAccountSplit reports whether the account page has room for the
 // account table and the selected account's details side by side; otherwise
 // the table leads to the details, which lead back.
-func managementAccountSplit(c *ui.Context) bool { return managementRailWidth(c) > 0 }
+func managementAccountSplit(c *ui.Context) bool {
+	return managementRailWidth(c) > 0 && managementContentFits(c, accountsSplitMinWidth)
+}
 
 // reconcileManagementAccount clears a selected account that the latest
 // listing no longer has, and keeps focus on the table: on the first remaining

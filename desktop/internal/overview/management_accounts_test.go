@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"runtime"
 	"slices"
@@ -326,19 +327,26 @@ func TestManagementAccountsQuotaLeadsToOverviewHistory(t *testing.T) {
 	}
 }
 
-func TestManagementSessionsEntryLeavesTheAccountToTheAccountPage(t *testing.T) {
+func TestManagementSessionsEntryKeepsSessionsAndTheirTool(t *testing.T) {
 	a, _ := managementNavigationFixture(t)
 	a.Manage = func() {}
+	a.ManagementTool = "codex"
 	a.SetManagementAccount("codex/main")
-	a.selected = "claude/side"
+	truncated := false
+	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: &truncated}
+	a.selected = "cursor/main"
 	a.requestSessions()
-	if a.ManagementAccount != "codex/main" {
-		t.Fatal("opening Sessions changed the account and aged the session list")
+	if a.ManagementAccount != "cursor/main" || a.managementTool() != "codex" || a.sessions == nil || a.sessionStale {
+		t.Fatal("the Sessions entry did not adopt the Overview account while keeping its tool and list",
+			a.ManagementAccount, a.managementTool(), a.sessionStale)
 	}
 	tt := ui.NewTester(a.ManagementView, 820, 1400)
 	openManagementTab(t, tt, a, "managementAccount")
-	if a.ManagementAccount != "claude/side" {
-		t.Fatal("the Account page did not open the account selected in Overview", a.ManagementAccount)
+	if err := tt.Click("claude side"); err != nil {
+		t.Fatal(err)
+	}
+	if a.managementTool() != "codex" || a.sessionStale || a.selected != "claude/side" {
+		t.Fatal("choosing an account changed the session tool, aged the list or left Overview behind", a.managementTool(), a.sessionStale, a.selected)
 	}
 }
 
@@ -350,4 +358,141 @@ func TestManagementAccountsToolWithoutBindingsOrSessions(t *testing.T) {
 		tt.HasText(a.text("accountReloginOpen")+testSeparator(a.Japanese)+"cursor main") {
 		t.Fatal("a Tier 2 account's details lost the switch refusal or offered bindings or re-login", tt.Texts())
 	}
+}
+
+func TestManagementTableChoiceDoesNotOutliveItsVisit(t *testing.T) {
+	a := accountsTableApp(t)
+	returned := 0
+	a.ReturnOverview = func() { returned++; a.RestoreManagementFocus() }
+	tt := ui.NewTester(a.ManagementView, 820, 2200)
+	if err := tt.Click("codex side"); err != nil {
+		t.Fatal(err)
+	}
+	if a.selected != "codex/side" {
+		t.Fatal("the table's choice did not become the Overview selection", a.selected)
+	}
+	// Close Management, choose in Overview, then come back through Sessions.
+	a.HideManagement()
+	a.CloseManagementWindow()
+	a.selected = "claude/main"
+	a.requestSessions()
+	a.RestoreManagementFocus()
+	if a.selected != "claude/main" || a.ManagementAccount != "claude/main" {
+		t.Fatal("an earlier table choice replaced the Overview selection", a.selected, a.ManagementAccount)
+	}
+}
+
+func TestManagementAccountsRowSwitchReviewOpensInOverview(t *testing.T) {
+	for _, known := range []bool{false, true} {
+		t.Run(fmt.Sprintf("known=%v", known), func(t *testing.T) {
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{}, errRead
+			})
+			updates := make(chan func(), 2)
+			a.Publish = func(fn func()) { updates <- fn }
+			if known {
+				setFixtureSwitchSelection(a.Accounts, "codex", "main", switchShared)
+				for i := range a.Accounts {
+					if a.Accounts[i].key() == "codex/main" {
+						a.Accounts[i].Active, a.Accounts[i].GlobalMode = true, "shared"
+					}
+				}
+			}
+			overview := 0
+			a.ReturnOverview = func() { overview++; a.RestoreManagementFocus() }
+			a.setManagementSection(managementAccount)
+			tt := ui.NewTester(a.ManagementView, 450, 1600)
+			side, _ := a.switchAccountTarget("codex/side", false)
+			if err := tt.Click(a.quickSwitchActionLabel(side)); err != nil {
+				t.Fatal(err)
+			}
+			if known {
+				// The failed preview asks for the review once it is published.
+				if overview != 0 || a.quickSwitchOpen {
+					t.Fatal("the review opened before the preview finished")
+				}
+				receiveUpdate(t, updates)()
+			}
+			if overview != 1 || !a.quickSwitchOpen || a.focusTarget != quickSwitchBackKey || a.quickSwitchSource != "codex/side" {
+				t.Fatal("the review did not open in a front Overview", overview, a.quickSwitchOpen, a.focusTarget)
+			}
+			tt.Frame()
+			if !tt.HasText(a.text("quickSwitchInOverview")) {
+				t.Fatal("the table does not say where the review is", tt.Texts())
+			}
+			main, _ := a.switchAccountTarget("claude/side", false)
+			if node, ok := tt.AccessByRole(ui.RoleButton, a.quickSwitchActionLabel(main)); !ok || !node.Disabled {
+				t.Fatal("another row could replace the open review", node)
+			}
+			a.startManagementRowSwitch("claude/side")
+			if a.quickSwitchTarget == nil || a.quickSwitchSource != "codex/side" {
+				t.Fatal("a second row replaced the open review")
+			}
+			if err := tt.Click(a.text("quickSwitchReviewInOverview")); err != nil || overview != 2 {
+				t.Fatal("the notice did not bring the review forward", err, overview)
+			}
+		})
+	}
+}
+
+func TestManagementAccountsWideChoiceKeepsFocusWhenNarrowed(t *testing.T) {
+	a := accountsTableApp(t)
+	tt := ui.NewTester(a.ManagementView, 820, 2200)
+	if err := tt.Click("codex side"); err != nil || !tt.Focused("codex side") {
+		t.Fatal("choosing beside the details did not keep the row's focus", err)
+	}
+	tt.SetSize(450, 2200)
+	tt.Frame()
+	if !tt.HasText(a.text("accountsTableTitle")) || !tt.Focused("codex side") {
+		t.Fatal("narrowing the window lost the chosen row's focus", tt.Texts())
+	}
+}
+
+func TestManagementAccountsTableBesideTheDetailsAlignsItsColumns(t *testing.T) {
+	a := accountsTableApp(t)
+	tt := ui.NewTester(a.ManagementView, 820, 2200)
+	if !managementAccountSplitAt(820, 1) || managementAccountSplitAt(760, 1) {
+		t.Fatal("the side-by-side condition does not follow the table and details' widths")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTable, a.text("accountsTableTitle")); !ok {
+		t.Fatal("the account states are no longer a table")
+	}
+	// Each row's cells follow it in order; the nth cell of every row starts
+	// at one x.
+	columns := map[int]float32{}
+	cell, rows := -1, 0
+	for _, node := range tt.AccessAll() {
+		switch node.Role {
+		case ui.RoleRow:
+			cell = 0
+			rows++
+		case ui.RoleRowHeader, ui.RoleCell:
+			if cell < 0 {
+				continue
+			}
+			if x, seen := columns[cell]; seen && math.Abs(float64(x-node.Bounds.X)) > .5 {
+				t.Fatalf("cell %d starts at %v in one row and %v in another", cell, x, node.Bounds.X)
+			}
+			columns[cell] = node.Bounds.X
+			cell++
+		}
+	}
+	if rows < 3 || len(columns) != 4 {
+		t.Fatal("the table beside the details lacks its rows or cells", rows, columns)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleColumnHeader, a.text("accountsColumnActive")); ok {
+		t.Fatal("the table beside the details repeats the global column the account cell carries")
+	}
+	if !tt.HasText(a.activeLabel(a.Accounts[0])) {
+		t.Fatal("the account cell dropped the global selection")
+	}
+}
+
+// managementAccountSplitAt reports the side-by-side layout for a window width
+// and text scale.
+func managementAccountSplitAt(width int, scale float32) bool {
+	split := false
+	tt := ui.NewTesterWith(func(c *ui.Context) { split = managementAccountSplit(c) }, width, 600, ui.TesterOptions{Preferences: ui.Preferences{TextScale: scale}})
+	tt.Frame()
+	return split
 }

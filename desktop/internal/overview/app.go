@@ -146,12 +146,9 @@ type App struct {
 	// managementAccountDetail shows the selected account's details in place of
 	// the account table on a page without room for both side by side.
 	managementAccountDetail bool
-	// managementAccountPending is the Overview selection a Sessions entry left
-	// for the Account page to adopt.
-	managementAccountPending string
-	// managementAccountChosen records a choice in the account table for
-	// Overview to take over when Management returns to it.
-	managementAccountChosen bool
+	// quickSwitchFromManagement marks a switch started from the account
+	// table, whose review opens in Overview.
+	quickSwitchFromManagement bool
 	// managementOverviewDetail is the account whose Overview details open when
 	// Management returns to Overview.
 	managementOverviewDetail     string
@@ -613,28 +610,63 @@ func (a *App) managementScope() managementScope {
 	return managementScope{Account: account, Tool: a.managementTool(), Project: project}
 }
 
+// managementTool is the tool of the session list and of the tool places:
+// Claude or Codex, chosen on those pages and independent of the selected
+// account. An entry from Overview fills in an unset choice
+// (ensureManagementTool); until then it is Claude.
 func (a *App) managementTool() string {
-	if a.ManagementTool != "" {
+	if a.ManagementTool == "claude" || a.ManagementTool == "codex" {
 		return a.ManagementTool
 	}
-	for _, row := range a.Accounts {
-		if row.key() == a.ManagementAccount {
-			return row.Tool
-		}
-	}
-	return ""
+	return "claude"
 }
 
-func (a *App) SetManagementAccount(key string) {
-	a.managementAccountPending = ""
-	if a.ManagementAccount != key || a.ManagementTool != "" {
-		a.closeManagement(false)
-		if strings.HasPrefix(key, "codex/") && key != a.switchRestartAccount {
-			a.switchRestartAccount = ""
-		}
-		a.ManagementAccount = key
-		a.ManagementTool = ""
+// ensureManagementTool fills in an unset tool choice when Management opens,
+// so the choice stays put while the filter or the connection changes.
+func (a *App) ensureManagementTool() {
+	if a.ManagementTool != "claude" && a.ManagementTool != "codex" {
+		a.ManagementTool = a.defaultManagementTool()
 	}
+}
+
+// defaultManagementTool is the tool a session page opens on without a choice:
+// the Overview's Claude or Codex filter, Claude when a Claude observation is
+// supplied, Codex with a connected CLI, otherwise Claude.
+func (a *App) defaultManagementTool() string {
+	switch {
+	case a.filter == "codex" || a.filter == "claude":
+		return a.filter
+	case a.connectedClaudeParent() || a.claudeSessionSnapshot.supplied:
+		return "claude"
+	case a.Reader != nil:
+		return "codex"
+	default:
+		return "claude"
+	}
+}
+
+// SetManagementAccount selects the account of the Account page. It closes
+// what belongs to the previous account (its switch plan and mode, re-login
+// review and guide) and leaves the session page, its tool and the Project
+// page's work in place.
+func (a *App) SetManagementAccount(key string) {
+	if a.ManagementAccount == key {
+		return
+	}
+	a.confirmClearHistory = false
+	a.managementReloginGuide = false
+	a.managementBatchRelogin = nil
+	a.discardBrowserReloginReview(false)
+	a.managementSwitchMode = switchShared
+	if a.quickSwitchTarget == nil {
+		a.invalidateSwitchPreview()
+	}
+	// The places read is scoped by the account of its tool.
+	a.cancelManagementRead()
+	if strings.HasPrefix(key, "codex/") && key != a.switchRestartAccount {
+		a.switchRestartAccount = ""
+	}
+	a.ManagementAccount = key
 }
 
 func (a *App) setProject(path string) {
@@ -777,11 +809,21 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 }
 
 func (a *App) managementIsCLI() bool { return a.cliIntent || a.live || a.managementCLI }
+
+// setManagementTool chooses the tool of the session list and the tool
+// places. It closes that tool's session work and leaves the account's switch
+// in place.
 func (a *App) setManagementTool(tool string) {
-	if tools[tool] && a.managementTool() != tool {
-		a.closeManagement(false)
-		a.ManagementTool = tool
+	if (tool != "claude" && tool != "codex") || a.managementTool() == tool {
+		return
 	}
+	a.claudeSessionFilter = ""
+	a.DismissClaudeParent()
+	a.closeClaudeTimeline()
+	a.clearDesktopLinkDraft()
+	a.invalidateSessions()
+	a.cancelManagementRead()
+	a.ManagementTool = tool
 }
 
 func (a *App) ActivityEnabled() bool {

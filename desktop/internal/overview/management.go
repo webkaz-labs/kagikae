@@ -100,9 +100,6 @@ func (a *App) setManagementSection(section managementSection) {
 	a.DismissClaudeParent()
 	a.closeClaudeTimeline()
 	a.closeSessionDetail()
-	if section == managementAccount && a.managementAccountPending != "" {
-		a.SetManagementAccount(a.managementAccountPending)
-	}
 	a.managementSection = section
 	a.managementScroll = ui.ScrollState{}
 	a.managementFocusTarget = ""
@@ -179,6 +176,7 @@ func (a *App) requestManagementFor(section managementSection, account, origin st
 	if !a.managementEnabled() {
 		return
 	}
+	a.ensureManagementTool()
 	// Management and Overview share the selected account: an entry opens the
 	// account it names, or the one selected in Overview.
 	if section == managementAccount || account != "" && account != a.ManagementAccount && !a.mutationRunning() {
@@ -283,6 +281,7 @@ func (a *App) requestSwitchBindings() {
 
 func (a *App) requestAppSettings() {
 	if a.Manage != nil {
+		a.ensureManagementTool()
 		a.adoptOverviewAccount()
 		a.setManagementSection(managementSettings)
 		a.managementOrigin = "settings"
@@ -295,18 +294,12 @@ func (a *App) requestSessions() {
 	if a.Manage == nil || !a.managementEnabled() {
 		return
 	}
-	a.deferOverviewAccount()
+	a.adoptOverviewAccount()
+	// The Overview's Claude or Codex filter leads; otherwise the page keeps its
+	// own tool choice (managementTool).
 	tool := a.managementTool()
-	switch {
-	case a.filter == "codex" || a.filter == "claude":
+	if a.filter == "codex" || a.filter == "claude" {
 		tool = a.filter
-	case tool == "codex" || tool == "claude":
-	case a.connectedClaudeParent() || a.claudeSessionSnapshot.supplied:
-		tool = "claude"
-	case a.Reader != nil:
-		tool = "codex"
-	default:
-		tool = "claude"
 	}
 	a.setManagementTool(tool)
 	a.setManagementSection(managementSessions)
@@ -322,24 +315,20 @@ func (a *App) requestSessions() {
 	a.Manage()
 }
 
-// adoptOverviewAccount opens Management on the account selected in Overview:
-// the two windows share the selected account.
+// Management and Overview share the selected account, in two moves and with
+// no state kept between them:
+//   - an entry from Overview opens the account selected there
+//     (adoptOverviewAccount, or the account an entry names);
+//   - a row chosen in the account table becomes the Overview selection at once
+//     (selectManagementAccount through revealOverviewAccount).
+// While an operation runs neither move happens, so its progress keeps the
+// account it belongs to. The switch-result route to Project and the re-login
+// guides keep the account they open with.
+
+// adoptOverviewAccount opens Management on the account selected in Overview.
 func (a *App) adoptOverviewAccount() {
-	a.managementAccountPending = ""
-	a.managementAccountChosen = false
-	// A running operation keeps the context its progress belongs to.
 	if a.selected != "" && a.selected != a.ManagementAccount && !a.mutationRunning() {
 		a.SetManagementAccount(a.selected)
-	}
-}
-
-// deferOverviewAccount keeps the Overview selection for the Account page of a
-// Sessions entry: changing the account now would age the session list that
-// entry opens.
-func (a *App) deferOverviewAccount() {
-	a.managementAccountPending = ""
-	if a.selected != a.ManagementAccount && !a.mutationRunning() {
-		a.managementAccountPending = a.selected
 	}
 }
 
@@ -357,18 +346,17 @@ func (a *App) RestoreManagementFocus() {
 	}
 	key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix)
 	a.reloginGuideReturnPending = fromGuide
-	// An account chosen in Management becomes the Overview selection.
-	chosen := a.managementAccountChosen
-	a.managementAccountPending, a.managementAccountChosen = "", false
-	if !fromGuide && chosen && a.revealOverviewAccount(a.ManagementAccount) && a.focusTarget == "detail-manage" {
-		// The details that held the opening control belong to another account.
+	if a.focusTarget == "detail-manage" && !a.detailOpen {
+		// A row chosen in Management closed the details that held the opening
+		// control.
 		a.focusTarget = "account:" + a.selected
 	}
 	if detail := a.managementOverviewDetail; detail != "" {
+		// Overview leaves its outlook, switch review and re-login list for the
+		// account's details.
 		a.managementOverviewDetail = ""
-		a.revealOverviewAccount(detail)
+		a.revealManagementReloginAccount(detail)
 		if a.selected == detail {
-			a.detailOpen = false
 			a.openDetail(detail)
 		}
 	}

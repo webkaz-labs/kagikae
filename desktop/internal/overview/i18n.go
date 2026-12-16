@@ -308,6 +308,7 @@ var messages = map[string][2]string{
 	"quickSwitchReadState":               {"Read CLI state", "CLI の状態を取得"},
 	"quickSwitchCheckSelection":          {"Check selection and saved credentials", "現在の選択と保存済み認証を確認"},
 	"quickSwitchCheckLocalSelection":     {"Check current selection", "現在の選択を確認"},
+	"quickSwitchReviewInOverview":        {"Review in Overview", "概要で確認"},
 	"quickSwitchInOverview":              {"The switch review is open in the overview. Account and project inspection do not change its target.", "一覧から切替を確認中です。アカウントや作業先の参照で切替先は変わりません。"},
 	"quickSwitchRunning":                 {"Switch running", "切替を実行中"},
 	"quickSwitchLast":                    {"Last switch · %s", "前回の切替、%s"},

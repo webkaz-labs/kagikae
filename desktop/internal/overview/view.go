@@ -908,7 +908,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	indicator := update.text(a.separator())
 	marked, effective, mode := a.rowGlobalMark(row)
 	selectionLabel := a.activeLabel(row)
-	if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
+	if a.switchPreviousRow(row) {
 		selectionLabel = a.text("quickSwitchPrevious")
 	}
 	if marked {
@@ -1132,21 +1132,15 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
 	label := a.quickSwitchActionLabel(target)
 	reason := a.quickSwitchDisabledReason()
-	button := actionButtonBase(c.Key("quick-switch:"+rowKey), "mark", label, false).
-		Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Shrink(0).Padding(0).Center().Disabled(reason != "").
-		FocusBind(&a.focusTarget, "quick-switch:"+rowKey).HandleInput(ignoreRepeatedActivation).
-		OnClick(func() { a.startOverviewSwitch(rowKey) })
+	button := a.quickSwitchActionButton(actionButtonBase(c.Key("quick-switch:"+rowKey), "mark", label, false), label, reason,
+		&a.focusTarget, "quick-switch:"+rowKey, func() { a.startOverviewSwitch(rowKey) }).
+		Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Shrink(0).Padding(0).Center()
 	if !c.Preferences().HighContrast {
 		muted := c.Theme().TextMuted
 		button.TextColor(muted)
 		if reason != "" {
 			button.Draw(nil).TextColor(muted.Alpha(.6))
 		}
-	}
-	if reason != "" {
-		button.Description(reason).Tooltip(a.joinParts(label, reason))
-	} else {
-		button.Tooltip(label)
 	}
 }
 

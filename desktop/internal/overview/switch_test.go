@@ -54,6 +54,7 @@ func switchApp(t *testing.T, run runner.SwitchRun) *App {
 	setFixtureSwitchSelection(a.Accounts, "claude", "", switchShared)
 	setFixtureSwitchSelection(a.Accounts, "codex", "", switchShared)
 	a.ManagementAccount = "codex/side"
+	a.ManagementTool = "codex"
 	var err error
 	a.Switcher, err = NewSwitcher(filepath.Join(t.TempDir(), "kae"), run)
 	if err != nil {
@@ -650,7 +651,9 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 }
 
 func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
-	for _, change := range []string{"account", "tool", "restart", "hide", "demo"} {
+	// The session and places tool is independent of the account's switch, so
+	// choosing it is not among the changes that discard a plan.
+	for _, change := range []string{"account", "restart", "hide", "demo"} {
 		t.Run(change, func(t *testing.T) {
 			started, release := make(chan struct{}), make(chan struct{})
 			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -665,8 +668,6 @@ func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
 			switch change {
 			case "account":
 				a.SetManagementAccount("codex/main")
-			case "tool":
-				a.setManagementTool("claude")
 			case "restart":
 				a.setSwitchRestart(true)
 			case "hide":

@@ -213,7 +213,7 @@ func TestHerdrMissingLaunchContextNeverQueries(t *testing.T) {
 		present bool
 	}{{"", false}, {"main", false}, {"", true}} {
 		a := NewWithHerdrCaller(false, test.id, test.present)
-		a.live, a.ManagementAccount = true, "codex/main"
+		a.live, a.ManagementAccount, a.ManagementTool = true, "codex/main", "codex"
 		a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 			t.Fatal("missing launch context invoked CLI or fallback")
 			return runner.ReadResult{}, errRead
@@ -401,7 +401,7 @@ func TestHerdrSourceChangeCancelsAndDrainsRead(t *testing.T) {
 func TestHerdrInjectedLaunchIDRejectsReplacement(t *testing.T) {
 	for _, expectedID := range []string{"main", "side"} {
 		a := NewWithHerdrCaller(false, expectedID, true)
-		a.live, a.ManagementAccount = true, "codex/main"
+		a.live, a.ManagementAccount, a.ManagementTool = true, "codex/main", "codex"
 		a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 			return runner.ReadResult{Stdout: []byte(herdrSessionsJSON)}, nil
 		})

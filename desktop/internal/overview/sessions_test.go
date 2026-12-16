@@ -30,6 +30,7 @@ func sessionApp(t *testing.T, run runner.ReadRun) *App {
 	a := testApp()
 	a.live = true
 	a.ManagementAccount = "codex/main"
+	a.ManagementTool = "codex"
 	a.Reader, _ = NewReader(filepath.Join(t.TempDir(), "kae"), run)
 	return a
 }
@@ -426,7 +427,11 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	}
 	a.sessionFilter = "thread-main"
 	panel.Key(0, ui.KeyEnter)
-	if opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.managementSection != managementSessions || a.managementScope() != scope {
+	// The entry opens the account selected in Overview; the tool and project
+	// the observation belongs to stay.
+	opened := a.managementScope()
+	if opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.managementSection != managementSessions ||
+		opened.Tool != scope.Tool || opened.Project != scope.Project || a.ManagementAccount != a.selected {
 		t.Fatal("waiting row triggered a read, changed observation scope or missed the session section")
 	}
 	management := ui.NewTester(a.ManagementView, 450, 900)
@@ -450,13 +455,14 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 		t.Fatal("shortcut could not target a fresh waiting count")
 	}
 	panel.Frame()
-	if !panel.Focused(label) || opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.selected != account || a.managementScope() != scope {
+	if current := a.managementScope(); !panel.Focused(label) || opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.selected != account ||
+		current.Tool != scope.Tool || current.Project != scope.Project {
 		t.Fatalf("shortcut: count focused %v, focus target %q, opens %d, session reads %d, loading %v, account %q (want %q), scope %+v (want %+v)",
-			panel.Focused(label), a.focusTarget, opens, sessionReads.Load(), a.sessionLoading, a.selected, account, a.managementScope(), scope)
+			panel.Focused(label), a.focusTarget, opens, sessionReads.Load(), a.sessionLoading, a.selected, account, current, scope)
 	}
 	panel.Key(0, ui.KeyEnter)
 	management.Frame()
-	if opens != 2 || a.sessionLoading || sessionReads.Load() != 1 || a.managementScope() != scope {
+	if current := a.managementScope(); opens != 2 || a.sessionLoading || sessionReads.Load() != 1 || current.Tool != scope.Tool || current.Project != scope.Project {
 		t.Fatal("count triggered a read, changed observation scope or missed the session section")
 	}
 	if a.sessionFilter != "" || !management.Focused(a.sessionActionsLabel()) || !management.HasText(a.text("sessionFlag:waiting_on_approval")) || !management.HasText("thread-main") {
@@ -643,7 +649,9 @@ func TestSessionObservationExpiryPublishesAndRejectsSupersededTimer(t *testing.T
 }
 
 func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
-	for _, change := range []string{"account", "project", "tool", "demo", "close", "apply", "source"} {
+	// The session list is independent of the selected account, so choosing
+	// one is not among the changes that reject a read.
+	for _, change := range []string{"project", "tool", "demo", "close", "apply", "source"} {
 		t.Run(change, func(t *testing.T) {
 			updates := make(chan func(), 4)
 			a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {

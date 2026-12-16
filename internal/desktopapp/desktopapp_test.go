@@ -367,7 +367,7 @@ func TestStringNamesConstants(t *testing.T) {
 		StateUnknown: "StateUnknown", StateRunning: "StateRunning", StateNotRunning: "StateNotRunning", State(9): "State(9)",
 		OutcomeRelaunched: "OutcomeRelaunched", OutcomeRelaunchFailed: "OutcomeRelaunchFailed",
 		OutcomeQuitTimeout: "OutcomeQuitTimeout", OutcomeQuitDenied: "OutcomeQuitDenied",
-		OutcomeQuitFailed: "OutcomeQuitFailed", Outcome(0): "Outcome(0)",
+		OutcomeQuitFailed: "OutcomeQuitFailed", OutcomeRelaunchWithheld: "OutcomeRelaunchWithheld", Outcome(0): "Outcome(0)",
 	} {
 		if got := v.String(); got != want {
 			t.Errorf("String() = %q, want %q", got, want)
@@ -396,6 +396,87 @@ func TestQuitFailures(t *testing.T) {
 			}
 			if want := []call{{name: "osascript", args: quitArgv}}; !reflect.DeepEqual(fake.calls, want) {
 				t.Fatalf("calls after a failed quit = %#v", fake.calls)
+			}
+		})
+	}
+}
+
+func TestRelaunchWithheld(t *testing.T) {
+	for _, allowed := range []bool{false, true} {
+		fake := &fakeApp{}
+		c := newClock().controller()
+		c.RelaunchAllowed = func() bool {
+			if !fake.quitSeen {
+				t.Error("asked before the quit")
+			}
+			return allowed
+		}
+		var got Outcome
+		runner.With(fake, func() { got, _ = c.QuitAndRelaunch(context.Background(), testBundleID) })
+		opened := slices.ContainsFunc(fake.calls, func(c call) bool { return c.launch })
+		if want := map[bool]Outcome{false: OutcomeRelaunchWithheld, true: OutcomeRelaunched}[allowed]; got != want || opened != allowed {
+			t.Errorf("allowed %v: outcome %v, opened %v", allowed, got, opened)
+		}
+	}
+}
+
+func TestOpenArguments(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		launch Launch
+		want   []string
+	}{
+		{"show or start", Launch{}, []string{"-b", testBundleID}},
+		{"another copy", Launch{New: true}, []string{"-n", "-b", testBundleID}},
+		{
+			"another copy on its own data",
+			Launch{New: true, Env: []string{"A=1", "B=2"}, Args: []string{"--user-data-dir=/x y"}},
+			[]string{"-n", "-b", testBundleID, "--env", "A=1", "--env", "B=2", "--args", "--user-data-dir=/x y"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeApp{}
+			runner.With(fake, func() {
+				if err := newClock().controller().Open(context.Background(), testBundleID, tc.launch); err != nil {
+					t.Fatal(err)
+				}
+			})
+			if want := []call{{launch: true, name: "open", args: tc.want}}; !reflect.DeepEqual(fake.calls, want) {
+				t.Errorf("calls = %#v", fake.calls)
+			}
+		})
+	}
+	for _, fake := range []*fakeApp{{launch: reply{code: 1}}, {launchErr: errors.New("exec: not found")}} {
+		runner.With(fake, func() {
+			if err := newClock().controller().Open(context.Background(), testBundleID, Launch{}); !errors.Is(err, ErrOpenFailed) {
+				t.Errorf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestInstancesReadsOnlyAWholeList(t *testing.T) {
+	for _, tc := range []struct {
+		reply reply
+		want  []int
+		ok    bool
+	}{
+		{reply{stdout: "pids\n"}, []int{}, true},
+		{reply{stdout: "pids 12 345\n"}, []int{12, 345}, true},
+		{reply{stdout: "pids 12", code: 1}, nil, false},
+		{reply{stdout: ""}, nil, false},
+		{reply{stdout: "12 345\n"}, nil, false},
+		{reply{stdout: "pids 12 x\n"}, nil, false},
+		{reply{stdout: "pids -1\n"}, nil, false},
+	} {
+		fake := &runnertest.Fake{Stdout: tc.reply.stdout, Code: tc.reply.code}
+		runner.With(fake, func() {
+			got, err := newClock().controller().Instances(context.Background(), testBundleID)
+			if !reflect.DeepEqual(got, tc.want) || (err == nil) != tc.ok || err != nil && !errors.Is(err, ErrInstancesUnknown) {
+				t.Errorf("%+v: %v, %v", tc.reply, got, err)
+			}
+			if fake.Name != "osascript" || len(fake.Args) == 0 || fake.Args[len(fake.Args)-1] != testBundleID {
+				t.Errorf("ran %s %q", fake.Name, fake.Args)
 			}
 		})
 	}
@@ -431,6 +512,12 @@ func TestOffDarwinRunsNothing(t *testing.T) {
 	runner.With(fake, func() {
 		state, stateErr = c.Running(context.Background(), testBundleID)
 		_, quitErr = c.QuitAndRelaunch(context.Background(), testBundleID)
+		if err := c.Open(context.Background(), testBundleID, Launch{}); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("Open err = %v", err)
+		}
+		if _, err := c.Instances(context.Background(), testBundleID); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("Instances err = %v", err)
+		}
 	})
 	if state != StateNotRunning || stateErr != nil || !errors.Is(quitErr, ErrUnsupported) {
 		t.Fatalf("Running = %v, %v; QuitAndRelaunch err = %v", state, stateErr, quitErr)
@@ -458,6 +545,12 @@ func TestInvalidBundleIDRunsNothing(t *testing.T) {
 		runner.With(fake, func() {
 			_, runErr = c.Running(context.Background(), id)
 			_, quitErr = c.QuitAndRelaunch(context.Background(), id)
+			if err := c.Open(context.Background(), id, Launch{}); !errors.Is(err, ErrInvalidBundleID) {
+				t.Errorf("%q: Open err = %v", id, err)
+			}
+			if _, err := c.Instances(context.Background(), id); !errors.Is(err, ErrInvalidBundleID) {
+				t.Errorf("%q: Instances err = %v", id, err)
+			}
 		})
 		if !errors.Is(runErr, ErrInvalidBundleID) || !errors.Is(quitErr, ErrInvalidBundleID) {
 			t.Fatalf("%q: errors %v, %v", id, runErr, quitErr)

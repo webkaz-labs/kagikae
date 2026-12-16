@@ -1,14 +1,15 @@
-// Package desktopapp asks whether a macOS desktop app is running and quits and
-// relaunches it, by bundle id, through internal/runner. It prompts for nothing
+// Package desktopapp asks whether a macOS desktop app is running, opens it, and
+// quits and relaunches it, by bundle id, through internal/runner. It prompts for nothing
 // and decides nothing: the caller (cmd) owns when to act and what to report
 // (docs/CLI.md § kae use Semantics, **Resident processes (codex)**), and
 // docs/SECURITY.md § Resident processes owns the limits kept here.
 //
-// It sends no signal and never identifies a process by name, argv or pid: it
-// observes an app only through `osascript` (`application id "<id>" is running`),
-// quits it only through an Apple Event wrapped in that test, and relaunches it
-// only through `open -b <id>` once the quit has been observed. Off darwin every
-// call is a no-op that runs nothing.
+// It sends no signal, never acts on a process by pid, and reads no other
+// process's argv or environment: it observes an app only through `osascript`
+// (`application id "<id>" is running`, and the process ids macOS lists for the
+// id), quits it only through an Apple Event wrapped in that test, relaunches it
+// only through `open -b <id>` once the quit has been observed, and opens it only
+// through `open`. Off darwin every call is a no-op that runs nothing.
 //
 // The bundle id goes into each script as a variable, never as the literal of an
 // `application id "<id>"` specifier: a literal is resolved when osascript
@@ -73,6 +74,9 @@ const (
 	OutcomeQuitDenied
 	// OutcomeQuitFailed: the quit request failed for another reason.
 	OutcomeQuitFailed
+	// OutcomeRelaunchWithheld: the quit was observed and RelaunchAllowed said
+	// not to open the app again.
+	OutcomeRelaunchWithheld
 )
 
 // String names the constant for diagnostics. It is not a residents token: the
@@ -89,6 +93,8 @@ func (o Outcome) String() string {
 		return "OutcomeQuitDenied"
 	case OutcomeQuitFailed:
 		return "OutcomeQuitFailed"
+	case OutcomeRelaunchWithheld:
+		return "OutcomeRelaunchWithheld"
 	}
 	return "Outcome(" + strconv.Itoa(int(o)) + ")"
 }
@@ -111,10 +117,15 @@ var (
 	// ErrInvalidBundleID: the bundle id is not a reverse-DNS name, so it is
 	// not placed in an AppleScript source or argv; nothing was run.
 	ErrInvalidBundleID = errors.New("desktopapp: invalid bundle id")
-	// ErrUnsupported: QuitAndRelaunch was called off darwin; nothing was run.
-	// Running answers StateNotRunning off darwin, so a caller that quits only
-	// a running app never reaches this; it is a guard, not a branch to handle.
+	// ErrUnsupported: QuitAndRelaunch, Open or Instances was called off darwin;
+	// nothing was run. Running answers StateNotRunning off darwin, so a caller
+	// that quits only a running app never reaches this; it is a guard, not a
+	// branch to handle.
 	ErrUnsupported = errors.New("desktopapp: desktop apps are handled on darwin only")
+	// ErrOpenFailed: `open` did not open the app.
+	ErrOpenFailed = errors.New("desktopapp: the app could not be opened")
+	// ErrInstancesUnknown: macOS did not answer which copies of the app run.
+	ErrInstancesUnknown = errors.New("desktopapp: the running copies of the app are unknown")
 )
 
 // bundleIDPattern admits reverse-DNS names only. The id is interpolated into an
@@ -145,6 +156,9 @@ type Controller struct {
 	Now func() time.Time
 	// Sleep waits between polls and returns early when ctx is done.
 	Sleep func(ctx context.Context, d time.Duration)
+	// RelaunchAllowed is asked once the quit has been observed, just before
+	// `open -b`; false leaves the app closed. Nil allows it.
+	RelaunchAllowed func() bool
 }
 
 func (c Controller) darwin() bool {
@@ -221,6 +235,85 @@ func running(ctx context.Context, bundleID string) State {
 	return StateUnknown
 }
 
+// instancesScript prints "pids" and the process id of every running copy of the
+// app whose bundle id is its argument. AppleScript's `is running` answers for
+// the id as a whole, which cannot tell two copies of one app apart.
+const instancesScript = `ObjC.import("AppKit");
+function run(argv) {
+  const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(argv[0]);
+  const pids = ["pids"];
+  for (let i = 0; i < apps.count; i++) pids.push(apps.objectAtIndex(i).processIdentifier);
+  return pids.join(" ");
+}`
+
+// Instances lists the process ids of the running copies of the app.
+func (c Controller) Instances(ctx context.Context, bundleID string) ([]int, error) {
+	if !validBundleID(bundleID) {
+		return nil, ErrInvalidBundleID
+	}
+	if !c.darwin() {
+		return nil, ErrUnsupported
+	}
+	stdout, _, code := runner.Run(ctx, runner.Command(runner.SystemDir, "osascript", "-l", "JavaScript", "-e", instancesScript, bundleID))
+	fields := strings.Fields(stdout)
+	if code != 0 || ctx.Err() != nil || len(fields) == 0 || fields[0] != "pids" {
+		return nil, ErrInstancesUnknown
+	}
+	pids := make([]int, 0, len(fields)-1)
+	for _, field := range fields[1:] {
+		pid, err := strconv.Atoi(field)
+		if err != nil || pid <= 0 {
+			return nil, ErrInstancesUnknown
+		}
+		pids = append(pids, pid)
+	}
+	return pids, nil
+}
+
+// Launch is how Open opens the app. The zero value is `open -b <id>`, which
+// shows the copy that runs or starts one.
+type Launch struct {
+	// New starts another copy (`open -n`).
+	New bool
+	// Env is KEY=VALUE for the app (`open --env`).
+	Env []string
+	// Unset names variables of kae's own environment kept from `open`, which
+	// may hand its environment to the app.
+	Unset []string
+	// Args is the app's own arguments.
+	Args []string
+}
+
+// Open opens the app and returns once `open` has exited, which is before the
+// app has finished starting.
+func (c Controller) Open(ctx context.Context, bundleID string, launch Launch) error {
+	if !validBundleID(bundleID) {
+		return ErrInvalidBundleID
+	}
+	if !c.darwin() {
+		return ErrUnsupported
+	}
+	var args []string
+	if launch.New {
+		args = append(args, "-n")
+	}
+	args = append(args, "-b", bundleID)
+	for _, env := range launch.Env {
+		args = append(args, "--env", env)
+	}
+	if len(launch.Args) > 0 {
+		args = append(append(args, "--args"), launch.Args...)
+	}
+	request := runner.Command(runner.SystemDir, "open", args...)
+	if len(launch.Unset) > 0 {
+		request.Env = runner.Environ(launch.Unset...)
+	}
+	if code, err := runner.Launch(ctx, request); err != nil || code != 0 {
+		return ErrOpenFailed
+	}
+	return nil
+}
+
 // quitArgs is the osascript argv of the quit. The `is running` test keeps the
 // request from launching an app that is not running, which `tell` alone does.
 func quitArgs(bundleID string) []string {
@@ -276,7 +369,10 @@ func (c Controller) QuitAndRelaunch(ctx context.Context, bundleID string) (Outco
 			if err := ctx.Err(); err != nil {
 				return 0, err
 			}
-			if code, err := runner.Launch(ctx, runner.Command(runner.SystemDir, "open", "-b", bundleID)); err != nil || code != 0 {
+			if c.RelaunchAllowed != nil && !c.RelaunchAllowed() {
+				return OutcomeRelaunchWithheld, nil
+			}
+			if c.Open(ctx, bundleID, Launch{}) != nil {
 				return OutcomeRelaunchFailed, nil
 			}
 			return OutcomeRelaunched, nil

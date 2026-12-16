@@ -1,0 +1,305 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BurntSushi/toml"
+	"golang.org/x/sys/unix"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+)
+
+// markCodexAppRunning leaves the lock a running app keeps, naming this test.
+func markCodexAppRunning(t *testing.T, dir string) {
+	t.Helper()
+	linkCodexAppLock(t, dir, fmt.Sprintf("host.local-%d", os.Getpid()))
+}
+
+func linkCodexAppLock(t *testing.T, dir, target string) {
+	t.Helper()
+	path := filepath.Join(dir, codexAppUserDataDir, codexAppSingletonLock)
+	_ = os.Remove(path)
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ageSymlink sets a link's own modification time back by age.
+func ageSymlink(t *testing.T, path string, age time.Duration) {
+	t.Helper()
+	at, err := unix.TimeToTimespec(time.Now().Add(-age))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.UtimesNanoAt(unix.AT_FDCWD, path, []unix.Timespec{at, at}, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func createTestCodexAppHome(t *testing.T, app *App, account string) codexAppHome {
+	t.Helper()
+	if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	home, err := app.createCodexAppHome(account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+func TestCodexAppHomeIsPrivateAndFoundByAccount(t *testing.T) {
+	app := testApp(t, nil)
+	home := createTestCodexAppHome(t, app, "side")
+	createTestCodexAppHome(t, app, "main")
+	for _, dir := range []string{app.Paths.AppsDir(), home.dir, home.home(), home.userData()} {
+		if info, err := os.Lstat(dir); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v, %v", dir, info, err)
+		}
+	}
+	if info, err := os.Lstat(filepath.Join(home.dir, codexAppRecordFile)); err != nil || info.Mode() != 0o600 {
+		t.Errorf("app.json: %v, %v", info, err)
+	}
+	// A creation that stopped before its record, and a directory kae did not make.
+	for _, name := range []string{"0123456789abcdef", "notes"} {
+		if err := os.Mkdir(filepath.Join(filepath.Dir(home.dir), name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	homes, err := app.codexAppHomesOf(t.Context(), "side")
+	if err != nil || len(homes) != 1 || homes[0].dir != home.dir {
+		t.Fatalf("homes of side = %+v, %v", homes, err)
+	}
+	writeFile(t, filepath.Join(home.dir, codexAppRecordFile), "{}")
+	if _, err := app.codexAppHomesOf(t.Context(), "side"); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("unreadable record: %v", err)
+	}
+}
+
+func TestCodexAppProcessReadsTheAppsOwnLock(t *testing.T) {
+	ended := exec.Command("true")
+	if err := ended.Run(); err != nil {
+		t.Fatal(err)
+	}
+	self := os.Getpid()
+	for _, tc := range []struct {
+		name    string
+		target  string
+		age     time.Duration
+		wantPID int
+		want    bool
+	}{
+		{name: "no lock"},
+		{name: "running", target: fmt.Sprintf("my-host.local-%d", self), wantPID: self, want: true},
+		{name: "ended", target: fmt.Sprintf("host-%d", ended.Process.Pid)},
+		{name: "a later process took the pid", target: fmt.Sprintf("host-%d", self), age: 24 * time.Hour},
+		{name: "no process id", target: "host", want: true},
+		{name: "not an app's process id", target: "host-1", want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.age != 0 && runtime.GOOS != "darwin" {
+				t.Skip("kae app works on macOS only, and elsewhere a process's start is not a wall-clock time")
+			}
+			home := createTestCodexAppHome(t, testApp(t, nil), "side")
+			if tc.target != "" {
+				linkCodexAppLock(t, home.dir, tc.target)
+			}
+			if tc.age != 0 {
+				ageSymlink(t, filepath.Join(home.userData(), codexAppSingletonLock), tc.age)
+			}
+			if pid, running := codexAppProcess(home.dir); pid != tc.wantPID || running != tc.want {
+				t.Fatalf("process = %d, %t", pid, running)
+			}
+		})
+	}
+}
+
+const codexAppFixtureConfig = `# my settings
+model = "fixture-model"
+notify = ["/home-of-user/.codex/computer-use/Notifier.app/Contents/MacOS/notifier", "turn-ended"]
+
+[mcp_servers.node_repl]
+command = "node"
+
+[mcp_servers.node_repl.env]
+CODEX_HOME = "/home-of-user/.codex"
+NODE_REPL_TRUSTED_CODE_PATHS = "/home-of-user/.codex/code"
+NODE_REPL_TRUSTED_SERVICES = "service"
+NODE_OPTIONS = "--kept"
+
+[mcp_servers.other.env]
+CODEX_HOME = "/kept"
+
+[marketplaces.openai-bundled]
+source_type = "local"
+source = "/home-of-user/.codex/.tmp/bundled-marketplaces/openai-bundled"
+
+[marketplaces.mine]
+source_type = "local"
+source = "/home-of-user/plugins" # mine
+`
+
+func TestCodexAppConfigLeavesOutOnlyWhatTheAppWrites(t *testing.T) {
+	got, err := codexAppConfig([]byte(codexAppFixtureConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"computer-use", "NODE_REPL_TRUSTED", "bundled", `CODEX_HOME = "/Users`} {
+		if strings.Contains(string(got), gone) {
+			t.Errorf("%q is still there:\n%s", gone, got)
+		}
+	}
+	for _, kept := range []string{"# my settings", `model = "fixture-model"`, `NODE_OPTIONS = "--kept"`, `CODEX_HOME = "/kept"`, `source = "/home-of-user/plugins"`, "# mine", `command = "node"`} {
+		if !strings.Contains(string(got), kept) {
+			t.Errorf("%q is gone:\n%s", kept, got)
+		}
+	}
+	for name, tc := range map[string]struct{ in, want string }{
+		"the user's own notify": {in: "notify = [\"/usr/local/bin/my-notify\"]\n"},
+		"nothing to leave out":  {in: "model = 'x'   # spacing kept\n"},
+		"inline table": {
+			in:   "[mcp_servers.node_repl]\nenv = { CODEX_HOME = \"/a\", KEPT = \"b\" }\n",
+			want: `KEPT = "b"`,
+		},
+		"dotted keys": {
+			in:   "mcp_servers.node_repl.env.CODEX_HOME = \"/a\"\nmcp_servers.node_repl.env.KEPT = \"b\"\nmarketplaces.x.source = \"/h/.tmp/bundled-marketplaces/x\"\nmarketplaces.x.source_type = \"local\"\n",
+			want: `KEPT = "b"`,
+		},
+	} {
+		got, err := codexAppConfig([]byte(tc.in))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if tc.want == "" && string(got) != tc.in {
+			t.Errorf("%s: changed to %q", name, got)
+		}
+		var decoded map[string]any
+		if _, err := toml.Decode(string(got), &decoded); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if left, err := codexAppOwnKeys(got); err != nil || len(left) != 0 || !strings.Contains(string(got), tc.want) {
+			t.Errorf("%s: left %v, %v in %q", name, left, err, got)
+		}
+	}
+}
+
+func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
+	app := testApp(t, nil)
+	shared := filepath.Join(app.Env.Home, ".codex")
+	config := filepath.Join(shared, codexSharedConfigFile)
+	writeFile(t, config, codexAppFixtureConfig)
+	writeFile(t, filepath.Join(shared, "AGENTS.md"), "guidance")
+	for _, dir := range []string{"skills", "sessions", "archived_sessions"} {
+		writeFile(t, filepath.Join(shared, dir, "item"), "shared")
+	}
+	home := createTestCodexAppHome(t, app, "side")
+	private := filepath.Join(home.home(), codexSharedConfigFile)
+	prepare := func() constants.AppConfigWrite {
+		t.Helper()
+		settings, err := app.readCodexAppSettings(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		done, err := app.prepareCodexAppHome(t.Context(), &home, settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return done
+	}
+	if got := prepare(); got != constants.AppConfigCopied {
+		t.Fatalf("first copy = %s", got)
+	}
+	for name, linked := range map[string]bool{"AGENTS.md": true, "skills": true, "sessions": false, "archived_sessions": false, codexSharedConfigFile: false} {
+		info, err := os.Lstat(filepath.Join(home.home(), name))
+		if isLink := err == nil && info.Mode()&os.ModeSymlink != 0; isLink != linked {
+			t.Errorf("%s linked = %t", name, isLink)
+		}
+	}
+	writeFile(t, private, readFile(t, private)+"\n[app]\nwrote = true\n")
+	if got := prepare(); got != constants.AppConfigKept || !strings.Contains(readFile(t, private), "wrote = true") {
+		t.Fatalf("unchanged settings = %s", got)
+	}
+	writeFile(t, config, codexAppFixtureConfig+"\n[added]\nby = \"user\"\n")
+	if got := prepare(); got != constants.AppConfigCopied {
+		t.Fatalf("changed settings = %s", got)
+	}
+	now, previous := readFile(t, private), readFile(t, private+".previous")
+	if strings.Contains(now, "wrote = true") || !strings.Contains(now, `by = "user"`) || !strings.Contains(previous, "wrote = true") {
+		t.Fatalf("config.toml = %s\nprevious = %s", now, previous)
+	}
+	if info, err := os.Lstat(private); err != nil || info.Mode() != 0o600 {
+		t.Errorf("config.toml mode = %v, %v", info, err)
+	}
+	if readFile(t, config) != codexAppFixtureConfig+"\n[added]\nby = \"user\"\n" {
+		t.Error("the user's config.toml changed")
+	}
+}
+
+func TestReadCodexAppSettingsRefusesAnotherLoginMethod(t *testing.T) {
+	app := testApp(t, nil)
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedConfigFile), "chatgpt_base_url = \"https://example.com\"\n")
+	if _, err := app.readCodexAppSettings(t.Context()); exitOf(err) != constants.ExitUnsupported {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestRemoveCodexAppHome(t *testing.T) {
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "kept"), "kept")
+	fill := func(t *testing.T) codexAppHome {
+		home := createTestCodexAppHome(t, testApp(t, nil), "side")
+		writeFile(t, filepath.Join(home.userData(), "Cache", "deep", "entry"), "data")
+		if err := os.Symlink(outside, filepath.Join(home.home(), "skills")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(home.dir, "link")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(home.userData(), "Cache", "out")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(home.userData(), "Cache", "deep", "entry"), 0o400); err != nil {
+			t.Fatal(err)
+		}
+		for _, dir := range []string{"Cache/deep", "Cache"} {
+			if err := os.Chmod(filepath.Join(home.userData(), dir), 0o500); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return home
+	}
+	home := fill(t)
+	if err := os.Chmod(outside, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(outside, 0o700) })
+	if err := removeCodexAppHome(home); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(home.dir)); err != nil || len(entries) != 0 {
+		t.Fatalf("left %v, %v", entries, err)
+	}
+	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0o500 || readFile(t, filepath.Join(outside, "kept")) != "kept" {
+		t.Fatalf("what a link names changed: %v, %v", info, err)
+	}
+
+	// A directory in the app home's place that is a link is refused.
+	parent := filepath.Dir(home.dir)
+	if err := os.Symlink(outside, home.dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeCodexAppHome(home); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("link in place of the app home: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(parent, filepath.Base(home.dir))); err != nil {
+		t.Fatal(err)
+	}
+}

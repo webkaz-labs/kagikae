@@ -111,6 +111,13 @@ Usage:
   kae cd [<target>] [--at N|--pick]    move the shell to a place; needs the kae
                                        shell function that eval "$(kae
                                        completion zsh)" (or bash) defines
+  kae app open codex [<account>] [--dry-run] [--json]
+                                       open the ChatGPT app with another account
+                                       beside the regular one (macOS); without an
+                                       account, open the regular app
+  kae app list [--json]                list those ChatGPT apps
+  kae app rm codex <account> [--dry-run] [--yes] [--json]
+                                       delete one with its local conversations
   kae status [-f] [--json]             status report (alias: kae s);
                                        -f/--full on status, accounts and ls adds
                                        Identity and Driver, absolute reset times
@@ -152,7 +159,8 @@ Flags (structured commands):
   --json                shorthand for --format json
   --format text|json    output format
   --dry-run             preview without writing (add --no-login/use/rollback;
-                        also uninstall, account, profile, preservation, quota clear)
+                        also uninstall, app, account, profile, preservation,
+                        quota clear)
   --yes                 answer confirmations yes without asking
   --no-restart          warn instead of restarting codex's managed daemon (use/add/rollback)
   --force               switch even when open Claude conversations may stop (use);

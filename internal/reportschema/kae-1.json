@@ -240,6 +240,149 @@
         }
       }
     },
+    "app_list_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "running",
+        "login",
+        "size_bytes"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "login": {
+          "type": "string",
+          "enum": [
+            "copy",
+            "own_login",
+            "missing",
+            "expired"
+          ]
+        },
+        "access_expires_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "size_bytes": {
+          "type": "integer"
+        }
+      }
+    },
+    "app_list_report": {
+      "description": "kae app list --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "apps"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "apps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/app_list_item"
+          }
+        }
+      }
+    },
+    "app_open_report": {
+      "description": "kae app open codex [<account>] --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "dry_run",
+        "tool",
+        "already_running",
+        "warnings"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "already_running": {
+          "type": "boolean"
+        },
+        "login_copy": {
+          "type": "string",
+          "enum": [
+            "created",
+            "replaced",
+            "kept"
+          ]
+        },
+        "access_expires_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "config": {
+          "type": "string",
+          "enum": [
+            "copied",
+            "kept"
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "app_rm_report": {
+      "description": "kae app rm codex <account> --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "dry_run",
+        "tool",
+        "account",
+        "removed",
+        "size_bytes"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "size_bytes": {
+          "type": "integer"
+        }
+      }
+    },
     "apply_report": {
       "description": "Bare kae use --json: the idempotent apply report.",
       "type": "object",

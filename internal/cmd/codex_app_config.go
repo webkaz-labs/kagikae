@@ -1,0 +1,192 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+	"github.com/creachadair/tomledit"
+	"github.com/creachadair/tomledit/parser"
+
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/patch"
+)
+
+// codexAppConfigVersion changes the digest when kae starts to leave out other
+// settings, so every app home gets a new copy.
+const codexAppConfigVersion = "1"
+
+const codexAppPreviousConfig = codexSharedConfigFile + ".previous"
+
+// codexAppSharedItems are the user's own items an app home links to. The
+// conversation history is not among them: each account's app keeps its own.
+var codexAppSharedItems = []codexSharedItem{
+	{codexSharedInstructionsFile, false},
+	{codexSharedInstructionOverride, false},
+	{"skills", true},
+	{"rules", true},
+	{"prompts", true},
+}
+
+// codexAppSettings is the user's Codex settings as an app home gets them.
+type codexAppSettings struct {
+	sharedHome string
+	content    []byte
+	digest     string
+}
+
+// readCodexAppSettings reads the user's config.toml, refuses one that changes
+// how Codex signs in, and leaves out what the app writes for its own home.
+func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, error) {
+	shared, err := app.codexSharedSourceHome()
+	if err != nil {
+		return codexAppSettings{}, err
+	}
+	path := filepath.Join(shared, codexSharedConfigFile)
+	var checked, source quotaSourceFile
+	if _, err := codexSharedFileSpec(ctx, shared, path, &checked); err != nil {
+		return codexAppSettings{}, err
+	}
+	content, err := source.read(ctx, path, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		content, err = nil, nil
+	}
+	if err != nil || !checked.current(ctx) {
+		return codexAppSettings{}, errf(constants.ExitUnsafeRefused, "cannot check Codex authentication overrides in %s", path)
+	}
+	digest := sha256.Sum256(append([]byte(codexAppConfigVersion+"\x00"), content...))
+	content, err = codexAppConfig(content)
+	if err != nil {
+		return codexAppSettings{}, l10n.Errorf("prepare the app's settings from %s: %w", path, err)
+	}
+	return codexAppSettings{sharedHome: shared, content: content, digest: hex.EncodeToString(digest[:])}, nil
+}
+
+// codexAppConfig is the user's config.toml without the settings the ChatGPT app
+// writes with paths of its own Codex home: its Computer Use notifier, three
+// variables of its node_repl server and the marketplaces it unpacks there. The
+// app adds its own again. Everything else, the user's own notify included, stays.
+func codexAppConfig(content []byte) ([]byte, error) {
+	keys, err := codexAppOwnKeys(content)
+	if err != nil || len(keys) == 0 {
+		return content, err
+	}
+	document, err := tomledit.Parse(bytes.NewReader(content))
+	if err != nil {
+		return nil, patch.RedactTOMLEditError(err, content)
+	}
+	for _, key := range keys {
+		removeTOMLKey(document, key)
+	}
+	var edited bytes.Buffer
+	if err := tomledit.Format(&edited, document); err != nil {
+		return nil, err
+	}
+	left, err := codexAppOwnKeys(edited.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	if len(left) > 0 {
+		return nil, l10n.Errorf("kae could not leave out %s", parser.Key(left[0]).String())
+	}
+	return edited.Bytes(), nil
+}
+
+// codexAppOwnKeys names the settings in content that belong to the home of the
+// app that wrote them.
+func codexAppOwnKeys(content []byte) ([][]string, error) {
+	var config struct {
+		Notify     any `toml:"notify"`
+		MCPServers map[string]struct {
+			Env map[string]any `toml:"env"`
+		} `toml:"mcp_servers"`
+		Marketplaces map[string]struct {
+			Source any `toml:"source"`
+		} `toml:"marketplaces"`
+	}
+	if _, err := toml.Decode(string(content), &config); err != nil {
+		return nil, errf(constants.ExitUnsafeRefused, "kae cannot read config.toml")
+	}
+	var keys [][]string
+	if command, ok := config.Notify.([]any); ok && len(command) > 0 {
+		if program, ok := command[0].(string); ok && strings.Contains(program, "/computer-use/") {
+			keys = append(keys, []string{"notify"})
+		}
+	}
+	for _, name := range []string{"CODEX_HOME", "NODE_REPL_TRUSTED_CODE_PATHS", "NODE_REPL_TRUSTED_SERVICES"} {
+		if _, ok := config.MCPServers["node_repl"].Env[name]; ok {
+			keys = append(keys, []string{"mcp_servers", "node_repl", "env", name})
+		}
+	}
+	for name, marketplace := range config.Marketplaces {
+		if source, ok := marketplace.Source.(string); ok && strings.Contains(source, "/.tmp/bundled-marketplaces/") {
+			keys = append(keys, []string{"marketplaces", name})
+		}
+	}
+	return keys, nil
+}
+
+// removeTOMLKey removes a value, or a table with everything under it, however
+// the document spells it.
+func removeTOMLKey(document *tomledit.Document, key parser.Key) {
+	for {
+		var entry *tomledit.Entry
+		document.Scan(func(full parser.Key, candidate *tomledit.Entry) bool {
+			if full.Equals(key) || key.IsPrefixOf(full) {
+				entry = candidate
+				return false
+			}
+			return true
+		})
+		if !entry.Remove() {
+			return
+		}
+	}
+}
+
+// configWrite is what prepareCodexAppHome does to the app's config.toml.
+func (h codexAppHome) configWrite(settings codexAppSettings) constants.AppConfigWrite {
+	if _, err := os.Lstat(filepath.Join(h.home(), codexSharedConfigFile)); err != nil || h.record.ConfigDigest != settings.digest {
+		return constants.AppConfigCopied
+	}
+	return constants.AppConfigKept
+}
+
+// prepareCodexAppHome gives an app that is not running the user's current
+// settings. It copies config.toml only when the user's changed, because the app
+// writes to its own copy; the copy it replaces is kept once, as
+// config.toml.previous.
+func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, settings codexAppSettings) (constants.AppConfigWrite, error) {
+	root, err := openCodexRoot(home.home())
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	shared, err := openCodexRoot(settings.sharedHome)
+	if err != nil {
+		return "", err
+	}
+	defer shared.Close()
+	if _, err := app.linkCodexItems(ctx, root, home.home(), shared, settings.sharedHome, codexAppSharedItems); err != nil {
+		return "", err
+	}
+	if home.configWrite(settings) == constants.AppConfigKept {
+		return constants.AppConfigKept, nil
+	}
+	if err := root.Rename(codexSharedConfigFile, codexAppPreviousConfig); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if err := patch.WriteFileAtomicRoot(root, codexSharedConfigFile, settings.content, 0o600); err != nil {
+		return "", err
+	}
+	home.record.ConfigDigest = settings.digest
+	return constants.AppConfigCopied, home.save()
+}

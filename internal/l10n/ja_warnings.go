@@ -389,6 +389,14 @@ var jaWarnings = map[string]string{
 
 	"kae rollback's result is kept": "kae rollback の結果はそのまま有効です",
 
+	// codex_app.go.
+	"Another ChatGPT app is open. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.": "別の ChatGPT アプリも起動中です。Computer Use の操作が別のアプリ側で行われ、メニューバーに「使用を停止」が残ることがあります（openai/codex#67064）。Computer Use は 1 つのアプリでだけ使ってください。",
+	"This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable":                                  "このログインは %s までアプリで使えます。認証の自動更新がオフのため、kae はこのログインを更新しません。オンにするには kae relogin --automatic enable を実行してください。",
+	"This login works in the app until %s, unless login maintenance renews it first.":                                                                                               "このログインは %s までアプリで使えます。それまでに認証の自動更新が行われると、期限が延びます。",
+	"This app keeps its own conversation history and settings. macOS and ChatGPT ask again for permissions such as controlling your Mac.":                                           "このアプリの会話履歴と設定は、普段のアプリとは別に保存します。Mac の操作などの許可は、このアプリで改めて必要です。",
+	"Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.":                                                              "Codex の設定が変わったため、このアプリの設定を新しい写しに替えます。これまでの設定は、アプリ側の %s に残します。",
+	"After an app update, ChatGPT may reopen with the regular account. Quit it and run kae app open codex %s.":                                                                      "アプリの更新後、普段のアカウントで開き直すことがあります。その場合は終了してから kae app open codex %s を実行してください。",
+	"An earlier removal of the ChatGPT app of codex/%s did not finish. To finish it, run: kae app rm codex %s":                                                                      "codex/%s の ChatGPT アプリの削除が途中で止まっています。続けるには kae app rm codex %s を実行してください。",
 	// resident_desktop.go: the ChatGPT app's outcomes.
 	"codex: left the ChatGPT app running; it keeps the codex account it started with until you quit and reopen it": "codex: ChatGPT アプリは起動したままにします。終了して起動し直すまで、起動時の codex アカウントを使い続けます。",
 

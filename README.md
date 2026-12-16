@@ -693,6 +693,9 @@ registered accounts, and `kae quota pick --tool claude --json` to recommend an
 account from fresh readings. Add `--explain` to the pick command to see why each
 account was selected or skipped. Both commands also accept `--tool codex` and run locally.
 
+Use `kae quota list --account codex/main --json` or
+`kae quota list --account claude/main --json` for one account's saved quota.
+
 ```bash
 kae quota watch
 # Stop with Ctrl-C and wait for watch to exit before the following commands.

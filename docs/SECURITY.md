@@ -658,8 +658,8 @@ attribution checks, but no credential is refreshed, no history is saved and no
 running agent is contacted. It is suitable for foreground overview revalidation
 without competing with the watch's provider probes or cache writer.
 
-`kae quota list` and `kae quota pick` project saved and local quota once. They
-use the same attribution checks as above and the read-only saved credential
+`kae quota list --tool` and `kae quota pick` project saved and local quota once.
+They use the same attribution checks as above and the read-only saved credential
 freshness check. They make no provider requests, refresh no credentials, and
 leave accounts, cache and history unchanged. Reports omit credential values,
 provider identifiers, source paths and raw records. Picking reports a
@@ -669,6 +669,14 @@ account whose `relogin_warning_store` is `managed_login`, they also check the
 selected managed login's deadline observation from local metadata, as
 `kae ls` does; the login itself is not read. That check starts kae's own
 bounded child process, which reads only the login item's attributes.
+
+`kae quota list --account` reads the explicitly named account's registration
+and selects its entries from the saved quota caches. It uses responses tied
+to the registration's current capture generation. Shared files and
+unverified quota readings cannot establish attribution for this report. The
+route leaves authentication, provider connections, account selection, cache
+and history untouched. The report contains quota readings and times for the
+named account.
 
 `kae quota watch --local-only` repeats the local/cache projection without the
 provider request pipeline or the history lock. It leaves the cache and history

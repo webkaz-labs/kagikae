@@ -108,6 +108,7 @@ kae statusline claude --diagnose [--json]  # explain local Claude launch attribu
 kae statusline claude --warning-only  # print only the statusline warning, for a custom statusline script
 kae quota list --tool <claude|codex> --json # list account quota from saved and local readings
 kae quota pick --tool <claude|codex> --json [--explain] # recommend one account from available quota
+kae quota list --account <claude|codex>/<account> --json # read one account's saved quota
 kae quota history [--json]           # read seven days of usage samples
 kae quota history --account <claude|codex>/<account> --json # current and previous reset periods of one account
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
@@ -4296,6 +4297,50 @@ and provide no upstream measurement timestamp. Unavailable timestamps are omitte
 `credential: "unknown"` means the local credential check could not establish
 freshness. Codex, for example, can store a refresh token with no stated expiry.
 
+#### Saved quota for one account
+
+`kae quota list --account codex/main --json` reads saved quota for the specified
+registration. To read a Claude registration, use
+`kae quota list --account claude/main --json`. The command requires JSON
+output. Use `--account` by itself as the selector.
+
+The schema-version-1 `quota_saved_account_report` contains `tool`, `account`,
+`status`, `evaluated_at`, and the same `windows` fields as the tool-wide list.
+It reads saved provider responses tied to the current registration. The
+stored request-start time is `observed_at` when present. The client receipt
+time is `received_at`, and the time of this command’s evaluation is
+`evaluated_at`. For App Server receipts with only a receipt time,
+`observed_at` is omitted.
+
+| Status | Meaning |
+|---|---|
+| `available` | A window is still current and its receipt is less than ten minutes old. Its remaining percentage may be zero. |
+| `stale` | A window is still current and its receipt is at least ten minutes old. |
+| `unavailable` | No saved response or current window was found. |
+| `unknown` | Ownership or time could not be confirmed for a saved value. |
+
+An absent or elapsed window is omitted. An unreadable or invalid saved source
+returns a JSON error with a nonzero exit code. An unregistered account exits
+`7` (`not_found`). This route reads neither credentials nor history and makes
+no provider request or storage changes.
+
+<!-- schema: #/$defs/quota_saved_account_report -->
+```json
+{
+  "schema_version": 1,
+  "tool": "codex",
+  "account": "main",
+  "status": "available",
+  "evaluated_at": "2026-06-11T01:23:45Z",
+  "received_at": "2026-06-11T01:20:00Z",
+  "windows": [
+    {"id":"five_hour","minutes":300,"used_percent":100,"remaining_percent":0,"resets_at":"2026-06-11T06:00:00Z"}
+  ]
+}
+```
+
+#### Account recommendation
+
 `kae quota pick --tool <claude|codex> --json` emits one schema-version-1 JSON
 object with `tool`, `evaluated_at`, `status` and `selected`. It considers only
 `available` rows with one of each required window, positive remaining quota for
@@ -5434,7 +5479,8 @@ words that name places (`kae __complete place-targets`: no `account`).
 `kae env <TAB>` → `set`/`unset`/`list`, then — after `set` or `unset` only — a
 tool and that tool's accounts, since `env list` takes no arguments and offering
 one would suggest a word the command rejects. `kae backup <TAB>` → `list`.
-`kae quota history --account <TAB>` → captured Claude and Codex accounts as
+`kae quota list --account <TAB>` and `kae quota history --account <TAB>`
+→ captured Claude and Codex accounts as
 `<tool>/<account>` (`kae __complete quota-accounts`).
 Positions are computed after excluding flags and the values consumed by the
 command's registered valued flags. Thus `kae env --config /p set <TAB>` still

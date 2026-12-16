@@ -376,6 +376,8 @@ Codex が自身の認証を更新します。この結果は予測用の履歴�
 `kae quota pick --tool claude --json` は新しい記録からアカウントを提案します。
 `--explain` を追加すると、アカウントごとの選定理由を確認できます。
 どちらも `--tool codex` に対応し、端末内の記録だけを使います。
+`kae quota list --account codex/main --json` または `--account claude/main --json` では、
+指定したアカウントの保存済み利用枠だけを表示します。認証情報や履歴は含みません。
 詳しくは[利用枠の仕様](docs/CLI.md#kae-quota-semantics)を参照してください。
 
 ```bash

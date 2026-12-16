@@ -600,8 +600,10 @@ Claude のグローバルの専用ホームが管理ログインを参照して�
 `kae run <tool> <account>` を使います。その起動が使う認証は、ツールごとに次のように用意します。
 
 - Claude は、初回のログインも再ログインも `kae relogin claude <account> --scope shared-config` で行います。
-- Codex は、初回の `kae run codex <account>` が保存済みのログインから専用のストアを作ります。
-  `kae relogin codex <account>` はその後の更新に使います。ストアができる前に実行すると、終了コード 7 で止まります。
+- Codex は、ファイルに保存されたログインを取り込んだアカウントなら、初回の `kae run codex <account>` が
+  そのログインから専用のストアを作ります。`kae relogin codex <account>` はその後の更新に使います。
+  ストアができる前に実行すると、終了コード 7 で止まります。Keychain のログインを取り込んだアカウントは、
+  専用のストアではなく独立ホームで起動します。
 
 アプリから直接起動したセッションは、アプリ側の認証経路を使います。
 

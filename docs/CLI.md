@@ -931,11 +931,10 @@ a saved session's account, see [Resume a conversation under another account](#re
 ### Ordinary claude and codex launches
 
 Start `claude` and `codex` by name for everyday use. `claude` follows the account
-`kae use` selected without a kae launcher in front, and so does a `codex` that goes
-through the managed daemon. An open Claude conversation uses the new account from its
-next turn, unless it stops at Claude's account choice. A Codex session on the managed
-daemon moves too, because kae restarts the daemon after the switch (§ kae use
-Semantics). An ordinary `codex` goes through that daemon while Codex's
+`kae use` selected without a kae launcher in front. An open Claude conversation uses
+the new account from its next turn, unless it stops at Claude's account choice. A
+Codex session on the managed daemon moves too, because kae restarts the daemon after
+the switch (§ kae use Semantics). An ordinary `codex` goes through that daemon while Codex's
 `daemon_auto_start` is on, as
 [observed on codex-cli 0.177.3](ACCEPTANCE.md#codex-direct-sessions-across-a-shared-switch-2026-12-16).
 A Codex session outside the managed daemon (`--no-daemon`, or automatic start off) keeps
@@ -946,10 +945,12 @@ A bound directory or an independent home keeps its own selection in a shell wher
 mise has loaded it. To keep one launch on a named account whatever `kae use`
 selects, use `kae run <tool> <account>`. For Claude,
 `kae relogin claude <account> --scope shared-config` signs in to the managed login it
-uses, the first time and later. For Codex, the first `kae run codex <account>` creates
-the private store from the saved login, and `kae relogin codex <account>` renews it
-afterwards; before the store exists it exits `7`. An app started outside the shell
-uses its own authentication route.
+uses, the first time and later. For Codex, when the saved login was captured from a
+file, the first `kae run codex <account>` creates the private store from it, and
+`kae relogin codex <account>` renews it afterwards; before the store exists it exits
+`7`. A login captured from the Keychain runs in the account's independent home
+instead ([ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch). An app started
+outside the shell uses its own authentication route.
 
 **Default child**: with no `-- <cmd>`, a single-tool target runs that tool's
 upstream binary (`kae run claude main` ⇒ runs `claude`; cursor ⇒ `cursor-agent`;

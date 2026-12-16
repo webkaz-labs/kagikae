@@ -183,7 +183,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 			stillRunning = true
 			if eligible != nil && errors.Is(ctx.Err(), context.Canceled) {
 				// An interrupted watch prints no row to say so.
-				notef("Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, for up to two minutes, other kae commands for Codex stop with exit code 4.", name)
+				notef("Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, usually within two minutes, other kae commands for Codex stop with exit code 4.", name)
 			}
 			return report, errf(constants.ExitAuthMissing, "Codex is still finishing an authentication refresh for codex/%s, so kae left it running and could not confirm the result. Wait two minutes before you run kae relogin codex %s again.", name, name).
 				withReason(constants.ReloginReasonManagedRefreshUnconfirmed)

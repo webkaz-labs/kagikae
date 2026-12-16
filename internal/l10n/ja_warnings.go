@@ -37,7 +37,7 @@ var jaWarnings = map[string]string{
 	"Starting Codex and waiting for its app-server.":                                              "Codex を起動しています。app-server の接続待ちです。",
 	"Waiting for the Codex app-server (%d seconds elapsed).":                                      "Codex app-server の接続を待っています（%d 秒経過）。",
 	"Waiting for another Codex launch or the previous app-server to finish (%d seconds elapsed).": "別の Codex の起動か、前回の app-server の終了を待っています（%d 秒経過）。",
-	"Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, for up to two minutes, other kae commands for Codex stop with exit code 4.": "codex/%s の認証のリフレッシュを Codex が続けているため、kae は実行したままにしました。終わるまで最大 2 分間、Codex を対象にしたほかの kae の操作は終了コード 4 で止まります。",
+	"Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, usually within two minutes, other kae commands for Codex stop with exit code 4.": "codex/%s の認証のリフレッシュを Codex が続けているため、kae は実行したままにしました。終わるまで（通常 2 分以内）、Codex を対象にしたほかの kae の操作は終了コード 4 で止まります。",
 	"Codex is indexing conversation history.":                "Codex が会話履歴を索引化しています。",
 	"waiting for the app-server to accept connections":       "app-server の接続待ち",
 	"preparing the account and shared app-server":            "アカウントと共有 app-server の準備",

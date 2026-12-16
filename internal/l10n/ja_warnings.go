@@ -389,6 +389,9 @@ var jaWarnings = map[string]string{
 
 	"kae rollback's result is kept": "kae rollback の結果はそのまま有効です",
 
+	// codex_app_watch.go.
+	"kae could not check the logins of the ChatGPT apps it opened: %v": "kae が開いた ChatGPT アプリのログインを確認できませんでした: %v。",
+	"kae did not renew the login of the ChatGPT app of codex/%s: %v":   "codex/%s の ChatGPT アプリのログインを更新しませんでした。%v",
 	// codex_app.go.
 	"Another ChatGPT app is open. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.": "別の ChatGPT アプリも起動中です。Computer Use の操作が別のアプリ側で行われ、メニューバーに「使用を停止」が残ることがあります（openai/codex#67064）。Computer Use は 1 つのアプリでだけ使ってください。",
 	"This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable":                                  "このログインは %s までアプリで使えます。認証の自動更新がオフのため、kae はこのログインを更新しません。オンにするには kae relogin --automatic enable を実行してください。",

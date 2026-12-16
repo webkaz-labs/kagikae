@@ -32,17 +32,13 @@ func claudeAncestorStartedAt(ctx context.Context, parent int) claudeLaunchTime {
 }
 
 func parseClaudeProcStat(stat string) (name string, parent int, ticks int64, ok bool) {
-	open, close := strings.IndexByte(stat, '('), strings.LastIndexByte(stat, ')')
-	if open < 0 || close <= open {
-		return "", 0, 0, false
-	}
-	fields := strings.Fields(stat[close+1:])
-	if len(fields) <= 19 {
+	name, fields, ok := splitProcStat(stat)
+	if !ok || len(fields) <= 19 {
 		return "", 0, 0, false
 	}
 	parent, parentErr := strconv.Atoi(fields[1])
 	ticks, tickErr := strconv.ParseInt(fields[19], 10, 64)
-	return stat[open+1 : close], parent, ticks, parentErr == nil && tickErr == nil && ticks > 0
+	return name, parent, ticks, parentErr == nil && tickErr == nil && ticks > 0
 }
 
 func linuxProcessStart(ctx context.Context, ticks int64) claudeLaunchTime {

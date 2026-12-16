@@ -76,10 +76,8 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			} else {
 				ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 			}
-			if text := a.switchConversationNotice(plan); text != "" {
-				ui.Column(c.Key("switch-conversations")).FillWidth().Role(ui.RoleStatus).Children(func() {
-					a.noticeBand(c, []notice{{text: text, level: noticeWarning}})
-				})
+			if notices := a.switchConversationNotices(plan); len(notices) > 0 {
+				ui.Column(c.Key("switch-conversations")).FillWidth().Role(ui.RoleStatus).Children(func() { a.noticeBand(c, notices) })
 				a.switchConversationCommand(c, plan)
 			}
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

@@ -67,9 +67,8 @@ type App struct {
 	// claudeRegistry replaces the Claude session registry reading in tests;
 	// nil reads the real home's registry (readClaudeRegistry).
 	claudeRegistry func() claudeadapter.RegistryReading
-	// startedUnderKae replaces the process ancestry check in tests; nil reads
-	// the process table.
-	startedUnderKae func(pid int) bool
+	// processList replaces the process list in tests; nil reads the system's.
+	processList func() ([]processEntry, bool)
 	// claudePlaintextMoveHook lets a test act between the steps of a launch's
 	// move of a plaintext Claude credential; nil in production.
 	claudePlaintextMoveHook func(stage, path string)

@@ -340,6 +340,7 @@ var jaErrors = map[string]string{
 	"Claude sign-in did not complete. The current login was kept without updating the account snapshot. Retry with kae relogin claude %s --scope global": "Claude のログインが完了しませんでした。現在のログインはそのまま保ち、保存済みのアカウント情報は更新していません。再ログイン: kae relogin claude %s --scope global",
 
 	// kae use, kae run and kae rollback.
+	"--force applies to a shared switch; -i leaves open Claude conversations on the real home":                                                "--force は共有モードの切替に指定できます。-i は開いている Claude の会話を実ホームのまま残します",
 	"switch %s failed, previous state restored from backup %s: %v":                                                                            "%s の切替に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
 	"apply %s failed, previous state restored from backup %s: %v":                                                                             "%s の適用に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
 	"recording state failed, previous state restored from backup %s: %v":                                                                      "状態の記録に失敗したため、バックアップ %s から以前の状態を復元しました: %v",

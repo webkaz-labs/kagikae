@@ -75,6 +75,9 @@ func cmdUse(ctx context.Context, args []string, newApp func(string) *App) int {
 	if !ok {
 		return constants.ExitUsage
 	}
+	if isolatedMode && opts.Force {
+		return usageError("--force applies to a shared switch; -i leaves open Claude conversations on the real home")
+	}
 	if len(positionals) > 2 {
 		return usageLine("use [-s|-i] [-P <profile>] | " + toolName + " use [-s|-i] <profile> | " + toolName + " use [-s|-i] <tool> <account>")
 	}
@@ -192,6 +195,12 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 			return nil, err
 		}
 		reportOperationStage(ctx, codexTurnChecked)
+		if turnPeer.waited {
+			// Conversations may have opened meanwhile. The wait asks nothing again.
+			if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, false); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return buildSwitchTargets(ctx, app, opts, targets, profileName, turnPeer, choice)
 }

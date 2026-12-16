@@ -131,10 +131,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					Disabled(a.collectionBusy || a.mutationRunning() || a.accountInventory.watchConflict).OnClick(a.previewSwitch)
 				return
 			}
-			var impacts []notice
-			if text := a.switchConversationNotice(plan); text != "" {
-				impacts = append(impacts, notice{text: text, level: noticeWarning})
-			}
+			impacts := a.switchConversationNotices(plan)
 			if target.Restart && !target.KeepDesktop {
 				impacts = append(impacts, notice{text: a.text("quickSwitchDesktopWarning"), level: noticeWarning})
 			}

@@ -101,6 +101,7 @@ type App struct {
 	switchCancel                     context.CancelFunc
 	switchGeneration                 uint64
 	quickSwitchOpen                  bool
+	switchConversationsGrew          bool
 	quickSwitchAuto                  bool
 	quickSwitchPrevious              switchTarget
 	quickSwitchBackSpaceDown         bool

@@ -428,12 +428,13 @@ var jaWarnings = map[string]string{
 	"1 pair across organizations was left out; add --cross-organization to include it": "組織をまたぐ 1 組は含めていません。含めるには --cross-organization を付けてください。",
 
 	// kae use's check of open Claude conversations (internal/cmd/claude_account_choice.go).
-	"1 open Claude conversation may stop at Claude's account choice after this switch; to write the approvals it lacks, run: %s":    "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります。足りない許可を書き込むには次を実行してください: %s",
-	"1 open Claude conversation may stop at Claude's account choice after this switch":                                              "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります",
-	"%d open Claude conversations may stop at Claude's account choice after this switch; to write the approvals they lack, run: %s": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります。足りない許可を書き込むには次を実行してください: %s",
-	"%d open Claude conversations may stop at Claude's account choice after this switch":                                            "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります",
-	"could not tell whether 1 open Claude conversation would stop at Claude's account choice after this switch":                     "開いている Claude の会話 1 件は、切替の後に Claude のアカウント選択で止まるかどうか分かりません",
-	"could not tell whether %d open Claude conversations would stop at Claude's account choice after this switch":                   "開いている Claude の会話 %d 件は、切替の後に Claude のアカウント選択で止まるかどうか分かりません",
-	"could not read Claude's session registry, so open Claude conversations were not checked":                                       "Claude のセッション登録を読み取れないため、開いている Claude の会話は確認していません",
-	"more Claude sessions are running than kae reads, so some open conversations were not checked":                                  "起動中の Claude のセッションが kae の読み取る上限より多いため、一部の会話は確認していません",
+	"1 open Claude conversation may stop at Claude's account choice after this switch; to write its approvals with those of every other registered pair, run: %s":     "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります。足りない許可を、ほかの登録済みの組の分も含めて書き込むには次を実行してください: %s",
+	"1 open Claude conversation may stop at Claude's account choice after this switch":                                                                                "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります",
+	"%d open Claude conversations may stop at Claude's account choice after this switch; to write their approvals with those of every other registered pair, run: %s": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります。足りない許可を、ほかの登録済みの組の分も含めて書き込むには次を実行してください: %s",
+	"%d open Claude conversations may stop at Claude's account choice after this switch":                                                                              "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります",
+	"could not tell whether 1 open Claude conversation would stop at Claude's account choice after this switch":                                                       "開いている Claude の会話 1 件は、切替の後に Claude のアカウント選択で止まるかどうか分かりません",
+	"could not tell whether %d open Claude conversations would stop at Claude's account choice after this switch":                                                     "開いている Claude の会話 %d 件は、切替の後に Claude のアカウント選択で止まるかどうか分かりません",
+	"could not read the registry record of a running Claude session, so its conversation was not checked":                                                             "起動中の Claude のセッションの登録を 1 件以上読み取れないため、その会話は確認していません",
+	"could not read Claude's session registry, so open Claude conversations were not checked":                                                                         "Claude のセッション登録を読み取れないため、開いている Claude の会話は確認していません",
+	"more Claude sessions are running than kae reads, so some open conversations were not checked":                                                                    "起動中の Claude のセッションが kae の読み取る上限より多いため、一部の会話は確認していません",
 }

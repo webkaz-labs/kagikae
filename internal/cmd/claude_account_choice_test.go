@@ -21,11 +21,33 @@ import (
 )
 
 // choiceSession is one running session of a fixture. owner is an approveApp
-// account, "stranger" for an unregistered one, "none" for a transcript without
-// an owner line, or "" for no transcript.
+// account, "stranger" for an unregistered one, "apikey" for main's account
+// without an account sign-in, "none" for a transcript without an owner line, or
+// "" for no transcript. launch is how its process was started: "" from a shell,
+// "guarded" by kae run with a login of its own, "unguarded" by kae run --current
+// without a recorded account, or "codex" inside a guarded kae run codex.
 type choiceSession struct {
-	owner, dir string
-	underKae   bool
+	owner, dir, launch string
+}
+
+// choiceProcesses is the process list entries of one session's launch.
+func choiceProcesses(pid int, launch string) []processEntry {
+	kae := pid + 10000
+	claude := processEntry{PID: pid, Parent: kae, Name: "claude", Terminal: true}
+	run := processEntry{PID: kae, Parent: 50, Name: "kae", Terminal: true}
+	guard := processEntry{PID: kae + 10000, Parent: kae, Name: "kae"}
+	switch launch {
+	case "guarded":
+		return []processEntry{run, guard, claude}
+	case "unguarded":
+		return []processEntry{run, claude}
+	case "codex":
+		codex := processEntry{PID: kae + 20000, Parent: kae, Name: "codex", Terminal: true}
+		claude.Parent = codex.PID
+		return []processEntry{run, guard, codex, claude}
+	}
+	claude.Parent = 50
+	return []processEntry{claude}
 }
 
 const (
@@ -35,7 +57,7 @@ const (
 
 var choiceParties = map[string][2]string{
 	"main": {approveMainUUID, approveOrgA}, "alt": {approveAltUUID, approveOrgA},
-	"side": {approveSideUUID, approveOrgB}, "stranger": {choiceStrangerUUID, approveOrgA},
+	"side": {approveSideUUID, approveOrgB}, "stranger": {choiceStrangerUUID, approveOrgA}, "apikey": {approveMainUUID, approveOrgA},
 }
 
 // choiceApp is approveApp with main live and the given sessions open in the
@@ -48,26 +70,30 @@ func choiceApp(t *testing.T, sessions ...choiceSession) (*App, string) {
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	reading := claudeadapter.RegistryReading{State: constants.SessionAvailable, Sessions: []claudeadapter.RegistrySession{}}
-	under := map[int]bool{}
+	processes := []processEntry{{PID: 50, Parent: 1, Name: "zsh", Terminal: true}}
 	for i, s := range sessions {
 		dir := s.dir
 		if dir == "" {
 			dir = choiceOtherDir
 		}
 		id, pid := fmt.Sprintf("session-%d", i), 1000+i
-		under[pid] = s.underKae
+		processes = append(processes, choiceProcesses(pid, s.launch)...)
 		reading.Sessions = append(reading.Sessions, claudeadapter.RegistrySession{SessionID: id, PID: pid, CWD: dir, StartedAt: time.Unix(1, 0), Status: constants.SessionIdle})
 		if s.owner == "" {
 			continue
 		}
 		line := `{"type":"user","message":"private words"}` + "\n"
+		via := "login"
+		if s.owner == "apikey" {
+			via = "apikey"
+		}
 		if party, ok := choiceParties[s.owner]; ok {
-			line += fmt.Sprintf(`{"type":"session-owner","accountUuid":%q,"organizationUuid":%q,"sessionId":%q,"via":"login"}`+"\n", party[0], party[1], id)
+			line += fmt.Sprintf(`{"type":"session-owner","accountUuid":%q,"organizationUuid":%q,"sessionId":%q,"via":%q}`+"\n", party[0], party[1], id, via)
 		}
 		writeFile(t, filepath.Join(app.Env.Home, ".claude", "projects", claudeadapter.ProjectDirName(dir), id+".jsonl"), line)
 	}
 	app.claudeRegistry = func() claudeadapter.RegistryReading { return reading }
-	app.startedUnderKae = func(pid int) bool { return under[pid] }
+	app.processList = func() ([]processEntry, bool) { return processes, true }
 	return app, configFile
 }
 
@@ -147,7 +173,23 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 				return claudeadapter.RegistryReading{State: constants.SessionUnavailable, Missing: true}
 			}
 		}},
-		{name: "under kae run", sessions: []choiceSession{{owner: "main", underKae: true}}, target: "side"},
+		{name: "a registry longer than kae reads", target: "alt", arrange: func(_ *testing.T, app *App, _ string) {
+			app.claudeRegistry = func() claudeadapter.RegistryReading {
+				return claudeadapter.RegistryReading{State: constants.SessionAvailable, Truncated: true}
+			}
+		}, report: true},
+		{name: "an unreadable record of a running session", target: "alt", arrange: func(_ *testing.T, app *App, _ string) {
+			app.claudeRegistry = func() claudeadapter.RegistryReading {
+				return claudeadapter.RegistryReading{State: constants.SessionAvailable, Unreadable: true}
+			}
+		}, report: true},
+		{name: "an owner without an account sign-in", sessions: []choiceSession{{owner: "apikey"}}, target: "alt", unknown: 1, report: true},
+		{name: "kae run with its own login", sessions: []choiceSession{{owner: "main", launch: "guarded"}}, target: "side"},
+		{name: "kae run --current without a recorded account", sessions: []choiceSession{{owner: "main", launch: "unguarded"}}, target: "side", refused: true, want: "main>side cross=true n=1", command: cross},
+		{name: "claude inside kae run codex", sessions: []choiceSession{{owner: "main", launch: "codex"}}, target: "side", refused: true, want: "main>side cross=true n=1", command: cross},
+		{name: "an unreadable process list", sessions: []choiceSession{{owner: "main", launch: "guarded"}}, target: "side", arrange: func(_ *testing.T, app *App, _ string) {
+			app.processList = func() ([]processEntry, bool) { return nil, false }
+		}, refused: true, want: "main>side cross=true n=1", command: cross},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, configFile := choiceApp(t, tc.sessions...)
@@ -182,7 +224,7 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 				}
 				choice = report.Results[0].AccountChoice
 			}
-			if after := choiceState(t, app, configFile); (after == before) != (tc.refused || tc.opts.DryRun) && tc.target != "main" {
+			if after := choiceState(t, app, configFile); (after == before) != (tc.refused || tc.opts.DryRun) {
 				t.Errorf("wrote = %t", after != before)
 			}
 			if !tc.refused && !tc.report {
@@ -198,6 +240,26 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 				t.Errorf("pairs %q, unknown %d, command %v; want %q, %d, %v", got, choice.Unknown, choice.ApproveCommand, tc.want, tc.unknown, tc.command)
 			}
 		})
+	}
+}
+
+// A target whose saved login names no organization judges nothing. No switch
+// reaches this: its managed login is refused first.
+func TestAccountChoiceOfATargetWithoutAnOrganization(t *testing.T) {
+	app, _ := choiceApp(t, choiceSession{owner: "main"})
+	choice, err := app.checkClaudeAccountChoice(context.Background(), commonOpts{Format: formatJSON, CheckConversations: true},
+		[]runTarget{{Tool: constants.ToolClaude, Account: "beta"}}, true)
+	if err != nil || choice == nil || choice.Conversations != 0 || choice.Unknown != 1 {
+		t.Fatalf("choice = %+v, err = %v", choice, err)
+	}
+}
+
+func TestUseRefusesForceWithAnIsolatedSwitch(t *testing.T) {
+	code, _, stderr := captureBoth(t, func() int {
+		return cmdUse(context.Background(), []string{"-i", "--force", "claude", "side"}, func(string) *App { return testApp(t, nil) })
+	})
+	if code != constants.ExitUsage || !strings.Contains(stderr, "--force") {
+		t.Fatalf("exit %d: %s", code, stderr)
 	}
 }
 

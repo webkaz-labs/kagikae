@@ -72,7 +72,7 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 	offer = offer && !reportOnly && opts.Format != formatJSON && app.canPrompt()
 	registry := app.readClaudeRegistry()
 	sessions := app.realHomeClaudeSessions(registry.Sessions)
-	if len(sessions) == 0 && !offer && (registry.Missing || registry.State == constants.SessionAvailable && !registry.Truncated) {
+	if len(sessions) == 0 && !offer && (registry.Missing || registry.Complete()) {
 		return nil, nil
 	}
 	spec, err := app.realHomeClaudeIdentitySpec(ctx)
@@ -93,7 +93,7 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 	to, known := claudeadapter.AccountPartyFromIdentity(target)
 	in := claudeChoiceInput{
 		target: targets[i].Account, to: to, config: spec.Target, owners: map[claudeadapter.AccountParty]int{},
-		registry: claudeRegistryState{State: registry.State, Truncated: registry.Truncated},
+		registry: claudeRegistryStateOf(registry),
 	}
 	for _, s := range sessions {
 		owner, ok := app.claudeSessionOwner(s)
@@ -111,43 +111,50 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 	if choice.Conversations > 0 && !reportOnly {
 		return nil, accountChoiceError(choice)
 	}
-	if choice.Conversations == 0 && choice.Unknown == 0 && (registry.Missing || registry.State == constants.SessionAvailable && !registry.Truncated) {
+	if choice.Conversations == 0 && choice.Unknown == 0 && (registry.Missing || registry.Complete()) {
 		return nil, nil
 	}
 	return choice, nil
 }
 
 // realHomeClaudeSessions keeps the running sessions a switch of the real home
-// reaches. A session under kae run or in a directory bound for claude has its
-// own login. What kae cannot tell apart stays in (docs/CLI.md lists it).
+// may reach. It leaves out a session in a directory bound for claude and one
+// the process list shows on a login of kae run (runsOnKaeLogin). What kae
+// cannot tell apart stays in (docs/CLI.md lists it).
 func (app *App) realHomeClaudeSessions(running []claudeadapter.RegistrySession) []claudeadapter.RegistrySession {
 	if len(running) == 0 {
 		return nil
 	}
-	underKae := app.startedUnderKae
-	if underKae == nil {
-		underKae = startedUnderKae
-	}
-	var bound []string
-	for _, pin := range app.boundDirectoryIndex().directories {
-		info, exists, err := pin.readFragment()
-		if err != nil || !exists || info.Accounts[constants.ToolClaude] == "" {
-			continue
-		}
-		bound = append(bound, pin.Dir)
-		// Claude records the physical directory.
-		if physical, err := filepath.EvalSymlinks(pin.Dir); err == nil && physical != pin.Dir {
-			bound = append(bound, physical)
-		}
-	}
+	bound := app.boundDirectories(constants.ToolClaude)
+	processes, _ := app.processes()
 	var reached []claudeadapter.RegistrySession
 	for _, s := range running {
-		inBound := s.CWD != "" && slices.ContainsFunc(bound, func(dir string) bool { return pathWithin(s.CWD, dir) })
-		if !inBound && !underKae(s.PID) {
+		if !withinAny(s.CWD, bound) && !processes.runsOnKaeLogin(s.PID) {
 			reached = append(reached, s)
 		}
 	}
 	return reached
+}
+
+// boundDirectories are the directories bound for tool, each also by its
+// physical path, which a process's working directory is.
+func (app *App) boundDirectories(tool string) []string {
+	var bound []string
+	for _, pin := range app.boundDirectoryIndex().directories {
+		info, exists, err := pin.readFragment()
+		if err != nil || !exists || info.Accounts[tool] == "" {
+			continue
+		}
+		bound = append(bound, pin.Dir)
+		if physical, err := filepath.EvalSymlinks(pin.Dir); err == nil && physical != pin.Dir {
+			bound = append(bound, physical)
+		}
+	}
+	return bound
+}
+
+func withinAny(dir string, roots []string) bool {
+	return dir != "" && slices.ContainsFunc(roots, func(root string) bool { return pathWithin(dir, root) })
 }
 
 // claudeSessionOwner is the account sign-in the conversation of s started as;
@@ -294,7 +301,7 @@ func printAccountChoiceHints(w io.Writer, choice *claudeAccountChoice) {
 		}
 	}
 	if command := strings.Join(choice.ApproveCommand, " "); command != "" {
-		fmt.Fprintln(w, l10n.Sprintf("To write approvals for these moves, run: %s", command))
+		fmt.Fprintln(w, l10n.Sprintf("To write the approvals, with those of every other pair of registered accounts, run: %s", command))
 	}
 }
 
@@ -307,11 +314,11 @@ func (choice *claudeAccountChoice) warnings() []message {
 	command := strings.Join(choice.ApproveCommand, " ")
 	switch n := choice.Conversations; {
 	case n == 1 && command != "":
-		out = append(out, msgf("1 open Claude conversation may stop at Claude's account choice after this switch; to write the approvals it lacks, run: %s", command))
+		out = append(out, msgf("1 open Claude conversation may stop at Claude's account choice after this switch; to write its approvals with those of every other registered pair, run: %s", command))
 	case n == 1:
 		out = append(out, msgf("1 open Claude conversation may stop at Claude's account choice after this switch"))
 	case n > 1 && command != "":
-		out = append(out, msgf("%d open Claude conversations may stop at Claude's account choice after this switch; to write the approvals they lack, run: %s", n, command))
+		out = append(out, msgf("%d open Claude conversations may stop at Claude's account choice after this switch; to write their approvals with those of every other registered pair, run: %s", n, command))
 	case n > 1:
 		out = append(out, msgf("%d open Claude conversations may stop at Claude's account choice after this switch", n))
 	}
@@ -320,6 +327,9 @@ func (choice *claudeAccountChoice) warnings() []message {
 		out = append(out, msgf("could not tell whether 1 open Claude conversation would stop at Claude's account choice after this switch"))
 	case n > 1:
 		out = append(out, msgf("could not tell whether %d open Claude conversations would stop at Claude's account choice after this switch", n))
+	}
+	if choice.Registry.UnreadableRecords {
+		out = append(out, msgf("could not read the registry record of a running Claude session, so its conversation was not checked"))
 	}
 	if choice.Registry.State == constants.SessionUnavailable {
 		out = append(out, msgf("could not read Claude's session registry, so open Claude conversations were not checked"))

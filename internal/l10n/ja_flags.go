@@ -46,6 +46,7 @@ var jaFlags = map[string]string{
 	"record this login identity for the account when auto-detection is unavailable (e.g. agy on current Antigravity)": "自動検出できない場合にアカウントに記録するログイン識別子（例: 現行の Antigravity での agy）",
 
 	// kae use.
+	"switch even when open Claude conversations may stop at Claude's account choice":                               "開いている Claude の会話が Claude のアカウント選択で止まりうる場合も切り替え",
 	"apply a resolved profile while preserving global isolated selections":                                         "グローバルな独立環境の選択を保ったまま、解決したプロファイルを適用",
 	"suppress the success report (for hooks; bare use)":                                                            "成功の報告の抑止（フック用、引数なしの kae use のみ）",
 	"do not restart codex's managed daemon when it is not using the account the command leaves live; warn instead": "codex の管理デーモンがコマンドの後に有効なアカウントを使っていなくても再起動せず、警告だけを表示",
@@ -93,9 +94,8 @@ var jaFlags = map[string]string{
 	"write/update .mise.toml in the current directory":                "現在のディレクトリの .mise.toml を書き込みまたは更新",
 
 	// kae account rm, kae profile rm.
-	"switch even when open Claude conversations may stop at Claude's account choice": "開いている Claude の会話が Claude のアカウント選択で止まりうる場合も切り替え",
-	"remove even the active account, dropping it from state":                         "有効なアカウントも含めて削除（状態からも除去）",
-	"remove even the default profile, clearing default_profile":                      "既定のプロファイルも含めて削除（default_profile も解除）",
+	"remove even the active account, dropping it from state":    "有効なアカウントも含めて削除（状態からも除去）",
+	"remove even the default profile, clearing default_profile": "既定のプロファイルも含めて削除（default_profile も解除）",
 
 	// kae profile default.
 	"clear default_profile": "default_profile の解除",

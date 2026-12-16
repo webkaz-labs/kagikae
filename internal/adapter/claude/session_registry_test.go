@@ -66,6 +66,8 @@ func TestReadSessionRegistry(t *testing.T) {
 		// count replaces ids when only the number of sessions is fixed.
 		count int
 		trunc bool
+		// unread is whether a live process's record could not be read.
+		unread bool
 	}{
 		{name: "running session", setup: func(t *testing.T, dir string) {
 			writeRegistryFile(t, dir, "101.json", registryRecordJSON(101, "s-live", nil), 0o644)
@@ -88,7 +90,7 @@ func TestReadSessionRegistry(t *testing.T) {
 		}, start: liveAt(map[int]time.Time{104: time.Date(2026, 12, 4, 10, 28, 54, 0, time.UTC)}), ids: []string{"s-pad"}},
 		{name: "broken JSON", setup: func(t *testing.T, dir string) {
 			writeRegistryFile(t, dir, "101.json", []byte(`{"pid":101,"sessionId":"s-broken"`), 0o644)
-		}},
+		}, unread: true},
 		{name: "malformed fields", setup: func(t *testing.T, dir string) {
 			for pid, edit := range map[int]func(map[string]any){
 				101: func(m map[string]any) { m["pid"] = 102 },
@@ -97,9 +99,18 @@ func TestReadSessionRegistry(t *testing.T) {
 			} {
 				writeRegistryFile(t, dir, fmt.Sprintf("%d.json", pid), registryRecordJSON(pid, fmt.Sprintf("s-%d", pid), edit), 0o644)
 			}
-		}},
-		{name: "invalid cwd or another pid domain", setup: func(t *testing.T, dir string) {
+		}, unread: true},
+		{name: "a renamed field beside a running session", setup: func(t *testing.T, dir string) {
+			writeRegistryFile(t, dir, "101.json", registryRecordJSON(101, "s-new", func(m map[string]any) {
+				m["session"] = m["sessionId"]
+				delete(m, "sessionId")
+			}), 0o644)
+			writeRegistryFile(t, dir, "104.json", registryRecordJSON(104, "s-live", nil), 0o644)
+		}, ids: []string{"s-live"}, unread: true},
+		{name: "invalid cwd", setup: func(t *testing.T, dir string) {
 			writeRegistryFile(t, dir, "101.json", registryRecordJSON(101, "s-cwd", func(m map[string]any) { m["cwd"] = "relative/dir" }), 0o644)
+		}, unread: true},
+		{name: "another pid domain", setup: func(t *testing.T, dir string) {
 			writeRegistryFile(t, dir, "102.json", registryRecordJSON(102, "s-domain", func(m map[string]any) { m["pidDomain"] = "other" }), 0o644)
 		}},
 		{name: "key file and other names are not read", setup: func(t *testing.T, dir string) {
@@ -126,7 +137,7 @@ func TestReadSessionRegistry(t *testing.T) {
 			writeRegistryFile(t, dir, "101.json", registryRecordJSON(101, "s-big", func(m map[string]any) {
 				m["name"] = strings.Repeat("x", registryRecordBytes)
 			}), 0o644)
-		}},
+		}, unread: true},
 		{name: "duplicate session keeps the later start", setup: func(t *testing.T, dir string) {
 			writeRegistryFile(t, dir, "101.json", registryRecordJSON(101, "s-dup", nil), 0o644)
 			writeRegistryFile(t, dir, "102.json", registryRecordJSON(102, "s-dup", func(m map[string]any) {
@@ -193,6 +204,12 @@ func TestReadSessionRegistry(t *testing.T) {
 			}
 			if reading.State != want || reading.Truncated != tc.trunc {
 				t.Fatalf("state %q truncated %v, want %q %v", reading.State, reading.Truncated, want, tc.trunc)
+			}
+			if reading.Unreadable != tc.unread {
+				t.Fatalf("unreadable = %v, want %v", reading.Unreadable, tc.unread)
+			}
+			if complete := want == constants.SessionAvailable && !tc.trunc && !tc.unread; reading.Complete() != complete {
+				t.Fatalf("complete = %v, want %v", reading.Complete(), complete)
 			}
 			var ids []string
 			for _, s := range reading.Sessions {

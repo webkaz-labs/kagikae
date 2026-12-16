@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -37,6 +38,10 @@ func TestUseCodexWaitsForObservedTurnsBeforeSwitch(t *testing.T) {
 		{name: "profile", target: "all"},
 		{name: "bare profile"},
 		{name: "text", target: constants.ToolCodex, human: true, notes: []string{
+			"Waiting for active Codex turns to finish before switching.",
+		}},
+		// The wait can let a Claude conversation open, so the profile counts again.
+		{name: "profile text", target: "all", human: true, notes: []string{
 			"Waiting for active Codex turns to finish before switching.",
 		}},
 		{name: "long text", target: constants.ToolCodex, human: true, long: true, notes: []string{
@@ -101,6 +106,19 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 		return true
 	})
 	f.stubRestart(t, f.restartTo(t))
+	openedDuringWait := human && target == "all"
+	if openedDuringWait {
+		registryReads := 0
+		f.app.claudeRegistry = func() claudeadapter.RegistryReading {
+			registryReads++
+			reading := claudeadapter.RegistryReading{State: constants.SessionAvailable}
+			if registryReads > 1 {
+				reading.Sessions = []claudeadapter.RegistrySession{{SessionID: "late", PID: 1}}
+			}
+			return reading
+		}
+		f.app.processList = func() ([]processEntry, bool) { return nil, true }
+	}
 
 	var stages []operationStage
 	ctx := context.WithValue(t.Context(), operationStageKey{}, func(stage operationStage) {
@@ -117,6 +135,9 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 		return runSwitch(ctx, f.app, opts, target, "main")
 	})
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
+	if counted := strings.Contains(stderr, "could not tell whether 1 open Claude conversation"); counted != openedDuringWait {
+		t.Errorf("a conversation opened during the wait: counted = %t, want %t: %s", counted, openedDuringWait, stderr)
+	}
 	if !human {
 		var results []switchResult
 		if target == "" {

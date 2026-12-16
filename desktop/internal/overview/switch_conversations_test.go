@@ -55,13 +55,22 @@ func TestOneClickClaudeSwitchReviewsConversationsThatMayStop(t *testing.T) {
 					t.Fatal("a switch that may stop conversations did not wait in the review")
 				}
 				tt := ui.NewTester(a.View, 450, 620)
-				band := a.switchConversationNotice(a.switchPlan)
+				band := a.switchConversationNotices(a.switchPlan)[0].text
 				if _, ok := tt.AccessByRole(ui.RoleStatus, band); !ok || !tt.HasText("kae approve claude --cross-organization") {
 					t.Fatalf("the review lacks the count or the command: %v", tt.Texts())
 				}
 				writeTestPNG(t, os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR"), fmt.Sprintf("conversations-%t-%d", japanese, conversations), tt.Image())
+				if err := tt.Click(a.text("reloginCommandCopy")); err != nil || tt.Clipboard() != "kae approve claude --cross-organization" ||
+					!tt.HasText(a.text("commandCopied")) || tt.HasText(a.text("reloginCommandCopied")) {
+					t.Fatalf("copy: %v, clipboard %q, %v", err, tt.Clipboard(), tt.Texts())
+				}
 				if err := tt.Click(a.text("switchApplyAnyway")); err != nil {
 					t.Fatal(err)
+				}
+				// The count is read again first; it is the one shown, so the switch runs.
+				receiveUpdate(t, updates)()
+				if request := <-requests; !slices.Contains(request.Args, "--dry-run") || slices.Contains(request.Args, "--force") {
+					t.Fatalf("recount args %v", request.Args)
 				}
 				receiveUpdate(t, updates)()
 				if request := <-requests; !slices.Equal(request.Args, []string{"use", "-s", "--json", "--no-restart", "--force", "claude", "side"}) {
@@ -69,6 +78,66 @@ func TestOneClickClaudeSwitchReviewsConversationsThatMayStop(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A conversation that opened while the review was on screen was never shown, so
+// --force must not cover it: the review takes the new count first.
+func TestSwitchAnywayReviewsACountThatGrew(t *testing.T) {
+	pair := func(from string, n int) switchChoicePair {
+		return switchChoicePair{From: from, Cross: true, Conversations: n}
+	}
+	shown := &switchAccountChoice{Conversations: 2, Pairs: []switchChoicePair{pair("main", 2)}}
+	for _, tc := range []struct {
+		name string
+		now  *switchAccountChoice
+		grew bool
+	}{
+		{"the same count", &switchAccountChoice{Conversations: 2, Pairs: []switchChoicePair{pair("main", 2)}}, false},
+		{"fewer", &switchAccountChoice{Conversations: 1, Pairs: []switchChoicePair{pair("main", 1)}}, false},
+		{"none", nil, false},
+		{"more", &switchAccountChoice{Conversations: 3, Pairs: []switchChoicePair{pair("main", 3)}}, true},
+		{"another owner in place of one", &switchAccountChoice{Conversations: 2, Pairs: []switchChoicePair{pair("main", 1), pair("alt", 1)}}, true},
+	} {
+		if got := tc.now.grewSince(shown); got != tc.grew {
+			t.Errorf("%s: grew = %t, want %t", tc.name, got, tc.grew)
+		}
+	}
+
+	updates := make(chan func(), 4)
+	requests := make(chan runner.ReadRequest, 4)
+	count := 1
+	a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		requests <- request
+		return runner.ReadResult{Stdout: []byte(choiceSwitchJSON(slices.Contains(request.Args, "--dry-run"), count, choiceCommand))}, nil
+	})
+	a.Reader = nil
+	a.Publish = func(fn func()) { updates <- fn }
+	a.Accounts = []Account{{Tool: "claude", Name: "main"}, {Tool: "claude", Name: "side"}}
+	setFixtureSwitchSelection(a.Accounts, "claude", "main", switchShared)
+	a.startOverviewSwitch("claude/side")
+	receiveUpdate(t, updates)()
+	<-requests
+	tt := ui.NewTester(a.View, 450, 620)
+	count = 2
+	if err := tt.Click("Switch anyway"); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	<-requests
+	tt.Frame()
+	if len(requests) != 0 || a.switchApplying || !tt.HasText("The count grew after this review · 2 open Claude conversations may stop at Claude's account choice.") {
+		t.Fatalf("the grown count was not reviewed: %v", tt.Texts())
+	}
+	writeTestPNG(t, os.Getenv("KAE_QUICK_SWITCH_RENDER_DIR"), "conversations-grew", tt.Image())
+	if err := tt.Click("Switch anyway"); err != nil {
+		t.Fatal(err)
+	}
+	receiveUpdate(t, updates)()
+	<-requests
+	receiveUpdate(t, updates)()
+	if request := <-requests; !slices.Contains(request.Args, "--force") {
+		t.Fatalf("apply args %v", request.Args)
 	}
 }
 
@@ -82,9 +151,9 @@ func TestManagementSwitchShowsConversationsThatMayStop(t *testing.T) {
 	if !ok {
 		t.Fatal("no target")
 	}
-	a.switchPlan = &switchOutcome{Target: target, Preview: true, Confirmed: true, AccountChoice: &switchAccountChoice{Conversations: 2, ApproveCommand: []string{"kae", "approve", "claude"}}}
+	a.switchPlan = &switchOutcome{Target: target, Preview: true, Confirmed: true, AccountChoice: &switchAccountChoice{Conversations: 2, Unknown: 1, ApproveCommand: []string{"kae", "approve", "claude"}}}
 	tt := ui.NewTester(func(c *ui.Context) { a.managementSwitchControls(c) }, 450, 900)
-	for _, want := range []string{"2 open Claude conversations may stop at Claude's account choice.", "kae approve claude", "Switch anyway"} {
+	for _, want := range []string{"2 open Claude conversations may stop at Claude's account choice.", "Could not tell whether 1 open Claude conversation may stop.", "kae approve claude", "Switch anyway"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q: %v", want, tt.Texts())
 		}

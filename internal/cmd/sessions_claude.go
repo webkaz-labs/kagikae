@@ -24,6 +24,12 @@ type claudeSessionsReport struct {
 type claudeRegistryState struct {
 	State     string `json:"state"`
 	Truncated bool   `json:"truncated"`
+	// UnreadableRecords is whether a live process's record could not be read.
+	UnreadableRecords bool `json:"unreadable_records,omitempty"`
+}
+
+func claudeRegistryStateOf(r claudeadapter.RegistryReading) claudeRegistryState {
+	return claudeRegistryState{State: r.State, Truncated: r.Truncated, UnreadableRecords: r.Unreadable}
 }
 
 // claudeSessionRow carries no window value: the session ID is Claude's
@@ -61,7 +67,7 @@ func runClaudeSessions(app *App, jsonOutput bool) int {
 		SchemaVersion: constants.SchemaVersion, Tool: constants.ToolClaude, Source: constants.SessionSourceStatusline,
 		Scope: constants.SessionScopeRealHomeShared, State: constants.SessionAvailable, ObservedAt: app.Now().UTC(),
 		ActualAuth: constants.SessionUnknown,
-	}, Registry: claudeRegistryState{State: registry.State, Truncated: registry.Truncated}}
+	}, Registry: claudeRegistryStateOf(registry)}
 	if !ok {
 		report.State = constants.SessionUnavailable
 	}
@@ -127,8 +133,8 @@ func printClaudeSessions(report claudeSessionsReport) {
 		report.ObservedAt.Format(time.RFC3339Nano))
 	reportf("statusline records: %s", sessionStateText(report.State))
 	reportf("Claude session registry: %s", sessionStateText(report.Registry.State))
-	// A truncated reading omits running sessions: it cannot show one closed.
-	registryRead := report.Registry.State == constants.SessionAvailable && !report.Registry.Truncated
+	// A reading that omits running sessions cannot show one closed.
+	registryRead := report.Registry.State == constants.SessionAvailable && !report.Registry.Truncated && !report.Registry.UnreadableRecords
 	for _, row := range report.Sessions {
 		fmt.Printf("  %s", row.SessionID)
 		if r := row.Registry; r != nil {
@@ -151,6 +157,9 @@ func printClaudeSessions(report claudeSessionsReport) {
 	printAdoptionSummary(report.Adoption)
 	if report.Registry.Truncated {
 		reportf("session observation truncated")
+	}
+	if report.Registry.UnreadableRecords {
+		reportf("a running Claude session's registry record could not be read")
 	}
 	if report.State == constants.SessionAvailable && registryRead && len(report.Sessions) == 0 {
 		reportf("no running or recorded sessions")

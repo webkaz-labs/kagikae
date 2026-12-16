@@ -21,6 +21,8 @@ type codexTurnPeer struct {
 	info             os.FileInfo // nil when the declared socket was absent
 	generation       string
 	warnedOriginator bool
+	// waited is whether an active turn held the switch.
+	waited bool
 }
 
 // waitForCodexTurns records the real-home daemon before switch credential reads
@@ -86,7 +88,7 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 				waitStarted = app.Now()
 				notef("Waiting for active Codex turns to finish before switching.")
 			}
-			waiting = true
+			waiting, peer.waited = true, true
 		} else if human {
 			elapsed := app.Now().Sub(waitStarted)
 			if elapsed >= nextNote {

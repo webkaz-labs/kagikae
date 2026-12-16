@@ -57,7 +57,7 @@ func (app *App) adoptionBeforeSwitch(ctx context.Context, be secret.Backend, pla
 			}
 			a := &switchAdoption{claude: sessions}
 			if len(sessions) == 0 {
-				if registry := app.readClaudeRegistry(); registry.State == constants.SessionAvailable && !registry.Truncated {
+				if registry := app.readClaudeRegistry(); registry.Complete() {
 					a.openSessions = new(len(registry.Sessions))
 				}
 			}

@@ -735,6 +735,10 @@
         },
         "truncated": {
           "type": "boolean"
+        },
+        "unreadable_records": {
+          "description": "The registry record of a live process could not be read; its session is not listed or counted.",
+          "type": "boolean"
         }
       }
     },

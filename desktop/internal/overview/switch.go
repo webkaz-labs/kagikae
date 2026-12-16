@@ -77,12 +77,26 @@ func (target switchTarget) managedRestart() bool {
 }
 
 func (s *Switcher) execute(ctx context.Context, target switchTarget, preview bool) switchOutcome {
-	return s.executeWithStages(ctx, target, preview, false, nil)
+	step := switchApplyStep
+	if preview {
+		step = switchPreviewStep
+	}
+	return s.executeWithStages(ctx, target, step, nil)
 }
 
-// executeWithStages runs the switch or its preview. force is a review that showed
-// the conversations the switch may stop.
-func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, preview, force bool, onStage func(runner.OperationStage)) switchOutcome {
+// switchStep is what one CLI run does: the preview, the switch, or the switch
+// with --force after a review that showed the conversations it may stop.
+type switchStep int
+
+const (
+	switchPreviewStep switchStep = iota
+	switchApplyStep
+	switchForcedStep
+)
+
+// executeWithStages runs one step, reporting the CLI's stages to onStage.
+func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, step switchStep, onStage func(runner.OperationStage)) switchOutcome {
+	preview := step == switchPreviewStep
 	if !target.eligible() {
 		return switchOutcome{Target: target, Preview: preview}
 	}
@@ -101,7 +115,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, p
 	case !target.KeepDesktop:
 		args = append(args, "--yes")
 	}
-	if force && !preview && target.Tool == "claude" {
+	if step == switchForcedStep && target.Tool == "claude" {
 		args = append(args, "--force")
 	}
 	args = append(args, target.Tool, target.Account)
@@ -270,6 +284,7 @@ func (a *App) invalidateSwitchPreview() {
 	}
 	a.switchPreviewing = false
 	a.switchPlan = nil
+	a.switchConversationsGrew = false
 }
 
 func (a *App) setSwitchMode(mode switchMode) {
@@ -307,7 +322,11 @@ func (a *App) setSwitchRestart(restart bool) {
 
 func (a *App) previewSwitch() { a.startSwitchPreview(false) }
 
-func (a *App) startSwitchPreview(auto bool) {
+func (a *App) startSwitchPreview(auto bool) { a.startSwitchPreviewAfter(auto, nil) }
+
+// startSwitchPreviewAfter previews the switch. shown, when not nil, is the
+// confirmed plan whose Apply was pressed: an unchanged count applies at once.
+func (a *App) startSwitchPreviewAfter(auto bool, shown *switchOutcome) {
 	target, ok := a.switchTarget()
 	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.accountInventory.watchConflict || a.switchPreviewing || a.Publish == nil {
 		return
@@ -317,6 +336,14 @@ func (a *App) startSwitchPreview(auto bool) {
 	a.switchCancel = cancel
 	a.switchPreviewing = true
 	a.quickSwitchAuto = auto
+	if shown != nil {
+		// Apply disappears while the count is read; its focus waits on the status.
+		if a.quickSwitchTarget != nil {
+			a.focusTarget = quickSwitchPreviewKey
+		} else {
+			a.managementFocusTarget = switchPreviewKey
+		}
+	}
 	generation, switcher, publish := a.switchGeneration, a.Switcher, a.Publish
 	go func() {
 		result := switcher.execute(ctx, target, true)
@@ -336,6 +363,15 @@ func (a *App) startSwitchPreview(auto bool) {
 			a.switchCancel = nil
 			cancel()
 			a.switchPlan = &result
+			if shown != nil && result.Confirmed {
+				if a.switchConversationsGrew = result.AccountChoice.grewSince(shown.AccountChoice); !a.switchConversationsGrew {
+					if a.quickSwitchTarget == nil {
+						a.managementFocusTarget = switchOperationStatusKey
+					}
+					a.applySwitchPlan(false)
+				}
+				return
+			}
 			if auto {
 				a.finishQuickSwitchPreview(target, result)
 			}
@@ -343,7 +379,7 @@ func (a *App) startSwitchPreview(auto bool) {
 	}()
 }
 
-func (a *App) applySwitch() { a.applySwitchPlan(false) }
+func (a *App) applySwitch() { a.applyReviewedSwitch() }
 
 func (a *App) applySwitchPlan(inline bool) {
 	target, ok := a.switchTarget()
@@ -359,7 +395,10 @@ func (a *App) applySwitchPlan(inline bool) {
 	a.foregroundAttempt = time.Time{}
 	a.advanceSwitchUsageCutoff()
 	a.rememberFutureSwitchUsage()
-	force := a.switchPlan.stopsConversations()
+	step := switchApplyStep
+	if a.switchPlan.stopsConversations() {
+		step = switchForcedStep
+	}
 	a.switchApplying = true
 	if a.CloseActivity != nil {
 		a.CloseActivity()
@@ -424,7 +463,7 @@ func (a *App) applySwitchPlan(inline bool) {
 		if collector != nil {
 			collector.WaitStopped()
 		}
-		result := switcher.executeWithStages(context.Background(), target, false, force, onStage)
+		result := switcher.executeWithStages(context.Background(), target, step, onStage)
 		publish(func() {
 			if a.closed {
 				return

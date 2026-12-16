@@ -551,7 +551,6 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	if !a.managementReloginHelpOpen {
 		return
 	}
-	const commandFont = "Menlo, Monaco, Consolas, monospace"
 	ui.Text(c, a.text("reloginVerifyStore")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
 	ui.Text(c, a.text("reloginChecks")).FillWidth().FontSize(t.Rem(.85))
 	commandCard := func() ui.Element {
@@ -664,11 +663,19 @@ func (a *App) claudeTerminalReloginCommand(row Account) string {
 	return claudeReloginCommand(row)
 }
 
+// commandFont is the face of a command to run in a terminal.
+const commandFont = "Menlo, Monaco, Consolas, monospace"
+
 // copyReloginCommand writes command to the clipboard and leaves the result
 // line the caller shows in feedback.
 func copyReloginCommand(c *ui.Context, command string, feedback *string) {
+	copyCommand(c, command, feedback, "reloginCommandCopied")
+}
+
+// copyCommand is copyReloginCommand with the line that reports success.
+func copyCommand(c *ui.Context, command string, feedback *string, copied string) {
 	c.WriteClipboardThen(command, func(err error) {
-		*feedback = "reloginCommandCopied"
+		*feedback = copied
 		if err != nil {
 			*feedback = "reloginCommandCopyFailed"
 		}

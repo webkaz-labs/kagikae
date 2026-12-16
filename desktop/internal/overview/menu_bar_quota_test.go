@@ -20,7 +20,7 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 	prefs := MenuBarQuotaPreferences{Path: filepath.Join(t.TempDir(), "settings", "menu-bar-quota.json")}
 	a := New(true)
 	a.ConfigureMenuBarQuota(prefs)
-	a.managementSection = managementApp
+	a.managementSection = managementSettings
 	view := ui.NewTester(a.ManagementView, 820, 650)
 	click := func(label string) {
 		t.Helper()
@@ -93,7 +93,7 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 	checkChoice("グローバル", "codex/main")
 	reopened := New(true)
 	reopened.ConfigureMenuBarQuota(prefs)
-	reopened.managementSection = managementApp
+	reopened.managementSection = managementSettings
 	restored := ui.NewTester(reopened.ManagementView, 820, 650)
 	choice, ok := restored.AccessByRole(ui.RoleRadio, "グローバル")
 	if !ok || !choice.Checked || !restored.HasText("codex/main") {
@@ -130,7 +130,7 @@ func TestMenuBarQuotaDisplayPersistsIndependentlyOfAccount(t *testing.T) {
 	}
 	a.ConfigureMenuBarQuota(prefs)
 	target := menuBarQuotaTarget{Mode: menuBarQuotaFixed, Tool: "codex", Account: "main"}
-	a.managementSection = managementApp
+	a.managementSection = managementSettings
 	view := ui.NewTester(a.ManagementView, 820, 650)
 	choice, ok := view.AccessByRole(ui.RoleRadio, "白黒")
 	if !ok || !choice.Checked || a.MenuBarQuota().Colored {
@@ -193,7 +193,7 @@ func TestMenuBarQuotaDisplayPersistsIndependentlyOfAccount(t *testing.T) {
 func TestMenuBarQuotaPickerKeepsKeyboardChoiceOnRefresh(t *testing.T) {
 	a := New(true)
 	a.ConfigureMenuBarQuota(MenuBarQuotaPreferences{Path: filepath.Join(t.TempDir(), "menu-bar-quota.json")})
-	a.managementSection = managementApp
+	a.managementSection = managementSettings
 	view := ui.NewTester(a.ManagementView, 560, 500)
 	click := func(label string) {
 		t.Helper()

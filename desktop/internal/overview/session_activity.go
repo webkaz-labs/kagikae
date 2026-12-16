@@ -41,7 +41,7 @@ func (a *App) callerActivityAvailable(id sessionIdentity, report *herdrSessionRe
 func (a *App) canOpenBoundSessionActivity() bool {
 	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading &&
 		a.publishCallerActivity != nil && a.openCallerActivity != nil &&
-		a.managementSection == managementTool && a.managementIsCLI() && a.managementTool() == "codex" && a.managementWindowPresented()
+		a.managementSection == managementSessions && a.managementIsCLI() && a.managementTool() == "codex" && a.managementWindowPresented()
 }
 
 func (a *App) managedSessionActivityEligible(id sessionIdentity, report *sessionReport) bool {
@@ -68,7 +68,7 @@ func (a *App) openManagedActivityFromList(id sessionIdentity, report *sessionRep
 
 func (a *App) canOpenCallerActivityAfterManagedFailure() bool {
 	return a.callerActivityID != "" && a.openCallerActivity != nil && a.publishCallerActivity != nil &&
-		a.managementSection == managementTool && a.sessionDetail == (sessionIdentity{}) && a.sessionSource == sessionSourceManaged &&
+		a.managementSection == managementSessions && a.sessionDetail == (sessionIdentity{}) && a.sessionSource == sessionSourceManaged &&
 		(a.sessionState == "unavailable" || a.sessionState == "unsupported") && a.canReadSessions()
 }
 

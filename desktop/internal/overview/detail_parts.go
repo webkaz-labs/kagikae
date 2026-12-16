@@ -308,14 +308,16 @@ type tableColumn struct {
 // at the top, as rows whose cells wrap to several lines need. lead gives the
 // first column the full width, as the first line of the titles and of each
 // row, for a value such as a path that a column would wrap; the other columns
-// share the line below it.
+// share the line below it. leadActions, with lead, keeps the last column
+// (the row's actions) at the end of the first line, as wide as its content.
 type tableRows struct {
-	count  int
-	key    func(row int) string
-	style  func(row int, element ui.Element)
-	cell   func(row, column int)
-	center bool
-	lead   bool
+	count       int
+	key         func(row int) string
+	style       func(row int, element ui.Element)
+	cell        func(row, column int)
+	center      bool
+	lead        bool
+	leadActions bool
 }
 
 // readOnlyTable draws a table to read, with no focus stops of its own: a row
@@ -337,12 +339,22 @@ func readOnlyTable(c *ui.Context, label string, columns []tableColumn, rows tabl
 		for _, column := range columns[1:] {
 			tracks = append(tracks, ui.Fr(column.grow))
 		}
+		if rows.leadActions {
+			tracks[len(tracks)-1] = ui.FitContent()
+		}
 		return ui.Grid(c).FillWidth().ColumnTracks(tracks...).AlignItems(align).GapX(t.Space(1)).GapY(t.Space(.5))
 	}
+	last := len(columns) - 1
 	place := func(j int, cell ui.Element) {
 		switch {
 		case !rows.lead:
 			cell.Grow(columns[j].grow).Basis(0).MinWidth(0)
+		case rows.leadActions && j == 0:
+			cell.ColumnStart(1).ColumnSpan(last - 1).RowStart(1).MinWidth(0)
+		case rows.leadActions && j == last:
+			cell.ColumnStart(last).RowStart(1)
+		case rows.leadActions:
+			cell.ColumnStart(j).RowStart(2).MinWidth(0)
 		case j == 0:
 			cell.ColumnSpan(-1).MinWidth(0)
 		default:

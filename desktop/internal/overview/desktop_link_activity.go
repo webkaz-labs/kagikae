@@ -45,7 +45,7 @@ func (a *App) desktopLinkEligible() bool {
 	}
 	return !a.closed && !a.mutationRunning() && !a.collectionBusy && !a.sessionLoading &&
 		a.desktopLink.open != nil && a.desktopLink.publish != nil &&
-		a.managementSection == managementTool && tool == "codex" &&
+		a.managementSection == managementSessions && tool == "codex" &&
 		a.sessionDetail == (sessionIdentity{}) && a.managementWindowPresented()
 }
 

@@ -1,6 +1,8 @@
 package overview
 
 import (
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -9,6 +11,16 @@ import (
 // accountsTableMinWidth is the content width the table needs at standard text
 // size; narrower windows and enlarged text stack the rows as cards.
 const accountsTableMinWidth = 520
+
+// accountsSelectKey is the key of the control that selects an account in the
+// table, in its row cell and in its card.
+func accountsSelectKey(key string) string { return "accounts-inspect:" + key }
+
+// managementAccountHeadingKey is the focus key of the heading of an account's
+// details.
+func managementAccountHeadingKey(key string) string { return "management-account-heading:" + key }
+
+const managementAccountBackKey = "account-detail-back"
 
 // accountsDeadline is the saved-credential deadline a row shows; ok is false
 // when no estimate exists.
@@ -40,10 +52,7 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 		by, hasDeadline := a.accountsDeadline(row)
 		v := accountsRowView{row: row, inspected: row.key() == inspected}
 		v.identity = func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-				toolIdentity(c, row.Tool)
-				ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
-			})
+			a.accountsSelectControl(c, row, v.inspected)
 		}
 		v.state = func() {
 			stateWord(c, word, stateWordColor(c, warn), warn)
@@ -62,12 +71,7 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 		}
 		v.actions = func() {
 			ui.Row(c).Wrap().Gap(t.Space(.5)).Children(func() {
-				inspectKey := "accounts-inspect:" + row.key()
-				actionButton(c.Key(inspectKey), "manage", a.text("accountInspect")+a.separator()+row.Tool+" "+row.Name, false).
-					FocusBind(&a.managementFocusTarget, inspectKey).OnClick(func() {
-					a.SetManagementAccount(row.key())
-					a.managementFocusTarget = "management-account-details:" + row.key()
-				})
+				a.accountsSwitchAction(c, row)
 				if a.reloginGuideAvailable(row) {
 					reloginKey := "accounts-relogin:" + row.key()
 					reloginIconButton(c.Key(reloginKey), a.text("accountReloginOpen")+a.separator()+row.Tool+" "+row.Name, a.reloginRowWarns(row)).
@@ -82,19 +86,106 @@ func (a *App) accountsRowViews(c *ui.Context) []accountsRowView {
 	return views
 }
 
+// accountsSelectControl names the row's account and selects it: the table is
+// how the page chooses the account whose details it shows. Where the details
+// replace the table, choosing opens them.
+func (a *App) accountsSelectControl(c *ui.Context, row Account, selected bool) {
+	t := c.Theme()
+	key := accountsSelectKey(row.key())
+	label := row.Tool + " " + row.Name
+	button := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(a.text("accountInspect")).AccessSelected(selected).
+		Padding(t.Space(.5), t.Space(.75)).Margin(-t.Space(.5), -t.Space(.75)).Radius(t.Radius).
+		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
+		OnClick(func() { a.selectManagementAccount(row.key(), managementAccountSplit(c)) })
+	if !selected && button.Hovered() {
+		button.Background(t.SurfaceHover)
+	}
+	button.Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+			toolIdentity(c, row.Tool)
+			ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
+		})
+	})
+}
+
+// selectManagementAccount makes key the selected account of Management and
+// Overview. Where the details replace the table, focus moves to their heading;
+// beside the table it stays on the row.
+func (a *App) selectManagementAccount(key string, split bool) {
+	if a.closed || !slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.key() == key }) {
+		return
+	}
+	if a.ManagementAccount != key {
+		a.SetManagementAccount(key)
+	}
+	a.managementAccountChosen = true
+	a.managementAccountDetail = true
+	a.managementFocusTarget = accountsSelectKey(key)
+	if !split {
+		a.managementScroll = ui.ScrollState{}
+		a.managementFocusTarget = managementAccountHeadingKey(key)
+	}
+}
+
+// managementAccountDetailReplaces reports whether the account page shows the
+// selected account's details in place of the table.
+func (a *App) managementAccountDetailReplaces(c *ui.Context) bool {
+	return a.managementSection == managementAccount && !a.managementReloginGuide && a.managementBatchRelogin == nil &&
+		a.managementAccountDetail && !managementAccountSplit(c) && a.managementSelectedAccount().Tool != "" &&
+		(!a.managementIsCLI() || a.Reader != nil)
+}
+
+// closeManagementAccountDetail returns from the details that replaced the
+// table to the table, with focus on the account's row.
+func (a *App) closeManagementAccountDetail() {
+	a.managementAccountDetail = false
+	a.managementScroll = ui.ScrollState{}
+	if key := a.managementSelectedAccount().key(); key != "" {
+		a.managementFocusTarget = accountsSelectKey(key)
+	}
+}
+
+// accountsSwitchAction offers the Overview row's switch for an account the
+// row could switch to: the same target, check and route (startOverviewSwitch),
+// with its progress in the same place.
+func (a *App) accountsSwitchAction(c *ui.Context, row Account) {
+	target, offered := a.overviewSwitchOffer(row)
+	if !offered {
+		return
+	}
+	key := "accounts-switch:" + row.key()
+	if a.overviewSwitchPending(row.key()) {
+		ui.Box(c.Key(key)).Size(28, 28).Center().Role(ui.RoleStatus).Label(a.text("quickSwitchRunning")).
+			FocusBind(&a.managementFocusTarget, key).Children(func() { ui.Spinner(c).Size(14, 14).AccessHidden(true) })
+		return
+	}
+	label := a.quickSwitchActionLabel(target)
+	reason := a.quickSwitchDisabledReason()
+	button := actionButton(c.Key(key), "mark", label, false).Disabled(reason != "").
+		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
+		OnClick(func() { a.startOverviewSwitch(row.key()) })
+	if reason != "" {
+		button.Description(reason).Tooltip(a.joinParts(label, reason))
+	}
+}
+
 // managementAccountsTable lists every loaded account, starting from its
-// Overview row's login word (see accountAuthWord). It keeps the tool and name order and never ranks
-// accounts.
-func (a *App) managementAccountsTable(c *ui.Context) {
+// Overview row's login word (see accountAuthWord). It keeps the tool and name
+// order and never ranks accounts. Beside the details (split) each row leads
+// with its account on a line of its own.
+func (a *App) managementAccountsTable(c *ui.Context, split bool) {
 	views := a.accountsRowViews(c)
 	if len(views) == 0 {
 		return
 	}
 	title := a.text("accountsTableTitle")
-	a.managementPanel(c, "key", title, c.Theme().TextMuted, func() {
-		if managementTableFits(c, accountsTableMinWidth, 0) {
-			a.accountsTable(c, title, views)
-		} else {
+	a.managementPanel(c, "manage", title, c.Theme().TextMuted, func() {
+		switch {
+		case split:
+			a.accountsTable(c, title, views, true)
+		case managementTableFits(c, accountsTableMinWidth, 0):
+			a.accountsTable(c, title, views, false)
+		default:
 			a.accountsCards(c, views)
 		}
 	})
@@ -127,19 +218,27 @@ func (a *App) accountsColumns() []tableColumn {
 	}
 }
 
+// accountsSelectedStyle marks the selected account's row or card.
+func (a *App) accountsSelectedStyle(c *ui.Context, element ui.Element) {
+	element.Border(1, a.periodOutline(c)).Background(c.Theme().Surface.Mix(c.Theme().Accent, .10)).AccessSelected(true)
+}
+
 // accountsTable gives one row per account; its row, cell and table keys match
-// the cards', so focus survives a change of layout.
-func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView) {
+// the cards', so focus survives a change of layout. lead puts each account
+// on a line of its own above its other cells.
+func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView, lead bool) {
 	t := c.Theme()
 	readOnlyTable(c.Key("accounts-table"), title, a.accountsColumns(), tableRows{
 		count: len(views),
 		key:   func(i int) string { return views[i].row.key() },
 		style: func(i int, row ui.Element) {
 			if views[i].inspected {
-				row.Border(1, a.periodOutline(c))
+				a.accountsSelectedStyle(c, row)
 			}
 		},
-		center: true,
+		center:      true,
+		lead:        lead,
+		leadActions: lead,
 		cell: func(i, column int) {
 			v := views[i]
 			switch column {
@@ -164,7 +263,7 @@ func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
 		for _, v := range views {
 			card := tableCardFrame(c, v.row.key())
 			if v.inspected {
-				card.Border(1, a.periodOutline(c))
+				a.accountsSelectedStyle(c, card)
 			}
 			card.Children(func() {
 				tableCardPart(c, 0, v.identity)
@@ -174,6 +273,146 @@ func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
 					tableCardPart(c, 3, func() { tableCardTitled(c, a.text("accountsColumnActive"), v.active) })
 				}
 				tableCardPart(c, 4, v.actions)
+			})
+		}
+	})
+}
+
+// managementAccountDetailView is the selected account's details: its heading,
+// quota, global switch, authentication and the projects bound to it. replaced
+// is true where the details stand in for the table and lead back to it.
+func (a *App) managementAccountDetailView(c *ui.Context, row Account, replaced bool) {
+	t := c.Theme()
+	// One key for every account: the switch panel's progress and result keep
+	// their focus when another account is selected.
+	ui.Column(c.Key("account-detail")).FillWidth().MinWidth(0).Gap(t.Space(2)).Children(func() {
+		if replaced {
+			ui.Row(c).Children(func() {
+				actionButton(c.Key(managementAccountBackKey), "back", a.text("backToAccounts"), true).
+					FocusBind(&a.managementFocusTarget, managementAccountBackKey).HandleInput(ignoreRepeatedActivation).
+					OnClick(a.closeManagementAccountDetail)
+			})
+		}
+		a.managementAccountHeading(c, row)
+		a.managementAccountQuota(c, row)
+		if a.managementIsCLI() {
+			a.switchView(c)
+		}
+		a.managementPanel(c, "key", a.text("accountAuthTitle"), t.TextMuted, func() {
+			if !a.managementIsCLI() {
+				if credential := a.authBadge(row); credential != "" {
+					ui.Text(c, credential).FontSize(t.Rem(.85)).TextColor(t.Warning)
+				} else {
+					managementEmptyState(c, a.text("authOK"))
+				}
+				return
+			}
+			if !a.live {
+				managementEmptyState(c, a.text("accountNotRead"))
+				return
+			}
+			a.managementAccountStatus(c, row)
+		})
+		a.managementAccountPins(c, row)
+	})
+}
+
+// managementAccountHeading names the account, gives the table's word for its
+// login and states the tool's recorded global selection.
+func (a *App) managementAccountHeading(c *ui.Context, row Account) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(.75)).Children(func() {
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+			toolIdentityWithMark(c, row.Tool, a.managementProviderMark)
+			key := managementAccountHeadingKey(row.key())
+			ui.Text(c, row.Name).Bold().FontSize(t.Rem(1.1)).Role(ui.RoleHeading).Level(2).
+				Label(row.Tool+" "+row.Name).TabStop(false).FocusBind(&a.managementFocusTarget, key)
+			word, warn := a.accountAuthWord(row)
+			stateWord(c, word, stateWordColor(c, warn), warn)
+		})
+		a.managementGlobalLines(c, row.Tool)
+	})
+}
+
+// managementAccountQuota shows the account's current windows with the
+// Overview row's meters and values, and leads to Overview for history and
+// forecasts.
+func (a *App) managementAccountQuota(c *ui.Context, row Account) {
+	t := c.Theme()
+	a.managementPanel(c, "clock", a.text("accountQuotaTitle"), t.TextMuted, func() {
+		a.overviewMeters(c, row, a.Now())
+		if a.ReturnOverview == nil {
+			return
+		}
+		key := "account-quota-overview:" + row.key()
+		actionButton(c.Key(key), "activity", a.text("accountQuotaHistory"), true).AlignSelf(ui.Start).
+			FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+			if a.ReturnOverview == nil {
+				return
+			}
+			a.managementOverviewDetail = row.key()
+			a.ReturnOverview()
+		})
+	})
+}
+
+// managementAccountPins lists the projects whose recorded binding names this
+// account, from the bindings Management already read; it reads nothing. Tools
+// without project bindings have no such panel.
+func (a *App) managementAccountPins(c *ui.Context, row Account) {
+	if row.Tool != "claude" && row.Tool != "codex" {
+		return
+	}
+	t := c.Theme()
+	type pinned struct{ directory, mode string }
+	var pins []pinned
+	state := "available"
+	if a.managementIsCLI() {
+		result := a.management
+		if result == nil {
+			result = a.managementAppReading
+		}
+		if result == nil {
+			state = ""
+		} else {
+			state = result.PinsState
+			for _, pin := range result.Pins {
+				if pin.Accounts[row.Tool] != row.Name {
+					continue
+				}
+				mode := a.text("bindingMode:" + pin.Mode)
+				if pin.Profile != "" {
+					mode += " / " + pin.Profile
+				}
+				pins = append(pins, pinned{pin.Directory, mode})
+			}
+		}
+	} else if row.Tool == "claude" {
+		for _, pin := range a.fixture.pins {
+			if pin.account == row.Name {
+				pins = append(pins, pinned{pin.directory, a.text("bindingMode:" + pin.mode)})
+			}
+		}
+	}
+	title := a.text("accountPinsTitle")
+	if state == "available" || state == "partial" {
+		title = fmt.Sprintf(a.text("accountPinsCount"), len(pins))
+	}
+	a.managementPanel(c, "folder", title, t.TextMuted, func() {
+		switch state {
+		case "":
+			managementEmptyState(c, a.text("accountPinsNotRead"))
+			return
+		case "partial", "unavailable":
+			ui.Text(c, a.text(state)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+		}
+		if len(pins) == 0 && state != "unavailable" {
+			managementEmptyState(c, a.text("accountPinsNone"))
+		}
+		for _, pin := range pins {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Baseline).Gap(t.Space(1)).Children(func() {
+				ui.Text(c, pin.directory).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.85)).Selectable()
+				ui.Text(c, pin.mode).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			})
 		}
 	})

@@ -22,7 +22,7 @@ func TestCodexLiveFileSettingsShowRecordedSelection(t *testing.T) {
 		t.Fatal("rendering settings must not start a watch")
 		return nil, errRead
 	}}
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	tt := ui.NewTester(a.ManagementView, 480, 560)
 	const absent = "No global isolated Codex account selected"
 	const present = "Recorded isolated selection · main"
@@ -58,7 +58,7 @@ func TestSharedCodexCollectionKeepsChosenAccountAndOtherRows(t *testing.T) {
 		t.Fatal("choosing an account must not start collection")
 		return nil, errRead
 	}}
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	setAccount := func(active string) {
 		isolated := []isolatedSelection{}
 		account := func(name string) quotaAccount {
@@ -121,7 +121,7 @@ func TestCodexLiveFileChoiceAppliesOnResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	tt := ui.NewTester(a.ManagementView, 480, 560)
 	label := a.text("collectionCodexLiveFile")
 	waitForSettings := func() {
@@ -295,7 +295,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 			t.Fatalf("local details showed provider status %q", a.text(key))
 		}
 	}
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	settings := ui.NewTester(a.ManagementView, 450, 500)
 	receiveUpdate(t, queue)()
 	settings.Frame()
@@ -439,7 +439,7 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("no late event")
 	}
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	settings := ui.NewTester(a.ManagementView, 560, 650)
 	if err := settings.Click(a.text("sourceChoiceDemo")); err != nil {
 		t.Fatal(err)

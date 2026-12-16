@@ -126,23 +126,35 @@ type App struct {
 	quotaPeriodView                  int
 	quotaPeriodRange                 int
 	// quotaPeriodPoint is the chosen observation per window of the period chart.
-	quotaPeriodPoint             map[string]time.Time
-	officialQuotaDone            chan struct{}
-	Project                      string
-	pinAccount                   string
-	pinPreview                   *projectPinPreview
-	pinOperation                 *projectPinOperation
-	pinResults                   map[string]*projectPinOperation
-	management                   *managementResult
-	managementAppReading         *managementResult
-	managementSection            managementSection
-	managementScopeHelpOpen      bool
-	managementToolDetailsOpen    bool
-	managementFocusTarget        string
-	pinApplyControl              ui.Handle
-	pinReadFocusRing             bool
-	managementOrigin             string
-	managementReloginGuide       bool
+	quotaPeriodPoint          map[string]time.Time
+	officialQuotaDone         chan struct{}
+	Project                   string
+	pinAccount                string
+	pinPreview                *projectPinPreview
+	pinOperation              *projectPinOperation
+	pinResults                map[string]*projectPinOperation
+	management                *managementResult
+	managementAppReading      *managementResult
+	managementSection         managementSection
+	managementScopeHelpOpen   bool
+	managementToolDetailsOpen bool
+	managementFocusTarget     string
+	pinApplyControl           ui.Handle
+	pinReadFocusRing          bool
+	managementOrigin          string
+	managementReloginGuide    bool
+	// managementAccountDetail shows the selected account's details in place of
+	// the account table on a page without room for both side by side.
+	managementAccountDetail bool
+	// managementAccountPending is the Overview selection a Sessions entry left
+	// for the Account page to adopt.
+	managementAccountPending string
+	// managementAccountChosen records a choice in the account table for
+	// Overview to take over when Management returns to it.
+	managementAccountChosen bool
+	// managementOverviewDetail is the account whose Overview details open when
+	// Management returns to Overview.
+	managementOverviewDetail     string
 	managementReloginOptionsOpen bool
 	reloginGuideGeneration       uint64
 	// claudeSelectionGeneration and codexSelectionGeneration advance when a
@@ -614,6 +626,7 @@ func (a *App) managementTool() string {
 }
 
 func (a *App) SetManagementAccount(key string) {
+	a.managementAccountPending = ""
 	if a.ManagementAccount != key || a.ManagementTool != "" {
 		a.closeManagement(false)
 		if strings.HasPrefix(key, "codex/") && key != a.switchRestartAccount {
@@ -674,14 +687,13 @@ func (a *App) readVisibleManagement(c *ui.Context, retry bool) {
 	scope := a.managementScope()
 	var previous *managementResult
 	switch a.managementSection {
-	case managementApp:
-		scope = managementScope{}
-		previous = a.appManagementReading()
-	case managementTool:
+	case managementSettings:
+		// Settings shows kae's locations, and the tool places of the selected
+		// directory when there is one to resolve them in.
 		if scope.Project == "" || (scope.Tool != "claude" && scope.Tool != "codex") || a.currentProjectPinOperation() != nil {
-			return
-		}
-		if a.management != nil && a.management.Scope == scope {
+			scope = managementScope{}
+			previous = a.appManagementReading()
+		} else if a.management != nil && a.management.Scope == scope {
 			previous = a.management
 		}
 	case managementProject:
@@ -737,7 +749,7 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 			if !a.managementIsCLI() || automatic && !a.managementWindowPresented() {
 				return
 			}
-			appReading := automatic && a.managementSection == managementApp
+			appReading := automatic && a.managementSection == managementSettings && scope == (managementScope{})
 			if !appReading && scope != a.managementScope() {
 				return
 			}

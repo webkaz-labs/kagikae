@@ -16,6 +16,41 @@ func (a *App) quickSwitchLabel(target switchTarget) string {
 	return a.text("quickSwitchLabel") + " " + target.Tool + " / " + target.Account + " (" + a.switchScope(target) + ")"
 }
 
+// quickSwitchActionLabel names what a row's switch action does: the direct
+// switch when the tool's current selection is known, otherwise its review.
+func (a *App) quickSwitchActionLabel(target switchTarget) string {
+	if _, known := recordedSwitchSelection(a.Accounts, target.Tool); known {
+		return a.joinParts(a.text("quickSwitchDirect"), target.Tool+" / "+target.Account)
+	}
+	return a.quickSwitchLabel(target)
+}
+
+// rowGlobalMark is how a row shows the recorded global selection: whether it
+// is marked, whether that selection is in effect, and its mode. During a
+// switch the previous account keeps its mark.
+func (a *App) rowGlobalMark(row Account) (marked, effective bool, mode string) {
+	mode = row.GlobalMode
+	marked = globalMarked(row)
+	effective = marked && mode != "unknown" && (mode != "isolated" || row.IsolatedAccount == row.Name)
+	if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
+		marked, effective = true, true
+		mode = "shared"
+		if a.quickSwitchPrevious.Mode == switchIsolated {
+			mode = "isolated"
+		}
+	}
+	return marked, effective, mode
+}
+
+// overviewSwitchOffer is the target of a row's switch action and whether the
+// row offers it: an eligible target that is not the selection in effect. The
+// Overview row and the Management account table share it.
+func (a *App) overviewSwitchOffer(row Account) (switchTarget, bool) {
+	target, eligible := a.switchTargetForAccount(row, false)
+	marked, effective, mode := a.rowGlobalMark(row)
+	return target, eligible && !(marked && effective && (mode == "shared" || mode == "isolated"))
+}
+
 func (a *App) startQuickSwitch(key string) bool {
 	target, ok := a.switchAccountTarget(key, false)
 	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.Publish == nil {

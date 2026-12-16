@@ -334,7 +334,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			}
 		})
 		a.claudeWaitingReason(c, row.Status, row.WaitingFor, t.Warning)
-		if report.Preview && row.fixtureKey != "" && a.managementSection == managementTool {
+		if report.Preview && row.fixtureKey != "" && a.managementSection == managementSessions {
 			selection := claudeTimelineSelection{row: row}
 			label := a.text("claudeTimeline")
 			name := label

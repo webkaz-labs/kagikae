@@ -595,7 +595,7 @@ func testSwitchPreviewAndApplyLifetime(t *testing.T, moveFocus bool) {
 		t.Fatal("running operation was changed by another selection")
 	}
 	tt.Frame()
-	if !tt.HasText("codex / side") || !tt.HasText("Global / shared · Restart not allowed") || !tt.HasText(a.text("switchApplying")) || tt.HasText("claude / main") {
+	if !tt.HasText("codex / side") || !tt.HasText("Global / shared · Restart not allowed") || !tt.HasText(a.text("switchApplying")) || tt.HasText(fmt.Sprintf(a.text("switchTitleTarget"), "claude / main")) {
 		t.Fatal("running operation did not retain its original target, scope and restart policy", tt.Texts())
 	}
 	wantFocus := a.text("switchAppliedResult")
@@ -806,6 +806,7 @@ func TestManagementRestartChoiceInvalidatesPreview(t *testing.T) {
 	}
 	a.switchPlan = &switchOutcome{Target: target, Confirmed: true}
 	a.setManagementSection(managementAccount)
+	a.managementAccountDetail = true
 	tt := ui.NewTester(a.ManagementView, 450, 900)
 	choice := a.text("quickSwitchRestart")
 	if !tt.HasText(a.text("switchConfirm")) {

@@ -31,7 +31,7 @@ func NewClaudeParentPilot(japanese bool, obs ClaudeParentObservation, selection 
 		return nil
 	}
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.managementOrigin = "sessions-open"
 	a.managementFocusTarget = claudeParentRowKey
 	return a

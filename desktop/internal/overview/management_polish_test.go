@@ -159,7 +159,7 @@ func TestClaudeSessionListReadsAsOneLineAndNamesWhyItCannotRead(t *testing.T) {
 		a.Publish = func(func()) {}
 		a.ManagementAccount = "claude/main"
 		a.setManagementTool("claude")
-		a.setManagementSection(managementTool)
+		a.setManagementSection(managementSessions)
 		view := ui.NewTester(a.ManagementView, 820, 700)
 		heading := langText("Existing sessions", "起動済みセッション", japanese)
 		hint := langText("Reads the sessions Claude Code lists as running in the real home. The actual login is unknown.",
@@ -218,7 +218,7 @@ func TestCodexSessionListLineAndReadReason(t *testing.T) {
 			{ThreadID: "thread-alt", Status: "active", ActiveFlags: []string{}},
 		}}
 		a.setManagementTool("codex")
-		a.setManagementSection(managementTool)
+		a.setManagementSection(managementSessions)
 		view := ui.NewTester(a.ManagementView, 820, 900)
 		state := langText("Sessions observed", "観測済み", japanese)
 		stateBounds, ok := view.Find(state)
@@ -317,11 +317,19 @@ func TestTableCardTitlesSitBesideTheirValuesWhenThereIsRoom(t *testing.T) {
 
 func TestAccountsTableRowsCenterWordsAndActions(t *testing.T) {
 	a := accountsTableApp(t)
-	view := ui.NewTester(a.ManagementView, 820, 2200)
+	// Beside the details, a row leads with its account and keeps its actions
+	// at the end of that line.
+	split := ui.NewTester(a.ManagementView, 820, 2200)
+	account, hasAccount := split.AccessByRole(ui.RoleButton, "claude side")
+	key, hasKey := split.AccessByRole(ui.RoleButton, a.text("accountReloginOpen")+" · claude side")
+	if !hasAccount || !hasKey || !sharesLine(account.Bounds, key.Bounds) || key.Bounds.X < account.Bounds.X+account.Bounds.W {
+		t.Fatal("the row beside the details does not lead with its account and actions", account.Bounds, key.Bounds)
+	}
+	view := ui.NewTester(a.ManagementView, 700, 2200)
 	word, hasWord := view.Find(a.text("rowReloginNeeded"))
-	action, hasAction := view.AccessByRole(ui.RoleButton, a.text("accountInspect")+" · claude side")
+	action, hasAction := view.AccessByRole(ui.RoleButton, a.text("accountReloginOpen")+" · claude side")
 	if !hasWord || !hasAction {
-		t.Fatal("the claude / side row lacks its word or inspect action", view.Texts())
+		t.Fatal("the claude / side row lacks its word or re-login action", view.Texts())
 	}
 	if delta := (word.Y + word.H/2) - (action.Bounds.Y + action.Bounds.H/2); delta < -1.5 || delta > 1.5 {
 		t.Fatalf("the word and the action are not on one middle line: %+v %+v", word, action.Bounds)
@@ -333,12 +341,20 @@ func TestToolDirectoriesHeadingLineHoldsRefreshAndLocationsOmitEmptyLines(t *tes
 		a, _ := managementNavigationFixture(t)
 		a.Publish = func(func()) {}
 		a.management.Places[1].Source = "fragment"
-		a.setManagementSection(managementTool)
+		a.setManagementSection(managementSettings)
 		a.managementToolDetailsOpen = true
 		view := ui.NewTester(a.ManagementView, width, 1200)
 		heading, hasHeading := view.AccessByRole(ui.RoleHeading, a.text("directories"))
-		refresh, hasRefresh := view.AccessByRole(ui.RoleButton, a.text("refreshManagement"))
-		if !hasHeading || !hasRefresh || !sharesLine(heading.Bounds, refresh.Bounds) || refresh.Bounds.X < heading.Bounds.X+heading.Bounds.W {
+		// Settings also refreshes kae's location; take the refresh on this
+		// heading's line.
+		var refresh ui.AccessInfo
+		hasRefresh := false
+		for _, node := range view.AccessAll() {
+			if node.Role == ui.RoleButton && node.Name == a.text("refreshManagement") && sharesLine(heading.Bounds, node.Bounds) {
+				refresh, hasRefresh = node, true
+			}
+		}
+		if !hasHeading || !hasRefresh || refresh.Bounds.X < heading.Bounds.X+heading.Bounds.W {
 			t.Fatalf("%d: the refresh action is not at the end of the heading line: %+v %+v", width, heading.Bounds, refresh.Bounds)
 		}
 		if slices.Contains(view.Texts(), "") || !view.HasText("fragment") {
@@ -508,19 +524,17 @@ func TestReloginGuideLeadsWithTheTableWord(t *testing.T) {
 	}
 }
 
-func TestToolTabGroupsArePanels(t *testing.T) {
+func TestSessionsAndSettingsGroupsArePanels(t *testing.T) {
 	for _, tool := range []string{"claude", "codex"} {
 		a, _ := managementNavigationFixture(t)
 		a.Publish = func(func()) {}
 		a.setManagementTool(tool)
-		a.setManagementSection(managementTool)
+		a.setManagementSection(managementSessions)
 		view := ui.NewTester(a.ManagementView, 820, 1200)
-		mode, global, _ := a.managementGlobal()
-		selection := "globalRecorded"
-		if mode != "" {
-			selection = "sharedRecorded"
+		titles := []string{a.text("sessionsTitle")}
+		if view.HasText(a.text("directories")) {
+			t.Fatal("the session page kept the tool directories that Settings shows", view.Texts())
 		}
-		titles := []string{a.text(selection) + ": " + global, a.text("sessionsTitle"), a.text("directories")}
 		panels := func(when string) {
 			for _, title := range titles {
 				_, group := view.AccessByRole(ui.RoleGroup, title)
@@ -542,10 +556,14 @@ func TestToolTabGroupsArePanels(t *testing.T) {
 				t.Fatalf("the read action left its panel after a read: %+v %+v", read.Bounds, group.Bounds)
 			}
 		}
+		a.setManagementSection(managementSettings)
+		view.Frame()
+		titles = []string{a.text("directories")}
+		panels("in Settings")
 	}
 	// The demo heads its directories the same way.
 	a := testApp()
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSettings)
 	view := ui.NewTester(a.ManagementView, 820, 1200)
 	if _, ok := view.AccessByRole(ui.RoleGroup, a.text("directories")); !ok || !view.HasText(a.text("definitionUnconnected")) {
 		t.Fatal("the demo's tool directories are not a panel that shows its content", view.Texts())

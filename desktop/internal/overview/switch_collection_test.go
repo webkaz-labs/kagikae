@@ -486,7 +486,7 @@ func TestManagementGlobalUsesCurrentTool(t *testing.T) {
 		if !tc.missing {
 			a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: "side", Active: tc.active, GlobalMode: tc.mode, IsolatedAccount: tc.isolated})
 		}
-		mode, shared, isolated := a.managementGlobal()
+		mode, shared, isolated := a.managementGlobal(a.managementTool())
 		wantMode := tc.mode
 		if tc.missing {
 			wantMode = "unknown"
@@ -498,11 +498,17 @@ func TestManagementGlobalUsesCurrentTool(t *testing.T) {
 		if mode != wantMode || shared != wantShared || isolated != tc.isolated {
 			t.Fatalf("current-tool projection: %q %q %q", mode, shared, isolated)
 		}
-		a.setManagementSection(managementTool)
+		if tc.missing {
+			continue
+		}
+		// The details of a Codex account state Codex's selection.
+		a.SetManagementAccount("codex/side")
+		a.setManagementSection(managementAccount)
 		tt := ui.NewTester(a.ManagementView, 820, 1000)
 		if tc.mode == "isolated" && !tt.HasText(a.text("isolatedGlobal")+": side") {
 			t.Fatal("selected other tool supplied isolation")
 		}
+		a.ManagementAccount, a.ManagementTool = "claude/main", "codex"
 	}
 }
 

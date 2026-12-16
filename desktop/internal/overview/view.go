@@ -896,7 +896,7 @@ func (a *App) quotaAuthText(row Account, form timeForm) (label, description stri
 func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots int) {
 	t := c.Theme()
 	rowKey := row.key()
-	quickTarget, quickEligible := a.switchTargetForAccount(row, false)
+	quickTarget, quickOffered := a.overviewSwitchOffer(row)
 	authEligible := a.reloginGuideAvailable(row)
 	identity := row.Tool + " / " + row.Name
 	label := identity
@@ -906,12 +906,9 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	}
 	update := a.quotaRowUpdate(row, now)
 	indicator := update.text(a.separator())
-	marked := globalMarked(row)
-	effective := marked && row.GlobalMode != "unknown" &&
-		(row.GlobalMode != "isolated" || row.IsolatedAccount == row.Name)
+	marked, effective, mode := a.rowGlobalMark(row)
 	selectionLabel := a.activeLabel(row)
 	if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
-		marked, effective = true, true
 		selectionLabel = a.text("quickSwitchPrevious")
 	}
 	if marked {
@@ -974,13 +971,6 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		container.Background(surface).Border(1, edge)
 	}
 	container.Children(func() {
-		mode := row.GlobalMode
-		if a.switchApplying && a.quickSwitchPrevious.Tool == row.Tool && a.quickSwitchPrevious.Account == row.Name {
-			mode = "shared"
-			if a.quickSwitchPrevious.Mode == switchIsolated {
-				mode = "isolated"
-			}
-		}
 		inset := t.Space(.5)
 		slot := ui.Column(c).MinWidth(overviewSwitchSlotSize+inset).
 			AlignItems(ui.Center).Shrink(0).Padding(0, 0, 0, inset)
@@ -990,7 +980,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				ui.Box(c.Key("quick-switch:"+rowKey)).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Role(ui.RoleStatus).
 					Label(a.text("quickSwitchRunning")).FocusBind(&a.focusTarget, "quick-switch:"+rowKey).
 					Children(func() { ui.Spinner(c).Size(14, 14).AccessHidden(true) })
-			case marked && ((effective && (mode == "shared" || mode == "isolated")) || !quickEligible):
+			case marked && !quickOffered:
 				status := ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Center().Tooltip(selectionLabel)
 				if effective && mode == "shared" {
 					status.TextColor(t.Accent.Mix(t.Text, .25))
@@ -1009,7 +999,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 						ui.Icon(c, actionIcons[icon]).Size(14, 14).TextColor(t.TextMuted).Label(selectionLabel)
 					}
 				})
-			case quickEligible:
+			case quickOffered:
 				a.quickSwitchRowAction(c, rowKey, quickTarget)
 			default:
 				ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).AccessHidden(true)
@@ -1140,10 +1130,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 }
 
 func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
-	label := a.quickSwitchLabel(target)
-	if _, known := recordedSwitchSelection(a.Accounts, target.Tool); known {
-		label = a.joinParts(a.text("quickSwitchDirect"), target.Tool+" / "+target.Account)
-	}
+	label := a.quickSwitchActionLabel(target)
 	reason := a.quickSwitchDisabledReason()
 	button := actionButtonBase(c.Key("quick-switch:"+rowKey), "mark", label, false).
 		Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Shrink(0).Padding(0).Center().Disabled(reason != "").

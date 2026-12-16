@@ -30,7 +30,7 @@ func TestManagedSessionDetailUsesThreadAndRestoresRow(t *testing.T) {
 		sessionRow{ThreadID: "thread-side", SessionID: &sharedTree, Status: "not_loaded", CWD: &cwd},
 	)
 	a.sessionState = "available"
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 450, 500)
 	tt.Scroll(220, 350, 0, 2400)
 	tt.Frame()
@@ -82,7 +82,7 @@ func TestManagedSessionDetailUsesThreadAndRestoresRow(t *testing.T) {
 	}
 	a.setSessionSource(sessionSourceHerdr)
 	tt.Frame()
-	if tt.HasText("Back to sessions") || tt.HasText("Thread ID: thread-side") || !tt.Focused(a.text("managementTool")) {
+	if tt.HasText("Back to sessions") || tt.HasText("Thread ID: thread-side") || !tt.Focused(a.text("managementSessions")) {
 		t.Fatal("source change retained the selected managed thread or lost fallback focus")
 	}
 }
@@ -94,7 +94,7 @@ func TestManagedSessionDetailDisplaysStaleStatusUntilRowDisappears(t *testing.T)
 	})
 	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool), Sessions: []sessionRow{{ThreadID: "thread-main", Status: "active", ActiveFlags: []string{"waiting_on_approval"}}}}
 	a.sessionState = "available"
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 450, 1400)
 	node, ok := tt.AccessByRole(ui.RoleButton, "Working directory unknown / thread-main")
 	if !ok || !strings.HasPrefix(node.Description, "Waiting for approval · Active") {
@@ -115,7 +115,7 @@ func TestManagedSessionDetailDisplaysStaleStatusUntilRowDisappears(t *testing.T)
 	}
 	a.sessions = &sessionReport{ObservedAt: a.Now(), State: "available", Truncated: new(bool)}
 	tt.Frame()
-	if tt.HasText("Back to sessions") || tt.HasText("Thread ID: thread-main") || !tt.Focused(a.text("managementTool")) {
+	if tt.HasText("Back to sessions") || tt.HasText("Thread ID: thread-main") || !tt.Focused(a.text("managementSessions")) {
 		t.Fatal("missing row retained selected detail or lost fallback focus")
 	}
 }
@@ -125,7 +125,7 @@ func TestManagedSessionDetailReturnsToVisibleRowAfterWaitExpires(t *testing.T) {
 		t.Error("return requested a new session report")
 		return runner.ReadResult{}, errRead
 	})
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool)}
 	for n := range 20 {
 		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", n), Status: "idle"})
@@ -161,7 +161,7 @@ func TestSessionDetailReturnsToPartiallyVisibleRowWithoutScrolling(t *testing.T)
 	a := sessionApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		return runner.ReadResult{}, errRead
 	})
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: new(bool)}
 	for n := range 12 {
 		a.sessions.Sessions = append(a.sessions.Sessions, sessionRow{ThreadID: fmt.Sprintf("thread-%d", n), Status: "idle"})

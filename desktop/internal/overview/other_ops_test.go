@@ -66,7 +66,7 @@ func TestManagementCollectionFeedbackSurvivesDeleteConfirmation(t *testing.T) {
 				}
 			}
 			tt := ui.NewTester(a.ManagementView, 560, 500)
-			openManagementTab(t, tt, a, "managementApp")
+			openManagementTab(t, tt, a, "managementSettings")
 			if err := tt.Click(a.text("collectionDetails")); err != nil {
 				t.Fatal(err)
 			}
@@ -136,28 +136,39 @@ func TestManagementRoutineReadAndOptionalEvidenceHaveSeparateScopes(t *testing.T
 	status, reading := tt.AccessByRole(ui.RoleStatus, a.text("readingManagement"))
 	read, hasRead := tt.AccessByRole(ui.RoleButton, a.text("refreshProject"))
 	if !reading || status.Bounds.H > 1 || !hasRead || !read.Disabled || !strings.Contains(read.Description, a.text("readingManagement")) ||
-		tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsTitle")) {
+		tt.HasText(a.text("switchTitle")) || hasPanelHeading(tt, a.text("sessionsTitle")) {
 		t.Fatalf("automatic read status=%t refresh=%+v texts=%v", reading, read, tt.Texts())
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
 	openManagementTab(t, tt, a, "managementAccount")
-	if !tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("settingsAction")) {
+	if !tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("system")) {
 		t.Fatal("account switch is missing or app settings leak into account scope")
 	}
-	openManagementTab(t, tt, a, "managementTool")
+	openManagementTab(t, tt, a, "managementSessions")
 	_, readPresent := tt.Access(a.text("refreshProject"))
-	_, settingsPresent := tt.Access(a.text("settingsAction"))
+	_, settingsPresent := tt.Access(a.text("system"))
 	if !tt.HasText(a.sessionActionsLabel()) || readPresent || settingsPresent {
 		t.Fatal("session connection is missing or other controls leak into tool scope")
+	}
+	openManagementTab(t, tt, a, "managementSettings")
+	if !tt.HasText(a.text("settingsLocation")) || tt.HasText(a.text("switchTitle")) || hasPanelHeading(tt, a.text("sessionsTitle")) {
+		t.Fatal("app locations are missing or share space with optional operation evidence")
 	}
 	if !reflect.DeepEqual(commands, []string{"ls pin --json", "ls kae --json"}) || !tt.HasText("Choose an absolute directory in Project to see tool locations.") {
 		t.Fatal("blank-project reading did not preserve independent inventories and explain skipped places", commands, tt.Texts())
 	}
-	openManagementTab(t, tt, a, "managementApp")
-	if !tt.HasText(a.text("settingsLocation")) || tt.HasText(a.text("switchTitle")) || tt.HasText(a.text("sessionsTitle")) {
-		t.Fatal("app locations are missing or share space with optional operation evidence")
+}
+
+// hasPanelHeading reports a panel headed title; the navigation's labels can
+// share the words.
+func hasPanelHeading(tt *ui.Tester, title string) bool {
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleHeading && node.Level == 2 && node.Name == title {
+			return true
+		}
 	}
+	return false
 }
 
 func TestManagementCollectionStatusViews(t *testing.T) {
@@ -178,7 +189,7 @@ func TestManagementCollectionStatusViews(t *testing.T) {
 					if !ok || status.Offscreen || status.Bounds.X < 0 || status.Bounds.X+status.Bounds.W > 560 || status.Bounds.Y+status.Bounds.H > 500 {
 						t.Fatal("persistent status or warning outside minimum management window", status)
 					}
-					for _, label := range []string{a.text("project"), a.text("refreshProject"), a.text("managementApp")} {
+					for _, label := range []string{a.text("project"), a.text("refreshProject"), a.text("managementSettings")} {
 						control, ok := tt.Access(label)
 						if !ok || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > 560 {
 							t.Fatal("routine control overflows minimum management width", label, control)
@@ -214,7 +225,7 @@ func TestManagementOperationAvailableAcrossTabs(t *testing.T) {
 	if err := overview.Click(a.text("settingsAction")); err != nil {
 		t.Fatal(err)
 	}
-	if a.ManagementTool != "claude" || a.managementSection != managementApp {
+	if a.ManagementTool != "claude" || a.managementSection != managementSettings {
 		t.Fatal("opening app settings discarded management context")
 	}
 	chooseOverviewCommand(t, overview, a, a.text("managementProject"))
@@ -250,7 +261,7 @@ func TestCollectionForecastHelp(t *testing.T) {
 		if enabled {
 			a.collectionState, action = "collecting", "collectionStop"
 		}
-		a.setManagementSection(managementApp)
+		a.setManagementSection(managementSettings)
 		tt := ui.NewTesterWith(a.ManagementView, 360, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
 		label, limit, policy := a.text("collectionDetails"), a.text("conditionalPace"), a.text("collectionPolicy")
 		help, ok := tt.AccessByRole(ui.RoleDisclosure, label)

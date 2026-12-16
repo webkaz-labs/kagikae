@@ -74,7 +74,7 @@ func managementRailWidth(c *ui.Context) float32 {
 	if width < 720 || c.Preferences().TextScale > 1 {
 		return 0
 	}
-	return 144
+	return 176
 }
 
 // managementContentFits reports whether the management content has minWidth
@@ -84,16 +84,18 @@ func managementContentFits(c *ui.Context, minWidth float32) bool {
 	return width-managementRailWidth(c)-2*c.Theme().Space(3) >= minWidth && c.Preferences().TextScale <= 1
 }
 
-func managementWideContent(c *ui.Context) bool { return managementContentFits(c, 640) }
+// managementWideContent reports room for a second column of controls: the
+// content width of an 820-point window beside the navigation.
+func managementWideContent(c *ui.Context) bool { return managementContentFits(c, 620) }
 
 var managementSections = [...]struct {
 	id          managementSection
 	label, icon string
 }{
 	{managementAccount, "managementAccount", "manage"},
-	{managementTool, "managementTool", "sessions"},
 	{managementProject, "managementProject", "folder"},
-	{managementApp, "managementApp", "settings"},
+	{managementSessions, "managementSessions", "sessions"},
+	{managementSettings, "managementSettings", "settings"},
 }
 
 func (a *App) managementTabs(c *ui.Context, rail bool) (current ui.Element, currentLabel string) {
@@ -107,6 +109,10 @@ func (a *App) managementTabs(c *ui.Context, rail bool) (current ui.Element, curr
 	activate := func(i int) {
 		section := managementSections[i]
 		a.setManagementSection(section.id)
+		if section.id == managementAccount {
+			// The Account section opens on its table.
+			a.managementAccountDetail = false
+		}
 		a.managementFocusTarget = section.label
 	}
 	t := c.Theme()
@@ -149,44 +155,16 @@ func (a *App) managementScopeHelp(c *ui.Context) {
 	}
 }
 
-func (a *App) managementToolPicker(c *ui.Context) {
+// managementToolPicker chooses the tool of the session list or of the tool
+// places; framed draws it on its own surface, for a page that leads with it.
+func (a *App) managementToolPicker(c *ui.Context, framed bool) {
 	t := c.Theme()
 	group := ui.Row(c).Wrap().MinWidth(0).Gap(t.Space(1)).Role(ui.RoleGroup).Label(a.text("managementTool"))
-	if a.managementSection == managementTool {
+	if framed {
 		a.managementSurface(c, group)
 	}
-	if a.managementSection == managementAccount {
-		group.FocusGroup(ui.Horizontal | ui.Vertical)
-	}
 	group.Children(func() {
-		choices := []string{"claude", "codex"}
-		if a.managementSection == managementAccount && a.live {
-			rows := visible(a.Accounts, "")
-			for _, row := range rows {
-				if !slices.Contains(choices, row.Tool) {
-					choices = append(choices, row.Tool)
-				}
-			}
-			tool := a.ManagementTool
-			if tool == "" {
-				tool, _, _ = strings.Cut(a.ManagementAccount, "/")
-			}
-			accountRemoved := a.ManagementTool == "" && a.ManagementAccount != "" && !slices.ContainsFunc(rows, func(row Account) bool {
-				return row.key() == a.ManagementAccount
-			})
-			if accountRemoved || (tool != "" && !slices.Contains(choices, tool)) {
-				fallback := choices[0]
-				if slices.ContainsFunc(rows, func(row Account) bool { return row.Tool == tool }) {
-					fallback = tool
-				} else if len(rows) > 0 {
-					fallback = rows[0].Tool
-				}
-				a.SetManagementAccount("")
-				a.ManagementTool = fallback
-				a.managementFocusTarget = "management-tool:" + fallback
-			}
-		}
-		for _, tool := range choices {
+		for _, tool := range []string{"claude", "codex"} {
 			key := "management-tool:" + tool
 			a.managementChoice(c.Key(key), tool, tool, a.managementTool() == tool, false).
 				FocusBind(&a.managementFocusTarget, key).OnClick(func() { a.setManagementTool(tool) })
@@ -195,7 +173,6 @@ func (a *App) managementToolPicker(c *ui.Context) {
 }
 
 func (a *App) managementAccountView(c *ui.Context) {
-	t := c.Theme()
 	if a.managementReloginGuide {
 		key := strings.TrimPrefix(a.managementOrigin, reloginGuidePrefix)
 		for _, row := range a.Accounts {
@@ -207,13 +184,13 @@ func (a *App) managementAccountView(c *ui.Context) {
 		managementEmptyState(c, a.text("accountNotRead"))
 		return
 	}
-	hasOperation := a.switchApplying || a.switchResult != nil
-	if hasOperation && (!a.managementIsCLI() || a.Reader == nil) {
-		a.switchView(c)
+	connected := a.managementIsCLI()
+	if connected && a.Reader == nil {
+		managementEmptyState(c, a.text("managementUnconnected"))
+		return
 	}
-	if !a.managementIsCLI() {
-		canBatch := a.canDemoBatchRelogin()
-		if demo := a.managementBatchRelogin; canBatch && demo != nil {
+	if !connected {
+		if demo := a.managementBatchRelogin; demo != nil && a.canDemoBatchRelogin() {
 			ui.Row(c).Children(func() {
 				actionButton(c.Key("batch-relogin-back"), "back", a.text("managementAccount"), true).
 					FocusBind(&a.managementFocusTarget, "batch-relogin-back").OnClick(a.closeBatchReloginDemo)
@@ -223,16 +200,20 @@ func (a *App) managementAccountView(c *ui.Context) {
 			demo.View(c)
 			return
 		}
-		selected := a.managementSelectedAccount()
-		if selected.Tool == "" {
-			managementEmptyState(c, a.text("accountNotRead"))
-		} else {
-			a.managementAccountIdentity(c, selected)
-			if credential := a.authBadge(selected); credential != "" {
-				ui.Text(c, credential).TextColor(t.Warning)
-			}
-		}
-		if canBatch {
+	}
+	a.reconcileManagementAccount()
+	selected := a.managementSelectedAccount()
+	split := managementAccountSplit(c)
+	detail := selected.Tool != "" && (split || a.managementAccountDetail)
+	hasOperation := a.switchApplying || a.switchResult != nil
+	// A switch in progress or its result stays on the page while no details
+	// hold the switch panel.
+	if hasOperation && (!detail || !connected) {
+		a.switchView(c)
+	}
+	list := func() {
+		a.managementAccountsTable(c, split)
+		if !connected && a.canDemoBatchRelogin() {
 			ui.Row(c).Children(func() {
 				actionButton(c.Key(batchReloginEntryKey), "key", a.text("batchReloginDemo"), true).
 					FocusBind(&a.managementFocusTarget, batchReloginEntryKey).OnClick(func() {
@@ -243,39 +224,65 @@ func (a *App) managementAccountView(c *ui.Context) {
 				})
 			})
 		}
-		a.managementAccountsTable(c)
-		return
 	}
-	if a.Reader == nil {
-		managementEmptyState(c, a.text("managementUnconnected"))
-		return
+	t := c.Theme()
+	tracks := []ui.Track{ui.Fr(1)}
+	if split {
+		tracks = append(tracks, ui.Fr(1.15))
 	}
-	columns := 1
-	if managementWideContent(c) {
-		columns = 2
-	}
-	operationFirst := hasOperation && columns == 1
-	ui.Grid(c).FillWidth().Columns(columns).AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
-		if operationFirst {
-			a.switchView(c)
+	// The page keeps one structure in every layout, so the keys of the table
+	// and of the details carry focus when the window changes width.
+	ui.Grid(c.Key("account-page")).FillWidth().ColumnTracks(tracks...).AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
+		if split || !detail {
+			ui.Column(c.Key("account-list")).MinWidth(0).Gap(t.Space(2)).Children(list)
 		}
-		a.managementPanel(c, "manage", a.text("inspectAccount"), t.TextMuted, func() {
-			a.managementToolPicker(c)
-			if a.live {
-				a.managementAccountPicker(c, a.managementTool())
-			}
-			selected := a.managementSelectedAccount()
-			if !a.live || selected.Tool == "" || selected.Tool != a.managementTool() {
-				managementEmptyState(c, a.text("accountNotRead"))
+		if !split && !detail {
+			return
+		}
+		ui.Column(c.Key("account-detail-column")).MinWidth(0).Gap(t.Space(2)).Children(func() {
+			if selected.Tool == "" {
+				a.managementPanel(c, "manage", a.text("accountDetailTitle"), t.TextMuted, func() {
+					empty := "accountChooseRow"
+					if !a.live && connected {
+						empty = "accountNotRead"
+					}
+					managementEmptyState(c, a.text(empty))
+				})
 				return
 			}
-			a.managementAccountStatus(c, selected)
+			a.managementAccountDetailView(c, selected, !split)
 		})
-		if !operationFirst {
-			a.switchView(c)
-		}
 	})
-	a.managementAccountsTable(c)
+}
+
+// managementAccountSplit reports whether the account page has room for the
+// account table and the selected account's details side by side; otherwise
+// the table leads to the details, which lead back.
+func managementAccountSplit(c *ui.Context) bool { return managementRailWidth(c) > 0 }
+
+// reconcileManagementAccount clears a selected account that the latest
+// listing no longer has, and keeps focus on the table: on the first remaining
+// row of the same tool, or the first row.
+func (a *App) reconcileManagementAccount() {
+	if !a.live || a.ManagementAccount == "" {
+		return
+	}
+	rows := visible(a.Accounts, "")
+	if slices.ContainsFunc(rows, func(row Account) bool { return row.key() == a.ManagementAccount }) {
+		return
+	}
+	tool, _, _ := strings.Cut(a.ManagementAccount, "/")
+	a.SetManagementAccount("")
+	a.managementAccountDetail = false
+	a.managementFocusTarget = ""
+	if len(rows) == 0 {
+		return
+	}
+	fallback := rows[0]
+	if i := slices.IndexFunc(rows, func(row Account) bool { return row.Tool == tool }); i >= 0 {
+		fallback = rows[i]
+	}
+	a.managementFocusTarget = accountsSelectKey(fallback.key())
 }
 
 func (a *App) managementSurface(c *ui.Context, section ui.Element) ui.Element {
@@ -351,27 +358,6 @@ func managementEmptyState(c *ui.Context, text string) ui.Element {
 	return ui.Text(c, text).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 }
 
-func (a *App) managementAccountPicker(c *ui.Context, tool string) {
-	if tool == "" {
-		return
-	}
-	var options []string
-	choice := a.text("chooseAccount")
-	for _, row := range visible(a.Accounts, tool) {
-		options = append(options, row.Name)
-		if row.key() == a.ManagementAccount {
-			choice = row.Name
-		}
-	}
-	if len(options) == 0 {
-		return
-	}
-	t := c.Theme()
-	ui.Select(c.Key("management-account:"+tool), &choice, options).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).
-		FontSize(t.Rem(.9)).Padding(t.Space(1.5), t.Space(2)).Label(a.text("inspectAccount")).
-		Tooltip(choice).OnChange(func() { a.SetManagementAccount(tool + "/" + choice) })
-}
-
 func (a *App) managementProviderMark(c *ui.Context, tool string, size float32) bool {
 	if _, known := providerIcons[tool]; !known || a.effectiveOverviewBackground(c) == OverviewStandard {
 		return providerMark(c, tool, size)
@@ -380,15 +366,6 @@ func (a *App) managementProviderMark(c *ui.Context, tool string, size float32) b
 	ui.Box(c).Size(size+4, size+4).Center().Radius(t.Radius).Background(t.Surface).
 		AccessHidden(true).Children(func() { providerMark(c, tool, size) })
 	return true
-}
-
-func (a *App) managementAccountIdentity(c *ui.Context, row Account) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		toolIdentityWithMark(c, row.Tool, a.managementProviderMark)
-		ui.Text(c, row.Name).Bold().FontSize(t.Rem(1)).Role(ui.RoleHeading).Level(2).TabStop(false).
-			FocusBind(&a.managementFocusTarget, "management-account-details:"+row.key())
-	})
 }
 
 func (a *App) managementAccountMarks(c *ui.Context, row Account, saved string) {
@@ -450,7 +427,7 @@ func (a *App) managementAccountStatus(c *ui.Context, row Account) {
 	t := c.Theme()
 	mapping := a.chromeMappingAvailable(row)
 	key := "management-account-details:" + row.key()
-	// The picker above shows the name; the group carries it for assistive technology.
+	// The heading above shows the name; the group carries it for assistive technology.
 	section := ui.Column(c.Key(key)).FillWidth().Gap(t.Space(1)).Role(ui.RoleGroup).Label(row.Tool + " " + row.Name)
 	open := ui.Local(section, "open", func() bool { return false })
 	mappingOpen := a.chromeMapping != nil && a.chromeMapping.key == row.key()
@@ -731,10 +708,12 @@ func (a *App) claudeTerminalReloginView(c *ui.Context, row Account, inline bool)
 	})
 }
 
-func (a *App) managementToolView(c *ui.Context) {
+// managementSessionsView is the page of existing sessions: the tool choice and
+// that tool's list. Opening it reads nothing.
+func (a *App) managementSessionsView(c *ui.Context) {
 	t := c.Theme()
 	if a.standaloneClaudeParent() {
-		a.managementToolPicker(c)
+		a.managementToolPicker(c, true)
 		if a.managementTool() == "claude" {
 			a.claudeParentControl(c)
 		} else {
@@ -743,15 +722,8 @@ func (a *App) managementToolView(c *ui.Context) {
 		return
 	}
 	if !a.managementIsCLI() {
-		a.managementToolPicker(c)
-		tool := a.managementFixtureTool()
-		if tool != "" && tool != "claude" && tool != "codex" {
-			toolIdentity(c, tool)
-		}
-		if !a.managementSessionsEntry() {
-			a.managementGlobalView(c)
-		}
-		switch tool {
+		a.managementToolPicker(c, true)
+		switch a.managementFixtureTool() {
 		case "claude":
 			report := a.claudeFixtureObservation
 			if report == nil {
@@ -769,31 +741,14 @@ func (a *App) managementToolView(c *ui.Context) {
 				a.desktopLinkControl(c)
 			})
 		}
-		if a.managementSessionsEntry() {
-			a.managementGlobalView(c)
-		}
-		a.managementPanel(c, "folder", a.text("directories"), t.TextMuted, func() {
-			if tool == "claude" {
-				ui.Text(c, a.text("toolUser")+": ~/.claude").FontSize(t.Rem(.85))
-				ui.Text(c, a.text("toolProject")+": ~/code/side-project/.claude").FontSize(t.Rem(.85))
-				ui.Text(c, a.text("toolSession")+": ~/.claude/projects/-code-side-project").FontSize(t.Rem(.85))
-			} else {
-				managementEmptyState(c, a.text("directoryUnconnected"))
-			}
-			ui.Text(c, a.text("definitionUnconnected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		})
 		return
 	}
 	if a.Reader == nil {
 		managementEmptyState(c, a.text("managementUnconnected"))
 		return
 	}
-	a.managementToolPicker(c)
-	tool := a.managementTool()
-	if !a.managementSessionsEntry() || (tool != "claude" && tool != "codex") {
-		a.managementGlobalView(c)
-	}
-	switch tool {
+	a.managementToolPicker(c, true)
+	switch a.managementTool() {
 	case "claude":
 		hasParent := a.connectedClaudeParent()
 		if hasParent {
@@ -804,14 +759,9 @@ func (a *App) managementToolView(c *ui.Context) {
 		} else if !hasParent {
 			a.claudeLiveSessionsView(c)
 		}
-		if a.managementSessionsEntry() {
-			a.managementGlobalView(c)
-		}
 	case "codex":
 		a.sessionsView(c)
 	}
-	a.readVisibleManagement(c, false)
-	a.managementToolReading(c, tool)
 }
 
 func (a *App) managementToolReading(c *ui.Context, tool string) {
@@ -837,6 +787,7 @@ func (a *App) managementToolReading(c *ui.Context, tool string) {
 		head.actions = func() { a.managementRefreshControl(c.Key("tool-refresh")) }
 	}
 	a.managementPanelOf(c, head, func() {
+		a.managementToolPicker(c, false)
 		if result == nil {
 			return
 		}
@@ -894,10 +845,13 @@ func (a *App) managementToolProvenance(c *ui.Context, result *managementResult) 
 	a.managementReadingTime(c, retainedManagementTime(result.retainedPlacesAt, result.ObservedAt))
 }
 
-func (a *App) managementGlobalView(c *ui.Context) {
-	mode, global, isolated := a.managementGlobal()
+// managementGlobalLines states the recorded global selection of tool, for
+// the heading of an account's details: the shared or recorded selection, the
+// isolated one, an unknown selection, and how it relates to projects.
+func (a *App) managementGlobalLines(c *ui.Context, tool string) {
+	mode, global, isolated := a.managementGlobal(tool)
 	if !a.managementIsCLI() {
-		if recorded := a.fixture.global[a.managementFixtureTool()]; recorded != "" {
+		if recorded := a.fixture.global[tool]; recorded != "" {
 			global = recorded
 		}
 	}
@@ -906,12 +860,13 @@ func (a *App) managementGlobalView(c *ui.Context) {
 		label = a.text("sharedRecorded")
 	}
 	t := c.Theme()
-	a.managementPanelOf(c, managementPanelHead{key: "global-selection", icon: "mark", title: label + ": " + global, tint: t.TextMuted}, func() {
+	ui.Column(c.Key("global-selection")).FillWidth().Gap(t.Space(.5)).Children(func() {
+		ui.Text(c, label+": "+global).FillWidth().FontSize(t.Rem(.85))
 		if mode == "isolated" {
-			ui.Text(c, a.text("isolatedGlobal")+": "+isolated).FontSize(t.Rem(.9)).Bold()
+			ui.Text(c, a.text("isolatedGlobal")+": "+isolated).FillWidth().FontSize(t.Rem(.85)).Bold()
 		}
 		if mode == "unknown" {
-			ui.Text(c, a.text("selectionUnknown")).FontSize(t.Rem(.85))
+			ui.Text(c, a.text("selectionUnknown")).FillWidth().FontSize(t.Rem(.85))
 		}
 		a.managementScopeHelp(c)
 	})
@@ -1132,7 +1087,9 @@ func (a *App) connectedProjectBinding(c *ui.Context, index int, pin binding, com
 	})
 }
 
-func (a *App) managementAppView(c *ui.Context) {
+// managementSettingsView is the Settings page: the app's own settings, then
+// the locations kae and the chosen tool use.
+func (a *App) managementSettingsView(c *ui.Context) {
 	t := c.Theme()
 	a.appSettingsControls(c)
 	var result *managementResult
@@ -1179,10 +1136,35 @@ func (a *App) managementAppView(c *ui.Context) {
 		}
 		a.settingsDisclosure(c.Key("settings-location"), "settings-location-details", label, "", actions, content)
 	})
+	a.managementToolPlaces(c)
+}
+
+// managementToolPlaces is the panel of the chosen tool's places: the
+// directories it reads for the selected project, or the demo's examples.
+func (a *App) managementToolPlaces(c *ui.Context) {
+	t := c.Theme()
+	if a.managementIsCLI() {
+		if a.Reader != nil {
+			a.managementToolReading(c, a.managementTool())
+		}
+		return
+	}
+	tool := a.managementFixtureTool()
+	a.managementPanel(c, "folder", a.text("directories"), t.TextMuted, func() {
+		a.managementToolPicker(c, false)
+		if tool == "claude" {
+			ui.Text(c, a.text("toolUser")+": ~/.claude").FontSize(t.Rem(.85))
+			ui.Text(c, a.text("toolProject")+": ~/code/side-project/.claude").FontSize(t.Rem(.85))
+			ui.Text(c, a.text("toolSession")+": ~/.claude/projects/-code-side-project").FontSize(t.Rem(.85))
+		} else {
+			managementEmptyState(c, a.text("directoryUnconnected"))
+		}
+		ui.Text(c, a.text("definitionUnconnected")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	})
 }
 
 func (a *App) managementRefreshControl(c *ui.Context) {
-	pinReadback := a.managementSection == managementTool && a.currentProjectPinOperation() != nil
+	pinReadback := a.managementSection == managementSettings && a.currentProjectPinOperation() != nil
 	ui.Box(c).AlignSelf(ui.Start).Children(func() {
 		icon := "refresh"
 		if a.managementLoading {
@@ -1233,13 +1215,13 @@ func (a *App) placeRows(c *ui.Context, rows []place) {
 	}
 }
 
-// managementGlobal projects only the currently chosen tool, independently of
+// managementGlobal projects only the given tool, independently of
 // the selected account, which can still belong to another tool.
-func (a *App) managementGlobal() (mode, shared, isolated string) {
+func (a *App) managementGlobal(tool string) (mode, shared, isolated string) {
 	if !a.live {
 		return "", a.text("globalUnknown"), ""
 	}
-	mode, shared, isolated = recordedGlobalSelection(a.Accounts, a.managementTool())
+	mode, shared, isolated = recordedGlobalSelection(a.Accounts, tool)
 	if shared == "" {
 		shared = a.text("globalUnknown")
 	}

@@ -152,7 +152,7 @@ func TestChromeMappingSavesOnlyReviewedAccount(t *testing.T) {
 	reader := a.Reader
 	a.Reader = nil // The fixture has no App settings inventory runner.
 	a.projectAccountReturn = nil
-	a.managementSection = managementApp
+	a.managementSection = managementSettings
 	view.Frame()
 	view.Key(0, ui.KeyEscape)
 	if !returnedToOverview || a.chromeMapping != retainedEditor {

@@ -216,7 +216,7 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	}
 	finishRead(true)
 	assertEstimate(initialDeadline)
-	app.setManagementSection(managementApp)
+	app.setManagementSection(managementSettings)
 	finishRead(false)
 	assertEstimate(initialDeadline)
 
@@ -239,7 +239,7 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 		}
 	}
 	observationRevoked = true
-	app.setManagementSection(managementApp)
+	app.setManagementSection(managementSettings)
 	assertCleared(false, false)
 	observationRevoked = false
 	present()
@@ -273,7 +273,7 @@ func TestRenewalHandoffRefreshOnRefocusWithoutQuotaCollection(t *testing.T) {
 	finishRead(true)
 	assertEstimate(initialDeadline)
 	statusFailed = true
-	app.setManagementSection(managementApp)
+	app.setManagementSection(managementSettings)
 	assertCleared(false, true)
 	statusFailed = false
 	present()
@@ -581,7 +581,7 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 		a.automaticRenewal.report.status != "disabled" || panel.HasText(a.text("claudeRenewalEnable")) {
 		t.Fatalf("expected scheduled Claude renewal and unchanged Codex consent: %v", panel.Texts())
 	}
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	assertCall("status")
 	assertCodexStatus()
 	a.managementFocusTarget = "settings-claude-renewal-disable"
@@ -608,7 +608,7 @@ func TestClaudeAutomaticRenewalKeepsCodexChoiceIndependent(t *testing.T) {
 	if a.claudeRenewal.report.reason != "job_cleanup_failed" || !off || !cleanup || !settings.Focused(retry) {
 		t.Fatalf("expected a revoked choice and focused disable retry: %v", settings.Texts())
 	}
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	assertCall("status")
 	assertCodexStatus()
 	settings.Frame()
@@ -698,7 +698,7 @@ func TestClaudeAutomaticRenewalColdStatusKeepsCleanupPending(t *testing.T) {
 				drainCollection(t, queue, func() bool { return a.claudeRenewal.request == nil })
 				a.Publish = nil
 			}
-			a.setManagementSection(managementApp)
+			a.setManagementSection(managementSettings)
 			drainCollection(t, queue, func() bool {
 				return a.claudeRenewal.request == nil && a.automaticRenewal.request == nil
 			})
@@ -962,7 +962,7 @@ func TestAutomaticRenewalRejectsNonExactReportsAndKeepsLocalModeInert(t *testing
 	a.ConfigureAutomaticRenewal(neverRun)
 	a.Collector = &Collector{localOnly: true}
 	a.ActivateOverview()
-	a.setManagementSection(managementApp)
+	a.setManagementSection(managementSettings)
 	if a.automaticRenewal.request != nil || a.automaticRenewalAvailable() {
 		t.Fatal("local-only mode enabled automatic renewal controls or I/O")
 	}
@@ -982,7 +982,7 @@ func TestSettingsRenewalActionAlignment(t *testing.T) {
 			a.ConfigureAutomaticRenewal(runner.SwitchRun(a.Reader.run))
 			a.automaticRenewal.report = automaticRenewalReport{status: "enabled", running: true}
 			a.claudeRenewal.report.status = "active"
-			a.managementSection = managementApp
+			a.managementSection = managementSettings
 			view := ui.NewTesterWith(a.ManagementView, size.width, 1000, ui.TesterOptions{
 				Preferences: ui.Preferences{TextScale: size.scale, ReduceMotion: true},
 			})

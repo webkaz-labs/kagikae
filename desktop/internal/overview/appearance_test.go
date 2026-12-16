@@ -12,7 +12,7 @@ import (
 func TestOverviewAppearanceSettings(t *testing.T) {
 	prefs := OverviewAppearancePreferences{Path: filepath.Join(t.TempDir(), "appearance.json")}
 	openSettings := func(a *App) *ui.Tester {
-		a.managementSection = managementApp
+		a.managementSection = managementSettings
 		a.ConfigureOverviewAppearance(prefs)
 		return ui.NewTester(a.ManagementView, 820, 650)
 	}
@@ -51,7 +51,7 @@ func TestOverviewAppearanceSettingsSaveFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := New(true)
-	a.managementSection = managementApp
+	a.managementSection = managementSettings
 	a.ConfigureOverviewAppearance(prefs)
 	mt := ui.NewTester(a.ManagementView, 820, 650)
 	if err := mt.Click("すりガラス"); err != nil {

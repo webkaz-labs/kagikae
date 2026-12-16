@@ -282,7 +282,7 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 	})
 	a.Japanese = true
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 360, 500)
 	for _, label := range []string{"起動済みセッション", "実ホームで Claude Code が起動中として記録しているセッションを取得します。実際のログイン先は不明です。", "取得の前提"} {
 		bounds, ok := tt.Find(label)
@@ -295,13 +295,13 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 	}
 	writeTestPNG(t, os.Getenv("KAE_CLAUDE_TRIAL_RENDER_DIR"), "claude-unavailable-ja-light-360", tt.Image())
 
-	for _, tab := range []string{"managementProject", "managementApp", "managementAccount"} {
+	for _, tab := range []string{"managementProject", "managementSettings", "managementAccount"} {
 		openManagementTab(t, tt, a, tab)
 		if tt.HasText("Claude セッション") {
 			t.Fatal("session source escaped the Tool tab", tab)
 		}
 	}
-	openManagementTab(t, tt, a, "managementTool")
+	openManagementTab(t, tt, a, "managementSessions")
 	if err := tt.Click("codex"); err != nil {
 		t.Fatal(err)
 	}
@@ -313,12 +313,12 @@ func TestClaudeSessionManagementNavigation(t *testing.T) {
 func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	a := New(true)
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 560, 500)
 
 	const entryText = "保存した作業記録を開く"
 	const entry = entryText + "、side-project / 入力検証"
-	const back = "ツールに戻る"
+	const back = "起動済みセッションに戻る"
 	const savedTab = "保存作業"
 	const stateTab = "プロセスの観測"
 	const expand = "side-project / 入力検証、操作を開く"
@@ -337,8 +337,8 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 		t.Fatal("expanded identifiers interrupted the saved activity entry", labels)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.SetSize(560, 460)
-	tt.Scroll(220, 350, 0, 48)
+	tt.SetSize(560, 320)
+	tt.Scroll(220, 250, 0, 48)
 	tt.Frame()
 	listScroll := a.managementScroll.Y
 	if listScroll <= 0 {
@@ -347,6 +347,8 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	if err := tt.Click(entry); err != nil {
 		t.Fatal(err)
 	}
+	// The session page is short enough to scroll only in a low window.
+	tt.SetSize(560, 460)
 	assertObservation := func() {
 		t.Helper()
 		at := demoClaudeSessionView().ObservedAt.Local()
@@ -474,11 +476,13 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	if !tt.Focused(savedTab) || !tt.HasText("コマンド") || tt.HasText(editLabel) || slices.Contains(tt.Texts(), "待機中") {
 		t.Fatal("switching back did not restore compact saved work", tt.Texts())
 	}
+	tt.SetSize(560, 320)
 	tt.Key(0, ui.KeyEscape)
 	if a.claudeTimelineSelection != nil || !tt.Focused(entry) || a.managementScroll.Y != listScroll {
 		t.Fatal("Escape did not restore the Claude Tool entry")
 	}
 	tt.Key(0, ui.KeyEnter)
+	tt.SetSize(560, 460)
 	if !tt.HasText("Claude の保存作業記録・架空データ") || !tt.HasText("コマンド") || tt.HasText(editLabel) {
 		t.Fatal("keyboard re-entry did not open compact saved work")
 	}
@@ -489,6 +493,7 @@ func TestClaudeFictionalTimelineRoute(t *testing.T) {
 	if !tt.HasText("この架空の例を表示できません") || tt.HasText("コマンド") {
 		t.Fatal("unavailable activity did not replace saved work")
 	}
+	tt.SetSize(560, 320)
 	if err := tt.Click(back); err != nil {
 		t.Fatal(err)
 	}
@@ -618,7 +623,7 @@ func TestClaudeFixtureSessionStatusCorrelation(t *testing.T) {
 func TestClaudeFixtureTimelineRetainsHerdrWhenCLIUnavailable(t *testing.T) {
 	a := New(false)
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.claudeSessionListDetailsOpen = true
 	at := demoClaudeObservedAt(2).Add(-time.Minute)
 	report := claudeFixtureSessionView(claudeFixtureRegistry{Report: claudemetadata.Report{State: "unavailable"}}, []claudeSessionDisplayRow{{
@@ -665,7 +670,7 @@ func TestClaudeMissingOrMismatchedHistoryKeepsSelectedRow(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			a := New(false)
 			a.setManagementTool("claude")
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			report := demoClaudeSessionView()
 			wanted := report.Rows[0]
 			report.fixtureActivity = func(japanese bool) claudeFixtureActivity {
@@ -720,7 +725,7 @@ func TestClaudeMissingOrMismatchedHistoryKeepsSelectedRow(t *testing.T) {
 func TestClaudeSavedSubagentsKeepTheirOwnRecords(t *testing.T) {
 	a := New(true)
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTesterWith(a.ManagementView, 360, 620, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true}})
 	if err := tt.Click("保存した作業記録を開く、side-project / 入力検証"); err != nil {
 		t.Fatal(err)
@@ -852,7 +857,7 @@ func TestClaudeSavedCompetingGrandchildClaimHidesOnlyDisputedBranch(t *testing.T
 	a := New(true)
 	defer a.Close()
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	report := demoClaudeSessionView()
 	report.fixtureActivity = func(japanese bool) claudeFixtureActivity {
 		fixture := demoClaudeFixtureActivity(japanese)
@@ -907,7 +912,7 @@ func TestClaudeFictionalTimelineReconcilesReplacement(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			a := New(false)
 			a.setManagementTool("claude")
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			tt := ui.NewTester(a.ManagementView, 560, 560)
 			for _, label := range []string{"Open saved activity · side-project / Input validation", scenario} {
 				if err := tt.Click(label); err != nil {
@@ -967,7 +972,7 @@ func TestClaudeFictionalTimelineReplacementWithoutMatchingProcess(t *testing.T) 
 	const entry = "Open saved activity · side-project / Input validation"
 	a := New(false)
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 560, 560)
 	if err := tt.Click(entry); err != nil {
 		t.Fatal(err)
@@ -1016,7 +1021,7 @@ func TestClaudeFictionalTimelineDiscardsUnboundSavedReplacement(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			a := New(false)
 			a.setManagementTool("claude")
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			tt := ui.NewTester(a.ManagementView, 560, 640)
 			for _, label := range []string{("Open saved activity" + testSeparator(a.Japanese) + "side-project / Input validation"), "side-project / Input validation / Show actions"} {
 				if err := tt.Click(label); err != nil {
@@ -1064,7 +1069,7 @@ func TestClaudeFictionalTimelineDismissedOnManagementTransition(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			a := New(false)
 			a.setManagementTool("claude")
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			tt := ui.NewTester(a.ManagementView, 560, 500)
 			if err := tt.Click(entry); err != nil {
 				t.Fatal(err)
@@ -1191,7 +1196,7 @@ func TestClaudeSavedEscapeUsesFocusedChild(t *testing.T) {
 	a := New(true)
 	a.ReturnOverview = func() { t.Error("Escape left management from an embedded activity") }
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTesterWith(a.ManagementView, 820, 1200, ui.TesterOptions{})
 	const children = "サブエージェント（2 件）"
 	const researchOpen = "仕様調査、操作を開く"

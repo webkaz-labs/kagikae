@@ -257,8 +257,8 @@ func TestProjectPinPreviewDoesNotAnnounceUnshownResult(t *testing.T) {
 	tt.Announcements()
 	receiveUpdate(t, updates)()
 	tt.Key(0, ui.KeyLeft)
-	if a.managementSection != managementTool || tt.HasText(a.text("pinPreviewReady")) {
-		t.Fatal("Tool tab did not replace Project")
+	if a.managementSection != managementAccount || tt.HasText(a.text("pinPreviewReady")) {
+		t.Fatal("Account tab did not replace Project")
 	}
 	if got := tt.Announcements(); len(got) != 0 {
 		t.Fatalf("announced a result the committed frame never showed: %q", got)
@@ -274,7 +274,7 @@ func TestProjectPinPreviewDiscardsLateResults(t *testing.T) {
 		{"target", func(a *App) { a.selectPinAccount("") }},
 		{"inventory", func(a *App) { a.replaceOverview(a.Accounts[:1]) }},
 		{"binding read", func(a *App) { a.readManagement() }},
-		{"tab", func(a *App) { a.setManagementSection(managementTool) }},
+		{"tab", func(a *App) { a.setManagementSection(managementSessions) }},
 		{"hidden", func(a *App) { a.HideManagement() }},
 		{"minimized", func(a *App) { a.DismissProjectPinPreview() }},
 		{"closed", func(a *App) { a.CloseManagement() }},

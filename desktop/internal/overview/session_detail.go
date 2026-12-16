@@ -52,7 +52,7 @@ func (a *App) selectedSession() (observedSession, bool) {
 }
 
 func (a *App) observedSessionByID(id sessionIdentity) (observedSession, bool) {
-	if id == (sessionIdentity{}) || a.closed || a.managementSection != managementTool || !a.managementIsCLI() || a.managementTool() != "codex" {
+	if id == (sessionIdentity{}) || a.closed || a.managementSection != managementSessions || !a.managementIsCLI() || a.managementTool() != "codex" {
 		return observedSession{}, false
 	}
 	if a.sessionSource == sessionSourceManaged && a.sessions != nil && id.threadID != "" {
@@ -103,7 +103,7 @@ func (a *App) closeSessionDetail() {
 	a.sessionDetailScroll = ui.ScrollState{}
 	a.sessionChildrenOpen = false
 	a.sessionIdentifiersOpen = false
-	a.managementFocusTarget = "managementTool"
+	a.managementFocusTarget = "managementSessions"
 }
 
 func (a *App) returnFromSessionDetail() {

@@ -256,7 +256,7 @@ func TestManagementDismissalRetainsCompletedSessionObservation(t *testing.T) {
 			a.Now = func() time.Time { return now }
 			a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
 			a.setSessionSource(observation.Source)
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			a.readSessions()
 			receiveUpdate(t, updates)()
 			tc.dismiss(a)
@@ -295,7 +295,7 @@ func TestManagementHideCancelsRefreshAndRetainsLastSessionObservation(t *testing
 	a.Now = func() time.Time { return observedAt.Add(time.Second) }
 	var waiting bool
 	a.SessionWaitChanged = func(value bool) { waiting = value }
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.readSessions()
 	receiveUpdate(t, updates)()
 	original, expiry := a.sessions, a.sessionExpiry
@@ -426,7 +426,7 @@ func TestSessionWaitSummaryOpensObservedRows(t *testing.T) {
 	}
 	a.sessionFilter = "thread-main"
 	panel.Key(0, ui.KeyEnter)
-	if opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.managementSection != managementTool || a.managementScope() != scope {
+	if opens != 1 || a.sessionLoading || sessionReads.Load() != 1 || a.managementSection != managementSessions || a.managementScope() != scope {
 		t.Fatal("waiting row triggered a read, changed observation scope or missed the session section")
 	}
 	management := ui.NewTester(a.ManagementView, 450, 900)
@@ -768,7 +768,7 @@ func TestSessionEmptyAndFailedObservationsStayDistinct(t *testing.T) {
 			a.Publish = func(fn func()) { updates <- fn }
 			a.readSessions()
 			receiveUpdate(t, updates)()
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			tt := ui.NewTester(a.ManagementView, 450, 1800)
 			label := "sessions:" + state
 			if state == "unavailable" {
@@ -808,7 +808,7 @@ func TestSessionManagementViews(t *testing.T) {
 				*a.sessions.Sessions[0].SessionID = "session-side"
 				*a.sessions.Sessions[0].CWD = "/fixture/side-project/a-long-directory-name/a-second-long-directory-name"
 				a.sessionState = "partial"
-				a.setManagementSection(managementTool)
+				a.setManagementSection(managementSessions)
 				view := func(c *ui.Context) {
 					ui.Column(c).Fill().Children(func() {
 						ui.Text(c, "Synthetic / 架空データ").Padding(8)
@@ -871,7 +871,7 @@ func TestSessionReadWarningAndDisclosureAtLargeText(t *testing.T) {
 	})
 	a.Publish = func(func()) {}
 	a.Japanese = true
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTesterWith(a.ManagementView, 360, 560, ui.TesterOptions{
 		Preferences: ui.Preferences{TextScale: 1.5, HighContrast: true, ReduceMotion: true},
 	})
@@ -916,7 +916,7 @@ func TestManagedSessionRelationshipsUseTheSelectedObservation(t *testing.T) {
 	observed, _ := time.Parse(time.RFC3339Nano, sessionsObservedAt)
 	now := observed.Add(time.Second)
 	a.Now = func() time.Time { return now }
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.readSessions()
 	select {
 	case publish := <-updates:
@@ -1087,7 +1087,7 @@ func TestManagedSubagentsWithoutDirectoryKeepDistinctVisibleIDs(t *testing.T) {
 		return runner.ReadResult{}, nil
 	})
 	a.Japanese = true
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.sessions = &sessionReport{State: "available", ObservedAt: a.Now(), Truncated: new(bool), Sessions: []sessionRow{
 		{ThreadID: "thread-main", Status: "idle"},
 		{ThreadID: first, ParentThreadID: "thread-main", Status: "idle"},
@@ -1189,7 +1189,7 @@ func TestProjectRefreshLeavesCurrentSessionObservationFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Now = func() time.Time { return observedAt.Add(time.Second) }
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.readSessions()
 	receiveUpdate(t, updates)()
 	if a.freshSessionWaitCount(a.Now()) == 0 {

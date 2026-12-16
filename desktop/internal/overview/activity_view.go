@@ -67,7 +67,7 @@ func (a *ActivityPreview) contentView(c *ui.Context, background ui.Color) {
 		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1.5)).Children(func() {
 			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 				if a.returnToTool != nil {
-					label := a.text("Back to Tool", "ツールに戻る")
+					label := a.text("Back to Existing sessions", "起動済みセッションに戻る")
 					actionButton(c.Key("activity-tool"), "back", label, false).Tooltip(label).FocusBind(&a.focusTarget, "activity-tool").OnClick(a.returnToTool)
 				}
 				if a.returnToSession != nil {

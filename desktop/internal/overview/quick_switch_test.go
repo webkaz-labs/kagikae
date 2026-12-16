@@ -1588,6 +1588,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 							a.quickSwitchTarget = nil
 							a.switchRestartAccount = "codex/side"
 							a.setManagementSection(managementAccount)
+							a.managementAccountDetail = true
 							view = a.ManagementView
 						case "result":
 							a.quickSwitchTarget = nil

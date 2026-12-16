@@ -32,7 +32,7 @@ func TestAppSettingsCopiesClaudeStatuslineForTheConnectedCLI(t *testing.T) {
 	a.Japanese = true
 	a.Reader.binary = "/fixture/it's $HOME/kae"
 	view := ui.NewTester(a.ManagementView, 360, 650)
-	openManagementTab(t, view, a, "managementApp")
+	openManagementTab(t, view, a, "managementSettings")
 	view.SetClipboard("existing")
 	setup := a.text("claudeStatuslineSettings")
 	copyLabel := a.text("claudeStatuslineCopy")
@@ -85,30 +85,21 @@ func TestManagementAccountChoiceIsExplicitAndInvalidatesPlan(t *testing.T) {
 	a.switchPlan = &switchOutcome{Target: switchTarget{Tool: "claude", Account: "main"}, Confirmed: true}
 	tt := ui.NewTester(a.ManagementView, 450, 1000)
 	openManagementTab(t, tt, a, "managementAccount")
-	if err := tt.Click("codex"); err != nil {
+	if a.ManagementAccount != "claude/main" || a.switchPlan == nil || !tt.HasText(a.text("accountsTableTitle")) {
+		t.Fatal("opening the Account section changed the selection or left its table")
+	}
+	for i := 0; i < 20 && !tt.Focused("codex main"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.ManagementAccount != "codex/main" || a.switchPlan != nil {
+		t.Fatal("keyboard choice did not select the row's account and invalidate the previous plan", a.ManagementAccount)
+	}
+	tt.Key(0, ui.KeyEscape)
+	a.switchPlan = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "main"}, Confirmed: true}
+	if err := tt.Click("codex side"); err != nil {
 		t.Fatal(err)
 	}
-	if a.ManagementAccount != "claude/main" || a.switchPlan != nil {
-		t.Fatal("tool choice selected an account or kept its previous plan")
-	}
-	if _, ok := a.switchTarget(); ok || !tt.HasText(a.text("accountNotRead")) {
-		t.Fatal("tool-only view became an execution target")
-	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Inspect account") {
-		t.Fatal("management has no keyboard-accessible account choice after tool choice")
-	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyHome)
-	tt.Key(0, ui.KeyEnter)
-	if a.ManagementAccount != "codex/main" {
-		t.Fatal("keyboard choice did not select the loaded main account", a.ManagementAccount)
-	}
-	a.switchPlan = &switchOutcome{Target: switchTarget{Tool: "codex", Account: "main"}, Confirmed: true}
-	tt.Frame()
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyEnd)
-	tt.Key(0, ui.KeyEnter)
 	if a.ManagementAccount != "codex/side" || a.switchPlan != nil {
 		t.Fatal("account choice did not change the inspection target and invalidate its preview")
 	}
@@ -118,9 +109,8 @@ func TestManagementAccountChoiceIsExplicitAndInvalidatesPlan(t *testing.T) {
 	if !ok || target.Tool != "codex" || target.Account != "side" || !saved {
 		t.Fatal("inspection, saved authentication and recorded global selection were conflated")
 	}
-	openManagementTab(t, tt, a, "managementTool")
 	if !tt.HasText(a.text("globalRecorded") + ": main") {
-		t.Fatal("inspection changed recorded global selection")
+		t.Fatal("inspection changed recorded global selection", tt.Texts())
 	}
 	if calls.Load() != 0 || a.switchApplying {
 		t.Fatal("navigation or Apply without a matching new preview invoked CLI IO")
@@ -139,10 +129,10 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 			a.ManagementTool = "codex"
 			tt := ui.NewTester(a.ManagementView, 360, 1000)
 			openManagementTab(t, tt, a, "managementAccount")
-			if err := tt.Click(a.text("chooseAccount")); err != nil {
-				t.Fatal(err)
+			if _, ok := a.switchTarget(); ok {
+				t.Fatal("the page chose an account before a row was")
 			}
-			if err := tt.Click(name); err != nil {
+			if err := tt.Click("codex " + name); err != nil {
 				t.Fatal(err)
 			}
 			if a.ManagementAccount != "codex/"+name || !tt.HasText(a.text("switchNameUnsupported")) {
@@ -150,6 +140,9 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 			}
 			if _, ok := a.switchTarget(); ok {
 				t.Fatal("account choice bypassed the existing switch eligibility")
+			}
+			if tt.HasText(a.quickSwitchActionLabel(switchTarget{Tool: "codex", Account: name})) {
+				t.Fatal("the row offered a switch the Overview row would not")
 			}
 			a.previewSwitch()
 			a.applySwitch()
@@ -174,8 +167,8 @@ func TestManagementAccountChoicePreservesEligibility(t *testing.T) {
 			}
 			tt := ui.NewTester(a.ManagementView, 360, 1000)
 			openManagementTab(t, tt, a, "managementAccount")
-			if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Inspect account"); ok {
-				t.Fatal("account choice offered absent or synthetic inventory")
+			if tt.HasText(a.text("switchPreview")) {
+				t.Fatal("the page offered a switch preview for absent or synthetic inventory")
 			}
 			if _, ok := a.switchTarget(); ok {
 				t.Fatal("absent or synthetic inventory became an execution target")
@@ -213,18 +206,13 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					}
 					tt := ui.NewTesterWith(view, width, 1000, ui.TesterOptions{Dark: dark})
 					openManagementTab(t, tt, a, "managementAccount")
-					choice, ok := tt.AccessByRole(ui.RolePopUpButton, a.text("inspectAccount"))
-					if !ok || !choice.Focusable || choice.Value != a.text("chooseAccount") || choice.Bounds.X < 0 || choice.Bounds.X+choice.Bounds.W > float32(width)+1 {
-						t.Fatal("account choice is missing, not focusable or overflows narrow management", choice)
+					choice, ok := tt.AccessByRole(ui.RoleButton, "codex side")
+					if !ok || !choice.Focusable || choice.Checked || choice.Bounds.X < 0 || choice.Bounds.X+choice.Bounds.W > float32(width)+1 {
+						t.Fatal("the row's account choice is missing, not focusable or overflows narrow management", choice)
 					}
-					if choice.Bounds.W > float32(width)*.8 {
-						t.Fatal("account choice stretched across the content", choice.Bounds)
-					}
-					if err := tt.Click(a.text("chooseAccount")); err != nil {
+					if err := tt.Click("codex side"); err != nil {
 						t.Fatal(err)
 					}
-					tt.Key(0, ui.KeyEnd)
-					tt.Key(0, ui.KeySpace)
 					if a.ManagementAccount != "codex/side" {
 						t.Fatal("localized account choice failed or overwrote recorded global account")
 					}
@@ -246,7 +234,6 @@ func TestManagementAccountChoiceViews(t *testing.T) {
 					if node, ok := tt.AccessByRole(ui.RoleDisclosure, details); !ok || !node.Expanded || !tt.HasText(stamp) || !tt.HasText(savedLabel) {
 						t.Fatal("expanded credential details omitted the check time", node)
 					}
-					openManagementTab(t, tt, a, "managementTool")
 					if !tt.HasText(a.text("globalRecorded") + ": main") {
 						t.Fatal("localized account choice overwrote recorded selection")
 					}
@@ -283,25 +270,22 @@ func TestManagementAccountGrid(t *testing.T) {
 		view.SetSize(size.width, size.height)
 		view.SetPreferences(ui.Preferences{TextScale: size.scale, ReduceMotion: true})
 		view.Frame()
-		target, ok := view.AccessByRole(ui.RoleGroup, a.text("inspectAccount"))
+		table, hasTable := view.AccessByRole(ui.RoleGroup, a.text("accountsTableTitle"))
 		operation, found := view.AccessByRole(ui.RoleGroup, fmt.Sprintf(a.text("switchTitleTarget"), "codex / side"))
-		left, right := target.Bounds, operation.Bounds
-		if !ok || !found || left.W <= 0 || right.W <= 0 {
-			t.Fatalf("%+v: missing target or operation group", size)
+		right := operation.Bounds
+		if !found || right.W <= 0 || hasTable != size.paired {
+			t.Fatalf("%+v: missing operation group, or the table shown=%v", size, hasTable)
 		}
-		if size.paired {
-			if right.X <= left.X+left.W || left.Y != right.Y || left.W != right.W {
-				t.Fatalf("%+v: groups do not share equal columns: %v / %v", size, left, right)
-			}
-		} else if left.X != right.X || right.Y < left.Y+left.H {
-			t.Fatalf("%+v: expected stacked groups: %v / %v", size, left, right)
+		if size.paired && right.X <= table.Bounds.X+table.Bounds.W {
+			t.Fatalf("%+v: the details are not beside the table: %v / %v", size, table.Bounds, right)
 		}
+		// The details lead with the account's heading and quota; the switch
+		// preview follows within the details.
 		preview := a.text("switchPreview")
 		button, ok := view.AccessByRole(ui.RoleButton, preview)
 		rect, drawn := view.Find(preview)
-		if !ok || !button.Focusable || button.Disabled || button.Offscreen || !drawn || rect.X < right.X ||
-			rect.X+rect.W > right.X+right.W || rect.Y+rect.H > float32(size.height) {
-			t.Fatalf("%+v: preview is not fully available in the operation group: %+v / %v", size, button, rect)
+		if !ok || !button.Focusable || button.Disabled || !drawn || rect.X < right.X || rect.X+rect.W > right.X+right.W {
+			t.Fatalf("%+v: preview is not available in the operation group: %+v / %v", size, button, rect)
 		}
 		if a.ManagementAccount != "codex/side" || calls.Load() != 0 {
 			t.Fatal("reflow changed the selection or issued a request")
@@ -412,11 +396,11 @@ func TestOverviewAccountsPaletteNavigation(t *testing.T) {
 			}
 			management := ui.NewTesterWith(a.ManagementView, width, height, options)
 			tab, ok := management.AccessByRole(ui.RoleTab, a.text("managementAccount"))
-			if !ok || !tab.Selected || !tab.Focused {
-				t.Fatal("Accounts did not select and focus the Account tab", tab)
+			if !ok || !tab.Selected {
+				t.Fatal("Accounts did not select the Account tab", tab)
 			}
-			choice, ok := management.AccessByRole(ui.RolePopUpButton, a.text("inspectAccount"))
-			if !ok || choice.Value != "main" || a.managementLoading || calls.Load() != 0 {
+			choice, ok := management.AccessByRole(ui.RoleButton, "claude main")
+			if !ok || !choice.Checked || !choice.Focused || a.managementLoading || calls.Load() != 0 {
 				t.Fatal("Accounts did not show the selected account without starting a read", choice)
 			}
 			management.Key(0, ui.KeyEscape)
@@ -445,62 +429,46 @@ func TestOverviewAccountsEmptySearchRequiresExplicitPick(t *testing.T) {
 	if _, ok := a.switchTarget(); ok || management.HasText(a.text("switchPreview")) || a.ManagementAccount != "" {
 		t.Fatal("empty search reused the previous management account")
 	}
-	if err := management.Click("claude"); err != nil {
+	if row, ok := management.AccessByRole(ui.RoleButton, "codex side"); !ok || row.Checked {
+		t.Fatal("the table marks an account nobody chose", row)
+	}
+	if err := management.Click("claude side"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := a.switchTarget(); ok {
-		t.Fatal("provider selection chose an account")
-	}
-	if err := management.Click(a.text("chooseAccount")); err != nil {
-		t.Fatal(err)
-	}
-	management.Key(0, ui.KeyEnd)
-	management.Key(0, ui.KeyEnter)
 	if a.ManagementAccount != "claude/side" || calls.Load() != 0 {
 		t.Fatal("explicit pick failed or invoked IO", a.ManagementAccount, calls.Load())
 	}
 }
 
-func TestManagementRefreshRemovesFocusedProvider(t *testing.T) {
+func TestManagementRefreshRemovesFocusedAccount(t *testing.T) {
 	for _, tc := range []struct {
-		tool, fallback          string
-		focusDetails, removeAll bool
+		removed, fallback string
+		removeTool        bool
 	}{
-		{"cursor", "claude", false, true},
-		{"cursor", "claude", true, true},
-		{"claude", "claude", true, false},
-		{"codex", "codex", true, false},
-		{"codex", "claude", true, true},
+		{"cursor/main", "claude/main", true},
+		{"claude/main", "claude/side", false},
+		{"codex/main", "codex/side", false},
+		{"codex/main", "claude/main", true},
 	} {
-		t.Run(fmt.Sprintf("%s-to-%s/details=%v", tc.tool, tc.fallback, tc.focusDetails), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s-to-%s", tc.removed, tc.fallback), func(t *testing.T) {
 			a, calls := managementNavigationFixture(t)
-			a.SetManagementAccount("claude/main")
-			if tc.focusDetails {
-				a.SetManagementAccount(tc.tool + "/main")
-				a.accountObservedAt = testNow
-				for i := range a.Accounts {
-					a.Accounts[i].Credential = "ok"
-				}
-			}
 			a.setManagementSection(managementAccount)
-			view := ui.NewTester(a.ManagementView, 560, 650)
-			label := tc.tool
-			if tc.focusDetails {
-				label = a.text("accountCheckDetails")
+			view := ui.NewTester(a.ManagementView, 820, 650)
+			label := strings.Replace(tc.removed, "/", " ", 1)
+			if err := view.Click(label); err != nil || !view.Focused(label) || a.ManagementAccount != tc.removed {
+				t.Fatal("could not select", label, err)
 			}
-			if err := view.Click(label); err != nil || !view.Focused(label) {
-				t.Fatal("could not focus", label, err)
-			}
-			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return row.Tool == tc.tool && (tc.removeAll || row.Name == "main") })
+			tool, name, _ := strings.Cut(tc.removed, "/")
+			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return row.Tool == tool && (tc.removeTool || row.Name == name) })
 			a.reconcile()
 			view.Frame()
-			provider, ok := view.AccessByRole(ui.RoleButton, tc.fallback)
-			if !ok || !provider.Checked || !provider.Focused || a.ManagementAccount != "" {
-				t.Fatalf("replacement provider selected=%v focused=%v tool=%q account=%q focus=%q", provider.Checked, provider.Focused, a.ManagementTool, a.ManagementAccount, a.managementFocusTarget)
+			fallback := strings.Replace(tc.fallback, "/", " ", 1)
+			row, ok := view.AccessByRole(ui.RoleButton, fallback)
+			if !ok || row.Checked || !row.Focused || a.ManagementAccount != "" {
+				t.Fatalf("fallback row checked=%v focused=%v account=%q focus=%q", row.Checked, row.Focused, a.ManagementAccount, a.managementFocusTarget)
 			}
-			view.Key(0, ui.KeyTab)
-			if !view.Focused(a.text("inspectAccount")) || !view.HasText(a.text("chooseAccount")) {
-				t.Fatal("replacement provider lacks a reachable neutral account picker")
+			if !view.HasText(a.text("accountChooseRow")) {
+				t.Fatal("the details did not ask for a new choice", view.Texts())
 			}
 			if _, ok := a.switchTarget(); ok || calls.Load() != 0 {
 				t.Fatal("inventory replacement enabled a stale switch or invoked IO")
@@ -509,7 +477,7 @@ func TestManagementRefreshRemovesFocusedProvider(t *testing.T) {
 	}
 }
 
-func TestToolSelectionAndSessionOrderFollowEntry(t *testing.T) {
+func TestSessionsLeaveTheGlobalSelectionToAccountDetails(t *testing.T) {
 	for _, connected := range []bool{false, true} {
 		t.Run(fmt.Sprintf("connected=%v", connected), func(t *testing.T) {
 			a := testApp()
@@ -517,22 +485,21 @@ func TestToolSelectionAndSessionOrderFollowEntry(t *testing.T) {
 				a, _ = managementNavigationFixture(t)
 			}
 			a.setManagementTool("codex")
-			a.setManagementSection(managementTool)
+			for _, origin := range []string{"", "sessions-open"} {
+				a.setManagementSection(managementSessions)
+				a.managementOrigin = origin
+				tt := ui.NewTester(a.ManagementView, 820, 650)
+				if !hasPanelHeading(tt, a.text("sessionsTitle")) || tt.HasText(a.text("globalRecorded")+": main") || tt.HasText(a.text("directories")) {
+					t.Fatal("the session page lost its list or kept the global selection or tool directories", origin, tt.Texts())
+				}
+			}
+			a.SetManagementAccount("codex/main")
+			a.setManagementSection(managementAccount)
 			tt := ui.NewTester(a.ManagementView, 820, 650)
+			heading, headed := tt.AccessByRole(ui.RoleHeading, "codex main")
 			global, found := tt.Find(a.text("globalRecorded") + ": main")
-			sessions, ok := tt.Find(a.text("sessionsTitle"))
-			if !found || !ok || global.Y+global.H > sessions.Y {
-				t.Fatal("recorded selection must precede sessions", global, sessions)
-			}
-			if !connected && !tt.HasText(a.text("directoryUnconnected")) {
-				t.Fatal("the missing Codex directory fixture must stay visible with details collapsed")
-			}
-			a.managementOrigin = "sessions-open"
-			tt.Frame()
-			global, found = tt.Find(a.text("globalRecorded") + ": main")
-			sessions, ok = tt.Find(a.text("sessionsTitle"))
-			if !found || !ok || sessions.Y+sessions.H > global.Y {
-				t.Fatal("entering from Sessions must put session information first", sessions, global)
+			if !headed || !found || global.Y < heading.Bounds.Y {
+				t.Fatal("the account's details do not state the tool's recorded global selection under its heading", tt.Texts())
 			}
 		})
 	}
@@ -557,22 +524,25 @@ func TestManagementNavigationViews(t *testing.T) {
 					if _, ok := tt.AccessByRole(ui.RoleTabPanel, a.text("managementProject")); !ok {
 						t.Fatal("active section has no labelled tab panel")
 					}
-					for _, key := range []string{"managementAccount", "managementTool", "managementProject", "managementApp"} {
+					for _, key := range []string{"managementAccount", "managementSessions", "managementProject", "managementSettings"} {
 						tab, ok := tt.AccessByRole(ui.RoleTab, a.text(key))
 						if !ok || !tab.Focusable || tab.Selected != (key == "managementProject") || tab.Bounds.X < 0 || tab.Bounds.X+tab.Bounds.W > float32(width) {
 							t.Fatalf("%s is not a visible management choice with the expected selection: %+v", key, tab)
 						}
 					}
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), name+"-top", tt.Image())
-					openManagementTab(t, tt, a, "managementApp")
+					openManagementTab(t, tt, a, "managementSettings")
 					location, ok := tt.Find(a.text("settingsLocation"))
 					if !ok || location.Y < 0 || location.Y+location.H >= float32(height) {
 						t.Fatal("kae location heading is outside the App tab's initial viewport", location)
 					}
 					writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), name+"-locations", tt.Image())
-					openManagementTab(t, tt, a, "managementTool")
-					if !tt.HasText(a.text("directories")) || tt.HasText(a.text("settingsLocation")) {
-						t.Fatal("tool directories and kae location share an owner")
+					if !tt.HasText(a.text("directories")) {
+						t.Fatal("Settings lost the tool directories beside kae's location")
+					}
+					openManagementTab(t, tt, a, "managementSessions")
+					if tt.HasText(a.text("directories")) || tt.HasText(a.text("settingsLocation")) {
+						t.Fatal("the session page kept a location that Settings shows")
 					}
 					if calls.Load() != 0 {
 						t.Fatal("opening or scrolling invoked IO")
@@ -735,8 +705,11 @@ func TestManagementProjectBoundAccountRoute(t *testing.T) {
 	if a.managementSection != managementAccount || a.ManagementAccount != "codex/main" || !tt.Focused(back) {
 		t.Fatal("holding Enter did not open just the exact account and focus Back")
 	}
-	if tt.HasText(snapshot.InventoryDir) || tt.HasText("claude / alt") || snapshot.Scope != scope {
-		t.Fatal("Account showed Project inventory or relabeled its scope")
+	// The details list the projects bound to the account, not the Project
+	// page's reading.
+	if tt.HasText(a.text("inventoryContext")+": "+snapshot.InventoryDir) || tt.HasText("claude / alt") || snapshot.Scope != scope ||
+		!tt.HasText(pin.Directory) {
+		t.Fatal("Account showed Project inventory, relabeled its scope or lost the account's bound project")
 	}
 	tt.KeyDown(ui.KeySpace)
 	tt.KeyRepeat(0, ui.KeySpace)
@@ -782,8 +755,8 @@ func TestManagementPlacePathsCanBeCopiedWithoutEditingOrIO(t *testing.T) {
 				a.Japanese = japanese
 				path := "/code/side-project/" + strings.Repeat("long-directory-component/", 5) + "side-project/config.json"
 				a.management.Places = []place{{Group: "tool", Kind: "config", Path: path, Exists: true}}
-				tt := ui.NewTester(a.ManagementView, width, 900)
-				openManagementTab(t, tt, a, "managementTool")
+				tt := ui.NewTester(a.ManagementView, width, 2600)
+				openManagementTab(t, tt, a, "managementSettings")
 				if tt.HasText(path) {
 					t.Fatal("long location path should be behind the reading details disclosure")
 				}
@@ -834,7 +807,7 @@ func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
 			}
 			account := a.text("managementAccount")
 			accountTab, ok := tt.AccessByRole(ui.RoleTab, account)
-			toolTab, toolOK := tt.AccessByRole(ui.RoleTab, a.text("managementTool"))
+			toolTab, toolOK := tt.AccessByRole(ui.RoleTab, a.text("managementProject"))
 			panel, panelOK := tt.AccessByRole(ui.RoleTabPanel, account)
 			if !ok || !toolOK || !panelOK {
 				t.Fatal("missing management navigation", accountTab, toolTab, panel)
@@ -857,11 +830,11 @@ func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
 				section managementSection
 				label   string
 			}{
-				{tc.next, managementTool, "managementTool"},
 				{tc.next, managementProject, "managementProject"},
-				{ui.KeyEnd, managementApp, "managementApp"},
+				{tc.next, managementSessions, "managementSessions"},
+				{ui.KeyEnd, managementSettings, "managementSettings"},
 				{ui.KeyHome, managementAccount, "managementAccount"},
-				{tc.previous, managementApp, "managementApp"},
+				{tc.previous, managementSettings, "managementSettings"},
 			} {
 				tt.Key(0, step.key)
 				if a.managementSection != step.section || !tt.Focused(a.text(step.label)) {
@@ -876,12 +849,23 @@ func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
 	}
 }
 
+// TestManagementPurposeEntry is the table of Management's entries: where each
+// lands, what holds focus there and where focus returns in Overview.
 func TestManagementPurposeEntry(t *testing.T) {
-	for _, width := range []int{360, 560} {
-		for _, entry := range []struct{ origin, action, heading string }{
-			{"settings", "system", "managementAppSettings"},
-			{"sessions-open", "sessionsRead", "sessionsAction"},
-			{"manage", "refreshProject", "management"},
+	for _, width := range []int{360, 560, 820} {
+		for _, entry := range []struct {
+			origin, action, heading string
+			// focused says the action holds focus on arrival; back is the
+			// Overview focus key after the return.
+			focused bool
+			back    string
+		}{
+			{"settings", "system", "managementSettings", true, "settings"},
+			{"sessions-open", "sessionsRead", "sessionsAction", false, "sessions-open"},
+			{"manage", "refreshProject", "management", false, paletteButtonKey},
+			{"accounts-open", "codex side", "management", true, paletteButtonKey},
+			{"detail-manage", "codex side", "management", true, "detail-manage"},
+			{"operation", "switchApplying", "management", false, ""},
 		} {
 			origin := entry.origin
 			t.Run(fmt.Sprintf("%s/%d", origin, width), func(t *testing.T) {
@@ -889,6 +873,7 @@ func TestManagementPurposeEntry(t *testing.T) {
 				a.Japanese = true
 				a.Manage = func() {}
 				a.ReturnOverview = func() {}
+				a.selected = "codex/side"
 				switch origin {
 				case "settings":
 					a.requestAppSettings()
@@ -897,17 +882,34 @@ func TestManagementPurposeEntry(t *testing.T) {
 					a.requestSessions()
 				case "manage":
 					a.requestManagement(managementProject)
+				case "accounts-open":
+					a.requestManagement(managementAccount)
+				case "detail-manage":
+					a.requestManagementFor(managementAccount, "codex/side", "detail-manage")
+				case "operation":
+					a.switchApplying = true
+					a.switchRunningTarget = switchTarget{Tool: "codex", Account: "side"}
+					a.ShowManagementOperation()
 				}
 				tt := ui.NewTesterWith(a.ManagementView, width, 500, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1.5}})
+				// Enlarged text replaces the navigation rail with tabs, so the
+				// heading names the entry's destination.
 				if _, ok := tt.AccessByRole(ui.RoleHeading, a.text(entry.heading)); !ok {
-					t.Fatal("entry did not expose the destination as its heading")
+					t.Fatal("entry did not expose the destination as its heading", a.text(entry.heading))
 				}
-				node, ok := tt.Access(a.text(entry.action))
+				action := a.text(entry.action)
+				if action == "" {
+					action = entry.action
+				}
+				node, ok := tt.Access(action)
 				if !ok || node.Offscreen || node.Bounds.Y+node.Bounds.H > 500 || calls.Load() != 0 {
 					t.Fatal("entry action is outside the initial viewport or started a read", node)
 				}
-				if origin == "settings" && !tt.Focused(a.text("system")) {
-					t.Fatal("opening Settings did not focus its current appearance")
+				if entry.focused && !tt.Focused(action) {
+					t.Fatalf("%s did not focus %q", origin, action)
+				}
+				if a.ManagementAccount != "codex/side" && origin != "sessions-open" {
+					t.Fatal("the entry did not open the account selected in Overview", a.ManagementAccount)
 				}
 				t.Logf("%s width=%d action y=%.1f bottom=%.1f", origin, width, node.Bounds.Y, node.Bounds.Y+node.Bounds.H)
 				writeTestPNG(t, os.Getenv("KAE_MANAGEMENT_NAVIGATION_RENDER_DIR"), fmt.Sprintf("%s-%d", origin, width), tt.Image())
@@ -919,6 +921,16 @@ func TestManagementPurposeEntry(t *testing.T) {
 					if !tt.Focused(a.text(entry.action)) || calls.Load() != 0 {
 						t.Fatal("Tab did not reach the explicit read action without reading")
 					}
+				}
+				if origin == "accounts-open" && !tt.Focused("codex side") {
+					t.Fatal("Accounts did not focus the selected account's row")
+				}
+				if origin == "operation" {
+					return
+				}
+				a.RestoreManagementFocus()
+				if a.focusTarget != entry.back {
+					t.Fatalf("return focused %q, want %q", a.focusTarget, entry.back)
 				}
 			})
 		}

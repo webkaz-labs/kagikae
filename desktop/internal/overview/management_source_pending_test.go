@@ -43,7 +43,7 @@ func TestConnectedManagementDoesNotFallBackToDemoBeforeFirstReading(t *testing.T
 				t.Fatal("connected source was not retained before a successful reading")
 			}
 
-			a.setManagementSection(managementApp)
+			a.setManagementSection(managementSettings)
 			tt := ui.NewTester(a.ManagementView, 450, 650)
 			if !a.managementLoading || !tt.HasText(a.text("readingManagement")) {
 				t.Fatal("App settings did not automatically load CLI locations")
@@ -61,7 +61,7 @@ func TestConnectedManagementDoesNotFallBackToDemoBeforeFirstReading(t *testing.T
 			}
 			receiveUpdate(t, published)()
 			tt.Frame()
-			for _, section := range []string{"managementApp", "managementProject", "managementTool"} {
+			for _, section := range []string{"managementSessions", "managementProject", "managementSettings"} {
 				openManagementTab(t, tt, a, section)
 				for _, fixture := range []string{"~/code/side-project", "~/.config/kagikae/config.toml", "~/.claude/projects/-code-side-project"} {
 					if tt.HasText(fixture) {
@@ -103,7 +103,7 @@ func TestPendingConnectedSettingsShowCLIAsOverviewSource(t *testing.T) {
 	a := testApp()
 	a.ConfigureOverview(reader)
 	tt := ui.NewTester(a.ManagementView, 450, 650)
-	openManagementTab(t, tt, a, "managementApp")
+	openManagementTab(t, tt, a, "managementSettings")
 	if !tt.HasText(a.text("overviewSource")) || !tt.HasText(a.text("liveCompact")) || tt.HasText(a.text("demoCompact")) {
 		t.Fatal("management settings contradicted the pending CLI overview source", tt.Texts())
 	}
@@ -131,16 +131,18 @@ func TestManagementProjectUsesSelectedToolAfterOpeningApp(t *testing.T) {
 	t.Cleanup(a.Close)
 	a.requestAppSettings()
 	tt := ui.NewTester(a.ManagementView, 820, 650)
-	receiveUpdate(t, updates)()
-	tt.Frame()
-	a.requestManagement(managementProject)
-	tt.Frame()
 	if a.ManagementAccount != a.selected || a.managementTool() != "claude" {
-		t.Fatal("opening Project after App did not inherit the selected overview account and tool")
+		t.Fatal("opening Settings did not inherit the selected overview account and tool")
 	}
 	receiveUpdate(t, updates)()
+	tt.Frame()
 	if locationDir != project {
 		t.Fatalf("Tool places used %q, want selected project %q", locationDir, project)
+	}
+	a.requestManagement(managementProject)
+	tt.Frame()
+	if a.ManagementAccount != a.selected || a.managementTool() != "claude" || a.managementLoading {
+		t.Fatal("opening Project after Settings did not keep the account, tool and same-scope reading")
 	}
 }
 
@@ -150,9 +152,9 @@ func TestManagementActivationRetriesEachTabAndKeepsPriorMetadata(t *testing.T) {
 		name    string
 		group   string
 	}{
-		{managementApp, "app", "kae"},
+		{managementSettings, "settings", "kae"},
 		{managementProject, "project", "pin"},
-		{managementTool, "tool", "claude"},
+		{managementSettings, "places", "claude"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -195,17 +197,15 @@ func TestManagementActivationRetriesEachTabAndKeepsPriorMetadata(t *testing.T) {
 				t.Helper()
 				receiveUpdate(t, updates)()
 				view.Frame()
-				want := []string{"pin", "kae"}
-				if tc.section != managementApp {
-					want = append(want, "claude")
-				}
+				// Settings and Project both read the selected directory's tool places.
+				want := []string{"pin", "kae", "claude"}
 				if !slices.Equal(calls, want) {
 					t.Fatalf("read groups = %v, want %v", calls, want)
 				}
 				calls = nil
 			}
 			reading := func() *managementResult {
-				if tc.section == managementApp {
+				if tc.section == managementSettings {
 					return a.appManagementReading()
 				}
 				return a.management

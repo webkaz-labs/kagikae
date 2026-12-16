@@ -81,9 +81,10 @@ func TestResidentClaudeParentSharesConnectedManagement(t *testing.T) {
 	if err := view.Click("claude"); err != nil {
 		t.Fatal(err)
 	}
+	// The tool places sit in Settings; the session page keeps the status.
 	if !view.HasText(a.text("claudeParentSource")) || !view.HasText(a.text("claudeStatusBusy")) ||
-		!view.HasText(a.text("projectPlacesNeedDirectory")) || view.HasText(a.text("claudeSessionsUnavailable")) {
-		t.Fatal("resident Claude lost its status or location controls", view.Texts())
+		view.HasText(a.text("projectPlacesNeedDirectory")) || view.HasText(a.text("claudeSessionsUnavailable")) {
+		t.Fatal("resident Claude lost its status controls or kept the tool places", view.Texts())
 	}
 	openManagementTab(t, view, a, "claudeParentSelect")
 	if a.claudeParentRead != nil {
@@ -186,7 +187,7 @@ func testResidentClaudeParentDismissedOnDemoSelection(t *testing.T, connected bo
 		}
 	}
 	a.setManagementTool("claude")
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	selection := claudeactivity.FileSelection{
 		ConfigRoot: "/fixture/config", ProjectComponent: "fictional",
 		SessionID: "20000000-0000-4000-8000-000000000001", LaunchCWD: "/fixture/project",

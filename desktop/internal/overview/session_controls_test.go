@@ -24,7 +24,7 @@ func TestManagedSessionReadDisclosure(t *testing.T) {
 		return runner.ReadResult{Stdout: []byte(partial)}, nil
 	})
 	a.Publish = func(fn func()) { updates <- fn }
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 450, 1400)
 	read, actions, warning := a.text("sessionsRead"), a.sessionActionsLabel(), a.text("sessionsConnectionWarning")
 	if !tt.HasText(warning) || tt.HasText(actions) {
@@ -92,7 +92,7 @@ func TestManagedSessionControlsAtLargeText(t *testing.T) {
 				return runner.ReadResult{}, errRead
 			})
 			a.Japanese = japanese
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			path := "/code/main/side-project"
 			truncated := true
 			a.sessions = &sessionReport{ObservedAt: testNow, State: "partial", Truncated: &truncated, Sessions: []sessionRow{{ThreadID: "main-123456789abc", CWD: &path, Status: "active", ActiveFlags: []string{"waiting_on_approval"}}, {ThreadID: "side-thread", Status: "idle"}}}

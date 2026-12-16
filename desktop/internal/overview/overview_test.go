@@ -957,8 +957,8 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 				details string
 				texts   []string
 			}{
-				{"managementAccount", "", []string{a.text("managementDemo"), a.authBadge(a.Accounts[1])}},
-				{"managementTool", "directories", []string{a.text("globalRecorded") + ": main", a.text("definitionUnconnected")}},
+				{"managementAccount", "", []string{a.text("managementDemo"), a.authBadge(a.Accounts[1]), a.text("globalRecorded") + ": main"}},
+				{"managementSessions", "", []string{a.text("sessionsTitle")}},
 				{"managementProject", "", []string{
 					"~/code/side-project", "claude / side", "shared", "isolated",
 					map[bool]string{false: "No store", true: "保存先なし"}[japanese],
@@ -966,7 +966,7 @@ func TestManagementFixtureAndLiveAttribution(t *testing.T) {
 					"~/.local/share/kagikae/isolation/demo-side/claude/shared",
 					"~/.local/share/kagikae/isolation/demo-main/claude/isolated/main/config",
 				}},
-				{"managementApp", "settingsLocation", []string{"~/.config/kagikae/config.toml"}},
+				{"managementSettings", "settingsLocation", []string{"~/.config/kagikae/config.toml", a.text("definitionUnconnected")}},
 			} {
 				openManagementTab(t, mt, a, section.label)
 				if section.details != "" {
@@ -1025,7 +1025,7 @@ func TestInlineAppearanceAndCompactAccountVisibility(t *testing.T) {
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	if !settingsOpened || a.managementSection != managementApp {
+	if !settingsOpened || a.managementSection != managementSettings {
 		t.Fatal("overview settings did not open app management")
 	}
 	mt := ui.NewTester(a.ManagementView, 450, 500)

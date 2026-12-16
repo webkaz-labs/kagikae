@@ -117,7 +117,7 @@ func (a *App) canOpenClaudeParent(binding *claudeParentBinding) bool {
 	return binding != nil && a.claudeParentBinding == binding && a.claudeParentWorker == nil && a.claudeChildWorker == nil && a.claudeParentRead == nil &&
 		a.claudeParentRowOpen && binding.read != nil && a.Publish != nil && !a.closed && !a.mutationRunning() &&
 		(a.standaloneClaudeParent() || a.connectedClaudeParent()) &&
-		a.managementSection == managementTool && a.managementTool() == "claude"
+		a.managementSection == managementSessions && a.managementTool() == "claude"
 }
 
 func (a *App) openClaudeParent(binding *claudeParentBinding) {

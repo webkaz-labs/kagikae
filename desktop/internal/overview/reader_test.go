@@ -483,7 +483,8 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if !tt.HasText("side") {
 		t.Fatal("inspected account is missing")
 	}
-	openManagementTab(t, tt, a, "managementTool")
+	// The details state the tool's recorded global selection beside the
+	// inspected account.
 	if a.managementLoading || !tt.HasText(a.text("globalRecorded")+": main") || tt.HasText(a.text("scopeExplanation")) {
 		t.Fatal("inspection lost the independent global selection, context or fetched CLI")
 	}
@@ -503,12 +504,8 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	}
 	a.setManagementTool("codex")
 	tt.Frame()
-	if !tt.HasText(a.text("globalRecorded")+": main") || a.managementLoading {
-		t.Fatal("global selection depended on the inspected account's tool")
-	}
-	openManagementTab(t, tt, a, "managementAccount")
-	if !tt.HasText(a.text("accountNotRead")) {
-		t.Fatal("another tool inherited the original account")
+	if !tt.HasText(a.text("globalRecorded")+": main") || a.managementLoading || a.ManagementAccount != "claude/side" {
+		t.Fatal("the session or places tool changed the inspected account or its global selection")
 	}
 	a.setManagementTool("claude")
 	openManagementTab(t, tt, a, "managementProject")
@@ -529,10 +526,10 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 		t.Fatal("Enter did not start reading the selected project while preserving focus and the previous inventory")
 	}
 	generation := a.managementGeneration
-	openManagementTab(t, tt, a, "managementTool")
+	openManagementTab(t, tt, a, "managementSettings")
 	openManagementTab(t, tt, a, "managementProject")
 	if !a.managementLoading || a.managementGeneration != generation {
-		t.Fatal("Project and Tool did not share the pending read for the same scope")
+		t.Fatal("Project and Settings did not share the pending read for the same scope")
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
@@ -560,7 +557,9 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 			t.Fatalf("live management omitted %q", text)
 		}
 	}
-	openManagementTab(t, tt, a, "managementTool")
+	// The tool places sit in Settings, below the app's own settings.
+	tt.SetSize(820, 1600)
+	openManagementTab(t, tt, a, "managementSettings")
 	label := a.text("toolReadingDetails")
 	placePath := filepath.Join(root, "side-project", ".claude")
 	scope := a.text("resultScope") + ": claude/side / " + a.Project
@@ -581,7 +580,7 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if tt.HasText(placePath) || !tt.Focused(label) {
 		t.Fatal("Escape did not collapse reading details and return focus to its disclosure")
 	}
-	openManagementTab(t, tt, a, "managementApp")
+	openManagementTab(t, tt, a, "managementSettings")
 	if tt.HasText(filepath.Join(root, "config-directory")) {
 		t.Fatal("app exposed its configuration directory before disclosure")
 	}
@@ -591,11 +590,10 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 	if !tt.HasText(filepath.Join(root, "config-directory")) {
 		t.Fatal("app omitted its configuration directory")
 	}
-	openManagementTab(t, tt, a, "managementTool")
 	a.SetManagementAccount("claude/main")
 	tt.Frame()
 	if !a.managementLoading || !tt.HasText(a.text("oldScope")) || !tt.HasText(scope) || !tt.HasText(at) {
-		t.Fatal("changing the account in the same project did not revalidate the retained Tool reading")
+		t.Fatal("changing the account in the same project did not revalidate the retained places reading")
 	}
 	receiveUpdate(t, updates)()
 	tt.Frame()
@@ -760,7 +758,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	if !tt.HasText("claude / side") {
 		t.Fatal("tool-only view lost unknown attribution or CLI binding")
 	}
-	openManagementTab(t, tt, a, "managementApp")
+	openManagementTab(t, tt, a, "managementSettings")
 	if !tt.HasText(a.text("sourceChoiceDemo")) || !tt.HasText(a.text("liveCompact")) {
 		t.Fatal("App settings should distinguish demo quota from CLI configuration locations")
 	}
@@ -768,8 +766,8 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 	if !tt.HasText(a.text("accountNotRead")) {
 		t.Fatal("tool-only view lost unknown account attribution")
 	}
-	openManagementTab(t, tt, a, "managementTool")
-	if !tt.HasText(a.text("globalRecorded") + ": " + a.text("globalUnknown")) {
+	openManagementTab(t, tt, a, "managementSessions")
+	if tt.HasText(a.text("globalRecorded") + ": main") {
 		t.Fatal("tool-only management inferred a global account before inventory was read")
 	}
 	openManagementTab(t, tt, a, "managementAccount")
@@ -792,8 +790,7 @@ func TestManagementReadDoesNotRequireAccountRead(t *testing.T) {
 		t.Fatal("failed account refresh changed source or credential observation")
 	}
 	a.setManagementTool("codex")
-	openManagementTab(t, tt, a, "managementAccount")
-	if !tt.HasText(a.text("accountNotRead")) || a.managementScope().Account != "" {
+	if a.managementScope().Account != "" {
 		t.Fatal("different tool was paired with selected account")
 	}
 }

@@ -69,8 +69,8 @@ type managementSection int
 const (
 	managementProject managementSection = iota
 	managementAccount
-	managementTool
-	managementApp
+	managementSessions
+	managementSettings
 )
 
 func (a *App) setManagementSection(section managementSection) {
@@ -78,10 +78,12 @@ func (a *App) setManagementSection(section managementSection) {
 	a.clearDesktopLinkDraft()
 	if a.managementSection != section {
 		a.ActivateManagement()
-		projectToolTransition := a.managementSection == managementProject && section == managementTool ||
-			a.managementSection == managementTool && section == managementProject
+		// Project and Settings both show the tool places of the selected
+		// directory, so a read for one stays useful for the other.
+		projectPlacesTransition := a.managementSection == managementProject && section == managementSettings ||
+			a.managementSection == managementSettings && section == managementProject
 		scope := a.managementRequestedScope
-		keepRead := projectToolTransition && scope == a.managementScope() && scope.Project != "" &&
+		keepRead := projectPlacesTransition && scope == a.managementScope() && scope.Project != "" &&
 			(scope.Tool == "claude" || scope.Tool == "codex")
 		if a.managementAutomaticRead && !keepRead {
 			a.cancelManagementRead()
@@ -98,10 +100,13 @@ func (a *App) setManagementSection(section managementSection) {
 	a.DismissClaudeParent()
 	a.closeClaudeTimeline()
 	a.closeSessionDetail()
+	if section == managementAccount && a.managementAccountPending != "" {
+		a.SetManagementAccount(a.managementAccountPending)
+	}
 	a.managementSection = section
 	a.managementScroll = ui.ScrollState{}
 	a.managementFocusTarget = ""
-	if section == managementApp {
+	if section == managementSettings {
 		a.readAutomaticRenewal()
 	}
 }
@@ -141,6 +146,7 @@ func (a *App) inspectProjectAccount(directory, tool, account string) {
 	}
 	a.SetManagementAccount(tool + "/" + account)
 	a.setManagementSection(managementAccount)
+	a.managementAccountDetail = true
 	a.projectAccountReturn = origin
 	a.managementFocusTarget = projectAccountBackFocus
 }
@@ -173,14 +179,26 @@ func (a *App) requestManagementFor(section managementSection, account, origin st
 	if !a.managementEnabled() {
 		return
 	}
-	if section == managementAccount || (a.ManagementAccount == "" && a.ManagementTool == "" && a.management == nil && !a.managementLoading) {
+	// Management and Overview share the selected account: an entry opens the
+	// account it names, or the one selected in Overview.
+	if section == managementAccount || account != "" && account != a.ManagementAccount && !a.mutationRunning() {
 		a.SetManagementAccount(account)
 	}
 	a.setManagementSection(section)
 	a.managementOrigin = origin
 	switch origin {
 	case "accounts-open":
+		// The table is how the page chooses: focus rests on the row of the
+		// shared selection, or on the section without one.
+		a.managementAccountDetail = false
 		a.managementFocusTarget = "managementAccount"
+		if account != "" {
+			a.managementFocusTarget = accountsSelectKey(account)
+		}
+	case "detail-manage":
+		// The entry names its account, so a narrow window opens its details.
+		a.managementAccountDetail = true
+		a.managementFocusTarget = managementAccountHeadingKey(account)
 	case "manage":
 		if a.managementIsCLI() && a.Reader != nil {
 			a.managementFocusTarget = "project"
@@ -265,7 +283,8 @@ func (a *App) requestSwitchBindings() {
 
 func (a *App) requestAppSettings() {
 	if a.Manage != nil {
-		a.setManagementSection(managementApp)
+		a.adoptOverviewAccount()
+		a.setManagementSection(managementSettings)
 		a.managementOrigin = "settings"
 		a.managementFocusTarget = fmt.Sprintf("settings-theme:%d", a.ThemeIndex)
 		a.Manage()
@@ -276,6 +295,7 @@ func (a *App) requestSessions() {
 	if a.Manage == nil || !a.managementEnabled() {
 		return
 	}
+	a.deferOverviewAccount()
 	tool := a.managementTool()
 	switch {
 	case a.filter == "codex" || a.filter == "claude":
@@ -289,7 +309,7 @@ func (a *App) requestSessions() {
 		tool = "claude"
 	}
 	a.setManagementTool(tool)
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.managementOrigin = "sessions-open"
 	a.managementFocusTarget = "management-tool:" + tool
 	if tool == "claude" && a.connectedClaudeParent() {
@@ -300,6 +320,27 @@ func (a *App) requestSessions() {
 		}
 	}
 	a.Manage()
+}
+
+// adoptOverviewAccount opens Management on the account selected in Overview:
+// the two windows share the selected account.
+func (a *App) adoptOverviewAccount() {
+	a.managementAccountPending = ""
+	a.managementAccountChosen = false
+	// A running operation keeps the context its progress belongs to.
+	if a.selected != "" && a.selected != a.ManagementAccount && !a.mutationRunning() {
+		a.SetManagementAccount(a.selected)
+	}
+}
+
+// deferOverviewAccount keeps the Overview selection for the Account page of a
+// Sessions entry: changing the account now would age the session list that
+// entry opens.
+func (a *App) deferOverviewAccount() {
+	a.managementAccountPending = ""
+	if a.selected != a.ManagementAccount && !a.mutationRunning() {
+		a.managementAccountPending = a.selected
+	}
 }
 
 func (a *App) RestoreManagementFocus() {
@@ -316,6 +357,21 @@ func (a *App) RestoreManagementFocus() {
 	}
 	key, fromGuide := strings.CutPrefix(a.managementOrigin, reloginGuidePrefix)
 	a.reloginGuideReturnPending = fromGuide
+	// An account chosen in Management becomes the Overview selection.
+	chosen := a.managementAccountChosen
+	a.managementAccountPending, a.managementAccountChosen = "", false
+	if !fromGuide && chosen && a.revealOverviewAccount(a.ManagementAccount) && a.focusTarget == "detail-manage" {
+		// The details that held the opening control belong to another account.
+		a.focusTarget = "account:" + a.selected
+	}
+	if detail := a.managementOverviewDetail; detail != "" {
+		a.managementOverviewDetail = ""
+		a.revealOverviewAccount(detail)
+		if a.selected == detail {
+			a.detailOpen = false
+			a.openDetail(detail)
+		}
+	}
 	if fromGuide {
 		if a.reloginGuideOrigin == reloginFromOverviewSummary {
 			a.focusTarget = a.reloginSummaryReturnFocus(key)
@@ -347,6 +403,25 @@ func (a *App) revealManagementReloginAccount(key string) {
 		if a.forecastOpen {
 			a.toggleForecast()
 		}
+		a.revealOverviewAccount(key)
+		a.cancelAccountDetailChecks()
+		a.selected, a.detailOpen = key, false
+		a.revealAccountKey = key
+		return
+	}
+}
+
+// revealOverviewAccount selects key in Overview, clearing the search or
+// changing the filter that hides it, and reports whether the selection
+// changed. Management uses it to share its selected account.
+func (a *App) revealOverviewAccount(key string) bool {
+	if key == "" {
+		return false
+	}
+	for _, row := range a.Accounts {
+		if row.key() != key {
+			continue
+		}
 		query := strings.ToLower(strings.TrimSpace(a.accountQuery))
 		if !strings.Contains(strings.ToLower(row.Name), query) {
 			a.accountQuery = ""
@@ -354,11 +429,15 @@ func (a *App) revealManagementReloginAccount(key string) {
 		if a.filter != "" && a.filter != row.Tool {
 			a.chooseFilter(row.Tool)
 		}
+		if a.selected == key {
+			return false
+		}
 		a.cancelAccountDetailChecks()
 		a.selected, a.detailOpen = key, false
 		a.revealAccountKey = key
-		return
+		return true
 	}
+	return false
 }
 
 func (a *App) reloginGuideFocus(key string) string {
@@ -376,7 +455,7 @@ func (a *App) reloginGuideFocus(key string) string {
 
 func (a *App) ShowManagementOperation() {
 	if a.automaticRenewal.writing() || a.claudeRenewal.writing() {
-		a.setManagementSection(managementApp)
+		a.setManagementSection(managementSettings)
 		return
 	}
 	if operation := a.pinOperation; operation != nil && operation.running {
@@ -385,6 +464,7 @@ func (a *App) ShowManagementOperation() {
 		return
 	}
 	a.setManagementSection(managementAccount)
+	a.managementAccountDetail = true
 }
 
 func (a *App) managementFixtureTool() string {
@@ -396,7 +476,7 @@ func (a *App) managementFixtureTool() string {
 
 func (a *App) openClaudeTimeline(selection claudeTimelineSelection, loadFixture func(bool) claudeFixtureActivity) {
 	if a.closed || a.managementIsCLI() || a.switchApplying || a.claudeTimelineSelection != nil ||
-		a.managementSection != managementTool || a.managementFixtureTool() != "claude" || selection.row.fixtureKey == "" {
+		a.managementSection != managementSessions || a.managementFixtureTool() != "claude" || selection.row.fixtureKey == "" {
 		return
 	}
 	var fixture claudeFixtureActivity
@@ -537,11 +617,11 @@ func (a *App) managementHeading(rail bool) string {
 		if a.managementReloginGuide {
 			return a.text("reloginGuide")
 		}
-	case managementApp:
+	case managementSettings:
 		if a.managementOrigin == "settings" {
-			return a.text("managementAppSettings")
+			return a.text("managementSettings")
 		}
-	case managementTool:
+	case managementSessions:
 		if a.managementSessionsEntry() {
 			return a.text("sessionsAction")
 		}
@@ -593,14 +673,14 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		a.readVisibleAccountInventory(c)
 	}
-	if a.managementSection == managementTool && a.sessionSource == sessionSourceHerdr && !a.sessionStale && !c.WindowHidden() {
+	if a.managementSection == managementSessions && a.sessionSource == sessionSourceHerdr && !a.sessionStale && !c.WindowHidden() {
 		if remaining := a.herdrSessions.statusFreshnessRemaining(a.Now()); remaining > 0 {
 			c.After(remaining)
 		}
 	}
 	if a.claudeTimelineSelection != nil && a.managementIsCLI() {
 		a.closeClaudeTimeline()
-		a.managementFocusTarget = "managementTool"
+		a.managementFocusTarget = "managementSessions"
 	}
 	selectedSession, showSession := a.selectedSession()
 	if !showSession && (a.sessionActivity == nil || !a.sessionActivity.backToList) {
@@ -652,7 +732,7 @@ func (a *App) ManagementView(c *ui.Context) {
 	if demo {
 		if a.switchApplying || a.switchResult != nil {
 			notice = "managementOperation"
-		} else if a.desktopLink.open != nil && a.managementSection == managementTool && a.managementFixtureTool() == "codex" {
+		} else if a.desktopLink.open != nil && a.managementSection == managementSessions && a.managementFixtureTool() == "codex" {
 			notice = "managementDemoAccounts"
 		}
 	}
@@ -711,7 +791,7 @@ func (a *App) ManagementView(c *ui.Context) {
 				}
 				ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					ui.Text(c, a.managementHeading(rail)).Bold().FontSize(t.Rem(1.15)).Role(ui.RoleHeading).Level(1)
-					if a.managementIsCLI() && a.managementSection != managementApp {
+					if a.managementIsCLI() && a.managementSection != managementSettings {
 						ui.Text(c, a.text("liveCompact")).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Tooltip(a.text("managementCLI"))
 					} else if demo && notice == "" {
 						ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -782,7 +862,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			}
 			ui.Scroll(c.Key("management-content")).TrackScroll(&a.managementScroll).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3), t.Space(3)).Gap(t.Space(2)).Children(func() {
-					if a.standaloneClaudeParent() && a.managementSection != managementTool {
+					if a.standaloneClaudeParent() && a.managementSection != managementSessions {
 						ui.Text(c, a.text("managementUnconnected")).TextColor(t.TextMuted).Role(ui.RoleStatus)
 						return
 					}
@@ -790,12 +870,12 @@ func (a *App) ManagementView(c *ui.Context) {
 					switch a.managementSection {
 					case managementAccount:
 						a.managementAccountView(c)
-					case managementTool:
-						a.managementToolView(c)
+					case managementSessions:
+						a.managementSessionsView(c)
 					case managementProject:
 						a.managementProjectView(c)
-					case managementApp:
-						a.managementAppView(c)
+					case managementSettings:
+						a.managementSettingsView(c)
 					}
 				})
 			})
@@ -803,6 +883,13 @@ func (a *App) ManagementView(c *ui.Context) {
 	})
 	if a.projectAccountReturn != nil && !a.managementPlanDetails {
 		c.OnShortcut(0, ui.KeyEscape, a.returnToProjectAccountOrigin)
+	} else if a.managementAccountDetailReplaces(c) && !a.managementPlanDetails {
+		// Details that replaced the table lead back to it first.
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if !c.ShortcutRepeated() {
+				a.closeManagementAccountDetail()
+			}
+		})
 	}
 	// Embedded activity views own their own return route, even when focus is
 	// on a management header outside their shortcut scope.
@@ -832,14 +919,14 @@ func (a *App) refreshManagementTab(c *ui.Context) {
 		if !a.managementProjectEditing {
 			a.readManagement()
 		}
-	case managementTool, managementApp:
+	case managementSettings:
 		a.readVisibleManagement(c, true)
 	}
 }
 
 func (a *App) managementCollectionPinned() bool {
 	// Keep progress and failures visible while the App tab's settings scroll.
-	return a.managementSection != managementApp || a.collectionWarning || a.collectionBusy ||
+	return a.managementSection != managementSettings || a.collectionWarning || a.collectionBusy ||
 		(a.collectionState != "stopped" && a.collectionState != "demo")
 }
 

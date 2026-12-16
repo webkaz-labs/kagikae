@@ -126,7 +126,7 @@ func TestSessionSourceSelectionClearsRowsWithoutIO(t *testing.T) {
 		t.Fatal("managed server is not the launch default")
 	}
 	a.sessions = &sessionReport{ObservedAt: testNow, Truncated: new(bool)}
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	tt := ui.NewTester(a.ManagementView, 360, 1800)
 	if err := tt.Click(a.text("sessionsSource:herdr")); err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestManagedFailureOffersExplicitHerdrCallerRead(t *testing.T) {
 	a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
 	updates := make(chan func(), 2)
 	a.Publish = func(fn func()) { updates <- fn }
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	view := ui.NewTester(a.ManagementView, 360, 840)
 	callerRead := a.text("sessionsReadCaller")
 	if view.HasText(callerRead) {
@@ -224,7 +224,7 @@ func TestHerdrMissingLaunchContextNeverQueries(t *testing.T) {
 		if a.sessionState != "unavailable" || a.sessionLoading || a.herdrSessions != nil {
 			t.Fatal("missing context presented a fresh or empty success")
 		}
-		a.setManagementSection(managementTool)
+		a.setManagementSection(managementSessions)
 		tt := ui.NewTester(a.ManagementView, 360, 1800)
 		button, ok := tt.AccessByRole(ui.RoleButton, a.text("sessionsRead"))
 		notice := a.text("herdrCallerMissingShort")
@@ -255,7 +255,7 @@ func TestHerdrSourceLifetimeAndRetention(t *testing.T) {
 	a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
 	a.Publish = func(fn func()) { updates <- fn }
 	a.setSessionSource(sessionSourceHerdr)
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.readSessions()
 	receiveUpdate(t, updates)()
 	original := a.herdrSessions
@@ -301,7 +301,7 @@ func TestHerdrSessionViews(t *testing.T) {
 				cwd := "/code/side-project/a-long-directory-name/a-second-long-directory-name-with-a-long-project-suffix"
 				a.herdrSessions = &herdrSessionReport{ObservedAt: testNow, State: "available", Sessions: []herdrSessionRow{{SessionRef: herdrSessionReference{Source: "herdr:codex", Agent: "codex", Kind: "id", Value: strings.Repeat("session-", 16)}, HerdrStatus: "blocked", CWD: &cwd}}}
 				a.sessionState = "available"
-				a.setManagementSection(managementTool)
+				a.setManagementSection(managementSessions)
 				view := func(c *ui.Context) {
 					ui.Column(c).Fill().Children(func() {
 						ui.Text(c, "Synthetic / 架空データ").Padding(8)

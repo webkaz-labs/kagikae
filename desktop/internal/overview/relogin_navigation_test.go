@@ -89,6 +89,7 @@ func TestClaudeGlobalReloginGuideCopiesCLICommand(t *testing.T) {
 	}
 	a.setManagementSection(managementAccount)
 	a.ManagementAccount = row.key()
+	a.managementAccountDetail = true
 	a.Switcher = nil
 	a.Accounts[0].Credential = "stale"
 	guide.Frame()
@@ -454,7 +455,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 				t.Fatal(err)
 			}
 			openAdvancedReloginIfAvailable(t, a, overview)
-			management := ui.NewTester(a.ManagementView, tc.width, 600)
+			management := ui.NewTester(a.ManagementView, tc.width, 660)
 			if !opened || a.managementSection != managementAccount || a.managementOrigin != reloginGuidePrefix+target.key() || !management.Focused(a.text("managementOverview")) {
 				t.Fatal("did not open exact account with return focus")
 			}
@@ -529,7 +530,7 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if err := management.Click(a.text("managementAccount")); err != nil {
 				t.Fatal(err)
 			}
-			if management.HasText(a.text("reloginGuide")) || !management.HasText(a.text("inspectAccount")) {
+			if management.HasText(a.text("reloginGuide")) || !management.HasText(a.text("accountsTableTitle")) {
 				t.Fatal("the Account tab did not return to the normal account view", management.Texts())
 			}
 			if err := management.Click(a.text("managementOverview")); err != nil {
@@ -545,13 +546,13 @@ func TestReloginGuideNavigation(t *testing.T) {
 			if !opened || management.HasText("kae relogin "+tc.tool) {
 				t.Fatal("keyboard activation did not reopen the guide with terminal help collapsed")
 			}
-			if err := management.Click(a.text("managementTool")); err != nil {
+			if err := management.Click(a.text("managementSessions")); err != nil {
 				t.Fatal(err)
 			}
 			if err := management.Click(a.text("managementAccount")); err != nil {
 				t.Fatal(err)
 			}
-			if management.HasText(a.text("reloginGuide")) || !management.HasText(a.text("inspectAccount")) {
+			if management.HasText(a.text("reloginGuide")) || !management.HasText(a.text("accountsTableTitle")) {
 				t.Fatal("returning from Tool reopened the re-login guide")
 			}
 			target.Credential = "ok"
@@ -611,6 +612,7 @@ func TestDirectManagementReloginBackRevealsAccountOnOverviewActivation(t *testin
 	a.accountQuery = "main"
 	a.setManagementSection(managementAccount)
 	a.ManagementTool, a.ManagementAccount = "codex", "codex/side"
+	a.managementAccountDetail = true
 	guide := ui.NewTester(a.ManagementView, 450, 600)
 	if err := guide.Click(a.text("reloginBrowserOpenGuide")); err != nil {
 		t.Fatal(err, guide.Texts())

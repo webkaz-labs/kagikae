@@ -19,7 +19,7 @@ func TestManagedSessionFilter(t *testing.T) {
 		return runner.ReadResult{}, errRead
 	})
 	a.Japanese = true
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	mainPath, sidePath := "/code/main/side-project", "/code/side/side-project"
 	tree := "tree-only"
 	mainID, sideID := "main-123456789abc", "side-123456789abc"

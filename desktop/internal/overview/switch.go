@@ -211,9 +211,11 @@ func (a *App) switchTarget() (switchTarget, bool) {
 		current.KeepDesktop = target.KeepDesktop && current.Restart
 		return current, ok && current.eligible()
 	}
+	// The account page has no tool choice of its own: the Sessions and
+	// Settings tool choices leave the selected account's switch in place.
 	key := a.ManagementAccount
 	for _, row := range a.Accounts {
-		if row.key() == key && row.Tool == a.managementTool() {
+		if row.key() == key {
 			target, ok := a.switchAccountTarget(key, key == a.switchRestartAccount)
 			target.Mode = a.managementSwitchMode
 			target.Restart = target.Restart && target.managedRestart()

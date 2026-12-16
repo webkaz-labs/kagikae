@@ -275,7 +275,7 @@ func (a *App) restoreClaudeRenewalFocus(r *automaticRenewal) {
 		if action, _ := claudeRenewalPrimaryAction(r); action != "" {
 			a.managementFocusTarget = "settings-claude-renewal-" + action
 		} else {
-			a.managementFocusTarget = "managementApp"
+			a.managementFocusTarget = "managementSettings"
 		}
 	}
 }

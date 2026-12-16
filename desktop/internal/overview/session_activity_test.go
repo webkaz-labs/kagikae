@@ -23,7 +23,7 @@ func herdrActivityApp(t *testing.T) (*App, chan func()) {
 	updates := make(chan func(), 4)
 	a.Publish = func(fn func()) { updates <- fn }
 	a.herdrCallerPresent, a.herdrExpectedSessionID = true, "main"
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	a.setSessionSource(sessionSourceHerdr)
 	a.herdrSessions = new(herdrSessionReport)
 	if err := json.Unmarshal([]byte(herdrSessionsJSON), a.herdrSessions); err != nil {
@@ -51,7 +51,7 @@ func TestManagedFailureOpensOnlyCurrentCallerRecords(t *testing.T) {
 	})
 	t.Cleanup(a.Close)
 	a.Japanese = true
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	updates := make(chan func(), 4)
 	a.Publish = func(fn func()) { updates <- fn }
 	opens, closes := 0, 0
@@ -111,7 +111,7 @@ func managedActivityApp(t *testing.T) (*App, chan func()) {
 		return runner.ReadResult{}, errRead
 	})
 	t.Cleanup(a.Close)
-	a.setManagementSection(managementTool)
+	a.setManagementSection(managementSessions)
 	updates := make(chan func(), 4)
 	a.Publish = func(fn func()) { updates <- fn }
 	tree, cwd := "shared-tree", "/fixture/side-project"

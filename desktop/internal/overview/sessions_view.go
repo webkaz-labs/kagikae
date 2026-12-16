@@ -61,7 +61,8 @@ func (a *App) openSessionWaitRow(threadID string, report *sessionReport, generat
 	if generation != a.sessionGeneration || report != a.sessions || !a.canOpenSessionWaitRow() || !a.sessionWaitRowVisible(threadID) {
 		return
 	}
-	a.setManagementSection(managementTool)
+	a.deferOverviewAccount()
+	a.setManagementSection(managementSessions)
 	a.managementOrigin = sessionWaitRowPrefix + threadID
 	id := sessionIdentity{threadID: threadID}
 	a.openSessionDetail(id)
@@ -85,8 +86,9 @@ func (a *App) sessionWaitSummary(c *ui.Context, now time.Time) {
 			FocusBind(&a.focusTarget, sessionWaitSummaryKey).OnClick(func() {
 			a.sessionWaitShortcutFocus = false
 			if !a.sessionLoading && a.freshSessionWaitCount(a.Now()) > 0 {
+				a.deferOverviewAccount()
 				a.setManagementTool("codex")
-				a.setManagementSection(managementTool)
+				a.setManagementSection(managementSessions)
 				a.sessionFilter = ""
 				a.managementOrigin = sessionWaitSummaryKey
 				a.managementFocusTarget = "sessions-read"
@@ -200,11 +202,9 @@ func (a *App) sessionsView(c *ui.Context) {
 			a.sessionSourceDetails(c, true)
 		}
 	})
-	// Entered for the sessions, the list comes first and the global selection
-	// follows it, since the entry asked for the sessions; the notes on reading
-	// the list qualify both, so they close the tab as a panel of their own.
+	// Entered for the sessions, the notes on reading the list close the page
+	// as a panel of their own.
 	if entry {
-		a.managementGlobalView(c)
 		a.managementPanelOf(c, managementPanelHead{key: "sessions-notes", icon: "info", title: a.text("sessionsPointsTitle"), tint: t.TextMuted}, func() {
 			a.sessionSourceDetails(c, false)
 		})

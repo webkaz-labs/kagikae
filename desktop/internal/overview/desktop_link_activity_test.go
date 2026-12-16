@@ -27,7 +27,7 @@ func TestDesktopLinkManagementJourney(t *testing.T) {
 			t.Cleanup(a.Close)
 			a.cliIntent = connected
 			a.setManagementTool("codex")
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			queue := make(chan func(), 2)
 			var selections []currentactivity.DesktopThread
 			closed := 0
@@ -138,7 +138,7 @@ func TestDesktopLinkStandaloneEntryNotices(t *testing.T) {
 			a := New(tc.locale == "ja")
 			t.Cleanup(a.Close)
 			a.setManagementTool("codex")
-			a.setManagementSection(managementTool)
+			a.setManagementSection(managementSessions)
 			a.ConfigureDesktopLinkActivity(func(currentactivity.DesktopThread) (func(context.Context) currentactivity.Result, func()) {
 				t.Fatal("rendering the link control opened a source")
 				return nil, nil

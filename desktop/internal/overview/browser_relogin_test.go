@@ -193,6 +193,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			a.managementSection = managementAccount
 			a.ManagementAccount = tc.tool + "/side"
 			a.ManagementTool = tc.tool
+			a.managementAccountDetail = true
 			view := ui.NewTester(a.ManagementView, 450, 700)
 			click := func(key string) {
 				t.Helper()
@@ -1101,6 +1102,7 @@ func TestBrowserReloginReopenedGuideRequiresExplicitApply(t *testing.T) {
 	a.Publish = func(f func()) { published <- f }
 	a.managementSection = managementAccount
 	a.ManagementTool = "codex"
+	a.managementAccountDetail = true
 	view := ui.NewTester(a.ManagementView, 450, 700)
 	open := func() {
 		t.Helper()

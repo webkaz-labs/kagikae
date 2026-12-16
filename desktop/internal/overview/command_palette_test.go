@@ -185,9 +185,9 @@ func TestOverviewCommandPaletteNavigation(t *testing.T) {
 		section              managementSection
 	}{
 		{"見通し", "上限の見通し", "", managementProject},
-		{"セッション", "セッション", "sessions-open", managementTool},
+		{"セッション", "セッション", "sessions-open", managementSessions},
 		{"作業先", "作業先", "manage", managementProject},
-		{"設定", "設定", "settings", managementApp},
+		{"設定", "設定", "settings", managementSettings},
 		{"アカウント", "アカウント", "accounts-open", managementAccount},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
@@ -277,7 +277,7 @@ func TestOverviewCommandPaletteWaitsForFreshEnterAfterComposition(t *testing.T) 
 		t.Fatal("the Enter held through IME confirmation executed the command")
 	}
 	view.Key(0, ui.KeyEnter)
-	if a.palette.Open || opened != 1 || a.managementSection != managementApp {
+	if a.palette.Open || opened != 1 || a.managementSection != managementSettings {
 		t.Fatal("a new Enter press did not open App settings")
 	}
 }

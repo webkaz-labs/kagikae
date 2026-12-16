@@ -37,7 +37,7 @@ func TestOverviewSessionsNavigationPreservesContext(t *testing.T) {
 		a.focusTarget = "sessions-open"
 		overview.Frame()
 		overview.Key(0, ui.KeyEnter)
-		if !opened || a.managementSection != managementTool || a.managementTool() != "claude" {
+		if !opened || a.managementSection != managementSessions || a.managementTool() != "claude" {
 			t.Fatal("sessions did not open the filtered provider in management")
 		}
 		management := ui.NewTester(a.ManagementView, 560, 500)

@@ -789,9 +789,9 @@ func TestClaudeStatuslineFallbackKeepsIndependentLocalWindow(t *testing.T) {
 
 // TestListingShowsClaudeProviderWithinStatuslineResetTolerance uses the
 // 2026-12-16 observation: main's record disputed both windows at whole-second
-// resets, and main's verified response put the same resets a fraction to about
-// one second later. That response settles the disputes (docs/CLI.md § Claude
-// statusline input); one two seconds away names another period.
+// resets, and main's verified response put the same resets about one second
+// later. That response settles the disputes (docs/CLI.md § Claude statusline
+// input); one two seconds away names another period.
 func TestListingShowsClaudeProviderWithinStatuslineResetTolerance(t *testing.T) {
 	parse := func(v string) time.Time {
 		parsed, err := time.Parse(time.RFC3339Nano, v)
@@ -808,7 +808,6 @@ func TestListingShowsClaudeProviderWithinStatuslineResetTolerance(t *testing.T) 
 		settled              bool
 	}{
 		{"latest response 1.0026 s after the record's resets", "2026-12-16T06:00:01.002645Z", "2026-12-18T02:00:01.002663Z", true},
-		{"previous response 0.138 s after the record's resets", "2026-12-16T06:00:00.138098Z", "2026-12-18T02:00:00.138098Z", true},
 		{"response two seconds after the record's resets", "2026-12-16T06:00:02.002645Z", "2026-12-18T02:00:02.002663Z", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

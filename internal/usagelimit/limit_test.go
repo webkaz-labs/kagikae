@@ -96,17 +96,21 @@ func TestWindowInterruptedByUsesTheResetTolerance(t *testing.T) {
 	w := Window{ID: constants.UsageWindowSevenDay, Minutes: 10080, ResetsAt: reset}
 	week := 7 * 24 * time.Hour
 	for _, tc := range []struct {
-		name  string
-		later time.Time
-		want  bool
+		name      string
+		later     time.Time
+		tolerance time.Duration
+		want      bool
 	}{
-		{"next period starting at the reset", reset.Add(week), false},
-		{"next period starting within the tolerance before the reset", reset.Add(week - 500*time.Millisecond), false},
-		{"next period starting beyond the tolerance before the reset", reset.Add(week - 2*time.Second), true},
-		{"later reset within the tolerance", reset.Add(500 * time.Millisecond), false},
-		{"earlier reset", reset.Add(-time.Hour), false},
+		{"next period starting at the reset", reset.Add(week), ResetTolerance, false},
+		{"next period starting within the tolerance before the reset", reset.Add(week - 500*time.Millisecond), ResetTolerance, false},
+		{"next period starting beyond the tolerance before the reset", reset.Add(week - 2*time.Second), ResetTolerance, true},
+		{"later reset within the tolerance", reset.Add(500 * time.Millisecond), ResetTolerance, false},
+		{"later reset beyond the tolerance", reset.Add(1400 * time.Millisecond), ResetTolerance, true},
+		{"later reset within the statusline tolerance", reset.Add(1400 * time.Millisecond), StatuslineResetTolerance, false},
+		{"later reset beyond the statusline tolerance", reset.Add(1600 * time.Millisecond), StatuslineResetTolerance, true},
+		{"earlier reset", reset.Add(-time.Hour), ResetTolerance, false},
 	} {
-		if got := w.InterruptedBy(tc.later, ResetTolerance); got != tc.want {
+		if got := w.InterruptedBy(tc.later, tc.tolerance); got != tc.want {
 			t.Errorf("%s: InterruptedBy = %v, want %v", tc.name, got, tc.want)
 		}
 	}

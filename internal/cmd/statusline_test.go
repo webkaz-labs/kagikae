@@ -451,6 +451,7 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 	// The 2026-12-16 observation: main's verified response put its resets
 	// 1.0026 s after the whole-second resets of main's own callback.
 	jitteredMain := receipt("main", "2026-12-16T05:05:22Z", fiveHour(54, "2026-12-16T06:00:01.002645Z"), sevenDay(92, "2026-12-18T02:00:01.002663Z"))
+	earlierMain := receipt("main", "2026-12-16T05:05:22Z", fiveHour(54, "2026-12-16T05:59:58.8Z"))
 	for _, tc := range []struct {
 		name, account string
 		side          usageEntry
@@ -469,6 +470,10 @@ func TestClaudeStatuslineRefusesWindowsThatContradictTheProvider(t *testing.T) {
 		{
 			"main callback within the provider's 1.0026 s reset offset", "main", sideReceipt, &jitteredMain,
 			callback(window("five_hour", 4, "2026-12-16T06:00:00Z"), window("seven_day", 77, "2026-12-18T02:00:00Z")), at("2026-12-16T05:10:00Z"), true,
+		},
+		{
+			"main callback 1.2 s after the provider's reset", "main", sideReceipt, &earlierMain,
+			callback(window("five_hour", 4, "2026-12-16T06:00:00Z")), at("2026-12-16T05:10:00Z"), true,
 		},
 		{
 			"main callback two seconds before the provider's reset", "main", sideReceipt, &jitteredMain,

@@ -1077,8 +1077,8 @@ column titles are laid out the same way. A connected row's action shows
 「選択」 (Select); its accessible name stays 「この作業先を選択」 (Choose this
 project) with the full directory path. The selected directory's row, outlined,
 has none because its panel above the table holds its actions. When two records
-name one directory, only the first row's action takes keyboard focus by name. The store paths are a column, never hidden: each shows
-its tool and path under the note that a recorded store's existence is not
+name one directory, only the first row's action takes keyboard focus by name.
+The store paths are a column, never hidden: each shows its tool and path under the note that a recorded store's existence is not
 inspected. A connected binding with no recorded store shows 「保存先の記録なし」
 (No recorded store) in the muted tone, since the CLI simply has none to report.
 The synthetic demo uses the same table without actions, and its absent store is
@@ -2067,15 +2067,20 @@ monitoring or evidence that an account switch reached the running session.
   technology. For Codex they do not repeat the saved-credential statement that
   the state above them already spells out.
 - The re-login guide leads with the word the account table gives the account,
-  in the table's color and with its icon. The Codex App Server login and a
+  in the table's color (the warning color when it warns, otherwise the muted
+  tone) and with its icon. The Codex App Server login and a
   saved-credential verdict that differs from that word follow as supporting
   lines. Codex has two subjects, so its guide keeps both statements, each naming
   its own, even when the saved verdict reads like the leading word. A Claude
   account with no saved verdict says so in one sentence.
 - A table's cells are the direct children of their row, in the path-led table
   too, so the row and cell keys carry keyboard focus between the table and its
-  cards. The Claude session list is a panel named Existing sessions before and
-  after a read.
+  cards. The Claude session list is one panel named Existing sessions before
+  and after a read: its read action, with the progress, the failure and the
+  reason it cannot run, stays inside that panel, first under the heading once a
+  list is shown, and keeps keyboard focus when the first list arrives. When the
+  Tool tab is entered for the Codex sessions, the notes on reading the list
+  follow the global selection as a panel headed How to read this list.
 - A line that says a group has nothing to show (no entries, not read, not
   connected) uses the size of the state lines around it.
 - The global switch panel names its target in its title (`Switch globally to claude / side`,

@@ -112,6 +112,10 @@ func (app *App) readOfficialCodexQuota(ctx context.Context) (officialCodexQuotaR
 		}
 		quota, err = codex.ReadOfficialCodexQuota(ctx, binary, work, env, locks, authorize)
 	}
+	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
+		return officialCodexQuotaReport{}, errf(constants.ExitError, "Codex has not finished this quota read, so kae left it running. Wait two minutes before you run kae quota codex again.").
+			withReason(constants.QuotaCodexReadingUnverified)
+	}
 	if err != nil || label == "" || ctx.Err() != nil {
 		return officialCodexQuotaReport{}, unavailable
 	}

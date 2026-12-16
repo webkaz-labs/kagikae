@@ -53,6 +53,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 		{name: "cancelled with a renewal in flight", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed, saved: true},
 		{name: "still running", starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
 		{name: "still running in a watch", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshUnconfirmed, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
+		{name: "still running after an interrupted watch", watch: true, starts: true, wantReason: constants.ReloginReasonManagedRefreshUnconfirmed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -139,13 +140,18 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			t.Cleanup(func() { runner.RunLeasedStdioRenewal = oldRunner })
 			calls := 0
 			var work string
+			var stillHeld func()
 			runner.RunLeasedStdioRenewal = func(ctx context.Context, bin, cwd string, env, args []string, leases []*lock.Lock, settle, limit time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
 				calls++
 				work = cwd
-				// Codex gives the provider 45 seconds to answer.
+				const answer = codex.RenewalAnswerTimeout
 				deadline, _ := ctx.Deadline()
-				if wait := time.Until(deadline); wait <= 60*time.Second || settle <= 45*time.Second || limit <= wait+settle+45*time.Second {
+				if wait := time.Until(deadline); wait <= answer+15*time.Second || settle <= answer || limit <= wait+settle+answer {
 					t.Fatalf("a renewal could be cut short: wait %s, settle %s, limit %s", wait, settle, limit)
+				}
+				// Codex exits within 30 seconds of its input's end.
+				if settle+30*time.Second > 2*time.Minute {
+					t.Fatalf("kae says to wait two minutes, but codex may run for %s", settle+30*time.Second)
 				}
 				for _, name := range []string{codexSharedRunLockName("main"), isolationLifecycleLockName(constants.ToolCodex), constants.ToolCodex} {
 					if other, err := lock.Acquire(app.Paths.LocksDir(), name); !errors.Is(err, lock.ErrBusy) {
@@ -199,6 +205,10 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 						_ = os.WriteFile(bin+".release", nil, 0o600)
 					}()
 				case strings.HasPrefix(tc.name, "still running"):
+					stillHeld = leftToServer(t, app, leases)
+					if tc.name == "still running after an interrupted watch" {
+						cancel()
+					}
 					return runner.ErrOwnedGroupStillRunning
 				}
 				if tc.name == "scheduled failure" {
@@ -207,7 +217,15 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				return osRunLeasedStdioRenewal(ctx, bin, cwd, env, args, leases, settle, limit, exchange)
 			}
 
-			if tc.watch {
+			if tc.name == "still running after an interrupted watch" {
+				code, stdout, stderr := captureBoth(t, func() int {
+					return runReloginWatch(ctx, app, commonOpts{Format: formatJSON}, nil)
+				})
+				if code != constants.ExitOK || stdout != "" || strings.Count(stderr, "\n") != 1 ||
+					!strings.HasPrefix(stderr, "kae: note: Codex is still finishing an authentication refresh for codex/main") {
+					t.Fatalf("interrupted watch exit = %d, stdout %q, stderr %q", code, stdout, stderr)
+				}
+			} else if tc.watch {
 				next := 0
 				report, err := app.foregroundReloginWatchPass(ctx, &next)
 				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != tc.wantStatus {
@@ -254,6 +272,9 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 					t.Fatalf("work directory kept = %t", kept)
 				}
 				_ = os.RemoveAll(work)
+			}
+			if stillHeld != nil {
+				stillHeld()
 			}
 			if tc.name == "named healthy login" && readFile(t, retryPath) != "unreadable retry metadata" {
 				t.Fatal("manual renewal changed the watch's retry metadata")
@@ -319,8 +340,14 @@ exit 0
 `
 		}
 		if mode == "cancelled with a renewal in flight" {
-			server += `: > "$0.sent"
-while [ ! -e "$0.release" ]; do /bin/sleep 0.02; done
+			// The server exits without saving if its input ends first.
+			server += `exec 3<&0
+{ /bin/cat <&3; : > "$0.ended"; } >/dev/null &
+: > "$0.sent"
+while [ ! -e "$0.release" ]; do
+    [ ! -e "$0.ended" ] || exit 85
+    /bin/sleep 0.02
+done
 /bin/cp "$0.next" "$CODEX_HOME/auth.json"
 exit 0
 `

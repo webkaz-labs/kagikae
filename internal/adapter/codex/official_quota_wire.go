@@ -31,12 +31,17 @@ func (officialCodexQuotaError) Error() string { return "official Codex quota rea
 
 var errOfficialCodexQuota officialCodexQuotaError
 
-// Codex gives the provider 45 seconds to answer a login renewal, and a server
-// whose input ends waits less than that for a request in flight (30 seconds in
-// 0.177.3). codexRenewalSettle keeps the input of a server kae stopped waiting
-// for open past the 45 seconds, and codexRenewalLimit is when a server that
-// still has not exited is stopped: no renewal it began can be unanswered then.
-var codexRenewalSettle = 50 * time.Second
+// RenewalAnswerTimeout is how long codex lets the provider take to answer a
+// login renewal (docs/ADAPTERS.md § Codex shared-config launch). Every wait before
+// kae stops a server that may be renewing is longer.
+const RenewalAnswerTimeout = 45 * time.Second
+
+// A server whose input ends waits less than RenewalAnswerTimeout for a request
+// in flight (30 seconds in 0.177.3). codexRenewalSettle keeps the input of a
+// server kae stopped waiting for open past that timeout, and codexRenewalLimit
+// is when a server that still has not exited is stopped: no renewal it began
+// can be unanswered then.
+var codexRenewalSettle = RenewalAnswerTimeout + 5*time.Second
 
 const codexRenewalLimit = 5 * time.Minute
 
@@ -148,16 +153,6 @@ type managedCodexRefreshError struct{}
 
 func (managedCodexRefreshError) Error() string { return "managed Codex login refresh failed" }
 
-type managedCodexRefreshRunning struct{}
-
-func (managedCodexRefreshRunning) Error() string {
-	return "managed Codex login refresh is still running"
-}
-
-// ErrManagedCodexRefreshRunning means the server still runs in its work
-// directory, holding the leases, and may yet save a renewed login.
-var ErrManagedCodexRefreshRunning managedCodexRefreshRunning
-
 type managedCodexBrowserRequired struct{}
 
 func (managedCodexBrowserRequired) Error() string { return "managed Codex server requires sign-in" }
@@ -198,7 +193,8 @@ func RefreshManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket str
 // RefreshIdleManagedCodexLogin starts one leased stdio writer in the caller's
 // authoritative managed home and lets it finish when kae stops waiting. A clean
 // signed-out reply before the refresh request is the only subprocess outcome
-// that allows a browser fallback.
+// that allows a browser fallback. runner.ErrOwnedGroupStillRunning means the
+// server still runs in workdir, holding the leases, and may yet save a login.
 func RefreshIdleManagedCodexLogin(ctx context.Context, binary, workdir string, env []string, leases []*lock.Lock, stored []byte, authorize, renewed func(OfficialQuotaPrincipal) bool) error {
 	if authorize == nil || ctx.Err() != nil {
 		return managedCodexRefreshError{}
@@ -214,7 +210,7 @@ func RefreshIdleManagedCodexLogin(ctx context.Context, binary, workdir string, e
 		return err
 	})
 	if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
-		return ErrManagedCodexRefreshRunning
+		return err
 	}
 	if err != nil || ctx.Err() != nil || signIn == managedSignInAfterRefresh {
 		return managedCodexRefreshError{}

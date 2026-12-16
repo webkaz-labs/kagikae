@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -1050,6 +1052,7 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 			t.Cleanup(func() { runner.RunLeasedStdioRenewal = original })
 			var input officialQuotaTestPipe
 			var work string
+			var stillHeld func()
 			runner.RunLeasedStdioRenewal = func(_ context.Context, executable, workdir string, env, args []string, leases []*lock.Lock, _, _ time.Duration, exchange func(io.WriteCloser, io.Reader) error) error {
 				work = workdir
 				if other, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex); !errors.Is(err, lock.ErrBusy) || len(leases) != 1 {
@@ -1057,6 +1060,7 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 					t.Fatalf("the server does not hold the codex lock: %v, %d leases", err, len(leases))
 				}
 				if change == "server outlives the read" {
+					stillHeld = leftToServer(t, app, leases)
 					return runner.ErrOwnedGroupStillRunning
 				}
 				if change == "canonical home changes" {
@@ -1081,8 +1085,10 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 			}
 			if change == "server outlives the read" {
 				_ = os.RemoveAll(work)
+				stillHeld()
 				report := decodeReport[errorReport](t, stdout, "error_report")
-				if code == 0 || report.Reason != constants.QuotaCodexReadingUnverified {
+				if code == 0 || report.Reason != constants.QuotaCodexReadingUnverified ||
+					!strings.Contains(report.Message, "left it running. Wait two minutes before you run kae quota codex again") {
 					t.Fatalf("unfinished read exit=%d: %s%s", code, stdout, stderr)
 				}
 				return
@@ -1099,6 +1105,26 @@ func TestOfficialCodexQuotaKeepsStandaloneReadingOnSelectedHome(t *testing.T) {
 				t.Fatalf("standalone quota exit=%d: %s%s", code, stdout, stderr)
 			}
 		})
+	}
+}
+
+// leftToServer stands for the guard of a server that outlives kae: it keeps a
+// copy of each lease. The returned check runs once kae is done with them.
+func leftToServer(t *testing.T, app *App, leases []*lock.Lock) func() {
+	t.Helper()
+	for _, lease := range leases {
+		fd, err := unix.Dup(int(lease.GuardFile().Fd()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = unix.Close(fd) })
+	}
+	return func() {
+		t.Helper()
+		if other, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex); !errors.Is(err, lock.ErrBusy) {
+			other.Release()
+			t.Fatalf("kae unlocked codex under a server it left running: %v", err)
+		}
 	}
 }
 

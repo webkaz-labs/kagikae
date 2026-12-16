@@ -17,10 +17,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-// managedCodexIdleRefreshTimeout outlasts the 45 seconds codex gives the
-// provider to answer a renewal, with room for the App Server to start. Kae
-// leaves a server that is still running then to finish on its own.
-const managedCodexIdleRefreshTimeout = 75 * time.Second
+// managedCodexIdleRefreshTimeout leaves the App Server time to start before a
+// renewal that takes as long as codex allows. Kae leaves a server that is still
+// running then to finish on its own.
+const managedCodexIdleRefreshTimeout = codex.RenewalAnswerTimeout + 30*time.Second
 
 func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases []*lock.Lock, store preparedCodexStore, eligible func([]byte) bool, consented func() bool, begin func(context.Context) bool) (managedCodexReloginReport, error) {
 	var report managedCodexReloginReport
@@ -179,8 +179,12 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 		if errors.Is(err, codex.ErrManagedCodexBrowserRequired) && authorized(expected) {
 			return report, errManagedCodexBrowserNeeded
 		}
-		if errors.Is(err, codex.ErrManagedCodexRefreshRunning) {
+		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 			stillRunning = true
+			if eligible != nil && errors.Is(ctx.Err(), context.Canceled) {
+				// An interrupted watch prints no row to say so.
+				notef("Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, for up to two minutes, other kae commands for Codex stop with exit code 4.", name)
+			}
 			return report, errf(constants.ExitAuthMissing, "Codex is still finishing an authentication refresh for codex/%s, so kae left it running and could not confirm the result. Wait two minutes before you run kae relogin codex %s again.", name, name).
 				withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
 		}

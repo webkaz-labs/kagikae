@@ -63,6 +63,7 @@ func TestCodexAppLoginSourceTakesTheLongestLastingLoginOfTheAccount(t *testing.T
 					who = tc.sharedUser
 				}
 				logins["shared-canary"] = login(who, tc.shared, "shared-canary")
+				writeFile(t, filepath.Join(app.codexSharedRunHome("side"), codexSharedSeededFile), "")
 				writeFile(t, filepath.Join(app.codexSharedRunHome("side"), codexSharedAuthFile), string(logins["shared-canary"]))
 			}
 			if tc.live != 0 {

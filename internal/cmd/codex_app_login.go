@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -58,7 +59,7 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 	}
 	if !app.Now().Before(expires) {
 		return codexAppSource{}, errf(constants.ExitAuthMissing,
-			"The saved login for codex/%s has expired. To renew it, %s, then retry.", name, app.codexAppReloginStep(ctx, name))
+			"The saved login for codex/%s has expired. To renew it, %s, then retry.", name, app.codexAppReloginStep(ctx, name, app.codexLoginRenewal(ctx, name)))
 	}
 	payload, login, ok := ad.AppLoginCopy(newest)
 	if !ok {
@@ -67,14 +68,34 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 	return codexAppSource{payload: payload, login: login}, nil
 }
 
-// codexAppReloginStep is how codex/name gets a login that its app can use and
-// that the login watch can renew from then on, as a clause. kae relogin codex
-// needs the shared-config store that the first kae run codex makes.
-func (app *App) codexAppReloginStep(ctx context.Context, name string) message {
-	if target, err := app.reloginCodexSharedTarget(ctx, name); err == nil && target.scope == "" {
-		return msgf("run kae run codex %s, quit Codex, run kae relogin codex %s", name, name)
+// codexAppReloginStep is how codex/name gets a new login that its app can use, as a
+// clause. It names only commands that renewal lets through. Whether the login watch
+// can renew that login is codexApprovedLoginRenewable.
+func (app *App) codexAppReloginStep(ctx context.Context, name string, renewal managedCodexRenewal) message {
+	switch renewal {
+	case managedCodexRenewalDirect, managedCodexRenewalApproval:
+		return msgf("run kae relogin codex %s", name)
+	case managedCodexRenewalNoStore:
+		// Codex may refresh the copy it starts with, and then kae can no longer
+		// tell that it came from the saved login.
+		return msgf("run kae run codex %s, quit Codex, %s", name, app.codexApprovalStep(name))
+	case managedCodexRenewalUnverified:
+		return app.codexApprovalStep(name)
 	}
-	return msgf("run kae relogin codex %s", name)
+	// A login saved anew leaves the store out of it.
+	st, err := app.loadState()
+	argv, _ := accountLogin(constants.ToolCodex, name, app.loginRoute(constants.ToolCodex, err == nil && st.Active[constants.ToolCodex] == name))
+	return msgf("run %s", strings.Join(argv, " "))
+}
+
+// codexApprovalStep is the re-login of an existing shared-config store that does
+// not depend on the login in it. Without a Chrome profile for the account it is the
+// device code, as for kae relogin codex.
+func (app *App) codexApprovalStep(name string) message {
+	if app.codexReloginLacksChrome(name) {
+		return msgf("run kae relogin codex %s --device-code", name)
+	}
+	return msgf("run kae relogin codex %s --browser-login prepare, then kae relogin codex %s --browser-login apply", name, name)
 }
 
 // codexAppAuth is one reading of an app home's auth.json. expires is set for a

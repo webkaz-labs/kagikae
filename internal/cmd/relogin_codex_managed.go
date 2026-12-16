@@ -213,10 +213,16 @@ func (app *App) defaultCodexReloginUsesDeviceCode(name string, err error) bool {
 		return false
 	}
 	if app.Env.GOOS == "darwin" && failure.reason == constants.ReloginReasonBrowserProfileUnavailable {
-		profile := app.reloginChromeProfile(constants.ToolCodex, name)
-		return profile == nil || profile.DirectoryStatus == constants.ReloginChromeDirectoryMissing
+		return app.codexReloginLacksChrome(name)
 	}
 	return app.Env.GOOS == "linux" && failure.reason == constants.ReloginReasonDeviceCodeRequired
+}
+
+// codexReloginLacksChrome reports whether kae has no Chrome profile to approve a
+// login of codex/name in.
+func (app *App) codexReloginLacksChrome(name string) bool {
+	profile := app.reloginChromeProfile(constants.ToolCodex, name)
+	return profile == nil || profile.DirectoryStatus == constants.ReloginChromeDirectoryMissing
 }
 
 func finishManagedCodexRelogin(opts commonOpts, report managedCodexReloginReport, err error) int {

@@ -325,7 +325,7 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 	warnings := []message{}
 	switch {
 	case !app.codexLoginRenewable(ctx, name):
-		warnings = append(warnings, msgf("This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.", localMinute(expires), name, app.codexAppReloginStep(ctx, name), name))
+		warnings = append(warnings, app.codexAppNotRenewableMessage(ctx, name, expires))
 	case !app.codexLoginMaintained():
 		warnings = append(warnings, msgf("This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable", localMinute(expires)))
 	case expires.Sub(app.Now()) < codexAppExpiryNotice:
@@ -340,6 +340,17 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 			msgf("After an app update, ChatGPT may reopen with the regular account. Quit it and run kae app open codex %s.", name))
 	}
 	return warnings
+}
+
+// codexAppNotRenewableMessage is for a login that nothing renews by itself: how to go
+// on after it ends, and whether that is needed once or each time.
+func (app *App) codexAppNotRenewableMessage(ctx context.Context, name string, expires time.Time) message {
+	renewal := app.codexLoginRenewal(ctx, name)
+	step := app.codexAppReloginStep(ctx, name, renewal)
+	if renewal != managedCodexRenewalBlocked && app.codexApprovedLoginRenewable(ctx, name) {
+		return msgf("This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)
+	}
+	return msgf("This login works in the app until %s. kae cannot renew the logins of codex/%s automatically. Each time one expires, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)
 }
 
 // otherChatGPTRunning reports whether a ChatGPT app other than pid runs. It is

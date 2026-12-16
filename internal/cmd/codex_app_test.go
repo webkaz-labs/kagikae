@@ -218,7 +218,7 @@ func TestAppOpenWarnings(t *testing.T) {
 		{name: "not maintained", grant: "own", lasts: 48 * time.Hour, want: []string{"kae relogin --automatic enable"}},
 		{
 			name: "maintained, only added", maintained: true, lasts: 48 * time.Hour,
-			want:   []string{"cannot renew the login of codex/side", "run kae run codex side, quit Codex, run kae relogin codex side, then run kae app open codex side"},
+			want:   []string{"cannot renew the logins of codex/side", "Each time one expires, run kae run codex side, quit Codex, run kae relogin codex side --device-code, then run kae app open codex side"},
 			absent: []string{"renews it first"},
 		},
 		{
@@ -287,7 +287,7 @@ func TestAppOpenRefusals(t *testing.T) {
 			setup: func(_ *testing.T, app *App, _ *fakeChatGPTs) { app.desktopGOOS = "linux" },
 		},
 		{
-			name: "expired", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "To renew it, run kae run codex side, quit Codex, run kae relogin codex side, then retry.",
+			name: "expired", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "To renew it, run kae run codex side, quit Codex, run kae relogin codex side --device-code, then retry.",
 			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
 				seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(-time.Minute), "saved-canary"))
 			},

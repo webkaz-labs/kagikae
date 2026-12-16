@@ -324,7 +324,49 @@ func TestRemoveCodexAppHome(t *testing.T) {
 		t.Fatalf("what a link names changed: %v, %v", info, err)
 	}
 
+	// An app that started after the last look keeps everything.
+	home = fill(t)
+	markCodexAppRunning(t, home.dir)
+	if err := removeCodexAppHome(home); exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), "is open") {
+		t.Fatalf("open app: %v", err)
+	}
+	if record, err := readCodexAppRecord(t.Context(), home.dir); err != nil || record.Account != "side" {
+		t.Fatalf("open app after the refusal: %+v, %v", record, err)
+	}
+	if readFile(t, filepath.Join(home.userData(), "Cache", "deep", "entry")) != "data" {
+		t.Fatal("part of an open app was deleted")
+	}
+	// Its name cannot be given back while something else has it.
+	parentRoot, err := os.OpenRoot(filepath.Dir(home.dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parentRoot.Close()
+	renamed := codexAppRemovingPrefix + filepath.Base(home.dir)
+	if err := parentRoot.Rename(filepath.Base(home.dir), renamed); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(home.dir, "new"), "")
+	if err := keepOpenCodexAppHome(parentRoot, home, renamed); exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), "could not give its folder its name back") {
+		t.Fatalf("name taken: %v", err)
+	}
+	// A removal left half way is not continued under an open app.
+	home.dir = filepath.Join(filepath.Dir(home.dir), renamed)
+	if err := removeCodexAppHome(home); exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("open app of an unfinished removal: %v", err)
+	}
+	if err := os.Remove(filepath.Join(home.userData(), codexAppSingletonLock)); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeCodexAppHome(home); err != nil {
+		t.Fatalf("the removal after the app was closed: %v", err)
+	}
+
 	// A directory in the app home's place that is a link is refused.
+	home = fill(t)
+	if err := removeCodexAppHome(home); err != nil {
+		t.Fatal(err)
+	}
 	parent := filepath.Dir(home.dir)
 	if err := os.Symlink(outside, home.dir); err != nil {
 		t.Fatal(err)

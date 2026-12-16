@@ -548,7 +548,7 @@ func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
 	report := appRmReport{SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Account: name}
 	running := func() error {
 		if slices.ContainsFunc(homes, func(home codexAppHome) bool { _, running := codexAppProcess(home.dir); return running }) {
-			return errf(constants.ExitUnsafeRefused, "ChatGPT for codex/%s is open. Quit it, then retry.", name)
+			return errCodexAppOpen(name)
 		}
 		return nil
 	}

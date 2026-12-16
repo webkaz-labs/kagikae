@@ -321,10 +321,24 @@ func codexAppSize(dir string) int64 {
 	return size
 }
 
+func errCodexAppOpen(account string) *cmdError {
+	return errf(constants.ExitUnsafeRefused, "ChatGPT for codex/%s is open. Quit it, then retry.", account)
+}
+
+// keepOpenCodexAppHome gives an app home that was renamed for its removal its
+// name back, because its app is open.
+func keepOpenCodexAppHome(parent *os.Root, home codexAppHome, renamed string) error {
+	if name := filepath.Base(home.dir); name != renamed && parent.Rename(renamed, name) != nil {
+		return errf(constants.ExitUnsafeRefused, "ChatGPT for codex/%[1]s was opened while kae was removing it. kae deleted nothing, but could not give its folder its name back, so the app no longer finds its data. Quit it, then run kae app rm codex %[1]s to finish the removal.", home.record.Account)
+	}
+	return errCodexAppOpen(home.record.Account)
+}
+
 // removeCodexAppHome deletes an app home. It renames the directory first, so a
 // removal that stops half way is no longer an app to open and the next kae app
-// rm goes on with it; the record goes last for the same reason. No link is
-// followed: a link is removed, never what it names.
+// rm goes on with it; the record goes last for the same reason. An app that
+// started since the caller looked is seen after the rename, while nothing is
+// deleted yet. No link is followed: a link is removed, never what it names.
 func removeCodexAppHome(home codexAppHome) error {
 	parent, err := openCodexRoot(filepath.Dir(home.dir))
 	if err != nil {
@@ -340,6 +354,9 @@ func removeCodexAppHome(home codexAppHome) error {
 			return err
 		}
 		name = codexAppRemovingPrefix + name
+	}
+	if _, running := codexAppProcess(filepath.Join(filepath.Dir(home.dir), name)); running {
+		return keepOpenCodexAppHome(parent, home, name)
 	}
 	root, err := parent.OpenRoot(name)
 	if err != nil {

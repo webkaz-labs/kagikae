@@ -427,6 +427,30 @@ func TestAppListAndRm(t *testing.T) {
 	}
 }
 
+// TestAppRmChecksAgainAfterTheAnswer: the app may be opened from its own window
+// while the question is on the screen.
+func TestAppRmChecksAgainAfterTheAnswer(t *testing.T) {
+	app, _ := codexAppFixture(t)
+	home := createTestCodexAppHome(t, app, "side")
+	term := (&residentFixture{app: app}).answering("")
+	answer := strings.NewReader("y\n")
+	term.in = readerFunc(func(p []byte) (int, error) {
+		markCodexAppRunning(t, home.dir)
+		return answer.Read(p)
+	})
+	// A rename, also one that is undone, moves the parent's time.
+	parent := filepath.Dir(home.dir)
+	if err := os.Chtimes(parent, time.Unix(1, 0), time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := runApp(t, app, "rm", "codex", "side")
+	mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
+	info, err := os.Stat(parent)
+	if err != nil || !info.ModTime().Equal(time.Unix(1, 0)) || !strings.Contains(stderr, "is open. Quit it") || onlyCodexAppHome(t, app).removing() {
+		t.Errorf("the removal began: %v, stderr %q", err, stderr)
+	}
+}
+
 func TestAppRmAsksFirst(t *testing.T) {
 	for answer, removed := range map[string]bool{"n\n": false, "\n": false, "y\n": true} {
 		app, _ := codexAppFixture(t)

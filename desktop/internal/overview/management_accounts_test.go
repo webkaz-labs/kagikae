@@ -569,16 +569,27 @@ func TestManagementAccountChoiceKeepsProjectRereadNotice(t *testing.T) {
 }
 
 func TestManagementTableChoiceOpensAllInOverview(t *testing.T) {
-	a := accountsTableApp(t)
-	a.chooseFilter("claude")
-	a.accountQuery = "side"
-	tool := a.sessionTool()
-	tt := ui.NewTester(a.ManagementView, 820, 2200)
-	if err := tt.Click("codex side"); err != nil {
-		t.Fatal(err)
-	}
-	if a.filter != "" || a.accountQuery != "side" || a.selected != "codex/side" || a.sessionTool() != tool {
-		t.Fatal("a choice outside the filter did not open All with the search kept, or moved the session tool",
-			a.filter, a.accountQuery, a.selected, a.sessionTool())
+	for _, tc := range []struct {
+		name, filter, query string
+		// wantFilter and wantQuery are Overview's after choosing codex side.
+		wantFilter, wantQuery string
+	}{
+		{"filter hides the row", "claude", "side", "", "side"},
+		{"search hides the row", "", "main", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := accountsTableApp(t)
+			a.chooseFilter(tc.filter)
+			a.accountQuery = tc.query
+			tool := a.sessionTool()
+			tt := ui.NewTester(a.ManagementView, 820, 2200)
+			if err := tt.Click("codex side"); err != nil {
+				t.Fatal(err)
+			}
+			if a.filter != tc.wantFilter || a.accountQuery != tc.wantQuery || a.selected != "codex/side" || a.sessionTool() != tool {
+				t.Fatal("the choice did not reveal the row in Overview as wanted, or moved the session tool",
+					a.filter, a.accountQuery, a.selected, a.sessionTool())
+			}
+		})
 	}
 }

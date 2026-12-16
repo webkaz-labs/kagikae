@@ -419,7 +419,9 @@ func (a *App) revealOverviewAccount(key string) bool {
 			a.accountQuery = ""
 		}
 		if a.filter != "" && a.filter != row.Tool {
-			a.filter = ""
+			// All cancels no official quota check (chooseFilter cancels for
+			// tools other than Claude only).
+			a.chooseFilter("")
 		}
 		if a.selected == key {
 			return false

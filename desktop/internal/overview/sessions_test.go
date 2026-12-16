@@ -669,7 +669,8 @@ func TestSessionLifetimeRejectsLateCallbacks(t *testing.T) {
 				a.SetManagementAccount("codex/side")
 			case "inventory":
 				// A listing without the selected account clears it.
-				a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return row.key() == a.ManagementAccount })
+				remaining := slices.DeleteFunc(slices.Clone(a.Accounts), func(row Account) bool { return row.key() == a.ManagementAccount })
+				a.applyAccountInventory(accountResult{accounts: remaining}, observedAt)
 				a.reconcileManagementAccount()
 			case "project":
 				a.setProject(t.TempDir())

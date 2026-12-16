@@ -321,9 +321,8 @@ func receiveUpdate(t *testing.T, updates <-chan func()) func() {
 func TestManagementReadGenerationAndLifetime(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "kae")
-	// The management reads use no account, so choosing one is not among the
-	// changes that cancel them.
-	for _, change := range []string{"project", "invalid project", "section", "hidden", "hidden before callback", "close", "quit", "demo"} {
+	// The management reads use no account: choosing one lets the read finish.
+	for _, change := range []string{"project", "invalid project", "account", "section", "hidden", "hidden before callback", "close", "quit", "demo"} {
 		t.Run(change, func(t *testing.T) {
 			a := testApp()
 			a.live = true
@@ -383,6 +382,8 @@ func TestManagementReadGenerationAndLifetime(t *testing.T) {
 					t.Fatal("committing the path did not restart the inventory read")
 				}
 				receiveUpdate(t, updates)()
+			case "account":
+				a.SetManagementAccount("codex/main")
 			case "section":
 				openManagementTab(t, tt, a, "managementAccount")
 			case "hidden":
@@ -394,6 +395,15 @@ func TestManagementReadGenerationAndLifetime(t *testing.T) {
 			case "demo":
 				a.refresh(false)
 				receiveUpdate(t, updates)()
+			}
+			if change == "account" {
+				pending := first.Err()
+				close(release)
+				receiveUpdate(t, updates)()
+				if pending != nil || a.management == nil || a.managementLoading {
+					t.Fatal("choosing an account during a read cancelled it or dropped its result", pending, a.management == nil, a.managementLoading)
+				}
+				return
 			}
 			if change != "hidden before callback" && first.Err() != context.Canceled {
 				t.Fatalf("%s did not cancel the previous request: %v", change, first.Err())

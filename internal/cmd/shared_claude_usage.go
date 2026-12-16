@@ -490,9 +490,7 @@ func (v usageView) withoutClaudeProviderReplay() usageView {
 }
 
 func verifiedClaudeReceipt(entry usageEntry, now time.Time) bool {
-	return entry.Tool == constants.ToolClaude && entry.Origin == constants.UsageOriginRemote && entry.ClaudeCaptureVerified &&
-		!entry.CapturedAt.IsZero() && !entry.ObservedAt.Before(entry.CapturedAt) && !entry.ResponseAt.Before(entry.ObservedAt) &&
-		!entry.SnapshotAt.Before(entry.ResponseAt) && !entry.SnapshotAt.After(now)
+	return entry.Tool == constants.ToolClaude && entry.Origin == constants.UsageOriginRemote && entry.ClaudeCaptureVerified && entry.providerReceiptTimesOrdered(now)
 }
 
 func (entry usageEntry) claudeProviderReceiptAt(now time.Time) time.Time {

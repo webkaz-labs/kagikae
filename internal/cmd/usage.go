@@ -355,6 +355,12 @@ type usageEntry struct {
 	providerResponse bool
 }
 
+func (entry usageEntry) providerReceiptTimesOrdered(now time.Time) bool {
+	return !entry.CapturedAt.IsZero() && !entry.ObservedAt.Before(entry.CapturedAt) &&
+		!entry.ResponseAt.Before(entry.ObservedAt) && !entry.SnapshotAt.Before(entry.ResponseAt) &&
+		!entry.SnapshotAt.After(now)
+}
+
 // accountReadings is what the inventory listings call: each account's
 // credential state and subscription windows, under one secret read cache so the
 // usage veto reuses the payloads the freshness column read.

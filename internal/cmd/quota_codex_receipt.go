@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	managedCodexReceiptBytes    = 64 << 10
-	managedCodexReceiptLifetime = 7 * 24 * time.Hour
+	managedCodexReceiptBytes      = 64 << 10
+	managedCodexReceiptMaxWindows = 2
+	managedCodexReceiptLifetime   = 7 * 24 * time.Hour
 )
 
 type managedCodexUsageFile struct {
@@ -83,7 +84,7 @@ func (r managedCodexReceipt) merge(incoming managedCodexReceipt, now time.Time) 
 
 func (r managedCodexReceipt) valid(capturedAt, now time.Time) bool {
 	if capturedAt.IsZero() || !r.CapturedAt.Equal(capturedAt) || r.ReceivedAt.Before(capturedAt) ||
-		r.ReceivedAt.After(now) || now.Sub(r.ReceivedAt) >= managedCodexReceiptLifetime || len(r.Windows) == 0 || len(r.Windows) > 2 {
+		r.ReceivedAt.After(now) || now.Sub(r.ReceivedAt) >= managedCodexReceiptLifetime || len(r.Windows) == 0 || len(r.Windows) > managedCodexReceiptMaxWindows {
 		return false
 	}
 	for i, w := range r.Windows {

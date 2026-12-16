@@ -157,63 +157,113 @@ func TestQuotaSavedAccountRead(t *testing.T) {
 	}
 }
 
-func TestQuotaSavedAccountValidatesWindows(t *testing.T) {
+func TestQuotaSavedAccountWindowDecoding(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		input   string
+		want    int
+		invalid bool
+	}{
+		{name: "no windows", input: `[]`},
+		{name: "explicit zero", input: `[{"id":"five_hour","minutes":300,"used_percent":0}]`, want: 1},
+		{name: "missing percent", input: `[{"id":"five_hour","minutes":300}]`, invalid: true},
+		{name: "null percent", input: `[{"id":"five_hour","minutes":300,"used_percent":null}]`, invalid: true},
+		{name: "out of range", input: `[{"id":"five_hour","minutes":300,"used_percent":101}]`, invalid: true},
+		{name: "inconsistent duration", input: `[{"id":"five_hour","minutes":10,"used_percent":20}]`, invalid: true},
+		{name: "invalid reset", input: `[{"id":"five_hour","minutes":300,"used_percent":20,"resets_at":"today"}]`, invalid: true},
+		{name: "duplicate window", input: `[{"id":"five_hour","minutes":300,"used_percent":20},{"id":"five_hour","minutes":300,"used_percent":21}]`, invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var windows savedQuotaWindows
+			err := windows.UnmarshalJSON([]byte(tc.input))
+			if (err != nil) != tc.invalid || len(windows) != tc.want {
+				t.Fatalf("decoded %+v, error %v", windows, err)
+			}
+		})
+	}
+}
+
+func TestQuotaSavedAccountReceiptValidation(t *testing.T) {
 	app := testApp(t, nil)
 	now := app.Now()
 	capturedAt := now.Add(-time.Hour)
+	observedAt := now.Add(-time.Minute - time.Second)
+	responseAt := now.Add(-time.Minute)
+	appServerAt := now.Add(-2 * time.Minute)
 	if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, "main"), account.Account{
 		Tool: constants.ToolCodex, Name: "main", CapturedAt: capturedAt,
 	}); err != nil {
 		t.Fatal(err)
 	}
+	watch := func(snapshot time.Time, windows string) string {
+		var snapshotField string
+		if !snapshot.IsZero() {
+			snapshotField = fmt.Sprintf(`,"snapshot_at":%q`, snapshot.Format(time.RFC3339))
+		}
+		return fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"codex","account":"main","origin":"remote","captured_at":%q,"observed_at":%q,"response_at":%q%s,"windows":%s}]}`,
+			capturedAt.Format(time.RFC3339), observedAt.Format(time.RFC3339), responseAt.Format(time.RFC3339), snapshotField, windows)
+	}
+	managed := func(name, windows string) string {
+		return fmt.Sprintf(`{"schema_version":1,"accounts":{%q:{"captured_at":%q,"received_at":%q,"windows":%s}}}`,
+			name, capturedAt.Format(time.RFC3339), appServerAt.Format(time.RFC3339), windows)
+	}
+	const (
+		noSavedUsage  = `{"schema_version":1,"entries":[]}`
+		noManaged     = `{"schema_version":1,"accounts":{}}`
+		invalidWindow = `[{"id":"five_hour","minutes":300,"used_percent":null}]`
+		fiveHour      = `{"id":"five_hour","minutes":300,"used_percent":0}`
+		sevenDay      = `{"id":"seven_day","minutes":10080,"used_percent":0}`
+		otherWindow   = `{"id":"window_30","minutes":30,"used_percent":0}`
+		oneWindow     = "[" + fiveHour + "]"
+		twoWindows    = "[" + fiveHour + "," + sevenDay + "]"
+		threeWindows  = "[" + fiveHour + "," + sevenDay + "," + otherWindow + "]"
+	)
+	permission := fmt.Sprintf(`{"schema_version":1,"accounts":{"main":{"captured_at":%q,"ordinary_usage":{"allowed":false,"observed_at":%q}}}}`,
+		capturedAt.Format(time.RFC3339), appServerAt.Format(time.RFC3339))
 	for _, tc := range []struct {
-		name    string
-		windows string
-		valid   bool
+		name     string
+		listing  string
+		managed  string
+		status   constants.QuotaSavedStatus
+		windows  int
+		received time.Time
 	}{
-		{"explicit zero", `[{"id":"five_hour","minutes":300,"used_percent":0}]`, true},
-		{"missing percent", `[{"id":"five_hour","minutes":300}]`, false},
-		{"null percent", `[{"id":"five_hour","minutes":300,"used_percent":null}]`, false},
-		{"out of range", `[{"id":"five_hour","minutes":300,"used_percent":101}]`, false},
-		{"inconsistent duration", `[{"id":"five_hour","minutes":10,"used_percent":20}]`, false},
-		{"invalid reset", `[{"id":"five_hour","minutes":300,"used_percent":20,"resets_at":"today"}]`, false},
-		{"duplicate window", `[{"id":"five_hour","minutes":300,"used_percent":20},{"id":"five_hour","minutes":300,"used_percent":21}]`, false},
+		{"watch explicit zero at evaluation boundary", watch(now, oneWindow), noManaged, constants.QuotaSavedAvailable, 1, responseAt},
+		{"watch invalid percentage", watch(now, invalidWindow), noManaged, "", 0, time.Time{}},
+		{"watch missing snapshot", watch(time.Time{}, oneWindow), noManaged, constants.QuotaSavedUnknown, 0, time.Time{}},
+		{"watch snapshot before response", watch(responseAt.Add(-time.Second), oneWindow), noManaged, constants.QuotaSavedUnknown, 0, time.Time{}},
+		{"watch snapshot after evaluation", watch(now.Add(time.Second), oneWindow), noManaged, constants.QuotaSavedUnknown, 0, time.Time{}},
+		{"managed fallback for future watch snapshot", watch(now.Add(time.Second), oneWindow), managed("main", twoWindows), constants.QuotaSavedAvailable, 2, appServerAt},
+		{"managed invalid percentage", noSavedUsage, managed("main", invalidWindow), "", 0, time.Time{}},
+		{"managed too many windows", noSavedUsage, managed("main", threeWindows), "", 0, time.Time{}},
+		{"managed ignores other account's window count", noSavedUsage, managed("side", threeWindows), constants.QuotaSavedUnavailable, 0, time.Time{}},
+		{"managed permission-only receipt", noSavedUsage, permission, constants.QuotaSavedUnavailable, 0, time.Time{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			capture := capturedAt.Format(time.RFC3339)
-			started := now.Add(-time.Minute - time.Second).Format(time.RFC3339)
-			received := now.Add(-time.Minute).Format(time.RFC3339)
-			sources := []struct {
-				name    string
-				listing string
-				managed string
-			}{
-				{"watch", fmt.Sprintf(`{"schema_version":1,"entries":[{"tool":"codex","account":"main","origin":"remote","captured_at":%q,"observed_at":%q,"response_at":%q,"windows":%s}]}`,
-					capture, started, received, tc.windows), `{"schema_version":1,"accounts":{}}`},
-				{"app server", `{"schema_version":1,"entries":[]}`, fmt.Sprintf(`{"schema_version":1,"accounts":{"main":{"captured_at":%q,"received_at":%q,"windows":%s}}}`,
-					capture, received, tc.windows)},
+			writeFile(t, app.Paths.UsageCacheFile(), tc.listing)
+			writeFile(t, app.Paths.ManagedCodexUsageFile(), tc.managed)
+			code, out := captureStdout(t, func() int {
+				return cmdQuota(t.Context(), []string{"list", "--account", "codex/main", "--json"}, func(string) *App { return app })
+			})
+			if tc.status == "" {
+				mustExit(t, constants.ExitError, code, out)
+				report := decodeReport[errorReport](t, out, "error_report")
+				if report.Message != "cannot read saved quota" {
+					t.Fatalf("invalid saved source: %s", out)
+				}
+				return
 			}
-			for _, source := range sources {
-				t.Run(source.name, func(t *testing.T) {
-					writeFile(t, app.Paths.UsageCacheFile(), source.listing)
-					writeFile(t, app.Paths.ManagedCodexUsageFile(), source.managed)
-					code, out := captureStdout(t, func() int {
-						return cmdQuota(t.Context(), []string{"list", "--account", "codex/main", "--json"}, func(string) *App { return app })
-					})
-					if tc.valid {
-						mustExit(t, constants.ExitOK, code, out)
-						report := decodeReport[quotaSavedAccountReport](t, out, "quota_saved_account_report")
-						if report.Status != constants.QuotaSavedAvailable || len(report.Windows) != 1 || report.Windows[0].RemainingPercent != 100 {
-							t.Fatalf("valid zero percentage: %s", out)
-						}
-					} else {
-						mustExit(t, constants.ExitError, code, out)
-						report := decodeReport[errorReport](t, out, "error_report")
-						if report.Message != "cannot read saved quota" {
-							t.Fatalf("invalid saved window: %s", out)
-						}
-					}
-				})
+			mustExit(t, constants.ExitOK, code, out)
+			report := decodeReport[quotaSavedAccountReport](t, out, "quota_saved_account_report")
+			if report.Status != tc.status || len(report.Windows) != tc.windows || !report.ReceivedAt.Equal(tc.received) ||
+				(tc.received.Equal(responseAt) && !report.ObservedAt.Equal(observedAt)) ||
+				(!tc.received.Equal(responseAt) && !report.ObservedAt.IsZero()) {
+				t.Fatalf("receipt scope: %s", out)
+			}
+			for _, window := range report.Windows {
+				if window.RemainingPercent != 100 {
+					t.Fatalf("valid zero percentage: %s", out)
+				}
 			}
 		})
 	}

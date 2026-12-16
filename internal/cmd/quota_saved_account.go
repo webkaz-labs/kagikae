@@ -84,9 +84,10 @@ func (app *App) savedAccountQuota(ctx context.Context, tool, name string) (quota
 func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cached usageEntry, managed managedCodexReceipt) {
 	now := report.EvaluatedAt
 	var windows []usagelimit.Window
-	if cached.CapturedAt.Equal(capturedAt) && !capturedAt.IsZero() && cached.Origin == constants.UsageOriginRemote &&
-		!cached.ObservedAt.Before(capturedAt) && !cached.ResponseAt.Before(cached.ObservedAt) &&
-		!cached.ResponseAt.After(now) && (report.Tool == constants.QuotaTool(constants.ToolCodex) || verifiedClaudeReceipt(cached, now)) {
+	codexWatchReceipt := cached.Tool == constants.ToolCodex && cached.Origin == constants.UsageOriginRemote &&
+		!cached.ObservedAt.IsZero() && !cached.ResponseAt.IsZero() && !cached.SnapshotAt.IsZero() &&
+		cached.providerReceiptTimesOrdered(now)
+	if cached.CapturedAt.Equal(capturedAt) && (codexWatchReceipt || verifiedClaudeReceipt(cached, now)) {
 		report.ObservedAt, report.ReceivedAt = cached.ObservedAt.UTC(), cached.ResponseAt.UTC()
 		windows = cached.Windows
 	}
@@ -253,21 +254,25 @@ func readScopedCodexReceipt(d *jsontext.Decoder, name string, target *managedCod
 		if err != nil {
 			return err
 		}
-		if key.String() == name {
-			var receipt struct {
-				CapturedAt time.Time         `json:"captured_at"`
-				ReceivedAt time.Time         `json:"received_at"`
-				Windows    savedQuotaWindows `json:"windows"`
+		if key.String() != name {
+			if err := d.SkipValue(); err != nil {
+				return err
 			}
-			err = json.UnmarshalDecode(d, &receipt)
-			*target = managedCodexReceipt{
-				CapturedAt: receipt.CapturedAt, ReceivedAt: receipt.ReceivedAt, Windows: receipt.Windows,
-			}
-		} else {
-			err = d.SkipValue()
+			continue
 		}
-		if err != nil {
+		var receipt struct {
+			CapturedAt time.Time         `json:"captured_at"`
+			ReceivedAt time.Time         `json:"received_at"`
+			Windows    savedQuotaWindows `json:"windows"`
+		}
+		if err := json.UnmarshalDecode(d, &receipt); err != nil {
 			return err
+		}
+		if len(receipt.Windows) > managedCodexReceiptMaxWindows {
+			return fs.ErrInvalid
+		}
+		*target = managedCodexReceipt{
+			CapturedAt: receipt.CapturedAt, ReceivedAt: receipt.ReceivedAt, Windows: receipt.Windows,
 		}
 	}
 	return readQuotaCacheDelimiter(d, '}')

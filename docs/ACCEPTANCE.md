@@ -8189,6 +8189,14 @@ sent. Send a message to choose which account". Another conversation with the sam
 owner kept running without the choice; why is not known. A missing approval
 therefore shows that a conversation may stop, not that it will.
 
+## Codex direct sessions across a shared switch (2026-12-16)
+
+After a shared Codex switch from `main` to `side` on macOS, the rollout of a
+`codex --no-daemon` terminal that was already running, and of a subagent it
+started later, kept reporting `main`'s rate limits. A `codex --no-daemon`
+started after the switch reported `side`'s. Kae reported none of this: it does not look for such
+a terminal.
+
 ## Real-Machine Acceptance (release only)
 
 This run doubles as the re-verification pass for the **Upstream Behaviour

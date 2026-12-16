@@ -1516,6 +1516,17 @@ it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding
    and the confirmation of `kae use claude <account>`, which offers the pair
    that switch is about to cross.
 
+### Approval — Codex conversations left on the previous account (2026-12-16)
+
+**Approved (2026-12-16):** `kae use` and the Native global switch report how many
+open Codex conversations stay on the previous account after a Codex switch, and
+how to move them, in place of the fixed warning. The switch still goes on.
+
+Counting them needs a process observation that
+[SECURITY.md](SECURITY.md#resident-processes) rules out today: kae does not
+enumerate processes or identify one by name. The fixed warning stays until that
+limit is decided.
+
 ### Approval — external conversation resume (2026-12-10)
 
 **Approved (2026-12-10):** kae adds a read that checks whether the destination's

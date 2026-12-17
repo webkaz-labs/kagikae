@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // fakeCodex is a codex that, like the real one, renews a login unless another
@@ -283,6 +285,62 @@ func TestCodexRunsBesideAnotherUserOfTheLogin(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The shared ChatGPT app uses the login of the ordinary home, which a Codex on a copy
+// neither changes nor counts as an app of.
+func TestCodexOnCopyLeavesTheSharedChatGPTNamed(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	f.app.desktopGOOS = "darwin"
+	f.app.desktopApps = func(adapter.ResidentHolder) []string { return []string{chatGPTBundleID} }
+	runs := runner.Default
+	runner.Default = &fakeChatGPTs{t: t, pids: []int{4242}}
+	t.Cleanup(func() { runner.Default = runs })
+	login, ok := (codex.Codex{}).CredentialLoginDigest([]byte(readFile(t, codexAuthFile(f.app))))
+	if !ok {
+		t.Fatal("the fixture login has no digest")
+	}
+	switched := f.app.Now()
+	if _, err := f.app.mutateState(func(st *state.State) {
+		st.Active[constants.ToolCodex] = "main"
+		st.SessionAdoption = &state.SessionAdoption{Codex: &state.CodexAdoptionReceipt{SwitchedAt: switched, Account: "main", TargetLogin: login}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.recordCodexLoginChange(false); err != nil {
+		t.Fatal(err)
+	}
+	f.app.processBirthForTest = func(int) (string, error) { return fmt.Sprintf("%d.0", switched.Unix()+1), nil }
+	change := readFile(t, f.app.Paths.CodexLoginChangeFile())
+	check := func(when string, app *App) {
+		t.Helper()
+		// Not the command: capturing its output would race with the launches.
+		for _, light := range []bool{false, true} {
+			if got := app.readSharedChatGPT(t.Context(), chatGPTBundleID, light); got.Running == nil || !*got.Running || got.Account != "main" {
+				t.Errorf("%s: shared = %+v (light %t)", when, got, light)
+			}
+		}
+		if own := app.runningCodexApps(); len(own) != 0 {
+			t.Errorf("%s: apps of kae's = %v", when, own)
+		}
+		if got := readFile(t, f.app.Paths.CodexLoginChangeFile()); got != change {
+			t.Errorf("%s: the recorded login change became %s", when, got)
+		}
+	}
+	t.Setenv("SIGN_OUT", "1")
+	f.hold(t, "main", "side")
+	f.run(t, func() {
+		check("while two run", f.app)
+		shell := *f.app
+		shell.Env.Getenv = func(key string) string {
+			if key == "CODEX_HOME" {
+				return f.app.codexRunCopyHome("side")
+			}
+			return f.app.Env.Getenv(key)
+		}
+		check("in a shell of one", &shell)
+	}, "main", "side")
+	check("after they signed out", f.app)
 }
 
 func TestCodexOnCopyTakesEveryLaunchForm(t *testing.T) {

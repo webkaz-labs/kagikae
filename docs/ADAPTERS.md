@@ -2315,11 +2315,19 @@ shape of [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § The copy for a further Co
 else that decides how Codex runs is a link to what a direct launch on `.shared-run` reads:
 
 - An item that such a launch shares leads to the shared Codex home, or to `.shared-run` when
-  the account has its own there. The decision and its checks are the direct launch's. An item
-  that neither has leads to its place in `.shared-run`, where Codex then creates it.
-- `environments.toml`, `hooks.json`, `.env`, `agents` and `plugins`, which Codex reads from its
-  home and no launch shares, lead to `.shared-run`.
-- So does `thread-writer-locks`: Codex locks an open conversation in its own home, so two homes
+  the account has its own there. The decision and its checks are the direct launch's.
+- An item that neither has, or that `shared_denylist_extra` keeps apart and the account lacks,
+  leads to its place in `.shared-run`, where a direct launch would create it. Codex creates a
+  file through such a link but not a directory: it would warn and lose an approval rule it
+  saves. So kae makes the directory, a **placeholder** that holds only `.kae-placeholder`. What
+  Codex saves there makes it the account's own, as after a direct launch. Until then
+  every launch treats it as missing, so a shared directory that appears later, or is shared
+  again, is used. A link in `.shared-run` whose shared item is gone is removed first, as a
+  direct launch does.
+- `environments.toml`, `hooks.json` and `.env`, which Codex reads from its home and no launch
+  shares, are linked to `.shared-run` only when the account has them there. The directories
+  `agents` and `plugins` always are; kae creates them there when they are missing.
+- So is `thread-writer-locks`: Codex locks an open conversation in its own home, so two homes
   with one `sessions` would both write one conversation without it.
 
 Each launch on a copy puts these links right again, by rename. kae starts no Codex there when an

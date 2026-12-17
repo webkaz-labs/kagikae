@@ -15,11 +15,12 @@ import (
 const (
 	// codexWriterLocks is where Codex holds a lock per conversation it writes.
 	codexWriterLocks = "thread-writer-locks"
-	// codexSkillsItem is a directory Codex fills in its home at every start.
-	codexSkillsItem  = "skills"
 	codexPluginsItem = "plugins"
 	// codexRunCopyNewLink is a link on its way to the name of an item.
 	codexRunCopyNewLink = ".kae-link"
+	// codexPlaceholderMark is the only file in a placeholder, see
+	// createCodexPlaceholder. Codex ignores it.
+	codexPlaceholderMark = ".kae-placeholder"
 )
 
 // codexAccountItems are what else decides how a Codex runs. A shared-config launch
@@ -79,9 +80,11 @@ func codexRunCopyItems() []string {
 	return names
 }
 
-// codexRunCopyTargets is where each of codexRunCopyItems leads. An item that no
-// launch of the account has yet leads to its place in login, where Codex would
-// create it.
+// codexRunCopyTargets is where each of codexRunCopyItems leads. A shared item that
+// is nowhere yet leads to its place in login, where a Codex launched on login would
+// create it: a file is created through the link, and for a directory there is a
+// placeholder. A file in codexAccountItems that the account does not have has no
+// target.
 func (app *App) codexRunCopyTargets(ctx context.Context, loginRoot *os.Root, login string, sharedRoot *os.Root, shared string) (map[string]string, error) {
 	// As a launch on login does, so that a link it would refuse is not passed on.
 	if err := refuseOtherCodexLinks(loginRoot, login, func(name string) bool {
@@ -105,13 +108,18 @@ func (app *App) codexRunCopyTargets(ctx context.Context, loginRoot *os.Root, log
 		if target != sharedTargetNone {
 			continue
 		}
-		if denied && dest == sharedDestLink {
+		if dest == sharedDestLink && denied {
 			return nil, errf(constants.ExitUnsafeRefused, "%s still leads to the shared one, which shared_denylist_extra now keeps apart. Quit every Codex of this account, then start one again", targets[item.name])
 		}
-		// Codex cannot create a directory behind a link. These two are the ones it
-		// would create in login; any other would hide a shared one added later.
-		if item.dir && (denied || item.name == codexSkillsItem) {
-			if err := createCodexItemDir(loginRoot, item.name); err != nil {
+		// The shared one is gone. As a launch on login does, so that nothing is created
+		// through this link in the shared home.
+		if dest == sharedDestLink {
+			if err := loginRoot.Remove(item.name); err != nil {
+				return nil, err
+			}
+		}
+		if item.dir && dest != sharedDestPlaceholder {
+			if err := createCodexPlaceholder(loginRoot, item.name); err != nil {
 				return nil, err
 			}
 		}
@@ -140,6 +148,48 @@ func createCodexItemDir(root *os.Root, name string) error {
 		return err
 	}
 	return nil
+}
+
+// createCodexPlaceholder makes the directory name for a Codex that reaches it by a
+// link, behind which it cannot create one. What Codex saves there makes it the
+// account's own, as if Codex had created it. Until then the mark tells it from a
+// directory the user made, and it does not hide a shared one that appears later.
+func createCodexPlaceholder(root *os.Root, name string) error {
+	const draft = codexPlaceholderMark + "-new"
+	if err := removeCodexPlaceholder(root, draft); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := root.Mkdir(draft, 0o700); err != nil {
+		return err
+	}
+	mark, err := root.OpenFile(filepath.Join(draft, codexPlaceholderMark), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := mark.Close(); err != nil {
+		return err
+	}
+	// It never appears without its mark.
+	err = root.Rename(draft, name)
+	if errors.Is(err, fs.ErrExist) {
+		// The Codex on login has saved something there by now.
+		return removeCodexPlaceholder(root, draft)
+	}
+	return err
+}
+
+func isCodexPlaceholder(home fs.FS, name string) bool {
+	entries, err := fs.ReadDir(home, name)
+	return err == nil && len(entries) == 1 && entries[0].Name() == codexPlaceholderMark && entries[0].Type().IsRegular()
+}
+
+// removeCodexPlaceholder fails with fs.ErrExist when there is something else in it
+// by now, which it keeps.
+func removeCodexPlaceholder(root *os.Root, name string) error {
+	if err := root.Remove(filepath.Join(name, codexPlaceholderMark)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return root.Remove(name)
 }
 
 // linkCodexRunCopyItem points name in home at target, or leaves no link for an

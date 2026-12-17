@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"net"
 	"os"
@@ -32,6 +34,10 @@ me="$SEEN/$(echo "$KAE_ACCOUNT" | tr / -).$$"
 printf '%s\n' "$CODEX_HOME" "${CODEX_REVOKE_TOKEN_URL_OVERRIDE-unset}" "$*" > "$me.env"
 cp "$CODEX_HOME/auth.json" "$me.first"
 cat "$CODEX_HOME/config.toml" > "$me.config" 2>/dev/null || :
+if [ "${SAVE_RULE-}" ]; then
+  mkdir "$CODEX_HOME/rules" 2>/dev/null || :
+  echo "$SAVE_RULE" >> "$CODEX_HOME/rules/default.rules"
+fi
 : > "$me.up"
 n=0
 until [ "$(ls "$SEEN" | grep -c '\.up$')" -ge "$PEERS" ] && [ -e "$SEEN/go" ]; do
@@ -674,6 +680,148 @@ func TestCodexOnCopyReadsWhatADirectLaunchReads(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An approval that a Codex on a copy saves is one that a direct launch saved: it is
+// the account's when no rules are shared, and stays so.
+func TestCodexOnCopySavesTheRulesOfADirectLaunch(t *testing.T) {
+	for _, denied := range []bool{false, true} {
+		for _, onCopy := range []bool{false, true} {
+			t.Run(fmt.Sprintf("kept apart %v, on a copy %v", denied, onCopy), func(t *testing.T) {
+				f := newCodexCopyFixture(t)
+				shared, own := filepath.Join(f.app.Env.Home, ".codex", "rules"), filepath.Join(f.app.codexSharedRunHome("side"), "rules")
+				if denied {
+					writeFile(t, filepath.Join(shared, "default.rules"), "shared\n")
+					f.deny("rules")
+				}
+				launch := func(onCopy bool) {
+					t.Helper()
+					if onCopy {
+						defer holdLock(t, f.app, codexSharedRunLockName("side")).Release()
+					}
+					if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 || strings.Contains(stderr, "a copy of its login") != onCopy {
+						t.Fatalf("exit %d: %s", code, stderr)
+					}
+				}
+				t.Setenv("SAVE_RULE", "first")
+				launch(onCopy)
+				t.Setenv("SAVE_RULE", "second")
+				launch(false)
+				t.Setenv("SAVE_RULE", "")
+				writeFile(t, filepath.Join(shared, "default.rules"), "shared\n")
+				f.deny()
+				// The copy first: a direct launch may tidy up what the copy has to understand.
+				for _, next := range []struct {
+					onCopy bool
+					home   string
+				}{{true, f.app.codexRunCopyHome("side")}, {false, f.app.codexSharedRunHome("side")}} {
+					launch(next.onCopy)
+					if got := readFile(t, filepath.Join(next.home, "rules", "default.rules")); got != "first\nsecond\n" {
+						t.Errorf("the rules in %s are %q", next.home, got)
+					}
+				}
+				if info, err := os.Lstat(own); err != nil || !info.IsDir() {
+					t.Errorf("the account has no rules of its own: %v", err)
+				}
+				if got := readFile(t, filepath.Join(shared, "default.rules")); got != "shared\n" {
+					t.Errorf("the shared rules are %q", got)
+				}
+			})
+		}
+	}
+}
+
+// A directory that kae makes for a Codex on a copy must not count as the account's
+// own, or the shared one, rules that forbid a command included, would go unread.
+func TestCodexOnCopyLeavesTheSharedItemsInUse(t *testing.T) {
+	makeShared := func(t *testing.T, _ codexCopyFixture, path string) { mkdirs(t, path) }
+	for _, tc := range []struct {
+		name          string
+		before, after func(t *testing.T, f codexCopyFixture, path string)
+		items         []string
+	}{
+		{name: "kept apart, then shared again", items: []string{"rules", "prompts", "skills", codex.HistoryItem, "archived_sessions"}, before: func(t *testing.T, f codexCopyFixture, path string) {
+			mkdirs(t, path)
+			f.deny(filepath.Base(path))
+		}, after: func(_ *testing.T, f codexCopyFixture, _ string) { f.deny() }},
+		{name: "shared later", items: []string{"rules", "prompts", "skills"}, before: func(*testing.T, codexCopyFixture, string) {}, after: makeShared},
+		{name: "gone for a while", items: []string{"rules", "prompts", "skills"}, before: func(t *testing.T, f codexCopyFixture, path string) {
+			mkdirs(t, path)
+			if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+				t.Fatal(stderr)
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}, after: makeShared},
+	} {
+		for _, item := range tc.items {
+			t.Run(tc.name+" "+item, func(t *testing.T) {
+				f := newCodexCopyFixture(t)
+				shared := filepath.Join(f.app.Env.Home, ".codex", item)
+				tc.before(t, f, shared)
+				holder := holdLock(t, f.app, codexSharedRunLockName("side"))
+				// The second one meets what the first one made.
+				for range 2 {
+					if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				if info, err := os.Stat(filepath.Join(f.app.codexRunCopyHome("side"), item)); err != nil || !info.IsDir() {
+					t.Errorf("a Codex on the copy has no place for %s: %v", item, err)
+				}
+				tc.after(t, f, shared)
+				want, err := filepath.EvalSymlinks(shared)
+				if err != nil {
+					t.Fatal(err)
+				}
+				leads := func(home string) {
+					t.Helper()
+					if got, err := filepath.EvalSymlinks(filepath.Join(home, item)); err != nil || got != want {
+						t.Errorf("%s in %s leads to %q, want %q, %v", item, home, got, want, err)
+					}
+				}
+				if store, _, err := f.app.resumeHistory(constants.ToolCodex, "side"); err != nil || store != constants.RunConversationStoreShared {
+					t.Errorf("the resume preview reads the history as %s, %v", store, err)
+				}
+				if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+					t.Fatal(stderr)
+				}
+				leads(f.app.codexRunCopyHome("side"))
+				holder.Release()
+				if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+					t.Fatal(stderr)
+				}
+				leads(f.app.codexSharedRunHome("side"))
+			})
+		}
+	}
+}
+
+func TestCodexPlaceholderKeepsWhatCodexSaved(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := createCodexPlaceholder(root, "rules"); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile("rules/default.rules", []byte("saved"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeCodexPlaceholder(root, "rules"); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("removal = %v", err)
+	}
+	if err := createCodexPlaceholder(root, "rules"); err != nil {
+		t.Errorf("creation = %v", err)
+	}
+	if got, err := root.ReadFile("rules/default.rules"); err != nil || string(got) != "saved" {
+		t.Errorf("the saved rules are %q, %v", got, err)
+	}
+	if entries, err := fs.ReadDir(root.FS(), "."); err != nil || len(entries) != 1 {
+		t.Errorf("left %v, %v", entries, err)
 	}
 }
 

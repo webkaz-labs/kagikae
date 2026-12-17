@@ -52,7 +52,7 @@ var codexSharedItems = []codexSharedItem{
 	{codexSharedInstructionOverride, false},
 	{codex.HistoryItem, true},
 	{"archived_sessions", true},
-	{codexSkillsItem, true},
+	{"skills", true},
 	{"rules", true},
 	{"prompts", true},
 }
@@ -650,7 +650,18 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 			}
 		case sharedTargetShared:
 			intended[item.name] = true
-			if dest == sharedDestMissing {
+			if dest == sharedDestPlaceholder {
+				err := removeCodexPlaceholder(root, item.name)
+				if errors.Is(err, fs.ErrExist) {
+					// A Codex on a login copy just put something there.
+					intended[item.name] = false
+					continue
+				}
+				if err != nil {
+					return nil, err
+				}
+			}
+			if dest != sharedDestLink {
 				if err := root.Symlink(filepath.Join(shared, item.name), item.name); err != nil {
 					return nil, err
 				}
@@ -673,6 +684,9 @@ func (app *App) resolveCodexItem(ctx context.Context, root *os.Root, home string
 	}
 	// Any error but a missing entry has returned above.
 	dest, _ := sharedDestState(info, err)
+	if dest == sharedDestLocal && item.dir && isCodexPlaceholder(root.FS(), item.name) {
+		dest = sharedDestPlaceholder
+	}
 	if dest == sharedDestLink {
 		link, err := root.Readlink(item.name)
 		if err != nil {

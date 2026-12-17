@@ -6973,6 +6973,19 @@ With links to files that do not exist yet for `config.toml`, `AGENTS.md`, `rules
 and kept the link. With `model_instructions_file = "./inst.md"` in a linked `config.toml`, Codex
 looked for the file beside the link and exited 1. One trial each.
 
+An approval saved for later commands, through the app-server of codex 0.177.3 and a fictional
+provider, one trial per form:
+
+| `rules` in the Codex home | What Codex did |
+|---|---|
+| missing | created `rules/default.rules` in its home; the next start did not ask |
+| link to a missing directory | ran the command, warned `Failed to apply execpolicy amendment` and saved nothing; the next start asked again |
+| link to an empty directory, or to one with `.kae-placeholder` | saved `default.rules` behind the link; the next start did not ask |
+
+With `kae run` and no `rules` anywhere, the approval saved in the home of a copy was in
+`.shared-run/rules`, and Codex on the shared-config login did not ask again. The real Codex home
+got no `rules`.
+
 ### Finished commands (2026-12-17)
 
 `kae run codex side -- codex exec …` ran three times at once. The first used the shared-config

@@ -61,6 +61,9 @@ func (app *App) resumeHistory(tool, account string) (store, history string, err 
 	if err != nil {
 		return constants.RunConversationStoreShared, "", err
 	}
+	if tool == constants.ToolCodex && dest == sharedDestLocal && isCodexPlaceholder(os.DirFS(home), item) {
+		dest = sharedDestPlaceholder
+	}
 	if tool == constants.ToolCodex && dest == sharedDestLink {
 		if err := checkCodexResumeLink(destination, sharedHome); err != nil {
 			return constants.RunConversationStoreShared, "", err

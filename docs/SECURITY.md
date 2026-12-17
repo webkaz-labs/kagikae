@@ -1671,7 +1671,8 @@ an explicit stale/failed-refresh indication, and reject superseded callbacks.
 switch and the applied switch read Claude Code's
 session registry, `sessions/` under the real home's `~/.claude`
 ([CLI.md](CLI.md) § Claude sessions). Inherited `CLAUDE_CONFIG_DIR` does not
-select it. The read connects to nothing, starts no process and writes nothing.
+select it; when the user's own one names another directory than `~/.claude`, the
+check before a switch and the counts beside candidates use no session of it. The read connects to nothing, starts no process and writes nothing.
 Open the directory without following a final symlink. Consider only names of
 the form `<pid>.json` whose directory entry is a regular file. Never open or
 stat the adjacent `<pid>.<hex>.key` files, which are private, or any other
@@ -1937,7 +1938,7 @@ credential it holds, and a mislabelled token is undetectable afterwards
 history holds a record of the requested conversation ([CLI.md](CLI.md)
 § Resume a conversation under another account). This read surface was
 [approved](ROADMAP.md#approval--external-conversation-resume-2026-12-10)
-on 2026-12-10 and is limited to path existence, except for the last but one item:
+on 2026-12-10 and is limited to path existence, except for Claude's `account_choice` below:
 
 - The conversation ID must be a UUID before it forms a path. Codex IDs are
   lowercased.
@@ -1972,8 +1973,13 @@ on 2026-12-10 and is limited to path existence, except for the last but one item
   `present`: the owner line of that transcript, the saved identity of the target
   account, the real home's and the account's private `.claude.json` with its
   inheritance record, and the saved identity of every registered Claude account
-  when the resume may stop. The limits of § Claude conversation owner and
-  account-move approvals hold; it reports account labels, whether the pair
+  when the resume may stop. The owner line is read within the limits of § Claude
+  conversation owner and account-move approvals. The configurations are read as
+  the launch reads them to inherit settings: at most 32 MiB each, following a
+  symbolic link of the real home's file but not of the private one, and refusing
+  a link into kae's data. To decide whether to name the approval command, the
+  real home's file is also read as the approvals writer reads it. The answer
+  reports account labels, whether the pair
   crosses organizations and the approval command.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.

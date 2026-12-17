@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"io"
 	"io/fs"
 	"math"
 	"path/filepath"
@@ -52,19 +51,20 @@ func (app *App) savedAccountQuota(ctx context.Context, tool, name string) (quota
 	if !found || capture.Name != name {
 		return report, errf(constants.ExitNotFound, "account %s/%s is not captured", tool, name)
 	}
-	var cached usageEntry
-	var managed managedCodexReceipt
 	// The aggregate usage cache writer has no per-file size limit. The
 	// reader still stops at the size of the file it verified at open time.
-	if err := readScopedQuotaCache(ctx, app.Paths.UsageCacheFile(), math.MaxInt64, "entries", func(d *jsontext.Decoder) error {
-		return readScopedUsageEntry(d, tool, name, &cached)
-	}); err != nil {
+	cached, err := readSavedQuota(ctx, app.Paths.UsageCacheFile(), math.MaxInt64-1, func(data []byte) (usageEntry, error) {
+		return decodeSavedUsage(data, tool, name)
+	})
+	if err != nil {
 		return report, l10n.Errorf("cannot read saved quota")
 	}
+	var managed managedCodexReceipt
 	if tool == constants.ToolCodex {
-		if err := readScopedQuotaCache(ctx, app.Paths.ManagedCodexUsageFile(), managedCodexReceiptBytes, "accounts", func(d *jsontext.Decoder) error {
-			return readScopedCodexReceipt(d, name, &managed)
-		}); err != nil {
+		managed, err = readSavedQuota(ctx, app.Paths.ManagedCodexUsageFile(), managedCodexReceiptBytes, func(data []byte) (managedCodexReceipt, error) {
+			return decodeSavedCodexReceipt(data, name)
+		})
+		if err != nil {
 			return report, l10n.Errorf("cannot read saved quota")
 		}
 	}
@@ -116,68 +116,33 @@ func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cac
 	}
 }
 
-// The on-disk caches share a file across accounts. Only the requested account's
-// value gets decoded into quota data.
-func readScopedQuotaCache(ctx context.Context, path string, limit int64, collection string, read func(*jsontext.Decoder) error) error {
+// readSavedQuota decodes one whole saved file. A missing file is an empty value.
+func readSavedQuota[T any](ctx context.Context, path string, limit int64, decode func([]byte) (T, error)) (T, error) {
+	var none T
 	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return none, nil
 	}
 	if err != nil {
-		return err
+		return none, err
 	}
-	source := quotaSourceFile{maxBytes: limit}
-	file, err := source.open(ctx, filepath.Join(parent, filepath.Base(path)), true, nil, false)
+	path = filepath.Join(parent, filepath.Base(path))
+	read := func() ([]byte, error) {
+		source := quotaSourceFile{maxBytes: limit}
+		return source.read(ctx, path, true)
+	}
+	data, err := read()
+	// A watch can replace the file while the checked reader has it open.
+	if errors.Is(err, quotaSourceBindingChanged) {
+		data, err = read()
+	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return none, nil
 	}
 	if err != nil {
-		return err
+		return none, err
 	}
-	defer file.Close()
-	limited := &io.LimitedReader{R: file, N: source.file.Size}
-	d := jsontext.NewDecoder(limited)
-	if err := readQuotaCacheDelimiter(d, '{'); err != nil {
-		return err
-	}
-	var version int
-	seenCollection := false
-	for d.PeekKind() == '"' {
-		key, err := d.ReadToken()
-		if err != nil {
-			return err
-		}
-		switch key.String() {
-		case "schema_version":
-			err = json.UnmarshalDecode(d, &version)
-		case collection:
-			seenCollection = true
-			err = read(d)
-		default:
-			err = d.SkipValue()
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if err := readQuotaCacheDelimiter(d, '}'); err != nil {
-		return err
-	}
-	if _, err := d.ReadToken(); version != constants.SchemaVersion || !seenCollection || !errors.Is(err, io.EOF) || limited.N != 0 || !source.current(ctx) {
-		return fs.ErrInvalid
-	}
-	return ctx.Err()
-}
-
-func readQuotaCacheDelimiter(d *jsontext.Decoder, want jsontext.Kind) error {
-	token, err := d.ReadToken()
-	if err != nil {
-		return err
-	}
-	if token.Kind() != want {
-		return fs.ErrInvalid
-	}
-	return nil
+	return decode(data)
 }
 
 type savedQuotaWindows []usagelimit.Window
@@ -206,77 +171,82 @@ func (windows *savedQuotaWindows) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func readScopedUsageEntry(d *jsontext.Decoder, tool, name string, target *usageEntry) error {
-	if err := readQuotaCacheDelimiter(d, '['); err != nil {
-		return err
+// The saved files hold several accounts. The decoders below turn only the
+// requested account's value into quota data.
+func decodeSavedUsage(data []byte, tool, name string) (usageEntry, error) {
+	var file struct {
+		SchemaVersion int              `json:"schema_version"`
+		Entries       []jsontext.Value `json:"entries"`
 	}
-	for d.PeekKind() != ']' {
-		raw, err := d.ReadValue()
-		if err != nil {
-			return err
-		}
+	if err := json.Unmarshal(data, &file); err != nil {
+		return usageEntry{}, err
+	}
+	if file.SchemaVersion != constants.SchemaVersion || file.Entries == nil {
+		return usageEntry{}, fs.ErrInvalid
+	}
+	var target usageEntry
+	for _, raw := range file.Entries {
 		var key struct {
 			Tool    string `json:"tool"`
 			Account string `json:"account"`
 		}
 		if err := json.Unmarshal(raw, &key); err != nil {
-			return err
+			return usageEntry{}, err
 		}
-		if key.Tool == tool && key.Account == name {
-			if target.Account != "" {
-				return fs.ErrInvalid
-			}
-			var receipt struct {
-				Origin                string            `json:"origin"`
-				CapturedAt            time.Time         `json:"captured_at"`
-				ObservedAt            time.Time         `json:"observed_at"`
-				ResponseAt            time.Time         `json:"response_at"`
-				SnapshotAt            time.Time         `json:"snapshot_at"`
-				Windows               savedQuotaWindows `json:"windows"`
-				ClaudeCaptureVerified bool              `json:"claude_capture_verified"`
-			}
-			if err := json.Unmarshal(raw, &receipt); err != nil {
-				return err
-			}
-			*target = usageEntry{
-				Tool: tool, Account: name, Origin: receipt.Origin, CapturedAt: receipt.CapturedAt,
-				ObservedAt: receipt.ObservedAt, ResponseAt: receipt.ResponseAt, SnapshotAt: receipt.SnapshotAt,
-				Windows: receipt.Windows, ClaudeCaptureVerified: receipt.ClaudeCaptureVerified,
-			}
-		}
-	}
-	return readQuotaCacheDelimiter(d, ']')
-}
-
-func readScopedCodexReceipt(d *jsontext.Decoder, name string, target *managedCodexReceipt) error {
-	if err := readQuotaCacheDelimiter(d, '{'); err != nil {
-		return err
-	}
-	for d.PeekKind() == '"' {
-		key, err := d.ReadToken()
-		if err != nil {
-			return err
-		}
-		if key.String() != name {
-			if err := d.SkipValue(); err != nil {
-				return err
-			}
+		if key.Tool != tool || key.Account != name {
 			continue
 		}
+		if target.Account != "" {
+			return usageEntry{}, fs.ErrInvalid
+		}
 		var receipt struct {
-			CapturedAt time.Time         `json:"captured_at"`
-			ReceivedAt time.Time         `json:"received_at"`
-			Windows    savedQuotaWindows `json:"windows"`
+			Origin                string            `json:"origin"`
+			CapturedAt            time.Time         `json:"captured_at"`
+			ObservedAt            time.Time         `json:"observed_at"`
+			ResponseAt            time.Time         `json:"response_at"`
+			SnapshotAt            time.Time         `json:"snapshot_at"`
+			Windows               savedQuotaWindows `json:"windows"`
+			ClaudeCaptureVerified bool              `json:"claude_capture_verified"`
 		}
-		if err := json.UnmarshalDecode(d, &receipt); err != nil {
-			return err
+		if err := json.Unmarshal(raw, &receipt); err != nil {
+			return usageEntry{}, err
 		}
-		if len(receipt.Windows) > managedCodexReceiptMaxWindows {
-			return fs.ErrInvalid
-		}
-		*target = managedCodexReceipt{
-			CapturedAt: receipt.CapturedAt, ReceivedAt: receipt.ReceivedAt, Windows: receipt.Windows,
+		target = usageEntry{
+			Tool: tool, Account: name, Origin: receipt.Origin, CapturedAt: receipt.CapturedAt,
+			ObservedAt: receipt.ObservedAt, ResponseAt: receipt.ResponseAt, SnapshotAt: receipt.SnapshotAt,
+			Windows: receipt.Windows, ClaudeCaptureVerified: receipt.ClaudeCaptureVerified,
 		}
 	}
-	return readQuotaCacheDelimiter(d, '}')
+	return target, nil
+}
+
+func decodeSavedCodexReceipt(data []byte, name string) (managedCodexReceipt, error) {
+	var file struct {
+		SchemaVersion int                       `json:"schema_version"`
+		Accounts      map[string]jsontext.Value `json:"accounts"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		return managedCodexReceipt{}, err
+	}
+	if file.SchemaVersion != constants.SchemaVersion || file.Accounts == nil {
+		return managedCodexReceipt{}, fs.ErrInvalid
+	}
+	raw, found := file.Accounts[name]
+	if !found {
+		return managedCodexReceipt{}, nil
+	}
+	var receipt struct {
+		CapturedAt time.Time         `json:"captured_at"`
+		ReceivedAt time.Time         `json:"received_at"`
+		Windows    savedQuotaWindows `json:"windows"`
+	}
+	if err := json.Unmarshal(raw, &receipt); err != nil {
+		return managedCodexReceipt{}, err
+	}
+	if len(receipt.Windows) > managedCodexReceiptMaxWindows {
+		return managedCodexReceipt{}, fs.ErrInvalid
+	}
+	return managedCodexReceipt{
+		CapturedAt: receipt.CapturedAt, ReceivedAt: receipt.ReceivedAt, Windows: receipt.Windows,
+	}, nil
 }

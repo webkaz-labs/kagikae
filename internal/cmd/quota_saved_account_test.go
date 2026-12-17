@@ -6,6 +6,8 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -405,6 +407,112 @@ func TestQuotaSavedAccountReadsLargeAggregate(t *testing.T) {
 		len(report.Windows) != 1 || report.Windows[0].RemainingPercent != 60 {
 		t.Fatalf("large cache reading: %s", out)
 	}
+}
+
+// stepContext runs step at each cancellation check. The guarded reader makes
+// one check per parent directory, once to open a file and once more after
+// reading it, so a step can act at a fixed point of the read.
+type stepContext struct {
+	context.Context
+	calls int
+	step  func(call int)
+}
+
+func (c *stepContext) Err() error {
+	c.calls++
+	if c.step != nil {
+		c.step(c.calls)
+	}
+	return c.Context.Err()
+}
+
+func TestQuotaSavedAccountConcurrentChange(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now()
+	capturedAt := now.Add(-time.Hour)
+	dir := app.Paths.AccountDir(constants.ToolClaude, "main")
+	register := func(at time.Time) {
+		if err := account.Save(dir, account.Account{Tool: constants.ToolClaude, Name: "main", CapturedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry := usageEntry{
+		Tool: constants.ToolClaude, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: capturedAt,
+		ObservedAt: now.Add(-time.Minute), ResponseAt: now.Add(-time.Minute), SnapshotAt: now, ClaudeCaptureVerified: true,
+	}
+	path := app.Paths.UsageCacheFile()
+	save := func(used float64) {
+		entry.Windows = []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: used}}
+		saveUsageCache(path, usageCache{Entries: []usageEntry{entry}})
+	}
+	save(40)
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := strings.Count(parent, "/")
+	afterRead := func(change func()) func(int) {
+		return func(call int) {
+			if call == checks+1 {
+				change()
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		step      func(call int)
+		reads     int
+		status    constants.QuotaSavedStatus
+		remaining []float64
+	}{
+		{"unchanged", nil, 1, constants.QuotaSavedAvailable, []float64{60}},
+		{"replaced once", afterRead(func() { save(70) }), 2, constants.QuotaSavedAvailable, []float64{30}},
+		{"replaced without the account", afterRead(func() { saveUsageCache(path, usageCache{Entries: []usageEntry{}}) }), 2, constants.QuotaSavedUnavailable, nil},
+		{"replaced during both reads", func(call int) { save(float64(call)) }, 2, "", nil},
+		{"malformed", func(call int) {
+			if call == 1 {
+				writeFile(t, path, "{")
+			}
+		}, 1, "", nil},
+		{"registered again", afterRead(func() { register(now) }), 1, constants.QuotaSavedUnknown, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			register(capturedAt)
+			save(40)
+			ctx := &stepContext{Context: t.Context(), step: tc.step}
+			report, err := app.savedAccountQuota(ctx, constants.ToolClaude, "main")
+			if reads := ctx.calls / (2 * checks); reads != tc.reads {
+				t.Errorf("file reads = %d, want %d", reads, tc.reads)
+			}
+			if tc.status == "" {
+				if err == nil || err.Error() != "cannot read saved quota" {
+					t.Fatalf("report %+v, error %v", report, err)
+				}
+				return
+			}
+			var remaining []float64
+			for _, w := range report.Windows {
+				remaining = append(remaining, w.RemainingPercent)
+			}
+			if err != nil || report.Status != tc.status || !slices.Equal(remaining, tc.remaining) {
+				t.Fatalf("report %+v, error %v", report, err)
+			}
+		})
+	}
+}
+
+// A case-insensitive file system opens another spelling's directory.
+func TestQuotaSavedAccountRequiresExactName(t *testing.T) {
+	app := testApp(t, nil)
+	if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, "main"), account.Account{
+		Tool: constants.ToolCodex, Name: "main", CapturedAt: app.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, out := captureStdout(t, func() int {
+		return cmdQuota(t.Context(), []string{"list", "--account", "codex/MAIN", "--json"}, func(string) *App { return app })
+	})
+	mustExit(t, constants.ExitNotFound, code, out)
 }
 
 func TestQuotaSavedAccountFlags(t *testing.T) {

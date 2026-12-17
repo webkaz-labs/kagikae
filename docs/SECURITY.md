@@ -1074,6 +1074,23 @@ has not exited five minutes after its start is stopped, so that it cannot hold
 the account forever. The guard of a shared App Server sends `SIGTERM` once the last
 client has left and allows it a minute before `SIGKILL`.
 
+The Desktop Luna trials (`codex exec` in `desktop/internal/topic`) follow the
+same rule without that guard: the guard is a mode of the kae binary and holds
+kae's leases, and the Desktop module has neither. Desktop cannot tell whether
+the process is renewing, so it assumes it may be. When the 85-second deadline
+passes or the user cancels generation, the request reports the outcome at once
+and Desktop sends the process no signal. The process reads its prompt from a
+file and writes its output to files rather than pipes, so it does not depend
+on the app staying open, and it runs in its own process group. A process that
+has not exited 50 seconds after the deadline (the 45 seconds Codex gives the
+provider plus five) is killed with its group: a renewal begun before the
+deadline cannot be unanswered then. The private work directory stays while the
+process runs. One such process runs at a time, because a second client would
+renew with the refresh token the first may have just replaced; a later request
+waits for the earlier process to exit, within its own deadline. Quitting the
+app leaves the process to end on its own. Nothing then enforces the 50 seconds,
+and its temporary directory stays until the system clears it.
+
 These limits do not cover every loss. A shared server still running a turn
 after that minute is killed, whether or not the turn is renewing the login.
 A shared server that never publishes its listener gets `SIGTERM` after five

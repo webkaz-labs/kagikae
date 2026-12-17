@@ -80,9 +80,10 @@ func codexRunCopyItems() []string {
 	return names
 }
 
-// codexRunCopyTargets is where each of codexRunCopyItems leads. A shared item that
-// is nowhere yet leads to its place in login, where a Codex launched on login would
-// create it: a file is created through the link, and for a directory there is a
+// codexRunCopyTargets is where each of codexRunCopyItems leads. It also creates the
+// directories that login lacks, so a second call changes nothing more. A shared item
+// that is nowhere yet leads to its place in login, where a Codex launched on login
+// would create it: a file is created through the link, and for a directory there is a
 // placeholder. A file in codexAccountItems that the account does not have has no
 // target.
 func (app *App) codexRunCopyTargets(ctx context.Context, loginRoot *os.Root, login string, sharedRoot *os.Root, shared string) (map[string]string, error) {
@@ -111,12 +112,11 @@ func (app *App) codexRunCopyTargets(ctx context.Context, loginRoot *os.Root, log
 		if dest == sharedDestLink && denied {
 			return nil, errf(constants.ExitUnsafeRefused, "%s still leads to the shared one, which shared_denylist_extra now keeps apart. Quit every Codex of this account, then start one again", targets[item.name])
 		}
-		// The shared one is gone. As a launch on login does, so that nothing is created
-		// through this link in the shared home.
+		// The shared one is gone, maybe for a moment. The Codex on login still reads it
+		// through this link, so the link stays and the copy leads to the same place.
 		if dest == sharedDestLink {
-			if err := loginRoot.Remove(item.name); err != nil {
-				return nil, err
-			}
+			targets[item.name] = filepath.Join(shared, item.name)
+			continue
 		}
 		if item.dir && dest != sharedDestPlaceholder {
 			if err := createCodexPlaceholder(loginRoot, item.name); err != nil {

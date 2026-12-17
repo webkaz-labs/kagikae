@@ -348,10 +348,10 @@ func TestChatGPTOpen(t *testing.T) {
 			published := make(chan func(), 1)
 			a.Publish, a.Manage = func(fn func()) { published <- fn }, func() {}
 			a.chatGPT.report = &chatGPTReport{sharedOpen: true, account: "main"}
-			a.chatGPT.notice = "old"
+			a.chatGPT.notices = []notice{{text: "old"}}
 			a.openChatGPT(tc.key, ui.Rect{})
 			a.openChatGPT("codex/main", ui.Rect{}) // waits for the first
-			if a.chatGPT.notice != "" || a.chatGPT.opening != tc.key {
+			if a.chatGPT.notices != nil || a.chatGPT.opening != tc.key {
 				t.Errorf("while it runs: %+v", a.chatGPT)
 			}
 			close(release)
@@ -363,10 +363,15 @@ func TestChatGPTOpen(t *testing.T) {
 			if len(requests) != 1 || !slices.Equal(requests[0].Args, want) || requests[0].Dir != filepath.Dir(a.Switcher.binary) {
 				t.Errorf("ran %+v, want %q", requests, want)
 			}
-			got := a.chatGPT.notice
+			got := noticeText(a)
 			for _, part := range tc.notices {
 				if !strings.Contains(got, part) {
 					t.Errorf("notice = %q, want %q", got, part)
+				}
+			}
+			for _, n := range a.chatGPT.notices {
+				if settings := strings.Contains(n.text, "Codex settings"); settings != (n.level == noticeInfo) {
+					t.Errorf("%q has level %d", n.text, n.level)
 				}
 			}
 			if tc.notices != nil {
@@ -427,29 +432,29 @@ func TestChatGPTLoginNeededAfterTheOverviewLeft(t *testing.T) {
 	if a.inlineReloginKey != "" || a.managementReloginGuide {
 		t.Error("a re-login guide opened without the overview")
 	}
-	want := a.chatGPT.notice
+	want := noticeText(a)
 	if want == "" {
 		t.Fatal("no notice")
 	}
 	// A notice from just before the overview hides was not read either.
 	now = now.Add(chatGPTUnread - time.Second)
 	a.HideOverview()
-	if a.chatGPT.notice != want {
+	if noticeText(a) != want {
 		t.Error("an unread notice went away")
 	}
 	a.chatGPTLoginRenewed(Account{Tool: "codex", Name: "main"})
-	if a.chatGPT.notice != want {
+	if noticeText(a) != want {
 		t.Error("another account's login withdrew the notice")
 	}
 	a.Reader, a.Publish = nil, nil
 	a.reconcileBrowserLogin(Account{Tool: "codex", Name: "side"}, browserSharedScope)
-	if a.chatGPT.notice != "" {
+	if noticeText(a) != "" {
 		t.Error("the notice stays after the login was renewed")
 	}
-	a.setChatGPTNotice("read")
+	a.setChatGPTNotices(notice{text: "read"})
 	now = now.Add(chatGPTUnread)
 	a.HideOverview()
-	if a.chatGPT.notice != "" {
+	if noticeText(a) != "" {
 		t.Error("a notice that was read stays")
 	}
 }
@@ -747,12 +752,33 @@ func TestChatGPTNotes(t *testing.T) {
 	}
 }
 
-// TestChatGPTNoticeHasALineForEachThing: each with its own mark.
-func TestChatGPTNoticeHasALineForEachThing(t *testing.T) {
-	s := newChatGPTScreen(t, &chatGPTReport{}, 360, ui.Preferences{}, func(a *App) { a.chatGPT.notice = "one\ntwo" })
-	if !s.HasText("one") || !s.HasText("two") {
-		t.Errorf("notes = %q", s.a.chatGPTNotes())
+// TestChatGPTNotesPutWhatAsksForNothingLast: a line each, the information after the
+// warnings and with its own mark.
+func TestChatGPTNotesPutWhatAsksForNothingLast(t *testing.T) {
+	s := newChatGPTScreen(t, &chatGPTReport{sharedOpen: true, beforeSwitch: true}, 360, ui.Preferences{}, func(a *App) {
+		a.chatGPT.notices = []notice{{text: "information", level: noticeInfo}, {text: "warning"}}
+	})
+	var got []string
+	for _, note := range s.a.chatGPTNotes() {
+		if !s.HasText(note.text) {
+			t.Errorf("%q does not show", note.text)
+		}
+		got = append(got, note.text)
 	}
+	if want := []string{"warning", s.a.text("chatGPTBeforeSwitch"), "information"}; !slices.Equal(got, want) {
+		t.Errorf("notes = %q, want %q", got, want)
+	}
+	if noticeIcon(noticeInfo) == noticeIcon(noticeWarning) {
+		t.Error("one mark for both")
+	}
+}
+
+func noticeText(a *App) string {
+	var lines []string
+	for _, n := range a.chatGPT.notices {
+		lines = append(lines, n.text)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // TestChatGPTAccountDuringASwitch: while a codex switch runs, the account from

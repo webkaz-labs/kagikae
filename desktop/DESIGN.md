@@ -919,7 +919,8 @@ on 2026-12-17.
   account operation. Exit `3` opens the
   re-login guide of that account, as the row's key does. One line each under the heading says
   another failure, a shared app that could not be brought to the front, a login that ends
-  within 24 hours, and settings that were copied again. The lines go at the next press and when the
+  within 24 hours, and settings that were copied again. The last one asks for nothing, so it
+  stands below the others with the information mark. The lines go at the next press and when the
   overview hides, unless they are less than 5 seconds old. When the overview is hidden as
   exit `3` arrives, no guide opens and a line says to log in; it also goes once that
   account's login is renewed.

@@ -82,10 +82,6 @@ func (a *App) noticeBandIn(c *ui.Context, notices []notice, expandable bool) {
 			if !expandable && i == len(shown)-1 && hidden > 0 {
 				text += " " + a.noticeMore(hidden)
 			}
-			icon := "warning"
-			if n.level == noticeInfo {
-				icon = "info"
-			}
 			key := c
 			if n.key != "" {
 				key = c.Key(n.key)
@@ -95,7 +91,7 @@ func (a *App) noticeBandIn(c *ui.Context, notices []notice, expandable bool) {
 				line.Role(ui.RoleStatus).Label(n.text).Description(n.help).Tooltip(n.help)
 			}
 			line.Children(func() {
-				ui.Icon(c, actionIcons[icon]).Size(14, 14).Shrink(0).TextColor(noticeColor(c, n.level)).AccessHidden(true)
+				ui.Icon(c, noticeIcon(n.level)).Size(14, 14).Shrink(0).TextColor(noticeColor(c, n.level)).AccessHidden(true)
 				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.Text)
 				if n.trailing != nil {
 					n.trailing()
@@ -115,6 +111,14 @@ func (a *App) noticeBandIn(c *ui.Context, notices []notice, expandable bool) {
 
 // noticeMore is the count of the lines a band does not show.
 func (a *App) noticeMore(n int) string { return fmt.Sprintf(a.text("noticeMore"), n) }
+
+// noticeIcon tells a line that asks for no action from one that does.
+func noticeIcon(level noticeLevel) *ui.SVG {
+	if level == noticeInfo {
+		return actionIcons["info"]
+	}
+	return actionIcons["warning"]
+}
 
 // noticeColor is the icon color of a notice line; high contrast uses the text color.
 func noticeColor(c *ui.Context, level noticeLevel) ui.Color {

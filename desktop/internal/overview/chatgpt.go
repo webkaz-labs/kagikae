@@ -1,11 +1,13 @@
 package overview
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,8 +52,8 @@ type chatGPTApps struct {
 	// unsupported is a Reader whose kae does not know the command.
 	unsupported *Reader
 
-	opening     string // the key of the app an open runs for
-	notice      string // a line for each thing to say
+	opening     string   // the key of the app an open runs for
+	notices     []notice // a line for each thing to say about the last press
 	noticeAt    time.Time
 	noticeLogin string // the row key whose login the notice asks to renew
 }
@@ -198,19 +200,19 @@ func (a *App) rereadChatGPT() {
 func (a *App) hideChatGPT() {
 	a.stopChatGPT()
 	if a.Now().Sub(a.chatGPT.noticeAt) >= chatGPTUnread {
-		a.setChatGPTNotice("")
+		a.setChatGPTNotices()
 	}
 }
 
-func (a *App) setChatGPTNotice(text string) {
+func (a *App) setChatGPTNotices(notices ...notice) {
 	apps := &a.chatGPT
-	apps.notice, apps.noticeAt, apps.noticeLogin = text, a.Now(), ""
+	apps.notices, apps.noticeAt, apps.noticeLogin = notices, a.Now(), ""
 }
 
 // chatGPTLoginRenewed withdraws the notice that asked for row's re-login.
 func (a *App) chatGPTLoginRenewed(row Account) {
 	if a.chatGPT.noticeLogin == row.key() {
-		a.setChatGPTNotice("")
+		a.setChatGPTNotices()
 	}
 }
 
@@ -305,7 +307,7 @@ func (a *App) openChatGPT(key string, anchor ui.Rect) {
 		name = strings.TrimPrefix(key, "codex/")
 	}
 	apps.opening = key
-	a.setChatGPTNotice("")
+	a.setChatGPTNotices()
 	switcher, publish := a.Switcher, a.Publish
 	go func() {
 		// Closing the overview does not stop an open that began.
@@ -321,53 +323,52 @@ func (a *App) openChatGPT(key string, anchor ui.Rect) {
 			}
 			switch result.end {
 			case chatGPTOpened:
-				var notes []string
+				var notes []notice
 				if until := result.loginUntil; !until.IsZero() && until.Sub(a.Now()) < chatGPTLoginNotice {
-					notes = append(notes, fmt.Sprintf(a.text("chatGPTLoginUntil"), subject, minuteTime(until, shortForm)))
+					notes = append(notes, notice{text: fmt.Sprintf(a.text("chatGPTLoginUntil"), subject, minuteTime(until, shortForm))})
 				}
 				if result.newSettings {
-					notes = append(notes, fmt.Sprintf(a.text("chatGPTNewSettings"), subject))
+					notes = append(notes, notice{text: fmt.Sprintf(a.text("chatGPTNewSettings"), subject), level: noticeInfo})
 				}
-				if len(notes) > 0 {
-					a.setChatGPTNotice(strings.Join(notes, "\n"))
-				}
+				a.setChatGPTNotices(notes...)
 			case chatGPTBehind:
-				a.setChatGPTNotice(a.text("chatGPTBehind"))
+				a.setChatGPTNotices(notice{text: a.text("chatGPTBehind")})
 			case chatGPTBusy:
-				a.setChatGPTNotice(a.text("chatGPTBusy"))
+				a.setChatGPTNotices(notice{text: a.text("chatGPTBusy")})
 			case chatGPTLoginNeeded:
-				a.setChatGPTNotice(fmt.Sprintf(a.text("chatGPTLoginNeeded"), subject))
+				a.setChatGPTNotices(notice{text: fmt.Sprintf(a.text("chatGPTLoginNeeded"), subject)})
 				apps.noticeLogin = key
 				// Nothing opens by itself once the overview is gone.
 				if !a.overviewHidden {
 					a.openReloginGuide(key, anchor)
 				}
 			case chatGPTFailed:
-				a.setChatGPTNotice(fmt.Sprintf(a.text("chatGPTFailed"), subject, command))
+				a.setChatGPTNotices(notice{text: fmt.Sprintf(a.text("chatGPTFailed"), subject, command)})
 			}
 			a.rereadChatGPT()
 		})
 	}()
 }
 
-func (a *App) chatGPTNotes() (notes []string) {
+// chatGPTNotes is the lines under the codex heading, those that ask for no action
+// last.
+func (a *App) chatGPTNotes() (notes []notice) {
 	if !a.chatGPTOffered() {
 		return nil
 	}
 	report := a.chatGPT.report
-	if a.chatGPT.notice != "" {
-		notes = strings.Split(a.chatGPT.notice, "\n")
-	}
+	notes = slices.Clone(a.chatGPT.notices)
 	if report.beforeSwitch {
-		notes = append(notes, a.text("chatGPTBeforeSwitch"))
+		notes = append(notes, notice{text: a.text("chatGPTBeforeSwitch")})
 	}
 	count := len(report.open)
 	if report.sharedOpen {
 		count++
 	}
 	if count > 1 {
-		notes = append(notes, a.text("chatGPTOneControl"), a.text("chatGPTQuitBoth"))
+		notes = append(notes, notice{text: a.text("chatGPTOneControl")}, notice{text: a.text("chatGPTQuitBoth")})
 	}
+	slices.SortStableFunc(notes, func(x, y notice) int { return cmp.Compare(x.level.severityRank(), y.level.severityRank()) })
 	return notes
 }
 
@@ -490,10 +491,10 @@ func (a *App) chatGPTHeading(c *ui.Context, ownLine bool) {
 func (a *App) chatGPTNotesView(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c.Key("chatgpt-notes")).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(1)).Children(func() {
-		for _, text := range a.chatGPTNotes() {
-			ui.Row(c.Key(text)).FillWidth().MinHeight(16).AlignItems(ui.Start).Gap(t.Space(1)).Role(ui.RoleStatus).Children(func() {
-				ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).TextColor(noticeColor(c, noticeWarning)).AccessHidden(true)
-				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.75)).LineHeight(4.0 / 3)
+		for _, note := range a.chatGPTNotes() {
+			ui.Row(c.Key(note.text)).FillWidth().MinHeight(16).AlignItems(ui.Start).Gap(t.Space(1)).Role(ui.RoleStatus).Children(func() {
+				ui.Icon(c, noticeIcon(note.level)).Size(14, 14).Shrink(0).TextColor(noticeColor(c, note.level)).AccessHidden(true)
+				ui.Text(c, note.text).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.75)).LineHeight(4.0 / 3)
 			})
 		}
 	})

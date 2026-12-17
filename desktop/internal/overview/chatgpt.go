@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -13,10 +14,18 @@ import (
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
-// chatGPTInterval is how often a visible overview reads the ChatGPT apps. Each
-// read starts kae and one osascript (desktop/DESIGN.md, ChatGPT apps in the
-// overview).
-const chatGPTInterval = 30 * time.Second
+const (
+	// chatGPTInterval is how often a visible overview reads the ChatGPT apps. Each
+	// read starts kae and one osascript, and no saved login is read for it
+	// (desktop/DESIGN.md, ChatGPT apps in the overview).
+	chatGPTInterval = 30 * time.Second
+	// chatGPTLoginNotice is how close to its end an app's login gets a notice, as in
+	// kae app open.
+	chatGPTLoginNotice = 24 * time.Hour
+	// chatGPTUnread is how young a notice still counts as unread when the overview
+	// hides: the app that just opened may have taken its place.
+	chatGPTUnread = 5 * time.Second
+)
 
 const (
 	// chatGPTSharedKey is the shared app's key; an account's app has its row's.
@@ -37,11 +46,14 @@ type chatGPTApps struct {
 
 	report *chatGPTReport // nil until a read succeeded
 	cancel context.CancelFunc
-	again  bool // asked for a read while one ran
 	stop   func()
+	// unsupported is a Reader whose kae does not know the command.
+	unsupported *Reader
 
-	opening string // the key of the app an open runs for
-	notice  string
+	opening     string // the key of the app an open runs for
+	notice      string // a line for each thing to say
+	noticeAt    time.Time
+	noticeLogin string // the row key whose login the notice asks to renew
 }
 
 type chatGPTReport struct {
@@ -67,11 +79,18 @@ func (a *App) chatGPTOffered() bool {
 	return a.live && a.Switcher != nil && a.chatGPT.report != nil
 }
 
+// errChatGPTUnsupported is a kae that answers with a usage error, as one from
+// before kae app list --light does.
+var errChatGPTUnsupported = errors.New("kae app list is not supported")
+
 func (r *Reader) chatGPTApps(ctx context.Context) (*chatGPTReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	result, err := r.read(ctx, r.dir, "app", "list", "--light", "--json")
 	if err != nil {
+		if result.ExitCode == 64 {
+			return nil, errChatGPTUnsupported
+		}
 		return nil, err
 	}
 	return decodeChatGPTReport(result.Stdout)
@@ -112,7 +131,8 @@ func decodeChatGPTReport(raw []byte) (*chatGPTReport, error) {
 }
 
 // readChatGPT reads the apps now and again every chatGPTInterval while the
-// overview is on the screen. During an account operation it only waits for the
+// overview is on the screen. A read that runs already is enough: the window's show
+// and focus events come together. During an account operation it only waits for the
 // next turn, so it never competes with one.
 func (a *App) readChatGPT() {
 	apps := &a.chatGPT
@@ -120,16 +140,12 @@ func (a *App) readChatGPT() {
 		a.stopChatGPT()
 		return
 	}
-	if apps.cancel != nil {
-		apps.again = true
-		return
-	}
 	if apps.stop != nil {
 		apps.stop()
 	}
 	publish := a.Publish
 	apps.stop = apps.after(chatGPTInterval, func() { publish(a.readChatGPT) })
-	if a.mutationRunning() {
+	if apps.cancel != nil || a.mutationRunning() || a.Reader == apps.unsupported {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -143,13 +159,12 @@ func (a *App) readChatGPT() {
 				return
 			}
 			apps.cancel = nil
-			if apps.again || a.mutationRunning() {
-				apps.again = false
-				a.readChatGPT()
-				return
+			if errors.Is(err, errChatGPTUnsupported) {
+				apps.unsupported = reader
 			}
 			switch {
-			case a.Reader != reader:
+			case a.Reader != reader || a.mutationRunning():
+				// Of another kae, or from before what the operation changes.
 			case err == nil:
 				apps.report = report
 			case apps.report != nil:
@@ -170,7 +185,33 @@ func (a *App) stopChatGPT() {
 		apps.cancel()
 		apps.cancel = nil
 	}
-	apps.again = false
+}
+
+// rereadChatGPT reads the apps after kae changed them: a read that runs may have
+// seen them as they were.
+func (a *App) rereadChatGPT() {
+	a.stopChatGPT()
+	a.readChatGPT()
+}
+
+// hideChatGPT is for an overview that leaves the screen.
+func (a *App) hideChatGPT() {
+	a.stopChatGPT()
+	if a.Now().Sub(a.chatGPT.noticeAt) >= chatGPTUnread {
+		a.setChatGPTNotice("")
+	}
+}
+
+func (a *App) setChatGPTNotice(text string) {
+	apps := &a.chatGPT
+	apps.notice, apps.noticeAt, apps.noticeLogin = text, a.Now(), ""
+}
+
+// chatGPTLoginRenewed withdraws the notice that asked for row's re-login.
+func (a *App) chatGPTLoginRenewed(row Account) {
+	if a.chatGPT.noticeLogin == row.key() {
+		a.setChatGPTNotice("")
+	}
 }
 
 // chatGPTSwitched forgets the shared app's account after a codex switch, whose
@@ -181,18 +222,22 @@ func (a *App) chatGPTSwitched(target switchTarget) {
 		report.account = ""
 		a.chatGPT.report = &report
 	}
-	if a.chatGPT.cancel != nil {
-		// It began before the switch ended.
-		a.chatGPT.again = true
-	}
-	a.readChatGPT()
+	a.rereadChatGPT()
 }
 
-// chatGPTOpenResult is how kae app open ended.
-type chatGPTOpenResult int
+// chatGPTOpenResult is what kae app open reported.
+type chatGPTOpenResult struct {
+	end chatGPTOpenEnd
+	// loginUntil is when the login in an account's app ends.
+	loginUntil time.Time
+	// newSettings is whether kae replaced the settings the app had.
+	newSettings bool
+}
+
+type chatGPTOpenEnd int
 
 const (
-	chatGPTFailed chatGPTOpenResult = iota
+	chatGPTFailed chatGPTOpenEnd = iota
 	chatGPTOpened
 	chatGPTBehind // the shared app is open, and kae could not bring it to the front
 	chatGPTLoginNeeded
@@ -201,40 +246,47 @@ const (
 
 // openChatGPT runs kae app open for codex/name, or for the shared app when name
 // is empty.
-func (s *Switcher) openChatGPT(ctx context.Context, name string) chatGPTOpenResult {
+func (s *Switcher) openChatGPT(ctx context.Context, name string) (result chatGPTOpenResult) {
 	args := []string{"app", "open", "codex"}
 	if name != "" {
 		if !(switchTarget{Tool: "codex", Account: name}).eligible() {
-			return chatGPTFailed
+			return result
 		}
 		args = append(args, name)
 	}
 	raw, err := s.run(ctx, runner.ReadRequest{Binary: s.binary, Dir: filepath.Dir(s.binary), Args: append(args, "--json")})
 	switch {
 	case err != nil:
-		return chatGPTFailed
+		return result
 	case raw.ExitCode == 3 && name != "":
-		return chatGPTLoginNeeded
+		result.end = chatGPTLoginNeeded
+		return result
 	case raw.ExitCode == 4:
-		return chatGPTBusy
+		result.end = chatGPTBusy
+		return result
 	}
 	var report struct {
-		Schema  int    `json:"schema_version"`
-		Tool    string `json:"tool"`
-		Account string `json:"account"`
-		Running bool   `json:"already_running"`
-		Opened  bool   `json:"opened"`
+		Schema  int       `json:"schema_version"`
+		Tool    string    `json:"tool"`
+		Account string    `json:"account"`
+		Running bool      `json:"already_running"`
+		Opened  bool      `json:"opened"`
+		Expires time.Time `json:"access_expires_at"`
+		Config  string    `json:"config"`
 	}
 	if raw.ExitCode != 0 || json.Unmarshal(raw.Stdout, &report) != nil || report.Schema != 1 || report.Tool != "codex" || report.Account != name {
-		return chatGPTFailed
+		return result
 	}
 	switch {
 	case report.Opened:
-		return chatGPTOpened
+		result.end = chatGPTOpened
+		if name != "" {
+			result.loginUntil, result.newSettings = report.Expires, report.Config == "replaced"
+		}
 	case report.Running:
-		return chatGPTBehind
+		result.end = chatGPTBehind
 	}
-	return chatGPTFailed
+	return result
 }
 
 func (a *App) chatGPTBlocked() bool {
@@ -252,7 +304,8 @@ func (a *App) openChatGPT(key string, anchor ui.Rect) {
 	if key != chatGPTSharedKey {
 		name = strings.TrimPrefix(key, "codex/")
 	}
-	apps.opening, apps.notice = key, ""
+	apps.opening = key
+	a.setChatGPTNotice("")
 	switcher, publish := a.Switcher, a.Publish
 	go func() {
 		// Closing the overview does not stop an open that began.
@@ -266,18 +319,33 @@ func (a *App) openChatGPT(key string, anchor ui.Rect) {
 			if name != "" {
 				subject, command = fmt.Sprintf(a.text("chatGPTOwn"), name), command+" "+name
 			}
-			switch result {
+			switch result.end {
+			case chatGPTOpened:
+				var notes []string
+				if until := result.loginUntil; !until.IsZero() && until.Sub(a.Now()) < chatGPTLoginNotice {
+					notes = append(notes, fmt.Sprintf(a.text("chatGPTLoginUntil"), subject, minuteTime(until, shortForm)))
+				}
+				if result.newSettings {
+					notes = append(notes, fmt.Sprintf(a.text("chatGPTNewSettings"), subject))
+				}
+				if len(notes) > 0 {
+					a.setChatGPTNotice(strings.Join(notes, "\n"))
+				}
 			case chatGPTBehind:
-				apps.notice = a.text("chatGPTBehind")
+				a.setChatGPTNotice(a.text("chatGPTBehind"))
 			case chatGPTBusy:
-				apps.notice = a.text("chatGPTBusy")
+				a.setChatGPTNotice(a.text("chatGPTBusy"))
 			case chatGPTLoginNeeded:
-				apps.notice = fmt.Sprintf(a.text("chatGPTLoginNeeded"), subject)
-				a.openReloginGuide(key, anchor)
+				a.setChatGPTNotice(fmt.Sprintf(a.text("chatGPTLoginNeeded"), subject))
+				apps.noticeLogin = key
+				// Nothing opens by itself once the overview is gone.
+				if !a.overviewHidden {
+					a.openReloginGuide(key, anchor)
+				}
 			case chatGPTFailed:
-				apps.notice = fmt.Sprintf(a.text("chatGPTFailed"), subject, command)
+				a.setChatGPTNotice(fmt.Sprintf(a.text("chatGPTFailed"), subject, command))
 			}
-			a.readChatGPT()
+			a.rereadChatGPT()
 		})
 	}()
 }
@@ -288,7 +356,7 @@ func (a *App) chatGPTNotes() (notes []string) {
 	}
 	report := a.chatGPT.report
 	if a.chatGPT.notice != "" {
-		notes = append(notes, a.chatGPT.notice)
+		notes = strings.Split(a.chatGPT.notice, "\n")
 	}
 	if report.beforeSwitch {
 		notes = append(notes, a.text("chatGPTBeforeSwitch"))
@@ -327,7 +395,9 @@ func (a *App) chatGPTMark(c *ui.Context, open bool) {
 	}
 }
 
-func (a *App) chatGPTButton(c *ui.Context, key, label, help string) ui.Element {
+// chatGPTButton is a control for the app of key. blank is the part of its right
+// padding that is there only to press.
+func (a *App) chatGPTButton(c *ui.Context, key, label, help string, blank float32) ui.Element {
 	t := c.Theme()
 	focus := chatGPTFocusPrefix + key
 	button := ui.ButtonBase(c.Key(focus)).Label(label).Tooltip(label).Radius(t.Radius).
@@ -339,6 +409,13 @@ func (a *App) chatGPTButton(c *ui.Context, key, label, help string) ui.Element {
 	if button.Hovered() {
 		button.Background(t.SurfaceHover)
 	}
+	if c.Preferences().HighContrast {
+		// Drawn, so that the control keeps its place and size.
+		button.Draw(func(p *ui.Painter, r ui.Rect) {
+			r.Y, r.H, r.W = r.Y+2, r.H-4, r.W-blank
+			p.Stroke(r, t.Text, t.Radius, 1)
+		})
+	}
 	return button.OnClick(func() { a.openChatGPT(key, button.Bounds()) })
 }
 
@@ -349,8 +426,8 @@ func chatGPTInLine(c *ui.Context, button ui.Element) ui.Element {
 }
 
 // chatGPTRowMark takes the bubble's place after the name in a row. The details
-// button's copy of the name line leaves the place empty, and the copy over it
-// (accountHeadingOverlay) has the control there, in the same layout.
+// button's copy of the name line (heading in accountRow) leaves the place empty, and
+// the copy over it has the control there, in the same layout.
 func (a *App) chatGPTRowMark(c *ui.Context, row Account, control bool) {
 	t := c.Theme()
 	open := a.chatGPT.report.open[row.key()]
@@ -359,14 +436,14 @@ func (a *App) chatGPTRowMark(c *ui.Context, row Account, control bool) {
 		return box.Shrink(0).Padding(0, t.Space(3), 0, t.Space(1))
 	}
 	if !control {
-		style(ui.Row(c)).Height(chatGPTGlyph).AlignItems(ui.Center).Gap(t.Space(1)).Opacity(0).AccessHidden(true).Children(build)
+		style(ui.Row(c)).Height(chatGPTGlyph).AlignItems(ui.Center).Gap(t.Space(1)).Invisible().AccessHidden(true).Children(build)
 		return
 	}
 	verb := "chatGPTOpenOwn"
 	if open {
 		verb = "chatGPTFrontOwn"
 	}
-	style(chatGPTInLine(c, a.chatGPTButton(c, row.key(), fmt.Sprintf(a.text(verb), row.Name), ""))).Children(func() {
+	style(chatGPTInLine(c, a.chatGPTButton(c, row.key(), fmt.Sprintf(a.text(verb), row.Name), "", t.Space(2)))).Children(func() {
 		ui.Row(c).FillHeight().AlignItems(ui.Center).Gap(t.Space(1)).Children(build)
 	})
 }
@@ -376,16 +453,16 @@ func (a *App) chatGPTRowMark(c *ui.Context, row Account, control bool) {
 func (a *App) chatGPTHeading(c *ui.Context, ownLine bool) {
 	t := c.Theme()
 	report := a.chatGPT.report
-	who, color := a.text("chatGPTUnconfirmed"), t.Warning
+	who, color := a.text("chatGPTUnconfirmed"), noticeColor(c, noticeWarning)
 	if report.account != "" && !(a.switchApplying && a.switchRunningTarget.Tool == "codex") {
-		who, color = fmt.Sprintf(a.text("chatGPTNow"), report.account), t.TextMuted
+		who, color = fmt.Sprintf(a.text("chatGPTNow"), report.account), a.chatGPTColor(c, false)
 	}
 	verb := "chatGPTOpenShared"
 	if report.sharedOpen {
 		verb = "chatGPTFrontShared"
 	}
 	name := a.text("chatGPTShared") + who
-	button := a.chatGPTButton(c, chatGPTSharedKey, fmt.Sprintf(a.text(verb), name), a.text("chatGPTSharedHelp")).
+	button := a.chatGPTButton(c, chatGPTSharedKey, fmt.Sprintf(a.text(verb), name), a.text("chatGPTSharedHelp"), 0).
 		MinWidth(0).Shrink(1).Padding(0, t.Space(1))
 	if ownLine {
 		button.MinHeight(chatGPTHit)
@@ -415,7 +492,7 @@ func (a *App) chatGPTNotesView(c *ui.Context) {
 	ui.Column(c.Key("chatgpt-notes")).FillWidth().Gap(t.Space(.5)).Padding(0, t.Space(1)).Children(func() {
 		for _, text := range a.chatGPTNotes() {
 			ui.Row(c.Key(text)).FillWidth().MinHeight(16).AlignItems(ui.Start).Gap(t.Space(1)).Role(ui.RoleStatus).Children(func() {
-				ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).TextColor(t.Warning).AccessHidden(true)
+				ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).TextColor(noticeColor(c, noticeWarning)).AccessHidden(true)
 				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).FontSize(t.Rem(.75)).LineHeight(4.0 / 3)
 			})
 		}

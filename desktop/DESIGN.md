@@ -903,7 +903,8 @@ on 2026-12-17.
 - The codex heading carries the shared app: 「共通の ChatGPT（今は main）」
   (Shared ChatGPT (now main)). The account comes from the CLI's report and never from
   the selected row. Without one, and while a codex switch runs, the heading says
-  「（未確認）」 (unconfirmed) in the warning color. Large text puts the control on a line of its
+  「（未確認）」 (unconfirmed) in the warning color. With increased contrast, these controls take the
+  text color and an outline, as the other controls do. Large text puts the control on a line of its
   own under the heading, so that the account is not cut.
 - Meters, reset times and row height stay as they are without the bubble. A long name
   gives way first. Rows of other tools do not change.
@@ -912,16 +913,21 @@ on 2026-12-17.
   position after the list opens or a name changes. Tab reaches it after its row, and its
   accessible name carries the account and what a press does.
 - Notes stand under the codex heading: one when the shared app was open before the
-  last switch, and two while more than one app is open. They block nothing.
+  last switch or the last time kae wrote the Codex login, and two while more than one app is open. They block nothing.
 - A press runs `kae app open` once; the controls of these apps wait for it, and for an
   account operation. Exit `3` opens the
-  re-login guide of that account, as the row's key does. Another failure, and a shared app
-  that could not be brought to the front, show one line under the heading until the next press
-  or until the overview closes.
+  re-login guide of that account, as the row's key does. One line each under the heading says
+  another failure, a shared app that could not be brought to the front, a login that ends
+  within 24 hours, and settings that were copied again. The lines go at the next press and when the
+  overview hides, unless they are less than 5 seconds old. When the overview is hidden as
+  exit `3` arrives, no guide opens and a line says to log in; it also goes once that
+  account's login is renewed.
 - The state is read with `kae app list --light` when the overview appears, every 30 seconds while
-  it is visible, after a press and after a switch. One read costs about 0.1 seconds of CPU
-  time, most of it `osascript`. A hidden overview reads nothing. The controls appear with the
-  first answer, so a kae without this report shows none. A later failed read shows neither an
+  it is visible, after a press and after a switch, one read at a time. A read asks for no saved login, so
+  it never reads the Keychain. It costs about 0.1 seconds of CPU
+  time, most of it `osascript`. A hidden overview reads nothing, and an account operation
+  holds the reads back until it ends. The controls appear with the
+  first answer, so a kae without this report shows none and is not asked again. A later failed read shows neither an
   open app nor an account.
 - Deleting an app home stays a CLI command.
 

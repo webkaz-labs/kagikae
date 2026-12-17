@@ -1016,90 +1016,97 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 		// heading is the row's name line. The details button holds it, and with the
 		// ChatGPT apps a second, invisible copy lies over it: only the copy has the
 		// account's app control, which an element inside the button could not be for
-		// assistive technology. Both are one layout, so the control cannot lag.
+		// assistive technology. Both are one layout, so the control cannot lag. All the
+		// rest goes into a part, which the copy hides from the eye, the pointer and
+		// assistive technology.
 		heading := func(overlay bool) ui.Element {
-			part := func(e ui.Element) ui.Element {
+			part := func() ui.Element {
+				row := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1))
 				if overlay {
-					e.Opacity(0).AccessHidden(true).PassThrough()
+					row.Invisible().AccessHidden(true)
 				}
-				return e
+				return row
 			}
 			line := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
 			if largeType && actionSlots > 0 {
 				line.MinHeight(overviewActionSize).Padding(0, overviewActionSize+t.Space(1), 0, 0)
 			}
 			line.Children(func() {
-				if largeType || width < 420 {
-					part(ui.Box(c).Label(identity).Tooltip(row.Tool).Shrink(0)).Children(func() {
-						if !providerMark(c, row.Tool, 14) {
-							ui.Text(c, row.Tool).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-						}
-					})
-				}
-				name := part(ui.Text(c, row.Name).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9)))
+				who := part().MinWidth(0).Children(func() {
+					if largeType || width < 420 {
+						ui.Box(c).Label(identity).Tooltip(row.Tool).Shrink(0).Children(func() {
+							if !providerMark(c, row.Tool, 14) {
+								ui.Text(c, row.Tool).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+							}
+						})
+					}
+					ui.Text(c, row.Name).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
+				})
 				if chatGPT {
 					a.chatGPTRowMark(c, row, overlay)
-					part(ui.Box(c).Grow(1).AccessHidden(true))
+					ui.Box(c).Grow(1).AccessHidden(true).PassThrough()
 				} else {
-					name.Grow(1).Basis(0)
+					who.Grow(1).Basis(0)
 				}
-				if advice != nil && advice.Reason == "selected" {
-					part(ui.Icon(c, actionIcons["play"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("launchCandidate")).Tooltip(a.text("launchCandidate")))
-				}
-				if stale && !staleInIndicator {
-					help := a.text("stale")
-					if !row.Usage.ObservedAt.IsZero() {
-						help = a.joinParts(help, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
+				part().Shrink(0).Children(func() {
+					if advice != nil && advice.Reason == "selected" {
+						ui.Icon(c, actionIcons["play"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("launchCandidate")).Tooltip(a.text("launchCandidate"))
 					}
-					part(ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help))
-				}
-				authWord := func(text string, color ui.Color, help string) {
-					part(ui.Text(c, text).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(help))
-				}
-				if login.approval {
-					help := authDescription
-					if badge != "" && badge != a.text("authUnknown") {
-						help = badge + "\n" + help
+					if stale && !staleInIndicator {
+						help := a.text("stale")
+						if !row.Usage.ObservedAt.IsZero() {
+							help = a.joinParts(help, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
+						}
+						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help)
 					}
-					authWord(a.text("rowApprovalNeeded"), t.Warning, help)
-				}
-				if !login.approval {
-					shown := login.auth
-					color := t.Warning
-					if !shown.warn {
-						color = t.TextMuted
+					authWord := func(text string, color ui.Color, help string) {
+						ui.Text(c, text).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(help)
 					}
-					switch {
-					case !shown.shown:
-					case shown.icon == "key":
-						part(ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription))
-					case shown.icon != "":
-						part(ui.Icon(c, actionIcons[shown.icon]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription))
-					case shown.ownEvidence:
-						authWord(shown.text, color, a.credentialDescription(row))
-					default:
-						authWord(shown.text, color, authDescription)
+					if login.approval {
+						help := authDescription
+						if badge != "" && badge != a.text("authUnknown") {
+							help = badge + "\n" + help
+						}
+						authWord(a.text("rowApprovalNeeded"), t.Warning, help)
 					}
-				}
-				if indicator != "" {
-					color := t.TextMuted
-					if c.Preferences().HighContrast {
-						color = t.Text
-					} else if update.icon == "warning" {
-						color = t.Warning
+					if !login.approval {
+						shown := login.auth
+						color := t.Warning
+						if !shown.warn {
+							color = t.TextMuted
+						}
+						switch {
+						case !shown.shown:
+						case shown.icon == "key":
+							ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
+						case shown.icon != "":
+							ui.Icon(c, actionIcons[shown.icon]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
+						case shown.ownEvidence:
+							authWord(shown.text, color, a.credentialDescription(row))
+						default:
+							authWord(shown.text, color, authDescription)
+						}
 					}
-					part(ui.Icon(c, actionIcons[update.icon]).Size(14, 14).Shrink(0).TextColor(color).
-						Role(ui.RoleImage).Label(indicator).Tooltip(indicator))
-				}
-				if sharedOnly {
-					part(ui.Icon(c, actionIcons["info"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).
-						Role(ui.RoleImage).Label(a.text("claudeSharedOnly")).Tooltip(a.text("claudeSharedOnlyHint")))
-				}
-				angle := float32(180)
-				if expanded {
-					angle = -90
-				}
-				part(ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true))
+					if indicator != "" {
+						color := t.TextMuted
+						if c.Preferences().HighContrast {
+							color = t.Text
+						} else if update.icon == "warning" {
+							color = t.Warning
+						}
+						ui.Icon(c, actionIcons[update.icon]).Size(14, 14).Shrink(0).TextColor(color).
+							Role(ui.RoleImage).Label(indicator).Tooltip(indicator)
+					}
+					if sharedOnly {
+						ui.Icon(c, actionIcons["info"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).
+							Role(ui.RoleImage).Label(a.text("claudeSharedOnly")).Tooltip(a.text("claudeSharedOnlyHint"))
+					}
+					angle := float32(180)
+					if expanded {
+						angle = -90
+					}
+					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
+				})
 			})
 			return line
 		}

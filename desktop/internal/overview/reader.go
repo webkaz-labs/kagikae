@@ -81,7 +81,7 @@ func (r *Reader) read(ctx context.Context, dir string, args ...string) (runner.R
 	}
 	result, err := r.run(ctx, runner.ReadRequest{Binary: r.binary, Dir: dir, Args: args})
 	if ctx.Err() != nil || err != nil || result.ExitCode != 0 || len(result.Stdout) > 1<<20 {
-		return runner.ReadResult{}, errRead
+		return runner.ReadResult{ExitCode: result.ExitCode}, errRead
 	}
 	return result, nil
 }

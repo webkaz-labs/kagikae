@@ -298,6 +298,7 @@ func (a *App) Close() {
 	a.projectAccountReturn = nil
 	a.DismissClaudeSessionSnapshot()
 	a.CloseOverview()
+	a.stopChatGPT()
 	a.DismissClaudeParent()
 	a.DismissProjectPinPreview()
 	a.quotaHandoff.Close()
@@ -341,7 +342,6 @@ func (a *App) CloseOverview() {
 	a.cancelQuickSwitchRead()
 	a.accountInventory.cancelRead()
 	a.cancelOverviewRead()
-	a.stopChatGPT()
 }
 
 func (a *App) cancelOverviewRead() {

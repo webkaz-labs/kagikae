@@ -32,8 +32,7 @@ func (a *App) cancelSavedAuthCheck() {
 func (a *App) HideOverview() {
 	a.overviewHidden = true
 	a.renewalPresented = false
-	a.chatGPT.notice = ""
-	a.stopChatGPT()
+	a.hideChatGPT()
 	a.clearOverviewTransientState()
 }
 

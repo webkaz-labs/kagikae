@@ -561,6 +561,7 @@ func (a *App) runBrowserReloginStep(row Account, mode, scope string, automatic, 
 // A global update leaves the shared-config handoff and observation alone.
 func (a *App) reconcileBrowserLogin(row Account, scope string) {
 	a.cancelOverviewRead()
+	a.chatGPTLoginRenewed(row)
 	if row.Tool == "claude" && scope == browserSharedScope {
 		a.noteClaudeApproved(row)
 	}

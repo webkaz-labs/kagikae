@@ -57,18 +57,7 @@ func newChatGPTReads(t *testing.T) *chatGPTReads {
 		t.Error("a read changed something")
 		return runner.ReadResult{}, errRead
 	})
-	r.a.Reader, _ = NewReader(r.a.Switcher.binary, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
-		r.calls <- request.Args
-		select {
-		case reply := <-r.replies:
-			if reply == "" {
-				return runner.ReadResult{ExitCode: 1}, errRead
-			}
-			return runner.ReadResult{Stdout: []byte(reply)}, nil
-		case <-ctx.Done():
-			return runner.ReadResult{}, ctx.Err()
-		}
-	})
+	r.a.Reader = r.reader()
 	r.a.Publish = func(fn func()) { r.published <- fn }
 	r.a.ConfigureChatGPT(func() bool { return r.presented })
 	r.a.chatGPT.after = func(d time.Duration, fn func()) func() {
@@ -79,6 +68,31 @@ func newChatGPTReads(t *testing.T) *chatGPTReads {
 		return func() { r.stopped++ }
 	}
 	return r
+}
+
+func (r *chatGPTReads) reader() *Reader {
+	reader, _ := NewReader(r.a.Switcher.binary, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		r.calls <- request.Args
+		select {
+		case reply := <-r.replies:
+			switch reply {
+			case "":
+				return runner.ReadResult{ExitCode: 1}, nil
+			case "usage":
+				return runner.ReadResult{ExitCode: 64}, nil
+			}
+			return runner.ReadResult{Stdout: []byte(reply)}, nil
+		case <-ctx.Done():
+			return runner.ReadResult{}, ctx.Err()
+		}
+	})
+	return reader
+}
+
+// tick fires the timer that was set last.
+func (r *chatGPTReads) tick() {
+	r.timers[len(r.timers)-1]()
+	(<-r.published)()
 }
 
 func (r *chatGPTReads) finish(reply string) {
@@ -114,27 +128,27 @@ func TestChatGPTReadsOnlyWhileShown(t *testing.T) {
 	if a.chatGPTOffered() || len(r.timers) != 0 {
 		t.Fatal("a hidden overview set a timer or offered the apps")
 	}
+	// The window's show and focus events come together and cost one read.
 	r.presented = true
 	a.OpenOverview()
+	a.ActivateOverview()
 	r.wantCalls(t, 1)
 	if a.chatGPTOffered() {
 		t.Fatal("offered before the first answer")
 	}
-	// Asked twice more meanwhile: one read follows, and the answer it overtakes is dropped.
-	a.readChatGPT()
-	a.readChatGPT()
-	r.finish(strings.Replace(chatGPTListJSON, `"account":"main"}}`, `"account":"side"}}`, 1))
-	if a.chatGPTOffered() {
-		t.Error("an overtaken answer was shown")
-	}
-	r.wantCalls(t, 1)
 	r.finish(chatGPTListJSON)
+	r.wantCalls(t, 0)
 	if !a.chatGPTOffered() || a.chatGPT.report.account != "main" {
 		t.Fatalf("report = %+v", a.chatGPT.report)
 	}
-	// The timer reads again while the overview shows.
-	r.timers[len(r.timers)-1]()
-	(<-r.published)()
+	// The timer reads again while the overview shows, also after something ended the
+	// overview's other reads.
+	stopped := r.stopped
+	a.CloseOverview()
+	if r.stopped != stopped {
+		t.Error("the end of the other reads stopped the timer")
+	}
+	r.tick()
 	r.wantCalls(t, 1)
 	r.finish("")
 	if report := a.chatGPT.report; !a.chatGPTOffered() || report.sharedOpen || report.account != "" || len(report.open) != 0 {
@@ -151,37 +165,136 @@ func TestChatGPTReadsOnlyWhileShown(t *testing.T) {
 	a.switchApplying = false
 	a.readChatGPT()
 	r.wantCalls(t, 1)
-	stopped := r.stopped
+	stopped = r.stopped
 	a.HideOverview()
 	(<-r.published)()
 	if r.stopped != stopped+1 || a.chatGPT.cancel != nil {
 		t.Error("hiding the overview left a read or a timer")
 	}
 	r.presented = false
-	r.timers[len(r.timers)-1]() // one that had already fired
-	(<-r.published)()
+	r.tick() // one that had already fired
 	r.wantCalls(t, 0)
+	r.presented = true
+	a.OpenOverview()
+	r.wantCalls(t, 1)
+	stopped = r.stopped
+	a.Close()
+	(<-r.published)()
+	if r.stopped != stopped+1 || a.chatGPT.cancel != nil {
+		t.Error("the end of the app left a read or a timer")
+	}
 }
 
-func TestChatGPTSwitchForgetsTheAccount(t *testing.T) {
+// TestChatGPTDropsAnAnswerThatNoLongerHolds: the state on the screen stays as it was.
+func TestChatGPTDropsAnAnswerThatNoLongerHolds(t *testing.T) {
+	for name, meanwhile := range map[string]func(*chatGPTReads){
+		"an account operation began": func(r *chatGPTReads) { r.a.switchApplying = true },
+		"kae was replaced":           func(r *chatGPTReads) { r.a.Reader = r.reader() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newChatGPTReads(t)
+			shown := &chatGPTReport{account: "side"}
+			r.a.chatGPT.report = shown
+			r.a.readChatGPT()
+			r.wantCalls(t, 1)
+			meanwhile(r)
+			r.finish(chatGPTListJSON)
+			if r.a.chatGPT.report != shown || r.a.chatGPT.cancel != nil {
+				t.Errorf("after the answer: %+v", r.a.chatGPT)
+			}
+		})
+	}
+	// A canceled read leaves the one after it alone.
 	r := newChatGPTReads(t)
-	before := &chatGPTReport{sharedOpen: true, account: "main"}
-	r.a.chatGPT.report = before
-	r.a.chatGPTSwitched(switchTarget{Tool: "claude", Account: "side"})
+	shown := &chatGPTReport{account: "side"}
+	r.a.chatGPT.report = shown
+	r.a.readChatGPT()
 	r.wantCalls(t, 1)
+	r.a.rereadChatGPT()
+	r.wantCalls(t, 1)
+	(<-r.published)()
+	if r.a.chatGPT.report != shown || r.a.chatGPT.cancel == nil {
+		t.Errorf("after a canceled read: %+v", r.a.chatGPT)
+	}
+	r.finish(chatGPTListJSON)
 	if r.a.chatGPT.report.account != "main" {
-		t.Error("a Claude switch changed the codex account")
+		t.Errorf("after the read that replaced it: %+v", r.a.chatGPT.report)
 	}
-	r.a.chatGPTSwitched(switchTarget{Tool: "codex", Account: "side"})
-	if report := r.a.chatGPT.report; report.account != "" || !report.sharedOpen || before.account != "main" {
-		t.Errorf("after a switch: %+v", report)
+}
+
+// TestChatGPTStopsAskingAnOlderKae: a kae that does not know the command is asked
+// once, and the one that replaces it is asked again.
+func TestChatGPTStopsAskingAnOlderKae(t *testing.T) {
+	r := newChatGPTReads(t)
+	r.a.readChatGPT()
+	r.wantCalls(t, 1)
+	r.finish("usage")
+	r.tick()
+	r.a.readChatGPT()
+	r.wantCalls(t, 0)
+	if r.a.chatGPTOffered() {
+		t.Error("an older kae offers the apps")
 	}
-	r.finish(chatGPTListJSON) // the read from before the switch
-	if r.a.chatGPT.report.account != "" {
-		t.Error("a read from before the switch named the account")
-	}
+	r.a.Reader = r.reader()
+	r.tick()
 	r.wantCalls(t, 1)
 	r.finish(chatGPTListJSON)
+	if !r.a.chatGPTOffered() {
+		t.Error("the new kae does not offer the apps")
+	}
+}
+
+// TestChatGPTSwitchForgetsTheAccount runs each switch to its end.
+func TestChatGPTSwitchForgetsTheAccount(t *testing.T) {
+	for _, target := range []switchTarget{{Tool: "codex", Account: "side"}, {Tool: "claude", Account: "side"}} {
+		t.Run(target.Tool, func(t *testing.T) {
+			reads := make(chan struct{}, 4)
+			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(switchReportJSON)}, nil
+			})
+			a.Reader, _ = NewReader(a.Switcher.binary, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+				if request.Args[0] == "app" {
+					reads <- struct{}{}
+				}
+				<-ctx.Done()
+				return runner.ReadResult{}, ctx.Err()
+			})
+			updates := make(chan func(), 16)
+			a.Publish = func(fn func()) { updates <- fn }
+			a.ConfigureChatGPT(func() bool { return true })
+			a.chatGPT.after = func(time.Duration, func()) func() { return func() {} }
+			before := &chatGPTReport{sharedOpen: true, account: "main"}
+			a.chatGPT.report = before
+			a.readChatGPT() // from before the switch
+			<-reads
+			a.ManagementAccount = target.Tool + "/" + target.Account
+			plan, ok := a.switchTarget()
+			if !ok {
+				t.Fatal("no switch target")
+			}
+			a.switchPlan = &switchOutcome{Target: plan, Confirmed: true}
+			a.applySwitchPlan(false)
+			if !a.switchApplying {
+				t.Fatal("no switch began")
+			}
+			for a.switchApplying {
+				receiveUpdate(t, updates)()
+			}
+			want := before.account
+			if target.Tool == "codex" {
+				want = ""
+			}
+			if report := a.chatGPT.report; report.account != want || !report.sharedOpen || before.account != "main" {
+				t.Errorf("after the switch: %+v", report)
+			}
+			select {
+			case <-reads:
+			case <-time.After(5 * time.Second):
+				t.Error("no read after the switch")
+			}
+			a.Close()
+		})
+	}
 }
 
 func chatGPTOpenJSON(name string, running, opened bool) string {
@@ -190,7 +303,7 @@ func chatGPTOpenJSON(name string, running, opened bool) string {
 		account = `"account":"` + name + `",`
 	}
 	flag := map[bool]string{true: "true", false: "false"}
-	return `{"schema_version":1,"tool":"codex",` + account + `"dry_run":false,"already_running":` + flag[running] + `,"opened":` + flag[opened] + `,"warnings":[]}`
+	return `{"schema_version":1,"tool":"codex",` + account + `"access_expires_at":"2099-01-01T00:00:00Z","config":"kept","dry_run":false,"already_running":` + flag[running] + `,"opened":` + flag[opened] + `,"warnings":[]}`
 }
 
 func TestChatGPTOpen(t *testing.T) {
@@ -200,11 +313,22 @@ func TestChatGPTOpen(t *testing.T) {
 		exit      int
 		err       error
 		notice    string
+		notices   []string // what the notice says, where it is not one text
 		guide     bool
 	}{
 		{name: "opened", key: "codex/side", out: chatGPTOpenJSON("side", false, true)},
 		{name: "in front", key: "codex/side", out: chatGPTOpenJSON("side", true, true)},
 		{name: "the shared app", key: chatGPTSharedKey, out: chatGPTOpenJSON("", true, true)},
+		{
+			name: "the login ends within a day", key: "codex/side", out: strings.Replace(chatGPTOpenJSON("side", true, true), "2099-01-01T00:00:00Z", testNow.Add(24*time.Hour-time.Second).Format(time.RFC3339), 1),
+			notices: []string{"side's own ChatGPT is signed in until " + testNow.Add(24*time.Hour-time.Second).Local().Format("01/02 15:04") + ". After that, open it here again."},
+		},
+		{name: "the login ends in a day", key: "codex/side", out: strings.Replace(chatGPTOpenJSON("side", true, true), "2099-01-01T00:00:00Z", testNow.Add(24*time.Hour).Format(time.RFC3339), 1)},
+		{
+			name: "the settings changed", key: "codex/side", out: strings.Replace(chatGPTOpenJSON("side", false, true), `"kept"`, `"replaced"`, 1),
+			notices: []string{"side's own ChatGPT has a new copy of your changed Codex settings. Its old ones are in config.toml.previous."},
+		},
+		{name: "first settings", key: "codex/side", out: strings.Replace(chatGPTOpenJSON("side", false, true), `"kept"`, `"copied"`, 1)},
 		{name: "the shared app stayed behind", key: chatGPTSharedKey, out: chatGPTOpenJSON("", true, false), notice: "chatGPTBehind"},
 		{name: "the login is gone", key: "codex/side", exit: 3, notice: "chatGPTLoginNeeded", guide: true},
 		{name: "another kae command runs", key: "codex/side", exit: 4, notice: "chatGPTBusy"},
@@ -240,6 +364,14 @@ func TestChatGPTOpen(t *testing.T) {
 				t.Errorf("ran %+v, want %q", requests, want)
 			}
 			got := a.chatGPT.notice
+			for _, part := range tc.notices {
+				if !strings.Contains(got, part) {
+					t.Errorf("notice = %q, want %q", got, part)
+				}
+			}
+			if tc.notices != nil {
+				return
+			}
 			if (tc.notice == "") != (got == "") || !strings.HasPrefix(got, strings.Split(a.text(tc.notice), "%s")[0]) {
 				t.Errorf("notice = %q, want %s", got, tc.notice)
 			}
@@ -252,13 +384,73 @@ func TestChatGPTOpen(t *testing.T) {
 			}
 		})
 	}
+	// Nothing opens while an account operation runs.
+	busy := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		t.Error("ran kae during an account operation")
+		return runner.ReadResult{}, nil
+	})
+	busy.Publish = func(func()) {}
+	busy.chatGPT.report = &chatGPTReport{}
+	busy.switchApplying = true
+	busy.openChatGPT("codex/side", ui.Rect{})
+	if busy.chatGPT.opening != "" {
+		t.Error("an app opens during an account operation")
+	}
 	// A name that kae would read as a flag never reaches it.
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		t.Error("ran kae")
 		return runner.ReadResult{}, nil
 	})
-	if got := a.Switcher.openChatGPT(t.Context(), "--yes"); got != chatGPTFailed {
-		t.Errorf("flag-like name: %d", got)
+	if got := a.Switcher.openChatGPT(t.Context(), "--yes"); got.end != chatGPTFailed {
+		t.Errorf("flag-like name: %+v", got)
+	}
+}
+
+// TestChatGPTLoginNeededAfterTheOverviewLeft: the answer comes when the overview is
+// hidden. It opens nothing then, and the line waits until the login is renewed.
+func TestChatGPTLoginNeededAfterTheOverviewLeft(t *testing.T) {
+	release := make(chan struct{})
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		<-release
+		return runner.ReadResult{ExitCode: 3}, nil
+	})
+	now := testNow
+	a.Now = func() time.Time { return now }
+	published := make(chan func(), 1)
+	a.Publish = func(fn func()) { published <- fn }
+	a.Manage = func() { t.Error("the management window opened") }
+	a.chatGPT.report = &chatGPTReport{}
+	a.openChatGPT("codex/side", ui.Rect{})
+	a.HideOverview()
+	close(release)
+	(<-published)()
+	if a.inlineReloginKey != "" || a.managementReloginGuide {
+		t.Error("a re-login guide opened without the overview")
+	}
+	want := a.chatGPT.notice
+	if want == "" {
+		t.Fatal("no notice")
+	}
+	// A notice from just before the overview hides was not read either.
+	now = now.Add(chatGPTUnread - time.Second)
+	a.HideOverview()
+	if a.chatGPT.notice != want {
+		t.Error("an unread notice went away")
+	}
+	a.chatGPTLoginRenewed(Account{Tool: "codex", Name: "main"})
+	if a.chatGPT.notice != want {
+		t.Error("another account's login withdrew the notice")
+	}
+	a.Reader, a.Publish = nil, nil
+	a.reconcileBrowserLogin(Account{Tool: "codex", Name: "side"}, browserSharedScope)
+	if a.chatGPT.notice != "" {
+		t.Error("the notice stays after the login was renewed")
+	}
+	a.setChatGPTNotice("read")
+	now = now.Add(chatGPTUnread)
+	a.HideOverview()
+	if a.chatGPT.notice != "" {
+		t.Error("a notice that was read stays")
 	}
 }
 
@@ -390,6 +582,41 @@ func TestChatGPTKeepsTheRows(t *testing.T) {
 	}
 }
 
+// TestChatGPTInHighContrast: the controls and their notes keep no color but the
+// text's, and an outline shows how far each control goes.
+func TestChatGPTInHighContrast(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		s := newChatGPTScreen(t, &chatGPTReport{sharedOpen: true, beforeSwitch: true, open: map[string]bool{"codex/side": true}}, 450, ui.Preferences{HighContrast: true}, codexOnly)
+		s.SetDark(dark)
+		s.Frame()
+		picture := s.Image()
+		controls := s.named(ui.RoleButton, "ChatGPT")
+		if len(controls) != 3 {
+			t.Fatalf("%d controls", len(controls))
+		}
+		for _, control := range controls {
+			b := control.Bounds
+			for y := int(b.Y); y < int(b.Y+b.H); y++ {
+				for x := int(b.X); x < int(b.X+b.W); x++ {
+					if p := picture.RGBAAt(x, y); max(p.R, p.G, p.B)-min(p.R, p.G, p.B) > 24 {
+						t.Fatalf("dark %t, %q: color %v", dark, control.Name, p)
+					}
+				}
+			}
+			// The outline crosses the empty room above the words.
+			x, least := int(b.X+b.W/2), 255
+			var most int
+			for y := int(b.Y) + 1; y <= int(b.Y)+4; y++ {
+				v := int(picture.RGBAAt(x, y).G)
+				least, most = min(least, v), max(most, v)
+			}
+			if most-least < 100 {
+				t.Errorf("dark %t, %q has no outline: %d to %d", dark, control.Name, least, most)
+			}
+		}
+	}
+}
+
 // TestChatGPTControls: each control says whose app it is and what it does, takes
 // its own presses only, and follows its row for the keyboard.
 func TestChatGPTControls(t *testing.T) {
@@ -424,6 +651,19 @@ func TestChatGPTControls(t *testing.T) {
 				s.ClickAt(x, b.Y+b.H/2)
 				if a.chatGPT.opening != "" || !a.detailOpen {
 					t.Errorf("beside %q: opening %q, details %t", name, a.chatGPT.opening, a.detailOpen)
+				}
+				a.detailOpen = false
+				s.Frame()
+			}
+			// The copy of the name line over the row leaves every other press to it.
+			rows := s.named(ui.RoleDisclosure, " / "+strings.TrimPrefix(key, "codex/"))
+			if len(rows) != 1 {
+				t.Fatalf("%d rows of %s", len(rows), key)
+			}
+			for x := b.X + b.W + 3; x < rows[0].Bounds.X+rows[0].Bounds.W-1; x += 4 {
+				s.ClickAt(x, b.Y+b.H/2)
+				if !a.detailOpen {
+					t.Errorf("%q: a press at %v of the row did nothing", name, x)
 				}
 				a.detailOpen = false
 				s.Frame()
@@ -504,6 +744,14 @@ func TestChatGPTNotes(t *testing.T) {
 		if !s.HasText(who) {
 			t.Errorf("%+v does not say %q", tc.report, who)
 		}
+	}
+}
+
+// TestChatGPTNoticeHasALineForEachThing: each with its own mark.
+func TestChatGPTNoticeHasALineForEachThing(t *testing.T) {
+	s := newChatGPTScreen(t, &chatGPTReport{}, 360, ui.Preferences{}, func(a *App) { a.chatGPT.notice = "one\ntwo" })
+	if !s.HasText("one") || !s.HasText("two") {
+		t.Errorf("notes = %q", s.a.chatGPTNotes())
 	}
 }
 

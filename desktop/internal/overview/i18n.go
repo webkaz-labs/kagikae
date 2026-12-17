@@ -68,6 +68,8 @@ var messages = map[string][2]string{
 	"chatGPTBehind":       {"Shared ChatGPT is already open. Switch to its window.", "共通の ChatGPT はすでに開いています。そのウィンドウに切り替えてください。"},
 	"chatGPTBusy":         {"kae is doing something else. Press it again in a moment.", "kae がほかの処理をしています。少し待って、もう一度押してください。"},
 	"chatGPTLoginNeeded":  {"Renew this account's login to open %s.", "%s を開くには、このアカウントのログインを更新してください。"},
+	"chatGPTLoginUntil":   {"%s is signed in until %s. After that, open it here again.", "%s のログインは %s までです。過ぎたら、もう一度ここから開いてください。"},
+	"chatGPTNewSettings":  {"%s has a new copy of your changed Codex settings. Its old ones are in config.toml.previous.", "変更した Codex の設定を %s に写し直しました。前の設定は config.toml.previous にあります。"},
 	"chatGPTFailed":       {"Could not open %s. To see why, run: %s", "%s を開けませんでした。理由を見るには %s を実行してください。"},
 
 	"forecastSelected":        {"From outlook", "見通しで選択"},

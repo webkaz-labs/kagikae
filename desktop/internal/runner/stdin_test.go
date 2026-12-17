@@ -38,6 +38,7 @@ func TestStdinHelperProcess(t *testing.T) {
 		// Stands in for a login renewal: the marker is the saved login.
 		signalFixtureReady()
 		waitFixtureGate()
+		fmt.Fprint(os.Stderr, "diagnostic")
 		fmt.Fprint(os.Stdout, "renewed")
 		if os.WriteFile(os.Getenv("KAE_TEST_MARKER"), []byte("saved"), 0o600) != nil {
 			os.Exit(4)

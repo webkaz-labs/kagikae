@@ -11,19 +11,13 @@ import (
 	"time"
 )
 
-// Codex lets the provider take renewalAnswerTimeout to answer a login renewal
-// (docs/ADAPTERS.md § Codex shared-config launch). renewalLimit is how long
-// after its start a child may run before it is killed; it is the limit the kae
-// guard uses (docs/SECURITY.md § Concurrency), and a test in the root module
-// keeps both equal to the CLI's values. A child killed after the provider
-// answered and before Codex saved the answer loses the login.
-//
-// The two are variables so that tests can read them from source and shorten
-// the limit.
-var (
-	renewalAnswerTimeout = 45 * time.Second
-	renewalLimit         = 5 * time.Minute
-)
+// renewalLimit is how long after its start a child may run before it is killed.
+// It is the limit the kae guard uses (docs/SECURITY.md § Concurrency): Codex
+// lets the provider take 45 seconds to answer a login renewal, and a child
+// killed after the provider answered and before Codex saved the answer loses
+// the login. A test in the root module holds it to the CLI's value. It is a
+// variable so that tests can shorten it.
+var renewalLimit = 5 * time.Minute
 
 // Tests replace the clock to move time between a child's start and its cancel.
 var (

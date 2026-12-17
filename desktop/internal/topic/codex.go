@@ -47,12 +47,12 @@ func (e CodexExecutor) runStdin() runner.StdinRun {
 // request has exited when settled is non-nil: the process may still use it.
 func removeWhenSettled(dir string, settled <-chan struct{}) {
 	if settled == nil {
-		_ = os.RemoveAll(dir)
+		removeRoot(dir)
 		return
 	}
 	go func() {
 		<-settled
-		_ = os.RemoveAll(dir)
+		removeRoot(dir)
 	}()
 }
 

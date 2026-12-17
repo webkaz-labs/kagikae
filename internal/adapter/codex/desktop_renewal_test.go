@@ -10,38 +10,27 @@ import (
 	"time"
 )
 
-// The Desktop module cannot import this one, so its copies of the renewal times
-// are read from its source and held to the values the CLI's guard uses.
+// The Desktop module cannot import this one, so its copy of the renewal limit
+// is read from its source and held to the value the CLI's guard uses.
 func TestDesktopRenewalTimesMatchTheCLI(t *testing.T) {
 	source := filepath.Join("..", "..", "..", "desktop", "internal", "runner", "stdin_renewal.go")
 	file, err := parser.ParseFile(token.NewFileSet(), source, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	values := map[string]time.Duration{}
+	var limit time.Duration
 	ast.Inspect(file, func(n ast.Node) bool {
 		spec, ok := n.(*ast.ValueSpec)
-		if !ok {
-			return true
-		}
-		for i, name := range spec.Names {
-			if i < len(spec.Values) {
-				if d, ok := durationLiteral(spec.Values[i]); ok {
-					values[name.Name] = d
-				}
-			}
+		if ok && len(spec.Names) == 1 && spec.Names[0].Name == "renewalLimit" && len(spec.Values) == 1 {
+			limit, _ = durationLiteral(spec.Values[0])
 		}
 		return true
 	})
-	answer, limit := values["renewalAnswerTimeout"], values["renewalLimit"]
-	if answer != RenewalAnswerTimeout {
-		t.Fatalf("Desktop waits %v for the provider's answer; Codex allows %v", answer, RenewalAnswerTimeout)
+	if limit != codexRenewalLimit {
+		t.Fatalf("Desktop stops a process after %v; the CLI guard after %v", limit, codexRenewalLimit)
 	}
-	if limit != RenewalLimit {
-		t.Fatalf("Desktop stops a process after %v; the CLI guard after %v", limit, RenewalLimit)
-	}
-	if limit < 2*answer {
-		t.Fatalf("the limit %v leaves too little past the provider's %v", limit, answer)
+	if limit < 2*RenewalAnswerTimeout {
+		t.Fatalf("the limit %v leaves too little past the provider's %v", limit, RenewalAnswerTimeout)
 	}
 }
 

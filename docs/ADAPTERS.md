@@ -2328,7 +2328,9 @@ to a shared item remains that `shared_denylist_extra` now denies, or when the co
 file of its own in place of a link. A relative path in the account's own `config.toml` is the
 exception: Codex looks for it beside the link, and stops when a file it needs is not there.
 The child gets `--no-daemon`, and
-`CODEX_REVOKE_TOKEN_URL_OVERRIDE` at a closed port as a second guard against a revocation.
+`CODEX_REVOKE_TOKEN_URL_OVERRIDE` at a closed port as a second guard against a revocation. A
+shell started from a login copy passes that address on, so kae removes it from every launch on
+a home with a login of its own: there, signing out has to end the login.
 
 For authentication maintenance in an existing managed Codex store, see
 [Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser

@@ -437,8 +437,22 @@ func waitCodexTUIReady(ctx context.Context, socket string, events <-chan runner.
 }
 
 func codexTUIEnv(home string, target runTarget) []string {
-	return []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
+	return append(codexOwnLoginEnv(home), runAccountEnv([]runTarget{target}))
 }
+
+// codexOwnLoginEnv points a Codex at home, where its login is its own. A shell
+// started from a login copy (kae app, or kae run while the account is in use) also
+// has the address that keeps a sign-out from reaching OpenAI, and with it this Codex
+// would sign out without ending its login.
+func codexOwnLoginEnv(home string) []string {
+	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home}
+	if inheritsNoRevokeURL() {
+		env = append(env, codexRevokeURLEnv)
+	}
+	return env
+}
+
+func inheritsNoRevokeURL() bool { return os.Getenv(codexRevokeURLEnv) == codexAppNoRevokeURL }
 
 // codexTUITerminalEnvs is the environment of a terminal-local Codex client and
 // of its executor, which runs the session's commands in this terminal and so
@@ -486,6 +500,10 @@ func codexTUIEnvKey(socket, binary string) string {
 		case "PWD", "OLDPWD", "SHLVL", "_", "TERM", "TERM_PROGRAM", "COLORTERM",
 			"CODEX_HOME", "CODEX_THREAD_ID", constants.EnvKaeAccount:
 			continue
+		case codexRevokeURLEnv:
+			if inheritsNoRevokeURL() {
+				continue
+			}
 		}
 		if !codexTUIServerUnset(key, false, nil) {
 			_, _ = h.Write([]byte(entry + "\x00"))

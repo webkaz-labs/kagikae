@@ -1400,6 +1400,8 @@ number of launches can run this way, of one account or of several.
   from its next turn. A direct launch that holds the login is the only one that can renew it;
   after it ends, the watch can. For a login nothing renews by itself, the note names the same
   [steps](#renew-the-login-of-an-accounts-app) as for the app; then start this Codex again.
+  When every login of the account has expired already, there is no copy to make: the warning
+  says to quit every Codex of the account first, because a re-login needs the login to itself.
 - **When the first Codex ends,** the others go on, and the next launch uses the login itself.
 - **Signing out** in such a Codex deletes the copy, which the account's other launches on a copy
   share, and revokes nothing. The next launch makes a new one. A login made there is not kae's:
@@ -1638,7 +1640,8 @@ On macOS, a loaded Claude maintenance label with a missing plist is reported
 as an unresolved `job_binding_missing` item and blocks executable removal.
 
 Removal retains config, credentials, snapshots, backups, preservation records,
-working stores, app homes, breadcrumbs and installation history. It clears global isolated
+working stores, app homes, the Codex homes of [further launches](#a-second-codex-on-one-account),
+breadcrumbs and installation history. It clears global isolated
 selection without switching credentials into the real home. Git exclude entries
 and parent directories remain. Close existing tool processes and start a new
 shell: teardown cannot replace current-shell exports, functions or completion caches.
@@ -3655,7 +3658,8 @@ the absence of candidates exits `7`. A mapping that cannot be verified exits
 Add `--json` for `schema_version`, `tool`, `account`, `scope` and
 `occupancy`. A held kae lock for the target or observed Codex connection in
 the shared-config scope reports `in_use` with optional `evidence` set to
-`kae_lock` or `codex_connection`. Otherwise occupancy is `unknown`.
+`kae_lock` or `codex_connection`. Otherwise occupancy is `unknown`. A Codex that runs on a
+[login copy](#a-second-codex-on-one-account) does not use the store and does not count.
 For `isolated`, `isolation_busy: true` means a process held the tool-wide
 isolation lock. That lock can cover other accounts and launch modes, so the
 account's occupancy is reported independently. A successful preview exits

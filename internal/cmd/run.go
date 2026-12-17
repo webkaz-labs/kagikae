@@ -579,7 +579,11 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 				return finish(opts, l10n.Errorf("prepare isolated home for %s/%s: %w", tgt.Tool, tgt.Account, err))
 			}
 		}
-		extraEnv = append(extraEnv, isolationEnvVar(tgt.Tool)+"="+home)
+		if tgt.Tool == constants.ToolCodex {
+			extraEnv = append(extraEnv, codexOwnLoginEnv(home)...)
+		} else {
+			extraEnv = append(extraEnv, isolationEnvVar(tgt.Tool)+"="+home)
+		}
 		extraEnv = append(extraEnv, app.claudeLoginBrowserEnv(tgt.Tool, tgt.Account)...)
 		// The credential variable too, and pointed at the account's own store rather
 		// than at this home: the home is already per-account, but the *credential* has

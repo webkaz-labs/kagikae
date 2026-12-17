@@ -62,6 +62,11 @@ func (app *App) codexRunCopyKind() codexCopyHome {
 // gets.
 func (app *App) codexRunCopySource(ctx context.Context, account string) (codexAppSource, error) {
 	source, err := app.codexAppLoginSource(ctx, account)
+	if err != nil && source.saved != nil {
+		// A re-login needs the login to itself.
+		return codexAppSource{}, errf(constants.ExitAuthMissing,
+			"the saved login for codex/%s has expired. Quit every Codex of this account, %s, then start this one again", account, app.codexAppReloginStep(account, app.codexLoginRenewal(ctx, account, source.saved)))
+	}
 	if err != nil {
 		return codexAppSource{}, err
 	}
@@ -113,10 +118,10 @@ func (app *App) runCodexOnCopy(ctx context.Context, opts commonOpts, target runT
 	}
 	env := []string{
 		isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target}),
-		"CODEX_REVOKE_TOKEN_URL_OVERRIDE=" + codexAppNoRevokeURL,
+		codexRevokeURLEnv + "=" + codexAppNoRevokeURL,
 	}
 	locks := append(slices.Clone(lifecycle), client)
-	ctx = runner.WithCodexConnection(runner.WithRunLocks(ctx, locks...), app.codexConnectionScope(target.Account), constants.RunConnectionDirect, "", locks...)
+	ctx = runner.WithCodexConnection(runner.WithRunLocks(ctx, locks...), app.codexRunCopyScope(target.Account), constants.RunConnectionDirect, "", locks...)
 	return launchSharedConfigChild(ctx, opts, constants.ToolCodex, env, locks, codexChildWithoutDaemon(child))
 }
 

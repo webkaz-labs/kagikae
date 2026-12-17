@@ -31,10 +31,12 @@ const (
 	codexRegularAppLock  = "codex-app"
 )
 
+const codexRevokeURLEnv = "CODEX_REVOKE_TOKEN_URL_OVERRIDE"
+
 // codexAppUnsetEnv is the part of kae's environment that would change which
 // home, conversation database or login an app started from it uses.
 var codexAppUnsetEnv = []string{
-	"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", "CODEX_REVOKE_TOKEN_URL_OVERRIDE",
+	"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", codexRevokeURLEnv,
 	"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
 }
 
@@ -218,7 +220,7 @@ func (app *App) openCodexApp(ctx context.Context, opts commonOpts, name string) 
 		Env: []string{
 			"CODEX_HOME=" + home.home(),
 			"CODEX_ELECTRON_USER_DATA_PATH=" + home.userData(),
-			"CODEX_REVOKE_TOKEN_URL_OVERRIDE=" + codexAppNoRevokeURL,
+			codexRevokeURLEnv + "=" + codexAppNoRevokeURL,
 		},
 		Args: []string{"--user-data-dir=" + home.userData()},
 	})

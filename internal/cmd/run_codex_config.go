@@ -139,7 +139,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
-	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
+	env := codexTUIEnv(home, target)
 	child = codexChildWithoutDaemon(child)
 	locks := append(lifecycle, runLock, fence.lease)
 	ctx = runner.WithRunLocks(ctx, locks...)

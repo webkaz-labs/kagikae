@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -324,6 +326,23 @@ func TestCodexOnCopyOutlivesTheHolder(t *testing.T) {
 	renewed := f.loginFor("side", 3*time.Hour)
 	seen := f.run(t, func() {
 		holder.Release()
+		for home, want := range map[runner.CodexConnectionScope]int{f.app.codexConnectionScope("side"): 0, f.app.codexRunCopyScope("side"): 1} {
+			if found, err := runner.ObserveCodexConnections(home, 0); err != nil || len(found) != want {
+				t.Errorf("%s has the connections %+v, %v", home.Home, found, err)
+			}
+		}
+		code, stdout, stderr := captureBoth(t, func() int {
+			return f.app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatText}, "side", 0, "")
+		})
+		if code != 0 || strings.Count(stdout, constants.RunConnectionDirect) != 1 {
+			t.Errorf("connection status exits %d: %s", code, stdout+stderr)
+		}
+		target, err := f.app.resolveReloginTarget(t.Context(), constants.ToolCodex, "side", constants.ReloginScopeSharedRun)
+		if err != nil {
+			t.Error(err)
+		} else if evidence := f.app.reloginOccupancyEvidence(t.Context(), constants.ToolCodex, "side", target); evidence != "" {
+			t.Errorf("a Codex on a copy counts as a user of the login: %s", evidence)
+		}
 		next, err := lock.Acquire(f.app.Paths.LocksDir(), codexSharedRunLockName("side"))
 		if err != nil {
 			t.Errorf("a Codex on a copy keeps the login in use: %v", err)
@@ -347,12 +366,14 @@ func TestReloginWatchExtendsOnlyTheCopiesInUse(t *testing.T) {
 		closed   bool
 		declined bool
 		busy     bool
+		lapsed   bool // the account's logins have expired too
 		present  func(f codexCopyFixture) string
 		replaced bool
 		warns    string
 	}{
 		{name: "in use", replaced: true},
 		{name: "expired", present: func(f codexCopyFixture) string { return runCopyOf(f.loginFor("side", -time.Hour), "side") }, replaced: true},
+		{name: "expired with every login", lapsed: true, warns: "Quit every Codex of this account, run kae relogin codex side"},
 		{name: "closed", closed: true},
 		{name: "maintenance turned off", declined: true},
 		{name: "being prepared", busy: true},
@@ -379,6 +400,10 @@ func TestReloginWatchExtendsOnlyTheCopiesInUse(t *testing.T) {
 			}
 			before, _ := os.ReadFile(path) //nolint:gosec // fixture path
 			renewed := f.loginFor("side", 3*time.Hour)
+			if tc.lapsed {
+				renewed = f.loginFor("side", -time.Minute)
+				seedCodexAppAccount(t, f.app, "side", officialQuotaFixtureOtherUser, renewed)
+			}
 			writeFile(t, f.store("side"), string(renewed))
 			if !tc.closed {
 				client, err := lock.AcquireShared(f.app.Paths.LocksDir(), codexRunCopyClientsLock("side"))
@@ -394,9 +419,13 @@ func TestReloginWatchExtendsOnlyTheCopiesInUse(t *testing.T) {
 			if tc.declined {
 				consented = func() bool { return false }
 			}
+			next := 0
 			_, _, stderr := captureBoth(t, func() int {
-				f.app.replaceCodexRunCopies(t.Context(), consented)
-				f.app.replaceCodexRunCopies(t.Context(), consented)
+				for range 2 {
+					if _, err := f.app.checkReloginWatchMode(t.Context(), &next, consented, ""); err != nil {
+						t.Error(err)
+					}
+				}
 				return 0
 			})
 			if strings.Contains(stderr, "-grant") || strings.Count(stderr, "kae: warning: ") != map[bool]int{false: 0, true: 1}[tc.warns != ""] || !strings.Contains(stderr, tc.warns) {
@@ -430,7 +459,7 @@ func TestCodexOnCopyRefusals(t *testing.T) {
 			old := f.loginFor("side", -time.Minute)
 			seedCodexAppAccount(t, f.app, "side", officialQuotaFixtureOtherUser, old)
 			writeFile(t, f.store("side"), string(old))
-		}, warns: "has expired. To renew it, run kae relogin codex side"},
+		}, warns: "has expired. Quit every Codex of this account, run kae relogin codex side, then start this one again"},
 		{name: "a login of its own", setup: func(t *testing.T, f codexCopyFixture) {
 			if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
 				t.Fatal(stderr)
@@ -702,25 +731,162 @@ func TestCodexOnCopySharesTheWriterLocksOfTheAccount(t *testing.T) {
 }
 
 // TestCodexTUIFallsBackToACopy: what a launch on a terminal does when the server
-// it would share cannot take it.
+// or the Codex that has the login cannot take it.
 func TestCodexTUIFallsBackToACopy(t *testing.T) {
-	for _, required := range []bool{false, true} {
-		f := newCodexCopyFixture(t)
-		f.hold(t, "side")
-		t.Setenv("PEERS", "1")
-		writeFile(t, filepath.Join(f.seen, "go"), "")
-		target := runTarget{Tool: constants.ToolCodex, Account: "side"}
-		lifecycle, err := f.app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
-		if err != nil {
-			t.Fatal(err)
+	// server puts a listening server of the account in place, started for manifest.
+	server := func(mode, recorded string, manifest func(t *testing.T, socket string) string) func(*testing.T, codexCopyFixture, func()) {
+		return func(t *testing.T, f codexCopyFixture, launch func()) {
+			f.hold(t, "side")
+			dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.RemoveAll(dir) })
+			socket := filepath.Join(dir, "app.sock")
+			listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			home := f.app.codexSharedRunHome("side")
+			started := manifest(t, socket)
+			if recorded != "" {
+				writeFile(t, filepath.Join(home, recorded), started)
+			}
+			writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(started)+"\n"+mode)
+			launch()
 		}
-		code, _, stderr := captureBoth(t, func() int {
-			return f.app.runCodexTUI(t.Context(), commonOpts{Format: formatText}, target, lifecycle, codexTUILaunch{binary: "codex", terminal: true, required: required}, []string{"codex", "hi"})
+	}
+	other := func(*testing.T, string) string { return "another environment" }
+	variable := envprofile.CodexTerminalComparedEnv()[0]
+	for _, tc := range []struct {
+		name   string
+		reason string
+		beside func(t *testing.T, f codexCopyFixture, launch func())
+	}{
+		{name: "an unknown user", reason: "another Codex shared-config run is using side", beside: func(t *testing.T, f codexCopyFixture, launch func()) {
+			f.hold(t, "side")
+			launch()
+		}},
+		{name: "a direct launch", reason: "already uses connection mode direct", beside: func(t *testing.T, f codexCopyFixture, launch func()) {
+			f.run(t, launch, "side")
+		}},
+		{name: "a server of another mode", reason: "already uses connection mode shared", beside: server(constants.RunConnectionShared, "", other)},
+		{name: "a server of another environment", reason: "uses a different launch environment", beside: server(constants.RunConnectionTerminalLocal, "", other)},
+		{name: "a server whose environment differs in one variable", reason: "(variables: " + variable + ")", beside: server(constants.RunConnectionTerminalLocal, codexTUIEnvReference, func(t *testing.T, socket string) string {
+			t.Setenv(variable, "/elsewhere")
+			manifest := codexTUITerminalManifest(socket, "codex", nil)
+			t.Setenv(variable, "/here")
+			return manifest
+		})},
+	} {
+		for _, required := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, required %v", tc.name, required), func(t *testing.T) {
+				f := newCodexCopyFixture(t)
+				t.Setenv("PEERS", "1")
+				tc.beside(t, f, func() {
+					before := f.started(t)
+					writeFile(t, filepath.Join(f.seen, "go"), "")
+					lifecycle, err := f.app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer releaseLocks(lifecycle)
+					code, _, stderr := captureBoth(t, func() int {
+						return f.app.runCodexTUI(t.Context(), commonOpts{Format: formatText}, runTarget{Tool: constants.ToolCodex, Account: "side"}, lifecycle,
+							codexTUILaunch{binary: "codex", terminal: true, required: required}, []string{"codex", "hi"})
+					})
+					want, says, starts := constants.ExitOK, "runs on a copy of its login", 1
+					if required {
+						want, says, starts = constants.ExitLockBusy, tc.reason, 0
+					}
+					if code != want || f.started(t)-before != starts || !strings.Contains(stderr, says) {
+						t.Errorf("exit %d, %d started: %s", code, f.started(t)-before, stderr)
+					}
+				})
+			})
+		}
+	}
+}
+
+// What has the login can be seen at its lock in the data directory only.
+func TestCodexRunsOnACopyWhileTheStoreIsLocked(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	held, err := lock.Acquire(f.app.Paths.DataDir, codexSharedRunLockName("side"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi")
+	if code != 0 || !strings.Contains(stderr, "runs on a copy of its login") {
+		t.Errorf("exit %d: %s", code, stderr)
+	}
+}
+
+// TestCodexOnCopyKeepsItsLocksAfterKae: with --exec kae is gone while Codex runs, and
+// the account must stay as it is all the same.
+func TestCodexOnCopyKeepsItsLocksAfterKae(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	f.hold(t, "side")
+	saved := runner.ExecInteractive
+	t.Cleanup(func() { runner.ExecInteractive = saved })
+	var kept []string
+	runner.ExecInteractive = func(_ context.Context, _ []string, locks []*lock.Lock, _ string, _ ...string) error {
+		for _, held := range locks {
+			kept = append(kept, filepath.Base(held.GuardFile().Name()))
+		}
+		return nil
+	}
+	code, _, stderr := captureBoth(t, func() int {
+		return f.app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatText, RunExec: true}, runTarget{Tool: constants.ToolCodex, Account: "side"}, []string{"codex", "exec", "hi"})
+	})
+	mustExit(t, constants.ExitOK, code, stderr)
+	reader, err := f.app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseLocks(reader)
+	want := []string{filepath.Base(lock.Path("", codexRunCopyClientsLock("side")))}
+	for _, held := range reader {
+		want = append(want, filepath.Base(held.GuardFile().Name()))
+	}
+	if slices.Sort(kept); !slices.Equal(kept, slices.Sorted(slices.Values(want))) {
+		t.Errorf("Codex keeps %q, want %q", kept, want)
+	}
+}
+
+// A shell of a Codex on a copy passes on the address that keeps a sign-out local.
+// A Codex with its own login must not get it, or signing out would leave the login
+// valid.
+func TestCodexWithItsOwnLoginCanEndIt(t *testing.T) {
+	for _, tc := range []struct{ name, inherited, want string }{
+		{"from a copy", codexAppNoRevokeURL, "unset"},
+		{"the user's own address", "https://example.invalid/revoke", "https://example.invalid/revoke"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCodexCopyFixture(t)
+			key := codexTUIEnvKey("socket", "codex")
+			t.Setenv(codexRevokeURLEnv, tc.inherited)
+			if same := codexTUIEnvKey("socket", "codex") == key; same != (tc.want == "unset") {
+				t.Errorf("the account's server counts as started alike: %v", same)
+			}
+			if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+				t.Fatal(stderr)
+			}
+			code, _, stderr := captureBoth(t, func() int {
+				return f.app.runIsolatedChild(t.Context(), commonOpts{Format: formatText}, []runTarget{{Tool: constants.ToolCodex, Account: "side"}}, false, []string{"codex", "exec", "hi"})
+			})
+			mustExit(t, constants.ExitOK, code, stderr)
+			envs, err := filepath.Glob(filepath.Join(f.seen, "*.env"))
+			if err != nil || len(envs) != 2 {
+				t.Fatalf("%d started, %v", len(envs), err)
+			}
+			for _, path := range envs {
+				if lines := strings.Split(readFile(t, path), "\n"); f.app.isCodexAppHome(lines[0]) || lines[1] != tc.want {
+					t.Errorf("Codex got %q", lines)
+				}
+			}
 		})
-		releaseLocks(lifecycle)
-		if want := map[bool]int{false: constants.ExitOK, true: constants.ExitLockBusy}[required]; code != want || f.started(t) != map[bool]int{false: 1, true: 0}[required] {
-			t.Errorf("required %v: exit %d, %d started: %s", required, code, f.started(t), stderr)
-		}
 	}
 }
 

@@ -853,8 +853,8 @@ The data directory may be reached through a link, but `apps` and `apps/codex` mu
 directories of the user: kae refuses to use an app home behind a link there, creates none,
 and counts it as a running app.
 
-`.removing-<id>` is an app home whose removal started. `kae uninstall` keeps app homes
-with the other data.
+`.removing-<id>` is an app home whose removal started. `kae uninstall` keeps app homes and
+further Codex homes with the other data.
 
 ## Quota history
 

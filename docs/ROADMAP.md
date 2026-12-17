@@ -209,7 +209,7 @@ switching.
 
 **承認（2026-12-16）:** Codex のログインの更新を kae が途中で打ち切らないようにする（待機中の更新、共有 App Server の停止、利用枠の読み取り）。あわせて、更新を始める時期を Codex 自身より前（期限の 30 分前と、トークンの寿命の一定割合の、短い方）に早める。
 
-- **The Desktop Luna trials can still cut off a renewal.** `codex exec` in `desktop/internal/topic` uses the signed-in Codex login and is killed at 85 seconds or when generation is canceled; let a renewal in flight finish there too ([why](SECURITY.md#concurrency)).
+- **The guarded Luna trial cannot save a renewal.** Its sandbox makes the login read-only ([why](SECURITY.md#concurrency)). Before launching, decline when the login's access token expires within the renewal window ([CLI.md](CLI.md#login-maintenance-watch)); this needs the Desktop module to read the token's expiry from the pinned login, which no check there does yet.
 
 ### Batch approval of near-expiry Claude logins
 

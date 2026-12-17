@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -46,9 +47,12 @@ func TestGuardedLunaSelectsOnlyTheProvedBinaryPin(t *testing.T) {
 	t.Cleanup(func() { guardedLunaBinarySHA256 = previous })
 	for _, pin := range []string{"", fixture.binarySHA256, verifiedLunaBinarySHA256} {
 		guardedLunaBinarySHA256 = pin
-		_, err := NewGuardedLunaExecutor(fixture.binary, fixture.authFile, fixture.catalogFile, true)
+		executor, err := NewGuardedLunaExecutor(fixture.binary, fixture.authFile, fixture.catalogFile, true)
 		if (err == nil) != (pin == verifiedLunaBinarySHA256) {
 			t.Fatal("unexpected constructor result for pin")
+		}
+		if err == nil && reflect.ValueOf(executor.run).Pointer() != reflect.ValueOf(runner.StdinCommandRenewal).Pointer() {
+			t.Fatal("guarded codex exec must not run under a runner that kills it when the request ends")
 		}
 	}
 }
@@ -125,6 +129,34 @@ func TestGuardedLunaBoundary(t *testing.T) {
 	}
 	if prompt, _, err := guardedLunaPrompt(validOps, false); err != nil || prompt != strings.Replace(lunaFixturePrompt, "short English", "short Japanese", 1) {
 		t.Fatal("Japanese prompt does not match the guarded form")
+	}
+}
+
+// A process the request abandoned may still use the launch root.
+func TestGuardedLunaKeepsItsRootWhileAnAbandonedProcessRuns(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	executor := lunaFixtureExecutor(t)
+	settled := make(chan struct{})
+	var root string
+	executor.run = func(_ context.Context, req runner.StdinRequest) (runner.ReadResult, error) {
+		root = filepath.Dir(req.Dir)
+		return runner.ReadResult{ExitCode: -1, Settled: settled}, runner.ErrStdin
+	}
+	executor.Summarize(t.Context(), []Operation{{ID: "action-1", Kind: "read"}, {ID: "action-2", Kind: "edit"}})
+	if root == "" {
+		t.Fatal("the runner was not reached")
+	}
+	if _, err := os.Stat(root); err != nil {
+		t.Fatalf("root removed while the process may still use it: %v", err)
+	}
+	close(settled)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(root); os.IsNotExist(err) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("root kept after the process exited")
+		}
 	}
 }
 

@@ -154,7 +154,7 @@ func (r appOpenReport) print(opts commonOpts, result message) int {
 }
 
 func anotherChatGPTMessage() message {
-	return msgf("Another ChatGPT app is open. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.")
+	return msgf("Another ChatGPT app is open. While an app update is waiting, quitting one app can quit the other too, so finish the work in both first. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.")
 }
 
 // codexAppOpening is what kae app open has read and decided before it writes.
@@ -339,7 +339,7 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 	if opening.first {
 		warnings = append(warnings,
 			msgf("This app keeps its own conversation history and settings. macOS and ChatGPT ask again for permissions such as controlling your Mac."),
-			msgf("After an app update, ChatGPT may reopen with the regular account. Quit it and run kae app open codex %s.", name))
+			msgf("After an app update, open this app again with kae app open codex %s.", name))
 	}
 	return warnings
 }

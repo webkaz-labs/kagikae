@@ -226,7 +226,7 @@ func TestAppOpenWarnings(t *testing.T) {
 			want:   []string{"cannot renew the login of codex/side", "To continue after that, run kae relogin codex side, then"},
 			absent: []string{"renews it first", "kae run codex"},
 		},
-		{name: "regular app open", maintained: true, lasts: 48 * time.Hour, other: true, want: []string{"openai/codex#67064"}},
+		{name: "regular app open", maintained: true, lasts: 48 * time.Hour, other: true, want: []string{"openai/codex#67064", "quitting one app can quit the other too"}},
 		{name: "instances unknown", maintained: true, lasts: 48 * time.Hour, queryFails: true, absent: []string{"Another ChatGPT"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

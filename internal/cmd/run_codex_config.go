@@ -37,6 +37,8 @@ const (
 	codexSharedSourceFile          = ".kae-shared-source"
 	codexSharedInstructionsFile    = "AGENTS.md"
 	codexSharedInstructionOverride = "AGENTS.override.md"
+	// codexEnvironmentsFile selects where Codex runs commands.
+	codexEnvironmentsFile = "environments.toml"
 )
 
 type codexSharedItem struct {
@@ -50,7 +52,7 @@ var codexSharedItems = []codexSharedItem{
 	{codexSharedInstructionOverride, false},
 	{codex.HistoryItem, true},
 	{"archived_sessions", true},
-	{"skills", true},
+	{codexSkillsItem, true},
 	{"rules", true},
 	{"prompts", true},
 }
@@ -88,7 +90,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		return finish(opts, err)
 	}
 	settings := app.Config.Tools[constants.ToolCodex]
-	_, overrideErr := os.Lstat(filepath.Join(app.codexSharedRunHome(target.Account), "environments.toml"))
+	_, overrideErr := os.Lstat(filepath.Join(app.codexSharedRunHome(target.Account), codexEnvironmentsFile))
 	hasTTY := term.IsTerminal(int(os.Stdin.Fd()))
 	launch, shared, err := selectCodexTUILaunch(ctx, child, hasTTY, overrideErr == nil, settings, opts)
 	if err != nil {
@@ -606,18 +608,22 @@ func codexSharedSettingsAllowed(content []byte) bool {
 }
 
 // linkCodexSharedItems links the shared items into home and refuses any other link
-// there except those in own, which the caller checks.
-func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, own ...string) error {
+// there.
+func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string) error {
 	intended, err := app.linkCodexItems(ctx, root, home, sharedRoot, shared, codexSharedItems)
 	if err != nil {
 		return err
 	}
+	return refuseOtherCodexLinks(root, home, func(name string) bool { return intended[name] })
+}
+
+func refuseOtherCodexLinks(root *os.Root, home string, known func(name string) bool) error {
 	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		if entry.Type()&os.ModeSymlink != 0 && !intended[entry.Name()] && !slices.Contains(own, entry.Name()) {
+		if entry.Type()&os.ModeSymlink != 0 && !known(entry.Name()) {
 			return codexSharedSymlinkRefused(filepath.Join(home, entry.Name()))
 		}
 	}
@@ -630,84 +636,94 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 	denied := app.bondDenylistItems(constants.ToolCodex)
 	intended := map[string]bool{}
 	for _, item := range items {
-		source := filepath.Join(shared, item.name)
-		destination := filepath.Join(home, item.name)
-
-		dest, destErr := root.Lstat(item.name)
-		if destErr != nil && !errors.Is(destErr, fs.ErrNotExist) {
-			return nil, destErr
-		}
-		// Any error but a missing entry has returned above.
-		destState, _ := sharedDestState(dest, destErr)
-		if destState == sharedDestLink {
-			link, err := root.Readlink(item.name)
-			if err != nil {
-				return nil, err
-			}
-			if link != source {
-				return nil, codexSharedSymlinkRefused(destination)
-			}
-		}
-		// A local copy or a denied item decides before the source is checked.
-		switch sharedItemReadTarget(slices.Contains(denied, item.name), sharedSourceAvailable, destState) {
-		case sharedTargetAccount:
-			if err := checkCodexSharedEntry(destination, dest, item.dir, false); err != nil {
-				return nil, err
-			}
-			if item.name == codexSharedConfigFile {
-				if err := checkCodexSharedSettingsAt(ctx, root, destination); err != nil {
-					return nil, err
-				}
-			}
-			continue
-		case sharedTargetNone:
-			if destState == sharedDestLink {
-				if err := root.Remove(item.name); err != nil {
-					return nil, err
-				}
-			}
-			continue
-		}
-
-		var err error
-		switch item.name {
-		case codexSharedInstructionsFile, codexSharedInstructionOverride:
-			err = app.checkCodexSharedInstructionSource(source)
-		default:
-			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
-		}
-		// The history items are created empty so that new threads are shared.
-		if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
-			if err := sharedRoot.Mkdir(item.name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-				return nil, err
-			}
-			_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
-		}
-		// A local copy has been kept above, so a missing source leaves no link.
-		if errors.Is(err, fs.ErrNotExist) {
-			if destState == sharedDestLink {
-				if err := root.Remove(item.name); err != nil {
-					return nil, err
-				}
-			}
-			continue
-		}
+		target, dest, err := app.resolveCodexItem(ctx, root, home, sharedRoot, shared, item, slices.Contains(denied, item.name))
 		if err != nil {
 			return nil, err
 		}
-		if item.name == codexSharedConfigFile {
-			if err := checkCodexSharedSettingsAt(ctx, sharedRoot, source); err != nil {
-				return nil, err
+		switch target {
+		case sharedTargetAccount:
+		case sharedTargetNone:
+			if dest == sharedDestLink {
+				if err := root.Remove(item.name); err != nil {
+					return nil, err
+				}
 			}
-		}
-		intended[item.name] = true
-		if errors.Is(destErr, fs.ErrNotExist) {
-			if err := root.Symlink(source, item.name); err != nil {
-				return nil, err
+		case sharedTargetShared:
+			intended[item.name] = true
+			if dest == sharedDestMissing {
+				if err := root.Symlink(filepath.Join(shared, item.name), item.name); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
 	return intended, nil
+}
+
+// resolveCodexItem decides what a Codex launched on home reads for item, and checks
+// that entry. It changes nothing in home and also says what is there now.
+func (app *App) resolveCodexItem(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, item codexSharedItem, denied bool) (sharedTarget, sharedDest, error) {
+	fail := func(err error) (sharedTarget, sharedDest, error) { return sharedTargetNone, sharedDestMissing, err }
+	source := filepath.Join(shared, item.name)
+	destination := filepath.Join(home, item.name)
+
+	info, err := root.Lstat(item.name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fail(err)
+	}
+	// Any error but a missing entry has returned above.
+	dest, _ := sharedDestState(info, err)
+	if dest == sharedDestLink {
+		link, err := root.Readlink(item.name)
+		if err != nil {
+			return fail(err)
+		}
+		if link != source {
+			return fail(codexSharedSymlinkRefused(destination))
+		}
+	}
+	// A local copy or a denied item decides before the source is checked.
+	switch target := sharedItemReadTarget(denied, sharedSourceAvailable, dest); target {
+	case sharedTargetAccount:
+		if err := checkCodexSharedEntry(destination, info, item.dir, false); err != nil {
+			return fail(err)
+		}
+		if item.name == codexSharedConfigFile {
+			if err := checkCodexSharedSettingsAt(ctx, root, destination); err != nil {
+				return fail(err)
+			}
+		}
+		return target, dest, nil
+	case sharedTargetNone:
+		return target, dest, nil
+	}
+
+	switch item.name {
+	case codexSharedInstructionsFile, codexSharedInstructionOverride:
+		err = app.checkCodexSharedInstructionSource(source)
+	default:
+		_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
+	}
+	// The history items are created empty so that new threads are shared.
+	if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
+		if err := sharedRoot.Mkdir(item.name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return fail(err)
+		}
+		_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
+	}
+	// A local copy has been kept above, so a missing source leaves no link.
+	if errors.Is(err, fs.ErrNotExist) {
+		return sharedTargetNone, dest, nil
+	}
+	if err != nil {
+		return fail(err)
+	}
+	if item.name == codexSharedConfigFile {
+		if err := checkCodexSharedSettingsAt(ctx, sharedRoot, source); err != nil {
+			return fail(err)
+		}
+	}
+	return sharedTargetShared, dest, nil
 }
 
 func checkCodexSharedAuthLock(home string) error {

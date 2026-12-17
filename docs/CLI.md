@@ -1386,9 +1386,14 @@ number of launches can run this way, of one account or of several.
   `terminal_local = "always"`), `codex login` and `codex logout`, a child other than
   `codex`, and a launch while a setup or lifecycle lock is busy. When kae cannot make the copy, a
   warning says why and the launch ends with the same refusal.
-- **What is shared.** The settings, the saved conversations and the items a shared-config run
-  links, so a resume finds every conversation. Codex refuses to open a conversation that
-  another Codex of the same account has open.
+- **What it reads.** The same settings, instructions, rules and saved conversations as a
+  direct launch of the account, so it never runs with looser settings than that one: the
+  account's own file where it has one, and the shared one otherwise
+  ([ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch has the items). A resume finds every
+  conversation that a resume by a direct launch finds. Codex refuses to open a conversation
+  that another Codex of the same account has open. When an item is not what kae expects, such
+  as a file in place of a link, kae makes no copy and the warning names the path. Sign-ins to MCP
+  servers that Codex keeps in a file, its memories and its logs are separate for these launches.
 - **How long it works.** Until the access token of the copy expires; a note at the start gives
   the time and what extends it. [The watch](#login-maintenance-watch) and the automatic job
   replace the copy once the account's login lasts longer, and a running Codex uses the new one

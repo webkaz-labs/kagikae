@@ -854,8 +854,10 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
   and `doctor` reports one that others can reach (`chatgpt_app`).
 - The home of a further Codex of an account (`apps/codex-run/<account>/`) is created `0700`
   and treated as credential-bearing. `auth.json` in it is written `0600` and has no refresh
-  token; the access token is live until it expires. kae refuses to launch on a home that
-  others can reach ([CLI.md](CLI.md) § A second Codex on one account).
+  token; the access token is live until it expires. Its settings are links to what a direct
+  launch of the account reads, checked as for that launch, so a copy never runs with a looser
+  sandbox or approval setting. kae refuses to launch on a home that others can reach
+  ([CLI.md](CLI.md) § A second Codex on one account).
 - Where the tool namespaces its keychain item at all (claude on macOS), a bound
   directory's credential is written to an **item rather than to a file**, and any
   superseded plaintext copy is removed. Both halves are conditional on the write actually

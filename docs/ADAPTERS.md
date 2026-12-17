@@ -2311,10 +2311,23 @@ unconfirmed startup never falls back to a second engine.
 While the account lease is held, a launch that cannot join runs on a login copy
 ([CLI.md](CLI.md) § A second Codex on one account) with its own `CODEX_HOME`,
 `apps/codex-run/<account>/` in the data directory. kae writes `auth.json` there in the
-shape of [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § The copy for a further Codex and links the
-same items as into `.shared-run`. It also links `thread-writer-locks` to the one in
-`.shared-run`: Codex locks an open conversation in its own home, so two homes with shared
-`sessions` would both write one conversation without it. The child gets `--no-daemon`, and
+shape of [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § The copy for a further Codex. Everything
+else that decides how Codex runs is a link to what a direct launch on `.shared-run` reads:
+
+- An item that such a launch shares leads to the shared Codex home, or to `.shared-run` when
+  the account has its own there. The decision and its checks are the direct launch's. An item
+  that neither has leads to its place in `.shared-run`, where Codex then creates it.
+- `environments.toml`, `hooks.json`, `.env`, `agents` and `plugins`, which Codex reads from its
+  home and no launch shares, lead to `.shared-run`.
+- So does `thread-writer-locks`: Codex locks an open conversation in its own home, so two homes
+  with one `sessions` would both write one conversation without it.
+
+Each launch on a copy puts these links right again, by rename. kae starts no Codex there when an
+item in `.shared-run` is one a direct launch refuses, when one changes meanwhile, when a link
+to a shared item remains that `shared_denylist_extra` now denies, or when the copy's home has a
+file of its own in place of a link. A relative path in the account's own `config.toml` is the
+exception: Codex looks for it beside the link, and stops when a file it needs is not there.
+The child gets `--no-daemon`, and
 `CODEX_REVOKE_TOKEN_URL_OVERRIDE` at a closed port as a second guard against a revocation.
 
 For authentication maintenance in an existing managed Codex store, see

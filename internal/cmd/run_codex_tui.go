@@ -292,7 +292,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 	}
 	env := codexTUIEnv(home, target)
 	if terminal {
-		if _, err := fence.homeRoot.Lstat("environments.toml"); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := fence.homeRoot.Lstat(codexEnvironmentsFile); !errors.Is(err, fs.ErrNotExist) {
 			return "", nil, codexEnvironmentsError()
 		}
 	}

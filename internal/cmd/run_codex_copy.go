@@ -24,11 +24,12 @@ const (
 	// codexRunCopyTool keeps these homes below AppsDir, so isCodexAppHome and the
 	// refusals built on it cover a shell started from one.
 	codexRunCopyTool = "codex-run"
-	// codexWriterLocks is where Codex holds a lock per conversation it writes.
-	codexWriterLocks = "thread-writer-locks"
 	// codexRunCopyWait bounds the wait for another kae command that is preparing
-	// the same home.
+	// the same home or the account's first shared-config run.
 	codexRunCopyWait = 15 * time.Second
+	// codexRunCopyClientWait bounds the retries while a login watch, which holds
+	// the clients lock for an instant to see whether it is free, is in the way.
+	codexRunCopyClientWait = 2 * time.Second
 )
 
 func codexRunCopySetupLock(account string) string   { return "codex-run-setup-" + account }
@@ -84,7 +85,11 @@ func (app *App) runCodexOnCopy(ctx context.Context, opts commonOpts, target runT
 		return finish(opts, busy)
 	}
 	// The login watch replaces the copy only while someone holds this.
-	client, err := lock.AcquireShared(app.Paths.LocksDir(), codexRunCopyClientsLock(target.Account))
+	var client *lock.Lock
+	err := retryFor(ctx, codexRunCopyClientWait, lock.ErrBusy, func() (err error) {
+		client, err = lock.AcquireShared(app.Paths.LocksDir(), codexRunCopyClientsLock(target.Account))
+		return err
+	})
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -137,8 +142,8 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 		return "", codexAppSource{}, time.Time{}, err
 	}
 	waiting, cancel := context.WithTimeout(ctx, codexRunCopyWait)
+	defer cancel()
 	setup, err := waitCodexTUISetup(waiting, app.Paths.LocksDir(), codexRunCopySetupLock(account), newCodexSetupProgress(nil))
-	cancel()
 	if err != nil {
 		return fail(err)
 	}
@@ -178,7 +183,12 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 	}
 	defer root.Close()
 	login := app.codexSharedHomeAt(data, account)
-	loginRoot, err := open(login, openCodexDir)
+	// The launch that has the login creates this directory after it took the lock.
+	var loginRoot *os.Root
+	err = retryFor(waiting, codexRunCopyWait, fs.ErrNotExist, func() (err error) {
+		loginRoot, err = open(login, openCodexDir)
+		return err
+	})
 	if err != nil {
 		return fail(err)
 	}
@@ -195,10 +205,7 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 		return fail(err)
 	}
 	defer sharedRoot.Close()
-	if err := app.linkCodexSharedItems(ctx, root, home, sharedRoot, shared, codexWriterLocks); err != nil {
-		return fail(err)
-	}
-	if err := linkCodexWriterLocks(root, home, loginRoot, login); err != nil {
+	if err := app.linkCodexRunCopy(ctx, root, home, loginRoot, login, sharedRoot, shared); err != nil {
 		return fail(err)
 	}
 	kind := app.codexRunCopyKind()
@@ -212,25 +219,22 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 	return home, source, auth.expires, nil
 }
 
-// linkCodexWriterLocks gives the copy home the writer locks of the account's other
-// runs. They share the saved conversations but not the home, and Codex keeps two
-// processes off one conversation only where they share these locks.
-func linkCodexWriterLocks(root *os.Root, home string, loginRoot *os.Root, login string) error {
-	target := filepath.Join(login, codexWriterLocks)
-	if err := loginRoot.Mkdir(codexWriterLocks, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
+// retryFor calls try until it returns something else than transient, for at most
+// limit, and returns the last result.
+func retryFor(ctx context.Context, limit time.Duration, transient error, try func() error) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	for {
+		err := try()
+		if !errors.Is(err, transient) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
-	if _, err := codexSharedEntryAt(loginRoot, target, true, false); err != nil {
-		return err
-	}
-	err := root.Symlink(target, codexWriterLocks)
-	if !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	if link, err := root.Readlink(codexWriterLocks); err != nil || link != target {
-		return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", filepath.Join(home, codexWriterLocks))
-	}
-	return nil
 }
 
 // codexRunCopiesInUse is the accounts with a Codex that runs on a login copy now.

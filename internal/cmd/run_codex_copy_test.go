@@ -3,9 +3,11 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -26,6 +29,7 @@ set -eu
 me="$SEEN/$(echo "$KAE_ACCOUNT" | tr / -).$$"
 printf '%s\n' "$CODEX_HOME" "${CODEX_REVOKE_TOKEN_URL_OVERRIDE-unset}" "$*" > "$me.env"
 cp "$CODEX_HOME/auth.json" "$me.first"
+cat "$CODEX_HOME/config.toml" > "$me.config" 2>/dev/null || :
 : > "$me.up"
 n=0
 until [ "$(ls "$SEEN" | grep -c '\.up$')" -ge "$PEERS" ] && [ -e "$SEEN/go" ]; do
@@ -101,6 +105,11 @@ func (f codexCopyFixture) hold(t *testing.T, names ...string) {
 	}
 }
 
+// deny keeps items of the real Codex home out of the accounts' runs.
+func (f codexCopyFixture) deny(items ...string) {
+	f.app.Config.Tools[constants.ToolCodex] = config.Tool{SharedDenylistExtra: items}
+}
+
 func holdLock(t *testing.T, app *App, name string) *lock.Lock {
 	t.Helper()
 	held, err := lock.Acquire(app.Paths.LocksDir(), name)
@@ -159,6 +168,20 @@ func (f codexCopyFixture) started(t *testing.T) int {
 		t.Fatal(err)
 	}
 	return len(up)
+}
+
+// forget drops what the fake codex reported so far.
+func (f codexCopyFixture) forget(t *testing.T) {
+	t.Helper()
+	reports, err := os.ReadDir(f.seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, report := range reports {
+		if err := os.Remove(filepath.Join(f.seen, report.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // run starts one Codex per name, calls meanwhile once all of them are up, lets
@@ -271,12 +294,6 @@ func TestCodexOnCopyTakesEveryLaunchForm(t *testing.T) {
 		mustExit(t, constants.ExitOK, code, stderr)
 		if f.started(t) != 1 || !strings.Contains(stderr, "codex/side is already in use, so this Codex runs on a copy of its login") {
 			t.Errorf("%q: %d started, %s", child, f.started(t), stderr)
-		}
-		for _, shared := range []string{codex.HistoryItem, codexSharedConfigFile} {
-			link, err := os.Readlink(filepath.Join(f.app.codexRunCopyHome("side"), shared))
-			if err != nil || filepath.Base(filepath.Dir(link)) != ".codex" {
-				t.Errorf("%s leads to %q, %v", shared, link, err)
-			}
 		}
 	}
 }
@@ -418,15 +435,7 @@ func TestCodexOnCopyRefusals(t *testing.T) {
 			if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
 				t.Fatal(stderr)
 			}
-			if err := os.Remove(filepath.Join(f.seen, "go")); err != nil {
-				t.Fatal(err)
-			}
-			ups, _ := filepath.Glob(filepath.Join(f.seen, "*.up"))
-			for _, up := range ups {
-				if err := os.Remove(up); err != nil {
-					t.Fatal(err)
-				}
-			}
+			f.forget(t)
 			writeFile(t, f.copyAuth("side"), string(f.loginFor("side", time.Hour)))
 		}, warns: "codex logout"},
 		{name: "a home that others can read", setup: func(t *testing.T, f codexCopyFixture) {
@@ -438,15 +447,51 @@ func TestCodexOnCopyRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, warns: "unsafe Codex shared-config path"},
-		{name: "writer locks that lead elsewhere", setup: func(t *testing.T, f codexCopyFixture) {
-			home := f.app.codexRunCopyHome("side")
-			if err := os.MkdirAll(home, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(t.TempDir(), filepath.Join(home, codexWriterLocks)); err != nil {
+		{name: "project settings that send the login elsewhere", setup: func(t *testing.T, _ codexCopyFixture) {
+			writeFile(t, filepath.Join(".codex", codexSharedConfigFile), "chatgpt_base_url = \"https://example.invalid\"\n")
+		}, warns: "unsupported Codex authentication configuration"},
+		{name: "account settings that send the login elsewhere", setup: func(t *testing.T, f codexCopyFixture) {
+			writeFile(t, filepath.Join(f.app.codexSharedRunHome("side"), codexSharedConfigFile), "chatgpt_base_url = \"https://example.invalid\"\n")
+		}, warns: "unsupported Codex authentication configuration"},
+		{name: "account settings behind a link", setup: func(t *testing.T, f codexCopyFixture) {
+			mustSymlink(t, filepath.Join(t.TempDir(), codexSharedConfigFile), filepath.Join(f.app.codexSharedRunHome("side"), codexSharedConfigFile))
+		}, warns: "is a symlink"},
+		{name: "an account file behind a link", setup: func(t *testing.T, f codexCopyFixture) {
+			mustSymlink(t, filepath.Join(t.TempDir(), "hooks.json"), filepath.Join(f.app.codexSharedRunHome("side"), "hooks.json"))
+		}, warns: "is a symlink"},
+		{name: "an account file that others can write", setup: func(t *testing.T, f codexCopyFixture) {
+			path := filepath.Join(f.app.codexSharedRunHome("side"), codexEnvironmentsFile)
+			writeFile(t, path, "")
+			if err := os.Chmod(path, 0o622); err != nil { //nolint:gosec // the state under test
 				t.Fatal(err)
 			}
 		}, warns: "unsafe Codex shared-config path"},
+		{name: "a history no longer shared but still linked", setup: func(t *testing.T, f codexCopyFixture) {
+			shared, err := f.app.codexSharedSourceHome()
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustSymlink(t, filepath.Join(shared, codex.HistoryItem), filepath.Join(f.app.codexSharedRunHome("side"), codex.HistoryItem))
+			f.deny(codex.HistoryItem)
+		}, warns: "shared_denylist_extra now keeps apart"},
+		{name: "settings of its own", setup: func(t *testing.T, f codexCopyFixture) {
+			writeFile(t, filepath.Join(f.app.codexRunCopyHome("side"), codexSharedConfigFile), "sandbox_mode = \"danger-full-access\"\n")
+		}, warns: "is not the link that kae makes there"},
+		{name: "a file of its own that the account does not have", setup: func(t *testing.T, f codexCopyFixture) {
+			writeFile(t, filepath.Join(f.app.codexRunCopyHome("side"), codexEnvironmentsFile), "")
+		}, warns: "is not the link that kae makes there"},
+		{name: "a link kae does not make", setup: func(t *testing.T, f codexCopyFixture) {
+			mkdirs(t, f.app.codexRunCopyHome("side"))
+			mustSymlink(t, t.TempDir(), filepath.Join(f.app.codexRunCopyHome("side"), "memories"))
+		}, warns: "is a symlink"},
+		{name: "a shared home inside kae's data", setup: func(t *testing.T, f codexCopyFixture) {
+			inside := filepath.Join(f.app.Paths.DataDir, "elsewhere")
+			real := filepath.Join(f.app.Env.Home, ".codex")
+			if err := os.Rename(real, inside); err != nil {
+				t.Fatal(err)
+			}
+			mustSymlink(t, inside, real)
+		}, warns: "is a symlink"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCodexCopyFixture(t)
@@ -468,6 +513,173 @@ func TestCodexOnCopyRefusals(t *testing.T) {
 			sameLogins(t, before, f.saved(t))
 		})
 	}
+}
+
+// readsOf is where each item of a Codex home leads, "" for one that Codex finds
+// nothing at.
+func readsOf(home string) map[string]string {
+	found := map[string]string{}
+	for _, name := range codexRunCopyItems() {
+		found[name], _ = filepath.EvalSymlinks(filepath.Join(home, name))
+	}
+	return found
+}
+
+// TestCodexOnCopyReadsWhatADirectLaunchReads runs a Codex on a copy before and
+// after a direct launch of the same account.
+func TestCodexOnCopyReadsWhatADirectLaunchReads(t *testing.T) {
+	const fullAccess = "cli_auth_credentials_store = \"file\"\nsandbox_mode = \"danger-full-access\"\n"
+	const readOnly = "cli_auth_credentials_store = \"file\"\nsandbox_mode = \"read-only\"\n"
+	private := func(t *testing.T, f codexCopyFixture) {
+		home := f.app.codexSharedRunHome("side")
+		writeFile(t, filepath.Join(home, codexSharedConfigFile), readOnly)
+		writeFile(t, filepath.Join(home, codexEnvironmentsFile), "# private\n")
+		writeFile(t, filepath.Join(home, codexSharedInstructionsFile), "private\n")
+		writeFile(t, filepath.Join(home, "hooks.json"), "{}")
+		writeFile(t, filepath.Join(home, ".env"), "")
+		mkdirs(t, filepath.Join(home, codex.HistoryItem), filepath.Join(home, "rules"))
+	}
+	onCopy := func(t *testing.T, f codexCopyFixture) {
+		holder := holdLock(t, f.app, codexSharedRunLockName("side"))
+		defer holder.Release()
+		if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 || !strings.Contains(stderr, "a copy of its login") {
+			t.Fatalf("exit %d, %s", code, stderr)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, f codexCopyFixture)
+		// private is the items read in the account's own home, shared those read in
+		// the real one.
+		private, shared []string
+		config          string
+	}{
+		{name: "everything shared", private: []string{codexPluginsItem, codexWriterLocks}, shared: []string{codexSharedConfigFile, codexSharedInstructionsFile, codex.HistoryItem, "rules"}, config: fullAccess},
+		{
+			name: "files of the account", setup: private, config: readOnly,
+			private: []string{codexSharedConfigFile, codexEnvironmentsFile, codexSharedInstructionsFile, "hooks.json", ".env", codex.HistoryItem, "rules"},
+		},
+		{name: "files of the account added after a copy ran", setup: func(t *testing.T, f codexCopyFixture) {
+			onCopy(t, f)
+			private(t, f)
+		}, config: readOnly, private: []string{codexSharedConfigFile, codexEnvironmentsFile, codexSharedInstructionsFile, "hooks.json", ".env", codex.HistoryItem, "rules"}},
+		{name: "files of the account removed after a copy ran", setup: func(t *testing.T, f codexCopyFixture) {
+			private(t, f)
+			onCopy(t, f)
+			for name := range readsOf(f.app.codexSharedRunHome("side")) {
+				if !slices.Contains([]string{codexWriterLocks, codexPluginsItem, "agents"}, name) {
+					if err := os.RemoveAll(filepath.Join(f.app.codexSharedRunHome("side"), name)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		}, config: fullAccess, shared: []string{codexSharedConfigFile, codexSharedInstructionsFile, codex.HistoryItem, "rules"}},
+		{name: "links that lead elsewhere", setup: func(t *testing.T, f codexCopyFixture) {
+			mkdirs(t, f.app.codexRunCopyHome("side"))
+			for _, name := range codexRunCopyItems() {
+				mustSymlink(t, filepath.Join(t.TempDir(), name), filepath.Join(f.app.codexRunCopyHome("side"), name))
+			}
+		}, config: fullAccess, shared: []string{codexSharedConfigFile, codex.HistoryItem}},
+		{name: "items kept apart by the configuration", setup: func(_ *testing.T, f codexCopyFixture) {
+			f.deny(codex.HistoryItem, codexSharedInstructionsFile)
+		}, config: fullAccess, private: []string{codex.HistoryItem}, shared: []string{codexSharedConfigFile}},
+		{name: "no settings anywhere", setup: func(t *testing.T, f codexCopyFixture) {
+			if err := os.Remove(filepath.Join(f.app.Env.Home, ".codex", codexSharedConfigFile)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCodexCopyFixture(t)
+			shared := filepath.Join(f.app.Env.Home, ".codex")
+			writeFile(t, filepath.Join(shared, codexSharedConfigFile), fullAccess)
+			writeFile(t, filepath.Join(shared, codexSharedInstructionsFile), "shared\n")
+			mkdirs(t, filepath.Join(shared, "rules"))
+			if tc.setup != nil {
+				tc.setup(t, f)
+			}
+			f.forget(t)
+			login, home := f.app.codexSharedRunHome("side"), f.app.codexRunCopyHome("side")
+			compare := func(when string) {
+				onCopy := readsOf(home)
+				// Before a direct launch its home has no links yet.
+				if direct := readsOf(login); when == "after" && !maps.Equal(direct, onCopy) {
+					t.Errorf("a direct launch reads %q, and one on a copy %q", direct, onCopy)
+				}
+				for place, names := range map[string][]string{login: tc.private, shared: tc.shared} {
+					root, err := filepath.EvalSymlinks(place)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, name := range names {
+						if onCopy[name] != filepath.Join(root, name) {
+							t.Errorf("%s a direct launch %s leads to %q, want it in %s", when, name, onCopy[name], root)
+						}
+					}
+				}
+			}
+			onCopy(t, f)
+			compare("before")
+			if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 || strings.Contains(stderr, "a copy of its login") {
+				t.Fatalf("exit %d, %s", code, stderr)
+			}
+			onCopy(t, f)
+			compare("after")
+			settings, err := filepath.Glob(filepath.Join(f.seen, "*.config"))
+			if err != nil || len(settings) == 0 {
+				t.Fatalf("no Codex ran: %v", err)
+			}
+			for _, path := range settings {
+				if got := readFile(t, path); got != tc.config {
+					t.Errorf("a Codex read the settings %q, want %q", got, tc.config)
+				}
+			}
+		})
+	}
+}
+
+// A conversation that only the account has is found by the resume preview and by
+// the Codex that then runs on a copy.
+func TestCodexOnCopyFindsTheConversationOfThePreview(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	f := newCodexCopyFixture(t)
+	record := filepath.Join(codex.HistoryItem, "2026", "12", "17", "rollout-2026-12-17T10-00-00-"+thread+".jsonl")
+	writeFile(t, filepath.Join(f.app.codexSharedRunHome("side"), record), "{}\n")
+	if store, found := f.app.resumeRecord(constants.ToolCodex, "side", thread); store != constants.RunConversationStoreAccount || found != "present" {
+		t.Fatalf("the preview says %s, %s", store, found)
+	}
+	f.hold(t, "side")
+	if code, stderr := f.launchAlone(t, "side", "codex", "resume", thread); code != 0 {
+		t.Fatal(stderr)
+	}
+	if readFile(t, filepath.Join(f.app.codexRunCopyHome("side"), record)) != "{}\n" {
+		t.Error("the Codex on the copy has another conversation")
+	}
+}
+
+// The launch that has the login makes the account's home after it took the lock.
+func TestCodexOnCopyWaitsForTheFirstLaunchOfTheAccount(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	f.hold(t, "side")
+	login := f.app.codexSharedRunHome("side")
+	away := login + "-later"
+	if err := os.Rename(login, away); err != nil {
+		t.Fatal(err)
+	}
+	// As a login watch does that looks for a Codex on the copy.
+	busy := holdLock(t, f.app, codexRunCopyClientsLock("side"))
+	var group sync.WaitGroup
+	group.Go(func() {
+		time.Sleep(200 * time.Millisecond)
+		busy.Release()
+		time.Sleep(200 * time.Millisecond)
+		if err := os.Rename(away, login); err != nil {
+			t.Error(err)
+		}
+	})
+	code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi")
+	group.Wait()
+	mustExit(t, constants.ExitOK, code, stderr)
 }
 
 // Codex keeps two processes off one conversation by a lock in its home.

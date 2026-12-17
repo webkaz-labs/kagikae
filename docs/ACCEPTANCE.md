@@ -6966,6 +6966,13 @@ resumed a conversation that the first had open, and both wrote to its file. With
 linked too, `codex exec resume` exited 1 with "already has an active writer", the terminal said
 that the conversation is open elsewhere, and the first Codex went on. One trial per form.
 
+### Links in the home of a copy (2026-12-17)
+
+With links to files that do not exist yet for `config.toml`, `AGENTS.md`, `rules` and `prompts`,
+`codex exec` completed its turn, and `codex features enable` created `config.toml` at the target
+and kept the link. With `model_instructions_file = "./inst.md"` in a linked `config.toml`, Codex
+looked for the file beside the link and exited 1. One trial each.
+
 ### Finished commands (2026-12-17)
 
 `kae run codex side -- codex exec …` ran three times at once. The first used the shared-config

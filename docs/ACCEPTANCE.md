@@ -6924,7 +6924,8 @@ main and the app kae opened that of side.
   as not running.
 - After the update, the app of side and then the regular app beside it opened as before.
 
-Not yet observed: whether the app writes a bundled marketplace again; whether dot's
+Not yet observed: whether quitting the regular app while an update is waiting quits an app that kae
+opened too; whether the app writes a bundled marketplace again; whether dot's
 permission stays with a place; the renewal replacing the copy of an open app, with the watch and
 after a re-login; sign-out inside the app; `kae app rm`; the refusal in a terminal inside the app;
 an update that restarts the app by itself; and `kae use` with such an app open.

@@ -2333,21 +2333,28 @@ the app and waits up to 15 seconds for it to run. The account must be saved
 - **A login made inside the app.** When the app holds anything other than kae's copy
   for this account, kae leaves it unchanged, opens nothing and exits `10`. To start
   over, quit the app and run `kae app rm codex <account>`.
-- **Settings.** The app works on its own copy of `config.toml`. kae makes the copy
-  again only when a setting in the real one changed since the last one, keeps the copy it
-  replaces as `config.toml.previous` and says so, because changes made inside the app are
-  in that file. Comments, spacing, the order of settings and the settings left out below do
-  not count as a change. Neither do `BROWSER_USE_CODEX_APP_VERSION` of the `node_repl` server and the
-  `trust_level` of a project: the regular app and other tools rewrite them on their own. They
-  reach the app with the next copy that another change causes. An open app keeps the settings it started with. Left out are the
-  settings the app writes with paths of its own home: a `notify` of its Computer Use,
-  three variables of its `node_repl` server and its bundled marketplaces. The
-  app adds its own. A `sqlite_home` is replaced by the app's own home, because Codex
-  keeps its conversation database there. `AGENTS.md`, `AGENTS.override.md`, `skills`, `rules` and
-  `prompts` are links to the real ones, under the checks of a shared-config launch.
-  kae never writes to the real `config.toml`. When the data directory has moved, the next
-  open of a closed app puts the new path in `sqlite_home` and leaves the rest of the copy as
-  it is, which the report counts as `kept`.
+- **Settings.** The app works on its own copy of `config.toml`; kae never writes to the real
+  one. Left out of the copy are the settings the app writes with paths of its own home: a
+  `notify` of its Computer Use, three variables of its `node_repl` server and its bundled
+  marketplaces. The app adds its own. A `sqlite_home` is replaced by the app's own home,
+  because Codex keeps its conversation database there. `AGENTS.md`, `AGENTS.override.md`,
+  `skills`, `rules` and `prompts` are links to the real ones, under the checks of a
+  shared-config launch.
+- **When the settings are copied again.** At an open of a closed app, and only when a setting
+  in the real `config.toml` changed since the last copy. kae keeps the copy it replaces as
+  `config.toml.previous` and says so, because changes made inside the app are in that file.
+  An open app keeps the settings it started with. These do not count as a change:
+  - comments, spacing, the order of settings, and the settings left out of the copy;
+  - `BROWSER_USE_CODEX_APP_VERSION` of the `node_repl` server and a project's
+    `trust_level = "trusted"`, added or removed: the regular app and other tools rewrite them
+    on their own. They reach the app with the next copy that another change causes.
+
+  So deleting a project's `trusted` line does not stop the app from trusting it until that
+  next copy. To stop it at the next open, write `trust_level = "untrusted"`: any value
+  other than `trusted` counts as a change, and so does going back from it to `trusted`.
+
+  When the data directory has moved, the next open of a closed app puts the new path in
+  `sqlite_home` and leaves the rest of the copy as it is, which the report counts as `kept`.
 - **Already open.** The same command brings the login copy up to date and opens the
   app again, which shows the window that exists.
 - **Signing out in the app** deletes the copy on this Mac only: the app is started
@@ -2367,7 +2374,7 @@ update is waiting can quit the other too. kae does not see such an update: finis
 both before quitting one or updating. The first open adds that the app has its own history and permissions, such
 as controlling the Mac, and to open the app again with `kae app open` after an app update.
 ChatGPT reopening by itself after an update can do so with the regular account
-(openai/codex#63039 reports it on Windows); in the updates
+(openai/codex#63039 reports it on Windows); in the one update
 [seen on macOS](ACCEPTANCE.md#finished-commands-on-the-real-app-2026-12-17) neither app reopened.
 
 While the app is open, [the login maintenance watch](#login-maintenance-watch) and

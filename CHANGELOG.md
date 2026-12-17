@@ -59,6 +59,15 @@
   `--dry-run` only report. A conversation kae cannot judge is a warning. Claude
   results add `results[].account_choice`, and the registry object of `kae
   sessions claude` adds `unreadable_records`. `--force` with `-i` exits `64`.
+- `kae ls` and `kae quota pick --tool claude` show how many open Claude
+  conversations a shared switch to each account may stop: Claude rows add
+  `account_choice` with the count, the pairs and the approval command. A
+  `kae quota watch` with `KAE_QUOTA_LAUNCH_CANDIDATES=2` adds it to its Claude
+  launch candidates; `1` is unchanged. The preview of a Claude resume
+  (`kae run --dry-run --resume`) adds `account_choice`, whose `stop` is
+  `possible`, `none` or `unknown`; the resume itself is not stopped. With your
+  own `CLAUDE_CONFIG_DIR`, kae cannot check these conversations: `kae use` warns
+  and switches.
 - kae no longer cuts off a Codex login renewal, which could sign the account
   out. An idle renewal (`kae relogin codex <account>`, the watch and the
   automatic job) waits up to 75 seconds, and a renewal or a standalone

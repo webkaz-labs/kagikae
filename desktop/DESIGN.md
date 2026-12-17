@@ -1148,19 +1148,23 @@ selection action's accessible name.
 folder dialog on the Management window, starting at the selected directory. The
 field keeps taking a typed path. A chosen folder becomes the selected directory
 as a row's Select does: a read for another directory is canceled, and focus goes
-to the read control, or to the field while a read cannot start. Choosing the
-selected directory again rereads it. Closing the dialog without a choice changes
-nothing and returns focus to the action. A dialog that cannot open and a path
-the field would refuse are reported under the field, and the selection stays. A
-choice that arrives after the Management window closed is dropped.
+to the project field. Choosing the selected directory again rereads it. Closing
+the dialog without a choice changes nothing and returns focus to the action. A
+dialog that cannot open and a path the field would refuse are reported under the
+field, and the selection stays. A choice that arrives after the Management window
+closed or left Project for another page is dropped. The selected directory is
+checked off the main thread for up to a second first; one that does not answer as
+a folder is not used as the start.
 
 When the selected directory has no exact record, the read also asks the CLI which
 user level Claude and Codex each use there
 ([places](../docs/CLI.md#kae-ls---json)), one line per tool: the binding of a
-folder above, with its name and account, or the global selection. The folder is
-named only when one recorded store is the one the CLI reports; 「main-app へ移る」
-(Go to main-app) selects it, and until then the chosen folder stays selected. A
-tool whose report failed or came with a warning is unconfirmed, never called
+folder above, with its name and account, or the global selection, with its
+account and isolated mode. The shared account comes from the loaded account list,
+and no account is named while that list and the places disagree or the mode is
+unknown. The folder is named only when one recorded store is the one the CLI
+reports; 「main-app へ移る」 (Go to main-app) selects it, and until then the chosen
+folder stays selected. A tool whose report failed or came with a warning is unconfirmed, never called
 unbound. The lines speak of a newly started tool and say nothing about running
 sessions. When the CLI resolves the directory to a recorded binding and the file
 system confirms that both paths are one folder (`/tmp` and `/private/tmp`, a
@@ -1169,6 +1173,7 @@ names the chosen one, and reads and rebinds run in the recorded path. A director
 that is missing, is not a folder or cannot be opened is named as such; the
 bindings table stays. Creating a binding from this page is not offered
 ([ROADMAP](../docs/ROADMAP.md#create-a-binding-from-desktop)).
+
 For the selected directory, a bound account present in the loaded account list
 opens Account for the exact tool and account. Back returns to Project and
 restores focus to the original account when that binding is still available.

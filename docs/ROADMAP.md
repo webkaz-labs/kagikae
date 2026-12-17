@@ -1077,15 +1077,16 @@ directory without a preview, and its [re-bind preview](CLI.md#kae-pin---dry-run-
 refuses one that binds nothing. Design a preview and a guarded Apply for the first
 binding in the CLI, with what they write, the Git exclude entry, the mode, the
 recovery from a failure partway and the effect on open Claude and Codex sessions.
-Then offer it in the Project page for a folder with no record. The folder dialog
-itself still needs a check in the real app: the spelling of the path it returns
-and the focus after it closes.
+Then offer it in the Project page for a folder with no record.
 
 ### Native usability follow-up
 
 [Native usability acceptance](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
 covers the overview re-login shortcut, session navigation and status, collection
 settings, demo storage paths and quota freshness.
+
+The Project page's folder dialog still needs a check in the real app: the spelling
+of the path it returns and the focus after it closes.
 
 Account detail layout (decided 2026-12-10; implement after the MyGo 1.0
 migration): replace the two detail paths (the inset account detail card and the

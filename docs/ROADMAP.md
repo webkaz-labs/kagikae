@@ -1553,6 +1553,20 @@ saved login has expired.
 Signing out in the app deletes the copy only and sends no revocation to the server. kae
 does not quit the app on its own.
 
+### Approval — several Codex at once (2026-12-17)
+
+**Approved (2026-12-17):** when the same codex account is in use, `kae run codex <account>`
+goes on automatically with a copy of the login that cannot be renewed. The commands stay as
+they are and the conversation history stays shared
+([CLI.md](CLI.md) § A second Codex on one account).
+
+**Approved (2026-12-17):** kae does not add `kae use -c codex`.
+
+### A second Codex on one account
+
+Open: record with a real login what
+[ACCEPTANCE.md](ACCEPTANCE.md) § Login copies for a further Codex lists as not yet observed.
+
 ### ChatGPT apps of other codex accounts
 
 The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order:

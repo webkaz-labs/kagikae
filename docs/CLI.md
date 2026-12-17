@@ -1338,11 +1338,15 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   close the other terminals on that thread and reopen it once the server
   has unloaded the thread. Other conversations can stay open.
   All terminals sharing this account server must use the same connection mode.
+  A launch that cannot join runs on a
+  [login copy](#a-second-codex-on-one-account) instead, unless the terminal-local
+  connection is required.
   The selected workspace is shared. Terminal-local clients cannot switch it
   because a switch unloads threads on the shared server.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported
-  terminal-local route use the exclusive direct connection.
+  terminal-local route use the exclusive direct connection, or a
+  [login copy](#a-second-codex-on-one-account) while the account is in use.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until
@@ -1365,6 +1369,42 @@ The former `--mode` flag and its values (`auth|env|home|overlay|bond|pin`) are
 `overlay` and per-directory `bond`/`pin` via `run` are retired; bind a
 directory with `kae pin -s|-i|-t` instead.
 
+### A second Codex on one account
+
+One process at a time can hold an account's shared-config login: a direct launch, or the
+server that the account's terminals share. While it is held, `kae run codex <account>`
+starts a further Codex on a copy of the login that cannot be renewed
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies). The command is the same, and any
+number of launches can run this way, of one account or of several.
+
+- **When.** A direct launch (`exec`, `--no-daemon`, a resume) whose account is in use, and a
+  launch on a terminal that cannot join the account's server because its connection mode or
+  environment differs. A compatible terminal joins the server as before, and the first launch
+  of a free account uses the login itself.
+- **What stays refused** with the reasons of [connection status](#codex-connection-status): a
+  launch that requires the terminal-local connection (`--terminal-local`, `--pass-env` or
+  `terminal_local = "always"`), `codex login` and `codex logout`, a child other than
+  `codex`, and a launch while a setup or lifecycle lock is busy. When kae cannot make the copy, a
+  warning says why and the launch ends with the same refusal.
+- **What is shared.** The settings, the saved conversations and the items a shared-config run
+  links, so a resume finds every conversation. Codex refuses to open a conversation that
+  another Codex of the same account has open.
+- **How long it works.** Until the access token of the copy expires; a note at the start gives
+  the time and what extends it. [The watch](#login-maintenance-watch) and the automatic job
+  replace the copy once the account's login lasts longer, and a running Codex uses the new one
+  from its next turn. A direct launch that holds the login is the only one that can renew it;
+  after it ends, the watch can. For a login nothing renews by itself, the note names the same
+  [steps](#renew-the-login-of-an-accounts-app) as for the app; then start this Codex again.
+- **When the first Codex ends,** the others go on, and the next launch uses the login itself.
+- **Signing out** in such a Codex deletes the copy, which the account's other launches on a copy
+  share, and revokes nothing. The next launch makes a new one. A login made there is not kae's:
+  kae leaves it unchanged and starts no further Codex on a copy until it is signed out with the
+  command in the warning.
+- **A shell started from it** refuses the codex commands that a terminal inside an app refuses
+  (§ kae app Semantics).
+
+[Connection status](#codex-connection-status) lists such a Codex as `direct`.
+
 ### Resume a conversation under another account
 
 Wait for the current turn to finish or hit its limit. Exit that conversation's
@@ -1380,8 +1420,8 @@ kae run --terminal-local --resume <thread-uuid> codex side
 
 The shortcut uses shared-config. Claude receives its native `--resume` option.
 Kae's `--no-prompt` checks the destination login, onboarding and workspace trust
-before launching. Codex uses the file-backed account's exclusive lease and
-runs `codex --no-daemon resume <thread-uuid>` with its configured approval and
+before launching. Codex uses the file-backed account's exclusive lease, or a
+[login copy](#a-second-codex-on-one-account) while the account is in use, and runs `codex --no-daemon resume <thread-uuid>` with its configured approval and
 sandbox defaults. Add `--terminal-local` to require the terminal-local route.
 That route verifies Codex support and can join a compatible server for the
 destination account. Query [connection status](#codex-connection-status) if
@@ -1550,8 +1590,8 @@ a `reason` token. The existing exit code retains its class.
 | `codex_version_unknown` | Kae could not verify the installed Codex version. |
 | `unsupported_option` | The supplied option or invocation cannot use the terminal-local connection. |
 | `terminal_required` | Standard input is not a terminal. |
-| `connection_mode_mismatch` | The same account already has a verified launch using another connection mode. |
-| `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
+| `connection_mode_mismatch` | The same account already has a verified launch using another connection mode, and this launch cannot run on a [login copy](#a-second-codex-on-one-account). |
+| `launch_environment_mismatch` | The active app-server and requested launch have different effective environments, and this launch cannot run on a [login copy](#a-second-codex-on-one-account). For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
 | `codex_shared_refresh_conflict` | Exit `3`. The expired shared-config login has the captured refresh token, and the global file has a newer login for the same user and workspace with a different refresh token. Renew the shared-config login. |
 | `codex_shared_login_required` | Exit `3`. A managed login is missing or expired without a refresh token. |
 | `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). The message points to a terminal in the macOS login session. |
@@ -2314,7 +2354,7 @@ the app and waits up to 15 seconds for it to run. The account must be saved
 (exit `7` otherwise).
 
 - **Login.** The app gets a copy of the account's login without its refresh token
-  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies of the ChatGPT app),
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies),
   so no browser approval is needed. kae takes the copy from the login that lasts
   longest among the saved login, the account's shared-config login and the one in
   the real Codex home, and only from a login of the same user and workspace as the
@@ -2534,6 +2574,11 @@ app is open, and refuses a `<new>` that an earlier account's app home still carr
 Both take the app locks of the names they touch. A rename interrupted between the
 account and the record leaves the app home under `<old>`; `kae app list` shows it
 and `kae app rm codex <old>` removes it.
+
+Removal and rename of a codex account also delete the
+[login copy](#a-second-codex-on-one-account) under the name that goes away. A Codex running on it
+holds the lifecycle lock, so both exit `4` until it ends. A login that is not kae's copy stays there,
+as do the other files.
 
 Removal does not harvest credentials and does not migrate or delete retained
 global-isolation homes, credential stores, or their path-derived keychain
@@ -3536,7 +3581,8 @@ last five minutes of a login it cannot renew. It creates no copy in an app that 
 signed out, leaves a login made inside the app unchanged, and skips an app
 another kae command is using until the next pass. What it could not replace is one
 warning per account and process; the rows do not change. The automatic job does
-the same under its consent.
+the same under its consent. It treats the
+[login copies](#a-second-codex-on-one-account) that a running `kae run codex` uses the same way.
 
 For Claude the watch checks the saved expiry estimate and reports when a
 re-login is approaching or needed. For the effective Claude Code store, run

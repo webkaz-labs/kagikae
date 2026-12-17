@@ -298,6 +298,8 @@ Claude の終了後に `kae run --relink-shared-config claude side` を実行す
 ファイル型の ChatGPT ログインを保存したアカウントでは、`kae run codex side` が
 そのアカウント専用の認証を使い、保存済みセッションを共有します。対応する対話起動で、
 端末間の起動環境と接続方式が一致すると、同じアカウントで並行して作業できます。
+`codex exec` など、それ以外の起動も、アカウントが使用中なら一時的なログインの写しで動くので、
+同時に使えます（[詳細](docs/GUIDE.ja.md)）。
 `kae run --connection-status codex side` で実行中の接続を確認できます。
 `kae run --resume <uuid> claude side` または `kae run --resume <uuid> codex side`
 で保存済みの会話を別のアカウントで再開できます。

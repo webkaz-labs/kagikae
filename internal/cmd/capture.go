@@ -254,8 +254,7 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 }
 
 // refuseLosingCodexRefreshToken keeps a saved login that can be renewed from
-// being replaced by one that cannot (docs/CREDENTIAL-RULES.md § Login copies of
-// the ChatGPT app).
+// being replaced by one that cannot (docs/CREDENTIAL-RULES.md § Login copies).
 func refuseLosingCodexRefreshToken(ctx context.Context, be secret.Backend, plan toolPlan, values []artifact.Value) error {
 	ad := codex.Codex{}
 	for i, sp := range plan.Specs {

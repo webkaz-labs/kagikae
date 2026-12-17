@@ -436,7 +436,9 @@ login and workspace readiness and replaces the launcher with Claude.
 With a captured ChatGPT file login, `kae run codex side` uses that account's
 private login and shares saved sessions. Compatible interactive launches in
 two terminals can run in parallel when their launch environments and connection
-modes match. Run
+modes match. While the account is in use, any other launch, such as
+`codex exec`, runs on a temporary copy of the login, so several Codex can work
+at once ([details](docs/CLI.md#a-second-codex-on-one-account)). Run
 `kae run --connection-status codex side` to inspect active connections.
 Use `kae run --resume <uuid> claude side` or `kae run --resume <uuid> codex side`
 to continue a saved conversation under another account.

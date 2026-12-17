@@ -127,7 +127,7 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | ChatGPT desktop app | ChatGPT アプリ | 確定 | GUIDE.ja.md が既に使っている。製品名 ChatGPT は訳さない |
 | the ChatGPT app of codex/side / app home | codex/side の ChatGPT アプリ | 提案 | `kae app` が開くアプリとその置き場所。app home は出力に出さない |
 | the regular ChatGPT app | 普段の ChatGPT アプリ | 提案 | 実ホームの Codex のログインで動くアプリ。`kae app` が開くアプリと区別するときだけ「普段の」を付ける |
-| login copy | ログインの写し | 提案 | `kae app` がアプリに渡す、リフレッシュトークンのない写し。スナップショット（保存コピー）と混ぜない |
+| login copy | ログインの写し | 提案 | `kae app` がアプリに、`kae run codex` が使用中のアカウントの Codex に渡す、リフレッシュトークンのない写し。スナップショット（保存コピー）と混ぜない |
 
 ### 型と記号
 

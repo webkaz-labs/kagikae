@@ -852,6 +852,10 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
 - App homes of `kae app` (`apps/codex/<id>/`) are created `0700` and treated as
   credential-bearing; `auth.json`, `config.toml` and `app.json` in them are written `0600`,
   and `doctor` reports one that others can reach (`chatgpt_app`).
+- The home of a further Codex of an account (`apps/codex-run/<account>/`) is created `0700`
+  and treated as credential-bearing. `auth.json` in it is written `0600` and has no refresh
+  token; the access token is live until it expires. kae refuses to launch on a home that
+  others can reach ([CLI.md](CLI.md) § A second Codex on one account).
 - Where the tool namespaces its keychain item at all (claude on macOS), a bound
   directory's credential is written to an **item rather than to a file**, and any
   superseded plaintext copy is removed. Both halves are conditional on the write actually
@@ -1235,7 +1239,7 @@ with `open` and never quits one.
   running app, and for `kae use` so does an app whose lock another kae command holds. The process ID is used for nothing
   but this and the comparison with the process IDs macOS lists for the bundle id.
 - The login in an app home is a copy without a refresh token
-  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies of the ChatGPT app), a
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies), a
   file of mode `0600`. The access token in it is live until it expires, as in the
   saved login.
 - The app sends the token of its login for revocation when the user signs out

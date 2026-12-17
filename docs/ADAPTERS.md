@@ -2308,6 +2308,15 @@ reuse rules in [CLI.md](CLI.md) § kae run Semantics. The ordinary shared
 route continues to compare its inherited environment. A failed or
 unconfirmed startup never falls back to a second engine.
 
+While the account lease is held, a launch that cannot join runs on a login copy
+([CLI.md](CLI.md) § A second Codex on one account) with its own `CODEX_HOME`,
+`apps/codex-run/<account>/` in the data directory. kae writes `auth.json` there in the
+shape of [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § The copy for a further Codex and links the
+same items as into `.shared-run`. It also links `thread-writer-locks` to the one in
+`.shared-run`: Codex locks an open conversation in its own home, so two homes with shared
+`sessions` would both write one conversation without it. The child gets `--no-daemon`, and
+`CODEX_REVOKE_TOKEN_URL_OVERRIDE` at a closed port as a second guard against a revocation.
+
 For authentication maintenance in an existing managed Codex store, see
 [Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser
 flow checks that the exact staged file contains a renewable login for the

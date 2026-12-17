@@ -84,12 +84,23 @@ func (r managedCodexReceipt) merge(incoming managedCodexReceipt, now time.Time) 
 
 func (r managedCodexReceipt) valid(capturedAt, now time.Time) bool {
 	if capturedAt.IsZero() || !r.CapturedAt.Equal(capturedAt) || r.ReceivedAt.Before(capturedAt) ||
-		r.ReceivedAt.After(now) || now.Sub(r.ReceivedAt) >= managedCodexReceiptLifetime || len(r.Windows) == 0 || len(r.Windows) > managedCodexReceiptMaxWindows {
+		r.ReceivedAt.After(now) || r.expired(now) || len(r.Windows) == 0 || len(r.Windows) > managedCodexReceiptMaxWindows {
 		return false
 	}
-	for i, w := range r.Windows {
+	return validReceiptWindows(r.Windows)
+}
+
+func (r managedCodexReceipt) expired(now time.Time) bool {
+	return now.Sub(r.ReceivedAt) >= managedCodexReceiptLifetime
+}
+
+// validReceiptWindows accepts windows of distinct known lengths under their
+// contract IDs.
+func validReceiptWindows(windows []usagelimit.Window) bool {
+	for i, w := range windows {
 		if w.Minutes <= 0 || w.Minutes > int((1<<63-1)/time.Minute) || w.ID != usagelimit.IDForMinutes(w.Minutes) ||
-			!usagelimit.ValidPercent(w.UsedPercent) || i > 0 && w.Minutes == r.Windows[0].Minutes {
+			!usagelimit.ValidPercent(w.UsedPercent) ||
+			slices.ContainsFunc(windows[:i], func(other usagelimit.Window) bool { return other.ID == w.ID }) {
 			return false
 		}
 	}

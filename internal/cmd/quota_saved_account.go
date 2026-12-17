@@ -186,18 +186,17 @@ func (windows *savedQuotaWindows) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return err
 	}
-	decoded := make(savedQuotaWindows, 0, len(entries))
-	seen := make(map[string]bool, len(entries))
+	decoded := make([]usagelimit.Window, 0, len(entries))
 	for _, entry := range entries {
-		window := entry.Window
 		used, ok := usagelimit.ParsePercent(entry.UsedPercent)
-		if !ok || window.Minutes <= 0 || window.Minutes > int((1<<63-1)/time.Minute) ||
-			window.ID != usagelimit.IDForMinutes(window.Minutes) || seen[window.ID] {
+		if !ok {
 			return fs.ErrInvalid
 		}
-		window.UsedPercent = used
-		seen[window.ID] = true
-		decoded = append(decoded, window)
+		entry.Window.UsedPercent = used
+		decoded = append(decoded, entry.Window)
+	}
+	if !validReceiptWindows(decoded) {
+		return fs.ErrInvalid
 	}
 	*windows = decoded
 	return nil

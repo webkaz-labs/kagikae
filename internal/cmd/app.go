@@ -140,6 +140,7 @@ type App struct {
 	beforeAccountMutationLocksForTest func()
 	codexSocketUnusedForTest          func(context.Context, string, string) bool
 	afterAccountRmConfigEditForTest   func()
+	beforeCodexRunCopyCheckForTest    func()
 	beforeCodexAppLoginCommitForTest  func()
 	codexAppWarned                    map[string]bool // warnCodexAppOnce
 	// refusalReported holds the per-directory stores whose un-harvested credential the

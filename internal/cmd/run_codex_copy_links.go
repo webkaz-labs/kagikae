@@ -56,6 +56,9 @@ func (app *App) linkCodexRunCopy(ctx context.Context, root *os.Root, home string
 	if err := refuseOtherCodexLinks(root, home, func(name string) bool { return targets[name] != "" }); err != nil {
 		return err
 	}
+	if app.beforeCodexRunCopyCheckForTest != nil {
+		app.beforeCodexRunCopyCheckForTest()
+	}
 	again, err := app.codexRunCopyTargets(ctx, loginRoot, login, sharedRoot, shared)
 	if err != nil {
 		return err

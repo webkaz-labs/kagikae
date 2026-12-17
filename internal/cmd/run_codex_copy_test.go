@@ -495,6 +495,11 @@ func TestCodexOnCopyRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, warns: "unsafe Codex shared-config path"},
+		{name: "account settings that appear meanwhile", setup: func(t *testing.T, f codexCopyFixture) {
+			f.app.beforeCodexRunCopyCheckForTest = func() {
+				writeFile(t, filepath.Join(f.app.codexSharedRunHome("side"), codexSharedConfigFile), "sandbox_mode = \"read-only\"\n")
+			}
+		}, warns: "changed while kae was reading them"},
 		{name: "a history no longer shared but still linked", setup: func(t *testing.T, f codexCopyFixture) {
 			shared, err := f.app.codexSharedSourceHome()
 			if err != nil {

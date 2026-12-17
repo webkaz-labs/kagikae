@@ -668,7 +668,9 @@ credential check can invoke the configured Keychain or libsecret helper. For an
 account whose `relogin_warning_store` is `managed_login`, they also check the
 selected managed login's deadline observation from local metadata, as
 `kae ls` does; the login itself is not read. That check starts kae's own
-bounded child process, which reads only the login item's attributes.
+bounded child process, which reads only the login item's attributes. A Claude
+pick also counts the open conversations a switch may stop (§ Claude conversation
+owner and account-move approvals).
 
 `kae quota list --account` reads the explicitly named account's registration
 and selects its entries from the saved quota caches. It uses responses tied
@@ -1318,8 +1320,9 @@ which governs files kae writes; the daemon's memory is not one of them.
 
 ### Process list
 
-A shared Claude switch with a running session in the registry, and a switch that
-changes codex's account, read the list of the current user's processes: on macOS
+A shared Claude switch with a running session in the registry, the count of open
+Claude conversations beside switch candidates (§ Claude conversation owner and
+account-move approvals), and a switch that changes codex's account read the list of the current user's processes: on macOS
 one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`. One switch reads the list at most four times: for the check of Claude
 conversations, for its repeat after a wait for Codex turns, for the count of
 codex terminals, and once more when the files of a counted process could not be
@@ -1730,6 +1733,14 @@ and testing path existence. Its report carries counts, account labels and
 whether a pair crosses organizations; no session ID, working directory, UUID or
 email. To leave out a session with a login of `kae run`, it reads the process
 list (§ Process list).
+
+`kae quota pick --tool claude`, `kae ls` with a Claude account, and each complete
+snapshot of a watch with `KAE_QUOTA_LAUNCH_CANDIDATES=2` make the same reads for
+the accounts they list ([CLI.md](CLI.md) § kae use Semantics), with the same
+limits and the same report. With an open conversation, or a registry they could
+not read in full, they also read the saved identity record of each listed Claude account, and of
+every registered one when a conversation may stop, from kae's secret store. They
+write nothing.
 
 The approvals writer (`kae approve claude` and the confirmation of
 `kae use claude <account>`) holds the claude tool lock and reads the file again

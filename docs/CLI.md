@@ -797,6 +797,27 @@ directory without the binding's environment, and a `claude` that
 repeated after a wait for Codex turns; a conversation opened later is not
 covered.
 
+**Stop counts beside switch candidates.** Commands that list Claude accounts to
+choose from show the same count for each one: what the check above would find for
+a shared `kae use claude <account>` now. They are `kae quota pick` (§ Account
+recommendation), the watch's `launch_candidates` (§ Watch launch candidates) and
+`kae ls` (§ kae ls Semantics). The count changes no order, recommendation or exit
+code, because a new launch is not stopped. In JSON a Claude row carries
+`account_choice` with these members:
+
+- `conversations`: how many may stop. It is `0` only when kae checked every open
+  conversation, and absent when kae found none that may stop but could not check
+  some. Beside an `unknown` above `0` or an incomplete `registry`, more may stop.
+- `unknown`, `registry`, `pairs` and `approve_command`: as in the switch report
+  (§ `kae use ... --json` (the switch report)). When kae cannot locate the real
+  home's Claude configuration or open its secret store, every open conversation is
+  `unknown`.
+
+The account the real home is signed in to gets `0` whatever is open, since
+switching to it changes no account. A row without `account_choice` was not
+checked. With no open conversation kae reads no saved login for the count;
+otherwise it reads the saved identity of each listed account once.
+
 ## kae approve Semantics
 
 `kae approve claude [--cross-organization] [--dry-run] [--yes] [--json]` writes
@@ -1985,6 +2006,17 @@ account also renews theirs. The field is absent otherwise, including when the
 entry is absent, holds the empty value or a value that is not a managed login,
 the settings cannot be read, or the record is missing or names another account,
 as after an older kae rewrote `state.json` ([DATA-MODEL.md](DATA-MODEL.md) § State). Adding it kept `schema_version` at `1`.
+
+**Open conversations a switch may stop.** Each Claude account row of `kae ls`,
+`kae ls account` (with `--cached-only` too) and `kae ls claude` carries
+`account_choice` in JSON (§ kae use Semantics, **Stop counts beside switch
+candidates**); `kae accounts` rows do not. When a switch to a listed account may
+stop a conversation, or kae cannot tell, human output adds the count of every
+Claude account below the accounts table: the number, `N or more` when some
+conversations could not be checked, or `not known`, with the command that writes
+the approvals where one exists. Otherwise it adds nothing. Off macOS kae cannot
+match the session registry's processes: the row's `registry` has the state
+`unsupported` with no `conversations`, and human output says nothing.
 
 The report also includes `global_selection`, with one entry per listed tool containing
 `tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the
@@ -4635,6 +4667,11 @@ windows. The evaluation ignores a window whose reset is not after
 An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
+With `--tool claude`, `selected` and each explanation carry `account_choice`: how
+many open conversations a shared switch to that account may stop, and the command
+that writes their approvals (§ kae use Semantics, **Stop counts beside switch
+candidates**). It is counted after the recommendation is made.
+
 Only `exhausted` and `missing_reset` give a recheck time. The other
 reasons, such as `blocked`, `statusline_conflict`, `stale`,
 `missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
@@ -5140,7 +5177,7 @@ while the normal Claude home keeps its own files. See
 
 ### Watch launch candidates
 
-Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` on the regular
+Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` (or `2`, below) on the regular
 `kae quota watch --include-local-usage --json` stream to receive an optional
 `launch_candidates` object on complete snapshots, including stdin refreshes.
 Baseline snapshots, other watch modes and evaluations affected by a clock
@@ -5184,6 +5221,15 @@ and cooldowns in the same registration and request scope. Fresh accepted
 quota evidence or a verified change of registration or request scope clears
 this blocker. The `selected` reason identifies the advisory default. All accounts with
 `eligible: true` remain available for the caller's own policy.
+
+With `KAE_QUOTA_LAUNCH_CANDIDATES=2` each Claude account entry also carries
+`account_choice` (§ kae use Semantics, **Stop counts beside switch candidates**).
+It is a separate value because a reader that asked for `1` may refuse an entry
+with a field it does not know. Each complete snapshot, including a stdin refresh,
+counts again: the session registry, and when a conversation is open also the
+process list, the owner lines of each open conversation (at most 2 MiB of each),
+the approvals, and the saved identity of each Claude account from the secret
+store. It makes no provider request and reads no credential.
 
 ### Watch plaintext moves
 

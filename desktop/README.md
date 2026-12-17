@@ -926,7 +926,7 @@ Select a bound account to open its status when that account is loaded.
 Choosing a directory returns focus to the project field and starts a scoped read. For a typed path, press Enter or leave the field to confirm it.
 **Choose folder** beside the field picks the directory in the system's folder dialog instead.
 A folder with no binding of its own shows, for Claude and Codex, whether a newly started tool
-uses the binding of a folder above or the global selection, with the account when it is known.
+uses the binding of a folder above or the global selection. The account is named for a binding and for an isolated global selection.
 **Go to main-app**, named after the folder above, selects that folder.
 If the chosen path is another spelling of a bound folder, the field changes to the recorded path.
 Existing results keep their original scope while the new reading is pending.
@@ -1608,7 +1608,7 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
 作業先は絶対パスで選び、そのディレクトリをCLIの実行場所にします。
 パス欄の横の「フォルダを選ぶ」を押すと、パスを入力せずに macOS の画面でフォルダを選べます。
-選んだフォルダに固定の記録がなければ、新しく起動する Claude と Codex に上のフォルダの固定と全体の選択のどちらが効くかを、分かる場合はアカウント名とともに、ツールごとに表示します。
+選んだフォルダに固定の記録がなければ、新しく起動する Claude と Codex に上のフォルダの固定と全体の選択のどちらが効くかを、ツールごとに表示します。アカウント名は、固定と独立モードの全体の選択で表示します。
 「main-app へ移る」のように上のフォルダの名前が付いたボタンを押すと、そのフォルダを選べます。
 固定済みのフォルダを別の表記のパスで選んだときは、記録されたパスに置き換えて表示します。
 入力方法は、作業先の欄にポインタを置くか、Tab でフォーカスすると確認できます。

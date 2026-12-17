@@ -1086,7 +1086,9 @@ covers the overview re-login shortcut, session navigation and status, collection
 settings, demo storage paths and quota freshness.
 
 The Project page's folder dialog still needs a check in the real app: the spelling
-of the path it returns and the focus after it closes.
+of the path it returns, the focus after it closes, opening it while the selected
+directory is on a disconnected network volume, and hiding or closing the window
+during the second in which that directory is checked.
 
 Account detail layout (decided 2026-12-10; implement after the MyGo 1.0
 migration): replace the two detail paths (the inset account detail card and the

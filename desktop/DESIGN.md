@@ -1159,19 +1159,21 @@ a folder is not used as the start.
 When the selected directory has no exact record, the read also asks the CLI which
 user level Claude and Codex each use there
 ([places](../docs/CLI.md#kae-ls---json)), one line per tool: the binding of a
-folder above, with its name and account, or the global selection, with its
-account and isolated mode. The shared account comes from the loaded account list,
-and no account is named while that list and the places disagree or the mode is
-unknown. The folder is named only when one recorded store is the one the CLI
-reports; 「main-app へ移る」 (Go to main-app) selects it, and until then the chosen
-folder stays selected. A tool whose report failed or came with a warning is unconfirmed, never called
-unbound. The lines speak of a newly started tool and say nothing about running
-sessions. When the CLI resolves the directory to a recorded binding and the file
-system confirms that both paths are one folder (`/tmp` and `/private/tmp`, a
-symlink), the record is used: the field changes to the recorded path, a line
-names the chosen one, and reads and rebinds run in the recorded path. A directory
-that is missing, is not a folder or cannot be opened is named as such; the
-bindings table stays. Creating a binding from this page is not offered
+folder above, with its name and account, or the global selection. An isolated
+global selection is named with its account, unless the account list contradicts it
+or waits for confirmation. A shared one is never named: the places report no
+account for it, the account list can be older than they are, and a list read for
+this line would read every saved login from the Keychain, where `security` can
+raise a dialog. The folder is named only when one recorded store is the one the
+CLI reports; 「main-app へ移る」 (Go to main-app) selects it, and until then the
+chosen folder stays selected. A tool whose report failed or came with a warning is
+unconfirmed, never called unbound. The lines speak of a newly started tool and say
+nothing about running sessions. When the CLI resolves the directory to a recorded
+binding and the file system confirms that both paths are one folder (`/tmp` and
+`/private/tmp`, a symlink), the record is used: the field changes to the recorded
+path, a line names the chosen one, and reads and rebinds run in the recorded path.
+A directory that is missing, is not a folder or cannot be opened is named as such;
+the bindings table stays. Creating a binding from this page is not offered
 ([ROADMAP](../docs/ROADMAP.md#create-a-binding-from-desktop)).
 
 For the selected directory, a bound account present in the loaded account list

@@ -20,9 +20,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
-// codexAppConfigVersion changes the digest when kae starts to leave out other
-// settings, so every app home gets a new copy.
-const codexAppConfigVersion = "2"
+// codexAppConfigVersion changes the digest when kae starts to leave out or to
+// compare other settings, so every app home gets a new copy.
+const codexAppConfigVersion = "3"
 
 const codexAppPreviousConfig = codexSharedConfigFile + ".previous"
 
@@ -62,12 +62,52 @@ func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, err
 	if err != nil || !checked.current(ctx) {
 		return codexAppSettings{}, errf(constants.ExitUnsafeRefused, "cannot check Codex authentication overrides in %s", path)
 	}
-	digest := sha256.Sum256(append([]byte(codexAppConfigVersion+"\x00"), content...))
 	content, err = codexAppConfig(content)
+	var digest string
+	if err == nil {
+		digest, err = codexAppConfigDigest(content)
+	}
 	if err != nil {
 		return codexAppSettings{}, l10n.Errorf("prepare the app's settings from %s: %w", path, err)
 	}
-	return codexAppSettings{sharedHome: shared, content: content, digest: hex.EncodeToString(digest[:])}, nil
+	return codexAppSettings{sharedHome: shared, content: content, digest: digest}, nil
+}
+
+// codexAppConfigDigest is over the settings in content, the result of
+// codexAppConfig, that a user changes. A new copy drops what the user changed inside
+// the app, so spelling and order do not count, and neither do two settings that
+// tools were seen to write in the user's file: the app version that the regular app
+// gives its node_repl server, and the trust of a project. Both are still copied.
+func codexAppConfigDigest(content []byte) (string, error) {
+	var config map[string]any
+	if _, err := toml.Decode(string(content), &config); err != nil {
+		return "", errf(constants.ExitUnsafeRefused, "kae cannot read config.toml")
+	}
+	dropTOMLValue(config, "mcp_servers", "node_repl", "env", "BROWSER_USE_CODEX_APP_VERSION")
+	if projects, ok := config["projects"].(map[string]any); ok {
+		for name := range projects {
+			dropTOMLValue(config, "projects", name, "trust_level")
+		}
+	}
+	settings, err := toml.Marshal(config)
+	if err != nil {
+		return "", errf(constants.ExitUnsafeRefused, "kae cannot read config.toml")
+	}
+	digest := sha256.Sum256(append([]byte(codexAppConfigVersion+"\x00"), settings...))
+	return hex.EncodeToString(digest[:]), nil
+}
+
+// dropTOMLValue removes the value at path and the tables it leaves empty.
+func dropTOMLValue(table map[string]any, path ...string) {
+	if below, ok := table[path[0]].(map[string]any); ok && len(path) > 1 {
+		dropTOMLValue(below, path[1:]...)
+		if len(below) > 0 {
+			return
+		}
+	} else if len(path) > 1 {
+		return
+	}
+	delete(table, path[0])
 }
 
 // codexAppConfig is the user's config.toml without the settings the ChatGPT app
@@ -178,8 +218,8 @@ func (h codexAppHome) configWrite(settings codexAppSettings) constants.AppConfig
 }
 
 // prepareCodexAppHome gives an app that is not running the user's current
-// settings. It copies config.toml only when the user's changed, because the app
-// writes to its own copy; the copy it replaces is kept once, as
+// settings. It copies config.toml only when codexAppConfigDigest of the user's
+// changed, because the app writes to its own copy; the copy it replaces is kept once, as
 // config.toml.previous. A copy it keeps still gets the home's present path.
 func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, settings codexAppSettings) (constants.AppConfigWrite, error) {
 	root, err := openCodexRoot(home.home())

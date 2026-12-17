@@ -28,7 +28,7 @@ const (
 	codexAppExpiryNotice = 24 * time.Hour
 	codexAppStartWait    = 15 * time.Second
 	codexAppStartPoll    = 100 * time.Millisecond
-	codexRegularAppLock  = "codex-app"
+	codexSharedAppLock   = "codex-app"
 )
 
 // codexAppUnsetEnv is the part of kae's environment that would change which
@@ -78,7 +78,7 @@ func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 	case action == "rm":
 		return runAppRm(ctx, app, opts, pos[1])
 	case len(pos) == 1:
-		return runAppOpenRegular(ctx, app, opts)
+		return runAppOpenShared(ctx, app, opts)
 	}
 	return runAppOpen(ctx, app, opts, pos[1])
 }
@@ -380,25 +380,26 @@ func (app *App) codexLoginMaintained() bool {
 	return false
 }
 
-// runAppOpenRegular opens the app on the user's own Codex home. While an app kae
+// runAppOpenShared opens the app on the user's own Codex home. While an app kae
 // opened runs, macOS answers a plain open with that app, so kae starts another
-// copy, but only once it knows that no regular one runs.
-func runAppOpenRegular(ctx context.Context, app *App, opts commonOpts) int {
-	report, result, err := app.openRegularChatGPT(ctx, opts)
+// copy once it knows that no shared one runs, and brings the one that runs to the
+// front by its process id.
+func runAppOpenShared(ctx context.Context, app *App, opts commonOpts) int {
+	report, result, err := app.openSharedChatGPT(ctx, opts)
 	if err != nil {
 		return finish(opts, err)
 	}
 	return report.print(opts, result)
 }
 
-func (app *App) openRegularChatGPT(ctx context.Context, opts commonOpts) (appOpenReport, message, error) {
+func (app *App) openSharedChatGPT(ctx context.Context, opts commonOpts) (appOpenReport, message, error) {
 	none := func(err error) (appOpenReport, message, error) { return appOpenReport{}, message{}, err }
 	bundle, err := app.chatGPTBundle()
 	if err != nil {
 		return none(err)
 	}
 	if !opts.DryRun {
-		held, err := app.acquireNamedLock(codexRegularAppLock, "another kae process is opening the ChatGPT app; retry shortly")
+		held, err := app.acquireNamedLock(codexSharedAppLock, "another kae process is opening the ChatGPT app; retry shortly")
 		if err != nil {
 			return none(err)
 		}
@@ -407,23 +408,29 @@ func (app *App) openRegularChatGPT(ctx context.Context, opts commonOpts) (appOpe
 	report := appOpenReport{
 		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Opened: true, Warnings: []message{},
 	}
-	opened := msgf("Opened the regular ChatGPT app")
+	opened := msgf("Opened the shared ChatGPT app")
 	if opts.DryRun {
-		opened = msgf("Would open the regular ChatGPT app")
+		opened = msgf("Would open the shared ChatGPT app")
 	}
 	launch := desktopapp.Launch{Unset: codexAppUnsetEnv}
 	if app.codexAppLockHeld() {
 		return none(errf(constants.ExitLockBusy, "another kae process is using a ChatGPT app opened by kae; retry shortly"))
 	}
-	if own := app.runningCodexApps(); len(own) > 0 {
-		all, err := app.chatGPTInstances(ctx, bundle)
-		if err != nil || slices.Contains(own, 0) {
-			return none(errf(constants.ExitUnsafeRefused, "A ChatGPT app opened by kae is running, and kae could not tell whether the regular app is open too, so it opened nothing. Quit the app kae opened, then open ChatGPT from the Dock."))
+	if len(app.runningCodexApps()) > 0 {
+		shared, known := app.sharedChatGPTProcesses(ctx, bundle)
+		if !known {
+			return none(errf(constants.ExitUnsafeRefused, "A ChatGPT app opened by kae is running, and kae could not tell whether the shared app is open too, so it opened nothing. Quit the app kae opened, then open ChatGPT from the Dock."))
 		}
 		report.Warnings = append(report.Warnings, anotherChatGPTMessage())
-		if slices.ContainsFunc(all, func(pid int) bool { return !slices.Contains(own, pid) }) {
-			report.AlreadyRunning, report.Opened = true, false
-			return report, msgf("The regular ChatGPT app is already open. Switch to its window."), nil
+		if len(shared) > 0 {
+			report.AlreadyRunning = true
+			if report.Opened = app.frontSharedChatGPT(ctx, bundle, shared, opts.DryRun); !report.Opened {
+				return report, msgf("The shared ChatGPT app is already open. Switch to its window."), nil
+			}
+			if !opts.DryRun {
+				opened = msgf("The shared ChatGPT app was already open")
+			}
+			return report, opened, nil
 		}
 		launch.New = true
 	} else {

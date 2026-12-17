@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	appWarnWithheld         = "kae: warning: A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the regular app yourself, then run kae app open codex."
+	appWarnWithheld         = "kae: warning: A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the shared ChatGPT app yourself, then run kae app open codex."
 	appWarnRelaunchWithheld = "kae: warning: codex: the ChatGPT app quit, but a ChatGPT app opened by kae is running now, so kae did not open it again. To open it, run kae app open codex."
 )
 

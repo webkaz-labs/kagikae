@@ -1,11 +1,12 @@
-// Package desktopapp asks whether a macOS desktop app is running, opens it, and
-// quits and relaunches it, by bundle id, through internal/runner. It prompts for nothing
+// Package desktopapp asks whether a macOS desktop app is running, opens it, brings
+// one of its copies to the front, and quits and relaunches it, through internal/runner. It prompts for nothing
 // and decides nothing: the caller (cmd) owns when to act and what to report
 // (docs/CLI.md § kae use Semantics, **Resident processes (codex)**), and
 // docs/SECURITY.md § Resident processes owns the limits kept here.
 //
-// It sends no signal, never acts on a process by pid, and reads no other
-// process's argv or environment: it observes an app only through `osascript`
+// It sends no signal, and reads no other process's argv or environment. The one act
+// on a process by pid is Front, which only activates it and only as a copy of the
+// given bundle id. For the rest it observes an app only through `osascript`
 // (`application id "<id>" is running`, and the process ids macOS lists for the
 // id), quits it only through an Apple Event wrapped in that test, relaunches it
 // only through `open -b <id>` once the quit has been observed, and opens it only
@@ -117,7 +118,7 @@ var (
 	// ErrInvalidBundleID: the bundle id is not a reverse-DNS name, so it is
 	// not placed in an AppleScript source or argv; nothing was run.
 	ErrInvalidBundleID = errors.New("desktopapp: invalid bundle id")
-	// ErrUnsupported: QuitAndRelaunch, Open or Instances was called off darwin;
+	// ErrUnsupported: QuitAndRelaunch, Open, Instances or Front was called off darwin;
 	// nothing was run. Running answers StateNotRunning off darwin, so a caller
 	// that quits only a running app never reaches this; it is a guard, not a
 	// branch to handle.
@@ -268,6 +269,41 @@ func (c Controller) Instances(ctx context.Context, bundleID string) ([]int, erro
 		pids = append(pids, pid)
 	}
 	return pids, nil
+}
+
+// frontScript activates the copy of the app whose bundle id and process id are its
+// arguments, and prints "front" once macOS names that process as the frontmost app.
+// The running application is taken once, and its bundle id is compared on that
+// object, so a process that took the id from another program is left alone. It needs
+// no Accessibility or Automation permission.
+const frontScript = `ObjC.import("AppKit");
+function run(argv) {
+  const pid = Number(argv[1]);
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (app.isNil() || ObjC.unwrap(app.bundleIdentifier) !== argv[0]) return "other";
+  app.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+  for (let i = 0; i < 40; i++) {
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.05));
+    if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier === pid) return "front";
+  }
+  return "behind";
+}`
+
+// Front brings the copy of the app with process id pid to the front and reports
+// whether macOS then names it as the frontmost app. It activates and does nothing
+// else. The caller makes sure that pid is still the copy it means.
+func (c Controller) Front(ctx context.Context, bundleID string, pid int) (bool, error) {
+	if !validBundleID(bundleID) {
+		return false, ErrInvalidBundleID
+	}
+	if !c.darwin() {
+		return false, ErrUnsupported
+	}
+	if pid <= 1 {
+		return false, nil
+	}
+	stdout, _, code := runner.Run(ctx, runner.Command(runner.SystemDir, "osascript", "-l", "JavaScript", "-e", frontScript, bundleID, strconv.Itoa(pid)))
+	return code == 0 && ctx.Err() == nil && strings.TrimSpace(stdout) == "front", nil
 }
 
 // Launch is how Open opens the app. The zero value is `open -b <id>`, which

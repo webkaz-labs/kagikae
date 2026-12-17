@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -482,6 +484,33 @@ func TestInstancesReadsOnlyAWholeList(t *testing.T) {
 	}
 }
 
+func TestFrontReportsOnlyWhatMacOSConfirms(t *testing.T) {
+	for _, tc := range []struct {
+		pid   int
+		reply reply
+		want  bool
+		runs  bool
+	}{
+		{4242, reply{stdout: "front\n"}, true, true},
+		{4242, reply{stdout: "behind\n"}, false, true},
+		{4242, reply{stdout: "other\n"}, false, true},
+		{4242, reply{stdout: "front\n", code: 1}, false, true},
+		{4242, reply{}, false, true},
+		{0, reply{stdout: "front\n"}, false, false},
+	} {
+		fake := &runnertest.Fake{Stdout: tc.reply.stdout, Code: tc.reply.code}
+		runner.With(fake, func() {
+			got, err := newClock().controller().Front(context.Background(), testBundleID, tc.pid)
+			if got != tc.want || err != nil {
+				t.Errorf("%+v: %t, %v", tc, got, err)
+			}
+			if (fake.Name != "") != tc.runs || tc.runs && (fake.Name != "osascript" || !slices.Equal(fake.Args[len(fake.Args)-2:], []string{testBundleID, "4242"})) {
+				t.Errorf("%+v ran %s %q", tc, fake.Name, fake.Args)
+			}
+		})
+	}
+}
+
 func TestRelaunchFailure(t *testing.T) {
 	cases := []struct {
 		name string
@@ -518,6 +547,9 @@ func TestOffDarwinRunsNothing(t *testing.T) {
 		if _, err := c.Instances(context.Background(), testBundleID); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("Instances err = %v", err)
 		}
+		if _, err := c.Front(context.Background(), testBundleID, 4242); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("Front err = %v", err)
+		}
 	})
 	if state != StateNotRunning || stateErr != nil || !errors.Is(quitErr, ErrUnsupported) {
 		t.Fatalf("Running = %v, %v; QuitAndRelaunch err = %v", state, stateErr, quitErr)
@@ -550,6 +582,9 @@ func TestInvalidBundleIDRunsNothing(t *testing.T) {
 			}
 			if _, err := c.Instances(context.Background(), id); !errors.Is(err, ErrInvalidBundleID) {
 				t.Errorf("%q: Instances err = %v", id, err)
+			}
+			if _, err := c.Front(context.Background(), id, 4242); !errors.Is(err, ErrInvalidBundleID) {
+				t.Errorf("%q: Front err = %v", id, err)
 			}
 		})
 		if !errors.Is(runErr, ErrInvalidBundleID) || !errors.Is(quitErr, ErrInvalidBundleID) {
@@ -586,6 +621,11 @@ func TestRealOsascriptResolvesTheIDAtRunTime(t *testing.T) {
 		_, stderr, code := runner.Run(context.Background(), runner.Command(runner.SystemDir, "osascript", quitArgs(missing)...))
 		if code == 0 || !strings.Contains(stderr, "(-1728)") {
 			t.Fatalf("quit script on a missing id: code %d, stderr %q", code, stderr)
+		}
+		// 前面に出す script も、bundle id が違うプロセスには何もしない。
+		stdout, stderr, code := runner.Run(context.Background(), runner.Command(runner.SystemDir, "osascript", "-l", "JavaScript", "-e", frontScript, missing, strconv.Itoa(os.Getppid())))
+		if code != 0 || strings.TrimSpace(stdout) != "other" {
+			t.Fatalf("front script on another app: code %d, %q, %q", code, stdout, stderr)
 		}
 	})
 }

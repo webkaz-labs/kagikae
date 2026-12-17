@@ -76,7 +76,7 @@ func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, err
 // codexAppConfigDigest is over the settings in content, the result of
 // codexAppConfig, that a user changes. A new copy drops what the user changed inside
 // the app, so spelling and order do not count, and neither do two settings that
-// tools were seen to write in the user's file: the app version that the regular app
+// tools were seen to write in the user's file: the app version that the shared app
 // gives its node_repl server, and trust_level = "trusted" of a project. Both are still
 // copied. Any other trust_level counts: a project the user stops trusting must reach
 // the app at its next open. A deleted "trusted" does not, as a tool may have deleted it.

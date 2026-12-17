@@ -246,7 +246,7 @@ func desktopUnknownMessage() message {
 
 // desktopWithheldMessage is the warning while an app kae opened (kae app) runs.
 func desktopWithheldMessage() message {
-	return msgf("A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the regular app yourself, then run kae app open codex.")
+	return msgf("A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the shared ChatGPT app yourself, then run kae app open codex.")
 }
 
 // desktopRelaunchWithheldMessage is the warning of an app that quit while an app

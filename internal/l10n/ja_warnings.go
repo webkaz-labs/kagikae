@@ -403,7 +403,7 @@ var jaWarnings = map[string]string{
 	"After an app update, open this app again with kae app open codex %s.":                                                                                                                                                                                                                     "アプリの更新後は、kae app open codex %s でこのアプリを開き直してください。",
 	"An earlier removal of the ChatGPT app of codex/%s did not finish. To finish it, run: kae app rm codex %s":                                                                                                                                                                                 "codex/%s の ChatGPT アプリの削除が途中で止まっています。続けるには kae app rm codex %s を実行してください。",
 	// resident_desktop.go: the ChatGPT app's outcomes.
-	"A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the regular app yourself, then run kae app open codex.":            "kae が開いた ChatGPT アプリが起動中のため、ChatGPT を再起動しませんでした。普段のアプリを終了してから、kae app open codex を実行してください。",
+	"A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the shared ChatGPT app yourself, then run kae app open codex.":     "kae が開いた ChatGPT アプリが起動中のため、ChatGPT を再起動しませんでした。共通の ChatGPT アプリを終了してから、kae app open codex を実行してください。",
 	"codex: the ChatGPT app quit, but a ChatGPT app opened by kae is running now, so kae did not open it again. To open it, run kae app open codex.": "codex: ChatGPT アプリは終了しましたが、kae が開いた別の ChatGPT アプリが起動したため、開き直しませんでした。開くには kae app open codex を実行してください。",
 	"codex: left the ChatGPT app running; it keeps the codex account it started with until you quit and reopen it":                                   "codex: ChatGPT アプリは起動したままにします。終了して起動し直すまで、起動時の codex アカウントを使い続けます。",
 

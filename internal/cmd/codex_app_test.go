@@ -25,6 +25,8 @@ type fakeChatGPTs struct {
 	t          *testing.T
 	pids       []int // every running copy
 	queryFails bool
+	front      string   // what macOS answers when asked for a copy's window
+	fronted    []string // the process ids it was asked for
 	openCode   int
 	neverStart bool
 	opens      [][]string
@@ -46,6 +48,10 @@ func (a *fakeChatGPTs) Run(ctx context.Context, req runner.Request) runner.Resul
 				out += " " + strconv.Itoa(pid)
 			}
 			return out + "\n", "", 0
+		}
+		if len(args) > 2 && args[len(args)-2] == chatGPTBundleID {
+			a.fronted = append(a.fronted, args[len(args)-1])
+			return a.front + "\n", "", 0
 		}
 		return strconv.FormatBool(len(a.pids) > 0) + "\n", "", 0
 	}, nil)
@@ -371,7 +377,7 @@ func TestAppDryRunsWriteNothing(t *testing.T) {
 	}
 }
 
-func TestAppOpenRegular(t *testing.T) {
+func TestAppOpenShared(t *testing.T) {
 	self := os.Getpid()
 	for _, tc := range []struct {
 		name       string
@@ -379,14 +385,22 @@ func TestAppOpenRegular(t *testing.T) {
 		starting   bool   // another kae command holds that app's lock
 		pids       []int
 		queryFails bool
+		births     []string // of the shared app, one per read; "" cannot be read
+		front      string
 		exit       int
 		opens      [][]string
 		running    bool
+		fronted    bool // macOS was asked, and the app came to the front
+		asked      bool // macOS was asked, and the app stayed behind
 	}{
 		{name: "nothing open", opens: [][]string{{"-b", chatGPTBundleID}}},
-		{name: "the regular app is open", pids: []int{4242}, opens: [][]string{{"-b", chatGPTBundleID}}, running: true},
+		{name: "the shared app is open", pids: []int{4242}, opens: [][]string{{"-b", chatGPTBundleID}}, running: true},
 		{name: "only kae's app is open", own: fmt.Sprintf("host-%d", self), pids: []int{self}, opens: [][]string{{"-n", "-b", chatGPTBundleID}}},
-		{name: "both are open", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242}, running: true},
+		{name: "both are open", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242}, births: []string{"9.1"}, front: "front", running: true, fronted: true},
+		{name: "both are open and the shared app stays behind", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242}, births: []string{"9.1"}, front: "behind", running: true, asked: true},
+		{name: "another process took the id of the shared app", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242}, births: []string{"9.1", "9.1", "9.2"}, front: "front", running: true, asked: true},
+		{name: "the start of the shared app cannot be read", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242}, births: []string{""}, front: "front", running: true},
+		{name: "two apps are not kae's", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242, 4243}, births: []string{"9.1"}, front: "front", running: true},
 		{name: "kae's app is open and macOS does not answer", own: fmt.Sprintf("host-%d", self), pids: []int{self}, queryFails: true, exit: constants.ExitUnsafeRefused},
 		{name: "another kae is starting an app", starting: true, exit: constants.ExitLockBusy},
 		{name: "kae cannot read which process is its app", own: "host", pids: []int{self}, exit: constants.ExitUnsafeRefused},
@@ -400,16 +414,34 @@ func TestAppOpenRegular(t *testing.T) {
 			if tc.starting {
 				holdCodexAppLock(t, app)
 			}
-			chatGPT.pids, chatGPT.queryFails = tc.pids, tc.queryFails
+			chatGPT.pids, chatGPT.queryFails, chatGPT.front = tc.pids, tc.queryFails, tc.front
+			reads := 0
+			app.processBirthForTest = func(pid int) (string, error) {
+				if pid != 4242 {
+					t.Errorf("read the start of process %d", pid)
+				}
+				birth := tc.births[min(reads, len(tc.births)-1)]
+				if reads++; birth == "" {
+					return "", os.ErrNotExist
+				}
+				return birth, nil
+			}
 			code, predicted, stderr := runApp(t, app, "open", "codex", "--dry-run", "--json")
 			mustExit(t, tc.exit, code, predicted+stderr)
-			if len(chatGPT.opens) != 0 {
-				t.Fatalf("dry run opened %q", chatGPT.opens)
+			if len(chatGPT.opens)+len(chatGPT.fronted) != 0 {
+				t.Fatalf("dry run opened %q, fronted %q", chatGPT.opens, chatGPT.fronted)
 			}
 			code, stdout, stderr := runApp(t, app, "open", "codex", "--json")
 			mustExit(t, tc.exit, code, stdout+stderr)
 			if !reflect.DeepEqual(chatGPT.opens, tc.opens) {
 				t.Errorf("opens = %q, want %q", chatGPT.opens, tc.opens)
+			}
+			var fronted []string
+			if tc.fronted || tc.asked {
+				fronted = []string{"4242"}
+			}
+			if !slices.Equal(chatGPT.fronted, fronted) {
+				t.Errorf("fronted = %q, want %q", chatGPT.fronted, fronted)
 			}
 			if slices.Contains(chatGPT.openEnv, "CODEX_HOME=/env-canary") {
 				t.Error("open inherits CODEX_HOME")
@@ -420,11 +452,14 @@ func TestAppOpenRegular(t *testing.T) {
 			}
 			validateReport(t, stdout, "app_open_report")
 			report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
-			if report.AlreadyRunning != tc.running || report.Opened != (len(tc.opens) > 0) || (len(report.Warnings) > 0) != (tc.own != "") {
+			if report.AlreadyRunning != tc.running || report.Opened != (len(tc.opens) > 0 || tc.fronted) || (len(report.Warnings) > 0) != (tc.own != "") {
 				t.Errorf("report = %+v", report)
 			}
 			if !report.Opened && !strings.Contains(report.Warnings[0], "Switch to its window") {
 				t.Errorf("nothing was opened, and the report does not say so: %q", report.Warnings)
+			}
+			if tc.asked {
+				return // a dry run cannot know that macOS will not do it
 			}
 			if _, stdout, stderr := runApp(t, app, "open", "codex", "--dry-run"); strings.Contains(stdout, "Switch to its window") == report.Opened || strings.Contains(stderr, "Switch to its window") {
 				t.Errorf("stdout %q, stderr %q", stdout, stderr)

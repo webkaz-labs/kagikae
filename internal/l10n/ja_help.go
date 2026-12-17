@@ -136,8 +136,9 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        completion zsh)" (or bash) defines
   kae app open codex [<account>] [--dry-run] [--json]
                                        open the ChatGPT app with another account
-                                       beside the regular one (macOS); without an
-                                       account, open the regular app
+                                       beside the shared one (macOS); without an
+                                       account, open the shared app or bring it
+                                       to the front
   kae app list [--json]                list those ChatGPT apps
   kae app rm codex <account> [--dry-run] [--yes] [--json]
                                        delete one with its local conversations
@@ -293,9 +294,9 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        completion zsh)"（または bash）が定義する
                                        kae のシェル関数が必要
   kae app open codex [<account>] [--dry-run] [--json]
-                                       普段のアプリとは別に、指定したアカウントで
+                                       共通のアプリとは別に、指定したアカウントで
                                        ChatGPT アプリを開く（macOS）。アカウントを
-                                       省略すると、普段のアプリを開く
+                                       省略すると、共通のアプリを開くか前面に出す
   kae app list [--json]                kae が開く ChatGPT アプリの一覧
   kae app rm codex <account> [--dry-run] [--yes] [--json]
                                        この Mac の会話履歴ごと削除

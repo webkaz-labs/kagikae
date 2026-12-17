@@ -114,8 +114,8 @@ kae quota history --account <claude|codex>/<account> --json # current and previo
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
 kae app open codex [<account>] [--dry-run] [--json]
                                      # open the ChatGPT app with another saved codex account,
-                                     #   beside the regular one (macOS); without an account,
-                                     #   open the regular app
+                                     #   beside the shared one (macOS); without an account,
+                                     #   open the shared app or bring it to the front
 kae app list [--json]                # list the ChatGPT apps kae opens
 kae app rm codex <account> [--dry-run] [--yes] [--json]
                                      # delete that app's place, with its conversations on this Mac

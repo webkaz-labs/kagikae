@@ -280,7 +280,7 @@ func (app *App) runningCodexApps() []int {
 	return pids
 }
 
-// codexAppActive reports whether the regular app must be left alone because of an
+// codexAppActive reports whether the shared app must be left alone because of an
 // app kae opened: one that runs, or one whose lock another kae command holds. The
 // app writes its own lock only some time after kae asked macOS for it, and until
 // then that command's lock is the only sign of it. The locks are looked at first,

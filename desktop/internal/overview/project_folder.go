@@ -29,11 +29,12 @@ type projectFolderState struct {
 
 // folderTool is the user level a newly started tool has in a directory with no
 // binding record of its own. source is "pin", "global" or, when the CLI did not
-// settle it, empty; directory is the recorded directory of the binding, empty
-// when no single record matches.
+// settle it, empty. account is the binding's or that of an isolated global
+// selection; the CLI names none for a shared one. directory is the recorded
+// directory of the binding, empty when no single record matches.
 type folderTool struct{ tool, source, account, directory string }
 
-// chooseProject selects directory and moves focus to its read.
+// chooseProject selects directory and moves focus to the project field.
 func (a *App) chooseProject(directory string) {
 	a.setProject(directory)
 	a.managementProjectEditing = false
@@ -71,6 +72,11 @@ func (a *App) finishProjectFolder(request *folderRequest, path string, err error
 		return
 	}
 	a.projectFolder.request = nil
+	if a.managementSection != managementProject {
+		// Only the Management window waits for the dialog: another page opened
+		// from the overview keeps its own work.
+		return
+	}
 	if path != "" {
 		path = filepath.Clean(path)
 	}
@@ -87,9 +93,7 @@ func (a *App) finishProjectFolder(request *folderRequest, path string, err error
 		}
 		return
 	}
-	if a.managementSection == managementProject {
-		a.managementFocusTarget = projectFolderFocus
-	}
+	a.managementFocusTarget = projectFolderFocus
 }
 
 // adoptRecordedProject shows the directory chosen as chosen under the path its
@@ -144,8 +148,9 @@ func (a *App) projectFolderReading(c *ui.Context, result *managementResult) {
 			}
 			offered[row.directory] = true
 			key := "project-folder-go:" + row.directory
-			actionButtonBase(c.Key(key), "parent", fmt.Sprintf(a.text("projectFolderGo"), filepath.Base(row.directory)), true).
-				Label(a.text("projectFolderGoName")+a.separator()+row.directory).Tooltip(row.directory).
+			title := fmt.Sprintf(a.text("projectFolderGo"), filepath.Base(row.directory))
+			actionButtonBase(c.Key(key), "parent", title, true).
+				Label(title+a.separator()+row.directory).Tooltip(row.directory).
 				FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
 				OnClick(func() { a.chooseProject(row.directory) })
 		})
@@ -155,13 +160,34 @@ func (a *App) projectFolderReading(c *ui.Context, result *managementResult) {
 func (a *App) folderToolText(row folderTool) string {
 	switch {
 	case row.source == "global":
-		return fmt.Sprintf(a.text("projectFolderGlobal"), row.tool)
+		key, account := a.folderGlobalAccount(row)
+		if account == "" {
+			return fmt.Sprintf(a.text("projectFolderGlobal"), row.tool)
+		}
+		return fmt.Sprintf(a.text(key), row.tool, account)
 	case row.source == "pin" && row.directory != "":
 		return fmt.Sprintf(a.text("projectFolderAbove"), row.tool, filepath.Base(row.directory), row.account)
 	case row.source == "pin":
 		return fmt.Sprintf(a.text("projectFolderBound"), row.tool, row.account)
 	}
 	return fmt.Sprintf(a.text("projectFolderUnknown"), row.tool)
+}
+
+// folderGlobalAccount is the account of the global selection row reports and the
+// message that names it, or no account when the places and the account list
+// disagree on the selection or neither names one.
+func (a *App) folderGlobalAccount(row folderTool) (key, account string) {
+	mode, shared, isolated := a.managementGlobal(row.tool)
+	if row.account != "" {
+		if mode == "shared" || mode == "isolated" && isolated != row.account {
+			return "", ""
+		}
+		return "projectFolderIsolated", row.account
+	}
+	if mode != "shared" || shared == a.text("globalUnknown") {
+		return "", ""
+	}
+	return "projectFolderShared", shared
 }
 
 // resolveFolderTool reads tool's user level out of its places. recorded is the

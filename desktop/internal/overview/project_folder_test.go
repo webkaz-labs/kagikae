@@ -75,7 +75,9 @@ func TestFolderWithoutARecordReportsEachTool(t *testing.T) {
 		pins                         []binding
 		want                         []folderTool
 		problem, recorded            string
+		tool                         string
 	}{
+		{name: "codex is the tool of the page", tool: "codex", project: folder, claude: "/fixture/store-a main", want: []folderTool{{"claude", "pin", "main", parent}, global("codex")}},
 		{name: "binding above for one tool", project: folder, claude: "/fixture/store-a main", want: []folderTool{{"claude", "pin", "main", parent}, global("codex")}},
 		{name: "nothing above", project: root, want: []folderTool{global("claude"), global("codex")}},
 		{name: "a warning settles nothing", project: folder, claude: "warn /fixture/store-a main", codex: "warn ", want: []folderTool{{tool: "claude"}, {tool: "codex"}}},
@@ -99,7 +101,14 @@ func TestFolderWithoutARecordReportsEachTool(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			result := reader.management(context.Background(), managementScope{Tool: "claude", Project: tc.project})
+			tool := tc.tool
+			if tool == "" {
+				tool = "claude"
+			}
+			result := reader.management(context.Background(), managementScope{Tool: tool, Project: tc.project})
+			if result.PlacesState != "unavailable" && (len(result.Places) != 1 || result.Places[0].Group != tool) {
+				t.Fatalf("places of another tool: %+v", result.Places)
+			}
 			wantProject := tc.project
 			if tc.recorded != "" {
 				wantProject = tc.recorded
@@ -146,6 +155,10 @@ func newFolderPage(t *testing.T, project string, cli *folderCLI) *folderPage {
 		return runner.ReadResult{}, errRead
 	})
 	a.Reader.run = cli.read
+	for i := range a.Accounts {
+		a.Accounts[i].GlobalMode = "shared"
+		a.Accounts[i].Active = a.Accounts[i].Name == "main"
+	}
 	p := &folderPage{App: a, cli: cli, updates: make(chan func(), 4)}
 	a.Publish = func(fn func()) { p.updates <- fn }
 	a.ChooseFolder = func(start string, done func(string, error)) {
@@ -279,13 +292,13 @@ func TestFolderPageNamesWhatApplies(t *testing.T) {
 	}{
 		{
 			"inside", inside,
-			[]string{"A newly started claude uses the binding of main-app above this folder (main).", "A newly started codex uses the global selection.", "Go to main-app"},
-			[]string{"新しく起動する claude には、上のフォルダ main-app の固定（main）が効きます。", "新しく起動する codex には、全体の選択が効きます。", "main-app へ移る"},
+			[]string{"A newly started claude uses the binding of main-app above this folder (main).", "A newly started codex uses the global selection (main).", "Go to main-app"},
+			[]string{"新しく起動する claude には、上のフォルダ main-app の固定（main）が効きます。", "新しく起動する codex には、全体の選択（main）が効きます。", "main-app へ移る"},
 		},
 		{
 			"unconfirmed", root,
-			[]string{"A newly started claude uses the global selection.", "Could not confirm which binding a newly started codex uses."},
-			[]string{"新しく起動する claude には、全体の選択が効きます。", "新しく起動する codex にどの固定が効くか、確認できませんでした。"},
+			[]string{"A newly started claude uses the global selection (main).", "Could not confirm which binding a newly started codex uses."},
+			[]string{"新しく起動する claude には、全体の選択（main）が効きます。", "新しく起動する codex にどの固定が効くか、確認できませんでした。"},
 		},
 		{"missing", filepath.Join(root, "gone"), []string{"This folder was not found. It may have been moved or deleted."}, []string{"このフォルダは見つかりません。移動または削除された可能性があります。"}},
 		{"alias", link, []string{link + " is the same folder as this binding. Showing its recorded path."}, []string{link + " は、この固定と同じフォルダです。記録されたパスで表示しています。"}},
@@ -340,7 +353,11 @@ func TestGoToTheBindingAbove(t *testing.T) {
 	p := newFolderPage(t, inside, &folderCLI{pins: []binding{pin}, places: map[string]string{inside + " claude": "/fixture/store-a main", inside + " codex": "/fixture/store-b side"}})
 	tt := ui.NewTester(p.ManagementView, 820, 650)
 	p.settle(t, tt)
-	name := p.text("projectFolderGoName") + " · " + bound
+	name := fmt.Sprintf(p.text("projectFolderGo"), "main-app") + " · " + bound
+	above := p.folderToolText(p.management.folderTools[0])
+	if !tt.HasText(above) {
+		t.Fatal("the binding above is not named", tt.Texts())
+	}
 	buttons := 0
 	for _, node := range tt.AccessAll() {
 		if node.Role == ui.RoleButton && node.Name == name {
@@ -357,9 +374,87 @@ func TestGoToTheBindingAbove(t *testing.T) {
 	if p.Project != bound || !tt.Focused(p.text("project")) {
 		t.Fatal("the action did not select the binding above", p.Project)
 	}
+	if !p.managementLoading || tt.HasText(above) {
+		t.Fatal("what applied in the folder left behind is shown for the new one", tt.Texts())
+	}
 	p.settle(t, tt)
-	if p.management.exactBinding(bound) == nil || len(p.management.folderTools) != 0 || tt.HasText(p.text("projectFolderGoName")) {
+	if p.management.exactBinding(bound) == nil || len(p.management.folderTools) != 0 || tt.HasText(above) {
 		t.Fatal("the bound folder still reports what applies above it")
+	}
+}
+
+func TestFolderChosenBehindAnotherPageIsDropped(t *testing.T) {
+	for _, err := range []error{nil, errRead} {
+		p := newFolderPage(t, "/fixture/first", &folderCLI{})
+		p.requestProjectFolder()
+		p.setManagementSection(managementAccount)
+		p.managementReloginGuide, p.managementFocusTarget = true, "guide"
+		p.done("/fixture/second", err)
+		// The read of the first folder may publish before the dialog does.
+		for p.projectFolder.request != nil {
+			receiveUpdate(t, p.updates)()
+		}
+		if p.Project != "/fixture/first" || !p.managementReloginGuide || p.managementFocusTarget != "guide" || p.projectFolder.notice != "" {
+			t.Fatal("a choice behind another page changed that page", p.Project, p.managementFocusTarget, p.projectFolder.notice)
+		}
+	}
+}
+
+func TestAnotherSpellingIsNotNamedForTheNextProject(t *testing.T) {
+	root := t.TempDir()
+	bound, other, link := filepath.Join(root, "main-app"), filepath.Join(root, "side-project"), filepath.Join(root, "alias")
+	if err := errors.Join(os.Mkdir(bound, 0o755), os.Mkdir(other, 0o755), os.Symlink(bound, link)); err != nil {
+		t.Fatal(err)
+	}
+	p := newFolderPage(t, link, &folderCLI{
+		pins:   []binding{folderBinding(bound, "claude", "main", "/fixture/store-a"), folderBinding(other, "claude", "side", "/fixture/store-b")},
+		places: map[string]string{link + " claude": "/fixture/store-a main"},
+	})
+	tt := ui.NewTester(p.ManagementView, 820, 650)
+	p.settle(t, tt)
+	same := fmt.Sprintf(p.text("projectFolderSame"), link)
+	if p.Project != bound || !tt.HasText(same) {
+		t.Fatal("the chosen spelling is not named", p.Project)
+	}
+	if err := tt.Click(p.text("chooseProject") + " · " + other); err != nil {
+		t.Fatal(err)
+	}
+	p.settle(t, tt)
+	if p.Project != other || tt.HasText(same) {
+		t.Fatal("another binding is said to be the folder chosen before", p.Project)
+	}
+}
+
+func TestFolderGlobalSelectionNamesItsAccount(t *testing.T) {
+	const plain = "A newly started codex uses the global selection."
+	for _, tc := range []struct {
+		name                  string
+		place, mode, isolated string
+		active                bool
+		want                  string
+	}{
+		{name: "shared", mode: "shared", active: true, want: "A newly started codex uses the global selection (main)."},
+		{name: "shared without one active account", mode: "shared", want: plain},
+		{name: "isolated beside another shared account", place: "side", mode: "isolated", isolated: "side", active: true, want: "A newly started codex uses the global selection (side, isolated mode)."},
+		{name: "isolated, the list does not know", place: "side", mode: "unknown", active: true, want: "A newly started codex uses the global selection (side, isolated mode)."},
+		{name: "isolated, the list says another", place: "side", mode: "isolated", isolated: "main", want: plain},
+		{name: "isolated, the list says shared", place: "side", mode: "shared", active: true, want: plain},
+		{name: "shared, the list says isolated", mode: "isolated", isolated: "side", active: true, want: plain},
+		{name: "shared, the list does not know", mode: "unknown", active: true, want: plain},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			a.live = true
+			a.Accounts = []Account{{Tool: "claude", Name: "alt", Active: true, GlobalMode: "shared"}}
+			for _, name := range []string{"main", "side"} {
+				a.Accounts = append(a.Accounts, Account{Tool: "codex", Name: name, Active: tc.active && name == "main", GlobalMode: tc.mode, IsolatedAccount: tc.isolated})
+			}
+			places := []place{{Group: "codex", Kind: "user", InEffect: true, Source: "global", Account: tc.place}}
+			row, _ := resolveFolderTool("codex", "/fixture/side-project", places, "available", nil)
+			if got := a.folderToolText(row); got != tc.want {
+				t.Fatalf("text = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

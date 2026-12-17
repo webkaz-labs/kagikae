@@ -649,26 +649,29 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 				}
 			}
 		case sharedTargetShared:
-			intended[item.name] = true
-			if dest == sharedDestPlaceholder {
-				err := removeCodexPlaceholder(root, item.name)
-				if errors.Is(err, fs.ErrExist) {
-					// A Codex on a login copy just put something there.
-					intended[item.name] = false
-					continue
-				}
-				if err != nil {
-					return nil, err
-				}
-			}
-			if dest != sharedDestLink {
-				if err := root.Symlink(filepath.Join(shared, item.name), item.name); err != nil {
-					return nil, err
-				}
+			if intended[item.name], err = linkCodexSharedItem(root, shared, item.name, dest); err != nil {
+				return nil, err
 			}
 		}
 	}
 	return intended, nil
+}
+
+// linkCodexSharedItem makes name in root a link to the shared one, unless a Codex on
+// a login copy has put something there since dest was read. It says whether name is
+// a link now.
+func linkCodexSharedItem(root *os.Root, shared, name string, dest sharedDest) (bool, error) {
+	if dest == sharedDestLink {
+		return true, nil
+	}
+	if dest == sharedDestPlaceholder {
+		if err := removeCodexPlaceholder(root, name); errors.Is(err, fs.ErrExist) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+	}
+	return true, root.Symlink(filepath.Join(shared, name), name)
 }
 
 // resolveCodexItem decides what a Codex launched on home reads for item, and checks
@@ -684,9 +687,7 @@ func (app *App) resolveCodexItem(ctx context.Context, root *os.Root, home string
 	}
 	// Any error but a missing entry has returned above.
 	dest, _ := sharedDestState(info, err)
-	if dest == sharedDestLocal && item.dir && isCodexPlaceholder(root.FS(), item.name) {
-		dest = sharedDestPlaceholder
-	}
+	dest = codexDestState(dest, root.FS(), item.name)
 	if dest == sharedDestLink {
 		link, err := root.Readlink(item.name)
 		if err != nil {

@@ -178,9 +178,17 @@ func createCodexPlaceholder(root *os.Root, name string) error {
 	return err
 }
 
-func isCodexPlaceholder(home fs.FS, name string) bool {
+// codexDestState is dest, the state of name in home, with a placeholder told from a
+// local entry.
+func codexDestState(dest sharedDest, home fs.FS, name string) sharedDest {
+	if dest != sharedDestLocal {
+		return dest
+	}
 	entries, err := fs.ReadDir(home, name)
-	return err == nil && len(entries) == 1 && entries[0].Name() == codexPlaceholderMark && entries[0].Type().IsRegular()
+	if err == nil && len(entries) == 1 && entries[0].Name() == codexPlaceholderMark && entries[0].Type().IsRegular() {
+		return sharedDestPlaceholder
+	}
+	return dest
 }
 
 // removeCodexPlaceholder fails with fs.ErrExist when there is something else in it

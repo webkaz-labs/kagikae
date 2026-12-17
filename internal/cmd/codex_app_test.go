@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -491,6 +492,20 @@ func TestAppHelpShowsTheUsage(t *testing.T) {
 	}
 }
 
+// unusedSecrets fails the test when kae reads, writes or deletes a saved login.
+type unusedSecrets struct{ t *testing.T }
+
+func (b unusedSecrets) used() error {
+	b.t.Error("kae used the secret store")
+	return errors.New("no secret store")
+}
+func (b unusedSecrets) Name() string { return "none" }
+func (b unusedSecrets) Get(context.Context, string) ([]byte, bool, error) {
+	return nil, false, b.used()
+}
+func (b unusedSecrets) Set(context.Context, string, []byte) error { return b.used() }
+func (b unusedSecrets) Delete(context.Context, string) error      { return b.used() }
+
 func TestAppListAndRm(t *testing.T) {
 	app, _ := codexAppFixture(t)
 	code, stdout, stderr := runApp(t, app, "list")
@@ -521,17 +536,19 @@ func TestAppListAndRm(t *testing.T) {
 	if apps := decodeReport[wire](t, stdout, "app_list_report").Apps; len(apps) != 1 || apps[0].Account != "side" || !apps[0].Running || apps[0].Login != "copy" || apps[0].Size == 0 {
 		t.Errorf("list = %+v", apps)
 	}
-	// Without sizes nothing else changes.
-	code, noSize, stderr := runApp(t, app, "list", "--no-size", "--json")
+	// The light list says the same about which apps are open and reads no saved login.
+	app.backendForTest = unusedSecrets{t}
+	code, light, stderr := runApp(t, app, "list", "--light", "--json")
 	mustExit(t, constants.ExitOK, code, stderr)
-	validateReport(t, noSize, "app_list_report")
-	if want := regexp.MustCompile(`,\n *"size_bytes": \d+`).ReplaceAllString(stdout, ""); noSize != want || want == stdout {
-		t.Errorf("list --no-size = %s, want %s", noSize, want)
+	validateReport(t, light, "app_list_report")
+	if want := regexp.MustCompile(`,\n *"(login|access_expires_at|size_bytes)": [^,\n]+`).ReplaceAllString(stdout, ""); light != want || want == stdout {
+		t.Errorf("list --light = %s, want %s", light, want)
 	}
-	if _, stdout, _ := runApp(t, app, "list", "--no-size"); strings.Contains(stdout, "Size") || !strings.Contains(stdout, "codex/side") {
-		t.Errorf("list --no-size = %s", stdout)
+	if _, stdout, _ := runApp(t, app, "list", "--light"); regexp.MustCompile("Login|Size|MB| - ").MatchString(stdout) || !strings.Contains(stdout, "codex/side") {
+		t.Errorf("list --light = %s", stdout)
 	}
-	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--no-size")
+	app.backendForTest = nil
+	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--light")
 	mustExit(t, constants.ExitUsage, code, stderr)
 
 	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--yes")
@@ -714,10 +731,22 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 			if tc.account != "" {
 				name = "shared (now side)"
 			}
+			text := stdout
 			beforeList()
 			_, stdout, stderr = runApp(t, app, "list")
 			if !strings.Contains(stdout, name) || strings.Contains(stderr, "open before kae last changed the Codex login") != tc.before {
 				t.Errorf("text list = %q, %q", stdout, stderr)
+			}
+			// The light list knows the login of a recorded switch only.
+			app.backendForTest = unusedSecrets{t}
+			beforeList()
+			_, stdout, _ = runApp(t, app, "list", "--light", "--json")
+			want := regexp.MustCompile(`,\n *"(login|access_expires_at|size_bytes)": [^,\n]+`).ReplaceAllString(text, "")
+			if tc.unrecorded {
+				want = strings.Replace(want, ",\n    \"account\": \"side\"", "", 1)
+			}
+			if stdout != want {
+				t.Errorf("list --light = %s, want %s", stdout, want)
 			}
 		})
 	}

@@ -91,7 +91,7 @@ func (r *chatGPTReads) wantCalls(t *testing.T, n int) {
 	for range n {
 		select {
 		case args := <-r.calls:
-			if want := []string{"app", "list", "--no-size", "--json"}; !slices.Equal(args, want) {
+			if want := []string{"app", "list", "--light", "--json"}; !slices.Equal(args, want) {
 				t.Errorf("read %q, want %q", args, want)
 			}
 		case <-time.After(5 * time.Second):

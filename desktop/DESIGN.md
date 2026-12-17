@@ -918,7 +918,7 @@ on 2026-12-17.
   re-login guide of that account, as the row's key does. Another failure, and a shared app
   that could not be brought to the front, show one line under the heading until the next press
   or until the overview closes.
-- The state is read with `kae app list --no-size` when the overview appears, every 30 seconds while
+- The state is read with `kae app list --light` when the overview appears, every 30 seconds while
   it is visible, after a press and after a switch. One read costs about 0.1 seconds of CPU
   time, most of it `osascript`. A hidden overview reads nothing. The controls appear with the
   first answer, so a kae without this report shows none. A later failed read shows neither an

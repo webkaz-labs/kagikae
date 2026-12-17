@@ -39,9 +39,9 @@ var codexAppUnsetEnv = []string{
 	"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
 }
 
-const appUsage = "app open codex [<account>] | list [--no-size] | rm codex <account> [flags]"
+const appUsage = "app open codex [<account>] | list [--light] | rm codex <account> [flags]"
 
-// cmdApp opens the ChatGPT app under a saved account beside the regular one
+// cmdApp opens the ChatGPT app under a saved account beside the shared one
 // (docs/CLI.md § kae app Semantics).
 func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -56,7 +56,7 @@ func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 		}
 	case "list":
 		if len(pos) != 0 {
-			return usageLine("app list [--no-size] [flags]")
+			return usageLine("app list [--light] [flags]")
 		}
 	case "rm":
 		if len(pos) != 2 {
@@ -65,10 +65,10 @@ func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 	default:
 		return usageError("unknown app action %q", action)
 	}
-	noSize := false
+	light := false
 	var extra func(*flag.FlagSet)
 	if action == "list" {
-		extra = func(fs *flag.FlagSet) { registerAppListFlags(fs, &noSize) }
+		extra = func(fs *flag.FlagSet) { registerAppListFlags(fs, &light) }
 	}
 	opts, ok := parseCommon("app "+action, flags, action != "list", extra)
 	if !ok {
@@ -80,7 +80,7 @@ func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 	}
 	switch {
 	case action == "list":
-		return runAppList(ctx, app, opts, !noSize)
+		return runAppList(ctx, app, opts, light)
 	case action == "rm":
 		return runAppRm(ctx, app, opts, pos[1])
 	case len(pos) == 1:
@@ -452,12 +452,13 @@ func (app *App) openSharedChatGPT(ctx context.Context, opts commonOpts) (appOpen
 }
 
 type appListItem struct {
-	Tool            constants.ToolName `json:"tool"`
-	Account         string             `json:"account"`
-	Running         bool               `json:"running"`
-	Login           constants.AppLogin `json:"login"`
+	Tool    constants.ToolName `json:"tool"`
+	Account string             `json:"account"`
+	Running bool               `json:"running"`
+	// The rest is absent with --light.
+	Login           constants.AppLogin `json:"login,omitempty"`
 	AccessExpiresAt *time.Time         `json:"access_expires_at,omitempty"`
-	SizeBytes       *int64             `json:"size_bytes,omitempty"` // absent with --no-size
+	SizeBytes       *int64             `json:"size_bytes,omitempty"`
 }
 
 type appListReport struct {
@@ -466,11 +467,11 @@ type appListReport struct {
 	Shared        sharedChatGPT                  `json:"shared"`
 }
 
-func registerAppListFlags(fs *flag.FlagSet, noSize *bool) {
-	fs.BoolVar(noSize, "no-size", false, "leave out the size of each app, which takes a walk of its files (list only)")
+func registerAppListFlags(fs *flag.FlagSet, light *bool) {
+	fs.BoolVar(light, "light", false, "show what is open and the shared app's account only; read no saved login (list only)")
 }
 
-func runAppList(ctx context.Context, app *App, opts commonOpts, sizes bool) int {
+func runAppList(ctx context.Context, app *App, opts commonOpts, light bool) int {
 	bundle, err := app.chatGPTBundle()
 	if err != nil {
 		return finish(opts, err)
@@ -479,7 +480,7 @@ func runAppList(ctx context.Context, app *App, opts commonOpts, sizes bool) int 
 	if err != nil {
 		return finish(opts, err)
 	}
-	report := appListReport{SchemaVersion: constants.SchemaVersion, Apps: []appListItem{}, Shared: app.readSharedChatGPT(ctx, bundle)}
+	report := appListReport{SchemaVersion: constants.SchemaVersion, Apps: []appListItem{}, Shared: app.readSharedChatGPT(ctx, bundle, light)}
 	for _, home := range homes {
 		if home.removing() {
 			if opts.Format != formatJSON {
@@ -488,16 +489,13 @@ func runAppList(ctx context.Context, app *App, opts commonOpts, sizes bool) int 
 			continue
 		}
 		_, running := codexAppProcess(home.dir)
-		auth := app.codexAppAuthOf(ctx, home)
-		item := appListItem{
-			Tool: constants.ToolCodex, Account: home.record.Account, Running: running,
-			Login: auth.state,
-		}
-		if sizes {
-			item.SizeBytes = new(codexAppSize(home.dir))
-		}
-		if !auth.expires.IsZero() {
-			item.AccessExpiresAt = &auth.expires
+		item := appListItem{Tool: constants.ToolCodex, Account: home.record.Account, Running: running}
+		if !light {
+			auth := app.codexAppAuthOf(ctx, home)
+			item.Login, item.SizeBytes = auth.state, new(codexAppSize(home.dir))
+			if !auth.expires.IsZero() {
+				item.AccessExpiresAt = &auth.expires
+			}
 		}
 		report.Apps = append(report.Apps, item)
 	}
@@ -505,23 +503,23 @@ func runAppList(ctx context.Context, app *App, opts commonOpts, sizes bool) int 
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
-	headers := []string{l10n.Sprintf("Account"), l10n.Sprintf("App"), l10n.Sprintf("Login"), l10n.Sprintf("Login works until")}
+	headers := []string{l10n.Sprintf("Account"), l10n.Sprintf("App"), l10n.Sprintf("Login"), l10n.Sprintf("Login works until"), l10n.Sprintf("Size")}
 	name, running := report.Shared.row()
-	rows := [][]string{{name, running, "-", "-"}}
+	rows := [][]string{{name, running, "-", "-", "-"}}
 	for _, item := range report.Apps {
-		deadline := "-"
-		if item.AccessExpiresAt != nil {
-			deadline = localMinute(*item.AccessExpiresAt)
+		row := []string{constants.ToolCodex + "/" + item.Account, codexAppRunningLabel(item.Running), "", "-", ""}
+		if !light {
+			row[2], row[4] = codexAppLoginLabel(item.Login), formatMegabytes(*item.SizeBytes)
 		}
-		rows = append(rows, []string{
-			constants.ToolCodex + "/" + item.Account, codexAppRunningLabel(item.Running), codexAppLoginLabel(item.Login), deadline,
-		})
+		if item.AccessExpiresAt != nil {
+			row[3] = localMinute(*item.AccessExpiresAt)
+		}
+		rows = append(rows, row)
 	}
-	if sizes {
-		headers = append(headers, l10n.Sprintf("Size"))
-		rows[0] = append(rows[0], "-")
-		for i, item := range report.Apps {
-			rows[i+1] = append(rows[i+1], formatMegabytes(*item.SizeBytes))
+	if light {
+		headers = headers[:2]
+		for i := range rows {
+			rows[i] = rows[i][:2]
 		}
 	}
 	printTable(headers, rows, colorEnabled(opts.NoColor))

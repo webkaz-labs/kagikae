@@ -70,7 +70,7 @@ func (a *App) chatGPTOffered() bool {
 func (r *Reader) chatGPTApps(ctx context.Context) (*chatGPTReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	result, err := r.read(ctx, r.dir, "app", "list", "--no-size", "--json")
+	result, err := r.read(ctx, r.dir, "app", "list", "--light", "--json")
 	if err != nil {
 		return nil, err
 	}

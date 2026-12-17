@@ -139,7 +139,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        beside the shared one (macOS); without an
                                        account, open the shared app or bring it
                                        to the front
-  kae app list [--no-size] [--json]    list the shared one and those ChatGPT apps
+  kae app list [--light] [--json]      list the shared one and those ChatGPT apps
   kae app rm codex <account> [--dry-run] [--yes] [--json]
                                        delete one with its local conversations
   kae status [-f] [--json]             status report (alias: kae s);
@@ -297,7 +297,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        共通のアプリとは別に、指定したアカウントで
                                        ChatGPT アプリを開く（macOS）。アカウントを
                                        省略すると、共通のアプリを開くか前面に出す
-  kae app list [--no-size] [--json]    共通と専用の ChatGPT アプリの一覧
+  kae app list [--light] [--json]      共通と専用の ChatGPT アプリの一覧
   kae app rm codex <account> [--dry-run] [--yes] [--json]
                                        この Mac の会話履歴ごと削除
   kae status [-f] [--json]             状態の報告（別名: kae s）。status、

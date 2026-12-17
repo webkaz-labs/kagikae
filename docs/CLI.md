@@ -116,7 +116,7 @@ kae app open codex [<account>] [--dry-run] [--json]
                                      # open the ChatGPT app with another saved codex account,
                                      #   beside the shared one (macOS); without an account,
                                      #   open the shared app or bring it to the front
-kae app list [--no-size] [--json]    # list the shared ChatGPT app and the ones kae opens
+kae app list [--light] [--json]      # list the shared ChatGPT app and the ones kae opens
 kae app rm codex <account> [--dry-run] [--yes] [--json]
                                      # delete that app's place, with its conversations on this Mac
 kae preservation list [--json]       # list preserved credential records
@@ -2430,8 +2430,9 @@ permission is needed ([SECURITY.md](SECURITY.md) § Resident processes).
 
 `kae app list` shows each app home: whether the app is open, its login (`copy`,
 `expired`, `missing` after a sign-out, `own_login` for one made inside the app), the
-time until which a copy works, and the size on disk. `--no-size` leaves the size out, for a
-caller that reads the list often: the size takes a walk of every file in each app home.
+time until which a copy works, and the size on disk. `--light` is for a caller that reads the
+list often. It leaves out the size, which takes a walk of every file in each app home, and the
+login with its time, which needs the saved login, so it never reads the Keychain.
 
 It also shows the shared app: whether it is open and which account it uses. No interface
 tells kae which login a running app holds, so the account is named only when all of this
@@ -2441,7 +2442,8 @@ holds, and is **unconfirmed** otherwise:
   `kae ls account`), because under global isolated mode the selected account is not the one
   in the real Codex home;
 - the login in the real Codex home is that account's: the same user and workspace as the
-  login of the last switch to it or, without a record of one, as its saved login;
+  login of the last switch to it or, without a record of one and without `--light`, as its
+  saved login;
 - macOS says whether the app is open; and
 - for an open app, only one is open, and its process started after the last switch of codex and
   after kae last wrote the login in the real Codex home, both of which kae recorded.
@@ -2494,10 +2496,11 @@ caller decides by it and not by the text of a message:
 | `true` | `false` | the shared app is open beside one kae started, and kae could not bring its window to the front: the first entry of `warnings` says to switch to it |
 
 An open that fails, or that kae refuses, is an error report and not one of these. `kae app list` reports `apps` and `shared`, and leaves
-out one whose removal is unfinished, which the text output and `kae doctor` name. `size_bytes` is
-absent with `--no-size` only. In `shared`, `running` is absent when kae cannot tell, `account`
-is absent while it is unconfirmed, and `started_before_switch` is there, as `true`, only for an
-app that was open before the last switch.
+out one whose removal is unfinished, which the text output and `kae doctor` name. `size_bytes`,
+`login` and `access_expires_at` are absent with `--light`. In `shared`, `running` is absent
+when kae cannot tell, `account` is absent while it is unconfirmed, and
+`started_before_switch` is there, as `true`, only for an app that was open before the last
+switch or the last time kae wrote the login.
 `kae app rm` reports `removed` and `size_bytes`. No report carries a token, an email
 address or a path.
 

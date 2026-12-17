@@ -27,7 +27,9 @@ type sharedChatGPT struct {
 	StartedBeforeSwitch bool `json:"started_before_switch,omitempty"`
 }
 
-func (app *App) readSharedChatGPT(ctx context.Context, bundle string) sharedChatGPT {
+// readSharedChatGPT leaves the account out when light and naming it would take a
+// read of the saved login, which macOS keeps in the Keychain.
+func (app *App) readSharedChatGPT(ctx context.Context, bundle string, light bool) sharedChatGPT {
 	shared := sharedChatGPT{Tool: constants.ToolCodex}
 	pids, known := app.sharedChatGPTProcesses(ctx, bundle)
 	if !known {
@@ -65,7 +67,7 @@ func (app *App) readSharedChatGPT(ctx context.Context, bundle string) sharedChat
 			return shared
 		}
 	}
-	if app.codexHomeHoldsLogin(ctx, name, login) {
+	if (login != "" || !light) && app.codexHomeHoldsLogin(ctx, name, login) {
 		shared.Account = name
 	}
 	return shared

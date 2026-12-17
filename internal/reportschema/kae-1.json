@@ -246,8 +246,7 @@
       "required": [
         "tool",
         "account",
-        "running",
-        "login"
+        "running"
       ],
       "properties": {
         "tool": {
@@ -261,6 +260,7 @@
         },
         "login": {
           "type": "string",
+          "description": "absent with --light",
           "enum": [
             "copy",
             "own_login",
@@ -273,7 +273,7 @@
         },
         "size_bytes": {
           "type": "integer",
-          "description": "absent with --no-size"
+          "description": "absent with --light"
         }
       }
     },

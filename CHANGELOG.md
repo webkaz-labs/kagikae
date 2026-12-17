@@ -9,7 +9,7 @@
   copy of an open app current when they can renew the account's shared-config login;
   otherwise `kae app open` names the deadline and the commands. `kae app list` shows
   these apps and the shared one, with its account when kae can confirm it, and
-  `--no-size` leaves out the sizes. `kae app rm codex <account>` deletes one with its
+  `--light` leaves out the logins and the sizes. `kae app rm codex <account>` deletes one with its
   conversations on this Mac, and `kae app open codex` opens the shared app, the one on
   the real Codex home, which the Dock may not do while another one runs, or brings it
   to the front. On macOS the menu-bar app opens both from the codex accounts and shows

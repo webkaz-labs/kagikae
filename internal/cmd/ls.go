@@ -454,6 +454,7 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 	if slices.ContainsFunc(items, func(item accountItem) bool { return item.Tool == constants.ToolClaude }) {
 		app.claudeLoginMismatchReport().warn()
 	}
+	printClaudeCandidateChoices(items)
 	printSubscriptionUsage(items, now, color, opts.Full)
 }
 

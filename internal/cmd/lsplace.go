@@ -327,6 +327,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 		report.ordinaryClaudeLoginEstimate = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
 	}
 	finishAccountQuota(report.Accounts, app.Now())
+	app.addClaudeCandidateChoices(ctx, report.Accounts)
 	if opts.Format == formatJSON {
 		report.GlobalIsolated = globalIsolatedStatuses(app, loaded.st.Synced)
 		referenced := claudeUserSettingsReferenceAccount(app, loaded.st, report.Accounts, func(item accountItem) (string, string) { return string(item.Tool), item.Account })
@@ -382,6 +383,7 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 		finishClaudeLoginObservations(report.Accounts, app.Now().UTC(), false)
 		report.ordinaryClaudeLoginEstimate = app.lsOrdinaryClaudeDeadline(ctx, opts, report.Accounts)
 		finishAccountQuota(report.Accounts, app.Now())
+		app.addClaudeCandidateChoices(ctx, report.Accounts)
 	}
 
 	if opts.Format == formatJSON {
@@ -539,6 +541,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 	}
 	if accountErr == nil {
 		finishAccountQuota(items, app.Now())
+		app.addClaudeCandidateChoices(ctx, items)
 	}
 	if opts.Format == formatJSON {
 		if placeErr != nil {

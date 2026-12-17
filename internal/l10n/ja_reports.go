@@ -576,6 +576,11 @@ var jaReports = map[string]string{
 	"the current account":                                      "現在のアカウント",
 
 	// kae use's check of open Claude conversations (internal/cmd/claude_account_choice.go).
+	"Open Claude conversations that may stop after kae use claude <account>:": "kae use claude <account> の後に止まる可能性がある、開いている Claude の会話の件数:",
+	"  %s: %s (approvals: %s)": "  %s: %s（許可の書き込み: %s）",
+	"%d or more":               "%d 以上",
+	"not known":                "不明",
+	"The approvals command covers every other pair of registered accounts too.":           "許可のコマンドは、ほかの登録済みアカウントの組の分も書き込みます。",
 	"1 open Claude conversation may stop at Claude's account choice after this switch.":   "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります。",
 	"%d open Claude conversations may stop at Claude's account choice after this switch.": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります。",
 	"  %s -> %s: %d": "  %s -> %s: %d 件",

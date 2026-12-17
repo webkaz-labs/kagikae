@@ -815,8 +815,9 @@ code, because a new launch is not stopped. In JSON a Claude row carries
 
 The account the real home is signed in to gets `0` whatever is open, since
 switching to it changes no account. A row without `account_choice` was not
-checked. With no open conversation kae reads no saved login for the count;
-otherwise it reads the saved identity of each listed account once.
+checked. With no open conversation, and off macOS, kae reads no saved login for
+the count; otherwise it reads the saved identity of each listed account once.
+Off macOS no row has `conversations`.
 
 ## kae approve Semantics
 
@@ -5229,7 +5230,10 @@ with a field it does not know. Each complete snapshot, including a stdin refresh
 counts again: the session registry, and when a conversation is open also the
 process list, the owner lines of each open conversation (at most 2 MiB of each),
 the approvals, and the saved identity of each Claude account from the secret
-store. It makes no provider request and reads no credential.
+store. It makes no provider request and reads no credential. With four open
+conversations of 5 MB and four accounts, one count took 22 ms, and 102 ms with
+the most kae reads, 32 (2026-12-17, with an in-memory secret store: a Keychain
+read per account adds to it).
 
 ### Watch plaintext moves
 

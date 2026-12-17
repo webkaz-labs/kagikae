@@ -39,8 +39,11 @@ type quotaAccountView struct {
 	FileUpdatedAt          time.Time                             `json:"file_updated_at,omitzero"`
 	Windows                reportschema.List[quotaAccountWindow] `json:"windows"`
 
-	QuotaGeneration       string                `json:"quota_generation,omitempty"`
-	QuotaPreviousPeriods  []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
+	QuotaGeneration      string                `json:"quota_generation,omitempty"`
+	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
+	// AccountChoice is set on the Claude rows of a pick
+	// (addClaudeCandidateChoices).
+	AccountChoice         *claudeCandidateChoice `json:"account_choice,omitempty"`
 	fiveHourReported      bool
 	credentialDeadline    time.Time
 	ordinaryUsageDeniedAt time.Time
@@ -102,7 +105,9 @@ func runQuotaAccountView(ctx context.Context, app *App, opts commonOpts, tool st
 		return finish(opts, err)
 	}
 	if pick {
-		return encodeJSON(report.pick(explain))
+		result := report.pick(explain)
+		result.addClaudeCandidateChoices(ctx, app)
+		return encodeJSON(result)
 	}
 	return encodeJSON(report)
 }

@@ -51,7 +51,6 @@ type accountChoicePair struct {
 type claudeChoiceInput struct {
 	target   string
 	to       claudeadapter.AccountParty
-	config   string
 	owners   map[claudeadapter.AccountParty]int
 	unknown  int
 	registry claudeRegistryState
@@ -87,26 +86,20 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 		return nil, nil
 	}
 	target := app.claudeAccountIdentity(ctx, be, targets[i].Account)
-	if live.User != "" && live.User == target.User && live.Organization == target.Organization {
+	if sameClaudeLogin(live, target) {
 		return nil, nil
 	}
-	to, known := claudeadapter.AccountPartyFromIdentity(target)
-	in := claudeChoiceInput{
-		target: targets[i].Account, to: to, config: spec.Target, owners: map[claudeadapter.AccountParty]int{},
-		registry: claudeRegistryStateOf(registry),
+	in, known := newClaudeChoiceInput(targets[i].Account, target, app.claudeConversationOwners(sessions))
+	in.registry = claudeRegistryStateOf(registry)
+	// Both are read again after the question wrote approvals.
+	approvals := func() claudeadapter.AccountMoveApprovals { return claudeadapter.ReadAccountMoveApprovals(spec.Target) }
+	parties := func() []claudeAccountParty {
+		parties, _, _ := app.claudeAccountParties(ctx)
+		return parties
 	}
-	for _, s := range sessions {
-		owner, ok := app.claudeSessionOwner(s)
-		switch {
-		case !ok || !known:
-			in.unknown++
-		case owner != to:
-			in.owners[owner]++
-		}
-	}
-	choice := app.judgeClaudeAccountChoice(ctx, be, in)
-	if offer && known && app.offerClaudeMoveApprovals(ctx, be, in, live, choice) {
-		choice = app.judgeClaudeAccountChoice(ctx, be, in)
+	choice := judgeClaudeAccountChoice(in, approvals, parties)
+	if offer && known && app.offerClaudeMoveApprovals(ctx, be, in, spec.Target, live, choice) {
+		choice = judgeClaudeAccountChoice(in, approvals, parties)
 	}
 	if choice.Conversations > 0 && !reportOnly {
 		return nil, accountChoiceError(choice)
@@ -115,6 +108,49 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 		return nil, nil
 	}
 	return choice, nil
+}
+
+// sameClaudeLogin reports whether a switch from live to target changes no
+// account, so it reaches no conversation.
+func sameClaudeLogin(live, target claudeadapter.OAuthAccountIdentity) bool {
+	return live.User != "" && live.User == target.User && live.Organization == target.Organization
+}
+
+// claudeConversationOwners is the open conversations by the account they
+// started as, whatever the target of a switch.
+type claudeConversationOwners struct {
+	known map[claudeadapter.AccountParty]int
+	// unreadable are conversations whose transcript or owner kae cannot read.
+	unreadable int
+}
+
+func (app *App) claudeConversationOwners(sessions []claudeadapter.RegistrySession) claudeConversationOwners {
+	owners := claudeConversationOwners{known: map[claudeadapter.AccountParty]int{}}
+	for _, s := range sessions {
+		if owner, ok := app.claudeSessionOwner(s); ok {
+			owners.known[owner]++
+		} else {
+			owners.unreadable++
+		}
+	}
+	return owners
+}
+
+// newClaudeChoiceInput sorts the owners for a switch to the account named
+// target; false when its saved login names no organization, which leaves every
+// conversation unknown.
+func newClaudeChoiceInput(target string, identity claudeadapter.OAuthAccountIdentity, owners claudeConversationOwners) (claudeChoiceInput, bool) {
+	to, known := claudeadapter.AccountPartyFromIdentity(identity)
+	in := claudeChoiceInput{target: target, to: to, owners: map[claudeadapter.AccountParty]int{}, unknown: owners.unreadable}
+	for owner, n := range owners.known {
+		switch {
+		case !known:
+			in.unknown += n
+		case owner != to:
+			in.owners[owner] = n
+		}
+	}
+	return in, known
 }
 
 // realHomeClaudeSessions keeps the running sessions a switch of the real home
@@ -168,14 +204,17 @@ func (app *App) claudeSessionOwner(s claudeadapter.RegistrySession) (claudeadapt
 	return owner.Party, ok && owner.Via == "login"
 }
 
-// judgeClaudeAccountChoice compares the owners with the approvals as they are
-// now. Approvals in an unknown format leave every other owner unknown.
-func (app *App) judgeClaudeAccountChoice(ctx context.Context, be secret.Backend, in claudeChoiceInput) *claudeAccountChoice {
+// judgeClaudeAccountChoice compares the owners with the approvals. Approvals in
+// an unknown format leave every other owner unknown. It calls readApprovals only
+// when another account owns a conversation, and readParties, the registered
+// accounts that give owners their labels, only when one may stop: the labels
+// cost one saved-login read per account.
+func judgeClaudeAccountChoice(in claudeChoiceInput, readApprovals func() claudeadapter.AccountMoveApprovals, readParties func() []claudeAccountParty) *claudeAccountChoice {
 	choice := &claudeAccountChoice{Unknown: in.unknown, Registry: in.registry, Pairs: []accountChoicePair{}}
 	if len(in.owners) == 0 {
 		return choice
 	}
-	approvals := claudeadapter.ReadAccountMoveApprovals(in.config)
+	approvals := readApprovals()
 	for owner, n := range in.owners {
 		move := claudeadapter.AccountMove{From: owner, To: in.to}
 		switch {
@@ -189,8 +228,7 @@ func (app *App) judgeClaudeAccountChoice(ctx context.Context, be secret.Backend,
 	if len(choice.Pairs) == 0 {
 		return choice
 	}
-	// The labels cost one saved-login read per account, so only a stop pays it.
-	parties, _, _ := app.claudeAccountParties(ctx)
+	parties := readParties()
 	approvable, cross := false, false
 	for i := range choice.Pairs {
 		pair := &choice.Pairs[i]
@@ -216,10 +254,10 @@ func (app *App) judgeClaudeAccountChoice(ctx context.Context, be secret.Backend,
 // the live account and one per owner of a conversation that may stop, inside
 // one organization. When a pair the question cannot cover would stop the switch
 // anyway, it asks nothing.
-func (app *App) offerClaudeMoveApprovals(ctx context.Context, be secret.Backend, in claudeChoiceInput,
+func (app *App) offerClaudeMoveApprovals(ctx context.Context, be secret.Backend, in claudeChoiceInput, config string,
 	liveIdentity claudeadapter.OAuthAccountIdentity, choice *claudeAccountChoice,
 ) bool {
-	approvals, err := claudeadapter.CheckAccountMoveApprovals(in.config)
+	approvals, err := claudeadapter.CheckAccountMoveApprovals(config)
 	if err != nil {
 		return false
 	}
@@ -251,7 +289,7 @@ func (app *App) offerClaudeMoveApprovals(ctx context.Context, be secret.Backend,
 	if yes, asked := app.confirmYesNo(l10n.Sprintf("Write these approvals to Claude's configuration? [y/N]: ")); !asked || !yes {
 		return false
 	}
-	written, err := app.writeClaudeApprovals(in.config, pending)
+	written, err := app.writeClaudeApprovals(config, pending)
 	if err != nil {
 		warnf("the account-move approval was not written (%s).", l10n.Render(err))
 		return false

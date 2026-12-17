@@ -181,6 +181,7 @@ func (app *App) claudeAccountParties(ctx context.Context) ([]claudeAccountParty,
 		if be, err = app.secretBackend(); err != nil {
 			return nil, nil, err
 		}
+		be = secret.Cached(be)
 	}
 	var parties []claudeAccountParty
 	var missing []string

@@ -1,11 +1,14 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,9 +16,11 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -485,7 +490,7 @@ func TestAppHelpShowsTheUsage(t *testing.T) {
 func TestAppListAndRm(t *testing.T) {
 	app, _ := codexAppFixture(t)
 	code, stdout, stderr := runApp(t, app, "list")
-	if code != constants.ExitOK || stdout != "No ChatGPT apps\n" {
+	if code != constants.ExitOK || stderr != "" || strings.Contains(stdout, "codex/side") || !strings.Contains(stdout, "shared (unconfirmed)") {
 		t.Fatalf("empty list = %d, %q, %q", code, stdout, stderr)
 	}
 	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--yes")
@@ -498,7 +503,8 @@ func TestAppListAndRm(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, stderr)
 	validateReport(t, stdout, "app_list_report")
 	type wire struct {
-		SchemaVersion int `json:"schema_version"`
+		SchemaVersion int             `json:"schema_version"`
+		Shared        json.RawMessage `json:"shared"`
 		Apps          []struct {
 			Tool    string    `json:"tool"`
 			Expires time.Time `json:"access_expires_at"`
@@ -511,6 +517,18 @@ func TestAppListAndRm(t *testing.T) {
 	if apps := decodeReport[wire](t, stdout, "app_list_report").Apps; len(apps) != 1 || apps[0].Account != "side" || !apps[0].Running || apps[0].Login != "copy" || apps[0].Size == 0 {
 		t.Errorf("list = %+v", apps)
 	}
+	// Without sizes nothing else changes.
+	code, noSize, stderr := runApp(t, app, "list", "--no-size", "--json")
+	mustExit(t, constants.ExitOK, code, stderr)
+	validateReport(t, noSize, "app_list_report")
+	if want := regexp.MustCompile(`,\n *"size_bytes": \d+`).ReplaceAllString(stdout, ""); noSize != want || want == stdout {
+		t.Errorf("list --no-size = %s, want %s", noSize, want)
+	}
+	if _, stdout, _ := runApp(t, app, "list", "--no-size"); strings.Contains(stdout, "Size") || !strings.Contains(stdout, "codex/side") {
+		t.Errorf("list --no-size = %s", stdout)
+	}
+	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--no-size")
+	mustExit(t, constants.ExitUsage, code, stderr)
 
 	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--yes")
 	mustExit(t, constants.ExitUnsafeRefused, code, stderr)
@@ -537,7 +555,7 @@ func TestAppListAndRm(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, stdout, stderr = runApp(t, app, "list")
-	if code != constants.ExitOK || stdout != "No ChatGPT apps\n" || !strings.Contains(stderr, "kae app rm codex side") {
+	if code != constants.ExitOK || strings.Contains(stdout, "codex/side") || !strings.Contains(stderr, "kae app rm codex side") {
 		t.Errorf("list with a removal left = %d, %q, %q", code, stdout, stderr)
 	}
 	code, stdout, stderr = runApp(t, app, "rm", "codex", "side", "--yes", "--json")
@@ -545,6 +563,103 @@ func TestAppListAndRm(t *testing.T) {
 	validateReport(t, stdout, "app_rm_report")
 	if entries, err := os.ReadDir(filepath.Dir(home.dir)); err != nil || len(entries) != 0 {
 		t.Errorf("left %v, %v", entries, err)
+	}
+}
+
+// TestAppListNamesTheSharedAccountOnlyWhenItIsSure: side is the active account
+// and its login was switched to at the fixture's time.
+func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
+	const shared = 4242
+	self := os.Getpid()
+	for _, tc := range []struct {
+		name       string
+		pids       []int
+		own        bool // an app of kae's runs too
+		queryFails bool
+		started    time.Duration // of the shared app, after the switch
+		noBirth    bool
+		live       string // user of the login in the real Codex home; "" is side's
+		edit       func(*state.State)
+		running    string // "" is unknown
+		account    string
+		before     bool
+	}{
+		{name: "closed", running: "false", account: "side"},
+		{name: "closed, before any recorded switch", edit: func(st *state.State) { st.SessionAdoption = nil }, running: "false", account: "side"},
+		{name: "open since the switch", pids: []int{shared}, started: time.Second, running: "true", account: "side"},
+		{name: "open beside one of kae's", pids: []int{self, shared}, own: true, started: time.Second, running: "true", account: "side"},
+		{name: "only one of kae's is open", pids: []int{self}, own: true, running: "false", account: "side"},
+		{name: "open before the switch", pids: []int{shared}, started: -time.Second, running: "true", before: true},
+		{name: "open without a recorded switch", pids: []int{shared}, started: time.Second, edit: func(st *state.State) { st.SessionAdoption = nil }, running: "true"},
+		{name: "the recorded switch is to another account", pids: []int{shared}, started: time.Second, edit: func(st *state.State) { st.SessionAdoption.Codex.Account = "main" }, running: "true"},
+		{name: "the start cannot be read", pids: []int{shared}, noBirth: true, running: "true"},
+		{name: "two apps are not kae's", pids: []int{shared, 4243}, started: time.Second, running: "true"},
+		{name: "another login is in the real home", pids: []int{shared}, started: time.Second, live: officialQuotaFixtureOtherUser, running: "true"},
+		{name: "closed, another login is in the real home", live: officialQuotaFixtureOtherUser, running: "false"},
+		{name: "global isolated mode", edit: func(st *state.State) { st.Synced = map[string]string{constants.ToolCodex: "side"} }, running: "false"},
+		{name: "no account is selected", edit: func(st *state.State) { delete(st.Active, constants.ToolCodex) }, running: "false"},
+		{name: "the account is gone", edit: func(st *state.State) { st.Active[constants.ToolCodex] = "main"; st.SessionAdoption = nil }, running: "false"},
+		{name: "macOS does not answer", queryFails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, chatGPT := codexAppFixture(t)
+			chatGPT.pids, chatGPT.queryFails = tc.pids, tc.queryFails
+			if tc.own {
+				markCodexAppRunning(t, createTestCodexAppHome(t, app, "side").dir)
+			}
+			user := cmp.Or(tc.live, officialQuotaFixtureUser)
+			writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile), string(codexAppFixtureLogin(user, app.Now().Add(time.Hour), "live-canary")))
+			target, ok := (codex.Codex{}).CredentialLoginDigest(codexAppFixtureLogin(officialQuotaFixtureUser, app.Now(), "x"))
+			if !ok {
+				t.Fatal("the fixture login has no digest")
+			}
+			switched := app.Now()
+			if _, err := app.mutateState(func(st *state.State) {
+				st.Active[constants.ToolCodex] = "side"
+				st.SessionAdoption = &state.SessionAdoption{Codex: &state.CodexAdoptionReceipt{SwitchedAt: switched, Account: "side", TargetLogin: target}}
+				if tc.edit != nil {
+					tc.edit(st)
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			app.processBirthForTest = func(int) (string, error) {
+				if tc.noBirth {
+					return "", os.ErrNotExist
+				}
+				at := switched.Add(tc.started)
+				return fmt.Sprintf("%d.%d", at.Unix(), at.Nanosecond()/1000), nil
+			}
+			code, stdout, stderr := runApp(t, app, "list", "--json")
+			mustExit(t, constants.ExitOK, code, stderr)
+			validateReport(t, stdout, "app_list_report")
+			type wire struct {
+				SchemaVersion int               `json:"schema_version"`
+				Apps          []json.RawMessage `json:"apps"`
+				Shared        struct {
+					Tool    string `json:"tool"`
+					Running *bool  `json:"running"`
+					Account string `json:"account"`
+					Before  bool   `json:"started_before_switch"`
+				} `json:"shared"`
+			}
+			got := decodeReport[wire](t, stdout, "app_list_report").Shared
+			running := ""
+			if got.Running != nil {
+				running = strconv.FormatBool(*got.Running)
+			}
+			if got.Tool != constants.ToolCodex || running != tc.running || got.Account != tc.account || got.Before != tc.before {
+				t.Errorf("shared = %+v (running %q), want running %q, account %q, before %t", got, running, tc.running, tc.account, tc.before)
+			}
+			name := "shared (unconfirmed)"
+			if tc.account != "" {
+				name = "shared (now side)"
+			}
+			_, stdout, stderr = runApp(t, app, "list")
+			if !strings.Contains(stdout, name) || strings.Contains(stderr, "open before the last switch") != tc.before {
+				t.Errorf("text list = %q, %q", stdout, stderr)
+			}
+		})
 	}
 }
 

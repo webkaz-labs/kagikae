@@ -443,7 +443,7 @@ const helpUsage = `Usage:
                                        beside the shared one (macOS); without an
                                        account, open the shared app or bring it
                                        to the front
-  kae app list [--json]                list those ChatGPT apps
+  kae app list [--no-size] [--json]    list the shared one and those ChatGPT apps
   kae app rm codex <account> [--dry-run] [--yes] [--json]
                                        delete one with its local conversations
   kae status [-f] [--json]             status report (alias: kae s);

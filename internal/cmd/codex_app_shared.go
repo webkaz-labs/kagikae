@@ -3,9 +3,100 @@ package cmd
 import (
 	"context"
 	"slices"
+	"strconv"
+	"strings"
+	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
+
+// sharedChatGPT is what kae app list says about the shared ChatGPT app
+// (docs/CLI.md § List and remove).
+type sharedChatGPT struct {
+	Tool constants.ToolName `json:"tool"`
+	// Running is absent when kae cannot tell.
+	Running *bool `json:"running,omitempty"`
+	// Account is absent when kae cannot confirm whose login the app uses.
+	Account string `json:"account,omitempty"`
+	// StartedBeforeSwitch marks an open app that can still use the account of
+	// before the last switch.
+	StartedBeforeSwitch bool `json:"started_before_switch,omitempty"`
+}
+
+func (app *App) readSharedChatGPT(ctx context.Context, bundle string) sharedChatGPT {
+	shared := sharedChatGPT{Tool: constants.ToolCodex}
+	pids, known := app.sharedChatGPTProcesses(ctx, bundle)
+	if !known {
+		return shared
+	}
+	shared.Running = new(len(pids) > 0)
+	st, err := app.loadState()
+	if err != nil {
+		return shared
+	}
+	name := st.Active[constants.ToolCodex]
+	if _, isolated := st.Synced[constants.ToolCodex]; isolated || name == "" {
+		return shared
+	}
+	if saved, found, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, name)); err != nil || !found || saved.Name != name {
+		return shared
+	}
+	var login string // the digest of the login of the last switch to name
+	switched := time.Time{}
+	if st.SessionAdoption != nil {
+		if receipt := st.SessionAdoption.Codex; receipt != nil && receipt.Account == name {
+			login, switched = receipt.TargetLogin, receipt.SwitchedAt
+		}
+	}
+	if len(pids) > 0 {
+		started, ok := app.processStart(pids[0])
+		if len(pids) > 1 || !ok || switched.IsZero() {
+			return shared
+		}
+		if started.Before(switched) {
+			shared.StartedBeforeSwitch = true
+			return shared
+		}
+	}
+	if app.codexHomeHoldsLogin(ctx, name, login) {
+		shared.Account = name
+	}
+	return shared
+}
+
+// codexHomeHoldsLogin reports whether the login in the real Codex home is the one
+// with the digest login or, when that is empty, the saved login of codex/name.
+func (app *App) codexHomeHoldsLogin(ctx context.Context, name, login string) bool {
+	ad := codex.Codex{}
+	if login == "" {
+		login, _ = ad.CredentialLoginDigest(app.sharedCodexCapture(ctx, name))
+	}
+	payload, current := app.readCodexSharedSourceLogin(ctx)
+	if payload == nil {
+		return false
+	}
+	live, ok := ad.CredentialLoginDigest(payload)
+	return ok && live == login && current()
+}
+
+func (s sharedChatGPT) row() (name, running string) {
+	name = l10n.Sprintf("shared (unconfirmed)")
+	if s.Account != "" {
+		name = l10n.Sprintf("shared (now %s)", s.Account)
+	}
+	if s.Running == nil {
+		return name, l10n.Sprintf("unknown")
+	}
+	return name, codexAppRunningLabel(*s.Running)
+}
+
+func sharedChatGPTBeforeSwitchMessage() message {
+	return msgf("The shared ChatGPT app was open before the last switch, so it may still use the previous account. Quit it, then run kae app open codex.")
+}
 
 // sharedChatGPTProcesses is the process ids of the open ChatGPT apps that are not
 // kae's: the shared ChatGPT app. known is false when macOS does not answer, and when
@@ -51,6 +142,19 @@ func (app *App) frontSharedChatGPT(ctx context.Context, bundle string, shared []
 	}
 	after, err := app.processBirth(pid)
 	return err == nil && after == birth
+}
+
+// processStart is when pid started, from the "seconds.microseconds" that
+// runner.ProcessBirth gives on macOS.
+func (app *App) processStart(pid int) (time.Time, bool) {
+	birth, err := app.processBirth(pid)
+	if err != nil {
+		return time.Time{}, false
+	}
+	seconds, fraction, _ := strings.Cut(birth, ".")
+	s, secondsErr := strconv.ParseInt(seconds, 10, 64)
+	us, fractionErr := strconv.ParseInt(fraction, 10, 64)
+	return time.Unix(s, us*int64(time.Microsecond)), secondsErr == nil && fractionErr == nil && s > 0
 }
 
 func (app *App) processBirth(pid int) (string, error) {

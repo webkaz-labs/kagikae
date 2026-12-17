@@ -44,6 +44,9 @@ func TestValuedFlagBackend(t *testing.T) {
 		slices.Contains(valuedFlagCompletions("relogin"), "--device-code") {
 		t.Fatalf("expected --device-code to complete as a boolean flag, got %d %q", code, out)
 	}
+	if !slices.Contains(flagCompletions("app"), "--no-size") {
+		t.Fatal("app missing --no-size")
+	}
 }
 
 // Run the generated functions, not a Go reimplementation of their word parser.

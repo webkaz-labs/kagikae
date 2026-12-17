@@ -20,6 +20,7 @@ var jaFlags = map[string]string{
 	"subscription tool for quota list or pick (claude or codex)":                               "quota list または quota pick の対象ツール（claude または codex）",
 	"try the selected managed Codex file store for an expired capture (watch only)":            "保存済みの認証情報が期限切れの場合に、選択中の Codex の管理対象ファイル認証ストアを試す（watch のみ）",
 	"try the active shared Codex file for the named account's expired capture (watch only)":    "指定したアカウントの保存済み認証情報が期限切れの場合に、使用中の共有 Codex の認証ファイルを試す（watch のみ）",
+	"leave out the size of each app, which takes a walk of its files (list only)":              "アプリごとの容量（ファイルを全部調べて数える）を省く（list のみ）",
 	"include all account rows in a shared Codex local projection":                              "共有 Codex の端末内の記録と、すべてのアカウントの行を表示",
 	"include validated local or cached readings without adding provider requests (watch only)": "追加のプロバイダー取得なしでローカルまたは保存済みの記録を表示（watch のみ）",
 	"trigger a read-only JSON watch snapshot on a newline from a pipe":                         "パイプから改行を受け取ると観測結果を読み取り JSON で出力",

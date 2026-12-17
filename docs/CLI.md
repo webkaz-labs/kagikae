@@ -116,7 +116,7 @@ kae app open codex [<account>] [--dry-run] [--json]
                                      # open the ChatGPT app with another saved codex account,
                                      #   beside the shared one (macOS); without an account,
                                      #   open the shared app or bring it to the front
-kae app list [--json]                # list the ChatGPT apps kae opens
+kae app list [--no-size] [--json]    # list the shared ChatGPT app and the ones kae opens
 kae app rm codex <account> [--dry-run] [--yes] [--json]
                                      # delete that app's place, with its conversations on this Mac
 kae preservation list [--json]       # list preserved credential records
@@ -2488,8 +2488,11 @@ caller decides by it and not by the text of a message:
 | `true` | `true` | the app was open already, and macOS was asked to show its window; for the shared app beside one kae started, macOS then named it as the frontmost app |
 | `true` | `false` | the shared app is open beside one kae started, and kae could not bring its window to the front: the first entry of `warnings` says to switch to it |
 
-An open that fails, or that kae refuses, is an error report and not one of these. `kae app list` reports `apps`, and leaves
-out one whose removal is unfinished, which the text output and `kae doctor` name.
+An open that fails, or that kae refuses, is an error report and not one of these. `kae app list` reports `apps` and `shared`, and leaves
+out one whose removal is unfinished, which the text output and `kae doctor` name. `size_bytes` is
+absent with `--no-size` only. In `shared`, `running` is absent when kae cannot tell, `account`
+is absent while it is unconfirmed, and `started_before_switch` is there, as `true`, only for an
+app that was open before the last switch.
 `kae app rm` reports `removed` and `size_bytes`. No report carries a token, an email
 address or a path.
 
@@ -2518,7 +2521,8 @@ One example of each:
   "apps": [
     {"tool": "codex", "account": "side", "running": true, "login": "copy",
      "access_expires_at": "2026-12-20T01:23:45Z", "size_bytes": 188000000}
-  ]
+  ],
+  "shared": {"tool": "codex", "running": true, "account": "main"}
 }
 ```
 

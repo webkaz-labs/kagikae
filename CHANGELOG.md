@@ -8,8 +8,11 @@
   conversations and settings. `kae relogin --watch` and the automatic job keep the
   copy of an open app current when they can renew the account's shared-config login;
   otherwise `kae app open` names the deadline and the commands. `kae app list` shows
-  these apps, `kae app rm codex <account>` deletes one with its conversations on this Mac, and `kae app open codex`
-  opens the shared app, the one on the real Codex home, which the Dock may not do while another one runs, or brings it to the front. While such
+  these apps and the shared one, with its account when kae can confirm it, and
+  `--no-size` leaves out the sizes. `kae app rm codex <account>` deletes one with its
+  conversations on this Mac, and `kae app open codex` opens the shared app, the one on
+  the real Codex home, which the Dock may not do while another one runs, or brings it
+  to the front. While such
   an app runs, `kae use`, `kae add` and `kae rollback` neither quit nor relaunch
   ChatGPT and warn instead. `kae account rm` refuses an account that has an app, a
   codex command typed in a terminal inside such an app exits `10`, and `kae doctor` reports

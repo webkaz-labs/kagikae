@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"slices"
@@ -38,7 +39,7 @@ var codexAppUnsetEnv = []string{
 	"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
 }
 
-const appUsage = "app open codex [<account>] | list | rm codex <account> [flags]"
+const appUsage = "app open codex [<account>] | list [--no-size] | rm codex <account> [flags]"
 
 // cmdApp opens the ChatGPT app under a saved account beside the regular one
 // (docs/CLI.md § kae app Semantics).
@@ -55,7 +56,7 @@ func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 		}
 	case "list":
 		if len(pos) != 0 {
-			return usageLine("app list [flags]")
+			return usageLine("app list [--no-size] [flags]")
 		}
 	case "rm":
 		if len(pos) != 2 {
@@ -64,7 +65,12 @@ func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 	default:
 		return usageError("unknown app action %q", action)
 	}
-	opts, ok := parseCommon("app "+action, flags, action != "list", nil)
+	noSize := false
+	var extra func(*flag.FlagSet)
+	if action == "list" {
+		extra = func(fs *flag.FlagSet) { registerAppListFlags(fs, &noSize) }
+	}
+	opts, ok := parseCommon("app "+action, flags, action != "list", extra)
 	if !ok {
 		return constants.ExitUsage
 	}
@@ -74,7 +80,7 @@ func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
 	}
 	switch {
 	case action == "list":
-		return runAppList(ctx, app, opts)
+		return runAppList(ctx, app, opts, !noSize)
 	case action == "rm":
 		return runAppRm(ctx, app, opts, pos[1])
 	case len(pos) == 1:
@@ -451,20 +457,29 @@ type appListItem struct {
 	Running         bool               `json:"running"`
 	Login           constants.AppLogin `json:"login"`
 	AccessExpiresAt *time.Time         `json:"access_expires_at,omitempty"`
-	SizeBytes       int64              `json:"size_bytes"`
+	SizeBytes       *int64             `json:"size_bytes,omitempty"` // absent with --no-size
 }
 
 type appListReport struct {
 	SchemaVersion int                            `json:"schema_version"`
 	Apps          reportschema.List[appListItem] `json:"apps"`
+	Shared        sharedChatGPT                  `json:"shared"`
 }
 
-func runAppList(ctx context.Context, app *App, opts commonOpts) int {
+func registerAppListFlags(fs *flag.FlagSet, noSize *bool) {
+	fs.BoolVar(noSize, "no-size", false, "leave out the size of each app, which takes a walk of its files (list only)")
+}
+
+func runAppList(ctx context.Context, app *App, opts commonOpts, sizes bool) int {
+	bundle, err := app.chatGPTBundle()
+	if err != nil {
+		return finish(opts, err)
+	}
 	homes, err := app.codexAppHomes(ctx)
 	if err != nil {
 		return finish(opts, err)
 	}
-	report := appListReport{SchemaVersion: constants.SchemaVersion, Apps: []appListItem{}}
+	report := appListReport{SchemaVersion: constants.SchemaVersion, Apps: []appListItem{}, Shared: app.readSharedChatGPT(ctx, bundle)}
 	for _, home := range homes {
 		if home.removing() {
 			if opts.Format != formatJSON {
@@ -476,7 +491,10 @@ func runAppList(ctx context.Context, app *App, opts commonOpts) int {
 		auth := app.codexAppAuthOf(ctx, home)
 		item := appListItem{
 			Tool: constants.ToolCodex, Account: home.record.Account, Running: running,
-			Login: auth.state, SizeBytes: codexAppSize(home.dir),
+			Login: auth.state,
+		}
+		if sizes {
+			item.SizeBytes = new(codexAppSize(home.dir))
 		}
 		if !auth.expires.IsZero() {
 			item.AccessExpiresAt = &auth.expires
@@ -487,23 +505,29 @@ func runAppList(ctx context.Context, app *App, opts commonOpts) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
-	if len(report.Apps) == 0 {
-		reportf("No ChatGPT apps")
-		return constants.ExitOK
-	}
-	rows := [][]string{}
+	headers := []string{l10n.Sprintf("Account"), l10n.Sprintf("App"), l10n.Sprintf("Login"), l10n.Sprintf("Login works until")}
+	name, running := report.Shared.row()
+	rows := [][]string{{name, running, "-", "-"}}
 	for _, item := range report.Apps {
 		deadline := "-"
 		if item.AccessExpiresAt != nil {
 			deadline = localMinute(*item.AccessExpiresAt)
 		}
 		rows = append(rows, []string{
-			constants.ToolCodex + "/" + item.Account, codexAppRunningLabel(item.Running), codexAppLoginLabel(item.Login), deadline, formatMegabytes(item.SizeBytes),
+			constants.ToolCodex + "/" + item.Account, codexAppRunningLabel(item.Running), codexAppLoginLabel(item.Login), deadline,
 		})
 	}
-	printTable([]string{
-		l10n.Sprintf("Account"), l10n.Sprintf("App"), l10n.Sprintf("Login"), l10n.Sprintf("Login works until"), l10n.Sprintf("Size"),
-	}, rows, colorEnabled(opts.NoColor))
+	if sizes {
+		headers = append(headers, l10n.Sprintf("Size"))
+		rows[0] = append(rows[0], "-")
+		for i, item := range report.Apps {
+			rows[i+1] = append(rows[i+1], formatMegabytes(*item.SizeBytes))
+		}
+	}
+	printTable(headers, rows, colorEnabled(opts.NoColor))
+	if report.Shared.StartedBeforeSwitch {
+		warnMessage(sharedChatGPTBeforeSwitchMessage())
+	}
 	return constants.ExitOK
 }
 

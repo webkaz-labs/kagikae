@@ -247,8 +247,7 @@
         "tool",
         "account",
         "running",
-        "login",
-        "size_bytes"
+        "login"
       ],
       "properties": {
         "tool": {
@@ -273,7 +272,29 @@
           "$ref": "#/$defs/timestamp"
         },
         "size_bytes": {
-          "type": "integer"
+          "type": "integer",
+          "description": "absent with --no-size"
+        }
+      }
+    },
+    "app_list_shared": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "account": {
+          "type": "string"
+        },
+        "started_before_switch": {
+          "type": "boolean"
         }
       }
     },
@@ -283,7 +304,8 @@
       "additionalProperties": false,
       "required": [
         "schema_version",
-        "apps"
+        "apps",
+        "shared"
       ],
       "properties": {
         "schema_version": {
@@ -294,6 +316,9 @@
           "items": {
             "$ref": "#/$defs/app_list_item"
           }
+        },
+        "shared": {
+          "$ref": "#/$defs/app_list_shared"
         }
       }
     },

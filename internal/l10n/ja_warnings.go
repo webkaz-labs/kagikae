@@ -392,6 +392,8 @@ var jaWarnings = map[string]string{
 	// codex_app_watch.go.
 	"kae could not check the logins of the ChatGPT apps it opened: %v": "kae が開いた ChatGPT アプリのログインを確認できませんでした: %v。",
 	"kae did not renew the login of the ChatGPT app of codex/%s: %v":   "codex/%s の ChatGPT アプリのログインを更新しませんでした。%v",
+	// codex_app_shared.go.
+	"The shared ChatGPT app was open before the last switch, so it may still use the previous account. Quit it, then run kae app open codex.": "共通の ChatGPT アプリは前回の切り替えより前から開いているため、前のアカウントのままの場合があります。終了してから kae app open codex を実行してください。",
 	// codex_app.go.
 	"Another ChatGPT app is open. While an app update is waiting, quitting one app can quit the other too, so finish the work in both first. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.": "別の ChatGPT アプリも起動中です。アプリの更新が待機中のときは、片方を終了するともう片方も終了することがあるので、先に両方の作業を終えてください。Computer Use の操作が別のアプリ側で行われ、メニューバーに「使用を停止」が残ることがあります（openai/codex#67064）。Computer Use は 1 つのアプリでだけ使ってください。",
 	"This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable":                                                                                                                                             "このログインは %s までアプリで使えます。認証の自動更新がオフのため、kae はこのログインを更新しません。オンにするには kae relogin --automatic enable を実行してください。",

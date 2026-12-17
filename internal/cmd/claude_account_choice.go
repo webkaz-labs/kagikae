@@ -69,7 +69,7 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 	}
 	reportOnly := opts.DryRun || opts.Force || opts.ResidentHook
 	offer = offer && !reportOnly && opts.Format != formatJSON && app.canPrompt()
-	registry := app.readSwitchClaudeRegistry()
+	registry, registryState := app.readSwitchClaudeRegistry()
 	sessions := app.realHomeClaudeSessions(registry.Sessions)
 	if len(sessions) == 0 && !offer && (registry.Missing || registry.Complete()) {
 		return nil, nil
@@ -90,7 +90,7 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 		return nil, nil
 	}
 	in, known := newClaudeChoiceInput(targets[i].Account, target, app.claudeConversationOwners(sessions))
-	in.registry = claudeRegistryStateOf(registry)
+	in.registry = registryState
 	// Both are read again after the question wrote approvals.
 	approvals := func() claudeadapter.AccountMoveApprovals { return claudeadapter.ReadAccountMoveApprovals(spec.Target) }
 	parties := func() []claudeAccountParty {
@@ -373,7 +373,9 @@ func (choice *claudeAccountChoice) warnings() []message {
 	if choice.Registry.UnreadableRecords {
 		out = append(out, msgf("could not read the registry record of a running Claude session, so its conversation was not checked"))
 	}
-	if choice.Registry.State == constants.SessionUnavailable {
+	if choice.Registry.ownConfigDir {
+		out = append(out, msgf("open Claude conversations that use your own CLAUDE_CONFIG_DIR were not checked; kae can check only those under ~/.claude"))
+	} else if choice.Registry.State == constants.SessionUnavailable {
 		out = append(out, msgf("could not read Claude's session registry, so open Claude conversations were not checked"))
 	} else if choice.Registry.Truncated {
 		out = append(out, msgf("more Claude sessions are running than kae reads, so some open conversations were not checked"))

@@ -778,7 +778,8 @@ because an isolated switch reaches none of these conversations.
   `CLAUDE_CONFIG_DIR` set to another directory than `~/.claude`, the switch edits
   that directory's configuration while kae reads the registry and the transcripts
   under `~/.claude`: kae checks no conversation, reports the registry as
-  `unavailable`, warns and switches. Off macOS kae cannot match
+  `unavailable`, warns that the conversations of that directory were not checked,
+  and switches. Off macOS kae cannot match
   the registry's processes; JSON reports `unsupported` without a warning.
 - **The same account is never checked.** When the live login already is the
   target's account and organization, kae reads no conversation. A conversation
@@ -2053,7 +2054,9 @@ candidates**); `kae accounts` rows do not. When a switch to a listed account may
 stop a conversation, or kae cannot tell, human output adds the count of every
 Claude account below the accounts table: the number, `N or more` when some
 conversations could not be checked, or `not known`, with the command that writes
-the approvals where one exists. Otherwise it adds nothing. Off macOS kae cannot
+the approvals where one exists. Otherwise it adds nothing. With the user's own
+`CLAUDE_CONFIG_DIR` no count is known, and one line says so instead of a row per
+account; JSON keeps `account_choice` on each row. Off macOS kae cannot
 match the session registry's processes: the row's `registry` has the state
 `unsupported` with no `conversations`, and human output says nothing.
 

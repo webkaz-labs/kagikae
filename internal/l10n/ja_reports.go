@@ -582,12 +582,13 @@ var jaReports = map[string]string{
 
 	// kae use's check of open Claude conversations and the counts beside switch
 	// candidates (internal/cmd/claude_account_choice.go, claude_candidate_choice.go).
-	"Open Claude conversations that may stop at Claude's account choice after kae use claude <account>:": "kae use claude <account> の後に Claude のアカウント選択で止まる可能性がある、開いている会話の件数:",
-	"  %s: %s (different organizations; approvals: %s)":                                                  "  %s: %s（組織が異なる、許可の書き込み: %s）",
-	"  %s: %s (different organizations)":                                                                 "  %s: %s（組織が異なる）",
-	"  %s: %s (approvals: %s)":                                                                           "  %s: %s（許可の書き込み: %s）",
-	"%d or more":                                                                                         "%d 以上",
-	"not known":                                                                                          "不明",
+	"Open Claude conversations that may stop at Claude's account choice after kae use claude <account>:":                                                                                 "kae use claude <account> の後に Claude のアカウント選択で止まる可能性がある、開いている会話の件数:",
+	"Open Claude conversations that use your own CLAUDE_CONFIG_DIR cannot be checked, so kae does not know how many may stop at Claude's account choice after kae use claude <account>.": "自分で設定した CLAUDE_CONFIG_DIR を使う Claude の会話は確認できないため、kae use claude <account> の後に Claude のアカウント選択で止まる可能性がある件数は分かりません。",
+	"  %s: %s (different organizations; approvals: %s)":                                                                                                                                  "  %s: %s（組織が異なる、許可の書き込み: %s）",
+	"  %s: %s (different organizations)": "  %s: %s（組織が異なる）",
+	"  %s: %s (approvals: %s)":           "  %s: %s（許可の書き込み: %s）",
+	"%d or more":                         "%d 以上",
+	"not known":                          "不明",
 	"The approvals command covers every other pair of registered accounts too.":           "許可のコマンドは、ほかの登録済みアカウントの組の分も書き込みます。",
 	"1 open Claude conversation may stop at Claude's account choice after this switch.":   "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります。",
 	"%d open Claude conversations may stop at Claude's account choice after this switch.": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります。",

@@ -55,13 +55,13 @@ func (app *App) claudeCandidateChoices(ctx context.Context, names []string) map[
 	if len(names) == 0 {
 		return nil
 	}
-	registry := app.readSwitchClaudeRegistry()
+	registry, registryState := app.readSwitchClaudeRegistry()
 	registryRead := registry.Missing || registry.Complete()
 	sessions := app.realHomeClaudeSessions(registry.Sessions)
 	out := make(map[string]*claudeCandidateChoice, len(names))
 	withoutOwners := func(name string, unknown int, registryRead bool) {
 		out[name] = newClaudeCandidateChoice(&claudeAccountChoice{
-			Unknown: unknown, Registry: claudeRegistryStateOf(registry), Pairs: []accountChoicePair{},
+			Unknown: unknown, Registry: registryState, Pairs: []accountChoicePair{},
 		}, registryRead)
 	}
 	if len(sessions) == 0 && (registryRead || registry.State == constants.SessionUnsupported) {
@@ -103,7 +103,7 @@ func (app *App) claudeCandidateChoices(ctx context.Context, names []string) map[
 			continue
 		}
 		in, _ := newClaudeChoiceInput(name, identities[i], owners)
-		in.registry = claudeRegistryStateOf(registry)
+		in.registry = registryState
 		out[name] = newClaudeCandidateChoice(judgeClaudeAccountChoice(in, approvals, parties), registryRead)
 	}
 	return out
@@ -181,16 +181,18 @@ func (choice *claudeCandidateChoice) countText() string {
 
 // printClaudeCandidateChoices follows an account table with the counts when a
 // switch to a listed account may stop a conversation or kae cannot tell. Off
-// macOS, where kae cannot match the registry, only JSON says so.
+// macOS, where kae cannot match the registry, only JSON says so. With the user's
+// own CLAUDE_CONFIG_DIR no count is known, so one line gives the reason.
 func printClaudeCandidateChoices(items []accountItem) {
 	var rows []string
-	report, approve := false, false
+	report, approve, ownConfigDir := false, false, false
 	for _, item := range items {
 		choice := item.AccountChoice
 		if choice == nil || choice.Registry.State == constants.SessionUnsupported {
 			continue
 		}
 		report = report || choice.unchecked || *choice.Conversations > 0
+		ownConfigDir = ownConfigDir || choice.Registry.ownConfigDir
 		command := strings.Join(choice.ApproveCommand, " ")
 		approve = approve || command != ""
 		cross := slices.ContainsFunc(choice.Pairs, func(p accountChoicePair) bool { return p.CrossOrganization })
@@ -209,6 +211,10 @@ func printClaudeCandidateChoices(items []accountItem) {
 		return
 	}
 	fmt.Println()
+	if ownConfigDir {
+		reportf("Open Claude conversations that use your own CLAUDE_CONFIG_DIR cannot be checked, so kae does not know how many may stop at Claude's account choice after kae use claude <account>.")
+		return
+	}
 	reportf("Open Claude conversations that may stop at Claude's account choice after kae use claude <account>:")
 	for _, row := range rows {
 		fmt.Println(row)

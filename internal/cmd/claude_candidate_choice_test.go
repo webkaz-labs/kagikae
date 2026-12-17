@@ -338,7 +338,9 @@ func TestLsTextShowsClaudeStopCounts(t *testing.T) {
 		sessions []choiceSession
 		arrange  func(*testing.T, *App, string)
 		japanese bool
-		want     string
+		// only is whether no account's count is listed.
+		only bool
+		want string
 	}{
 		{name: "nothing open"},
 		{name: "unsupported platform", arrange: unreadableRegistry(claudeadapter.RegistryReading{State: constants.SessionUnsupported})},
@@ -358,6 +360,8 @@ func TestLsTextShowsClaudeStopCounts(t *testing.T) {
 				"  alt: 1（許可の書き込み: kae approve claude）\n  beta: 不明\n  main: 0\n" +
 				"  side: 1（組織が異なる、許可の書き込み: kae approve claude --cross-organization）\n",
 		},
+		{name: "the user's own CLAUDE_CONFIG_DIR", sessions: []choiceSession{{owner: "main"}}, arrange: ownClaudeConfigDir, only: true, want: "\nOpen Claude conversations that use your own CLAUDE_CONFIG_DIR cannot be checked, so kae does not know how many may stop at Claude's account choice after kae use claude <account>.\n\n"},
+		{name: "the user's own CLAUDE_CONFIG_DIR in Japanese", arrange: ownClaudeConfigDir, japanese: true, only: true, want: "\n自分で設定した CLAUDE_CONFIG_DIR を使う Claude の会話は確認できないため、kae use claude <account> の後に Claude のアカウント選択で止まる可能性がある件数は分かりません。\n\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.japanese {
@@ -378,6 +382,9 @@ func TestLsTextShowsClaudeStopCounts(t *testing.T) {
 			}
 			if tc.want == "" && strings.Contains(out, "Open Claude conversations") || !strings.Contains(out, tc.want) {
 				t.Errorf("output:\n%s\nwant:\n%s", out, tc.want)
+			}
+			if tc.only && strings.Contains(out, "  alt: ") {
+				t.Errorf("output lists the accounts:\n%s", out)
 			}
 		})
 	}

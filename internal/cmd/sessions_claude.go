@@ -27,6 +27,9 @@ type claudeRegistryState struct {
 	Truncated bool   `json:"truncated"`
 	// UnreadableRecords is whether a live process's record could not be read.
 	UnreadableRecords bool `json:"unreadable_records,omitempty"`
+	// ownConfigDir is an unavailable state that the user's own CLAUDE_CONFIG_DIR
+	// causes (readSwitchClaudeRegistry); text then says so.
+	ownConfigDir bool
 }
 
 func claudeRegistryStateOf(r claudeadapter.RegistryReading) claudeRegistryState {
@@ -61,13 +64,16 @@ func (app *App) readClaudeRegistry() claudeadapter.RegistryReading {
 // switch may reach. It is unavailable when the user's own CLAUDE_CONFIG_DIR
 // puts the configuration the switch edits elsewhere than the registry and the
 // transcripts kae reads: the running sessions are then not the ones it reaches.
-func (app *App) readSwitchClaudeRegistry() claudeadapter.RegistryReading {
+func (app *App) readSwitchClaudeRegistry() (claudeadapter.RegistryReading, claudeRegistryState) {
 	registry := app.readClaudeRegistry()
 	if registry.State != constants.SessionUnsupported &&
 		!samePath((claudeadapter.Claude{}).UsageHome(app.realHomeEnv()), filepath.Join(app.Env.Home, ".claude")) {
-		return claudeadapter.RegistryReading{State: constants.SessionUnavailable}
+		registry = claudeadapter.RegistryReading{State: constants.SessionUnavailable}
+		state := claudeRegistryStateOf(registry)
+		state.ownConfigDir = true
+		return registry, state
 	}
-	return registry
+	return registry, claudeRegistryStateOf(registry)
 }
 
 // runClaudeSessions connects to nothing, starts no process and reads no

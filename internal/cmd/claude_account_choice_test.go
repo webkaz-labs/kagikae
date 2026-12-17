@@ -269,6 +269,33 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 	}
 }
 
+// With the user's own CLAUDE_CONFIG_DIR the warning names that cause, not a
+// registry kae could not read: the report can count its running sessions.
+func TestUseClaudeNamesTheUsersOwnConfigDir(t *testing.T) {
+	for _, tc := range []struct {
+		name, want, registry string
+		japanese             bool
+	}{
+		{name: "English", want: "open Claude conversations that use your own CLAUDE_CONFIG_DIR were not checked; kae can check only those under ~/.claude", registry: "could not read Claude's session registry"},
+		{name: "Japanese", want: "自分で設定した CLAUDE_CONFIG_DIR を使う Claude の会話は確認していません。kae が確認できるのは ~/.claude の会話だけです", registry: "セッション登録を読み取れない", japanese: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.japanese {
+				l10ntest.UseJapanese(t)
+			}
+			app, configFile := choiceApp(t, choiceSession{owner: "main"})
+			ownClaudeConfigDir(t, app, configFile)
+			code, out, stderr := captureBoth(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "alt")
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if text := out + stderr; !strings.Contains(text, tc.want) || strings.Contains(text, tc.registry) {
+				t.Errorf("output:\n%s\nwant %q", text, tc.want)
+			}
+		})
+	}
+}
+
 // A target whose saved login names no organization judges nothing. No switch
 // reaches this: its managed login is refused first.
 func TestAccountChoiceOfATargetWithoutAnOrganization(t *testing.T) {

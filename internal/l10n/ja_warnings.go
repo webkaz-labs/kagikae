@@ -459,5 +459,6 @@ var jaWarnings = map[string]string{
 	"could not tell whether %d open Claude conversations would stop at Claude's account choice after this switch":                                                     "開いている Claude の会話 %d 件は、切替の後に Claude のアカウント選択で止まるかどうか分かりません",
 	"could not read the registry record of a running Claude session, so its conversation was not checked":                                                             "起動中の Claude のセッションの登録を 1 件以上読み取れないため、その会話は確認していません",
 	"could not read Claude's session registry, so open Claude conversations were not checked":                                                                         "Claude のセッション登録を読み取れないため、開いている Claude の会話は確認していません",
+	"open Claude conversations that use your own CLAUDE_CONFIG_DIR were not checked; kae can check only those under ~/.claude":                                        "自分で設定した CLAUDE_CONFIG_DIR を使う Claude の会話は確認していません。kae が確認できるのは ~/.claude の会話だけです",
 	"more Claude sessions are running than kae reads, so some open conversations were not checked":                                                                    "起動中の Claude のセッションが kae の読み取る上限より多いため、一部の会話は確認していません",
 }

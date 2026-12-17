@@ -305,7 +305,7 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 	}
 }
 
-func TestCodexAppConfigIsCopiedForTheUsersChangesOnly(t *testing.T) {
+func TestWhatCountsAsAChangeOfCodexAppSettings(t *testing.T) {
 	const version = "BROWSER_USE_CODEX_APP_VERSION = \"1\"\n"
 	base := strings.Replace(codexAppFixtureConfig, "NODE_OPTIONS", version+"NODE_OPTIONS", 1) +
 		"\n[projects.\"/home-of-user/code/main-app\"]\ntrust_level = \"trusted\"\n"
@@ -319,6 +319,7 @@ func TestCodexAppConfigIsCopiedForTheUsersChangesOnly(t *testing.T) {
 		return strings.NewReplacer(pairs...).Replace(base)
 	}
 	const bundled = "[marketplaces.openai-bundled]\nsource_type = \"local\"\nsource = \"/home-of-user/.codex/.tmp/bundled-marketplaces/openai-bundled\"\n"
+	// Each row is checked from base to config and back.
 	for _, tc := range []struct {
 		name, config string
 		want         constants.AppConfigWrite
@@ -328,22 +329,21 @@ func TestCodexAppConfigIsCopiedForTheUsersChangesOnly(t *testing.T) {
 		{"paths and trust of node_repl", replaced("/.codex/code", "/.codex/code-2", "\"service\"", "\"service-2\"", "CODEX_HOME = \"/home-of-user/.codex\"\n", ""), constants.AppConfigKept},
 		{"bundled marketplace", replaced("bundled-marketplaces/openai-bundled", "bundled-marketplaces/openai-bundled-2"), constants.AppConfigKept},
 		{"bundled marketplace gone", replaced(bundled, ""), constants.AppConfigKept},
-		{"trust of a project", replaced("\"trusted\"", "\"untrusted\""), constants.AppConfigKept},
 		{"a project trusted", base + "\n[projects.\"/home-of-user/code/side-project\"]\ntrust_level = \"trusted\"\n", constants.AppConfigKept},
 		{"no project left", replaced("[projects.\"/home-of-user/code/main-app\"]\ntrust_level = \"trusted\"\n", ""), constants.AppConfigKept},
 		{"comments, spacing and quotes", "\xef\xbb\xbf# new\n" + replaced("# my settings\n", "", "model = \"fixture-model\"", "model   =   'fixture-model'"), constants.AppConfigKept},
 		{"order", replaced("model = \"fixture-model\"\n", "", "sqlite_home = \"/home-of-user/databases\"\n", "sqlite_home = \"/home-of-user/databases\"\nmodel = \"fixture-model\"\n"), constants.AppConfigKept},
 
-		{"model", replaced("fixture-model", "fixture-model-2"), constants.AppConfigCopied},
-		{"approval", "approval_policy = \"never\"\n" + base, constants.AppConfigCopied},
-		{"sandbox", "sandbox_mode = \"read-only\"\n" + base, constants.AppConfigCopied},
+		{"a project from trusted to untrusted and back", replaced("\"trusted\"", "\"untrusted\""), constants.AppConfigCopied},
+		{"an untrusted project added", base + "\n[projects.\"/home-of-user/code/side-project\"]\ntrust_level = \"untrusted\"\n", constants.AppConfigCopied},
+		{"a top-level setting", replaced("fixture-model", "fixture-model-2"), constants.AppConfigCopied},
 		{"the user's own notify", replaced("/home-of-user/.codex/computer-use/Notifier.app/Contents/MacOS/notifier", "/usr/local/bin/my-notify"), constants.AppConfigCopied},
 		{"the user's own MCP server", replaced("CODEX_HOME = \"/kept\"", "BROWSER_USE_CODEX_APP_VERSION = \"1\""), constants.AppConfigCopied},
 		{"another variable of node_repl", replaced("--kept", "--changed"), constants.AppConfigCopied},
 		{"the user's own marketplace", replaced("/home-of-user/plugins", "/home-of-user/plugins-2"), constants.AppConfigCopied},
 		{"another setting of a project", base + "note = \"mine\"\n", constants.AppConfigCopied},
 		{"a number in place of its text", base + "\n[added]\nby = 1\n", constants.AppConfigCopied},
-		{"a server list of tables", base + "\n[[added.hooks]]\nrun = \"x\"\n", constants.AppConfigCopied},
+		{"a list of tables added", base + "\n[[added.hooks]]\nrun = \"x\"\n", constants.AppConfigCopied},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -365,12 +365,14 @@ func TestCodexAppConfigIsCopiedForTheUsersChangesOnly(t *testing.T) {
 			}
 			prepare(base)
 			const changed = "\n[app]\nwrote = true\n"
-			writeFile(t, private, readFile(t, private)+changed)
-			if got := prepare(tc.config); got != tc.want {
-				t.Fatalf("settings %s, want %s", got, tc.want)
-			}
-			if left := strings.Contains(readFile(t, private), changed); left != (tc.want == constants.AppConfigKept) {
-				t.Errorf("the app's own change left = %t", left)
+			for _, step := range []struct{ name, config string }{{"to the row", tc.config}, {"back to base", base}} {
+				writeFile(t, private, readFile(t, private)+changed)
+				if got := prepare(step.config); got != tc.want {
+					t.Errorf("%s: settings %s, want %s", step.name, got, tc.want)
+				}
+				if left := strings.Contains(readFile(t, private), changed); left != (tc.want == constants.AppConfigKept) {
+					t.Errorf("%s: the app's own change left = %t", step.name, left)
+				}
 			}
 		})
 	}

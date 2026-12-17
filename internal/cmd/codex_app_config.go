@@ -77,7 +77,9 @@ func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, err
 // codexAppConfig, that a user changes. A new copy drops what the user changed inside
 // the app, so spelling and order do not count, and neither do two settings that
 // tools were seen to write in the user's file: the app version that the regular app
-// gives its node_repl server, and the trust of a project. Both are still copied.
+// gives its node_repl server, and trust_level = "trusted" of a project. Both are still
+// copied. Any other trust_level counts: a project the user stops trusting must reach
+// the app at its next open. A deleted "trusted" does not, as a tool may have deleted it.
 func codexAppConfigDigest(content []byte) (string, error) {
 	var config map[string]any
 	if _, err := toml.Decode(string(content), &config); err != nil {
@@ -85,8 +87,10 @@ func codexAppConfigDigest(content []byte) (string, error) {
 	}
 	dropTOMLValue(config, "mcp_servers", "node_repl", "env", "BROWSER_USE_CODEX_APP_VERSION")
 	if projects, ok := config["projects"].(map[string]any); ok {
-		for name := range projects {
-			dropTOMLValue(config, "projects", name, "trust_level")
+		for name, project := range projects {
+			if settings, ok := project.(map[string]any); ok && settings["trust_level"] == "trusted" {
+				dropTOMLValue(config, "projects", name, "trust_level")
+			}
 		}
 	}
 	settings, err := toml.Marshal(config)
@@ -99,13 +103,15 @@ func codexAppConfigDigest(content []byte) (string, error) {
 
 // dropTOMLValue removes the value at path and the tables it leaves empty.
 func dropTOMLValue(table map[string]any, path ...string) {
-	if below, ok := table[path[0]].(map[string]any); ok && len(path) > 1 {
+	if len(path) > 1 {
+		below, ok := table[path[0]].(map[string]any)
+		if !ok {
+			return
+		}
 		dropTOMLValue(below, path[1:]...)
 		if len(below) > 0 {
 			return
 		}
-	} else if len(path) > 1 {
-		return
 	}
 	delete(table, path[0])
 }

@@ -34,6 +34,28 @@ const codexTopicSchema = `{
   "additionalProperties": false
 }`
 
+// runStdin is the runner that leaves the process to finish a login renewal
+// (docs/SECURITY.md § Concurrency) unless a test supplies another.
+func (e CodexExecutor) runStdin() runner.StdinRun {
+	if e.Run != nil {
+		return e.Run
+	}
+	return runner.StdinCommandRenewal
+}
+
+// removeWhenSettled removes dir at once, or after a process that outlived its
+// request has exited when settled is non-nil: the process may still use it.
+func removeWhenSettled(dir string, settled <-chan struct{}) {
+	if settled == nil {
+		removeRoot(dir)
+		return
+	}
+	go func() {
+		<-settled
+		removeRoot(dir)
+	}()
+}
+
 // SummarizeFictional runs the signed-in Codex CLI for explicitly requested
 // fictional operations. Codex owns the login and the upstream request.
 func (e CodexExecutor) SummarizeFictional(ctx context.Context, operations []Operation) Result {
@@ -63,11 +85,12 @@ func (e CodexExecutor) SummarizeFictional(ctx context.Context, operations []Oper
 	if err != nil || !filepath.IsAbs(home) || !filepath.IsAbs(codexHome) || e.Binary == "" {
 		return failure(AvailabilityUnavailable, ReasonHelperUnavailable)
 	}
-	root, err := os.MkdirTemp("", "kagikae-luna-")
+	root, err := newRoot("", "kagikae-luna-")
 	if err != nil {
 		return failure(AvailabilityError, ReasonHelperFailed)
 	}
-	defer os.RemoveAll(root)
+	var settled <-chan struct{}
+	defer func() { removeWhenSettled(root, settled) }()
 	work := filepath.Join(root, "work")
 	schema := filepath.Join(root, "summary.json")
 	if os.Mkdir(work, 0o700) != nil || os.WriteFile(schema, []byte(codexTopicSchema), 0o600) != nil {
@@ -100,10 +123,7 @@ func (e CodexExecutor) SummarizeFictional(ctx context.Context, operations []Oper
 			"-c", "agents.enabled=false", "-c", `web_search="disabled"`, "-",
 		},
 	}
-	run := e.Run
-	if run == nil {
-		run = runner.StdinCommand
-	}
-	out, err := run(ctx, request)
+	out, err := e.runStdin()(ctx, request)
+	settled = out.Settled
 	return decodeProcessResult(ctx, input, out, err)
 }

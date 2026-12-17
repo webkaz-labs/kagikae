@@ -14,8 +14,18 @@
   ChatGPT and warn instead. `kae account rm` refuses an account that has an app, a
   codex command typed in a terminal inside such an app exits `10`, and `kae doctor` reports
   `chatgpt_app`.
+- Canceling or timing out an AI task label in the Desktop Luna trials no longer
+  ends Codex in the middle of a login renewal, which could sign the account out.
+  The trial reports at once, but generation goes on in the background and can use
+  quota: Codex gets up to five minutes from its start to finish,
+  and a second request waits for it. After the app quits, nothing enforces that
+  limit. The guarded Luna pilot still cannot save a renewal.
 - A codex capture no longer replaces a saved login that can be renewed with one that
   has no refresh token. It exits `10` and keeps the saved login.
+- The menu-bar app chooses a project with **Choose folder** in the system's folder
+  dialog. A folder with no binding of its own shows whether a newly started Claude or
+  Codex uses the binding of a folder above, with a button that goes there, or the
+  global selection. Another spelling of a bound folder shows the recorded binding.
 - The note after Ctrl-C in `kae relogin --watch` says that Codex usually finishes
   within two minutes; it can take longer.
 - Removed: `kae mise shared-login`, `kae completion <shell> --shared-login` and

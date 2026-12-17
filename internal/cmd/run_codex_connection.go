@@ -40,6 +40,12 @@ func (app *App) codexConnectionScope(name string) runner.CodexConnectionScope {
 	return runner.CodexConnectionScope{LockDir: app.Paths.LocksDir(), Account: name, Home: app.codexSharedRunHome(name)}
 }
 
+// codexRunCopyScope is where a Codex on a login copy of name is recorded. It does
+// not use the login that codexConnectionScope is about.
+func (app *App) codexRunCopyScope(name string) runner.CodexConnectionScope {
+	return runner.CodexConnectionScope{LockDir: app.Paths.LocksDir(), Account: name, Home: app.codexRunCopyHome(name)}
+}
+
 func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, name string, pid int, threadID string) int {
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
@@ -63,11 +69,13 @@ func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, n
 	if report.Thread != nil {
 		queryPID = 0
 	}
-	connections, err := observeCodexConnections(scope, queryPID)
-	if err != nil {
-		return finish(opts, l10n.Errorf("could not read the running Codex connections"))
+	for _, scope := range []runner.CodexConnectionScope{scope, app.codexRunCopyScope(name)} {
+		connections, err := observeCodexConnections(scope, queryPID)
+		if err != nil {
+			return finish(opts, l10n.Errorf("could not read the running Codex connections"))
+		}
+		report.addConnections(connections, pid)
 	}
-	report.addConnections(connections, pid)
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}

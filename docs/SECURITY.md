@@ -668,7 +668,9 @@ credential check can invoke the configured Keychain or libsecret helper. For an
 account whose `relogin_warning_store` is `managed_login`, they also check the
 selected managed login's deadline observation from local metadata, as
 `kae ls` does; the login itself is not read. That check starts kae's own
-bounded child process, which reads only the login item's attributes.
+bounded child process, which reads only the login item's attributes. A Claude
+pick also counts the open conversations a switch may stop (§ Claude conversation
+owner and account-move approvals).
 
 `kae quota list --account` reads the explicitly named account's registration
 and selects its entries from the saved quota caches. It uses responses tied
@@ -852,6 +854,12 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
 - App homes of `kae app` (`apps/codex/<id>/`) are created `0700` and treated as
   credential-bearing; `auth.json`, `config.toml` and `app.json` in them are written `0600`,
   and `doctor` reports one that others can reach (`chatgpt_app`).
+- The home of a further Codex of an account (`apps/codex-run/<account>/`) is created `0700`
+  and treated as credential-bearing. `auth.json` in it is written `0600` and has no refresh
+  token; the access token is live until it expires. Its settings are links to what a direct
+  launch of the account reads, checked as for that launch, so a copy never runs with a looser
+  sandbox or approval setting. kae refuses to launch on a home that others can reach
+  ([CLI.md](CLI.md) § A second Codex on one account).
 - Where the tool namespaces its keychain item at all (claude on macOS), a bound
   directory's credential is written to an **item rather than to a file**, and any
   superseded plaintext copy is removed. Both halves are conditional on the write actually
@@ -1074,6 +1082,36 @@ has not exited five minutes after its start is stopped, so that it cannot hold
 the account forever. The guard of a shared App Server sends `SIGTERM` once the last
 client has left and allows it a minute before `SIGKILL`.
 
+The Desktop Luna trials (`codex exec` in `desktop/internal/topic`) follow the
+same rule without that guard: the guard is a mode of the kae binary and holds
+kae's leases, and the Desktop module has neither. Desktop cannot tell whether
+the process is renewing, so it assumes it may be. When the 85-second deadline
+passes or the user cancels, the request reports the outcome at once and Desktop
+sends the process no signal. Generation goes on in the background and can use
+quota. The process reads its prompt from an unlinked file and writes to
+unlinked files rather than pipes, so it does not depend on the app staying
+open, and it runs in its own process group. It is killed with its group only
+five minutes after Codex started, the limit the kae guard uses, which is far
+past the 45 seconds Codex gives the provider. A root-module test keeps the
+limit equal to the CLI's and longer than twice the answer time it allows. A renewal that begins
+close to that limit, or a retry after a failed answer, can still be cut. The
+private work directory stays while the process runs, and the next trial
+removes work directories that earlier runs left for over 15 minutes, except
+ones this app process still uses. A directory left by a process that outlived
+an app that quit stays until a later trial sweeps it.
+One process runs at a time inside the running app, because a second client
+would renew with the refresh token the first may have just replaced; a later
+request waits for the earlier process to exit, within its own deadline, and can
+time out while it waits. The limit is per app process: after the app quits and
+starts again, a new trial can run beside a process the earlier app left, and
+nothing enforces the five minutes for it.
+
+The guarded Luna trial is different: its sandbox denies writes to the login
+file, so waiting does not let a renewal be saved, and a renewal that begins
+there loses the login. It exists only in a build that links the verified
+guard digest, never in the regular app. Use it only with a login that is not
+about to expire.
+
 These limits do not cover every loss. A shared server still running a turn
 after that minute is killed, whether or not the turn is renewing the login.
 A shared server that never publishes its listener gets `SIGTERM` after five
@@ -1244,7 +1282,7 @@ with `open` and never quits one.
   Accessibility nor the Automation permission; kae asks for none, and does not fall back to
   a way that would.
 - The login in an app home is a copy without a refresh token
-  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies of the ChatGPT app), a
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies), a
   file of mode `0600`. The access token in it is live until it expires, as in the
   saved login.
 - The app sends the token of its login for revocation when the user signs out
@@ -1327,9 +1365,10 @@ which governs files kae writes; the daemon's memory is not one of them.
 
 ### Process list
 
-A shared Claude switch with a running session in the registry, and a switch that
-changes codex's account, read the list of the current user's processes: on macOS
-one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`. One switch reads the list at most four times: for the check of Claude
+A shared Claude switch with a running session in the registry, the count of open
+Claude conversations beside switch candidates (§ Claude conversation owner and
+account-move approvals), and a switch that changes codex's account read the list
+of the current user's processes: on macOS one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`. One switch reads the list at most four times: for the check of Claude
 conversations, for its repeat after a wait for Codex turns, for the count of
 codex terminals, and once more when the files of a counted process could not be
 read, as when it exited. A reading keeps the PID, the parent PID, the process name and
@@ -1677,7 +1716,8 @@ an explicit stale/failed-refresh indication, and reject superseded callbacks.
 switch and the applied switch read Claude Code's
 session registry, `sessions/` under the real home's `~/.claude`
 ([CLI.md](CLI.md) § Claude sessions). Inherited `CLAUDE_CONFIG_DIR` does not
-select it. The read connects to nothing, starts no process and writes nothing.
+select it; when the user's own one names another directory than `~/.claude`, the
+check before a switch and the counts beside candidates use no session of it. The read connects to nothing, starts no process and writes nothing.
 Open the directory without following a final symlink. Consider only names of
 the form `<pid>.json` whose directory entry is a regular file. Never open or
 stat the adjacent `<pid>.<hex>.key` files, which are private, or any other
@@ -1739,6 +1779,14 @@ and testing path existence. Its report carries counts, account labels and
 whether a pair crosses organizations; no session ID, working directory, UUID or
 email. To leave out a session with a login of `kae run`, it reads the process
 list (§ Process list).
+
+`kae quota pick --tool claude`, `kae ls` with a Claude account, and each complete
+snapshot of a watch with `KAE_QUOTA_LAUNCH_CANDIDATES=2` make the same reads for
+the accounts they list ([CLI.md](CLI.md) § kae use Semantics), with the same
+limits and the same report. With an open conversation, or
+a registry they could not read in full, they also read the saved identity record
+of each listed Claude account, and of every registered one when a conversation
+may stop, from kae's secret store. They write nothing.
 
 The approvals writer (`kae approve claude` and the confirmation of
 `kae use claude <account>`) holds the claude tool lock and reads the file again
@@ -1935,14 +1983,15 @@ credential it holds, and a mislabelled token is undetectable afterwards
 history holds a record of the requested conversation ([CLI.md](CLI.md)
 § Resume a conversation under another account). This read surface was
 [approved](ROADMAP.md#approval--external-conversation-resume-2026-12-10)
-on 2026-12-10 and is limited to path existence:
+on 2026-12-10 and is limited to path existence, except for Claude's `account_choice` below:
 
 - The conversation ID must be a UUID before it forms a path. Codex IDs are
   lowercased.
 - The history is the one the shared-config launch would read, chosen by the
   launch's own rule for the item (`projects` for Claude, `sessions` for
   Codex): a local copy in the account's shared-config home stays and is read
-  (`account`); a denied item (`shared_denylist_extra`) leaves no history,
+  (`account`), except a Codex placeholder ([ADAPTERS.md](ADAPTERS.md) § Codex
+  shared-config launch), which counts as missing; a denied item (`shared_denylist_extra`) leaves no history,
   because the launch removes an earlier link; otherwise the launch links the
   real tool home's history (`shared`), creating it empty when it is missing.
   A Claude source inside kae's data is never linked, so the account's own home
@@ -1950,7 +1999,8 @@ on 2026-12-10 and is limited to path existence:
   points anywhere but the shared source, and a shared history that is not a
   directory, which give `unknown`.
 - Choosing it reads kae's own Claude login selector under the account's home,
-  takes one `Lstat` of the item there (and a `Readlink` of a Codex link),
+  takes one `Lstat` of the item there (and a `Readlink` of a Codex link, or the
+  entry names of a Codex directory),
   and resolves the real tool home and its item. The preview creates no
   directory and takes no lock.
 - Claude: one `Lstat` of `projects/<project>/<session-uuid>.jsonl`, where
@@ -1964,6 +2014,20 @@ on 2026-12-10 and is limited to path existence:
   symlink below `sessions`, stops after 100,000 entries and opens no file.
   Archived threads are not looked for.
 - A record that is not a regular file gives `unknown` for both tools.
+- Claude's `account_choice`
+  ([approved](ROADMAP.md#approval--claude-conversation-account-binding-2026-12-14)
+  on 2026-12-14) reads more than existence, and only when the record is
+  `present`: the owner line of that transcript, the saved identity of the target
+  account, the real home's and the account's private `.claude.json` with its
+  inheritance record, and the saved identity of every registered Claude account
+  when the resume may stop. The owner line is read within the limits of § Claude
+  conversation owner and account-move approvals. The configurations are read as
+  the launch reads them to inherit settings: at most 32 MiB each, following a
+  symbolic link of the real home's file but not of the private one, and refusing
+  a link into kae's data. To decide whether to name the approval command, the
+  real home's file is also read as the approvals writer reads it. The answer
+  reports account labels, whether the pair
+  crosses organizations and the approval command.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.
 

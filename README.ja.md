@@ -143,7 +143,7 @@ kae profile set main codex main
 `kae use --dry-run` で変更予定を確認できます。`kae rollback` は復元可能な
 グローバルバックアップから戻す操作です。
 `kae approve claude` は、同じ組織の登録済みアカウント間の許可を、Claude Code が記録するのと同じ形で書き込みます（`--dry-run` で確認、組織をまたぐ組は `--cross-organization`）。同じ組織の組では、開いている会話が全体切り替えの後も選択画面で止まらずに続くことを確かめました。組織をまたぐ組は、まだ確かめていません。
-端末での `kae use claude <account>` は、足りない組の許可を書き込むかを確認します。開いている会話が選択画面で止まりうるときは、`kae use` は何も切り替えずに件数と許可のコマンドを示します。`--force` を付けるとそのまま切り替えます。
+端末での `kae use claude <account>` は、足りない組の許可を書き込むかを確認します。開いている会話が選択画面で止まりうるときは、`kae use` は何も切り替えずに件数と許可のコマンドを示します。`--force` を付けるとそのまま切り替えます。`kae ls` は、止まる可能性がある会話の件数をアカウントごとに出します。
 Claude と Codex では `kae relogin <tool> <account> --dry-run` で認証ストアの範囲と使用状況を確認できます。
 候補が複数ある場合は `--scope` で指定します。引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。
 Codex の共有実行環境では、`kae relogin` または `kae relogin codex` が管理ストアを確認し、
@@ -298,6 +298,8 @@ Claude の終了後に `kae run --relink-shared-config claude side` を実行す
 ファイル型の ChatGPT ログインを保存したアカウントでは、`kae run codex side` が
 そのアカウント専用の認証を使い、保存済みセッションを共有します。対応する対話起動で、
 端末間の起動環境と接続方式が一致すると、同じアカウントで並行して作業できます。
+`codex exec` など、それ以外の起動も、アカウントが使用中なら一時的なログインの写しで動くので、
+同時に使えます（[詳細](docs/GUIDE.ja.md)）。
 `kae run --connection-status codex side` で実行中の接続を確認できます。
 `kae run --resume <uuid> claude side` または `kae run --resume <uuid> codex side`
 で保存済みの会話を別のアカウントで再開できます。

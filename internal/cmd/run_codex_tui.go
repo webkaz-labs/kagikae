@@ -33,7 +33,7 @@ const codexTUIReference = runner.CodexTUIReferenceFile
 
 var hasInitializedCodexServer = runner.HasInitializedCodexAppServer
 
-func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch) int {
+func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch, child []string) int {
 	cwd, err := cwdAbs()
 	if err != nil {
 		return finish(opts, err)
@@ -58,6 +58,12 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	if startup.Err() != nil && (err == nil || errors.Is(err, startup.Err())) {
 		client.Release()
 		return finish(opts, codexStartupInterrupted(startup, constants.CodexStartupSetup))
+	}
+	if codexLoginInUse(err) && !launch.required {
+		if stopStartup() != nil {
+			return finish(opts, codexStartupInterrupted(startup, constants.CodexStartupSetup))
+		}
+		return app.runCodexOnCopy(ctx, opts, target, lifecycle, child, err)
 	}
 	if err != nil {
 		return finish(opts, err)
@@ -265,7 +271,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		if slices.ContainsFunc(connections, func(c runner.CodexConnection) bool { return c.Route == constants.RunConnectionDirect }) {
 			return "", nil, codexConnectionModeError(constants.RunConnectionDirect)
 		}
-		return "", nil, errf(constants.ExitLockBusy, "another Codex shared-config run is using %s; retry after it exits", target.Account)
+		return "", nil, errCodexLoginInUse(target.Account)
 	}
 	if err != nil {
 		return "", nil, err
@@ -286,7 +292,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 	}
 	env := codexTUIEnv(home, target)
 	if terminal {
-		if _, err := fence.homeRoot.Lstat("environments.toml"); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := fence.homeRoot.Lstat(codexEnvironmentsFile); !errors.Is(err, fs.ErrNotExist) {
 			return "", nil, codexEnvironmentsError()
 		}
 	}
@@ -431,8 +437,22 @@ func waitCodexTUIReady(ctx context.Context, socket string, events <-chan runner.
 }
 
 func codexTUIEnv(home string, target runTarget) []string {
-	return []string{isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target})}
+	return append(codexOwnLoginEnv(home), runAccountEnv([]runTarget{target}))
 }
+
+// codexOwnLoginEnv points a Codex at home, where its login is its own. A shell
+// started from a login copy (kae app, or kae run while the account is in use) also
+// has the address that keeps a sign-out from reaching OpenAI, and with it this Codex
+// would sign out without ending its login.
+func codexOwnLoginEnv(home string) []string {
+	env := []string{isolationEnvVar(constants.ToolCodex) + "=" + home}
+	if inheritsNoRevokeURL() {
+		env = append(env, codexRevokeURLEnv)
+	}
+	return env
+}
+
+func inheritsNoRevokeURL() bool { return os.Getenv(codexRevokeURLEnv) == codexAppNoRevokeURL }
 
 // codexTUITerminalEnvs is the environment of a terminal-local Codex client and
 // of its executor, which runs the session's commands in this terminal and so
@@ -480,6 +500,10 @@ func codexTUIEnvKey(socket, binary string) string {
 		case "PWD", "OLDPWD", "SHLVL", "_", "TERM", "TERM_PROGRAM", "COLORTERM",
 			"CODEX_HOME", "CODEX_THREAD_ID", constants.EnvKaeAccount:
 			continue
+		case codexRevokeURLEnv:
+			if inheritsNoRevokeURL() {
+				continue
+			}
 		}
 		if !codexTUIServerUnset(key, false, nil) {
 			_, _ = h.Write([]byte(entry + "\x00"))
@@ -508,13 +532,13 @@ func checkCodexTUIConnection(home, socket, binary string, terminal bool, passEnv
 		}
 		if names := codexTUIChangedEnv(home, key, manifest); len(names) > 0 {
 			return errf(constants.ExitLockBusy, "the Codex shared app-server uses a different launch environment (variables: %s)", strings.Join(names, ", ")).
-				withReason(constants.RunReasonLaunchEnvironmentMismatch)
+				withReason(constants.RunReasonLaunchEnvironmentMismatch).forCodexInUse()
 		}
 	} else if err == nil && key == codexTUIEnvKey(socket, binary) {
 		return nil
 	}
 	return errf(constants.ExitLockBusy, "the Codex shared app-server uses a different launch environment").
-		withReason(constants.RunReasonLaunchEnvironmentMismatch)
+		withReason(constants.RunReasonLaunchEnvironmentMismatch).forCodexInUse()
 }
 
 type codexTUIReferenceRecord struct {

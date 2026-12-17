@@ -443,10 +443,13 @@ copy kae cannot attribute, or whose recorded owner differs, is reported and left
 place; a copy that the readers attribute to another account is not reported.
 The account's managed login is an independently issued login and is not harvested.
 
-## Login copies of the ChatGPT app
+## Login copies
 
-**An app home holds a login copy with no refresh token, and nothing takes that copy
-back.** `kae app open` ([CLI.md](CLI.md) § kae app Semantics) writes the account's login
+**A login copy has no refresh token, and nothing takes it back.** There are two, for an app
+home and for a further Codex of an account. The second has the rules of the first except where
+§ The copy for a further Codex says otherwise.
+
+`kae app open` ([CLI.md](CLI.md) § kae app Semantics) writes the account's login
 into the app home with `tokens.refresh_token` emptied and every other byte as it
 was. An empty token, rather than a missing one or another `auth_mode`, is what the app
 accepts ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by kae). With the token the
@@ -467,10 +470,29 @@ app and the saved login would be two live copies of one rotating grant.
 - **What must not come back.** Every codex capture refuses a login without a refresh
   token while the account's saved login has one (`refuseLosingCodexRefreshToken`), since
   it would end the account's renewal. The commands that could read the app
-  home through an inherited `CODEX_HOME` refuse first (`refuseInsideCodexApp`). App
+  home through an inherited `CODEX_HOME` refuse first (`refuseInsideLoginCopy`). App
   homes lie outside `isolation/`, so no harvest, quota read or store walk meets one.
 - **How it is written.** Under the account's app lock, then Codex's own two login locks,
   by rename, after reading again that the file is the one that was judged.
+
+### The copy for a further Codex
+
+`kae run codex` gives it to a launch while another process holds the account's shared-config
+login ([CLI.md](CLI.md) § A second Codex on one account). It is the app's copy with `auth_mode`
+`chatgptAuthTokens`, Codex's mode for tokens that another program supplies. In the app's shape a
+Codex on a terminal asks for a renewal in the last five minutes and then shows its sign-in
+screen, even while the access token still works; in this one it asks for none, and signing out
+sends no token ([ACCEPTANCE.md](ACCEPTANCE.md) § Login copies for a further Codex). The app
+does not accept this mode.
+
+- kae reads each place in its own shape only. A login of the other shape there is one kae did not
+  write, so it stays.
+- It has one place per account, under the account's name. Removing or renaming the account deletes
+  kae's copy there, so that no later account of that name meets it.
+- It is written under that place's setup lock, in place of the app lock.
+- The watch replaces it only while a Codex runs on it, and creates none.
+- No path leads from it to a saved login: a capture refuses it, the commands that could read it
+  through `CODEX_HOME` refuse first, and it lies outside `isolation/`.
 
 ## When a refusal destroys instead of preserving
 

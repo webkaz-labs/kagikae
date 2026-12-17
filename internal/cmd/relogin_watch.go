@@ -270,8 +270,9 @@ func (app *App) checkReloginWatchMode(ctx context.Context, nextCodex *int, conse
 		*nextCodex = (i + 1) % len(codexAccounts)
 	}
 	report.Accounts = append(report.Accounts, codexRows...)
-	// After the renewals, so an app gets a login renewed in this pass.
+	// After the renewals, so a copy gets a login renewed in this pass.
 	app.replaceCodexAppLogins(ctx, consented)
+	app.replaceCodexRunCopies(ctx, consented)
 	return report, nil
 }
 

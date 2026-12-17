@@ -173,7 +173,7 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 	if err != nil {
 		return nil, err
 	}
-	if err := app.refuseInsideCodexApp(runTargetTools(targets)...); err != nil {
+	if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
 		return nil, err
 	}
 	// Before the wait for Codex turns, which can take minutes.
@@ -627,7 +627,7 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 		return finish(opts, err)
 	}
 
-	if err := app.refuseInsideCodexApp(runTargetTools(targets)...); err != nil {
+	if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
 		return finish(opts, err)
 	}
 

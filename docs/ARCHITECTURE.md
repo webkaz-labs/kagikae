@@ -617,6 +617,14 @@ commands that quit and relaunch the shared app only look at the per-account lock
 counts as a running app, because an app writes its own lock some time after it was started.
 They neither wait for such a lock nor keep it.
 
+A Codex on a login copy ([CLI.md](CLI.md) § A second Codex on one account) holds the shared
+side of the lifecycle lock and of `codex-run-clients-<account>` until it exits, and takes
+neither the tool lock nor the account's shared-config lease. The launcher holds
+`codex-run-setup-<account>` inside them while it prepares the home. It creates the directories
+that the account's shared-config home lacks without that lease, and removes or replaces nothing
+of the Codex that holds it. The login watch replaces the copy only while the clients lock is
+held, and takes the setup lock inside the renewal lease, skipping the account when it is busy.
+
 Claude `run -i`, `--shared-config` and a claude `run -s` in the managed login's
 directory take the same per-account credential lease after the lifecycle reader.
 Preparation requires the exclusive side.

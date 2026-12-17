@@ -64,10 +64,15 @@ stage 3 of the docs scan, filed below.
    terminal; a shared-config run inherits the real home's approvals at launch. A shared
    `kae use` stops before it switches when an open conversation may stop at the
    choice, and the Native global switch shows the count and continues only on an
-   explicit Apply ([CLI.md](CLI.md#kae-use-semantics)). Still to come: the check
-   for a resume under another account, and the per-candidate stop count and
-   approval command in the remaining places of approval 3 (`kae quota pick`,
-   `kae quota watch`, `kae ls` and the candidates of `kae use`). Verify the stop
+   explicit Apply ([CLI.md](CLI.md#kae-use-semantics)). `kae quota pick`,
+   `kae quota watch` and `kae ls` show the count and the approval command per
+   candidate. The preview of a resume under another account reports whether it
+   may stop ([CLI.md](CLI.md) § Resume a conversation under another account).
+   Still to come: the stop of that resume before it launches, with its force
+   option, and the candidates of `kae use` in approval 3. `kae use` lists
+   accounts only in shell completion, which reads no secret store and no
+   session; whether to show the count there or in another form asks the person.
+   Verify the stop
    on the real machine, and why one conversation without an approval continued
    after a switch across organizations. How adoption reports a conversation
    held at the choice (a new `reason`, for example) is not decided; the design
@@ -209,7 +214,7 @@ switching.
 
 **承認（2026-12-16）:** Codex のログインの更新を kae が途中で打ち切らないようにする（待機中の更新、共有 App Server の停止、利用枠の読み取り）。あわせて、更新を始める時期を Codex 自身より前（期限の 30 分前と、トークンの寿命の一定割合の、短い方）に早める。
 
-- **The Desktop Luna trials can still cut off a renewal.** `codex exec` in `desktop/internal/topic` uses the signed-in Codex login and is killed at 85 seconds or when generation is canceled; let a renewal in flight finish there too ([why](SECURITY.md#concurrency)).
+- **The guarded Luna trial cannot save a renewal.** Its sandbox makes the login read-only ([why](SECURITY.md#concurrency)). Before launching, decline when the login's access token expires within the renewal window ([CLI.md](CLI.md#login-maintenance-watch)); this needs the Desktop module to read the token's expiry from the pinned login, which no check there does yet.
 
 ### Batch approval of near-expiry Claude logins
 
@@ -1069,11 +1074,26 @@ timing and unavailable continuity distinct from new client responses. Native
 connection and live-provider validation remain separate from the CLI's fake
 clock/HTTP checks.
 
+### Create a binding from Desktop
+
+Requested by the operator on 2026-12-17
+([approval](#approval--project-folder-in-desktop-2026-12-17)). `kae pin` binds a
+directory without a preview, and its [re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
+refuses one that binds nothing. Design a preview and a guarded Apply for the first
+binding in the CLI, with what they write, the Git exclude entry, the mode, the
+recovery from a failure partway and the effect on open Claude and Codex sessions.
+Then offer it in the Project page for a folder with no record.
+
 ### Native usability follow-up
 
 [Native usability acceptance](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
 covers the overview re-login shortcut, session navigation and status, collection
 settings, demo storage paths and quota freshness.
+
+The Project page's folder dialog still needs a check in the real app: the spelling
+of the path it returns, the focus after it closes, opening it while the selected
+directory is on a disconnected network volume, and hiding or closing the window
+during the second in which that directory is checked.
 
 Account detail layout (decided 2026-12-10; implement after the MyGo 1.0
 migration): replace the two detail paths (the inset account detail card and the
@@ -1533,6 +1553,19 @@ login of `kae run` out of the check before a switch; the open files and sockets
 serve the Codex count only. [SECURITY.md](SECURITY.md#process-list) owns
 the limits.
 
+### Approval — project folder in Desktop (2026-12-17)
+
+**Approved (2026-12-17):** the Project page gets a button beside the path field that
+chooses the directory in the system's folder dialog. A path that only spells a bound
+folder differently is treated as its recorded binding.
+
+**Approved (2026-12-17):** a folder inside a bound one stays selected. The page shows that
+the binding above applies and offers a button that moves to it.
+
+**Approved (2026-12-17):** a folder with no binding can be bound from the page. It needs a
+new confirmation in the CLI first, so it follows as separate work
+([Create a binding from Desktop](#create-a-binding-from-desktop)).
+
 ### Approval — removal of the launch aliases and `kae run --current` (2026-12-16)
 
 **Approved (2026-12-16):** kae removes `kae mise shared-login`,
@@ -1558,6 +1591,20 @@ codex account's name, and the codex heading carries 「共通の ChatGPT（今�
 the real Codex home. With two open, the app shows the notes and blocks nothing. Pressing the
 shared one always brings it to the front, which kae gained for it. Deleting an app home stays a
 CLI command ([desktop/DESIGN.md](../desktop/DESIGN.md) § ChatGPT apps in the overview).
+
+### Approval — several Codex at once (2026-12-17)
+
+**Approved (2026-12-17):** when the same codex account is in use, `kae run codex <account>`
+goes on automatically with a copy of the login that cannot be renewed. The commands stay as
+they are and the conversation history stays shared
+([CLI.md](CLI.md) § A second Codex on one account).
+
+**Approved (2026-12-17):** kae does not add `kae use -c codex`.
+
+### A second Codex on one account
+
+Open: record with a real login what
+[ACCEPTANCE.md](ACCEPTANCE.md) § Login copies for a further Codex lists as not yet observed.
 
 ### ChatGPT apps of other codex accounts
 

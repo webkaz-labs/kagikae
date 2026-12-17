@@ -32,10 +32,12 @@ const (
 	codexSharedAppLock   = "codex-app"
 )
 
+const codexRevokeURLEnv = "CODEX_REVOKE_TOKEN_URL_OVERRIDE"
+
 // codexAppUnsetEnv is the part of kae's environment that would change which
 // home, conversation database or login an app started from it uses.
 var codexAppUnsetEnv = []string{
-	"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", "CODEX_REVOKE_TOKEN_URL_OVERRIDE",
+	"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", codexRevokeURLEnv,
 	"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
 }
 
@@ -224,7 +226,7 @@ func (app *App) openCodexApp(ctx context.Context, opts commonOpts, name string) 
 		Env: []string{
 			"CODEX_HOME=" + home.home(),
 			"CODEX_ELECTRON_USER_DATA_PATH=" + home.userData(),
-			"CODEX_REVOKE_TOKEN_URL_OVERRIDE=" + codexAppNoRevokeURL,
+			codexRevokeURLEnv + "=" + codexAppNoRevokeURL,
 		},
 		Args: []string{"--user-data-dir=" + home.userData()},
 	})
@@ -330,13 +332,14 @@ func (app *App) readCodexAppOpening(ctx context.Context, name string) (codexAppO
 func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, opening codexAppOpening, expires time.Time) []message {
 	warnings := []message{}
 	saved := opening.source.saved
-	renewal := app.codexLoginRenewal(ctx, name, saved)
-	switch {
-	case !app.codexLoginRenewable(ctx, name, renewal):
-		warnings = append(warnings, app.codexAppNotRenewableMessage(ctx, name, saved, renewal, expires))
-	case !app.codexLoginMaintained():
+	switch end := app.codexLoginCopyEnd(ctx, name, saved, expires); end.state {
+	case codexCopyNeedsOneRelogin:
+		warnings = append(warnings, msgf("This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.", localMinute(expires), name, end.step, name))
+	case codexCopyNeedsRelogin:
+		warnings = append(warnings, msgf("This login works in the app until %s. kae cannot renew the logins of codex/%s automatically. Each time one expires, %s, then run kae app open codex %s.", localMinute(expires), name, end.step, name))
+	case codexCopyNotMaintained:
 		warnings = append(warnings, msgf("This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable", localMinute(expires)))
-	case expires.Sub(app.Now()) < codexAppExpiryNotice:
+	case codexCopyRenewedSoon:
 		warnings = append(warnings, msgf("This login works in the app until %s, unless login maintenance renews it first.", localMinute(expires)))
 	}
 	if app.otherChatGPTRunning(ctx, bundle, opening.pid) {
@@ -350,14 +353,38 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 	return warnings
 }
 
-// codexAppNotRenewableMessage is for a login that nothing renews by itself: how to go
-// on after it ends, and whether that is needed once or each time.
-func (app *App) codexAppNotRenewableMessage(ctx context.Context, name string, saved []byte, renewal managedCodexRenewal, expires time.Time) message {
-	step := app.codexAppReloginStep(name, renewal)
-	if renewal != managedCodexRenewalBlocked && app.codexApprovedLoginRenewable(ctx, name, saved) {
-		return msgf("This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)
+type codexCopyEndState int
+
+const (
+	codexCopyRenewed         codexCopyEndState = iota // renewed in time, nothing to say
+	codexCopyRenewedSoon                              // as above, but it ends within codexAppExpiryNotice
+	codexCopyNotMaintained                            // renewable, but login maintenance is off
+	codexCopyNeedsOneRelogin                          // renewable only after one re-login
+	codexCopyNeedsRelogin                             // needs a re-login each time
+)
+
+// codexCopyEnd is what happens at the end of a login copy. step, for the last two
+// states, is the re-login that goes on from there.
+type codexCopyEnd struct {
+	state codexCopyEndState
+	step  message
+}
+
+func (app *App) codexLoginCopyEnd(ctx context.Context, name string, saved []byte, expires time.Time) codexCopyEnd {
+	renewal := app.codexLoginRenewal(ctx, name, saved)
+	switch {
+	case !app.codexLoginRenewable(ctx, name, renewal):
+		end := codexCopyEnd{codexCopyNeedsRelogin, app.codexAppReloginStep(name, renewal)}
+		if renewal != managedCodexRenewalBlocked && app.codexApprovedLoginRenewable(ctx, name, saved) {
+			end.state = codexCopyNeedsOneRelogin
+		}
+		return end
+	case !app.codexLoginMaintained():
+		return codexCopyEnd{state: codexCopyNotMaintained}
+	case expires.Sub(app.Now()) < codexAppExpiryNotice:
+		return codexCopyEnd{state: codexCopyRenewedSoon}
 	}
-	return msgf("This login works in the app until %s. kae cannot renew the logins of codex/%s automatically. Each time one expires, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)
+	return codexCopyEnd{}
 }
 
 // otherChatGPTRunning reports whether a ChatGPT app other than pid runs. It is

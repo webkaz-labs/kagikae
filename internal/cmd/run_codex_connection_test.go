@@ -179,6 +179,9 @@ func TestCodexConnectionStatusPIDFilterKeepsThreadController(t *testing.T) {
 	}
 	t.Cleanup(func() { observeCodexConnections = runner.ObserveCodexConnections })
 	observeCodexConnections = func(gotScope runner.CodexConnectionScope, pid int) ([]runner.CodexConnection, error) {
+		if gotScope == app.codexRunCopyScope("side") && pid == 0 {
+			return nil, nil
+		}
 		if gotScope != scope || pid != 0 {
 			return nil, fmt.Errorf("thread query must observe all connections for %s, got scope %q and PID %d", scope.Account, gotScope.Account, pid)
 		}

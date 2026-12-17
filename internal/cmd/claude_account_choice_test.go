@@ -82,19 +82,44 @@ func choiceApp(t *testing.T, sessions ...choiceSession) (*App, string) {
 		if s.owner == "" {
 			continue
 		}
-		line := `{"type":"user","message":"private words"}` + "\n"
-		via := "login"
-		if s.owner == "apikey" {
-			via = "apikey"
-		}
-		if party, ok := choiceParties[s.owner]; ok {
-			line += fmt.Sprintf(`{"type":"session-owner","accountUuid":%q,"organizationUuid":%q,"sessionId":%q,"via":%q}`+"\n", party[0], party[1], id, via)
-		}
-		writeFile(t, filepath.Join(app.Env.Home, ".claude", "projects", claudeadapter.ProjectDirName(dir), id+".jsonl"), line)
+		writeFile(t, filepath.Join(app.Env.Home, ".claude", "projects", claudeadapter.ProjectDirName(dir), id+".jsonl"), ownerTranscript(s.owner, id))
 	}
 	app.claudeRegistry = func() claudeadapter.RegistryReading { return reading }
 	app.processList = func() ([]processEntry, bool) { return processes, true }
 	return app, configFile
+}
+
+// ownerTranscript is the transcript of a conversation that started as owner.
+func ownerTranscript(owner, id string) string {
+	text := `{"type":"user","message":"private words"}` + "\n"
+	via := "login"
+	if owner == "apikey" {
+		via = "apikey"
+	}
+	if party, ok := choiceParties[owner]; ok {
+		text += fmt.Sprintf(`{"type":"session-owner","accountUuid":%q,"organizationUuid":%q,"sessionId":%q,"via":%q}`+"\n", party[0], party[1], id, via)
+	}
+	return text
+}
+
+// ownClaudeConfigDir moves the live Claude configuration to a CLAUDE_CONFIG_DIR
+// the user set; the registry and the transcripts stay where they were.
+func ownClaudeConfigDir(t *testing.T, app *App, configFile string) {
+	t.Helper()
+	dir := filepath.Join(app.Env.Home, "own-claude")
+	writeFile(t, filepath.Join(dir, ".claude.json"), readFile(t, configFile))
+	writeFile(t, filepath.Join(dir, "settings.json"), readFile(t, app.claudeUserSettingsPath()))
+	setAppEnv(app, "CLAUDE_CONFIG_DIR", dir)
+}
+
+func setAppEnv(app *App, name, value string) {
+	inner := app.Env.Getenv
+	app.Env.Getenv = func(key string) string {
+		if key == name {
+			return value
+		}
+		return inner(key)
+	}
 }
 
 // choiceState is everything a refused switch must leave as it was.
@@ -173,6 +198,7 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 				return claudeadapter.RegistryReading{State: constants.SessionUnavailable, Missing: true}
 			}
 		}},
+		{name: "the user's own CLAUDE_CONFIG_DIR", sessions: []choiceSession{{owner: "main"}}, target: "alt", arrange: ownClaudeConfigDir, report: true},
 		{name: "a registry longer than kae reads", target: "alt", arrange: func(_ *testing.T, app *App, _ string) {
 			app.claudeRegistry = func() claudeadapter.RegistryReading {
 				return claudeadapter.RegistryReading{State: constants.SessionAvailable, Truncated: true}
@@ -238,6 +264,33 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 			}
 			if got := choicePairs(choice); got != tc.want || choice.Unknown != tc.unknown || !slices.Equal(choice.ApproveCommand, tc.command) {
 				t.Errorf("pairs %q, unknown %d, command %v; want %q, %d, %v", got, choice.Unknown, choice.ApproveCommand, tc.want, tc.unknown, tc.command)
+			}
+		})
+	}
+}
+
+// With the user's own CLAUDE_CONFIG_DIR the warning names that cause, not a
+// registry kae could not read: the report can count its running sessions.
+func TestUseClaudeNamesTheUsersOwnConfigDir(t *testing.T) {
+	for _, tc := range []struct {
+		name, want, registry string
+		japanese             bool
+	}{
+		{name: "English", want: "open Claude conversations that use your own CLAUDE_CONFIG_DIR were not checked; kae can check only those under ~/.claude", registry: "could not read Claude's session registry"},
+		{name: "Japanese", want: "自分で設定した CLAUDE_CONFIG_DIR を使う Claude の会話は確認していません。kae が確認できるのは ~/.claude の会話だけです", registry: "セッション登録を読み取れない", japanese: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.japanese {
+				l10ntest.UseJapanese(t)
+			}
+			app, configFile := choiceApp(t, choiceSession{owner: "main"})
+			ownClaudeConfigDir(t, app, configFile)
+			code, out, stderr := captureBoth(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "alt")
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if text := out + stderr; !strings.Contains(text, tc.want) || strings.Contains(text, tc.registry) {
+				t.Errorf("output:\n%s\nwant %q", text, tc.want)
 			}
 		})
 	}

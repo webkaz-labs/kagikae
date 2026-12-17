@@ -26,6 +26,9 @@ const (
 	sharedDestLink
 	// sharedDestLocal is a regular entry: a local override of the shared item.
 	sharedDestLocal
+	// sharedDestPlaceholder is a directory that kae made and nothing uses yet. It
+	// decides nothing, so the item counts as missing.
+	sharedDestPlaceholder
 )
 
 // sharedTarget is what the tool reads for the item once the launch has

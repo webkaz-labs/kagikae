@@ -68,3 +68,26 @@ func TestReadAppLoginRefusesWhatItCannotDescribe(t *testing.T) {
 		t.Error("a login without a readable expiry was accepted")
 	}
 }
+
+func TestRunLoginCopyChangesOnlyTheMode(t *testing.T) {
+	login := []byte(appLoginFixture(time.Unix(2_000_000_000, 0)))
+	appCopy, want, _ := (Codex{}).AppLoginCopy(login)
+	copied, ok := (Codex{}).RunLoginCopy(appCopy)
+	if !ok || string(copied) != strings.Replace(string(appCopy), `"auth_mode": "chatgpt"`, `"auth_mode": "chatgptAuthTokens"`, 1) {
+		t.Fatalf("copy = %t\n%s", ok, copied)
+	}
+	if got, ok := (Codex{}).ReadRunLogin(copied); !ok || got != want {
+		t.Fatalf("read back = %+v, %t", got, ok)
+	}
+	if _, ok := (Codex{}).RunLoginCopy(login); ok {
+		t.Error("a login with its refresh token was copied")
+	}
+	for name, payload := range map[string][]byte{"an app's copy": appCopy, "a login": login, "not JSON": []byte("[")} {
+		if _, ok := (Codex{}).ReadRunLogin(payload); ok {
+			t.Errorf("%s was read as a copy for a run", name)
+		}
+	}
+	if _, ok := (Codex{}).ReadAppLogin(copied); ok {
+		t.Error("a copy for a run was read as a login")
+	}
+}

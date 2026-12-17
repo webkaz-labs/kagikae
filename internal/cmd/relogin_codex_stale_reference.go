@@ -73,7 +73,7 @@ func (app *App) lockCodexStoreFence(ctx context.Context, name string) (*codexSto
 	if err != nil {
 		fence.close()
 		if errors.Is(err, lock.ErrBusy) {
-			err = errf(constants.ExitLockBusy, "another Codex shared-config run is using %s; retry after it exits", name)
+			err = errCodexLoginInUse(name)
 		}
 		return nil, err
 	}
@@ -111,17 +111,9 @@ func (f *codexStoreFence) bindHome(ctx context.Context, name string, mode codexD
 	if _, selected := ctx.Value(codexRunSelectionKey{}).(codexRunSelection); mode == createCodexHome && selected {
 		return errCodexReloginRunContext()
 	}
-	relative, err := filepath.Rel(f.data, f.home)
+	root, info, err := openCodexPrivateDir(f.dataRoot, f.data, f.home, mode)
 	if err != nil {
 		return err
-	}
-	root, info, err := openCodexRootDir(f.dataRoot, f.data, relative, mode)
-	if err != nil {
-		return err
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		root.Close()
-		return errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", f.home)
 	}
 	if err := checkCodexRunSelection(ctx, name, f.home, info); err != nil {
 		root.Close()
@@ -132,6 +124,24 @@ func (f *codexStoreFence) bindHome(ctx context.Context, name string, mode codexD
 		return errCodexStoreFenceChanged()
 	}
 	return nil
+}
+
+// openCodexPrivateDir opens path, a directory below data that only the user can
+// reach. anchor is data.
+func openCodexPrivateDir(anchor *os.Root, data, path string, mode codexDirMode) (*os.Root, fs.FileInfo, error) {
+	relative, err := filepath.Rel(data, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	root, info, err := openCodexRootDir(anchor, data, relative, mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		root.Close()
+		return nil, nil, errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", path)
+	}
+	return root, info, nil
 }
 
 type codexDirMode int

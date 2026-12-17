@@ -245,6 +245,9 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		if err := app.deletePreparedCodexLogin(ctx, be, accountName); err != nil {
 			return nil, err
 		}
+		if err := app.removeCodexRunCopy(ctx, accountName); err != nil {
+			return nil, l10n.Errorf("remove the login copy of codex/%s: %w", accountName, err)
+		}
 	}
 	for _, name := range acc.ArtifactNames() {
 		if err := be.Delete(ctx, acc.Artifacts[name].SecretRef); err != nil {
@@ -690,6 +693,9 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 	if tool == constants.ToolCodex {
 		if err := app.deletePreparedCodexLogin(ctx, be, oldName); err != nil {
 			return nil, err
+		}
+		if err := app.removeCodexRunCopy(ctx, oldName); err != nil {
+			return nil, l10n.Errorf("remove the login copy of codex/%s: %w", oldName, err)
 		}
 	}
 	for _, ref := range supersededRefs {

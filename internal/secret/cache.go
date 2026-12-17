@@ -44,6 +44,15 @@ func WithReadCache(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cacheKey{}, &readCache{items: map[string]cacheEntry{}})
 }
 
+// EnsureReadCache is WithReadCache unless ctx already carries a read cache, so
+// the readers of one read-only command share the one its entry opened.
+func EnsureReadCache(ctx context.Context) context.Context {
+	if cacheFrom(ctx) != nil {
+		return ctx
+	}
+	return WithReadCache(ctx)
+}
+
 // WithReadAttemptCache also reuses errors within a single read-only pass.
 func WithReadAttemptCache(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cacheKey{}, &readCache{items: map[string]cacheEntry{}, cacheErrors: true})

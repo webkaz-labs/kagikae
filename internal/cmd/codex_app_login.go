@@ -13,8 +13,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// codexAppSource is the login an account's ChatGPT app gets: the account's
-// login that lasts longest, without its refresh token.
+// codexAppSource is the login an account's ChatGPT app gets, or a Codex on a
+// login copy (run_codex_copy.go): the account's login that lasts longest,
+// without its refresh token.
 type codexAppSource struct {
 	payload []byte
 	login   codex.AppLogin
@@ -38,7 +39,7 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 		st, stateErr := app.loadState()
 		route := app.loginRoute(constants.ToolCodex, stateErr == nil && st.Active[constants.ToolCodex] == name)
 		return codexAppSource{}, errf(constants.ExitUnsupported,
-			"kae has no saved ChatGPT login for codex/%s that it can copy for the app: it needs one that Codex keeps in auth.json; %s", name, accountLoginRemedy(constants.ToolCodex, name, route))
+			"kae has no saved ChatGPT login for codex/%s that it can copy: it needs one that Codex keeps in auth.json; %s", name, accountLoginRemedy(constants.ToolCodex, name, route))
 	}
 	newest, expires := capture, saved.Expires
 	consider := func(payload []byte) {
@@ -104,24 +105,46 @@ func (app *App) codexApprovalStep(name string) message {
 // codexAppAuth is one reading of an app home's auth.json. expires is set for a
 // copy only.
 type codexAppAuth struct {
+	kind    codexCopyHome
 	file    quotaSourceFile
 	state   constants.AppLogin
 	login   codex.AppLogin
 	expires time.Time
 }
 
-// readCodexAppAuth says whose login an app home holds. Anything but a login of
-// the shape kae writes is the app's own, a file kae cannot read included, so
-// nothing is written over it. owner, when known, must match too.
+// codexCopyHome is a kind of home that gets login copies: how kae reads the copy it
+// wrote there, and its refusals.
+type codexCopyHome struct {
+	read    func(payload []byte) (codex.AppLogin, bool)
+	own     func(name string) *cmdError
+	changed func(name string) *cmdError
+}
+
+var codexAppCopyHome = codexCopyHome{
+	read: codex.Codex{}.ReadAppLogin,
+	own:  errCodexAppOwnLogin,
+	changed: func(name string) *cmdError {
+		return errf(constants.ExitLockBusy, "The login of ChatGPT for codex/%s changed while kae was replacing it, so kae left it unchanged. Retry.", name)
+	},
+}
+
+// readCodexAppAuth is readAuth for an app home.
 func readCodexAppAuth(ctx context.Context, root *os.Root, home string, owner *codex.OfficialQuotaPrincipal, now time.Time) codexAppAuth {
-	var auth codexAppAuth
+	return codexAppCopyHome.readAuth(ctx, root, home, owner, now)
+}
+
+// readAuth says whose login the home holds. Anything but a login of the shape kae
+// writes there is the home's own, a file kae cannot read included, so nothing is
+// written over it. owner, when known, must match too.
+func (kind codexCopyHome) readAuth(ctx context.Context, root *os.Root, home string, owner *codex.OfficialQuotaPrincipal, now time.Time) codexAppAuth {
+	auth := codexAppAuth{kind: kind}
 	opened, err := auth.file.openInRoot(ctx, root, filepath.Join(home, codexSharedAuthFile), true, false)
 	payload, err := auth.file.readOpened(ctx, opened, err)
 	if errors.Is(err, fs.ErrNotExist) {
 		auth.state = constants.AppLoginMissing
 		return auth
 	}
-	login, ok := (codex.Codex{}).ReadAppLogin(payload)
+	login, ok := kind.read(payload)
 	if err != nil || !ok || login.Renewable || owner != nil && !login.Principal.Same(*owner) {
 		auth.state = constants.AppLoginOwn
 		return auth
@@ -145,7 +168,7 @@ func errCodexAppOwnLogin(name string) *cmdError {
 func (auth codexAppAuth) write(name string, source codexAppSource, create bool) (constants.AppLoginWrite, error) {
 	switch {
 	case auth.state == constants.AppLoginOwn:
-		return "", errCodexAppOwnLogin(name)
+		return "", auth.kind.own(name)
 	case auth.state == constants.AppLoginMissing && create:
 		return constants.AppLoginCreated, nil
 	case auth.state != constants.AppLoginMissing && source.login.Expires.After(auth.expires):
@@ -154,19 +177,26 @@ func (auth codexAppAuth) write(name string, source codexAppSource, create bool) 
 	return constants.AppLoginKept, nil
 }
 
-// writeCodexAppLogin carries out codexAppAuth.write for an app home. The caller
-// holds the account's app lock; the write takes Codex's own two locks and
-// replaces only the file read here.
+// writeCodexAppLogin is writeCodexLoginCopy for an app home.
 func (app *App) writeCodexAppLogin(ctx context.Context, name, home string, source codexAppSource, create bool) (constants.AppLoginWrite, error) {
+	done, _, err := app.writeCodexLoginCopy(ctx, codexAppCopyHome, name, home, source, create)
+	return done, err
+}
+
+// writeCodexLoginCopy carries out codexAppAuth.write for one home. The caller
+// holds the lock kae writes that home under; the write takes Codex's own two
+// locks and replaces only the file read here. It returns the end of the copy that is
+// there now, if any.
+func (app *App) writeCodexLoginCopy(ctx context.Context, kind codexCopyHome, name, home string, source codexAppSource, create bool) (constants.AppLoginWrite, time.Time, error) {
 	root, err := openCodexRoot(home)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	defer root.Close()
-	auth := readCodexAppAuth(ctx, root, home, &source.login.Principal, app.Now())
+	auth := kind.readAuth(ctx, root, home, &source.login.Principal, app.Now())
 	done, err := auth.write(name, source, create)
 	if err != nil || done == constants.AppLoginKept {
-		return done, err
+		return done, auth.expires, err
 	}
 	err = writeManagedCodexCredentialAt(ctx, root, &auth.file, source.payload, func() error {
 		if app.beforeCodexAppLoginCommitForTest != nil {
@@ -176,9 +206,9 @@ func (app *App) writeCodexAppLogin(ctx context.Context, name, home string, sourc
 	})
 	switch {
 	case err == nil:
-		return done, nil
+		return done, source.login.Expires, nil
 	case errors.Is(err, fs.ErrExist), errors.Is(err, errPreservationCredentialChanged), errors.Is(err, errPreservationMappingChanged):
-		return "", errf(constants.ExitLockBusy, "The login of ChatGPT for codex/%s changed while kae was replacing it, so kae left it unchanged. Retry.", name)
+		return "", time.Time{}, kind.changed(name)
 	}
-	return "", err
+	return "", time.Time{}, err
 }

@@ -22,6 +22,7 @@ type codexTUILaunch struct {
 	clientOpts   []string
 	prompt       []string
 	terminal     bool
+	required     bool // the terminal-local connection or nothing
 	passEnv      []string
 	autoReview   bool
 	addDirs      []string

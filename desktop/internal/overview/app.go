@@ -73,6 +73,11 @@ type App struct {
 	renewalPresented          bool
 	renewalReadAt             time.Time
 
+	// ChooseFolder opens the system's folder dialog at start and later calls
+	// done once, with an empty path for a dismissed dialog.
+	ChooseFolder  func(start string, done func(path string, err error))
+	projectFolder projectFolderState
+
 	Japanese                         bool
 	Accounts                         []Account
 	Now                              func() time.Time
@@ -666,6 +671,7 @@ func (a *App) setProject(path string) {
 		a.CloseManagement()
 		a.Project = path
 		a.pinAccount = ""
+		a.projectFolder.notice, a.projectFolder.chosenAs = "", ""
 	}
 }
 
@@ -778,6 +784,9 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 				return
 			}
 			result.ObservedAt = a.Now()
+			if result.Scope.Project != scope.Project {
+				a.adoptRecordedProject(scope.Project, result.Scope.Project)
+			}
 			if !automatic {
 				a.recordPinReadback(&result)
 			}

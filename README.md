@@ -436,7 +436,9 @@ login and workspace readiness and replaces the launcher with Claude.
 With a captured ChatGPT file login, `kae run codex side` uses that account's
 private login and shares saved sessions. Compatible interactive launches in
 two terminals can run in parallel when their launch environments and connection
-modes match. Run
+modes match. While the account is in use, any other launch, such as
+`codex exec`, runs on a temporary copy of the login, so several Codex can work
+at once ([details](docs/CLI.md#a-second-codex-on-one-account)). Run
 `kae run --connection-status codex side` to inspect active connections.
 Use `kae run --resume <uuid> claude side` or `kae run --resume <uuid> codex side`
 to continue a saved conversation under another account.
@@ -615,7 +617,7 @@ that come from separate readings.
 |---------|---------|
 | `kae` / `kae status` (`kae s`) | Show what is active per tool, including subscription windows when a reading exists. Its `Credential` cell distinguishes a stale saved login from a confirmed stale live login (`re-login now (live login)`; remedy `kae relogin <tool>`). `-f`/`--full` (also on `ls`, `accounts`) adds the Identity and Driver columns, each window's local reset date/weekday/time/UTC offset, and how long ago each subscription-window reading was taken (a window past its [freshness deadline](docs/CLI.md#quota-freshness-deadlines) shows its age without `--full`: ten minutes after the reading, or one hour while a recorded reset is still ahead for most sources). |
 | `kae use <profile\|tool account>` (`kae u`) | Switch globally (`-i` isolated; automatic hooks use `--auto --quiet`). |
-| `kae approve claude [--dry-run]` | Write account-move approvals for registered Claude accounts in the same organization, in the form Claude Code records (`--cross-organization` adds pairs across organizations). For a pair in one organization they let an open conversation continue after a global switch without Claude's account choice; pairs across organizations are not yet verified. `kae use claude <account>` offers the pairs it lacks on a terminal, and a `kae use` stops before switching when an open conversation may stop at that choice (`--force` switches anyway). |
+| `kae approve claude [--dry-run]` | Write account-move approvals for registered Claude accounts in the same organization, in the form Claude Code records (`--cross-organization` adds pairs across organizations). For a pair in one organization they let an open conversation continue after a global switch without Claude's account choice; pairs across organizations are not yet verified. `kae use claude <account>` offers the pairs it lacks on a terminal, and a `kae use` stops before switching when an open conversation may stop at that choice (`--force` switches anyway). `kae ls` shows how many may stop for each account. |
 | `kae pin [<profile>]` (`kae p`) | Bind the current directory (`-i` isolated, `-t` tree). |
 | `kae unpin [--purge]` | Remove the directory binding. `--purge` also deletes this directory's per-directory keychain credentials, harvesting each into its account snapshot first and keeping any it could not (sessions and settings are kept). One copy it deletes without keeping: one whose account no longer exists, because there is no snapshot to keep it in — it says so, and [docs/CLI.md](docs/CLI.md) § kae pin says why. |
 | `kae relogin [<tool>]` | Refresh the verified Codex shared-config launch when the tool is omitted or is `codex`. Otherwise, renew the directory's bound login if present and capture it into the account snapshot, or renew the active global login and keep it live. See [relogin semantics](docs/CLI.md#kae-relogin-semantics) for target selection and preservation. |

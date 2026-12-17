@@ -6948,6 +6948,72 @@ a terminal in front. `osascript`, started from a command line outside both, took
 The ChatGPT app was not used. Not tried: a window minimized to the Dock, an app with every
 window closed, another Space or a full-screen app.
 
+## Login copies for a further Codex
+
+The premises of [CLI.md](CLI.md) § A second Codex on one account. codex-cli 0.177.3 ran on macOS
+with fictional logins against a local provider that stood in for OpenAI. A sandbox let it reach
+that provider only, and neither the real home nor the Keychain. No re-executor in this
+repository reaches these trials.
+
+### Two shapes of a copy (2026-12-17)
+
+Each condition ran five times per shape, with the same result every time. "Replaced" is a newer
+copy put in place by rename.
+
+| Condition | `chatgpt`, refresh token empty | `chatgptAuthTokens` |
+|---|---|---|
+| terminal, valid copy, replaced later | turns work; the new token is used from the next turn | the same |
+| terminal, started in the last five minutes | 4 renewal requests and the sign-in screen; no turn, also after a replacement | no request; turns work, and the new token is used |
+| terminal, open when the last five minutes begin | 1 renewal request; turns work | no request; turns work |
+| terminal, started on an expired copy | 4 renewal requests and the sign-in screen | no request; Codex ends with an error (401) |
+| terminal, started with a token the provider refuses | 1 renewal request; Codex ends with an error | no request; Codex ends with an error |
+| terminal open, then the provider refuses the token | 1 renewal request; turns fail until a replacement | no request; each turn fails after 18 tries, until a replacement |
+| `codex exec`, valid | exit 0 | exit 0 |
+| `codex exec`, in the last five minutes | exit 0, 4 renewal requests | exit 0, no request |
+| `codex exec`, expired | exit 1, 4 renewal requests | exit 1, no request |
+| `codex exec`, token refused | exit 1, 1 renewal request | exit 1, no request |
+| `/logout`, `codex logout` | the file is deleted and the access token sent for revocation | the file is deleted, nothing is sent |
+
+Codex wrote to `auth.json` in none of them, apart from the sign-outs.
+
+### One conversation from two homes (2026-12-17)
+
+Two homes shared `sessions` by a link. With separate `thread-writer-locks`, a second Codex
+resumed a conversation that the first had open, and both wrote to its file. With that directory
+linked too, `codex exec resume` exited 1 with "already has an active writer", the terminal said
+that the conversation is open elsewhere, and the first Codex went on. One trial per form.
+
+### Links in the home of a copy (2026-12-17)
+
+With links to files that do not exist yet for `config.toml`, `AGENTS.md`, `rules` and `prompts`,
+`codex exec` completed its turn, and `codex features enable` created `config.toml` at the target
+and kept the link. With `model_instructions_file = "./inst.md"` in a linked `config.toml`, Codex
+looked for the file beside the link and exited 1. One trial each.
+
+An approval saved for later commands, through the app-server of codex 0.177.3 and a fictional
+provider, one trial per form:
+
+| `rules` in the Codex home | What Codex did |
+|---|---|
+| missing | created `rules/default.rules` in its home; the next start did not ask |
+| link to a missing directory | ran the command, warned `Failed to apply execpolicy amendment` and saved nothing; the next start asked again |
+| link to an empty directory, or to one with `.kae-placeholder` | saved `default.rules` behind the link; the next start did not ask |
+
+With `kae run` and no `rules` anywhere, the approval saved in the home of a copy was in
+`.shared-run/rules`, and Codex on the shared-config login did not ask again. The real Codex home
+got no `rules`.
+
+### Finished commands (2026-12-17)
+
+`kae run codex side -- codex exec …` ran three times at once. The first used the shared-config
+login and the other two a copy; all three completed their turn and exited 0. The shared-config
+login and the real `auth.json` did not change, and no renewal or revocation was sent. A resume of a
+conversation that another launch had open was refused by Codex.
+
+Not yet observed: a real login and provider, including whether the provider accepts
+`chatgptAuthTokens` on every route Codex uses; the watch replacing the copy of a running Codex from a
+real renewal; a terminal launch that cannot join the account's server; and Linux.
+
 ## codex resident processes — local acceptance (2026-10-06)
 
 Observed on 2026-10-06 on one macOS machine with codex 0.160.1, the managed daemon

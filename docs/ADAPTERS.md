@@ -2308,6 +2308,41 @@ reuse rules in [CLI.md](CLI.md) § kae run Semantics. The ordinary shared
 route continues to compare its inherited environment. A failed or
 unconfirmed startup never falls back to a second engine.
 
+While the account lease is held, a launch that cannot join runs on a login copy
+([CLI.md](CLI.md) § A second Codex on one account) with its own `CODEX_HOME`,
+`apps/codex-run/<account>/` in the data directory. kae writes `auth.json` there in the
+shape of [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § The copy for a further Codex. Everything
+else that decides how Codex runs is a link to what a direct launch on `.shared-run` reads:
+
+- An item that such a launch shares leads to the shared Codex home, or to `.shared-run` when
+  the account has its own there. The decision and its checks are the direct launch's.
+- An item that neither has, or that `shared_denylist_extra` keeps apart and the account lacks,
+  leads to its place in `.shared-run`, where a direct launch would create it. Codex creates a
+  file through such a link but not a directory: it would warn and lose an approval rule it
+  saves. So kae makes the directory, a **placeholder** that holds only `.kae-placeholder`. What
+  Codex saves there makes it the account's own, as after a direct launch. Until then
+  every launch treats it as missing, so a shared directory that appears later, or is shared
+  again, is used.
+- When a link in `.shared-run` leads to a shared item that is gone, maybe for a moment, kae
+  leaves it, because the running Codex reads the item there once it is back. The copy leads to
+  that link, so neither can save an approval rule while a shared `rules` is gone. The next direct
+  launch removes the link, and the copy then reads what the account has in its place.
+- `environments.toml`, `hooks.json` and `.env`, which Codex reads from its home and no launch
+  shares, are linked to `.shared-run` only when the account has them there. The directories
+  `agents` and `plugins` always are; kae creates them there when they are missing.
+- So is `thread-writer-locks`: Codex locks an open conversation in its own home, so two homes
+  with one `sessions` would both write one conversation without it.
+
+Each launch on a copy puts these links right again, by rename. kae starts no Codex there when an
+item in `.shared-run` is one a direct launch refuses, when one changes meanwhile, when a link
+to a shared item remains that `shared_denylist_extra` now denies, or when the copy's home has a
+file of its own in place of a link. A relative path in the account's own `config.toml` is the
+exception: Codex looks for it beside the link, and stops when a file it needs is not there.
+The child gets `--no-daemon`, and
+`CODEX_REVOKE_TOKEN_URL_OVERRIDE` at a closed port as a second guard against a revocation. A
+shell started from a login copy passes that address on, so kae removes it from every launch on
+a home with a login of its own: there, signing out has to end the login.
+
 For authentication maintenance in an existing managed Codex store, see
 [Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser
 flow checks that the exact staged file contains a renewable login for the

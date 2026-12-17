@@ -774,7 +774,12 @@ because an isolated switch reaches none of these conversations.
   organization count as unknown, with a warning. A registry that is
   unreadable or longer than kae reads, or in which the record of a live process
   is unreadable, is a warning too. A missing registry directory means that no
-  Claude that keeps one has run, and says nothing. Off macOS kae cannot match
+  Claude that keeps one has run, and says nothing. With the user's own
+  `CLAUDE_CONFIG_DIR` set to another directory than `~/.claude`, the switch edits
+  that directory's configuration while kae reads the registry and the transcripts
+  under `~/.claude`: kae checks no conversation, reports the registry as
+  `unavailable`, warns that the conversations of that directory were not checked,
+  and switches. Off macOS kae cannot match
   the registry's processes; JSON reports `unsupported` without a warning.
 - **The same account is never checked.** When the live login already is the
   target's account and organization, kae reads no conversation. A conversation
@@ -796,6 +801,32 @@ directory without the binding's environment, and a `claude` that
 `kae run codex <account> -- claude` starts directly. The check is one reading,
 repeated after a wait for Codex turns; a conversation opened later is not
 covered.
+
+**Stop counts beside switch candidates.** Commands that list Claude accounts to
+choose from show the same count for each one: what the check above would find for
+a shared `kae use claude <account>` now. They are `kae quota pick` (§ Account
+recommendation), the watch's `launch_candidates` (§ Watch launch candidates) and
+`kae ls` (§ kae ls Semantics). The count changes no order, recommendation or exit
+code, because a new launch is not stopped. In JSON a Claude row carries
+`account_choice` with these members:
+
+- `conversations`: how many may stop. It is `0` when kae checked every open
+  conversation and none may, and absent when kae found none that may stop but
+  could not check some. Two rows are `0` whatever `registry` says: the account
+  the real home is signed in to, since switching to it changes no account, and
+  every row when the registry directory does not exist (no Claude that keeps one
+  has run), which `registry` reports as `unavailable`. Above `0`, more may stop
+  when `unknown` is above `0` or `registry` is incomplete.
+- `unknown`, `registry`, `pairs` and `approve_command`: as in the switch report
+  (§ `kae use ... --json` (the switch report)). When kae cannot locate the real
+  home's Claude configuration or open its secret store, every open conversation is
+  `unknown`.
+
+A row without `account_choice` was not checked. With no open conversation, and
+off macOS, kae reads no saved login for the count; otherwise it reads the saved
+identity of each listed account, once per command together with the listing.
+Off macOS no row has `conversations`. Human output says when a counted pair
+crosses organizations.
 
 ## kae approve Semantics
 
@@ -1338,11 +1369,15 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   close the other terminals on that thread and reopen it once the server
   has unloaded the thread. Other conversations can stay open.
   All terminals sharing this account server must use the same connection mode.
+  A launch that cannot join runs on a
+  [login copy](#a-second-codex-on-one-account) instead, unless the terminal-local
+  connection is required.
   The selected workspace is shared. Terminal-local clients cannot switch it
   because a switch unloads threads on the shared server.
   Unsupported launches fail when `--terminal-local` is explicit. Without
   that flag, `--no-daemon`, `exec` and resume forms outside the supported
-  terminal-local route use the exclusive direct connection.
+  terminal-local route use the exclusive direct connection, or a
+  [login copy](#a-second-codex-on-one-account) while the account is in use.
 - `--exec` replaces kae with the shared-config child on macOS and Linux
   hosts that can establish a process-exit watcher. The child keeps the
   original PID and terminal. A detached guard holds the launch locks until
@@ -1365,6 +1400,49 @@ The former `--mode` flag and its values (`auth|env|home|overlay|bond|pin`) are
 `overlay` and per-directory `bond`/`pin` via `run` are retired; bind a
 directory with `kae pin -s|-i|-t` instead.
 
+### A second Codex on one account
+
+One process at a time can hold an account's shared-config login: a direct launch, or the
+server that the account's terminals share. While it is held, `kae run codex <account>`
+starts a further Codex on a copy of the login that cannot be renewed
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies). The command is the same, and any
+number of launches can run this way, of one account or of several.
+
+- **When.** A direct launch (`exec`, `--no-daemon`, a resume) whose account is in use, and a
+  launch on a terminal that cannot join the account's server because its connection mode or
+  environment differs. A compatible terminal joins the server as before, and the first launch
+  of a free account uses the login itself.
+- **What stays refused** with the reasons of [connection status](#codex-connection-status): a
+  launch that requires the terminal-local connection (`--terminal-local`, `--pass-env` or
+  `terminal_local = "always"`), `codex login` and `codex logout`, a child other than
+  `codex`, and a launch while a setup or lifecycle lock is busy. When kae cannot make the copy, a
+  warning says why and the launch ends with the same refusal.
+- **What it reads.** The same settings, instructions, rules and saved conversations as a
+  direct launch of the account, so it never runs with looser settings than that one: the
+  account's own file where it has one, and the shared one otherwise
+  ([ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch has the items). A resume finds every
+  conversation that a resume by a direct launch finds. Codex refuses to open a conversation
+  that another Codex of the same account has open. When an item is not what kae expects, such
+  as a file in place of a link, kae makes no copy and the warning names the path. Sign-ins to MCP
+  servers that Codex keeps in a file, its memories and its logs are separate for these launches.
+- **How long it works.** Until the access token of the copy expires; a note at the start gives
+  the time and what extends it. [The watch](#login-maintenance-watch) and the automatic job
+  replace the copy once the account's login lasts longer, and a running Codex uses the new one
+  from its next turn. A direct launch that holds the login is the only one that can renew it;
+  after it ends, the watch can. For a login nothing renews by itself, the note names the same
+  [steps](#renew-the-login-of-an-accounts-app) as for the app; then start this Codex again.
+  When every login of the account has expired already, there is no copy to make: the warning
+  says to quit every Codex of the account first, because a re-login needs the login to itself.
+- **When the first Codex ends,** the others go on, and the next launch uses the login itself.
+- **Signing out** in such a Codex deletes the copy, which the account's other launches on a copy
+  share, and revokes nothing. The next launch makes a new one. A login made there is not kae's:
+  kae leaves it unchanged and starts no further Codex on a copy until it is signed out with the
+  command in the warning.
+- **A shell started from it** refuses the codex commands that a terminal inside an app refuses
+  (§ kae app Semantics).
+
+[Connection status](#codex-connection-status) lists such a Codex as `direct`.
+
 ### Resume a conversation under another account
 
 Wait for the current turn to finish or hit its limit. Exit that conversation's
@@ -1380,8 +1458,8 @@ kae run --terminal-local --resume <thread-uuid> codex side
 
 The shortcut uses shared-config. Claude receives its native `--resume` option.
 Kae's `--no-prompt` checks the destination login, onboarding and workspace trust
-before launching. Codex uses the file-backed account's exclusive lease and
-runs `codex --no-daemon resume <thread-uuid>` with its configured approval and
+before launching. Codex uses the file-backed account's exclusive lease, or a
+[login copy](#a-second-codex-on-one-account) while the account is in use, and runs `codex --no-daemon resume <thread-uuid>` with its configured approval and
 sandbox defaults. Add `--terminal-local` to require the terminal-local route.
 That route verifies Codex support and can join a compatible server for the
 destination account. Query [connection status](#codex-connection-status) if
@@ -1431,13 +1509,14 @@ The observed resume across organizations offered no persistent approval, while
 the real home holds one for a pair across organizations; what separates the
 two is not settled
 ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
-`kae run --resume` does not check this before launching.
+`kae run --resume` does not check this before launching; its preview reports it
+as `account_choice`.
 
 Add `--dry-run --json` to inspect the resume target and route from a registered
-account's snapshot metadata without opening the provider, reading credential
-contents, or preparing the target store. The schema-version-1 object contains
+account's snapshot metadata and saved identity without opening the provider, reading
+credential contents, or preparing the target store. The schema-version-1 object contains
 `ok`, `dry_run`, `tool`, `account`, `route`, `conversation_id`, `no_prompt`,
-`conversation_store` and `conversation_record`.
+`conversation_store` and `conversation_record`, and for Claude `account_choice`.
 The route is `shared-config` for Claude and `direct` or `terminal-local` for
 Codex. The preview shows the requested route.
 
@@ -1448,9 +1527,34 @@ shared-config home, which keeps its own history. `conversation_record` is
 `present` when that history holds a regular-file record for the conversation
 ID, `absent` when it does not, and `unknown` when the check could not tell.
 When the record is `unknown`, the store is the best available estimate. The
-check tests path existence only and opens no record; which paths it reads and
+record check tests path existence only and opens no record; which paths it reads and
 when each answer applies are in [SECURITY.md](SECURITY.md) § Resume record
 lookup. `present` does not prove that the client can open the record.
+
+`account_choice` is whether the resume may stop at Claude's account choice:
+
+- `stop`: `possible` when the conversation started as another account and the
+  launch would see no approval for the move; `none` when it started as this
+  account or the move is approved in one organization; `unknown` when kae cannot
+  tell. An approved move across organizations is `unknown`: the observed resume
+  across organizations stopped. That an approval inside one organization lets a
+  resume start without the choice was observed for an open conversation of the
+  real home only, not yet for a resume. It is also
+  `unknown` for a `conversation_record` other than `present`, a conversation
+  that records no account sign-in as its owner, an account whose saved login
+  names no organization, and approvals kae cannot read in the form it knows.
+- `pairs` and `approve_command`: as in the switch report
+  (§ `kae use ... --json` (the switch report)), with one pair at most. The
+  command writes the real home's approvals, which the launch inherits
+  (§ kae approve Semantics). It is absent when it would not help: the real home
+  already has the approval, kae cannot write that configuration (a symbolic link,
+  for example), or the private configuration would not take it, as after its
+  removal there.
+
+The approvals are those of the account's private configuration after the launch
+inherits the real home's, computed without writing it. Human output says when the
+stop is `possible`, and then whether the pair crosses organizations, or
+`unknown`. The answer changes no exit code.
 Terminal compatibility and launch permissions are checked separately when
 launching.
 
@@ -1468,7 +1572,9 @@ conversation stopped at its limit
 
 1. From the conversation's working directory and environment, preview with
    `--dry-run --json` and the same tool, account and conversation ID. Resume
-   only when `conversation_record` is `present`.
+   only when `conversation_record` is `present`. For Claude, also read
+   `account_choice`: with a `stop` of `possible`, the resume can wait at
+   Claude's account choice for a person; `unknown` does not rule that out.
 2. The managed launch is the default. From the conversation's working
    directory, in the same terminal, run one of:
 
@@ -1492,6 +1598,8 @@ conversation stopped at its limit
    Claude client without `CLAUDE_CONFIG_DIR` ignores
    `CLAUDE_CODE_PROJECT_DIR_NAME`, which the preview honours. When any of these
    conditions fails, the answer does not apply: refuse the ordinary launch.
+   `account_choice` never applies to an ordinary launch: it is judged with the
+   approvals of the account's private configuration.
 4. The shortcut carries none of the original launch options. Carry them with
    the explicit child form above, such as `--settings`, `--add-dir` or the
    Codex sandbox and approval settings. Refuse to resume when an option of the
@@ -1550,8 +1658,8 @@ a `reason` token. The existing exit code retains its class.
 | `codex_version_unknown` | Kae could not verify the installed Codex version. |
 | `unsupported_option` | The supplied option or invocation cannot use the terminal-local connection. |
 | `terminal_required` | Standard input is not a terminal. |
-| `connection_mode_mismatch` | The same account already has a verified launch using another connection mode. |
-| `launch_environment_mismatch` | The active app-server and requested launch have different effective environments. For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
+| `connection_mode_mismatch` | The same account already has a verified launch using another connection mode, and this launch cannot run on a [login copy](#a-second-codex-on-one-account). |
+| `launch_environment_mismatch` | The active app-server and requested launch have different effective environments, and this launch cannot run on a [login copy](#a-second-codex-on-one-account). For terminal-local launches, the message lists the changed variable names when the comparison can establish them. |
 | `codex_shared_refresh_conflict` | Exit `3`. The expired shared-config login has the captured refresh token, and the global file has a newer login for the same user and workspace with a different refresh token. Renew the shared-config login. |
 | `codex_shared_login_required` | Exit `3`. A managed login is missing or expired without a refresh token. |
 | `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). The message points to a terminal in the macOS login session. |
@@ -1593,7 +1701,8 @@ On macOS, a loaded Claude maintenance label with a missing plist is reported
 as an unresolved `job_binding_missing` item and blocks executable removal.
 
 Removal retains config, credentials, snapshots, backups, preservation records,
-working stores, app homes, breadcrumbs and installation history. It clears global isolated
+working stores, app homes, the Codex homes of [further launches](#a-second-codex-on-one-account),
+breadcrumbs and installation history. It clears global isolated
 selection without switching credentials into the real home. Git exclude entries
 and parent directories remain. Close existing tool processes and start a new
 shell: teardown cannot replace current-shell exports, functions or completion caches.
@@ -1986,6 +2095,19 @@ entry is absent, holds the empty value or a value that is not a managed login,
 the settings cannot be read, or the record is missing or names another account,
 as after an older kae rewrote `state.json` ([DATA-MODEL.md](DATA-MODEL.md) § State). Adding it kept `schema_version` at `1`.
 
+**Open conversations a switch may stop.** Each Claude account row of `kae ls`,
+`kae ls account` (with `--cached-only` too) and `kae ls claude` carries
+`account_choice` in JSON (§ kae use Semantics, **Stop counts beside switch
+candidates**); `kae accounts` rows do not. When a switch to a listed account may
+stop a conversation, or kae cannot tell, human output adds the count of every
+Claude account below the accounts table: the number, `N or more` when some
+conversations could not be checked, or `not known`, with the command that writes
+the approvals where one exists. Otherwise it adds nothing. With the user's own
+`CLAUDE_CONFIG_DIR` no count is known, and one line says so instead of a row per
+account; JSON keeps `account_choice` on each row. Off macOS kae cannot
+match the session registry's processes: the row's `registry` has the state
+`unsupported` with no `conversations`, and human output says nothing.
+
 The report also includes `global_selection`, with one entry per listed tool containing
 `tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the
 recorded global selection a switch for that tool starts from. A recorded global
@@ -2315,7 +2437,7 @@ the app and waits up to 15 seconds for it to run. The account must be saved
 (exit `7` otherwise).
 
 - **Login.** The app gets a copy of the account's login without its refresh token
-  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies of the ChatGPT app),
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies),
   so no browser approval is needed. kae takes the copy from the login that lasts
   longest among the saved login, the account's shared-config login and the one in
   the real Codex home, and only from a login of the same user and workspace as the
@@ -2578,6 +2700,11 @@ app is open, and refuses a `<new>` that an earlier account's app home still carr
 Both take the app locks of the names they touch. A rename interrupted between the
 account and the record leaves the app home under `<old>`; `kae app list` shows it
 and `kae app rm codex <old>` removes it.
+
+Removal and rename of a codex account also delete the
+[login copy](#a-second-codex-on-one-account) under the name that goes away. A Codex running on it
+holds the lifecycle lock, so both exit `4` until it ends. A login that is not kae's copy stays there,
+as do the other files.
 
 Removal does not harvest credentials and does not migrate or delete retained
 global-isolation homes, credential stores, or their path-derived keychain
@@ -3580,7 +3707,8 @@ last five minutes of a login it cannot renew. It creates no copy in an app that 
 signed out, leaves a login made inside the app unchanged, and skips an app
 another kae command is using until the next pass. What it could not replace is one
 warning per account and process; the rows do not change. The automatic job does
-the same under its consent.
+the same under its consent. It treats the
+[login copies](#a-second-codex-on-one-account) that a running `kae run codex` uses the same way.
 
 For Claude the watch checks the saved expiry estimate and reports when a
 re-login is approaching or needed. For the effective Claude Code store, run
@@ -3648,7 +3776,8 @@ the absence of candidates exits `7`. A mapping that cannot be verified exits
 Add `--json` for `schema_version`, `tool`, `account`, `scope` and
 `occupancy`. A held kae lock for the target or observed Codex connection in
 the shared-config scope reports `in_use` with optional `evidence` set to
-`kae_lock` or `codex_connection`. Otherwise occupancy is `unknown`.
+`kae_lock` or `codex_connection`. Otherwise occupancy is `unknown`. A Codex that runs on a
+[login copy](#a-second-codex-on-one-account) does not use the store and does not count.
 For `isolated`, `isolation_busy: true` means a process held the tool-wide
 isolation lock. That lock can cover other accounts and launch modes, so the
 account's occupancy is reported independently. A successful preview exits
@@ -4679,6 +4808,11 @@ windows. The evaluation ignores a window whose reset is not after
 An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
+With `--tool claude`, `selected` and each explanation carry `account_choice`: how
+many open conversations a shared switch to that account may stop, and the command
+that writes their approvals (§ kae use Semantics, **Stop counts beside switch
+candidates**). It is counted after the recommendation is made.
+
 Only `exhausted` and `missing_reset` give a recheck time. The other
 reasons, such as `blocked`, `statusline_conflict`, `stale`,
 `missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
@@ -5184,7 +5318,7 @@ while the normal Claude home keeps its own files. See
 
 ### Watch launch candidates
 
-Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` on the regular
+Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` (or `2`, below) on the regular
 `kae quota watch --include-local-usage --json` stream to receive an optional
 `launch_candidates` object on complete snapshots, including stdin refreshes.
 Baseline snapshots, other watch modes and evaluations affected by a clock
@@ -5228,6 +5362,18 @@ and cooldowns in the same registration and request scope. Fresh accepted
 quota evidence or a verified change of registration or request scope clears
 this blocker. The `selected` reason identifies the advisory default. All accounts with
 `eligible: true` remain available for the caller's own policy.
+
+With `KAE_QUOTA_LAUNCH_CANDIDATES=2` each Claude account entry also carries
+`account_choice` (§ kae use Semantics, **Stop counts beside switch candidates**).
+It is a separate value because a reader that asked for `1` may refuse an entry
+with a field it does not know. Each complete snapshot, including a stdin refresh,
+counts again: the session registry, and when a conversation is open also the
+process list, the owner lines of each open conversation (at most 2 MiB of each),
+the approvals, and the saved identity of each Claude account from the secret
+store. It makes no provider request and reads no credential. With four open
+conversations of 5 MB and four accounts, one count took 22 ms, and 102 ms with
+the most kae reads, 32 (2026-12-17, with an in-memory secret store: a Keychain
+read per account adds to it).
 
 ### Watch plaintext moves
 

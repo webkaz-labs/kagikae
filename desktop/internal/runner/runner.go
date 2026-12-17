@@ -67,9 +67,13 @@ type (
 )
 
 type ReadResult struct {
-	Stdout              []byte
-	Warning             bool
-	ExitCode            int
+	Stdout   []byte
+	Warning  bool
+	ExitCode int
+	// Settled is non-nil only when the child outlived the call (see
+	// StdinCommandRenewal). It closes once the child has exited and its private
+	// files are gone; the caller removes any directory the child still uses then.
+	Settled             <-chan struct{}
 	confirmQuotaHandoff func()
 }
 

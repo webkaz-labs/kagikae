@@ -34,6 +34,8 @@ as `custom`, without its contents.
 | per-account credential stores | `${XDG_DATA_HOME:-~/.local/share}/kagikae/credstore/<tool>/<account>/` — the directory a bind points the tool's **credential** variable at (claude's `CLAUDE_SECURESTORAGE_CONFIG_DIR`), so every directory bound to one account reads one credential while keeping its own sessions. Deliberately outside `isolation/`: nothing here is a tool home, and the classifier that reads that tree by path would treat it as a tool home (or misclassify it, when the account name happens to be a mode segment). On a keychain platform the directory itself is empty — its *name* is what the item's service hashes from. Only claude has such a variable; every other tool's credential stays in its store. See [ADAPTERS.md](ADAPTERS.md) § Per-account credential store |
 | global-isolated (`use -i` / `run -i`) homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/global/<tool>/<account>/` (a kae-owned mise fragment points `CLAUDE_CONFIG_DIR` / `CODEX_HOME` here; the real `~/.<tool>` is never touched) |
 | ChatGPT app homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex/<id>/` (`0700`) — one per codex account that `kae app open` started the ChatGPT app for; see § ChatGPT app homes |
+| further Codex homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex-run/<account>/` (`0700`) — the `CODEX_HOME` of every `kae run codex` that runs on a login copy of the account. `auth.json` is the copy; the settings, conversations and writer locks are links to what a direct launch of the account reads. See [ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch |
+| Codex placeholder | `isolation/global/codex/<account>/.shared-run/<item>/.kae-placeholder` under the data directory. An empty file that marks a directory kae made for a Codex on a login copy and nothing uses yet. See [ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch. |
 | Codex shared-config source | `isolation/global/codex/<account>/.shared-run/.kae-shared-source` under the data directory. This private file holds the resolved absolute source path as text. A fresh launch records it after validating the shared links. See [Codex shared-config relogin](CLI.md#codex-shared-config-relogin) for earlier stores. |
 | claude run entry | `run-entry/claude` under the data directory (directory and script `0700`; the directory holds only `claude`). A claude `kae run -s` writes it when its bytes differ and puts the directory first on its child's `PATH`; the script calls `kae __claude-run-entry`. See [CLI.md](CLI.md) § kae run Semantics. |
 | selected Claude shared-config login | `isolation/global/claude/<account>/.shared-run/.native-login/` under the data directory. The private `active` file names the selected `store-<id>` directory. Each directory has its own Claude credential namespace. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
@@ -52,7 +54,7 @@ as `custom`, without its contents.
 | direct installation receipt | state directory `installations/<path-sha256>.json`; previous records under `installations/history/<path-sha256>/<record-sha256>.json` |
 | preservation records (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/preservations/<id>.json` |
 | backups (metadata) | `${XDG_STATE_HOME:-~/.local/state}/kagikae/backups/<id>.json` |
-| locks | `${XDG_RUNTIME_DIR}/kagikae/locks/` (per-tool `<tool>.lock`, isolation lifecycle `isolation-<tool>.lock`, per app home `codex-app-<account>.lock`, plus state and pin locks), falling back to `${XDG_STATE_HOME:-~/.local/state}/kagikae/locks/` when `XDG_RUNTIME_DIR` is unset. The config lock is adjacent to the config file, `config.toml.lock` by default. |
+| locks | `${XDG_RUNTIME_DIR}/kagikae/locks/` (per-tool `<tool>.lock`, isolation lifecycle `isolation-<tool>.lock`, per app home `codex-app-<account>.lock`, per further Codex home `codex-run-setup-<account>.lock` and `codex-run-clients-<account>.lock`, plus state and pin locks), falling back to `${XDG_STATE_HOME:-~/.local/state}/kagikae/locks/` when `XDG_RUNTIME_DIR` is unset. The config lock is adjacent to the config file, `config.toml.lock` by default. |
 | completion script (`completion --install`, default) | bash: `${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/kae`; zsh: the first existing user `fpath` dir (`${XDG_CONFIG_HOME:-~/.config}/zsh/completions`, `~/.zsh/completions`, `~/.zfunc`), else `${XDG_DATA_HOME:-~/.local/share}/zsh/site-functions/_kae`; fish: `${XDG_CONFIG_HOME:-~/.config}/fish/completions/kae.fish` (the dynamic script; calls `kae __complete` at completion time; the completion alone, without the kae shell function) |
 | completion mise hook (`completion --install`, opt-in) | `$MISE_CONFIG_DIR/conf.d/kagikae.toml`, else `${XDG_CONFIG_HOME:-~/.config}/mise/conf.d/kagikae.toml`; shared with global isolated settings |
 | completion migration intent | state directory `mise-completion-migration.json`: source/destination paths and selected shell, removed after successful migration; no config content or credential payload |
@@ -882,8 +884,8 @@ The data directory may be reached through a link, but `apps` and `apps/codex` mu
 directories of the user: kae refuses to use an app home behind a link there, creates none,
 and counts it as a running app.
 
-`.removing-<id>` is an app home whose removal started. `kae uninstall` keeps app homes
-with the other data.
+`.removing-<id>` is an app home whose removal started. `kae uninstall` keeps app homes and
+further Codex homes with the other data.
 
 ## Quota history
 

@@ -184,6 +184,8 @@ type runResumePreview struct {
 	NoPrompt           bool   `json:"no_prompt"`
 	ConversationStore  string `json:"conversation_store"`
 	ConversationRecord string `json:"conversation_record"`
+	// AccountChoice is set for Claude.
+	AccountChoice *claudeResumeChoice `json:"account_choice,omitempty"`
 }
 
 func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagValues, name string, child []string) int {
@@ -217,12 +219,17 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 		}
 	}
 	conversationID := child[len(child)-1]
-	store, record := app.resumeRecord(tool, name, conversationID)
+	store, record, transcript := app.resumeRecord(tool, name, conversationID)
+	var choice *claudeResumeChoice
+	if tool == constants.ToolClaude {
+		answer := app.resumeAccountChoice(ctx, name, transcript)
+		choice = &answer
+	}
 	if opts.Format == formatJSON {
 		return encodeJSON(runResumePreview{
 			SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
 			Tool: tool, Account: name, Route: route, ConversationID: conversationID, NoPrompt: v.noPrompt,
-			ConversationStore: store, ConversationRecord: record,
+			ConversationStore: store, ConversationRecord: record, AccountChoice: choice,
 		})
 	}
 	reportf("Would reopen conversation %s with %s/%s via %s from the current directory.", conversationID, tool, name, route)
@@ -233,6 +240,9 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 		reportf("The destination history has no record of this conversation.")
 	default:
 		reportf("Could not check the destination history for this conversation.")
+	}
+	if choice != nil {
+		choice.print()
 	}
 	return constants.ExitOK
 }
@@ -460,7 +470,7 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	}
 	switch runMode {
 	case runModeShared:
-		if err := app.refuseInsideCodexApp(runTargetTools(targets)...); err != nil {
+		if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
 			return finish(opts, err)
 		}
 		code, err := app.runAuthTransaction(ctx, opts, targets, childCmd)
@@ -579,7 +589,11 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 				return finish(opts, l10n.Errorf("prepare isolated home for %s/%s: %w", tgt.Tool, tgt.Account, err))
 			}
 		}
-		extraEnv = append(extraEnv, isolationEnvVar(tgt.Tool)+"="+home)
+		if tgt.Tool == constants.ToolCodex {
+			extraEnv = append(extraEnv, codexOwnLoginEnv(home)...)
+		} else {
+			extraEnv = append(extraEnv, isolationEnvVar(tgt.Tool)+"="+home)
+		}
 		extraEnv = append(extraEnv, app.claudeLoginBrowserEnv(tgt.Tool, tgt.Account)...)
 		// The credential variable too, and pointed at the account's own store rather
 		// than at this home: the home is already per-account, but the *credential* has

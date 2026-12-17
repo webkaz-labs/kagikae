@@ -86,12 +86,18 @@ func ProjectDirName(physicalCwd string) string {
 // HistoryItem is the config dir entry that holds claude's saved transcripts.
 const HistoryItem = "projects"
 
+// TranscriptPath is where history, a claude config dir, keeps the saved
+// transcript of session id for the project directory name project.
+func TranscriptPath(history, project, id string) string {
+	return filepath.Join(history, HistoryItem, project, id+".jsonl")
+}
+
 // TranscriptRecord reports whether history, a claude config dir, holds the saved
 // transcript of session id for the project directory name project:
 // projects/<project>/<id>.jsonl. It takes one Lstat and opens nothing
 // (docs/SECURITY.md § Resume record lookup).
 func TranscriptRecord(history, project, id string) adapter.SavedRecordState {
-	info, err := os.Lstat(filepath.Join(history, HistoryItem, project, id+".jsonl"))
+	info, err := os.Lstat(TranscriptPath(history, project, id))
 	switch {
 	case adapter.MissingPath(err):
 		return adapter.SavedRecordAbsent
@@ -114,7 +120,7 @@ func FindTranscript(history, cwd, id string) (string, bool) {
 	if cwd != "" {
 		project := ProjectDirName(cwd)
 		if TranscriptRecord(history, project, id) == adapter.SavedRecordPresent {
-			return filepath.Join(history, HistoryItem, project, id+".jsonl"), true
+			return TranscriptPath(history, project, id), true
 		}
 	}
 	root := filepath.Join(history, HistoryItem)

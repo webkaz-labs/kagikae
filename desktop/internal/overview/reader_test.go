@@ -66,11 +66,15 @@ func TestReaderFixedCommandsAndPartialGroups(t *testing.T) {
 					t.Error("group received a new timeout rather than the shared deadline")
 				}
 				expected := []runner.ReadRequest{{Binary: binary, Dir: root, Args: []string{"ls", "pin", "--json"}}, {Binary: binary, Dir: root, Args: []string{"ls", "kae", "--json"}}, {Binary: binary, Dir: test.project, Args: []string{"ls", test.tool, "--places-only", "--json"}}}
+				if test.name == "empty_groups" {
+					// A project with no record asks what applies for both tools.
+					expected = append(expected, runner.ReadRequest{Binary: binary, Dir: test.project, Args: []string{"ls", "codex", "--places-only", "--json"}})
+				}
 				if calls >= len(expected) || !reflect.DeepEqual(request, expected[calls]) {
 					t.Errorf("unexpected request %+v at %d", request, calls)
 					return runner.ReadResult{}, errRead
 				}
-				raw := []string{test.pin, test.kae, test.places}[calls]
+				raw := []string{test.pin, test.kae, test.places, `{"schema_version":1,"tool":"codex","places":[]}`}[calls]
 				index := calls
 				calls++
 				if test.fail && index == 0 {
@@ -85,6 +89,9 @@ func TestReaderFixedCommandsAndPartialGroups(t *testing.T) {
 			wantCalls := 2
 			if test.wantPlaces != "notRead" {
 				wantCalls = 3
+			}
+			if test.name == "empty_groups" {
+				wantCalls = 4
 			}
 			if calls != wantCalls || result.PinsState != test.wantPin || result.KaeState != test.wantKae || result.PlacesState != test.wantPlaces {
 				t.Fatalf("unexpected states %+v calls=%d", result, calls)
@@ -478,6 +485,10 @@ func TestLiveManagementUIReadsAutomaticallyInScope(t *testing.T) {
 		}
 		if project != "" {
 			want = append(want, runner.ReadRequest{Binary: binary, Dir: project, Args: []string{"ls", "claude", "--places-only", "--json"}})
+			if project != filepath.Join(root, "side-project") {
+				// A project with no record asks what applies for both tools.
+				want = append(want, runner.ReadRequest{Binary: binary, Dir: project, Args: []string{"ls", "codex", "--places-only", "--json"}})
+			}
 		}
 		var got []runner.ReadRequest
 		for len(requests) != 0 {

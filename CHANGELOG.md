@@ -20,8 +20,32 @@
   `chatgpt_app`.
 - `kae account`, `profile`, `env`, `companion` and `preservation` answer `--help` and `-h`
   with their usage instead of an unknown-subcommand error.
+- `kae run codex <account>` starts another Codex while the account is in use,
+  instead of exiting `4`. The command is the same. The further Codex runs on a copy
+  of the login without its refresh token, with the settings and conversations of a
+  direct launch. A note says when the copy expires and what extends it:
+  `kae relogin --watch` and the automatic job replace the copy of a running Codex
+  when they can renew the login, otherwise log in again and start that Codex again.
+  Logging out in it deletes only the copy. A launch that requires the
+  terminal-local connection (`--terminal-local`, `--pass-env` or
+  `terminal_local = "always"`), `codex login`, `codex logout` and a child other than
+  `codex` still exit `4`, and so does a launch for which kae cannot make the copy,
+  after a warning that says why. While such a Codex runs, `kae account rm` and
+  `kae account rename` of the account exit `4`, and in a shell started from it, the
+  commands that a terminal inside an app of `kae app` refuses exit `10`. The JSON
+  shapes do not change: `kae run --connection-status` lists it as `direct`.
+- Canceling or timing out an AI task label in the Desktop Luna trials no longer
+  ends Codex in the middle of a login renewal, which could sign the account out.
+  The trial reports at once, but generation goes on in the background and can use
+  quota: Codex gets up to five minutes from its start to finish,
+  and a second request waits for it. After the app quits, nothing enforces that
+  limit. The guarded Luna pilot still cannot save a renewal.
 - A codex capture no longer replaces a saved login that can be renewed with one that
   has no refresh token. It exits `10` and keeps the saved login.
+- The menu-bar app chooses a project with **Choose folder** in the system's folder
+  dialog. A folder with no binding of its own shows whether a newly started Claude or
+  Codex uses the binding of a folder above, with a button that goes there, or the
+  global selection. Another spelling of a bound folder shows the recorded binding.
 - The note after Ctrl-C in `kae relogin --watch` says that Codex usually finishes
   within two minutes; it can take longer.
 - Removed: `kae mise shared-login`, `kae completion <shell> --shared-login` and
@@ -55,6 +79,15 @@
   `--dry-run` only report. A conversation kae cannot judge is a warning. Claude
   results add `results[].account_choice`, and the registry object of `kae
   sessions claude` adds `unreadable_records`. `--force` with `-i` exits `64`.
+- `kae ls` and `kae quota pick --tool claude` show how many open Claude
+  conversations a shared switch to each account may stop: Claude rows add
+  `account_choice` with the count, the pairs and the approval command. A
+  `kae quota watch` with `KAE_QUOTA_LAUNCH_CANDIDATES=2` adds it to its Claude
+  launch candidates; `1` is unchanged. The preview of a Claude resume
+  (`kae run --dry-run --resume`) adds `account_choice`, whose `stop` is
+  `possible`, `none` or `unknown`; the resume itself is not stopped. With your
+  own `CLAUDE_CONFIG_DIR`, kae cannot check these conversations: `kae use` warns
+  and switches.
 - kae no longer cuts off a Codex login renewal, which could sign the account
   out. An idle renewal (`kae relogin codex <account>`, the watch and the
   automatic job) waits up to 75 seconds, and a renewal or a standalone

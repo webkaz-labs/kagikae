@@ -41,6 +41,7 @@ func stubTerminals(app *App, entries []processEntry, files map[int]codexOpenPath
 
 func TestObserveCodexTerminals(t *testing.T) {
 	const real, run = "/home/u/.codex", "/home/u/.local/share/kagikae/isolation/global/codex/side/.shared-run"
+	const copied = "/home/u/.local/share/kagikae/apps/codex-run/side"
 	terminal := func(pid int) processEntry {
 		return processEntry{PID: pid, Parent: 50, Name: "codex", Terminal: true}
 	}
@@ -74,6 +75,19 @@ func TestObserveCodexTerminals(t *testing.T) {
 			entries: []processEntry{terminal(1)},
 			files:   map[int]codexOpenPaths{1: {paths: terminalPaths(run, real, true)}},
 			want:    codexTerminals{OwnLogin: 1},
+		},
+		{
+			name:    "kae run on a login copy, with the writer locks of another home",
+			entries: []processEntry{terminal(1)},
+			files: map[int]codexOpenPaths{1: {paths: append(terminalPaths(copied, real, false),
+				run+"/thread-writer-locks/"+terminalThread+".lock", real+"/sessions/2026/12/16/rollout-2026-12-16T10-00-00-"+terminalThread+".jsonl")}},
+			want: codexTerminals{OwnLogin: 1},
+		},
+		{
+			name:    "the real home and another",
+			entries: []processEntry{terminal(1)},
+			files:   map[int]codexOpenPaths{1: {paths: append(terminalPaths(real, real, true), copied+"/tmp/arg0-macos/codex-arg0Ab1/.lock")}},
+			want:    codexTerminals{Unknown: 1},
 		},
 		{
 			name:    "open files that tell no home, or none read",

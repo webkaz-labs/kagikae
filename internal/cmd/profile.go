@@ -19,7 +19,7 @@ import (
 //	kae profile rm <name> [--force]         delete the whole profile
 //	kae profile default [<name>|--clear]    show or set default_profile
 func cmdProfile(ctx context.Context, args []string, newApp func(string) *App) int {
-	if len(args) == 0 {
+	if asksForUsage(args) {
 		return usageLine("profile save|set|unset|rm|default ...")
 	}
 	switch args[0] {

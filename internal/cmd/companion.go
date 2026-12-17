@@ -29,7 +29,7 @@ import (
 // knobs (git identity, config-dir paths) are written inline. See
 // docs/ADAPTERS-COMPANION.md.
 func cmdCompanion(ctx context.Context, args []string, newApp func(string) *App) int {
-	if len(args) == 0 {
+	if asksForUsage(args) {
 		return usageLine("companion <add|rm|list> ...")
 	}
 	sub, rest := args[0], args[1:]

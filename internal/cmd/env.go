@@ -20,7 +20,7 @@ import (
 //	kae env unset <tool> <account> [KEY...]
 //	kae env list [--json]
 func cmdEnv(ctx context.Context, args []string, newApp func(string) *App) int {
-	if len(args) == 0 {
+	if asksForUsage(args) {
 		return usageLine("env <set|unset|list> ...")
 	}
 	sub, rest := args[0], args[1:]

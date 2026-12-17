@@ -482,16 +482,6 @@ func TestAppOpenShared(t *testing.T) {
 	}
 }
 
-func TestAppHelpShowsTheUsage(t *testing.T) {
-	want := "usage: kae " + appUsage + "\n"
-	for _, args := range [][]string{nil, {"--help"}, {"-h"}} {
-		code, stdout, stderr := captureBoth(t, func() int { return root(append([]string{"app"}, args...), testNewApp) })
-		if code != constants.ExitUsage || stdout != "" || stderr != want {
-			t.Errorf("kae app %q = %d, %q, %q; want %q", args, code, stdout, stderr, want)
-		}
-	}
-}
-
 // unusedSecrets fails the test when kae reads, writes or deletes a saved login.
 type unusedSecrets struct{ t *testing.T }
 

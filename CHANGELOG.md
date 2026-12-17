@@ -18,6 +18,8 @@
   ChatGPT and warn instead. `kae account rm` refuses an account that has an app, a
   codex command typed in a terminal inside such an app exits `10`, and `kae doctor` reports
   `chatgpt_app`.
+- `kae account`, `profile`, `env`, `companion` and `preservation` answer `--help` and `-h`
+  with their usage instead of an unknown-subcommand error.
 - A codex capture no longer replaces a saved login that can be renewed with one that
   has no refresh token. It exits `10` and keeps the saved login.
 - The note after Ctrl-C in `kae relogin --watch` says that Codex usually finishes

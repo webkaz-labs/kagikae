@@ -76,6 +76,26 @@ func argvCases(spec flagSpecUnderTest) [][]string {
 	return cases
 }
 
+// TestGroupHelpShowsTheUsage: a help flag is not an unknown subcommand.
+func TestGroupHelpShowsTheUsage(t *testing.T) {
+	for group, usage := range map[string]string{
+		"account":      "account rm|rename|set-identity ...",
+		"app":          appUsage,
+		"companion":    "companion <add|rm|list> ...",
+		"env":          "env <set|unset|list> ...",
+		"preservation": "preservation <list|restore|rm> [<id>]",
+		"profile":      "profile save|set|unset|rm|default ...",
+	} {
+		want := "usage: kae " + usage + "\n"
+		for _, args := range [][]string{nil, {"--help"}, {"-h"}} {
+			code, stdout, stderr := captureBoth(t, func() int { return root(append([]string{group}, args...), testNewApp) })
+			if code != constants.ExitUsage || stdout != "" || stderr != want {
+				t.Errorf("kae %s %q = %d, %q, %q; want %q", group, args, code, stdout, stderr, want)
+			}
+		}
+	}
+}
+
 // TestParseFailuresPrintWhatTheFlagPackagePrints compares kae's English rendering
 // of every parse failure and usage block with the flag package's own output,
 // byte for byte, for every command's flag set.

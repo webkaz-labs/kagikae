@@ -92,7 +92,7 @@ func (app *App) writePreservationCredential(ctx context.Context, observed preser
 // cmdPreservation manages independently retained credential copies. Account
 // labels describe bindings, never an attribution of the preserved payload.
 func cmdPreservation(ctx context.Context, args []string, newApp func(string) *App) int {
-	if len(args) == 0 {
+	if asksForUsage(args) {
 		return usageLine("preservation <list|restore|rm> [<id>]")
 	}
 	action := args[0]

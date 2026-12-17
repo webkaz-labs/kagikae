@@ -672,6 +672,7 @@ type cmdError struct {
 	msg          *l10n.Error
 	reason       string
 	codexStartup *codexStartupFailure
+	codexInUse   bool // another process uses the Codex login this launch needs
 	conflicts    []reloginSettingsConflict
 	account      string // names the commands that clear conflicts
 	relogin      []string
@@ -694,6 +695,11 @@ func (e *cmdError) MessageFormat() (string, []any) { return e.msg.MessageFormat(
 // that accepts %w.
 func errf(exit int, format string, args ...any) *cmdError {
 	return &cmdError{exit: exit, msg: l10n.Errorf(format, args...)}
+}
+
+func (e *cmdError) forCodexInUse() *cmdError {
+	e.codexInUse = true
+	return e
 }
 
 func (e *cmdError) withReason(reason string) *cmdError {

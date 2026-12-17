@@ -392,6 +392,16 @@ var jaWarnings = map[string]string{
 	// codex_app_watch.go.
 	"kae could not check the logins of the ChatGPT apps it opened: %v": "kae が開いた ChatGPT アプリのログインを確認できませんでした: %v。",
 	"kae did not renew the login of the ChatGPT app of codex/%s: %v":   "codex/%s の ChatGPT アプリのログインを更新しませんでした。%v",
+	// run_codex_copy.go.
+	"kae could not start this Codex on a copy of the login of codex/%s: %v":                                                                                       "codex/%s のログインの写しで Codex を起動できませんでした: %v。",
+	"codex/%s is already in use, so this Codex runs on a copy of its login, which works until %s.":                                                                "codex/%s は使用中のため、この Codex はログインの写しで起動します。写しは %s まで使えます。",
+	"While the other Codex runs, only that one can renew the login. kae extends the copy after it does.":                                                          "もう一方の Codex の起動中は、その Codex だけがログインを更新できます。更新されると、kae が写しの期限を延ばします。",
+	"Login maintenance extends the copy before it ends, if it can renew the login.":                                                                               "認証の自動更新がログインを更新できれば、期限の前に写しの期限も延びます。",
+	"kae does not extend the copy, because login maintenance is off. To turn it on: kae relogin --automatic enable":                                               "認証の自動更新がオフのため、写しの期限は延びません。オンにするには kae relogin --automatic enable を実行してください。",
+	"Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, quit every Codex of this account, %s, then start this one again.": "認証の自動更新は、今の codex/%s のログインを更新できません。期限の後も使うには、このアカウントの Codex をすべて終了し、%sした後に、この Codex を起動し直してください。",
+	"kae cannot renew the logins of codex/%s automatically. Each time one expires, quit every Codex of this account, %s, then start this one again.":              "kae は codex/%s のログインを自動では更新できません。期限が切れるたびに、このアカウントの Codex をすべて終了し、%sした後に、この Codex を起動し直してください。",
+	"kae could not check the login copies of running Codex: %v":                                                                                                   "起動中の Codex が使うログインの写しを確認できませんでした: %v。",
+	"kae did not extend the login copy that a running codex/%s uses: %v":                                                                                          "起動中の codex/%s が使うログインの写しの期限を延ばせませんでした。%v",
 	// codex_app.go.
 	"Another ChatGPT app is open. While an app update is waiting, quitting one app can quit the other too, so finish the work in both first. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.": "別の ChatGPT アプリも起動中です。アプリの更新が待機中のときは、片方を終了するともう片方も終了することがあるので、先に両方の作業を終えてください。Computer Use の操作が別のアプリ側で行われ、メニューバーに「使用を停止」が残ることがあります（openai/codex#67064）。Computer Use は 1 つのアプリでだけ使ってください。",
 	"This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable":                                                                                                                                             "このログインは %s までアプリで使えます。認証の自動更新がオフのため、kae はこのログインを更新しません。オンにするには kae relogin --automatic enable を実行してください。",

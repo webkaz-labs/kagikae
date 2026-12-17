@@ -73,7 +73,7 @@ func (app *App) lockCodexStoreFence(ctx context.Context, name string) (*codexSto
 	if err != nil {
 		fence.close()
 		if errors.Is(err, lock.ErrBusy) {
-			err = errf(constants.ExitLockBusy, "another Codex shared-config run is using %s; retry after it exits", name)
+			err = errCodexLoginInUse(name)
 		}
 		return nil, err
 	}

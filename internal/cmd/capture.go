@@ -267,7 +267,7 @@ func refuseLosingCodexRefreshToken(ctx context.Context, be secret.Backend, plan 
 			return err
 		}
 		if found && ad.LosesRefreshToken(saved, values[i].Data) {
-			return errf(constants.ExitUnsafeRefused, "This login has no refresh token, as in the copy kae makes for the ChatGPT app. kae kept the saved login for codex/%s.", plan.Account)
+			return errf(constants.ExitUnsafeRefused, "This login has no refresh token, as in the copies kae makes of a login. kae kept the saved login for codex/%s.", plan.Account)
 		}
 	}
 	return nil

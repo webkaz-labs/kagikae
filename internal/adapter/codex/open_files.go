@@ -17,7 +17,8 @@ var (
 // HomeOfOpenFiles reads which codex home the open file paths of one codex
 // process belong to: own is whether it is home, and holds whether the process
 // has a conversation open itself. known is false when no file tells the home or
-// they name several.
+// they name home among several; a kae run on a login copy keeps its writer locks
+// in the home of the account's other runs.
 func HomeOfOpenFiles(paths []string, home string) (own, holds, known bool) {
 	homes := map[string]bool{}
 	for _, form := range []*regexp.Regexp{homeLock, homeSQLite} {
@@ -37,5 +38,5 @@ func HomeOfOpenFiles(paths []string, home string) (own, holds, known bool) {
 			holds = true
 		}
 	}
-	return homes[home], holds, len(homes) == 1
+	return homes[home], holds, len(homes) == 1 || len(homes) > 1 && !homes[home]
 }

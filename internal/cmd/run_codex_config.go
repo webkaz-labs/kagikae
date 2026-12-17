@@ -24,6 +24,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -103,25 +104,30 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	}
 	defer releaseLocks(lifecycle)
 	if shared {
-		return app.runCodexTUI(ctx, opts, target, lifecycle, launch)
+		return app.runCodexTUI(ctx, opts, target, lifecycle, launch, child)
 	}
 
-	runLock, err := app.acquireNamedLock(codexSharedRunLockName(target.Account),
-		"another Codex shared-config run is using %s; retry after it exits", target.Account)
-	if err != nil {
-		if exitOf(err) == constants.ExitLockBusy {
-			home := app.codexSharedRunHome(target.Account)
-			if socket, socketErr := readCodexTUISocket(home); socketErr == nil && codexTUIReady(ctx, socket) {
-				_, mode, _ := readCodexTUIConnection(home)
-				if mode == constants.RunConnectionTerminalLocal || mode == constants.RunConnectionShared {
-					return finish(opts, codexConnectionModeError(mode))
-				}
+	runLock, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName(target.Account))
+	if errors.Is(err, lock.ErrBusy) {
+		busy := errCodexLoginInUse(target.Account)
+		home := app.codexSharedRunHome(target.Account)
+		if socket, socketErr := readCodexTUISocket(home); socketErr == nil && codexTUIReady(ctx, socket) {
+			_, mode, _ := readCodexTUIConnection(home)
+			if mode == constants.RunConnectionTerminalLocal || mode == constants.RunConnectionShared {
+				busy = codexConnectionModeError(mode)
 			}
 		}
+		return app.runCodexOnCopy(ctx, opts, target, lifecycle, child, busy)
+	}
+	if err != nil {
 		return finish(opts, err)
 	}
 	defer runLock.Release()
 	fence, err := app.lockCodexStoreFence(ctx, target.Account)
+	if codexLoginInUse(err) {
+		runLock.Release()
+		return app.runCodexOnCopy(ctx, opts, target, lifecycle, child, err)
+	}
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -146,6 +152,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 
 func selectCodexTUILaunch(ctx context.Context, child []string, hasTTY, hasExecutorOverride bool, settings config.Tool, opts commonOpts) (codexTUILaunch, bool, error) {
 	explicit := opts.RunTerminalLocal || len(opts.RunPassEnv) > 0
+	required := explicit || settings.TerminalLocal == constants.CodexTerminalAlways
 	if settings.TerminalLocal == constants.CodexTerminalNever && !opts.RunTerminalLocal && explicit {
 		return codexTUILaunch{}, false, errf(constants.ExitUsage,
 			"run --pass-env requires --terminal-local when tools.codex.terminal_local is never").
@@ -160,7 +167,7 @@ func selectCodexTUILaunch(ctx context.Context, child []string, hasTTY, hasExecut
 	}
 	if settings.TerminalLocal != constants.CodexTerminalNever || opts.RunTerminalLocal {
 		if launch, ok := parseCodexTUILaunch(child, true); ok {
-			required := explicit || settings.TerminalLocal == constants.CodexTerminalAlways
+			launch.required = required
 			if hasExecutorOverride {
 				if required {
 					return codexTUILaunch{}, false, codexEnvironmentsError()
@@ -213,7 +220,20 @@ func codexTerminalVersionError(ctx context.Context, binary string, passEnv []str
 
 func codexConnectionModeError(mode string) *cmdError {
 	return errf(constants.ExitLockBusy, "the Codex account already uses connection mode %s; close those terminals before changing modes", mode).
-		withReason(constants.RunReasonConnectionModeMismatch)
+		withReason(constants.RunReasonConnectionModeMismatch).forCodexInUse()
+}
+
+// errCodexLoginInUse is the refusal of a command that needs an account's
+// shared-config login to itself.
+func errCodexLoginInUse(account string) *cmdError {
+	return errf(constants.ExitLockBusy, "another Codex shared-config run is using %s; retry after it exits", account).forCodexInUse()
+}
+
+// codexLoginInUse reports whether err is such a refusal, so that a launch can go
+// on with a copy of the login.
+func codexLoginInUse(err error) bool {
+	var failure *cmdError
+	return errors.As(err, &failure) && failure.codexInUse
 }
 
 func codexChildWithoutDaemon(child []string) []string {
@@ -585,7 +605,9 @@ func codexSharedSettingsAllowed(content []byte) bool {
 	return true
 }
 
-func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string) error {
+// linkCodexSharedItems links the shared items into home and refuses any other link
+// there except those in own, which the caller checks.
+func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, own ...string) error {
 	intended, err := app.linkCodexItems(ctx, root, home, sharedRoot, shared, codexSharedItems)
 	if err != nil {
 		return err
@@ -595,7 +617,7 @@ func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home st
 		return err
 	}
 	for _, entry := range entries {
-		if entry.Type()&os.ModeSymlink != 0 && !intended[entry.Name()] {
+		if entry.Type()&os.ModeSymlink != 0 && !intended[entry.Name()] && !slices.Contains(own, entry.Name()) {
 			return codexSharedSymlinkRefused(filepath.Join(home, entry.Name()))
 		}
 	}

@@ -42,6 +42,41 @@ func (ad Codex) ReadAppLogin(payload []byte) (AppLogin, bool) {
 	}, true
 }
 
+// authModeExternal is the `auth_mode` of a ChatGPT login whose tokens another
+// program supplies. Codex never sends a refresh or a revocation for one and
+// reads the file again once the server refuses the token.
+const authModeExternal = "chatgptAuthTokens"
+
+// RunLoginCopy is a login copy of AppLoginCopy for a Codex on a terminal.
+func (ad Codex) RunLoginCopy(appCopy []byte) ([]byte, bool) {
+	copied, err := patch.SetPointer(appCopy, "/auth_mode", []byte(`"`+authModeExternal+`"`))
+	if err != nil {
+		return nil, false
+	}
+	before, readable := ad.ReadAppLogin(appCopy)
+	after, ok := ad.ReadRunLogin(copied)
+	return copied, readable && ok && !after.Renewable && after == before
+}
+
+// ReadRunLogin reads a login of the shape RunLoginCopy writes, and no other.
+func (ad Codex) ReadRunLogin(payload []byte) (AppLogin, bool) {
+	if !externalLogin(payload) {
+		return AppLogin{}, false
+	}
+	ordinary, err := patch.SetPointer(payload, "/auth_mode", []byte(`"`+authModeChatGPT+`"`))
+	if err != nil {
+		return AppLogin{}, false
+	}
+	return ad.ReadAppLogin(ordinary)
+}
+
+func externalLogin(payload []byte) bool {
+	var document struct {
+		Mode string `json:"auth_mode"`
+	}
+	return json.Unmarshal(payload, &document) == nil && document.Mode == authModeExternal
+}
+
 func emptyJSONMember(value jsontext.Value) bool {
 	switch string(value) {
 	case "", "null", `""`, "[]", "{}":

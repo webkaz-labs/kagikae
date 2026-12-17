@@ -1,0 +1,636 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+)
+
+// fakeCodex is a codex that, like the real one, renews a login unless another
+// program supplies its tokens, and deletes auth.json on sign-out. It reports itself in $SEEN and stays
+// until $PEERS of them run at once and $SEEN/go exists.
+const fakeCodex = `#!/bin/sh
+set -eu
+me="$SEEN/$(echo "$KAE_ACCOUNT" | tr / -).$$"
+printf '%s\n' "$CODEX_HOME" "${CODEX_REVOKE_TOKEN_URL_OVERRIDE-unset}" "$*" > "$me.env"
+cp "$CODEX_HOME/auth.json" "$me.first"
+: > "$me.up"
+n=0
+until [ "$(ls "$SEEN" | grep -c '\.up$')" -ge "$PEERS" ] && [ -e "$SEEN/go" ]; do
+  n=$((n+1)); [ "$n" -lt 600 ] || exit 90
+  sleep 0.05
+done
+cp "$CODEX_HOME/auth.json" "$me.last"
+if ! grep -q '"auth_mode":"chatgptAuthTokens"' "$CODEX_HOME/auth.json"; then
+  sed 's/-grant"/-grant-rotated"/' "$CODEX_HOME/auth.json" > "$CODEX_HOME/auth.new"
+  chmod 600 "$CODEX_HOME/auth.new"; mv "$CODEX_HOME/auth.new" "$CODEX_HOME/auth.json"
+fi
+[ "${SIGN_OUT-}" != 1 ] || rm -f "$CODEX_HOME/auth.json"
+`
+
+type codexCopyFixture struct {
+	app  *App
+	seen string
+}
+
+func newCodexCopyFixture(t *testing.T) codexCopyFixture {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	app := testApp(t, nil)
+	isolateProcessEnv(t, app)
+	bin, seen := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(bin, "codex"), fakeCodex)
+	if err := os.Chmod(filepath.Join(bin, "codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	t.Setenv("SEEN", seen)
+	// Real processes, and only the fake: never a codex that is installed.
+	if found, err := exec.LookPath("codex"); err != nil || found != filepath.Join(bin, "codex") {
+		t.Fatalf("codex resolves to %q, %v", found, err)
+	}
+	stubbed := runner.RunInteractive
+	runner.RunInteractive = osRunInteractive
+	t.Cleanup(func() { runner.RunInteractive = stubbed })
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"file\"\n")
+	if err := os.MkdirAll(filepath.Join(app.Env.Home, ".codex", codex.HistoryItem), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, user := range map[string]string{"main": officialQuotaFixtureUser, "side": officialQuotaFixtureOtherUser} {
+		login := codexAppFixtureLogin(user, app.Now().Add(time.Hour), name+"-grant")
+		seedCodexAppAccount(t, app, name, user, login)
+		writeFile(t, filepath.Join(app.codexSharedRunHome(name), codexSharedSeededFile), "")
+		writeFile(t, filepath.Join(app.codexSharedRunHome(name), codexSharedAuthFile), string(login))
+	}
+	writeFile(t, codexAuthFile(app), string(codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(time.Hour), "main-grant")))
+	return codexCopyFixture{app, seen}
+}
+
+// saved is every login that can be renewed: both snapshots, both shared-config
+// stores and the ordinary home.
+func (f codexCopyFixture) saved(t *testing.T) map[string]string {
+	t.Helper()
+	logins := map[string]string{"ordinary": readFile(t, codexAuthFile(f.app))}
+	for _, name := range []string{"main", "side"} {
+		logins["store "+name] = readFile(t, filepath.Join(f.app.codexSharedRunHome(name), codexSharedAuthFile))
+		payload, _, err := testBackend(t, f.app).Get(t.Context(), account.SecretRef(constants.ToolCodex, name, "auth"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		logins["snapshot "+name] = string(payload)
+	}
+	return logins
+}
+
+func (f codexCopyFixture) hold(t *testing.T, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		holdLock(t, f.app, codexSharedRunLockName(name))
+	}
+}
+
+func holdLock(t *testing.T, app *App, name string) *lock.Lock {
+	t.Helper()
+	held, err := lock.Acquire(app.Paths.LocksDir(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(held.Release)
+	return held
+}
+
+// loginFor is a login of main or side that ends in the given time.
+func (f codexCopyFixture) loginFor(name string, in time.Duration) []byte {
+	user := map[string]string{"main": officialQuotaFixtureUser, "side": officialQuotaFixtureOtherUser}[name]
+	return codexAppFixtureLogin(user, f.app.Now().Add(in), name+"-grant")
+}
+
+// runCopyOf is the copy of login that a second Codex gets.
+func runCopyOf(login []byte, name string) string {
+	return strings.Replace(withoutFixtureRefresh(login, name+"-grant"), `"auth_mode":"chatgpt"`, `"auth_mode":"chatgptAuthTokens"`, 1)
+}
+
+func (f codexCopyFixture) store(name string) string {
+	return filepath.Join(f.app.codexSharedRunHome(name), codexSharedAuthFile)
+}
+
+func (f codexCopyFixture) copyAuth(name string) string {
+	return filepath.Join(f.app.codexRunCopyHome(name), codexSharedAuthFile)
+}
+
+// launch runs child for codex/name and fails if it prints part of a login.
+func (f codexCopyFixture) launch(t *testing.T, name string, child ...string) (int, string) {
+	t.Helper()
+	code, stdout, stderr := captureBoth(t, func() int {
+		return f.app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatText}, runTarget{Tool: constants.ToolCodex, Account: name}, child)
+	})
+	for _, part := range []string{"-grant", "eyJ", officialQuotaFixtureUser, officialQuotaFixtureOtherUser} {
+		if strings.Contains(stdout+stderr, part) {
+			t.Errorf("%q printed part of a login: %s", child, stdout+stderr)
+		}
+	}
+	return code, stderr
+}
+
+// launchAlone is launch for a fake codex that waits for nothing.
+func (f codexCopyFixture) launchAlone(t *testing.T, name string, child ...string) (int, string) {
+	t.Helper()
+	t.Setenv("PEERS", "1")
+	writeFile(t, filepath.Join(f.seen, "go"), "")
+	return f.launch(t, name, child...)
+}
+
+func (f codexCopyFixture) started(t *testing.T) int {
+	t.Helper()
+	up, err := filepath.Glob(filepath.Join(f.seen, "*.up"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(up)
+}
+
+// run starts one Codex per name, calls meanwhile once all of them are up, lets
+// them go on and returns what each reported under suffix, by account.
+func (f codexCopyFixture) run(t *testing.T, meanwhile func(), names ...string) func(suffix string) map[string][]string {
+	t.Helper()
+	t.Setenv("PEERS", fmt.Sprint(len(names)))
+	codes := make([]int, len(names))
+	var group sync.WaitGroup
+	for i, name := range names {
+		group.Go(func() {
+			codes[i] = f.app.runCodexSharedConfig(t.Context(), commonOpts{Format: formatText}, runTarget{Tool: constants.ToolCodex, Account: name}, []string{"codex", "exec", "hi"})
+		})
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if up, _ := filepath.Glob(filepath.Join(f.seen, "*.up")); len(up) == len(names) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Error("the launches did not run at the same time")
+			break
+		}
+	}
+	if meanwhile != nil {
+		meanwhile()
+	}
+	writeFile(t, filepath.Join(f.seen, "go"), "")
+	group.Wait()
+	for i, code := range codes {
+		if code != 0 {
+			t.Fatalf("codex/%s exited %d", names[i], code)
+		}
+	}
+	return func(suffix string) map[string][]string {
+		found := map[string][]string{}
+		paths, _ := filepath.Glob(filepath.Join(f.seen, "*."+suffix))
+		for _, path := range paths {
+			name := strings.TrimPrefix(strings.Split(filepath.Base(path), ".")[0], "codex-")
+			found[name] = append(found[name], readFile(t, path))
+		}
+		return found
+	}
+}
+
+func sameLogins(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	for place, login := range before {
+		if after[place] != login {
+			t.Errorf("the login of %s changed", place)
+		}
+	}
+}
+
+func TestCodexRunsBesideAnotherUserOfTheLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		names   []string
+		signOut bool
+	}{
+		{name: "two accounts", names: []string{"main", "side"}},
+		{name: "one account twice and another", names: []string{"main", "main", "side"}},
+		{name: "two accounts sign out", names: []string{"main", "side"}, signOut: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCodexCopyFixture(t)
+			if tc.signOut {
+				t.Setenv("SIGN_OUT", "1")
+			}
+			f.hold(t, "main", "side")
+			before := f.saved(t)
+			seen := f.run(t, nil, tc.names...)
+			sameLogins(t, before, f.saved(t))
+			count := 0
+			for name, logins := range seen("first") {
+				for _, login := range logins {
+					count++
+					if login != runCopyOf([]byte(before["store "+name]), name) {
+						t.Errorf("codex/%s did not get a copy of its own login that Codex cannot renew", name)
+					}
+				}
+			}
+			if count != len(tc.names) {
+				t.Errorf("%d launches reported, want %d", count, len(tc.names))
+			}
+			for name, envs := range seen("env") {
+				for _, env := range envs {
+					lines := strings.Split(env, "\n")
+					if !f.app.isCodexAppHome(lines[0]) || filepath.Base(lines[0]) != name || lines[1] != codexAppNoRevokeURL || lines[2] != "--no-daemon exec hi" {
+						t.Errorf("codex/%s started with %q", name, lines)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCodexOnCopyTakesEveryLaunchForm(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	for _, child := range [][]string{
+		{"codex"},
+		{"codex", "--no-daemon"},
+		{"codex", "resume", thread},
+		{"codex", "exec", "hi"},
+		{"codex", "exec", "resume", thread, "hi"},
+		{"codex", "exec", "--", "login"},
+	} {
+		f := newCodexCopyFixture(t)
+		f.hold(t, "side")
+		code, stderr := f.launchAlone(t, "side", child...)
+		mustExit(t, constants.ExitOK, code, stderr)
+		if f.started(t) != 1 || !strings.Contains(stderr, "codex/side is already in use, so this Codex runs on a copy of its login") {
+			t.Errorf("%q: %d started, %s", child, f.started(t), stderr)
+		}
+		for _, shared := range []string{codex.HistoryItem, codexSharedConfigFile} {
+			link, err := os.Readlink(filepath.Join(f.app.codexRunCopyHome("side"), shared))
+			if err != nil || filepath.Base(filepath.Dir(link)) != ".codex" {
+				t.Errorf("%s leads to %q, %v", shared, link, err)
+			}
+		}
+	}
+}
+
+// Two accounts that nothing else uses each renew their own store.
+func TestCodexRunsOfFreeAccountsMakeNoCopy(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	before := f.saved(t)
+	f.run(t, nil, "main", "side")
+	after := f.saved(t)
+	for _, name := range []string{"main", "side"} {
+		if want := strings.Replace(before["store "+name], name+"-grant", name+"-grant-rotated", 1); after["store "+name] != want {
+			t.Errorf("codex/%s did not renew its own store alone", name)
+		}
+		delete(before, "store "+name)
+		if _, err := os.Lstat(f.app.codexRunCopyHome(name)); err == nil {
+			t.Errorf("codex/%s got a copy", name)
+		}
+	}
+	sameLogins(t, before, after)
+}
+
+// The launch that held the login ends first: the copy goes on, the next launch
+// takes the login itself, and a renewal there reaches the copy.
+func TestCodexOnCopyOutlivesTheHolder(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	holder := holdLock(t, f.app, codexSharedRunLockName("side"))
+	renewed := f.loginFor("side", 3*time.Hour)
+	seen := f.run(t, func() {
+		holder.Release()
+		next, err := lock.Acquire(f.app.Paths.LocksDir(), codexSharedRunLockName("side"))
+		if err != nil {
+			t.Errorf("a Codex on a copy keeps the login in use: %v", err)
+			return
+		}
+		next.Release()
+		writeFile(t, f.store("side"), string(renewed))
+		f.app.replaceCodexRunCopies(t.Context(), nil)
+	}, "side")
+	if got := seen("last")["side"]; len(got) != 1 || got[0] != runCopyOf(renewed, "side") {
+		t.Error("the running Codex did not see the renewed login")
+	}
+	if readFile(t, f.store("side")) != string(renewed) {
+		t.Error("the renewed login changed")
+	}
+}
+
+func TestReloginWatchExtendsOnlyTheCopiesInUse(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		closed   bool
+		declined bool
+		busy     bool
+		present  func(f codexCopyFixture) string
+		replaced bool
+		warns    string
+	}{
+		{name: "in use", replaced: true},
+		{name: "expired", present: func(f codexCopyFixture) string { return runCopyOf(f.loginFor("side", -time.Hour), "side") }, replaced: true},
+		{name: "closed", closed: true},
+		{name: "maintenance turned off", declined: true},
+		{name: "being prepared", busy: true},
+		{name: "signed out", present: func(codexCopyFixture) string { return "" }},
+		{name: "a login of its own", present: func(f codexCopyFixture) string { return string(f.loginFor("side", time.Hour)) }, warns: "has its own login"},
+		{name: "a copy in the app's form", present: func(f codexCopyFixture) string {
+			return withoutFixtureRefresh(f.loginFor("side", time.Hour), "side-grant")
+		}, warns: "has its own login"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCodexCopyFixture(t)
+			f.hold(t, "side")
+			if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+				t.Fatal(stderr)
+			}
+			path := f.copyAuth("side")
+			if tc.present != nil {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if login := tc.present(f); login != "" {
+					writeFile(t, path, login)
+				}
+			}
+			before, _ := os.ReadFile(path) //nolint:gosec // fixture path
+			renewed := f.loginFor("side", 3*time.Hour)
+			writeFile(t, f.store("side"), string(renewed))
+			if !tc.closed {
+				client, err := lock.AcquireShared(f.app.Paths.LocksDir(), codexRunCopyClientsLock("side"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer client.Release()
+			}
+			if tc.busy {
+				holdLock(t, f.app, codexRunCopySetupLock("side"))
+			}
+			var consented func() bool
+			if tc.declined {
+				consented = func() bool { return false }
+			}
+			_, _, stderr := captureBoth(t, func() int {
+				f.app.replaceCodexRunCopies(t.Context(), consented)
+				f.app.replaceCodexRunCopies(t.Context(), consented)
+				return 0
+			})
+			if strings.Contains(stderr, "-grant") || strings.Count(stderr, "kae: warning: ") != map[bool]int{false: 0, true: 1}[tc.warns != ""] || !strings.Contains(stderr, tc.warns) {
+				t.Errorf("stderr = %q", stderr)
+			}
+			want := string(before)
+			if tc.replaced {
+				want = runCopyOf(renewed, "side")
+			}
+			if after, _ := os.ReadFile(path); string(after) != want { //nolint:gosec // fixture path
+				t.Error("the copy is not the expected one")
+			}
+			if readFile(t, f.store("side")) != string(renewed) {
+				t.Error("the shared-config login changed")
+			}
+		})
+	}
+}
+
+func TestCodexOnCopyRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		child []string
+		setup func(t *testing.T, f codexCopyFixture)
+		warns string
+	}{
+		{name: "another program", child: []string{"sh", "-c", "exit 0"}},
+		{name: "signing in", child: []string{"codex", "login"}},
+		{name: "signing out", child: []string{"codex", "logout"}},
+		{name: "every login expired", setup: func(t *testing.T, f codexCopyFixture) {
+			old := f.loginFor("side", -time.Minute)
+			seedCodexAppAccount(t, f.app, "side", officialQuotaFixtureOtherUser, old)
+			writeFile(t, f.store("side"), string(old))
+		}, warns: "has expired. To renew it, run kae relogin codex side"},
+		{name: "a login of its own", setup: func(t *testing.T, f codexCopyFixture) {
+			if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+				t.Fatal(stderr)
+			}
+			if err := os.Remove(filepath.Join(f.seen, "go")); err != nil {
+				t.Fatal(err)
+			}
+			ups, _ := filepath.Glob(filepath.Join(f.seen, "*.up"))
+			for _, up := range ups {
+				if err := os.Remove(up); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeFile(t, f.copyAuth("side"), string(f.loginFor("side", time.Hour)))
+		}, warns: "codex logout"},
+		{name: "a home that others can read", setup: func(t *testing.T, f codexCopyFixture) {
+			home := f.app.codexRunCopyHome("side")
+			if err := os.MkdirAll(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(home, 0o755); err != nil { //nolint:gosec // the state under test
+				t.Fatal(err)
+			}
+		}, warns: "unsafe Codex shared-config path"},
+		{name: "writer locks that lead elsewhere", setup: func(t *testing.T, f codexCopyFixture) {
+			home := f.app.codexRunCopyHome("side")
+			if err := os.MkdirAll(home, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(t.TempDir(), filepath.Join(home, codexWriterLocks)); err != nil {
+				t.Fatal(err)
+			}
+		}, warns: "unsafe Codex shared-config path"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCodexCopyFixture(t)
+			f.hold(t, "side")
+			if tc.setup != nil {
+				tc.setup(t, f)
+			}
+			before := f.saved(t)
+			child := tc.child
+			if child == nil {
+				child = []string{"codex", "exec", "hi"}
+			}
+			code, stderr := f.launch(t, "side", child...)
+			mustExit(t, constants.ExitLockBusy, code, stderr)
+			if f.started(t) != 0 || !strings.Contains(stderr, "another Codex shared-config run is using side") ||
+				!strings.Contains(stderr, tc.warns) || tc.warns == "" && strings.Contains(stderr, "warning") {
+				t.Errorf("%d started: %s", f.started(t), stderr)
+			}
+			sameLogins(t, before, f.saved(t))
+		})
+	}
+}
+
+// Codex keeps two processes off one conversation by a lock in its home.
+func TestCodexOnCopySharesTheWriterLocksOfTheAccount(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	f.hold(t, "side")
+	for range 2 {
+		if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	link, err := filepath.EvalSymlinks(filepath.Join(f.app.codexRunCopyHome("side"), codexWriterLocks))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.EvalSymlinks(filepath.Join(f.app.codexSharedRunHome("side"), codexWriterLocks))
+	if err != nil || link != want {
+		t.Errorf("writer locks lead to %q, want %q, %v", link, want, err)
+	}
+}
+
+// TestCodexTUIFallsBackToACopy: what a launch on a terminal does when the server
+// it would share cannot take it.
+func TestCodexTUIFallsBackToACopy(t *testing.T) {
+	for _, required := range []bool{false, true} {
+		f := newCodexCopyFixture(t)
+		f.hold(t, "side")
+		t.Setenv("PEERS", "1")
+		writeFile(t, filepath.Join(f.seen, "go"), "")
+		target := runTarget{Tool: constants.ToolCodex, Account: "side"}
+		lifecycle, err := f.app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, _, stderr := captureBoth(t, func() int {
+			return f.app.runCodexTUI(t.Context(), commonOpts{Format: formatText}, target, lifecycle, codexTUILaunch{binary: "codex", terminal: true, required: required}, []string{"codex", "hi"})
+		})
+		releaseLocks(lifecycle)
+		if want := map[bool]int{false: constants.ExitOK, true: constants.ExitLockBusy}[required]; code != want || f.started(t) != map[bool]int{false: 1, true: 0}[required] {
+			t.Errorf("required %v: exit %d, %d started: %s", required, code, f.started(t), stderr)
+		}
+	}
+}
+
+func TestAccountCommandsDeleteTheLoginCopyOfTheName(t *testing.T) {
+	remove := func(f codexCopyFixture, opts commonOpts) error {
+		_, err := buildAccountRm(context.Background(), f.app, opts, constants.ToolCodex, "side", true)
+		return err
+	}
+	rename := func(f codexCopyFixture, opts commonOpts) error {
+		_, err := buildAccountRename(context.Background(), f.app, opts, constants.ToolCodex, "side", "alt")
+		return err
+	}
+	for name, command := range map[string]func(codexCopyFixture, commonOpts) error{"rm": remove, "rename": rename} {
+		for _, own := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, own login %v", name, own), func(t *testing.T) {
+				f := newCodexCopyFixture(t)
+				f.hold(t, "side")
+				if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+					t.Fatal(stderr)
+				}
+				path := f.copyAuth("side")
+				if own {
+					writeFile(t, path, string(f.loginFor("side", time.Hour)))
+				}
+				before := readFile(t, path)
+				reader, err := f.app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := command(f, commonOpts{Format: formatText}); exitOf(err) != constants.ExitLockBusy {
+					t.Errorf("with a Codex running = %v", err)
+				}
+				releaseLocks(reader)
+				if err := command(f, commonOpts{Format: formatText, DryRun: true}); err != nil {
+					t.Fatal(err)
+				}
+				if readFile(t, path) != before {
+					t.Fatal("a refused command or a dry run changed the copy")
+				}
+				if err := command(f, commonOpts{Format: formatText}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Lstat(path); own != (err == nil) {
+					t.Errorf("auth.json after the command: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// A shell started from a Codex on a copy has that home in CODEX_HOME.
+func TestCommandsRefuseTheCodexHomeOfALoginCopy(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	f.hold(t, "side")
+	if code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi"); code != 0 {
+		t.Fatal(stderr)
+	}
+	before := f.saved(t)
+	refused := func(home string) {
+		for _, args := range [][]string{
+			{"use", "codex", "side"},
+			{"add", "--no-login", "codex", "side"},
+			{"relogin", "codex", "side"},
+			{"run", "-s", "codex", "side", "--", "true"},
+		} {
+			inside := testAppAtHome(f.app.Env.Home, map[string]string{"CODEX_HOME": home})
+			inside.Config = f.app.Config
+			code, stdout, stderr := captureBoth(t, func() int { return root(args, func(string) *App { return inside }) })
+			if code != constants.ExitUnsafeRefused || !strings.Contains(stderr, "outside that app or Codex") {
+				t.Errorf("%q in %s: exit %d, %s", args, home, code, stdout+stderr)
+			}
+		}
+	}
+	home := f.app.codexRunCopyHome("side")
+	refused(home)
+	// The homes moved to another disk behind a link while one of them was in use.
+	refused(filepath.Join(moveBehindLink(t, filepath.Dir(home)), "side"))
+	sameLogins(t, before, f.saved(t))
+}
+
+func TestCaptureKeepsALoginFromItsRunCopy(t *testing.T) {
+	f := newCodexCopyFixture(t)
+	writeFile(t, codexAuthFile(f.app), runCopyOf(f.loginFor("main", 2*time.Hour), "main"))
+	before := f.saved(t)
+	code, stdout, stderr := captureBoth(t, func() int {
+		return runCapture(t.Context(), f.app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
+	sameLogins(t, before, f.saved(t))
+}
+
+func TestCodexRunCopyMessagesNameTheNextStep(t *testing.T) {
+	enabled, disabled := true, false
+	for _, tc := range []struct {
+		name      string
+		grant     string // of the shared-config login; "saved" is the saved one's own
+		automatic *bool
+		server    bool
+		want      string
+	}{
+		{name: "another Codex renews it", grant: "own", automatic: &enabled, want: "only that one can renew the login"},
+		{name: "a server's login near its end", grant: "own", automatic: &enabled, server: true, want: "Login maintenance extends the copy"},
+		{name: "maintenance off", grant: "own", automatic: &disabled, want: "kae relogin --automatic enable"},
+		{name: "not renewable", grant: "saved", automatic: &enabled, want: "run kae relogin codex side"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _ := codexAppFixture(t)
+			expires := app.Now().Add(time.Hour)
+			shareCodexLogin(t, app, tc.grant, expires)
+			app.Config.AutomaticLoginMaintenance = tc.automatic
+			if tc.server {
+				holdLock(t, app, codexSharedRunLockName("side"))
+				writeFile(t, filepath.Join(app.codexSharedRunHome("side"), codexTUIReference), "fixture")
+			}
+			source, err := app.codexAppLoginSource(t.Context(), "side")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, ok := app.codexRunCopyEnding(t.Context(), "side", source.saved, expires)
+			if !ok || !strings.Contains(got.Error(), tc.want) || strings.Contains(got.Error(), "kae app") {
+				t.Errorf("message = %v, want %q", got, tc.want)
+			}
+		})
+	}
+}

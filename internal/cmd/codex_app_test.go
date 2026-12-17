@@ -30,6 +30,7 @@ type fakeChatGPTs struct {
 	t          *testing.T
 	pids       []int // every running copy
 	queryFails bool
+	onQuery    func()
 	front      string   // what macOS answers when asked for a copy's window
 	fronted    []string // the process ids it was asked for
 	openCode   int
@@ -46,6 +47,9 @@ func (a *fakeChatGPTs) Run(ctx context.Context, req runner.Request) runner.Resul
 		}
 		if a.queryFails {
 			return "", "failed", 1
+		}
+		if a.onQuery != nil {
+			a.onQuery()
 		}
 		if args[len(args)-1] == chatGPTBundleID && slices.Contains(args, "JavaScript") {
 			out := "pids"
@@ -576,13 +580,16 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 		pids       []int
 		own        bool // an app of kae's runs too
 		queryFails bool
-		started    time.Duration // of the shared app, after the switch
-		noBirth    bool
-		live       string // user of the login in the real Codex home; "" is side's
-		edit       func(*state.State)
-		running    string // "" is unknown
-		account    string
-		before     bool
+		opening    bool // a kae command holds an app's lock
+		// startsMeanwhile marks an app of kae's as open only when macOS is asked.
+		startsMeanwhile bool
+		started         time.Duration // of the shared app, after the switch
+		noBirth         bool
+		live            string // user of the login in the real Codex home; "" is side's
+		edit            func(*state.State)
+		running         string // "" is unknown
+		account         string
+		before          bool
 	}{
 		{name: "closed", running: "false", account: "side"},
 		{name: "closed, before any recorded switch", edit: func(st *state.State) { st.SessionAdoption = nil }, running: "false", account: "side"},
@@ -600,12 +607,25 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 		{name: "no account is selected", edit: func(st *state.State) { delete(st.Active, constants.ToolCodex) }, running: "false"},
 		{name: "the account is gone", edit: func(st *state.State) { st.Active[constants.ToolCodex] = "main"; st.SessionAdoption = nil }, running: "false"},
 		{name: "macOS does not answer", queryFails: true},
+		{name: "a kae command is opening an app", pids: []int{shared}, started: time.Second, opening: true},
+		{name: "one of kae's apps starts during the list", pids: []int{self}, startsMeanwhile: true, running: "false", account: "side"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, chatGPT := codexAppFixture(t)
 			chatGPT.pids, chatGPT.queryFails = tc.pids, tc.queryFails
 			if tc.own {
 				markCodexAppRunning(t, createTestCodexAppHome(t, app, "side").dir)
+			}
+			if tc.startsMeanwhile {
+				dir := createTestCodexAppHome(t, app, "side").dir
+				chatGPT.onQuery = func() { markCodexAppRunning(t, dir) }
+			}
+			if tc.opening {
+				held, err := app.acquireCodexAppLock("side")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer held.Release()
 			}
 			user := cmp.Or(tc.live, officialQuotaFixtureUser)
 			writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile), string(codexAppFixtureLogin(user, app.Now().Add(time.Hour), "live-canary")))

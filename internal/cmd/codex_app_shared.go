@@ -100,20 +100,18 @@ func sharedChatGPTBeforeSwitchMessage() message {
 
 // sharedChatGPTProcesses is the process ids of the open ChatGPT apps that are not
 // kae's: the shared ChatGPT app. known is false when macOS does not answer, and when
-// an app of kae's starts, stops or cannot be identified meanwhile. kae's apps are
-// read on both sides of the list, so one that quits or starts in between is not
-// taken for the shared app.
+// a kae command is opening or removing an app of kae's or one cannot be identified.
+// kae's apps are read on both sides of the list, so one that quits or starts in
+// between is not taken for the shared app. The lock is read before the second time:
+// an open that ended by then has left the app where that read finds it.
 func (app *App) sharedChatGPTProcesses(ctx context.Context, bundle string) (pids []int, known bool) {
-	if app.codexAppLockHeld() {
-		return nil, false
-	}
 	own := app.runningCodexApps()
 	all, err := app.chatGPTInstances(ctx, bundle)
-	if err != nil {
+	if err != nil || app.codexAppLockHeld() {
 		return nil, false
 	}
 	own = append(own, app.runningCodexApps()...)
-	if slices.Contains(own, 0) || app.codexAppLockHeld() {
+	if slices.Contains(own, 0) {
 		return nil, false
 	}
 	return slices.DeleteFunc(all, func(pid int) bool { return slices.Contains(own, pid) }), true
@@ -129,7 +127,7 @@ func (app *App) frontSharedChatGPT(ctx context.Context, bundle string, shared []
 	}
 	pid := shared[0]
 	birth, err := app.processBirth(pid)
-	if err != nil || slices.Contains(app.runningCodexApps(), pid) {
+	if err != nil {
 		return false
 	}
 	if dryRun {

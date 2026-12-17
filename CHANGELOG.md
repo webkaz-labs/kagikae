@@ -239,6 +239,12 @@
   joined. `kae quota history --account <tool>/<account> --json` provides the
   same report.
 
+- `kae quota list --account <tool>/<account> --json` reports the saved quota of
+  one registered Claude or Codex account as `quota_saved_account_report`:
+  `status` (`available`, `stale`, `unavailable` or `unknown`), the reading's
+  times and the current windows. It reads no credentials or history and sends no
+  provider request. An unregistered account exits `7`.
+
 - The Overview re-login panel of the selected global Codex account reviews the
   ordinary login, saves its browser approval with application pending, and
   discards that approval explicitly. `--browser-login discard:<id>` removes

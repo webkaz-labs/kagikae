@@ -134,6 +134,13 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae cd [<target>] [--at N|--pick]    move the shell to a place; needs the kae
                                        shell function that eval "$(kae
                                        completion zsh)" (or bash) defines
+  kae app open codex [<account>] [--dry-run] [--json]
+                                       open the ChatGPT app with another account
+                                       beside the regular one (macOS); without an
+                                       account, open the regular app
+  kae app list [--json]                list those ChatGPT apps
+  kae app rm codex <account> [--dry-run] [--yes] [--json]
+                                       delete one with its local conversations
   kae status [-f] [--json]             status report (alias: kae s);
                                        -f/--full on status, accounts and ls adds
                                        Identity and Driver, absolute reset times
@@ -285,6 +292,13 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae cd [<target>] [--at N|--pick]    シェルを場所へ移動。eval "$(kae
                                        completion zsh)"（または bash）が定義する
                                        kae のシェル関数が必要
+  kae app open codex [<account>] [--dry-run] [--json]
+                                       普段のアプリとは別に、指定したアカウントで
+                                       ChatGPT アプリを開く（macOS）。アカウントを
+                                       省略すると、普段のアプリを開く
+  kae app list [--json]                kae が開く ChatGPT アプリの一覧
+  kae app rm codex <account> [--dry-run] [--yes] [--json]
+                                       この Mac の会話履歴ごと削除
   kae status [-f] [--json]             状態の報告（別名: kae s）。status、
                                        accounts、ls の -f/--full は識別子と
                                        ドライバーの列、リセット日時、記録の経過を追加
@@ -326,7 +340,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   --json                shorthand for --format json
   --format text|json    output format
   --dry-run             preview without writing (add --no-login/use/rollback;
-                        also uninstall, account, profile, preservation, quota clear)
+                        also uninstall, app, account, profile, preservation,
+                        quota clear)
   --yes                 answer confirmations yes without asking
   --no-restart          warn instead of restarting codex's managed daemon (use/add/rollback)
   --force               switch even when open Claude conversations may stop (use);
@@ -337,7 +352,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   --json                --format json の短縮形
   --format text|json    出力形式
   --dry-run             書き込まずに確認（add --no-login/use/rollback。
-                        uninstall、account、profile、preservation、quota clear も）
+                        uninstall、app、account、profile、preservation、
+                        quota clear も）
   --yes                 確認を求めずに yes と回答
   --no-restart          codex の管理デーモンを再起動せずに警告（use/add/rollback）
   --force               開いている Claude の会話が止まりうる場合も切り替え（use）。

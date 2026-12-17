@@ -147,6 +147,14 @@ func (p Paths) ClaudeRunEntryDir() string { return filepath.Join(p.DataDir, Clau
 // (the shared and isolated per-directory mechanisms).
 func (p Paths) IsolationDir() string { return filepath.Join(p.DataDir, "isolation") }
 
+// AppsDir returns the root of the desktop app homes kae app makes, one per
+// account. Like credstore it is outside IsolationDir: an app home belongs to the
+// app, and no command may take it for a tool home kae selects.
+func (p Paths) AppsDir() string { return filepath.Join(p.DataDir, "apps") }
+
+// AppHomeRoot returns the directory that holds one tool's app homes.
+func (p Paths) AppHomeRoot(tool string) string { return filepath.Join(p.AppsDir(), tool) }
+
 // Per-directory store segments under isolation/<pinID>/<tool>/. Exported so
 // callers that classify a directory by its path (cmd.kaeManagedHomeKind) stay
 // in lockstep with SharedDir / IsolatedConfigDir / TreeDir.

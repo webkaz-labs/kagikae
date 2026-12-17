@@ -1,0 +1,626 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/desktopapp"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
+)
+
+const (
+	// codexAppNoRevokeURL is where the app sends the revocation of its logout:
+	// a closed port of this Mac, so a logout deletes the app's copy and leaves
+	// the saved login valid. It is https because the app uses the user's HTTP
+	// proxy for it, which would get the token in plain text.
+	codexAppNoRevokeURL = "https://127.0.0.1:9/kae-no-revoke"
+	// codexAppExpiryNotice is how close to its end a login copy gets a warning.
+	codexAppExpiryNotice = 24 * time.Hour
+	codexAppStartWait    = 15 * time.Second
+	codexAppStartPoll    = 100 * time.Millisecond
+	codexRegularAppLock  = "codex-app"
+)
+
+// codexAppUnsetEnv is the part of kae's environment that would change which
+// home, conversation database or login an app started from it uses.
+var codexAppUnsetEnv = []string{
+	"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", "CODEX_REVOKE_TOKEN_URL_OVERRIDE",
+	"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
+}
+
+const appUsage = "app open codex [<account>] | list | rm codex <account> [flags]"
+
+// cmdApp opens the ChatGPT app under a saved account beside the regular one
+// (docs/CLI.md § kae app Semantics).
+func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
+	if len(args) == 0 {
+		return usageLine(appUsage)
+	}
+	action := args[0]
+	flags, pos := splitArgs(args[1:])
+	switch action {
+	case "open":
+		if len(pos) < 1 || len(pos) > 2 {
+			return usageLine("app open codex [<account>] [flags]")
+		}
+	case "list":
+		if len(pos) != 0 {
+			return usageLine("app list [flags]")
+		}
+	case "rm":
+		if len(pos) != 2 {
+			return usageLine("app rm codex <account> [flags]")
+		}
+	default:
+		return usageError("unknown app action %q", action)
+	}
+	opts, ok := parseCommon("app "+action, flags, action != "list", nil)
+	if !ok {
+		return constants.ExitUsage
+	}
+	app := newApp(opts.ConfigPath)
+	if err := app.requireCodexApp(pos); err != nil {
+		return finish(opts, err)
+	}
+	switch {
+	case action == "list":
+		return runAppList(ctx, app, opts)
+	case action == "rm":
+		return runAppRm(ctx, app, opts, pos[1])
+	case len(pos) == 1:
+		return runAppOpenRegular(ctx, app, opts)
+	}
+	return runAppOpen(ctx, app, opts, pos[1])
+}
+
+// requireCodexApp checks the platform, the tool and the account name of pos.
+func (app *App) requireCodexApp(pos []string) error {
+	goos := app.Env.GOOS
+	if app.desktopGOOS != "" {
+		goos = app.desktopGOOS
+	}
+	if goos != "darwin" {
+		return errf(constants.ExitUnsupported, "kae app works on macOS only")
+	}
+	if len(pos) == 0 {
+		return nil
+	}
+	tool, err := resolveToolArg(pos[0])
+	if err != nil {
+		return err
+	}
+	if tool != constants.ToolCodex {
+		return errf(constants.ExitUnsupported, "kae app opens the ChatGPT app for codex accounts only, not %s", tool)
+	}
+	if len(pos) == 2 {
+		return validateToolAccount(tool, pos[1])
+	}
+	return nil
+}
+
+// chatGPTBundle is the bundle id of the ChatGPT app.
+func (app *App) chatGPTBundle() (string, error) {
+	ids := app.desktopAppIDs(codex.Codex{})
+	if len(ids) == 0 {
+		return "", errf(constants.ExitUnsupported, "kae app works on macOS only")
+	}
+	return ids[0], nil
+}
+
+// chatGPTInstances is the process ids of every running ChatGPT app.
+func (app *App) chatGPTInstances(ctx context.Context, bundle string) ([]int, error) {
+	ctx, cancel := context.WithTimeout(ctx, app.desktopQueryLimit())
+	defer cancel()
+	return app.desktopController().Instances(ctx, bundle)
+}
+
+type appOpenReport struct {
+	SchemaVersion   int                        `json:"schema_version"`
+	DryRun          bool                       `json:"dry_run"`
+	Tool            constants.ToolName         `json:"tool"`
+	Account         string                     `json:"account,omitempty"`
+	AlreadyRunning  bool                       `json:"already_running"`
+	Opened          bool                       `json:"opened"` // macOS was asked to open the app, or a dry run would ask
+	LoginCopy       constants.AppLoginWrite    `json:"login_copy,omitempty"`
+	AccessExpiresAt *time.Time                 `json:"access_expires_at,omitempty"`
+	Config          constants.AppConfigWrite   `json:"config,omitempty"`
+	Warnings        reportschema.List[message] `json:"warnings"`
+}
+
+// print writes the result line, then the warnings. A report has no result line, so
+// one of an open that kae left out carries it as the first warning.
+func (r appOpenReport) print(opts commonOpts, result message) int {
+	if opts.Format == formatJSON {
+		if !r.Opened {
+			r.Warnings = slices.Insert(r.Warnings, 0, result)
+		}
+		return encodeJSON(r)
+	}
+	reportMessage(result)
+	for _, warning := range r.Warnings {
+		warnMessage(warning)
+	}
+	return constants.ExitOK
+}
+
+func anotherChatGPTMessage() message {
+	return msgf("Another ChatGPT app is open. While an app update is waiting, quitting one app can quit the other too, so finish the work in both first. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.")
+}
+
+// codexAppOpening is what kae app open has read and decided before it writes.
+type codexAppOpening struct {
+	source   codexAppSource
+	settings codexAppSettings
+	home     codexAppHome
+	first    bool // no app home yet
+	pid      int
+	running  bool
+}
+
+func runAppOpen(ctx context.Context, app *App, opts commonOpts, name string) int {
+	report, result, err := app.openCodexApp(ctx, opts, name)
+	if err != nil {
+		return finish(opts, err)
+	}
+	return report.print(opts, result)
+}
+
+func (app *App) openCodexApp(ctx context.Context, opts commonOpts, name string) (appOpenReport, message, error) {
+	none := func(err error) (appOpenReport, message, error) { return appOpenReport{}, message{}, err }
+	if err := app.requireConfig(); err != nil {
+		return none(err)
+	}
+	bundle, err := app.chatGPTBundle()
+	if err != nil {
+		return none(err)
+	}
+	if !opts.DryRun {
+		held, err := app.acquireCodexAppLock(name)
+		if err != nil {
+			return none(err)
+		}
+		defer held.Release()
+	}
+	opening, report, err := app.planCodexAppOpening(ctx, opts, bundle, name)
+	if err != nil {
+		return none(err)
+	}
+	if opts.DryRun {
+		return report, msgf("Would open ChatGPT for codex/%s", name), nil
+	}
+
+	home := opening.home
+	if opening.first {
+		if home, err = app.createCodexAppHome(name); err != nil {
+			return none(err)
+		}
+	}
+	if report.LoginCopy, err = app.writeCodexAppLogin(ctx, name, home.home(), opening.source, true); err != nil {
+		return none(err)
+	}
+	if !opening.running {
+		if report.Config, err = app.prepareCodexAppHome(ctx, &home, opening.settings); err != nil {
+			return none(err)
+		}
+	}
+	err = app.desktopController().Open(ctx, bundle, desktopapp.Launch{
+		New: true, Unset: codexAppUnsetEnv,
+		Env: []string{
+			"CODEX_HOME=" + home.home(),
+			"CODEX_ELECTRON_USER_DATA_PATH=" + home.userData(),
+			"CODEX_REVOKE_TOKEN_URL_OVERRIDE=" + codexAppNoRevokeURL,
+		},
+		Args: []string{"--user-data-dir=" + home.userData()},
+	})
+	if err != nil {
+		return none(errCodexAppNotOpened())
+	}
+	if !app.waitCodexAppStart(ctx, home) {
+		return none(errf(constants.ExitError, "macOS accepted the request, but ChatGPT for codex/%s did not start within %d seconds. Look for a message from ChatGPT, then retry.", name, int(codexAppStartWait/time.Second)))
+	}
+	if opening.running {
+		return report, msgf("ChatGPT for codex/%s was already open", name), nil
+	}
+	return report, msgf("Opened ChatGPT for codex/%s", name), nil
+}
+
+// planCodexAppOpening reads what an open of name's app depends on and says in the
+// report what the open does. It writes nothing, so a dry run ends with it.
+func (app *App) planCodexAppOpening(ctx context.Context, opts commonOpts, bundle, name string) (codexAppOpening, appOpenReport, error) {
+	opening, err := app.readCodexAppOpening(ctx, name)
+	if err != nil {
+		return opening, appOpenReport{}, err
+	}
+	report := appOpenReport{
+		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Account: name,
+		AlreadyRunning: opening.running, Opened: true, AccessExpiresAt: &opening.source.login.Expires,
+		LoginCopy: constants.AppLoginCreated, Config: constants.AppConfigCopied,
+	}
+	if !opening.first {
+		root, err := openCodexRoot(opening.home.home())
+		if err != nil {
+			return opening, appOpenReport{}, err
+		}
+		auth := readCodexAppAuth(ctx, root, opening.home.home(), &opening.source.login.Principal, app.Now())
+		root.Close()
+		if report.LoginCopy, err = auth.write(name, opening.source, true); err != nil {
+			return opening, appOpenReport{}, err
+		}
+		if report.LoginCopy == constants.AppLoginKept {
+			report.AccessExpiresAt = &auth.expires
+		}
+		report.Config = opening.home.configWrite(opening.settings)
+		if opening.running {
+			// The app has its settings open; it gets the new ones when it next starts.
+			report.Config = constants.AppConfigKept
+		}
+	}
+	report.Warnings = app.codexAppOpenWarnings(ctx, bundle, name, opening, *report.AccessExpiresAt)
+	if !opening.first && report.Config == constants.AppConfigCopied {
+		report.Warnings = append(report.Warnings, msgf("Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.", codexAppPreviousConfig))
+	}
+	return opening, report, nil
+}
+
+func errCodexAppNotOpened() *cmdError {
+	return errf(constants.ExitError, "macOS could not open the ChatGPT app. Check that it is installed.")
+}
+
+// waitCodexAppStart waits until the app has taken its lock, under kae's, so the
+// next kae command sees it running.
+func (app *App) waitCodexAppStart(ctx context.Context, home codexAppHome) bool {
+	for range codexAppStartWait / codexAppStartPoll {
+		if _, running := codexAppProcess(home.dir); running {
+			return true
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+		app.sleep(ctx, codexAppStartPoll)
+	}
+	return false
+}
+
+func (app *App) readCodexAppOpening(ctx context.Context, name string) (codexAppOpening, error) {
+	capture, found, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, name))
+	if err != nil {
+		return codexAppOpening{}, err
+	}
+	// A case-insensitive volume finds main under Main too.
+	if !found || capture.Name != name {
+		return codexAppOpening{}, errUncapturedWithRemedy(constants.ToolCodex, name)
+	}
+	var opening codexAppOpening
+	if opening.source, err = app.codexAppLoginSource(ctx, name); err != nil {
+		return codexAppOpening{}, err
+	}
+	if opening.settings, err = app.readCodexAppSettings(ctx); err != nil {
+		return codexAppOpening{}, err
+	}
+	homes, err := app.codexAppHomesOf(ctx, name)
+	if err != nil {
+		return codexAppOpening{}, err
+	}
+	opening.first = len(homes) == 0 || homes[0].removing()
+	if !opening.first {
+		opening.home = homes[0]
+		opening.pid, opening.running = codexAppProcess(opening.home.dir)
+	}
+	return opening, nil
+}
+
+// codexAppOpenWarnings is what the user should know about the app that opens.
+// expires is the end of the login it has then.
+func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, opening codexAppOpening, expires time.Time) []message {
+	warnings := []message{}
+	saved := opening.source.saved
+	renewal := app.codexLoginRenewal(ctx, name, saved)
+	switch {
+	case !app.codexLoginRenewable(ctx, name, renewal):
+		warnings = append(warnings, app.codexAppNotRenewableMessage(ctx, name, saved, renewal, expires))
+	case !app.codexLoginMaintained():
+		warnings = append(warnings, msgf("This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable", localMinute(expires)))
+	case expires.Sub(app.Now()) < codexAppExpiryNotice:
+		warnings = append(warnings, msgf("This login works in the app until %s, unless login maintenance renews it first.", localMinute(expires)))
+	}
+	if app.otherChatGPTRunning(ctx, bundle, opening.pid) {
+		warnings = append(warnings, anotherChatGPTMessage())
+	}
+	if opening.first {
+		warnings = append(warnings,
+			msgf("This app keeps its own conversation history and settings. macOS and ChatGPT ask again for permissions such as controlling your Mac."),
+			msgf("After an app update, open this app again with kae app open codex %s.", name))
+	}
+	return warnings
+}
+
+// codexAppNotRenewableMessage is for a login that nothing renews by itself: how to go
+// on after it ends, and whether that is needed once or each time.
+func (app *App) codexAppNotRenewableMessage(ctx context.Context, name string, saved []byte, renewal managedCodexRenewal, expires time.Time) message {
+	step := app.codexAppReloginStep(name, renewal)
+	if renewal != managedCodexRenewalBlocked && app.codexApprovedLoginRenewable(ctx, name, saved) {
+		return msgf("This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)
+	}
+	return msgf("This login works in the app until %s. kae cannot renew the logins of codex/%s automatically. Each time one expires, %s, then run kae app open codex %s.", localMinute(expires), name, step, name)
+}
+
+// otherChatGPTRunning reports whether a ChatGPT app other than pid runs. It is
+// for a warning only: a query macOS does not answer falls back to the apps kae
+// opened.
+func (app *App) otherChatGPTRunning(ctx context.Context, bundle string, pid int) bool {
+	running, err := app.chatGPTInstances(ctx, bundle)
+	if err != nil {
+		running = app.runningCodexApps()
+	}
+	return slices.ContainsFunc(running, func(other int) bool { return other != pid })
+}
+
+// codexLoginMaintained reports whether something renews the codex logins that can
+// be renewed (codexLoginRenewable), and with them the app's copy: the automatic
+// job, or a kae relogin --watch that runs now.
+func (app *App) codexLoginMaintained() bool {
+	if enabled := app.Config.AutomaticLoginMaintenance; enabled != nil && *enabled {
+		return true
+	}
+	held, err := lock.Acquire(app.Paths.LocksDir(), reloginWatchReportLock)
+	if err != nil {
+		return errors.Is(err, lock.ErrBusy)
+	}
+	held.Release()
+	return false
+}
+
+// runAppOpenRegular opens the app on the user's own Codex home. While an app kae
+// opened runs, macOS answers a plain open with that app, so kae starts another
+// copy, but only once it knows that no regular one runs.
+func runAppOpenRegular(ctx context.Context, app *App, opts commonOpts) int {
+	report, result, err := app.openRegularChatGPT(ctx, opts)
+	if err != nil {
+		return finish(opts, err)
+	}
+	return report.print(opts, result)
+}
+
+func (app *App) openRegularChatGPT(ctx context.Context, opts commonOpts) (appOpenReport, message, error) {
+	none := func(err error) (appOpenReport, message, error) { return appOpenReport{}, message{}, err }
+	bundle, err := app.chatGPTBundle()
+	if err != nil {
+		return none(err)
+	}
+	if !opts.DryRun {
+		held, err := app.acquireNamedLock(codexRegularAppLock, "another kae process is opening the ChatGPT app; retry shortly")
+		if err != nil {
+			return none(err)
+		}
+		defer held.Release()
+	}
+	report := appOpenReport{
+		SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Opened: true, Warnings: []message{},
+	}
+	opened := msgf("Opened the regular ChatGPT app")
+	if opts.DryRun {
+		opened = msgf("Would open the regular ChatGPT app")
+	}
+	launch := desktopapp.Launch{Unset: codexAppUnsetEnv}
+	if app.codexAppLockHeld() {
+		return none(errf(constants.ExitLockBusy, "another kae process is using a ChatGPT app opened by kae; retry shortly"))
+	}
+	if own := app.runningCodexApps(); len(own) > 0 {
+		all, err := app.chatGPTInstances(ctx, bundle)
+		if err != nil || slices.Contains(own, 0) {
+			return none(errf(constants.ExitUnsafeRefused, "A ChatGPT app opened by kae is running, and kae could not tell whether the regular app is open too, so it opened nothing. Quit the app kae opened, then open ChatGPT from the Dock."))
+		}
+		report.Warnings = append(report.Warnings, anotherChatGPTMessage())
+		if slices.ContainsFunc(all, func(pid int) bool { return !slices.Contains(own, pid) }) {
+			report.AlreadyRunning, report.Opened = true, false
+			return report, msgf("The regular ChatGPT app is already open. Switch to its window."), nil
+		}
+		launch.New = true
+	} else {
+		report.AlreadyRunning = app.desktopAppState(ctx, bundle) == desktopapp.StateRunning
+	}
+	if opts.DryRun {
+		return report, opened, nil
+	}
+	if app.desktopController().Open(ctx, bundle, launch) != nil {
+		return none(errCodexAppNotOpened())
+	}
+	return report, opened, nil
+}
+
+type appListItem struct {
+	Tool            constants.ToolName `json:"tool"`
+	Account         string             `json:"account"`
+	Running         bool               `json:"running"`
+	Login           constants.AppLogin `json:"login"`
+	AccessExpiresAt *time.Time         `json:"access_expires_at,omitempty"`
+	SizeBytes       int64              `json:"size_bytes"`
+}
+
+type appListReport struct {
+	SchemaVersion int                            `json:"schema_version"`
+	Apps          reportschema.List[appListItem] `json:"apps"`
+}
+
+func runAppList(ctx context.Context, app *App, opts commonOpts) int {
+	homes, err := app.codexAppHomes(ctx)
+	if err != nil {
+		return finish(opts, err)
+	}
+	report := appListReport{SchemaVersion: constants.SchemaVersion, Apps: []appListItem{}}
+	for _, home := range homes {
+		if home.removing() {
+			if opts.Format != formatJSON {
+				warnMessage(codexAppRemovalUnfinishedMessage(home.record.Account))
+			}
+			continue
+		}
+		_, running := codexAppProcess(home.dir)
+		auth := app.codexAppAuthOf(ctx, home)
+		item := appListItem{
+			Tool: constants.ToolCodex, Account: home.record.Account, Running: running,
+			Login: auth.state, SizeBytes: codexAppSize(home.dir),
+		}
+		if !auth.expires.IsZero() {
+			item.AccessExpiresAt = &auth.expires
+		}
+		report.Apps = append(report.Apps, item)
+	}
+	slices.SortFunc(report.Apps, func(a, b appListItem) int { return strings.Compare(a.Account, b.Account) })
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	if len(report.Apps) == 0 {
+		reportf("No ChatGPT apps")
+		return constants.ExitOK
+	}
+	rows := [][]string{}
+	for _, item := range report.Apps {
+		deadline := "-"
+		if item.AccessExpiresAt != nil {
+			deadline = localMinute(*item.AccessExpiresAt)
+		}
+		rows = append(rows, []string{
+			constants.ToolCodex + "/" + item.Account, codexAppRunningLabel(item.Running), codexAppLoginLabel(item.Login), deadline, formatMegabytes(item.SizeBytes),
+		})
+	}
+	printTable([]string{
+		l10n.Sprintf("Account"), l10n.Sprintf("App"), l10n.Sprintf("Login"), l10n.Sprintf("Login works until"), l10n.Sprintf("Size"),
+	}, rows, colorEnabled(opts.NoColor))
+	return constants.ExitOK
+}
+
+func codexAppRemovalUnfinishedMessage(name string) message {
+	return msgf("An earlier removal of the ChatGPT app of codex/%s did not finish. To finish it, run: kae app rm codex %s", name, name)
+}
+
+// codexAppAuthOf reads an app home's login and compares its owner with the saved
+// login when that can be read.
+func (app *App) codexAppAuthOf(ctx context.Context, home codexAppHome) codexAppAuth {
+	root, err := openCodexRoot(home.home())
+	if err != nil {
+		return codexAppAuth{state: constants.AppLoginOwn}
+	}
+	defer root.Close()
+	var owner *codex.OfficialQuotaPrincipal
+	if saved, ok := (codex.Codex{}).ReadAppLogin(app.sharedCodexCapture(ctx, home.record.Account)); ok {
+		owner = &saved.Principal
+	}
+	return readCodexAppAuth(ctx, root, home.home(), owner, app.Now())
+}
+
+func codexAppRunningLabel(running bool) string {
+	if running {
+		return l10n.Sprintf("open")
+	}
+	return l10n.Sprintf("closed")
+}
+
+func codexAppLoginLabel(login constants.AppLogin) string {
+	switch login {
+	case constants.AppLoginCopy:
+		return l10n.Sprintf("saved login")
+	case constants.AppLoginExpired:
+		return l10n.Sprintf("saved login (expired)")
+	case constants.AppLoginMissing:
+		return l10n.Sprintf("signed out")
+	}
+	return l10n.Sprintf("signed in separately")
+}
+
+// formatMegabytes renders a size as Finder does, in powers of ten.
+func formatMegabytes(size int64) string { return fmt.Sprintf("%.1f MB", float64(size)/1e6) }
+
+type appRmReport struct {
+	SchemaVersion int                `json:"schema_version"`
+	DryRun        bool               `json:"dry_run"`
+	Tool          constants.ToolName `json:"tool"`
+	Account       string             `json:"account"`
+	Removed       bool               `json:"removed"`
+	SizeBytes     int64              `json:"size_bytes"`
+}
+
+func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
+	if !opts.DryRun {
+		held, err := app.acquireCodexAppLock(name)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer held.Release()
+	}
+	homes, err := app.codexAppHomesOf(ctx, name)
+	if err != nil {
+		return finish(opts, err)
+	}
+	if len(homes) == 0 {
+		return finish(opts, errf(constants.ExitNotFound, "codex/%s has no ChatGPT app", name))
+	}
+	report := appRmReport{SchemaVersion: constants.SchemaVersion, DryRun: opts.DryRun, Tool: constants.ToolCodex, Account: name}
+	running := func() error {
+		if slices.ContainsFunc(homes, func(home codexAppHome) bool { _, running := codexAppProcess(home.dir); return running }) {
+			return errCodexAppOpen(name)
+		}
+		return nil
+	}
+	if err := running(); err != nil {
+		return finish(opts, err)
+	}
+	for _, home := range homes {
+		report.SizeBytes += codexAppSize(home.dir)
+	}
+	if opts.DryRun {
+		if opts.Format == formatJSON {
+			return encodeJSON(report)
+		}
+		reportf("Would remove the ChatGPT app of codex/%s (%s)", name, formatMegabytes(report.SizeBytes))
+		return constants.ExitOK
+	}
+	if !opts.Yes {
+		agreed, asked := false, false
+		if opts.Format != formatJSON {
+			agreed, asked = app.confirmYesNo(l10n.Sprintf("Remove the ChatGPT app of codex/%s (%s)? Its conversations on this Mac and its settings are deleted. [y/N]: ", name, formatMegabytes(report.SizeBytes)))
+		}
+		if !asked {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "kae app rm deletes the app's conversations on this Mac; to confirm without a terminal, pass --yes"))
+		}
+		if !agreed {
+			return finish(opts, errf(constants.ExitUnsafeRefused, "kept the ChatGPT app of codex/%s", name))
+		}
+		// The answer can take a while, and the app may have been opened from its
+		// own window since.
+		if err := running(); err != nil {
+			return finish(opts, err)
+		}
+	}
+	for _, home := range homes {
+		if err := removeCodexAppHome(home); err != nil {
+			return finish(opts, errCodexAppRemoval(app, name, err))
+		}
+	}
+	report.Removed = true
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	reportf("Removed the ChatGPT app of codex/%s (%s)", name, formatMegabytes(report.SizeBytes))
+	return constants.ExitOK
+}
+
+// errCodexAppRemoval names the first path that stayed. The rest of the app home
+// is no longer an app, and the same command goes on with it.
+func errCodexAppRemoval(app *App, name string, err error) error {
+	var path *os.PathError
+	if !errors.As(err, &path) {
+		return err
+	}
+	return errf(constants.ExitError, "could not remove all of the ChatGPT app of codex/%s: %s (%v). Close the programs that use it, then run kae app rm codex %s again.", name, app.displayPath(path.Path), path.Err, name)
+}

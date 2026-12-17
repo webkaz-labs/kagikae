@@ -6,6 +6,7 @@ import (
 	"flag"
 	"io/fs"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -112,6 +113,9 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		SecretsRemoved: len(acc.ArtifactNames()), ProfilesUpdated: profiles,
 		ActiveCleared: active,
 	}
+	if err := app.codexAppAccountPreflight(ctx, tool, accountName); err != nil {
+		return nil, err
+	}
 	if opts.DryRun {
 		if err := app.accountRmIsolationPreflight(st, tool, accountName); err != nil {
 			return nil, err
@@ -141,6 +145,17 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		return nil, err
 	}
 	defer cfgLock.Release()
+
+	if tool == constants.ToolCodex {
+		appLock, err := app.acquireCodexAppLock(accountName)
+		if err != nil {
+			return nil, err
+		}
+		defer appLock.Release()
+		if err := app.codexAppAccountPreflight(ctx, tool, accountName); err != nil {
+			return nil, err
+		}
+	}
 
 	// The reads above are only an optimistic dry-run/report snapshot. Capture,
 	// config edits, and switches can all complete before these locks are held.
@@ -423,6 +438,9 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		SecretsMoved: len(acc.ArtifactNames()), ProfilesUpdated: profiles,
 		ActiveUpdated: activeUpdate,
 	}
+	if err := app.codexAppAccountPreflight(ctx, tool, newName); err != nil {
+		return nil, err
+	}
 	if opts.DryRun {
 		consistent, fragmentErr := app.globalFragmentConsistent(st)
 		if fragmentErr != nil || !consistent {
@@ -471,6 +489,23 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 			return nil, err
 		}
 		defer lease()
+	}
+
+	var codexApps []codexAppHome
+	if tool == constants.ToolCodex {
+		for _, name := range slices.Sorted(slices.Values([]string{oldName, newName})) {
+			appLock, err := app.acquireCodexAppLock(name)
+			if err != nil {
+				return nil, err
+			}
+			defer appLock.Release()
+		}
+		if err := app.codexAppAccountPreflight(ctx, tool, newName); err != nil {
+			return nil, err
+		}
+		if codexApps, err = app.codexAppHomesOf(ctx, oldName); err != nil {
+			return nil, err
+		}
 	}
 
 	// The optimistic reads above make dry-run and the common error paths cheap,
@@ -629,6 +664,14 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		st.ActiveProfile = matchConfig.MatchProfile(st.Active)
 	}); err != nil {
 		return nil, err
+	}
+
+	// The app keeps its place, which names no account, so one that is open goes on.
+	for _, home := range codexApps {
+		home.record.Account = newName
+		if err := home.save(); err != nil {
+			return nil, err
+		}
 	}
 
 	// Stage 3: destroy the old copy. Refs first, dir last — deliberately, and not

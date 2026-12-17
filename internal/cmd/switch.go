@@ -173,6 +173,9 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 	if err != nil {
 		return nil, err
 	}
+	if err := app.refuseInsideCodexApp(runTargetTools(targets)...); err != nil {
+		return nil, err
+	}
 	// Before the wait for Codex turns, which can take minutes.
 	choice, err := app.checkClaudeAccountChoice(ctx, opts, targets, profileName == "")
 	if err != nil {
@@ -621,6 +624,10 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 	app.pinnedGlobalScope()
 	targets, profileName, err := app.resolveTargets(oneToolForm{verb: hintUse, flags: "-i"}, target, name)
 	if err != nil {
+		return finish(opts, err)
+	}
+
+	if err := app.refuseInsideCodexApp(runTargetTools(targets)...); err != nil {
 		return finish(opts, err)
 	}
 

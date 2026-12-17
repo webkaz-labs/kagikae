@@ -179,6 +179,7 @@ codex の管理デーモンは、切替後も前の認証情報を使い続け�
 付けると確認せずに終了・再起動するので、すでに `--yes` を付けているスクリプトも起動中のアプリを
 終了します。`--no-restart`、enter フック、`--dry-run` は、`--yes` があってもアプリをそのままにして
 警告か予定の表示だけを出します。端末がない実行と `--json` の実行も、`--yes` がなければ同じです。
+`kae app open` で開いた ChatGPT アプリの起動中も、終了も再起動もせず警告します。
 `kae doctor` は、codex がデーモンのソケットを切替から見つからない場所に移した場合に
 警告します。`kae doctor --yes` は、デーモンが現在の認証情報とは別のアカウントを使っているか
 アカウントを持っていない場合と、使っているアカウントを読み取れない場合にも警告します。
@@ -275,6 +276,9 @@ kae run main -- mise run test
 kae env set claude ci ANTHROPIC_API_KEY
 kae run --env claude ci -- claude -p "review this"
 ```
+
+macOS では、`kae app open codex side` で、普段の ChatGPT アプリとは別に `side` のアプリを開けます。会話履歴と
+設定はアプリごとに分かれます。使い方は[利用ガイド](docs/GUIDE.ja.md#別アカウントの-chatgpt-アプリを開く)にあります。
 
 共有モードの `run` は子プロセスの実行中、そのツールの共有ストアをロックします。
 同じツールを別アカウントで同時利用する場合は、対応している `run -i` や

@@ -150,6 +150,13 @@ var jaChecks = map[string]string{
 	"no auth.json; log in with codex first":                            "auth.json がありません。先に codex でログインしてください。",
 	"a %s keychain item exists for this codex home, but kae resolved the %s store (auth.json) — so codex may be reading a credential kae does not switch; check cli_auth_credentials_store in config.toml and re-verify the store rows in docs/VALIDATION.md": "この codex ホームに対応する %s のキーチェーン項目がありますが、kae は %s ストア（auth.json）に解決しました。そのため codex は、kae が切り替えない認証情報を読んでいる可能性があります。config.toml の cli_auth_credentials_store を確認し、docs/VALIDATION.md のストアの行を再検証してください。",
 
+	// codex_app_doctor.go.
+	"kae could not read the ChatGPT apps it opened: %v":                                                                                            "kae が開いた ChatGPT アプリの情報を読み取れませんでした: %v。",
+	"The ChatGPT app of codex/%s has a file that other users of this Mac can reach: %s. Remove their access with chmod go= on it.":                 "codex/%s の ChatGPT アプリに、この Mac の他のユーザーがアクセスできるファイルがあります: %s。chmod go= で権限を外してください。",
+	"The ChatGPT app of codex/%s has its own login, which kae does not save or renew. To start over, quit that app, then run kae app rm codex %s.": "codex/%s の ChatGPT アプリには、アプリ内でログインした別の認証情報があります。kae はこれを保存も更新もしません。作り直すには、そのアプリを終了してから kae app rm codex %s を実行してください。",
+	"The ChatGPT app of codex/%s is open with an older login than the saved one. To replace it, run kae app open codex %s.":                        "codex/%s の ChatGPT アプリは、保存済みのものより古いログインで起動中です。新しくするには kae app open codex %s を実行してください。",
+	"The login of the ChatGPT app of codex/%s has expired. To renew it, %s, then run kae app open codex %s.":                                       "codex/%s の ChatGPT アプリのログインは期限切れです。更新するには、%sした後に kae app open codex %s を実行してください。",
+
 	// copilot.go.
 	"COPILOT_HOME is relative: copilot resolves it against its own working directory, so kae only writes the file copilot reads while both run from the same directory (set an absolute path)": "COPILOT_HOME が相対パスです。copilot は自身の作業ディレクトリを基準に解決するため、kae が copilot の読むファイルに書けるのは、両方が同じディレクトリから動いている間だけです（絶対パスを設定してください）。",
 	"active account recorded in config.json":                              "config.json に有効なアカウントが記録されています。",

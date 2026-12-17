@@ -86,16 +86,14 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	if !current() {
 		return report, ownership
 	}
-	captureGrant := ad.CompareManagedLoginGrants(before, capture)
-	if missing || captureGrant == codex.ManagedLoginGrantShared || ad.ExpiredManagedLoginWithoutRefresh(before, app.Now()) {
+	if missing {
 		return report, errManagedCodexBrowserNeeded
 	}
-	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, name, before)
-	if globalGrant == codex.ManagedLoginGrantShared {
+	switch app.managedCodexRenewalOf(ctx, name, before, capture) {
+	case managedCodexRenewalDirect:
+	case managedCodexRenewalApproval:
 		return report, errManagedCodexBrowserNeeded
-	}
-	deadline := ad.ManagedLoginRefreshDeadline(before)
-	if captureGrant != codex.ManagedLoginGrantIndependent || globalGrant != codex.ManagedLoginGrantIndependent || deadline.IsZero() {
+	default:
 		return report, ownership
 	}
 	if !codexManagedAuthLockIdle(origin.ConfigDir) {
@@ -183,7 +181,7 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 			stillRunning = true
 			if eligible != nil && errors.Is(ctx.Err(), context.Canceled) {
 				// An interrupted watch prints no row to say so.
-				notef("Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, for up to two minutes, other kae commands for Codex stop with exit code 4.", name)
+				notef("Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, usually within two minutes, other kae commands for Codex stop with exit code 4.", name)
 			}
 			return report, errf(constants.ExitAuthMissing, "Codex is still finishing an authentication refresh for codex/%s, so kae left it running and could not confirm the result. Wait two minutes before you run kae relogin codex %s again.", name, name).
 				withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
@@ -199,6 +197,99 @@ func (app *App) refreshIdleManagedCodex(ctx context.Context, name string, leases
 	report = sharedCodexReloginReport(name)
 	report.Method = constants.ReloginMethodAppServerRefresh
 	return report, nil
+}
+
+// managedCodexRenewal is what kae relogin codex <account> can do with the account's
+// shared-config login.
+type managedCodexRenewal uint8
+
+const (
+	// managedCodexRenewalBlocked: kae cannot verify the store, or it holds another
+	// owner's login. No re-login of the store goes through.
+	managedCodexRenewalBlocked managedCodexRenewal = iota
+	// managedCodexRenewalNoStore: kae run codex <account> has not made the store.
+	managedCodexRenewalNoStore
+	// managedCodexRenewalUnverified: the command refuses the login, because kae cannot
+	// tell whether it is independent of the saved one and the ordinary one, or because
+	// it is not a plain ChatGPT login. Only an approval made apart from it
+	// (--browser-login, --device-code) replaces it.
+	managedCodexRenewalUnverified
+	// managedCodexRenewalApproval: the command gets a new login with an approval.
+	managedCodexRenewalApproval
+	// managedCodexRenewalDirect: Codex renews the login by itself.
+	managedCodexRenewalDirect
+)
+
+// managedCodexRenewalOf decides between the last three for login, which has the same
+// owner as capture.
+func (app *App) managedCodexRenewalOf(ctx context.Context, name string, login, capture []byte) managedCodexRenewal {
+	ad := codex.Codex{}
+	captureGrant := ad.CompareManagedLoginGrants(login, capture)
+	if captureGrant == codex.ManagedLoginGrantShared || ad.ExpiredManagedLoginWithoutRefresh(login, app.Now()) {
+		return managedCodexRenewalApproval
+	}
+	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, name, login)
+	switch {
+	case globalGrant == codex.ManagedLoginGrantShared:
+		return managedCodexRenewalApproval
+	case captureGrant == codex.ManagedLoginGrantIndependent && globalGrant == codex.ManagedLoginGrantIndependent && !ad.ManagedLoginRefreshDeadline(login).IsZero():
+		return managedCodexRenewalDirect
+	}
+	return managedCodexRenewalUnverified
+}
+
+// codexLoginRenewal reads the store and the logins of codex/name without the locks
+// of a re-login, to say what one would do. capture is the saved login.
+func (app *App) codexLoginRenewal(ctx context.Context, name string, capture []byte) managedCodexRenewal {
+	if target, err := app.reloginCodexSharedTarget(ctx, name); err == nil && target.scope == "" {
+		return managedCodexRenewalNoStore
+	}
+	_, spec, err := app.codexSharedStoreOrigin(ctx, name)
+	if err != nil {
+		return managedCodexRenewalBlocked
+	}
+	ad := codex.Codex{}
+	saved, ok := ad.CapturedQuotaPrincipal(capture)
+	if !ok {
+		return managedCodexRenewalBlocked
+	}
+	var file quotaSourceFile
+	login, err := file.read(ctx, spec.Target, true)
+	if errors.Is(err, fs.ErrNotExist) {
+		return managedCodexRenewalApproval
+	}
+	owner, ok := ad.CapturedQuotaPrincipal(login)
+	if err != nil || !ok || !saved.Same(owner) {
+		return managedCodexRenewalBlocked
+	}
+	if !codexSharedAuthAllowed(login) {
+		return managedCodexRenewalUnverified
+	}
+	return app.managedCodexRenewalOf(ctx, name, login, capture)
+}
+
+// codexLoginRenewable reports whether the login watch can renew codex/name's
+// shared-config login, whose renewal is codexLoginRenewal's, without a browser. A store
+// that a running shared server uses is renewed through that server.
+func (app *App) codexLoginRenewable(ctx context.Context, name string, renewal managedCodexRenewal) bool {
+	if renewal != managedCodexRenewalDirect {
+		return false
+	}
+	if app.hasRunningCodexReference(name) && lock.ExistingBusy(app.Paths.LocksDir(), codexSharedRunLockName(name)) {
+		return true
+	}
+	_, _, err := app.codexSharedPreservationOrigin(ctx, name)
+	return err == nil
+}
+
+// codexApprovedLoginRenewable reports whether the login watch can renew the login
+// that a new approval gives codex/name. It cannot while the saved login, capture, or
+// the ordinary one does not record whose grant it has: the new login cannot be told
+// apart from that one either.
+func (app *App) codexApprovedLoginRenewable(ctx context.Context, name string, capture []byte) bool {
+	ad, next := codex.Codex{}, codex.NextManagedLogin()
+	return ad.CompareManagedLoginGrants(next, capture) == codex.ManagedLoginGrantIndependent &&
+		app.managedLoginGrantRelationToGlobal(ctx, ad, name, next) == codex.ManagedLoginGrantIndependent
 }
 
 func codexManagedAuthLockIdle(home string) bool {

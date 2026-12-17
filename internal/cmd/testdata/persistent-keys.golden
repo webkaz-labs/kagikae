@@ -151,6 +151,11 @@ session string
 checked_at time
 state string
 
+# app.json (cmd.codexAppRecord, json)
+schema_version integer
+account string
+config_digest? string
+
 # installation receipt (installation.Receipt, json)
 schema_version integer
 source string

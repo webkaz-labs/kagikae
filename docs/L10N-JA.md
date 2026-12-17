@@ -125,6 +125,9 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | resident process | 常駐プロセス | 決定 | 切替の後も動作し、前のアカウントを使い続ける場合がある上流のプロセス。子プロセスと混ぜない。管理デーモンを指す行では「管理デーモン」を使う |
 | managed daemon | 管理デーモン | 確定 | GUIDE.ja.md が既に使っている。文書の初出は「管理デーモン（`codex app-server daemon`）」と併記する。端末の出力では併記しない（手動手順を示す警告では、そのコマンドが名前を示す） |
 | ChatGPT desktop app | ChatGPT アプリ | 確定 | GUIDE.ja.md が既に使っている。製品名 ChatGPT は訳さない |
+| the ChatGPT app of codex/side / app home | codex/side の ChatGPT アプリ | 提案 | `kae app` が開くアプリとその置き場所。app home は出力に出さない |
+| the regular ChatGPT app | 普段の ChatGPT アプリ | 提案 | 実ホームの Codex のログインで動くアプリ。`kae app` が開くアプリと区別するときだけ「普段の」を付ける |
+| login copy | ログインの写し | 提案 | `kae app` がアプリに渡す、リフレッシュトークンのない写し。スナップショット（保存コピー）と混ぜない |
 
 ### 型と記号
 

@@ -163,17 +163,33 @@ func (app *App) inspectCodexSharedStore(ctx context.Context, name string) (prese
 	}, spec, info, nil
 }
 
+// sharedCodexCapture is readSharedCodexCapture for a caller that only compares:
+// a login kae cannot read is like none.
 func (app *App) sharedCodexCapture(ctx context.Context, name string) []byte {
+	payload, _ := app.readSharedCodexCapture(ctx, name)
+	return payload
+}
+
+// readSharedCodexCapture is the saved login of codex/name, or nil when it is not
+// one that Codex keeps in auth.json. A secret store kae cannot read is an error of
+// its own: it says nothing about the login.
+func (app *App) readSharedCodexCapture(ctx context.Context, name string) ([]byte, error) {
 	backend, err := app.secretBackend()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
 	_, payload, kind, err := app.snapshotCredential(ctx, backend, constants.ToolCodex, name, credentialArtifactName(constants.ToolCodex))
-	if err != nil || (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(payload) {
-		return nil
+	var classified *cmdError
+	switch {
+	case err == nil, ctx.Err() != nil, errors.As(err, &classified):
+	default:
+		err = errf(constants.ExitSecretStore, "kae could not read the saved login for codex/%s from the secret store: %w", name, err)
 	}
-	return payload
+	if err != nil || (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(payload) {
+		return nil, err
+	}
+	return payload, nil
 }
 
 func (app *App) sharedCodexRestoreMatches(ctx context.Context, name string, payload []byte) bool {

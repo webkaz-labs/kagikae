@@ -37,7 +37,7 @@ var jaWarnings = map[string]string{
 	"Starting Codex and waiting for its app-server.":                                              "Codex を起動しています。app-server の接続待ちです。",
 	"Waiting for the Codex app-server (%d seconds elapsed).":                                      "Codex app-server の接続を待っています（%d 秒経過）。",
 	"Waiting for another Codex launch or the previous app-server to finish (%d seconds elapsed).": "別の Codex の起動か、前回の app-server の終了を待っています（%d 秒経過）。",
-	"Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, for up to two minutes, other kae commands for Codex stop with exit code 4.": "codex/%s の認証のリフレッシュを Codex が続けているため、kae は実行したままにしました。終わるまで最大 2 分間、Codex を対象にしたほかの kae の操作は終了コード 4 で止まります。",
+	"Codex is still finishing an authentication refresh for codex/%s, so kae left it running. Until it exits, usually within two minutes, other kae commands for Codex stop with exit code 4.": "codex/%s の認証のリフレッシュを Codex が続けているため、kae は実行したままにしました。終わるまで（通常 2 分以内）、Codex を対象にしたほかの kae の操作は終了コード 4 で止まります。",
 	"Codex is indexing conversation history.":                "Codex が会話履歴を索引化しています。",
 	"waiting for the app-server to accept connections":       "app-server の接続待ち",
 	"preparing the account and shared app-server":            "アカウントと共有 app-server の準備",
@@ -389,8 +389,23 @@ var jaWarnings = map[string]string{
 
 	"kae rollback's result is kept": "kae rollback の結果はそのまま有効です",
 
+	// codex_app_watch.go.
+	"kae could not check the logins of the ChatGPT apps it opened: %v": "kae が開いた ChatGPT アプリのログインを確認できませんでした: %v。",
+	"kae did not renew the login of the ChatGPT app of codex/%s: %v":   "codex/%s の ChatGPT アプリのログインを更新しませんでした。%v",
+	// codex_app.go.
+	"Another ChatGPT app is open. While an app update is waiting, quitting one app can quit the other too, so finish the work in both first. Computer Use may act through the other app and leave \"Stop Using\" in the menu bar (openai/codex#67064). Use Computer Use in one app at a time.": "別の ChatGPT アプリも起動中です。アプリの更新が待機中のときは、片方を終了するともう片方も終了することがあるので、先に両方の作業を終えてください。Computer Use の操作が別のアプリ側で行われ、メニューバーに「使用を停止」が残ることがあります（openai/codex#67064）。Computer Use は 1 つのアプリでだけ使ってください。",
+	"This login works in the app until %s. kae does not renew it, because login maintenance is off. To turn it on: kae relogin --automatic enable":                                                                                                                                             "このログインは %s までアプリで使えます。認証の自動更新がオフのため、kae はこのログインを更新しません。オンにするには kae relogin --automatic enable を実行してください。",
+	"This login works in the app until %s. Login maintenance cannot renew the login of codex/%s as it is now. To continue after that, %s, then run kae app open codex %s.":                                                                                                                     "このログインは %s までアプリで使えます。認証の自動更新は、今の codex/%s のログインを更新できません。期限の後も使うには、%sした後に kae app open codex %s を実行してください。",
+	"This login works in the app until %s. kae cannot renew the logins of codex/%s automatically. Each time one expires, %s, then run kae app open codex %s.":                                                                                                                                  "このログインは %s までアプリで使えます。kae は codex/%s のログインを自動では更新できません。期限が切れるたびに、%sした後に kae app open codex %s を実行してください。",
+	"This login works in the app until %s, unless login maintenance renews it first.":                                                                                                                                                                                                          "このログインは %s までアプリで使えます。それまでに認証の自動更新が行われると、期限が延びます。",
+	"This app keeps its own conversation history and settings. macOS and ChatGPT ask again for permissions such as controlling your Mac.":                                                                                                                                                      "このアプリの会話履歴と設定は、普段のアプリとは別に保存します。Mac の操作などの許可は、このアプリで改めて必要です。",
+	"Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.":                                                                                                                                                                         "Codex の設定が変わったため、このアプリの設定を新しい写しに替えます。これまでの設定は、アプリ側の %s に残します。",
+	"After an app update, open this app again with kae app open codex %s.":                                                                                                                                                                                                                     "アプリの更新後は、kae app open codex %s でこのアプリを開き直してください。",
+	"An earlier removal of the ChatGPT app of codex/%s did not finish. To finish it, run: kae app rm codex %s":                                                                                                                                                                                 "codex/%s の ChatGPT アプリの削除が途中で止まっています。続けるには kae app rm codex %s を実行してください。",
 	// resident_desktop.go: the ChatGPT app's outcomes.
-	"codex: left the ChatGPT app running; it keeps the codex account it started with until you quit and reopen it": "codex: ChatGPT アプリは起動したままにします。終了して起動し直すまで、起動時の codex アカウントを使い続けます。",
+	"A ChatGPT app opened by kae is running, so kae did not restart ChatGPT. Quit the regular app yourself, then run kae app open codex.":            "kae が開いた ChatGPT アプリが起動中のため、ChatGPT を再起動しませんでした。普段のアプリを終了してから、kae app open codex を実行してください。",
+	"codex: the ChatGPT app quit, but a ChatGPT app opened by kae is running now, so kae did not open it again. To open it, run kae app open codex.": "codex: ChatGPT アプリは終了しましたが、kae が開いた別の ChatGPT アプリが起動したため、開き直しませんでした。開くには kae app open codex を実行してください。",
+	"codex: left the ChatGPT app running; it keeps the codex account it started with until you quit and reopen it":                                   "codex: ChatGPT アプリは起動したままにします。終了して起動し直すまで、起動時の codex アカウントを使い続けます。",
 
 	"codex: the ChatGPT app is no longer running, so kae leaves it closed; it uses the codex account now live when you open it": "codex: ChatGPT アプリはもう起動していないため、閉じたままにします。次に起動すると、現在有効な codex アカウントを使います。",
 

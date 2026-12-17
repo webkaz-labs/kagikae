@@ -112,6 +112,13 @@ kae quota list --account <claude|codex>/<account> --json # read one account's sa
 kae quota history [--json]           # read seven days of usage samples
 kae quota history --account <claude|codex>/<account> --json # current and previous reset periods of one account
 kae quota clear [--dry-run] [--yes] [--json] # preview deletion, or delete with --yes after stopping
+kae app open codex [<account>] [--dry-run] [--json]
+                                     # open the ChatGPT app with another saved codex account,
+                                     #   beside the regular one (macOS); without an account,
+                                     #   open the regular app
+kae app list [--json]                # list the ChatGPT apps kae opens
+kae app rm codex <account> [--dry-run] [--yes] [--json]
+                                     # delete that app's place, with its conversations on this Mac
 kae preservation list [--json]       # list preserved credential records
 kae preservation restore <id>        # put a preserved credential back in its original store
 kae preservation rm <id>             # delete a preserved record, with confirmation
@@ -129,7 +136,7 @@ kae help | --help | -h
 
 Tool names: `claude`, `codex`, `agy`, `opencode`, `cursor`, `copilot`.
 Any unambiguous prefix is accepted in tool positions of `use`, `pin`, `run`,
-`add`, `account`, and `env` (e.g. `cl`→`claude`, `cod`→`codex`, `cu`→`cursor`,
+`add`, `app`, `account`, and `env` (e.g. `cl`→`claude`, `cod`→`codex`, `cu`→`cursor`,
 `cop`→`copilot`, `o`→`opencode`, `a`→`agy`). Ambiguous prefixes (`c`, `co`)
 are a usage error naming the candidate list. Prefixes are resolved to the
 canonical name; they are never stored.
@@ -164,8 +171,8 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--tree` / `-t` | `pin` | one private store for the bound directory's tree, kept across account switches; claude only |
 | `--env` | `run` | inject env-profile vars only (no home redirect, no lock) |
 | `--no-link` | `pin` | leave no `./.config/<tool>` links to this directory's stores, and remove the ones kae made here |
-| `--dry-run` | `add --no-login`, `use`, `pin <tool> <account>`, `run --relink-shared-config`, `rollback`, `uninstall`, `account`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing |
-| `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
+| `--dry-run` | `add --no-login`, `use`, `pin <tool> <account>`, `run --relink-shared-config`, `rollback`, `uninstall`, `account`, `app open`, `app rm`, `profile`, `preservation`, `quota clear` | print planned actions, write nothing |
+| `--yes` | all | answer a command's confirmation yes without asking; what that consents to is per command — for example, `doctor` runs the networked `companion_token_drift` probe and `resident_drift`'s connection to codex's managed daemon, `preservation rm`, `app rm` and `uninstall` proceed past their confirmation, and `use`, `add` and `rollback` **quit and relaunch the ChatGPT desktop app** when the command changed codex's account (§ kae use Semantics) — so a script that already passes `--yes` to `kae use` quits a running app — unless `--no-restart`, `--dry-run` or the hook shape (`--auto`) is also given, each of which wins over `--yes` |
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--force` | `use`, `account rm`, `profile rm` | on `use`, switch even when open Claude conversations may stop at Claude's account choice (§ kae use Semantics); on `account rm`, remove even the active account; on `profile rm`, even the default profile |
 | `--no-color` | all | disable color in human text output |
@@ -569,6 +576,15 @@ the terminal session once the turn ends, then run
    app that is not installed counts as not running. When kae cannot tell whether the
    app is running at all, it warns and does nothing to it. Without `--yes`, a run
    that cannot ask — no terminal, `--json` — warns instead.
+
+   **While a ChatGPT app that `kae app open` started is running, kae sends neither the
+   quit nor the open**, because macOS addresses both by bundle id and either could
+   reach that app. It asks nothing, warns, and names the way by hand: quit the
+   regular app, then `kae app open codex`. kae checks this when it plans the step,
+   again after the consent, and again between the quit and the relaunch; in the last
+   case the regular app stays closed and the warning says so. An app kae cannot tell
+   about counts as running (§ kae app Semantics), and so does one that another kae
+   command is opening, removing or giving a login, which kae tells without waiting for it.
 6. **Sessions.** When a switch changes codex's account, kae counts the codex
    processes on a terminal that the switch does not move, and says so before the
    write, under `--dry-run` and in the hook shape too. The switch goes on and the
@@ -651,11 +667,13 @@ this command changed codex's account:
 |---|---|
 | `--no-restart` | `opted_out` |
 | hook shape (`--auto`), with or without `--yes` | `warned` |
+| an app that `kae app open` started is running, also under `--dry-run` | `warned` |
 | `--dry-run` | `planned` |
 | no terminal or `--json`, without `--yes` | `warned` |
 | asked and answered no | `declined` |
 | consented, but no longer running when kae asks again | `none` |
 | quit observed, then relaunched | `relaunched` |
+| quit observed, then an app that `kae app open` started is running | `warned` |
 | quit observed, `open -b` failed | `relaunch_failed` |
 | still running at the deadline | `quit_timeout` |
 | macOS refused permission (`-1743`) | `quit_denied` |
@@ -1575,7 +1593,7 @@ On macOS, a loaded Claude maintenance label with a missing plist is reported
 as an unresolved `job_binding_missing` item and blocks executable removal.
 
 Removal retains config, credentials, snapshots, backups, preservation records,
-working stores, breadcrumbs and installation history. It clears global isolated
+working stores, app homes, breadcrumbs and installation history. It clears global isolated
 selection without switching credentials into the real home. Git exclude entries
 and parent directories remain. Close existing tool processes and start a new
 shell: teardown cannot replace current-shell exports, functions or completion caches.
@@ -2278,6 +2296,208 @@ suggests `cd "$(kae ls … --current)"` with the words it was given (`--at N` in
 place of `--current` when given; `--json` and `--format` left out, and `--pick`, which
 `kae ls` has no spelling for).
 
+## kae app Semantics
+
+`kae app` runs the ChatGPT desktop app with a saved codex account beside the regular
+app, each with its own login, conversations and settings. It works on macOS
+only: elsewhere every form exits `5`. The one tool is `codex`; another tool exits
+`5` too. kae never quits an app here.
+
+Each account has one **app home**, a Codex home and a browser data directory under
+kae's data directory ([DATA-MODEL.md](DATA-MODEL.md) § ChatGPT app homes). Nothing
+in it is read as a saved login, a quota source or a session of the account.
+
+### Open an account's app
+
+`kae app open codex <account>` writes the login copy, prepares the settings, starts
+the app and waits up to 15 seconds for it to run. The account must be saved
+(exit `7` otherwise).
+
+- **Login.** The app gets a copy of the account's login without its refresh token
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies of the ChatGPT app),
+  so no browser approval is needed. kae takes the copy from the login that lasts
+  longest among the saved login, the account's shared-config login and the one in
+  the real Codex home, and only from a login of the same user and workspace as the
+  saved one. When all of them have expired kae opens nothing, exits `3` and names the
+  commands that renew the login. A login kae cannot copy, such as an API key, one
+  with `other_sessions` or one kept in the Keychain, exits `5`. When kae cannot read
+  the saved login from the secret store it exits `9` and names no re-login, because the
+  login itself may be valid. Each open brings the copy up to date; a copy that already
+  lasts as long is kept.
+- **How long the login lasts.** The copy works until its access token expires, and the
+  app cannot renew it. kae renews it only through the account's shared-config login, and
+  only when that login has a grant of its own, independent of the saved login and of the
+  one in the real Codex home ([Codex shared-config relogin](#codex-shared-config-relogin)).
+  The [steps below](#renew-the-login-of-an-accounts-app) renew it otherwise. After them,
+  `kae app open codex <account>` gives the app the new login; while the watch runs, an
+  open app gets it without that.
+- **A login made inside the app.** When the app holds anything other than kae's copy
+  for this account, kae leaves it unchanged, opens nothing and exits `10`. To start
+  over, quit the app and run `kae app rm codex <account>`.
+- **Settings.** The app works on its own copy of `config.toml`; kae never writes to the real
+  one. Left out of the copy are the settings the app writes with paths of its own home: a
+  `notify` of its Computer Use, three variables of its `node_repl` server and its bundled
+  marketplaces. The app adds its own. A `sqlite_home` is replaced by the app's own home,
+  because Codex keeps its conversation database there. `AGENTS.md`, `AGENTS.override.md`,
+  `skills`, `rules` and `prompts` are links to the real ones, under the checks of a
+  shared-config launch.
+- **When the settings are copied again.** At an open of a closed app, and only when a setting
+  in the real `config.toml` changed since the last copy. kae keeps the copy it replaces as
+  `config.toml.previous` and says so, because changes made inside the app are in that file.
+  An open app keeps the settings it started with. These do not count as a change:
+  - comments, spacing, the order of settings, and the settings left out of the copy;
+  - `BROWSER_USE_CODEX_APP_VERSION` of the `node_repl` server and a project's
+    `trust_level = "trusted"`, added or removed: the regular app and other tools rewrite them
+    on their own. They reach the app with the next copy that another change causes.
+
+  So deleting a project's `trusted` line does not stop the app from trusting it until that
+  next copy. To stop it at the next open, write `trust_level = "untrusted"`: any value
+  other than `trusted` counts as a change, and so does going back from it to `trusted`.
+
+  When the data directory has moved, the next open of a closed app puts the new path in
+  `sqlite_home` and leaves the rest of the copy as it is, which the report counts as `kept`.
+- **Already open.** The same command brings the login copy up to date and opens the
+  app again, which shows the window that exists.
+- **Signing out in the app** deletes the copy on this Mac only: the app is started
+  with a revocation address that leads nowhere, so the saved login stays valid. That
+  also holds for a login made inside the app. The next `kae app open` signs the app
+  in again; the watch does not.
+
+Warnings do not change the exit code. One names the time until which the login works, the
+`access_expires_at` of the report. When login maintenance cannot renew the login, it names
+the commands to go on after that time
+([Renew the login of an account's app](#renew-the-login-of-an-accounts-app)); when
+maintenance could but is off, it names `kae relogin --automatic enable`; otherwise it
+appears only when the login ends within 24 hours. One says that
+Computer Use in one of two open ChatGPT apps can act through the other and leave
+"Stop Using" in the menu bar (openai/codex#67064), and that quitting one of them while an app
+update is waiting can quit the other too. kae does not see such an update: finish the work in
+both before quitting one or updating. The first open adds that the app has its own history and permissions, such
+as controlling the Mac, and to open the app again with `kae app open` after an app update.
+ChatGPT reopening by itself after an update can do so with the regular account
+(openai/codex#63039 reports it on Windows); in the one update
+[seen on macOS](ACCEPTANCE.md#finished-commands-on-the-real-app-2026-12-17) neither app reopened.
+
+While the app is open, [the login maintenance watch](#login-maintenance-watch) and
+the automatic job replace the copy once the account's login lasts longer.
+
+### Renew the login of an account's app
+
+`kae app open`, its error for an expired login and `kae doctor` name the commands for the
+state the account's shared-config login is in:
+
+| Shared-config login | Commands |
+|---|---|
+| none, because the account was only added | `kae run codex <account>`, which creates it as a copy of the saved login, quit Codex, then the two `--browser-login` commands of the next row. When it exits `3` because the saved login has expired and the real Codex home has a newer one, go on with those two all the same |
+| kae cannot verify that it is independent, or it is not a plain ChatGPT login | `kae relogin codex <account> --browser-login prepare`, then `kae relogin codex <account> --browser-login apply` |
+| a copy of the saved login or of the one in the real Codex home, signed out, expired without a refresh token, or independent | `kae relogin codex <account>` |
+| kae cannot verify the store, or it holds another account's login | `kae add --restore codex <account>`, or `kae relogin codex` for the active account; both renew the saved login instead |
+
+`kae relogin codex <account>` exits `7` in the first state and `10` with
+`ownership_unverified` in the second, so kae does not name it alone there. Without a Chrome
+profile for the account, kae names `kae relogin codex <account> --device-code` in place of
+the two `--browser-login` commands.
+
+Whether login maintenance renews the new login from then on depends on the other two
+logins. The saved login must record `login_owner_id`, and so must the one in the real
+Codex home when there is one. The ordinary file usually lacks it. While either lacks it,
+every new login is one kae cannot tell apart from them, and nothing renews it
+automatically: the warning then says that the commands are needed each time a login
+expires. The same holds in the last state of the table.
+
+### Open the regular app
+
+`kae app open codex` without an account opens the app on the real Codex home. It
+exists because macOS answers an ordinary open, `open -b` and, as expected but not
+observed, the Dock, with the app that already runs, even when that is one kae
+started. While none of kae's apps runs, this is that ordinary open. While one runs, kae
+asks macOS for the process IDs of the open ChatGPT apps and starts another copy only
+when every one of them is an app kae started. When the regular app is already open kae
+starts nothing and says to switch to its window. When it cannot tell, kae opens
+nothing and exits `10`; while another kae command is opening or removing one of its apps it
+exits `4`.
+
+### List and remove
+
+`kae app list` shows each app home: whether the app is open, its login (`copy`,
+`expired`, `missing` after a sign-out, `own_login` for one made inside the app), the
+time until which a copy works, and the size on disk.
+
+`kae app rm codex <account>` deletes the app home with the conversations the app
+kept on this Mac. It asks first; without a terminal it needs `--yes`, otherwise
+it exits `10`. It refuses with exit `10` while the app is open, checked again after the
+answer and once more after the app home has been renamed, before anything in it is deleted. When the
+app turns out to be open at that point, kae gives the app home its name back; if it cannot, it says
+so, and the same command finishes the removal once the app is closed. Only the directory kae created is deleted, and a link in it is removed,
+never what it names. A removal that stops halfway names the first path that stayed; the
+app home is no longer offered by then, and the same command goes on with it. The
+saved login is not touched.
+
+### Codex commands inside such an app
+
+A terminal inside an app kae started inherits the app home as `CODEX_HOME`. The login
+there is a copy, so `kae use`, `kae add`, `kae relogin` and `kae run -s` refuse with
+exit `10` when they would act on codex, under `--dry-run` too. Run them in a terminal
+outside that app. Commands for other tools work as usual, and the app home counts
+neither as a bound directory nor as the real Codex home.
+
+### Reports
+
+Every form takes `--json` (§ kae schema Semantics). `kae app open` reports
+`already_running`, `opened`, `login_copy` (`created`, `replaced` or `kept`),
+`access_expires_at`, `config` (`copied` or `kept`) and `warnings`; without an account,
+the login and settings fields and `account` are absent. Under `--dry-run` the same
+fields say what an open would do.
+
+`opened` is whether kae asked macOS to open the app, or under `--dry-run` would ask. A
+caller decides by it and not by the text of a message:
+
+| `already_running` | `opened` | Meaning |
+|---|---|---|
+| `false` | `true` | the app was started, or, for the regular app, macOS did not say whether it was open already and was asked to open it |
+| `true` | `true` | the app was open already, and macOS was asked to show its window |
+| `true` | `false` | the regular app is open beside one kae started, where an open could show the wrong one: kae did nothing, and the first entry of `warnings` says to switch to its window |
+
+An open that fails, or that kae refuses, is an error report and not one of these. `kae app list` reports `apps`, and leaves
+out one whose removal is unfinished, which the text output and `kae doctor` name.
+`kae app rm` reports `removed` and `size_bytes`. No report carries a token, an email
+address or a path.
+
+One example of each:
+
+<!-- schema: #/$defs/app_open_report -->
+```json
+{
+  "schema_version": 1,
+  "dry_run": false,
+  "tool": "codex",
+  "account": "side",
+  "already_running": false,
+  "opened": true,
+  "login_copy": "created",
+  "access_expires_at": "2026-12-20T01:23:45Z",
+  "config": "copied",
+  "warnings": []
+}
+```
+
+<!-- schema: #/$defs/app_list_report -->
+```json
+{
+  "schema_version": 1,
+  "apps": [
+    {"tool": "codex", "account": "side", "running": true, "login": "copy",
+     "access_expires_at": "2026-12-20T01:23:45Z", "size_bytes": 188000000}
+  ]
+}
+```
+
+<!-- schema: #/$defs/app_rm_report -->
+```json
+{"schema_version": 1, "dry_run": false, "tool": "codex", "account": "side",
+ "removed": true, "size_bytes": 188000000}
+```
+
 ## kae account Semantics
 
 `kae account rm <tool> <account>` deletes a captured account: its snapshot
@@ -2305,6 +2525,15 @@ lifecycle lock before the tool, config, and state locks. A concurrent `run -i`
 child or `use -i` operation therefore returns `lock_busy` (exit `4`) without a
 write. Dry-run remains lock-free and does not promise the later real run will
 find those locks free.
+
+Removal of a codex account also refuses with exit `10`, under `--dry-run` and with
+`--force` too, while the account has an app home (§ kae app Semantics), because the
+conversations in it would be left without an account. Run `kae app rm codex <account>`
+first. A rename keeps the app home and records the new name in it, also while the
+app is open, and refuses a `<new>` that an earlier account's app home still carries.
+Both take the app locks of the names they touch. A rename interrupted between the
+account and the record leaves the app home under `<old>`; `kae app list` shows it
+and `kae app rm codex <old>` removes it.
 
 Removal does not harvest credentials and does not migrate or delete retained
 global-isolation homes, credential stores, or their path-derived keychain
@@ -3299,6 +3528,15 @@ does not stop one either. The interrupted pass prints no rows, and one line on
 stderr says that Codex was left running. Until it exits, it holds the Codex lock,
 so other kae commands for Codex exit `4`.
 An account being recaptured can be absent until the next pass.
+
+After its Codex checks, the pass that holds the renewal lease also looks at each
+ChatGPT app that `kae app open` started and that is open now. When the account's
+login lasts longer than the app's copy, it replaces the copy, so the app does not reach the
+last five minutes of a login it cannot renew. It creates no copy in an app that was
+signed out, leaves a login made inside the app unchanged, and skips an app
+another kae command is using until the next pass. What it could not replace is one
+warning per account and process; the rows do not change. The automatic job does
+the same under its consent.
 
 For Claude the watch checks the saved expiry estimate and reports when a
 re-login is approaching or needed. For the effective Claude Code store, run
@@ -5490,6 +5728,8 @@ and that companion's knob names (`kae companion add main git <TAB>` →
 `-i` only tools, and a tool's accounts only after `-i` (`kae ls -i claude <TAB>`).
 `kae open <TAB>` and `kae cd <TAB>` complete the same positions, with the target
 words that name places (`kae __complete place-targets`: no `account`).
+`kae app <TAB>` → `open`/`list`/`rm`, then for `open` and `rm` a tool and that tool's
+accounts.
 `kae env <TAB>` → `set`/`unset`/`list`, then — after `set` or `unset` only — a
 tool and that tool's accounts, since `env list` takes no arguments and offering
 one would suggest a word the command rejects. `kae backup <TAB>` → `list`.
@@ -5669,7 +5909,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `7` | `not_found` | account / profile / backup not found, or the directory is not bound (`unpin`, `pin <tool> <account>`) |
 | `8` | `permission` | file permission or access error |
 | `9` | `secret_store` | secret backend unavailable |
-| `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, open Claude conversations may stop after a `kae use` (no `--force`), or an account remove/rename would hit the active account (no `--force`) or overwrite an existing one |
+| `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, open Claude conversations may stop after a `kae use` (no `--force`), an account remove/rename would hit the active account (no `--force`) or overwrite an existing one, or `kae app` met a login made inside the app, an open app it would delete, or a codex command typed inside such an app (§ kae app Semantics) |
 | `11` | `auth_unchanged` | the login flow left auth unchanged, or the official Claude global sign-in failed and the live credential passed the capture checks. Neither case captures a new snapshot. |
 | `64` | `usage` | usage / flag error |
 | `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
@@ -6751,7 +6991,7 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
-`current_login_other_account`.
+`current_login_other_account`, `chatgpt_app`.
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account
@@ -7200,6 +7440,12 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   ([ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the
   quit dialog; [ACCEPTANCE.md](ACCEPTANCE.md) § Fourth part: a restart past kae's
   limit, the app's n and an isolated daemon).
+- `chatgpt_app`: an app home of `kae app` needs the user (§ kae app Semantics): one of
+  kae's own files in it is open to other users, the app holds its own login, the app is
+  open with an older copy than the account's login or with an expired one, a removal did
+  not finish, or the records cannot be read. A healthy app has no entry, and neither has a
+  closed one whose copy is old, because the next open replaces it. It reads files only, in
+  the full report and for `kae doctor codex`.
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified
   against (`VerifiedVersion()`). A patch bump is silent by design, except that
@@ -7344,7 +7590,7 @@ defined in `internal/constants`:
 |---|---|
 | `kind` | `daemon` (codex's managed daemon), `desktop_app` (the ChatGPT app, macOS), `session` (codex on a terminal, outside the managed daemon) |
 | `observed` | `absent`, `matches`, `differs`, `unknown`, `present` (the socket exists and a run that cannot restart did not connect to it) (daemon); `running`, or `unknown` when kae could not tell (desktop app, listed only in those two cases); `present` (a terminal keeps its account), `unknown` (kae could not tell, or did not count) or `absent` (session) |
-| `outcome` | `none` (nothing to do), `planned` (`--dry-run`: would restart or quit), `restarted` (the restart command exited 0 and reported the restart at kae's socket), `restart_unverified` (it exited 0, but its report could not be read or named another socket), `restart_failed`, `restart_pending` (the restart command had not finished at kae's 30 s limit, and kae left it running), `opted_out` (`--no-restart`), `warned` (a warning instead of an action), `declined` (the app prompt answered no), `relaunched`, `relaunch_failed` (the quit was observed, `open -b` failed), `quit_timeout` (the app was still running at the deadline), `quit_denied` (macOS refused permission to control the app), `quit_failed` (the quit request failed for another reason) |
+| `outcome` | `none` (nothing to do), `planned` (`--dry-run`: would restart or quit), `restarted` (the restart command exited 0 and reported the restart at kae's socket), `restart_unverified` (it exited 0, but its report could not be read or named another socket), `restart_failed`, `restart_pending` (the restart command had not finished at kae's 30 s limit, and kae left it running), `opted_out` (`--no-restart`), `warned` (a warning instead of an action, also when an app `kae app open` started is running), `declined` (the app prompt answered no), `relaunched`, `relaunch_failed` (the quit was observed, `open -b` failed), `quit_timeout` (the app was still running at the deadline), `quit_denied` (macOS refused permission to control the app), `quit_failed` (the quit request failed for another reason) |
 
 A `daemon` entry is present for every codex result whose switch writes the real
 codex home, or under `--dry-run` would write it. A `session` entry is

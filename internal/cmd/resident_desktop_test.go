@@ -51,6 +51,7 @@ type fakeChatGPT struct {
 	// after the first: "closed" (the user quit the app after the probe) or
 	// "fails".
 	recheck string
+	onQuit  func() // runs when the quit is accepted
 
 	quitSeen       bool
 	preQuitQueries int
@@ -83,6 +84,9 @@ func (a *fakeChatGPT) answer(ctx context.Context, _ string, args ...string) (str
 		}
 		a.restartsAtQuit = a.f.restartCount()
 		a.quitSeen = a.quitCode == 0
+		if a.onQuit != nil {
+			a.onQuit()
+		}
 		return "", a.quitStderr, a.quitCode
 	case strings.Contains(script, "set r to application id i is running"):
 		a.calls = append(a.calls, "query")

@@ -27,6 +27,16 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
+// reloginActsOnCodex reports whether a relogin with these arguments can act on
+// codex's login: one that names codex, or no tool.
+func reloginActsOnCodex(positionals []string) bool {
+	if len(positionals) == 0 {
+		return true
+	}
+	tool, err := resolveToolArg(positionals[0])
+	return err == nil && tool == constants.ToolCodex
+}
+
 // cmdRelogin drives a tool's own login flow into the store the current
 // directory is bound to, then harvests the result back into that account's
 // snapshot:
@@ -59,6 +69,11 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 		return finish(opts, errf(constants.ExitUsage, "unexpected relogin arguments after --"))
 	}
 	ctx = browserHandoffContext(ctx, opts.Format)
+	if automatic == nil && !watch && !due && !setupBrowser && reloginActsOnCodex(positionals) {
+		if err := newApp(opts.ConfigPath).refuseInsideCodexApp(constants.ToolCodex); err != nil {
+			return finish(opts, err)
+		}
+	}
 	if renewManaged {
 		if watch || due || setupBrowser || deviceCode || verifyBrowser || automatic != nil || browserLogin != nil || scope != nil ||
 			len(positionals) != 2 || positionals[0] != constants.ToolClaude || !config.ValidFileName(positionals[1]) ||

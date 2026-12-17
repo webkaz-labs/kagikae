@@ -53,6 +53,13 @@ func (ad Codex) CompareManagedLoginGrants(current, source []byte) ManagedLoginGr
 	return ManagedLoginGrantUnverified
 }
 
+// NextManagedLogin stands in for the login that the next approval gives, which has a
+// grant, a refresh token and a refresh time of its own. CompareManagedLoginGrants says
+// with it, before the approval, whether another login can be told apart from that one.
+func NextManagedLogin() []byte {
+	return []byte(`{"last_refresh":"2026-01-01T00:00:00Z","tokens":{"login_owner_id":"kae-next-login","refresh_token":"kae-next-login"}}`)
+}
+
 // ExpiredManagedLoginWithoutRefresh identifies a dated, coherent login that
 // cannot renew because the refresh token is absent.
 func (Codex) ExpiredManagedLoginWithoutRefresh(payload []byte, now time.Time) bool {

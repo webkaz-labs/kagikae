@@ -250,6 +250,7 @@ var positionalCommands = map[string]bool{
 	"account":      true, // <rm|rename|set-identity> ...
 	"profile":      true, // <save|set|unset|rm|default> ...
 	"status":       false,
+	"app":          true,  // open/list/rm
 	"preservation": true,  // list/restore/rm
 	"backup":       true,  // list
 	"sessions":     true,  // codex
@@ -394,6 +395,7 @@ var subcommandVerbs = map[string][]string{
 	"profile":      {"save", "set", "unset", "rm", "default"},
 	"companion":    {"add", "rm", "list"},
 	"env":          {"set", "unset", "list"},
+	"app":          {"open", "list", "rm"},
 	"preservation": {"list", "restore", "rm"},
 	"backup":       {"list"},
 	"sessions":     {"codex"},

@@ -236,7 +236,9 @@ terminal whether to quit and relaunch it, default No, because tasks running in i
 interrupted. `--yes` answers yes without asking, so a script that already passes
 `--yes` quits a running app. `--no-restart`, the enter hook and `--dry-run` leave the
 app running with a warning or a plan, even with `--yes`, and so does a run without a
-terminal or with `--json` unless it passes `--yes`. `kae doctor` warns when codex has
+terminal or with `--json` unless it passes `--yes`. While a ChatGPT app opened with
+`kae app open` is running, kae neither quits nor opens the app and warns instead.
+`kae doctor` warns when codex has
 moved the daemon's socket where a switch cannot find it, and `kae doctor --yes` also
 when the daemon holds another account than the live credential or none, or when kae
 cannot read which one it holds; doctor itself never restarts it.
@@ -631,6 +633,7 @@ that come from separate readings.
 | `kae statusline claude --warning-only` | Record as above but print only the statusline warning, for a custom statusline script. |
 | `kae open [<target>]` | Open a place in the file manager (`open` on macOS, `xdg-open` on Linux; without one, print the path): the current place, `--at N`, or `--pick` (the picker), with `kae ls`'s targets and selectors. |
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
+| `kae app open codex [<account>]` / `list` / `rm codex <account>` | macOS: open the ChatGPT app with another saved codex account beside the regular one, with its own conversations and settings and without a browser approval; list those apps; delete one with its conversations on this Mac. Without an account, `open` opens the regular app. See [docs/CLI.md](docs/CLI.md) § kae app Semantics. |
 | `kae account rm\|rename` | Delete or rename a captured account. Both refuse while the account is selected by global isolation and print the safe teardown-and-retry sequence; `--force` on removal permits only the active-account case. |
 | `kae profile save\|set\|unset\|rm\|default` | Manage profiles without editing TOML. |
 | `kae env set\|...` | Manage API-key env profiles for `run --env`. |

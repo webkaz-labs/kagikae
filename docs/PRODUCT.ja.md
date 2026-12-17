@@ -78,6 +78,11 @@ Intel Mac（darwin/amd64）は v0.24.0 から対象外で、リリースバイ�
 kae はプロセスにシグナルを送りません。どちらも `--no-restart` で止められます
 （[SECURITY.md](SECURITY.md) § Resident processes）。
 
+`kae app` は、保存済みの別の codex アカウントの ChatGPT アプリを、普段のアプリとは別に開きます（macOS）。
+切替ではないので現在のログインは変わらず、`kae use` もこのアプリには触れません。会話履歴と設定は
+アカウントごとに分かれ、普段の履歴とは共有しません。kae がこのアプリを終了させることはありません
+（[CLI.md](CLI.md) § kae app Semantics）。
+
 `doctor` の上流バージョン警告や確認済みの指紋は、調査の入口です。警告がないことを
 認証方式全体の互換性証明として扱わないでください。測定範囲は
 [VALIDATION.md](VALIDATION.md) に、実機確認の範囲は [ACCEPTANCE.md](ACCEPTANCE.md) にあります。

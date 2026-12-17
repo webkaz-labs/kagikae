@@ -1,0 +1,540 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
+)
+
+// fakeChatGPTs answers osascript and open for ChatGPT apps that run side by
+// side. An open of an app home leaves the lock the app would, naming this test.
+type fakeChatGPTs struct {
+	t          *testing.T
+	pids       []int // every running copy
+	queryFails bool
+	openCode   int
+	neverStart bool
+	opens      [][]string
+	openEnv    []string
+}
+
+func (a *fakeChatGPTs) Run(ctx context.Context, req runner.Request) runner.Result {
+	return runnertest.Answer(ctx, req, func(_ context.Context, name string, args ...string) (string, string, int) {
+		if name != "osascript" {
+			a.t.Errorf("unexpected program %s %q", name, args)
+			return "", "", 1
+		}
+		if a.queryFails {
+			return "", "failed", 1
+		}
+		if args[len(args)-1] == chatGPTBundleID && slices.Contains(args, "JavaScript") {
+			out := "pids"
+			for _, pid := range a.pids {
+				out += " " + strconv.Itoa(pid)
+			}
+			return out + "\n", "", 0
+		}
+		return strconv.FormatBool(len(a.pids) > 0) + "\n", "", 0
+	}, nil)
+}
+
+func (a *fakeChatGPTs) Launch(_ context.Context, req runner.Request) (int, error) {
+	if req.Name != "open" {
+		a.t.Errorf("unexpected launch %s", req.Name)
+	}
+	a.opens = append(a.opens, slices.Clone(req.Args))
+	a.openEnv = req.Env
+	for _, arg := range req.Args {
+		if data, ok := strings.CutPrefix(arg, "--user-data-dir="); ok && a.openCode == 0 && !a.neverStart {
+			markCodexAppRunning(a.t, filepath.Dir(data))
+			a.pids = append(a.pids, os.Getpid())
+		}
+	}
+	return a.openCode, nil
+}
+
+// codexAppFixture is an App on the darwin path with codex/side saved and the
+// user's own Codex settings.
+func codexAppFixture(t *testing.T) (*App, *fakeChatGPTs) {
+	t.Helper()
+	app := testApp(t, nil)
+	app.desktopGOOS = "darwin"
+	app.desktopApps = func(adapter.ResidentHolder) []string { return []string{chatGPTBundleID} }
+	app.sleepForTest = func(time.Duration) {}
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedConfigFile), codexAppFixtureConfig)
+	seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser,
+		codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(48*time.Hour), "saved-canary"))
+	fake := &fakeChatGPTs{t: t}
+	saved := runner.Default
+	runner.Default = fake
+	t.Cleanup(func() { runner.Default = saved })
+	return app, fake
+}
+
+// shareCodexLogin gives side a shared-config login that ends at expires. With
+// grant "saved" it is the saved login's own, as the first kae run codex leaves
+// it, with another one it can be renewed.
+func shareCodexLogin(t *testing.T, app *App, grant string, expires time.Time) {
+	t.Helper()
+	seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, runningCodexLoginFixture(app.Now(), expires, "saved", "saved-canary"))
+	home := app.codexSharedRunHome("side")
+	writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
+	writeFile(t, filepath.Join(home, codexSharedAuthFile), string(runningCodexLoginFixture(app.Now(), expires, grant, grant+"-canary")))
+}
+
+func runApp(t *testing.T, app *App, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	code, stdout, stderr = captureBoth(t, func() int {
+		return cmdApp(t.Context(), args, func(string) *App { return app })
+	})
+	for _, out := range []string{stdout, stderr} {
+		if strings.Contains(out, "canary") || strings.Contains(out, "eyJ") || strings.Contains(out, officialQuotaFixtureUser) || strings.Contains(out, officialQuotaFixtureWorkspace) {
+			t.Errorf("kae app %q printed part of a login: %s", args, out)
+		}
+	}
+	return code, stdout, stderr
+}
+
+func onlyCodexAppHome(t *testing.T, app *App) codexAppHome {
+	t.Helper()
+	homes, err := app.codexAppHomes(t.Context())
+	if err != nil || len(homes) != 1 {
+		t.Fatalf("app homes = %+v, %v", homes, err)
+	}
+	return homes[0]
+}
+
+func TestAppOpenStartsTheAppOnItsOwnHome(t *testing.T) {
+	app, chatGPT := codexAppFixture(t)
+	// Written out here, so that one dropped from kae's list is missed.
+	for _, name := range []string{
+		"CODEX_HOME", "CODEX_SQLITE_HOME", "CODEX_ELECTRON_USER_DATA_PATH", "CODEX_REVOKE_TOKEN_URL_OVERRIDE",
+		"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
+	} {
+		t.Setenv(name, "env-canary")
+	}
+	code, stdout, stderr := runApp(t, app, "open", "codex", "side")
+	mustExit(t, constants.ExitOK, code, stderr)
+	if stdout != "Opened ChatGPT for codex/side\n" || !strings.Contains(stderr, "works in the app until") ||
+		!strings.Contains(stderr, "its own conversation history") || strings.Contains(stderr, "Another ChatGPT") {
+		t.Errorf("stdout %q, stderr %q", stdout, stderr)
+	}
+	home := onlyCodexAppHome(t, app)
+	want := []string{
+		"-n", "-b", chatGPTBundleID,
+		"--env", "CODEX_HOME=" + home.home(),
+		"--env", "CODEX_ELECTRON_USER_DATA_PATH=" + home.userData(),
+		"--env", "CODEX_REVOKE_TOKEN_URL_OVERRIDE=https://127.0.0.1:9/kae-no-revoke",
+		"--args", "--user-data-dir=" + home.userData(),
+	}
+	if len(chatGPT.opens) != 1 || !reflect.DeepEqual(chatGPT.opens[0], want) {
+		t.Errorf("open argv = %q, want %q", chatGPT.opens, want)
+	}
+	for _, entry := range chatGPT.openEnv {
+		if strings.Contains(entry, "canary") {
+			t.Errorf("open inherits %q", entry)
+		}
+	}
+	if login := readFile(t, filepath.Join(home.home(), codexSharedAuthFile)); strings.Contains(login, "canary") || !strings.Contains(login, `"refresh_token":""`) {
+		t.Error("the app's login is not the copy without a refresh token")
+	}
+	if readFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedConfigFile)) != codexAppFixtureConfig {
+		t.Error("the user's config.toml changed")
+	}
+
+	// Again, while it is open: same home, same launch, nothing rewritten.
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedConfigFile), "model = \"changed\"\n")
+	code, stdout, stderr = runApp(t, app, "open", "codex", "side", "--json")
+	mustExit(t, constants.ExitOK, code, stderr)
+	validateReport(t, stdout, "app_open_report")
+	report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
+	if !report.AlreadyRunning || !report.Opened || report.LoginCopy != "kept" || report.Config != "kept" || stderr != "" {
+		t.Errorf("second open = %+v, stderr %q", report, stderr)
+	}
+	if len(chatGPT.opens) != 2 || !reflect.DeepEqual(chatGPT.opens[1], want) {
+		t.Errorf("second open argv = %q", chatGPT.opens)
+	}
+	config := filepath.Join(home.home(), codexSharedConfigFile)
+	if strings.Contains(readFile(t, config), "changed") {
+		t.Error("kae rewrote the settings of a running app")
+	}
+
+	// Closed and opened again: it gets the settings that changed.
+	if err := os.Remove(filepath.Join(home.userData(), codexAppSingletonLock)); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = runApp(t, app, "open", "codex", "side")
+	mustExit(t, constants.ExitOK, code, stderr)
+	if !strings.Contains(stderr, codexAppPreviousConfig) || !strings.Contains(readFile(t, config), "changed") {
+		t.Errorf("settings after the app was closed: stderr %q", stderr)
+	}
+}
+
+type appOpenReportWire struct {
+	SchemaVersion   int       `json:"schema_version"`
+	Tool            string    `json:"tool"`
+	AccessExpiresAt time.Time `json:"access_expires_at"`
+	DryRun          bool      `json:"dry_run"`
+	Account         string    `json:"account"`
+	AlreadyRunning  bool      `json:"already_running"`
+	Opened          bool      `json:"opened"`
+	LoginCopy       string    `json:"login_copy"`
+	Config          string    `json:"config"`
+	Warnings        []string  `json:"warnings"`
+}
+
+func TestAppOpenWarnings(t *testing.T) {
+	enabled := true
+	for _, tc := range []struct {
+		name       string
+		maintained bool
+		grant      string // of the shared-config login; "" is none
+		lasts      time.Duration
+		keeps      time.Duration // the app's own copy lasts this long
+		other      bool
+		queryFails bool
+		want       []string
+		absent     []string
+	}{
+		{name: "maintained", maintained: true, grant: "own", lasts: 48 * time.Hour, absent: []string{"works in the app until", "Another ChatGPT"}},
+		{name: "maintained and near its end", maintained: true, grant: "own", lasts: time.Hour, want: []string{"unless login maintenance renews it"}},
+		{
+			name: "maintained with a longer copy in the app", maintained: true, grant: "own", lasts: time.Hour, keeps: 2 * time.Hour,
+			want: []string{"unless login maintenance renews it"},
+		},
+		{name: "not maintained", grant: "own", lasts: 48 * time.Hour, want: []string{"kae relogin --automatic enable"}},
+		{
+			name: "maintained, only added", maintained: true, lasts: 48 * time.Hour,
+			want:   []string{"cannot renew the logins of codex/side", "Each time one expires, run kae run codex side, quit Codex, run kae relogin codex side --device-code, then run kae app open codex side"},
+			absent: []string{"renews it first"},
+		},
+		{
+			name: "maintained, with the saved login's own grant", maintained: true, grant: "saved", lasts: time.Hour,
+			want:   []string{"cannot renew the login of codex/side", "To continue after that, run kae relogin codex side, then"},
+			absent: []string{"renews it first", "kae run codex"},
+		},
+		{name: "regular app open", maintained: true, lasts: 48 * time.Hour, other: true, want: []string{"openai/codex#67064", "quitting one app can quit the other too"}},
+		{name: "instances unknown", maintained: true, lasts: 48 * time.Hour, queryFails: true, absent: []string{"Another ChatGPT"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, chatGPT := codexAppFixture(t)
+			seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser,
+				codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(tc.lasts), "saved-canary"))
+			if tc.grant != "" {
+				shareCodexLogin(t, app, tc.grant, app.Now().Add(tc.lasts))
+			}
+			if tc.maintained {
+				app.Config.AutomaticLoginMaintenance = &enabled
+			}
+			if tc.keeps != 0 {
+				home := createTestCodexAppHome(t, app, "side")
+				writeFile(t, filepath.Join(home.home(), codexSharedAuthFile), string(codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(tc.keeps), "")))
+			}
+			if tc.other {
+				chatGPT.pids = []int{4242}
+			}
+			chatGPT.queryFails = tc.queryFails
+			code, stdout, stderr := runApp(t, app, "open", "codex", "side", "--json")
+			mustExit(t, constants.ExitOK, code, stdout+stderr)
+			report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
+			got := strings.Join(report.Warnings, "\n")
+			if want := app.Now().Add(max(tc.lasts, tc.keeps)); !report.AccessExpiresAt.Equal(want) ||
+				strings.Contains(got, "works in the app until") && !strings.Contains(got, "until "+localMinute(want)) {
+				t.Errorf("the login ends %s, reported as %s: %s", want, report.AccessExpiresAt, got)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("warnings lack %q: %s", want, got)
+				}
+			}
+			for _, absent := range tc.absent {
+				if strings.Contains(got, absent) {
+					t.Errorf("warnings have %q: %s", absent, got)
+				}
+			}
+		})
+	}
+}
+
+func TestAppOpenRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*testing.T, *App, *fakeChatGPTs)
+		args  []string
+		exit  int
+		want  string
+		lacks string
+		opens int
+	}{
+		{name: "another tool", args: []string{"open", "claude", "side"}, exit: constants.ExitUnsupported, want: "codex accounts only"},
+		{name: "an account kae does not have", args: []string{"open", "codex", "main"}, exit: constants.ExitNotFound, want: "codex/main"},
+		{name: "the account's name in another case", args: []string{"open", "codex", "SIDE"}, exit: constants.ExitNotFound, want: "codex/SIDE"},
+		{
+			name: "not macOS", args: []string{"open", "codex", "side"}, exit: constants.ExitUnsupported, want: "macOS only",
+			setup: func(_ *testing.T, app *App, _ *fakeChatGPTs) { app.desktopGOOS = "linux" },
+		},
+		{
+			name: "expired", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "To renew it, run kae run codex side, quit Codex, run kae relogin codex side --device-code, then retry.",
+			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
+				seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(-time.Minute), "saved-canary"))
+			},
+		},
+		{
+			name: "expired, with a shared-config login", args: []string{"open", "codex", "side"}, exit: constants.ExitAuthMissing, want: "To renew it, run kae relogin codex side, then retry.",
+			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
+				shareCodexLogin(t, app, "own", app.Now().Add(-time.Minute))
+			},
+		},
+		{
+			name: "an API key", args: []string{"open", "codex", "side"}, exit: constants.ExitUnsupported, want: "kae add --restore codex side",
+			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
+				seedCodexAppAccount(t, app, "side", officialQuotaFixtureUser, []byte(`{"auth_mode":"apikey","OPENAI_API_KEY":"saved-canary"}`))
+			},
+		},
+		{
+			name: "the secret store cannot be read", args: []string{"open", "codex", "side"}, exit: constants.ExitSecretStore, want: "from the secret store", lacks: "relogin",
+			setup: func(t *testing.T, app *App, _ *fakeChatGPTs) {
+				app.backendForTest = failingGetBackend{testBackend(t, app)}
+			},
+		},
+		{
+			name: "no secret store", args: []string{"open", "codex", "side"}, exit: constants.ExitSecretStore, lacks: "relogin",
+			setup: func(_ *testing.T, app *App, _ *fakeChatGPTs) {
+				app.Config.Security.SecretBackend = secret.BackendKeychain
+			},
+		},
+		{
+			name: "ChatGPT is not installed", args: []string{"open", "codex", "side"}, exit: constants.ExitError, want: "Check that it is installed", opens: 1,
+			setup: func(_ *testing.T, _ *App, chatGPT *fakeChatGPTs) { chatGPT.openCode = 1 },
+		},
+		{
+			name: "the app does not start", args: []string{"open", "codex", "side"}, exit: constants.ExitError, want: "did not start", opens: 1,
+			setup: func(_ *testing.T, _ *App, chatGPT *fakeChatGPTs) { chatGPT.neverStart = true },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, chatGPT := codexAppFixture(t)
+			if tc.setup != nil {
+				tc.setup(t, app, chatGPT)
+			}
+			code, stdout, stderr := runApp(t, app, tc.args...)
+			mustExit(t, tc.exit, code, stdout+stderr)
+			if !strings.Contains(stderr, tc.want) || tc.lacks != "" && strings.Contains(stderr, tc.lacks) || len(chatGPT.opens) != tc.opens {
+				t.Errorf("stderr %q, %d opens", stderr, len(chatGPT.opens))
+			}
+			if homes, err := app.codexAppHomes(t.Context()); err != nil || len(homes) != tc.opens {
+				t.Errorf("app homes after the refusal = %d, %v", len(homes), err)
+			}
+		})
+	}
+}
+
+func TestAppOpenLeavesTheAppsOwnLogin(t *testing.T) {
+	app, chatGPT := codexAppFixture(t)
+	code, _, stderr := runApp(t, app, "open", "codex", "side")
+	mustExit(t, constants.ExitOK, code, stderr)
+	path := filepath.Join(onlyCodexAppHome(t, app).home(), codexSharedAuthFile)
+	own := string(codexAppFixtureLogin(officialQuotaFixtureUser, app.Now().Add(time.Hour), "app-canary"))
+	writeFile(t, path, own)
+	for _, args := range [][]string{{"open", "codex", "side"}, {"open", "codex", "side", "--dry-run"}} {
+		code, _, stderr = runApp(t, app, args...)
+		mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+		if !strings.Contains(stderr, "kae app rm codex side") || readFile(t, path) != own || len(chatGPT.opens) != 1 {
+			t.Errorf("%q: stderr %q, %d opens", args, stderr, len(chatGPT.opens))
+		}
+	}
+}
+
+func TestAppDryRunsWriteNothing(t *testing.T) {
+	app, chatGPT := codexAppFixture(t)
+	code, stdout, stderr := runApp(t, app, "open", "codex", "side", "--dry-run", "--json")
+	mustExit(t, constants.ExitOK, code, stderr)
+	validateReport(t, stdout, "app_open_report")
+	if report := decodeReport[appOpenReportWire](t, stdout, "app_open_report"); !report.DryRun || report.AlreadyRunning || !report.Opened || report.LoginCopy != "created" || report.Config != "copied" {
+		t.Errorf("report = %+v", report)
+	}
+	if _, err := os.Lstat(app.Paths.AppsDir()); !os.IsNotExist(err) || len(chatGPT.opens) != 0 {
+		t.Errorf("dry run made %v, %d opens", err, len(chatGPT.opens))
+	}
+}
+
+func TestAppOpenRegular(t *testing.T) {
+	self := os.Getpid()
+	for _, tc := range []struct {
+		name       string
+		own        string // the lock of an app kae opened
+		starting   bool   // another kae command holds that app's lock
+		pids       []int
+		queryFails bool
+		exit       int
+		opens      [][]string
+		running    bool
+	}{
+		{name: "nothing open", opens: [][]string{{"-b", chatGPTBundleID}}},
+		{name: "the regular app is open", pids: []int{4242}, opens: [][]string{{"-b", chatGPTBundleID}}, running: true},
+		{name: "only kae's app is open", own: fmt.Sprintf("host-%d", self), pids: []int{self}, opens: [][]string{{"-n", "-b", chatGPTBundleID}}},
+		{name: "both are open", own: fmt.Sprintf("host-%d", self), pids: []int{self, 4242}, running: true},
+		{name: "kae's app is open and macOS does not answer", own: fmt.Sprintf("host-%d", self), pids: []int{self}, queryFails: true, exit: constants.ExitUnsafeRefused},
+		{name: "another kae is starting an app", starting: true, exit: constants.ExitLockBusy},
+		{name: "kae cannot read which process is its app", own: "host", pids: []int{self}, exit: constants.ExitUnsafeRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, chatGPT := codexAppFixture(t)
+			t.Setenv("CODEX_HOME", "/env-canary")
+			if tc.own != "" {
+				linkCodexAppLock(t, createTestCodexAppHome(t, app, "side").dir, tc.own)
+			}
+			if tc.starting {
+				holdCodexAppLock(t, app)
+			}
+			chatGPT.pids, chatGPT.queryFails = tc.pids, tc.queryFails
+			code, predicted, stderr := runApp(t, app, "open", "codex", "--dry-run", "--json")
+			mustExit(t, tc.exit, code, predicted+stderr)
+			if len(chatGPT.opens) != 0 {
+				t.Fatalf("dry run opened %q", chatGPT.opens)
+			}
+			code, stdout, stderr := runApp(t, app, "open", "codex", "--json")
+			mustExit(t, tc.exit, code, stdout+stderr)
+			if !reflect.DeepEqual(chatGPT.opens, tc.opens) {
+				t.Errorf("opens = %q, want %q", chatGPT.opens, tc.opens)
+			}
+			if slices.Contains(chatGPT.openEnv, "CODEX_HOME=/env-canary") {
+				t.Error("open inherits CODEX_HOME")
+			}
+			if tc.exit != constants.ExitOK {
+				validateReport(t, stdout, "error_report")
+				return
+			}
+			validateReport(t, stdout, "app_open_report")
+			report := decodeReport[appOpenReportWire](t, stdout, "app_open_report")
+			if report.AlreadyRunning != tc.running || report.Opened != (len(tc.opens) > 0) || (len(report.Warnings) > 0) != (tc.own != "") {
+				t.Errorf("report = %+v", report)
+			}
+			if !report.Opened && !strings.Contains(report.Warnings[0], "Switch to its window") {
+				t.Errorf("nothing was opened, and the report does not say so: %q", report.Warnings)
+			}
+			if _, stdout, stderr := runApp(t, app, "open", "codex", "--dry-run"); strings.Contains(stdout, "Switch to its window") == report.Opened || strings.Contains(stderr, "Switch to its window") {
+				t.Errorf("stdout %q, stderr %q", stdout, stderr)
+			}
+			dry := decodeReport[appOpenReportWire](t, predicted, "app_open_report")
+			if dry.DryRun = false; !reflect.DeepEqual(dry, report) {
+				t.Errorf("dry run = %+v, open = %+v", dry, report)
+			}
+		})
+	}
+}
+
+func TestAppListAndRm(t *testing.T) {
+	app, _ := codexAppFixture(t)
+	code, stdout, stderr := runApp(t, app, "list")
+	if code != constants.ExitOK || stdout != "No ChatGPT apps\n" {
+		t.Fatalf("empty list = %d, %q, %q", code, stdout, stderr)
+	}
+	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--yes")
+	mustExit(t, constants.ExitNotFound, code, stderr)
+	code, _, stderr = runApp(t, app, "open", "codex", "side")
+	mustExit(t, constants.ExitOK, code, stderr)
+	home := onlyCodexAppHome(t, app)
+
+	code, stdout, stderr = runApp(t, app, "list", "--json")
+	mustExit(t, constants.ExitOK, code, stderr)
+	validateReport(t, stdout, "app_list_report")
+	type wire struct {
+		SchemaVersion int `json:"schema_version"`
+		Apps          []struct {
+			Tool    string    `json:"tool"`
+			Expires time.Time `json:"access_expires_at"`
+			Account string    `json:"account"`
+			Running bool      `json:"running"`
+			Login   string    `json:"login"`
+			Size    int64     `json:"size_bytes"`
+		} `json:"apps"`
+	}
+	if apps := decodeReport[wire](t, stdout, "app_list_report").Apps; len(apps) != 1 || apps[0].Account != "side" || !apps[0].Running || apps[0].Login != "copy" || apps[0].Size == 0 {
+		t.Errorf("list = %+v", apps)
+	}
+
+	code, _, stderr = runApp(t, app, "rm", "codex", "side", "--yes")
+	mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+	if !strings.Contains(stderr, "is open. Quit it") {
+		t.Errorf("stderr = %q", stderr)
+	}
+	if err := os.Remove(filepath.Join(home.userData(), codexAppSingletonLock)); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"--json"}, {"--dry-run"}, {}} {
+		code, _, stderr = runApp(t, app, append([]string{"rm", "codex", "side"}, args...)...)
+		want := constants.ExitUnsafeRefused
+		if slices.Contains(args, "--dry-run") {
+			want = constants.ExitOK
+		}
+		mustExit(t, want, code, stderr)
+		if _, err := os.Lstat(home.dir); err != nil {
+			t.Fatalf("rm %q removed the app: %v", args, err)
+		}
+	}
+	// A removal that stopped half way is listed as such and finished by the next.
+	removing := filepath.Join(filepath.Dir(home.dir), codexAppRemovingPrefix+filepath.Base(home.dir))
+	if err := os.Rename(home.dir, removing); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr = runApp(t, app, "list")
+	if code != constants.ExitOK || stdout != "No ChatGPT apps\n" || !strings.Contains(stderr, "kae app rm codex side") {
+		t.Errorf("list with a removal left = %d, %q, %q", code, stdout, stderr)
+	}
+	code, stdout, stderr = runApp(t, app, "rm", "codex", "side", "--yes", "--json")
+	mustExit(t, constants.ExitOK, code, stderr)
+	validateReport(t, stdout, "app_rm_report")
+	if entries, err := os.ReadDir(filepath.Dir(home.dir)); err != nil || len(entries) != 0 {
+		t.Errorf("left %v, %v", entries, err)
+	}
+}
+
+// TestAppRmChecksAgainAfterTheAnswer: the app may be opened from its own window
+// while the question is on the screen.
+func TestAppRmChecksAgainAfterTheAnswer(t *testing.T) {
+	app, _ := codexAppFixture(t)
+	home := createTestCodexAppHome(t, app, "side")
+	term := (&residentFixture{app: app}).answering("")
+	answer := strings.NewReader("y\n")
+	term.in = readerFunc(func(p []byte) (int, error) {
+		markCodexAppRunning(t, home.dir)
+		return answer.Read(p)
+	})
+	// A rename, also one that is undone, moves the parent's time.
+	parent := filepath.Dir(home.dir)
+	if err := os.Chtimes(parent, time.Unix(1, 0), time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := runApp(t, app, "rm", "codex", "side")
+	mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
+	info, err := os.Stat(parent)
+	if err != nil || !info.ModTime().Equal(time.Unix(1, 0)) || !strings.Contains(stderr, "is open. Quit it") || onlyCodexAppHome(t, app).removing() {
+		t.Errorf("the removal began: %v, stderr %q", err, stderr)
+	}
+}
+
+func TestAppRmAsksFirst(t *testing.T) {
+	for answer, removed := range map[string]bool{"n\n": false, "\n": false, "y\n": true} {
+		app, _ := codexAppFixture(t)
+		home := createTestCodexAppHome(t, app, "side")
+		term := (&residentFixture{app: app}).answering(answer)
+		_, stdout, stderr := runApp(t, app, "rm", "codex", "side")
+		if _, err := os.Lstat(home.dir); os.IsNotExist(err) != removed || !strings.Contains(term.out.String(), "codex/side") {
+			t.Errorf("answer %q: %v, prompt %q, stdout %q, stderr %q", answer, err, term.out.String(), stdout, stderr)
+		}
+	}
+}

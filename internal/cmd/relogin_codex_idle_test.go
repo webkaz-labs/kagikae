@@ -10,7 +10,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,6 +60,9 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
+			timedOut := &timedOutContext{Context: ctx, done: make(chan struct{})}
+			expire := sync.OnceFunc(func() { close(timedOut.done) })
+			defer expire()
 			app := testApp(t, map[string]string{"OPENAI_API_KEY": "ambient-canary", "CODEX_HOME": t.TempDir()})
 			configureBrowserVerificationFixture(t, app)
 			captureOfficialQuotaFixture(t, app, "main", officialQuotaFixtureUser)
@@ -120,6 +125,12 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				seedCodexWatchPreparation(t, app, "main", before, capture, start)
 			case "named healthy login":
 				writeFile(t, retryPath, "unreadable retry metadata")
+			}
+
+			// What kae app open says about the login agrees with what the watch does.
+			blocked := slices.Contains([]string{"copied grant", "unknown grant", "stale socket reference", "competing daemon"}, tc.name)
+			if got := app.codexLoginRenewable(ctx, "main", app.codexLoginRenewal(ctx, "main", capture)); got == blocked {
+				t.Errorf("renewable = %v", got)
 			}
 
 			binary := filepath.Join(t.TempDir(), "codex")
@@ -206,8 +217,12 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 					}()
 				case strings.HasPrefix(tc.name, "still running"):
 					stillHeld = leftToServer(t, app, leases)
-					if tc.name == "still running after an interrupted watch" {
+					switch tc.name {
+					case "still running after an interrupted watch":
 						cancel()
+					case "still running in a watch":
+						expire()
+						<-ctx.Done()
 					}
 					return runner.ErrOwnedGroupStillRunning
 				}
@@ -224,6 +239,19 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				if code != constants.ExitOK || stdout != "" || strings.Count(stderr, "\n") != 1 ||
 					!strings.HasPrefix(stderr, "kae: note: Codex is still finishing an authentication refresh for codex/main") {
 					t.Fatalf("interrupted watch exit = %d, stdout %q, stderr %q", code, stdout, stderr)
+				}
+			} else if tc.name == "still running in a watch" {
+				// The pass ran out of time and its row says so; only an interrupt,
+				// which prints no row, needs the note.
+				next := 0
+				var report reloginWatchReport
+				var err error
+				_, stderr := captureStderr(t, func() int {
+					report, err = app.foregroundReloginWatchPass(timedOut, &next)
+					return 0
+				})
+				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != tc.wantStatus || stderr != "" {
+					t.Fatalf("timed-out watch report = %+v, error = %v, stderr %q", report, err, stderr)
 				}
 			} else if tc.watch {
 				next := 0
@@ -290,6 +318,25 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				t.Fatal("managed credential or registered capture changed unexpectedly")
 			}
 		})
+	}
+}
+
+// timedOutContext ends with DeadlineExceeded when done closes, without
+// announcing a deadline, so a test reaches a pass that ran out of time after it
+// was let in.
+type timedOutContext struct {
+	context.Context
+	done chan struct{}
+}
+
+func (c *timedOutContext) Done() <-chan struct{} { return c.done }
+
+func (c *timedOutContext) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
 	}
 }
 

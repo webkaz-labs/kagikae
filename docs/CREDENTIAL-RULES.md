@@ -1,10 +1,10 @@
 # Credential rules
 
-Fourteen rules about a credential **copy** — where one lives, and who may
+Fifteen rules about a credential **copy** — where one lives, and who may
 overwrite, harvest, attribute, order or delete one, in what order. Read this file
 before touching any of that. Do not trust a list of the call sites; find them:
-`git grep -ln 'dirCredential\|supersedes\|harvest\|Attribut\|unintendedLinks\|buildLsPins\|EnvConflict' internal/`
-— checked against all fourteen rules: each has a call site in the result, and
+`git grep -ln 'dirCredential\|supersedes\|harvest\|Attribut\|unintendedLinks\|buildLsPins\|EnvConflict\|codexApp' internal/`
+— checked against all fifteen rules: each has a call site in the result, and
 `EnvConflict` is the only term that reaches `internal/adapter/`, so a rule about
 adapter-level code is silently missing without it.
 
@@ -442,6 +442,35 @@ it), because a reader's identity cache can be a label kae itself wrote at a bind
 copy kae cannot attribute, or whose recorded owner differs, is reported and left in
 place; a copy that the readers attribute to another account is not reported.
 The account's managed login is an independently issued login and is not harvested.
+
+## Login copies of the ChatGPT app
+
+**An app home holds a login copy with no refresh token, and nothing takes that copy
+back.** `kae app open` ([CLI.md](CLI.md) § kae app Semantics) writes the account's login
+into the app home with `tokens.refresh_token` emptied and every other byte as it
+was. An empty token, rather than a missing one or another `auth_mode`, is what the app
+accepts ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by kae). With the token the
+app and the saved login would be two live copies of one rotating grant.
+
+- **What can be copied.** Only a login kae can describe in full: ChatGPT mode, one
+  user and workspace, a readable expiry, `last_refresh`, no API key and no
+  `other_sessions`. The last can hold another account's refresh token, so emptying
+  one field would not be enough. The source is the one that lasts longest
+  among logins of the saved login's own user and workspace. Expiry alone may order them
+  here, unlike § Ordering two copies of one credential, because the copy is never
+  stored as anyone's login.
+- **What kae may overwrite.** Only a login of that shape without a refresh token and
+  with the account's own user and workspace, replaced by one that lasts longer. Anything
+  else in the app home, a file kae cannot read included, is the app's own login: kae
+  neither replaces nor saves it. A home without a login was signed out, and only
+  `kae app open` signs it in again.
+- **What must not come back.** Every codex capture refuses a login without a refresh
+  token while the account's saved login has one (`refuseLosingCodexRefreshToken`), since
+  it would end the account's renewal. The commands that could read the app
+  home through an inherited `CODEX_HOME` refuse first (`refuseInsideCodexApp`). App
+  homes lie outside `isolation/`, so no harvest, quota read or store walk meets one.
+- **How it is written.** Under the account's app lock, then Codex's own two login locks,
+  by rename, after reading again that the file is the one that was judged.
 
 ## When a refusal destroys instead of preserving
 

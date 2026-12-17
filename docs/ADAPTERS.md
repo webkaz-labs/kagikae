@@ -616,6 +616,13 @@ reaches each one:
 | the codex server embedded in the ChatGPT desktop app (macOS) | quits and relaunches the app with consent; it speaks stdio to the app, so kae cannot ask it which account it holds |
 | a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | counts those on a terminal and says how to move one; a fixed warning when it cannot count ([CLI.md](CLI.md) § kae use Semantics, step 6). It neither stops nor restarts one. Which sessions were seen to go through the daemon is in [ACCEPTANCE.md](ACCEPTANCE.md) § Second part: switch round trips and [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the quit dialog |
 
+The ChatGPT app can run more than once, each copy with its own home: a ChatGPT app 26.1212.32238
+started with `CODEX_HOME`, `CODEX_ELECTRON_USER_DATA_PATH` and `--user-data-dir` uses
+that Codex home and that browser data, beside the regular one ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by
+kae). `kae app` relies on it ([CLI.md](CLI.md) § kae app Semantics). macOS answers the
+bundle id for all copies together, so kae quits and relaunches none while one it
+started is running.
+
 The count reads which files a codex process has open. On 2026-12-16 (codex-cli
 0.177.3, macOS) every codex process held `tmp/arg0-macos/codex-arg0*/.lock` in its
 codex home, and one with a conversation also held
@@ -858,6 +865,8 @@ decides before the email, a changed email under the same user and workspace comp
 Same.
 
 ### Preserved
+
+`kae app` copies and links some of these into an app home and writes to none of them.
 
 ```text
 ~/.codex/config.toml  ~/.codex/*.config.toml  ~/.codex/hooks.json

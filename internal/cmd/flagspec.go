@@ -281,6 +281,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 		registerMiseInitFlags(fs, new(string), new(string), new(bool), new(bool))
 	}},
 	"completion":   {extra: func(fs *flag.FlagSet) { registerCompletionFlags(fs, new(bool), new(bool), new(bool)) }},
+	"app":          {dryRun: true},
 	"preservation": {dryRun: true},
 	"quota":        {dryRun: true, extra: func(fs *flag.FlagSet) { registerQuotaFlags(fs, &quotaFlags{}) }},
 	"rollback":     {dryRun: true, extra: func(fs *flag.FlagSet) { registerRollbackFlags(fs, new(string), new(bool)) }},

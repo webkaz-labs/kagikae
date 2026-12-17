@@ -1542,6 +1542,28 @@ or special message, because an ordinary `codex` follows `kae use` with Codex's
 `kae run <tool> <account>`, `kae use`, the other `kae mise` subcommands and the
 completion itself stay.
 
+### Approval — ChatGPT apps of other codex accounts (2026-12-17)
+
+**Approved (2026-12-17):** kae adds `kae app open codex <account>`, `kae app list` and
+`kae app rm codex <account>`. The app uses a copy of the saved login without its refresh
+token, made at each open with no browser approval; a re-login is asked for only when the
+saved login has expired.
+
+**Approved (2026-12-17):** each account's app keeps its own Codex history on this Mac.
+Signing out in the app deletes the copy only and sends no revocation to the server. kae
+does not quit the app on its own.
+
+### ChatGPT apps of other codex accounts
+
+The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order:
+
+1. Record on the real app what
+   [ACCEPTANCE.md](ACCEPTANCE.md) § Finished commands on the real app lists as not yet
+   observed. Opening both apps and quitting one are recorded there.
+2. Add the action to the menu-bar app. `kae app list --json` leaves out an app whose removal
+   is unfinished; `kae doctor` reports it, which the menu-bar app does not read, so decide there
+   whether to show it.
+
 ### Approval — external conversation resume (2026-12-10)
 
 **Approved (2026-12-10):** kae adds a read that checks whether the destination's

@@ -14,7 +14,7 @@ import (
 // Keep in lockstep with root().
 var completionCommands = []string{
 	"init", "edit", "doctor", "add", "use", "approve", "pin", "unpin", "uninstall", "relogin", "run", "env",
-	"companion", "mise", "accounts", "ls", "open", "cd", "account", "profile", "status",
+	"companion", "mise", "accounts", "ls", "open", "cd", "app", "account", "profile", "status",
 	"backup", "preservation", "sessions", "quota", "statusline", "rollback", "completion", "schema", "version", "help",
 }
 
@@ -417,6 +417,17 @@ _kae() {
         fi
       fi
       ;;
+    app)
+      if [ "$np" -eq 0 ]; then
+        COMPREPLY=( $(compgen -W "open list rm" -- "$cur") )
+      elif [ "${pos[0]}" != list ]; then
+        if [ "$np" -eq 1 ]; then
+          COMPREPLY=( $(compgen -W "codex" -- "$cur") )
+        elif [ "$np" -eq 2 ]; then
+          COMPREPLY=( $(compgen -W "$(kae __complete accounts codex)" -- "$cur") )
+        fi
+      fi
+      ;;
     preservation)
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "list restore rm" -- "$cur") )
@@ -643,6 +654,17 @@ _kae() {
           compadd -- ${(f)"$(kae __complete tools)"}
         elif (( np == 2 )); then
           compadd -- ${(f)"$(kae __complete accounts ${pos[2]})"}
+        fi
+      fi
+      ;;
+    app)
+      if (( np == 0 )); then
+        compadd -- open list rm
+      elif [[ "${pos[1]}" != list ]]; then
+        if (( np == 1 )); then
+          compadd -- codex
+        elif (( np == 2 )); then
+          compadd -- ${(f)"$(kae __complete accounts codex)"}
         fi
       fi
       ;;
@@ -896,6 +918,16 @@ function __kae_complete
                     kae __complete tools
                 else if test $np -eq 2
                     kae __complete accounts $pos[2]
+                end
+            end
+        case app
+            if test $np -eq 0
+                printf '%s\n' open list rm
+            else if test "$pos[1]" != list
+                if test $np -eq 1
+                    echo codex
+                else if test $np -eq 2
+                    kae __complete accounts codex
                 end
             end
         case preservation

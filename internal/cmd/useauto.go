@@ -121,6 +121,9 @@ func buildUseAuto(ctx context.Context, app *App, opts commonOpts, profile string
 	if recordedMatch(st.Active, selected) {
 		return report, nil
 	}
+	if err := app.refuseInsideCodexApp(runTargetTools(selected)...); err != nil {
+		return nil, err
+	}
 	appliedProfile := profile
 	if len(report.Preserved) != 0 {
 		appliedProfile = ""

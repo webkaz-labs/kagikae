@@ -323,8 +323,8 @@ func (app *App) isCodexAppHome(dir string) bool {
 	return managedRootRelative(dir, root) != "" || relativePathWithinResolvedRoot(dir, root) != "" ||
 		// Either directory can be a link of its own, which kae refuses but what it
 		// started before may still run from.
-		slices.ContainsFunc([]string{constants.ToolCodex, codexRunCopyTool}, func(tool string) bool {
-			return relativePathWithinResolvedRoot(dir, app.Paths.AppHomeRoot(tool)) != ""
+		slices.ContainsFunc([]string{app.Paths.AppHomeRoot(constants.ToolCodex), app.Paths.CodexRunHomeRoot()}, func(kind string) bool {
+			return relativePathWithinResolvedRoot(dir, kind) != ""
 		})
 }
 

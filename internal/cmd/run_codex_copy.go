@@ -21,9 +21,6 @@ import (
 // holds the login stays the only one that can renew it.
 
 const (
-	// codexRunCopyTool keeps these homes below AppsDir, so isCodexAppHome and the
-	// refusals built on it cover a shell started from one.
-	codexRunCopyTool = "codex-run"
 	// codexRunCopyWait bounds the wait for another kae command that is preparing
 	// the same home or the account's first shared-config run.
 	codexRunCopyWait = 15 * time.Second
@@ -36,7 +33,16 @@ func codexRunCopySetupLock(account string) string   { return "codex-run-setup-" 
 func codexRunCopyClientsLock(account string) string { return "codex-run-clients-" + account }
 
 func (app *App) codexRunCopyHome(account string) string {
-	return filepath.Join(app.Paths.AppHomeRoot(codexRunCopyTool), account)
+	return filepath.Join(app.Paths.CodexRunHomeRoot(), account)
+}
+
+// resolvedCodexRunCopyHome is codexRunCopyHome below the data directory that a link
+// leads to, with that directory.
+func (app *App) resolvedCodexRunCopyHome(account string) (data, home string, err error) {
+	if data, err = filepath.EvalSymlinks(app.Paths.DataDir); err != nil {
+		return "", "", err
+	}
+	return data, app.codexSharedPathAt(data, app.codexRunCopyHome(account)), nil
 }
 
 func (app *App) codexRunCopyKind() codexCopyHome {
@@ -155,7 +161,7 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 	if err != nil {
 		return fail(err)
 	}
-	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	data, home, err := app.resolvedCodexRunCopyHome(account)
 	if err != nil {
 		return fail(err)
 	}
@@ -165,18 +171,9 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 	}
 	defer anchor.Close()
 	open := func(path string, mode codexDirMode) (*os.Root, error) {
-		relative, err := filepath.Rel(data, path)
-		if err != nil {
-			return nil, err
-		}
-		root, info, err := openCodexRootDir(anchor, data, relative, mode)
-		if err == nil && info.Mode().Perm()&0o077 != 0 {
-			root.Close()
-			return nil, errf(constants.ExitUnsafeRefused, "unsafe Codex shared-config path: %s", path)
-		}
+		root, _, err := openCodexPrivateDir(anchor, data, path, mode)
 		return root, err
 	}
-	home := app.codexSharedPathAt(data, app.codexRunCopyHome(account))
 	root, err := open(home, createCodexDir)
 	if err != nil {
 		return fail(err)
@@ -208,15 +205,11 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 	if err := app.linkCodexRunCopy(ctx, root, home, loginRoot, login, sharedRoot, shared); err != nil {
 		return fail(err)
 	}
-	kind := app.codexRunCopyKind()
-	if _, err := app.writeCodexLoginCopy(ctx, kind, account, home, source, true); err != nil {
+	_, expires, err := app.writeCodexLoginCopy(ctx, app.codexRunCopyKind(), account, home, source, true)
+	if err != nil {
 		return fail(err)
 	}
-	auth := kind.readAuth(ctx, root, home, &source.login.Principal, app.Now())
-	if auth.state != constants.AppLoginCopy {
-		return fail(kind.changed(account))
-	}
-	return home, source, auth.expires, nil
+	return home, source, expires, nil
 }
 
 // retryFor calls try until it returns something else than transient, for at most
@@ -239,7 +232,7 @@ func retryFor(ctx context.Context, limit time.Duration, transient error, try fun
 
 // codexRunCopiesInUse is the accounts with a Codex that runs on a login copy now.
 func (app *App) codexRunCopiesInUse() ([]string, error) {
-	entries, err := os.ReadDir(app.Paths.AppHomeRoot(codexRunCopyTool))
+	entries, err := os.ReadDir(app.Paths.CodexRunHomeRoot())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -257,7 +250,7 @@ func (app *App) codexRunCopiesInUse() ([]string, error) {
 func (app *App) replaceCodexRunCopies(ctx context.Context, consented func() bool) {
 	names, err := app.codexRunCopiesInUse()
 	if err != nil {
-		app.warnCodexAppOnce(codexRunCopyTool, msgf("kae could not check the login copies of running Codex: %v", err))
+		app.warnCodexAppOnce(app.Paths.CodexRunHomeRoot(), msgf("kae could not check the login copies of running Codex: %v", err))
 		return
 	}
 	for _, name := range names {
@@ -265,33 +258,27 @@ func (app *App) replaceCodexRunCopies(ctx context.Context, consented func() bool
 			return
 		}
 		if err := app.replaceCodexRunCopy(ctx, name); err != nil && ctx.Err() == nil {
-			app.warnCodexAppOnce(codexRunCopyTool+"/"+name, msgf("kae did not extend the login copy that a running codex/%s uses: %v", name, err))
+			app.warnCodexAppOnce(app.codexRunCopyHome(name), msgf("kae did not extend the login copy that a running codex/%s uses: %v", name, err))
 		}
 	}
 }
 
 func (app *App) replaceCodexRunCopy(ctx context.Context, name string) error {
 	setup, err := lock.Acquire(app.Paths.LocksDir(), codexRunCopySetupLock(name))
-	if errors.Is(err, lock.ErrBusy) {
-		return nil
-	}
 	if err != nil {
-		return err
+		return exceptBusy(err)
 	}
 	defer setup.Release()
 	source, err := app.codexRunCopySource(ctx, name)
 	if err != nil {
 		return err
 	}
-	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	_, home, err := app.resolvedCodexRunCopyHome(name)
 	if err != nil {
 		return err
 	}
-	_, err = app.writeCodexLoginCopy(ctx, app.codexRunCopyKind(), name, app.codexSharedPathAt(data, app.codexRunCopyHome(name)), source, false)
-	if exitOf(err) == constants.ExitLockBusy {
-		return nil
-	}
-	return err
+	_, _, err = app.writeCodexLoginCopy(ctx, app.codexRunCopyKind(), name, home, source, false)
+	return exceptBusy(err)
 }
 
 // removeCodexRunCopy deletes the login copy of an account whose name goes away, so
@@ -299,11 +286,10 @@ func (app *App) replaceCodexRunCopy(ctx context.Context, name string) error {
 // the account's other homes do, and so does a login that is not kae's copy. The
 // caller holds the lifecycle lock, so no Codex runs on the copy.
 func (app *App) removeCodexRunCopy(ctx context.Context, name string) error {
-	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	_, home, err := app.resolvedCodexRunCopyHome(name)
 	if err != nil {
 		return err
 	}
-	home := app.codexSharedPathAt(data, app.codexRunCopyHome(name))
 	root, err := openCodexRoot(home)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

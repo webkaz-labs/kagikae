@@ -41,11 +41,8 @@ func (app *App) replaceCodexAppLogin(ctx context.Context, home codexAppHome) err
 		return nil
 	}
 	held, err := app.acquireCodexAppLock(name)
-	if exitOf(err) == constants.ExitLockBusy {
-		return nil
-	}
 	if err != nil {
-		return err
+		return exceptBusy(err)
 	}
 	defer held.Release()
 	// A rename or a removal may have finished before the lock was taken.
@@ -57,6 +54,12 @@ func (app *App) replaceCodexAppLogin(ctx context.Context, home codexAppHome) err
 		return err
 	}
 	_, err = app.writeCodexAppLogin(ctx, name, home.home(), source, false)
+	return exceptBusy(err)
+}
+
+// exceptBusy drops a refusal for a home in use by another kae command: the next
+// pass of the watch comes back to it.
+func exceptBusy(err error) error {
 	if exitOf(err) == constants.ExitLockBusy {
 		return nil
 	}

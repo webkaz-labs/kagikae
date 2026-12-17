@@ -147,13 +147,19 @@ func (p Paths) ClaudeRunEntryDir() string { return filepath.Join(p.DataDir, Clau
 // (the shared and isolated per-directory mechanisms).
 func (p Paths) IsolationDir() string { return filepath.Join(p.DataDir, "isolation") }
 
-// AppsDir returns the root of the desktop app homes kae app makes, one per
-// account. Like credstore it is outside IsolationDir: an app home belongs to the
-// app, and no command may take it for a tool home kae selects.
+// AppsDir returns the root of the homes that run on a login copy: those of the
+// desktop apps (AppHomeRoot) and of a further Codex (CodexRunHomeRoot). Like
+// credstore it is outside IsolationDir: what reads that tree takes a home there for
+// one kae selects, whose login may be saved, and a copy must never be.
 func (p Paths) AppsDir() string { return filepath.Join(p.DataDir, "apps") }
 
-// AppHomeRoot returns the directory that holds one tool's app homes.
+// AppHomeRoot returns the directory that holds one tool's app homes, which kae app
+// makes, one per account.
 func (p Paths) AppHomeRoot(tool string) string { return filepath.Join(p.AppsDir(), tool) }
+
+// CodexRunHomeRoot returns the directory that holds, per account, the Codex home of
+// kae run while the account's login is in use.
+func (p Paths) CodexRunHomeRoot() string { return filepath.Join(p.AppsDir(), "codex-run") }
 
 // Per-directory store segments under isolation/<pinID>/<tool>/. Exported so
 // callers that classify a directory by its path (cmd.kaeManagedHomeKind) stay

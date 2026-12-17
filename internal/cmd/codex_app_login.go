@@ -179,22 +179,24 @@ func (auth codexAppAuth) write(name string, source codexAppSource, create bool) 
 
 // writeCodexAppLogin is writeCodexLoginCopy for an app home.
 func (app *App) writeCodexAppLogin(ctx context.Context, name, home string, source codexAppSource, create bool) (constants.AppLoginWrite, error) {
-	return app.writeCodexLoginCopy(ctx, codexAppCopyHome, name, home, source, create)
+	done, _, err := app.writeCodexLoginCopy(ctx, codexAppCopyHome, name, home, source, create)
+	return done, err
 }
 
 // writeCodexLoginCopy carries out codexAppAuth.write for one home. The caller
 // holds the lock kae writes that home under; the write takes Codex's own two
-// locks and replaces only the file read here.
-func (app *App) writeCodexLoginCopy(ctx context.Context, kind codexCopyHome, name, home string, source codexAppSource, create bool) (constants.AppLoginWrite, error) {
+// locks and replaces only the file read here. It returns the end of the copy that is
+// there now, if any.
+func (app *App) writeCodexLoginCopy(ctx context.Context, kind codexCopyHome, name, home string, source codexAppSource, create bool) (constants.AppLoginWrite, time.Time, error) {
 	root, err := openCodexRoot(home)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	defer root.Close()
 	auth := kind.readAuth(ctx, root, home, &source.login.Principal, app.Now())
 	done, err := auth.write(name, source, create)
 	if err != nil || done == constants.AppLoginKept {
-		return done, err
+		return done, auth.expires, err
 	}
 	err = writeManagedCodexCredentialAt(ctx, root, &auth.file, source.payload, func() error {
 		if app.beforeCodexAppLoginCommitForTest != nil {
@@ -204,9 +206,9 @@ func (app *App) writeCodexLoginCopy(ctx context.Context, kind codexCopyHome, nam
 	})
 	switch {
 	case err == nil:
-		return done, nil
+		return done, source.login.Expires, nil
 	case errors.Is(err, fs.ErrExist), errors.Is(err, errPreservationCredentialChanged), errors.Is(err, errPreservationMappingChanged):
-		return "", kind.changed(name)
+		return "", time.Time{}, kind.changed(name)
 	}
-	return "", err
+	return "", time.Time{}, err
 }

@@ -368,6 +368,7 @@
           "type": "string",
           "enum": [
             "copied",
+            "replaced",
             "kept"
           ]
         },

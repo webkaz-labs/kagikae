@@ -272,7 +272,7 @@ func (app *App) planCodexAppOpening(ctx context.Context, opts commonOpts, bundle
 		}
 	}
 	report.Warnings = app.codexAppOpenWarnings(ctx, bundle, name, opening, *report.AccessExpiresAt)
-	if !opening.first && report.Config == constants.AppConfigCopied {
+	if report.Config == constants.AppConfigReplaced {
 		report.Warnings = append(report.Warnings, msgf("Your Codex settings changed, so this app starts with a new copy of them. The settings it had are kept in its %s.", codexAppPreviousConfig))
 	}
 	return opening, report, nil

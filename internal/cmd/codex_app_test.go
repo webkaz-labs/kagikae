@@ -144,7 +144,7 @@ func TestAppOpenStartsTheAppOnItsOwnHome(t *testing.T) {
 	code, stdout, stderr := runApp(t, app, "open", "codex", "side")
 	mustExit(t, constants.ExitOK, code, stderr)
 	if stdout != "Opened ChatGPT for codex/side\n" || !strings.Contains(stderr, "works in the app until") ||
-		!strings.Contains(stderr, "its own conversation history") || strings.Contains(stderr, "Another ChatGPT") {
+		!strings.Contains(stderr, "its own conversation history") || strings.Contains(stderr, "Another ChatGPT") || strings.Contains(stderr, "new copy") {
 		t.Errorf("stdout %q, stderr %q", stdout, stderr)
 	}
 	home := onlyCodexAppHome(t, app)

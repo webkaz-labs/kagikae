@@ -35,8 +35,13 @@ func (AppLoginWrite) Tokens() []string {
 type AppConfigWrite string
 
 const (
+	// AppConfigCopied: the app's first copy of the user's settings.
 	AppConfigCopied AppConfigWrite = "copied"
-	AppConfigKept   AppConfigWrite = "kept"
+	// AppConfigReplaced: a new copy, with the settings it had in config.toml.previous.
+	AppConfigReplaced AppConfigWrite = "replaced"
+	AppConfigKept     AppConfigWrite = "kept"
 )
 
-func (AppConfigWrite) Tokens() []string { return Strings(AppConfigCopied, AppConfigKept) }
+func (AppConfigWrite) Tokens() []string {
+	return Strings(AppConfigCopied, AppConfigReplaced, AppConfigKept)
+}

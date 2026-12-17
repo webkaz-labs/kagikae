@@ -217,8 +217,12 @@ func removeTOMLKey(document *tomledit.Document, key parser.Key) {
 
 // configWrite is what prepareCodexAppHome does to the app's config.toml.
 func (h codexAppHome) configWrite(settings codexAppSettings) constants.AppConfigWrite {
-	if _, err := os.Lstat(filepath.Join(h.home(), codexSharedConfigFile)); err != nil || h.record.ConfigDigest != settings.digest {
+	_, err := os.Lstat(filepath.Join(h.home(), codexSharedConfigFile))
+	switch {
+	case err != nil:
 		return constants.AppConfigCopied
+	case h.record.ConfigDigest != settings.digest:
+		return constants.AppConfigReplaced
 	}
 	return constants.AppConfigKept
 }
@@ -241,7 +245,8 @@ func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, set
 	if _, err := app.linkCodexItems(ctx, root, home.home(), shared, settings.sharedHome, codexAppSharedItems); err != nil {
 		return "", err
 	}
-	if home.configWrite(settings) == constants.AppConfigKept {
+	done := home.configWrite(settings)
+	if done == constants.AppConfigKept {
 		return constants.AppConfigKept, home.keepSQLiteHome(root)
 	}
 	if err := root.Rename(codexSharedConfigFile, codexAppPreviousConfig); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -251,7 +256,7 @@ func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, set
 		return "", err
 	}
 	home.record.ConfigDigest = settings.digest
-	return constants.AppConfigCopied, home.save()
+	return done, home.save()
 }
 
 // writeConfig writes content, which has no sqlite_home, as the app's config.toml.

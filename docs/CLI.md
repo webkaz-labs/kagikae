@@ -2475,8 +2475,9 @@ neither as a bound directory nor as the real Codex home.
 
 Every form takes `--json` (§ kae schema Semantics). `kae app open` reports
 `already_running`, `opened`, `login_copy` (`created`, `replaced` or `kept`),
-`access_expires_at`, `config` (`copied` or `kept`) and `warnings`; without an account,
-the login and settings fields and `account` are absent. Under `--dry-run` the same
+`access_expires_at`, `config` (`copied` for the first copy of the settings, `replaced` for a
+new copy with the previous settings kept beside it, or `kept`) and `warnings`; without an
+account, the login and settings fields and `account` are absent. Under `--dry-run` the same
 fields say what an open would do.
 
 `opened` is whether kae asked macOS to open the app, or under `--dry-run` would ask. A

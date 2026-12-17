@@ -281,7 +281,7 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 	}
 	// A byte order mark at the start of the user's file does not end up inside.
 	writeFile(t, config, "\xef\xbb\xbf"+codexAppFixtureConfig+"\n[added]\nby = \"mark\"\n")
-	if got := prepare(); got != constants.AppConfigCopied {
+	if got := prepare(); got != constants.AppConfigReplaced {
 		t.Fatalf("settings with a byte order mark = %s", got)
 	}
 	written.Model = ""
@@ -290,7 +290,7 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 	}
 	writeFile(t, private, readFile(t, private)+"\n[app]\nwrote = true\n")
 	writeFile(t, config, codexAppFixtureConfig+"\n[added]\nby = \"user\"\n")
-	if got := prepare(); got != constants.AppConfigCopied {
+	if got := prepare(); got != constants.AppConfigReplaced {
 		t.Fatalf("changed settings = %s", got)
 	}
 	now, previous := readFile(t, private), readFile(t, private+".previous")
@@ -334,16 +334,16 @@ func TestWhatCountsAsAChangeOfCodexAppSettings(t *testing.T) {
 		{"comments, spacing and quotes", "\xef\xbb\xbf# new\n" + replaced("# my settings\n", "", "model = \"fixture-model\"", "model   =   'fixture-model'"), constants.AppConfigKept},
 		{"order", replaced("model = \"fixture-model\"\n", "", "sqlite_home = \"/home-of-user/databases\"\n", "sqlite_home = \"/home-of-user/databases\"\nmodel = \"fixture-model\"\n"), constants.AppConfigKept},
 
-		{"a project from trusted to untrusted and back", replaced("\"trusted\"", "\"untrusted\""), constants.AppConfigCopied},
-		{"an untrusted project added", base + "\n[projects.\"/home-of-user/code/side-project\"]\ntrust_level = \"untrusted\"\n", constants.AppConfigCopied},
-		{"a top-level setting", replaced("fixture-model", "fixture-model-2"), constants.AppConfigCopied},
-		{"the user's own notify", replaced("/home-of-user/.codex/computer-use/Notifier.app/Contents/MacOS/notifier", "/usr/local/bin/my-notify"), constants.AppConfigCopied},
-		{"the user's own MCP server", replaced("CODEX_HOME = \"/kept\"", "BROWSER_USE_CODEX_APP_VERSION = \"1\""), constants.AppConfigCopied},
-		{"another variable of node_repl", replaced("--kept", "--changed"), constants.AppConfigCopied},
-		{"the user's own marketplace", replaced("/home-of-user/plugins", "/home-of-user/plugins-2"), constants.AppConfigCopied},
-		{"another setting of a project", base + "note = \"mine\"\n", constants.AppConfigCopied},
-		{"a number in place of its text", base + "\n[added]\nby = 1\n", constants.AppConfigCopied},
-		{"a list of tables added", base + "\n[[added.hooks]]\nrun = \"x\"\n", constants.AppConfigCopied},
+		{"a project from trusted to untrusted and back", replaced("\"trusted\"", "\"untrusted\""), constants.AppConfigReplaced},
+		{"an untrusted project added", base + "\n[projects.\"/home-of-user/code/side-project\"]\ntrust_level = \"untrusted\"\n", constants.AppConfigReplaced},
+		{"a top-level setting", replaced("fixture-model", "fixture-model-2"), constants.AppConfigReplaced},
+		{"the user's own notify", replaced("/home-of-user/.codex/computer-use/Notifier.app/Contents/MacOS/notifier", "/usr/local/bin/my-notify"), constants.AppConfigReplaced},
+		{"the user's own MCP server", replaced("CODEX_HOME = \"/kept\"", "BROWSER_USE_CODEX_APP_VERSION = \"1\""), constants.AppConfigReplaced},
+		{"another variable of node_repl", replaced("--kept", "--changed"), constants.AppConfigReplaced},
+		{"the user's own marketplace", replaced("/home-of-user/plugins", "/home-of-user/plugins-2"), constants.AppConfigReplaced},
+		{"another setting of a project", base + "note = \"mine\"\n", constants.AppConfigReplaced},
+		{"a number in place of its text", base + "\n[added]\nby = 1\n", constants.AppConfigReplaced},
+		{"a list of tables added", base + "\n[[added.hooks]]\nrun = \"x\"\n", constants.AppConfigReplaced},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)

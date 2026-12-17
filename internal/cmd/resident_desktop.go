@@ -126,7 +126,7 @@ func (app *App) planDesktopApps(ctx context.Context, holder adapter.ResidentHold
 			continue
 		case desktopapp.StateRunning:
 			// macOS cannot address one of two copies of an app, so a quit could end
-			// the one kae opened, and an open would show it instead of the regular one.
+			// the one kae opened, and an open would show it instead of the shared one.
 			if stance := mode.stance(); (stance == stanceAct || stance == stanceDryRun) && app.codexAppActive() {
 				entries = append(entries, desktopEntry{entry: residentEntry{
 					Kind: constants.ResidentKindDesktopApp, Observed: constants.ResidentObservedRunning,

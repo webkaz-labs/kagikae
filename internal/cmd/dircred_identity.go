@@ -226,7 +226,7 @@ func specByName(specs []artifact.Spec, name string) (artifact.Spec, bool) {
 // for codex. The order is not interchangeable: a directory labelled with an account
 // whose credential kae could not put there is worse than an unlabelled one, since
 // the label is the only thing a user checks.
-func writeDirIdentity(ctx context.Context, kc keychain.Keychain, be secret.Backend, specs []artifact.Spec, acc account.Account, configDir string) error {
+func (app *App) writeDirIdentity(ctx context.Context, be secret.Backend, specs []artifact.Spec, acc account.Account, configDir string) error {
 	for _, sp := range specs {
 		if !sp.IdentityOnly {
 			continue
@@ -258,7 +258,7 @@ func writeDirIdentity(ctx context.Context, kc keychain.Keychain, be secret.Backe
 		if err != nil {
 			return err
 		}
-		if err := artifact.ApplyLive(ctx, kc, sp, value); err != nil {
+		if err := app.applyLive(ctx, sp, value); err != nil {
 			return l10n.Errorf("write %s identity for account %s: %w", acc.Tool, acc.Name, err)
 		}
 	}
@@ -284,7 +284,7 @@ func writeDirIdentity(ctx context.Context, kc keychain.Keychain, be secret.Backe
 // on the same tool reaches this guard, and nothing guards that count the way
 // TestKeychainSpecsAreAccountScoped guards keychain scoping (measured by review,
 // 2026-08-08).
-func retractDirIdentity(ctx context.Context, kc keychain.Keychain, specs []artifact.Spec, configDir string) error {
+func (app *App) retractDirIdentity(ctx context.Context, specs []artifact.Spec, configDir string) error {
 	for _, sp := range specs {
 		// Redundant with the escape guard below today and kept anyway: a credential spec's
 		// target resolves inside the *credential store*, which is outside configDir, so the
@@ -301,7 +301,7 @@ func retractDirIdentity(ctx context.Context, kc keychain.Keychain, specs []artif
 		if outside {
 			continue
 		}
-		if err := artifact.ApplyLive(ctx, kc, sp, artifact.Value{Present: false}); err != nil {
+		if err := app.applyLive(ctx, sp, artifact.Value{Present: false}); err != nil {
 			return err
 		}
 	}

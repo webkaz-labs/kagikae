@@ -97,7 +97,7 @@ func (app *App) globalLoginUnread(plan toolPlan) bool {
 // applyPlan writes plan's artifacts and, for a reference plan, then points the user
 // settings at its generation.
 func (app *App) applyPlan(ctx context.Context, be secret.Backend, plan toolPlan) error {
-	if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
+	if err := app.applySnapshot(ctx, be, plan); err != nil {
 		return err
 	}
 	if plan.Reference == "" {

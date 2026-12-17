@@ -292,6 +292,9 @@ func (app *App) codexAppActive() bool {
 // codexAppLockHeld reports whether a kae command is using any account's app. It
 // neither waits for a lock nor keeps one.
 func (app *App) codexAppLockHeld() bool {
+	if app.beforeCodexAppLockCheckForTest != nil {
+		app.beforeCodexAppLockCheckForTest()
+	}
 	dir := app.Paths.LocksDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {

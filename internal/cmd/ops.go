@@ -12,7 +12,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -361,7 +360,7 @@ func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.
 		if only != nil && !only[rec.Tool] {
 			continue
 		}
-		if err := restoreRecord(ctx, app.Env.Keychain(), be, current, rec, degradeLostIdentity); err != nil {
+		if err := app.restoreRecord(ctx, be, current, rec, degradeLostIdentity); err != nil {
 			return err
 		}
 	}
@@ -381,7 +380,7 @@ func (app *App) restoreOwnBackup(ctx context.Context, be secret.Backend, meta ba
 }
 
 // restoreRecord writes one backed-up artifact back to its live location.
-func restoreRecord(ctx context.Context, kc keychain.Keychain, be secret.Backend, current map[string][]artifact.Spec, rec backup.ArtifactRecord, degradeLostIdentity bool) error {
+func (app *App) restoreRecord(ctx context.Context, be secret.Backend, current map[string][]artifact.Spec, rec backup.ArtifactRecord, degradeLostIdentity bool) error {
 	value, err := storedValue(ctx, be, rec.SecretRef, rec.Present,
 		degradeLostIdentity && isIdentityOnly(current, rec.Tool, rec.Name), func() error {
 			return errf(constants.ExitNotFound, "backup payload %s is missing from the secret store", rec.SecretRef)
@@ -396,7 +395,7 @@ func restoreRecord(ctx context.Context, kc keychain.Keychain, be secret.Backend,
 	if !warning.Empty() {
 		warnMessage(warning)
 	}
-	if err := artifact.ApplyLive(ctx, kc, sp, value); err != nil {
+	if err := app.applyLive(ctx, sp, value); err != nil {
 		return l10n.Errorf("restore %s/%s: %w", rec.Tool, rec.Name, err)
 	}
 	return nil
@@ -419,7 +418,7 @@ func (app *App) rollbackTo(ctx context.Context, be secret.Backend, meta backup.M
 	if err := app.applyBackup(ctx, be, meta, nil, true); err != nil {
 		return err
 	}
-	if err := clearUnrecordedIdentity(ctx, app.Env.Keychain(), meta, current); err != nil {
+	if err := app.clearUnrecordedIdentity(ctx, meta, current); err != nil {
 		return l10n.Errorf("clear a stale identity cache: %w", err)
 	}
 	// A claude backup without the field predates it, when every transaction covering
@@ -607,7 +606,7 @@ func (app *App) reapplyHint(meta backup.Meta, tool string) message {
 // Only a rollback needs this. Every other applyBackup caller restores a meta it
 // created moments earlier from today's specs, so nothing is ever unrecorded
 // there, and a delete pass would be a surprising duty for a recovery path.
-func clearUnrecordedIdentity(ctx context.Context, kc keychain.Keychain, meta backup.Meta, current map[string][]artifact.Spec) error {
+func (app *App) clearUnrecordedIdentity(ctx context.Context, meta backup.Meta, current map[string][]artifact.Spec) error {
 	recorded := make(map[string]bool, len(meta.Artifacts))
 	for _, rec := range meta.Artifacts {
 		recorded[rec.Tool+"/"+rec.Name] = true
@@ -617,7 +616,7 @@ func clearUnrecordedIdentity(ctx context.Context, kc keychain.Keychain, meta bac
 			if !sp.IdentityOnly || recorded[tool+"/"+sp.Name] {
 				continue
 			}
-			if err := artifact.ApplyLive(ctx, kc, sp, artifact.Value{}); err != nil {
+			if err := app.applyLive(ctx, sp, artifact.Value{}); err != nil {
 				return l10n.Errorf("clear %s/%s: %w", tool, sp.Name, err)
 			}
 		}
@@ -818,13 +817,13 @@ func snapshotValues(ctx context.Context, be secret.Backend, plan toolPlan) ([]ar
 // had already been written, leaving the tool with a credential set from two
 // accounts until the caller's restore undid it. The same ordering covers the
 // payload-shape refusal and a missing stored payload.
-func applySnapshot(ctx context.Context, kc keychain.Keychain, be secret.Backend, plan toolPlan) error {
+func (app *App) applySnapshot(ctx context.Context, be secret.Backend, plan toolPlan) error {
 	values, err := snapshotValues(ctx, be, plan)
 	if err != nil {
 		return err
 	}
 	for i, sp := range plan.Specs {
-		if err := artifact.ApplyLive(ctx, kc, sp, values[i]); err != nil {
+		if err := app.applyLive(ctx, sp, values[i]); err != nil {
 			return err
 		}
 	}

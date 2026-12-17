@@ -997,7 +997,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	}
 	appliedTools := map[string]bool{}
 	for _, plan := range copied {
-		if err := applySnapshot(ctx, app.Env.Keychain(), be, plan); err != nil {
+		if err := app.applySnapshot(ctx, be, plan); err != nil {
 			appliedTools[plan.Tool] = true
 			if restoreErr := app.restoreOwnBackup(ctx, be, meta, appliedTools); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)

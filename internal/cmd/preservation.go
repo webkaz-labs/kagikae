@@ -86,7 +86,7 @@ func (app *App) writePreservationCredential(ctx context.Context, observed preser
 			return app.recheckPreservationObservation(ctx, observed)
 		})
 	}
-	return artifact.ApplyLive(ctx, app.Env.Keychain(), observed.spec, artifact.Value{Present: true, Data: payload})
+	return app.applyLive(ctx, observed.spec, artifact.Value{Present: true, Data: payload})
 }
 
 // cmdPreservation manages independently retained credential copies. Account

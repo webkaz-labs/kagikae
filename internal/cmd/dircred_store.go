@@ -445,7 +445,7 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	if !app.harvestBeforeDelete(ctx, be, specs, tool, accountName, store.dirs(), purging) {
 		return false, nil
 	}
-	if err := artifact.ApplyLive(ctx, app.Env.Keychain(), sp, artifact.Value{Present: false}); err != nil {
+	if err := app.applyLive(ctx, sp, artifact.Value{Present: false}); err != nil {
 		return false, err
 	}
 	return true, nil

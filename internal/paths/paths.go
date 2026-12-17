@@ -107,6 +107,12 @@ func (p Paths) StateFile() string { return filepath.Join(p.StateDir, "state.json
 // not currently describe.
 func (p Paths) UsageCacheFile() string { return filepath.Join(p.StateDir, "usage-cache.json") }
 
+// CodexLoginChangeFile records when kae last changed the login of the user's own
+// Codex home. It holds a time, never a credential.
+func (p Paths) CodexLoginChangeFile() string {
+	return filepath.Join(p.StateDir, "codex-login-change.json")
+}
+
 // ManagedCodexUsageFile holds the watch's latest account-scoped quota receipts.
 func (p Paths) ManagedCodexUsageFile() string {
 	return filepath.Join(p.StateDir, "managed-codex-usage.json")

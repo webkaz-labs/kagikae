@@ -99,7 +99,9 @@ func TestApplySnapshotRefusesMissingArtifactBeforeAnyWrite(t *testing.T) {
 		},
 	}
 	fake := &runnertest.SecurityFake{}
-	err := applySnapshot(ctx, keychain.Keychain{Run: fake}, be, plan)
+	app := testApp(t, nil)
+	app.Env.Proc = fake
+	err := app.applySnapshot(ctx, be, plan)
 	if err == nil || !strings.Contains(err.Error(), "refresh_token") {
 		t.Fatalf("err = %v, want a refusal naming the missing artifact", err)
 	}
@@ -128,7 +130,9 @@ func TestApplySnapshotRefusesMissingStoredPayloadBeforeAnyWrite(t *testing.T) {
 		},
 	}
 	fake := &runnertest.SecurityFake{}
-	err := applySnapshot(context.Background(), keychain.Keychain{Run: fake}, secrettest.NewMem(), plan)
+	app := testApp(t, nil)
+	app.Env.Proc = fake
+	err := app.applySnapshot(context.Background(), secrettest.NewMem(), plan)
 	if err == nil || !strings.Contains(err.Error(), "snapshot payload") {
 		t.Fatalf("err = %v, want a refusal naming the missing stored payload", err)
 	}

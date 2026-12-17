@@ -511,6 +511,9 @@ build child environment entries (`internal/cmd/run.go`). Interactive children ru
   API directly): `/usr/bin/security` is in the item's ACL trusted-app list,
   so the owning tool can still read the item without a keychain prompt.
 - Structure guards refuse (exit 10) rather than "best effort" write.
+- `cmd` writes a live credential artifact only through `App.applyLive`, which records when the
+  login of the user's own Codex home changed ([DATA-MODEL.md](DATA-MODEL.md) § Codex login
+  change). A test scans the package for a call that goes around it.
 
 ## Credential preservation
 

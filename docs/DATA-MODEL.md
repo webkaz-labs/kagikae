@@ -42,6 +42,7 @@ as `custom`, without its contents.
 | Claude login revisions | Private `claude-login-revisions.json` in the data directory: when each managed Claude login item last changed, recorded when kae publishes its deadline, without any credential value. See § Claude login revisions |
 | file-backend secrets (opt-in) | `${XDG_DATA_HOME:-~/.local/share}/kagikae/secrets/...` |
 | state | `${XDG_STATE_HOME:-~/.local/state}/kagikae/state.json` |
+| last change of the Codex login | state directory `codex-login-change.json`; see § Codex login change |
 | scheduled Codex renewal retries | state directory `relogin-watch-retry.json` |
 | scheduled Claude renewal cursor | canonical data directory `claude-renewal-cursor` |
 | automatic job check records | state directory `relogin-automatic-claude.json` and `relogin-automatic-codex.json`, with the adjacent `relogin-automatic-checks.lock` |
@@ -828,6 +829,28 @@ keeps its latest eight entries. A busy lock or a failed write skips the entry
 without a warning; the only decision that reads the file is that pass's
 sign-out check. An unreadable or unknown file is
 replaced by the next entry.
+
+## Codex login change
+
+`codex-login-change.json` in the state directory says when kae last wrote or removed the
+login of the user's own Codex home. `kae app list` compares it with the start of the shared
+ChatGPT app, which keeps the login it started with ([CLI.md](CLI.md) § List and remove).
+It is a private, atomically replaced JSON object without any credential value or account name:
+
+- `schema_version`: `1`.
+- `at`: the UTC time.
+- `unfinished`: `true` from just before the write until it ended. It stays after a write that
+  failed or was killed, and `at` is then no time to trust.
+
+Every such write goes through one function, `applyLive`: the switch and its undo, both
+writes of `kae run -s`, `kae rollback`, and the restore of `kae add`. A command that
+repairs an interrupted one goes the same way, so it ends the unfinished record.
+
+A file that is missing, malformed, unfinished or of another format leaves the account of an
+open app unconfirmed and stops nothing. An older kae does not write the file. Its
+`kae use` is seen all the same, through the switch record in `state.json`; its other writes
+are not. The time is not a member of `state.json` because older readers refuse members they
+do not know, and because a login must be restorable while that file is locked.
 
 ## ChatGPT app homes
 

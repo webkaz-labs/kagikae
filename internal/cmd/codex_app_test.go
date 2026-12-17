@@ -583,38 +583,65 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 		opening    bool // a kae command holds an app's lock
 		// startsMeanwhile marks an app of kae's as open only when macOS is asked.
 		startsMeanwhile bool
-		started         time.Duration // of the shared app, after the switch
-		noBirth         bool
-		live            string // user of the login in the real Codex home; "" is side's
-		edit            func(*state.State)
-		running         string // "" is unknown
-		account         string
-		before          bool
+		// quitsMeanwhile is one that is gone by the time macOS has answered.
+		quitsMeanwhile bool
+		// opensMeanwhile is one that a kae command, which holds the app's lock when
+		// macOS answers, has opened by the time kae looks at the lock.
+		opensMeanwhile bool
+		started        time.Duration // of the shared app, after the switch
+		noBirth        bool
+		live           string // user of the login in the real Codex home; "" is side's
+		edit           func(*state.State)
+		unrecorded     bool          // edit drops the record of the switch
+		change         string        // the recorded login change; "" is one at the switch
+		changed        time.Duration // of the recorded login change, after the switch
+		running        string        // "" is unknown
+		account        string
+		before         bool
 	}{
 		{name: "closed", running: "false", account: "side"},
-		{name: "closed, before any recorded switch", edit: func(st *state.State) { st.SessionAdoption = nil }, running: "false", account: "side"},
+		{name: "closed, before any recorded switch", unrecorded: true, edit: func(st *state.State) { st.SessionAdoption = nil }, running: "false", account: "side"},
 		{name: "open since the switch", pids: []int{shared}, started: time.Second, running: "true", account: "side"},
 		{name: "open beside one of kae's", pids: []int{self, shared}, own: true, started: time.Second, running: "true", account: "side"},
 		{name: "only one of kae's is open", pids: []int{self}, own: true, running: "false", account: "side"},
 		{name: "open before the switch", pids: []int{shared}, started: -time.Second, running: "true", before: true},
 		{name: "open without a recorded switch", pids: []int{shared}, started: time.Second, edit: func(st *state.State) { st.SessionAdoption = nil }, running: "true"},
 		{name: "the recorded switch is to another account", pids: []int{shared}, started: time.Second, edit: func(st *state.State) { st.SessionAdoption.Codex.Account = "main" }, running: "true"},
+		{name: "open before kae last changed the login", pids: []int{shared}, started: time.Second, changed: time.Minute, running: "true", before: true},
+		{name: "open before a switch that recorded no login change", pids: []int{shared}, started: -time.Second, changed: -time.Hour, running: "true", before: true},
+		{name: "open since kae last changed the login", pids: []int{shared}, started: time.Hour, changed: time.Minute, running: "true", account: "side"},
+		{name: "a login change did not finish", pids: []int{shared}, started: time.Second, change: `{"schema_version":1,"at":"2000-01-01T00:00:00Z","unfinished":true}`, running: "true"},
+		{name: "no login change is recorded", pids: []int{shared}, started: time.Second, change: "none", running: "true"},
+		{name: "the recorded login change is damaged", pids: []int{shared}, started: time.Second, change: "{", running: "true"},
+		{name: "the recorded login change has no time", pids: []int{shared}, started: time.Second, change: `{"schema_version":1}`, running: "true"},
+		{name: "the recorded login change is of a later format", pids: []int{shared}, started: time.Second, change: `{"schema_version":2,"at":"2000-01-01T00:00:00Z"}`, running: "true"},
+		{name: "closed, a login change did not finish", change: `{"schema_version":1,"at":"2000-01-01T00:00:00Z","unfinished":true}`, running: "false", account: "side"},
 		{name: "the start cannot be read", pids: []int{shared}, noBirth: true, running: "true"},
 		{name: "two apps are not kae's", pids: []int{shared, 4243}, started: time.Second, running: "true"},
 		{name: "another login is in the real home", pids: []int{shared}, started: time.Second, live: officialQuotaFixtureOtherUser, running: "true"},
 		{name: "closed, another login is in the real home", live: officialQuotaFixtureOtherUser, running: "false"},
 		{name: "global isolated mode", edit: func(st *state.State) { st.Synced = map[string]string{constants.ToolCodex: "side"} }, running: "false"},
 		{name: "no account is selected", edit: func(st *state.State) { delete(st.Active, constants.ToolCodex) }, running: "false"},
+		{name: "the account is gone, its switch is recorded", edit: func(st *state.State) {
+			st.Active[constants.ToolCodex], st.SessionAdoption.Codex.Account = "main", "main"
+		}, running: "false"},
 		{name: "the account is gone", edit: func(st *state.State) { st.Active[constants.ToolCodex] = "main"; st.SessionAdoption = nil }, running: "false"},
 		{name: "macOS does not answer", queryFails: true},
 		{name: "a kae command is opening an app", pids: []int{shared}, started: time.Second, opening: true},
 		{name: "one of kae's apps starts during the list", pids: []int{self}, startsMeanwhile: true, running: "false", account: "side"},
+		{name: "one of kae's apps quits during the list", pids: []int{self}, own: true, quitsMeanwhile: true, running: "false", account: "side"},
+		{name: "a kae command finishes opening an app during the list", pids: []int{self}, opening: true, opensMeanwhile: true, running: "false", account: "side"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, chatGPT := codexAppFixture(t)
 			chatGPT.pids, chatGPT.queryFails = tc.pids, tc.queryFails
+			beforeList := func() {}
 			if tc.own {
-				markCodexAppRunning(t, createTestCodexAppHome(t, app, "side").dir)
+				home := createTestCodexAppHome(t, app, "side")
+				beforeList = func() { markCodexAppRunning(t, home.dir) }
+				if tc.quitsMeanwhile {
+					chatGPT.onQuery = func() { _ = os.Remove(filepath.Join(home.userData(), codexAppSingletonLock)) }
+				}
 			}
 			if tc.startsMeanwhile {
 				dir := createTestCodexAppHome(t, app, "side").dir
@@ -626,6 +653,13 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer held.Release()
+				if tc.opensMeanwhile {
+					dir := createTestCodexAppHome(t, app, "side").dir
+					app.beforeCodexAppLockCheckForTest = func() {
+						markCodexAppRunning(t, dir)
+						held.Release()
+					}
+				}
 			}
 			user := cmp.Or(tc.live, officialQuotaFixtureUser)
 			writeFile(t, filepath.Join(app.Env.Home, ".codex", codexSharedAuthFile), string(codexAppFixtureLogin(user, app.Now().Add(time.Hour), "live-canary")))
@@ -634,6 +668,10 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 				t.Fatal("the fixture login has no digest")
 			}
 			switched := app.Now()
+			at := switched.Add(tc.changed).UTC().Format(time.RFC3339Nano)
+			if tc.change != "none" {
+				writeFile(t, app.Paths.CodexLoginChangeFile(), cmp.Or(tc.change, `{"schema_version":1,"at":"`+at+`"}`))
+			}
 			if _, err := app.mutateState(func(st *state.State) {
 				st.Active[constants.ToolCodex] = "side"
 				st.SessionAdoption = &state.SessionAdoption{Codex: &state.CodexAdoptionReceipt{SwitchedAt: switched, Account: "side", TargetLogin: target}}
@@ -650,6 +688,7 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 				at := switched.Add(tc.started)
 				return fmt.Sprintf("%d.%d", at.Unix(), at.Nanosecond()/1000), nil
 			}
+			beforeList()
 			code, stdout, stderr := runApp(t, app, "list", "--json")
 			mustExit(t, constants.ExitOK, code, stderr)
 			validateReport(t, stdout, "app_list_report")
@@ -675,8 +714,9 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 			if tc.account != "" {
 				name = "shared (now side)"
 			}
+			beforeList()
 			_, stdout, stderr = runApp(t, app, "list")
-			if !strings.Contains(stdout, name) || strings.Contains(stderr, "open before the last switch") != tc.before {
+			if !strings.Contains(stdout, name) || strings.Contains(stderr, "open before kae last changed the Codex login") != tc.before {
 				t.Errorf("text list = %q, %q", stdout, stderr)
 			}
 		})

@@ -22,8 +22,8 @@ type sharedChatGPT struct {
 	Running *bool `json:"running,omitempty"`
 	// Account is absent when kae cannot confirm whose login the app uses.
 	Account string `json:"account,omitempty"`
-	// StartedBeforeSwitch marks an open app that can still use the account of
-	// before the last switch.
+	// StartedBeforeSwitch marks an app that was already open when kae last changed
+	// the login, so it can still use the account of before that.
 	StartedBeforeSwitch bool `json:"started_before_switch,omitempty"`
 }
 
@@ -53,11 +53,14 @@ func (app *App) readSharedChatGPT(ctx context.Context, bundle string) sharedChat
 		}
 	}
 	if len(pids) > 0 {
+		// Every change counts, not only a switch: kae run -s, kae rollback and kae
+		// add --restore also leave an open app with the login it started with.
+		changed, recorded := app.codexLoginChangedAt()
 		started, ok := app.processStart(pids[0])
-		if len(pids) > 1 || !ok || switched.IsZero() {
+		if len(pids) > 1 || !ok || switched.IsZero() || !recorded {
 			return shared
 		}
-		if started.Before(switched) {
+		if !started.After(switched) || !started.After(changed) {
 			shared.StartedBeforeSwitch = true
 			return shared
 		}
@@ -95,7 +98,7 @@ func (s sharedChatGPT) row() (name, running string) {
 }
 
 func sharedChatGPTBeforeSwitchMessage() message {
-	return msgf("The shared ChatGPT app was open before the last switch, so it may still use the previous account. Quit it, then run kae app open codex.")
+	return msgf("The shared ChatGPT app was open before kae last changed the Codex login, so it may still use the previous account. Quit it, then run kae app open codex.")
 }
 
 // sharedChatGPTProcesses is the process ids of the open ChatGPT apps that are not

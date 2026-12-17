@@ -728,7 +728,7 @@ func (app *App) restoreChangedLoginIdentity(ctx context.Context, be secret.Backe
 			return false, nil
 		}
 		current, _ := app.currentSpecs(ctx, meta)
-		return true, restoreRecord(ctx, app.Env.Keychain(), be, current, rec, false)
+		return true, app.restoreRecord(ctx, be, current, rec, false)
 	}
 	return false, nil
 }

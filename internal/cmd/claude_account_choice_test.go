@@ -82,19 +82,24 @@ func choiceApp(t *testing.T, sessions ...choiceSession) (*App, string) {
 		if s.owner == "" {
 			continue
 		}
-		line := `{"type":"user","message":"private words"}` + "\n"
-		via := "login"
-		if s.owner == "apikey" {
-			via = "apikey"
-		}
-		if party, ok := choiceParties[s.owner]; ok {
-			line += fmt.Sprintf(`{"type":"session-owner","accountUuid":%q,"organizationUuid":%q,"sessionId":%q,"via":%q}`+"\n", party[0], party[1], id, via)
-		}
-		writeFile(t, filepath.Join(app.Env.Home, ".claude", "projects", claudeadapter.ProjectDirName(dir), id+".jsonl"), line)
+		writeFile(t, filepath.Join(app.Env.Home, ".claude", "projects", claudeadapter.ProjectDirName(dir), id+".jsonl"), ownerTranscript(s.owner, id))
 	}
 	app.claudeRegistry = func() claudeadapter.RegistryReading { return reading }
 	app.processList = func() ([]processEntry, bool) { return processes, true }
 	return app, configFile
+}
+
+// ownerTranscript is the transcript of a conversation that started as owner.
+func ownerTranscript(owner, id string) string {
+	text := `{"type":"user","message":"private words"}` + "\n"
+	via := "login"
+	if owner == "apikey" {
+		via = "apikey"
+	}
+	if party, ok := choiceParties[owner]; ok {
+		text += fmt.Sprintf(`{"type":"session-owner","accountUuid":%q,"organizationUuid":%q,"sessionId":%q,"via":%q}`+"\n", party[0], party[1], id, via)
+	}
+	return text
 }
 
 // choiceState is everything a refused switch must leave as it was.

@@ -21,7 +21,22 @@ const (
 	RunConversationRecordPresent = "present"
 	RunConversationRecordAbsent  = "absent"
 	RunConversationRecordUnknown = "unknown"
+)
 
+// RunAccountChoiceStop is whether a resume may stop at Claude's account choice.
+type RunAccountChoiceStop string
+
+func (RunAccountChoiceStop) Tokens() []string {
+	return Strings(RunAccountChoicePossible, RunAccountChoiceNone, RunAccountChoiceUnknown)
+}
+
+const (
+	RunAccountChoicePossible RunAccountChoiceStop = "possible"
+	RunAccountChoiceNone     RunAccountChoiceStop = "none"
+	RunAccountChoiceUnknown  RunAccountChoiceStop = "unknown"
+)
+
+const (
 	RunReasonCodexVersionTooOld         = "codex_version_too_old"
 	RunReasonCodexVersionUnknown        = "codex_version_unknown"
 	RunReasonUnsupportedOption          = "unsupported_option"

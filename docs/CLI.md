@@ -1471,7 +1471,7 @@ shared-config home, which keeps its own history. `conversation_record` is
 `present` when that history holds a regular-file record for the conversation
 ID, `absent` when it does not, and `unknown` when the check could not tell.
 When the record is `unknown`, the store is the best available estimate. The
-check tests path existence only and opens no record; which paths it reads and
+record check tests path existence only and opens no record; which paths it reads and
 when each answer applies are in [SECURITY.md](SECURITY.md) § Resume record
 lookup. `present` does not prove that the client can open the record.
 

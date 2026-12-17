@@ -30,19 +30,9 @@ const (
 )
 
 func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write bool) error {
-	target := filepath.Join(home, claudeRunConfigName)
-	source, err := app.claudeRunSource(ctx, target)
+	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
 	if err != nil {
 		return err
-	}
-	local, err := readClaudeRunConfig(target)
-	if err != nil {
-		return errf(constants.ExitUnsafeRefused, "cannot read the private Claude configuration")
-	}
-	journalPath := filepath.Join(home, claudeRunInheritanceName)
-	journal, err := readClaudeRunInheritance(journalPath)
-	if err != nil {
-		return errf(constants.ExitUnsafeRefused, "cannot read Claude shared-settings inheritance records")
 	}
 	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), journal)
 	updated, pending, final, err := mergeClaudeRunSettings(local, desired, journal)
@@ -56,6 +46,36 @@ func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write
 		return nil
 	}
 	return saveClaudeRunSettings(home, local, updated, journal, pending, final)
+}
+
+func (app *App) readClaudeRunInheritanceInputs(ctx context.Context, home string) (source, local []byte, journal claudeRunInheritance, err error) {
+	target := filepath.Join(home, claudeRunConfigName)
+	if source, err = app.claudeRunSource(ctx, target); err != nil {
+		return nil, nil, nil, err
+	}
+	if local, err = readClaudeRunConfig(target); err != nil {
+		return nil, nil, nil, errf(constants.ExitUnsafeRefused, "cannot read the private Claude configuration")
+	}
+	if journal, err = readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName)); err != nil {
+		return nil, nil, nil, errf(constants.ExitUnsafeRefused, "cannot read Claude shared-settings inheritance records")
+	}
+	return source, local, journal, nil
+}
+
+// claudeRunApprovals is the account-move approvals a shared-config launch from
+// home would see after inheritClaudeRunSettings; it writes nothing. Unknown
+// when that cannot be computed or either side is not in the observed form.
+func (app *App) claudeRunApprovals(ctx context.Context, home string) claudeadapter.AccountMoveApprovals {
+	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
+	if err != nil || !claudeadapter.ParseAccountMoveApprovals(source).Known {
+		return claudeadapter.AccountMoveApprovals{}
+	}
+	// The workspaces decide trust records only.
+	updated, _, _, err := mergeClaudeRunSettings(local, claudeRunSettings(source, nil, journal), journal)
+	if err != nil {
+		return claudeadapter.AccountMoveApprovals{}
+	}
+	return claudeadapter.ParseAccountMoveApprovals(updated)
 }
 
 func (app *App) claudeRunSource(ctx context.Context, target string) ([]byte, error) {

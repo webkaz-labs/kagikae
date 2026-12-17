@@ -200,6 +200,10 @@ func (app *App) claudeSessionOwner(s claudeadapter.RegistrySession) (claudeadapt
 	if !ok {
 		return claudeadapter.AccountParty{}, false
 	}
+	return claudeTranscriptOwner(path)
+}
+
+func claudeTranscriptOwner(path string) (claudeadapter.AccountParty, bool) {
 	owner, ok := claudeadapter.ReadSessionOwner(path)
 	return owner.Party, ok && owner.Via == "login"
 }

@@ -66,10 +66,13 @@ stage 3 of the docs scan, filed below.
    choice, and the Native global switch shows the count and continues only on an
    explicit Apply ([CLI.md](CLI.md#kae-use-semantics)). `kae quota pick`,
    `kae quota watch` and `kae ls` show the count and the approval command per
-   candidate. Still to come: the check for a resume under another account, and
-   the candidates of `kae use` in approval 3. `kae use` lists accounts only in
-   shell completion, which reads no secret store and no session; whether to show
-   the count there or in another form asks the person. Verify the stop
+   candidate. The preview of a resume under another account reports whether it
+   may stop ([CLI.md](CLI.md) § Resume a conversation under another account).
+   Still to come: the stop of that resume before it launches, with its force
+   option, and the candidates of `kae use` in approval 3. `kae use` lists
+   accounts only in shell completion, which reads no secret store and no
+   session; whether to show the count there or in another form asks the person.
+   Verify the stop
    on the real machine, and why one conversation without an approval continued
    after a switch across organizations. How adoption reports a conversation
    held at the choice (a new `reason`, for example) is not decided; the design

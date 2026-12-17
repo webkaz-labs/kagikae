@@ -4315,16 +4315,22 @@ and evaluation. If the only reading lacks that evidence, the report gives
 `unknown` with no windows.
 
 The stored request-start time is `observed_at` when present. The client receipt
-time is `received_at`, and the time of this command’s evaluation is
+time is `received_at`, and the time of this command's evaluation is
 `evaluated_at`. For App Server receipts with only a receipt time,
-`observed_at` is omitted.
+`observed_at` is omitted. A report without windows carries neither time.
+
+When both a watch receipt and an App Server receipt still have a current window,
+the one received later supplies the report, and the watch receipt on a tie. A
+receipt whose windows have all elapsed is passed over, as in the tool-wide list.
+A window without `resets_at` counts as current in both reports, because its
+reset is unknown.
 
 | Status | Meaning |
 |---|---|
 | `available` | A window is still current and its receipt is less than ten minutes old. Its remaining percentage may be zero. |
 | `stale` | A window is still current and its receipt is at least ten minutes old. |
-| `unavailable` | No saved response or current window was found. |
-| `unknown` | Ownership or time could not be confirmed for a saved value. |
+| `unavailable` | No saved response or current window was found. An App Server receipt seven days old or older counts as not saved. |
+| `unknown` | No current window can be reported, and ownership or time could not be confirmed for a saved value. This takes precedence over `unavailable`, even when that value's windows have elapsed. |
 
 An absent or elapsed window is omitted. A saved window must contain a numeric
 usage percentage between 0 and 100. An unreadable or invalid saved source

@@ -695,6 +695,7 @@ account was selected or skipped. Both commands also accept `--tool codex` and ru
 
 Use `kae quota list --account codex/main --json` or
 `kae quota list --account claude/main --json` for one account's saved quota.
+The report contains no credentials or history.
 
 ```bash
 kae quota watch

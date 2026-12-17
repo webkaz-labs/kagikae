@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"path/filepath"
 	"time"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -54,6 +55,19 @@ func (app *App) readClaudeRegistry() claudeadapter.RegistryReading {
 		return app.claudeRegistry()
 	}
 	return claudeadapter.ReadSessionRegistry(app.Env.Home)
+}
+
+// readSwitchClaudeRegistry is the registry of the conversations a shared
+// switch may reach. It is unavailable when the user's own CLAUDE_CONFIG_DIR
+// puts the configuration the switch edits elsewhere than the registry and the
+// transcripts kae reads: the running sessions are then not the ones it reaches.
+func (app *App) readSwitchClaudeRegistry() claudeadapter.RegistryReading {
+	registry := app.readClaudeRegistry()
+	if registry.State != constants.SessionUnsupported &&
+		!samePath((claudeadapter.Claude{}).UsageHome(app.realHomeEnv()), filepath.Join(app.Env.Home, ".claude")) {
+		return claudeadapter.RegistryReading{State: constants.SessionUnavailable}
+	}
+	return registry
 }
 
 // runClaudeSessions connects to nothing, starts no process and reads no

@@ -69,7 +69,7 @@ func (app *App) checkClaudeAccountChoice(ctx context.Context, opts commonOpts, t
 	}
 	reportOnly := opts.DryRun || opts.Force || opts.ResidentHook
 	offer = offer && !reportOnly && opts.Format != formatJSON && app.canPrompt()
-	registry := app.readClaudeRegistry()
+	registry := app.readSwitchClaudeRegistry()
 	sessions := app.realHomeClaudeSessions(registry.Sessions)
 	if len(sessions) == 0 && !offer && (registry.Missing || registry.Complete()) {
 		return nil, nil

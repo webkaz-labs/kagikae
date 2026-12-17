@@ -102,6 +102,26 @@ func ownerTranscript(owner, id string) string {
 	return text
 }
 
+// ownClaudeConfigDir moves the live Claude configuration to a CLAUDE_CONFIG_DIR
+// the user set; the registry and the transcripts stay where they were.
+func ownClaudeConfigDir(t *testing.T, app *App, configFile string) {
+	t.Helper()
+	dir := filepath.Join(app.Env.Home, "own-claude")
+	writeFile(t, filepath.Join(dir, ".claude.json"), readFile(t, configFile))
+	writeFile(t, filepath.Join(dir, "settings.json"), readFile(t, app.claudeUserSettingsPath()))
+	setAppEnv(app, "CLAUDE_CONFIG_DIR", dir)
+}
+
+func setAppEnv(app *App, name, value string) {
+	inner := app.Env.Getenv
+	app.Env.Getenv = func(key string) string {
+		if key == name {
+			return value
+		}
+		return inner(key)
+	}
+}
+
 // choiceState is everything a refused switch must leave as it was.
 func choiceState(t *testing.T, app *App, configFile string) string {
 	t.Helper()
@@ -178,6 +198,7 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 				return claudeadapter.RegistryReading{State: constants.SessionUnavailable, Missing: true}
 			}
 		}},
+		{name: "the user's own CLAUDE_CONFIG_DIR", sessions: []choiceSession{{owner: "main"}}, target: "alt", arrange: ownClaudeConfigDir, report: true},
 		{name: "a registry longer than kae reads", target: "alt", arrange: func(_ *testing.T, app *App, _ string) {
 			app.claudeRegistry = func() claudeadapter.RegistryReading {
 				return claudeadapter.RegistryReading{State: constants.SessionAvailable, Truncated: true}

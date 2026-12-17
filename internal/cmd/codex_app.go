@@ -43,7 +43,7 @@ const appUsage = "app open codex [<account>] | list | rm codex <account> [flags]
 // cmdApp opens the ChatGPT app under a saved account beside the regular one
 // (docs/CLI.md § kae app Semantics).
 func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
-	if len(args) == 0 {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		return usageLine(appUsage)
 	}
 	action := args[0]

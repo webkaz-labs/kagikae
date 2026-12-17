@@ -836,8 +836,9 @@ replaced by the next entry.
 the account moves no path the app has stored. It holds:
 
 - `app.json` (`0600`): `schema_version` `1`, `account`, and `config_digest`, a
-  SHA-256 over the version of kae's filter and the real `config.toml` the app's copy was made
-  from. The record is written last, so a directory without one is an unfinished
+  SHA-256 over the version of kae's filter and the settings of the real `config.toml` the
+  app's copy was made from, without those that do not cause a new copy
+  ([CLI.md](CLI.md) § Open an account's app). The record is written last, so a directory without one is an unfinished
   creation that holds nothing and is not listed. A record kae cannot read stops the
   command instead of being guessed at.
 - `home/` (`0700`): the app's `CODEX_HOME`. kae writes `auth.json`, `config.toml` and

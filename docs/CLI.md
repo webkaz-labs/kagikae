@@ -2334,9 +2334,12 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   for this account, kae leaves it unchanged, opens nothing and exits `10`. To start
   over, quit the app and run `kae app rm codex <account>`.
 - **Settings.** The app works on its own copy of `config.toml`. kae makes the copy
-  again only when the real one changed since the last one, keeps the copy it replaces
-  as `config.toml.previous` and says so, because changes made inside the app are
-  in that file. An open app keeps the settings it started with. Left out are the
+  again only when a setting in the real one changed since the last one, keeps the copy it
+  replaces as `config.toml.previous` and says so, because changes made inside the app are
+  in that file. Comments, spacing, the order of settings and the settings left out below do
+  not count as a change. Neither do `BROWSER_USE_CODEX_APP_VERSION` of the `node_repl` server and the
+  `trust_level` of a project: the regular app and other tools rewrite them on their own. They
+  reach the app with the next copy that another change causes. An open app keeps the settings it started with. Left out are the
   settings the app writes with paths of its own home: a `notify` of its Computer Use,
   three variables of its `node_repl` server and its bundled marketplaces. The
   app adds its own. A `sqlite_home` is replaced by the app's own home, because Codex
@@ -2359,9 +2362,13 @@ the commands to go on after that time
 maintenance could but is off, it names `kae relogin --automatic enable`; otherwise it
 appears only when the login ends within 24 hours. One says that
 Computer Use in one of two open ChatGPT apps can act through the other and leave
-"Stop Using" in the menu bar (openai/codex#67064). The first open adds that the app has its own history and permissions, such
-as controlling the Mac, and that after an app update ChatGPT may reopen with the
-regular account (openai/codex#63039 reports it on Windows).
+"Stop Using" in the menu bar (openai/codex#67064), and that quitting one of them while an app
+update is waiting can quit the other too. kae does not see such an update: finish the work in
+both before quitting one or updating. The first open adds that the app has its own history and permissions, such
+as controlling the Mac, and to open the app again with `kae app open` after an app update.
+ChatGPT reopening by itself after an update can do so with the regular account
+(openai/codex#63039 reports it on Windows); in the updates
+[seen on macOS](ACCEPTANCE.md#finished-commands-on-the-real-app-2026-12-17) neither app reopened.
 
 While the app is open, [the login maintenance watch](#login-maintenance-watch) and
 the automatic job replace the copy once the account's login lasts longer.

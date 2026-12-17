@@ -81,6 +81,9 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 	})
 	mygo.App.OnQuitCanceled(func() { s.quitting = false })
 	a.Manage = func() { s.showManagement(a, tr) }
+	a.ChooseFolder = func(start string, done func(string, error)) {
+		chooseFolder(s.management, a.ProjectFolderMessage(), start, done)
+	}
 	a.ThemeChanged = func(index int) {
 		mygo.Theme.SetSource([]mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}[index])
 	}
@@ -321,6 +324,19 @@ func (s *desktopShell) showManagement(a *overview.App, tr func(string, string) s
 	s.management.Focus()
 }
 
+// chooseFolder opens the folder dialog on parent; Dialog.Open blocks until it
+// is dismissed.
+func chooseFolder(parent *mygo.Window, message, start string, done func(string, error)) {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Message: message, DefaultPath: start, Directory: true})
+		path := ""
+		if len(paths) > 0 {
+			path = paths[0]
+		}
+		done(path, err)
+	}()
+}
+
 func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool, material mygo.Vibrancy) *mygo.Window {
 	opts := mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView), Vibrancy: material}
 	if runtime.GOOS == "darwin" {
@@ -346,6 +362,7 @@ func newManagementWindow(a *overview.App, tr func(string, string) string, hidden
 	window.OnClosed(func() {
 		a.DismissClaudeSessionSnapshot()
 		a.CloseManagementWindow()
+		a.AbandonProjectFolder()
 	})
 	dismissManagementPreview := func() {
 		a.HideManagementRead()

@@ -16,6 +16,10 @@
   `chatgpt_app`.
 - A codex capture no longer replaces a saved login that can be renewed with one that
   has no refresh token. It exits `10` and keeps the saved login.
+- The menu-bar app chooses a project with **Choose folder** in the system's folder
+  dialog. A folder with no binding of its own shows whether a newly started Claude or
+  Codex uses the binding of a folder above, with a button that goes there, or the
+  global selection. Another spelling of a bound folder shows the recorded binding.
 - The note after Ctrl-C in `kae relogin --watch` says that Codex usually finishes
   within two minutes; it can take longer.
 - Removed: `kae mise shared-login`, `kae completion <shell> --shared-login` and

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"reflect"
 	"runtime"
@@ -622,8 +621,15 @@ func TestRealOsascriptResolvesTheIDAtRunTime(t *testing.T) {
 		if code == 0 || !strings.Contains(stderr, "(-1728)") {
 			t.Fatalf("quit script on a missing id: code %d, stderr %q", code, stderr)
 		}
-		// 前面に出す script も、bundle id が違うプロセスには何もしない。
-		stdout, stderr, code := runner.Run(context.Background(), runner.Command(runner.SystemDir, "osascript", "-l", "JavaScript", "-e", frontScript, missing, strconv.Itoa(os.Getppid())))
+		// 前面に出す script も、bundle id が違うアプリには何もしない。相手は今の最前面の
+		// アプリなので、照合が壊れていても画面は変わらない。
+		const frontmost = `ObjC.import("AppKit"); String($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier)`
+		pid, _, code := runner.Run(context.Background(), runner.Command(runner.SystemDir, "osascript", "-l", "JavaScript", "-e", frontmost))
+		pid = strings.TrimSpace(pid)
+		if _, err := strconv.Atoi(pid); code != 0 || err != nil {
+			t.Skip("no frontmost app")
+		}
+		stdout, stderr, code := runner.Run(context.Background(), runner.Command(runner.SystemDir, "osascript", "-l", "JavaScript", "-e", frontScript, missing, pid))
 		if code != 0 || strings.TrimSpace(stdout) != "other" {
 			t.Fatalf("front script on another app: code %d, %q, %q", code, stdout, stderr)
 		}

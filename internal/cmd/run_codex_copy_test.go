@@ -830,9 +830,15 @@ func TestCodexOnCopyKeepsTheLinksOfTheRunningCodex(t *testing.T) {
 	move(".away", "")
 	reads(own)
 	reads(f.app.codexRunCopyHome("side"))
-	holder.Release()
+	// Gone for good: a Codex that still runs on the copy follows the account.
+	move("", ".away")
 	launch()
-	reads(own)
+	holder.Release()
+	t.Setenv("SAVE_RULE", "the account's")
+	launch()
+	if got, err := os.ReadFile(filepath.Join(f.app.codexRunCopyHome("side"), "rules", "default.rules")); err != nil || string(got) != "the account's\n" {
+		t.Errorf("the rules of the copy are %q, %v", got, err)
+	}
 }
 
 func TestCodexPlaceholderKeepsWhatCodexSaved(t *testing.T) {

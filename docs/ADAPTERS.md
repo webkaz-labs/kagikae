@@ -2324,9 +2324,9 @@ else that decides how Codex runs is a link to what a direct launch on `.shared-r
   every launch treats it as missing, so a shared directory that appears later, or is shared
   again, is used.
 - When a link in `.shared-run` leads to a shared item that is gone, maybe for a moment, kae
-  leaves it, because the running Codex reads the item there once it is back. The copy leads to the
-  same place, so neither can save an approval rule while a shared `rules` is gone. The next direct
-  launch removes the link.
+  leaves it, because the running Codex reads the item there once it is back. The copy leads to
+  that link, so neither can save an approval rule while a shared `rules` is gone. The next direct
+  launch removes the link, and the copy then reads what the account has in its place.
 - `environments.toml`, `hooks.json` and `.env`, which Codex reads from its home and no launch
   shares, are linked to `.shared-run` only when the account has them there. The directories
   `agents` and `plugins` always are; kae creates them there when they are missing.

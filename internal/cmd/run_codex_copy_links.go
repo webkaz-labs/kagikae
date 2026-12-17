@@ -113,9 +113,8 @@ func (app *App) codexRunCopyTargets(ctx context.Context, loginRoot *os.Root, log
 			return nil, errf(constants.ExitUnsafeRefused, "%s still leads to the shared one, which shared_denylist_extra now keeps apart. Quit every Codex of this account, then start one again", targets[item.name])
 		}
 		// The shared one is gone, maybe for a moment. The Codex on login still reads it
-		// through this link, so the link stays and the copy leads to the same place.
+		// through this link, so the link stays and the copy reads through it too.
 		if dest == sharedDestLink {
-			targets[item.name] = filepath.Join(shared, item.name)
 			continue
 		}
 		if item.dir && dest != sharedDestPlaceholder {

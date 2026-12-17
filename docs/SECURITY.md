@@ -1078,18 +1078,29 @@ The Desktop Luna trials (`codex exec` in `desktop/internal/topic`) follow the
 same rule without that guard: the guard is a mode of the kae binary and holds
 kae's leases, and the Desktop module has neither. Desktop cannot tell whether
 the process is renewing, so it assumes it may be. When the 85-second deadline
-passes or the user cancels generation, the request reports the outcome at once
-and Desktop sends the process no signal. The process reads its prompt from a
-file and writes its output to files rather than pipes, so it does not depend
-on the app staying open, and it runs in its own process group. A process that
-has not exited 50 seconds after the deadline (the 45 seconds Codex gives the
-provider plus five) is killed with its group: a renewal begun before the
-deadline cannot be unanswered then. The private work directory stays while the
-process runs. One such process runs at a time, because a second client would
-renew with the refresh token the first may have just replaced; a later request
-waits for the earlier process to exit, within its own deadline. Quitting the
-app leaves the process to end on its own. Nothing then enforces the 50 seconds,
-and its temporary directory stays until the system clears it.
+passes or the user cancels, the request reports the outcome at once and Desktop
+sends the process no signal. Generation goes on in the background and can use
+quota. The process reads its prompt from an unlinked file and writes to
+unlinked files rather than pipes, so it does not depend on the app staying
+open, and it runs in its own process group. It is killed with its group only
+five minutes after it started, the limit the kae guard uses, which is far
+past the 45 seconds Codex gives the provider. A root-module test keeps the
+limit and the answer time equal to the CLI's values. A renewal that begins
+close to that limit, or a retry after a failed answer, can still be cut. The
+private work directory stays while the process runs, and the next trial
+removes work directories that earlier runs left for over 15 minutes.
+One process runs at a time inside the running app, because a second client
+would renew with the refresh token the first may have just replaced; a later
+request waits for the earlier process to exit, within its own deadline, and can
+time out while it waits. The limit is per app process: after the app quits and
+starts again, a new trial can run beside a process the earlier app left, and
+nothing enforces the five minutes for it.
+
+The guarded Luna trial is different: its sandbox denies writes to the login
+file, so waiting does not let a renewal be saved, and a renewal that begins
+there loses the login. It exists only in a build that links the verified
+guard digest, never in the regular app. Use it only with a login that is not
+about to expire.
 
 These limits do not cover every loss. A shared server still running a turn
 after that minute is killed, whether or not the turn is renewing the login.

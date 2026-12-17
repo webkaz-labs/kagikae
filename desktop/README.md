@@ -1761,10 +1761,12 @@ Select **GPT-6 Luna** and request an **AI task label**. The app sends the
 fictional operation types and generated ordinals through Codex. The on-device
 model is the initial selection. The Luna request deadline is 85 seconds,
 including Codex startup. Use **Cancel task label generation** beside the request
-control to stop generation and keep the selected model. Cancelling or timing out
-takes effect at once, but Codex is left to finish for up to 50 more seconds so
-that a login renewal in flight is saved ([why](../docs/SECURITY.md#concurrency));
-a new request waits for it.
+control to stop waiting and keep the selected model. Cancelling or timing out
+takes effect at once, but generation goes on in the background and can use
+quota: Codex is left to finish, for up to five minutes from the start of the
+request, so that a login renewal in flight is saved
+([why](../docs/SECURITY.md#concurrency)). A new request waits for it and can
+time out while it waits. After the app quits, nothing enforces the five minutes.
 
 ### 日本語
 
@@ -1816,7 +1818,7 @@ AI 作業名は記録された実行状態や結果を書き換えません。�
 Codex に保存済みのファイル型の ChatGPT ログインで GPT-6 Luna を試すには、架空のタイムラインを
 `--activity-demo --luna-codex /absolute/path/to/codex` で起動します。初期選択は「端末内」です。
 「GPT-6 Luna」を選んで「AI 作業名」を押すと、架空の操作の種類と連番を Codex 経由で送信します。
-Codex の起動を含め、Luna の応答は最長 85 秒待ちます。「作業名の生成を中止」で、モデルの選択を保ったまま生成を中止できます。中止や時間切れは画面にすぐ反映されますが、ログインの更新を途中で切らないよう、Codex は最長 50 秒の間終わるまで残します。その間の新しい要求は終了を待ちます。
+Codex の起動を含め、Luna の応答は最長 85 秒待ちます。「作業名の生成を中止」で、モデルの選択を保ったまま待つのをやめられます。中止や時間切れは画面にすぐ反映されますが、生成は裏で続き、利用枠を使うことがあります。ログインの更新を途中で切らないよう、Codex は要求の開始から最長 5 分、終わるまで残します。その間の新しい要求は終了を待つため、待つ間に時間切れになることがあります。アプリの終了後は、この 5 分の上限は効きません。
 
 ### Build the optional Apple helper
 
@@ -1954,7 +1956,11 @@ into the executable. In standalone `--activity-current` mode, pass
 the absolute paths of the matching verified artifacts. Open it from the
 current authenticated Codex task. The on-device model starts selected.
 With **GPT-6 Luna** selected, **Generate AI operation summary** sends the
-recent operation types and generated ordinals via Codex.
+recent operation types and generated ordinals via Codex. This pilot cannot
+save a login renewal: the guard makes the login read-only, so use it only with
+a login that is not about to expire, and see the
+[concurrency notes](../docs/SECURITY.md#concurrency) for what stays running
+after a cancel.
 
 With the verified guard and catalog paths and the reviewed binary SHA-256
 already set as shell variables, build into a new output directory:
@@ -2034,6 +2040,7 @@ Luna の隔離試用には、検証済みガードのハッシュを埋め込ん
 `--activity-current-luna-codex` と `--activity-current-luna-catalog` に
 対応する検証済みファイルの絶対パスを渡します。初期選択は端末内モデルです。
 「GPT-6 Luna」を選び「AI で操作を要約」を押すと、最近の操作の種類と連番を Codex 経由で送ります。
+この試用ではログインを読み取り専用にするため、ログインの更新を保存できません。期限が近くないログインでだけ使ってください。中止後に残る処理は[同時実行の注記](../docs/SECURITY.md#concurrency)を参照してください。
 検証済みのハッシュとファイルのパスをシェル変数に設定して、上のビルド・起動コマンドを使います。
 
 記録は端末内のメモリだけに保持し、[保存記録の保持上限](../docs/SECURITY.md#current-codex-saved-event-trial)を適用します。

@@ -16,8 +16,10 @@
   `chatgpt_app`.
 - Canceling or timing out an AI task label in the Desktop Luna trials no longer
   ends Codex in the middle of a login renewal, which could sign the account out.
-  The trial reports at once, and Codex gets up to 50 more seconds to finish. A
-  second request waits for it.
+  The trial reports at once, but generation goes on in the background and can use
+  quota: Codex gets up to five minutes from the start of the request to finish,
+  and a second request waits for it. After the app quits, nothing enforces that
+  limit. The guarded Luna pilot still cannot save a renewal.
 - A codex capture no longer replaces a saved login that can be renewed with one that
   has no refresh token. It exits `10` and keeps the saved login.
 - The note after Ctrl-C in `kae relogin --watch` says that Codex usually finishes

@@ -706,7 +706,7 @@ func (app *App) resolveCodexItem(ctx context.Context, root *os.Root, home string
 	}
 	// The history items are created empty so that new threads are shared.
 	if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
-		if err := sharedRoot.Mkdir(item.name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		if err := createCodexItemDir(sharedRoot, item.name); err != nil {
 			return fail(err)
 		}
 		_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)

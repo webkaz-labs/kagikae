@@ -97,7 +97,9 @@ func (app *App) runCodexOnCopy(ctx context.Context, opts commonOpts, target runT
 	}
 	// The login watch replaces the copy only while someone holds this.
 	var client *lock.Lock
-	err := retryFor(ctx, codexRunCopyClientWait, lock.ErrBusy, func() (err error) {
+	waiting, cancel := context.WithTimeout(ctx, codexRunCopyClientWait)
+	defer cancel()
+	err := retryWhile(waiting, lock.ErrBusy, func() (err error) {
 		client, err = lock.AcquireShared(app.Paths.LocksDir(), codexRunCopyClientsLock(target.Account))
 		return err
 	})
@@ -187,7 +189,7 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 	login := app.codexSharedHomeAt(data, account)
 	// The launch that has the login creates this directory after it took the lock.
 	var loginRoot *os.Root
-	err = retryFor(waiting, codexRunCopyWait, fs.ErrNotExist, func() (err error) {
+	err = retryWhile(waiting, fs.ErrNotExist, func() (err error) {
 		loginRoot, err = open(login, openCodexDir)
 		return err
 	})
@@ -217,11 +219,9 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 	return home, source, expires, nil
 }
 
-// retryFor calls try until it returns something else than transient, for at most
-// limit, and returns the last result.
-func retryFor(ctx context.Context, limit time.Duration, transient error, try func() error) error {
-	ctx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
+// retryWhile calls try until it returns something else than transient or ctx ends,
+// and returns the last result.
+func retryWhile(ctx context.Context, transient error, try func() error) error {
 	for {
 		err := try()
 		if !errors.Is(err, transient) {

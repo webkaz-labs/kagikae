@@ -1937,7 +1937,7 @@ credential it holds, and a mislabelled token is undetectable afterwards
 history holds a record of the requested conversation ([CLI.md](CLI.md)
 § Resume a conversation under another account). This read surface was
 [approved](ROADMAP.md#approval--external-conversation-resume-2026-12-10)
-on 2026-12-10 and is limited to path existence:
+on 2026-12-10 and is limited to path existence, except for the last but one item:
 
 - The conversation ID must be a UUID before it forms a path. Codex IDs are
   lowercased.
@@ -1966,6 +1966,15 @@ on 2026-12-10 and is limited to path existence:
   symlink below `sessions`, stops after 100,000 entries and opens no file.
   Archived threads are not looked for.
 - A record that is not a regular file gives `unknown` for both tools.
+- Claude's `account_choice`
+  ([approved](ROADMAP.md#approval--claude-conversation-account-binding-2026-12-14)
+  on 2026-12-14) reads more than existence, and only when the record is
+  `present`: the owner line of that transcript, the saved identity of the target
+  account, the real home's and the account's private `.claude.json` with its
+  inheritance record, and the saved identity of every registered Claude account
+  when the resume may stop. The limits of § Claude conversation owner and
+  account-move approvals hold; it reports account labels, whether the pair
+  crosses organizations and the approval command.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.
 

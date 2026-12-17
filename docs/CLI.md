@@ -1453,13 +1453,14 @@ The observed resume across organizations offered no persistent approval, while
 the real home holds one for a pair across organizations; what separates the
 two is not settled
 ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
-`kae run --resume` does not check this before launching.
+`kae run --resume` does not check this before launching; its preview reports it
+as `account_choice`.
 
 Add `--dry-run --json` to inspect the resume target and route from a registered
-account's snapshot metadata without opening the provider, reading credential
-contents, or preparing the target store. The schema-version-1 object contains
+account's snapshot metadata and saved identity without opening the provider, reading
+credential contents, or preparing the target store. The schema-version-1 object contains
 `ok`, `dry_run`, `tool`, `account`, `route`, `conversation_id`, `no_prompt`,
-`conversation_store` and `conversation_record`.
+`conversation_store` and `conversation_record`, and for Claude `account_choice`.
 The route is `shared-config` for Claude and `direct` or `terminal-local` for
 Codex. The preview shows the requested route.
 
@@ -1473,6 +1474,23 @@ When the record is `unknown`, the store is the best available estimate. The
 check tests path existence only and opens no record; which paths it reads and
 when each answer applies are in [SECURITY.md](SECURITY.md) § Resume record
 lookup. `present` does not prove that the client can open the record.
+
+`account_choice` is whether the resume may stop at Claude's account choice:
+
+- `stop`: `possible` when the conversation started as another account and the
+  launch would see no approval for the move; `none` when it started as this
+  account or the move is approved; `unknown` when kae cannot tell. It is
+  `unknown` for a `conversation_record` other than `present`, a conversation
+  that records no account sign-in as its owner, an account whose saved login
+  names no organization, and approvals kae cannot read in the form it knows.
+- `pairs` and `approve_command`: as in the switch report
+  (§ `kae use ... --json` (the switch report)), with one pair at most. The
+  command writes the real home's approvals, which the launch inherits
+  (§ kae approve Semantics).
+
+The approvals are those of the account's private configuration after the launch
+inherits the real home's, computed without writing it. Human output says when the
+stop is `possible` or `unknown`. The answer changes no exit code.
 Terminal compatibility and launch permissions are checked separately when
 launching.
 

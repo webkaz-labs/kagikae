@@ -618,7 +618,7 @@ reaches each one:
 
 The ChatGPT app can run more than once, each copy with its own home: a ChatGPT app 26.1212.32238
 started with `CODEX_HOME`, `CODEX_ELECTRON_USER_DATA_PATH` and `--user-data-dir` uses
-that Codex home and that browser data, beside the regular one ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by
+that Codex home and that browser data, beside the shared one ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by
 kae). `kae app` relies on it ([CLI.md](CLI.md) § kae app Semantics). macOS answers the
 bundle id for all copies together, so kae quits and relaunches none while one it
 started is running.

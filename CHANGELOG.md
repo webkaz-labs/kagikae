@@ -3,13 +3,13 @@
 ## Unreleased
 
 - `kae app open codex <account>` opens the ChatGPT app with another saved codex
-  account beside the regular one (macOS). The app gets a copy of the saved login
+  account beside the shared one (macOS). The app gets a copy of the saved login
   without its refresh token, so no browser approval is needed, and keeps its own
   conversations and settings. `kae relogin --watch` and the automatic job keep the
   copy of an open app current when they can renew the account's shared-config login;
   otherwise `kae app open` names the deadline and the commands. `kae app list` shows
   these apps, `kae app rm codex <account>` deletes one with its conversations on this Mac, and `kae app open codex`
-  opens the regular app, which the Dock may not do while another one runs. While such
+  opens the shared app, the one on the real Codex home, which the Dock may not do while another one runs, or brings it to the front. While such
   an app runs, `kae use`, `kae add` and `kae rollback` neither quit nor relaunch
   ChatGPT and warn instead. `kae account rm` refuses an account that has an app, a
   codex command typed in a terminal inside such an app exits `10`, and `kae doctor` reports

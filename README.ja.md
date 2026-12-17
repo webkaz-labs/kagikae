@@ -277,7 +277,7 @@ kae env set claude ci ANTHROPIC_API_KEY
 kae run --env claude ci -- claude -p "review this"
 ```
 
-macOS では、`kae app open codex side` で、普段の ChatGPT アプリとは別に `side` のアプリを開けます。会話履歴と
+macOS では、`kae app open codex side` で、共通の ChatGPT アプリとは別に `side` のアプリを開けます。会話履歴と
 設定はアプリごとに分かれます。使い方は[利用ガイド](docs/GUIDE.ja.md#別アカウントの-chatgpt-アプリを開く)にあります。
 
 共有モードの `run` は子プロセスの実行中、そのツールの共有ストアをロックします。

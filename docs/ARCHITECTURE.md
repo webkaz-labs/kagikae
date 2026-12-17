@@ -608,8 +608,8 @@ included, and take no tool lock, so they do not wait for a Codex renewal. The lo
 watch takes it inside the renewal lease and skips the app when it is busy. Account removal and
 rename take it after the tool and config locks, and rename takes both names' locks in
 name order. Codex's own login locks come inside it. `kae app open codex` without an
-account holds `codex-app`, so two of them cannot both start a regular app. `kae use` and the other
-commands that quit and relaunch the regular app only look at the per-account locks: a held one
+account holds `codex-app`, so two of them cannot both start a shared app. `kae use` and the other
+commands that quit and relaunch the shared app only look at the per-account locks: a held one
 counts as a running app, because an app writes its own lock some time after it was started.
 They neither wait for such a lock nor keep it.
 

@@ -580,9 +580,9 @@ the terminal session once the turn ends, then run
    **While a ChatGPT app that `kae app open` started is running, kae sends neither the
    quit nor the open**, because macOS addresses both by bundle id and either could
    reach that app. It asks nothing, warns, and names the way by hand: quit the
-   regular app, then `kae app open codex`. kae checks this when it plans the step,
+   shared ChatGPT app, then `kae app open codex`. kae checks this when it plans the step,
    again after the consent, and again between the quit and the relaunch; in the last
-   case the regular app stays closed and the warning says so. An app kae cannot tell
+   case the shared app stays closed and the warning says so. An app kae cannot tell
    about counts as running (§ kae app Semantics), and so does one that another kae
    command is opening, removing or giving a login, which kae tells without waiting for it.
 6. **Sessions.** When a switch changes codex's account, kae counts the codex
@@ -2298,8 +2298,9 @@ place of `--current` when given; `--json` and `--format` left out, and `--pick`,
 
 ## kae app Semantics
 
-`kae app` runs the ChatGPT desktop app with a saved codex account beside the regular
-app, each with its own login, conversations and settings. It works on macOS
+`kae app` runs the ChatGPT desktop app with a saved codex account beside the **shared
+ChatGPT app**, the one on the real Codex home, whose account `kae use` changes. Each has its
+own login, conversations and settings. It works on macOS
 only: elsewhere every form exits `5`. The one tool is `codex`; another tool exits
 `5` too. kae never quits an app here.
 
@@ -2347,7 +2348,7 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   An open app keeps the settings it started with. These do not count as a change:
   - comments, spacing, the order of settings, and the settings left out of the copy;
   - `BROWSER_USE_CODEX_APP_VERSION` of the `node_repl` server and a project's
-    `trust_level = "trusted"`, added or removed: the regular app and other tools rewrite them
+    `trust_level = "trusted"`, added or removed: the shared app and other tools rewrite them
     on their own. They reach the app with the next copy that another change causes.
 
   So deleting a project's `trusted` line does not stop the app from trusting it until that
@@ -2374,7 +2375,7 @@ Computer Use in one of two open ChatGPT apps can act through the other and leave
 update is waiting can quit the other too. kae does not see such an update: finish the work in
 both before quitting one or updating. The first open adds that the app has its own history and permissions, such
 as controlling the Mac, and to open the app again with `kae app open` after an app update.
-ChatGPT reopening by itself after an update can do so with the regular account
+ChatGPT reopening by itself after an update can do so with the shared app's account
 (openai/codex#63039 reports it on Windows); in the one update
 [seen on macOS](ACCEPTANCE.md#finished-commands-on-the-real-app-2026-12-17) neither app reopened.
 
@@ -2405,23 +2406,52 @@ every new login is one kae cannot tell apart from them, and nothing renews it
 automatically: the warning then says that the commands are needed each time a login
 expires. The same holds in the last state of the table.
 
-### Open the regular app
+### Open the shared app
 
 `kae app open codex` without an account opens the app on the real Codex home. It
 exists because macOS answers an ordinary open, `open -b` and, as expected but not
 observed, the Dock, with the app that already runs, even when that is one kae
 started. While none of kae's apps runs, this is that ordinary open. While one runs, kae
 asks macOS for the process IDs of the open ChatGPT apps and starts another copy only
-when every one of them is an app kae started. When the regular app is already open kae
-starts nothing and says to switch to its window. When it cannot tell, kae opens
+when every one of them is an app kae started. When it cannot tell, kae opens
 nothing and exits `10`; while another kae command is opening or removing one of its apps it
 exits `4`.
+
+When the shared app is open beside one kae started, kae starts nothing and brings the shared
+app's window to the front. It does so only when exactly one open copy is not an app kae
+started, and it reads that process's start time before and after, so that a process ID that
+changed hands is not reported as the app. kae says the app is in front only after macOS
+names that process as the frontmost one. Otherwise it says to switch to the window
+yourself. A window that is closed or minimized to the Dock can stay so, because macOS is
+asked to activate the app and not to open it again. No Accessibility or Automation
+permission is needed ([SECURITY.md](SECURITY.md) § Resident processes).
 
 ### List and remove
 
 `kae app list` shows each app home: whether the app is open, its login (`copy`,
 `expired`, `missing` after a sign-out, `own_login` for one made inside the app), the
-time until which a copy works, and the size on disk.
+time until which a copy works, and the size on disk. `--no-size` leaves the size out, for a
+caller that reads the list often: the size takes a walk of every file in each app home.
+
+It also shows the shared app: whether it is open and which account it uses. No interface
+tells kae which login a running app holds, so the account is named only when all of this
+holds, and is **unconfirmed** otherwise:
+
+- the recorded global selection of codex is a shared one (`global_selection` of
+  `kae ls account`), because under global isolated mode the selected account is not the one
+  in the real Codex home;
+- the login in the real Codex home is that account's: the same user and workspace as the
+  login of the last switch to it or, without a record of one, as its saved login;
+- macOS says whether the app is open; and
+- for an open app, the process started after the last switch of codex, which kae recorded.
+
+An app that was open before that switch can still use the previous account: `kae use`
+leaves the app alone while an app kae opened runs, with `--no-restart`, or when the quit is
+declined or fails. The report marks that case. Quit the app and open it again to use the
+selected account. A switch to the account that was already selected counts as a switch
+here, so the mark can appear on an app that is right. kae does not see a login that was
+changed outside kae and changed back, nor an app that started in the moment a switch was
+writing the login.
 
 `kae app rm codex <account>` deletes the app home with the conversations the app
 kept on this Mac. It asks first; without a terminal it needs `--yes`, otherwise
@@ -2454,9 +2484,9 @@ caller decides by it and not by the text of a message:
 
 | `already_running` | `opened` | Meaning |
 |---|---|---|
-| `false` | `true` | the app was started, or, for the regular app, macOS did not say whether it was open already and was asked to open it |
-| `true` | `true` | the app was open already, and macOS was asked to show its window |
-| `true` | `false` | the regular app is open beside one kae started, where an open could show the wrong one: kae did nothing, and the first entry of `warnings` says to switch to its window |
+| `false` | `true` | the app was started, or, for the shared app, macOS did not say whether it was open already and was asked to open it |
+| `true` | `true` | the app was open already, and macOS was asked to show its window; for the shared app beside one kae started, macOS then named it as the frontmost app |
+| `true` | `false` | the shared app is open beside one kae started, and kae could not bring its window to the front: the first entry of `warnings` says to switch to it |
 
 An open that fails, or that kae refuses, is an error report and not one of these. `kae app list` reports `apps`, and leaves
 out one whose removal is unfinished, which the text output and `kae doctor` name.

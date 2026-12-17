@@ -1553,6 +1553,12 @@ saved login has expired.
 Signing out in the app deletes the copy only and sends no revocation to the server. kae
 does not quit the app on its own.
 
+**Approved (2026-12-17):** the menu-bar app opens them from a speech-bubble icon beside each
+codex account's name, and the codex heading carries 「共通の ChatGPT（今は main）」 for the app on
+the real Codex home. With two open, the app shows the notes and blocks nothing. Pressing the
+shared one always brings it to the front, which kae gained for it. Deleting an app home stays a
+CLI command ([desktop/DESIGN.md](../desktop/DESIGN.md) § ChatGPT apps in the overview).
+
 ### ChatGPT apps of other codex accounts
 
 The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order:
@@ -1560,9 +1566,10 @@ The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order
 1. Record on the real app what
    [ACCEPTANCE.md](ACCEPTANCE.md) § Finished commands on the real app lists as not yet
    observed. Opening both apps and quitting one are recorded there.
-2. Add the action to the menu-bar app. `kae app list --json` leaves out an app whose removal
-   is unfinished; `kae doctor` reports it, which the menu-bar app does not read, so decide there
-   whether to show it.
+2. Check the menu-bar app on the real app: the shared app coming to the front beside another,
+   also when its window is minimized or closed, and the account it shows after a switch.
+   `kae app list --json` leaves out an app whose removal is unfinished, and the menu-bar app
+   does not show one; `kae doctor` reports it.
 
 ### Approval — external conversation resume (2026-12-10)
 

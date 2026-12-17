@@ -1234,6 +1234,15 @@ with `open` and never quits one.
   as the app. kae reads no argv or environment of it. A link or a directory kae cannot read counts as a
   running app, and for `kae use` so does an app whose lock another kae command holds. The process ID is used for nothing
   but this and the comparison with the process IDs macOS lists for the bundle id.
+- `kae app open codex` brings the shared app to the front when it is open beside one kae
+  started. That is the one act kae takes on an app by process ID, and it is limited to
+  activation: no quit, input, window control or signal. The ID must be the only one macOS lists for the
+  bundle id that is not an app kae started, must belong to the user, and must have the same
+  start time before and after. The fixed script takes the running application for that ID,
+  compares its bundle id itself, and asks that object to activate, so a process that took the ID
+  from another program is never activated. `NSRunningApplication` needs neither the
+  Accessibility nor the Automation permission; kae asks for none, and does not fall back to
+  a way that would.
 - The login in an app home is a copy without a refresh token
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies of the ChatGPT app), a
   file of mode `0600`. The access token in it is live until it expires, as in the
@@ -1968,5 +1977,5 @@ on 2026-12-10 and is limited to path existence:
 | `codex app-server daemon restart` | restart codex's managed daemon after a switch changed the account it holds | argv and environment from the adapter; `CODEX_HOME` set to the switched home, never inherited; no credential in argv or environment (§ Resident processes) |
 | `codex app-server daemon version` | `doctor resident_drift`: read the managed daemon's reported status and socket path; enabled by default, as the local acceptance observed that it starts no daemon and answers with IP traffic denied | `CODEX_HOME` set to the real home, never inherited; 5 s deadline; only `status` and `socketPath` are read from its output, and neither is printed (§ Resident processes) |
 | `lsof` (macOS) | count the codex terminals a switch leaves: the open file paths and the working directory of at most 64 processes named `codex` | `/usr/sbin/lsof` with PIDs only in argv; two-second deadline and 1 MiB of output; the paths hold thread IDs and project directories, stay in memory and are never printed (§ Process list) |
-| `osascript` (macOS) | ask whether the ChatGPT app is running, and which copies; quit it with consent | fixed script per allowlisted bundle id. A second fixed script lists the process IDs of the copies of the app that run (`NSRunningApplication`), read only by `kae app open`; any other answer means kae cannot tell. For the first, with exit 0, stdout `true` means running, and `false` or `absent` (the app is not installed) not running; anything else means kae cannot tell, and it then acts on nothing; stderr is localized, so the only things read from it are the Apple Events error numbers `-1743` (automation not permitted) and `-1712` (the quit request timed out; kae keeps waiting) (§ Resident processes) |
+| `osascript` (macOS) | ask whether the ChatGPT app is running, and which copies; bring one to the front; quit it with consent | fixed script per allowlisted bundle id. A second fixed script lists the process IDs of the copies of the app that run (`NSRunningApplication`), read by `kae app open` and `kae app list`; any other answer means kae cannot tell. A third brings one copy, named by process ID, to the front for `kae app open codex` and prints whether macOS then names it as the frontmost app. For the first, with exit 0, stdout `true` means running, and `false` or `absent` (the app is not installed) not running; anything else means kae cannot tell, and it then acts on nothing; stderr is localized, so the only things read from it are the Apple Events error numbers `-1743` (automation not permitted) and `-1712` (the quit request timed out; kae keeps waiting) (§ Resident processes) |
 | `open -b` (macOS) | relaunch the ChatGPT app after its quit was observed; open it for `kae app open`, with `-n` for another copy | allowlisted bundle id only, through `runner.Launch`; for an app home, `--env` and `--args` carry its two paths and the revocation address, no credential (§ Resident processes) |

@@ -6928,8 +6928,25 @@ Not yet observed: whether quitting the regular app while an update is waiting qu
 opened too; whether the app writes a bundled marketplace again; whether dot's
 permission stays with a place; the renewal replacing the copy of an open app, with the watch and
 after a re-login; sign-out inside the app; `kae app rm`; the refusal in a terminal inside the app;
-an update that restarts the app by itself; and `kae use` with such an app open.
+an update that restarts the app by itself; `kae app open codex` bringing the regular app to the
+front while both are open; and `kae use` with such an app open.
 [ROADMAP.md](ROADMAP.md) § ChatGPT apps of other codex accounts tracks them.
+
+### Bringing one of two copies to the front — fixture app (2026-12-17)
+
+On macOS 27.2.1, two processes of a small fixture app with one bundle id ran side by side, with
+a terminal in front. `osascript`, started from a command line outside both, took the
+`NSRunningApplication` of one process ID and activated it.
+
+- In four tries, alternating between the two, the named process was the frontmost app
+  94 to 109 ms later. Activating the terminal's own process brought it back.
+- No permission dialog appeared. A bundle id that did not match, and a process ID that did not
+  exist, activated nothing.
+- `launchDate` was empty for the two processes, which had been started directly, so kae reads
+  the start time from the kernel.
+
+The ChatGPT app was not used. Not tried: a window minimized to the Dock, an app with every
+window closed, another Space or a full-screen app.
 
 ## codex resident processes — local acceptance (2026-10-06)
 

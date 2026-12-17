@@ -126,7 +126,8 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | managed daemon | 管理デーモン | 確定 | GUIDE.ja.md が既に使っている。文書の初出は「管理デーモン（`codex app-server daemon`）」と併記する。端末の出力では併記しない（手動手順を示す警告では、そのコマンドが名前を示す） |
 | ChatGPT desktop app | ChatGPT アプリ | 確定 | GUIDE.ja.md が既に使っている。製品名 ChatGPT は訳さない |
 | the ChatGPT app of codex/side / app home | codex/side の ChatGPT アプリ | 提案 | `kae app` が開くアプリとその置き場所。app home は出力に出さない |
-| the regular ChatGPT app | 普段の ChatGPT アプリ | 提案 | 実ホームの Codex のログインで動くアプリ。`kae app` が開くアプリと区別するときだけ「普段の」を付ける |
+| the shared ChatGPT app | 共通の ChatGPT アプリ | 決定 | 実ホームの Codex のログインで動き、共有モードの `kae use` に合わせて使うアプリ。画面では「共通の ChatGPT（今は main）」、アカウントを確かめられないときは「共通の ChatGPT（未確認）」（2026-12-17 に人が決めた）。`kae app` が開くアプリと区別するときだけ「共通の」を付ける。「共有設定」とは別の語 |
+| side's own ChatGPT | side 専用の ChatGPT | 決定 | Desktop の行のアイコンの名前。「共通の」と対にする |
 | login copy | ログインの写し | 提案 | `kae app` がアプリに渡す、リフレッシュトークンのない写し。スナップショット（保存コピー）と混ぜない |
 
 ### 型と記号

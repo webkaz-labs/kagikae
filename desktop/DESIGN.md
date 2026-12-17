@@ -889,6 +889,37 @@ the separate resident CLI watch supplies data. The module's README owns commands
 preference storage and operational limits. The next slices follow
 [the native management sequence](../docs/ROADMAP.md#native-management-sequence).
 
+## ChatGPT apps in the overview
+
+With a connected CLI on macOS, the overview opens the ChatGPT apps of
+[`kae app`](../docs/CLI.md#kae-app-semantics). A person chose the place and the words
+on 2026-12-17.
+
+- Each codex row has a small speech bubble directly after the account name. It opens
+  that account's own app, always the same one: after a switch the row does not turn to the
+  shared app, whose history is another. While the app is open the bubble takes the
+  success color and the word 「開いています」 (Open) stands beside it, so the state does not rest
+  on color.
+- The codex heading carries the shared app: 「共通の ChatGPT（今は main）」
+  (Shared ChatGPT (now main)). The account comes from the CLI's report and never from
+  the selected row. Without one the heading says 「（未確認）」 (unconfirmed) in the warning color.
+- Meters, reset times and row height stay as they are without the bubble. A long name
+  gives way first. Rows of other tools do not change.
+- The bubble is a control of its own outside the row's details button, at least 24 points
+  high. Its place is computed in the frame that draws it, so it never shows beside an old
+  position after the list opens or a name changes. Tab reaches it after its row, and its
+  accessible name carries the account and what a press does.
+- Notes stand under the codex heading: one when the shared app was open before the
+  last switch, and two while more than one app is open. They block nothing.
+- A press runs `kae app open` once; the controls of these apps wait for it. Exit `3` opens the
+  re-login guide of that account, as the row's key does. Another failure, and a shared app
+  that could not be brought to the front, show one line under the heading until the next press
+  or until the overview closes.
+- The state is read with `kae app list --no-size` when the overview appears, every 30 seconds while
+  it is visible, after a press and after a switch. A hidden overview reads nothing. A failed
+  read shows neither an open app nor an account.
+- Deleting an app home stays a CLI command.
+
 ## Operation navigation and feedback
 
 The overview labels updates by their current data source. Settings opens the

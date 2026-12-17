@@ -324,18 +324,16 @@ func TestCodexOnCopyOutlivesTheHolder(t *testing.T) {
 	f := newCodexCopyFixture(t)
 	holder := holdLock(t, f.app, codexSharedRunLockName("side"))
 	renewed := f.loginFor("side", 3*time.Hour)
-	seen := f.run(t, func() {
+	var seen func(string) map[string][]string
+	meanwhile := func() {
 		holder.Release()
 		for home, want := range map[runner.CodexConnectionScope]int{f.app.codexConnectionScope("side"): 0, f.app.codexRunCopyScope("side"): 1} {
 			if found, err := runner.ObserveCodexConnections(home, 0); err != nil || len(found) != want {
 				t.Errorf("%s has the connections %+v, %v", home.Home, found, err)
 			}
 		}
-		code, stdout, stderr := captureBoth(t, func() int {
-			return f.app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatText}, "side", 0, "")
-		})
-		if code != 0 || strings.Count(stdout, constants.RunConnectionDirect) != 1 {
-			t.Errorf("connection status exits %d: %s", code, stdout+stderr)
+		if code := f.app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatText}, "side", 0, ""); code != 0 {
+			t.Errorf("connection status exits %d", code)
 		}
 		target, err := f.app.resolveReloginTarget(t.Context(), constants.ToolCodex, "side", constants.ReloginScopeSharedRun)
 		if err != nil {
@@ -351,7 +349,14 @@ func TestCodexOnCopyOutlivesTheHolder(t *testing.T) {
 		next.Release()
 		writeFile(t, f.store("side"), string(renewed))
 		f.app.replaceCodexRunCopies(t.Context(), nil)
-	}, "side")
+	}
+	_, stdout, _ := captureBoth(t, func() int {
+		seen = f.run(t, meanwhile, "side")
+		return 0
+	})
+	if strings.Count(stdout, constants.RunConnectionDirect) != 1 {
+		t.Errorf("connection status lists %s", stdout)
+	}
 	if got := seen("last")["side"]; len(got) != 1 || got[0] != runCopyOf(renewed, "side") {
 		t.Error("the running Codex did not see the renewed login")
 	}
@@ -789,7 +794,8 @@ func TestCodexTUIFallsBackToACopy(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, required %v", tc.name, required), func(t *testing.T) {
 				f := newCodexCopyFixture(t)
 				t.Setenv("PEERS", "1")
-				tc.beside(t, f, func() {
+				var started int
+				launch := func() int {
 					before := f.started(t)
 					writeFile(t, filepath.Join(f.seen, "go"), "")
 					lifecycle, err := f.app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
@@ -797,18 +803,23 @@ func TestCodexTUIFallsBackToACopy(t *testing.T) {
 						t.Fatal(err)
 					}
 					defer releaseLocks(lifecycle)
-					code, _, stderr := captureBoth(t, func() int {
-						return f.app.runCodexTUI(t.Context(), commonOpts{Format: formatText}, runTarget{Tool: constants.ToolCodex, Account: "side"}, lifecycle,
-							codexTUILaunch{binary: "codex", terminal: true, required: required}, []string{"codex", "hi"})
-					})
-					want, says, starts := constants.ExitOK, "runs on a copy of its login", 1
-					if required {
-						want, says, starts = constants.ExitLockBusy, tc.reason, 0
-					}
-					if code != want || f.started(t)-before != starts || !strings.Contains(stderr, says) {
-						t.Errorf("exit %d, %d started: %s", code, f.started(t)-before, stderr)
-					}
+					code := f.app.runCodexTUI(t.Context(), commonOpts{Format: formatText}, runTarget{Tool: constants.ToolCodex, Account: "side"}, lifecycle,
+						codexTUILaunch{binary: "codex", terminal: true, required: required}, []string{"codex", "hi"})
+					started = f.started(t) - before
+					return code
+				}
+				// Around the launch beside it too, which uses the standard streams.
+				code, _, stderr := captureBoth(t, func() (code int) {
+					tc.beside(t, f, func() { code = launch() })
+					return code
 				})
+				want, says, starts := constants.ExitOK, "runs on a copy of its login", 1
+				if required {
+					want, says, starts = constants.ExitLockBusy, tc.reason, 0
+				}
+				if code != want || started != starts || !strings.Contains(stderr, says) {
+					t.Errorf("exit %d, %d started: %s", code, started, stderr)
+				}
 			})
 		}
 	}

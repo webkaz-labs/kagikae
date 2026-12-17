@@ -244,7 +244,18 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 	normalOverview := mode.normalOverview()
 	display := app.quotaWatchDisplay(opts, mode.includeLocalUsage, normalOverview)
 	collector.replayManagedCodex = normalOverview
-	collector.reportLaunchCandidates = normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaLaunchCandidatesEnv) == "1"
+	launchCandidates := app.Env.Getenv(constants.QuotaLaunchCandidatesEnv)
+	launchChoices := launchCandidates == constants.QuotaLaunchCandidatesWithAccountChoice
+	collector.reportLaunchCandidates = normalOverview && opts.Format == formatJSON && (launchCandidates == "1" || launchChoices)
+	projectLaunch := func(report *quotaSnapshot) {
+		if !collector.reportLaunchCandidates {
+			return
+		}
+		collector.projectLaunchCandidates(report, app.Now().UTC())
+		if launchChoices {
+			report.LaunchCandidates.addClaudeCandidateChoices(ctx, app)
+		}
+	}
 	movePlaintext := normalOverview && opts.Format == formatJSON && app.Env.Getenv(constants.QuotaClaudePlaintextMoveEnv) == "1"
 	selectedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaSelectedCodexFileEnv) == "1"
 	managedCodexFile := normalOverview && app.Env.Getenv(constants.QuotaManagedCodexFileEnv) == "1"
@@ -360,9 +371,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				}
 			}
 		}
-		if collector.reportLaunchCandidates {
-			collector.projectLaunchCandidates(&report, app.Now().UTC())
-		}
+		projectLaunch(&report)
 		return report, nil
 	}
 	var project func() (quotaSnapshot, error)
@@ -391,9 +400,7 @@ func runQuotaWatchWithUsage(ctx context.Context, app *App, opts commonOpts, tick
 				if carryDiagnosis {
 					carryScheduledDiagnosis(scheduled, &report)
 				}
-				if collector.reportLaunchCandidates {
-					collector.projectLaunchCandidates(&report, app.Now().UTC())
-				}
+				projectLaunch(&report)
 			}
 			return report, err
 		}

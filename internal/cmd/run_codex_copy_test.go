@@ -869,7 +869,7 @@ func TestCodexOnCopyFindsTheConversationOfThePreview(t *testing.T) {
 	f := newCodexCopyFixture(t)
 	record := filepath.Join(codex.HistoryItem, "2026", "12", "17", "rollout-2026-12-17T10-00-00-"+thread+".jsonl")
 	writeFile(t, filepath.Join(f.app.codexSharedRunHome("side"), record), "{}\n")
-	if store, found := f.app.resumeRecord(constants.ToolCodex, "side", thread); store != constants.RunConversationStoreAccount || found != "present" {
+	if store, found, _ := f.app.resumeRecord(constants.ToolCodex, "side", thread); store != constants.RunConversationStoreAccount || found != "present" {
 		t.Fatalf("the preview says %s, %s", store, found)
 	}
 	f.hold(t, "side")

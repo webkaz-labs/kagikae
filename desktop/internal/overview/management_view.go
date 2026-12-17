@@ -910,12 +910,14 @@ func (a *App) managementProjectView(c *ui.Context) {
 						a.managementProjectEditing = false
 					}
 				}).Grow(1).MinWidth(0)
+				a.projectFolderControl(c)
 				a.readVisibleManagement(c, false)
 				read = a.projectReadControl(c)
 			})
 			if a.Project != "" && !absolutePath(a.Project) {
 				ui.Text(c, a.text("pathInvalid")).TextColor(t.Warning)
 			}
+			a.projectFolderNotice(c)
 		} else {
 			actionButton(c.Key("management-start-read"), "refresh", a.text("readManagement"), true).AlignSelf(ui.Start).Disabled(a.mutationRunning() || a.collectionBusy).OnClick(a.readManagement)
 		}
@@ -966,6 +968,9 @@ func (a *App) managementProjectView(c *ui.Context) {
 		if !found && (result.PinsState == "available" || result.PinsState == "partial") {
 			ui.Text(c, a.text("projectBindingAbsent")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
+		if !retained {
+			a.projectFolderReading(c, result)
+		}
 		a.projectPinPreviewView(c)
 	}
 	rows := make([]bindingRow, 0, len(result.Pins))
@@ -1005,15 +1010,7 @@ func (a *App) liveBindingRow(pin binding, selected bool) bindingRow {
 		row.state = storeUnrecorded
 	}
 	if !selected {
-		row.choose = func() {
-			a.setProject(pin.Directory)
-			a.managementProjectEditing = false
-			a.managementScroll = ui.ScrollState{}
-			a.managementFocusTarget = projectReadFocus
-			if a.canReadManagement() || a.managementLoading || a.mutationRunning() || a.collectionBusy {
-				a.managementFocusTarget = "project"
-			}
-		}
+		row.choose = func() { a.chooseProject(pin.Directory) }
 	}
 	return row
 }

@@ -521,8 +521,10 @@ is the safe direction.
   until the person chooses. Resuming a conversation under another account
   stops the same way, at startup. The stored approvals are upstream's, in the
   record [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions describes.
-  Kae has a reader of them and none of its commands uses it yet; the work
-  order is in [ROADMAP.md](ROADMAP.md) § Current work order.
+  Kae writes them with `kae approve claude`, and counts the open conversations
+  a global switch may stop before it switches and beside the accounts it lists
+  as switch candidates ([CLI.md](CLI.md) § kae use Semantics). What remains is
+  in [ROADMAP.md](ROADMAP.md) § Current work order.
 - For Codex clients connected to the eligible shared daemon, including ordinary
   launches, let the active turn finish under the previous account and reattach
   the same conversation in the same terminal when supported. Use the resume

@@ -42,6 +42,10 @@ type (
 		PinsState, PlacesState, KaeState string
 		retainedPinsAt, retainedPlacesAt time.Time
 		retainedKaeAt                    time.Time
+		// folderTools is what applies in a project with no record, and
+		// folderProblem the message key of why it could not be read.
+		folderTools   []folderTool
+		folderProblem string
 	}
 )
 
@@ -134,17 +138,46 @@ func (r *Reader) management(ctx context.Context, scope managementScope) manageme
 			result.KaeState = readState(raw.Warning)
 		}
 	}
-	if absolutePath(scope.Project) && (scope.Tool == "claude" || scope.Tool == "codex") {
-		result.PlacesState = "unavailable"
-		raw, err = r.read(ctx, scope.Project, "ls", scope.Tool, "--places-only", "--json")
-		if err == nil {
-			if places, ok := decodePlaces(raw.Stdout, scope.Tool); ok {
-				result.Places = places
-				result.PlacesState = readState(raw.Warning)
+	if !absolutePath(scope.Project) || scope.Tool != "claude" && scope.Tool != "codex" {
+		return result
+	}
+	recorded := slices.ContainsFunc(result.Pins, func(pin binding) bool { return pin.Directory == scope.Project })
+	if result.PinsState != "unavailable" && !recorded {
+		for _, tool := range []string{"claude", "codex"} {
+			places, state := r.places(ctx, scope.Project, tool)
+			row, directory := resolveFolderTool(tool, scope.Project, places, state, result.Pins)
+			if directory != "" {
+				// The record's own path, so that this read and a later rebind
+				// run where the binding was made.
+				result.Scope.Project, result.folderTools = directory, nil
+				result.Places, result.PlacesState = r.places(ctx, directory, scope.Tool)
+				return result
+			}
+			result.folderTools = append(result.folderTools, row)
+			if tool == scope.Tool {
+				result.Places, result.PlacesState = places, state
 			}
 		}
+	} else {
+		result.Places, result.PlacesState = r.places(ctx, scope.Project, scope.Tool)
+	}
+	if result.PlacesState == "unavailable" && ctx.Err() == nil {
+		result.folderProblem = folderProblem(scope.Project)
 	}
 	return result
+}
+
+// places reads tool's places in directory.
+func (r *Reader) places(ctx context.Context, directory, tool string) ([]place, string) {
+	raw, err := r.read(ctx, directory, "ls", tool, "--places-only", "--json")
+	if err != nil {
+		return nil, "unavailable"
+	}
+	places, ok := decodePlaces(raw.Stdout, tool)
+	if !ok {
+		return nil, "unavailable"
+	}
+	return places, readState(raw.Warning)
 }
 
 func (result *managementResult) retainUnavailable(inventory, scoped *managementResult) {

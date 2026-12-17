@@ -774,7 +774,12 @@ because an isolated switch reaches none of these conversations.
   organization count as unknown, with a warning. A registry that is
   unreadable or longer than kae reads, or in which the record of a live process
   is unreadable, is a warning too. A missing registry directory means that no
-  Claude that keeps one has run, and says nothing. Off macOS kae cannot match
+  Claude that keeps one has run, and says nothing. With the user's own
+  `CLAUDE_CONFIG_DIR` set to another directory than `~/.claude`, the switch edits
+  that directory's configuration while kae reads the registry and the transcripts
+  under `~/.claude`: kae checks no conversation, reports the registry as
+  `unavailable`, warns that the conversations of that directory were not checked,
+  and switches. Off macOS kae cannot match
   the registry's processes; JSON reports `unsupported` without a warning.
 - **The same account is never checked.** When the live login already is the
   target's account and organization, kae reads no conversation. A conversation
@@ -796,6 +801,32 @@ directory without the binding's environment, and a `claude` that
 `kae run codex <account> -- claude` starts directly. The check is one reading,
 repeated after a wait for Codex turns; a conversation opened later is not
 covered.
+
+**Stop counts beside switch candidates.** Commands that list Claude accounts to
+choose from show the same count for each one: what the check above would find for
+a shared `kae use claude <account>` now. They are `kae quota pick` (§ Account
+recommendation), the watch's `launch_candidates` (§ Watch launch candidates) and
+`kae ls` (§ kae ls Semantics). The count changes no order, recommendation or exit
+code, because a new launch is not stopped. In JSON a Claude row carries
+`account_choice` with these members:
+
+- `conversations`: how many may stop. It is `0` when kae checked every open
+  conversation and none may, and absent when kae found none that may stop but
+  could not check some. Two rows are `0` whatever `registry` says: the account
+  the real home is signed in to, since switching to it changes no account, and
+  every row when the registry directory does not exist (no Claude that keeps one
+  has run), which `registry` reports as `unavailable`. Above `0`, more may stop
+  when `unknown` is above `0` or `registry` is incomplete.
+- `unknown`, `registry`, `pairs` and `approve_command`: as in the switch report
+  (§ `kae use ... --json` (the switch report)). When kae cannot locate the real
+  home's Claude configuration or open its secret store, every open conversation is
+  `unknown`.
+
+A row without `account_choice` was not checked. With no open conversation, and
+off macOS, kae reads no saved login for the count; otherwise it reads the saved
+identity of each listed account, once per command together with the listing.
+Off macOS no row has `conversations`. Human output says when a counted pair
+crosses organizations.
 
 ## kae approve Semantics
 
@@ -1478,13 +1509,14 @@ The observed resume across organizations offered no persistent approval, while
 the real home holds one for a pair across organizations; what separates the
 two is not settled
 ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
-`kae run --resume` does not check this before launching.
+`kae run --resume` does not check this before launching; its preview reports it
+as `account_choice`.
 
 Add `--dry-run --json` to inspect the resume target and route from a registered
-account's snapshot metadata without opening the provider, reading credential
-contents, or preparing the target store. The schema-version-1 object contains
+account's snapshot metadata and saved identity without opening the provider, reading
+credential contents, or preparing the target store. The schema-version-1 object contains
 `ok`, `dry_run`, `tool`, `account`, `route`, `conversation_id`, `no_prompt`,
-`conversation_store` and `conversation_record`.
+`conversation_store` and `conversation_record`, and for Claude `account_choice`.
 The route is `shared-config` for Claude and `direct` or `terminal-local` for
 Codex. The preview shows the requested route.
 
@@ -1495,9 +1527,34 @@ shared-config home, which keeps its own history. `conversation_record` is
 `present` when that history holds a regular-file record for the conversation
 ID, `absent` when it does not, and `unknown` when the check could not tell.
 When the record is `unknown`, the store is the best available estimate. The
-check tests path existence only and opens no record; which paths it reads and
+record check tests path existence only and opens no record; which paths it reads and
 when each answer applies are in [SECURITY.md](SECURITY.md) § Resume record
 lookup. `present` does not prove that the client can open the record.
+
+`account_choice` is whether the resume may stop at Claude's account choice:
+
+- `stop`: `possible` when the conversation started as another account and the
+  launch would see no approval for the move; `none` when it started as this
+  account or the move is approved in one organization; `unknown` when kae cannot
+  tell. An approved move across organizations is `unknown`: the observed resume
+  across organizations stopped. That an approval inside one organization lets a
+  resume start without the choice was observed for an open conversation of the
+  real home only, not yet for a resume. It is also
+  `unknown` for a `conversation_record` other than `present`, a conversation
+  that records no account sign-in as its owner, an account whose saved login
+  names no organization, and approvals kae cannot read in the form it knows.
+- `pairs` and `approve_command`: as in the switch report
+  (§ `kae use ... --json` (the switch report)), with one pair at most. The
+  command writes the real home's approvals, which the launch inherits
+  (§ kae approve Semantics). It is absent when it would not help: the real home
+  already has the approval, kae cannot write that configuration (a symbolic link,
+  for example), or the private configuration would not take it, as after its
+  removal there.
+
+The approvals are those of the account's private configuration after the launch
+inherits the real home's, computed without writing it. Human output says when the
+stop is `possible`, and then whether the pair crosses organizations, or
+`unknown`. The answer changes no exit code.
 Terminal compatibility and launch permissions are checked separately when
 launching.
 
@@ -1515,7 +1572,9 @@ conversation stopped at its limit
 
 1. From the conversation's working directory and environment, preview with
    `--dry-run --json` and the same tool, account and conversation ID. Resume
-   only when `conversation_record` is `present`.
+   only when `conversation_record` is `present`. For Claude, also read
+   `account_choice`: with a `stop` of `possible`, the resume can wait at
+   Claude's account choice for a person; `unknown` does not rule that out.
 2. The managed launch is the default. From the conversation's working
    directory, in the same terminal, run one of:
 
@@ -1539,6 +1598,8 @@ conversation stopped at its limit
    Claude client without `CLAUDE_CONFIG_DIR` ignores
    `CLAUDE_CODE_PROJECT_DIR_NAME`, which the preview honours. When any of these
    conditions fails, the answer does not apply: refuse the ordinary launch.
+   `account_choice` never applies to an ordinary launch: it is judged with the
+   approvals of the account's private configuration.
 4. The shortcut carries none of the original launch options. Carry them with
    the explicit child form above, such as `--settings`, `--add-dir` or the
    Codex sandbox and approval settings. Refuse to resume when an option of the
@@ -2033,6 +2094,19 @@ account also renews theirs. The field is absent otherwise, including when the
 entry is absent, holds the empty value or a value that is not a managed login,
 the settings cannot be read, or the record is missing or names another account,
 as after an older kae rewrote `state.json` ([DATA-MODEL.md](DATA-MODEL.md) § State). Adding it kept `schema_version` at `1`.
+
+**Open conversations a switch may stop.** Each Claude account row of `kae ls`,
+`kae ls account` (with `--cached-only` too) and `kae ls claude` carries
+`account_choice` in JSON (§ kae use Semantics, **Stop counts beside switch
+candidates**); `kae accounts` rows do not. When a switch to a listed account may
+stop a conversation, or kae cannot tell, human output adds the count of every
+Claude account below the accounts table: the number, `N or more` when some
+conversations could not be checked, or `not known`, with the command that writes
+the approvals where one exists. Otherwise it adds nothing. With the user's own
+`CLAUDE_CONFIG_DIR` no count is known, and one line says so instead of a row per
+account; JSON keeps `account_choice` on each row. Off macOS kae cannot
+match the session registry's processes: the row's `registry` has the state
+`unsupported` with no `conversations`, and human output says nothing.
 
 The report also includes `global_selection`, with one entry per listed tool containing
 `tool`, `mode` and, unless `mode` is `unknown`, `account`. It is the
@@ -4690,6 +4764,11 @@ windows. The evaluation ignores a window whose reset is not after
 An empty inventory produces `"explanations": []`. The field is
 omitted by default.
 
+With `--tool claude`, `selected` and each explanation carry `account_choice`: how
+many open conversations a shared switch to that account may stop, and the command
+that writes their approvals (§ kae use Semantics, **Stop counts beside switch
+candidates**). It is counted after the recommendation is made.
+
 Only `exhausted` and `missing_reset` give a recheck time. The other
 reasons, such as `blocked`, `statusline_conflict`, `stale`,
 `missing_required_window` and `ordinary_usage_denied`, need re-login or a new observation, and a reset
@@ -5195,7 +5274,7 @@ while the normal Claude home keeps its own files. See
 
 ### Watch launch candidates
 
-Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` on the regular
+Set `KAE_QUOTA_LAUNCH_CANDIDATES=1` (or `2`, below) on the regular
 `kae quota watch --include-local-usage --json` stream to receive an optional
 `launch_candidates` object on complete snapshots, including stdin refreshes.
 Baseline snapshots, other watch modes and evaluations affected by a clock
@@ -5239,6 +5318,18 @@ and cooldowns in the same registration and request scope. Fresh accepted
 quota evidence or a verified change of registration or request scope clears
 this blocker. The `selected` reason identifies the advisory default. All accounts with
 `eligible: true` remain available for the caller's own policy.
+
+With `KAE_QUOTA_LAUNCH_CANDIDATES=2` each Claude account entry also carries
+`account_choice` (§ kae use Semantics, **Stop counts beside switch candidates**).
+It is a separate value because a reader that asked for `1` may refuse an entry
+with a field it does not know. Each complete snapshot, including a stdin refresh,
+counts again: the session registry, and when a conversation is open also the
+process list, the owner lines of each open conversation (at most 2 MiB of each),
+the approvals, and the saved identity of each Claude account from the secret
+store. It makes no provider request and reads no credential. With four open
+conversations of 5 MB and four accounts, one count took 22 ms, and 102 ms with
+the most kae reads, 32 (2026-12-17, with an in-memory secret store: a Keychain
+read per account adds to it).
 
 ### Watch plaintext moves
 

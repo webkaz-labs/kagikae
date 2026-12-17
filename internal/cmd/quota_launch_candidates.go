@@ -32,6 +32,8 @@ type quotaLaunchAccount struct {
 	Source          constants.QuotaAccountSource          `json:"source"`
 	ObservedAt      time.Time                             `json:"observed_at,omitzero"`
 	Windows         reportschema.List[quotaAccountWindow] `json:"windows"`
+	// AccountChoice is set on Claude rows with KAE_QUOTA_LAUNCH_CANDIDATES=2.
+	AccountChoice *claudeCandidateChoice `json:"account_choice,omitempty"`
 	quotaPickFinding
 }
 

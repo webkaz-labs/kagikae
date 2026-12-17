@@ -80,6 +80,11 @@ const (
 	QuotaClaudeStoreEnv           = "KAE_QUOTA_CLAUDE_STORE"
 )
 
+// QuotaLaunchCandidatesWithAccountChoice is the QuotaLaunchCandidatesEnv value
+// that adds account_choice to Claude candidates. A reader of "1" can refuse a
+// report with a field it does not know, as Desktop's does.
+const QuotaLaunchCandidatesWithAccountChoice = "2"
+
 // QuotaLiveFileStatus is a watch row's live credential file outcome.
 type QuotaLiveFileStatus string
 

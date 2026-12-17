@@ -482,6 +482,9 @@ type accountItem struct {
 	// UserSettingsReference marks the claude account whose managed login the
 	// real Claude user settings name (claudeUserSettingsReferenceAccount).
 	UserSettingsReference bool `json:"user_settings_reference,omitempty"`
+	// AccountChoice is set on the Claude rows of kae ls
+	// (addClaudeCandidateChoices).
+	AccountChoice *claudeCandidateChoice `json:"account_choice,omitempty"`
 	// Usage is this account's subscription windows. Additive and omitempty.
 	// Absent means kae has no reading, never that the account is under its
 	// limit. source is local when this process read the tool's own file, and

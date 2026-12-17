@@ -1069,6 +1069,18 @@ timing and unavailable continuity distinct from new client responses. Native
 connection and live-provider validation remain separate from the CLI's fake
 clock/HTTP checks.
 
+### Create a binding from Desktop
+
+Requested by the operator on 2026-12-17
+([approval](#approval--project-folder-in-desktop-2026-12-17)). `kae pin` binds a
+directory without a preview, and its [re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
+refuses one that binds nothing. Design a preview and a guarded Apply for the first
+binding in the CLI, with what they write, the Git exclude entry, the mode, the
+recovery from a failure partway and the effect on open Claude and Codex sessions.
+Then offer it in the Project page for a folder with no record. The folder dialog
+itself still needs a check in the real app: the spelling of the path it returns
+and the focus after it closes.
+
 ### Native usability follow-up
 
 [Native usability acceptance](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
@@ -1532,6 +1544,19 @@ conversation. The list serves this count and leaves Claude conversations with a
 login of `kae run` out of the check before a switch; the open files and sockets
 serve the Codex count only. [SECURITY.md](SECURITY.md#process-list) owns
 the limits.
+
+### Approval — project folder in Desktop (2026-12-17)
+
+**Approved (2026-12-17):** the Project page gets a button beside the path field that
+chooses the directory in the system's folder dialog. A path that only spells a bound
+folder differently is treated as its recorded binding.
+
+**Approved (2026-12-17):** a folder inside a bound one stays selected. The page shows that
+the binding above applies and offers a button that moves to it.
+
+**Approved (2026-12-17):** a folder with no binding can be bound from the page. It needs a
+new confirmation in the CLI first, so it follows as separate work
+([Create a binding from Desktop](#create-a-binding-from-desktop)).
 
 ### Approval — removal of the launch aliases and `kae run --current` (2026-12-16)
 

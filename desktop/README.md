@@ -924,6 +924,10 @@ in progress, it says so.
 Select a bound account to open its status when that account is loaded.
 **Back to Project** returns to the binding.
 Choosing a directory returns focus to the project field and starts a scoped read. For a typed path, press Enter or leave the field to confirm it.
+**Choose folder** beside the field picks the directory in the system's folder dialog instead.
+A folder with no binding of its own shows, for Claude and Codex, whether a newly started tool
+uses the binding of a folder above or the global selection; **Go to** selects that folder.
+If the chosen path is another spelling of a bound folder, the field changes to the recorded path.
 Existing results keep their original scope while the new reading is pending.
 With an exact binding and loaded accounts, choose a tool and account in Project
 and press **Preview project rebind**. The preview uses
@@ -1602,6 +1606,10 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 管理情報の自動取得と手動の再取得には、`kae ls pin --json`、
 `kae ls <tool> --places-only --json`、`kae ls kae --json`を使います。
 作業先は絶対パスで選び、そのディレクトリをCLIの実行場所にします。
+パス欄の横の「フォルダを選ぶ」を押すと、パスを入力せずに macOS の画面でフォルダを選べます。
+選んだフォルダに固定の記録がなければ、新しく起動する Claude と Codex に上のフォルダの固定と全体の選択のどちらが効くかを、ツールごとに表示します。
+「へ移る」を押すと、固定のある上のフォルダを選べます。
+固定済みのフォルダを別の表記のパスで選んだときは、記録されたパスに置き換えて表示します。
 入力方法は、作業先の欄にポインタを置くか、Tab でフォーカスすると確認できます。
 場所専用の取得には`--places-only`に対応するCLIが必要です。
 一部の取得に失敗しても成功した情報は残し、取得元・対象・取得時刻とともに

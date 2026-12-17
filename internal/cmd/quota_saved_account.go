@@ -83,32 +83,36 @@ func (app *App) savedAccountQuota(ctx context.Context, tool, name string) (quota
 
 func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cached usageEntry, managed managedCodexReceipt) {
 	now := report.EvaluatedAt
-	var windows []usagelimit.Window
+	if !managed.ReceivedAt.IsZero() && managed.expired(now) {
+		managed = managedCodexReceipt{}
+	}
 	codexWatchReceipt := cached.Tool == constants.ToolCodex && cached.Origin == constants.UsageOriginRemote &&
 		!cached.ObservedAt.IsZero() && !cached.ResponseAt.IsZero() && !cached.SnapshotAt.IsZero() &&
 		cached.providerReceiptTimesOrdered(now)
-	if cached.CapturedAt.Equal(capturedAt) && (codexWatchReceipt || verifiedClaudeReceipt(cached, now)) {
-		report.ObservedAt, report.ReceivedAt = cached.ObservedAt.UTC(), cached.ResponseAt.UTC()
-		windows = cached.Windows
-	}
-	if managed.ReceivedAt.After(report.ReceivedAt) && managed.valid(capturedAt, now) {
-		report.ObservedAt, report.ReceivedAt = time.Time{}, managed.ReceivedAt.UTC()
-		windows = managed.Windows
-	}
-	if report.ReceivedAt.IsZero() {
-		if len(cached.Windows) > 0 || len(managed.Windows) > 0 {
-			report.Status = constants.QuotaSavedUnknown
+	cachedConfirmed := cached.CapturedAt.Equal(capturedAt) && (codexWatchReceipt || verifiedClaudeReceipt(cached, now))
+	managedConfirmed := managed.valid(capturedAt, now)
+	var windows []usagelimit.Window
+	if cachedConfirmed {
+		if windows = usagelimit.Fresh(cached.Windows, now); len(windows) > 0 {
+			report.ObservedAt, report.ReceivedAt = cached.ObservedAt.UTC(), cached.ResponseAt.UTC()
 		}
-		return
 	}
-	for _, w := range usagelimit.Normalize(usagelimit.Fresh(windows, now)) {
+	if managedConfirmed && managed.ReceivedAt.After(report.ReceivedAt) {
+		if fresh := usagelimit.Fresh(managed.Windows, now); len(fresh) > 0 {
+			windows = fresh
+			report.ObservedAt, report.ReceivedAt = time.Time{}, managed.ReceivedAt.UTC()
+		}
+	}
+	for _, w := range usagelimit.Normalize(windows) {
 		report.Windows = append(report.Windows, makeQuotaAccountWindow(w))
 	}
-	if len(report.Windows) > 0 {
+	switch {
+	case len(windows) > 0 && usageOld(report.ReceivedAt, now):
+		report.Status = constants.QuotaSavedStale
+	case len(windows) > 0:
 		report.Status = constants.QuotaSavedAvailable
-		if usageOld(report.ReceivedAt, now) {
-			report.Status = constants.QuotaSavedStale
-		}
+	case !cachedConfirmed && len(cached.Windows) > 0 || !managedConfirmed && len(managed.Windows) > 0:
+		report.Status = constants.QuotaSavedUnknown
 	}
 }
 

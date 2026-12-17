@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"strings"
@@ -216,8 +217,17 @@ func TestQuotaSavedAccountReceiptValidation(t *testing.T) {
 		otherWindow   = `{"id":"window_30","minutes":30,"used_percent":0}`
 		oneWindow     = "[" + fiveHour + "]"
 		twoWindows    = "[" + fiveHour + "," + sevenDay + "]"
+		elapsedHour   = `{"id":"five_hour","minutes":300,"used_percent":50,"resets_at":"2000-01-01T00:00:00Z"}`
+		elapsedWindow = "[" + elapsedHour + "]"
+		mixedWindows  = "[" + elapsedHour + "," + sevenDay + "]"
 		threeWindows  = "[" + fiveHour + "," + sevenDay + "," + otherWindow + "]"
 	)
+	previous := func(raw string) string {
+		return strings.Replace(raw, capturedAt.Format(time.RFC3339), capturedAt.Add(-time.Hour).Format(time.RFC3339), 1)
+	}
+	otherTool := func(raw string) string {
+		return strings.Replace(raw, `"tool":"codex"`, `"tool":"claude","claude_capture_verified":true`, 1)
+	}
 	permission := fmt.Sprintf(`{"schema_version":1,"accounts":{"main":{"captured_at":%q,"ordinary_usage":{"allowed":false,"observed_at":%q}}}}`,
 		capturedAt.Format(time.RFC3339), appServerAt.Format(time.RFC3339))
 	for _, tc := range []struct {
@@ -238,6 +248,14 @@ func TestQuotaSavedAccountReceiptValidation(t *testing.T) {
 		{"managed too many windows", noSavedUsage, managed("main", threeWindows), "", 0, time.Time{}},
 		{"managed ignores other account's window count", noSavedUsage, managed("side", threeWindows), constants.QuotaSavedUnavailable, 0, time.Time{}},
 		{"managed permission-only receipt", noSavedUsage, permission, constants.QuotaSavedUnavailable, 0, time.Time{}},
+		{"managed receipt of a previous capture", noSavedUsage, previous(managed("main", oneWindow)), constants.QuotaSavedUnknown, 0, time.Time{}},
+		{"elapsed managed receipt of a previous capture", noSavedUsage, previous(managed("main", elapsedWindow)), constants.QuotaSavedUnknown, 0, time.Time{}},
+		{"elapsed watch of a previous capture", previous(watch(now, elapsedWindow)), noManaged, constants.QuotaSavedUnknown, 0, time.Time{}},
+		{"elapsed watch beside an unconfirmed receipt", watch(now, elapsedWindow), previous(managed("main", elapsedWindow)), constants.QuotaSavedUnknown, 0, time.Time{}},
+		{"same account name under another tool", otherTool(watch(now, oneWindow)), noManaged, constants.QuotaSavedUnavailable, 0, time.Time{}},
+		{"elapsed watch", watch(now, elapsedWindow), noManaged, constants.QuotaSavedUnavailable, 0, time.Time{}},
+		{"one elapsed watch window", watch(now, mixedWindows), noManaged, constants.QuotaSavedAvailable, 1, responseAt},
+		{"newer watch beside a managed receipt", watch(now, oneWindow), managed("main", twoWindows), constants.QuotaSavedAvailable, 1, responseAt},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeFile(t, app.Paths.UsageCacheFile(), tc.listing)
@@ -264,6 +282,90 @@ func TestQuotaSavedAccountReceiptValidation(t *testing.T) {
 				if window.RemainingPercent != 100 {
 					t.Fatalf("valid zero percentage: %s", out)
 				}
+			}
+		})
+	}
+}
+
+// The tool-wide list and the one-account report must offer the same remaining
+// quota from the same saved receipts.
+func TestQuotaSavedAccountMatchesToolList(t *testing.T) {
+	app := testApp(t, nil)
+	now := app.Now()
+	capturedAt := now.Add(-30 * 24 * time.Hour)
+	if err := account.Save(app.Paths.AccountDir(constants.ToolCodex, "main"), account.Account{
+		Tool: constants.ToolCodex, Name: "main", CapturedAt: capturedAt,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	window := func(minutes int, used float64, reset time.Duration) usagelimit.Window {
+		return usagelimit.Window{ID: usagelimit.IDForMinutes(minutes), Minutes: minutes, UsedPercent: used, ResetsAt: now.Add(reset)}
+	}
+	type reading struct {
+		age     time.Duration
+		windows []usagelimit.Window
+	}
+	const day = 24 * time.Hour
+	fiveHour, sevenDay := window(300, 10, time.Hour), window(10080, 20, day)
+	elapsed, month := window(300, 30, -time.Minute), window(43200, 40, day)
+	for _, tc := range []struct {
+		name    string
+		watch   reading
+		managed reading
+		status  constants.QuotaSavedStatus
+		want    map[string]float64
+	}{
+		{"newer watch", reading{7 * time.Minute, []usagelimit.Window{fiveHour}}, reading{8 * time.Minute, []usagelimit.Window{sevenDay}}, constants.QuotaSavedAvailable, map[string]float64{"five_hour": 90}},
+		{"newer App Server receipt", reading{8 * time.Minute, []usagelimit.Window{fiveHour}}, reading{7 * time.Minute, []usagelimit.Window{sevenDay}}, constants.QuotaSavedAvailable, map[string]float64{"seven_day": 80}},
+		{"same receipt time", reading{7 * time.Minute, []usagelimit.Window{fiveHour}}, reading{7 * time.Minute, []usagelimit.Window{sevenDay}}, constants.QuotaSavedAvailable, map[string]float64{"five_hour": 90}},
+		{"newer App Server receipt elapsed", reading{8 * time.Minute, []usagelimit.Window{sevenDay}}, reading{7 * time.Minute, []usagelimit.Window{elapsed}}, constants.QuotaSavedAvailable, map[string]float64{"seven_day": 80}},
+		{"newer watch elapsed", reading{7 * time.Minute, []usagelimit.Window{elapsed}}, reading{8 * time.Minute, []usagelimit.Window{sevenDay}}, constants.QuotaSavedAvailable, map[string]float64{"seven_day": 80}},
+		{"newer App Server receipt partly elapsed", reading{8 * time.Minute, []usagelimit.Window{fiveHour}}, reading{7 * time.Minute, []usagelimit.Window{elapsed, sevenDay}}, constants.QuotaSavedAvailable, map[string]float64{"seven_day": 80}},
+		{"both elapsed", reading{8 * time.Minute, []usagelimit.Window{elapsed}}, reading{7 * time.Minute, []usagelimit.Window{elapsed}}, constants.QuotaSavedUnavailable, map[string]float64{}},
+		{"App Server receipt within seven days", reading{}, reading{7*day - time.Second, []usagelimit.Window{month}}, constants.QuotaSavedStale, map[string]float64{"window_43200": 60}},
+		{"App Server receipt seven days old", reading{}, reading{7 * day, []usagelimit.Window{month}}, constants.QuotaSavedUnavailable, map[string]float64{}},
+		{"App Server receipt seven days old beside an older watch", reading{8 * day, []usagelimit.Window{month}}, reading{7 * day, []usagelimit.Window{sevenDay}}, constants.QuotaSavedStale, map[string]float64{"window_43200": 60}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache := usageCache{SchemaVersion: constants.SchemaVersion, Entries: []usageEntry{}}
+			if r := tc.watch; len(r.windows) > 0 {
+				at := now.Add(-r.age)
+				cache.Entries = append(cache.Entries, usageEntry{
+					Tool: constants.ToolCodex, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: capturedAt,
+					ObservedAt: at.Add(-time.Second), ResponseAt: at, SnapshotAt: at, Windows: r.windows,
+				})
+			}
+			writeFile(t, app.Paths.UsageCacheFile(), savedQuotaTestJSON(t, cache))
+			writeFile(t, app.Paths.ManagedCodexUsageFile(), savedQuotaTestJSON(t, managedCodexUsageFile{
+				SchemaVersion: constants.SchemaVersion,
+				Accounts: map[string]managedCodexReceipt{"main": {
+					CapturedAt: capturedAt, ReceivedAt: now.Add(-tc.managed.age), Windows: tc.managed.windows,
+				}},
+			}))
+			list := func(args ...string) string {
+				code, out := captureStdout(t, func() int {
+					return cmdQuota(t.Context(), append([]string{"list", "--json"}, args...), func(string) *App { return app })
+				})
+				mustExit(t, constants.ExitOK, code, out)
+				return out
+			}
+			remaining := func(windows []quotaAccountWindow) map[string]float64 {
+				got := make(map[string]float64, len(windows))
+				for _, w := range windows {
+					got[w.ID] = w.RemainingPercent
+				}
+				return got
+			}
+			saved := decodeReport[quotaSavedAccountReport](t, list("--account", "codex/main"), "quota_saved_account_report")
+			all := decodeReport[quotaAccountList](t, list("--tool", "codex"), "quota_list_report")
+			if len(all.Accounts) != 1 {
+				t.Fatalf("tool list accounts: %+v", all.Accounts)
+			}
+			if got := remaining(saved.Windows); saved.Status != tc.status || !maps.Equal(got, tc.want) {
+				t.Errorf("--account: %s %v, want %s %v", saved.Status, got, tc.status, tc.want)
+			}
+			if got := remaining(all.Accounts[0].Windows); string(all.Accounts[0].Status) != string(tc.status) || !maps.Equal(got, tc.want) {
+				t.Errorf("--tool: %s %v, want %s %v", all.Accounts[0].Status, got, tc.status, tc.want)
 			}
 		})
 	}

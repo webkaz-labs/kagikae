@@ -1557,10 +1557,9 @@ does not quit the app on its own.
 
 The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order:
 
-1. Run the finished commands on the real app and record what
-   [ACCEPTANCE.md](ACCEPTANCE.md) § Two apps on one Mac lists as not yet observed. If
-   the regular app cannot be opened beside another, `kae app open codex` goes back to naming the
-   way by hand.
+1. Record on the real app what
+   [ACCEPTANCE.md](ACCEPTANCE.md) § Finished commands on the real app lists as not yet
+   observed. Opening both apps and quitting one are recorded there.
 2. Add the action to the menu-bar app. `kae app list --json` leaves out an app whose removal
    is unfinished; `kae doctor` reports it, which the menu-bar app does not read, so decide there
    whether to show it.

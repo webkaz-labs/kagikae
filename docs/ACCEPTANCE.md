@@ -6823,8 +6823,8 @@ restoration unverified.
 
 ## ChatGPT apps opened by kae
 
-The premises of `kae app` ([CLI.md](CLI.md) § kae app Semantics). Neither trial below ran
-the finished command, and no re-executor in this repository reaches them.
+The premises of `kae app` ([CLI.md](CLI.md) § kae app Semantics). Only the last trial below ran
+the finished commands, and no re-executor in this repository reaches any of them.
 
 ### Login copy without a refresh token — isolated provider (2026-12-17)
 
@@ -6897,12 +6897,38 @@ hand the way `kae app open` does.
 - `user-data` came to hold entries without write permission, which an ordinary
   recursive delete could not remove.
 
-Not yet observed: `kae app open codex` starting the regular app while another runs; whether
-the app writes a bundled marketplace again; whether dot's permission stays with a
-place; which place an app update reopens; whether `SingletonLock` goes away when the app quits; the
-renewal replacing the copy of an open app; sign-out inside the app; and `kae use` with
-such an app open. [ROADMAP.md](ROADMAP.md) § ChatGPT apps of other codex accounts
-tracks them.
+### Finished commands on the real app (2026-12-17)
+
+`kae` built from `b59ce26d` ran on one macOS machine with the ChatGPT app 26.1212.32238,
+which updated itself to 26.1212.42035 during the trial. The regular app used the login of
+main and the app kae opened that of side.
+
+- With the regular app closed, `kae app open codex side` started the app without a browser
+  approval. A person confirmed that the two windows showed different accounts and that the
+  app answered.
+- The same command again reported `already_running` `true` and added no process.
+- While only that app ran, `kae app open codex` started the regular app as a process of its
+  own, both times.
+- The real `auth.json` did not change. The one in the app home had an empty refresh token.
+- The real `config.toml` did not change in the 25 seconds with only the app of side open. It
+  changed 11 and 8 seconds after the two starts of the regular app, which writes it itself. No
+  path of the app home was in it.
+- That made the next `kae app open codex side` copy the settings again once. The two copies
+  differed only in `BROWSER_USE_CODEX_APP_VERSION` and `NODE_REPL_TRUSTED_SERVICES`, both
+  with the app version in them. Other tools added and removed the `trust_level` of projects in
+  the real file meanwhile. Later builds do not copy for these.
+- With an update waiting that the app of side had downloaded, quitting that app with Cmd-Q made
+  its updater send a quit to the regular app 0.13 seconds later. The regular app quit without
+  asking, the update was installed, and neither app reopened.
+- Without an update waiting, Cmd-Q quit only the app of side, and `kae app list` then showed it
+  as not running.
+- After the update, the app of side and then the regular app beside it opened as before.
+
+Not yet observed: whether the app writes a bundled marketplace again; whether dot's
+permission stays with a place; the renewal replacing the copy of an open app, with the watch and
+after a re-login; sign-out inside the app; `kae app rm`; the refusal in a terminal inside the app;
+an update that restarts the app by itself; and `kae use` with such an app open.
+[ROADMAP.md](ROADMAP.md) § ChatGPT apps of other codex accounts tracks them.
 
 ## codex resident processes — local acceptance (2026-10-06)
 

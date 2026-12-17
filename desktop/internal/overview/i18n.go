@@ -1052,7 +1052,6 @@ var messages = map[string][2]string{
 	"projectFolderAbove":        {"A newly started %s uses the binding of %s above this folder (%s).", "新しく起動する %s には、上のフォルダ %s の固定（%s）が効きます。"},
 	"projectFolderBound":        {"A newly started %s uses a binding to %s. Its folder could not be confirmed.", "新しく起動する %s には、%s への固定が効きます。固定したフォルダは確認できませんでした。"},
 	"projectFolderGlobal":       {"A newly started %s uses the global selection.", "新しく起動する %s には、全体の選択が効きます。"},
-	"projectFolderShared":       {"A newly started %s uses the global selection (%s).", "新しく起動する %s には、全体の選択（%s）が効きます。"},
 	"projectFolderIsolated":     {"A newly started %s uses the global selection (%s, isolated mode).", "新しく起動する %s には、全体の選択（%s、独立モード）が効きます。"},
 	"projectFolderUnknown":      {"Could not confirm which binding a newly started %s uses.", "新しく起動する %s にどの固定が効くか、確認できませんでした。"},
 	"projectFolderGo":           {"Go to %s", "%s へ移る"},

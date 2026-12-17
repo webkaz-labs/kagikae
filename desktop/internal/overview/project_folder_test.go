@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -18,7 +19,7 @@ import (
 
 // folderCLI answers the management reads of fictional bindings. places is the
 // user level of a tool in a directory: "store account" for a binding, "" for
-// the global selection, "fail" for a failed read and "warn" before either for a
+// the shared global selection, "isolated account" for an isolated one, "fail" for a failed read and "warn" before either for a
 // report with warnings.
 type folderCLI struct {
 	pins     []binding
@@ -49,7 +50,9 @@ func (f *folderCLI) read(_ context.Context, request runner.ReadRequest) (runner.
 			return runner.ReadResult{ExitCode: 1}, errRead
 		}
 		user := fmt.Sprintf(`"path":"/fixture/home/.%s","source":"global","mode":"auth"`, tool)
-		if store, account, bound := strings.Cut(level, " "); bound {
+		if account, isolated := strings.CutPrefix(level, "isolated "); isolated {
+			user = fmt.Sprintf(`"path":"/fixture/isolated/%s","source":"global","mode":"sync","account":%q`, account, account)
+		} else if store, account, bound := strings.Cut(level, " "); bound {
 			user = fmt.Sprintf(`"path":%q,"source":"pin","mode":"isolated","account":%q`, store, account)
 		}
 		return runner.ReadResult{Warning: warned, Stdout: fmt.Appendf(nil,
@@ -292,13 +295,13 @@ func TestFolderPageNamesWhatApplies(t *testing.T) {
 	}{
 		{
 			"inside", inside,
-			[]string{"A newly started claude uses the binding of main-app above this folder (main).", "A newly started codex uses the global selection (main).", "Go to main-app"},
-			[]string{"新しく起動する claude には、上のフォルダ main-app の固定（main）が効きます。", "新しく起動する codex には、全体の選択（main）が効きます。", "main-app へ移る"},
+			[]string{"A newly started claude uses the binding of main-app above this folder (main).", "A newly started codex uses the global selection.", "Go to main-app"},
+			[]string{"新しく起動する claude には、上のフォルダ main-app の固定（main）が効きます。", "新しく起動する codex には、全体の選択が効きます。", "main-app へ移る"},
 		},
 		{
 			"unconfirmed", root,
-			[]string{"A newly started claude uses the global selection (main).", "Could not confirm which binding a newly started codex uses."},
-			[]string{"新しく起動する claude には、全体の選択（main）が効きます。", "新しく起動する codex にどの固定が効くか、確認できませんでした。"},
+			[]string{"A newly started claude uses the global selection.", "Could not confirm which binding a newly started codex uses."},
+			[]string{"新しく起動する claude には、全体の選択が効きます。", "新しく起動する codex にどの固定が効くか、確認できませんでした。"},
 		},
 		{"missing", filepath.Join(root, "gone"), []string{"This folder was not found. It may have been moved or deleted."}, []string{"このフォルダは見つかりません。移動または削除された可能性があります。"}},
 		{"alias", link, []string{link + " is the same folder as this binding. Showing its recorded path."}, []string{link + " は、この固定と同じフォルダです。記録されたパスで表示しています。"}},
@@ -433,8 +436,7 @@ func TestFolderGlobalSelectionNamesItsAccount(t *testing.T) {
 		active                bool
 		want                  string
 	}{
-		{name: "shared", mode: "shared", active: true, want: "A newly started codex uses the global selection (main)."},
-		{name: "shared without one active account", mode: "shared", want: plain},
+		{name: "shared", mode: "shared", active: true, want: plain},
 		{name: "isolated beside another shared account", place: "side", mode: "isolated", isolated: "side", active: true, want: "A newly started codex uses the global selection (side, isolated mode)."},
 		{name: "isolated, the list does not know", place: "side", mode: "unknown", active: true, want: "A newly started codex uses the global selection (side, isolated mode)."},
 		{name: "isolated, the list says another", place: "side", mode: "isolated", isolated: "main", want: plain},
@@ -453,6 +455,81 @@ func TestFolderGlobalSelectionNamesItsAccount(t *testing.T) {
 			row, _ := resolveFolderTool("codex", "/fixture/side-project", places, "available", nil)
 			if got := a.folderToolText(row); got != tc.want {
 				t.Fatalf("text = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The account list is read apart from the places, so it can name an account that
+// the global selection has left.
+func TestFolderNamesNoAccountFromAnOlderList(t *testing.T) {
+	const plain = "A newly started codex uses the global selection."
+	for _, tc := range []struct {
+		name, level, mode, isolated string
+		set                         func(*App)
+		want                        string
+	}{
+		{name: "a list two hours old", mode: "shared", set: func(a *App) { a.accountObservedAt = testNow.Add(-2 * time.Hour) }, want: plain},
+		{name: "a list waiting for confirmation", mode: "shared", set: func(a *App) { a.accountInventory.watchConflict = true }, want: plain},
+		{name: "a list that could not be read", mode: "shared", set: func(a *App) { a.failed, a.accountInventory.status = true, "unavailable" }, want: plain},
+		{name: "isolated, the list waits for confirmation", level: "isolated side", mode: "isolated", isolated: "side", set: func(a *App) { a.accountInventory.watchConflict = true }, want: plain},
+		{name: "isolated", level: "isolated side", mode: "isolated", isolated: "side", want: "A newly started codex uses the global selection (side, isolated mode)."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := "/fixture/side-project"
+			cli := &folderCLI{places: map[string]string{project + " codex": tc.level}}
+			p := newFolderPage(t, project, cli)
+			for i := range p.Accounts {
+				p.Accounts[i].GlobalMode, p.Accounts[i].IsolatedAccount = tc.mode, tc.isolated
+			}
+			if tc.set != nil {
+				tc.set(p.App)
+			}
+			tt := ui.NewTester(p.ManagementView, 820, 650)
+			p.settle(t, tt)
+			if err := tt.Click(p.text("refreshProject")); err != nil {
+				t.Fatal(err)
+			}
+			p.settle(t, tt)
+			if !tt.HasText(tc.want) {
+				t.Fatal("after a refresh", tt.Texts())
+			}
+			for _, request := range cli.requests {
+				if strings.Contains(request, "ls account") {
+					t.Fatal("the Project page read the saved logins", request)
+				}
+			}
+		})
+	}
+}
+
+func TestFolderRefreshFollowsASwitchInATerminal(t *testing.T) {
+	for _, tc := range []struct{ name, before, after, first, then string }{
+		{"to another isolated account", "isolated main", "isolated side", "A newly started codex uses the global selection (main, isolated mode).", "A newly started codex uses the global selection."},
+		{"from isolated to shared", "isolated main", "", "A newly started codex uses the global selection (main, isolated mode).", "A newly started codex uses the global selection."},
+		{"to another shared account", "", "", "A newly started codex uses the global selection.", "A newly started codex uses the global selection."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := "/fixture/side-project"
+			cli := &folderCLI{places: map[string]string{project + " codex": tc.before}}
+			p := newFolderPage(t, project, cli)
+			if tc.before != "" {
+				for i := range p.Accounts {
+					p.Accounts[i].GlobalMode, p.Accounts[i].IsolatedAccount = "isolated", "main"
+				}
+			}
+			tt := ui.NewTester(p.ManagementView, 820, 650)
+			p.settle(t, tt)
+			if !tt.HasText(tc.first) {
+				t.Fatal("before the switch", tt.Texts())
+			}
+			cli.places[project+" codex"] = tc.after
+			if err := tt.Click(p.text("refreshProject")); err != nil {
+				t.Fatal(err)
+			}
+			p.settle(t, tt)
+			if !tt.HasText(tc.then) {
+				t.Fatal("the list read before the switch names the account", tt.Texts())
 			}
 		})
 	}

@@ -160,11 +160,10 @@ func (a *App) projectFolderReading(c *ui.Context, result *managementResult) {
 func (a *App) folderToolText(row folderTool) string {
 	switch {
 	case row.source == "global":
-		key, account := a.folderGlobalAccount(row)
-		if account == "" {
+		if !a.folderIsolationConfirmed(row) {
 			return fmt.Sprintf(a.text("projectFolderGlobal"), row.tool)
 		}
-		return fmt.Sprintf(a.text(key), row.tool, account)
+		return fmt.Sprintf(a.text("projectFolderIsolated"), row.tool, row.account)
 	case row.source == "pin" && row.directory != "":
 		return fmt.Sprintf(a.text("projectFolderAbove"), row.tool, filepath.Base(row.directory), row.account)
 	case row.source == "pin":
@@ -173,21 +172,16 @@ func (a *App) folderToolText(row folderTool) string {
 	return fmt.Sprintf(a.text("projectFolderUnknown"), row.tool)
 }
 
-// folderGlobalAccount is the account of the global selection row reports and the
-// message that names it, or no account when the places and the account list
-// disagree on the selection or neither names one.
-func (a *App) folderGlobalAccount(row folderTool) (key, account string) {
-	mode, shared, isolated := a.managementGlobal(row.tool)
-	if row.account != "" {
-		if mode == "shared" || mode == "isolated" && isolated != row.account {
-			return "", ""
-		}
-		return "projectFolderIsolated", row.account
+// folderIsolationConfirmed reports whether row's global selection is an isolated
+// account that nothing in the account list contradicts. A shared selection has
+// no account to confirm: the places name none, the list can be older than they
+// are, and reading it here would read every saved login from the Keychain.
+func (a *App) folderIsolationConfirmed(row folderTool) bool {
+	if row.account == "" || a.accountInventory.watchConflict {
+		return false
 	}
-	if mode != "shared" || shared == a.text("globalUnknown") {
-		return "", ""
-	}
-	return "projectFolderShared", shared
+	mode, _, isolated := a.managementGlobal(row.tool)
+	return mode != "shared" && (mode != "isolated" || isolated == row.account)
 }
 
 // resolveFolderTool reads tool's user level out of its places. recorded is the

@@ -1763,8 +1763,7 @@ model is the initial selection. The Luna request deadline is 85 seconds,
 including Codex startup. Use **Cancel task label generation** beside the request
 control to stop waiting and keep the selected model. Cancelling or timing out
 takes effect at once, but generation goes on in the background and can use
-quota: Codex is left to finish, for up to five minutes from the start of the
-request, so that a login renewal in flight is saved
+quota: Codex is left to finish, for up to five minutes from when Codex starts, so that a login renewal in flight is saved
 ([why](../docs/SECURITY.md#concurrency)). A new request waits for it and can
 time out while it waits. After the app quits, nothing enforces the five minutes.
 
@@ -1818,7 +1817,7 @@ AI 作業名は記録された実行状態や結果を書き換えません。�
 Codex に保存済みのファイル型の ChatGPT ログインで GPT-6 Luna を試すには、架空のタイムラインを
 `--activity-demo --luna-codex /absolute/path/to/codex` で起動します。初期選択は「端末内」です。
 「GPT-6 Luna」を選んで「AI 作業名」を押すと、架空の操作の種類と連番を Codex 経由で送信します。
-Codex の起動を含め、Luna の応答は最長 85 秒待ちます。「作業名の生成を中止」で、モデルの選択を保ったまま待つのをやめられます。中止や時間切れは画面にすぐ反映されますが、生成は裏で続き、利用枠を使うことがあります。ログインの更新を途中で切らないよう、Codex は要求の開始から最長 5 分、終わるまで残します。その間の新しい要求は終了を待つため、待つ間に時間切れになることがあります。アプリの終了後は、この 5 分の上限は効きません。
+Codex の起動を含め、Luna の応答は最長 85 秒待ちます。「作業名の生成を中止」で、モデルの選択を保ったまま待つのをやめられます。中止や時間切れは画面にすぐ反映されますが、生成は裏で続き、利用枠を使うことがあります。ログインの更新を途中で切らないよう、Codex は起動から最長 5 分、終わるまで残します。その間の新しい要求は終了を待つため、待つ間に時間切れになることがあります。アプリの終了後は、この 5 分の上限は効きません。
 
 ### Build the optional Apple helper
 

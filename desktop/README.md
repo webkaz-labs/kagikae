@@ -1086,6 +1086,14 @@ panel and verify tray opening, dismissal, reopening and Quit as the separate
 acceptance step. Repository smoke isolation is described
 by [../scripts/smoke-env.sh](../scripts/smoke-env.sh).
 
+### Open the ChatGPT apps
+
+On macOS, the speech bubble beside a codex account opens that account's own ChatGPT app, and
+**Shared ChatGPT** in the codex heading opens the one that goes with account switching. A press
+on an open app brings it to the front. **(unconfirmed)** means that kae cannot tell which
+account the shared app uses: quit it and press again. The commands, the limits and how to
+delete an app are in [docs/CLI.md](../docs/CLI.md#kae-app-semantics).
+
 ### Drive the demo with MyGo Automation
 
 On macOS, build both test executables from this module so they use the same MyGo
@@ -1684,6 +1692,14 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 保存済み認証の分類は、通常モードの収集結果または
 「CLI から取得」で確認できます。架空データのテストや画像出力は、実アカウントの切替や
 再起動を検証したものではありません。
+
+### ChatGPT アプリを開く
+
+macOS では、codex のアカウント名の右にある吹き出しを押すと、そのアカウント専用の ChatGPT アプリを開きます。
+codex の見出しにある「共通の ChatGPT」は、アカウントの切り替えに合わせて使うアプリを開きます。開いているアプリの
+吹き出しを押すと、そのアプリを前面に出します。「（未確認）」は、共通のアプリがどのアカウントを使っているかを
+kae が確かめられないという意味です。終了してから、もう一度押してください。コマンドと制限、アプリの削除は
+[ガイド](../docs/GUIDE.ja.md)の「別アカウントの ChatGPT アプリを開く」にあります。
 
 ## Fictional activity preview
 

@@ -26,6 +26,7 @@ type App struct {
 	quotaHandoff        runner.QuotaHandoff
 	persistentKae       *persistentKae
 	accountList         ui.ListState
+	chatGPT             chatGPTApps
 	palette             overviewPalette
 	paletteOpener       string
 	paletteRepeatEnter  bool
@@ -340,6 +341,7 @@ func (a *App) CloseOverview() {
 	a.cancelQuickSwitchRead()
 	a.accountInventory.cancelRead()
 	a.cancelOverviewRead()
+	a.stopChatGPT()
 }
 
 func (a *App) cancelOverviewRead() {

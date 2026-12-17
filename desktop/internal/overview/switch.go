@@ -491,6 +491,7 @@ func (a *App) applySwitchPlan(inline bool) {
 			a.switchRunningTarget = switchTarget{}
 			a.switchResult = &result
 			a.switchResultAt = a.Now()
+			a.chatGPTSwitched(target)
 			// A result that arrives while its detail is already shown is read once.
 			if a.quickSwitchOpen && a.quickSwitchTarget == nil {
 				a.readClaudeAdoption()

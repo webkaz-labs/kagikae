@@ -12,7 +12,8 @@
   `--no-size` leaves out the sizes. `kae app rm codex <account>` deletes one with its
   conversations on this Mac, and `kae app open codex` opens the shared app, the one on
   the real Codex home, which the Dock may not do while another one runs, or brings it
-  to the front. While such
+  to the front. On macOS the menu-bar app opens both from the codex accounts and shows
+  which are open. While such
   an app runs, `kae use`, `kae add` and `kae rollback` neither quit nor relaunch
   ChatGPT and warn instead. `kae account rm` refuses an account that has an app, a
   codex command typed in a terminal inside such an app exits `10`, and `kae doctor` reports

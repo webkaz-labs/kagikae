@@ -902,7 +902,9 @@ on 2026-12-17.
   on color.
 - The codex heading carries the shared app: 「共通の ChatGPT（今は main）」
   (Shared ChatGPT (now main)). The account comes from the CLI's report and never from
-  the selected row. Without one the heading says 「（未確認）」 (unconfirmed) in the warning color.
+  the selected row. Without one, and while a codex switch runs, the heading says
+  「（未確認）」 (unconfirmed) in the warning color. Large text puts the control on a line of its
+  own under the heading, so that the account is not cut.
 - Meters, reset times and row height stay as they are without the bubble. A long name
   gives way first. Rows of other tools do not change.
 - The bubble is a control of its own outside the row's details button, at least 24 points
@@ -911,13 +913,16 @@ on 2026-12-17.
   accessible name carries the account and what a press does.
 - Notes stand under the codex heading: one when the shared app was open before the
   last switch, and two while more than one app is open. They block nothing.
-- A press runs `kae app open` once; the controls of these apps wait for it. Exit `3` opens the
+- A press runs `kae app open` once; the controls of these apps wait for it, and for an
+  account operation. Exit `3` opens the
   re-login guide of that account, as the row's key does. Another failure, and a shared app
   that could not be brought to the front, show one line under the heading until the next press
   or until the overview closes.
 - The state is read with `kae app list --no-size` when the overview appears, every 30 seconds while
-  it is visible, after a press and after a switch. A hidden overview reads nothing. A failed
-  read shows neither an open app nor an account.
+  it is visible, after a press and after a switch. One read costs about 0.1 seconds of CPU
+  time, most of it `osascript`. A hidden overview reads nothing. The controls appear with the
+  first answer, so a kae without this report shows none. A later failed read shows neither an
+  open app nor an account.
 - Deleting an app home stays a CLI command.
 
 ## Operation navigation and feedback

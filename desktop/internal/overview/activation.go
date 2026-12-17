@@ -70,6 +70,7 @@ func (a *App) RestoreHiddenOverview() {
 func (a *App) activateOverview(opened bool) {
 	a.overviewHidden = false
 	if a.renewalPresented {
+		a.readChatGPT()
 		a.refreshAutomaticRenewal()
 	} else {
 		a.PresentOverview()
@@ -87,6 +88,7 @@ func (a *App) activateOverview(opened bool) {
 
 // PresentOverview checks renewal when a window is shown, even without focus.
 func (a *App) PresentOverview() {
+	a.readChatGPT()
 	if a.renewalPresented || !a.automaticRenewalAvailable() || a.Publish == nil || a.mutationRunning() {
 		return
 	}

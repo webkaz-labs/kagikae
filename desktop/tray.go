@@ -59,6 +59,9 @@ func startDesktop(a *overview.App, normal bool, activityProject string, tr func(
 		if enableOfficial {
 			a.ConfigureOfficialQuota(a.QuotaHandoff().ReadOfficialQuota, s.overviewPresented)
 		}
+		if runtime.GOOS == "darwin" {
+			a.ConfigureChatGPT(s.overviewPresented)
+		}
 	}
 	a.SessionWaitChanged = func(waiting bool) {
 		if s.trayStatus != nil {

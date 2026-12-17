@@ -578,6 +578,9 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 			}
 			refs = append(refs, overviewRowRef{"provider", row.Tool})
 			last = row.Tool
+			if row.Tool == "codex" && len(a.chatGPTNotes()) > 0 {
+				refs = append(refs, overviewRowRef{"chatgpt", ""})
+			}
 		}
 		if key == a.revealAccountKey {
 			a.accountList.ScrollIntoView(len(refs))
@@ -612,6 +615,8 @@ func (a *App) virtualAccounts(c *ui.Context, now time.Time, shared *Reading) {
 				a.claudeRenewalOverview(c)
 			case "provider":
 				a.providerRow(c, ref.key, counts[ref.key], shared, canCheckClaude)
+			case "chatgpt":
+				a.chatGPTNotesView(c)
 			case "account":
 				a.accountRow(c, rows[accountIndex[ref.key]], now, actionSlots)
 			case "shared-claude":
@@ -643,6 +648,7 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 	if count == 0 {
 		heading = a.text("claudeQuota")
 	}
+	chatGPT, largeType := tool == "codex" && count > 0 && a.chatGPTOffered(), c.Preferences().TextScale > 1
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Role(ui.RoleHeading).Level(2).Label(heading).Children(func() {
 			if count == 0 {
@@ -657,10 +663,16 @@ func (a *App) providerRow(c *ui.Context, tool string, count int, shared *Reading
 			a.sharedQuotaDisclosure(c, shared)
 		}
 		ui.Box(c).Grow(1).Height(1).Background(t.Border.Alpha(.4)).AccessHidden(true)
+		if chatGPT && !largeType {
+			a.chatGPTHeading(c, false)
+		}
 		if tool == "claude" && canCheckClaude {
 			a.officialQuotaButton(c, a.officialQuotaCheck)
 		}
 	})
+	if chatGPT && largeType {
+		a.chatGPTHeading(c, true)
+	}
 }
 
 // rowAuthWarningWord is the name line's word for a login that needs action, so
@@ -1000,107 +1012,135 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 				ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).AccessHidden(true)
 			}
 		})
-		button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).Grow(1).Basis(0).MinWidth(0).
-			MinHeight(overviewActionSize).Padding(t.Space(.75), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
-			FocusBind(&a.focusTarget, "account:"+rowKey).Description(description).
-			HandleInput(ignoreRepeatedActivation)
-		if rowKey == a.selected {
-			button.Bind(&a.selectedAccountButton)
-		}
-		button.OnClick(func() {
-			if expanded {
-				a.closeAccountDrawer(c)
-				return
-			}
-			a.openDetail(rowKey)
-		})
-		button.Children(func() {
-			ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
-				heading := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
-				if largeType && actionSlots > 0 {
-					heading.MinHeight(overviewActionSize).Padding(0, overviewActionSize+t.Space(1), 0, 0)
+		chatGPT := row.Tool == "codex" && a.chatGPTOffered()
+		// heading is the row's name line. The details button holds it, and with the
+		// ChatGPT apps a second, invisible copy lies over it: only the copy has the
+		// account's app control, which an element inside the button could not be for
+		// assistive technology. Both are one layout, so the control cannot lag.
+		heading := func(overlay bool) ui.Element {
+			part := func(e ui.Element) ui.Element {
+				if overlay {
+					e.Opacity(0).AccessHidden(true).PassThrough()
 				}
-				heading.Children(func() {
-					if largeType || width < 420 {
-						ui.Box(c).Label(identity).Tooltip(row.Tool).Shrink(0).Children(func() {
-							if !providerMark(c, row.Tool, 14) {
-								ui.Text(c, row.Tool).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
-							}
+				return e
+			}
+			line := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1))
+			if largeType && actionSlots > 0 {
+				line.MinHeight(overviewActionSize).Padding(0, overviewActionSize+t.Space(1), 0, 0)
+			}
+			line.Children(func() {
+				if largeType || width < 420 {
+					part(ui.Box(c).Label(identity).Tooltip(row.Tool).Shrink(0)).Children(func() {
+						if !providerMark(c, row.Tool, 14) {
+							ui.Text(c, row.Tool).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+						}
+					})
+				}
+				name := part(ui.Text(c, row.Name).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9)))
+				if chatGPT {
+					a.chatGPTRowMark(c, row, overlay)
+					part(ui.Box(c).Grow(1).AccessHidden(true))
+				} else {
+					name.Grow(1).Basis(0)
+				}
+				if advice != nil && advice.Reason == "selected" {
+					part(ui.Icon(c, actionIcons["play"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("launchCandidate")).Tooltip(a.text("launchCandidate")))
+				}
+				if stale && !staleInIndicator {
+					help := a.text("stale")
+					if !row.Usage.ObservedAt.IsZero() {
+						help = a.joinParts(help, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
+					}
+					part(ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help))
+				}
+				authWord := func(text string, color ui.Color, help string) {
+					part(ui.Text(c, text).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(help))
+				}
+				if login.approval {
+					help := authDescription
+					if badge != "" && badge != a.text("authUnknown") {
+						help = badge + "\n" + help
+					}
+					authWord(a.text("rowApprovalNeeded"), t.Warning, help)
+				}
+				if !login.approval {
+					shown := login.auth
+					color := t.Warning
+					if !shown.warn {
+						color = t.TextMuted
+					}
+					switch {
+					case !shown.shown:
+					case shown.icon == "key":
+						part(ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription))
+					case shown.icon != "":
+						part(ui.Icon(c, actionIcons[shown.icon]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription))
+					case shown.ownEvidence:
+						authWord(shown.text, color, a.credentialDescription(row))
+					default:
+						authWord(shown.text, color, authDescription)
+					}
+				}
+				if indicator != "" {
+					color := t.TextMuted
+					if c.Preferences().HighContrast {
+						color = t.Text
+					} else if update.icon == "warning" {
+						color = t.Warning
+					}
+					part(ui.Icon(c, actionIcons[update.icon]).Size(14, 14).Shrink(0).TextColor(color).
+						Role(ui.RoleImage).Label(indicator).Tooltip(indicator))
+				}
+				if sharedOnly {
+					part(ui.Icon(c, actionIcons["info"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).
+						Role(ui.RoleImage).Label(a.text("claudeSharedOnly")).Tooltip(a.text("claudeSharedOnlyHint")))
+				}
+				angle := float32(180)
+				if expanded {
+					angle = -90
+				}
+				part(ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true))
+			})
+			return line
+		}
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
+			button := ui.ButtonBase(c.Key("account:"+rowKey)).Role(ui.RoleDisclosure).Label(label).FillWidth().
+				MinHeight(overviewActionSize).Padding(t.Space(.75), t.Space(1.5)).Radius(t.Radius).AccessSelected(rowKey == a.selected).Expanded(expanded).
+				FocusBind(&a.focusTarget, "account:"+rowKey).Description(description).
+				HandleInput(ignoreRepeatedActivation)
+			if rowKey == a.selected {
+				button.Bind(&a.selectedAccountButton)
+			}
+			button.OnClick(func() {
+				if expanded {
+					a.closeAccountDrawer(c)
+					return
+				}
+				a.openDetail(rowKey)
+			})
+			button.Children(func() {
+				ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
+					heading(false)
+					if login.expired {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Tooltip(authDescription).Children(func() {
+							ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
+							ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
 						})
 					}
-					ui.Text(c, row.Name).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(row.Name).Bold().FontSize(t.Rem(.9))
-					if advice != nil && advice.Reason == "selected" {
-						ui.Icon(c, actionIcons["play"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("launchCandidate")).Tooltip(a.text("launchCandidate"))
+					if mismatch != nil {
+						ui.Row(c.Key("claude-login-mismatch-badge")).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Children(func() {
+							ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
+							ui.Text(c, a.claudeLoginMismatchBadge(mismatch)).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
+						})
 					}
-					if stale && !staleInIndicator {
-						help := a.text("stale")
-						if !row.Usage.ObservedAt.IsZero() {
-							help = a.joinParts(help, a.quotaEvidenceTime(row.Usage, localDateTimeMinutes))
-						}
-						ui.Icon(c, actionIcons["clock"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).Label(a.text("staleCompact")).Tooltip(help)
-					}
-					authWord := func(text string, color ui.Color, help string) {
-						ui.Text(c, text).SingleLine().Shrink(0).FontSize(t.Rem(.75)).TextColor(color).Tooltip(help)
-					}
-					if login.approval {
-						help := authDescription
-						if badge != "" && badge != a.text("authUnknown") {
-							help = badge + "\n" + help
-						}
-						authWord(a.text("rowApprovalNeeded"), t.Warning, help)
-					}
-					if !login.approval {
-						shown := login.auth
-						color := t.Warning
-						if !shown.warn {
-							color = t.TextMuted
-						}
-						switch {
-						case !shown.shown:
-						case shown.icon == "key":
-							ui.Icon(c, actionIcons["key"]).Size(14, 14).TextColor(t.Success).Label(badge).Tooltip(authDescription)
-						case shown.icon != "":
-							ui.Icon(c, actionIcons[shown.icon]).Size(14, 14).TextColor(color).Label(badge).Tooltip(authDescription)
-						case shown.ownEvidence:
-							authWord(shown.text, color, a.credentialDescription(row))
-						default:
-							authWord(shown.text, color, authDescription)
-						}
-					}
-					if indicator != "" {
-						color := t.TextMuted
-						if c.Preferences().HighContrast {
-							color = t.Text
-						} else if update.icon == "warning" {
-							color = t.Warning
-						}
-						ui.Icon(c, actionIcons[update.icon]).Size(14, 14).Shrink(0).TextColor(color).
-							Role(ui.RoleImage).Label(indicator).Tooltip(indicator)
-					}
-					if sharedOnly {
-						ui.Icon(c, actionIcons["info"]).Size(14, 14).Shrink(0).TextColor(t.TextMuted).
-							Role(ui.RoleImage).Label(a.text("claudeSharedOnly")).Tooltip(a.text("claudeSharedOnlyHint"))
-					}
-					angle := float32(180)
-					if expanded {
-						angle = -90
-					}
-					ui.Icon(c, actionIcons["back"]).Size(10, 10).Shrink(0).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
+					a.overviewMeters(c, row, now)
 				})
-				if login.expired {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Tooltip(authDescription).Children(func() {
-						ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
-						ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
-					})
-				}
-				if mismatch != nil {
-					ui.Row(c.Key("claude-login-mismatch-badge")).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Children(func() {
-						ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
-						ui.Text(c, a.claudeLoginMismatchBadge(mismatch)).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
-					})
-				}
-				a.overviewMeters(c, row, now)
 			})
+			if chatGPT {
+				ui.Row(c).Absolute().Top(0).Left(0).Right(0).Padding(t.Space(.75), t.Space(1.5)).PassThrough().Children(func() {
+					heading(true).PassThrough()
+				})
+			}
 		})
 		if actionSlots > 0 {
 			actions := ui.Row(c).Shrink(0).Gap(t.Space(.5)).Padding(0, t.Space(1))

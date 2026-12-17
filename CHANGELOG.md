@@ -14,6 +14,20 @@
   ChatGPT and warn instead. `kae account rm` refuses an account that has an app, a
   codex command typed in a terminal inside such an app exits `10`, and `kae doctor` reports
   `chatgpt_app`.
+- `kae run codex <account>` starts another Codex while the account is in use,
+  instead of exiting `4`. The command is the same. The further Codex runs on a copy
+  of the login without its refresh token, with the settings and conversations of a
+  direct launch. A note says when the copy expires and what extends it:
+  `kae relogin --watch` and the automatic job replace the copy of a running Codex
+  when they can renew the login, otherwise log in again and start that Codex again.
+  Logging out in it deletes only the copy. A launch that requires the
+  terminal-local connection (`--terminal-local`, `--pass-env` or
+  `terminal_local = "always"`), `codex login`, `codex logout` and a child other than
+  `codex` still exit `4`, and so does a launch for which kae cannot make the copy,
+  after a warning that says why. While such a Codex runs, `kae account rm` and
+  `kae account rename` of the account exit `4`, and in a shell started from it, the
+  commands that a terminal inside an app of `kae app` refuses exit `10`. The JSON
+  shapes do not change: `kae run --connection-status` lists it as `direct`.
 - A codex capture no longer replaces a saved login that can be renewed with one that
   has no refresh token. It exits `10` and keeps the saved login.
 - The note after Ctrl-C in `kae relogin --watch` says that Codex usually finishes

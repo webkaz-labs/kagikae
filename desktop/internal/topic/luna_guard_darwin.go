@@ -48,7 +48,7 @@ func NewGuardedLunaExecutor(binary, authFile, catalogFile string, english bool) 
 	}
 	return GuardedLunaExecutor{
 		binary: binary, authFile: authFile, catalogFile: catalogFile, english: english,
-		binarySHA256: guardedLunaBinarySHA256, catalogSHA256: verifiedLunaCatalogSHA256, run: runner.StdinCommand,
+		binarySHA256: guardedLunaBinarySHA256, catalogSHA256: verifiedLunaCatalogSHA256, run: runner.StdinCommandRenewal,
 		authIdentity: identity,
 	}, nil
 }
@@ -113,7 +113,8 @@ func (e GuardedLunaExecutor) runTrial(ctx context.Context, prompt string, input 
 	if err != nil {
 		return failure(AvailabilityError, ReasonHelperFailed)
 	}
-	defer os.RemoveAll(root)
+	var settled <-chan struct{}
+	defer func() { removeWhenSettled(root, settled) }()
 	if !stageLunaAsset(ctx, e.catalogFile, filepath.Join(root, "models.json"), e.catalogSHA256, maxLunaCatalogBytes, 0o400, before) ||
 		!stageLunaAsset(ctx, e.binary, filepath.Join(root, "codex-bin"), e.binarySHA256, maxLunaBinaryBytes, 0o500, before) {
 		return failure(AvailabilityUnavailable, ReasonHelperUnavailable)
@@ -143,6 +144,7 @@ func (e GuardedLunaExecutor) runTrial(ctx context.Context, prompt string, input 
 	req := guardedLunaRequest(root, prompt)
 	req.ExtraFiles = []*os.File{credential}
 	out, err := e.run(ctx, req)
+	settled = out.Settled
 	if current, err := lunaAuthStat(e.authFile); err != nil || current != before {
 		return failure(AvailabilityError, ReasonHelperFailed)
 	}

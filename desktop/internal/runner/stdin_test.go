@@ -32,6 +32,20 @@ func TestStdinHelperProcess(t *testing.T) {
 		fmt.Fprint(os.Stdout, "private outcome")
 		fmt.Fprint(os.Stderr, "token=private diagnostic")
 		os.Exit(7)
+	case "renew", "needmarker":
+		// Stands in for a login renewal: the saved marker is the renewed login.
+		marker := os.Getenv("KAE_TEST_MARKER")
+		if os.Args[len(os.Args)-1] == "needmarker" {
+			if _, err := os.Stat(marker); err != nil {
+				os.Exit(3)
+			}
+			fmt.Fprint(os.Stdout, "after the renewal")
+			break
+		}
+		time.Sleep(600 * time.Millisecond)
+		if os.WriteFile(marker, []byte("saved"), 0o600) != nil {
+			os.Exit(4)
+		}
 	case "wait":
 		<-time.NewTimer(time.Hour).C
 	default:

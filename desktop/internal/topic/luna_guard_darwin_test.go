@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -46,9 +47,12 @@ func TestGuardedLunaSelectsOnlyTheProvedBinaryPin(t *testing.T) {
 	t.Cleanup(func() { guardedLunaBinarySHA256 = previous })
 	for _, pin := range []string{"", fixture.binarySHA256, verifiedLunaBinarySHA256} {
 		guardedLunaBinarySHA256 = pin
-		_, err := NewGuardedLunaExecutor(fixture.binary, fixture.authFile, fixture.catalogFile, true)
+		executor, err := NewGuardedLunaExecutor(fixture.binary, fixture.authFile, fixture.catalogFile, true)
 		if (err == nil) != (pin == verifiedLunaBinarySHA256) {
 			t.Fatal("unexpected constructor result for pin")
+		}
+		if err == nil && reflect.ValueOf(executor.run).Pointer() != reflect.ValueOf(runner.StdinCommandRenewal).Pointer() {
+			t.Fatal("guarded codex exec must not run under a runner that kills it when the request ends")
 		}
 	}
 }

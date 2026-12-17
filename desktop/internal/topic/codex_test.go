@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -60,5 +61,42 @@ func TestFictionalCodexTopicUsesOnlyOperationKindsAndChecksEvidence(t *testing.T
 	}
 	if result := executor.SummarizeFictional(t.Context(), []Operation{{ID: "untested-origin", Kind: "read"}}); result.Reason != ReasonInvalidInput || callCount != 2 {
 		t.Fatal("invalid ordinal reached the runner")
+	}
+}
+
+func TestCodexTopicKeepsItsDirectoryWhileAnAbandonedProcessRuns(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "selected"))
+	settled := make(chan struct{})
+	var work string
+	executor := CodexExecutor{Binary: "/opt/test/bin/codex", Run: func(_ context.Context, request runner.StdinRequest) (runner.ReadResult, error) {
+		work = request.Dir
+		return runner.ReadResult{ExitCode: -1, Settled: settled}, runner.ErrStdin
+	}}
+	ctx := t.Context()
+	result := executor.SummarizeFictional(ctx, []Operation{{ID: "action-1", Kind: "read"}})
+	if result.Availability != AvailabilityError || work == "" {
+		t.Fatalf("result %+v work %q", result, work)
+	}
+	if _, err := os.Stat(work); err != nil {
+		t.Fatalf("directory removed while the process may still use it: %v", err)
+	}
+	close(settled)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(work); os.IsNotExist(err) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("directory kept after the process exited")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestCodexTopicDefaultsToTheRenewalSafeRunner(t *testing.T) {
+	got := reflect.ValueOf(CodexExecutor{}.runStdin()).Pointer()
+	if want := reflect.ValueOf(runner.StdinCommandRenewal).Pointer(); got != want {
+		t.Fatal("codex exec must not run under a runner that kills it when the request ends")
 	}
 }

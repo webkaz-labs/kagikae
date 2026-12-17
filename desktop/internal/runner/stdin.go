@@ -32,20 +32,18 @@ type StdinRequest struct {
 }
 type StdinRun func(context.Context, StdinRequest) (ReadResult, error)
 
-// StdinCommand invokes one fixed helper with fixed argv and no shell. The caller supplies
-// a finite deadline; only this owned child is cancelled and waited for.
-func StdinCommand(ctx context.Context, request StdinRequest) (ReadResult, error) {
-	invalid := ReadResult{ExitCode: -1}
+func validStdinRequest(ctx context.Context, request StdinRequest) bool {
 	if !filepath.IsAbs(request.Binary) || filepath.Clean(request.Binary) != request.Binary || len(request.Input) > MaxStdinInput {
-		return invalid, ErrStdin
+		return false
 	}
 	if request.Dir != "" && (!filepath.IsAbs(request.Dir) || filepath.Clean(request.Dir) != request.Dir) {
-		return invalid, ErrStdin
+		return false
 	}
-	if _, ok := ctx.Deadline(); !ok {
-		return invalid, ErrStdin
-	}
-	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
+	_, ok := ctx.Deadline()
+	return ok
+}
+
+func configureStdinCommand(cmd *exec.Cmd, request StdinRequest) {
 	cmd.ExtraFiles = request.ExtraFiles
 	cmd.Dir = request.Dir
 	if request.IsolateCaller {
@@ -55,6 +53,17 @@ func StdinCommand(ctx context.Context, request StdinRequest) (ReadResult, error)
 	} else {
 		cmd.Env = withoutQuotaHandoff(cmd.Environ())
 	}
+}
+
+// StdinCommand invokes one fixed helper with fixed argv and no shell. The caller supplies
+// a finite deadline; only this owned child is cancelled and waited for.
+func StdinCommand(ctx context.Context, request StdinRequest) (ReadResult, error) {
+	invalid := ReadResult{ExitCode: -1}
+	if !validStdinRequest(ctx, request) {
+		return invalid, ErrStdin
+	}
+	cmd := exec.CommandContext(ctx, request.Binary, request.Args...)
+	configureStdinCommand(cmd, request)
 	cmd.Stdin = bytes.NewReader(request.Input)
 	cmd.WaitDelay = 100 * time.Millisecond
 	out := boundedOutput{limit: MaxStdinOutput}

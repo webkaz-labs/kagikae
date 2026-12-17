@@ -310,7 +310,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 	var previousCache usageCache
 	claudeMode := configuredClaudeUsageMode(tool)
 	if cachedOnly {
-		ctx = secret.WithReadCache(ctx)
+		ctx = secret.EnsureReadCache(ctx)
 		states = app.capturedCredentialStates(ctx, captured)
 		cache, _ := app.loadDisplayUsageCache(ctx)
 		var owners *sharedUsageOwners
@@ -320,7 +320,7 @@ func buildAccountItemsWithUsage(ctx context.Context, app *App, tool string, load
 		usages, shared = app.projectQuotaLocalUsage(ctx, captured, st, app.Now(), &cache, owners, nil, claudeMode)
 		previousCache = cache
 	} else {
-		ctx = secret.WithReadCache(ctx)
+		ctx = secret.EnsureReadCache(ctx)
 		usages, shared, previousCache = app.accountUsagesProjected(ctx, captured, st, claudeMode)
 		states = app.capturedCredentialStates(ctx, captured)
 	}

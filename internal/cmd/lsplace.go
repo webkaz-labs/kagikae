@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 // lsFlags holds the listing flags and the place selection flags that open and cd
@@ -313,6 +314,7 @@ func runLsAccount(ctx context.Context, app *App, opts commonOpts) int {
 }
 
 func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cachedOnly bool) int {
+	ctx = secret.EnsureReadCache(ctx)
 	loaded := app.readState()
 	reportDeadline := !cachedOnly || opts.Format == formatJSON && app.requestsClaudeDeadline()
 	report, err := buildLsWithUsage(ctx, app, loaded, cachedOnly, reportDeadline)
@@ -371,6 +373,7 @@ func governingDir(b *governingBinding) string {
 // other group that fails is left out with a warning on stderr, in both formats,
 // and — a warning — does not change the exit code.
 func runLs(ctx context.Context, app *App, opts commonOpts) int {
+	ctx = secret.EnsureReadCache(ctx)
 	loaded := app.readState()
 	report, accountErr := buildLsWith(ctx, app, loaded)
 	if accountErr != nil && opts.Format == formatJSON {
@@ -524,6 +527,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		printToolPlaces(app, tool, rows, colorEnabled(opts.NoColor), true)
 		return constants.ExitOK
 	}
+	ctx = secret.EnsureReadCache(ctx)
 	loaded := app.readState()
 	reportManaged := opts.Format != formatJSON && tool == constants.ToolClaude && req.explicit == nil
 	items, _, shared, accountErr := buildAccountItemsWithUsage(ctx, app, tool, loaded, false, reportManaged)

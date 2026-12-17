@@ -27,6 +27,20 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 		}
 		return filepath.Join(home, claudeRunConfigName)
 	}
+	// dropInherited is a launch that inherited the approval from the real home,
+	// followed by its removal from the private configuration alone.
+	dropInherited := func(t *testing.T, app *App, realConfig string) {
+		writeFile(t, realConfig, approvals(`"`+mainToAlt+`":true`))
+		path := private(t, app, "alt")
+		mkdirs(t, filepath.Dir(path))
+		if err := app.inheritClaudeRunSettings(t.Context(), filepath.Dir(path), true); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(readFile(t, path), mainToAlt) {
+			t.Fatal("the launch inherited no approval")
+		}
+		writeFile(t, path, approvals(""))
+	}
 	for _, tc := range []struct {
 		name, owner, target string
 		arrange             func(t *testing.T, app *App, realConfig string)
@@ -51,6 +65,24 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 				t.Fatal("the launch inherited no approval")
 			}
 			writeFile(t, realConfig, before)
+		}},
+		{name: "an approval across organizations", owner: "main", target: "side", want: "unknown  ", arrange: func(t *testing.T, _ *App, realConfig string) {
+			writeFile(t, realConfig, approvals(`"`+approveKey(approveMainUUID, approveOrgA, approveSideUUID, approveOrgB)+`":true`))
+		}},
+		{name: "an approval the private configuration dropped", owner: "main", target: "alt", want: "possible main>alt cross=false n=1 ", arrange: func(t *testing.T, app *App, realConfig string) {
+			dropInherited(t, app, realConfig)
+		}},
+		{name: "an approval both configurations dropped", owner: "main", target: "alt", want: "possible main>alt cross=false n=1 ", arrange: func(t *testing.T, app *App, realConfig string) {
+			before := readFile(t, realConfig)
+			dropInherited(t, app, realConfig)
+			writeFile(t, realConfig, before)
+		}},
+		{name: "a real configuration kae approve refuses to write", owner: "main", target: "alt", want: "possible main>alt cross=false n=1 ", arrange: func(t *testing.T, app *App, realConfig string) {
+			elsewhere := filepath.Join(app.Env.Home, "elsewhere.json")
+			if err := os.Rename(realConfig, elsewhere); err != nil {
+				t.Fatal(err)
+			}
+			mustSymlink(t, elsewhere, realConfig)
 		}},
 		{name: "private approvals in an unknown format", owner: "alt", target: "main", want: "unknown  ", arrange: func(t *testing.T, app *App, _ string) {
 			writeFile(t, private(t, app, "main"), `{"approvedAccountMoves":[]}`)
@@ -78,6 +110,12 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 				tc.arrange(t, app, realConfig)
 			}
 			before := treeText(t, app.Env.Home)
+			be, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			counter := &countingBackend{Backend: be, gets: map[string]int{}}
+			app.backendForTest = counter
 			preview := func(format string) (string, string) {
 				code, out, stderr := captureBoth(t, func() int {
 					return previewRunResume(context.Background(), app, commonOpts{Format: format, DryRun: true}, runFlagValues{}, tc.target, []string{constants.ToolClaude, "--resume", id})
@@ -87,6 +125,11 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 				return out, stderr
 			}
 			out, _ := preview(formatJSON)
+			for key, n := range counter.gets {
+				if n != 1 {
+					t.Errorf("read %s %d times", key, n)
+				}
+			}
 			report := decodeReport[runResumePreview](t, out, "run_resume_preview_report")
 			choice := report.AccountChoice
 			if choice == nil {
@@ -103,8 +146,11 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 			if line == "" && strings.Contains(text, "account choice") || !strings.Contains(text, line) {
 				t.Errorf("text = %s, want %q", text, line)
 			}
-			if command := strings.Join(choice.ApproveCommand, " "); command != "" && !strings.Contains(text, "(approvals: "+command+")") {
+			if command := strings.Join(choice.ApproveCommand, " "); command != "" && !strings.Contains(text, "approvals: "+command+")") {
 				t.Errorf("text names no approval command: %s", text)
+			}
+			if cross := strings.Contains(tc.want, "cross=true"); cross != strings.Contains(text, "(different organizations") {
+				t.Errorf("text does not tell the organizations apart: %s", text)
 			}
 			if treeText(t, app.Env.Home) != before {
 				t.Error("the preview wrote")

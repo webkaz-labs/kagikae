@@ -63,19 +63,42 @@ func (app *App) readClaudeRunInheritanceInputs(ctx context.Context, home string)
 }
 
 // claudeRunApprovals is the account-move approvals a shared-config launch from
-// home would see after inheritClaudeRunSettings; it writes nothing. Unknown
-// when that cannot be computed or either side is not in the observed form.
-func (app *App) claudeRunApprovals(ctx context.Context, home string) claudeadapter.AccountMoveApprovals {
+// home would see after inheritClaudeRunSettings, if the real home also held
+// added; it writes nothing. Unknown when that cannot be computed or either side
+// is not in the observed form.
+func (app *App) claudeRunApprovals(ctx context.Context, home string, added ...claudeadapter.AccountMove) claudeadapter.AccountMoveApprovals {
 	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
 	if err != nil || !claudeadapter.ParseAccountMoveApprovals(source).Known {
 		return claudeadapter.AccountMoveApprovals{}
 	}
-	// The workspaces decide trust records only.
-	updated, _, _, err := mergeClaudeRunSettings(local, claudeRunSettings(source, nil, journal), journal)
+	// The workspaces decide no approval.
+	desired := claudeRunSettings(source, nil, journal)
+	for _, move := range added {
+		if pointer, ok := claudeRunApprovalPointer(move); ok {
+			desired[pointer] = json.RawMessage("true")
+		}
+	}
+	updated, _, _, err := mergeClaudeRunSettings(local, desired, journal)
 	if err != nil {
 		return claudeadapter.AccountMoveApprovals{}
 	}
 	return claudeadapter.ParseAccountMoveApprovals(updated)
+}
+
+func claudeRunApprovalPointer(move claudeadapter.AccountMove) (string, bool) {
+	key, ok := move.Key()
+	return "/approvedAccountMoves/" + claudeRunPointerEscape.Replace(key), ok
+}
+
+// claudeRunApprovalHelps is whether kae approve claude can write move and a
+// shared-config launch from home would then inherit it.
+func (app *App) claudeRunApprovalHelps(ctx context.Context, home string, move claudeadapter.AccountMove) bool {
+	path, err := app.claudeApprovalsPath(ctx)
+	if err != nil {
+		return false
+	}
+	approvals, err := claudeadapter.CheckAccountMoveApprovals(path)
+	return err == nil && !approvals.Approved(move) && app.claudeRunApprovals(ctx, home, move).Approved(move)
 }
 
 func (app *App) claudeRunSource(ctx context.Context, target string) ([]byte, error) {
@@ -236,8 +259,9 @@ func claudeRunSettings(source []byte, workspaces []string, inherited claudeRunIn
 	// move between accounts can move the same way in a shared-config run.
 	if approvals := claudeadapter.ParseAccountMoveApprovals(source); approvals.Known {
 		for _, move := range approvals.Moves() {
-			key, _ := move.Key()
-			settings["/approvedAccountMoves/"+claudeRunPointerEscape.Replace(key)] = json.RawMessage("true")
+			if pointer, ok := claudeRunApprovalPointer(move); ok {
+				settings[pointer] = json.RawMessage("true")
+			}
 		}
 	}
 	var servers map[string]json.RawMessage

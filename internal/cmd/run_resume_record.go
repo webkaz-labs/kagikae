@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 // resumeRecord answers the resume preview's conversation_store and
@@ -73,6 +74,9 @@ func (app *App) resumeAccountChoice(ctx context.Context, name, transcript string
 	if !ok {
 		return unknown
 	}
+	// The labels of the owners read the target's record again.
+	ctx = secret.EnsureReadCache(ctx)
+	be = secret.Cached(be)
 	owners := claudeConversationOwners{known: map[claudeadapter.AccountParty]int{owner: 1}}
 	in, _ := newClaudeChoiceInput(name, app.claudeAccountIdentity(ctx, be, name), owners)
 	choice := judgeClaudeAccountChoice(in,
@@ -87,6 +91,12 @@ func (app *App) resumeAccountChoice(ctx context.Context, name, transcript string
 		out.Stop = constants.RunAccountChoiceUnknown
 	case choice.Conversations > 0:
 		out.Stop = constants.RunAccountChoicePossible
+		if !app.claudeRunApprovalHelps(ctx, home, choice.Pairs[0].move) {
+			out.ApproveCommand = nil
+		}
+	case owner.Organization != in.to.Organization:
+		// Approved, but no resume across organizations was seen to honor it.
+		out.Stop = constants.RunAccountChoiceUnknown
 	}
 	return out
 }
@@ -94,9 +104,14 @@ func (app *App) resumeAccountChoice(ctx context.Context, name, transcript string
 // print says the answer when the resume may stop or kae cannot tell.
 func (choice claudeResumeChoice) print() {
 	command := strings.Join(choice.ApproveCommand, " ")
+	cross := slices.ContainsFunc(choice.Pairs, func(p accountChoicePair) bool { return p.CrossOrganization })
 	switch {
 	case choice.Stop == constants.RunAccountChoiceUnknown:
 		reportf("Could not check whether this conversation stops at Claude's account choice.")
+	case choice.Stop == constants.RunAccountChoicePossible && cross && command != "":
+		reportf("This conversation may stop at Claude's account choice (different organizations; approvals: %s).", command)
+	case choice.Stop == constants.RunAccountChoicePossible && cross:
+		reportf("This conversation may stop at Claude's account choice (different organizations).")
 	case choice.Stop == constants.RunAccountChoicePossible && command != "":
 		reportf("This conversation may stop at Claude's account choice (approvals: %s).", command)
 	case choice.Stop == constants.RunAccountChoicePossible:

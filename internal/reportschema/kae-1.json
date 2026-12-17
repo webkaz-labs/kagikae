@@ -865,7 +865,7 @@
       ],
       "properties": {
         "conversations": {
-          "description": "Conversations that may stop. 0 only when every open conversation was checked; absent when none was found and some could not be checked. With unknown above 0 or an incomplete registry reading, more may stop.",
+          "description": "Conversations that may stop. 0 when every open conversation was checked and none may stop, and also, whatever registry says, for the account the real home is signed in to and when the registry directory does not exist (state unavailable). Absent when none was found to stop and some could not be checked. Above 0, more may stop when unknown is above 0 or the registry reading is incomplete.",
           "type": "integer"
         },
         "unknown": {
@@ -934,7 +934,7 @@
           }
         },
         "approve_command": {
-          "description": "The kae command, as an argument vector, that writes the approval.",
+          "description": "The kae command, as an argument vector, that writes the approval. Absent when it would not help.",
           "type": "array",
           "minItems": 1,
           "items": {

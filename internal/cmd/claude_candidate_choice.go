@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,8 +24,10 @@ import (
 // claudeAccountChoice reports for a switch to it, with a count that is absent
 // rather than 0 when kae could not check every open conversation.
 type claudeCandidateChoice struct {
-	// Conversations may stop. It is 0 only when every open conversation was
-	// checked; nil when none was found to stop but some could not be checked.
+	// Conversations may stop. It is 0 when every open conversation was checked,
+	// when Claude has no registry directory and for the live account, which a
+	// switch does not change; nil when none was found to stop but some could not
+	// be checked.
 	Conversations  *int                                 `json:"conversations,omitempty"`
 	Unknown        int                                  `json:"unknown"`
 	Registry       claudeRegistryState                  `json:"registry"`
@@ -52,7 +55,7 @@ func (app *App) claudeCandidateChoices(ctx context.Context, names []string) map[
 	if len(names) == 0 {
 		return nil
 	}
-	registry := app.readClaudeRegistry()
+	registry := app.readSwitchClaudeRegistry()
 	registryRead := registry.Missing || registry.Complete()
 	sessions := app.realHomeClaudeSessions(registry.Sessions)
 	out := make(map[string]*claudeCandidateChoice, len(names))
@@ -75,8 +78,8 @@ func (app *App) claudeCandidateChoices(ctx context.Context, names []string) map[
 		}
 		return out
 	}
-	// The labels of the owners read the same records again.
-	ctx = secret.WithReadCache(ctx)
+	// A listing and the labels of the owners read the same records.
+	ctx = secret.EnsureReadCache(ctx)
 	be = secret.Cached(be)
 	identities := make([]claudeadapter.OAuthAccountIdentity, len(names))
 	var wg sync.WaitGroup
@@ -188,10 +191,17 @@ func printClaudeCandidateChoices(items []accountItem) {
 			continue
 		}
 		report = report || choice.unchecked || *choice.Conversations > 0
-		if command := strings.Join(choice.ApproveCommand, " "); command != "" {
-			approve = true
+		command := strings.Join(choice.ApproveCommand, " ")
+		approve = approve || command != ""
+		cross := slices.ContainsFunc(choice.Pairs, func(p accountChoicePair) bool { return p.CrossOrganization })
+		switch {
+		case cross && command != "":
+			rows = append(rows, l10n.Sprintf("  %s: %s (different organizations; approvals: %s)", item.Account, choice.countText(), command))
+		case cross:
+			rows = append(rows, l10n.Sprintf("  %s: %s (different organizations)", item.Account, choice.countText()))
+		case command != "":
 			rows = append(rows, l10n.Sprintf("  %s: %s (approvals: %s)", item.Account, choice.countText(), command))
-		} else {
+		default:
 			rows = append(rows, fmt.Sprintf("  %s: %s", item.Account, choice.countText()))
 		}
 	}
@@ -199,7 +209,7 @@ func printClaudeCandidateChoices(items []accountItem) {
 		return
 	}
 	fmt.Println()
-	reportf("Open Claude conversations that may stop after kae use claude <account>:")
+	reportf("Open Claude conversations that may stop at Claude's account choice after kae use claude <account>:")
 	for _, row := range rows {
 		fmt.Println(row)
 	}

@@ -36,6 +36,21 @@ func unreadableRegistry(state claudeadapter.RegistryReading) func(*testing.T, *A
 	}
 }
 
+func saveClaudeIdentity(t *testing.T, app *App, name, identity string) {
+	t.Helper()
+	acc, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := be.Set(t.Context(), acc.Artifacts[claudeadapter.OAuthIdentityArtifact].SecretRef, []byte(identity)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Every candidate's count is the one kae use --dry-run reports for a switch to
 // it, and a count kae could not establish is absent, never 0. main is live.
 func TestClaudeCandidateChoicesMatchTheSwitchCheck(t *testing.T) {
@@ -77,6 +92,24 @@ func TestClaudeCandidateChoicesMatchTheSwitchCheck(t *testing.T) {
 				writeFile(t, configFile, strings.Replace(readFile(t, configFile), ":true", ":false", 1))
 			},
 			want: map[string]string{"main": "0 unknown=0 ", "alt": "absent unknown=1 ", "side": "absent unknown=1 ", "beta": "absent unknown=1 "},
+		},
+		{
+			name: "the user's own CLAUDE_CONFIG_DIR", sessions: []choiceSession{{owner: "main"}}, arrange: ownClaudeConfigDir,
+			want: map[string]string{"main": "0 unknown=0 ", "alt": "absent unknown=0 ", "side": "absent unknown=0 ", "beta": "absent unknown=0 "},
+		},
+		{
+			name: "neither the live nor the saved login names an account", sessions: []choiceSession{{owner: "main"}}, arrange: func(t *testing.T, app *App, configFile string) {
+				writeFile(t, configFile, "{}")
+				saveClaudeIdentity(t, app, "alt", "{}")
+			},
+			want: map[string]string{"main": "0 unknown=0 ", "alt": "absent unknown=1 "},
+		},
+		{
+			// One person's account in two organizations.
+			name: "the same account in another organization", sessions: []choiceSession{{owner: "main"}}, arrange: func(t *testing.T, app *App, _ string) {
+				saveClaudeIdentity(t, app, "alt", fmt.Sprintf(`{"accountUuid":%q,"emailAddress":"you@example.com","organizationUuid":%q}`, approveMainUUID, approveOrgB))
+			},
+			want: map[string]string{"main": "0 unknown=0 ", "alt": "1 unknown=0 " + cross},
 		},
 		{
 			name: "an unsupported platform", arrange: unreadableRegistry(claudeadapter.RegistryReading{State: constants.SessionUnsupported}),
@@ -135,6 +168,53 @@ func TestClaudeCandidateChoicesMatchTheSwitchCheck(t *testing.T) {
 	}
 }
 
+// The count shares the saved records its listing reads: with a conversation
+// open, each command still reads a record at most once.
+func TestClaudeStopCountsReadEachSavedRecordOnce(t *testing.T) {
+	ls := func(args ...string) func(*App) int {
+		return func(app *App) int { return cmdLs(context.Background(), args, func(string) *App { return app }) }
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(*App) int
+	}{
+		{"kae ls", ls("--json")},
+		{"kae ls account", ls("account", "--json")},
+		{"kae ls account --cached-only", ls("account", "--cached-only", "--json")},
+		{"kae ls claude", ls("claude", "--json")},
+		{"kae quota pick", func(app *App) int {
+			return runQuotaAccountView(context.Background(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, true, true)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _ := choiceApp(t, choiceSession{owner: "main"})
+			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return nil, errors.New("no provider in this test")
+			})}
+			be, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			counter := &countingBackend{Backend: be, gets: map[string]int{}}
+			app.backendForTest = counter
+			code, out, stderr := captureBoth(t, func() int { return tc.run(app) })
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			identities := 0
+			for key, n := range counter.gets {
+				if n != 1 {
+					t.Errorf("read %s %d times", key, n)
+				}
+				if strings.Contains(key, claudeadapter.OAuthIdentityArtifact) {
+					identities++
+				}
+			}
+			if identities != 4 {
+				t.Errorf("read %d identities, want 4", identities)
+			}
+		})
+	}
+}
+
 // With nothing open the count reads no saved login; otherwise each once.
 func TestClaudeCandidateChoicesReadEachSavedIdentityOnce(t *testing.T) {
 	for _, tc := range []struct {
@@ -164,6 +244,19 @@ func TestClaudeCandidateChoicesReadEachSavedIdentityOnce(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// With a login environment kae does not support, whose stores it cannot locate,
+// every open conversation is unknown.
+func TestClaudeCandidateChoicesWithoutAConfiguration(t *testing.T) {
+	app, _ := choiceApp(t, choiceSession{owner: "main"})
+	setAppEnv(app, claudeadapter.EnvCustomOAuthURL, "https://example.com")
+	if _, err := app.realHomeClaudeIdentitySpec(t.Context()); err == nil {
+		t.Fatal("the fixture's configuration is located")
+	}
+	if got := candidateText(app.claudeCandidateChoices(t.Context(), []string{"alt"})["alt"]); got != "absent unknown=1 " {
+		t.Errorf("alt = %q", got)
 	}
 }
 
@@ -239,7 +332,7 @@ func TestLsShowsClaudeStopCounts(t *testing.T) {
 }
 
 func TestLsTextShowsClaudeStopCounts(t *testing.T) {
-	const header = "Open Claude conversations that may stop after kae use claude <account>:\n"
+	const header = "Open Claude conversations that may stop at Claude's account choice after kae use claude <account>:\n"
 	for _, tc := range []struct {
 		name     string
 		sessions []choiceSession
@@ -252,7 +345,7 @@ func TestLsTextShowsClaudeStopCounts(t *testing.T) {
 		{
 			name: "counted", sessions: []choiceSession{{owner: "main"}, {owner: "none"}},
 			want: header + "  alt: 1 or more (approvals: kae approve claude)\n  beta: not known\n  main: 0\n" +
-				"  side: 1 or more (approvals: kae approve claude --cross-organization)\n" +
+				"  side: 1 or more (different organizations; approvals: kae approve claude --cross-organization)\n" +
 				"The approvals command covers every other pair of registered accounts too.\n",
 		},
 		{
@@ -261,8 +354,9 @@ func TestLsTextShowsClaudeStopCounts(t *testing.T) {
 		},
 		{
 			name: "in Japanese", sessions: []choiceSession{{owner: "main"}}, japanese: true,
-			want: "kae use claude <account> の後に止まる可能性がある、開いている Claude の会話の件数:\n" +
-				"  alt: 1（許可の書き込み: kae approve claude）\n  beta: 不明\n  main: 0\n",
+			want: "kae use claude <account> の後に Claude のアカウント選択で止まる可能性がある、開いている会話の件数:\n" +
+				"  alt: 1（許可の書き込み: kae approve claude）\n  beta: 不明\n  main: 0\n" +
+				"  side: 1（組織が異なる、許可の書き込み: kae approve claude --cross-organization）\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -375,14 +469,7 @@ func TestWatchLaunchCandidatesShowClaudeStopCounts(t *testing.T) {
 	for _, value := range []string{"1", "2"} {
 		t.Run(value, func(t *testing.T) {
 			app, _ := choiceApp(t, choiceSession{owner: "main"})
-			env := map[string]string{constants.QuotaLaunchCandidatesEnv: value}
-			inner := app.Env.Getenv
-			app.Env.Getenv = func(key string) string {
-				if v, ok := env[key]; ok {
-					return v
-				}
-				return inner(key)
-			}
+			setAppEnv(app, constants.QuotaLaunchCandidatesEnv, value)
 			app.usageClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				return nil, errors.New("no provider in this test")
 			})}

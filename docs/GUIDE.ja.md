@@ -658,7 +658,7 @@ kae が開いたアプリだけが起動しているとき、Dock などから�
 kae が開いたアプリの起動中は、`kae use` は ChatGPT アプリを終了も再起動もせず、警告だけを出します。
 共通のアプリは前のアカウントのまま動き続けます。共通のアプリを終了してから `kae app open codex` を
 実行すると、切替後のアカウントで開きます。`kae app list` は、共通のアプリのアカウントを確かめられないとき
-「未確認」と表示します。切り替えや `kae run -s codex`、`kae rollback` で Codex のログインが変わる前から開いている場合や、
+「未確認」と表示します。切り替えや `kae run -s codex`、`kae rollback`、`kae add codex` で Codex のログインが変わる前から開いている場合や、
 グローバルの独立モードを使っている場合などです。
 
 kae が開いたアプリの中の端末では、codex の `kae use`、`kae add`、`kae relogin`、`kae run -s` は

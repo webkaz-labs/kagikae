@@ -2446,18 +2446,20 @@ holds, and is **unconfirmed** otherwise:
   saved login;
 - macOS says whether the app is open; and
 - for an open app, only one is open, and its process started after the last switch of codex and
-  after kae last wrote the login in the real Codex home, both of which kae recorded.
+  after the last time kae, or a login it ran, wrote the login in the real Codex home, both of which kae recorded.
 
 An app that was open before either can still use the previous account. `kae use` leaves the
 app alone while an app kae opened runs, with `--no-restart`, or when the quit is declined or
-fails. `kae run -s codex`, which writes the login twice, `kae rollback` and a `kae add` that
-puts the previous login back change it too
-([DATA-MODEL.md](DATA-MODEL.md) § Codex login change). The report marks that case. Quit the
+fails. `kae run -s codex`, `kae rollback`, and the login that `kae add codex` or
+`kae relogin codex` runs change it too ([DATA-MODEL.md](DATA-MODEL.md) § Codex login
+change). The report marks that case. Quit the
 app and open it again to use the selected account. A switch to the account that was already
-selected counts as well, so the mark can appear on an app that is right. After an update
+selected counts as well, and so does a login to it or one that changed nothing, so the mark
+can appear on an app that is right. After an update
 from a kae that did not record its writes, the account of an open app stays unconfirmed
 until kae next writes the login. kae does not see a login that was changed outside kae, or
-by an older kae other than with `kae use`, and changed back.
+by an older kae other than with `kae use`, and changed back. It compares clock times, so it
+can also name the wrong account when the clock was set back after the app started.
 
 `kae app rm codex <account>` deletes the app home with the conversations the app
 kept on this Mac. It asks first; without a terminal it needs `--yes`, otherwise

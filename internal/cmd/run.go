@@ -1008,7 +1008,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	}
 
 	childEnv = keepClaudeRun(ctx, childEnv, claudeTarget != "")
-	childCode, runErr := runner.RunInteractive(ctx, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(childEnv...)})
+	childCode, runErr := app.runLoginWriter(ctx, copied, runner.Request{Name: childCmd[0], Args: childCmd[1:], Dir: callerDir(), Env: runner.Environ(childEnv...)})
 
 	// Coalesce the live reads that follow — the recapture, the restore decision and its
 	// attribution all read the same credential and identity, which on darwin is a

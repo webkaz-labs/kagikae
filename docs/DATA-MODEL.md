@@ -832,19 +832,26 @@ replaced by the next entry.
 
 ## Codex login change
 
-`codex-login-change.json` in the state directory says when kae last wrote or removed the
-login of the user's own Codex home. `kae app list` compares it with the start of the shared
+`codex-login-change.json` in the state directory says when the login of the user's own
+Codex home was last written or removed by kae or by a command it ran for that. `kae app list` compares it with the start of the shared
 ChatGPT app, which keeps the login it started with ([CLI.md](CLI.md) § List and remove).
 It is a private, atomically replaced JSON object without any credential value or account name:
 
 - `schema_version`: `1`.
 - `at`: the UTC time.
-- `unfinished`: `true` from just before the write until it ended. It stays after a write that
-  failed or was killed, and `at` is then no time to trust.
+- `unfinished`: `true` from just before the change until it ended. It stays after a write that
+  failed and after kae was killed, and `at` is then no time to trust.
 
-Every such write goes through one function, `applyLive`: the switch and its undo, both
-writes of `kae run -s`, `kae rollback`, and the restore of `kae add`. A command that
-repairs an interrupted one goes the same way, so it ends the unfinished record.
+Two functions record every such change:
+
+| Function | Changes |
+|---|---|
+| `applyLive`: kae writes the login | the switch and its undo, both writes of `kae run -s`, `kae rollback`, and the restore of `kae add` and `kae run -s` |
+| `runLoginWriter`: a child of kae writes it | `codex login` under `kae add codex` and `kae relogin codex` for the real home, and the command of `kae run -s`, for as long as it runs and however it ends |
+
+A later change, such as the command that repairs an interrupted one, ends the unfinished
+record. Logins into a home of kae's or a bound directory, and commands under
+`kae run --env`, which leaves the login to the user, are not recorded.
 
 A file that is missing, malformed, unfinished or of another format leaves the account of an
 open app unconfirmed and stops nothing. An older kae does not write the file. Its

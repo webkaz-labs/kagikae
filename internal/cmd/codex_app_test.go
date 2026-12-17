@@ -599,6 +599,7 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 		noBirth        bool
 		live           string // user of the login in the real Codex home; "" is side's
 		edit           func(*state.State)
+		savedName      string        // in side's account file; "" is side
 		unrecorded     bool          // edit drops the record of the switch
 		change         string        // the recorded login change; "" is one at the switch
 		changed        time.Duration // of the recorded login change, after the switch
@@ -629,6 +630,7 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 		{name: "closed, another login is in the real home", live: officialQuotaFixtureOtherUser, running: "false"},
 		{name: "global isolated mode", edit: func(st *state.State) { st.Synced = map[string]string{constants.ToolCodex: "side"} }, running: "false"},
 		{name: "no account is selected", edit: func(st *state.State) { delete(st.Active, constants.ToolCodex) }, running: "false"},
+		{name: "the account file names another account", savedName: "main", running: "false"},
 		{name: "the account is gone, its switch is recorded", edit: func(st *state.State) {
 			st.Active[constants.ToolCodex], st.SessionAdoption.Codex.Account = "main", "main"
 		}, running: "false"},
@@ -673,6 +675,10 @@ func TestAppListNamesTheSharedAccountOnlyWhenItIsSure(t *testing.T) {
 			target, ok := (codex.Codex{}).CredentialLoginDigest(codexAppFixtureLogin(officialQuotaFixtureUser, app.Now(), "x"))
 			if !ok {
 				t.Fatal("the fixture login has no digest")
+			}
+			if tc.savedName != "" {
+				saved := filepath.Join(app.Paths.AccountDir(constants.ToolCodex, "side"), "account.toml")
+				writeFile(t, saved, strings.Replace(readFile(t, saved), `"side"`, `"`+tc.savedName+`"`, 1))
 			}
 			switched := app.Now()
 			at := switched.Add(tc.changed).UTC().Format(time.RFC3339Nano)

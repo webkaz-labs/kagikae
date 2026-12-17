@@ -56,7 +56,7 @@ func (app *App) readSharedChatGPT(ctx context.Context, bundle string, light bool
 	}
 	if len(pids) > 0 {
 		// Every change counts, not only a switch: kae run -s, kae rollback and kae
-		// add --restore also leave an open app with the login it started with.
+		// add also leave an open app with the login it started with.
 		changed, recorded := app.codexLoginChangedAt()
 		started, ok := app.processStart(pids[0])
 		if len(pids) > 1 || !ok || switched.IsZero() || !recorded {

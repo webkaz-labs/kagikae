@@ -4,28 +4,32 @@ package runner
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"syscall"
 	"time"
 )
 
-// RenewalAnswerTimeout is how long Codex lets the provider take to answer a
-// login renewal (docs/ADAPTERS.md § Codex shared-config launch), and
-// RenewalSettle is the margin the CLI's guard adds to it (docs/SECURITY.md
-// § Concurrency). A process killed after the provider answered and before
-// Codex saved the answer loses the login.
-const (
-	RenewalAnswerTimeout = 45 * time.Second
-	RenewalSettle        = 5 * time.Second
+// Codex lets the provider take renewalAnswerTimeout to answer a login renewal
+// (docs/ADAPTERS.md § Codex shared-config launch). renewalLimit is how long
+// after its start a child may run before it is killed; it is the limit the kae
+// guard uses (docs/SECURITY.md § Concurrency), and a test in the root module
+// keeps both equal to the CLI's values. A child killed after the provider
+// answered and before Codex saved the answer loses the login.
+//
+// The two are variables so that tests can read them from source and shorten
+// the limit.
+var (
+	renewalAnswerTimeout = 45 * time.Second
+	renewalLimit         = 5 * time.Minute
 )
 
-// renewalGrace is how long past the caller's deadline a child may run before
-// it is killed; tests shorten it.
-var renewalGrace = RenewalAnswerTimeout + RenewalSettle
+// Tests replace the clock to move time between a child's start and its cancel.
+var (
+	renewalNow   = time.Now
+	renewalAfter = time.After
+)
 
 // renewalGate admits one child at a time: a second Codex client would renew
 // with the refresh token the first may have just replaced.
@@ -33,13 +37,13 @@ var renewalGate = make(chan struct{}, 1)
 
 // StdinCommandRenewal is StdinCommand for a child that may be renewing a login
 // and so must not be killed when the caller stops waiting. It cannot tell
-// whether the child is renewing, so it never signals before the limit.
+// whether the child is renewing, so it never signals before renewalLimit.
 //
-// The child reads its input from a file and writes to files, so it needs no
-// pipe to this process, and runs in its own process group. When ctx ends first
-// the call returns at once with ErrStdin and a Settled channel while the child
-// keeps running; it is killed with its group only renewalGrace after the
-// deadline. A later call waits for the earlier child to exit, within its own
+// The child reads its input from an unlinked file and writes to unlinked files,
+// so it needs no pipe to this process, and runs in its own process group. When
+// ctx ends first the call returns at once with ErrStdin and a Settled channel
+// while the child keeps running; it is killed with its group renewalLimit after
+// it started. A later call waits for the earlier child to exit, within its own
 // ctx. If this process exits, the child is left to end on its own.
 func StdinCommandRenewal(ctx context.Context, request StdinRequest) (ReadResult, error) {
 	invalid := ReadResult{ExitCode: -1}
@@ -51,41 +55,45 @@ func StdinCommandRenewal(ctx context.Context, request StdinRequest) (ReadResult,
 	case <-ctx.Done():
 		return invalid, ErrStdin
 	}
-	dir, err := os.MkdirTemp("", "kagikae-stdin-")
+	// Both can be ready at once and select picks at random.
+	if ctx.Err() != nil {
+		<-renewalGate
+		return invalid, ErrStdin
+	}
+	started := renewalNow()
+	files, err := openRenewalFiles(request.Input)
 	if err != nil {
 		<-renewalGate
 		return invalid, ErrStdin
 	}
 	settled := make(chan struct{})
 	finish := func() {
-		_ = os.RemoveAll(dir)
+		files.close()
 		<-renewalGate
 		close(settled)
 	}
-	cmd, err := startRenewalChild(dir, request)
-	if err != nil {
+	cmd := exec.Command(request.Binary, request.Args...)
+	configureStdinCommand(cmd, request)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = files.in, files.out, files.warn
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if cmd.Start() != nil {
 		finish()
-		if errors.Is(err, errRenewalStart) {
-			return invalid, ErrStdinUnavailable
-		}
-		return invalid, ErrStdin
+		return invalid, ErrStdinUnavailable
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	select {
 	case err := <-exited:
-		result, readErr := collectRenewalChild(dir, cmd, err)
+		result, readErr := files.collect(cmd, err)
 		finish()
 		return result, readErr
 	case <-ctx.Done():
 	}
-	deadline, _ := ctx.Deadline()
+	killAfter := started.Add(renewalLimit).Sub(renewalNow())
 	go func() {
-		timer := time.NewTimer(time.Until(deadline) + renewalGrace)
-		defer timer.Stop()
 		select {
 		case <-exited:
-		case <-timer.C:
+		case <-renewalAfter(killAfter):
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 			<-exited
 		}
@@ -94,53 +102,53 @@ func StdinCommandRenewal(ctx context.Context, request StdinRequest) (ReadResult,
 	return ReadResult{ExitCode: -1, Settled: settled}, ErrStdin
 }
 
-var errRenewalStart = errors.New("child did not start")
+type renewalFiles struct{ in, out, warn *os.File }
 
-func startRenewalChild(dir string, request StdinRequest) (*exec.Cmd, error) {
-	input := filepath.Join(dir, "in")
-	if os.WriteFile(input, request.Input, 0o600) != nil {
-		return nil, ErrStdin
+// openRenewalFiles creates the child's three files and unlinks them at once,
+// so nothing is left behind however the child or this process ends.
+func openRenewalFiles(input []byte) (renewalFiles, error) {
+	var files renewalFiles
+	for _, target := range []**os.File{&files.in, &files.out, &files.warn} {
+		file, err := os.CreateTemp("", "kagikae-stdin-")
+		if err != nil {
+			files.close()
+			return renewalFiles{}, err
+		}
+		*target = file
+		if err := os.Remove(file.Name()); err != nil {
+			files.close()
+			return renewalFiles{}, err
+		}
 	}
-	in, err := os.Open(input)
-	if err != nil {
-		return nil, ErrStdin
+	if _, err := files.in.Write(input); err != nil {
+		files.close()
+		return renewalFiles{}, err
 	}
-	defer in.Close()
-	out, err := os.OpenFile(filepath.Join(dir, "out"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return nil, ErrStdin
+	if _, err := files.in.Seek(0, io.SeekStart); err != nil {
+		files.close()
+		return renewalFiles{}, err
 	}
-	defer out.Close()
-	warn, err := os.OpenFile(filepath.Join(dir, "err"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return nil, ErrStdin
-	}
-	defer warn.Close()
-	cmd := exec.Command(request.Binary, request.Args...)
-	configureStdinCommand(cmd, request)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, warn
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if cmd.Start() != nil {
-		return nil, errRenewalStart
-	}
-	return cmd, nil
+	return files, nil
 }
 
-func collectRenewalChild(dir string, cmd *exec.Cmd, waitErr error) (ReadResult, error) {
+func (f renewalFiles) close() {
+	for _, file := range []*os.File{f.in, f.out, f.warn} {
+		if file != nil {
+			_ = file.Close()
+		}
+	}
+}
+
+func (f renewalFiles) collect(cmd *exec.Cmd, waitErr error) (ReadResult, error) {
 	result := ReadResult{ExitCode: 0}
-	if info, err := os.Stat(filepath.Join(dir, "err")); err == nil && info.Size() > 0 {
+	if info, err := f.warn.Stat(); err == nil && info.Size() > 0 {
 		result.Warning = true
 	}
 	if waitErr != nil {
 		result.ExitCode = cmd.ProcessState.ExitCode()
 		return result, ErrStdin
 	}
-	file, err := os.Open(filepath.Join(dir, "out"))
-	if err != nil {
-		return result, ErrStdin
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, MaxStdinOutput+1))
+	data, err := io.ReadAll(io.NewSectionReader(f.out, 0, MaxStdinOutput+1))
 	if err != nil {
 		return result, ErrStdin
 	}

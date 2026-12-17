@@ -46,6 +46,10 @@ const (
 	codexRenewalLimit  = 5 * time.Minute
 )
 
+// RenewalLimit is codexRenewalLimit for the Desktop trials, which stop a process
+// that long after its start (desktop/internal/runner/stdin_renewal.go).
+const RenewalLimit = codexRenewalLimit
+
 // runCodexToCompletion runs an App Server on a login it may renew. Within about
 // five minutes of access expiry the server renews on its own, and the provider
 // may already have replaced the login when kae stops waiting, so a guard that

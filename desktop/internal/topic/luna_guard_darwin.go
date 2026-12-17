@@ -109,7 +109,7 @@ func (e GuardedLunaExecutor) runTrial(ctx context.Context, prompt string, input 
 	if err != nil || before != e.authIdentity {
 		return failure(AvailabilityUnavailable, ReasonHelperUnavailable)
 	}
-	root, err := os.MkdirTemp("/private/tmp", "kagikae-guarded-luna-")
+	root, err := newRoot("/private/tmp", "kagikae-guarded-luna-")
 	if err != nil {
 		return failure(AvailabilityError, ReasonHelperFailed)
 	}

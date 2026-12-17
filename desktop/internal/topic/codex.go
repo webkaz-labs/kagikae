@@ -85,7 +85,7 @@ func (e CodexExecutor) SummarizeFictional(ctx context.Context, operations []Oper
 	if err != nil || !filepath.IsAbs(home) || !filepath.IsAbs(codexHome) || e.Binary == "" {
 		return failure(AvailabilityUnavailable, ReasonHelperUnavailable)
 	}
-	root, err := os.MkdirTemp("", "kagikae-luna-")
+	root, err := newRoot("", "kagikae-luna-")
 	if err != nil {
 		return failure(AvailabilityError, ReasonHelperFailed)
 	}

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,26 +34,57 @@ func TestStdinHelperProcess(t *testing.T) {
 		fmt.Fprint(os.Stdout, "private outcome")
 		fmt.Fprint(os.Stderr, "token=private diagnostic")
 		os.Exit(7)
-	case "renew", "needmarker":
-		// Stands in for a login renewal: the saved marker is the renewed login.
-		marker := os.Getenv("KAE_TEST_MARKER")
-		if os.Args[len(os.Args)-1] == "needmarker" {
-			if _, err := os.Stat(marker); err != nil {
-				os.Exit(3)
-			}
-			fmt.Fprint(os.Stdout, "after the renewal")
-			break
-		}
-		time.Sleep(600 * time.Millisecond)
-		if os.WriteFile(marker, []byte("saved"), 0o600) != nil {
+	case "renew":
+		// Stands in for a login renewal: the marker is the saved login.
+		signalFixtureReady()
+		waitFixtureGate()
+		fmt.Fprint(os.Stdout, "renewed")
+		if os.WriteFile(os.Getenv("KAE_TEST_MARKER"), []byte("saved"), 0o600) != nil {
 			os.Exit(4)
 		}
+	case "needmarker":
+		signalFixtureReady()
+		if _, err := os.Stat(os.Getenv("KAE_TEST_MARKER")); err != nil {
+			os.Exit(3)
+		}
+		fmt.Fprint(os.Stdout, "after the renewal")
+	case "touch":
+		if os.WriteFile(os.Getenv("KAE_TEST_MARKER"), []byte("ran"), 0o600) != nil {
+			os.Exit(4)
+		}
+	case "group":
+		// A grandchild in the same process group, as a shell tool would be.
+		grandchild := exec.Command(os.Args[0], append(os.Args[1:len(os.Args)-1], "wait")...)
+		if grandchild.Start() != nil {
+			os.Exit(5)
+		}
+		if os.WriteFile(os.Getenv("KAE_TEST_PIDFILE"), []byte(strconv.Itoa(grandchild.Process.Pid)), 0o600) != nil {
+			os.Exit(4)
+		}
+		signalFixtureReady()
+		<-time.NewTimer(time.Hour).C
 	case "wait":
 		<-time.NewTimer(time.Hour).C
 	default:
 		os.Exit(65)
 	}
 	os.Exit(0)
+}
+
+// signalFixtureReady tells the test that the child runs; waitFixtureGate holds
+// the child until the test lets it go. Both are named pipes the test keeps open.
+func signalFixtureReady() {
+	if ready, err := os.OpenFile(os.Getenv("KAE_TEST_READY"), os.O_WRONLY, 0); err == nil {
+		_, _ = ready.WriteString("1")
+		_ = ready.Close()
+	}
+}
+
+func waitFixtureGate() {
+	if gate, err := os.OpenFile(os.Getenv("KAE_TEST_GATE"), os.O_RDONLY, 0); err == nil {
+		var one [1]byte
+		_, _ = io.ReadFull(gate, one[:])
+	}
 }
 
 func stdinFixture(t *testing.T, mode string) StdinRequest {
@@ -67,7 +100,11 @@ func stdinFixture(t *testing.T, mode string) StdinRequest {
 	return StdinRequest{Binary: exe, Args: []string{"-test.run=^TestStdinHelperProcess$", "--", "topic-stdin", mode}, Input: []byte("safe descriptor")}
 }
 
-func TestStdinCommandBoundaries(t *testing.T) {
+func TestStdinCommandBoundaries(t *testing.T) { checkStdinBoundaries(t, StdinCommand) }
+
+// checkStdinBoundaries holds for every StdinRun that runs a child to completion.
+func checkStdinBoundaries(t *testing.T, run StdinRun) {
+	t.Helper()
 	for _, tc := range []struct {
 		name    string
 		wantErr error
@@ -80,7 +117,7 @@ func TestStdinCommandBoundaries(t *testing.T) {
 			request := stdinFixture(t, tc.name)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			got, err := StdinCommand(ctx, request)
+			got, err := run(ctx, request)
 			if err != tc.wantErr || got.ExitCode != tc.code || got.Warning != tc.warning {
 				t.Fatalf("result=%+v error=%v", got, err)
 			}
@@ -98,7 +135,7 @@ func TestStdinCommandBoundaries(t *testing.T) {
 		request.Input = bytes.Repeat([]byte("x"), MaxStdinOutput)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		got, err := StdinCommand(ctx, request)
+		got, err := run(ctx, request)
 		if err != nil || len(got.Stdout) != MaxStdinOutput {
 			t.Fatal("exact output bound rejected")
 		}

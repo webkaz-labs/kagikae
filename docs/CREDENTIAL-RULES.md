@@ -470,7 +470,7 @@ app and the saved login would be two live copies of one rotating grant.
 - **What must not come back.** Every codex capture refuses a login without a refresh
   token while the account's saved login has one (`refuseLosingCodexRefreshToken`), since
   it would end the account's renewal. The commands that could read the app
-  home through an inherited `CODEX_HOME` refuse first (`refuseInsideCodexApp`). App
+  home through an inherited `CODEX_HOME` refuse first (`refuseInsideLoginCopy`). App
   homes lie outside `isolation/`, so no harvest, quota read or store walk meets one.
 - **How it is written.** Under the account's app lock, then Codex's own two login locks,
   by rename, after reading again that the file is the one that was judged.

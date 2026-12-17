@@ -115,7 +115,7 @@ func cmdAdd(ctx context.Context, args []string, newApp func(string) *App) int {
 	}
 	app := newApp(opts.ConfigPath)
 	app.pinnedGlobalScope()
-	if err := app.refuseInsideCodexApp(tool); err != nil {
+	if err := app.refuseInsideLoginCopy(tool); err != nil {
 		return finish(opts, err)
 	}
 	if noLogin {

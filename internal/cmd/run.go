@@ -460,7 +460,7 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	}
 	switch runMode {
 	case runModeShared:
-		if err := app.refuseInsideCodexApp(runTargetTools(targets)...); err != nil {
+		if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
 			return finish(opts, err)
 		}
 		code, err := app.runAuthTransaction(ctx, opts, targets, childCmd)

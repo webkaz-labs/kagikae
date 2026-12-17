@@ -70,7 +70,7 @@ func cmdRelogin(ctx context.Context, args []string, newApp func(string) *App) in
 	}
 	ctx = browserHandoffContext(ctx, opts.Format)
 	if automatic == nil && !watch && !due && !setupBrowser && reloginActsOnCodex(positionals) {
-		if err := newApp(opts.ConfigPath).refuseInsideCodexApp(constants.ToolCodex); err != nil {
+		if err := newApp(opts.ConfigPath).refuseInsideLoginCopy(constants.ToolCodex); err != nil {
 			return finish(opts, err)
 		}
 	}

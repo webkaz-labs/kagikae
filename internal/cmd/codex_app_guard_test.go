@@ -208,7 +208,7 @@ func TestCommandsRefuseTheCodexHomeOfAnApp(t *testing.T) {
 	}
 
 	inside := testAppAtHome(outside.Env.Home, map[string]string{"CODEX_HOME": home.home()})
-	if err := inside.refuseInsideCodexApp(constants.ToolClaude); err != nil {
+	if err := inside.refuseInsideLoginCopy(constants.ToolClaude); err != nil {
 		t.Errorf("a claude command is refused too: %v", err)
 	}
 	if inside.kaeManagedHomeKind(home.home()) != "" || inside.realToolHome(constants.ToolCodex) != filepath.Join(outside.Env.Home, ".codex") {

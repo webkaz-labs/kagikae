@@ -312,13 +312,13 @@ func (app *App) userToolHomeEnv(tool string) (string, bool) {
 }
 
 func (app *App) isKaeManagedHomeOverride(dir string) bool {
-	return app.managedIsolationRelative(dir) != "" || app.isCodexAppHome(dir)
+	return app.managedIsolationRelative(dir) != "" || app.isLoginCopyHome(dir)
 }
 
-// isCodexAppHome reports whether dir is in an app home (kae app) or in the home of
+// isLoginCopyHome reports whether dir is in an app home (kae app) or in the home of
 // a Codex on a login copy (kae run), which a terminal or agent inside either
 // inherits as CODEX_HOME.
-func (app *App) isCodexAppHome(dir string) bool {
+func (app *App) isLoginCopyHome(dir string) bool {
 	root := app.Paths.AppsDir()
 	return managedRootRelative(dir, root) != "" || relativePathWithinResolvedRoot(dir, root) != "" ||
 		// Either directory can be a link of its own, which kae refuses but what it
@@ -328,16 +328,16 @@ func (app *App) isCodexAppHome(dir string) bool {
 		})
 }
 
-// refuseInsideCodexApp refuses a command that would act on codex's login from a
+// refuseInsideLoginCopy refuses a command that would act on codex's login from a
 // shell of an app kae opened or of a Codex on a login copy. The shell's CODEX_HOME
 // holds a copy that must never become a saved login, and its other variables would
 // send the command's own logout to a closed port, so kae acts from neither.
-func (app *App) refuseInsideCodexApp(tools ...string) error {
+func (app *App) refuseInsideLoginCopy(tools ...string) error {
 	getenv := app.Env.Getenv
 	if app.shellEnv != nil {
 		getenv = app.shellEnv.Getenv
 	}
-	if !slices.Contains(tools, constants.ToolCodex) || !app.isCodexAppHome(getenv(isolationEnvVar(constants.ToolCodex))) {
+	if !slices.Contains(tools, constants.ToolCodex) || !app.isLoginCopyHome(getenv(isolationEnvVar(constants.ToolCodex))) {
 		return nil
 	}
 	return errf(constants.ExitUnsafeRefused, "This shell belongs to a ChatGPT app or a Codex that kae started on a copy of a login. Run this command in a terminal outside that app or Codex.")

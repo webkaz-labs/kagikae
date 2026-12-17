@@ -271,7 +271,7 @@ func TestCodexRunsBesideAnotherUserOfTheLogin(t *testing.T) {
 			for name, envs := range seen("env") {
 				for _, env := range envs {
 					lines := strings.Split(env, "\n")
-					if !f.app.isCodexAppHome(lines[0]) || filepath.Base(lines[0]) != name || lines[1] != codexAppNoRevokeURL || lines[2] != "--no-daemon exec hi" {
+					if !f.app.isLoginCopyHome(lines[0]) || filepath.Base(lines[0]) != name || lines[1] != codexAppNoRevokeURL || lines[2] != "--no-daemon exec hi" {
 						t.Errorf("codex/%s started with %q", name, lines)
 					}
 				}
@@ -882,7 +882,7 @@ func TestCodexWithItsOwnLoginCanEndIt(t *testing.T) {
 				t.Fatalf("%d started, %v", len(envs), err)
 			}
 			for _, path := range envs {
-				if lines := strings.Split(readFile(t, path), "\n"); f.app.isCodexAppHome(lines[0]) || lines[1] != tc.want {
+				if lines := strings.Split(readFile(t, path), "\n"); f.app.isLoginCopyHome(lines[0]) || lines[1] != tc.want {
 					t.Errorf("Codex got %q", lines)
 				}
 			}

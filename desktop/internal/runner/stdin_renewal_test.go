@@ -192,8 +192,12 @@ func TestStdinCommandRenewalDoesNotStartForACanceledContext(t *testing.T) {
 	cancel()
 	// A canceled context and a free gate are both ready, and select picks at random.
 	for range 40 {
-		if got, err := StdinCommandRenewal(ctx, f.request); err != ErrStdin || got.ExitCode != -1 {
+		got, err := StdinCommandRenewal(ctx, f.request)
+		if err != ErrStdin || got.ExitCode != -1 {
 			t.Fatalf("%+v %v", got, err)
+		}
+		if got.Settled != nil {
+			awaitSettled(t, got.Settled)
 		}
 	}
 	if _, err := os.Stat(f.marker); err == nil {

@@ -251,6 +251,19 @@ func TestSharedLaunchRefreshesUserSettingsCopy(t *testing.T) {
 		if _, err := os.Lstat(leftover); !os.IsNotExist(err) {
 			t.Fatalf("left-behind temporary link kept by the preparation: %v", err)
 		}
+		// Only the rendering's own temporary name is passed over: another
+		// stray link still makes a launch that does not prepare refuse.
+		for _, name := range []string{"settings.json.bak", "other.kae-link-x"} {
+			stray := filepath.Join(filepath.Dir(dest), name)
+			if err := os.Symlink(real, stray); err != nil {
+				t.Fatal(err)
+			}
+			code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
+			mustExit(t, constants.ExitLockBusy, code, out)
+			if err := os.Remove(stray); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if err := os.Symlink(real, leftover); err != nil {
 			t.Fatal(err)
 		}

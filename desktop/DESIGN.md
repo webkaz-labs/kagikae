@@ -899,7 +899,10 @@ on 2026-12-17.
   that account's own app, always the same one: after a switch the row does not turn to the
   shared app, whose history is another. While the app is open the bubble takes the
   success color and the word 「開いています」 (Open) stands beside it, so the state does not rest
-  on color.
+  on color. Hovering over an open app's control, or reading its description, adds that closing the
+  window does not quit the app and that 「ChatGPT で ⌘Q」 (⌘Q in ChatGPT) quits it completely; a
+  closed app shows none of it. It goes in the control's tooltip and accessible description, as the
+  shared app's help does. The apps are offered on macOS only, so the key may be named.
 - The codex heading carries the shared app: 「共通の ChatGPT（今は main）」
   (Shared ChatGPT (now main)). The account comes from the CLI's report and never from
   the selected row. Without one, and while a codex switch runs, the heading says

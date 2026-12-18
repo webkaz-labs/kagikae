@@ -26,7 +26,12 @@ type pinCreateCLI struct {
 	previewExit int
 	apply       func(directory string) (string, int, bool)
 	bound       string
-	calls       []string
+	// boundAs is the profile and mode the bindings list for the bound
+	// folder ("side shared" when empty); boundStore is its claude store.
+	boundAs, boundStore string
+	// recordAs is the folder as the CLI records the one it runs in.
+	recordAs func(string) string
+	calls    []string
 }
 
 func (f *pinCreateCLI) read(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
@@ -42,18 +47,34 @@ func (f *pinCreateCLI) read(ctx context.Context, request runner.ReadRequest) (ru
 			return runner.ReadResult{ExitCode: f.previewExit}, nil
 		}
 		mode := map[bool]string{false: "shared", true: "isolated"}[slices.Contains(request.Args, "-i")]
-		return runner.ReadResult{Stdout: []byte(pinCreatePreviewJSON(request.Dir, mode, f.above))}, nil
+		return runner.ReadResult{Stdout: []byte(pinCreatePreviewJSON(f.recorded(request.Dir), mode, f.above))}, nil
 	case request.Args[0] == "pin":
 		f.calls = append(f.calls, request.Dir+" "+args)
-		report, exit, bind := f.apply(request.Dir)
+		report, exit, bind := f.apply(f.recorded(request.Dir))
 		if bind {
-			f.bound = request.Dir
+			f.bound = f.recorded(request.Dir)
 		}
 		return runner.ReadResult{Stdout: []byte(report), ExitCode: exit}, nil
 	case args == "ls pin --json" && f.bound != "":
-		return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"bound_directories":[{"directory":%q,"profile":"side","mode":"shared","accounts":{"claude":"side"},"stores":{}}]}`, f.bound)}, nil
+		profile, mode, _ := strings.Cut(f.boundAs, " ")
+		if f.boundAs == "" {
+			profile, mode = "side", "shared"
+		}
+		stores := "{}"
+		if f.boundStore != "" {
+			stores = fmt.Sprintf(`{"claude":%q}`, f.boundStore)
+		}
+		return runner.ReadResult{Stdout: fmt.Appendf(nil, `{"schema_version":1,"bound_directories":[{"directory":%q,"profile":%q,"mode":%q,"accounts":{"claude":"side"},"stores":%s}]}`,
+			f.bound, profile, mode, stores)}, nil
 	}
 	return f.folder.read(ctx, request)
+}
+
+func (f *pinCreateCLI) recorded(directory string) string {
+	if f.recordAs != nil {
+		return f.recordAs(directory)
+	}
+	return directory
 }
 
 func (f *pinCreateCLI) taken() []string {
@@ -65,8 +86,14 @@ func (f *pinCreateCLI) taken() []string {
 }
 
 func pinCreateAppliedReport(directory string) (string, int, bool) {
-	return fmt.Sprintf(`{"schema_version":1,"ok":true,"outcome":"applied","directory":%q,"profile":"side","mode":"shared",`+
-		`"binding":{"profile":"side","mode":"shared","accounts":{"claude":"side"}},"git_exclude":"recorded"}`, directory), 0, true
+	return pinCreateAppliedIn("shared")(directory)
+}
+
+func pinCreateAppliedIn(mode string) func(string) (string, int, bool) {
+	return func(directory string) (string, int, bool) {
+		return fmt.Sprintf(`{"schema_version":1,"ok":true,"outcome":"applied","directory":%q,"profile":"side","mode":%q,`+
+			`"binding":{"profile":"side","mode":%q,"accounts":{"claude":"side"}},"git_exclude":"recorded"}`, directory, mode, mode), 0, true
+	}
 }
 
 func pinCreateFailedReport(outcome, code string, exit int) func(string) (string, int, bool) {
@@ -156,7 +183,11 @@ func TestPinCreateChecksThenBindsWithTheReviewedDigest(t *testing.T) {
 		!tt.HasText(p.text("pinCreateGitRecorded")) || p.management.exactBinding(project) == nil {
 		t.Fatal("the reread binding was not shown as bound", tt.Texts())
 	}
-	if tt.HasText(p.text("pinCreateOffer")) {
+	if err := tt.Click(p.text("pinCreateClose")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if p.pinCreate != nil || tt.HasText(p.text("pinCreateOffer")) {
 		t.Fatal("a bound folder still offers a binding")
 	}
 }
@@ -168,13 +199,19 @@ func TestPinCreateOutcomesThatBindNothing(t *testing.T) {
 		reread   bool
 		texts    []string
 		backForm bool
+		boundAs  string
+		// noRecheck: the folder has a binding now, so no new one is offered.
+		noRecheck bool
 	}{
 		{name: "refused", apply: pinCreateFailedReport("refused", "unsafe_refused", 10), reread: true, texts: []string{"pinCreateRefusedChanged"}, backForm: true},
-		{name: "not bound", apply: pinCreateFailedReport("not_bound", "permission", 9), reread: true, texts: []string{"pinCreateNotBound", "pinCreateRecheck"}},
+		{name: "not bound", apply: pinCreateFailedReport("not_bound", "permission", 9), reread: true, texts: []string{"pinCreateNotBoundHeadline", "pinCreateRecheck"}},
 		{name: "unknown", apply: func(string) (string, int, bool) { return "kae: lost", 1, false }, reread: true, texts: []string{"pinCreateUnknownAbsent", "pinCreateRecheck"}},
+		{name: "applied, another binding read back", apply: pinCreateAppliedReport, boundAs: "main shared", reread: true, texts: []string{"pinCreateAppliedMissing"}, noRecheck: true},
+		{name: "applied, another mode read back", apply: pinCreateAppliedReport, boundAs: "side isolated", reread: true, texts: []string{"pinCreateAppliedMissing"}, noRecheck: true},
+		{name: "unknown, another binding read back", apply: func(d string) (string, int, bool) { return "kae: lost", 1, true }, boundAs: "main shared", reread: true, texts: []string{"pinCreateUnknownDiffers"}, noRecheck: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cli := &pinCreateCLI{apply: tc.apply}
+			cli := &pinCreateCLI{apply: tc.apply, boundAs: tc.boundAs}
 			p, _ := newPinCreatePage(t, cli)
 			tt := ui.NewTester(p.ManagementView, 820, 1400)
 			openPinCreateReview(t, p, tt)
@@ -192,6 +229,12 @@ func TestPinCreateOutcomesThatBindNothing(t *testing.T) {
 			}
 			if p.pinCreate.readback == pinCreateReadBound || p.pinCreate.plan != nil || p.canApplyPinCreate() {
 				t.Fatal("an outcome that bound nothing kept a plan or said Bound")
+			}
+			if tc.noRecheck {
+				if tt.HasText(p.text("pinCreateRecheck")) {
+					t.Fatal("a folder with another binding offers a new check")
+				}
+				return
 			}
 			if tc.backForm {
 				if p.pinCreate == nil || p.pinCreate.profile != "side" || p.pinCreate.outcome != nil || !p.canCheckPinCreate() {
@@ -213,22 +256,30 @@ func TestPinCreateOutcomesThatBindNothing(t *testing.T) {
 func TestPinCreatePlanIsDiscardedWhenItsInputsChange(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		change func(p *folderPage, tt *ui.Tester)
+		change func(p *folderPage, cli *pinCreateCLI, tt *ui.Tester)
 	}{
-		{"mode", func(p *folderPage, _ *ui.Tester) { p.choosePinCreateMode("isolated") }},
-		{"profile", func(p *folderPage, _ *ui.Tester) { p.choosePinCreateProfile("main") }},
-		{"profiles read again", func(p *folderPage, tt *ui.Tester) { p.readProfiles(); p.settle(t, tt) }},
-		{"bindings read again", func(p *folderPage, tt *ui.Tester) { p.readManagement(); p.settle(t, tt) }},
-		{"folder", func(p *folderPage, _ *ui.Tester) { p.chooseProject(filepath.Dir(p.Project)) }},
+		{"mode", func(p *folderPage, _ *pinCreateCLI, _ *ui.Tester) { p.choosePinCreateMode("isolated") }},
+		{"profile", func(p *folderPage, _ *pinCreateCLI, _ *ui.Tester) { p.choosePinCreateProfile("main") }},
+		{"profiles read again", func(p *folderPage, cli *pinCreateCLI, tt *ui.Tester) { p.readProfiles(); p.settle(t, tt) }},
+		{"bindings read again", func(p *folderPage, cli *pinCreateCLI, tt *ui.Tester) { p.readManagement(); p.settle(t, tt) }},
+		{"automatic reading with other bindings", func(p *folderPage, cli *pinCreateCLI, tt *ui.Tester) {
+			cli.mu.Lock()
+			cli.bound = "/fixture/elsewhere"
+			cli.mu.Unlock()
+			p.startManagementRead(p.managementScope(), true)
+			p.settle(t, tt)
+		}},
+		{"folder", func(p *folderPage, _ *pinCreateCLI, _ *ui.Tester) { p.chooseProject(filepath.Dir(p.Project)) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newPinCreatePage(t, &pinCreateCLI{})
+			cli := &pinCreateCLI{}
+			p, _ := newPinCreatePage(t, cli)
 			tt := ui.NewTester(p.ManagementView, 820, 1400)
 			openPinCreateReview(t, p, tt)
 			if !p.canApplyPinCreate() {
 				t.Fatal("no plan to discard")
 			}
-			tc.change(p, tt)
+			tc.change(p, cli, tt)
 			tt.Frame()
 			if p.canApplyPinCreate() || p.applyPinCreate() || p.pinCreate != nil && p.pinCreate.plan != nil {
 				t.Fatal("a stale plan can still be applied")
@@ -253,7 +304,7 @@ func TestPinCreateUnderABindingAbove(t *testing.T) {
 	for _, text := range []string{
 		fmt.Sprintf(p.text("pinCreateToolKept"), "codex", "code", "main"),
 		fmt.Sprintf(p.text("pinCreateCompanionKept"), "GH_TOKEN", "/fixture/code"),
-		fmt.Sprintf(p.text("pinCreateNowAfter"), "main, binding of /fixture/code", "side, bound here"),
+		fmt.Sprintf(p.text("pinCreateToolReplace"), "claude", "code", "main", "side"),
 	} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q: %q", text, tt.Texts())
@@ -313,5 +364,123 @@ func TestPinCreateRenders(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestPinCreateWaitsForOtherChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		busy func(a *App)
+	}{
+		{"switch apply", func(a *App) { a.switchApplying = true }},
+		{"rebind apply", func(a *App) { a.pinOperation = &projectPinOperation{running: true} }},
+		{"profile apply", func(a *App) { a.profileOperation = &profileOperation{state: profileApplying} }},
+		{"collection busy", func(a *App) { a.collectionBusy = true }},
+		{"bindings being read", func(a *App) { a.managementLoading = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := &pinCreateCLI{}
+			p, _ := newPinCreatePage(t, cli)
+			tt := ui.NewTester(p.ManagementView, 820, 1400)
+			openPinCreateReview(t, p, tt)
+			cli.taken()
+			tc.busy(p.App)
+			if p.canApplyPinCreate() || p.applyPinCreate() || len(cli.taken()) != 0 {
+				t.Fatal("a first binding was applied while another change ran")
+			}
+		})
+	}
+}
+
+func TestPinCreateAppliesTheIsolatedMode(t *testing.T) {
+	cli := &pinCreateCLI{apply: pinCreateAppliedIn("isolated"), boundAs: "side isolated"}
+	p, project := newPinCreatePage(t, cli)
+	tt := ui.NewTester(p.ManagementView, 820, 1400)
+	p.settle(t, tt)
+	p.openPinCreate()
+	tt.Frame()
+	p.settle(t, tt)
+	p.choosePinCreateProfile("side")
+	p.choosePinCreateMode("isolated")
+	p.checkPinCreate()
+	p.settle(t, tt)
+	p.applyPinCreate()
+	p.settle(t, tt)
+	p.settle(t, tt)
+	if got := cli.taken(); !slices.Equal(got, []string{project + " pin --dry-run --json -i side", project + " pin --json --expect-plan " + pinCreateDigest + " -i side"}) {
+		t.Fatalf("isolated argv: %q", got)
+	}
+	if p.pinCreate.readback != pinCreateReadBound {
+		t.Fatal("the isolated binding was not read back as bound")
+	}
+}
+
+func TestPinCreateUnderAnotherSpellingOfTheFolder(t *testing.T) {
+	cli := &pinCreateCLI{boundStore: "/fixture/store-side"}
+	p, project := newPinCreatePage(t, cli)
+	link := filepath.Join(filepath.Dir(project), "alias")
+	if err := os.Symlink(project, link); err != nil {
+		t.Fatal(err)
+	}
+	cli.recordAs = func(directory string) string {
+		if directory == link {
+			return project
+		}
+		return directory
+	}
+	cli.folder.places = map[string]string{link + " claude": "/fixture/store-side side"}
+	p.chooseProject(link)
+	tt := ui.NewTester(p.ManagementView, 820, 1400)
+	openPinCreateReview(t, p, tt)
+	if !tt.HasText(fmt.Sprintf(p.text("pinCreateRecordedPath"), link)) {
+		t.Fatal("the recorded spelling is not named", tt.Texts())
+	}
+	p.applyPinCreate()
+	p.settle(t, tt)
+	p.settle(t, tt)
+	if p.Project != project || p.pinCreate.readback != pinCreateReadBound || p.management.exactBinding(project) == nil {
+		t.Fatalf("the folder chosen as %s was not shown bound under %s: %s %q", link, project, p.Project, p.pinCreate.readback)
+	}
+}
+
+// TestProjectWritesPauseCollection checks that both guarded project writes,
+// the rebind and the first binding, pause collection while they run.
+func TestProjectWritesPauseCollection(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		start func(t *testing.T) (a *App, apply func() bool, finish func())
+	}{
+		{"rebind", func(t *testing.T) (*App, func() bool, func()) {
+			digest := strings.Repeat("a", 64)
+			a, updates := setupPinPreviewApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{Stdout: []byte(strings.Replace(pinPreviewFixture, `"ok":true`, `"ok":true,"review_digest":"`+digest+`"`, 1))}, nil
+			})
+			a.Switcher, _ = NewSwitcher("/fixture/bin/kae", func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+				return runner.ReadResult{ExitCode: 1}, nil
+			})
+			a.selectPinAccount("claude / side")
+			a.readPinPreview()
+			receiveUpdate(t, updates)()
+			return a, a.applyProjectPin, func() { receiveUpdate(t, updates)() }
+		}},
+		{"first binding", func(t *testing.T) (*App, func() bool, func()) {
+			p, _ := newPinCreatePage(t, &pinCreateCLI{})
+			tt := ui.NewTester(p.ManagementView, 820, 1400)
+			openPinCreateReview(t, p, tt)
+			return p.App, p.applyPinCreate, func() { receiveUpdate(t, p.updates)() }
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, apply, finish := tc.start(t)
+			a.Collector = &Collector{localOnly: true}
+			a.collectionState = "stopped"
+			if !apply() || a.collectionState != "switchPaused" {
+				t.Fatalf("the write ran with collection %q", a.collectionState)
+			}
+			finish()
+			if a.collectionState != "stopped" {
+				t.Fatalf("collection did not return to its state: %q", a.collectionState)
+			}
+		})
 	}
 }

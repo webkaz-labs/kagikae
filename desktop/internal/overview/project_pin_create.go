@@ -217,7 +217,7 @@ func (a *App) applyPinCreate() bool {
 		outcome = switcher.applyPinCreate(context.Background(), request, plan)
 	}, func() {
 		create.applying = false
-		if outcome.state == pinCreateRefused {
+		if outcome.state == pinCreateOutcomeRefused {
 			// Nothing was written: back to the form to check again.
 			create.problem = outcome.reason
 			a.managementFocusTarget = pinCreateCheckFocus
@@ -268,7 +268,7 @@ func (a *App) projectPinCreateStatus(c *ui.Context) {
 		tint = t.Warning
 	}
 	title := a.text("pinCreateStatusTitle")
-	if create.outcome != nil && create.outcome.state == pinCreateApplied && create.readback == pinCreateReadBound {
+	if create.outcome != nil && create.outcome.state == pinCreateOutcomeApplied && create.readback == pinCreateReadBound {
 		title = a.text("pinCreateBound")
 	}
 	a.managementPanelOf(c, managementPanelHead{key: "pin-create-status", icon: "folder", title: title, tint: tint}, func() {
@@ -305,7 +305,7 @@ func (a *App) pinCreateStatusLines(create *projectPinCreate) (lines []string, wa
 	mode := a.text("bindingMode:" + request.mode)
 	target := fmt.Sprintf(a.text("pinCreateRequested"), create.recorded, request.profile, mode)
 	switch {
-	case outcome.state == pinCreateApplied && create.readback == pinCreateReadBound:
+	case outcome.state == pinCreateOutcomeApplied && create.readback == pinCreateReadBound:
 		lines = []string{fmt.Sprintf(a.text("pinCreateBoundTarget"), create.recorded, request.profile, mode)}
 		switch outcome.gitExclude {
 		case "recorded":
@@ -314,16 +314,19 @@ func (a *App) pinCreateStatusLines(create *projectPinCreate) (lines []string, wa
 			lines = append(lines, a.text("pinCreateGitNotRecorded"))
 		}
 		lines = append(lines, a.text("pinCreateSessions"), a.text("pinCreateTrust"))
-	case outcome.state == pinCreateApplied && create.readback == "":
+	case outcome.state == pinCreateOutcomeApplied && create.readback == "":
 		lines = []string{a.text("pinCreateAppliedReading"), target}
-	case outcome.state == pinCreateApplied:
+	case outcome.state == pinCreateOutcomeApplied:
 		lines, warn = []string{a.text("pinCreateAppliedMissing"), target}, true
-	case outcome.state == pinCreateNotBound:
-		lines, warn, reopen = []string{a.text("pinCreateNotBound"), a.text("pinCreateNotBoundLeft")}, true, true
+	case outcome.state == pinCreateOutcomeNotBound:
+		lines, warn, reopen = []string{a.text("pinCreateNotBoundHeadline"), a.text("pinCreateNotBoundLeft")}, true, true
 	case create.readback == "":
 		lines, warn = []string{a.text("pinCreateUnknownReading"), target}, true
 	case create.readback == pinCreateReadBound:
 		lines, warn = []string{a.text("pinCreateUnknownBound"), target}, true
+	case create.readback == pinCreateReadDiffers:
+		// The folder has another binding now: a new one is not offered.
+		lines, warn = []string{a.text("pinCreateUnknownDiffers"), target}, true
 	default:
 		lines, warn, reopen = []string{a.text("pinCreateUnknownAbsent"), target}, true, true
 	}
@@ -374,7 +377,11 @@ func (a *App) projectPinCreateView(c *ui.Context, result *managementResult) {
 				ui.Text(c.Key(pinCreateCheckFocus), a.text("pinCreateChecking")).FontSize(t.Rem(.85)).Role(ui.RoleStatus).
 					Focusable().FocusBind(&a.managementFocusTarget, pinCreateCheckFocus)
 			} else {
-				check := actionButton(c.Key(pinCreateCheckFocus), "refresh", a.text("pinCreateCheck"), true).
+				label := a.text("pinCreateCheck")
+				if create.plan != nil {
+					label = a.text("pinCreateRecheck")
+				}
+				check := actionButton(c.Key(pinCreateCheckFocus), "refresh", label, true).
 					FocusBind(&a.managementFocusTarget, pinCreateCheckFocus).Disabled(!a.canCheckPinCreate()).
 					HandleInput(ignoreRepeatedActivation).OnClick(a.checkPinCreate)
 				if create.plan == nil {
@@ -428,11 +435,7 @@ func (a *App) pinCreateProfileField(c *ui.Context, create *projectPinCreate) {
 			OnChange(func() { a.choosePinCreateProfile(selected) })
 	}).FillWidth()
 	if profile, ok := read.list.find(create.profile); ok {
-		accounts := make([]string, 0, len(profile.Accounts))
-		for _, tool := range slices.Sorted(maps.Keys(profile.Accounts)) {
-			accounts = append(accounts, profileAccountLine(tool, profile.Accounts[tool]))
-		}
-		line := fmt.Sprintf(a.text("pinCreateProfileAccounts"), strings.Join(accounts, a.text("listComma")))
+		line := fmt.Sprintf(a.text("pinCreateProfileAccounts"), a.accountsLine(profile.Accounts))
 		if profile.Label != "" {
 			line = profile.Label + a.separator() + line
 		}
@@ -475,22 +478,6 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		if plan.directory != create.directory {
 			muted(fmt.Sprintf(a.text("pinCreateRecordedPath"), create.directory))
 		}
-		heading(a.text("pinCreateToolsHeading"))
-		for _, tool := range plan.tools {
-			ui.Column(c.Key("pin-create-tool:" + tool.tool)).FillWidth().Gap(t.Space(.25)).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-					providerMark(c, tool.tool, 16)
-					text := line(a.pinCreateToolText(tool)).Grow(1).MinWidth(0)
-					if tool.result == pinCreateNoSavedLogin {
-						text.TextColor(noticeColor(c, noticeWarning))
-					}
-				})
-				muted(fmt.Sprintf(a.text("pinCreateNowAfter"), a.pinCreatePlaceText(tool.now, plan.directory), a.pinCreatePlaceText(tool.after, plan.directory)))
-				if tool.store != "" {
-					muted(a.text("pinCreateStore:" + tool.store))
-				}
-			})
-		}
 		if above := plan.above; above != nil {
 			profile := above.profile
 			if profile == "" {
@@ -500,19 +487,35 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 			if above.mode != "" {
 				parts = append(parts, a.text("bindingMode:"+above.mode))
 			}
-			accounts := make([]string, 0, len(above.accounts))
-			for _, tool := range slices.Sorted(maps.Keys(above.accounts)) {
-				accounts = append(accounts, profileAccountLine(tool, above.accounts[tool]))
-			}
-			if len(accounts) > 0 {
-				parts = append(parts, strings.Join(accounts, a.text("listComma")))
+			if len(above.accounts) > 0 {
+				parts = append(parts, a.accountsLine(above.accounts))
 			}
 			line(fmt.Sprintf(a.text("pinCreateAbove"), above.directory, strings.Join(parts, a.separator()))).Selectable()
 		} else {
 			line(a.text("pinCreateNoAbove"))
 		}
+		heading(a.text("pinCreateToolsHeading"))
+		for _, tool := range plan.tools {
+			ui.Column(c.Key("pin-create-tool:" + tool.tool)).FillWidth().Gap(t.Space(.25)).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+					providerMark(c, tool.tool, 16)
+					line(a.pinCreateToolText(tool)).Grow(1).MinWidth(0)
+				})
+				bound := tool.result == pinCreateBind || tool.result == pinCreateNoSavedLogin
+				if bound && tool.now.directory == "" {
+					// Only a tool on the global selection has a now that its line does not name.
+					muted(a.text("pinCreateNowGlobal"))
+				}
+				if tool.result == pinCreateNoSavedLogin {
+					line(a.text("pinCreateNoLoginNote")).TextColor(noticeColor(c, noticeWarning))
+				}
+				if tool.store != "" {
+					muted(a.text("pinCreateStore:" + tool.store))
+				}
+			})
+		}
 		if len(plan.companionEnv) > 0 {
-			line(fmt.Sprintf(a.text("pinPreviewCompanions"), strings.Join(plan.companionEnv, a.text("listComma"))))
+			line(fmt.Sprintf(a.text("pinPreviewCompanions"), strings.Join(plan.companionEnv, a.listComma())))
 		} else {
 			line(a.text("pinPreviewNoCompanions"))
 		}
@@ -523,9 +526,15 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		ui.Column(c.Key("pin-create-writes")).FillWidth().Gap(t.Space(.5)).Role(ui.RoleList).Label(a.text("pinCreateWrites")).Children(func() {
 			for i, write := range plan.writes {
 				kind := a.text("pinCreateWrite:" + write.kind)
+				// A path inside the folder is shown from the folder; the full
+				// path stays in the tooltip and the accessible name.
+				shown := write.path
+				if relative, inside := strings.CutPrefix(write.path, plan.directory+string(filepath.Separator)); inside {
+					shown = relative
+				}
 				ui.Column(c.Key([2]any{"pin-create-write", i})).FillWidth().Role(ui.RoleListItem).Label(kind + a.separator() + write.path).Children(func() {
 					ui.Text(c, kind).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-					ui.Text(c, write.path).FillWidth().FontSize(t.Rem(.8)).Selectable().Tooltip(write.path)
+					ui.Text(c, shown).FillWidth().FontSize(t.Rem(.8)).Selectable().Tooltip(write.path)
 				})
 			}
 		})
@@ -545,27 +554,28 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 	})
 }
 
-// pinCreateToolText says what the binding does for tool.
+// pinCreateToolText says what the binding does for tool, naming the binding
+// above a tool leaves or replaces.
 func (a *App) pinCreateToolText(tool pinCreateTool) string {
-	switch tool.result {
-	case pinCreateBind:
-		return fmt.Sprintf(a.text("pinCreateToolBind"), tool.tool, tool.account)
-	case pinCreateNoSavedLogin:
-		return fmt.Sprintf(a.text("pinCreateToolNoLogin"), tool.tool, tool.account)
-	case pinCreateNotSupported:
-		return fmt.Sprintf(a.text("pinCreateToolNotSupported"), tool.tool)
+	above := filepath.Base(tool.now.directory)
+	switch {
+	case tool.result == pinCreateKeptAbove:
+		return fmt.Sprintf(a.text("pinCreateToolKept"), tool.tool, above, tool.now.account)
+	case tool.result == pinCreateNotSupported && tool.now.directory != "":
+		return fmt.Sprintf(a.text("pinCreateToolNotSupportedAbove"), tool.tool, above, tool.now.account)
+	case tool.result == pinCreateNotSupported:
+		return fmt.Sprintf(a.text("pinCreateToolNotSupportedGlobal"), tool.tool)
+	case tool.now.directory != "":
+		return fmt.Sprintf(a.text("pinCreateToolReplace"), tool.tool, above, tool.now.account, tool.account)
 	}
-	return fmt.Sprintf(a.text("pinCreateToolKept"), tool.tool, filepath.Base(tool.now.directory), tool.now.account)
+	return fmt.Sprintf(a.text("pinCreateToolBind"), tool.tool, tool.account)
 }
 
-// pinCreatePlaceText names what applies to a tool: the binding of a folder
-// with its account, this folder's new binding, or the usual home.
-func (a *App) pinCreatePlaceText(place pinCreatePlace, directory string) string {
-	switch place.directory {
-	case "":
-		return a.text("pinCreatePlaceHome")
-	case directory:
-		return fmt.Sprintf(a.text("pinCreatePlaceHere"), place.account)
+// accountsLine writes accounts as tool / account pairs in tool order.
+func (a *App) accountsLine(accounts map[string]string) string {
+	pairs := make([]string, 0, len(accounts))
+	for _, tool := range slices.Sorted(maps.Keys(accounts)) {
+		pairs = append(pairs, profileAccountLine(tool, accounts[tool]))
 	}
-	return fmt.Sprintf(a.text("pinCreatePlaceAbove"), place.account, place.directory)
+	return strings.Join(pairs, a.listComma())
 }

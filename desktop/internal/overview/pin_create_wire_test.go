@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	json "encoding/json/v2"
 	"fmt"
 	"strings"
 	"testing"
@@ -59,7 +60,10 @@ func TestDecodePinCreatePreview(t *testing.T) {
 		"relative write":             strings.Replace(valid, `"path":"/fixture/data/credstore/claude/side"`, `"path":"credstore"`, 1),
 		"flag-like account":          strings.Replace(valid, `"account":"side","result"`, `"account":"-x","result"`, 1),
 		"duplicate tool":             strings.Replace(valid, `"tool":"codex","result"`, `"tool":"claude","result"`, 1),
-		"no tools":                   strings.Replace(valid, `"tools":[`, `"tools":null,"x":[`, 1),
+		"null tools":                 nullMember(valid, "tools"),
+		"null companion_env":         nullMember(valid, "companion_env"),
+		"null companion_env_kept":    nullMember(valid, "companion_env_kept"),
+		"null writes":                nullMember(valid, "writes"),
 	} {
 		if _, ok := decodePinCreatePreview([]byte(raw), request); ok {
 			t.Errorf("%s: accepted", name)
@@ -115,26 +119,41 @@ func TestDecodePinCreateApply(t *testing.T) {
 		state, reason  string
 		gitExcludeWant string
 	}{
-		{"applied", applied, 0, pinCreateApplied, "", "recorded"},
-		{"applied with another profile", strings.Replace(applied, `"binding":{"profile":"side"`, `"binding":{"profile":"main"`, 1), 0, pinCreateIndeterminate, "", ""},
-		{"applied without the bound account", strings.Replace(applied, `{"claude":"side"}`, `{"claude":"main"}`, 1), 0, pinCreateIndeterminate, "", ""},
-		{"applied with an unknown exclude", strings.Replace(applied, `"recorded"`, `"maybe"`, 1), 0, pinCreateIndeterminate, "", ""},
-		{"applied with a failing exit", applied, 1, pinCreateIndeterminate, "", ""},
-		{"applied elsewhere", strings.Replace(applied, "/fixture/side-project", "/fixture/other", 1), 0, pinCreateIndeterminate, "", ""},
-		{"refused as changed", refused("unsafe_refused"), 10, pinCreateRefused, pinCreateRefusedChanged, ""},
-		{"refused as busy", refused("lock_busy"), 4, pinCreateRefused, pinCreateRefusedBusy, ""},
-		{"refused for a missing profile", refused("not_found"), 7, pinCreateRefused, pinCreateProfileMissing, ""},
-		{"refused before any scope", `{"schema_version":1,"ok":false,"outcome":"refused","error_code":"usage","message":"invalid binding review digest"}`, 64, pinCreateRefused, pinCreateRefusedOther, ""},
-		{"refused with a zero exit", refused("unsafe_refused"), 0, pinCreateIndeterminate, "", ""},
-		{"refused with an unknown code", refused("odd"), 10, pinCreateIndeterminate, "", ""},
-		{"not bound", strings.Replace(refused("permission"), "refused", "not_bound", 1), 9, pinCreateNotBound, "", ""},
-		{"not bound before any scope", `{"schema_version":1,"ok":false,"outcome":"not_bound","error_code":"error","message":"stopped"}`, 1, pinCreateIndeterminate, "", ""},
-		{"indeterminate", `{"schema_version":1,"ok":false,"outcome":"indeterminate",` + scope + `,"error_code":"error","message":"read the binding"}`, 1, pinCreateIndeterminate, "", ""},
-		{"not a report", "kae: something went wrong", 1, pinCreateIndeterminate, "", ""},
+		{"applied", applied, 0, pinCreateOutcomeApplied, "", "recorded"},
+		{"applied with another profile", strings.Replace(applied, `"binding":{"profile":"side"`, `"binding":{"profile":"main"`, 1), 0, pinCreateOutcomeIndeterminate, "", ""},
+		{"applied without the bound account", strings.Replace(applied, `{"claude":"side"}`, `{"claude":"main"}`, 1), 0, pinCreateOutcomeIndeterminate, "", ""},
+		{"applied with an unknown exclude", strings.Replace(applied, `"recorded"`, `"maybe"`, 1), 0, pinCreateOutcomeIndeterminate, "", ""},
+		{"applied with a failing exit", applied, 1, pinCreateOutcomeIndeterminate, "", ""},
+		{"applied elsewhere", strings.Replace(applied, "/fixture/side-project", "/fixture/other", 1), 0, pinCreateOutcomeIndeterminate, "", ""},
+		{"refused as changed", refused("unsafe_refused"), 10, pinCreateOutcomeRefused, pinCreateRefusedChanged, ""},
+		{"refused as busy", refused("lock_busy"), 4, pinCreateOutcomeRefused, pinCreateRefusedBusy, ""},
+		{"refused for a missing profile", refused("not_found"), 7, pinCreateOutcomeRefused, pinCreateProfileMissing, ""},
+		{"refused before any scope", `{"schema_version":1,"ok":false,"outcome":"refused","error_code":"usage","message":"invalid binding review digest"}`, 64, pinCreateOutcomeRefused, pinCreateRefusedOther, ""},
+		{"refused for another folder", strings.ReplaceAll(refused("unsafe_refused"), "/fixture/side-project", "/fixture/other"), 10, pinCreateOutcomeIndeterminate, "", ""},
+		{"refused with a zero exit", refused("unsafe_refused"), 0, pinCreateOutcomeIndeterminate, "", ""},
+		{"refused with an unknown code", refused("odd"), 10, pinCreateOutcomeIndeterminate, "", ""},
+		{"not bound", strings.Replace(refused("permission"), "refused", "not_bound", 1), 9, pinCreateOutcomeNotBound, "", ""},
+		{"not bound before any scope", `{"schema_version":1,"ok":false,"outcome":"not_bound","error_code":"error","message":"stopped"}`, 1, pinCreateOutcomeIndeterminate, "", ""},
+		{"indeterminate", `{"schema_version":1,"ok":false,"outcome":"indeterminate",` + scope + `,"error_code":"error","message":"read the binding"}`, 1, pinCreateOutcomeIndeterminate, "", ""},
+		{"not a report", "kae: something went wrong", 1, pinCreateOutcomeIndeterminate, "", ""},
 	} {
 		state, reason, exclude := decodePinCreateApply(runner.ReadResult{Stdout: []byte(tc.raw), ExitCode: tc.exit}, plan)
 		if state != tc.state || reason != tc.reason || exclude != tc.gitExcludeWant {
 			t.Errorf("%s: %q %q %q", tc.name, state, reason, exclude)
 		}
 	}
+}
+
+// nullMember replaces the array value of the top-level member name with null.
+func nullMember(raw, name string) string {
+	var report map[string]any
+	if err := json.Unmarshal([]byte(raw), &report); err != nil {
+		panic(err)
+	}
+	report[name] = nil
+	out, err := json.Marshal(report)
+	if err != nil {
+		panic(err)
+	}
+	return string(out)
 }

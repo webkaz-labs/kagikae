@@ -84,7 +84,7 @@ const (
 	pinCreateCheckFailed    = "pinCreateCheckFailed"
 	pinCreateRefusedChanged = "pinCreateRefusedChanged"
 	pinCreateRefusedBusy    = "pinCreateRefusedBusy"
-	pinCreateRefusedOther   = "pinCreateRefused"
+	pinCreateRefusedOther   = "pinCreateRefusedOther"
 )
 
 // previewPinCreate reads the plan of binding request's folder. problem is the
@@ -271,10 +271,10 @@ func decodePinCreatePreview(raw []byte, request pinCreateRequest) (pinCreatePlan
 
 // The outcomes of a guarded first binding.
 const (
-	pinCreateApplied       = "applied"
-	pinCreateRefused       = "refused"
-	pinCreateNotBound      = "not_bound"
-	pinCreateIndeterminate = "indeterminate"
+	pinCreateOutcomeApplied       = "applied"
+	pinCreateOutcomeRefused       = "refused"
+	pinCreateOutcomeNotBound      = "not_bound"
+	pinCreateOutcomeIndeterminate = "indeterminate"
 )
 
 // pinCreateOutcome is what the guarded apply reported. reason is the message
@@ -288,18 +288,14 @@ type pinCreateOutcome struct {
 // a deadline, like the rebind's apply: a cut-off write would leave its result
 // unknown.
 func (s *Switcher) applyPinCreate(ctx context.Context, request pinCreateRequest, plan pinCreatePlan) pinCreateOutcome {
-	outcome := pinCreateOutcome{state: pinCreateIndeterminate}
+	outcome := pinCreateOutcome{state: pinCreateOutcomeIndeterminate}
 	if !request.eligible() || plan.profile != request.profile || plan.mode != request.mode ||
 		!pinReviewDigest.MatchString(plan.digest) || ctx.Err() != nil {
 		return outcome
 	}
-	raw, err := s.run(ctx, runner.ReadRequest{
-		Binary: s.binary,
-		Dir:    request.directory,
-		Args:   []string{"pin", "--json", "--expect-plan", plan.digest, request.modeFlag(), request.profile},
-	})
+	raw, ok := s.runGuardedPin(ctx, request.directory, "pin", "--json", "--expect-plan", plan.digest, request.modeFlag(), request.profile)
 	outcome.warning = raw.Warning
-	if err == nil && ctx.Err() == nil && len(raw.Stdout) <= 1<<20 {
+	if ok {
 		outcome.state, outcome.reason, outcome.gitExclude = decodePinCreateApply(raw, plan)
 	}
 	return outcome
@@ -321,14 +317,10 @@ func decodePinCreateApply(raw runner.ReadResult, plan pinCreatePlan) (state, rea
 		GitExclude jsontext.Value `json:"git_exclude"`
 	}
 	if json.Unmarshal(raw.Stdout, &report, json.RejectUnknownMembers(true)) != nil || report.Schema != 1 || report.OK == nil {
-		return pinCreateIndeterminate, "", ""
+		return pinCreateOutcomeIndeterminate, "", ""
 	}
-	matches := func(value jsontext.Value, expected string) bool {
-		var decoded string
-		return json.Unmarshal(value, &decoded) == nil && decoded == expected
-	}
-	scope := matches(report.Directory, plan.directory) && matches(report.Profile, plan.profile) && matches(report.Mode, plan.mode)
-	if report.Outcome == pinCreateApplied && raw.ExitCode == 0 && *report.OK && scope && report.ErrorCode == nil && report.Message == nil {
+	scope := jsonStringIs(report.Directory, plan.directory) && jsonStringIs(report.Profile, plan.profile) && jsonStringIs(report.Mode, plan.mode)
+	if report.Outcome == pinCreateOutcomeApplied && raw.ExitCode == 0 && *report.OK && scope && report.ErrorCode == nil && report.Message == nil {
 		var binding struct {
 			Profile  string            `json:"profile"`
 			Mode     string            `json:"mode"`
@@ -338,23 +330,20 @@ func decodePinCreateApply(raw runner.ReadResult, plan pinCreatePlan) (state, rea
 		if json.Unmarshal(report.Binding, &binding, json.RejectUnknownMembers(true)) == nil &&
 			binding.Profile == plan.profile && binding.Mode == plan.mode && plan.bindsAccounts(binding.Accounts) &&
 			json.Unmarshal(report.GitExclude, &exclude) == nil && slices.Contains([]string{"recorded", "not_recorded", "no_repository"}, exclude) {
-			return pinCreateApplied, "", exclude
+			return pinCreateOutcomeApplied, "", exclude
 		}
-		return pinCreateIndeterminate, "", ""
+		return pinCreateOutcomeIndeterminate, "", ""
 	}
 	// A refusal can arrive before the CLI has established the request.
 	omitted := report.Directory == nil && report.Profile == nil && report.Mode == nil
-	var code, message string
-	failure := raw.ExitCode > 0 && !*report.OK && report.Binding == nil && report.GitExclude == nil && (scope || omitted) &&
-		json.Unmarshal(report.ErrorCode, &code) == nil && switchErrorCode(code) != "" &&
-		json.Unmarshal(report.Message, &message) == nil && message != ""
+	code, failure := guardedPinFailure(raw.ExitCode, *report.OK, scope, omitted, report.ErrorCode, report.Message, report.Binding, report.GitExclude)
 	switch {
-	case failure && report.Outcome == pinCreateRefused:
-		return pinCreateRefused, pinCreateRefusalReason(code), ""
-	case failure && report.Outcome == pinCreateNotBound && scope:
-		return pinCreateNotBound, "", ""
+	case failure && report.Outcome == pinCreateOutcomeRefused:
+		return pinCreateOutcomeRefused, pinCreateRefusalReason(code), ""
+	case failure && report.Outcome == pinCreateOutcomeNotBound && scope:
+		return pinCreateOutcomeNotBound, "", ""
 	}
-	return pinCreateIndeterminate, "", ""
+	return pinCreateOutcomeIndeterminate, "", ""
 }
 
 // bindsAccounts reports whether accounts binds every tool the plan binds to

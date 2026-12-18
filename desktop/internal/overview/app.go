@@ -797,15 +797,14 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 			if !automatic {
 				a.recordPinReadback(&result)
 			}
+			pinsChanged := a.management == nil || result.PinsState != a.management.PinsState || !reflect.DeepEqual(result.Pins, a.management.Pins)
 			if !appReading {
-				if a.pinCreate != nil && a.pinCreate.plan != nil &&
-					(a.management == nil || result.PinsState != a.management.PinsState || !reflect.DeepEqual(result.Pins, a.management.Pins)) {
+				if pinsChanged {
 					a.invalidatePinCreatePlan()
 				}
 				a.recordPinCreateReadback(&result)
 			}
-			if a.managementSection == managementProject && a.pinPreview != nil &&
-				(a.management == nil || result.PinsState != a.management.PinsState || !reflect.DeepEqual(result.Pins, a.management.Pins)) {
+			if a.managementSection == managementProject && a.pinPreview != nil && pinsChanged {
 				focusRead := a.projectPinPlanActionFocused()
 				a.DismissProjectPinPreview()
 				if focusRead {

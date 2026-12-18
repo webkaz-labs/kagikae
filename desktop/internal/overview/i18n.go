@@ -1057,13 +1057,7 @@ var messages = map[string][2]string{
 	"pinCreateRecordedPath":           {"kae records the folder chosen as %s under this path.", "%s として選んだフォルダを、kae はこのパスで記録します。"},
 	"pinCreateToolsHeading":           {"Per tool", "ツールごと"},
 	"pinCreateToolBind":               {"%s: account %s", "%s: アカウント %s"},
-	"pinCreateToolNoLogin":            {"%s: account %s, with no saved login. Only its settings and sessions are bound.", "%s: アカウント %s。保存済みのログインがないため、設定とセッションだけを固定します。"},
-	"pinCreateToolNotSupported":       {"%s: not bound in this mode. It keeps its usual home.", "%s: このモードでは固定しません。通常のホームのままです。"},
 	"pinCreateToolKept":               {"%s: stays on the binding of %s above (%s).", "%s: 上のフォルダ %s の固定（%s）のままです。"},
-	"pinCreateNowAfter":               {"Now: %s. After: %s.", "今: %s。後: %s。"},
-	"pinCreatePlaceHome":              {"usual home", "通常のホーム"},
-	"pinCreatePlaceHere":              {"%s, bound here", "%s（このフォルダの固定）"},
-	"pinCreatePlaceAbove":             {"%s, binding of %s", "%s（%s の固定）"},
 	"pinCreateStore:new":              {"A new working store", "新しい作業ストア"},
 	"pinCreateStore:existing":         {"The working store of an earlier binding: its sessions come back", "以前の固定の作業ストア。そのセッションが戻ります"},
 	"pinCreateAbove":                  {"Binding above: %s (%s)", "上の固定: %s（%s）"},
@@ -1087,17 +1081,23 @@ var messages = map[string][2]string{
 	"pinCreateCheckFailed":            {"The binding could not be checked.", "固定の内容を確認できませんでした。"},
 	"pinCreateRefusedChanged":         {"Nothing was bound: the folder, the profile or a binding above changed after the check. Check again.", "固定しませんでした。確認の後で、フォルダ・プロファイル・上の固定のいずれかが変わりました。確認し直してください。"},
 	"pinCreateRefusedBusy":            {"Nothing was bound: another kae is working on this folder. Check again.", "固定しませんでした。別の kae がこのフォルダを操作中です。確認し直してください。"},
-	"pinCreateRefused":                {"Nothing was bound. Check again.", "固定しませんでした。確認し直してください。"},
+	"pinCreateRefusedOther":           {"Nothing was bound. Check again.", "固定しませんでした。確認し直してください。"},
 	"pinCreateStatusTitle":            {"Binding this folder", "このフォルダの固定"},
 	"pinCreateRequested":              {"Requested: %s to profile %s (%s)", "依頼した固定: %s をプロファイル %s に（%s）"},
 	"pinCreateBoundTarget":            {"%s is bound to profile %s (%s).", "%s をプロファイル %s に固定しました（%s）。"},
+	"pinCreateUnknownDiffers":         {"The project bindings list another binding for this folder. The outcome of the apply is unconfirmed.", "作業先の固定の一覧に、このフォルダの別の固定があります。固定の操作の結果は未確認です。"},
+	"pinCreateToolReplace":            {"%[1]s: replaces %[3]s from the binding of %[2]s above with %[4]s", "%[1]s: 上のフォルダ %[2]s の固定の %[3]s から %[4]s に置き換えます"},
+	"pinCreateToolNotSupportedAbove":  {"%s: not bound in this mode. It stays on the binding of %s above (%s).", "%s: このモードでは固定しません。上のフォルダ %s の固定（%s）のままです。"},
+	"pinCreateToolNotSupportedGlobal": {"%s: not bound in this mode. The global selection still applies.", "%s: このモードでは固定しません。全体の選択が効いたままです。"},
+	"pinCreateNowGlobal":              {"Now the global selection applies.", "今は全体の選択が効いています。"},
+	"pinCreateNoLoginNote":            {"No saved login: only its settings and sessions are bound.", "保存済みのログインがないため、設定とセッションだけを固定します。"},
 	"pinCreateBound":                  {"Bound", "固定済み"},
 	"pinCreateApplying":               {"Binding this folder...", "このフォルダを固定中です。"},
-	"pinCreateAppliedReading":         {"Bound. Confirming it in the project bindings...", "固定しました。作業先の固定の一覧で確かめています。"},
+	"pinCreateAppliedReading":         {"Confirming the result in the project bindings...", "固定の結果を、作業先の固定の一覧で確かめています。"},
 	"pinCreateAppliedMissing":         {"The project bindings do not show this binding. Read the project again.", "作業先の固定の一覧に、この固定が見つかりません。作業先を読み直してください。"},
 	"pinCreateGitRecorded":            {"The fragment is recorded in Git's exclusion.", "フラグメントを git の除外に記録しました。"},
 	"pinCreateGitNotRecorded":         {"The fragment could not be recorded in Git's exclusion, so git status shows it.", "フラグメントを git の除外に記録できませんでした。git status に表示されます。"},
-	"pinCreateNotBound":               {"This folder was not bound: the apply stopped before the binding file.", "このフォルダは固定されていません。固定のファイルを書く前に止まりました。"},
+	"pinCreateNotBoundHeadline":       {"This folder was not bound: the apply stopped before the binding file.", "このフォルダは固定されていません。固定のファイルを書く前に止まりました。"},
 	"pinCreateNotBoundLeft":           {"The folder's record, its stores and credential copies stay, as after kae unpin. Check again before binding.", "フォルダの記録・作業ストア・認証情報の写しは、kae unpin の後と同じく残っています。確認し直してから固定してください。"},
 	"pinCreateUnknownReading":         {"Whether this folder was bound is unknown. Reading the project bindings...", "固定できたか確認できませんでした。作業先の固定の一覧を読み直しています。"},
 	"pinCreateUnknownBound":           {"The project bindings list this binding. The outcome of the apply is unconfirmed.", "作業先の固定の一覧に、この固定があります。固定の操作の結果は未確認です。"},
@@ -1401,6 +1401,9 @@ var sourceLines = map[string]string{
 func (a *App) sourceText(key string) string { return a.text(sourceLines[key]) }
 
 func (a *App) listSeparator() string { return a.text("listSeparator") }
+
+// listComma joins names in a list: a comma in English, 「、」 in Japanese.
+func (a *App) listComma() string { return a.text("listComma") }
 
 // itemSlash joins items that English separates with a slash; joinSlashed joins
 // them, taking sentences into account like joinParts.

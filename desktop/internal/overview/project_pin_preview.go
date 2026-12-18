@@ -251,9 +251,9 @@ func (a *App) pinPreviewResultView(c *ui.Context, preview *projectPinPreview) {
 		for _, tool := range slices.Sorted(maps.Keys(plan.AfterAccounts)) {
 			accounts = append(accounts, tool+" / "+plan.AfterAccounts[tool])
 		}
-		ui.Text(c, fmt.Sprintf(a.text("pinPreviewAccounts"), strings.Join(accounts, ", "))).FontSize(t.Rem(.85))
+		ui.Text(c, fmt.Sprintf(a.text("pinPreviewAccounts"), strings.Join(accounts, a.listComma()))).FontSize(t.Rem(.85))
 		if len(plan.CompanionEnv) > 0 {
-			ui.Text(c, fmt.Sprintf(a.text("pinPreviewCompanions"), strings.Join(plan.CompanionEnv, ", "))).FontSize(t.Rem(.85))
+			ui.Text(c, fmt.Sprintf(a.text("pinPreviewCompanions"), strings.Join(plan.CompanionEnv, a.listComma()))).FontSize(t.Rem(.85))
 		} else {
 			ui.Text(c, a.text("pinPreviewNoCompanions")).FontSize(t.Rem(.85))
 		}

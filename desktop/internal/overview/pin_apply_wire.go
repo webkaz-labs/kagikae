@@ -25,16 +25,46 @@ func (s *Switcher) applyPin(ctx context.Context, target pinPreviewTarget, plan p
 	if !target.eligible() || !pinReviewDigest.MatchString(plan.ReviewDigest) || ctx.Err() != nil {
 		return result
 	}
-	raw, err := s.run(ctx, runner.ReadRequest{
-		Binary: s.binary,
-		Dir:    target.directory,
-		Args:   []string{"pin", "--json", "--expect-plan", plan.ReviewDigest, target.tool, target.account},
-	})
+	raw, ok := s.runGuardedPin(ctx, target.directory, "pin", "--json", "--expect-plan", plan.ReviewDigest, target.tool, target.account)
 	result.Warning = raw.Warning
-	if err == nil && ctx.Err() == nil && len(raw.Stdout) <= 1<<20 {
+	if ok {
 		result.State = decodePinApply(raw, target, plan)
 	}
 	return result
+}
+
+// runGuardedPin runs one guarded kae pin apply in dir without a deadline of
+// its own. ok is false when the run failed, was canceled or printed more than
+// a report.
+func (s *Switcher) runGuardedPin(ctx context.Context, dir string, args ...string) (raw runner.ReadResult, ok bool) {
+	raw, err := s.run(ctx, runner.ReadRequest{Binary: s.binary, Dir: dir, Args: args})
+	return raw, err == nil && ctx.Err() == nil && len(raw.Stdout) <= 1<<20
+}
+
+// jsonStringIs reports whether value is the JSON string expected.
+func jsonStringIs(value jsontext.Value, expected string) bool {
+	var decoded string
+	return json.Unmarshal(value, &decoded) == nil && decoded == expected
+}
+
+// guardedPinFailure reads a guarded apply that did not apply: a failing exit,
+// ok false, a request scope that matches or was never established, a known
+// error code with a message, and none of absent (the members only an applied
+// report has). failed is false for any other report; code is the error code.
+func guardedPinFailure(exit int, ok, scopeMatches, scopeOmitted bool, errorCode, message jsontext.Value, absent ...jsontext.Value) (code string, failed bool) {
+	if exit <= 0 || ok || !scopeMatches && !scopeOmitted {
+		return "", false
+	}
+	for _, value := range absent {
+		if value != nil {
+			return "", false
+		}
+	}
+	var text string
+	if json.Unmarshal(errorCode, &code) != nil || switchErrorCode(code) == "" || json.Unmarshal(message, &text) != nil || text == "" {
+		return "", false
+	}
+	return code, true
 }
 
 func decodePinApply(raw runner.ReadResult, target pinPreviewTarget, plan pinPreview) string {
@@ -53,12 +83,8 @@ func decodePinApply(raw runner.ReadResult, target pinPreviewTarget, plan pinPrev
 	if json.Unmarshal(raw.Stdout, &report, json.RejectUnknownMembers(true)) != nil || report.Schema != 1 || report.OK == nil {
 		return pinIndeterminate
 	}
-	matches := func(value jsontext.Value, expected string) bool {
-		var decoded string
-		return json.Unmarshal(value, &decoded) == nil && decoded == expected
-	}
-	matchingScope := matches(report.Directory, target.directory) && matches(report.Tool, target.tool) &&
-		matches(report.Account, target.account) && matches(report.Mode, target.mode)
+	matchingScope := jsonStringIs(report.Directory, target.directory) && jsonStringIs(report.Tool, target.tool) &&
+		jsonStringIs(report.Account, target.account) && jsonStringIs(report.Mode, target.mode)
 	if report.Outcome == pinApplied && raw.ExitCode == 0 && *report.OK && matchingScope &&
 		report.ErrorCode == nil && report.Message == nil {
 		var binding struct {
@@ -75,13 +101,9 @@ func decodePinApply(raw runner.ReadResult, target pinPreviewTarget, plan pinPrev
 	}
 	// A refusal can arrive before the CLI has established any request scope.
 	scopeOmitted := report.Directory == nil && report.Tool == nil && report.Account == nil && report.Mode == nil
-	if report.Outcome == pinRefused && raw.ExitCode > 0 && !*report.OK && report.Binding == nil &&
-		(matchingScope || scopeOmitted) {
-		var code, message string
-		if json.Unmarshal(report.ErrorCode, &code) == nil && switchErrorCode(code) != "" &&
-			json.Unmarshal(report.Message, &message) == nil && message != "" {
-			return pinRefused
-		}
+	if _, failed := guardedPinFailure(raw.ExitCode, *report.OK, matchingScope, scopeOmitted, report.ErrorCode, report.Message, report.Binding); failed &&
+		report.Outcome == pinRefused {
+		return pinRefused
 	}
 	return pinIndeterminate
 }

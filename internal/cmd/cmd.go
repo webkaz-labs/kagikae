@@ -479,7 +479,7 @@ const helpUsage = `Usage:
   kae statusline claude --warning-only
                                       save quota windows and print only the warning
   kae approve claude [<from> <to>] [--cross-organization] [--dry-run] [--yes] [--json]
-                                      let Claude conversations move between registered accounts (every pair, or one)
+                                      let Claude conversations move between registered accounts
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the

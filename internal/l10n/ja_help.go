@@ -175,7 +175,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae statusline claude --warning-only
                                       save quota windows and print only the warning
   kae approve claude [<from> <to>] [--cross-organization] [--dry-run] [--yes] [--json]
-                                      let Claude conversations move between registered accounts (every pair, or one)
+                                      let Claude conversations move between registered accounts
   kae rollback [--to <backup-id>]      restore a backup
   kae completion <bash|zsh|fish>       print a shell completion script and the
                                        kae shell function (--no-function: the
@@ -335,7 +335,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae statusline claude --warning-only
                                       利用枠を保存し、警告だけを表示
   kae approve claude [<from> <to>] [--cross-organization] [--dry-run] [--yes] [--json]
-                                      登録済みアカウント間で Claude の会話を移せるよう許可（すべての組か、指定した 1 組）
+                                      登録済みアカウント間で Claude の会話を移せるよう許可
   kae rollback [--to <backup-id>]      バックアップを復元
   kae completion <bash|zsh|fish>       シェル補完のスクリプトと kae のシェル関数を
                                        表示（--no-function: 補完だけ。補完ファイル用）

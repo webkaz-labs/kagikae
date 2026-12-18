@@ -102,6 +102,22 @@ func compactControl(c *ui.Context, control ui.Element) ui.Element {
 	return control.FillWidth().MinWidth(0).MaxWidth(c.Theme().Rem(24))
 }
 
+// rowChoice makes a whole table row or card choose what it names: a press
+// anywhere on it that no control inside takes chooses, with the hover and
+// press look on the whole row. The keyboard and assistive technology use the
+// row's naming control, which chooses the same, so the row has one name.
+func rowChoice(c *ui.Context, row ui.Element, selected bool, choose func()) {
+	t := c.Theme()
+	row.HandleInput(ignoreRepeatedActivation).OnClick(choose)
+	switch {
+	case selected:
+	case row.Pressed():
+		row.Background(t.SurfaceHover.Mix(t.Text, .06))
+	case row.Hovered():
+		row.Background(t.SurfaceHover)
+	}
+}
+
 // managementWideContent reports room for a second column of controls: the
 // content width of an 820-point window beside the navigation rail.
 func managementWideContent(c *ui.Context) bool {

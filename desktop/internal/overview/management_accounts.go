@@ -126,15 +126,20 @@ func (a *App) accountsSelectControl(c *ui.Context, row Account, selected bool) {
 		Padding(t.Space(.5), t.Space(.75)).Margin(-t.Space(.5), -t.Space(.75)).Radius(t.Radius).
 		FocusBind(&a.managementFocusTarget, key).HandleInput(ignoreRepeatedActivation).
 		OnClick(func() { a.selectManagementAccount(row.key(), managementAccountSplit(c)) })
-	if !selected && button.Hovered() {
-		button.Background(t.SurfaceHover)
-	}
+	// The row around the control shows the hover and press look (rowChoice).
 	button.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			toolIdentity(c, row.Tool)
 			ui.Text(c, row.Name).Bold().FontSize(t.Rem(.9))
 		})
 	})
+}
+
+// accountsRowChoice lets a press anywhere on an account's row or card select
+// it, as its name does; the switch and re-login buttons keep their own press.
+func (a *App) accountsRowChoice(c *ui.Context, row ui.Element, v accountsRowView) {
+	key := v.row.key()
+	rowChoice(c, row, v.inspected, func() { a.selectManagementAccount(key, managementAccountSplit(c)) })
 }
 
 // selectManagementAccount makes key the selected account of Management and
@@ -323,6 +328,7 @@ func (a *App) accountsTable(c *ui.Context, title string, views []accountsRowView
 				// The same edge in every row keeps the cells on one x.
 				row.Border(1, ui.Transparent)
 			}
+			a.accountsRowChoice(c, row, views[i])
 		},
 		center:    !beside,
 		lastWidth: actionsWidth,
@@ -357,6 +363,7 @@ func (a *App) accountsCards(c *ui.Context, views []accountsRowView) {
 			if v.inspected {
 				a.accountsSelectedStyle(c, card)
 			}
+			a.accountsRowChoice(c, card, v)
 			card.Children(func() {
 				tableCardPart(c, 0, v.identity)
 				tableCardPart(c, 1, v.state)

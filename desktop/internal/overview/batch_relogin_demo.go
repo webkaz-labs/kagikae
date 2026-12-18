@@ -123,12 +123,19 @@ func (d *batchReloginDemo) selectionCheckbox(c *ui.Context, i int) {
 	ui.Checkbox(c.Key(account.label), &d.selected[i], account.label).FocusBind(&d.focus, account.label)
 }
 
+// selectionRowChoice lets a press anywhere on an account's row or card check
+// or uncheck it, as its check box does.
+func (d *batchReloginDemo) selectionRowChoice(c *ui.Context, row ui.Element, i int) {
+	rowChoice(c, row, false, func() { d.selected[i] = !d.selected[i] })
+}
+
 // selectionTable is the Account tab's table of account states with a check
 // box in its Account cell.
 func (d *batchReloginDemo) selectionTable(c *ui.Context) {
 	readOnlyTable(c, d.table.title, d.table.columns, tableRows{
 		count: len(batchReloginAccounts),
 		key:   func(i int) string { return batchReloginAccounts[i].label },
+		style: func(i int, row ui.Element) { d.selectionRowChoice(c, row, i) },
 		cell: func(i, column int) {
 			view, ok := d.table.views[batchReloginAccounts[i].key]
 			switch {
@@ -149,7 +156,9 @@ func (d *batchReloginDemo) selectionTable(c *ui.Context) {
 func (d *batchReloginDemo) selectionCards(c *ui.Context) {
 	for i, account := range batchReloginAccounts {
 		view, ok := d.table.views[account.key]
-		tableCardFrame(c, account.key).Children(func() {
+		card := tableCardFrame(c, account.key)
+		d.selectionRowChoice(c, card, i)
+		card.Children(func() {
 			tableCardPart(c, 0, func() { d.selectionCheckbox(c, i) })
 			if !ok {
 				return

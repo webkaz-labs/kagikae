@@ -593,3 +593,25 @@ func TestManagementTableChoiceOpensAllInOverview(t *testing.T) {
 		})
 	}
 }
+
+// TestAccountRowsSelectWhereverTheyArePressed presses an account's row away
+// from its name, in the table beside the details, the full table and the
+// cards, and expects it selected as a press on the name selects it.
+func TestAccountRowsSelectWhereverTheyArePressed(t *testing.T) {
+	for _, width := range []int{820, 1400, 360} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a := accountsTableApp(t)
+			tt := ui.NewTester(a.ManagementView, width, 2200)
+			tt.Frame()
+			name, ok := tt.AccessByRole(ui.RoleButton, "claude side")
+			if !ok {
+				t.Fatalf("no claude side control: %v", tt.Texts())
+			}
+			tt.ClickAt(name.Bounds.X+name.Bounds.W+24, name.Bounds.Y+name.Bounds.H/2)
+			tt.Frame()
+			if a.ManagementAccount != "claude/side" {
+				t.Fatalf("a press beside the name selected %q", a.ManagementAccount)
+			}
+		})
+	}
+}

@@ -92,6 +92,7 @@ kae cd [<target>] [--project|--below|--home] [--root] [--at N | --pick]
 kae account rm <tool> <account> [--force]      # delete a captured account
 kae account rename <tool> <old> <new>          # rename a captured account
 kae account set-identity <tool> <account> <value>  # set/replace a captured account's identity
+kae profile list [--json]            # list profiles, their accounts and the default
 kae profile save <name>              # snapshot the active accounts into a profile
 kae profile set <name> <tool> <account>        # set one profile mapping
 kae profile unset <name> <tool>      # drop one profile mapping
@@ -2821,6 +2822,45 @@ the comment-preserving writer under the config lock and supports `--dry-run`:
   `10` unless `--force`, which also clears `default_profile`. Unknown exits `7`.
 - `default <name>` sets `default_profile` (unknown profile exits `7`); bare
   `default` prints the current value; `default --clear` empties it.
+- `list` (alias `ls`) prints every profile with its accounts and marks the
+  default; `--json` gives `profile_list_report` (below). It reads the
+  configuration only and takes no lock.
+
+`default_profile` is the profile `kae pin` binds when none is named, the one bare
+`kae use` applies when neither `-P` nor `KAE_PROFILE` names one, and the one
+`kae mise init` uses.
+
+A profile edit never rewrites a bound directory. Its fragment keeps the accounts
+it was bound with and still exports `KAE_PROFILE=<name>`, so the edited mapping
+reaches that directory at its next `kae pin <name>`, or where bare `kae use`
+resolves the profile there. After `rm`, the directories stay bound to a profile
+that no longer exists. `save`, `set`, `unset` and `rm` say this per directory,
+and their JSON report (`profile_report`, the same with `--dry-run`) lists them:
+
+- `bound_directories`: the bound directories whose fragment records the profile,
+  sorted.
+- `bound_directories_incomplete`: `true` when the bound-directory index or a
+  fragment could not be read, so the list may miss one.
+- `cleared_default`: `true` when the edit empties `default_profile` (`rm --force`
+  of the default, or `unset` of the default's last mapping).
+
+<!-- schema: #/$defs/profile_list_report -->
+```json
+{
+  "schema_version": 1,
+  "default_profile": "main",
+  "profiles": [
+    {"name": "main", "accounts": {"claude": "main", "codex": "main"}, "default": true},
+    {"name": "side", "label": "Side", "accounts": {"claude": "side"}, "default": false}
+  ]
+}
+```
+
+<!-- schema: #/$defs/profile_report -->
+```json
+{"schema_version": 1, "ok": true, "dry_run": true, "action": "rm", "profile": "main",
+ "cleared_default": true, "bound_directories": ["/work/main-app"]}
+```
 
 ## kae pin and mise init Semantics
 
@@ -6081,9 +6121,9 @@ Two other usage mistakes get the command that works, with the same exit codes.
   profile there would replace the whole binding. Where none is, create a profile
   with `kae profile set` and pin it.
 - An unknown subcommand of `kae account` or `kae profile` that users expect
-  (`add`, `new`, `create`, `list`, `ls`) is named back as typed and the real
-  command follows: `kae add <tool> <account>`, `kae accounts`,
-  `kae profile set <name> <tool> <account>`, `kae status`.
+  (`add`, `new`, `create`, and `list`, `ls` of `kae account`) is named back as
+  typed and the real command follows: `kae add <tool> <account>`, `kae accounts`,
+  `kae profile set <name> <tool> <account>`.
 
 ## Exit Codes
 

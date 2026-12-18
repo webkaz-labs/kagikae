@@ -84,7 +84,7 @@ func TestGroupHelpShowsTheUsage(t *testing.T) {
 		"companion":    "companion <add|rm|list> ...",
 		"env":          "env <set|unset|list> ...",
 		"preservation": "preservation <list|restore|rm> [<id>]",
-		"profile":      "profile save|set|unset|rm|default ...",
+		"profile":      "profile list|save|set|unset|rm|default ...",
 	} {
 		want := "usage: kae " + usage + "\n"
 		for _, args := range [][]string{nil, {"--help"}, {"-h"}} {

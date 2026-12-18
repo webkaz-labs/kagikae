@@ -129,6 +129,49 @@ func configReportCases() []useReportCase {
 			ja:   "プロファイル side を削除する予定です\n",
 		},
 		{
+			name: "profile set, bound directories",
+			run: stdout(func() {
+				printProfileSet(&profileReport{Action: "set", Profile: "main", Accounts: map[string]string{"claude": "side"},
+					BoundDirectories: []string{"~/code/side-project"}, BoundDirectoriesIncomplete: true})
+			}),
+			en: "Set claude = side in profile main\n" +
+				"  ~/code/side-project keeps the accounts it was bound with until you run there: kae pin main\n" +
+				"  some bound directories could not be read, so this list may be incomplete\n",
+			ja: "プロファイル main に claude = side を設定しました\n" +
+				"  ~/code/side-project は固定したときのアカウントのままです。変えるにはそこで kae pin main を実行してください\n" +
+				"  固定したディレクトリの一部を読めなかったため、この一覧は不完全な場合があります\n",
+		},
+		{
+			name: "profile rm, default and bound directory",
+			run: stdout(func() {
+				r := profileReport{Action: "rm", Profile: "main", ClearedDefault: true, BoundDirectories: []string{"~/code/side-project"}}
+				dry := r
+				dry.DryRun = true
+				printProfileRm(&dry)
+				printProfileRm(&r)
+			}),
+			en: "Would remove profile main\n" +
+				"  ~/code/side-project would stay bound to the removed profile; to re-bind it, run there: kae pin <profile>\n" +
+				"  default_profile would be cleared\n" +
+				"Removed profile main\n  default_profile cleared\n",
+			ja: "プロファイル main を削除する予定です\n" +
+				"  ~/code/side-project は削除したプロファイルに固定されたままになります。固定し直すにはそこで kae pin <profile> を実行してください\n" +
+				"  default_profile を解除する予定です\n" +
+				"プロファイル main を削除しました\n  default_profile を解除しました\n",
+		},
+		{
+			name: "profile list, empty",
+			run: func(t *testing.T) string {
+				app := testApp(t, nil)
+				_, out := captureStdout(t, func() int {
+					return cmdProfileList(context.Background(), nil, func(string) *App { return app })
+				})
+				return out
+			},
+			en: "no profiles; run: kae profile set <name> <tool> <account>\n",
+			ja: "プロファイルはありません。作るには kae profile set <name> <tool> <account> を実行してください\n",
+		},
+		{
 			name: "rollback",
 			run: stdout(func() {
 				printRollback(&rollbackReport{BackupID: "20261004T000000Z", Restored: []restoredItem{{Tool: "claude", Artifacts: 2}}})

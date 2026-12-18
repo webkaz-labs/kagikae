@@ -248,7 +248,7 @@ var positionalCommands = map[string]bool{
 	"open":         true, // [<target> | -s <tool> | -i <tool> <account>]
 	"cd":           true, // [<target> | -s <tool> | -i <tool> <account>] (the shell function's)
 	"account":      true, // <rm|rename|set-identity> ...
-	"profile":      true, // <save|set|unset|rm|default> ...
+	"profile":      true, // <list|save|set|unset|rm|default> ...
 	"status":       false,
 	"app":          true,  // open/list/rm
 	"preservation": true,  // list/restore/rm
@@ -392,7 +392,7 @@ func completionCaseBlocks(t *testing.T, shell, script string) map[string]string 
 // names — but what the sub-verbs *are* is asserted here and nowhere else.
 var subcommandVerbs = map[string][]string{
 	"account":      {"rm", "rename", "set-identity"},
-	"profile":      {"save", "set", "unset", "rm", "default"},
+	"profile":      {"list", "save", "set", "unset", "rm", "default"},
 	"companion":    {"add", "rm", "list"},
 	"env":          {"set", "unset", "list"},
 	"app":          {"open", "list", "rm"},

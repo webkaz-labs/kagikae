@@ -402,7 +402,7 @@ _kae() {
       ;;
     profile)
       if [ "$np" -eq 0 ]; then
-        COMPREPLY=( $(compgen -W "save set unset rm default" -- "$cur") )
+        COMPREPLY=( $(compgen -W "list save set unset rm default" -- "$cur") )
       fi
       ;;
     env)
@@ -642,7 +642,7 @@ _kae() {
       ;;
     profile)
       if (( np == 0 )); then
-        compadd -- save set unset rm default
+        compadd -- list save set unset rm default
       fi
       ;;
     env)
@@ -907,7 +907,7 @@ function __kae_complete
             end
         case profile
             if test $np -eq 0
-                printf '%s\n' save set unset rm default
+                printf '%s\n' list save set unset rm default
             end
         case env
             if test $np -eq 0

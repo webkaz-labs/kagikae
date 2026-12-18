@@ -310,7 +310,6 @@ var jaErrors = map[string]string{
 	"to register an account, run: kae add <tool> <account>": "アカウントを登録するには kae add <tool> <account> を実行してください",
 	"to list accounts, run: kae accounts":                   "アカウントを一覧するには kae accounts を実行してください",
 	"to define a profile, run: kae profile set <name> <tool> <account> (or kae profile save <name> for the active accounts)": "プロファイルを定義するには kae profile set <name> <tool> <account> を実行してください（有効なアカウントから作るなら kae profile save <name>）",
-	"to list profiles, run: kae status": "プロファイルを一覧するには kae status を実行してください",
 
 	// account.go: the steps of kae account rm and rename, ahead of their cause.
 	"reload config before account removal: %w": "アカウントを削除する前に設定ファイルを読み込み直せません: %w",
@@ -519,7 +518,7 @@ var jaErrors = map[string]string{
 	"a profile target runs no single binary; name the command explicitly; run: kae run [-s|-i|--env] <tool|all> <name> -- <cmd...> or kae run [-s|-i|--env] <profile> -- <cmd...>": "プロファイルを対象にすると実行するバイナリが 1 つに決まりません。コマンドを明示して kae run [-s|-i|--env] <tool|all> <name> -- <cmd...> または kae run [-s|-i|--env] <profile> -- <cmd...> を実行してください",
 
 	// kae profile and kae env.
-	"unknown profile subcommand %q (save, set, unset, rm, default)": "不明な profile サブコマンドです: %q（save、set、unset、rm、default のいずれか）",
+	"unknown profile subcommand %q (list, save, set, unset, rm, default)": "不明な profile サブコマンドです: %q（list、save、set、unset、rm、default のいずれか）",
 	"invalid profile name %q":   "プロファイル名が不正です: %q",
 	"profile %q is not defined": "プロファイル %q は定義されていません",
 	"profile %q is not defined; to create it first, run: kae profile set %s <tool> <account>": "プロファイル %q は定義されていません。先に作成するには kae profile set %s <tool> <account> を実行してください",

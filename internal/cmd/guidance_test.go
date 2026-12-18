@@ -135,8 +135,8 @@ func TestRebindOutsideABoundDirectoryNamesProfileThenPin(t *testing.T) {
 	}
 }
 
-// The account and profile groups have no add or list, and users expect both: the
-// usage error (exit 64) names the command that exists.
+// The account group has no add or list and the profile group no add, and users
+// expect them: the usage error (exit 64) names the command that exists.
 func TestNounGroupsNameTheRealCommand(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -147,8 +147,6 @@ func TestNounGroupsNameTheRealCommand(t *testing.T) {
 		{"account list", func() int { return cmdAccount(context.Background(), []string{"list"}, testNewApp) }, "kae accounts"},
 		{"account ls", func() int { return cmdAccount(context.Background(), []string{"ls"}, testNewApp) }, "has no ls subcommand"},
 		{"profile add", func() int { return cmdProfile(context.Background(), []string{"add"}, testNewApp) }, "kae profile set <name> <tool> <account>"},
-		{"profile list", func() int { return cmdProfile(context.Background(), []string{"list"}, testNewApp) }, "kae status"},
-		{"profile ls", func() int { return cmdProfile(context.Background(), []string{"ls"}, testNewApp) }, "has no ls subcommand"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, stderr := captureStderr(t, tc.run)

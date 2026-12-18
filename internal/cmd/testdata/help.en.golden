@@ -89,11 +89,11 @@ Usage:
                                        manage a captured account: rm <tool>
                                        <account> [--force], rename <tool> <old>
                                        <new>, set-identity <tool> <account> <value>
-  kae profile save|set|unset|rm|default ...
-                                       define profiles: save <name> (from the
-                                       active accounts), set <name> <tool>
-                                       <account>, unset <name> <tool>, rm <name>,
-                                       default [<name>|--clear]
+  kae profile list|save|set|unset|rm|default ...
+                                       list or define profiles: list, save
+                                       <name> (from the active accounts), set
+                                       <name> <tool> <account>, unset <name>
+                                       <tool>, rm <name>, default [<name>|--clear]
   kae ls [<target>] [-f] [--json]      places and accounts: groups account, pin,
                                        each relevant tool, repo, kae; a target
                                        (account|pin|repo|kae|<tool>) shows one

@@ -4,15 +4,20 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"sort"
+	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 // cmdProfile manages [profiles] entries without hand-editing TOML:
 //
+//	kae profile list                        list the profiles and the default
 //	kae profile save <name>                 snapshot the active accounts
 //	kae profile set <name> <tool> <account> set one tool mapping
 //	kae profile unset <name> <tool>         drop one tool mapping
@@ -20,9 +25,11 @@ import (
 //	kae profile default [<name>|--clear]    show or set default_profile
 func cmdProfile(ctx context.Context, args []string, newApp func(string) *App) int {
 	if asksForUsage(args) {
-		return usageLine("profile save|set|unset|rm|default ...")
+		return usageLine("profile list|save|set|unset|rm|default ...")
 	}
 	switch args[0] {
+	case "list", "ls":
+		return cmdProfileList(ctx, args[1:], newApp)
 	case "save":
 		return cmdProfileSave(ctx, args[1:], newApp)
 	case "set":
@@ -34,12 +41,10 @@ func cmdProfile(ctx context.Context, args []string, newApp func(string) *App) in
 	case "default":
 		return cmdProfileDefault(ctx, args[1:], newApp)
 	case "add", "new", "create":
-		return noSubcommand("profile", args[0], "save, set, unset, rm, default",
+		return noSubcommand("profile", args[0], "list, save, set, unset, rm, default",
 			msgf("to define a profile, run: kae profile set <name> <tool> <account> (or kae profile save <name> for the active accounts)"))
-	case "list", "ls":
-		return noSubcommand("profile", args[0], "save, set, unset, rm, default", msgf("to list profiles, run: kae status"))
 	default:
-		return usageError("unknown profile subcommand %q (save, set, unset, rm, default)", args[0])
+		return usageError("unknown profile subcommand %q (list, save, set, unset, rm, default)", args[0])
 	}
 }
 
@@ -51,6 +56,124 @@ type profileReport struct {
 	Profile        string            `json:"profile,omitempty"`
 	Accounts       map[string]string `json:"accounts,omitempty"`
 	DefaultProfile string            `json:"default_profile,omitempty"`
+	// ClearedDefault: this edit empties default_profile (rm --force of the
+	// default, or unset of the default's last mapping).
+	ClearedDefault bool `json:"cleared_default,omitempty"`
+	// BoundDirectories are the bound directories whose fragment records this
+	// profile. No edit here rewrites them (docs/CLI.md § kae profile Semantics).
+	BoundDirectories []string `json:"bound_directories,omitempty"`
+	// BoundDirectoriesIncomplete: a breadcrumb or fragment could not be read,
+	// so BoundDirectories may miss a directory.
+	BoundDirectoriesIncomplete bool `json:"bound_directories_incomplete,omitempty"`
+}
+
+// recordBindings fills the report's bound directories for profile name. It
+// reads the breadcrumbs and the fragments they name, takes no lock and writes
+// nothing; an unreadable record marks the list incomplete instead of failing.
+func (app *App) recordBindings(report *profileReport, name string) {
+	index := app.boundDirectoryIndex()
+	report.BoundDirectoriesIncomplete = index.err != nil || !index.complete
+	for _, pin := range index.directories {
+		info, exists, err := pin.readFragment()
+		if err != nil {
+			report.BoundDirectoriesIncomplete = true
+			continue
+		}
+		if exists && info.Profile == name {
+			report.BoundDirectories = append(report.BoundDirectories, pin.Dir)
+		}
+	}
+	sort.Strings(report.BoundDirectories)
+}
+
+// printProfileBindings follows a save, set, unset or rm report line with the
+// bound directories the edit leaves as they are.
+func printProfileBindings(r *profileReport) {
+	for _, dir := range r.BoundDirectories {
+		switch {
+		case r.Action != "rm":
+			reportf("  %s keeps the accounts it was bound with until you run there: kae pin %s", dir, r.Profile)
+		case r.DryRun:
+			reportf("  %s would stay bound to the removed profile; to re-bind it, run there: kae pin <profile>", dir)
+		}
+	}
+	if r.BoundDirectoriesIncomplete {
+		reportf("  some bound directories could not be read, so this list may be incomplete")
+	}
+	if r.ClearedDefault {
+		if r.DryRun {
+			reportf("  default_profile would be cleared")
+		} else {
+			reportf("  default_profile cleared")
+		}
+	}
+}
+
+// profileListReport is kae profile list --json: every profile by name, with its
+// accounts, and the configured default.
+type profileListReport struct {
+	SchemaVersion  int                                `json:"schema_version"`
+	DefaultProfile string                             `json:"default_profile,omitempty"`
+	Profiles       reportschema.List[profileListItem] `json:"profiles"`
+}
+
+type profileListItem struct {
+	Name     string                           `json:"name"`
+	Label    string                           `json:"label,omitempty"`
+	Accounts reportschema.Map[string, string] `json:"accounts"`
+	Default  bool                             `json:"default"`
+}
+
+func cmdProfileList(_ context.Context, args []string, newApp func(string) *App) int {
+	flags, positionals := splitArgs(args)
+	opts, ok := parseCommon("profile list", flags, false, nil)
+	if !ok {
+		return constants.ExitUsage
+	}
+	if len(positionals) != 0 {
+		return usageLine("profile list")
+	}
+	app := newApp(opts.ConfigPath)
+	if err := app.requireConfig(); err != nil {
+		return finish(opts, err)
+	}
+	report := buildProfileList(app.Config)
+	if opts.Format == formatJSON {
+		return encodeJSON(report)
+	}
+	if len(report.Profiles) == 0 {
+		reportf("no profiles; run: kae profile set <name> <tool> <account>")
+		return constants.ExitOK
+	}
+	rows := make([][]string, 0, len(report.Profiles))
+	for _, item := range report.Profiles {
+		name := item.Name
+		if item.Default {
+			name = l10n.Sprintf("%s (default)", name)
+		}
+		parts := make([]string, 0, len(item.Accounts))
+		for _, tool := range sortedKeys(item.Accounts) {
+			parts = append(parts, tool+"="+item.Accounts[tool])
+		}
+		rows = append(rows, []string{name, strings.Join(parts, ", ")})
+	}
+	printTable([]string{l10n.Sprintf("Profile"), l10n.Sprintf("Accounts")}, rows, colorEnabled(opts.NoColor))
+	return constants.ExitOK
+}
+
+func buildProfileList(cfg *config.Config) profileListReport {
+	report := profileListReport{SchemaVersion: constants.SchemaVersion, Profiles: []profileListItem{}}
+	if cfg == nil {
+		return report
+	}
+	report.DefaultProfile = cfg.DefaultProfile
+	for _, name := range sortedKeys(cfg.Profiles) {
+		profile := cfg.Profiles[name]
+		report.Profiles = append(report.Profiles, profileListItem{
+			Name: name, Label: profile.Label, Accounts: maps.Clone(profile.Accounts), Default: name == cfg.DefaultProfile,
+		})
+	}
+	return report
 }
 
 func finishProfile(opts commonOpts, report *profileReport, err error, printer func(*profileReport)) int {
@@ -100,6 +223,7 @@ func buildProfileSave(_ context.Context, app *App, opts commonOpts, name string)
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Action: "save", Profile: name, Accounts: accounts,
 	}
+	app.recordBindings(report, name)
 	if opts.DryRun {
 		return report, nil
 	}
@@ -133,6 +257,7 @@ func printProfileSave(r *profileReport) {
 	for _, tool := range tools {
 		fmt.Printf("  %s = %s\n", tool, r.Accounts[tool])
 	}
+	printProfileBindings(r)
 }
 
 func cmdProfileSet(ctx context.Context, args []string, newApp func(string) *App) int {
@@ -176,6 +301,7 @@ func buildProfileSet(_ context.Context, app *App, opts commonOpts, name, tool, a
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Action: "set", Profile: name, Accounts: map[string]string{tool: accountName},
 	}
+	app.recordBindings(report, name)
 	if opts.DryRun {
 		return report, nil
 	}
@@ -235,7 +361,9 @@ func buildProfileUnset(_ context.Context, app *App, opts commonOpts, name, tool 
 	report := &profileReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Action: "unset", Profile: name, Accounts: map[string]string{tool: profile.Accounts[tool]},
+		ClearedDefault: clearsDefault,
 	}
+	app.recordBindings(report, name)
 	if opts.DryRun {
 		return report, nil
 	}
@@ -262,6 +390,7 @@ func printProfileSet(r *profileReport) {
 			reportf("Set %s = %s in profile %s", tool, acc, r.Profile)
 		}
 	}
+	printProfileBindings(r)
 }
 
 func printProfileUnset(r *profileReport) {
@@ -272,6 +401,7 @@ func printProfileUnset(r *profileReport) {
 			reportf("Unset %s from profile %s", tool, r.Profile)
 		}
 	}
+	printProfileBindings(r)
 }
 
 func cmdProfileRm(ctx context.Context, args []string, newApp func(string) *App) int {
@@ -316,8 +446,9 @@ func buildProfileRm(_ context.Context, app *App, opts commonOpts, name string, f
 	}
 	report := &profileReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
-		Action: "rm", Profile: name,
+		Action: "rm", Profile: name, ClearedDefault: clearsDefault,
 	}
+	app.recordBindings(report, name)
 	if opts.DryRun {
 		return report, nil
 	}
@@ -341,9 +472,10 @@ func buildProfileRm(_ context.Context, app *App, opts commonOpts, name string, f
 func printProfileRm(r *profileReport) {
 	if r.DryRun {
 		reportf("Would remove profile %s", r.Profile)
-		return
+	} else {
+		reportf("Removed profile %s", r.Profile)
 	}
-	reportf("Removed profile %s", r.Profile)
+	printProfileBindings(r)
 }
 
 func cmdProfileDefault(ctx context.Context, args []string, newApp func(string) *App) int {

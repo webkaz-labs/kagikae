@@ -3,6 +3,10 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -247,5 +251,114 @@ func TestProfileDecisionsRejectConcurrentlyRemovedProfile(t *testing.T) {
 				t.Fatal("refusal wrote config")
 			}
 		})
+	}
+}
+
+// TestProfileEditsNameTheBoundDirectoriesTheyLeave: every profile edit, dry-run
+// or not, names the bound directories that record the profile and leaves their
+// fragment as it is (docs/CLI.md § kae profile Semantics).
+func TestProfileEditsNameTheBoundDirectoriesTheyLeave(t *testing.T) {
+	app := overlayTestApp(t)
+	ctx := context.Background()
+	captureClaude(t, app, "side", sideToken)
+	writeConfigFile(t, app, "version = 1\ndefault_profile = \"main\"\n"+
+		"[profiles.main.accounts]\nclaude = \"main\"\n[profiles.side.accounts]\nclaude = \"side\"\n")
+	dir := pinHere(t, app, modeShared)
+	fragmentPath := filepath.Join(dir, ".config", "mise", "conf.d", "kagikae.toml")
+	fragment := readFile(t, fragmentPath)
+	dry := commonOpts{Format: formatJSON, DryRun: true}
+	real := commonOpts{Format: formatJSON}
+	want := []string{dir}
+
+	for _, tc := range []struct {
+		name  string
+		build func(commonOpts) (*profileReport, error)
+	}{
+		{"save", func(o commonOpts) (*profileReport, error) { return buildProfileSave(ctx, app, o, "main") }},
+		{"set", func(o commonOpts) (*profileReport, error) {
+			return buildProfileSet(ctx, app, o, "main", "claude", "side")
+		}},
+		{"rm", func(o commonOpts) (*profileReport, error) { return buildProfileRm(ctx, app, o, "main", true) }},
+	} {
+		report, err := tc.build(dry)
+		if err != nil {
+			t.Fatalf("%s --dry-run: %v", tc.name, err)
+		}
+		if !slices.Equal(report.BoundDirectories, want) || report.BoundDirectoriesIncomplete {
+			t.Fatalf("%s --dry-run named %v (incomplete %v), want %v", tc.name, report.BoundDirectories, report.BoundDirectoriesIncomplete, want)
+		}
+		if got := report.ClearedDefault; got != (tc.name == "rm") {
+			t.Fatalf("%s --dry-run cleared_default = %v", tc.name, got)
+		}
+	}
+	if report, err := buildProfileSet(ctx, app, dry, "side", "claude", "side"); err != nil || len(report.BoundDirectories) != 0 {
+		t.Fatalf("a profile no directory records named %v (%v)", report, err)
+	}
+
+	report, err := buildProfileSet(ctx, app, real, "main", "claude", "side")
+	if err != nil || !slices.Equal(report.BoundDirectories, want) {
+		t.Fatalf("set named %+v (%v), want %v", report, err, want)
+	}
+	if got := readFile(t, fragmentPath); got != fragment {
+		t.Fatalf("a profile edit rewrote the bound directory's fragment:\n%s\nwas\n%s", got, fragment)
+	}
+	report, err = buildProfileRm(ctx, app, real, "main", true)
+	if err != nil || !report.ClearedDefault || !slices.Equal(report.BoundDirectories, want) {
+		t.Fatalf("rm --force reported %+v (%v)", report, err)
+	}
+	if got := readFile(t, fragmentPath); got != fragment {
+		t.Fatal("removing the profile rewrote the bound directory's fragment")
+	}
+
+	// A breadcrumb directory without its record makes the index incomplete.
+	if err := os.MkdirAll(app.Paths.PinDir("alt"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := buildProfileSet(ctx, app, dry, "side", "claude", "side"); err != nil || !report.BoundDirectoriesIncomplete {
+		t.Fatalf("an unreadable breadcrumb left the list complete: %+v (%v)", report, err)
+	}
+}
+
+func TestProfileUnsetOfTheDefaultsLastMappingReportsTheClearedDefault(t *testing.T) {
+	app := testApp(t, nil)
+	writeConfigFile(t, app, "version = 1\ndefault_profile = \"dev\"\n[profiles.dev.accounts]\nclaude = \"main\"\ncodex = \"main\"\n")
+	ctx := context.Background()
+	if report, err := buildProfileUnset(ctx, app, commonOpts{Format: formatJSON}, "dev", "codex"); err != nil || report.ClearedDefault {
+		t.Fatalf("unset of one of two mappings reported %+v (%v)", report, err)
+	}
+	if report, err := buildProfileUnset(ctx, app, commonOpts{Format: formatJSON}, "dev", "claude"); err != nil || !report.ClearedDefault {
+		t.Fatalf("unset of the last mapping did not report the cleared default: %+v (%v)", report, err)
+	}
+	if reloadConfig(t, app).DefaultProfile != "" {
+		t.Fatal("default_profile survived")
+	}
+}
+
+func TestProfileListReportsEveryProfileAndTheDefault(t *testing.T) {
+	app := testApp(t, nil)
+	writeConfigFile(t, app, "version = 1\ndefault_profile = \"side\"\n"+
+		"[profiles.side]\nlabel = \"Side\"\n[profiles.side.accounts]\nclaude = \"side\"\n"+
+		"[profiles.main.accounts]\nclaude = \"main\"\ncodex = \"main\"\n")
+	code, out := captureStdout(t, func() int {
+		return cmdProfileList(context.Background(), []string{"--json"}, func(string) *App { return app })
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	report := decodeReport[profileListReport](t, out, "profile_list_report")
+	want := profileListReport{SchemaVersion: constants.SchemaVersion, DefaultProfile: "side", Profiles: []profileListItem{
+		{Name: "main", Accounts: map[string]string{"claude": "main", "codex": "main"}},
+		{Name: "side", Label: "Side", Accounts: map[string]string{"claude": "side"}, Default: true},
+	}}
+	if !reflect.DeepEqual(report, want) {
+		t.Fatalf("got %+v\nwant %+v", report, want)
+	}
+	code, out = captureStdout(t, func() int {
+		return cmdProfileList(context.Background(), []string{"--no-color"}, func(string) *App { return app })
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	if !strings.Contains(out, "side (default)") || !strings.Contains(out, "claude=main, codex=main") {
+		t.Fatalf("text listing: %s", out)
+	}
+	if code := cmdProfileList(context.Background(), []string{"--dry-run"}, func(string) *App { return app }); code != constants.ExitUsage {
+		t.Fatalf("profile list --dry-run exited %d", code)
 	}
 }

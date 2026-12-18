@@ -2615,6 +2615,55 @@
         }
       }
     },
+    "profile_list_report": {
+      "description": "kae profile list --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "profiles"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "default_profile": {
+          "type": "string"
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profile_list_item"
+          }
+        }
+      }
+    },
+    "profile_list_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "accounts",
+        "default"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "type": "boolean"
+        }
+      }
+    },
     "profile_report": {
       "description": "kae profile save|set|unset|rm|default --json",
       "type": "object",
@@ -2649,6 +2698,18 @@
         },
         "default_profile": {
           "type": "string"
+        },
+        "cleared_default": {
+          "type": "boolean"
+        },
+        "bound_directories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bound_directories_incomplete": {
+          "type": "boolean"
         }
       }
     },

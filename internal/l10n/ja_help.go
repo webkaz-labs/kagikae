@@ -112,11 +112,11 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        manage a captured account: rm <tool>
                                        <account> [--force], rename <tool> <old>
                                        <new>, set-identity <tool> <account> <value>
-  kae profile save|set|unset|rm|default ...
-                                       define profiles: save <name> (from the
-                                       active accounts), set <name> <tool>
-                                       <account>, unset <name> <tool>, rm <name>,
-                                       default [<name>|--clear]
+  kae profile list|save|set|unset|rm|default ...
+                                       list or define profiles: list, save
+                                       <name> (from the active accounts), set
+                                       <name> <tool> <account>, unset <name>
+                                       <tool>, rm <name>, default [<name>|--clear]
   kae ls [<target>] [-f] [--json]      places and accounts: groups account, pin,
                                        each relevant tool, repo, kae; a target
                                        (account|pin|repo|kae|<tool>) shows one
@@ -270,11 +270,11 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        登録済みアカウントの管理: rm <tool> <account>
                                        [--force]、rename <tool> <old> <new>、
                                        set-identity <tool> <account> <value>
-  kae profile save|set|unset|rm|default ...
-                                       プロファイルの定義: save <name>（有効な
-                                       アカウントから）、set <name> <tool> <account>、
-                                       unset <name> <tool>、rm <name>、
-                                       default [<name>|--clear]
+  kae profile list|save|set|unset|rm|default ...
+                                       プロファイルの一覧と定義: list、save
+                                       <name>（有効なアカウントから）、set <name>
+                                       <tool> <account>、unset <name> <tool>、
+                                       rm <name>、default [<name>|--clear]
   kae ls [<target>] [-f] [--json]      場所とアカウント: account、pin、関係する
                                        各ツール、repo、kae のグループ。対象
                                        （account|pin|repo|kae|<tool>）を指定すると

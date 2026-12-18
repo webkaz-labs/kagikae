@@ -393,6 +393,7 @@ var reportSchemaTypes = []struct {
 	{"account_rename_report", reflect.TypeFor[accountRenameReport]()},
 	{"account_set_identity_report", reflect.TypeFor[accountSetIdentityReport]()},
 	{"profile_report", reflect.TypeFor[profileReport]()},
+	{"profile_list_report", reflect.TypeFor[profileListReport]()},
 	{"init_report", reflect.TypeFor[initReport]()},
 	{"install_report", reflect.TypeFor[installation.Receipt]()},
 	{"uninstall_report", reflect.TypeFor[uninstallReport]()},
@@ -430,6 +431,7 @@ func TestReportsValidateInEmptyState(t *testing.T) {
 		{"env_list_report", []string{"env", "list", "--json"}, constants.ExitOK, true},
 		{"companion_list_report", []string{"companion", "list", "--json"}, constants.ExitOK, true},
 		{"profile_report", []string{"profile", "default", "--json"}, constants.ExitOK, true},
+		{"profile_list_report", []string{"profile", "list", "--json"}, constants.ExitOK, false},
 		{"relogin_due_report", []string{"relogin", "--due", "--dry-run", "--json"}, constants.ExitOK, true},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

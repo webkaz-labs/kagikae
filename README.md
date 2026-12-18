@@ -637,7 +637,7 @@ that come from separate readings.
 | `kae cd [<target>]` | Move the shell to a place, chosen as `kae open` chooses (including `--pick`); needs the kae shell function that sourcing `kae completion <shell>` defines. |
 | `kae app open codex [<account>]` / `list [--light]` / `rm codex <account>` | macOS: open the ChatGPT app with another saved codex account beside the shared one, with its own conversations and settings and without a browser approval; list those apps and the shared one; delete one with its conversations on this Mac. Without an account, `open` opens the shared app or brings it to the front. See [docs/CLI.md](docs/CLI.md) § kae app Semantics. |
 | `kae account rm\|rename` | Delete or rename a captured account. Both refuse while the account is selected by global isolation and print the safe teardown-and-retry sequence; `--force` on removal permits only the active-account case. |
-| `kae profile save\|set\|unset\|rm\|default` | Manage profiles without editing TOML. |
+| `kae profile list\|save\|set\|unset\|rm\|default` | List and manage profiles without editing TOML. |
 | `kae env set\|...` | Manage API-key env profiles for `run --env`. |
 | `kae preservation list / restore / rm` | List preserved credentials, restore an explicit record to its original store, or remove a record with confirmation. Same-origin history retains the latest three distinct copies; see [CLI.md](docs/CLI.md) § kae preservation Semantics. |
 | `kae rollback` | Undo the last switch from its backup. |
@@ -799,7 +799,7 @@ codex = "main"
 claude = "side"
 ```
 
-Manage them with `kae profile save|set|unset|rm|default` or `kae edit`. Full
+List them with `kae profile list`; manage them with `kae profile save|set|unset|rm|default` or `kae edit`. Full
 schema: [docs/DATA-MODEL.md](docs/DATA-MODEL.md).
 
 kae prints its human output in Japanese or English according to the locale.

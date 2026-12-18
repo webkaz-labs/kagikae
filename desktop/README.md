@@ -934,7 +934,9 @@ If the chosen path is another spelling of a bound folder, the field changes to t
 [`kae pin --dry-run --json -s|-i <profile>`](../docs/CLI.md#kae-pin---dry-run---json--s-i-profile)
 plans: the binding above, per tool whether it is replaced or stays on that binding, the
 companion variables the binding above keeps setting and the Git exclusion; the paths kae writes
-open under **Details: what kae writes**, with paths under your home shown as `~/…`.
+open under **Details: what kae writes**. A folder chosen under another spelling gets a line with
+the path kae records it at. Paths under your home, in that list, the Git exclusion and that line,
+are shown as `~/…`.
 **Bind** applies that reviewed plan and the page reads the bindings again; the folder is
 shown as **Bound** once that reading lists it. Open sessions keep their environment, and
 mise may ask for `mise trust` in the folder. A kae too old for the preview is named as
@@ -1647,7 +1649,7 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 選んだフォルダに固定の記録がなければ、新しく起動する Claude と Codex に上のフォルダの固定と全体の選択のどちらが効くかを、ツールごとに表示します。アカウント名は、固定と独立モードの全体の選択で表示します。
 「main-app へ移る」のように上のフォルダの名前が付いたボタンを押すと、そのフォルダを選べます。
 固定済みのフォルダを別の表記のパスで選んだときは、記録されたパスに置き換えて表示します。
-固定のないフォルダは「このフォルダを固定する」から固定できます。プロファイルと「共有」「独立」（最初は共有）を選んで「確認する」を押すと、`kae pin --dry-run --json` の計画として、上の固定、ツールごとに置き換わるか上の固定のまま残るか、上の固定のまま残る周辺ツールの環境変数、git の除外先を表示します。kae が書くパスは「詳細: kae が書くもの」を開くと表示し、ホームの下のパスは ~/… と短く出します。
+固定のないフォルダは「このフォルダを固定する」から固定できます。プロファイルと「共有」「独立」（最初は共有）を選んで「確認する」を押すと、`kae pin --dry-run --json` の計画として、上の固定、ツールごとに置き換わるか上の固定のまま残るか、上の固定のまま残る周辺ツールの環境変数、git の除外先を表示します。kae が書くパスは「詳細: kae が書くもの」を開くと表示します。別の表記で選んだフォルダには、kae が記録するパスを示す行が付きます。その一覧、git の除外先、その行のパスは、ホームの下なら ~/… と短く出します。
 「固定する」は確認した計画を適用し、作業先の固定の一覧を読み直して、一覧に出てから「固定済み」と表示します。開いているセッションは変わりません。mise が確認を求めたら、そのフォルダで mise trust を実行します。確認に対応しない古い kae では、更新が必要と表示します。
 入力方法は、作業先の欄にポインタを置くか、Tab でフォーカスすると確認できます。
 場所専用の取得には`--places-only`に対応するCLIが必要です。

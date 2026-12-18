@@ -1237,9 +1237,10 @@ binding above keeps setting; every path the apply writes, a path inside the fold
 sessions keep their environment; and that mise may ask for `mise trust` in the folder.
 It leads with these points; as decided on 2026-12-18, the list of paths the apply writes sits under
 「詳細: kae が書くもの（N 件）」 (Details: what kae writes (N)), closed at first. Its summary line does
-not repeat the folder path the form shows above it, and a path under the home, among the paths
-kae writes and the Git exclusion file, is shown as `~/…` (`~\…` on Windows) while the tooltip
-and the accessible name keep the absolute path.
+not repeat the folder path the form shows above it, so a folder chosen under another spelling
+gets a line naming the path kae records it at. A path under the home, among the paths kae
+writes, the Git exclusion file and that recorded path, is shown as `~/…` (`~\…` on Windows)
+while the tooltip and the accessible name keep the absolute path.
 Changing the folder, the profile or the mode, rereading the bindings or the profiles, and
 an automatic reading whose bindings differ discard the plan. 「固定する」 (Bind) runs
 `kae pin --json --expect-plan <digest> -s|-i <profile>` in the folder with the plan's

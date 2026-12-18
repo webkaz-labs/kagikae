@@ -884,7 +884,7 @@ windows follow the previous-period presentation above. Activation without a
 refresh-capable watch uses only local and cached evidence. No reading means
 unknown capacity.
 
-The management sidebar lists Account, Profiles, Project, Existing sessions and Settings.
+The management sidebar lists Account, Profiles, Project, Companions, Existing sessions and Settings.
 Select a section to open its detail pane on the right. In narrow windows the
 sections appear as tabs above the detail. With a section in
 focus, use the arrow keys, Home or End to change sections. Account leads with
@@ -1266,6 +1266,8 @@ macOS の「設定」にある「ウィンドウの背景」で、不透明・�
 確認には、変わるアカウント、そのプロファイルで固定した作業先と、固定したときのモードで固定し直す `kae pin`（その作業先で実行するまで固定したときのアカウントのまま、削除の場合はなくなるプロファイルに固定されたまま）、削除で消える周辺ツールの設定、既定の解除の有無が出ます。
 適用の前にもう一度確認し、内容が確認したときと変わっていれば何も適用せずに確認に戻ります。
 変更には、`kae profile list` を持つ CLI との接続が必要で、古い CLI では更新が必要と表示します。デモでは架空のプロファイルを操作なしで表示します。
+管理の「周辺ツール」は、固定したフォルダごとに実際に効く git の名前・メールと gh のログインを、設定元（「kae の周辺ツール」「kae 以外」（ほかの mise の設定、git の設定、gh 自身のログイン）「未設定」）とともに表示し、ほかが上書きしているときは固定の内容も並べます。
+読むと固定した各フォルダの mise の設定を実行するので、`kae companion show --json` は「読む」、読み直し、Cmd+R を押したときだけ実行し、何も変更しません。「詳細: 設定元」で各値の変数とファイルを確認できます。mise が kae の設定を信頼していないフォルダは、名前の横にそう表示します。
 管理の「アカウント」は、読み込み済みの全アカウントの表（アカウント・概要の行の語を使い、行が語を出さない Codex の保存済み認証などは CLI の判断で補った認証の状態・期限・全体での選択）から始まります。
 表でアカウントを選ぶと詳細を開きます。幅が広いときは表の右に、狭いときや文字が大きいときは表の代わりに開き、
 「アカウント一覧に戻る」または Escape で元の行に戻ります。幅が狭いときは行をカードに積みます。
@@ -1615,7 +1617,7 @@ Claude アカウントの一覧の行では、鍵のボタンが「Chrome で承
 選んだアカウントが概要に表示されるよう、必要に応じて絞り込みを調整します。
 案内の開閉では再ログインのプレビューやプロバイダーへの要求は発生しません。
 概要に戻ると、通常どおり自動更新の設定やキャッシュ済みのアカウント情報を確認する場合があります。
-管理画面の左側に「アカウント」「プロファイル」「作業先」「起動済みセッション」「設定」が並び、右側に詳細が開きます。
+管理画面の左側に「アカウント」「プロファイル」「作業先」「周辺ツール」「起動済みセッション」「設定」が並び、右側に詳細が開きます。
 ウィンドウが狭いときは、詳細の上にタブが並びます。項目にフォーカスがあるときは、
 矢印・Home・End キーで切り替えられます。「アカウント」は全アカウントの状態の表から始まり、
 表でアカウントを選ぶと、利用枠・全体の切替・認証・そのアカウントを固定した作業先を詳細に表示します。

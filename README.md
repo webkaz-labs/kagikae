@@ -480,8 +480,10 @@ kae pin main                           # the bound directory now commits and gh'
 Companion settings are opt-in per profile, delivered through `kae pin`, and
 removed from the directory on `kae unpin`. `kae companion show` lists, for every bound
 directory, the git name and email and the gh login that take effect there and whether
-kae, something else (another mise config, your git config) or nothing sets each; it
-only reads, offline. Run unfiltered `kae doctor` for binding
+kae, something else (another mise config, your git config) or nothing sets each. It
+writes nothing and kae makes no network call, but it evaluates each directory's mise
+configs, so another config's templates (such as `exec()`) may run. Run unfiltered
+`kae doctor` for binding
 health and git identity drift. A token companion's live identity check may require
 a network call and confirmation (`--yes` accepts that check).
 See [ADAPTERS-COMPANION.md](docs/ADAPTERS-COMPANION.md) for each companion's scope.

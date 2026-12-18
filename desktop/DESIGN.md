@@ -300,8 +300,9 @@ Acceptance checks:
   Text inputs keep their own keyboard interaction. Use the close icon or
   Escape to close the palette and restore focus. Leaving the overview clears
   the search.
-- The management window keeps Account, Profiles, Project, Existing sessions and Settings
-  (アカウント, プロファイル, 作業先, 起動済みセッション, 設定) in a fixed left sidebar at
+- The management window keeps Account, Profiles, Project, Companions, Existing sessions
+  and Settings (アカウント, プロファイル, 作業先, 周辺ツール, 起動済みセッション, 設定) in a
+  fixed left sidebar at
   regular widths. The page heading and actions sit above the
   independently scrolling detail pane. Narrow windows and larger text can
   use a horizontal tab strip to give the detail pane more width. The labelled
@@ -2395,10 +2396,13 @@ Decided in [Approval — companion identity view (2026-12-18)](../docs/ROADMAP.m
 - The Companions page (周辺ツール), after Project in the sidebar, only shows. Reading
   runs every bound folder's mise configs, so entering the page runs nothing: it reads
   [`kae companion show --json`](../docs/CLI.md#kae-companion-semantics) only from its
-  read action 「読む」 (Read), its reread action and Cmd+R, never on a timer. Until the
-  first reading the page says it is not read and that reading runs those configs. It
-  offers no change: no add, remove or token input. A CLI that answers the read with a usage error (`64`) is
-  named as needing an update. The demo shows fictional directories.
+  read action 「読む」 (Read), its reread action and Cmd+R, never on a timer. Until a
+  first reading succeeds the body says it is not read and that reading runs those
+  configs, or that the first reading failed, above Read, and the heading shows no
+  reread action. Leaving the page, closing management or closing the app cancels a
+  read in flight. It offers no change: no add, remove or token input. A CLI that
+  answers the read with a usage error (`64`) is named as needing an update. The demo
+  shows fictional directories.
 - One entry per bound directory. In a wide window it is one table row: the folder
   (a path under the home as `~/…`, the absolute path in the tooltip) with its
   profile beneath it, git, and gh. In a narrow window or with larger text the row

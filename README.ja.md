@@ -332,8 +332,9 @@ kae pin main
 ```
 
 固定したディレクトリごとに実際に効く git の名前・メールと gh のアカウント、その設定元
-（kae の周辺ツール・kae 以外・未設定）は `kae companion show` で確かめられます。読むだけで、
-ネットワークも使いません。
+（kae の周辺ツール・kae 以外・未設定）は `kae companion show` で確かめられます。設定は書き換えず、
+kae 自身はネットワークを使いませんが、判定のために各ディレクトリの mise の設定を評価するので、ほかの
+mise の設定のテンプレート（`exec()` など）が実行されることがあります。
 各ツールの適用範囲は [ADAPTERS-COMPANION.md](docs/ADAPTERS-COMPANION.md) が正本です。
 補完は bash・zsh・fish に対応しています。
 

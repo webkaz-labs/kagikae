@@ -262,6 +262,16 @@ func waitEnded(t *testing.T, ended chan struct{}, what string) {
 	}
 }
 
+// A first reading in flight offers no reread action in the heading.
+func TestCompanionsFirstReadInFlightHasNoReread(t *testing.T) {
+	a, tt, _, _, _ := startBlockedCompanionsRead(t)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, a.text("companionsReread")); ok {
+		t.Fatalf("a reread action while the first reading runs: %v", tt.Texts())
+	}
+	a.cancelCompanionsRead()
+}
+
 // Leaving the page during a read ends it; coming back finds the page unread.
 func TestCompanionsLeavingCancelsTheRead(t *testing.T) {
 	a, tt, _, calls, ended := startBlockedCompanionsRead(t)
@@ -295,8 +305,10 @@ func TestCompanionsFirstReadFailure(t *testing.T) {
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	tt.Frame()
 	readCompanionsPage(t, a, tt, published)
-	if !tt.HasText(a.text("companionsReadFailed")) || !tt.HasText(a.text("companionsRead")) || tt.HasText(a.text("companionsReread")) {
-		t.Fatalf("a failed first reading: %v", tt.Texts())
+	_, read := tt.AccessByRole(ui.RoleButton, a.text("companionsRead"))
+	_, reread := tt.AccessByRole(ui.RoleButton, a.text("companionsReread"))
+	if !tt.HasText(a.text("companionsReadFailed")) || !read || reread {
+		t.Fatalf("a failed first reading: read %v, reread %v, %v", read, reread, tt.Texts())
 	}
 }
 

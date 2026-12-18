@@ -319,6 +319,10 @@ func TestCompanionShowDeadlineKeepsFinishedRows(t *testing.T) {
 	}}}
 	go func() {
 		<-fake.started
+		if fire == nil {
+			t.Error("the command deadline is not applied")
+			return
+		}
 		fire()
 	}()
 	var code int
@@ -388,6 +392,25 @@ func TestCompanionShowCommitterLineOnlyWhenShownDifferently(t *testing.T) {
 	_, text := runShow(t, app, fake, formatText)
 	if strings.Count(text, "committer:") != 1 || !strings.Contains(text, "committer: main") {
 		t.Errorf("only the differing committer gets a line:\n%s", text)
+	}
+	// A bound value equal to the value in effect is not shown, so it alone
+	// does not make the committer differ.
+	same := companionValue{Value: "you@example.com", Source: constants.CompanionSourceOther}
+	boundSame := same
+	boundSame.Bound = same.Value
+	name := companionValue{Value: "main", Source: constants.CompanionSourceOther}
+	report := &companionShowReport{BoundDirectories: []companionShowDir{{
+		Directory: mainDir, Profile: "main", Mise: constants.CompanionMiseApplied,
+		Git: companionShowGit{
+			State:     constants.CompanionGitRead,
+			Author:    companionPerson{Name: name, Email: boundSame},
+			Committer: companionPerson{Name: name, Email: same},
+		},
+		GH: companionShowGH{Login: companionValue{Source: constants.CompanionSourceUnset}},
+	}}}
+	_, printed := captureStdout(t, func() int { printCompanionShow(app, report); return 0 })
+	if strings.Contains(printed, "committer:") {
+		t.Errorf("a committer that prints the same got a line:\n%s", printed)
 	}
 }
 

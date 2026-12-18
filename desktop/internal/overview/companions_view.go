@@ -76,8 +76,8 @@ func (a *App) companionsPanel(c *ui.Context, list *companionList) {
 	t := c.Theme()
 	read := &a.companionsReading
 	head := managementPanelHead{key: "companions", icon: "key", title: a.text("companionsTitle"), tint: t.TextMuted}
-	// Before a first reading (none yet, or a failed one) the body's read action
-	// is the only one.
+	// Until a first reading succeeds the body's read action is the only one;
+	// firstRead is the body's state for that, while no read is running.
 	firstRead := list == nil && read.cancel == nil
 	if a.managementIsCLI() {
 		head.status = func() {
@@ -88,7 +88,7 @@ func (a *App) companionsPanel(c *ui.Context, list *companionList) {
 				ui.Text(c, a.text("unavailable")).FontSize(t.Rem(.85)).TextColor(noticeColor(c, noticeWarning)).Role(ui.RoleStatus)
 			}
 		}
-		if !firstRead {
+		if list != nil {
 			head.actions = func() {
 				managementIconAction(c.Key("companions-reread"), "refresh", a.text("companionsReread")).
 					Disabled(read.cancel != nil || !a.canReadManagement()).OnClick(a.readCompanions)

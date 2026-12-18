@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- After a shared Claude switch, `kae sessions claude` adds `reason:
+  account_choice` to a `pending` row whose conversation may be stopped at
+  Claude's account choice, judged as the check before `kae use` judges it, and
+  human output says so beside "waiting for the next request" with a count under
+  the summary line. The menu-bar app shows the same reason in the switch
+  details.
 - `kae run --resume <uuid> claude <account>` stops before launching, exit `10`
   (`claude_account_choice`), when the conversation may stop at Claude's account
   choice under that account, and names the pair and the `kae approve claude`

@@ -192,7 +192,6 @@ func treeText(t *testing.T, root string) string {
 	return out.String()
 }
 
-
 // The short form of a Claude resume makes the preview's judgement before it
 // launches: a possible stop refuses unless forced, an answer kae cannot judge
 // warns and resumes, and only a pair in one organization is offered, once, on

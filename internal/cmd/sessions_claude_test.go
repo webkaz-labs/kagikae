@@ -487,3 +487,73 @@ func TestSessionsClaudeRegistryRows(t *testing.T) {
 		})
 	}
 }
+
+
+// After a switch, a pending row whose conversation may be stopped at Claude's
+// account choice under the live login carries the reason account_choice; a
+// conversation of the live account, an approved move, a session with its own
+// login of kae run, an owner kae cannot read and a row no longer pending carry
+// none.
+func TestSessionsClaudeMarksConversationsAtTheAccountChoice(t *testing.T) {
+	app, configFile := choiceApp(t,
+		choiceSession{owner: "main"}, choiceSession{owner: "alt"}, choiceSession{owner: "none"},
+		choiceSession{owner: "main", launch: "guarded"}, choiceSession{owner: "stranger"}, choiceSession{owner: "main"})
+	now := app.Now().UTC()
+	value := claudeadapter.SessionValue{FiveHourResetsAt: now.Unix() + 3600, SevenDayResetsAt: now.Unix() + 86400}
+	for i := range 6 {
+		if err := claudeadapter.RecordStatuslineSession(app.Paths.StateDir, fmt.Sprintf("session-%d", i), value, now.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out := captureStdout(t, func() int {
+		return runSwitch(context.Background(), app, commonOpts{Format: formatText, Force: true}, constants.ToolClaude, "alt")
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	writeTargetWindows(t, app, "alt", now.Unix()+3*3600, now.Unix()+5*86400)
+	// session-5 answered under the new login after the switch.
+	adopted := claudeadapter.SessionValue{FiveHourResetsAt: now.Unix() + 3*3600, SevenDayResetsAt: now.Unix() + 5*86400}
+	if err := claudeadapter.RecordStatuslineSession(app.Paths.StateDir, "session-5", adopted, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	backend := &accountOperationBackend{Backend: mustBackend(t, app)}
+	app.backendForTest = backend
+	reasons := func() string {
+		code, raw := captureStdout(t, func() int { return runClaudeSessions(app, true) })
+		mustExit(t, constants.ExitOK, code, raw)
+		for _, private := range []string{approveMainUUID, approveAltUUID, choiceStrangerUUID, approveOrgA, "private words"} {
+			if strings.Contains(raw, private) {
+				t.Errorf("the report names %q", private)
+			}
+		}
+		report := decodeReport[claudeSessionsReport](t, raw, "sessions_claude_report")
+		var got []string
+		for _, row := range report.Sessions {
+			want := constants.AdoptionPending
+			if row.SessionID == "session-5" {
+				want = constants.AdoptionAdopted
+			}
+			if row.Adoption == nil || string(row.Adoption.State) != want {
+				t.Fatalf("row %s is not %s: %s", row.SessionID, want, raw)
+			}
+			got = append(got, row.SessionID+"="+string(row.Adoption.Reason))
+		}
+		return strings.Join(got, " ")
+	}
+	if got, want := reasons(), "session-0=account_choice session-1= session-2= session-3= session-4=account_choice session-5="; got != want {
+		t.Errorf("reasons = %q, want %q", got, want)
+	}
+	_, human := captureStdout(t, func() int { return runClaudeSessions(app, false) })
+	for _, want := range []string{"new login: waiting for the next request; may be stopped at Claude's account choice", "2 conversations waiting for the next request may be stopped at Claude's account choice"} {
+		if !strings.Contains(human, want) {
+			t.Errorf("human output lacks %q:\n%s", want, human)
+		}
+	}
+	key := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
+	writeFile(t, configFile, strings.Replace(readFile(t, configFile), `"approvedAccountMoves":{`, `"approvedAccountMoves":{"`+key+`":true,`, 1))
+	if got, want := reasons(), "session-0= session-1= session-2= session-3= session-4=account_choice session-5="; got != want {
+		t.Errorf("after the approval, reasons = %q, want %q", got, want)
+	}
+	if len(backend.ops) != 0 {
+		t.Errorf("read the secret store: %v", backend.ops)
+	}
+}

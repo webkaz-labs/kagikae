@@ -47,4 +47,7 @@ const (
 	AdoptionReasonServerReplaced    = "server_replaced"
 	AdoptionReasonLoginMoved        = "login_moved"
 	AdoptionReasonProbeFailed       = "probe_failed"
+	// AdoptionReasonAccountChoice accompanies a Claude pending row whose
+	// conversation may be stopped at Claude's account choice.
+	AdoptionReasonAccountChoice = "account_choice"
 )

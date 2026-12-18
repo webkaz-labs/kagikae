@@ -300,26 +300,32 @@ func (f *stallingRunner) Run(ctx context.Context, req runner.Request) runner.Res
 }
 
 // A directory past the command's deadline is failed; the finished ones stay
-// and the command still succeeds.
+// and the command still succeeds. One worker judges main-app before
+// side-project, and the deadline fires once side-project's mise has started.
 func TestCompanionShowDeadlineKeepsFinishedRows(t *testing.T) {
-	defer func(d time.Duration) { companionShowDeadline = d }(companionShowDeadline)
-	companionShowDeadline = 200 * time.Millisecond
+	defer func(n int) { companionShowWorkers = n }(companionShowWorkers)
+	companionShowWorkers = 1
+	var fire context.CancelFunc
+	defer func(f func(context.Context) (context.Context, context.CancelFunc)) { companionShowWithDeadline = f }(companionShowWithDeadline)
+	companionShowWithDeadline = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		ctx, fire = context.WithCancel(ctx)
+		return ctx, fire
+	}
 	app, mainDir, sideDir := showApp(t)
 	kaeGit := app.Paths.CompanionConfigFile("main", constants.CompanionGit)
 	fake := &stallingRunner{stall: sideDir, started: make(chan struct{}), showFake: showFake{envs: map[string][]string{}, answers: map[string]runner.Result{
 		mainDir + " mise env":   {Stdout: "{}"},
 		mainDir + " git config": {Stdout: gitZ([3]string{kaeGit, "user.name", "main"})},
 	}}}
+	go func() {
+		<-fake.started
+		fire()
+	}()
 	var code int
 	var out string
-	start := time.Now()
 	runner.With(fake, func() {
 		code, out = captureStdout(t, func() int { return runCompanionShow(context.Background(), app, commonOpts{Format: formatJSON}) })
 	})
-	// Well under a directory's own deadlines: the command's deadline ended it.
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("the command ran past its deadline: %v", elapsed)
-	}
 	mustExit(t, constants.ExitOK, code, out)
 	report := decodeReport[companionShowReport](t, out, "companion_show_report")
 	main, side := report.BoundDirectories[0], report.BoundDirectories[1]
@@ -328,6 +334,16 @@ func TestCompanionShowDeadlineKeepsFinishedRows(t *testing.T) {
 	}
 	if side.Mise != constants.CompanionMiseFailed || side.Git.State != constants.CompanionGitFailed {
 		t.Errorf("the directory past the deadline is failed: %+v", side)
+	}
+}
+
+// The command's deadline is 45 seconds from its start.
+func TestCompanionShowDeadlineIsWired(t *testing.T) {
+	ctx, cancel := companionShowWithDeadline(context.Background())
+	defer cancel()
+	deadline, ok := ctx.Deadline()
+	if left := time.Until(deadline); !ok || left > companionShowDeadline || left < companionShowDeadline-time.Second || companionShowDeadline != 45*time.Second {
+		t.Errorf("deadline %v away (set %v), want %v", left, ok, companionShowDeadline)
 	}
 }
 

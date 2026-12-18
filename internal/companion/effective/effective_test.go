@@ -485,14 +485,23 @@ func TestRealToolsContract(t *testing.T) {
 	if _, ok := vars["GIT_CONFIG_GLOBAL"]; state != constants.CompanionMiseUntrusted || ok {
 		t.Errorf("kae's own fragment untrusted: %s %+v", state, vars)
 	}
-	// A deadline stops mise and the program its template started.
-	defer func(d time.Duration) { deadline = d }(deadline)
-	deadline = time.Second
+	// Ending the reading stops mise and the program its template started: the
+	// reading is cancelled once that program has written its pid.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		defer cancel()
+		for until := time.Now().Add(20 * time.Second); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+			if raw, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(raw)) != "" {
+				return
+			}
+		}
+	}()
 	start := time.Now()
-	if _, state := ReadMise(context.Background(), mise, spawn, fragmentOf(spawn), env); state != constants.CompanionMiseFailed {
-		t.Errorf("a mise past the deadline: %s", state)
+	if _, state := ReadMise(ctx, mise, spawn, fragmentOf(spawn), env); state != constants.CompanionMiseFailed {
+		t.Errorf("a cancelled mise: %s", state)
 	}
-	if elapsed := time.Since(start); elapsed > 10*time.Second {
+	if elapsed := time.Since(start); elapsed > 25*time.Second {
 		t.Errorf("the reading waited for the program mise started: %v", elapsed)
 	}
 	raw, err := os.ReadFile(pidFile)

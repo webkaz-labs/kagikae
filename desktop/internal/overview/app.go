@@ -317,6 +317,7 @@ func (a *App) Close() {
 		<-action.done
 	}
 	a.projectAccountReturn = nil
+	a.cancelCompanionsRead()
 	a.DismissClaudeSessionSnapshot()
 	a.CloseOverview()
 	a.stopChatGPT()
@@ -604,6 +605,7 @@ func (a *App) closeManagement(keepSessionObservation bool) {
 		a.invalidateSessions()
 	}
 	a.cancelManagementRead()
+	a.cancelCompanionsRead()
 }
 
 func (a *App) cancelManagementRead() {

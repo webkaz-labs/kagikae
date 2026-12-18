@@ -2,10 +2,13 @@ package overview
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,8 +31,8 @@ const companionReport = `{"schema_version":1,"bound_directories":[
 {"directory":"/home/you/code/side-project","profile":"side","mise":"applied","git":{"state":"read",
  "author":{"name":{"value":"main","source":"other","variable":"GIT_AUTHOR_NAME","file":"/home/you/code/mise.toml","bound":"side"},
   "email":{"value":"you@example.com","source":"other","variable":"GIT_AUTHOR_EMAIL","file":"/home/you/code/mise.toml","bound":"you@example.com"}},
- "committer":{"name":{"value":"main","source":"other","file":"/home/you/.gitconfig","bound":"side"},
-  "email":{"value":"you@example.com","source":"other","file":"/home/you/.gitconfig"}}},
+ "committer":{"name":{"value":"side","source":"other","file":"/home/you/.gitconfig","bound":"side"},
+  "email":{"value":"you@example.com","source":"other","file":"/home/you/.gitconfig","bound":"you@example.com"}}},
  "gh":{"login":{"source":"other","variable":"GH_TOKEN","file":"/home/you/code/mise.toml"}}},
 {"directory":"/home/you/code/side-project-with-a-long-folder-name-wt1","profile":"side","mise":"untrusted","git":{"state":"read",
  "author":{"name":{"source":"unset"},"email":{"source":"unset"}},"committer":{"name":{"source":"unset"},"email":{"source":"unset"}}},
@@ -67,14 +70,27 @@ func TestDecodeCompanionList(t *testing.T) {
 // companionsApp is an app on the Companions page whose CLI answers reply.
 func companionsApp(t *testing.T, reply func() (runner.ReadResult, error)) (*App, chan func(), *[]string) {
 	t.Helper()
+	return companionsAppWith(t, func(context.Context) (runner.ReadResult, error) { return reply() })
+}
+
+// companionsAppWith is companionsApp with a reply that sees the read's context.
+// Reads other pages start fail, and only kae companion show is recorded.
+func companionsAppWith(t *testing.T, reply func(context.Context) (runner.ReadResult, error)) (*App, chan func(), *[]string) {
+	t.Helper()
 	calls := &[]string{}
+	var mu sync.Mutex
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) { return runner.ReadResult{}, nil })
-	a.Reader, _ = NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+	a.Reader, _ = NewReader(a.Switcher.binary, func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if !slices.Equal(req.Args, []string{"companion", "show", "--json"}) {
+			return runner.ReadResult{ExitCode: 1}, errors.New("not this page's read")
+		}
 		if !req.InterruptOnCancel {
 			t.Error("a companion read must interrupt kae on cancel, not kill it")
 		}
+		mu.Lock()
 		*calls = append(*calls, strings.Join(req.Args, " "))
-		return reply()
+		mu.Unlock()
+		return reply(ctx)
 	})
 	published := make(chan func(), 16)
 	a.Publish = func(fn func()) { published <- fn }
@@ -103,16 +119,14 @@ func TestCompanionsReadOnlyOnRequest(t *testing.T) {
 	tt.Frame()
 	a.setManagementSection(managementCompanions)
 	tt.Frame()
-	select {
-	case <-published:
-		t.Fatalf("entering the page started a read: %v", *calls)
-	case <-time.After(200 * time.Millisecond):
-	}
-	if len(*calls) != 0 {
+	if a.companionsReading.cancel != nil || len(*calls) != 0 {
 		t.Fatalf("entering the page ran the CLI: %v", *calls)
 	}
 	if !tt.HasText(a.text("companionsUnread")) {
 		t.Fatalf("the unread page does not say what reading runs: %v", tt.Texts())
+	}
+	if tt.HasText(a.text("companionsReread")) {
+		t.Fatal("an unread page offers the reread action beside Read")
 	}
 	readCompanionsPage(t, a, tt, published)
 	if len(*calls) != 1 || (*calls)[0] != "companion show --json" {
@@ -133,7 +147,7 @@ func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
 	for _, want := range []string{
 		"/home/you/code/main-app", "main <you@example.com>", a.text("companionSourceKae"), a.text("companionSourceOther"),
 		a.text("companionSourceUnset"), "main <you@example.com>", fmt.Sprintf(a.text("companionBound"), "side"),
-		a.text("companionLoginUnknown"), a.text("companionMiseUntrusted"), a.text("companionCommitter") + "main <you@example.com>",
+		a.text("companionLoginUnknown"), a.text("companionMiseUntrusted"), a.text("companionCommitter") + "side <you@example.com>",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("the page lacks %q: %v", want, tt.Texts())
@@ -189,6 +203,99 @@ func TestCompanionsCommitterOnlyWhenShownDifferently(t *testing.T) {
 	}
 	if !tt.HasText("main <you@example.com>") {
 		t.Fatalf("no author: %v", tt.Texts())
+	}
+}
+
+// The approval's other ways to read: Cmd+R on the page, and the reread action
+// once there is a reading.
+func TestCompanionsReadFromCmdRAndReread(t *testing.T) {
+	a, published, calls := companionsApp(t, func() (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(companionReport)}, nil
+	})
+	tt := ui.NewTester(a.ManagementView, 1400, 900)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyR)
+	settle(t, tt, published)
+	if len(*calls) != 1 {
+		t.Fatalf("Cmd+R reads once: %v", *calls)
+	}
+	if err := tt.Click(a.text("companionsReread")); err != nil {
+		t.Fatalf("no reread action after a reading: %v", err)
+	}
+	settle(t, tt, published)
+	if len(*calls) != 2 {
+		t.Fatalf("the reread action reads once: %v", *calls)
+	}
+}
+
+// startBlockedCompanionsRead starts a read whose CLI waits until the read's
+// context ends, and returns a channel closed then.
+func startBlockedCompanionsRead(t *testing.T) (*App, *ui.Tester, chan func(), *[]string, chan struct{}) {
+	t.Helper()
+	started, ended := make(chan struct{}), make(chan struct{})
+	a, published, calls := companionsAppWith(t, func(ctx context.Context) (runner.ReadResult, error) {
+		close(started)
+		<-ctx.Done()
+		close(ended)
+		return runner.ReadResult{ExitCode: -1}, ctx.Err()
+	})
+	tt := ui.NewTester(a.ManagementView, 1400, 900)
+	tt.Frame()
+	if err := tt.Click(a.text("companionsRead")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the read did not start")
+	}
+	return a, tt, published, calls, ended
+}
+
+func waitEnded(t *testing.T, ended chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ended:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("%s did not end the read's context", what)
+	}
+}
+
+// Leaving the page during a read ends it; coming back finds the page unread.
+func TestCompanionsLeavingCancelsTheRead(t *testing.T) {
+	a, tt, _, calls, ended := startBlockedCompanionsRead(t)
+	a.setManagementSection(managementAccount)
+	waitEnded(t, ended, "leaving the page")
+	a.setManagementSection(managementCompanions)
+	tt.Frame()
+	if !tt.HasText(a.text("companionsUnread")) || len(*calls) != 1 {
+		t.Fatalf("coming back is not unread: %v %v", *calls, tt.Texts())
+	}
+}
+
+func TestCompanionsClosingCancelsTheRead(t *testing.T) {
+	t.Run("management", func(t *testing.T) {
+		a, _, _, _, ended := startBlockedCompanionsRead(t)
+		a.closeManagement(false)
+		waitEnded(t, ended, "closing management")
+	})
+	t.Run("app", func(t *testing.T) {
+		a, _, _, _, ended := startBlockedCompanionsRead(t)
+		a.Close()
+		waitEnded(t, ended, "closing the app")
+	})
+}
+
+// A failed first reading says so and keeps Read as the one action.
+func TestCompanionsFirstReadFailure(t *testing.T) {
+	a, published, _ := companionsApp(t, func() (runner.ReadResult, error) {
+		return runner.ReadResult{ExitCode: 1}, errors.New("failed")
+	})
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	tt.Frame()
+	readCompanionsPage(t, a, tt, published)
+	if !tt.HasText(a.text("companionsReadFailed")) || !tt.HasText(a.text("companionsRead")) || tt.HasText(a.text("companionsReread")) {
+		t.Fatalf("a failed first reading: %v", tt.Texts())
 	}
 }
 

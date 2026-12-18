@@ -1137,6 +1137,7 @@ var messages = map[string][2]string{
 	"companionsReread":              {"Reread companions", "周辺ツールを読み直す"},
 	"companionsUnread":              {"Not read yet. Reading runs the mise configs of each bound folder.", "まだ読んでいません。読むと、固定した各フォルダの mise の設定を実行します。"},
 	"companionsRead":                {"Read", "読む"},
+	"companionsReadFailed":          {"Could not read the companions.", "周辺ツールを読み取れませんでした。"},
 	"companionsLead":                {"The git and gh accounts that take effect in each bound folder, and where each comes from.", "固定したフォルダごとに実際に効く git と gh のアカウントと、その設定元です。"},
 	"companionsNone":                {"No bound folders yet.", "固定したフォルダはまだありません。"},
 	"companionsRetained":            {"Could not reread the companions. Showing the last reading.", "周辺ツールを読み直せませんでした。前回の取得結果を表示しています。"},

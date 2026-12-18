@@ -36,9 +36,9 @@ type companionPerson struct {
 }
 
 // shownAs reports whether p prints the same as q: the same values, sources and
-// bound values. Where they come from may differ.
+// overridden bound values. Where they come from may differ.
 func (p companionPerson) shownAs(q companionPerson) bool {
-	shown := func(v companionValue) [3]string { return [3]string{v.Value, string(v.Source), v.Bound} }
+	shown := func(v companionValue) [3]string { return [3]string{v.Value, string(v.Source), overriddenBound(v)} }
 	return shown(p.Name) == shown(q.Name) && shown(p.Email) == shown(q.Email)
 }
 
@@ -67,13 +67,19 @@ type companionShowReport struct {
 	BoundDirectories reportschema.List[companionShowDir] `json:"bound_directories"`
 }
 
-// companionShowWorkers bounds how many directories are judged at once.
-const companionShowWorkers = 4
+// companionShowWorkers bounds how many directories are judged at once. A
+// variable so a test can order the directories.
+var companionShowWorkers = 4
 
 // companionShowDeadline bounds the whole judgment; a directory not finished by
 // then is reported failed, so a caller that waits a minute still gets the rest.
-// A variable so a test can shorten it.
-var companionShowDeadline = 45 * time.Second
+const companionShowDeadline = 45 * time.Second
+
+// companionShowWithDeadline bounds ctx by companionShowDeadline. A variable so
+// a test can choose when the deadline fires.
+var companionShowWithDeadline = func(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, companionShowDeadline)
+}
 
 func runCompanionShow(ctx context.Context, app *App, opts commonOpts) int {
 	// An interrupt ends the mise and git runs, and the programs they started.
@@ -100,7 +106,7 @@ func buildCompanionShow(ctx context.Context, app *App) (*companionShowReport, er
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, companionShowDeadline)
+	ctx, cancel := companionShowWithDeadline(ctx)
 	defer cancel()
 	mise, _ := app.Env.LookPath("mise")
 	git, _ := app.Env.LookPath("git")

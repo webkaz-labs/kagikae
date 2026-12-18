@@ -76,18 +76,23 @@ func (a *App) companionsPanel(c *ui.Context, list *companionList) {
 	t := c.Theme()
 	read := &a.companionsReading
 	head := managementPanelHead{key: "companions", icon: "key", title: a.text("companionsTitle"), tint: t.TextMuted}
+	// Before a first reading (none yet, or a failed one) the body's read action
+	// is the only one.
+	firstRead := list == nil && read.cancel == nil
 	if a.managementIsCLI() {
 		head.status = func() {
 			switch {
 			case read.cancel != nil:
 				ui.Text(c, a.text("readingManagement")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
-			case read.failed:
+			case read.failed && !firstRead:
 				ui.Text(c, a.text("unavailable")).FontSize(t.Rem(.85)).TextColor(noticeColor(c, noticeWarning)).Role(ui.RoleStatus)
 			}
 		}
-		head.actions = func() {
-			managementIconAction(c.Key("companions-reread"), "refresh", a.text("companionsReread")).
-				Disabled(read.cancel != nil || !a.canReadManagement()).OnClick(a.readCompanions)
+		if !firstRead {
+			head.actions = func() {
+				managementIconAction(c.Key("companions-reread"), "refresh", a.text("companionsReread")).
+					Disabled(read.cancel != nil || !a.canReadManagement()).OnClick(a.readCompanions)
+			}
 		}
 	}
 	a.managementPanelOf(c, head, func() {
@@ -95,10 +100,11 @@ func (a *App) companionsPanel(c *ui.Context, list *companionList) {
 		if read.unsupported && read.cancel == nil {
 			ui.Text(c, a.text("companionsNeedNewerCLI")).FillWidth().FontSize(t.Rem(.85)).TextColor(noticeColor(c, noticeWarning)).Role(ui.RoleAlert)
 		}
+		if firstRead {
+			a.companionsUnread(c)
+			return
+		}
 		if list == nil {
-			if read.cancel == nil && !read.failed {
-				a.companionsUnread(c)
-			}
 			return
 		}
 		if read.failed && !read.unsupported {
@@ -119,12 +125,21 @@ func (a *App) companionsPanel(c *ui.Context, list *companionList) {
 	})
 }
 
-// companionsUnread is the page before its first reading: reading runs each
-// bound folder's mise configs, so it waits for the read action.
+// companionsUnread is the page before its first reading, or after a first
+// reading failed: reading runs each bound folder's mise configs, so it waits
+// for the read action.
 func (a *App) companionsUnread(c *ui.Context) {
 	t := c.Theme()
+	read := &a.companionsReading
 	ui.Column(c.Key("companions-unread")).FillWidth().Gap(t.Space(.75)).AlignItems(ui.Start).Children(func() {
-		ui.Text(c, a.text("companionsUnread")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		switch {
+		case read.unsupported:
+			// The body already asks for a newer CLI.
+		case read.failed:
+			ui.Text(c, a.text("companionsReadFailed")).FillWidth().FontSize(t.Rem(.85)).TextColor(noticeColor(c, noticeWarning)).Role(ui.RoleAlert)
+		default:
+			ui.Text(c, a.text("companionsUnread")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		}
 		actionButton(c.Key("companions-read"), "refresh", a.text("companionsRead"), true).
 			Disabled(!a.canReadManagement()).OnClick(a.readCompanions)
 	})

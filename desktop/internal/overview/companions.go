@@ -35,9 +35,9 @@ func (v companionValue) overriddenBound() string {
 type companionPerson struct{ Name, Email companionValue }
 
 // shownAs reports whether p reads the same as q in the table: the same values,
-// sources and bound values. Where they come from may differ.
+// sources and overridden bound values. Where they come from may differ.
 func (p companionPerson) shownAs(q companionPerson) bool {
-	shown := func(v companionValue) [3]string { return [3]string{v.Value, v.Source, v.Bound} }
+	shown := func(v companionValue) [3]string { return [3]string{v.Value, v.Source, v.overriddenBound()} }
 	return shown(p.Name) == shown(q.Name) && shown(p.Email) == shown(q.Email)
 }
 

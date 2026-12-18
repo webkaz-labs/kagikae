@@ -341,7 +341,7 @@ func (a *App) claudeSessionRowView(c *ui.Context, row claudeSessionDisplayRow, r
 			if workName != "" {
 				name = a.joinParts(name, workName)
 			}
-			actionButton(c.Key(row.fixtureKey), "activity", label, true).Label(name).
+			actionButton(c.Key(row.fixtureKey), "activity", label, true).AlignSelf(ui.Start).Label(name).
 				Description(a.text("claudeSessionsPreview")).
 				FocusBind(&a.managementFocusTarget, row.fixtureKey).Disabled(a.switchApplying).
 				OnClick(func() { a.openClaudeTimeline(selection, report.fixtureActivity) })

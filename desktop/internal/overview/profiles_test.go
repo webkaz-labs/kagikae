@@ -660,7 +660,7 @@ func TestProfilesPageRenders(t *testing.T) {
 			width    int
 			contrast bool
 		}{{360, false}, {360, true}, {820, false}} {
-			for _, stage := range []string{"demo", "list", "editor", "review", "change"} {
+			for _, stage := range []string{"demo", "list", "new", "editor", "review", "change"} {
 				language := map[bool]string{false: "en", true: "ja"}[japanese]
 				name := fmt.Sprintf("%s-%s-%d-contrast-%v", language, stage, view.width, view.contrast)
 				t.Run(name, func(t *testing.T) {
@@ -683,6 +683,8 @@ func TestProfilesPageRenders(t *testing.T) {
 						settle(t, tt, published)
 					}
 					switch stage {
+					case "new":
+						a.openProfileEditor(nil)
 					case "editor":
 						a.openProfileEditor(nil)
 						a.profileEdit.name = "alt"

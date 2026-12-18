@@ -190,7 +190,7 @@ func (a *App) chromeMappingView(c *ui.Context, row Account) {
 			return
 		}
 		if state.report.Revision == "" {
-			actionButton(c.Key("chrome-mapping-reload"), "refresh", a.text("chromeMappingReload"), true).
+			actionButton(c.Key("chrome-mapping-reload"), "refresh", a.text("chromeMappingReload"), true).AlignSelf(ui.Start).
 				Disabled(busy).OnClick(func() { a.requestChromeMapping(row, false) })
 			return
 		}
@@ -204,24 +204,25 @@ func (a *App) chromeMappingView(c *ui.Context, row Account) {
 		}
 		if state.report.DirectoriesUnavailable {
 			ui.Text(c, a.text("chromeMappingScanError")).FillWidth().Role(ui.RoleStatus)
-			actionButton(c.Key("chrome-mapping-reload"), "refresh", a.text("chromeMappingReload"), true).
+			actionButton(c.Key("chrome-mapping-reload"), "refresh", a.text("chromeMappingReload"), true).AlignSelf(ui.Start).
 				Disabled(busy).OnClick(func() { a.requestChromeMapping(row, false) })
 		}
 		if state.report.MappingReadOnly {
 			ui.Text(c, a.text("chromeMappingReadOnly")).FillWidth().Role(ui.RoleStatus)
 		}
-		ui.Select(c.Key("chrome-mapping-select"), &choice, options).FillWidth().Label(a.text("chromeMapping")).
+		picker := ui.Select(c.Key("chrome-mapping-select"), &choice, options).Label(a.text("chromeMapping")).
 			Description(a.text("chromeMappingIdentifyHint")).Disabled(busy || state.report.MappingReadOnly).OnChange(func() {
 			state.choice = choice
 			if choice == options[0] {
 				state.choice = ownChromeProfile
 			}
 		})
+		compactControl(c, picker)
 		a.sessionDisclosure(c, "chrome-mapping-help", a.text("chromeMappingIdentify"), &state.help)
 		if state.help {
 			ui.Text(c, a.text("chromeMappingIdentifyHint")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
-		ui.PrimaryButton(c.Key("chrome-mapping-save"), a.text("chromeMappingSave")).
+		ui.PrimaryButton(c.Key("chrome-mapping-save"), a.text("chromeMappingSave")).AlignSelf(ui.Start).
 			Disabled(busy || state.report.MappingReadOnly || state.choice == state.report.Selection || !state.report.selectable(state.choice)).
 			OnClick(func() { a.requestChromeMapping(row, true) })
 	})

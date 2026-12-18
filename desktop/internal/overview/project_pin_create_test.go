@@ -151,18 +151,39 @@ func openPinCreateReview(t *testing.T, p *folderPage, tt *ui.Tester) {
 func TestPinCreateChecksThenBindsWithTheReviewedDigest(t *testing.T) {
 	cli := &pinCreateCLI{}
 	p, project := newPinCreatePage(t, cli)
+	p.home = "/fixture"
 	tt := ui.NewTester(p.ManagementView, 820, 1400)
 	openPinCreateReview(t, p, tt)
 	if got := cli.taken(); !slices.Equal(got, []string{project + " pin --dry-run --json -s side"}) {
 		t.Fatalf("preview argv: %q", got)
 	}
+	details := fmt.Sprintf(p.text("pinCreateWritesDetails"), 5)
 	for _, text := range []string{
 		fmt.Sprintf(p.text("pinCreateTarget"), project, "side", p.text("bindingMode:shared")),
-		"claude: account side", project + "/.config/mise/conf.d/kagikae.toml", "/fixture/repo/.git/info/exclude",
-		p.text("pinCreateSessions"), p.text("pinCreateTrust"), p.text("pinCreateNoAbove"),
+		"claude: account side", "/fixture/repo/.git/info/exclude",
+		p.text("pinCreateSessions"), p.text("pinCreateTrust"), p.text("pinCreateNoAbove"), details,
 	} {
 		if !tt.HasText(text) {
 			t.Fatalf("the review lacks %q: %q", text, tt.Texts())
+		}
+	}
+	// The review leads with what changes; the paths kae writes open on demand.
+	if tt.HasText(p.text("pinCreateWrite:record")) {
+		t.Fatal("the paths kae writes are open before they are asked for")
+	}
+	if err := tt.Click(details); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, text := range []string{
+		// A path under the home is shown from it, one in the folder from the
+		// folder; the accessible names keep the absolute paths.
+		"~/data/isolation/1f2e/dir", ".config/mise/conf.d/kagikae.toml",
+		p.text("pinCreateWrite:record") + p.separator() + "/fixture/data/isolation/1f2e/dir",
+		p.text("pinCreateWrite:fragment") + p.separator() + project + "/.config/mise/conf.d/kagikae.toml",
+	} {
+		if !tt.HasText(text) {
+			t.Fatalf("the open details lack %q: %q", text, tt.Texts())
 		}
 	}
 	if err := tt.Click(p.text("pinCreateApply")); err != nil {
@@ -315,7 +336,8 @@ func TestPinCreateUnderABindingAbove(t *testing.T) {
 	}
 }
 
-// TestPinCreateRenders draws the choice, the review, the review under a
+// TestPinCreateRenders draws the choice, the review closed and with its
+// paths open, the review under a
 // binding above, a refusal, an unknown outcome and the bound folder in both
 // languages at 360 points, with and without high contrast, and at 820, and
 // writes the images to $KAE_PIN_CREATE_RENDER_DIR when it is set.
@@ -326,7 +348,7 @@ func TestPinCreateRenders(t *testing.T) {
 			width    int
 			contrast bool
 		}{{360, false}, {360, true}, {820, false}} {
-			for _, stage := range []string{"choose", "review", "above", "refused", "unknown", "bound"} {
+			for _, stage := range []string{"choose", "review", "details", "above", "refused", "unknown", "bound"} {
 				language := map[bool]string{false: "en", true: "ja"}[japanese]
 				name := fmt.Sprintf("%s-%s-%d-contrast-%v", language, stage, view.width, view.contrast)
 				t.Run(name, func(t *testing.T) {
@@ -339,6 +361,7 @@ func TestPinCreateRenders(t *testing.T) {
 					}
 					p, _ := newPinCreatePage(t, cli)
 					p.Japanese = japanese
+					p.home = "/fixture"
 					tt := ui.NewTesterWith(p.ManagementView, view.width, 1800, ui.TesterOptions{Preferences: ui.Preferences{HighContrast: view.contrast}})
 					tt.SetLocale(language)
 					if stage == "choose" {
@@ -355,6 +378,8 @@ func TestPinCreateRenders(t *testing.T) {
 						p.applyPinCreate()
 						p.settle(t, tt)
 						p.settle(t, tt)
+					case "details":
+						p.pinCreate.writesOpen = true
 					}
 					tt.Frame()
 					assertWithinWidth(t, tt, view.width)

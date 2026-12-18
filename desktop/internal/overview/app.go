@@ -2,6 +2,8 @@ package overview
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
@@ -13,6 +15,9 @@ import (
 )
 
 type App struct {
+	// home is the user's home folder, for showing the paths under it as ~/…;
+	// empty when unknown.
+	home                     string
 	overviewAppearancePrefs  *OverviewAppearancePreferences
 	overviewAppearanceNotice string
 	overviewBackground       OverviewBackground
@@ -274,6 +279,9 @@ type App struct {
 
 func New(japanese bool) *App {
 	a := &App{Japanese: japanese, Now: time.Now, sessionSource: sessionSourceManaged}
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		a.home = home
+	}
 	a.Accounts = demo(a.Now())
 	a.fixture = demoManagement(a.Now())
 	a.selected = a.Accounts[0].key()

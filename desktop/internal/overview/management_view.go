@@ -84,8 +84,22 @@ const managementRailPoints = 176
 // managementContentFits reports whether the management content has minWidth
 // at standard text size.
 func managementContentFits(c *ui.Context, minWidth float32) bool {
+	return managementContentWidth(c) >= minWidth && c.Preferences().TextScale <= 1
+}
+
+// managementContentWidth is the width of the page's content beside the
+// navigation rail.
+func managementContentWidth(c *ui.Context) float32 {
 	width, _ := c.Size()
-	return width-managementRailWidth(c)-2*c.Theme().Space(3) >= minWidth && c.Preferences().TextScale <= 1
+	return width - managementRailWidth(c) - 2*c.Theme().Space(3)
+}
+
+// compactControl keeps a control whose value is short, such as a name or a
+// choice among names, from stretching across a wide page: it fills a narrow
+// page and stops at 24 rem. A field for long values, such as a path or a
+// search, keeps the full width instead.
+func compactControl(c *ui.Context, control ui.Element) ui.Element {
+	return control.FillWidth().MinWidth(0).MaxWidth(c.Theme().Rem(24))
 }
 
 // managementWideContent reports room for a second column of controls: the

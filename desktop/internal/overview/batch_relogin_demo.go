@@ -229,6 +229,6 @@ func (d *batchReloginDemo) outcome(t *ui.Theme, outcome batchReloginOutcome) (la
 }
 
 func (d *batchReloginDemo) action(c *ui.Context, key, icon, label string, run func()) ui.Element {
-	return actionButton(c.Key(key), icon, label, true).FocusBind(&d.focus, key).
+	return actionButton(c.Key(key), icon, label, true).AlignSelf(ui.Start).FocusBind(&d.focus, key).
 		HandleInput(ignoreRepeatedActivation).OnClick(run)
 }

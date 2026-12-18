@@ -41,8 +41,11 @@ type projectPinCreate struct {
 	planFor pinCreateRequest
 	// problem is the message key of why there is no plan: a check that gave
 	// none, or a refused apply that returned to the form.
-	problem  string
-	applying bool
+	problem string
+	// writesOpen opens the confirmation's list of the paths kae writes,
+	// closed for each new plan.
+	writesOpen bool
+	applying   bool
 	// outcome is the apply's result for applied, not_bound and indeterminate,
 	// of request; readback is what the bindings read after it show.
 	outcome  *pinCreateOutcome
@@ -188,7 +191,7 @@ func (a *App) checkPinCreate() {
 				create.problem = problem
 				return
 			}
-			create.plan, create.planFor = &plan, request
+			create.plan, create.planFor, create.writesOpen = &plan, request, false
 		})
 	}()
 }
@@ -430,9 +433,10 @@ func (a *App) pinCreateProfileField(c *ui.Context, create *projectPinCreate) {
 		selected = a.text("pinCreateProfileChoose")
 	}
 	ui.Field(c, a.text("pinCreateProfile"), func() {
-		ui.Select(c.Key(pinCreateProfileFocus), &selected, options).FillWidth().Label(a.text("pinCreateProfile")).
+		field := ui.Select(c.Key(pinCreateProfileFocus), &selected, options).Label(a.text("pinCreateProfile")).
 			FocusBind(&a.managementFocusTarget, pinCreateProfileFocus).Disabled(create.cancel != nil).
 			OnChange(func() { a.choosePinCreateProfile(selected) })
+		compactControl(c, field)
 	}).FillWidth()
 	if profile, ok := read.list.find(create.profile); ok {
 		line := fmt.Sprintf(a.text("pinCreateProfileAccounts"), a.accountsLine(profile.Accounts))
@@ -522,22 +526,6 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		for _, kept := range plan.companionKept {
 			line(fmt.Sprintf(a.text("pinCreateCompanionKept"), kept.name, kept.directory)).TextColor(noticeColor(c, noticeWarning))
 		}
-		heading(a.text("pinCreateWrites"))
-		ui.Column(c.Key("pin-create-writes")).FillWidth().Gap(t.Space(.5)).Role(ui.RoleList).Label(a.text("pinCreateWrites")).Children(func() {
-			for i, write := range plan.writes {
-				kind := a.text("pinCreateWrite:" + write.kind)
-				// A path inside the folder is shown from the folder; the full
-				// path stays in the tooltip and the accessible name.
-				shown := write.path
-				if relative, inside := strings.CutPrefix(write.path, plan.directory+string(filepath.Separator)); inside {
-					shown = relative
-				}
-				ui.Column(c.Key([2]any{"pin-create-write", i})).FillWidth().Role(ui.RoleListItem).Label(kind + a.separator() + write.path).Children(func() {
-					ui.Text(c, kind).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-					ui.Text(c, shown).FillWidth().FontSize(t.Rem(.8)).Selectable().Tooltip(write.path)
-				})
-			}
-		})
 		switch plan.gitExclude {
 		case "will_record":
 			line(fmt.Sprintf(a.text("pinCreateGitWill"), plan.gitFile)).Selectable()
@@ -551,7 +539,46 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		if plan.warning {
 			line(a.text("pinPreviewWarning")).TextColor(noticeColor(c, noticeWarning))
 		}
+		a.pinCreateWrites(c, create, plan)
 	})
+}
+
+// pinCreateWrites is the list of the paths the apply writes, under a
+// disclosure closed at first: the review leads with what changes. A path
+// inside the folder is shown from the folder and one under the home as ~/…;
+// the full path stays in the tooltip and the accessible name.
+func (a *App) pinCreateWrites(c *ui.Context, create *projectPinCreate, plan pinCreatePlan) {
+	t := c.Theme()
+	a.sessionDisclosure(c, "pin-create-writes-details", fmt.Sprintf(a.text("pinCreateWritesDetails"), len(plan.writes)), &create.writesOpen)
+	if !create.writesOpen {
+		return
+	}
+	ui.Column(c.Key("pin-create-writes")).FillWidth().Gap(t.Space(.5)).Role(ui.RoleList).Label(a.text("pinCreateWrites")).Children(func() {
+		for i, write := range plan.writes {
+			kind := a.text("pinCreateWrite:" + write.kind)
+			shown := homeShortPath(write.path, a.home)
+			if relative, inside := strings.CutPrefix(write.path, plan.directory+string(filepath.Separator)); inside {
+				shown = relative
+			}
+			ui.Column(c.Key([2]any{"pin-create-write", i})).FillWidth().Role(ui.RoleListItem).Label(kind + a.separator() + write.path).Children(func() {
+				ui.Text(c, kind).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				ui.Text(c, shown).FillWidth().FontSize(t.Rem(.8)).Selectable().Tooltip(write.path)
+			})
+		}
+	})
+}
+
+// homeShortPath writes a path under home as ~/… for display; other paths,
+// and every path when home is unknown, stay as they are.
+func homeShortPath(path, home string) string {
+	home = strings.TrimSuffix(home, string(filepath.Separator))
+	if home == "" {
+		return path
+	}
+	if rest, under := strings.CutPrefix(path, home+string(filepath.Separator)); under {
+		return "~" + string(filepath.Separator) + rest
+	}
+	return path
 }
 
 // pinCreateToolText says what the binding does for tool, naming the binding

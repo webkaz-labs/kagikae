@@ -191,34 +191,19 @@ func (a *App) profileEditorView(c *ui.Context, edit *profileEditor) {
 		if edit.create {
 			name := edit.name
 			ui.Field(c, a.text("profileName"), func() {
-				ui.TextInput(c.Key("profile-name"), &name).FocusBind(&a.managementFocusTarget, profileEditorFocus).
-					Placeholder("side").Tooltip(a.text("profileNameHint")).FillWidth().Disabled(busy || reviewing).
+				field := ui.TextInput(c.Key("profile-name"), &name).FocusBind(&a.managementFocusTarget, profileEditorFocus).
+					Placeholder(profileNameExample(a.profilesReading.list)).Tooltip(a.text("profileNameHint")).Disabled(busy || reviewing).
 					OnChange(func() { edit.name = name })
+				compactControl(c, field)
 			}).FillWidth()
 		}
 		tools := a.profileEditorTools(edit)
 		if len(tools) == 0 {
 			managementEmptyState(c, a.text("profileNoTools"))
-		}
-		for i, tool := range tools {
-			options := append([]string{a.text("profileAccountNone")}, a.profileAccountOptions(edit, tool)...)
-			choice := options[0]
-			if edit.choice[tool] != "" {
-				choice = edit.choice[tool]
-			}
-			ui.Field(c, tool, func() {
-				field := ui.Select(c.Key("profile-tool:"+tool), &choice, options).FillWidth().Label(tool).
-					Disabled(busy || reviewing).OnChange(func() {
-					if choice == options[0] {
-						edit.choice[tool] = ""
-					} else {
-						edit.choice[tool] = choice
-					}
-				})
-				if i == 0 && !edit.create {
-					field.FocusBind(&a.managementFocusTarget, profileEditorFocus)
-				}
-			}).FillWidth()
+		} else {
+			// The account choices share the width in a grid instead of a line each.
+			ui.Grid(c.Key("profile-tools")).FillWidth().Columns(profileToolColumns(c, len(tools))).AlignItems(ui.Start).
+				GapX(t.Space(2)).GapY(t.Space(1)).Children(func() { a.profileToolFields(c, edit, tools, busy || reviewing) })
 		}
 		problem := a.profileEditProblem(edit)
 		if problem != "" && !reviewing {
@@ -235,6 +220,53 @@ func (a *App) profileEditorView(c *ui.Context, edit *profileEditor) {
 			ui.Button(c.Key("profile-cancel"), a.text("profileCancel")).Disabled(busy).OnClick(a.closeProfileEditor)
 		})
 	})
+}
+
+// profileToolFields draws one account choice per tool, as cells of the form's
+// grid in tool order, so Tab still moves through them in that order.
+func (a *App) profileToolFields(c *ui.Context, edit *profileEditor, tools []string, disabled bool) {
+	for i, tool := range tools {
+		options := append([]string{a.text("profileAccountNone")}, a.profileAccountOptions(edit, tool)...)
+		choice := options[0]
+		if edit.choice[tool] != "" {
+			choice = edit.choice[tool]
+		}
+		ui.Field(c, tool, func() {
+			field := ui.Select(c.Key("profile-tool:"+tool), &choice, options).FillWidth().MinWidth(0).Label(tool).
+				Disabled(disabled).OnChange(func() {
+				if choice == options[0] {
+					edit.choice[tool] = ""
+				} else {
+					edit.choice[tool] = choice
+				}
+			})
+			if i == 0 && !edit.create {
+				field.FocusBind(&a.managementFocusTarget, profileEditorFocus)
+			}
+		}).FillWidth().MinWidth(0)
+	}
+}
+
+// profileToolColumns is how many columns of about 16 rem fit the account
+// choices: one in a narrow window, up to one per tool in a wide one.
+func profileToolColumns(c *ui.Context, tools int) int {
+	t := c.Theme()
+	gap := t.Space(2)
+	// The panel's padding takes the rest of the page's width.
+	width := managementContentWidth(c) - 2*t.Space(2)
+	return max(1, min(tools, int((width+gap)/(t.Rem(16)+gap))))
+}
+
+// profileNameExample is the name field's example: the first of side, alt and
+// main that no listed profile has, or none when each is taken, so the example
+// never reads as a name already entered.
+func profileNameExample(list *profileList) string {
+	for _, name := range []string{"side", "alt", "main"} {
+		if _, taken := list.find(name); !taken {
+			return name
+		}
+	}
+	return ""
 }
 
 // profileOperationView is a change under review, being applied, or its outcome.

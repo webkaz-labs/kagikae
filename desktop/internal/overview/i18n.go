@@ -1064,6 +1064,7 @@ var messages = map[string][2]string{
 	"pinCreateNoAbove":                {"No folder above is bound.", "上のフォルダに固定はありません。"},
 	"pinCreateCompanionKept":          {"%s stays as the binding of %s sets it.", "%s は %s の固定の値のままです。"},
 	"pinCreateWrites":                 {"What kae writes", "kae が書くもの"},
+	"pinCreateWritesDetails":          {"Details: what kae writes (%d)", "詳細: kae が書くもの（%d 件）"},
 	"pinCreateWrite:record":           {"Record of this folder", "このフォルダの記録"},
 	"pinCreateWrite:store":            {"Working store", "作業ストア"},
 	"pinCreateWrite:credential_store": {"Credential store", "認証ストア"},

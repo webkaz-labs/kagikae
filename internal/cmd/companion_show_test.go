@@ -312,9 +312,14 @@ func TestCompanionShowDeadlineKeepsFinishedRows(t *testing.T) {
 	}}}
 	var code int
 	var out string
+	start := time.Now()
 	runner.With(fake, func() {
 		code, out = captureStdout(t, func() int { return runCompanionShow(context.Background(), app, commonOpts{Format: formatJSON}) })
 	})
+	// Well under a directory's own deadlines: the command's deadline ended it.
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("the command ran past its deadline: %v", elapsed)
+	}
 	mustExit(t, constants.ExitOK, code, out)
 	report := decodeReport[companionShowReport](t, out, "companion_show_report")
 	main, side := report.BoundDirectories[0], report.BoundDirectories[1]

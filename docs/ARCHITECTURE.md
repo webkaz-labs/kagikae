@@ -660,6 +660,15 @@ checks the required lock modes on the inherited descriptors before starting
 the client. It marks them close-on-exec, keeps its copies until it exits, and
 runs the client in a private directory it creates and removes itself.
 
+Inside a shared-config or managed launch's account leases, kae may take two
+more locks, both without waiting on the account: a try of the global
+`claude-user-settings` lock to render a lagging copy of the user settings (busy
+leaves the copy), and Claude Code's own `.claude.json.lock` directory beside the
+private configuration, retried for up to one second, to add notice
+acknowledgements ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)). The
+user settings writers take `claude-user-settings` without an account lease, so
+the order cannot cross.
+
 Bindings that use the [managed login source](ADAPTERS.md#managed-login-source)
 move under the native lease. Enrollment re-renders them after publication,
 still holding its runtime and native account leases exclusively. It then tries

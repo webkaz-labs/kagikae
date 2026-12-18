@@ -290,3 +290,86 @@ func TestSharedLaunchRefreshesUserSettingsCopy(t *testing.T) {
 		t.Fatalf("started %d children, want 7", starts)
 	}
 }
+
+// The launch's rendering leaves alone a link to another file, which only a
+// preparation re-aims, and kae's copy while the real file has no entry and is
+// gone, since a link back needs the real file.
+func TestRefreshClaudeSettingsCopyLeavesOtherPlaces(t *testing.T) {
+	app := testApp(t, nil)
+	dir := t.TempDir()
+	source := filepath.Join(dir, "real", "settings.json")
+	writeFile(t, source, `{"model":"opus","env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/ref"}}`)
+	elsewhere := filepath.Join(dir, "other.json")
+	writeFile(t, elsewhere, `{}`)
+	linked := filepath.Join(dir, "linked", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(linked), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, linked); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.refreshClaudeSettingsCopy(source, linked); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(linked); err != nil || target != elsewhere {
+		t.Fatalf("link = %q, %v; want it left on the other file", target, err)
+	}
+
+	copied := filepath.Join(dir, "copied", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(copied), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeClaudeSettingsCopy(copied, []byte(`{"model":"opus"}`), func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.refreshClaudeSettingsCopy(source, copied); err != nil {
+		t.Fatal(err)
+	}
+	if place, err := inspectClaudeSettingsPlace(copied); err != nil || place.kind != claudeSettingsKaeCopy {
+		t.Fatalf("settings = %+v, %v; want kae's copy kept", place, err)
+	}
+}
+
+// A setting a running Claude writes to kae's copy after kae inspected it, right
+// before the replace or the link back, stays: the rendering checks the item again.
+func TestClaudeSettingsRenderingKeepsAWriteBeforeTheReplace(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		stripped string
+		want     bool
+	}{
+		{name: "rendered again", stripped: `{"model":"sonnet"}`, want: true},
+		{name: "linked back", stripped: "", want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			source := filepath.Join(dir, "real.json")
+			writeFile(t, source, `{"model":"sonnet"}`)
+			dest := filepath.Join(dir, "settings.json")
+			if err := writeClaudeSettingsCopy(dest, []byte(`{"model":"opus"}`), func() error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			previous := claudeSettingsBeforeReplace
+			t.Cleanup(func() { claudeSettingsBeforeReplace = previous })
+			claudeSettingsBeforeReplace = func(path string) {
+				if path != dest {
+					t.Fatalf("checked %s", path)
+				}
+				writeFile(t, dest, `{"model":"opus","claude":true}`)
+			}
+			linked, err := placeClaudeSettingsFrom(source, dest, []byte(tc.stripped), tc.want)
+			if err != nil || linked {
+				t.Fatalf("place = %t, %v", linked, err)
+			}
+			if got := readFile(t, dest); got != `{"model":"opus","claude":true}` {
+				t.Fatalf("settings = %s, want Claude's write kept", got)
+			}
+			if info, err := os.Lstat(dest); err != nil || !info.Mode().IsRegular() {
+				t.Fatalf("settings item = %v, %v", info, err)
+			}
+		})
+	}
+}

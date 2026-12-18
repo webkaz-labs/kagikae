@@ -237,6 +237,7 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			snapshot := snapshotPayload(t, app, be, "claude", "main")
 			legacy := filepath.Join(app.Paths.CredStoreDir("claude", "main"), ".credentials.json")
 			writeFile(t, legacy, "legacy credential was kept")
+			setRealClaudeConfig(t, app, map[string]any{"codeModeCaveatsAcceptedV1": true, "bypassPermissionsModeAccepted": true})
 			if tc.override != nil {
 				app.Env.Getenv = func(key string) string { return tc.override[key] }
 				app.Env.LookupEnv = func(key string) (string, bool) {
@@ -369,6 +370,10 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 				} else if linked != `{"theme":"dark"}` {
 					t.Fatalf("settings = %q", linked)
 				}
+				// The managed login's store takes the notice acknowledgements too.
+				assertClaudeRunFields(t, readFile(t, filepath.Join(nativeHome, ".claude.json")), map[string]string{
+					"/codeModeCaveatsAcceptedV1": "true", "/bypassPermissionsModeAccepted": "",
+				})
 				return constants.ExitOK, nil
 			})
 			code, out = captureStdout(t, func() int {

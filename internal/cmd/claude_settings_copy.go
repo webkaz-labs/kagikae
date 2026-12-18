@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -150,11 +151,24 @@ func placeClaudeSettings(source, dest string) error {
 
 // placeClaudeSettingsFrom renders dest for a real file whose copy without the
 // entry is stripped, wanted when want is true, and reports whether it made a
-// new link to source.
+// new link to source. It reads dest again right before it replaces a link or
+// kae's copy and leaves it alone when it changed since it was inspected, so a
+// setting a running Claude wrote to the copy meanwhile stays.
 func placeClaudeSettingsFrom(source, dest string, stripped []byte, want bool) (linked bool, err error) {
 	current, err := inspectClaudeSettingsPlace(dest)
 	if err != nil {
 		return false, err
+	}
+	unchanged := func() error {
+		claudeSettingsBeforeReplace(dest)
+		again, err := inspectClaudeSettingsPlace(dest)
+		if err != nil {
+			return err
+		}
+		if again.kind != current.kind || again.target != current.target || !bytes.Equal(again.content, current.content) {
+			return errClaudeSettingsChanged
+		}
+		return nil
 	}
 	switch {
 	case current.kind == claudeSettingsLocal && want && claudeSettingsFileIs(dest, stripped):
@@ -167,16 +181,32 @@ func placeClaudeSettingsFrom(source, dest string, stripped []byte, want bool) (l
 		if current.kind == claudeSettingsKaeCopy && bytes.Equal(current.content, stripped) {
 			return false, nil
 		}
-		return false, writeClaudeSettingsCopy(dest, stripped)
+		err := writeClaudeSettingsCopy(dest, stripped, unchanged)
+		if errors.Is(err, errClaudeSettingsChanged) {
+			return false, nil
+		}
+		return false, err
 	case current.kind == claudeSettingsLink && current.target == source:
 		return false, nil
 	case current.kind == claudeSettingsKaeCopy:
-		if err := os.Remove(dest); err != nil {
+		// Replaced by a rename, so a reader never finds the item missing.
+		tmp := dest + ".kae-link-" + rand.Text()
+		if err := os.Symlink(source, tmp); err != nil {
 			return false, l10n.Errorf("refresh link %s: %w", dest, err)
 		}
-	}
-	if err := linkSharedItem(source, dest); err != nil {
-		return false, err
+		defer os.Remove(tmp)
+		if err := unchanged(); errors.Is(err, errClaudeSettingsChanged) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+		if err := os.Rename(tmp, dest); err != nil {
+			return false, l10n.Errorf("refresh link %s: %w", dest, err)
+		}
+	default:
+		if err := linkSharedItem(source, dest); err != nil {
+			return false, err
+		}
 	}
 	if err := os.Remove(dest + claudeSettingsCopyMarkSuffix); err != nil && !os.IsNotExist(err) {
 		return false, l10n.Errorf("remove %s: %w", dest+claudeSettingsCopyMarkSuffix, err)
@@ -184,12 +214,24 @@ func placeClaudeSettingsFrom(source, dest string, stripped []byte, want bool) (l
 	return true, nil
 }
 
+// claudeSettingsBeforeReplace runs right before the rendering checks dest again
+// for its replace; tests use it to write dest as a running Claude would.
+var claudeSettingsBeforeReplace = func(dest string) {}
+
+// errClaudeSettingsChanged is a settings item that changed after kae inspected
+// it; the rendering leaves it to the next one.
+var errClaudeSettingsChanged = l10n.Errorf("settings item changed while rendering")
+
 // writeClaudeSettingsCopy replaces dest, a link or kae's earlier copy, with
-// data and records its digest. A crash between the two leaves a copy without
-// the entry that kae then treats as a private override, never a link that
-// carries the entry.
-func writeClaudeSettingsCopy(dest string, data []byte) error {
-	if err := patch.WriteFileAtomic(dest, data, 0o600); err != nil {
+// data and records its digest, provided ready still holds right before the
+// replace. A crash between the two leaves a copy without the entry that kae
+// then treats as a private override until its bytes are rendered again, never
+// a link that carries the entry.
+func writeClaudeSettingsCopy(dest string, data []byte, ready func() error) error {
+	if err := patch.WriteFileAtomicChecked(dest, data, 0o600, ready); err != nil {
+		if errors.Is(err, errClaudeSettingsChanged) {
+			return err
+		}
 		return l10n.Errorf("write %s: %w", dest, err)
 	}
 	return writeClaudeSettingsCopyMark(dest, data)
@@ -219,13 +261,15 @@ func claudeSettingsFileIs(dest string, data []byte) bool {
 // does not prepare the directory, such as one under the shared side of the
 // account's lease (docs/ADAPTERS.md § User settings reference): kae's copy that
 // lags the real file is rendered again, and a copy or link of the wrong kind is
-// turned into the right one. It holds the reference writer's lock, so no write
-// of the reference passes between its read of the real file and its placement;
-// a busy lock leaves dest as it is. placeClaudeSettingsFrom reads dest again
-// right before it replaces it, so a setting a running Claude wrote to the copy
-// meanwhile makes it a private override that stays. A missing item, a link
-// elsewhere and a private override are left to the preparation and its note.
+// turned into the right one. It looks first without a lock and takes the
+// reference writer's lock only when something is to change, so no write of the
+// reference passes between its read of the real file and its placement; a busy
+// lock leaves dest as it is. A missing item, a link elsewhere and a private
+// override are left to the preparation and its note.
 func (app *App) refreshClaudeSettingsCopy(source, dest string) error {
+	if needed, err := claudeSettingsRefreshNeeded(source, dest); err != nil || !needed {
+		return err
+	}
 	held, err := lock.Acquire(app.Paths.LocksDir(), lockNameClaudeUserSettings)
 	if errors.Is(err, lock.ErrBusy) {
 		return nil
@@ -234,25 +278,43 @@ func (app *App) refreshClaudeSettingsCopy(source, dest string) error {
 		return err
 	}
 	defer held.Close()
-	current, err := inspectClaudeSettingsPlace(dest)
-	if err != nil {
+	if needed, err := claudeSettingsRefreshNeeded(source, dest); err != nil || !needed {
 		return err
-	}
-	if current.kind == claudeSettingsMissing || current.kind == claudeSettingsLink && current.target != source {
-		return nil
 	}
 	stripped, want, err := claudeSettingsWithoutCredentialDir(source)
 	if err != nil {
 		return err
 	}
-	if !want {
-		// Linking back needs the real file to link to.
-		if _, err := os.Stat(source); err != nil {
-			return nil
-		}
-	}
 	_, err = placeClaudeSettingsFrom(source, dest, stripped, want)
 	return err
+}
+
+// claudeSettingsRefreshNeeded reports whether refreshClaudeSettingsCopy has
+// anything to change at dest.
+func claudeSettingsRefreshNeeded(source, dest string) (bool, error) {
+	current, err := inspectClaudeSettingsPlace(dest)
+	if err != nil {
+		return false, err
+	}
+	if current.kind == claudeSettingsMissing || current.kind == claudeSettingsLink && current.target != source {
+		return false, nil
+	}
+	stripped, want, err := claudeSettingsWithoutCredentialDir(source)
+	if err != nil {
+		return false, err
+	}
+	switch current.kind {
+	case claudeSettingsLink:
+		return want, nil
+	case claudeSettingsKaeCopy:
+		if want {
+			return !bytes.Equal(current.content, stripped), nil
+		}
+		// Linking back needs the real file to link to.
+		_, err := os.Stat(source)
+		return err == nil, nil
+	}
+	return want && claudeSettingsFileIs(dest, stripped), nil
 }
 
 // withClaudeCredentialSettings returns a claude child's arguments with a

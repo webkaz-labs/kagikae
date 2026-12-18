@@ -21,6 +21,7 @@ var jaErrors = map[string]string{
 	"could not confirm a Claude subscription login":                                         "Claude の購読ログインを確認できません",
 	"could not read current Claude quota windows":                                           "Claude の現在の利用枠を取得できません",
 
+	"settings item changed while rendering":                                                               "書き出し中に設定の項目が変更されました",
 	"configuration changed while saving":                                                                  "保存中に設定が変更されました",
 	"Chrome profile settings are unavailable":                                                             "Chrome プロファイルの設定を読み取れません",
 	"Use kae edit to change this Chrome profile mapping":                                                  "この Chrome プロファイルの割り当ては kae edit で変更してください",

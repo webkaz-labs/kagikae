@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,17 +36,15 @@ var claudeAcknowledgementEndings = []string{"Accepted", "Acknowledged", "Dismiss
 // Compared word by word, ignoring case and a plural s.
 var claudeAcknowledgementDeniedWords = []string{
 	"org", "organization", "account", "subscription", "plan", "billing", "cost", "usage",
+	"pricing", "credit", "overage",
 	"migration", "migrated", "reset", "cache", "cached", "uuid", "id", "bypass", "permission",
-	"dangerous", "trust", "data", "privacy", "terms", "grove", "policy",
+	"dangerous", "trust", "data", "privacy", "terms", "grove", "policy", "consent", "training", "upload",
 }
 
-// claudeAcknowledgementDeniedNames keep out names the words do not, and names
-// kae inherits through its inheritance records instead.
-var claudeAcknowledgementDeniedNames = []string{
-	"bypassPermissionsModeAccepted",
-	"hasAcknowledgedCostThreshold",
-	"hasCompletedOnboarding",
-}
+// claudeAcknowledgementDeniedNames keep out consents of the acknowledgement
+// shape that no denied word names: claudeInChromeAccepted lets Claude operate
+// the browser, a permission.
+var claudeAcknowledgementDeniedNames = []string{"claudeInChromeAccepted"}
 
 // claudeAcknowledgementName reports whether name, a top-level member of Claude's
 // configuration, has the shape of a screen notice's acknowledgement: camelCase
@@ -132,13 +131,7 @@ func claudeAcknowledgementGaps(source, local []byte) (carry, others []string, er
 	if err := json.Unmarshal(local, &private); err != nil {
 		return nil, nil, err
 	}
-	for _, name := range slices.Sorted(func(yield func(string) bool) {
-		for name := range shared {
-			if !yield(name) {
-				return
-			}
-		}
-	}) {
+	for _, name := range slices.Sorted(maps.Keys(shared)) {
 		if _, held := private[name]; held || string(shared[name]) != "true" || isClaudeRunInheritancePointer("/"+name) {
 			continue
 		}
@@ -179,20 +172,24 @@ func addClaudeAcknowledgements(doc []byte, names []string) ([]byte, error) {
 // held (docs/ADAPTERS.md § Claude shared-config launch).
 const claudeConfigLockSuffix = ".lock"
 
-// claudeConfigLockWait bounds how long kae waits for a Claude save in progress
-// before it leaves the acknowledgements to a later launch.
-const (
-	claudeConfigLockWait  = time.Second
-	claudeConfigLockRetry = 50 * time.Millisecond
-)
+// claudeConfigLockWait bounds how long kae waits for Claude's save lock before
+// it leaves the acknowledgements to a later launch. A variable so tests need
+// not wait it out.
+var claudeConfigLockWait = time.Second
+
+// claudeConfigLockHeld runs right after kae takes Claude's save lock of the
+// configuration file target; tests use it to write the file as a Claude save
+// that finished before the lock was taken would.
+var claudeConfigLockHeld = func(target string) {}
 
 // carryClaudeAcknowledgements adds to home's private configuration the
 // acknowledgements the real configuration holds and it lacks. It runs at every
 // shared-config launch, under the shared side of the account's lease too, and
 // so writes the file under Claude Code's own lock, reading it again under the
 // lock so a running Claude's save is neither lost nor overwritten. pending are
-// the acknowledgements left out because a Claude save held the lock past
-// claudeConfigLockWait; the launch goes on either way.
+// the acknowledgements left out because the lock stayed held past
+// claudeConfigLockWait, by a save in progress or a lock a stopped Claude left
+// behind; the launch goes on either way.
 func (app *App) carryClaudeAcknowledgements(ctx context.Context, home string) (pending []string, err error) {
 	target := filepath.Join(home, claudeRunConfigName)
 	source, err := app.claudeRunSource(ctx, target)
@@ -215,6 +212,7 @@ func (app *App) carryClaudeAcknowledgements(ctx context.Context, home string) (p
 		return carry, nil
 	}
 	defer release()
+	claudeConfigLockHeld(target)
 	if local, err = readClaudeRunConfig(target); err != nil {
 		return nil, err
 	}
@@ -230,32 +228,33 @@ func (app *App) carryClaudeAcknowledgements(ctx context.Context, home string) (p
 
 // acquireClaudeConfigLock takes Claude Code's save lock of the configuration
 // file target, in the resolved directory Claude names it from, waiting up to
-// claudeConfigLockWait for a save in progress. held is false when the wait ran
-// out; kae never removes a lock it did not make.
+// claudeConfigLockWait while it is held. held is false when the wait ran out.
+// kae never removes a lock it did not make: release removes the lock only while
+// it is still the directory kae made.
 func acquireClaudeConfigLock(ctx context.Context, target string) (release func(), held bool, err error) {
 	dir, err := filepath.EvalSymlinks(filepath.Dir(target))
 	if err != nil {
 		return nil, false, err
 	}
 	path := filepath.Join(dir, filepath.Base(target)+claudeConfigLockSuffix)
-	deadline := time.Now().Add(claudeConfigLockWait)
-	for {
-		err := os.Mkdir(path, 0o700)
-		if err == nil {
-			return func() { _ = os.Remove(path) }, true, nil
-		}
-		if !errors.Is(err, os.ErrExist) {
-			return nil, false, err
-		}
-		if time.Now().After(deadline) {
-			return nil, false, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, false, ctx.Err()
-		case <-time.After(claudeConfigLockRetry):
-		}
+	wait, cancel := context.WithTimeout(ctx, claudeConfigLockWait)
+	defer cancel()
+	err = retryWhile(wait, os.ErrExist, func() error { return os.Mkdir(path, 0o700) })
+	switch {
+	case errors.Is(err, os.ErrExist):
+		return nil, false, ctx.Err()
+	case err != nil:
+		return nil, false, err
 	}
+	made, err := os.Lstat(path)
+	if err != nil {
+		return nil, false, err
+	}
+	return func() {
+		if current, err := os.Lstat(path); err == nil && os.SameFile(made, current) {
+			_ = os.Remove(path)
+		}
+	}, true, nil
 }
 
 // carryClaudeAcknowledgementsForLaunch is carryClaudeAcknowledgements for a
@@ -268,7 +267,7 @@ func (app *App) carryClaudeAcknowledgementsForLaunch(ctx context.Context, accoun
 	case err != nil:
 		warnf("kae could not add the real home's Claude notice acknowledgements to claude/%s; Claude may show those notices, and kae doctor names them", account)
 	case len(pending) > 0:
-		warnf("a running Claude of claude/%s was saving its configuration, so kae added none of %d notice acknowledgements this time; Claude may show those notices, and kae doctor names them", account, len(pending))
+		warnf("Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae added no notice acknowledgement this time (%d left for a later launch); Claude may show those notices, and kae doctor names them", account, len(pending))
 	}
 }
 
@@ -276,8 +275,9 @@ func (app *App) carryClaudeAcknowledgementsForLaunch(ctx context.Context, accoun
 // shared-config home or selected managed login has a private configuration,
 // the true top-level members of the real configuration it lacks: the
 // acknowledgements the next launch adds (warn), and the members kae does not
-// carry (ok, for a person to notice a new kind of notice). Names only, never a
-// value; offline.
+// carry (ok, for a person to notice a new kind of notice), in one line for the
+// names every such account lacks and one per account for the rest. Names only,
+// never a value; offline.
 func (app *App) claudeAcknowledgementChecks(ctx context.Context, toolFilter string) []adapter.Check {
 	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return nil
@@ -290,7 +290,15 @@ func (app *App) claudeAcknowledgementChecks(ctx context.Context, toolFilter stri
 	if err != nil {
 		native = app
 	}
-	var checks []adapter.Check
+	type uncarried struct {
+		account string
+		names   []string
+	}
+	var (
+		checks []adapter.Check
+		rest   []uncarried
+		source []byte
+	)
 	for _, acc := range accounts {
 		if acc.Tool != constants.ToolClaude {
 			continue
@@ -303,9 +311,12 @@ func (app *App) claudeAcknowledgementChecks(ctx context.Context, toolFilter stri
 		if _, err := os.Lstat(target); err != nil {
 			continue
 		}
-		source, err := app.claudeRunSource(ctx, target)
-		if err != nil {
-			continue
+		if source == nil {
+			// The real file is read once; its checks against private storage
+			// hold for every account's target under the data directory.
+			if source, err = app.claudeRunSource(ctx, target); err != nil {
+				return checks
+			}
 		}
 		local, err := readClaudeRunConfig(target)
 		if err != nil {
@@ -322,11 +333,29 @@ func (app *App) claudeAcknowledgementChecks(ctx context.Context, toolFilter stri
 					acc.Name, l10n.List(carry), acc.Name),
 			})
 		}
-		if len(others) > 0 {
+		rest = append(rest, uncarried{acc.Name, others})
+	}
+	if len(rest) == 0 {
+		return checks
+	}
+	common := rest[0].names
+	for _, r := range rest[1:] {
+		common = slices.DeleteFunc(slices.Clone(common), func(name string) bool { return !slices.Contains(r.names, name) })
+	}
+	if len(common) > 0 {
+		checks = append(checks, adapter.Check{
+			Tool: constants.ToolClaude, Code: constants.CheckClaudeAcknowledgement, Status: constants.StatusOK,
+			Message: msgf("the real Claude configuration holds true members that kae does not carry into the accounts' Claude configurations (%s); one that records an answered notice may let that notice appear there",
+				l10n.List(common)),
+		})
+	}
+	for _, r := range rest {
+		own := slices.DeleteFunc(slices.Clone(r.names), func(name string) bool { return slices.Contains(common, name) })
+		if len(own) > 0 {
 			checks = append(checks, adapter.Check{
 				Tool: constants.ToolClaude, Code: constants.CheckClaudeAcknowledgement, Status: constants.StatusOK,
-				Message: msgf("the real Claude configuration holds true settings that kae does not carry into claude/%s (%s); a notice they answer may appear in that account's Claude",
-					acc.Name, l10n.List(others)),
+				Message: msgf("the real Claude configuration holds true members that kae does not carry into claude/%s (%s); one that records an answered notice may let that notice appear there",
+					r.account, l10n.List(own)),
 			})
 		}
 	}

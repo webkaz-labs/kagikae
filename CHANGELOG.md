@@ -9,8 +9,8 @@
   notice Claude adds later is carried too; consents to dangerous modes, billing,
   organizations and data use are not. They are added only where the account has
   no value of its own, also while another Claude of the account runs (under
-  Claude Code's save lock), and never make a launch return `lock_busy`; a save
-  in progress leaves them to a later launch with a warning. `kae doctor` names
+  Claude Code's save lock), and never make a launch return `lock_busy`; a held
+  save lock leaves them to a later launch with a warning. `kae doctor` names
   the ones still missing and the `true` members kae does not carry
   (`claude_acknowledgement`).
 - A shared-config launch renders the account's copy of the real

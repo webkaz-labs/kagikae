@@ -8,15 +8,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// The names of the 2026-12-18 approval (docs/ROADMAP.md) are the acceptance
-// rows, verbatim: Code Mode's two caveats, a hasSeen notice and an unknown
-// future acknowledgement are carried; consents that stay per account, an
-// organization's notice, a migration, a subscription, an organization pick and
-// a cache are not.
+// Acceptance rows, verbatim: Code Mode's two caveats are the names of the
+// 2026-12-18 approval (docs/ROADMAP.md); the other carried and refused names up
+// to cachedGrowthBookFeatures are the examples of the design consultation, and
+// claudeInChromeAccepted and one row per later denied word follow the parent's
+// reading of decision 1 (no dangerous-mode, billing or data-use consent).
 func TestClaudeAcknowledgementName(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -33,6 +34,13 @@ func TestClaudeAcknowledgementName(t *testing.T) {
 		{"hasAvailableSubscription", false},
 		{"fable51OrgPickMoveDone", false},
 		{"cachedGrowthBookFeatures", false},
+		{"claudeInChromeAccepted", false},
+		{"hasSeenConsentNotice", false},
+		{"trainingNoticeAccepted", false},
+		{"uploadAccepted", false},
+		{"pricingNoticeSeen", false},
+		{"creditsNoticeDismissed", false},
+		{"overageNoticeShown", false},
 		// The rule's edges: an acronym and Ide are not the denied Id, the word
 		// rule ignores case and a plural, onboarding is kae's own record, and a
 		// name that is not camelCase ASCII has no shape.
@@ -111,6 +119,7 @@ func setRealClaudeConfig(t *testing.T, app *App, members map[string]any) {
 // Claude save holds that lock, it warns, adds nothing, leaves the lock alone and
 // still launches.
 func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
+	shortClaudeConfigLockWait(t)
 	app := testApp(t, nil)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatJSON}
@@ -120,10 +129,7 @@ func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
 	setRealClaudeConfig(t, app, map[string]any{
 		"codeModeCaveatsAcceptedV1": true, "codeModeAutoModeCaveatAcceptedV1": true,
 		"hasSeenAutoDefaultNotice": true, "fooAcceptedV9": true,
-		"bypassPermissionsModeAccepted": true, "hasAcknowledgedCostThreshold": true,
-		"managedSettingsNoticeSeenOrg": true, "installedPluginsMigrated": true,
-		"hasAvailableSubscription": true, "fable51OrgPickMoveDone": true,
-		"cachedGrowthBookFeatures": map[string]any{"gate": true},
+		"bypassPermissionsModeAccepted": true,
 	})
 	private := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), ".claude.json")
 	journal := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), ".kae-inherited-settings.json")
@@ -141,14 +147,10 @@ func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
 		assertClaudeRunFields(t, got, map[string]string{
 			"/codeModeCaveatsAcceptedV1": "true", "/codeModeAutoModeCaveatAcceptedV1": "true",
 			"/hasSeenAutoDefaultNotice": "true", "/fooAcceptedV9": "true",
-			"/bypassPermissionsModeAccepted": "", "/hasAcknowledgedCostThreshold": "",
-			"/managedSettingsNoticeSeenOrg": "", "/installedPluginsMigrated": "",
-			"/hasAvailableSubscription": "", "/fable51OrgPickMoveDone": "",
-			"/cachedGrowthBookFeatures": "",
+			"/bypassPermissionsModeAccepted": "",
 		})
-		if records, _ := os.ReadFile(journal); strings.Contains(string(records), "Accepted") || strings.Contains(string(records), "hasSeen") {
-			t.Fatalf("acknowledgements recorded as inherited: %s", records)
-		}
+		assertNoClaudeRunRecords(t, journal, "codeModeCaveatsAcceptedV1", "codeModeAutoModeCaveatAcceptedV1",
+			"hasSeenAutoDefaultNotice", "fooAcceptedV9")
 
 		// Under the shared lease: a new acknowledgement does not refuse the
 		// launch and reaches the private configuration.
@@ -171,7 +173,7 @@ func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
 		setRealClaudeConfig(t, app, map[string]any{"hasSeenTasksHint": true})
 		code, out, stderr = run()
 		mustExit(t, constants.ExitOK, code, out)
-		if !strings.Contains(stderr, "added none of 1 notice acknowledgements") {
+		if !strings.Contains(stderr, "(1 left for a later launch)") {
 			t.Fatalf("stderr = %q, want the warning", stderr)
 		}
 		assertClaudeRunFields(t, readFile(t, private), map[string]string{"/hasSeenTasksHint": ""})
@@ -179,14 +181,20 @@ func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
 			t.Fatalf("kae removed Claude's save lock: %v", err)
 		}
 		checks := app.claudeAcknowledgementChecks(ctx, "")
-		var warned bool
+		var warned, listed bool
 		for _, check := range checks {
-			if check.Code == constants.CheckClaudeAcknowledgement && check.Status == constants.StatusWarn {
+			if check.Code != constants.CheckClaudeAcknowledgement {
+				continue
+			}
+			switch check.Status {
+			case constants.StatusWarn:
 				warned = strings.Contains(check.Message.Error(), "hasSeenTasksHint")
+			case constants.StatusOK:
+				listed = strings.Contains(check.Message.Error(), "bypassPermissionsModeAccepted")
 			}
 		}
-		if !warned {
-			t.Fatalf("doctor checks = %+v, want the pending acknowledgement named", checks)
+		if !warned || !listed {
+			t.Fatalf("doctor checks = %+v, want the pending acknowledgement and the uncarried member named", checks)
 		}
 		if err := os.Remove(lockDir); err != nil {
 			t.Fatal(err)
@@ -197,5 +205,93 @@ func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if starts != 3 {
 		t.Fatalf("started %d children, want 3", starts)
+	}
+}
+
+// shortClaudeConfigLockWait keeps a test from waiting out the full wait for
+// Claude's save lock.
+func shortClaudeConfigLockWait(t *testing.T) {
+	t.Helper()
+	previous := claudeConfigLockWait
+	claudeConfigLockWait = 30 * time.Millisecond
+	t.Cleanup(func() { claudeConfigLockWait = previous })
+}
+
+// assertNoClaudeRunRecords fails when the inheritance records at path cover any
+// of names as a top-level member.
+func assertNoClaudeRunRecords(t *testing.T, path string, names ...string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records map[string][]string
+	if err := json.Unmarshal(data, &records); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if _, found := records["/"+name]; found {
+			t.Fatalf("acknowledgement %s recorded as inherited: %s", name, data)
+		}
+	}
+}
+
+// A Claude save that lands between kae's first read and its taking of the save
+// lock is kept: kae reads the file again under the lock and adds to that.
+func TestClaudeAcknowledgementsRereadUnderLock(t *testing.T) {
+	shared := t.TempDir()
+	app := testApp(t, map[string]string{"CLAUDE_CONFIG_DIR": shared})
+	home := t.TempDir()
+	writeFile(t, filepath.Join(shared, ".claude.json"), `{"codeModeCaveatsAcceptedV1":true}`)
+	target := filepath.Join(home, ".claude.json")
+	writeFile(t, target, `{"theme":"dark"}`)
+	previous := claudeConfigLockHeld
+	t.Cleanup(func() { claudeConfigLockHeld = previous })
+	claudeConfigLockHeld = func(path string) {
+		if path != target {
+			t.Fatalf("lock taken for %s", path)
+		}
+		writeFile(t, target, `{"theme":"dark","claudeWrote":true}`)
+	}
+	pending, err := app.carryClaudeAcknowledgements(context.Background(), home)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("carry = %q, %v", pending, err)
+	}
+	assertClaudeRunFields(t, readFile(t, target), map[string]string{
+		"/claudeWrote": "true", "/codeModeCaveatsAcceptedV1": "true", "/theme": `"dark"`,
+	})
+	if _, err := os.Lstat(target + claudeConfigLockSuffix); !os.IsNotExist(err) {
+		t.Fatalf("lock left behind: %v", err)
+	}
+}
+
+// kae removes Claude's save lock only while it is the directory kae made: one a
+// Claude made after a stale-lock takeover stays.
+func TestClaudeAcknowledgementsKeepAnotherHoldersLock(t *testing.T) {
+	shared := t.TempDir()
+	app := testApp(t, map[string]string{"CLAUDE_CONFIG_DIR": shared})
+	home := t.TempDir()
+	writeFile(t, filepath.Join(shared, ".claude.json"), `{"codeModeCaveatsAcceptedV1":true}`)
+	target := filepath.Join(home, ".claude.json")
+	writeFile(t, target, `{}`)
+	lockDir := target + claudeConfigLockSuffix
+	previous := claudeConfigLockHeld
+	t.Cleanup(func() { claudeConfigLockHeld = previous })
+	claudeConfigLockHeld = func(string) {
+		if err := os.Remove(lockDir); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(lockDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := app.carryClaudeAcknowledgements(context.Background(), home); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(lockDir); err != nil || !info.IsDir() {
+		t.Fatalf("another holder's lock removed: %v", err)
 	}
 }

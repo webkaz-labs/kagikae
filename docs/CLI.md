@@ -1258,8 +1258,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   trust inheritance or another settings update returns `lock_busy` until
   the account's other shared-config runs exit. The real home's notice
   acknowledgements and a lagging copy of the user settings are applied
-  without that wait; a Claude save in progress leaves the acknowledgements to a
-  later run with a warning, and `kae doctor` names them
+  without that wait; Claude's save lock held by a save in progress or left
+  behind leaves the acknowledgements to a later run with a warning, and `kae doctor` names them
   ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the explicit
   file driver still allows one run per account. Use the default Keychain
   driver for concurrent launches.
@@ -7555,9 +7555,10 @@ Credential-health checks (warn-level):
   member that is `true` and that the private configuration of a Claude
   account's shared-config home or selected managed login lacks. `warn` names
   the notice acknowledgements the next `kae run claude <account>` adds (one
-  that a Claude save in progress kept out); `ok` names the other members kae
-  does not carry, so a new kind of notice that stops that account's Claude can
-  be recognized ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
+  that Claude's held save lock kept out); `ok` names the other members kae
+  does not carry, in one line for the names every such account lacks and one
+  per account for the rest, so a new kind of notice that stops that account's
+  Claude can be recognized ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
   Names only, never a value; offline.
 - `credential_unsplit`: a bound directory still keeps its own copy of an account's
   credential, because it was bound before kae gave each account one shared

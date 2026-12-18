@@ -1812,7 +1812,8 @@ launch. A running Claude of the directory then reads the new file as it would
 through the link. Settings that Claude writes inside a bound directory stay in
 its copy and do not reach the real home. Such a write turns the copy into a
 private override that kae no longer renders, and the rendering reads the item
-again right before it replaces it, so a write made meanwhile stays; remove it
+again right before its rename and leaves it when it changed, so a write made
+meanwhile stays; remove it
 (or run `kae run --relink-shared-config claude <account>` for a shared-config
 home) to get the rendered copy back. A copy whose digest file a crash left out
 or behind is kae's again when its bytes are the copy the real file calls for:
@@ -2286,12 +2287,12 @@ ASCII whose last word, before an optional `V` and digits, is `Accepted`,
 `Acknowledged`, `Dismissed`, `Seen` or `Shown`, or that starts with
 `hasSeen`, or has the form `hasCompleted…Onboarding`. A name with a denied
 word is not one, compared word by word ignoring case and a plural `s`: Org,
-Organization, Account, Subscription, Plan, Billing, Cost, Usage, Migration,
-Migrated, Reset, Cache, Cached, UUID, Id, Bypass, Permission, Dangerous, Trust,
-Data, Privacy, Terms, Grove, Policy; nor are `bypassPermissionsModeAccepted`,
-`hasAcknowledgedCostThreshold` and the onboarding member kae inherits above.
-The names of the 2026-12-18 approval in [ROADMAP.md](ROADMAP.md) are the
-acceptance rows of `TestClaudeAcknowledgementName`. kae adds such a member as
+Organization, Account, Subscription, Plan, Billing, Cost, Usage, Pricing,
+Credit, Overage, Migration, Migrated, Reset, Cache, Cached, UUID, Id, Bypass,
+Permission, Dangerous, Trust, Data, Privacy, Terms, Grove, Policy, Consent,
+Training, Upload; nor is `claudeInChromeAccepted`, the consent to let Claude
+operate the browser. Code Mode's two names of the 2026-12-18 approval in
+[ROADMAP.md](ROADMAP.md) are acceptance rows of `TestClaudeAcknowledgementName`. kae adds such a member as
 `true` only while the private configuration has no member of that name, and
 keeps no inheritance record of it: a private value stays, the shared source
 withdrawing it removes nothing, and neither a relogin nor a launch's check of
@@ -2305,13 +2306,16 @@ re-reads the file under it, and skips its save while another holder has it
 (observed 2026-12-18 with that version in an isolated home: a member added
 while Claude ran survived Claude's next save, and a lock held by another
 process made Claude log `Lock file is already being held` and save nothing).
-kae waits up to one second for a save in progress, reads the file again under
-the lock and replaces it atomically. When the lock stays held, or the write
-fails, kae adds nothing, warns (the exit code is unchanged), leaves the lock as
-it is and launches. `kae doctor` names, per account, the acknowledgements still
-missing from the private configuration (`claude_acknowledgement`, warn) and
-the other `true` members of the shared source that kae does not carry
-(`claude_acknowledgement`, ok), never a value.
+kae waits up to one second while the lock is held, reads the file again under
+the lock and replaces it atomically, then removes the lock only while it is
+still the directory kae made. When the lock stays held, by a save in progress
+or a lock a stopped Claude left behind, or the write fails, kae adds nothing,
+warns (the exit code is unchanged), leaves the lock as it is and launches.
+`kae doctor` names, per account, the acknowledgements still missing from the
+private configuration (`claude_acknowledgement`, warn), and the other `true`
+members of the shared source that kae does not carry (`claude_acknowledgement`,
+ok: one line for the names every account lacks, one per account for the rest),
+never a value.
 The credential and identity data stay in the stores selected for the launch.
 
 ### Codex shared-config launch

@@ -2323,7 +2323,7 @@ Decided in [Approval — profiles in Desktop (2026-12-18)](../docs/ROADMAP.md#ap
 - The Profiles page lists each profile with its label, its account for each tool
   and whether it is the default, read from `kae profile list --json`. It reads on
   entering the page, on its reread action and after a change, never on a timer.
-  The same reading is the list the Project page will offer when it binds a folder
+  The same reading is the list the Project page offers when it binds a folder
   to one profile.
 - Desktop writes no configuration. Creating or changing a profile runs `kae profile
   set` for each account chosen and `kae profile unset` for each removed (sets

@@ -375,6 +375,11 @@ func newManagementWindow(a *overview.App, tr func(string, string) string, hidden
 	opts := mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView), Vibrancy: material}
 	if runtime.GOOS == "darwin" {
 		opts.TitleBarStyle = mygo.TitleBarHiddenInset
+		// Placing the traffic lights makes the title bar as tall as they need
+		// above and below, so c.TitleBar().Height/2 is their centre line and the
+		// header row centres on it (see the management-header row). The values
+		// keep the lights where the inset style put them.
+		opts.TrafficLightPosition = &mygo.Point{X: 19, Y: 19}
 	}
 	window := mygo.NewWindow(opts)
 	if material == mygo.VibrancyGlassClear {

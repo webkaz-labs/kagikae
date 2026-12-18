@@ -3758,6 +3758,30 @@ reported a matching recorded binding and a different recorded binding. Both
 messages kept the Apply outcome unconfirmed and appeared in the read control's
 accessibility description. The sibling project tree and binding stayed intact.
 
+### Native folder binding, Profiles and ChatGPT quit hint on the real app (2026-12-18)
+
+A Japanese macOS build of `67535e3a` (kagikae v0.25.0) ran against the real CLI.
+
+- Project, 「このフォルダを固定する」: in a temporary folder, 「確認する」 stayed
+  disabled until a profile was chosen; choosing side showed 「アカウント: claude / side」.
+  The confirmation named no binding above, claude on account side with the global
+  selection applying now and the earlier working store coming back, five paths kae
+  writes, no Git exclusion outside a repository, and the `mise trust` note. 「固定する」
+  showed 「固定済み」 with the new row highlighted among two bindings; `kae unpin`
+  removed it. Right after binding, mise stopped with `not trusted` until `mise trust`
+  ran, as the note says.
+- Profiles: the list showed main and side with Change, Make default and Delete. The
+  creation form offered claude, codex, cursor and copilot; an empty name said
+  「名前を入力してください」 and no account said 「アカウントを 1 つ以上選んでください」.
+  The review of a new profile named the account change and that no folder was bound to
+  it; Cancel wrote nothing.
+- Overview: hovering over 「開いています」 of a codex account named its own ChatGPT app and
+  said that closing the window does not quit it and that ⌘Q in ChatGPT does.
+
+The person found the confirmation hard to read as one run of lines and the account
+choices too wide, one per line; the decisions of 2026-12-18 in
+[desktop/DESIGN.md](../desktop/DESIGN.md) answer both.
+
 ### Native executable size and resident memory (2026-11-18)
 
 An isolated same-source build comparison used `9beb3d4`, Go 1.27.4 and MyGo

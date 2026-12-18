@@ -1086,7 +1086,7 @@ var messages = map[string][2]string{
 	"pinCreateRequested":              {"Requested: %s to profile %s (%s)", "依頼した固定: %s をプロファイル %s に（%s）"},
 	"pinCreateBoundTarget":            {"%s is bound to profile %s (%s).", "%s をプロファイル %s に固定しました（%s）。"},
 	"pinCreateUnknownDiffers":         {"The project bindings list another binding for this folder. The outcome of the apply is unconfirmed.", "作業先の固定の一覧に、このフォルダの別の固定があります。固定の操作の結果は未確認です。"},
-	"pinCreateToolReplace":            {"%[1]s: replaces %[3]s from the binding of %[2]s above with %[4]s", "%[1]s: 上のフォルダ %[2]s の固定の %[3]s から %[4]s に置き換えます"},
+	"pinCreateToolReplace":            {"%[1]s: %[4]s replaces %[3]s from the binding of %[2]s above", "%[1]s: 上のフォルダ %[2]s の固定の %[3]s から %[4]s に置き換えます"},
 	"pinCreateToolNotSupportedAbove":  {"%s: not bound in this mode. It stays on the binding of %s above (%s).", "%s: このモードでは固定しません。上のフォルダ %s の固定（%s）のままです。"},
 	"pinCreateToolNotSupportedGlobal": {"%s: not bound in this mode. The global selection still applies.", "%s: このモードでは固定しません。全体の選択が効いたままです。"},
 	"pinCreateNowGlobal":              {"Now the global selection applies.", "今は全体の選択が効いています。"},

@@ -1233,7 +1233,7 @@ in the folder. The confirmation shows the folder's absolute path, the profile an
 the binding above; per tool whether the new binding replaces that tool's binding above
 (from which account to which), leaves it on the binding above, does not bind it in this
 mode, or replaces the global selection, which it names; the companion variables the
-binding above keeps setting; every path the apply writes, a path inside the folder written from the folder; where Git records the exclusion; that open
+binding above keeps setting; every path the apply writes, a path inside the folder shown relative to the folder; where Git records the exclusion; that open
 sessions keep their environment; and that mise may ask for `mise trust` in the folder.
 Changing the folder, the profile or the mode, rereading the bindings or the profiles, and
 an automatic reading whose bindings differ discard the plan. 「固定する」 (Bind) runs

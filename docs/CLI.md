@@ -855,8 +855,8 @@ account whose saved login names no organization forms no pair and is reported.
 Pairs the file already approves are left out.
 
 Naming two registered accounts, `kae approve claude <from> <to>`, plans only the
-directed pair from `<from>` to `<to>`; every array of the report holds that
-pair alone. The confirmation, `--dry-run`, `--yes` and `--json` work as for
+directed pair from `<from>` to `<to>`; in the report that pair is in `pending`
+or `approved`, and the other arrays are empty. The confirmation, `--dry-run`, `--yes` and `--json` work as for
 every pair. A pair the file already approves is reported under `approved`, and
 the command writes nothing and exits `0`. A pair across organizations without
 `--cross-organization` writes nothing and is a usage error `64` that names the

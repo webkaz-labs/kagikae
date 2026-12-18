@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"testing"
 
@@ -177,19 +178,24 @@ func TestOverviewHeaderWordmark(t *testing.T) {
 		"settingsAction": {X: 378, Y: 12, W: 28, H: 28},
 		"hide":           {X: 410, Y: 12, W: 28, H: 28},
 	}
-	// Points of the wordmark in DIPs: the ring's hole, the K's stem and the
-	// stem of the l.
-	const holeX, holeY, stemX, stemY, letterX, letterY = 14.5, 22.75, 12.5, 31.5, 54.5, 30.5
+	// Points of the wordmark in DIPs from its box: the ring's hole, the K's
+	// stem and the stem of the l.
+	const holeX, holeY, stemX, stemY, letterX, letterY = 3.71, 11.5, 1.71, 20.25, 43.71, 19.25
 	for _, tc := range []struct {
-		name       string
-		dark, high bool
-		background OverviewBackground
+		name               string
+		dark, high, detail bool
+		background         OverviewBackground
 	}{
 		{name: "light", background: OverviewStandard},
 		{name: "dark", dark: true, background: OverviewStandard},
 		{name: "frosted", background: OverviewTranslucent},
 		{name: "frosted-dark", dark: true, background: OverviewTranslucent},
 		{name: "high-contrast", high: true, background: OverviewStandard},
+		{name: "white-text", background: OverviewWhiteText},
+		{name: "glass", background: OverviewGlass},
+		// The back button comes first: the wordmark follows it at the
+		// header's gap, without the margin that places the K at 11pt.
+		{name: "forecast-back", detail: true, background: OverviewStandard},
 	} {
 		for _, scale := range []float32{2, 1} {
 			t.Run(fmt.Sprintf("%s-%gx", tc.name, scale), func(t *testing.T) {
@@ -197,6 +203,10 @@ func TestOverviewHeaderWordmark(t *testing.T) {
 				a.live = true
 				a.overviewBackground = tc.background
 				a.Dismiss = func() {}
+				if tc.detail {
+					row := a.Accounts[0]
+					a.forecastDetail = forecastDetailRoute{account: row.key(), event: forecastEventKey(row.key(), row.Usage, row.Usage.Windows[0])}
+				}
 				var theme *ui.Theme
 				tt := ui.NewTesterWith(func(c *ui.Context) {
 					a.View(c)
@@ -213,9 +223,24 @@ func TestOverviewHeaderWordmark(t *testing.T) {
 				if _, ok := tt.AccessByRole(ui.RoleText, "kagikae"); !ok {
 					t.Error("the wordmark is not read as the text kagikae")
 				}
+				box, ok := tt.Find("kagikae")
+				if !ok {
+					t.Fatal("the wordmark is missing")
+				}
+				wantX := float32(wordmarkLeftEdge - wordmarkInset)
+				if tc.detail {
+					back, ok := tt.Find(a.text("forecastBack"))
+					if !ok {
+						t.Fatal("the forecast's back button is missing")
+					}
+					wantX = back.X + back.W + theme.Space(1.5)
+				}
+				if math.Abs(float64(box.X-wantX)) > .01 {
+					t.Errorf("wordmark starts at %v, want %v", box.X, wantX)
+				}
 				img := tt.Image()
 				at := func(x, y float32) color.NRGBA {
-					return color.NRGBAModel.Convert(img.At(int(x*scale), int(y*scale))).(color.NRGBA)
+					return color.NRGBAModel.Convert(img.At(int((box.X+x)*scale), int((box.Y+y)*scale))).(color.NRGBA)
 				}
 				if got := at(stemX, stemY); !nearColor(got, theme.Accent) {
 					t.Errorf("K stem = %v, want the accent %v", got, theme.Accent)

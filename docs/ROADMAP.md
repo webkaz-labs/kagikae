@@ -1560,6 +1560,23 @@ it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding
 12. **Approved (2026-12-18):** the Native global switch candidates show the
     same per-candidate count as the other places of approval 3.
 
+### Approval — Claude acknowledgements in shared-config launches (2026-12-18)
+
+**Approved (2026-12-18):** a shared-config launch gives the private configuration of
+another Claude account, even one in another organization, the acknowledgements of the
+real home's screen notices and caveats, including Code Mode's
+`codeModeCaveatsAcceptedV1` and `codeModeAutoModeCaveatAcceptedV1`. Consents to
+dangerous modes, billing, organizations and data use are not given.
+
+**Approved (2026-12-18):** kae may write a top-level member of that private
+`.claude.json` whose name has the tested shape of an acknowledgement and whose value in
+the real home is `true`, only while the private configuration lacks the member
+([SECURITY.md](SECURITY.md) § Mutation Safety Rules, [PRODUCT.md](PRODUCT.md)).
+
+**Approved (2026-12-18):** a new launch is not refused, unattended or interactive,
+because another Claude of the same account is running. kae adds the acknowledgements
+while that Claude runs when it can do so safely, so the notice is not shown.
+
 ### Approval — Codex conversations left on the previous account (2026-12-16)
 
 **Approved (2026-12-16):** `kae use` and the Native global switch report how many

@@ -7,7 +7,11 @@ here are part of the command contract.
 
 - Never replace a tool home or a mixed-state file wholesale. Mixed-state files
   (`~/.claude.json`) are patched only through the JSON Pointer allowlist
-  defined in [ADAPTERS.md](ADAPTERS.md).
+  defined in [ADAPTERS.md](ADAPTERS.md). The allowlist of a shared-config
+  launch's private `.claude.json` includes one name rule instead of a list of
+  names: a top-level member with the tested shape of an acknowledgement, added as
+  `true` only when the real home holds it as `true` and the private file has
+  no such member ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)).
 - Never delete unknown keys; preserve everything outside the allowlist.
 - Preserve the live artifacts before a write. Global transactions use
   `kae rollback`; original-store preservation uses `kae preservation restore`

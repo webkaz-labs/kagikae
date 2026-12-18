@@ -605,6 +605,12 @@ The others are what `kae` will not do:
   self-heal of it is gated behind a 24h TTL that every token refresh renews
   ([ADAPTERS.md](ADAPTERS.md)); every other key —
   `projects`, `mcpServers`, onboarding, trust state — is left exactly as found.
+  The private copy a shared-config launch gives another Claude account is the
+  one place the allowlist holds a name rule rather than names: a top-level
+  member shaped like the acknowledgement of a screen notice (tested names, never
+  dangerous-mode, billing, organization or data-use consents) is added there as
+  `true` when the real home holds it as `true` and the copy has no such member
+  ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)).
   The per-directory materializers write the same pointer, in the bound directory's
   **own** copy of that file: a directory cannot both name its own account and
   live-share the file that records which account it is, so there the file is private

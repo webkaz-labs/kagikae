@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
 // checkResumeAccountChoice is the check the short form kae run --resume <uuid>
@@ -56,16 +55,5 @@ func (app *App) offerResumeApproval(ctx context.Context, opts commonOpts, choice
 		return false
 	}
 	reportf("This conversation may stop at Claude's account choice under claude/%s.", pair.To)
-	pending := []approvePair{{From: pair.From, To: pair.To, move: pair.move}}
-	printApprovePairs(false, pending)
-	if yes, asked := app.confirmYesNo(l10n.Sprintf("Write these approvals to Claude's configuration? [y/N]: ")); !asked || !yes {
-		return false
-	}
-	written, err := app.writeClaudeApprovals(path, pending)
-	if err != nil {
-		warnf("the account-move approval was not written (%s).", l10n.Render(err))
-		return false
-	}
-	printWrittenApprovals(written)
-	return true
+	return app.confirmAndWriteClaudeApprovals(path, []approvePair{{From: pair.From, To: pair.To, move: pair.move}})
 }

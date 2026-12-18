@@ -174,10 +174,13 @@ func TestPinCreateChecksThenBindsWithTheReviewedDigest(t *testing.T) {
 	if line, ok := tt.Access(fmt.Sprintf(p.text("pinCreateTargetShort"), "side", p.text("bindingMode:shared"))); !ok || line.Description != full {
 		t.Fatalf("summary line %+v, want the tooltip %q", line, full)
 	}
-	gitShown, gitFull := p.pinCreateGitLine("/fixture/repo/.git/info/exclude")
-	if line, ok := tt.Access(gitFull); !ok || line.Description != "/fixture/repo/.git/info/exclude" ||
-		gitShown != fmt.Sprintf(p.text("pinCreateGitWill"), "~/repo/.git/info/exclude") {
-		t.Fatalf("Git exclusion %+v shown as %q", line, gitShown)
+	gitShown := fmt.Sprintf(p.text("pinCreateGitWill"), "~/repo/.git/info/exclude")
+	_, gitFull := p.pinCreateGitLine("/fixture/repo/.git/info/exclude")
+	if line, ok := tt.Access(gitShown); !ok || line.Description != "/fixture/repo/.git/info/exclude" {
+		t.Fatalf("Git exclusion shown %+v: %q", line, tt.Texts())
+	}
+	if _, ok := tt.Access(gitFull); !ok {
+		t.Fatalf("no Git exclusion named %q: %q", gitFull, tt.Texts())
 	}
 	// The review leads with what changes; the paths kae writes open on demand.
 	if tt.HasText(p.text("pinCreateWrite:record")) {
@@ -482,7 +485,7 @@ func TestPinCreateUnderAnotherSpellingOfTheFolder(t *testing.T) {
 	p.chooseProject(link)
 	tt := ui.NewTester(p.ManagementView, 820, 1400)
 	openPinCreateReview(t, p, tt)
-	if !tt.HasText(fmt.Sprintf(p.text("pinCreateRecordedPath"), link)) {
+	if !tt.HasText(fmt.Sprintf(p.text("pinCreateRecordedPath"), link, project)) {
 		t.Fatal("the recorded spelling is not named", tt.Texts())
 	}
 	p.applyPinCreate()

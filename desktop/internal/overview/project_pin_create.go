@@ -482,7 +482,10 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		// the full sentence stays in the tooltip and the heading's name.
 		line(fmt.Sprintf(a.text("pinCreateTargetShort"), plan.profile, a.text("bindingMode:"+plan.mode))).Tooltip(summary)
 		if plan.directory != create.directory {
-			muted(fmt.Sprintf(a.text("pinCreateRecordedPath"), create.directory))
+			// The summary line no longer names the folder, so this line says
+			// under which path kae records the folder chosen under another.
+			shown, full := a.pinCreateRecordedLine(create.directory, plan.directory)
+			ui.Column(c).FillWidth().Role(ui.RoleGroup).Label(full).Children(func() { muted(shown).Selectable().Tooltip(plan.directory) })
 		}
 		if above := plan.above; above != nil {
 			profile := above.profile
@@ -531,7 +534,7 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		switch plan.gitExclude {
 		case "will_record":
 			shown, full := a.pinCreateGitLine(plan.gitFile)
-			line(shown).Selectable().Label(full).Tooltip(plan.gitFile)
+			ui.Column(c).FillWidth().Role(ui.RoleGroup).Label(full).Children(func() { line(shown).Selectable().Tooltip(plan.gitFile) })
 		case "no_repository":
 			line(a.text("pinCreateGitNoRepository"))
 		default:
@@ -569,6 +572,14 @@ func (a *App) pinCreateWrites(c *ui.Context, create *projectPinCreate, plan pinC
 			})
 		}
 	})
+}
+
+// pinCreateRecordedLine says under which path kae records the folder chosen
+// under another spelling: shown with the recorded path under the home written
+// from it, full with the absolute path for the accessible name.
+func (a *App) pinCreateRecordedLine(chosen, recorded string) (shown, full string) {
+	return fmt.Sprintf(a.text("pinCreateRecordedPath"), chosen, homeShortPath(recorded, a.home)),
+		fmt.Sprintf(a.text("pinCreateRecordedPath"), chosen, recorded)
 }
 
 // pinCreateGitLine says where Git records the exclusion: shown with a file

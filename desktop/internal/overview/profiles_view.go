@@ -202,8 +202,12 @@ func (a *App) profileEditorView(c *ui.Context, edit *profileEditor) {
 			managementEmptyState(c, a.text("profileNoTools"))
 		} else {
 			// The account choices share the width in a grid instead of a line each.
-			ui.Grid(c.Key("profile-tools")).FillWidth().Columns(profileToolColumns(c, len(tools))).AlignItems(ui.Start).
-				GapX(t.Space(2)).GapY(t.Space(1)).Children(func() { a.profileToolFields(c, edit, tools, busy || reviewing) })
+			// The grid is no wider than columns of 24 rem, so each choice stops
+			// at that cap and a few choices in a wide window stay side by side.
+			columns, gap := profileToolColumns(c, len(tools)), t.Space(2)
+			ui.Grid(c.Key("profile-tools")).FillWidth().MaxWidth(float32(columns)*t.Rem(24) + float32(columns-1)*gap).
+				Columns(columns).AlignItems(ui.Start).GapX(gap).GapY(t.Space(1)).
+				Children(func() { a.profileToolFields(c, edit, tools, busy || reviewing) })
 		}
 		problem := a.profileEditProblem(edit)
 		if problem != "" && !reviewing {
@@ -240,9 +244,8 @@ func (a *App) profileToolFields(c *ui.Context, edit *profileEditor, tools []stri
 					edit.choice[tool] = choice
 				}
 			})
-			// A column wider than the choice needs, with few tools in a wide
-			// window, leaves the choice at its cap.
-			compactControl(c, field)
+			// The grid's cap keeps each column, and so the choice, at 24 rem.
+			field.FillWidth().MinWidth(0)
 			if i == 0 && !edit.create {
 				field.FocusBind(&a.managementFocusTarget, profileEditorFocus)
 			}

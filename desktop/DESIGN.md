@@ -1235,6 +1235,9 @@ the binding above; per tool whether the new binding replaces that tool's binding
 mode, or replaces the global selection, which it names; the companion variables the
 binding above keeps setting; every path the apply writes, a path inside the folder shown relative to the folder; where Git records the exclusion; that open
 sessions keep their environment; and that mise may ask for `mise trust` in the folder.
+It leads with these points; as decided on 2026-12-18, the list of paths the apply writes sits under
+「詳細: kae が書くもの（N 件）」 (Details: what kae writes (N)), closed at first, with a path under
+the home shown as `~/…` while the tooltip and the accessible name keep the absolute path.
 Changing the folder, the profile or the mode, rereading the bindings or the profiles, and
 an automatic reading whose bindings differ discard the plan. 「固定する」 (Bind) runs
 `kae pin --json --expect-plan <digest> -s|-i <profile>` in the folder with the plan's
@@ -2285,6 +2288,9 @@ monitoring or evidence that an account switch reached the running session.
   list.
 - A line that says a group has nothing to show (no entries, not read, not
   connected) uses the size of the state lines around it.
+- Decided on 2026-12-18: a button, choice or field with a short value is as wide as its
+  content or at most 24 rem, never stretched across the page; a field for long values,
+  such as a path or a search, keeps the full width.
 - The global switch panel names its target in its title (`Switch globally to claude / side`,
   `claude / side を全体に切り替える`); without a switchable target it keeps the plain title.
 - The batch re-login demo selects from the same table as the Account page's
@@ -2354,6 +2360,9 @@ Decided in [Approval — profiles in Desktop (2026-12-18)](../docs/ROADMAP.md#ap
   ([kae profile Semantics](../docs/CLI.md#kae-profile-semantics)).
 - A change that would leave a profile with no account is refused in the form, which
   points to Delete. Names follow the CLI's rule, without a leading hyphen.
+- Decided on 2026-12-18: the name field's example is the first of `side`, `alt` and `main`
+  that no listed profile has, or none, and the account choices sit in a grid of as many
+  columns as fit about 16 rem each (one at 360 points, two or more in a wide window).
 - Changes need a connected CLI and a successful reading of the list from the same
   executable, so an older CLI never yields a review that misses bound projects;
   a CLI too old to list profiles is named as needing an update. A creation that

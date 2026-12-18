@@ -476,6 +476,6 @@ var jaWarnings = map[string]string{
 	"more Claude sessions are running than kae reads, so some open conversations were not checked":                                                                    "起動中の Claude のセッションが kae の読み取る上限より多いため、一部の会話は確認していません",
 
 	// kae run --resume's check before a Claude resume (internal/cmd/run_resume_check.go).
-	"could not check whether this conversation stops at Claude's account choice; resuming it": "この会話が Claude のアカウント選択で止まるかどうか確認できませんでした。再開します",
-	"this conversation may stop at Claude's account choice under claude/%s":                   "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります",
+	"could not check whether this conversation stops at Claude's account choice; launching it": "この会話が Claude のアカウント選択で止まるかどうか確認できませんでした。起動します",
+	"this conversation may stop at Claude's account choice under claude/%s":                    "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります",
 }

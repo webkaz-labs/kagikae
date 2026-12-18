@@ -26,7 +26,7 @@ func TestCompanionShowCancellationInterrupts(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = ReadCommand(ctx, ReadRequest{Binary: cli, Dir: dir, Args: []string{"companion", "show", "--json"}})
+		_, _ = ReadCommand(ctx, ReadRequest{Binary: cli, Dir: dir, Args: []string{"companion", "show", "--json"}, InterruptOnCancel: true})
 	}()
 	for {
 		if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {

@@ -69,7 +69,6 @@ func (a *App) managementCompanionsView(c *ui.Context) {
 		managementEmptyState(c, a.text("managementUnconnected"))
 		return
 	}
-	a.ensureCompanionsRead(c)
 	a.companionsPanel(c, a.companionsReading.list)
 }
 
@@ -98,7 +97,7 @@ func (a *App) companionsPanel(c *ui.Context, list *companionList) {
 		}
 		if list == nil {
 			if read.cancel == nil && !read.failed {
-				managementEmptyState(c, a.text("notRead"))
+				a.companionsUnread(c)
 			}
 			return
 		}
@@ -117,6 +116,17 @@ func (a *App) companionsPanel(c *ui.Context, list *companionList) {
 		if !a.managementIsCLI() {
 			ui.Text(c, a.text("companionsDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
+	})
+}
+
+// companionsUnread is the page before its first reading: reading runs each
+// bound folder's mise configs, so it waits for the read action.
+func (a *App) companionsUnread(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c.Key("companions-unread")).FillWidth().Gap(t.Space(.75)).AlignItems(ui.Start).Children(func() {
+		ui.Text(c, a.text("companionsUnread")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+		actionButton(c.Key("companions-read"), "refresh", a.text("companionsRead"), true).
+			Disabled(!a.canReadManagement()).OnClick(a.readCompanions)
 	})
 }
 
@@ -208,7 +218,7 @@ func (a *App) companionGit(c *ui.Context, dir companionDirectory) {
 		return
 	}
 	a.companionPersonLine(c, "", dir.Author)
-	if dir.Committer != dir.Author {
+	if !dir.Committer.shownAs(dir.Author) {
 		a.companionPersonLine(c, a.text("companionCommitter"), dir.Committer)
 	}
 }

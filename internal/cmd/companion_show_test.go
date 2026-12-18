@@ -3,11 +3,16 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -269,6 +274,95 @@ func TestCompanionShowNestedBinding(t *testing.T) {
 	}
 	if row.Git.Author.Name != (companionValue{Value: "side", Source: constants.CompanionSourceKae, File: sideGit, Bound: "side"}) {
 		t.Errorf("git is the inner binding's: %+v", row.Git.Author.Name)
+	}
+}
+
+// stallingRunner answers through answers, except that every run in stall
+// waits until its context ends.
+type stallingRunner struct {
+	showFake
+	stall   string
+	started chan struct{}
+	once    sync.Once
+}
+
+func (f *stallingRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	if req.Dir != f.stall {
+		return f.showFake.Run(ctx, req)
+	}
+	f.once.Do(func() { close(f.started) })
+	<-ctx.Done()
+	return runner.Result{Code: -1}
+}
+
+// A directory past the command's deadline is failed; the finished ones stay
+// and the command still succeeds.
+func TestCompanionShowDeadlineKeepsFinishedRows(t *testing.T) {
+	defer func(d time.Duration) { companionShowDeadline = d }(companionShowDeadline)
+	companionShowDeadline = 200 * time.Millisecond
+	app, mainDir, sideDir := showApp(t)
+	kaeGit := app.Paths.CompanionConfigFile("main", constants.CompanionGit)
+	fake := &stallingRunner{stall: sideDir, started: make(chan struct{}), showFake: showFake{envs: map[string][]string{}, answers: map[string]runner.Result{
+		mainDir + " mise env":   {Stdout: "{}"},
+		mainDir + " git config": {Stdout: gitZ([3]string{kaeGit, "user.name", "main"})},
+	}}}
+	var code int
+	var out string
+	runner.With(fake, func() {
+		code, out = captureStdout(t, func() int { return runCompanionShow(context.Background(), app, commonOpts{Format: formatJSON}) })
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	report := decodeReport[companionShowReport](t, out, "companion_show_report")
+	main, side := report.BoundDirectories[0], report.BoundDirectories[1]
+	if main.Mise != constants.CompanionMiseApplied || main.Git.State != constants.CompanionGitRead || main.Git.Author.Name.Value != "main" {
+		t.Errorf("the finished directory must stay: %+v", main)
+	}
+	if side.Mise != constants.CompanionMiseFailed || side.Git.State != constants.CompanionGitFailed {
+		t.Errorf("the directory past the deadline is failed: %+v", side)
+	}
+}
+
+// An interrupt ends the judgment, and the runs in flight, with ExitCancelled.
+func TestCompanionShowInterrupted(t *testing.T) {
+	// Kept from killing the test binary should the command not catch it.
+	caught := make(chan os.Signal, 1)
+	signal.Notify(caught, os.Interrupt)
+	defer signal.Stop(caught)
+	app, mainDir, sideDir := showApp(t)
+	fake := &stallingRunner{stall: sideDir, started: make(chan struct{}), showFake: showFake{envs: map[string][]string{}, answers: map[string]runner.Result{
+		mainDir + " mise env": {Stdout: "{}"},
+	}}}
+	done := make(chan int, 1)
+	runner.With(fake, func() {
+		go func() {
+			<-fake.started
+			_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+		}()
+		start := time.Now()
+		code, _ := captureStdout(t, func() int { return runCompanionShow(context.Background(), app, commonOpts{Format: formatJSON}) })
+		if time.Since(start) > 10*time.Second {
+			t.Errorf("the interrupt did not end the runs: %v", time.Since(start))
+		}
+		done <- code
+	})
+	if code := <-done; code != constants.ExitCancelled {
+		t.Errorf("exit %d, want %d", code, constants.ExitCancelled)
+	}
+}
+
+// The committer gets its own line only when it reads differently from the
+// author; a value from another file alone does not count.
+func TestCompanionShowCommitterLineOnlyWhenShownDifferently(t *testing.T) {
+	app, mainDir, sideDir := showApp(t)
+	fake := &showFake{envs: map[string][]string{}, answers: map[string]runner.Result{
+		mainDir + " mise env":   {Stdout: "{}"},
+		sideDir + " mise env":   {Stdout: "{}"},
+		mainDir + " git config": {Stdout: gitZ([3]string{"/h/.gitconfig", "user.name", "main"}, [3]string{"/h/work.gitconfig", "author.name", "main"})},
+		sideDir + " git config": {Stdout: gitZ([3]string{"/h/.gitconfig", "user.name", "main"}, [3]string{"/h/work.gitconfig", "author.name", "alt"})},
+	}}
+	_, text := runShow(t, app, fake, formatText)
+	if strings.Count(text, "committer:") != 1 || !strings.Contains(text, "committer: main") {
+		t.Errorf("only the differing committer gets a line:\n%s", text)
 	}
 }
 

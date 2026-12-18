@@ -63,7 +63,10 @@ type (
 		BrowserRelogin          bool
 		ReviewedChromeProfile   string
 		IncludeOrdinaryDeadline bool
-		OnOperationStage        func(OperationStage)
+		// InterruptOnCancel interrupts the CLI when ctx ends, and kills it only
+		// after a grace, so it can end the programs it started (Unix only).
+		InterruptOnCancel bool
+		OnOperationStage  func(OperationStage)
 	}
 )
 
@@ -163,9 +166,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond
-	if slices.Equal(request.Args, []string{"companion", "show", "--json"}) && runtime.GOOS != "windows" {
-		// kae runs mise and git there, and mise may run programs of its own; an
-		// interrupt lets kae end them with it before the kill.
+	if request.InterruptOnCancel && runtime.GOOS != "windows" {
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 		cmd.WaitDelay = 3 * time.Second
 	}

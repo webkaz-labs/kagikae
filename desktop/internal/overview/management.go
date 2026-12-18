@@ -101,9 +101,9 @@ func (a *App) setManagementSection(section managementSection) {
 	if section == managementProfiles {
 		a.profilesReading.stale = true
 	}
-	if section == managementCompanions {
-		a.companionsReading.stale = true
-	} else {
+	// The Companions page runs mise in every bound folder, so entering it reads
+	// nothing; only its read action does. Leaving it drops a read in flight.
+	if section != managementCompanions {
 		a.cancelCompanionsRead()
 	}
 	a.confirmClearHistory = false

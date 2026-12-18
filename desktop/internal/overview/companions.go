@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
 // The Companions page shows, for every bound directory, the git identity and
@@ -33,6 +33,13 @@ func (v companionValue) overriddenBound() string {
 }
 
 type companionPerson struct{ Name, Email companionValue }
+
+// shownAs reports whether p reads the same as q in the table: the same values,
+// sources and bound values. Where they come from may differ.
+func (p companionPerson) shownAs(q companionPerson) bool {
+	shown := func(v companionValue) [3]string { return [3]string{v.Value, v.Source, v.Bound} }
+	return shown(p.Name) == shown(q.Name) && shown(p.Email) == shown(q.Email)
+}
 
 // companionDirectory is one bound directory's row.
 type companionDirectory struct {
@@ -128,7 +135,11 @@ var errCompanionsUnsupported = errors.New("kae companion show is not supported")
 func (r *Reader) companions(ctx context.Context) (companionList, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	result, err := r.read(ctx, r.dir, "companion", "show", "--json")
+	// kae runs mise and git in every bound directory, and mise may start programs
+	// of its own: a cancelled read interrupts kae so it ends them first.
+	result, err := r.readRequest(ctx, runner.ReadRequest{
+		Binary: r.binary, Dir: r.dir, Args: []string{"companion", "show", "--json"}, InterruptOnCancel: true,
+	})
 	if err != nil {
 		if ctx.Err() == nil && result.ExitCode == 64 {
 			return companionList{}, errCompanionsUnsupported
@@ -148,18 +159,8 @@ type companionsReading struct {
 	failed      bool
 	unsupported bool
 	cancel      context.CancelFunc
-	stale       bool
 	// sourcesOpen opens the disclosure of where each value comes from.
 	sourcesOpen bool
-}
-
-// ensureCompanionsRead reads while the page is visible and the reading is
-// missing or stale.
-func (a *App) ensureCompanionsRead(c *ui.Context) {
-	read := &a.companionsReading
-	if a.managementReadVisible(c) && read.cancel == nil && (read.stale || read.list == nil && !read.failed) {
-		a.readCompanions()
-	}
 }
 
 // readCompanions starts a read unless one is running.
@@ -169,7 +170,7 @@ func (a *App) readCompanions() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	read.cancel, read.stale = cancel, false
+	read.cancel = cancel
 	reader, publish, clock := a.Reader, a.Publish, a.Now
 	go func() {
 		list, err := reader.companions(ctx)

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -69,6 +70,9 @@ func companionsApp(t *testing.T, reply func() (runner.ReadResult, error)) (*App,
 	calls := &[]string{}
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) { return runner.ReadResult{}, nil })
 	a.Reader, _ = NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+		if !req.InterruptOnCancel {
+			t.Error("a companion read must interrupt kae on cancel, not kill it")
+		}
 		*calls = append(*calls, strings.Join(req.Args, " "))
 		return reply()
 	})
@@ -80,15 +84,52 @@ func companionsApp(t *testing.T, reply func() (runner.ReadResult, error)) (*App,
 	return a, published, calls
 }
 
-func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
+// readCompanionsPage presses the page's read action and waits for the reading.
+func readCompanionsPage(t *testing.T, a *App, tt *ui.Tester, published chan func()) {
+	t.Helper()
+	if err := tt.Click(a.text("companionsRead")); err != nil {
+		t.Fatalf("no read action: %v %v", err, tt.Texts())
+	}
+	settle(t, tt, published)
+}
+
+// Entering the page runs nothing: reading runs every bound folder's mise
+// configs, so it waits for the read action, which the unread page explains.
+func TestCompanionsReadOnlyOnRequest(t *testing.T) {
 	a, published, calls := companionsApp(t, func() (runner.ReadResult, error) {
 		return runner.ReadResult{Stdout: []byte(companionReport)}, nil
 	})
 	tt := ui.NewTester(a.ManagementView, 1400, 900)
-	settle(t, tt, published)
-	if len(*calls) != 1 || (*calls)[0] != "companion show --json" {
-		t.Fatalf("the page reads kae companion show --json once: %v", *calls)
+	tt.Frame()
+	a.setManagementSection(managementCompanions)
+	tt.Frame()
+	select {
+	case <-published:
+		t.Fatalf("entering the page started a read: %v", *calls)
+	case <-time.After(200 * time.Millisecond):
 	}
+	if len(*calls) != 0 {
+		t.Fatalf("entering the page ran the CLI: %v", *calls)
+	}
+	if !tt.HasText(a.text("companionsUnread")) {
+		t.Fatalf("the unread page does not say what reading runs: %v", tt.Texts())
+	}
+	readCompanionsPage(t, a, tt, published)
+	if len(*calls) != 1 || (*calls)[0] != "companion show --json" {
+		t.Fatalf("the read action reads kae companion show --json once: %v", *calls)
+	}
+	if !tt.HasText("/home/you/code/main-app") {
+		t.Errorf("the reading is not shown: %v", tt.Texts())
+	}
+}
+
+func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
+	a, published, _ := companionsApp(t, func() (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(companionReport)}, nil
+	})
+	tt := ui.NewTester(a.ManagementView, 1400, 900)
+	tt.Frame()
+	readCompanionsPage(t, a, tt, published)
 	for _, want := range []string{
 		"/home/you/code/main-app", "main <you@example.com>", a.text("companionSourceKae"), a.text("companionSourceOther"),
 		a.text("companionSourceUnset"), "main <you@example.com>", fmt.Sprintf(a.text("companionBound"), "side"),
@@ -127,26 +168,51 @@ func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
 	}
 }
 
+// The committer gets its own line only when it reads differently from the
+// author; a value from another file alone does not count.
+func TestCompanionsCommitterOnlyWhenShownDifferently(t *testing.T) {
+	report := `{"schema_version":1,"bound_directories":[
+{"directory":"/home/you/code/main-app","profile":"main","mise":"applied","git":{"state":"read",
+ "author":{"name":{"value":"main","source":"other","file":"/home/you/work.gitconfig"},"email":{"value":"you@example.com","source":"other","file":"/home/you/work.gitconfig"}},
+ "committer":{"name":{"value":"main","source":"other","file":"/home/you/.gitconfig"},"email":{"value":"you@example.com","source":"other","file":"/home/you/.gitconfig"}}},
+ "gh":{"login":{"source":"unset"}}}]}`
+	a, published, _ := companionsApp(t, func() (runner.ReadResult, error) {
+		return runner.ReadResult{Stdout: []byte(report)}, nil
+	})
+	tt := ui.NewTester(a.ManagementView, 1400, 900)
+	tt.Frame()
+	readCompanionsPage(t, a, tt, published)
+	for _, text := range tt.Texts() {
+		if strings.HasPrefix(text, a.text("companionCommitter")) {
+			t.Fatalf("a committer that reads the same got a line: %v", tt.Texts())
+		}
+	}
+	if !tt.HasText("main <you@example.com>") {
+		t.Fatalf("no author: %v", tt.Texts())
+	}
+}
+
 func TestCompanionsNeedACLIThatShowsThem(t *testing.T) {
 	a, published, _ := companionsApp(t, func() (runner.ReadResult, error) {
 		return runner.ReadResult{ExitCode: 64}, fmt.Errorf("usage")
 	})
 	tt := ui.NewTester(a.ManagementView, 820, 900)
-	settle(t, tt, published)
+	tt.Frame()
+	readCompanionsPage(t, a, tt, published)
 	if !tt.HasText(a.text("companionsNeedNewerCLI")) {
 		t.Fatalf("an old CLI does not ask for an update: %v", tt.Texts())
 	}
 }
 
 // TestCompanionsPageRenders draws the page in both languages at 360, 820 and
-// 1400 points, closed and with the sources open, and writes the images to
-// $KAE_COMPANIONS_RENDER_DIR when it is set.
+// 1400 points, unread, and read with the sources closed and open, and writes
+// the images to $KAE_COMPANIONS_RENDER_DIR when it is set.
 func TestCompanionsPageRenders(t *testing.T) {
 	dir := os.Getenv("KAE_COMPANIONS_RENDER_DIR")
 	for _, language := range []string{"en", "ja"} {
 		for _, width := range []int{360, 820, 1400} {
-			for _, open := range []bool{false, true} {
-				name := fmt.Sprintf("companions-%s-%d-sources-%v", language, width, open)
+			for _, state := range []string{"unread", "sources-false", "sources-true"} {
+				name := fmt.Sprintf("companions-%s-%d-%s", language, width, state)
 				t.Run(name, func(t *testing.T) {
 					a, published, _ := companionsApp(t, func() (runner.ReadResult, error) {
 						return runner.ReadResult{Stdout: []byte(companionReport)}, nil
@@ -154,8 +220,11 @@ func TestCompanionsPageRenders(t *testing.T) {
 					a.Japanese = language == "ja"
 					tt := ui.NewTester(a.ManagementView, width, 1000)
 					tt.SetLocale(language)
-					settle(t, tt, published)
-					a.companionsReading.sourcesOpen = open
+					tt.Frame()
+					if state != "unread" {
+						readCompanionsPage(t, a, tt, published)
+					}
+					a.companionsReading.sourcesOpen = state == "sources-true"
 					tt.Frame()
 					if !tt.HasText(a.text("companionsTitle")) {
 						t.Fatalf("no Companions panel: %v", tt.Texts())

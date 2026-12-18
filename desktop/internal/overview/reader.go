@@ -80,10 +80,15 @@ func absolutePath(path string) bool {
 }
 
 func (r *Reader) read(ctx context.Context, dir string, args ...string) (runner.ReadResult, error) {
+	return r.readRequest(ctx, runner.ReadRequest{Binary: r.binary, Dir: dir, Args: args})
+}
+
+// readRequest is read for a request that sets more than its argv.
+func (r *Reader) readRequest(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 	if ctx.Err() != nil {
 		return runner.ReadResult{}, errRead
 	}
-	result, err := r.run(ctx, runner.ReadRequest{Binary: r.binary, Dir: dir, Args: args})
+	result, err := r.run(ctx, request)
 	if ctx.Err() != nil || err != nil || result.ExitCode != 0 || len(result.Stdout) > 1<<20 {
 		return runner.ReadResult{ExitCode: result.ExitCode}, errRead
 	}

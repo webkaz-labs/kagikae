@@ -35,6 +35,13 @@ type companionPerson struct {
 	Email companionValue `json:"email"`
 }
 
+// shownAs reports whether p prints the same as q: the same values, sources and
+// bound values. Where they come from may differ.
+func (p companionPerson) shownAs(q companionPerson) bool {
+	shown := func(v companionValue) [3]string { return [3]string{v.Value, string(v.Source), v.Bound} }
+	return shown(p.Name) == shown(q.Name) && shown(p.Email) == shown(q.Email)
+}
+
 type companionShowGit struct {
 	State     constants.CompanionGitState `json:"state"`
 	Author    companionPerson             `json:"author"`
@@ -65,7 +72,8 @@ const companionShowWorkers = 4
 
 // companionShowDeadline bounds the whole judgment; a directory not finished by
 // then is reported failed, so a caller that waits a minute still gets the rest.
-const companionShowDeadline = 45 * time.Second
+// A variable so a test can shorten it.
+var companionShowDeadline = 45 * time.Second
 
 func runCompanionShow(ctx context.Context, app *App, opts commonOpts) int {
 	// An interrupt ends the mise and git runs, and the programs they started.
@@ -267,7 +275,7 @@ func printCompanionShow(app *App, report *companionShowReport) {
 			reportf("  mise env failed here, so this is judged without mise")
 		}
 		reportf("  git  %s", companionGitLine(dir.Git.State, dir.Git.Author))
-		if dir.Git.Committer != dir.Git.Author {
+		if !dir.Git.Committer.shownAs(dir.Git.Author) {
 			reportf("       committer: %s", companionGitLine(dir.Git.State, dir.Git.Committer))
 		}
 		reportf("  gh   %s", companionValueLine(dir.GH.Login, l10n.Sprintf("login unknown")))

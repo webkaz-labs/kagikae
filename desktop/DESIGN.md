@@ -44,6 +44,7 @@ the text color, read by assistive technology as the text "kagikae". Its
 letters are hand-drawn paths, not font glyphs, so no font licence applies.
 Below Retina scale the K is drawn without the ring's hole, which would blur.
 The wordmark fits the header's height, so the header actions keep their place.
+It keeps one size and does not follow the text scale, as a logo does.
 
 - Read the account name, current usage and the next reset in the same scan.
   Keep the active-account mark in the switch action's slot. Give account names

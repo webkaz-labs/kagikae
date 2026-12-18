@@ -1079,13 +1079,13 @@ clock/HTTP checks.
 Requested by the operator on 2026-12-17
 ([approval](#approval--project-folder-in-desktop-2026-12-17)). The CLI previews and
 applies a first binding: `kae pin --dry-run [-s|-i] <profile>` and its guarded apply
-([CLI.md](CLI.md) § kae pin and mise init Semantics). Open: offer it in the Project page
-for a folder with no record, as
-[approved](#approval--create-a-binding-from-desktop-2026-12-18): choose a profile and
-shared or isolated with shared selected first, show per tool what the binding replaces and
-what stays on the binding above,
-and name the `mise trust` step. The profile is chosen from the list the Profiles page reads
-([approval](#approval--profiles-in-desktop-2026-12-18)).
+([CLI.md](CLI.md) § kae pin and mise init Semantics). The Project page offers it for a
+folder with no record, as
+[approved](#approval--create-a-binding-from-desktop-2026-12-18)
+([desktop/DESIGN.md](../desktop/DESIGN.md) § Operation navigation and feedback). Open: a
+check in the real app with the installed CLI: binding a folder chosen in the folder
+dialog, under a binding above and outside a Git repository, the `mise trust` step and the
+reread that shows the folder as bound.
 
 ### Native usability follow-up
 

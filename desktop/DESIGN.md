@@ -1220,8 +1220,30 @@ binding and the file system confirms that both paths are one folder (`/tmp` and
 `/private/tmp`, a symlink), the record is used: the field changes to the recorded
 path, a line names the chosen one, and reads and rebinds run in the recorded path.
 A directory that is missing, is not a folder or cannot be opened is named as such;
-the bindings table stays. Creating a binding from this page is not offered
-([ROADMAP](../docs/ROADMAP.md#create-a-binding-from-desktop)).
+the bindings table stays.
+
+A folder with no binding of its own can be bound from this page, as
+[approved](../docs/ROADMAP.md#approval--create-a-binding-from-desktop-2026-12-18).
+Below the per-tool lines, 「このフォルダを固定する」 (Bind this folder) opens a form with one
+profile, chosen from the list the Profiles page reads (read again when the form opens),
+and the mode, 「共有」 (Shared) or 「独立」 (Isolated), with Shared selected each time; the
+tree mode is not offered. 「確認する」 (Check) runs
+[`kae pin --dry-run --json -s|-i <profile>`](../docs/CLI.md#kae-pin---dry-run---json--s-i-profile)
+in the folder. The confirmation shows the folder's absolute path, the profile and mode;
+per tool what applies now and after, a tool that stays on the binding above and one the
+mode does not bind each named as such; the binding above; the companion variables it
+keeps setting; every path the apply writes; where Git records the exclusion; that open
+sessions keep their environment; and that mise may ask for `mise trust` in the folder.
+Changing the folder, the profile or the mode, or reading the bindings or the profiles
+again, discards the plan. 「固定する」 (Bind) runs
+`kae pin --json --expect-plan <digest> -s|-i <profile>` in the folder with the plan's
+digest, under the operation guard and collection pause of a rebind. A refusal returns
+to the form with its reason and asks for a new check; `not_bound` says the folder was not
+bound and that a new check comes first; `indeterminate` says the result is unknown. After
+the apply the page reads the bindings again and says 「固定済み」 (Bound) only once that
+reading lists the folder with the profile and mode; a reading without it says so. A CLI
+whose preview answers with a usage error (`64`) is named as needing an update. Desktop
+writes no configuration or binding file itself.
 
 For the selected directory, a bound account present in the loaded account list
 opens Account for the exact tool and account. Back returns to Project and

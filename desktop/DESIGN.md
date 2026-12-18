@@ -862,7 +862,8 @@ Acceptance checks:
   deeper tone for content and a restrained divider. Keep the depth difference
   subtle in Dark appearance so the content stays readable. Glass backgrounds show
   through the content with a lighter tint on grouped cards. On macOS, inset
-  the header around the standard window controls and make its free space draggable. Keep
+  the header around the standard window controls and make its free space draggable;
+  the header row's vertical centre is the controls' centre (Height/2 of the title bar). Keep
   content and provider icons readable across solid and translucent appearances.
 - Startup creates a tray icon without opening a panel. Demo startup does not
   read the CLI or collection preference. An explicit CLI binary starts the owned

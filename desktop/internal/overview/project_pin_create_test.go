@@ -176,11 +176,10 @@ func TestPinCreateChecksThenBindsWithTheReviewedDigest(t *testing.T) {
 	}
 	gitShown := fmt.Sprintf(p.text("pinCreateGitWill"), "~/repo/.git/info/exclude")
 	_, gitFull := p.pinCreateGitLine("/fixture/repo/.git/info/exclude")
-	if !tt.HasText(gitShown) {
-		t.Fatalf("Git exclusion not shown as %q: %q", gitShown, tt.Texts())
-	}
-	if line, ok := tt.Access(gitFull); !ok || line.Description != "/fixture/repo/.git/info/exclude" {
-		t.Fatalf("Git exclusion named %+v", line)
+	assertShownAndSpokenOnce(t, tt, gitShown, gitFull, "/fixture/repo/.git/info/exclude")
+	// The chosen folder is the one kae records, so no line names another spelling.
+	if recordedShown, recordedFull := p.pinCreateRecordedLine(p.Project, p.Project); tt.HasText(recordedShown) || hasAccessName(tt, recordedFull) {
+		t.Fatalf("a recorded-path line for the same spelling: %q", tt.Texts())
 	}
 	// The review leads with what changes; the paths kae writes open on demand.
 	if tt.HasText(p.text("pinCreateWrite:record")) {
@@ -489,18 +488,41 @@ func TestPinCreateUnderAnotherSpellingOfTheFolder(t *testing.T) {
 	// The line shows both paths from the home; its name and tooltip keep the
 	// absolute paths.
 	shown := fmt.Sprintf(p.text("pinCreateRecordedPath"), filepath.Join("~", "alias"), filepath.Join("~", "side-project"))
-	if !tt.HasText(shown) {
-		t.Fatalf("the recorded path is not shown as %q: %q", shown, tt.Texts())
-	}
-	if line, ok := tt.Access(fmt.Sprintf(p.text("pinCreateRecordedPath"), link, project)); !ok || line.Description != project {
-		t.Fatalf("the recorded path is named %+v", line)
-	}
+	assertShownAndSpokenOnce(t, tt, shown, fmt.Sprintf(p.text("pinCreateRecordedPath"), link, project), project)
 	p.applyPinCreate()
 	p.settle(t, tt)
 	p.settle(t, tt)
 	if p.Project != project || p.pinCreate.readback != pinCreateReadBound || p.management.exactBinding(project) == nil {
 		t.Fatalf("the folder chosen as %s was not shown bound under %s: %s %q", link, project, p.Project, p.pinCreate.readback)
 	}
+}
+
+// assertShownAndSpokenOnce checks a line that shows shown while assistive
+// technology reads full, with tooltip, from one element alone.
+func assertShownAndSpokenOnce(t *testing.T, tt *ui.Tester, shown, full, tooltip string) {
+	t.Helper()
+	if !tt.HasText(shown) {
+		t.Fatalf("%q is not shown: %q", shown, tt.Texts())
+	}
+	spoken := 0
+	for _, info := range tt.AccessAll() {
+		switch info.Name {
+		case full:
+			spoken++
+			if info.Description != tooltip {
+				t.Fatalf("%q has the tooltip %q, want %q", full, info.Description, tooltip)
+			}
+		case shown:
+			t.Fatalf("%q is read besides %q", shown, full)
+		}
+	}
+	if spoken != 1 {
+		t.Fatalf("%q is read %d times", full, spoken)
+	}
+}
+
+func hasAccessName(tt *ui.Tester, name string) bool {
+	return slices.ContainsFunc(tt.AccessAll(), func(info ui.AccessInfo) bool { return info.Name == name })
 }
 
 // TestProjectWritesPauseCollection checks that both guarded project writes,

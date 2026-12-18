@@ -793,6 +793,10 @@ func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 			if !ok || name.Bounds.W > cap+.5 {
 				t.Fatalf("name field %+v, cap %v", name, cap)
 			}
+			// The grid starts where the name field does.
+			if d := lefts[0] - name.Bounds.X; d > .5 || d < -.5 {
+				t.Fatalf("first column starts at %v, the name field at %v", lefts[0], name.Bounds.X)
+			}
 			// main and side are listed, so the example is alt.
 			if name.Placeholder != "alt" {
 				t.Fatalf("name example %q", name.Placeholder)

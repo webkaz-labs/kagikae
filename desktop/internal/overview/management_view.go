@@ -131,6 +131,7 @@ var managementSections = [...]struct {
 	{managementAccount, "managementAccount", "manage"},
 	{managementProfiles, "managementProfiles", "profile"},
 	{managementProject, "managementProject", "folder"},
+	{managementCompanions, "managementCompanions", "key"},
 	{managementSessions, "managementSessions", "sessions"},
 	{managementSettings, "managementSettings", "settings"},
 }

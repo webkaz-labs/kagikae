@@ -2392,7 +2392,7 @@ Decided in [Approval — profiles in Desktop (2026-12-18)](../docs/ROADMAP.md#ap
 
 Decided in [Approval — companion identity view (2026-12-18)](../docs/ROADMAP.md#approval--companion-identity-view-2026-12-18).
 
-- The Companions page (周辺ツール), after Profiles in the sidebar, only shows. It reads
+- The Companions page (周辺ツール), after Project in the sidebar, only shows. It reads
   [`kae companion show --json`](../docs/CLI.md#kae-companion-semantics) on entering
   the page and on its reread action, never on a timer, and offers no change: no add,
   remove or token input. A CLI that answers the read with a usage error (`64`) is

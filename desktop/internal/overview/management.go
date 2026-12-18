@@ -72,6 +72,7 @@ const (
 	managementSessions
 	managementSettings
 	managementProfiles
+	managementCompanions
 )
 
 func (a *App) setManagementSection(section managementSection) {
@@ -99,6 +100,11 @@ func (a *App) setManagementSection(section managementSection) {
 	}
 	if section == managementProfiles {
 		a.profilesReading.stale = true
+	}
+	if section == managementCompanions {
+		a.companionsReading.stale = true
+	} else {
+		a.cancelCompanionsRead()
 	}
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
@@ -903,6 +909,8 @@ func (a *App) ManagementView(c *ui.Context) {
 						a.managementSettingsView(c)
 					case managementProfiles:
 						a.managementProfilesView(c)
+					case managementCompanions:
+						a.managementCompanionsView(c)
 					}
 				})
 			})
@@ -950,6 +958,8 @@ func (a *App) refreshManagementTab(c *ui.Context) {
 		a.readVisibleManagement(c, true)
 	case managementProfiles:
 		a.readProfiles()
+	case managementCompanions:
+		a.readCompanions()
 	}
 }
 

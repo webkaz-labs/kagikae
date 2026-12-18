@@ -227,9 +227,11 @@ type App struct {
 	managementRevalidate         bool
 	// profilesReading, profileEdit and profileOperation are the Profiles
 	// page's list, open form and change (profiles.go).
-	profilesReading              profilesReading
-	profileEdit                  *profileEditor
-	profileOperation             *profileOperation
+	profilesReading  profilesReading
+	profileEdit      *profileEditor
+	profileOperation *profileOperation
+	// companionsReading is the Companions page's reading (companions.go).
+	companionsReading            companionsReading
 	managementProjectEditing     bool
 	sessions                     *sessionReport
 	adoption                     claudeSessionsReading

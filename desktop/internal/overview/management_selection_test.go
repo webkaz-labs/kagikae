@@ -845,6 +845,7 @@ func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
 			}{
 				{tc.next, managementProfiles, "managementProfiles"},
 				{tc.next, managementProject, "managementProject"},
+				{tc.next, managementCompanions, "managementCompanions"},
 				{tc.next, managementSessions, "managementSessions"},
 				{ui.KeyEnd, managementSettings, "managementSettings"},
 				{ui.KeyHome, managementAccount, "managementAccount"},

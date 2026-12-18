@@ -2388,6 +2388,35 @@ Decided in [Approval — profiles in Desktop (2026-12-18)](../docs/ROADMAP.md#ap
   table that stacks its rows as cards in a narrow window or with larger text; row
   actions keep their words.
 
+### Companions in management
+
+Decided in [Approval — companion identity view (2026-12-18)](../docs/ROADMAP.md#approval--companion-identity-view-2026-12-18).
+
+- The Companions page (周辺ツール), after Profiles in the sidebar, only shows. It reads
+  [`kae companion show --json`](../docs/CLI.md#kae-companion-semantics) on entering
+  the page and on its reread action, never on a timer, and offers no change: no add,
+  remove or token input. A CLI that answers the read with a usage error (`64`) is
+  named as needing an update. The demo shows fictional directories.
+- One entry per bound directory. In a wide window it is one table row: the folder
+  (a path under the home as `~/…`, the absolute path in the tooltip) with its
+  profile beneath it, git, and gh. In a narrow window or with larger text the row
+  stacks as a card of two or three lines: the folder and profile, then git and gh.
+- git shows `name <email>` of the author; gh shows the login. Each value is followed
+  by its source as a short word: 「kae の周辺ツール」 (kae companion), 「kae 以外」
+  (Not kae) or 「未設定」 (Not set). A gh token whose login kae cannot know without a
+  network call shows 「ログイン不明」 (Login unknown) as the value. When the profile
+  binds a different value, a muted line beneath says what kae sets
+  (「kae の設定: main」, kae sets: main). A committer that differs from the author adds
+  one line for it.
+- A directory judged without mise says why beside its folder in one word —
+  「mise 未信頼」 (mise untrusted), 「mise なし」 (No mise) or 「mise 読み取り失敗」
+  (mise failed) — with a sentence in its tooltip and accessible description that a kae
+  binding there is not in effect.
+- Where each value comes from (the variable and the file) sits under one closed
+  disclosure below the list, 「詳細: 設定元」 (Details: sources), one line per value.
+- The source words keep their meaning across pages: kae's binding, anything kae does
+  not write, nothing. The page does not judge which is right.
+
 ## Activity timeline and summaries
 
 The [activity timeline work](../docs/ROADMAP.md#activity-timeline-and-local-summaries)

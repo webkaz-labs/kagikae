@@ -1627,6 +1627,16 @@ offered.
 **Approved (2026-12-18):** a folder where a binding above applies can get its own binding;
 the confirmation shows which tools the new one replaces and which stay on the binding above.
 
+### Approval — companion identity view (2026-12-18)
+
+**Approved (2026-12-18):** the companion screen starts as a view only: it adds, removes
+and takes no token. For each bound directory it shows the git name and email and the gh
+account that take effect there, each with where it comes from: kae's companion binding,
+something other than kae (an environment variable or git configuration kae does not
+write, such as a dotfiles mise config that sets `GH_CONFIG_DIR` and `GIT_AUTHOR_*` under a
+directory tree), or not set. It follows the management decisions of the same day: the
+points first, controls as wide as their content, details closed.
+
 ### Approval — profiles in Desktop (2026-12-18)
 
 **Approved (2026-12-18):** binding a folder from the Project page means choosing one

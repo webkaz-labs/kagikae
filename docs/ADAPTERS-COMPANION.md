@@ -77,6 +77,66 @@ git-config file). When the new account set matches no named profile (an ad-hoc
 re-bind, `KAE_PROFILE` empty) the companion bindings are cleared, so a stale
 identity never lingers behind a one-tool re-bind.
 
+## Effective identity (`kae companion show`)
+
+`kae companion show` reports, for every bound directory, the git commit identity and
+the GitHub CLI login that take effect there and where each comes from. It only
+reads: it writes no config, state, fragment, git config or gh config, makes no
+network call, and reads no token.
+
+**The environment it judges** is the one mise gives the directory: kae runs
+`mise env --json-extended` there with `MISE_OFFLINE=1`, which evaluates the kae
+fragment and every other mise config that applies there (an ancestor's
+`mise.toml`, the global config) and names the file that set each variable. The
+variables that pick an identity are removed from what mise and git inherit from
+kae — every `GIT_*` and `GH_*` variable, `GITHUB_TOKEN`, `EMAIL` and mise's
+activation state (`__MISE_*`) — because the shell kae runs in carries the values of
+its own directory, not of the one being judged. The report therefore describes a
+shell in which only mise sets them: a variable a shell startup file exports
+outside mise is not seen, and Desktop, which has no shell environment, gets the
+same answer as the CLI.
+
+During that evaluation kae's token helper (`__companion-token`) runs with
+`KAE_COMPANION_TOKEN_WITHHOLD=1`, prints nothing and opens no secret backend, so
+kae learns that its token variable is set and which file sets it, never the
+token. The templates of other mise configs are evaluated as a shell's `cd` would
+evaluate them; kae keeps every variable's name and file, and the value only of
+`GIT_*`, `EMAIL`, `GH_CONFIG_DIR` and `XDG_CONFIG_HOME`, dropping the rest as
+it decodes.
+
+| `mise` | Meaning |
+|--------|---------|
+| `applied` | `mise env` was read; its variables are part of the judgment |
+| `untrusted` | a config that applies there is not trusted (`mise trust --show` says `untrusted` after `mise env` failed). Judged without mise, as a shell whose mise refuses the directory sees it, so a kae binding there is not in effect |
+| `missing` | mise is not on PATH; judged without mise |
+| `failed` | `mise env` failed for another reason or took longer than 10 seconds; judged without mise |
+
+**git.** Author and committer are resolved in git's order: the `GIT_AUTHOR_*` or
+`GIT_COMMITTER_*` variable, then `author.*` or `committer.*`, then `user.*` as
+`git config --show-origin -z --get-regexp` reads them in the directory with the
+variables mise set (the last occurrence wins), then `EMAIL` for an email. A value
+git would only guess from the host is reported unset. Without git on PATH the git
+part says so instead.
+
+**gh.** `github.com` only. A token variable wins (`GH_TOKEN`, else
+`GITHUB_TOKEN`): set by a kae fragment, the login is the gh companion's recorded
+`expected_login` (absent when none is recorded); set by anything else, the login
+is unknown, since learning it needs a network call. Without one, gh's config
+directory decides (`GH_CONFIG_DIR`, then `$XDG_CONFIG_HOME/gh`, then
+`%AppData%\GitHub CLI` on Windows, then `~/.config/gh`): the `user` of the
+`github.com` entry of its `hosts.yml` is the active login. The reader keeps that
+one field and nothing else of the file.
+
+| Source | Meaning |
+|--------|---------|
+| `kae` | kae's companion binding supplies the value: a kae fragment sets the variable, or git reads the value from kae's generated config (`DataDir/companion/<profile>/git/config`) |
+| `other` | something kae does not write supplies it: another mise config's variable, the user's git config (including `~/.gitconfig` reached through kae's `[include]`), gh's own config |
+| `unset` | nothing supplies it |
+
+When the directory's profile binds the value (git `name`/`email`, gh
+`expected_login`), the report carries that as well, so a binding another source
+overrides shows both.
+
 ## git (`git-config`)
 
 ### Switched

@@ -304,6 +304,17 @@ records contain no prompts, credentials, environment values or socket paths.
   call. The live value it reads back is sanitized (control characters dropped,
   length-capped) before it reaches doctor output, so a hostile repo-local
   `.git/config` cannot inject terminal escapes.
+- `kae companion show` runs `mise env --json-extended` (and, after it fails,
+  `mise trust --show`) and `git config --show-origin -z --get-regexp` in each
+  bound directory through `internal/runner` (argv arrays, no shell), with
+  `MISE_OFFLINE=1` and a 10-second deadline per directory. kae's own token helper
+  runs with `KAE_COMPANION_TOKEN_WITHHOLD=1` under it, prints nothing and opens no
+  secret backend. Other mise configs' templates run as they would on a shell's
+  `cd`; kae keeps only variable names, their files and the non-secret identity
+  values ([ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md) § Effective identity
+  (`kae companion show`)), and from gh's `hosts.yml` only the active `user`.
+  Identity values it prints are sanitized like `companion_drift`'s, and a test pins
+  that a token that reaches the decoder appears in no output.
 - The `identity_drift` doctor check compares the stored identity payload against
   the live one. It is **offline** — a comparison of state already on the
   machine, no probe and no network call — so nothing about the login is

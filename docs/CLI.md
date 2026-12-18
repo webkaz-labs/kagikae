@@ -6081,6 +6081,17 @@ carries no companions, since it has no single profile.
   a removed token knob's secret is deleted from the backend.
 - **list**: shows knob names with non-secret values inline and token knobs as
   `(secret)`; token values are never printed.
+- **show**: for every bound directory (the directories `kae ls --pins` lists), the
+  git author and committer and the gh login that take effect there, each with its
+  source — `kae` (the companion binding), `other` (anything kae does not write) or
+  `unset` — and the value the profile binds when another source overrides it. It
+  runs `mise env` and `git config` in each directory, offline, reads no token and
+  writes nothing; how it judges, and what it does when mise is missing or a
+  config is untrusted, is
+  [ADAPTERS-COMPANION.md § Effective identity](ADAPTERS-COMPANION.md#effective-identity-kae-companion-show).
+  The human report gives each directory a title line (the directory and its
+  profile) and one line each for git and gh with the source word; a directory
+  judged without mise says why on its title line.
 
 `kae doctor` reports companion binding health on the unfiltered report: a bound
 token knob with no stored secret (`companion_missing` — the binding would fail

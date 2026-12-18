@@ -1096,7 +1096,8 @@ by [../scripts/smoke-env.sh](../scripts/smoke-env.sh).
 On macOS, the speech bubble beside a codex account opens that account's own ChatGPT app, and
 **Shared ChatGPT** in the codex heading opens the one that goes with account switching. A press
 on an open app brings it to the front; a window that is closed or minimized to the Dock can
-stay hidden then. **(unconfirmed)** means that kae cannot tell which account the shared app
+stay hidden then. Closing the window does not quit the app: hover over an open app's control to see
+that **⌘Q in ChatGPT** quits it completely. **(unconfirmed)** means that kae cannot tell which account the shared app
 uses. If the app was open before kae changed the Codex login, quit it and press again. The other cases are in [docs/CLI.md](../docs/CLI.md#list-and-remove), and the commands,
 the limits and how to delete an app in its [kae app section](../docs/CLI.md#kae-app-semantics).
 
@@ -1708,6 +1709,7 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 macOS では、codex のアカウント名の右にある吹き出しを押すと、そのアカウント専用の ChatGPT アプリを開きます。
 codex の見出しにある「共通の ChatGPT」は、アカウントの切り替えに合わせて使うアプリを開きます。開いているアプリの
 吹き出しを押すと、そのアプリを前面に出します。閉じたウィンドウや Dock にしまったウィンドウは出ないことがあります。
+ウィンドウを閉じてもアプリは終了しません。開いているアプリの印にマウスを重ねると、「完全に閉じるには ChatGPT で ⌘Q を押します」と表示されます。
 「（未確認）」は、共通のアプリがどのアカウントを使っているかを
 kae が確かめられないという意味です。kae が Codex のログインを変える前から開いていたアプリなら、終了してから
 もう一度押してください。ほかの場合や、コマンドと制限、アプリの削除は

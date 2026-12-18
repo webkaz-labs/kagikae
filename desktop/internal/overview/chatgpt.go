@@ -444,7 +444,11 @@ func (a *App) chatGPTRowMark(c *ui.Context, row Account, control bool) {
 	if open {
 		verb = "chatGPTFrontOwn"
 	}
-	style(chatGPTInLine(c, a.chatGPTButton(c, row.key(), fmt.Sprintf(a.text(verb), row.Name), "", t.Space(2)))).Children(func() {
+	help := ""
+	if open {
+		help = a.text("chatGPTQuitHint")
+	}
+	style(chatGPTInLine(c, a.chatGPTButton(c, row.key(), fmt.Sprintf(a.text(verb), row.Name), help, t.Space(2)))).Children(func() {
 		ui.Row(c).FillHeight().AlignItems(ui.Center).Gap(t.Space(1)).Children(build)
 	})
 }
@@ -463,7 +467,11 @@ func (a *App) chatGPTHeading(c *ui.Context, ownLine bool) {
 		verb = "chatGPTFrontShared"
 	}
 	name := a.text("chatGPTShared") + who
-	button := a.chatGPTButton(c, chatGPTSharedKey, fmt.Sprintf(a.text(verb), name), a.text("chatGPTSharedHelp"), 0).
+	help := a.text("chatGPTSharedHelp")
+	if report.sharedOpen {
+		help += "\n" + a.text("chatGPTQuitHint")
+	}
+	button := a.chatGPTButton(c, chatGPTSharedKey, fmt.Sprintf(a.text(verb), name), help, 0).
 		MinWidth(0).Shrink(1).Padding(0, t.Space(1))
 	if ownLine {
 		button.MinHeight(chatGPTHit)

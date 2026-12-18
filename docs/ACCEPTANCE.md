@@ -3768,8 +3768,7 @@ A Japanese macOS build of `67535e3a` (kagikae v0.25.0) ran against the real CLI.
   selection applying now and the earlier working store coming back, five paths kae
   writes, no Git exclusion outside a repository, and the `mise trust` note. 「固定する」
   showed 「固定済み」 with the new row highlighted among two bindings; `kae unpin`
-  removed it. Right after binding, mise stopped with `not trusted` until `mise trust`
-  ran, as the note says.
+  removed it. Right after binding, mise stopped with `not trusted`, as the note says.
 - Profiles: the list showed main and side with Change, Make default and Delete. The
   creation form offered claude, codex, cursor and copilot; an empty name said
   「名前を入力してください」 and no account said 「アカウントを 1 つ以上選んでください」.

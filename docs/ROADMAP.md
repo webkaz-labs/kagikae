@@ -1099,7 +1099,7 @@ directory is on a disconnected network volume, and hiding or closing the window
 during the second in which that directory is checked. The real-app checks of binding a
 folder, the Profiles list and creation form up to its review, and the hover hint on
 quitting an open ChatGPT app are recorded in [ACCEPTANCE.md](ACCEPTANCE.md); applying a
-profile change, deletion or default from the Profiles page has no real-app check yet.
+profile creation, change, deletion or default from the Profiles page has no real-app check yet.
 
 Account detail layout (decided 2026-12-10; implement after the MyGo 1.0
 migration): replace the two detail paths (the inset account detail card and the

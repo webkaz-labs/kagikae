@@ -27,7 +27,7 @@ kae use [-s|-i] [-P <profile>]       # bare: resolve the profile and apply it id
                                      #   (--quiet suppresses success report; folds kae apply)
 kae use [-s|-i] <profile>            # switch every enabled tool now, global (alias: kae u)
 kae use [-s|-i] <tool> <account>     # switch one tool now, global
-kae approve claude [--cross-organization] [--dry-run] [--yes] [--json]
+kae approve claude [<from> <to>] [--cross-organization] [--dry-run] [--yes] [--json]
                                      # let Claude conversations move between registered accounts
 kae pin [-s|-i|-t] [<profile>]       # bind this directory (alias: kae p; default shared)
 kae pin <tool> <account>             # re-bind one tool in this directory (keeps its mode)
@@ -750,7 +750,8 @@ When at least one may stop, kae switches nothing and exits `10` with the reason
 `claude_account_choice`. The refusal covers the other tools of a profile too. It
 gives the count, each unapproved pair by label, and the command that writes their
 approvals: `kae approve claude`, with `--cross-organization` when a pair crosses
-organizations. That command covers every other pair of registered accounts too. An owner that is not a registered account has no such command.
+organizations. That command covers every other pair of registered accounts too;
+`kae approve claude <from> <to>` writes one pair only. An owner that is not a registered account has no such command.
 `--force` switches anyway and warns with the same count. `--yes` does not stand in
 for it, as it does not for `kae account rm --force`. With `-i` it is a usage error,
 because an isolated switch reaches none of these conversations.
@@ -836,8 +837,8 @@ crosses organizations.
 
 ## kae approve Semantics
 
-`kae approve claude [--cross-organization] [--dry-run] [--yes] [--json]` writes
-account-move approvals into the real home's `.claude.json` in the form Claude
+`kae approve claude [<from> <to>] [--cross-organization] [--dry-run] [--yes] [--json]`
+writes account-move approvals into the real home's `.claude.json` in the form Claude
 Code records when a person chooses not to be asked again for a pair
 ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions). An approval kae wrote
 for a pair in one organization let an open conversation continue under the
@@ -852,6 +853,18 @@ written by default; pairs across organizations only with
 `--cross-organization`, and they are marked on the confirmation screen. An
 account whose saved login names no organization forms no pair and is reported.
 Pairs the file already approves are left out.
+
+Naming two registered accounts, `kae approve claude <from> <to>`, plans only the
+directed pair from `<from>` to `<to>`; every array of the report holds that
+pair alone. The confirmation, `--dry-run`, `--yes` and `--json` work as for
+every pair. A pair the file already approves is reported under `approved`, and
+the command writes nothing and exits `0`. A pair across organizations without
+`--cross-organization` writes nothing and is a usage error `64` that names the
+flag, under `--dry-run` too. One account, more than two, or the same account
+twice is a usage error `64`. An account that is not registered is `7`
+(`not_found`). An account whose saved login names no organization, or two
+accounts with the same Claude login, is `10`. `kae ls` names this form below
+the counts beside switch candidates.
 
 `--dry-run` reports the plan and writes nothing; a file the write would refuse
 (below) is refused by the plan too. Without `--yes` a terminal

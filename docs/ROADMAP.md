@@ -1562,6 +1562,12 @@ it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding
     in Desktop.
 12. **Approved (2026-12-18):** the Native global switch candidates show the
     same per-candidate count as the other places of approval 3.
+13. **Approved (2026-12-18):** `kae approve claude <from> <to>` writes only the
+    one directed pair it names, with the same confirmation, `--dry-run`,
+    `--yes` and `--json`; a pair across organizations still needs
+    `--cross-organization` (approval 4). Without accounts the command still
+    covers every pair (approval 1). `kae ls` names this form beside the note
+    that the approvals command covers every other pair.
 
 ### Approval — Claude acknowledgements in shared-config launches (2026-12-18)
 

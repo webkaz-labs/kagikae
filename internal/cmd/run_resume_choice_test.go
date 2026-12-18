@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -206,7 +207,7 @@ func TestRunResumeChecksTheAccountChoiceBeforeLaunching(t *testing.T) {
 		stderr                      string
 	}{
 		{name: "another account stops", owner: "main", target: "alt", refused: true, stderr: "kae approve claude"},
-		{name: "--force resumes with a warning", owner: "main", target: "alt", opts: commonOpts{Force: true}, stderr: "may stop at Claude's account choice under claude/alt"},
+		{name: "--force resumes with a warning", owner: "main", target: "alt", answer: "y\n", opts: commonOpts{Force: true}, stderr: "may stop at Claude's account choice under claude/alt"},
 		{name: "the same account resumes", owner: "alt", target: "alt"},
 		{name: "an approved move resumes", owner: "alt", target: "main"},
 		{name: "an unknown owner warns and resumes", owner: "none", target: "alt", stderr: "could not check whether this conversation stops"},
@@ -234,6 +235,7 @@ func TestRunResumeChecksTheAccountChoiceBeforeLaunching(t *testing.T) {
 				app.openTerminal = func() (*textui.Terminal, bool) { return &textui.Terminal{}, true }
 				app.terminalIOForTest = bytes.NewBufferString(tc.answer)
 			}
+			keysBefore := approvalKeys(t, realConfig)
 			opts := tc.opts
 			if opts.Format == "" {
 				opts.Format = formatText
@@ -248,8 +250,14 @@ func TestRunResumeChecksTheAccountChoiceBeforeLaunching(t *testing.T) {
 			if got := strings.Contains(out, "approvals to write:\n  main -> alt\n"); got != tc.asked {
 				t.Errorf("asked = %t, want %t: %s", got, tc.asked, out)
 			}
-			if got := strings.Contains(readFile(t, realConfig), mainToAlt); got != tc.written {
-				t.Errorf("written = %t, want %t", got, tc.written)
+			var added []string
+			for key := range approvalKeys(t, realConfig) {
+				if !keysBefore[key] {
+					added = append(added, key)
+				}
+			}
+			if want := map[bool]string{true: mainToAlt}[tc.written]; strings.Join(added, " ") != want {
+				t.Errorf("approvals added = %q, want %q", added, want)
 			}
 			if !strings.Contains(stderr, tc.stderr) || tc.stderr == "" && !tc.refused && stderr != "" {
 				t.Errorf("stderr = %q, want %q", stderr, tc.stderr)
@@ -266,6 +274,22 @@ func TestRunResumeChecksTheAccountChoiceBeforeLaunching(t *testing.T) {
 			}
 		})
 	}
+}
+
+// approvalKeys is the set of account moves the .claude.json at path approves.
+func approvalKeys(t *testing.T, path string) map[string]bool {
+	t.Helper()
+	var config struct {
+		Approved map[string]bool `json:"approvedAccountMoves"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, path)), &config); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]bool{}
+	for key := range config.Approved {
+		keys[key] = true
+	}
+	return keys
 }
 
 // The launch makes the check before it prepares or starts anything.

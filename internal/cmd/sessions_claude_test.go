@@ -552,6 +552,11 @@ func TestSessionsClaudeMarksConversationsAtTheAccountChoice(t *testing.T) {
 	if got, want := reasons(), "session-0= session-1= session-2= session-3= session-4=account_choice session-5="; got != want {
 		t.Errorf("after the approval, reasons = %q, want %q", got, want)
 	}
+	// Approvals in a form kae does not know mark nothing.
+	writeFile(t, configFile, strings.Replace(readFile(t, configFile), ":true", ":false", 1))
+	if got, want := reasons(), "session-0= session-1= session-2= session-3= session-4= session-5="; got != want {
+		t.Errorf("with approvals in an unknown format, reasons = %q, want %q", got, want)
+	}
 	if len(backend.ops) != 0 {
 		t.Errorf("read the secret store: %v", backend.ops)
 	}

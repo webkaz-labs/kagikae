@@ -29,11 +29,15 @@ type showFake struct {
 	envs    map[string][]string
 	// untrusted is, per directory, a config mise refuses until it is ignored.
 	untrusted map[string]string
+	// mu guards envs: directories are judged concurrently.
+	mu sync.Mutex
 }
 
 func (f *showFake) Run(_ context.Context, req runner.Request) runner.Result {
 	key := req.Dir + " " + filepath.Base(req.Name) + " " + req.Args[0]
+	f.mu.Lock()
 	f.envs[key] = req.Env
+	f.mu.Unlock()
 	if path, ok := f.untrusted[req.Dir]; ok && key == req.Dir+" mise env" && !slices.ContainsFunc(req.Env, func(entry string) bool {
 		return strings.HasPrefix(entry, "MISE_IGNORED_CONFIG_PATHS=") && strings.Contains(entry, path)
 	}) {

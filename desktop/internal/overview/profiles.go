@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
@@ -139,6 +141,16 @@ type profilesReading struct {
 	stale bool
 }
 
+// ensureProfilesRead reads the profile list while a page that shows it is
+// visible and the list is missing or marked stale. The Profiles page and the
+// Project page's binding form read the same list.
+func (a *App) ensureProfilesRead(c *ui.Context) {
+	read := &a.profilesReading
+	if a.managementReadVisible(c) && read.cancel == nil && !a.profileBusy() && (read.stale || read.list == nil && !read.failed) {
+		a.readProfiles()
+	}
+}
+
 // readProfiles starts a read of the profile list unless one is running.
 func (a *App) readProfiles() {
 	read := &a.profilesReading
@@ -164,6 +176,8 @@ func (a *App) readProfiles() {
 			list.ObservedAt = observedAt
 			read.list, read.failed, read.unsupported = &list, false, false
 			a.reconcileProfileEditor()
+			// A binding plan was checked against the list read before.
+			a.invalidatePinCreatePlan()
 		})
 	}()
 }

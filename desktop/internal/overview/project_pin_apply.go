@@ -16,6 +16,7 @@ type projectPinOperation struct {
 
 func (a *App) mutationRunning() bool {
 	return a.switchApplying || a.pinOperation != nil || a.automaticRenewal.writing() || a.claudeRenewal.writing() || a.chromeMappingSaving() || a.profileApplyRunning() ||
+		a.pinCreate != nil && a.pinCreate.applying ||
 		(a.browserRelogin != nil && a.browserRelogin.cancel != nil)
 }
 
@@ -74,6 +75,28 @@ func (a *App) applyProjectPin() bool {
 	preview := a.pinPreview
 	operation := &projectPinOperation{target: preview.target, running: true}
 	a.pinOperation = operation
+	switcher := a.Switcher
+	var outcome pinApplyOutcome
+	a.startProjectWrite(func() {
+		outcome = switcher.applyPin(context.Background(), operation.target, preview.result)
+	}, func() {
+		operation.running = false
+		operation.outcome = outcome
+		a.pinOperation = nil
+		if a.pinResults == nil {
+			a.pinResults = make(map[string]*projectPinOperation)
+		}
+		a.pinResults[operation.target.directory] = operation
+	})
+	return true
+}
+
+// startProjectWrite runs a guarded project write: it stops the readers and
+// pauses collection, runs write off the main thread once the session reads and
+// the collector have stopped, then publishes done before collection resumes.
+// The caller marks its operation running first, so mutationRunning holds the
+// app's operation guard until done.
+func (a *App) startProjectWrite(write, done func()) {
 	a.invalidateSwitchPreview()
 	if a.CloseActivity != nil {
 		a.CloseActivity()
@@ -84,7 +107,7 @@ func (a *App) applyProjectPin() bool {
 	a.pinAccount = ""
 	previousCollectionState := a.collectionState
 	a.suspendCollection("switchPaused")
-	switcher, collector, sessionDone, publish := a.Switcher, a.Collector, a.sessionDone, a.Publish
+	collector, sessionDone, publish := a.Collector, a.sessionDone, a.Publish
 	go func() {
 		if sessionDone != nil {
 			<-sessionDone
@@ -92,18 +115,12 @@ func (a *App) applyProjectPin() bool {
 		if collector != nil {
 			collector.WaitStopped()
 		}
-		outcome := switcher.applyPin(context.Background(), operation.target, preview.result)
+		write()
 		publish(func() {
 			if a.closed {
 				return
 			}
-			operation.running = false
-			operation.outcome = outcome
-			a.pinOperation = nil
-			if a.pinResults == nil {
-				a.pinResults = make(map[string]*projectPinOperation)
-			}
-			a.pinResults[operation.target.directory] = operation
+			done()
 			if a.collectionEnabled && a.collectionState != "demo" {
 				a.StartCollection()
 			} else if a.collectionState == "switchPaused" {
@@ -111,7 +128,6 @@ func (a *App) applyProjectPin() bool {
 			}
 		})
 	}()
-	return true
 }
 
 func projectPinActivationKey(event ui.InputEvent) bool {

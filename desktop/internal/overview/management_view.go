@@ -932,12 +932,13 @@ func (a *App) managementProjectView(c *ui.Context) {
 		return
 	}
 	a.projectPinOutcomeView(c, read)
+	a.projectPinCreateStatus(c)
 	result := a.management
 	if result == nil {
 		result = a.managementSettingsReading
 	}
 	if result == nil {
-		if a.currentProjectPinOperation() == nil {
+		if a.currentProjectPinOperation() == nil && !a.pinCreate.forProject(a.Project) {
 			state := "notRead"
 			if a.managementLoading {
 				// The read control already reports the read as a status.
@@ -971,6 +972,7 @@ func (a *App) managementProjectView(c *ui.Context) {
 		}
 		if !retained {
 			a.projectFolderReading(c, result)
+			a.projectPinCreateView(c, result)
 		}
 		a.projectPinPreviewView(c)
 	}

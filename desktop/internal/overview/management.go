@@ -465,6 +465,11 @@ func (a *App) ShowManagementOperation() {
 		a.setProject(operation.target.directory)
 		return
 	}
+	if create := a.pinCreate; create != nil && create.applying {
+		a.setManagementSection(managementProject)
+		a.setProject(create.directory)
+		return
+	}
 	a.setManagementSection(managementAccount)
 	a.managementAccountDetail = true
 }

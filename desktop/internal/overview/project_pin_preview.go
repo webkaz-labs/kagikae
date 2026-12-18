@@ -37,6 +37,8 @@ func (a *App) focusProjectRead() {
 }
 
 func (a *App) DismissProjectPinPreview() bool {
+	// The same events make a first binding's plan stale.
+	a.invalidatePinCreatePlan()
 	hadReadFocusRing := a.pinReadFocusRing
 	a.pinReadFocusRing = false
 	if a.pinPreview == nil {

@@ -140,6 +140,7 @@ type App struct {
 	pinPreview                *projectPinPreview
 	pinOperation              *projectPinOperation
 	pinResults                map[string]*projectPinOperation
+	pinCreate                 *projectPinCreate
 	management                *managementResult
 	managementSettingsReading *managementResult
 	managementSection         managementSection
@@ -677,6 +678,7 @@ func (a *App) setProject(path string) {
 		a.Project = path
 		a.pinAccount = ""
 		a.projectFolder.notice, a.projectFolder.chosenAs = "", ""
+		a.dropPinCreateFor(path)
 	}
 }
 
@@ -794,6 +796,13 @@ func (a *App) startManagementRead(scope managementScope, automatic bool) {
 			}
 			if !automatic {
 				a.recordPinReadback(&result)
+			}
+			if !appReading {
+				if a.pinCreate != nil && a.pinCreate.plan != nil &&
+					(a.management == nil || result.PinsState != a.management.PinsState || !reflect.DeepEqual(result.Pins, a.management.Pins)) {
+					a.invalidatePinCreatePlan()
+				}
+				a.recordPinCreateReadback(&result)
 			}
 			if a.managementSection == managementProject && a.pinPreview != nil &&
 				(a.management == nil || result.PinsState != a.management.PinsState || !reflect.DeepEqual(result.Pins, a.management.Pins)) {

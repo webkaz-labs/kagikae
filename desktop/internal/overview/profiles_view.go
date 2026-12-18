@@ -39,10 +39,8 @@ func (a *App) managementProfilesView(c *ui.Context) {
 		managementEmptyState(c, a.text("managementUnconnected"))
 		return
 	}
+	a.ensureProfilesRead(c)
 	read := &a.profilesReading
-	if a.managementReadVisible(c) && read.cancel == nil && !a.profileBusy() && (read.stale || read.list == nil && !read.failed) {
-		a.readProfiles()
-	}
 	if a.profileEdit != nil {
 		a.profileEditorView(c, a.profileEdit)
 	}

@@ -33,6 +33,7 @@ func TestDecodeProfileList(t *testing.T) {
 		"second default":    `{"schema_version":1,"default_profile":"main","profiles":[{"name":"main","accounts":{},"default":true},{"name":"side","accounts":{},"default":true}]}`,
 		"missing default":   `{"schema_version":1,"default_profile":"main","profiles":[]}`,
 		"flag-like name":    `{"schema_version":1,"profiles":[{"name":"--force","accounts":{},"default":false}]}`,
+		"flag-like tool":    `{"schema_version":1,"profiles":[{"name":"main","accounts":{"-x":"main"},"default":false}]}`,
 		"flag-like account": `{"schema_version":1,"profiles":[{"name":"main","accounts":{"claude":"-x"},"default":false}]}`,
 		"duplicate":         `{"schema_version":1,"profiles":[{"name":"main","accounts":{},"default":false},{"name":"main","accounts":{},"default":false}]}`,
 	} {
@@ -51,8 +52,11 @@ func TestDecodeProfileList(t *testing.T) {
 type profileFake struct {
 	mu    sync.Mutex
 	calls []string
-	// reply answers a mutation's argv; nil answers with a plain success.
+	// reply answers a profile change's argv; nil answers with a plain success.
 	reply func(args []string) runner.ReadResult
+	// list answers kae profile list --json; "" answers with profileListJSON.
+	list     string
+	listExit int
 }
 
 func (f *profileFake) record(args []string) {
@@ -79,13 +83,31 @@ func (f *profileFake) answer(args []string) runner.ReadResult {
 	return profileReply(args, "")
 }
 
+func (f *profileFake) listing() runner.ReadResult {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.listExit != 0 {
+		return runner.ReadResult{ExitCode: f.listExit}
+	}
+	if f.list != "" {
+		return runner.ReadResult{Stdout: []byte(f.list)}
+	}
+	return runner.ReadResult{Stdout: []byte(profileListJSON)}
+}
+
 func (f *profileFake) set(reply func(args []string) runner.ReadResult) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reply = reply
 }
 
-// profileReply is a profile_report for args.
+func (f *profileFake) setList(list string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.list = list
+}
+
+// profileReply is a profile_report for args, with extra fields appended.
 func profileReply(args []string, extra string) runner.ReadResult {
 	dry := slices.Contains(args, "--dry-run")
 	body := fmt.Sprintf(`"schema_version":1,"ok":true,"dry_run":%v,"action":%q`, dry, args[1])
@@ -99,6 +121,11 @@ func profileReply(args []string, extra string) runner.ReadResult {
 	return runner.ReadResult{Stdout: []byte("{" + body + extra + "}")}
 }
 
+// replyWith answers every change with extra fields.
+func replyWith(extra string) func([]string) runner.ReadResult {
+	return func(args []string) runner.ReadResult { return profileReply(args, extra) }
+}
+
 func profilesApp(t *testing.T, fake *profileFake) (*App, chan func()) {
 	t.Helper()
 	a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
@@ -107,7 +134,7 @@ func profilesApp(t *testing.T, fake *profileFake) (*App, chan func()) {
 	})
 	a.Reader, _ = NewReader(a.Switcher.binary, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
 		fake.record(req.Args)
-		return runner.ReadResult{Stdout: []byte(profileListJSON)}, nil
+		return fake.listing(), nil
 	})
 	published := make(chan func(), 16)
 	a.Publish = func(fn func()) { published <- fn }
@@ -128,17 +155,112 @@ func settle(t *testing.T, tt *ui.Tester, published chan func()) {
 	}
 }
 
-func TestProfileEditIsCheckedThenAppliedThroughTheCLI(t *testing.T) {
+const listCall = "profile list --json"
+
+func TestProfileChangesAreCheckedThenAppliedThroughTheCLI(t *testing.T) {
+	bound := `,"bound_directories":[{"directory":"/code/main-app","mode":"isolated"}]`
+	for _, tc := range []struct {
+		name   string
+		start  func(a *App)
+		steps  []string
+		texts  []string
+		button string
+	}{
+		{
+			name: "change",
+			start: func(a *App) {
+				a.openProfileEditor(&a.profilesReading.list.Profiles[0])
+				a.profileEdit.choice["codex"] = "side"
+				a.profileEdit.choice["cursor"] = ""
+				a.checkProfileEdit()
+			},
+			// Sets come before unsets.
+			steps: []string{"profile set main codex side", "profile unset main cursor"},
+			texts: []string{
+				"Change profile main", "codex: main → side", "cursor: main → None", "/code/main-app", "kae pin -i main",
+				fmt.Sprintf(messages["profileBoundKeep"][0], "main"),
+			},
+			button: "Apply changes",
+		},
+		{
+			name: "create",
+			start: func(a *App) {
+				a.openProfileEditor(nil)
+				a.profileEdit.name = "alt"
+				a.profileEdit.choice["claude"] = "side"
+				a.checkProfileEdit()
+			},
+			steps:  []string{"profile set alt claude side"},
+			texts:  []string{"Create profile alt", "claude: None → side"},
+			button: "Create",
+		},
+		{
+			name:   "make default",
+			start:  func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[1]) },
+			steps:  []string{"profile default side"},
+			texts:  []string{"Make side the default profile", fmt.Sprintf(messages["profileDefaultEffect"][0], "side")},
+			button: "Make default",
+		},
+		{
+			name:   "clear default",
+			start:  func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[0]) },
+			steps:  []string{"profile default --clear"},
+			texts:  []string{"Clear the default profile (main)", messages["profileClearEffect"][0]},
+			button: "Clear default",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &profileFake{}
+			fake.set(replyWith(bound))
+			a, published := profilesApp(t, fake)
+			tt := ui.NewTester(a.ManagementView, 820, 900)
+			settle(t, tt, published)
+			if got := fake.taken(); !slices.Equal(got, []string{listCall}) {
+				t.Fatalf("opening Profiles ran %q", got)
+			}
+			tc.start(a)
+			settle(t, tt, published)
+			dry := []string{listCall}
+			for _, step := range tc.steps {
+				dry = append(dry, step+" --dry-run --json")
+			}
+			if got := fake.taken(); !slices.Equal(got, dry) {
+				t.Fatalf("checking ran %q, want %q", got, dry)
+			}
+			for _, want := range tc.texts {
+				if !tt.HasText(want) {
+					t.Fatalf("the review omits %q: %v", want, tt.Texts())
+				}
+			}
+			if err := tt.Click(tc.button); err != nil {
+				t.Fatal(err)
+			}
+			if !a.mutationRunning() {
+				t.Fatal("Apply must hold the app's mutation guard")
+			}
+			settle(t, tt, published)
+			if !tt.HasText(a.text("profileApplied")) || !tt.HasText(tc.texts[0]) || a.profileEdit != nil {
+				t.Fatalf("no applied outcome under the reviewed title: %v", tt.Texts())
+			}
+			settle(t, tt, published)
+			// Apply checks again, writes, then rereads the list.
+			want := append(slices.Clone(dry), tc.steps[0]+" --json")
+			for _, step := range tc.steps[1:] {
+				want = append(want, step+" --json")
+			}
+			want = append(want, listCall)
+			if got := fake.taken(); !slices.Equal(got, want) {
+				t.Fatalf("Apply ran %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestProfileListActionsOpenTheirReview(t *testing.T) {
 	fake := &profileFake{}
-	fake.set(func(args []string) runner.ReadResult {
-		return profileReply(args, `,"bound_directories":["/code/main-app"]`)
-	})
 	a, published := profilesApp(t, fake)
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	settle(t, tt, published)
-	if got := fake.taken(); !slices.Equal(got, []string{"profile list --json"}) {
-		t.Fatalf("opening Profiles ran %q", got)
-	}
 	for _, want := range []string{"main", "side", "Default", "claude / main", "codex / main", "cursor / main", "claude / side"} {
 		if !tt.HasText(want) {
 			t.Fatalf("the list omits %q: %v", want, tt.Texts())
@@ -151,52 +273,19 @@ func TestProfileEditIsCheckedThenAppliedThroughTheCLI(t *testing.T) {
 		t.Fatalf("Change did not open the form on main: %+v", a.profileEdit)
 	}
 	a.profileEdit.choice["codex"] = "side"
-	a.profileEdit.choice["cursor"] = ""
 	tt.Frame()
 	if err := tt.Click(a.text("profileCheck")); err != nil {
 		t.Fatal(err)
 	}
-	settle(t, tt, published)
-	// Sets come before unsets, and every step is a dry run before Apply.
-	if got := fake.taken(); !slices.Equal(got, []string{
-		"profile set main codex side --dry-run --json",
-		"profile unset main cursor --dry-run --json",
-	}) {
-		t.Fatalf("checking ran %q", got)
-	}
-	for _, want := range []string{
-		"Change profile main", "codex: main → side", "cursor: main → None", "/code/main-app",
-		fmt.Sprintf(a.text("profileBoundKeep"), "main", "main"),
-	} {
-		if !tt.HasText(want) {
-			t.Fatalf("the review omits %q: %v", want, tt.Texts())
-		}
-	}
-	if err := tt.Click(a.text("profileApply")); err != nil {
-		t.Fatal(err)
-	}
-	if !a.mutationRunning() {
-		t.Fatal("Apply must hold the app's mutation guard")
-	}
-	settle(t, tt, published)
-	if !tt.HasText(a.text("profileApplied")) || a.profileEdit != nil {
-		t.Fatalf("no applied outcome: %v", tt.Texts())
-	}
-	settle(t, tt, published)
-	if got := fake.taken(); !slices.Equal(got, []string{
-		"profile set main codex side --json",
-		"profile unset main cursor --json",
-		"profile list --json",
-	}) {
-		t.Fatalf("Apply ran %q, then a reread of the list", got)
+	if a.profileOperation == nil || a.profileOperation.state != profileChecking {
+		t.Fatal("Review change did not check the change")
 	}
 }
 
 func TestProfileRemoveOfTheDefaultShowsWhatTheCLIFound(t *testing.T) {
 	fake := &profileFake{}
-	fake.set(func(args []string) runner.ReadResult {
-		return profileReply(args, `,"cleared_default":true,"bound_directories":["/code/main-app"],"bound_directories_incomplete":true`)
-	})
+	fake.set(replyWith(`,"cleared_default":true,"removed_profile":true,"removed_companions":["git"],` +
+		`"bound_directories":[{"directory":"/code/main-app","mode":"isolated"}],"bound_directories_incomplete":true`))
 	a, published := profilesApp(t, fake)
 	a.Japanese = true
 	tt := ui.NewTester(a.ManagementView, 360, 1400)
@@ -206,17 +295,21 @@ func TestProfileRemoveOfTheDefaultShowsWhatTheCLIFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(t, tt, published)
-	if got := fake.taken(); !slices.Equal(got, []string{"profile rm main --force --dry-run --json"}) {
+	if got := fake.taken(); !slices.Equal(got, []string{listCall, "profile rm main --force --dry-run --json"}) {
 		t.Fatalf("checking the removal ran %q", got)
 	}
 	for _, want := range []string{
-		"プロファイル main を削除", "/code/main-app", a.text("profileBoundRemove"),
+		"プロファイル main を削除", "/code/main-app", "kae pin -i <profile>", a.text("profileBoundRemove"),
+		fmt.Sprintf(a.text("profileCompanionsRemoved"), "main", "git"),
 		fmt.Sprintf(a.text("profileBoundIncomplete"), "main"),
 		fmt.Sprintf(a.text("profileClearsDefault"), "main"), a.text("profileClearEffect"),
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("the review omits %q: %v", want, tt.Texts())
 		}
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "削除"); !ok {
+		t.Fatal("the removal's Apply is not named Delete")
 	}
 	assertWithinWidth(t, tt, 360)
 	tt.Key(0, ui.KeyEscape)
@@ -228,57 +321,235 @@ func TestProfileRemoveOfTheDefaultShowsWhatTheCLIFound(t *testing.T) {
 	}
 }
 
-func TestProfileChecksAndAppliesThatFailSayWhereTheyStopped(t *testing.T) {
+// TestProfileEditThatEmptiesTheProfileSaysItIsRemoved: an unset that the CLI
+// reports as removing the profile is reviewed as a removal.
+func TestProfileEditThatEmptiesTheProfileSaysItIsRemoved(t *testing.T) {
+	fake := &profileFake{}
+	fake.set(replyWith(`,"removed_profile":true,"cleared_default":true,"bound_directories":[{"directory":"/code/main-app","mode":"shared"}]`))
+	a, published := profilesApp(t, fake)
+	tt := ui.NewTester(a.ManagementView, 820, 1200)
+	settle(t, tt, published)
+	a.openProfileEditor(&a.profilesReading.list.Profiles[0])
+	a.profileEdit.choice["codex"] = ""
+	a.checkProfileEdit()
+	settle(t, tt, published)
+	for _, want := range []string{
+		fmt.Sprintf(a.text("profileRemovesProfile"), "main"), a.text("profileBoundRemove"), "kae pin <profile>",
+		fmt.Sprintf(a.text("profileClearsDefault"), "main"),
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("the review omits %q: %v", want, tt.Texts())
+		}
+	}
+}
+
+// TestProfileApplyChecksAgainLikeSwitchApply: Apply dry-runs the change
+// again and applies nothing when it no longer matches the review.
+func TestProfileApplyChecksAgainLikeSwitchApply(t *testing.T) {
+	fake := &profileFake{}
+	fake.set(replyWith(`,"bound_directories":[{"directory":"/code/main-app"}]`))
+	a, published := profilesApp(t, fake)
+	tt := ui.NewTester(a.ManagementView, 820, 1200)
+	settle(t, tt, published)
+	a.requestProfileRemove(a.profilesReading.list.Profiles[1])
+	settle(t, tt, published)
+	fake.taken()
+
+	fake.set(replyWith(`,"bound_directories":[{"directory":"/code/main-app"},{"directory":"/code/side-project"}]`))
+	a.applyProfileOperation()
+	settle(t, tt, published)
+	if got := fake.taken(); !slices.Equal(got, []string{listCall, "profile rm side --dry-run --json"}) {
+		t.Fatalf("a moved change ran %q", got)
+	}
+	if op := a.profileOperation; op == nil || op.state != profileReview || !op.changed ||
+		!tt.HasText(a.text("profileReviewChanged")) || !tt.HasText("/code/side-project") {
+		t.Fatalf("Apply did not return to the review with the new findings: %v", tt.Texts())
+	}
+	a.applyProfileOperation()
+	settle(t, tt, published)
+	settle(t, tt, published)
+	if got := fake.taken(); !slices.Equal(got, []string{listCall, "profile rm side --dry-run --json", "profile rm side --json", listCall}) {
+		t.Fatalf("the second Apply ran %q", got)
+	}
+
+	// A default that moved since the review is not cleared.
+	a.dismissProfileOperation()
+	a.requestProfileDefault(a.profilesReading.list.Profiles[0])
+	settle(t, tt, published)
+	fake.setList(strings.ReplaceAll(strings.ReplaceAll(profileListJSON, `"default_profile":"main"`, `"default_profile":"side"`),
+		`"default":true`, `"default":false`))
+	fake.setList(strings.Replace(fake.list, `"label":"Side","accounts":{"claude":"side"},"default":false`,
+		`"label":"Side","accounts":{"claude":"side"},"default":true`, 1))
+	fake.taken()
+	a.applyProfileOperation()
+	settle(t, tt, published)
+	if got := fake.taken(); !slices.Equal(got, []string{listCall}) || a.profileOperation.reason != "profileListChanged" {
+		t.Fatalf("clearing a moved default ran %q, reason %q", got, a.profileOperation.reason)
+	}
+}
+
+func TestProfileChecksThatFailSayWhy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reply  func([]string) runner.ReadResult
+		start  func(a *App)
+		reason string
+	}{
+		{"not found", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 7} }, nil, "profileRefusedMissing"},
+		{"lock busy", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 4} }, nil, "profileRefusedBusy"},
+		{"a write during the check", func(args []string) runner.ReadResult {
+			r := profileReply(args, "")
+			r.Stdout = []byte(strings.Replace(string(r.Stdout), `"dry_run":true`, `"dry_run":false`, 1))
+			return r
+		}, nil, "profileResultUnknown"},
+		{"another profile", func(args []string) runner.ReadResult {
+			args = slices.Clone(args)
+			args[2] = "alt"
+			return profileReply(args, "")
+		}, nil, "profileResultUnknown"},
+		{"a relative directory", replyWith(`,"bound_directories":[{"directory":"code/main-app"}]`), nil, "profileResultUnknown"},
+		{"an unknown mode", replyWith(`,"bound_directories":[{"directory":"/code/main-app","mode":"other"}]`), nil, "profileResultUnknown"},
+		{"a flag-like companion", replyWith(`,"removed_companions":["-x"]`), nil, "profileResultUnknown"},
+		{"a default that stays", func(args []string) runner.ReadResult {
+			r := profileReply(args, `,"default_profile":"main"`)
+			return r
+		}, func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[0]) }, "profileResultUnknown"},
+		{"another default", func(args []string) runner.ReadResult {
+			return profileReply([]string{"profile", "default", "main"}, "")
+		}, func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[1]) }, "profileResultUnknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &profileFake{}
+			a, published := profilesApp(t, fake)
+			tt := ui.NewTester(a.ManagementView, 820, 900)
+			settle(t, tt, published)
+			fake.set(tc.reply)
+			start := tc.start
+			if start == nil {
+				start = func(a *App) { a.requestProfileRemove(a.profilesReading.list.Profiles[1]) }
+			}
+			start(a)
+			settle(t, tt, published)
+			if op := a.profileOperation; op == nil || op.state != profileCheckFailed || op.reason != tc.reason {
+				t.Fatalf("operation %+v, want reason %q", op, tc.reason)
+			}
+			if !tt.HasText(a.text(tc.reason)) {
+				t.Fatalf("a refused check does not say why: %v", tt.Texts())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, a.text("profileDelete")); ok && a.profileOperation.state == profileReview {
+				t.Fatal("a refused check offers Apply")
+			}
+		})
+	}
+}
+
+func TestProfileAppliesThatStopSayWhereTheyStopped(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		exit  int
+		state string
+	}{
+		{"refused", 10, profileApplyStopped},
+		{"no exit observed", -1, profileApplyUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &profileFake{}
+			a, published := profilesApp(t, fake)
+			tt := ui.NewTester(a.ManagementView, 820, 900)
+			settle(t, tt, published)
+			a.openProfileEditor(&a.profilesReading.list.Profiles[0])
+			a.profileEdit.choice["codex"] = "side"
+			a.profileEdit.choice["cursor"] = ""
+			a.checkProfileEdit()
+			settle(t, tt, published)
+			fake.set(func(args []string) runner.ReadResult {
+				if args[1] == "unset" && !slices.Contains(args, "--dry-run") {
+					return runner.ReadResult{ExitCode: tc.exit}
+				}
+				return profileReply(args, "")
+			})
+			a.applyProfileOperation()
+			settle(t, tt, published)
+			if want := fmt.Sprintf(a.text("profileStopped"), 1, 2) + a.text(profileRefusalReason(tc.exit)); !tt.HasText(want) ||
+				a.profileOperation.state != tc.state {
+				t.Fatalf("a stopped Apply does not say how far it got: %v", tt.Texts())
+			}
+			if a.profileEdit == nil {
+				t.Fatal("a stopped Apply closed the form")
+			}
+		})
+	}
+}
+
+// TestProfileCreationThatStoppedBecomesAChange: the profile a stopped
+// creation made is in the reread list, so the form changes it.
+func TestProfileCreationThatStoppedBecomesAChange(t *testing.T) {
+	fake := &profileFake{}
+	a, published := profilesApp(t, fake)
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	settle(t, tt, published)
+	a.openProfileEditor(nil)
+	a.profileEdit.name = "alt"
+	a.profileEdit.choice["claude"] = "side"
+	a.profileEdit.choice["codex"] = "side"
+	a.checkProfileEdit()
+	settle(t, tt, published)
+	fake.set(func(args []string) runner.ReadResult {
+		if slices.Contains(args, "--dry-run") {
+			return profileReply(args, "")
+		}
+		if args[3] == "codex" {
+			return runner.ReadResult{ExitCode: 7}
+		}
+		// The first write made the profile.
+		fake.setList(strings.Replace(profileListJSON, `]}`, `,{"name":"alt","accounts":{"claude":"side"},"default":false}]}`, 1))
+		return profileReply(args, "")
+	})
+	a.applyProfileOperation()
+	settle(t, tt, published)
+	settle(t, tt, published)
+	edit := a.profileEdit
+	if edit == nil || edit.create || edit.original["claude"] != "side" || edit.choice["codex"] != "side" {
+		t.Fatalf("the form did not become a change of alt: %+v", edit)
+	}
+	if got := a.profileEditProblem(edit); got != "" {
+		t.Fatalf("the rest of the creation cannot be checked: %q", got)
+	}
+}
+
+// TestProfileChangesWaitForAnotherOperation: neither a check nor Apply starts
+// while another change holds the app's guard.
+func TestProfileChangesWaitForAnotherOperation(t *testing.T) {
 	fake := &profileFake{}
 	a, published := profilesApp(t, fake)
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	settle(t, tt, published)
 	fake.taken()
-
-	fake.set(func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 7} })
-	a.requestProfileDefault(profileChoice{Name: "side"})
-	settle(t, tt, published)
-	if !tt.HasText(a.text("profileRefusedMissing")) {
-		t.Fatalf("a refused check does not say why: %v", tt.Texts())
+	a.switchApplying = true
+	a.requestProfileRemove(a.profilesReading.list.Profiles[1])
+	if a.profileOperation != nil {
+		t.Fatal("a check started during another operation")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, a.text("profileApply")); ok {
-		t.Fatal("a refused check offers Apply")
-	}
-	a.dismissProfileOperation()
-
-	// A report about another profile is not this change's result.
-	fake.set(func(args []string) runner.ReadResult {
-		args = slices.Clone(args)
-		args[2] = "alt"
-		return profileReply(args, "")
-	})
-	a.requestProfileRemove(profileChoice{Name: "side"})
+	a.switchApplying = false
+	a.requestProfileRemove(a.profilesReading.list.Profiles[1])
 	settle(t, tt, published)
-	if !tt.HasText(a.text("profileResultUnknown")) {
-		t.Fatalf("a report about another profile was accepted: %v", tt.Texts())
-	}
-	a.dismissProfileOperation()
-
-	a.openProfileEditor(&a.profilesReading.list.Profiles[0])
-	a.profileEdit.choice["codex"] = "side"
-	a.profileEdit.choice["cursor"] = ""
-	fake.set(nil)
-	a.checkProfileEdit()
-	settle(t, tt, published)
-	fake.taken()
-	fake.set(func(args []string) runner.ReadResult {
-		if args[1] == "unset" {
-			return runner.ReadResult{ExitCode: 10}
-		}
-		return profileReply(args, "")
-	})
+	a.switchApplying = true
 	a.applyProfileOperation()
-	settle(t, tt, published)
-	if want := fmt.Sprintf(a.text("profileStopped"), 1, 2) + a.text("profileRefusedUnsafe"); !tt.HasText(want) {
-		t.Fatalf("a stopped Apply does not say how far it got: %v", tt.Texts())
+	if a.profileOperation.state != profileReview {
+		t.Fatal("Apply started during another operation")
 	}
-	if a.profileEdit == nil {
-		t.Fatal("a stopped Apply closed the form")
+	if got := fake.taken(); !slices.Equal(got, []string{listCall, "profile rm side --dry-run --json"}) {
+		t.Fatalf("ran %q", got)
+	}
+}
+
+func TestProfilesNeedACLIThatListsThem(t *testing.T) {
+	fake := &profileFake{listExit: 64}
+	a, published := profilesApp(t, fake)
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	settle(t, tt, published)
+	if !tt.HasText(a.text("profilesNeedNewerCLI")) || a.profileEditsAvailable() {
+		t.Fatalf("an old CLI does not ask for an update: %v", tt.Texts())
 	}
 }
 
@@ -339,14 +610,13 @@ func TestProfilesPageRenders(t *testing.T) {
 			width    int
 			contrast bool
 		}{{360, false}, {360, true}, {820, false}} {
-			for _, stage := range []string{"demo", "list", "editor", "review"} {
+			for _, stage := range []string{"demo", "list", "editor", "review", "change"} {
 				language := map[bool]string{false: "en", true: "ja"}[japanese]
 				name := fmt.Sprintf("%s-%s-%d-contrast-%v", language, stage, view.width, view.contrast)
 				t.Run(name, func(t *testing.T) {
 					fake := &profileFake{}
-					fake.set(func(args []string) runner.ReadResult {
-						return profileReply(args, `,"cleared_default":true,"bound_directories":["/code/main-app","/code/side-project/very/long/directory/name/for/wrapping"]`)
-					})
+					fake.set(replyWith(`,"cleared_default":true,"removed_companions":["git"],"bound_directories":[` +
+						`{"directory":"/code/main-app","mode":"isolated"},{"directory":"/code/side-project/very/long/directory/name/for/wrapping","mode":"shared"}]`))
 					var a *App
 					var published chan func()
 					if stage == "demo" {
@@ -368,7 +638,15 @@ func TestProfilesPageRenders(t *testing.T) {
 						a.profileEdit.name = "alt"
 						a.profileEdit.choice["claude"] = "side"
 					case "review":
+						fake.set(replyWith(`,"cleared_default":true,"removed_profile":true,"removed_companions":["git"],"bound_directories":[` +
+							`{"directory":"/code/main-app","mode":"isolated"},{"directory":"/code/side-project/very/long/directory/name/for/wrapping","mode":"shared"}]`))
 						a.requestProfileRemove(a.profilesReading.list.Profiles[0])
+						settle(t, tt, published)
+					case "change":
+						fake.set(replyWith(`,"bound_directories":[{"directory":"/code/main-app","mode":"isolated"}]`))
+						a.openProfileEditor(&a.profilesReading.list.Profiles[0])
+						a.profileEdit.choice["codex"] = "side"
+						a.checkProfileEdit()
 						settle(t, tt, published)
 					}
 					tt.Frame()

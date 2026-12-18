@@ -1002,7 +1002,7 @@ func (a *App) bindingModeText(pin binding) string {
 func (a *App) liveBindingRow(pin binding, selected bool) bindingRow {
 	row := bindingRow{directory: pin.Directory, mode: a.bindingModeText(pin), selected: selected}
 	for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
-		row.accounts = append(row.accounts, tool+" / "+pin.Accounts[tool])
+		row.accounts = append(row.accounts, profileAccountLine(tool, pin.Accounts[tool]))
 		if path := pin.Stores[tool]; path != "" {
 			row.stores = append(row.stores, bindingStore{tool: tool, path: path})
 		}
@@ -1076,7 +1076,7 @@ func (a *App) connectedProjectBinding(c *ui.Context, index int, pin binding, com
 	summary := func() {
 		for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
 			account := pin.Accounts[tool]
-			label := tool + " / " + account
+			label := profileAccountLine(tool, account)
 			visible, enabled := a.projectAccountInspection(pin.Directory, tool, account)
 			if !visible {
 				ui.Text(c, label).FontSize(t.Rem(.85))

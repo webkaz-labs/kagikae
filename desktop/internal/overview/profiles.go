@@ -3,7 +3,10 @@ package overview
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"maps"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -15,7 +18,7 @@ import (
 )
 
 // The Profiles page lists kae's profiles from kae profile list --json and
-// changes them only through kae profile save|set|unset|rm|default, each
+// changes them only through kae profile set|unset|rm|default, each
 // checked with --dry-run before the person applies it. docs/CLI.md
 // § kae profile Semantics owns what a change does to bound directories.
 
@@ -54,16 +57,6 @@ func (l *profileList) find(name string) (profileChoice, bool) {
 		}
 	}
 	return profileChoice{}, false
-}
-
-// tools are a profile's tools in name order.
-func (p profileChoice) tools() []string {
-	tools := make([]string, 0, len(p.Accounts))
-	for tool := range p.Accounts {
-		tools = append(tools, tool)
-	}
-	sort.Strings(tools)
-	return tools
 }
 
 // decodeProfileList accepts a schema-1 report whose names follow the CLI's
@@ -112,6 +105,10 @@ func decodeProfileList(raw []byte) (profileList, bool) {
 	return list, true
 }
 
+// errProfilesUnsupported is a CLI too old to have kae profile list: it
+// answers with its usage error.
+var errProfilesUnsupported = errors.New("kae profile list is not supported")
+
 // profiles reads kae profile list --json. It opens no secret store and takes
 // no lock.
 func (r *Reader) profiles(ctx context.Context) (profileList, error) {
@@ -119,6 +116,9 @@ func (r *Reader) profiles(ctx context.Context) (profileList, error) {
 	defer cancel()
 	result, err := r.read(ctx, r.dir, "profile", "list", "--json")
 	if err != nil {
+		if ctx.Err() == nil && result.ExitCode == 64 {
+			return profileList{}, errProfilesUnsupported
+		}
 		return profileList{}, errRead
 	}
 	list, ok := decodeProfileList(result.Stdout)
@@ -132,7 +132,9 @@ func (r *Reader) profiles(ctx context.Context) (profileList, error) {
 type profilesReading struct {
 	list   *profileList
 	failed bool
-	cancel context.CancelFunc
+	// unsupported: the CLI is too old to list profiles.
+	unsupported bool
+	cancel      context.CancelFunc
 	// stale asks the visible Profiles page to read again.
 	stale bool
 }
@@ -156,11 +158,11 @@ func (a *App) readProfiles() {
 			cancel()
 			read.cancel = nil
 			if err != nil {
-				read.failed = true
+				read.failed, read.unsupported = true, errors.Is(err, errProfilesUnsupported)
 				return
 			}
 			list.ObservedAt = observedAt
-			read.list, read.failed = &list, false
+			read.list, read.failed, read.unsupported = &list, false, false
 			a.reconcileProfileEditor()
 		})
 	}()
@@ -210,12 +212,22 @@ func (a *App) closeProfileEditor() {
 }
 
 // reconcileProfileEditor closes an edit of a profile the new reading lacks.
+// A creation that stopped partway made the profile, so its form becomes a
+// change of what the reading shows.
 func (a *App) reconcileProfileEditor() {
 	edit := a.profileEdit
-	if edit == nil || edit.create || a.profileBusy() {
+	if edit == nil || a.profileBusy() {
 		return
 	}
-	if _, ok := a.profilesReading.list.find(edit.name); !ok {
+	found, ok := a.profilesReading.list.find(edit.name)
+	if edit.create {
+		if op := a.profileOperation; ok && op != nil && op.create && op.name == edit.name &&
+			(op.state == profileApplyStopped || op.state == profileApplyUnknown) {
+			edit.create, edit.original = false, maps.Clone(found.Accounts)
+		}
+		return
+	}
+	if !ok {
 		a.profileEdit = nil
 		a.managementFocusTarget = profileNewFocus
 	}
@@ -309,7 +321,7 @@ func profileChanges(edit *profileEditor) []profileChange {
 
 // The kinds of profile operation.
 const (
-	profileSaveKind    = "save"
+	profileEditKind    = "edit"
 	profileRemoveKind  = "rm"
 	profileDefaultKind = "default"
 	profileClearKind   = "clear"
@@ -327,21 +339,52 @@ const (
 )
 
 // profileOperation is one change to a profile: the CLI steps that make it,
-// their dry-run findings, and how far Apply got.
+// what checking them found, and how far Apply got.
 type profileOperation struct {
 	kind, name string
-	changes    []profileChange
-	steps      [][]string
-	state      string
+	// create: the form created the profile rather than changed it.
+	create  bool
+	changes []profileChange
+	steps   [][]string
+	state   string
 	// reason is the message key of a refusal.
-	reason string
+	reason   string
+	findings profileFindings
+	// changed: Apply found the change no longer does what was reviewed and
+	// returned to the review with the new findings.
+	changed bool
+	applied int
+}
+
+// profileBound is one bound directory that records the profile, with the
+// mode it was bound in.
+type profileBound struct{ dir, mode string }
+
+// pinAgain is the kae pin that re-binds the directory to profile in its mode;
+// without the flag kae pin would bind it shared.
+func (b profileBound) pinAgain(profile string) string {
+	flag := map[string]string{"isolated": " -i", "tree": " -t"}[b.mode]
+	return "kae pin" + flag + " " + profile
+}
+
+// profileFindings is what checking a change found: the profile and the
+// default in a fresh reading of the list, and what the steps' dry runs report.
+// Apply checks again and compares.
+type profileFindings struct {
+	exists         bool
+	accounts       map[string]string
+	defaultProfile string
 	// bound are the bound directories the CLI found recording the profile.
-	bound           []string
+	bound           []profileBound
 	boundIncomplete bool
 	clearsDefault   bool
-	wasDefault      bool
-	applied         int
+	// removesProfile: a step deletes the profile (rm, or unset of its last
+	// account), and companions are the companion settings deleted with it.
+	removesProfile bool
+	companions     []string
 }
+
+func (f profileFindings) equal(g profileFindings) bool { return reflect.DeepEqual(f, g) }
 
 func (a *App) profileBusy() bool {
 	op := a.profileOperation
@@ -370,7 +413,7 @@ func (a *App) checkProfileEdit() {
 	if edit == nil || a.profileEditProblem(edit) != "" {
 		return
 	}
-	op := &profileOperation{kind: profileSaveKind, name: edit.name, changes: profileChanges(edit)}
+	op := &profileOperation{kind: profileEditKind, name: edit.name, create: edit.create, changes: profileChanges(edit)}
 	for _, change := range op.changes {
 		if change.to != "" {
 			op.steps = append(op.steps, []string{"profile", "set", edit.name, change.tool, change.to})
@@ -391,7 +434,7 @@ func (a *App) requestProfileRemove(profile profileChoice) {
 		args = append(args, "--force")
 	}
 	a.profileEdit = nil
-	a.checkProfileOperation(&profileOperation{kind: profileRemoveKind, name: profile.Name, wasDefault: profile.Default, steps: [][]string{args}})
+	a.checkProfileOperation(&profileOperation{kind: profileRemoveKind, name: profile.Name, steps: [][]string{args}})
 }
 
 // requestProfileDefault checks making profile the default, or clearing the
@@ -412,21 +455,11 @@ func (a *App) checkProfileOperation(op *profileOperation) {
 	op.state = profileChecking
 	a.profileOperation = op
 	a.managementFocusTarget = profileReviewFocus
-	switcher, publish := a.Switcher, a.Publish
-	steps := slices.Clone(op.steps)
+	reader, switcher, publish := a.Reader, a.Switcher, a.Publish
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		findings := make([]profileStepReply, 0, len(steps))
-		reason := ""
-		for _, step := range steps {
-			reply, exit, ok := runProfileStep(ctx, switcher, step, true)
-			if !ok {
-				reason = profileRefusalReason(exit)
-				break
-			}
-			findings = append(findings, reply)
-		}
+		findings, reason := gatherProfileFindings(ctx, reader, switcher, op)
 		publish(func() {
 			if a.profileOperation != op || op.state != profileChecking {
 				return
@@ -435,23 +468,74 @@ func (a *App) checkProfileOperation(op *profileOperation) {
 				op.state, op.reason = profileCheckFailed, reason
 				return
 			}
-			for _, reply := range findings {
-				for _, dir := range reply.Bound {
-					if !slices.Contains(op.bound, dir) {
-						op.bound = append(op.bound, dir)
-					}
-				}
-				op.boundIncomplete = op.boundIncomplete || reply.BoundIncomplete
-				op.clearsDefault = op.clearsDefault || reply.ClearedDefault
-			}
-			sort.Strings(op.bound)
-			op.state = profileReview
+			op.findings, op.state = findings, profileReview
 		})
 	}()
 }
 
-// applyProfileOperation runs the reviewed steps without --dry-run, stopping
-// at the first that does not succeed, then rereads the list.
+// gatherProfileFindings reads the list and dry-runs op's steps. reason is the
+// message key of why the change cannot be applied as it stands, or "".
+func gatherProfileFindings(ctx context.Context, reader *Reader, switcher *Switcher, op *profileOperation) (profileFindings, string) {
+	list, err := reader.profiles(ctx)
+	if err != nil {
+		return profileFindings{}, "profileResultUnknown"
+	}
+	profile, exists := list.find(op.name)
+	findings := profileFindings{exists: exists, accounts: profile.Accounts, defaultProfile: list.Default}
+	if reason := op.mismatch(findings); reason != "" {
+		return profileFindings{}, reason
+	}
+	for _, step := range op.steps {
+		reply, exit, ok := runProfileStep(ctx, switcher, step, true)
+		if !ok {
+			return profileFindings{}, profileRefusalReason(exit)
+		}
+		for _, dir := range reply.Bound {
+			bound := profileBound{dir: dir.Directory, mode: dir.Mode}
+			if !slices.Contains(findings.bound, bound) {
+				findings.bound = append(findings.bound, bound)
+			}
+		}
+		findings.boundIncomplete = findings.boundIncomplete || reply.BoundIncomplete
+		findings.clearsDefault = findings.clearsDefault || reply.ClearedDefault
+		findings.removesProfile = findings.removesProfile || reply.RemovedProfile
+		for _, companion := range reply.Companions {
+			if !slices.Contains(findings.companions, companion) {
+				findings.companions = append(findings.companions, companion)
+			}
+		}
+	}
+	slices.SortFunc(findings.bound, func(a, b profileBound) int { return strings.Compare(a.dir, b.dir) })
+	sort.Strings(findings.companions)
+	return findings, ""
+}
+
+// mismatch is the message key of how the list contradicts what op was built
+// from, or "": a creation of a profile that exists, a change or removal of one
+// that does not, a change whose accounts moved, or a clear of a default that
+// is no longer this profile.
+func (op *profileOperation) mismatch(f profileFindings) string {
+	switch {
+	case op.kind == profileEditKind && op.create && f.exists:
+		return "profileNameUsed"
+	case op.kind != profileClearKind && !op.create && !f.exists:
+		return "profileRefusedMissing"
+	case op.kind == profileClearKind && f.defaultProfile != op.name:
+		return "profileListChanged"
+	}
+	for _, change := range op.changes {
+		if !op.create && f.accounts[change.tool] != change.from {
+			return "profileListChanged"
+		}
+	}
+	return ""
+}
+
+// applyProfileOperation checks the reviewed change again, like switch Apply:
+// when the list or a dry run no longer says what the review showed, it
+// applies nothing and returns to the review with what it found. Otherwise it
+// runs the steps without --dry-run, stopping at the first that does not
+// succeed, then rereads the list.
 func (a *App) applyProfileOperation() {
 	op := a.profileOperation
 	if op == nil || op.state != profileReview || a.mutationRunning() || !a.profileEditsAvailable() {
@@ -459,12 +543,32 @@ func (a *App) applyProfileOperation() {
 	}
 	op.state = profileApplying
 	a.cancelProfilesRead()
-	switcher, publish := a.Switcher, a.Publish
+	reader, switcher, publish := a.Reader, a.Switcher, a.Publish
 	steps := slices.Clone(op.steps)
 	go func() {
+		checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		findings, reason := gatherProfileFindings(checkCtx, reader, switcher, op)
+		cancel()
+		if reason != "" || !findings.equal(op.findings) {
+			publish(func() {
+				if a.profileOperation != op {
+					return
+				}
+				if reason != "" {
+					op.state, op.reason = profileCheckFailed, reason
+				} else {
+					op.state, op.findings, op.changed = profileReview, findings, true
+				}
+				a.managementFocusTarget = profileReviewFocus
+			})
+			return
+		}
 		applied, state, reason := 0, profileApplied, ""
 		for _, step := range steps {
-			// Like switch Apply, a config write is never cancelled partway.
+			// Like switch Apply, the write runs without a deadline: a profile
+			// edit only rewrites the config, and the CLI refuses at once (exit 4)
+			// rather than waiting when another kae holds the config lock, so
+			// a deadline would only cut a write off with its result unknown.
 			_, exit, ok := runProfileStep(context.Background(), switcher, step, false)
 			if !ok {
 				state, reason = profileApplyStopped, profileRefusalReason(exit)
@@ -508,15 +612,20 @@ func (a *App) dismissProfileOperation() {
 
 // profileStepReply is the part of a profile_report the page reads.
 type profileStepReply struct {
-	Version         int      `json:"schema_version"`
-	OK              bool     `json:"ok"`
-	DryRun          bool     `json:"dry_run"`
-	Action          string   `json:"action"`
-	Profile         string   `json:"profile"`
-	DefaultProfile  string   `json:"default_profile"`
-	ClearedDefault  bool     `json:"cleared_default"`
-	Bound           []string `json:"bound_directories"`
+	Version        int    `json:"schema_version"`
+	OK             bool   `json:"ok"`
+	DryRun         bool   `json:"dry_run"`
+	Action         string `json:"action"`
+	Profile        string `json:"profile"`
+	DefaultProfile string `json:"default_profile"`
+	ClearedDefault bool   `json:"cleared_default"`
+	Bound          []struct {
+		Directory string `json:"directory"`
+		Mode      string `json:"mode"`
+	} `json:"bound_directories"`
 	BoundIncomplete bool     `json:"bound_directories_incomplete"`
+	RemovedProfile  bool     `json:"removed_profile"`
+	Companions      []string `json:"removed_companions"`
 }
 
 // runProfileStep runs one kae profile command with --json. exit is the CLI's
@@ -553,7 +662,12 @@ func runProfileStep(ctx context.Context, switcher *Switcher, step []string, dryR
 		return profileStepReply{}, -1, false
 	}
 	for _, dir := range reply.Bound {
-		if !absolutePath(dir) {
+		if !absolutePath(dir.Directory) || !slices.Contains([]string{"", "shared", "isolated", "tree"}, dir.Mode) {
+			return profileStepReply{}, -1, false
+		}
+	}
+	for _, companion := range reply.Companions {
+		if !validProfileName(companion) {
 			return profileStepReply{}, -1, false
 		}
 	}
@@ -563,6 +677,8 @@ func runProfileStep(ctx context.Context, switcher *Switcher, step []string, dryR
 // profileRefusalReason is the message key for a step that did not succeed.
 func profileRefusalReason(exit int) string {
 	switch exit {
+	case 4:
+		return "profileRefusedBusy"
 	case 7:
 		return "profileRefusedMissing"
 	case 10:

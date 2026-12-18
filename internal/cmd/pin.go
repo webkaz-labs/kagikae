@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -469,6 +470,19 @@ func cmdUnpin(ctx context.Context, args []string, newApp func(string) *App) int 
 	return runUnpin(ctx, newApp(opts.ConfigPath), opts, purge)
 }
 
+// unpinReport is `kae unpin --json` (docs/CLI.md § `kae unpin --json`): what the
+// text mode's lines say, as fields. Directory is empty when the working directory
+// cannot be resolved, the escape-hatch case runUnpin still serves.
+type unpinReport struct {
+	SchemaVersion      int                       `json:"schema_version"`
+	OK                 bool                      `json:"ok"`
+	Directory          string                    `json:"directory,omitempty"`
+	FragmentRemoved    bool                      `json:"fragment_removed"`
+	LegacyBlockRemoved bool                      `json:"legacy_block_removed"`
+	StoreLinksRemoved  reportschema.List[string] `json:"store_links_removed"`
+	CredentialsRemoved int                       `json:"credentials_removed"`
+}
+
 // runUnpin is cmdUnpin with the App injected, the same split cmdPin/runPin use so
 // tests drive it against a temp HOME instead of the real environment.
 func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
@@ -501,16 +515,27 @@ func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
 	if err != nil {
 		return finish(opts, err)
 	}
-	switch {
-	case removedFragment && removedBlock:
-		reportf("Removed %s and the legacy kagikae block from .mise.toml", fragmentRelPath)
-	case removedFragment:
-		reportf("Removed %s", fragmentRelPath)
-	case removedBlock:
-		reportf("Removed the legacy kagikae block from .mise.toml")
-	default:
+	if !removedFragment && !removedBlock {
 		return finish(opts, errf(constants.ExitNotFound,
 			"this directory is not bound (no %s and no kagikae block in .mise.toml)", fragmentRelPath))
+	}
+	jsonMode := opts.Format == formatJSON
+	if !jsonMode {
+		switch {
+		case removedFragment && removedBlock:
+			reportf("Removed %s and the legacy kagikae block from .mise.toml", fragmentRelPath)
+		case removedFragment:
+			reportf("Removed %s", fragmentRelPath)
+		default:
+			reportf("Removed the legacy kagikae block from .mise.toml")
+		}
+	}
+	report := unpinReport{
+		SchemaVersion: constants.SchemaVersion, OK: true,
+		FragmentRemoved: removedFragment, LegacyBlockRemoved: removedBlock,
+	}
+	if absErr == nil {
+		report.Directory = absDir
 	}
 	// The links are pointers, so they go with the binding rather than with the
 	// store: `unpin` keeps the store on purpose, but a link left behind names one
@@ -522,7 +547,11 @@ func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
 	// `kae unpin` from running a subprocess to record an empty set. The entries an
 	// earlier pin left are kept, like the fragment's own.
 	linked, removed := app.syncStoreLinks(linkableTools(), nil)
-	app.reportStoreLinks(linked, removed, ensureGitExcluded(ctx, absDir, linked...))
+	excludeFile := ensureGitExcluded(ctx, absDir, linked...)
+	report.StoreLinksRemoved = removed
+	if !jsonMode {
+		app.reportStoreLinks(linked, removed, excludeFile)
+	}
 	// After the fragment is gone: nothing points at any of this directory's stores
 	// now, so the sweep keeps none of them. Before it, a failure would leave a live
 	// binding whose credential kae had already deleted.
@@ -536,13 +565,26 @@ func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
 		if err != nil {
 			warnf("could not open the secret store (%v); this directory's per-directory "+
 				"credentials are left in place rather than deleted without being harvested", err)
-			return constants.ExitOK
+			return finishUnpin(jsonMode, report)
 		}
 		// Same coalescing as a bind: the sweep reads each store to classify it and again
 		// inside the harvest, and no child process runs here either.
 		ctx = keychain.WithReadCache(secret.WithReadCache(ctx))
 		be = secret.Cached(be)
-		reportPruned(app.pruneDirCredentials(ctx, be, paths.PinID(absDir), "", nil, prevBinding, true))
+		pruned := app.pruneDirCredentials(ctx, be, paths.PinID(absDir), "", nil, prevBinding, true)
+		report.CredentialsRemoved = len(pruned)
+		if !jsonMode {
+			reportPruned(pruned)
+		}
+	}
+	return finishUnpin(jsonMode, report)
+}
+
+// finishUnpin ends a successful unpin: the report in JSON mode, whose lines the
+// text mode has already printed as it went.
+func finishUnpin(jsonMode bool, report unpinReport) int {
+	if jsonMode {
+		return encodeJSON(report)
 	}
 	return constants.ExitOK
 }

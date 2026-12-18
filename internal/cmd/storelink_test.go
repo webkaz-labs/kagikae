@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -131,6 +132,36 @@ func TestRunUnpinRemovesTheStoreLinks(t *testing.T) {
 	if info, err := os.Stat(store); err != nil || !info.IsDir() {
 		t.Fatalf("unpin must remove the link and keep the store it pointed at: %v", err)
 	}
+}
+
+// --json is a report on stdout and nothing else: an agent parses the whole stream,
+// so a text line ahead of the object, as unpin printed before it had a report,
+// breaks the caller even though the exit is 0.
+func TestRunUnpinJSONPrintsOnlyTheReport(t *testing.T) {
+	app := storeLinkTestApp(t)
+	chdirTemp(t)
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	code, out := captureStdout(t, func() int { return runPin(ctx, app, commonOpts{Format: formatText}, "main", modeIsolated, false) })
+	mustExit(t, constants.ExitOK, code, out)
+
+	code, out = captureStdout(t, func() int { return runUnpin(ctx, app, commonOpts{Format: formatJSON}, false) })
+	mustExit(t, constants.ExitOK, code, out)
+	report := decodeReport[unpinReport](t, out, "unpin_report")
+	if !samePath(report.Directory, dir) || !report.FragmentRemoved || report.LegacyBlockRemoved || report.CredentialsRemoved != 0 {
+		t.Fatalf("report = %+v, want directory %s with only the fragment removed", report, dir)
+	}
+	if got, want := []string(report.StoreLinksRemoved), []string{storeLinkRelPath(constants.ToolClaude), storeLinkRelPath(constants.ToolCodex)}; !slices.Equal(got, want) {
+		t.Fatalf("store_links_removed = %v, want %v", got, want)
+	}
+
+	// Not bound any more: the error is the JSON error object, as before.
+	code, out = captureStdout(t, func() int { return runUnpin(ctx, app, commonOpts{Format: formatJSON}, false) })
+	mustExit(t, constants.ExitNotFound, code, out)
+	validateReport(t, out, "error_report")
 }
 
 // `kae pin <tool> <account>` re-binds one tool, so exactly one link moves. The

@@ -5156,6 +5156,45 @@
         }
       }
     },
+    "unpin_report": {
+      "description": "kae unpin [--purge] --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "fragment_removed",
+        "legacy_block_removed",
+        "store_links_removed",
+        "credentials_removed"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "directory": {
+          "type": "string"
+        },
+        "fragment_removed": {
+          "type": "boolean"
+        },
+        "legacy_block_removed": {
+          "type": "boolean"
+        },
+        "store_links_removed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "credentials_removed": {
+          "type": "integer"
+        }
+      }
+    },
     "usage": {
       "description": "An account's subscription windows; absent means no reading.",
       "type": "object",

@@ -399,6 +399,7 @@ var reportSchemaTypes = []struct {
 	{"init_report", reflect.TypeFor[initReport]()},
 	{"install_report", reflect.TypeFor[installation.Receipt]()},
 	{"uninstall_report", reflect.TypeFor[uninstallReport]()},
+	{"unpin_report", reflect.TypeFor[unpinReport]()},
 }
 
 // TestReportsValidateInEmptyState runs the commands that print a report with

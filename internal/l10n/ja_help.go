@@ -56,7 +56,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae pin --dry-run [-s|-i] <profile>  preview a first binding of this dir
   kae pin --json --expect-plan <digest> [-s|-i] <profile>
                                        apply that reviewed first binding
-  kae unpin [--purge]                  delete this directory's kae-owned mise
+  kae unpin [--purge] [--json]         delete this directory's kae-owned mise
                                        fragment (--purge: also its per-directory
                                        credentials); your mise.toml is untouched
   kae uninstall [--dry-run] [--yes]    remove owned integrations and a recorded direct binary
@@ -215,7 +215,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae pin --dry-run [-s|-i] <profile>  このディレクトリを初めて固定する予定を確認
   kae pin --json --expect-plan <digest> [-s|-i] <profile>
                                        確認した内容でこのディレクトリを固定
-  kae unpin [--purge]                  このディレクトリの kae 専用の mise フラグメントを
+  kae unpin [--purge] [--json]         このディレクトリの kae 専用の mise フラグメントを
                                        削除（--purge: ディレクトリごとの認証情報も
                                        削除）。mise.toml には触れない
   kae uninstall [--dry-run] [--yes]    kae が管理する連携と、記録された直接配置の

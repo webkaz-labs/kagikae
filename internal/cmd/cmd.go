@@ -360,7 +360,7 @@ const helpUsage = `Usage:
   kae pin --dry-run [-s|-i] <profile>  preview a first binding of this dir
   kae pin --json --expect-plan <digest> [-s|-i] <profile>
                                        apply that reviewed first binding
-  kae unpin [--purge]                  delete this directory's kae-owned mise
+  kae unpin [--purge] [--json]         delete this directory's kae-owned mise
                                        fragment (--purge: also its per-directory
                                        credentials); your mise.toml is untouched
   kae uninstall [--dry-run] [--yes]    remove owned integrations and a recorded direct binary

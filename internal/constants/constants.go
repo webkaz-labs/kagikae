@@ -67,6 +67,12 @@ var Companions = []string{CompanionGit, CompanionGH, CompanionCloudflare, Compan
 // directly and it is never delivered as an environment variable.
 const CompanionKnobExpectedLogin = "expected_login"
 
+// The git companion's identity knobs: the user.* keys its generated config sets.
+const (
+	CompanionGitKnobName  = "name"
+	CompanionGitKnobEmail = "email"
+)
+
 // Companion override kinds: how a companion's identity is delivered.
 //   - OverrideGitConfig: render a kae-owned git config file, point an env var
 //     (GIT_CONFIG_GLOBAL) at it; the file [include]s the user's own config.

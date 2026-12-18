@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,11 +22,18 @@ const showSecret = "gho_showsecret0123456789"
 type showFake struct {
 	answers map[string]runner.Result // "<dir> <program> <first arg>"
 	envs    map[string][]string
+	// untrusted is, per directory, a config mise refuses until it is ignored.
+	untrusted map[string]string
 }
 
 func (f *showFake) Run(_ context.Context, req runner.Request) runner.Result {
 	key := req.Dir + " " + filepath.Base(req.Name) + " " + req.Args[0]
 	f.envs[key] = req.Env
+	if path, ok := f.untrusted[req.Dir]; ok && key == req.Dir+" mise env" && !slices.ContainsFunc(req.Env, func(entry string) bool {
+		return strings.HasPrefix(entry, "MISE_IGNORED_CONFIG_PATHS=") && strings.Contains(entry, path)
+	}) {
+		return runner.Result{Code: 1, Stderr: "mise ERROR Config files in " + path + " are not trusted.\n"}
+	}
 	if r, ok := f.answers[key]; ok {
 		return r
 	}
@@ -153,7 +161,7 @@ func TestCompanionShowSourcesAndOverride(t *testing.T) {
 	}
 
 	_, text := runShow(t, app, fake, formatText)
-	for _, want := range []string{"(profile main)", "main <you@example.com>  [kae companion]", "side@example.com  [not kae]  (kae sets: you@example.com)", "gh   [not set]"} {
+	for _, want := range []string{"(profile main)", "main <you@example.com>  [kae companion]", "side <side@example.com>  [not kae]  (bound: <you@example.com>)", "gh   [not set]"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text report lacks %q:\n%s", want, text)
 		}
@@ -197,13 +205,15 @@ func TestCompanionShowWithoutMise(t *testing.T) {
 			return "/usr/bin/" + name, nil
 		}, map[string]runner.Result{}, constants.CompanionMiseMissing, "mise is not on PATH"},
 		{"untrusted", app.Env.LookPath, map[string]runner.Result{
-			mainDir + " mise trust": {Stdout: mainDir + ": untrusted\n"},
-			sideDir + " mise trust": {Stdout: sideDir + ": untrusted\n"},
-		}, constants.CompanionMiseUntrusted, "mise does not trust a config here"},
+			mainDir + " mise env": {Stdout: "{}"},
+			sideDir + " mise env": {Stdout: "{}"},
+		}, constants.CompanionMiseUntrusted, "mise does not trust kae's config here"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app.Env.LookPath = tc.look
-			fake := &showFake{envs: map[string][]string{}, answers: tc.answers}
+			fake := &showFake{envs: map[string][]string{}, answers: tc.answers, untrusted: map[string]string{
+				mainDir: filepath.Join(mainDir, fragmentRelPath), sideDir: filepath.Join(sideDir, fragmentRelPath),
+			}}
 			code, out := runShow(t, app, fake, formatJSON)
 			mustExit(t, constants.ExitOK, code, out)
 			report := decodeReport[companionShowReport](t, out, "companion_show_report")

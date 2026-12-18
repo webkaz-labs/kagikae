@@ -3,7 +3,6 @@ package overview
 import (
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -41,11 +40,11 @@ func (a *App) demoCompanions() *companionList {
 		{
 			Directory: filepath.Join(code, "side-project"), Profile: "side", Mise: "applied", GitState: "read",
 			Author: companionPerson{
-				Name:  companionValue{Value: "side", Source: "other", Variable: "GIT_AUTHOR_NAME", File: dotfiles, Bound: "main"},
+				Name:  companionValue{Value: "main", Source: "other", Variable: "GIT_AUTHOR_NAME", File: dotfiles, Bound: "side"},
 				Email: companionValue{Value: "you@example.com", Source: "other", Variable: "GIT_AUTHOR_EMAIL", File: dotfiles},
 			},
 			Committer: companionPerson{
-				Name:  companionValue{Value: "side", Source: "other", Variable: "GIT_COMMITTER_NAME", File: dotfiles, Bound: "main"},
+				Name:  companionValue{Value: "main", Source: "other", Variable: "GIT_COMMITTER_NAME", File: dotfiles, Bound: "side"},
 				Email: companionValue{Value: "you@example.com", Source: "other", Variable: "GIT_COMMITTER_EMAIL", File: dotfiles},
 			},
 			Login: companionValue{Value: "side", Source: "other", Variable: "GH_CONFIG_DIR", File: filepath.Join(home, ".config", "gh-side", "hosts.yml")},
@@ -157,7 +156,7 @@ func (a *App) companionSourceChip(c *ui.Context, source string) {
 }
 
 // companionValueLine draws a value followed by its source word, and beneath it
-// what kae sets when that differs.
+// what the binding sets when that differs.
 func (a *App) companionValueLine(c *ui.Context, value string, v companionValue, overridden string) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
@@ -167,42 +166,33 @@ func (a *App) companionValueLine(c *ui.Context, value string, v companionValue, 
 		a.companionSourceChip(c, v.Source)
 	})
 	if overridden != "" {
-		ui.Text(c, fmt.Sprintf(a.text("companionKaeSets"), overridden)).MinWidth(0).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		ui.Text(c, fmt.Sprintf(a.text("companionBound"), overridden)).MinWidth(0).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 	}
 }
 
 // companionPersonLine draws an author or committer: one line when name and
-// email share a source, else one line each.
+// email share a source, else one line each, as kae companion show prints it.
+// What the binding sets follows only for the parts another source overrides.
 func (a *App) companionPersonLine(c *ui.Context, prefix string, p companionPerson) {
-	bound := func(v companionValue) string {
-		if v.overridden() {
-			return v.Bound
-		}
-		return ""
-	}
-	join := func(name, email string) string {
-		switch {
-		case name != "" && email != "":
-			return prefix + name + " <" + email + ">"
-		case name != "":
-			return prefix + name
-		case email != "":
-			return prefix + "<" + email + ">"
-		}
-		return prefix
-	}
 	if p.Name.Source == p.Email.Source {
-		// What kae sets, when it differs: the bound parts, each alone when the
-		// other is not overridden.
-		kae := ""
-		if p.Name.overridden() || p.Email.overridden() {
-			kae = strings.TrimPrefix(join(p.Name.Bound, p.Email.Bound), prefix)
-		}
-		a.companionValueLine(c, join(p.Name.Value, p.Email.Value), p.Name, kae)
+		a.companionValueLine(c, prefix+joinNameEmail(p.Name.Value, p.Email.Value), p.Name,
+			joinNameEmail(p.Name.overriddenBound(), p.Email.overriddenBound()))
 		return
 	}
-	a.companionValueLine(c, join(p.Name.Value, ""), p.Name, bound(p.Name))
-	a.companionValueLine(c, join("", p.Email.Value), p.Email, bound(p.Email))
+	a.companionValueLine(c, prefix+p.Name.Value, p.Name, p.Name.overriddenBound())
+	a.companionValueLine(c, prefix+joinNameEmail("", p.Email.Value), p.Email, joinNameEmail("", p.Email.overriddenBound()))
+}
+
+// joinNameEmail spells a git identity as git does, "name <email>", with either
+// part left out when it is empty.
+func joinNameEmail(name, email string) string {
+	switch {
+	case email == "":
+		return name
+	case name == "":
+		return "<" + email + ">"
+	}
+	return name + " <" + email + ">"
 }
 
 // companionGit draws the git cell: the author, and the committer when it
@@ -230,11 +220,7 @@ func (a *App) companionGH(c *ui.Context, dir companionDirectory) {
 	if value == "" && dir.Login.Source != "unset" {
 		value = a.text("companionLoginUnknown")
 	}
-	bound := ""
-	if dir.Login.overridden() {
-		bound = dir.Login.Bound
-	}
-	a.companionValueLine(c, value, dir.Login, bound)
+	a.companionValueLine(c, value, dir.Login, dir.Login.overriddenBound())
 }
 
 // companionMiseKey is the catalog key of why a directory was judged without
@@ -318,6 +304,33 @@ func (a *App) companionRows(c *ui.Context, dirs []companionDirectory) {
 	})
 }
 
+// companionSourceItem is one line of the sources disclosure.
+type companionSourceItem struct {
+	key string
+	v   companionValue
+}
+
+// companionSourceItems are the lines a directory's sources take: the committer
+// only when it differs from the author, and none when nothing is set.
+func companionSourceItems(dir companionDirectory) []companionSourceItem {
+	items := []companionSourceItem{
+		{"companionSourceAuthorName", dir.Author.Name},
+		{"companionSourceAuthorEmail", dir.Author.Email},
+	}
+	if dir.Committer != dir.Author {
+		items = append(items,
+			companionSourceItem{"companionSourceCommitterName", dir.Committer.Name},
+			companionSourceItem{"companionSourceCommitterEmail", dir.Committer.Email})
+	}
+	items = append(items, companionSourceItem{"companionSourceLogin", dir.Login})
+	for _, item := range items {
+		if item.v.Source != "unset" {
+			return items
+		}
+	}
+	return nil
+}
+
 // companionSources is the closed disclosure that says where each value comes
 // from: the variable and the file.
 func (a *App) companionSources(c *ui.Context, dirs []companionDirectory) {
@@ -331,16 +344,11 @@ func (a *App) companionSources(c *ui.Context, dirs []companionDirectory) {
 		for _, dir := range dirs {
 			ui.Column(c.Key("companion-sources:" + dir.Directory)).FillWidth().Gap(t.Space(.25)).Children(func() {
 				ui.Text(c, homeShortPath(dir.Directory, a.home)).FontSize(t.Rem(.8)).Bold().Tooltip(dir.Directory)
-				for _, item := range []struct {
-					key string
-					v   companionValue
-				}{
-					{"companionSourceAuthorName", dir.Author.Name},
-					{"companionSourceAuthorEmail", dir.Author.Email},
-					{"companionSourceCommitterName", dir.Committer.Name},
-					{"companionSourceCommitterEmail", dir.Committer.Email},
-					{"companionSourceLogin", dir.Login},
-				} {
+				items := companionSourceItems(dir)
+				if len(items) == 0 {
+					ui.Text(c, a.text("companionSourceNowhere")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+				}
+				for _, item := range items {
 					where := a.text("companionSourceNowhere")
 					switch {
 					case item.v.Variable != "" && item.v.File != "":

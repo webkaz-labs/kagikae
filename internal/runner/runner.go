@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -61,6 +62,21 @@ func (r Request) Check() error {
 		return ErrRelativeDir
 	}
 	return nil
+}
+
+type processGroupKey struct{}
+
+// WithProcessGroup makes Local.Run start its child in a process group of its own
+// and, when ctx ends first, kill the whole group, so the programs the child
+// started (a secret reader a mise template runs) end with it rather than
+// outliving kae. Only Local.Run reads it.
+func WithProcessGroup(ctx context.Context) context.Context {
+	return context.WithValue(ctx, processGroupKey{}, true)
+}
+
+func inProcessGroup(ctx context.Context) bool {
+	on, _ := ctx.Value(processGroupKey{}).(bool)
+	return on
 }
 
 // prepare gives cmd req's directory and its whole environment with PWD=Dir.
@@ -457,6 +473,17 @@ func (Local) Run(ctx context.Context, req Request) Result {
 	prepare(cmd, req)
 	cmd.Stdin = req.Stdin
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if inProcessGroup(ctx) {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error {
+			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); !errors.Is(err, syscall.ESRCH) {
+				return err
+			}
+			return os.ErrProcessDone
+		}
+		// A program the child started may hold the output pipes past the kill.
+		cmd.WaitDelay = 100 * time.Millisecond
+	}
 	if err := cmd.Start(); err != nil {
 		return NotStartedResult(err)
 	}

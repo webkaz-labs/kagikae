@@ -23,9 +23,14 @@ type companionValue struct {
 	Value, Source, Variable, File, Bound string
 }
 
-// overridden reports whether the profile binds a value other than the one in
-// effect.
-func (v companionValue) overridden() bool { return v.Bound != "" && v.Bound != v.Value }
+// overriddenBound is what the binding sets when it is not the value in effect,
+// else "".
+func (v companionValue) overriddenBound() string {
+	if v.Bound != v.Value {
+		return v.Bound
+	}
+	return ""
+}
 
 type companionPerson struct{ Name, Email companionValue }
 

@@ -3,12 +3,16 @@ package cmd
 import (
 	"context"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/companion/effective"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
@@ -59,8 +63,18 @@ type companionShowReport struct {
 // companionShowWorkers bounds how many directories are judged at once.
 const companionShowWorkers = 4
 
+// companionShowDeadline bounds the whole judgment; a directory not finished by
+// then is reported failed, so a caller that waits a minute still gets the rest.
+const companionShowDeadline = 45 * time.Second
+
 func runCompanionShow(ctx context.Context, app *App, opts commonOpts) int {
+	// An interrupt ends the mise and git runs, and the programs they started.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	report, err := buildCompanionShow(ctx, app)
+	if ctx.Err() != nil {
+		return constants.ExitCancelled
+	}
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -78,9 +92,12 @@ func buildCompanionShow(ctx context.Context, app *App) (*companionShowReport, er
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, companionShowDeadline)
+	defer cancel()
 	mise, _ := app.Env.LookPath("mise")
 	git, _ := app.Env.LookPath("git")
 	env := companionShowEnv()
+	bindings := app.companionBindings(pins.BoundDirectories)
 	owner := effective.Owner{
 		Fragment: func(path string) bool {
 			return strings.HasSuffix(filepath.Clean(path), string(filepath.Separator)+fragmentRelPath)
@@ -100,7 +117,7 @@ func buildCompanionShow(ctx context.Context, app *App) (*companionShowReport, er
 			defer wg.Done()
 			for i := range jobs {
 				pin := pins.BoundDirectories[i]
-				dirs[i] = app.judgeCompanionDir(ctx, pin.Directory, pin.Profile, mise, git, env, owner, places)
+				dirs[i] = judgeCompanionDir(ctx, bindings, pin.Directory, pin.Profile, mise, git, env, owner, places)
 			}
 		}()
 	}
@@ -127,31 +144,81 @@ func companionShowEnv() []string {
 // isCompanionGitConfig reports whether path is under kae's generated companion
 // configuration.
 func (app *App) isCompanionGitConfig(path string) bool {
-	root := filepath.Join(app.Paths.DataDir, "companion") + string(filepath.Separator)
+	root := app.Paths.CompanionsRoot() + string(filepath.Separator)
 	return path != "" && strings.HasPrefix(filepath.Clean(path), root)
 }
 
-func (app *App) judgeCompanionDir(ctx context.Context, dir, profile, mise, git string, env []string,
+// companionBindings says which binding sets a companion in a directory. Bound
+// directories nest: a profile that does not bind a companion leaves the one a
+// binding above it sets in effect, as mise applies the nearest config that sets
+// a variable.
+type companionBindings struct {
+	profiles map[string]string // a bound directory, also with links resolved → its profile
+	config   *config.Config
+}
+
+func (app *App) companionBindings(pins []boundDir) companionBindings {
+	b := companionBindings{profiles: map[string]string{}, config: app.Config}
+	for _, pin := range pins {
+		if pin.Profile == "" {
+			continue
+		}
+		b.profiles[filepath.Clean(pin.Directory)] = pin.Profile
+		if real, err := filepath.EvalSymlinks(pin.Directory); err == nil {
+			b.profiles[real] = pin.Profile
+		}
+	}
+	return b
+}
+
+// knobs is what the profile bound at dir binds for companion id, if it binds it.
+func (b companionBindings) knobs(dir, id string) (map[string]string, bool) {
+	profile, ok := b.profiles[filepath.Clean(dir)]
+	if !ok || b.config == nil {
+		return nil, false
+	}
+	data, ok := b.config.Profiles[profile].Companions[id]
+	return data, ok
+}
+
+// nearest is what the nearest binding at or above dir that binds companion id
+// binds; nil when none does.
+func (b companionBindings) nearest(dir, id string) map[string]string {
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if data, ok := b.knobs(d, id); ok {
+			return data
+		}
+		if filepath.Dir(d) == d {
+			return nil
+		}
+	}
+}
+
+// ghLogin is the login the binding whose fragment is at fragment recorded for
+// its gh token; "" when kae does not know it.
+func (b companionBindings) ghLogin(fragment string) string {
+	dir, ok := strings.CutSuffix(filepath.Clean(fragment), string(filepath.Separator)+fragmentRelPath)
+	if !ok {
+		return ""
+	}
+	data, _ := b.knobs(dir, constants.CompanionGH)
+	return data[constants.CompanionKnobExpectedLogin]
+}
+
+func judgeCompanionDir(ctx context.Context, bindings companionBindings, dir, profile, mise, git string, env []string,
 	owner effective.Owner, places effective.GHPlaces,
 ) companionShowDir {
-	vars, miseState := effective.ReadMise(ctx, mise, dir, env)
+	vars, miseState := effective.ReadMise(ctx, mise, dir, filepath.Join(dir, fragmentRelPath), env)
 	identity := effective.ReadGit(ctx, git, dir, env, vars, owner)
-	// What the directory's profile binds; a missing config or profile binds nothing.
-	var gitBound map[string]string
-	boundLogin := ""
-	if app.Config != nil {
-		if p, ok := app.Config.Profiles[profile]; ok {
-			gitBound = p.Companions[constants.CompanionGit]
-			boundLogin = p.Companions[constants.CompanionGH][constants.CompanionKnobExpectedLogin]
-		}
-	}
+	gitBound := bindings.nearest(dir, constants.CompanionGit)
 	person := func(p effective.Person) companionPerson {
 		return companionPerson{
-			Name:  reportedCompanionValue(p.Name, gitBound["name"]),
-			Email: reportedCompanionValue(p.Email, gitBound["email"]),
+			Name:  reportedCompanionValue(p.Name, gitBound[constants.CompanionGitKnobName]),
+			Email: reportedCompanionValue(p.Email, gitBound[constants.CompanionGitKnobEmail]),
 		}
 	}
-	login := effective.ReadGH(vars, places, owner, boundLogin)
+	login := effective.ReadGH(vars, places, owner, bindings.ghLogin)
+	boundLogin := bindings.nearest(dir, constants.CompanionGH)[constants.CompanionKnobExpectedLogin]
 	return companionShowDir{
 		Directory: dir, Profile: profile, Mise: miseState,
 		Git: companionShowGit{State: identity.State, Author: person(identity.Author), Committer: person(identity.Committer)},
@@ -193,7 +260,7 @@ func printCompanionShow(app *App, report *companionShowReport) {
 		}
 		switch dir.Mise {
 		case constants.CompanionMiseUntrusted:
-			reportf("  mise does not trust a config here, so a kae binding is not in effect")
+			reportf("  mise does not trust kae's config here, so the kae binding is not in effect")
 		case constants.CompanionMiseMissing:
 			reportf("  mise is not on PATH, so a kae binding is not in effect")
 		case constants.CompanionMiseFailed:
@@ -214,30 +281,55 @@ func companionGitLine(state constants.CompanionGitState, p companionPerson) stri
 	case constants.CompanionGitFailed:
 		return l10n.Sprintf("git config could not be read")
 	}
-	// One source word for both when they agree and kae binds nothing else.
-	overridden := func(v companionValue) bool { return v.Bound != "" && v.Bound != v.Value }
-	if p.Name.Source == p.Email.Source && !overridden(p.Name) && !overridden(p.Email) {
-		if p.Name.Source == constants.CompanionSourceUnset {
-			return "[" + companionSourceWord(p.Name.Source) + "]"
-		}
-		return p.Name.Value + " <" + p.Email.Value + ">  [" + companionSourceWord(p.Name.Source) + "]"
+	// Name and email share one source word when they share a source.
+	if p.Name.Source == p.Email.Source {
+		return withSourceWord(joinNameEmail(p.Name.Value, p.Email.Value), p.Name.Source,
+			joinNameEmail(overriddenBound(p.Name), overriddenBound(p.Email)))
 	}
-	return companionValueLine(p.Name, "") + ", " + companionValueLine(p.Email, "")
+	return withSourceWord(p.Name.Value, p.Name.Source, overriddenBound(p.Name)) + ", " +
+		withSourceWord(joinNameEmail("", p.Email.Value), p.Email.Source, joinNameEmail("", overriddenBound(p.Email)))
 }
 
-// companionValueLine is a value with its source word, and what kae binds when
-// another source overrides it.
+// joinNameEmail spells a git identity as git does, "name <email>", with either
+// part left out when it is empty.
+func joinNameEmail(name, email string) string {
+	switch {
+	case email == "":
+		return name
+	case name == "":
+		return "<" + email + ">"
+	}
+	return name + " <" + email + ">"
+}
+
+// overriddenBound is what the binding sets when it differs from the value in
+// effect, else "".
+func overriddenBound(v companionValue) string {
+	if v.Bound != v.Value {
+		return v.Bound
+	}
+	return ""
+}
+
+// companionValueLine is a value with its source word, and what the binding
+// sets when another source overrides it.
 func companionValueLine(v companionValue, unknown string) string {
 	value := v.Value
 	if value == "" && v.Source != constants.CompanionSourceUnset {
 		value = unknown
 	}
-	line := "[" + companionSourceWord(v.Source) + "]"
+	return withSourceWord(value, v.Source, overriddenBound(v))
+}
+
+// withSourceWord is value followed by its source word, and the bound value when
+// it is not the one in effect.
+func withSourceWord(value string, source constants.CompanionSource, bound string) string {
+	line := "[" + companionSourceWord(source) + "]"
 	if value != "" {
 		line = value + "  " + line
 	}
-	if v.Bound != "" && v.Bound != v.Value {
-		line += "  " + l10n.Sprintf("(kae sets: %s)", v.Bound)
+	if bound != "" {
+		line += "  " + l10n.Sprintf("(bound: %s)", bound)
 	}
 	return line
 }

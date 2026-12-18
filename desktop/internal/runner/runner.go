@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -162,6 +163,12 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	}
 	// Bound pipe cleanup if a child leaves inherited output descriptors open.
 	cmd.WaitDelay = 100 * time.Millisecond
+	if slices.Equal(request.Args, []string{"companion", "show", "--json"}) && runtime.GOOS != "windows" {
+		// kae runs mise and git there, and mise may run programs of its own; an
+		// interrupt lets kae end them with it before the kill.
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+		cmd.WaitDelay = 3 * time.Second
+	}
 	var out boundedOutput
 	args := request.Args
 	if len(args) == 5 && slices.Equal(args[:3], []string{"quota", "history", "--account"}) && args[4] == "--json" &&

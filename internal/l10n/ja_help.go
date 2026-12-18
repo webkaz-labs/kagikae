@@ -107,6 +107,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae env set|unset|list ...           env-mode profiles (API keys)
   kae companion add|rm|list|show ...   bind git/gh/cloud CLI auth to a profile
                                        (per-directory; takes effect via kae pin)
+                                       show: the git/gh identity in effect
   kae mise init [-P profile] [--auto] [--write]
                                        render the auth-mode tasks + opt-in hook
                                        (bind directories with kae pin instead)
@@ -268,6 +269,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae env set|unset|list ...           環境変数プロファイル（API キー）
   kae companion add|rm|list|show ...   git/gh/クラウド CLI の認証をプロファイルに
                                        結び付け（ディレクトリごと。kae pin で有効）
+                                       show: 効いている git/gh の値を表示
   kae mise init [-P profile] [--auto] [--write]
                                        auth モードのタスクと任意のフックを生成
                                        （ディレクトリの固定には kae pin を使用）

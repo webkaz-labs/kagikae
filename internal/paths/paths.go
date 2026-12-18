@@ -89,8 +89,11 @@ func (p Paths) EnvProfilesDir() string { return filepath.Join(p.DataDir, "env") 
 // here — their values live in the secret backend — and config-dir companions
 // reference a user-supplied path, so only file-generating kinds populate it.
 func (p Paths) CompanionDir(profile, companionID string) string {
-	return filepath.Join(p.DataDir, "companion", profile, companionID)
+	return filepath.Join(p.CompanionsRoot(), profile, companionID)
 }
+
+// CompanionsRoot returns the directory holding every profile's CompanionDir.
+func (p Paths) CompanionsRoot() string { return filepath.Join(p.DataDir, "companion") }
 
 // CompanionConfigFile returns the path of a companion's generated config file
 // (git-config kind) under its CompanionDir.

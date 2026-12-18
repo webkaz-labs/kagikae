@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestDecodeMiseEnvKeepsOnlyIdentityValues(t *testing.T) {
   "OTHER_SECRET": {"source": "/w/mise.toml", "value": "` + secretToken + `"},
   "PATH": {"value": "/usr/bin"}
 }`
-	vars, ok := DecodeMiseEnv([]byte(raw))
+	vars, ok := decodeMiseEnv([]byte(raw))
 	if !ok {
 		t.Fatal("decode failed")
 	}
@@ -38,17 +39,27 @@ func TestDecodeMiseEnvKeepsOnlyIdentityValues(t *testing.T) {
 	if vars["GIT_AUTHOR_EMAIL"].Value != "you@example.com" || vars["GH_CONFIG_DIR"].Value != "/h/.config/gh-side" {
 		t.Errorf("identity values must be kept: %+v", vars)
 	}
-	if _, ok := DecodeMiseEnv([]byte("mise ERROR")); ok {
+	if _, ok := decodeMiseEnv([]byte("mise ERROR")); ok {
 		t.Error("non-JSON output must not decode")
 	}
 }
 
-func TestShowsUntrusted(t *testing.T) {
-	if !ShowsUntrusted("~/dev/o: trusted\n~/dev/o/repo: untrusted\n") {
-		t.Error("an untrusted line must be found")
-	}
-	if ShowsUntrusted("~/dev/o: trusted\n") {
-		t.Error("only trusted lines must not read as untrusted")
+func TestUntrustedConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name, stderr, want string
+		ok                 bool
+	}{
+		{"home", "mise ERROR error parsing config file: ~/code/mise.toml\nmise ERROR Config files in ~/code/mise.toml are not trusted.\nTrust them with `mise trust`.", "/h/code/mise.toml", true},
+		{"absolute", "mise ERROR Config files in /w/a b/mise.toml are not trusted.", "/w/a b/mise.toml", true},
+		{"other error", "mise ERROR error parsing config file: ~/code/mise.toml\nTOML parse error", "", false},
+		{"relative", "mise ERROR Config files in code/mise.toml are not trusted.", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := untrustedConfig(tc.stderr, "/h")
+			if got != tc.want || ok != tc.ok {
+				t.Errorf("got %q %v, want %q %v", got, ok, tc.want, tc.ok)
+			}
+		})
 	}
 }
 
@@ -56,11 +67,11 @@ func TestParseGitConfigLastWinsAndOrigins(t *testing.T) {
 	out := "file:/h/.gitconfig\x00user.email\nmain@example.com\x00" +
 		"file:.git/config\x00user.email\nyou@example.com\x00" +
 		"command line:\x00user.name\nside\x00"
-	got := ParseGitConfig(out, "/w")
-	if got["user.email"] != (GitEntry{Value: "you@example.com", File: filepath.Join("/w", ".git/config")}) {
-		t.Errorf("the last occurrence wins and a relative origin joins dir: %+v", got["user.email"])
+	got := parseGitConfig(out)
+	if got["user.email"] != (gitEntry{Value: "you@example.com", File: ".git/config"}) {
+		t.Errorf("the last occurrence wins, its origin as git spells it: %+v", got["user.email"])
 	}
-	if got["user.name"] != (GitEntry{Value: "side"}) {
+	if got["user.name"] != (gitEntry{Value: "side"}) {
 		t.Errorf("a non-file origin has no file: %+v", got["user.name"])
 	}
 }
@@ -71,7 +82,7 @@ var owner = Owner{
 }
 
 func TestResolvePersonFollowsGitOrder(t *testing.T) {
-	config := map[string]GitEntry{
+	config := map[string]gitEntry{
 		"user.name":      {Value: "main", File: "/data/kagikae/companion/main/git/config"},
 		"user.email":     {Value: "main@example.com", File: "/h/.gitconfig"},
 		"committer.name": {Value: "alt", File: "/h/.gitconfig"},
@@ -88,11 +99,11 @@ func TestResolvePersonFollowsGitOrder(t *testing.T) {
 	if committer.Name.Value != "alt" || committer.Email.Value != "main@example.com" || committer.Email.Source != constants.CompanionSourceOther {
 		t.Errorf("committer.* then user.*: %+v", committer)
 	}
-	none := resolvePerson("AUTHOR", "author", map[string]GitEntry{}, map[string]MiseVar{}, owner)
+	none := resolvePerson("AUTHOR", "author", map[string]gitEntry{}, map[string]MiseVar{}, owner)
 	if none.Name.Source != constants.CompanionSourceUnset || none.Email.Source != constants.CompanionSourceUnset {
 		t.Errorf("nothing set is unset: %+v", none)
 	}
-	email := resolvePerson("AUTHOR", "author", map[string]GitEntry{}, map[string]MiseVar{"EMAIL": {File: "/m.toml", Value: "you@example.com"}}, owner)
+	email := resolvePerson("AUTHOR", "author", map[string]gitEntry{}, map[string]MiseVar{"EMAIL": {File: "/m.toml", Value: "you@example.com"}}, owner)
 	if email.Email.Variable != "EMAIL" || email.Name.Source != constants.CompanionSourceUnset {
 		t.Errorf("EMAIL is the email's last resort only: %+v", email)
 	}
@@ -120,7 +131,7 @@ func TestHostsUserReadsOnlyTheActiveUser(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeHosts(t, dir, tc.content)
-			got := HostsUser(filepath.Join(dir, "hosts.yml"))
+			got := hostsUserFile(filepath.Join(dir, "hosts.yml"))
 			if got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
@@ -129,7 +140,7 @@ func TestHostsUserReadsOnlyTheActiveUser(t *testing.T) {
 			}
 		})
 	}
-	if HostsUser(filepath.Join(t.TempDir(), "missing.yml")) != "" {
+	if hostsUserFile(filepath.Join(t.TempDir(), "missing.yml")) != "" {
 		t.Error("a missing file has no user")
 	}
 }
@@ -140,6 +151,10 @@ func TestReadGH(t *testing.T) {
 	writeHosts(t, filepath.Join(home, ".config", "gh-side"), "github.com:\n    user: side\n")
 	places := GHPlaces{Home: home}
 	kaeFragment := "/w/.config/mise/conf.d/kagikae.toml"
+	// Each binding's recorded login, by the fragment that sets the token.
+	loginOf := func(fragment string) string {
+		return map[string]string{kaeFragment: "main"}[fragment]
+	}
 	for _, tc := range []struct {
 		name  string
 		vars  map[string]MiseVar
@@ -178,54 +193,96 @@ func TestReadGH(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ReadGH(tc.vars, tc.place, owner, "main"); got != tc.want {
+			if got := ReadGH(tc.vars, tc.place, owner, loginOf); got != tc.want {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
 		})
 	}
 }
 
-// fakeRunner answers by program and first argument.
+// fakeRunner answers each run through answer and records the runs.
 type fakeRunner struct {
-	answers map[string]runner.Result
-	envs    map[string][]string
+	answer func(ctx context.Context, req runner.Request) runner.Result
+	runs   []runner.Request
 }
 
-func (f *fakeRunner) Run(_ context.Context, req runner.Request) runner.Result {
-	key := filepath.Base(req.Name) + " " + req.Args[0]
-	if f.envs != nil {
-		f.envs[key] = req.Env
-	}
-	if r, ok := f.answers[key]; ok {
-		return r
-	}
-	return runner.Result{Code: 1}
+func (f *fakeRunner) Run(ctx context.Context, req runner.Request) runner.Result {
+	f.runs = append(f.runs, req)
+	return f.answer(ctx, req)
+}
+
+// untrustedRun is mise's failure for one config it does not trust.
+func untrustedRun(path string) runner.Result {
+	return runner.Result{Code: 1, Stderr: "mise ERROR error parsing config file: " + path + "\nmise ERROR Config files in " + path + " are not trusted.\n"}
 }
 
 func TestReadMiseStates(t *testing.T) {
 	dir := t.TempDir()
+	fragment := filepath.Join(dir, ".config", "mise", "conf.d", "kagikae.toml")
+	if err := os.MkdirAll(filepath.Dir(fragment), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fragment, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ancestor := filepath.Join(filepath.Dir(dir), "mise.toml")
+	applied := runner.Result{Stdout: `{"GIT_AUTHOR_NAME":{"source":"/m.toml","value":"side"}}`}
+	// mise refuses every config in untrusted until MISE_IGNORED_CONFIG_PATHS
+	// leaves it out, one per run as mise does.
+	refusing := func(untrusted ...string) func(context.Context, runner.Request) runner.Result {
+		return func(_ context.Context, req runner.Request) runner.Result {
+			ignored := strings.Split(lookupEnv(req.Env, ignoredConfigs), string(filepath.ListSeparator))
+			for _, path := range untrusted {
+				if !slices.Contains(ignored, path) {
+					return untrustedRun(strings.Replace(path, dir, "~", 1))
+				}
+			}
+			return applied
+		}
+	}
 	for _, tc := range []struct {
-		name    string
-		mise    string
-		answers map[string]runner.Result
-		want    constants.CompanionMiseState
+		name        string
+		mise        string
+		answer      func(context.Context, runner.Request) runner.Result
+		env         []string
+		want        constants.CompanionMiseState
+		wantIgnored string
 	}{
-		{"missing", "", nil, constants.CompanionMiseMissing},
-		{"applied", "/bin/mise", map[string]runner.Result{"mise env": {Stdout: `{"GIT_AUTHOR_NAME":{"source":"/m.toml","value":"side"}}`}}, constants.CompanionMiseApplied},
-		{"untrusted", "/bin/mise", map[string]runner.Result{"mise env": {Code: 1}, "mise trust": {Stdout: "~/w: untrusted\n"}}, constants.CompanionMiseUntrusted},
-		{"failed", "/bin/mise", map[string]runner.Result{"mise env": {Code: 1}, "mise trust": {Stdout: "~/w: trusted\n"}}, constants.CompanionMiseFailed},
+		{"missing", "", nil, nil, constants.CompanionMiseMissing, ""},
+		{"applied", "/bin/mise", refusing(), nil, constants.CompanionMiseApplied, ""},
+		{"untrusted config above is left out", "/bin/mise", refusing(ancestor), nil, constants.CompanionMiseApplied, ancestor},
+		{"own fragment untrusted", "/bin/mise", refusing(ancestor, fragment), nil, constants.CompanionMiseUntrusted, ancestor + string(filepath.ListSeparator) + fragment},
+		{"the user's ignored configs are kept", "/bin/mise", refusing(ancestor), []string{ignoredConfigs + "=/x/mise.toml"}, constants.CompanionMiseApplied, "/x/mise.toml" + string(filepath.ListSeparator) + ancestor},
+		{"other failure", "/bin/mise", func(context.Context, runner.Request) runner.Result {
+			return runner.Result{Code: 1, Stderr: "mise ERROR TOML parse error"}
+		}, nil, constants.CompanionMiseFailed, ""},
+		{"the same file refused again", "/bin/mise", func(context.Context, runner.Request) runner.Result { return untrustedRun(ancestor) }, nil, constants.CompanionMiseFailed, ""},
+		{"unreadable output", "/bin/mise", func(context.Context, runner.Request) runner.Result { return runner.Result{Stdout: "not json"} }, nil, constants.CompanionMiseFailed, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := &fakeRunner{answers: tc.answers, envs: map[string][]string{}}
+			fake := &fakeRunner{answer: tc.answer}
 			var state constants.CompanionMiseState
-			runner.With(fake, func() { _, state = ReadMise(context.Background(), tc.mise, dir, []string{"HOME=" + dir}) })
+			var vars map[string]MiseVar
+			env := append([]string{"HOME=" + dir}, tc.env...)
+			runner.With(fake, func() { vars, state = ReadMise(context.Background(), tc.mise, dir, fragment, env) })
 			if state != tc.want {
 				t.Errorf("state %s, want %s", state, tc.want)
 			}
-			if env, ran := fake.envs["mise env"]; ran {
-				joined := strings.Join(env, "\n")
+			if state == constants.CompanionMiseApplied || state == constants.CompanionMiseUntrusted {
+				if vars["GIT_AUTHOR_NAME"].Value != "side" {
+					t.Errorf("the configs mise trusts must apply: %+v", vars)
+				}
+			}
+			for _, req := range fake.runs {
+				joined := strings.Join(req.Env, "\n")
 				if !strings.Contains(joined, "MISE_OFFLINE=1") || !strings.Contains(joined, constants.EnvKaeCompanionTokenWithhold+"=1") {
-					t.Errorf("mise must run offline with the token helper withheld: %v", env)
+					t.Errorf("mise must run offline with the token helper withheld: %v", req.Env)
+				}
+			}
+			if tc.wantIgnored != "" {
+				last := fake.runs[len(fake.runs)-1]
+				if got := lookupEnv(last.Env, ignoredConfigs); got != tc.wantIgnored {
+					t.Errorf("ignored %q, want %q", got, tc.wantIgnored)
 				}
 			}
 		})
@@ -259,14 +316,18 @@ func TestRealToolsContract(t *testing.T) {
 	}
 	home := t.TempDir()
 	trusted := filepath.Join(home, "dev", "o", "repo")
-	untrusted := filepath.Join(home, "other")
+	// below is trusted under an untrusted config; loose has kae's fragment untrusted.
+	below := filepath.Join(home, "other", "repo")
+	loose := filepath.Join(home, "loose")
 	kaeConfig := filepath.Join(home, "data", "kagikae", "companion", "main", "git", "config")
 	for path, content := range map[string]string{
 		filepath.Join(home, ".gitconfig"): "[user]\n\tname = main\n\temail = main@example.com\n",
 		kaeConfig:                         "[include]\n\tpath = " + filepath.Join(home, ".gitconfig") + "\n[user]\n\temail = you@example.com\n",
 		filepath.Join(home, "dev", "o", "mise.toml"):                        "[env]\nGIT_AUTHOR_NAME = \"side\"\nOTHER = \"{{ exec(command='echo ` + secretToken + `') }}\"\n",
 		filepath.Join(trusted, ".config", "mise", "conf.d", "kagikae.toml"): "[env]\nGIT_CONFIG_GLOBAL = \"" + kaeConfig + "\"\n",
-		filepath.Join(untrusted, "mise.toml"):                               "[env]\nGIT_AUTHOR_NAME = \"alt\"\n",
+		filepath.Join(home, "other", "mise.toml"):                           "[env]\nGIT_AUTHOR_NAME = \"alt\"\n",
+		filepath.Join(below, ".config", "mise", "conf.d", "kagikae.toml"):   "[env]\nGIT_CONFIG_GLOBAL = \"" + kaeConfig + "\"\n",
+		filepath.Join(loose, ".config", "mise", "conf.d", "kagikae.toml"):   "[env]\nGIT_CONFIG_GLOBAL = \"" + kaeConfig + "\"\n",
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -279,9 +340,10 @@ func TestRealToolsContract(t *testing.T) {
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home,
 		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "XDG_DATA_HOME=" + filepath.Join(home, ".local", "share"),
 		"XDG_STATE_HOME=" + filepath.Join(home, ".local", "state"), "XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
-		"GIT_CONFIG_NOSYSTEM=1", "MISE_TRUSTED_CONFIG_PATHS=" + filepath.Join(home, "dev"),
+		"GIT_CONFIG_NOSYSTEM=1", "MISE_TRUSTED_CONFIG_PATHS=" + filepath.Join(home, "dev") + string(filepath.ListSeparator) + below,
 	}
-	vars, state := ReadMise(context.Background(), mise, trusted, env)
+	fragmentOf := func(dir string) string { return filepath.Join(dir, ".config", "mise", "conf.d", "kagikae.toml") }
+	vars, state := ReadMise(context.Background(), mise, trusted, fragmentOf(trusted), env)
 	if state != constants.CompanionMiseApplied {
 		t.Fatalf("trusted directory: %s", state)
 	}
@@ -305,7 +367,17 @@ func TestRealToolsContract(t *testing.T) {
 	if identity.Committer.Name.Value != "main" || identity.Committer.Name.Source != constants.CompanionSourceOther {
 		t.Errorf("committer name through kae's include of ~/.gitconfig is not kae's: %+v", identity.Committer.Name)
 	}
-	if _, state := ReadMise(context.Background(), mise, untrusted, env); state != constants.CompanionMiseUntrusted {
-		t.Errorf("untrusted directory: %s", state)
+	// As a shell's mise does, the untrusted config above is skipped and kae's
+	// trusted fragment applies.
+	vars, state = ReadMise(context.Background(), mise, below, fragmentOf(below), env)
+	if state != constants.CompanionMiseApplied || vars["GIT_CONFIG_GLOBAL"].Value != kaeConfig {
+		t.Errorf("trusted directory under an untrusted config: %s %+v", state, vars)
+	}
+	if _, ok := vars["GIT_AUTHOR_NAME"]; ok {
+		t.Errorf("the untrusted config must not apply: %+v", vars)
+	}
+	vars, state = ReadMise(context.Background(), mise, loose, fragmentOf(loose), env)
+	if _, ok := vars["GIT_CONFIG_GLOBAL"]; state != constants.CompanionMiseUntrusted || ok {
+		t.Errorf("kae's own fragment untrusted: %s %+v", state, vars)
 	}
 }

@@ -14,9 +14,9 @@ import (
 )
 
 // companionReport is a kae companion show --json reply with the cases the page
-// tells apart: kae's binding, another source overriding it, a token whose
-// login kae cannot know, a committer that differs, and a folder mise does not
-// trust.
+// tells apart: kae's binding, another source overriding part of it (side is
+// bound, main is in effect), a token whose login kae cannot know, a committer
+// that differs, and a folder mise does not trust.
 const companionReport = `{"schema_version":1,"bound_directories":[
 {"directory":"/home/you/code/main-app","profile":"main","mise":"applied","git":{"state":"read",
  "author":{"name":{"value":"main","source":"kae","file":"/home/you/.local/share/kagikae/companion/main/git/config","bound":"main"},
@@ -25,9 +25,9 @@ const companionReport = `{"schema_version":1,"bound_directories":[
   "email":{"value":"you@example.com","source":"kae","file":"/home/you/.local/share/kagikae/companion/main/git/config","bound":"you@example.com"}}},
  "gh":{"login":{"value":"main","source":"kae","variable":"GH_TOKEN","file":"/home/you/code/main-app/.config/mise/conf.d/kagikae.toml","bound":"main"}}},
 {"directory":"/home/you/code/side-project","profile":"side","mise":"applied","git":{"state":"read",
- "author":{"name":{"value":"side","source":"other","variable":"GIT_AUTHOR_NAME","file":"/home/you/code/mise.toml","bound":"main"},
-  "email":{"value":"you@example.com","source":"other","variable":"GIT_AUTHOR_EMAIL","file":"/home/you/code/mise.toml"}},
- "committer":{"name":{"value":"main","source":"other","file":"/home/you/.gitconfig","bound":"main"},
+ "author":{"name":{"value":"main","source":"other","variable":"GIT_AUTHOR_NAME","file":"/home/you/code/mise.toml","bound":"side"},
+  "email":{"value":"you@example.com","source":"other","variable":"GIT_AUTHOR_EMAIL","file":"/home/you/code/mise.toml","bound":"you@example.com"}},
+ "committer":{"name":{"value":"main","source":"other","file":"/home/you/.gitconfig","bound":"side"},
   "email":{"value":"you@example.com","source":"other","file":"/home/you/.gitconfig"}}},
  "gh":{"login":{"source":"other","variable":"GH_TOKEN","file":"/home/you/code/mise.toml"}}},
 {"directory":"/home/you/code/side-project-with-a-long-folder-name-wt1","profile":"side","mise":"untrusted","git":{"state":"read",
@@ -40,7 +40,7 @@ func TestDecodeCompanionList(t *testing.T) {
 		t.Fatalf("the report did not decode: %v %+v", ok, list)
 	}
 	side := list.Directories[1]
-	if side.Author.Name.Source != "other" || !side.Author.Name.overridden() || side.Login.Value != "" {
+	if side.Author.Name.Source != "other" || side.Author.Name.overriddenBound() != "side" || side.Author.Email.overriddenBound() != "" || side.Login.Value != "" {
 		t.Fatalf("side-project: %+v", side)
 	}
 	for name, raw := range map[string]string{
@@ -56,7 +56,7 @@ func TestDecodeCompanionList(t *testing.T) {
 	}
 	// A JSON escape of ESC inside a value.
 	escape := string(rune(92)) + "u" + "001b[31m"
-	escaped := strings.Replace(companionReport, `"value":"side"`, `"value":"side`+escape+`"`, 1)
+	escaped := strings.Replace(companionReport, `"value":"main","source":"other"`, `"value":"main`+escape+`","source":"other"`, 1)
 	list, ok = decodeCompanionList([]byte(escaped))
 	if !ok || list.Directories[1].Author.Name.Value != "" {
 		t.Errorf("a value with a control character is shown: %+v", list.Directories[1].Author.Name)
@@ -91,7 +91,7 @@ func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
 	}
 	for _, want := range []string{
 		"/home/you/code/main-app", "main <you@example.com>", a.text("companionSourceKae"), a.text("companionSourceOther"),
-		a.text("companionSourceUnset"), "side", fmt.Sprintf(a.text("companionKaeSets"), "main"),
+		a.text("companionSourceUnset"), "main <you@example.com>", fmt.Sprintf(a.text("companionBound"), "side"),
 		a.text("companionLoginUnknown"), a.text("companionMiseUntrusted"), a.text("companionCommitter") + "main <you@example.com>",
 	} {
 		if !tt.HasText(want) {

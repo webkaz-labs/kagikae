@@ -351,6 +351,9 @@ func companionToken(ctx context.Context, app *App, args []string) int {
 	}
 	// kae companion show evaluates mise without reading any token.
 	if app.Env.Getenv(constants.EnvKaeCompanionTokenWithhold) == "1" {
+		// Said on stderr, so a shell that sets the variable by mistake learns why
+		// gh got no token; stdout, the token, stays empty.
+		fmt.Fprintln(os.Stderr, "kae:", l10n.Sprintf("%s is set, so the companion token is withheld", constants.EnvKaeCompanionTokenWithhold))
 		return constants.ExitOK
 	}
 	be, err := app.secretBackend()

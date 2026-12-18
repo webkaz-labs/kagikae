@@ -34,7 +34,7 @@ func init() {
 		ID:         constants.CompanionGit,
 		Binary:     "git",
 		Kind:       companion.KindGitConfig,
-		Knobs:      []companion.Knob{{Name: "email"}, {Name: "name"}, {Name: "signingkey"}},
+		Knobs:      []companion.Knob{{Name: constants.CompanionGitKnobEmail}, {Name: constants.CompanionGitKnobName}, {Name: "signingkey"}},
 		FileTmpl:   configTmpl,
 		FileEnvVar: "GIT_CONFIG_GLOBAL",
 	})

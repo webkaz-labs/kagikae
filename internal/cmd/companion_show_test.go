@@ -233,6 +233,45 @@ func TestCompanionShowWithoutMise(t *testing.T) {
 	}
 }
 
+// A directory bound inside another takes, for a companion its own profile does
+// not bind, the binding above: the login of the token that binding sets, and
+// what it binds.
+func TestCompanionShowNestedBinding(t *testing.T) {
+	app, mainDir, _ := showApp(t)
+	inner := filepath.Join(mainDir, "inner")
+	writeFile(t, filepath.Join(inner, fragmentRelPath), "# kae:profile=side\n")
+	if err := app.recordPinnedDir(paths.PinID(inner), inner); err != nil {
+		t.Fatal(err)
+	}
+	mainFragment := filepath.Join(mainDir, fragmentRelPath)
+	sideGit := app.Paths.CompanionConfigFile("side", constants.CompanionGit)
+	fake := &showFake{envs: map[string][]string{}, answers: map[string]runner.Result{
+		inner + " mise env": {Stdout: miseJSON(t, map[string][2]string{
+			"GIT_CONFIG_GLOBAL": {filepath.Join(inner, fragmentRelPath), sideGit},
+			"GH_TOKEN":          {mainFragment, showSecret},
+		})},
+		inner + " git config": {Stdout: gitZ([3]string{sideGit, "user.name", "side"}, [3]string{sideGit, "user.email", "you@example.com"})},
+	}}
+	code, out := runShow(t, app, fake, formatJSON)
+	mustExit(t, constants.ExitOK, code, out)
+	report := decodeReport[companionShowReport](t, out, "companion_show_report")
+	var row companionShowDir
+	for _, dir := range report.BoundDirectories {
+		if dir.Directory == inner {
+			row = dir
+		}
+	}
+	if row.Profile != "side" {
+		t.Fatalf("inner row: %s", out)
+	}
+	if row.GH.Login != (companionValue{Value: "main", Source: constants.CompanionSourceKae, Variable: "GH_TOKEN", File: mainFragment, Bound: "main"}) {
+		t.Errorf("the gh login is the outer binding's: %+v", row.GH.Login)
+	}
+	if row.Git.Author.Name != (companionValue{Value: "side", Source: constants.CompanionSourceKae, File: sideGit, Bound: "side"}) {
+		t.Errorf("git is the inner binding's: %+v", row.Git.Author.Name)
+	}
+}
+
 func TestCompanionShowJapaneseSourceWords(t *testing.T) {
 	l10ntest.UseJapanese(t)
 	for source, want := range map[constants.CompanionSource]string{
@@ -256,8 +295,12 @@ func TestCompanionTokenWithheld(t *testing.T) {
 	}
 	// A backend that cannot open would fail the helper; withheld, it is never asked.
 	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"bogus\"\n")
-	code, out := captureStdout(t, func() int { return companionToken(context.Background(), app, []string{"main", "gh", "GH_TOKEN"}) })
+	code, out, errOut := captureBoth(t, func() int { return companionToken(context.Background(), app, []string{"main", "gh", "GH_TOKEN"}) })
 	if code != constants.ExitOK || out != "" {
 		t.Fatalf("withheld helper: exit %d, output %q", code, out)
+	}
+	// One line says why, so a shell that sets the variable by mistake learns it.
+	if strings.Count(errOut, "\n") != 1 || !strings.Contains(errOut, constants.EnvKaeCompanionTokenWithhold) {
+		t.Errorf("withheld helper stderr: %q", errOut)
 	}
 }

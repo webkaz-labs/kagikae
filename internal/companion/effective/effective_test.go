@@ -8,7 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/companion"
+	_ "github.com/webkaz-labs/kagikae/internal/companion/gh"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -107,6 +110,11 @@ func TestResolvePersonFollowsGitOrder(t *testing.T) {
 	if email.Email.Variable != "EMAIL" || email.Name.Source != constants.CompanionSourceUnset {
 		t.Errorf("EMAIL is the email's last resort only: %+v", email)
 	}
+	configured := resolvePerson("AUTHOR", "author", map[string]gitEntry{"user.email": {Value: "main@example.com", File: "/h/.gitconfig"}},
+		map[string]MiseVar{"EMAIL": {File: "/m.toml", Value: "you@example.com"}}, owner)
+	if configured.Email.Value != "main@example.com" || configured.Email.Variable != "" {
+		t.Errorf("user.email comes before EMAIL: %+v", configured.Email)
+	}
 }
 
 func writeHosts(t *testing.T, dir, content string) {
@@ -149,11 +157,13 @@ func TestReadGH(t *testing.T) {
 	home := t.TempDir()
 	writeHosts(t, filepath.Join(home, ".config", "gh"), "github.com:\n    user: main\n")
 	writeHosts(t, filepath.Join(home, ".config", "gh-side"), "github.com:\n    user: side\n")
+	writeHosts(t, filepath.Join(home, "xdg", "gh"), "github.com:\n    user: alt\n")
 	places := GHPlaces{Home: home}
 	kaeFragment := "/w/.config/mise/conf.d/kagikae.toml"
+	outerFragment := "/w/outer/.config/mise/conf.d/kagikae.toml"
 	// Each binding's recorded login, by the fragment that sets the token.
 	loginOf := func(fragment string) string {
-		return map[string]string{kaeFragment: "main"}[fragment]
+		return map[string]string{kaeFragment: "main", outerFragment: "side"}[fragment]
 	}
 	for _, tc := range []struct {
 		name  string
@@ -166,6 +176,32 @@ func TestReadGH(t *testing.T) {
 			map[string]MiseVar{"GH_TOKEN": {File: kaeFragment}},
 			places,
 			Value{Value: "main", Source: constants.CompanionSourceKae, Variable: "GH_TOKEN", File: kaeFragment},
+		},
+		{
+			// A nested directory whose own profile binds no gh: the token, and
+			// so the login, is the outer binding's.
+			"token of the binding above",
+			map[string]MiseVar{"GH_TOKEN": {File: outerFragment}},
+			places,
+			Value{Value: "side", Source: constants.CompanionSourceKae, Variable: "GH_TOKEN", File: outerFragment},
+		},
+		{
+			"GH_TOKEN before GITHUB_TOKEN",
+			map[string]MiseVar{"GITHUB_TOKEN": {File: "/h/dev/mise.toml"}, "GH_TOKEN": {File: kaeFragment}},
+			places,
+			Value{Value: "main", Source: constants.CompanionSourceKae, Variable: "GH_TOKEN", File: kaeFragment},
+		},
+		{
+			"XDG_CONFIG_HOME from mise before kae's",
+			map[string]MiseVar{"XDG_CONFIG_HOME": {File: "/h/dev/mise.toml", Value: filepath.Join(home, "xdg")}},
+			GHPlaces{Home: home, XDGConfigHome: filepath.Join(home, ".config")},
+			Value{Value: "alt", Source: constants.CompanionSourceOther, Variable: "XDG_CONFIG_HOME", File: filepath.Join(home, "xdg", "gh", "hosts.yml")},
+		},
+		{
+			"XDG_CONFIG_HOME of the environment",
+			map[string]MiseVar{},
+			GHPlaces{Home: t.TempDir(), XDGConfigHome: filepath.Join(home, ".config")},
+			Value{Value: "main", Source: constants.CompanionSourceOther, Variable: "XDG_CONFIG_HOME", File: filepath.Join(home, ".config", "gh", "hosts.yml")},
 		},
 		{
 			"other token",
@@ -197,6 +233,15 @@ func TestReadGH(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestGHTokenVarIsTheCompanions ties gh's token order to the variable kae's gh
+// companion sets, so a kae token is the one gh reads first.
+func TestGHTokenVarIsTheCompanions(t *testing.T) {
+	spec, ok := companion.For(constants.CompanionGH)
+	if !ok || spec.TokenEnvVar() != ghTokenVars[0] {
+		t.Errorf("gh companion sets %q, gh reads %v first", spec.TokenEnvVar(), ghTokenVars)
 	}
 }
 
@@ -284,6 +329,59 @@ func TestReadMiseStates(t *testing.T) {
 				if got := lookupEnv(last.Env, ignoredConfigs); got != tc.wantIgnored {
 					t.Errorf("ignored %q, want %q", got, tc.wantIgnored)
 				}
+			}
+		})
+	}
+}
+
+func TestReadMiseDeadline(t *testing.T) {
+	defer func(d time.Duration) { deadline = d }(deadline)
+	deadline = 50 * time.Millisecond
+	// A mise that waits for a secret reader until it is stopped.
+	fake := &fakeRunner{answer: func(ctx context.Context, _ runner.Request) runner.Result {
+		select {
+		case <-ctx.Done():
+			return runner.Result{Code: -1}
+		case <-time.After(5 * time.Second):
+			return runner.Result{Stdout: "{}"}
+		}
+	}}
+	start := time.Now()
+	var state constants.CompanionMiseState
+	runner.With(fake, func() { _, state = ReadMise(context.Background(), "/bin/mise", t.TempDir(), "/none", nil) })
+	if state != constants.CompanionMiseFailed || time.Since(start) > 2*time.Second {
+		t.Errorf("a mise past the deadline is failed and stopped: %s after %v", state, time.Since(start))
+	}
+}
+
+func TestReadGitStates(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name   string
+		answer func(context.Context, runner.Request) runner.Result
+		want   constants.CompanionGitState
+		file   string
+	}{
+		{"no identity configured", func(context.Context, runner.Request) runner.Result { return runner.Result{Code: 1} }, constants.CompanionGitRead, ""},
+		{"git fails", func(context.Context, runner.Request) runner.Result { return runner.Result{Code: 128} }, constants.CompanionGitFailed, ""},
+		{"repository config from a subdirectory", func(_ context.Context, req runner.Request) runner.Result {
+			if req.Args[0] == "rev-parse" {
+				return runner.Result{Stdout: "/w/repo\n"}
+			}
+			return runner.Result{Stdout: "file:.git/config\x00user.name\nside\x00"}
+		}, constants.CompanionGitRead, filepath.Join("/w/repo", ".git", "config")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got Git
+			runner.With(&fakeRunner{answer: tc.answer}, func() { got = ReadGit(context.Background(), "/bin/git", dir, nil, nil, owner) })
+			if got.State != tc.want {
+				t.Errorf("state %s, want %s", got.State, tc.want)
+			}
+			if got.Author.Name.File != tc.file {
+				t.Errorf("file %q, want %q", got.Author.Name.File, tc.file)
+			}
+			if tc.file == "" && got.Author.Name.Source != constants.CompanionSourceUnset {
+				t.Errorf("nothing configured is unset: %+v", got.Author)
 			}
 		})
 	}

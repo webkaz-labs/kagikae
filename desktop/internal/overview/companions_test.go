@@ -98,6 +98,10 @@ func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
 			t.Errorf("the page lacks %q: %v", want, tt.Texts())
 		}
 	}
+	// Only the overridden part follows what the binding sets.
+	if tt.HasText(fmt.Sprintf(a.text("companionBound"), "side <you@example.com>")) {
+		t.Error("a part the binding agrees with is shown as bound")
+	}
 	sourceLine := a.text("companionSourceAuthorName") + ": GIT_AUTHOR_NAME" + a.separator() + "~/code/mise.toml"
 	if tt.HasText(sourceLine) {
 		t.Error("the sources open before the disclosure is opened")
@@ -106,6 +110,20 @@ func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(sourceLine) {
 		t.Errorf("the open sources lack the variable and file: %v", tt.Texts())
+	}
+	// The committer is listed only where it differs (side-project), and a
+	// folder with nothing set takes one line.
+	committer, nowhere := 0, 0
+	for _, text := range tt.Texts() {
+		if strings.HasPrefix(text, a.text("companionSourceCommitterName")+": ") {
+			committer++
+		}
+		if text == a.text("companionSourceNowhere") {
+			nowhere++
+		}
+	}
+	if committer != 1 || nowhere != 1 {
+		t.Errorf("committer lines %d, lone none lines %d: %v", committer, nowhere, tt.Texts())
 	}
 }
 

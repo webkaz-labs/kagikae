@@ -598,4 +598,7 @@ var jaReports = map[string]string{
 	"  %s -> %s (different organizations): %d": "  %s -> %s（組織が異なる）: %d 件",
 	"an unregistered account":                  "未登録のアカウント",
 	"To write the approvals, with those of every other pair of registered accounts, run: %s": "許可を、ほかの登録済みのアカウントの組の分も含めて書き込むには次を実行してください: %s",
+
+	// kae run --resume's check before a Claude resume (internal/cmd/run_resume_check.go).
+	"This conversation may stop at Claude's account choice under claude/%s.": "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります。",
 }

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/textui"
 )
 
 // The preview's account_choice is judged against the approvals the launch
@@ -188,4 +190,125 @@ func treeText(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 	return out.String()
+}
+
+
+// The short form of a Claude resume makes the preview's judgement before it
+// launches: a possible stop refuses unless forced, an answer kae cannot judge
+// warns and resumes, and only a pair in one organization is offered, once, on
+// a terminal outside --no-prompt, --exec and --json.
+func TestRunResumeChecksTheAccountChoiceBeforeLaunching(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	mainToAlt := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
+	for _, tc := range []struct {
+		name, owner, target, answer string
+		opts                        commonOpts
+		refused, asked, written     bool
+		stderr                      string
+	}{
+		{name: "another account stops", owner: "main", target: "alt", refused: true, stderr: "kae approve claude"},
+		{name: "--force resumes with a warning", owner: "main", target: "alt", opts: commonOpts{Force: true}, stderr: "may stop at Claude's account choice under claude/alt"},
+		{name: "the same account resumes", owner: "alt", target: "alt"},
+		{name: "an approved move resumes", owner: "alt", target: "main"},
+		{name: "an unknown owner warns and resumes", owner: "none", target: "alt", stderr: "could not check whether this conversation stops"},
+		{name: "no record warns and resumes", target: "alt", stderr: "could not check whether this conversation stops"},
+		{name: "yes writes and resumes", owner: "main", target: "alt", answer: "y\n", asked: true, written: true},
+		{name: "no stops", owner: "main", target: "alt", answer: "n\n", asked: true, refused: true},
+		{name: "across organizations stops without asking", owner: "main", target: "side", answer: "y\n", refused: true, stderr: "kae approve claude --cross-organization"},
+		{name: "an unregistered owner stops without asking", owner: "stranger", target: "alt", answer: "y\n", refused: true},
+		{name: "--no-prompt stops without asking", owner: "main", target: "alt", answer: "y\n", opts: commonOpts{RunNoPrompt: true}, refused: true},
+		{name: "--exec stops without asking", owner: "main", target: "alt", answer: "y\n", opts: commonOpts{RunExec: true}, refused: true},
+		{name: "--json stops without asking", owner: "main", target: "alt", answer: "y\n", opts: commonOpts{Format: formatJSON}, refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(workspace)
+			app, realConfig := approveApp(t)
+			writeFile(t, app.ConfigPath, "")
+			if tc.owner != "" {
+				writeFile(t, claudeadapter.TranscriptPath(filepath.Join(app.Env.Home, ".claude"), claudeadapter.ProjectDirName(workspace), id), ownerTranscript(tc.owner, id))
+			}
+			if tc.answer != "" {
+				app.openTerminal = func() (*textui.Terminal, bool) { return &textui.Terminal{}, true }
+				app.terminalIOForTest = bytes.NewBufferString(tc.answer)
+			}
+			opts := tc.opts
+			if opts.Format == "" {
+				opts.Format = formatText
+			}
+			code, out, stderr := captureBoth(t, func() int {
+				return finish(opts, app.checkResumeAccountChoice(context.Background(), opts, tc.target, id))
+			})
+			assertChoicePrivate(t, out+stderr)
+			if refused := code == constants.ExitUnsafeRefused; refused != tc.refused || !refused && code != constants.ExitOK {
+				t.Fatalf("exit %d, want refused %t: %s%s", code, tc.refused, out, stderr)
+			}
+			if got := strings.Contains(out, "approvals to write:\n  main -> alt\n"); got != tc.asked {
+				t.Errorf("asked = %t, want %t: %s", got, tc.asked, out)
+			}
+			if got := strings.Contains(readFile(t, realConfig), mainToAlt); got != tc.written {
+				t.Errorf("written = %t, want %t", got, tc.written)
+			}
+			if !strings.Contains(stderr, tc.stderr) || tc.stderr == "" && !tc.refused && stderr != "" {
+				t.Errorf("stderr = %q, want %q", stderr, tc.stderr)
+			}
+			if tc.refused && opts.Format == formatJSON {
+				report := decodeReport[errorReport](t, out, "error_report")
+				choice := report.ResumeAccountChoice
+				if report.Reason != constants.SwitchReasonClaudeAccountChoice || choice == nil || choice.Stop != constants.RunAccountChoicePossible ||
+					strings.Join(choice.ApproveCommand, " ") != "kae approve claude" || report.AccountChoice != nil {
+					t.Errorf("report: %s", out)
+				}
+			} else if tc.refused && (!strings.Contains(stderr, "--force") || !strings.Contains(stderr, " -> "+tc.target+"")) {
+				t.Errorf("the refusal names no pair or --force: %s", stderr)
+			}
+		})
+	}
+}
+
+// The launch makes the check before it prepares or starts anything.
+func TestRunResumeRefusesBeforeTheLaunch(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(workspace)
+	app, _ := approveApp(t)
+	isolateProcessEnv(t, app)
+	writeFile(t, app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+	writeFile(t, claudeadapter.TranscriptPath(filepath.Join(app.Env.Home, ".claude"), claudeadapter.ProjectDirName(workspace), id), ownerTranscript("main", id))
+	launched := false
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		launched = true
+		return 0, nil
+	})
+	before := treeText(t, app.Env.Home)
+	code, out, stderr := captureBoth(t, func() int {
+		return cmdRun(t.Context(), []string{"--json", "--resume", id, "claude", "alt"}, testNewApp)
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if report := decodeReport[errorReport](t, out, "error_report"); report.ResumeAccountChoice == nil || launched {
+		t.Fatalf("launched %t, report %s", launched, out)
+	}
+	if treeText(t, app.Env.Home) != before {
+		t.Error("the refused resume wrote")
+	}
+}
+
+func TestRunResumeRefusalInJapanese(t *testing.T) {
+	l10ntest.UseJapanese(t)
+	choice := claudeResumeChoice{Stop: constants.RunAccountChoicePossible, Pairs: []accountChoicePair{{From: "main", To: "alt", Conversations: 1}}, ApproveCommand: []string{"kae", "approve", "claude"}}
+	err := errf(constants.ExitUnsafeRefused, "this conversation may stop at Claude's account choice under claude/%s; nothing was launched. To resume anyway, add --force", "alt")
+	err.resumeChoice = &choice
+	code, out, stderr := captureBoth(t, func() int { return finish(commonOpts{Format: formatText}, err) })
+	mustExit(t, constants.ExitUnsafeRefused, code, out)
+	for _, want := range []string{"この会話は claude/alt では", "--force", "  main -> alt: 1 件", "kae approve claude"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q: %s", want, stderr)
+		}
+	}
 }

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `kae run --resume <uuid> claude <account>` stops before launching, exit `10`
+  (`claude_account_choice`), when the conversation may stop at Claude's account
+  choice under that account, and names the pair and the `kae approve claude`
+  command (with `--cross-organization` across organizations). The JSON error
+  report adds `resume_account_choice`, the preview's object. On a terminal, a
+  pair in one organization is offered once with the write of `kae approve
+  claude`; `--no-prompt`, `--exec`, `--json` and no terminal stop without
+  asking. The new `--force` resumes anyway; an answer kae cannot judge warns
+  and resumes. The explicit form `kae run claude <account> -- claude --resume`
+  is not checked.
 - `kae app open codex <account>` opens the ChatGPT app with another saved codex
   account beside the shared one (macOS). The app gets a copy of the saved login
   without its refresh token, so no browser approval is needed, and keeps its own
@@ -85,7 +95,7 @@
   `kae quota watch` with `KAE_QUOTA_LAUNCH_CANDIDATES=2` adds it to its Claude
   launch candidates; `1` is unchanged. The preview of a Claude resume
   (`kae run --dry-run --resume`) adds `account_choice`, whose `stop` is
-  `possible`, `none` or `unknown`; the resume itself is not stopped. With your
+  `possible`, `none` or `unknown`. With your
   own `CLAUDE_CONFIG_DIR`, kae cannot check these conversations: `kae use` warns
   and switches.
 - kae no longer cuts off a Codex login renewal, which could sign the account

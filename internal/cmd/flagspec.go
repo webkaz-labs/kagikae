@@ -149,7 +149,7 @@ func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
 type runFlagValues struct {
 	shared, isolated, envMode, sharedConfig, relink bool
 	noPrompt, replace, terminalLocal, status        bool
-	managedLogin                                    bool
+	managedLogin, force                             bool
 	profile                                         string
 	passEnv                                         []string
 	pid, thread, resume                             *string
@@ -177,6 +177,7 @@ func registerRunFlags(fs *flag.FlagSet, v *runFlagValues) {
 		v.thread = &value
 		return nil
 	})
+	fs.BoolVar(&v.force, "force", false, "with --resume, resume a Claude conversation that may stop at Claude's account choice")
 	fs.Func("resume", "reopen a saved Claude or Codex conversation by UUID under the selected account", func(value string) error {
 		v.resume = &value
 		return nil

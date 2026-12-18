@@ -474,4 +474,8 @@ var jaWarnings = map[string]string{
 	"could not read Claude's session registry, so open Claude conversations were not checked":                                                                         "Claude のセッション登録を読み取れないため、開いている Claude の会話は確認していません",
 	"open Claude conversations that use your own CLAUDE_CONFIG_DIR were not checked; kae can check only those under ~/.claude":                                        "自分で設定した CLAUDE_CONFIG_DIR を使う Claude の会話は確認していません。kae が確認できるのは ~/.claude の会話だけです",
 	"more Claude sessions are running than kae reads, so some open conversations were not checked":                                                                    "起動中の Claude のセッションが kae の読み取る上限より多いため、一部の会話は確認していません",
+
+	// kae run --resume's check before a Claude resume (internal/cmd/run_resume_check.go).
+	"could not check whether this conversation stops at Claude's account choice; resuming it": "この会話が Claude のアカウント選択で止まるかどうか確認できませんでした。再開します",
+	"this conversation may stop at Claude's account choice under claude/%s":                   "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります",
 }

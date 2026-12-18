@@ -347,7 +347,9 @@ git の除外ファイルも返します。`review_digest` を
 変わっていれば何も書かずに拒否します。Desktop アプリはこの手順で固定します。固定が
 すでにあるディレクトリでは使えず、そのときは上の `kae pin --dry-run claude main` を使います。
 固定は、これから起動する Claude と Codex に mise を通して効きます。mise が `mise trust` を
-求めることがあり、実行中のセッションは変わりません。正本は
+求めることがあり、実行中のセッションは変わりません。`kae status` が答えるのも mise がシェルに
+反映した固定なので、`mise trust` の前は固定を表示せず、`kae status --json` の `pinned` は
+`null` です。固定したディレクトリは `kae ls pin` で一覧できます。正本は
 [CLI.md](CLI.md#kae-pin-and-mise-init-semantics) です。
 
 `kae pin -t side` はツリーモード（Claude のみ）で固定します。固定したディレクトリと

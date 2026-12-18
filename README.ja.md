@@ -194,7 +194,9 @@ mise trust
 ```
 
 mise の有効化と設定への信頼が必要です。`pin` の直後から `trust` までの間は、
-mise が未信頼の設定を拒否することがあります。
+mise が未信頼の設定を拒否することがあります。その間の `kae status` はこのディレクトリの
+固定を表示せず、`kae status --json` の `pinned` は `null` です。`kae status` が答えるのは
+mise がシェルに反映した固定だからです。固定したディレクトリは `kae ls pin` で一覧できます。
 
 `pin` はプロジェクト内の `.config/mise/conf.d/kagikae.toml` を管理します。
 利用者の `mise.toml` は編集しません。このフラグメントはマシン固有なので、

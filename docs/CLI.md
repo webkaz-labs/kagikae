@@ -6442,11 +6442,10 @@ is `null` outside bound directories; inside one it reflects the exported
 when only the profile is exported). It is read from the environment the command
 runs in, not from the directory's fragment, because that environment is what the
 tools started from the same shell use: in a bound directory whose fragment mise has
-not applied — mise not activated, the config not yet trusted with `mise trust`, or
-a shell that has not re-entered the directory since `kae pin` — `KAE_PROFILE` is
-unset, `pinned` is `null` and the tools show their global accounts. `kae ls pin`
-lists the bindings whatever the shell exports, and marks the current directory
-(§ `kae ls --pins --json`).
+not applied — mise not activated, or the config not yet trusted with
+`mise trust` — `KAE_PROFILE` is unset, `pinned` is `null` and the tools show
+their global accounts. `kae ls pin` lists the bindings whatever the shell exports,
+and marks the current directory (§ `kae ls --pins --json`).
 The bound
 account shown for each tool is the real per-tool account (resolved from the
 isolated path or the recorded shared-dir account), never a stale profile label.

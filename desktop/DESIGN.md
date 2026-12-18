@@ -2006,6 +2006,20 @@ without having been shown. A switch applied at a count of zero carries no
 `--force`, so the CLI refuses it without writing when a conversation has opened
 since, and the result names that reason. The app never writes an approval.
 
+Every Claude row that offers a global switch, in Overview and in the account
+table, shows the CLI's per-candidate count from the listing (`account_choice`
+of `kae ls account --json`, [CLI.md](../docs/CLI.md#kae-use-semantics)) before
+any preview. A count above zero adds a warning line to the Overview row; that
+count, or a count kae could not tell, joins the switch action's tooltip and
+accessible description, with "or more" when some conversations could not be
+checked. The count changes no order and does not block the action, which
+still goes through the preview and its review.
+
+In the switch details, a conversation whose
+`pending` row carries the reason `account_choice` keeps "Waiting for the next
+request" and adds a muted line that it may be stopped at Claude's account
+choice and is answered in that conversation's own screen.
+
 The overview and Account routes use the same optional restart checkbox. Its
 accessible description and selected policy name the possible Codex daemon
 restart and ChatGPT relaunch. Preview and Apply remain separate actions.

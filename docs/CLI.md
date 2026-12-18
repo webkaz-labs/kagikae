@@ -58,7 +58,7 @@ kae run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...>
                                      # run cmd with an account applied (alias: kae r)
 kae run [-s|-i|--env] <profile> -- <cmd...>
                                      # a lone <profile>, as in kae use <profile>
-kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
+kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
 kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
 kae run --connection-status [--pid <pid>] [--thread <uuid>] [--json] codex <account>
 kae env set <tool> <account> KEY=VALUE...          # store env-mode variables
@@ -807,7 +807,10 @@ choose from show the same count for each one: what the check above would find fo
 a shared `kae use claude <account>` now. They are `kae quota pick` (§ Account
 recommendation), the watch's `launch_candidates` (§ Watch launch candidates) and
 `kae ls` (§ kae ls Semantics). The count changes no order, recommendation or exit
-code, because a new launch is not stopped. In JSON a Claude row carries
+code, because a new launch is not stopped. The Native global switch candidates
+show the same count ([desktop/DESIGN.md](../desktop/DESIGN.md)). For the
+candidates of `kae use` itself, `kae ls` shows every account's count and
+`kae use --dry-run` the target's; Tab completion shows none. In JSON a Claude row carries
 `account_choice` with these members:
 
 - `conversations`: how many may stop. It is `0` when kae checked every open
@@ -1509,8 +1512,29 @@ The observed resume across organizations offered no persistent approval, while
 the real home holds one for a pair across organizations; what separates the
 two is not settled
 ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
-`kae run --resume` does not check this before launching; its preview reports it
-as `account_choice`.
+
+**The check before a Claude resume.** Before it launches, the short form
+`kae run --resume <session-uuid> claude <account>` makes the judgement its
+preview reports as `account_choice` (below). The explicit child form
+(`kae run claude <account> -- claude --resume …`) is not checked.
+
+- A `stop` of `possible` launches nothing and exits `10` with the reason
+  `claude_account_choice`. The message gives the count (one conversation) and
+  the pair, followed by the command that writes the approval when one helps:
+  `kae approve claude`, with `--cross-organization` for a pair across
+  organizations. The JSON error report carries the preview's object as
+  `resume_account_choice`.
+- **The question on a terminal.** Without `--no-prompt`, `--exec`, `--json`
+  or `--force`, and with a terminal, a pair in one organization whose command
+  helps is first shown and offered once, with the same write as
+  [`kae approve claude`](#kae-approve-semantics) for that pair. Yes writes it
+  and the check runs again; no, or a failed write (a warning), stops as above. A
+  pair across organizations and an owner that is no registered account are never
+  offered.
+- `--force` resumes anyway and warns that the conversation may stop. It is
+  accepted only with `--resume` and a Claude account; otherwise it is a usage
+  error (`unsupported_option`). `--dry-run` with it reports as without it.
+- A `stop` of `unknown` warns and resumes; `none` says nothing.
 
 Add `--dry-run --json` to inspect the resume target and route from a registered
 account's snapshot metadata and saved identity without opening the provider, reading
@@ -1573,8 +1597,11 @@ conversation stopped at its limit
 1. From the conversation's working directory and environment, preview with
    `--dry-run --json` and the same tool, account and conversation ID. Resume
    only when `conversation_record` is `present`. For Claude, also read
-   `account_choice`: with a `stop` of `possible`, the resume can wait at
-   Claude's account choice for a person; `unknown` does not rule that out.
+   `account_choice`: with a `stop` of `possible`, the managed launch below
+   exits `10` without launching (§ Resume a conversation under another
+   account, **The check before a Claude resume**), and `--force` launches a
+   resume that can wait at Claude's account choice for a person; `unknown` does
+   not rule that out.
 2. The managed launch is the default. From the conversation's working
    directory, in the same terminal, run one of:
 
@@ -5729,7 +5756,9 @@ session registry Claude Code keeps in the real home's `~/.claude/sessions/`,
 and the session records that `kae statusline claude` keeps for the real-home
 shared Claude store (§ Claude statusline input). It ignores
 `CLAUDE_CONFIG_DIR`. It connects to nothing, starts no process and reads no
-credential, so a Native detail may call it when opened. The envelope is the
+credential, so a Native detail may call it when opened. Only for a row whose
+adoption is `pending` and whose session runs in the registry does it also make
+the reads of the check before a switch (§ Session adoption after a switch). The envelope is the
 Codex one with `tool: "claude"`, `source: "statusline"`,
 `scope: "real_home_shared"` and `actual_auth: "unknown"`. `source` and
 `state` keep describing the statusline records: `state` is `available`
@@ -5786,11 +5815,20 @@ or turn that settled it.
 
 A Claude conversation that started as another account and has no persistent
 approval for the move (Claude Code 2.1.346 and later) stops at a choice before
-it sends, and reads as `pending` too: kae does not tell the two apart yet. The
+it sends, and reads as `pending` too. Such a row adds `reason:
+account_choice` when kae can show all of these, with the reads and exclusions
+of the check before a switch (§ kae use Semantics, **Open Claude conversations
+before a switch**): the session runs in the registry and the switch reaches it,
+its conversation started as an account sign-in other than the real home's live
+login, and the real home's approvals, in the form kae knows, do not cover that
+move. The state stays `pending`, because kae cannot see whether the choice is on
+screen or comes at the next send. What kae cannot judge adds no reason. The
 next action there is to choose in that conversation's own screen; sending
-input does not move it.
+input does not move it. Human output adds the possibility to the row, and the
+summary line counts such rows.
 
-`reason` accompanies `unknown`: `indistinguishable` (both accounts show the same
+`reason` accompanies `unknown`, and `account_choice` (above) a Claude
+`pending`: `indistinguishable` (both accounts show the same
 reset times), `no_window` (an account has no usable window), `server_replaced`
 (another daemon process answered), `login_moved` (the daemon's login changed
 between the probes) or `probe_failed` (a probe had no answer). The report

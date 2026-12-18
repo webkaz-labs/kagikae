@@ -1367,7 +1367,8 @@ which governs files kae writes; the daemon's memory is not one of them.
 
 A shared Claude switch with a running session in the registry, the count of open
 Claude conversations beside switch candidates (§ Claude conversation owner and
-account-move approvals), and a switch that changes codex's account read the list
+account-move approvals), the reason beside a waiting conversation of
+`kae sessions claude`, and a switch that changes codex's account read the list
 of the current user's processes: on macOS one `kern.proc.uid` sysctl, on Linux `/proc/<pid>/stat`. One switch reads the list at most four times: for the check of Claude
 conversations, for its repeat after a wait for Codex turns, for the count of
 codex terminals, and once more when the files of a counted process could not be
@@ -1788,6 +1789,13 @@ a registry they could not read in full, they also read the saved identity record
 of each listed Claude account, and of every registered one when a conversation
 may stop, from kae's secret store. They write nothing.
 
+`kae sessions claude` makes the owner and approvals reads, with the same limits,
+the same exclusions and the process list, only for a row whose adoption is
+`pending` and whose session runs in the registry. It compares the owner with
+the account and organization of the live login in the same `.claude.json`,
+reads no secret store and writes nothing. Its rows carry only the reason
+`account_choice`; no UUID or account label.
+
 The approvals writer (`kae approve claude` and the confirmation of
 `kae use claude <account>`) holds the claude tool lock and reads the file again
 under it, so the plan shown before the lock is never what is written. It adds
@@ -2027,7 +2035,11 @@ on 2026-12-10 and is limited to path existence, except for Claude's `account_cho
   a link into kae's data. To decide whether to name the approval command, the
   real home's file is also read as the approvals writer reads it. The answer
   reports account labels, whether the pair
-  crosses organizations and the approval command.
+  crosses organizations and the approval command. The launch of the short form
+  `kae run --resume <uuid> claude <account>` makes the same reads before it
+  starts, to decide whether to stop ([CLI.md](CLI.md) § Resume a conversation
+  under another account); an approval it writes after the question is the write
+  of `kae approve claude` for that one pair.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.
 

@@ -457,6 +457,8 @@ _kae() {
     approve)
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "claude" -- "$cur") )
+      elif [ "$np" -le 2 ] && [ "${pos[0]}" = claude ]; then
+        COMPREPLY=( $(compgen -W "$(kae __complete accounts claude)" -- "$cur") )
       fi
       ;;
     backup)
@@ -698,6 +700,8 @@ _kae() {
     approve)
       if (( np == 0 )); then
         compadd -- claude
+      elif (( np <= 2 )) && [[ "${pos[1]}" == claude ]]; then
+        compadd -- ${(f)"$(kae __complete accounts claude)"}
       fi
       ;;
     backup)
@@ -956,6 +960,8 @@ function __kae_complete
         case approve
             if test $np -eq 0
                 printf '%s\n' claude
+            else if test $np -le 2; and test "$pos[1]" = claude
+                kae __complete accounts claude
             end
         case backup
             if test $np -eq 0

@@ -220,6 +220,6 @@ func printClaudeCandidateChoices(items []accountItem) {
 		fmt.Println(row)
 	}
 	if approve {
-		reportf("The approvals command covers every other pair of registered accounts too.")
+		reportf("The approvals command covers every other pair of registered accounts too. To write one pair only, run: kae approve claude <from> <to>")
 	}
 }

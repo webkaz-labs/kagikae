@@ -73,7 +73,7 @@ func TestClaudeCandidateChoicesMatchTheSwitchCheck(t *testing.T) {
 		{
 			name: "an approved move", sessions: []choiceSession{{owner: "main"}}, arrange: func(t *testing.T, app *App, _ string) {
 				code, out := captureStdout(t, func() int {
-					return runApproveClaude(context.Background(), app, commonOpts{Format: formatText, Yes: true}, false)
+					return runApproveClaude(context.Background(), app, commonOpts{Format: formatText, Yes: true}, false, approveTarget{})
 				})
 				mustExit(t, constants.ExitOK, code, out)
 			},
@@ -348,7 +348,7 @@ func TestLsTextShowsClaudeStopCounts(t *testing.T) {
 			name: "counted", sessions: []choiceSession{{owner: "main"}, {owner: "none"}},
 			want: header + "  alt: 1 or more (approvals: kae approve claude)\n  beta: not known\n  main: 0\n" +
 				"  side: 1 or more (different organizations; approvals: kae approve claude --cross-organization)\n" +
-				"The approvals command covers every other pair of registered accounts too.\n",
+				"The approvals command covers every other pair of registered accounts too. To write one pair only, run: kae approve claude <from> <to>\n",
 		},
 		{
 			name: "unreadable registry", arrange: unreadableRegistry(claudeadapter.RegistryReading{State: constants.SessionUnavailable}),

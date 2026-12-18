@@ -177,7 +177,7 @@ func TestUseClaudeStopsForConversationsAtTheAccountChoice(t *testing.T) {
 		{name: "--dry-run reports", sessions: []choiceSession{{owner: "main"}, {owner: "none"}}, target: "side", opts: commonOpts{DryRun: true}, want: "main>side cross=true n=1", unknown: 1, command: cross, report: true},
 		{name: "an approved move", sessions: []choiceSession{{owner: "main"}}, target: "alt", arrange: func(t *testing.T, app *App, configFile string) {
 			code, out := captureStdout(t, func() int {
-				return runApproveClaude(context.Background(), app, commonOpts{Format: formatText, Yes: true}, false)
+				return runApproveClaude(context.Background(), app, commonOpts{Format: formatText, Yes: true}, false, approveTarget{})
 			})
 			mustExit(t, constants.ExitOK, code, out)
 		}},

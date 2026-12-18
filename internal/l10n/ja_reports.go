@@ -598,6 +598,7 @@ var jaReports = map[string]string{
 	"Would write 1 account-move approval.":                     "アカウント移動の許可を 1 件書き込む予定です。",
 	"Wrote 1 account-move approval.":                           "アカウント移動の許可を 1 件書き込みました。",
 	"the current account":                                      "現在のアカウント",
+	"The approval of %s -> %s is already written.":             "%s -> %s の許可は書き込み済みです。",
 
 	// kae use's check of open Claude conversations and the counts beside switch
 	// candidates (internal/cmd/claude_account_choice.go, claude_candidate_choice.go).
@@ -608,9 +609,9 @@ var jaReports = map[string]string{
 	"  %s: %s (approvals: %s)":           "  %s: %s（許可の書き込み: %s）",
 	"%d or more":                         "%d 以上",
 	"not known":                          "不明",
-	"The approvals command covers every other pair of registered accounts too.":           "許可のコマンドは、ほかの登録済みアカウントの組の分も書き込みます。",
-	"1 open Claude conversation may stop at Claude's account choice after this switch.":   "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります。",
-	"%d open Claude conversations may stop at Claude's account choice after this switch.": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります。",
+	"The approvals command covers every other pair of registered accounts too. To write one pair only, run: kae approve claude <from> <to>": "許可のコマンドは、ほかの登録済みアカウントの組の分も書き込みます。1 組だけ書き込むには次を実行してください: kae approve claude <from> <to>",
+	"1 open Claude conversation may stop at Claude's account choice after this switch.":                                                     "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があります。",
+	"%d open Claude conversations may stop at Claude's account choice after this switch.":                                                   "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があります。",
 	"  %s -> %s: %d": "  %s -> %s: %d 件",
 	"  %s -> %s (different organizations): %d": "  %s -> %s（組織が異なる）: %d 件",
 	"an unregistered account":                  "未登録のアカウント",

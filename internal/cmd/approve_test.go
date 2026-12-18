@@ -103,7 +103,7 @@ func TestApproveClaude(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, config := approveApp(t)
 			code, out := captureStdout(t, func() int {
-				return runApproveClaude(context.Background(), app, tc.opts, tc.cross)
+				return runApproveClaude(context.Background(), app, tc.opts, tc.cross, approveTarget{})
 			})
 			mustExit(t, tc.exit, code, out)
 			for _, private := range []string{approveMainUUID, approveOrgA, "you@example.com"} {
@@ -147,6 +147,124 @@ func TestApproveClaude(t *testing.T) {
 	}
 }
 
+// kae approve claude <from> <to> plans and writes the named pair only.
+func TestApproveClaudeNamedPair(t *testing.T) {
+	mainToAlt := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
+	altToMain := approveKey(approveAltUUID, approveOrgA, approveMainUUID, approveOrgA)
+	mainToSide := approveKey(approveMainUUID, approveOrgA, approveSideUUID, approveOrgB)
+	sideToMain := approveKey(approveSideUUID, approveOrgB, approveMainUUID, approveOrgA)
+	altToSide := approveKey(approveAltUUID, approveOrgA, approveSideUUID, approveOrgB)
+	for _, tc := range []struct {
+		name              string
+		from, to          string
+		opts              commonOpts
+		cross             bool
+		exit              int
+		pending, approved string
+		written, absent   []string
+		says              string
+	}{
+		{
+			name: "a pair across organizations is written alone, not the pending pair in one organization",
+			from: "main", to: "side", opts: commonOpts{Format: formatJSON, Yes: true}, cross: true, exit: constants.ExitOK,
+			pending: "main>side", written: []string{altToMain, mainToSide}, absent: []string{mainToAlt, sideToMain, altToSide},
+		},
+		{
+			name: "a pair in one organization needs no flag",
+			from: "main", to: "alt", opts: commonOpts{Format: formatJSON, Yes: true}, exit: constants.ExitOK,
+			pending: "main>alt", written: []string{altToMain, mainToAlt}, absent: []string{mainToSide},
+		},
+		{
+			name: "--dry-run writes nothing",
+			from: "main", to: "side", opts: commonOpts{Format: formatJSON, DryRun: true}, cross: true, exit: constants.ExitOK,
+			pending: "main>side", written: []string{altToMain}, absent: []string{mainToSide, mainToAlt},
+		},
+		{
+			name: "across organizations without --cross-organization writes nothing",
+			from: "main", to: "side", opts: commonOpts{Format: formatJSON, Yes: true}, exit: constants.ExitUsage,
+			absent: []string{mainToSide, mainToAlt}, says: "add --cross-organization",
+		},
+		{
+			name: "--dry-run refuses the same pair",
+			from: "side", to: "main", opts: commonOpts{Format: formatJSON, DryRun: true}, exit: constants.ExitUsage,
+			absent: []string{sideToMain}, says: "add --cross-organization",
+		},
+		{
+			name: "an approved pair writes nothing",
+			from: "alt", to: "main", opts: commonOpts{Format: formatJSON, Yes: true}, exit: constants.ExitOK,
+			approved: "alt>main", written: []string{altToMain}, absent: []string{mainToAlt},
+		},
+		{
+			name: "an approved pair says so",
+			from: "alt", to: "main", opts: commonOpts{Format: formatText, Yes: true}, exit: constants.ExitOK,
+			absent: []string{mainToAlt}, says: "The approval of alt -> main is already written.",
+		},
+		{
+			name: "an unregistered account is not found",
+			from: "main", to: "zeta", opts: commonOpts{Format: formatJSON, Yes: true}, exit: constants.ExitNotFound,
+			absent: []string{mainToAlt}, says: "claude/zeta",
+		},
+		{
+			name: "an account without an organization is refused",
+			from: "beta", to: "main", opts: commonOpts{Format: formatJSON, Yes: true}, cross: true, exit: constants.ExitUnsafeRefused,
+			absent: []string{approveBetaUUID, mainToAlt}, says: "claude/beta has no organization",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, config := approveApp(t)
+			code, out := captureStdout(t, func() int {
+				return runApproveClaude(context.Background(), app, tc.opts, tc.cross, approveTarget{from: tc.from, to: tc.to})
+			})
+			mustExit(t, tc.exit, code, out)
+			if tc.says != "" && !strings.Contains(out, tc.says) {
+				t.Errorf("output lacks %q: %s", tc.says, out)
+			}
+			if tc.exit == constants.ExitOK && tc.opts.Format == formatJSON {
+				report := decodeReport[approveReport](t, out, "approve_report")
+				if got := pairLabels(report.Pending); got != tc.pending {
+					t.Errorf("pending = %s, want %s", got, tc.pending)
+				}
+				if got := pairLabels(report.Approved); got != tc.approved {
+					t.Errorf("approved = %s, want %s", got, tc.approved)
+				}
+				if got := pairLabels(report.CrossOrganization); got != "" {
+					t.Errorf("cross_organization = %s, want none", got)
+				}
+				if len(report.WithoutOrganization) != 0 {
+					t.Errorf("without_organization = %v, want none", report.WithoutOrganization)
+				}
+				if report.DryRun != tc.opts.DryRun {
+					t.Errorf("dry_run = %v", report.DryRun)
+				}
+			}
+			got := readFile(t, config)
+			for _, key := range tc.written {
+				if !strings.Contains(got, `"`+key+`": true`) && !strings.Contains(got, `"`+key+`":true`) {
+					t.Errorf("%s not approved in %s", key, got)
+				}
+			}
+			for _, key := range tc.absent {
+				if strings.Contains(got, key) {
+					t.Errorf("%s written in %s", key, got)
+				}
+			}
+		})
+	}
+}
+
+// The account arguments are none or two different ones.
+func TestApproveClaudeAccountArguments(t *testing.T) {
+	for _, args := range [][]string{{"claude", "main"}, {"claude", "main", "main"}, {"claude", "main", "alt", "side"}, {"codex", "main", "alt"}} {
+		// A refusal comes before any App, which stays a temporary one regardless.
+		built := false
+		newApp := func(string) *App { built = true; return testApp(t, nil) }
+		code, out := captureStderr(t, func() int { return cmdApprove(context.Background(), args, newApp) })
+		if code != constants.ExitUsage || built {
+			t.Errorf("%v: exit %d, app built %v: %s", args, code, built, out)
+		}
+	}
+}
+
 func TestApproveClaudeAsksOnTheTerminal(t *testing.T) {
 	mainToAlt := approveKey(approveMainUUID, approveOrgA, approveAltUUID, approveOrgA)
 	for _, tc := range []struct {
@@ -168,7 +286,7 @@ func TestApproveClaudeAsksOnTheTerminal(t *testing.T) {
 			app.openTerminal = func() (*textui.Terminal, bool) { return &textui.Terminal{}, true }
 			app.terminalIOForTest = term
 			code, out := captureStdout(t, func() int {
-				return runApproveClaude(context.Background(), app, commonOpts{Format: formatText}, tc.cross)
+				return runApproveClaude(context.Background(), app, commonOpts{Format: formatText}, tc.cross, approveTarget{})
 			})
 			mustExit(t, tc.exit, code, out)
 			if !strings.Contains(out, "Claude account-move approvals to write:\n") || !strings.Contains(out, "  main -> alt\n") || strings.Contains(out, approveMainUUID) {
@@ -191,7 +309,7 @@ func TestApproveClaudeDryRunReportsAMissingConfiguration(t *testing.T) {
 	removeIfPresent(t, config)
 	for _, opts := range []commonOpts{{Format: formatJSON, DryRun: true}, {Format: formatJSON, Yes: true}} {
 		code, out := captureStdout(t, func() int {
-			return runApproveClaude(context.Background(), app, opts, false)
+			return runApproveClaude(context.Background(), app, opts, false, approveTarget{})
 		})
 		mustExit(t, constants.ExitUnsafeRefused, code, out)
 		if !strings.Contains(out, "start Claude once first") {
@@ -205,7 +323,7 @@ func TestApproveClaudeRefusesAnUnknownFormat(t *testing.T) {
 	const unknown = `{"approvedAccountMoves":{"something":false}}`
 	writeFile(t, config, unknown)
 	code, out := captureStdout(t, func() int {
-		return runApproveClaude(context.Background(), app, commonOpts{Format: formatJSON, Yes: true}, false)
+		return runApproveClaude(context.Background(), app, commonOpts{Format: formatJSON, Yes: true}, false, approveTarget{})
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, out)
 	if got := readFile(t, config); got != unknown {

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `kae approve claude <from> <to>` writes the account-move approval of one
+  named pair of registered Claude accounts and no other; a pair across
+  organizations still needs `--cross-organization` (usage error `64` without it,
+  nothing written), an approved pair writes nothing and says so, and an
+  unregistered account is `not_found`. `--dry-run`, `--yes` and `--json` work as
+  before, and Tab completion offers the accounts. `kae ls` names this form
+  beside its note that the approvals command covers every pair.
 - `kae run claude <account>` gives the account's private Claude configuration
   the real home's acknowledgements of Claude's screen notices, such as Code
   Mode's caveats, so a launch or resume under another account no longer stops at

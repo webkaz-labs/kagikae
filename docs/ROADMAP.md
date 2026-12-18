@@ -1573,9 +1573,11 @@ dangerous modes, billing, organizations and data use are not given.
 the real home is `true`, only while the private configuration lacks the member
 ([SECURITY.md](SECURITY.md) § Mutation Safety Rules, [PRODUCT.md](PRODUCT.md)).
 
-**Approved (2026-12-18):** a new launch is not refused, unattended or interactive,
-because another Claude of the same account is running. kae adds the acknowledgements
-while that Claude runs when it can do so safely, so the notice is not shown.
+**Approved (2026-12-18):** a missing acknowledgement does not make a new launch,
+unattended or interactive, refuse because another Claude of the same account is
+running; kae adds the acknowledgements while that Claude runs when it can do so safely,
+so the notice is not shown. Workspace trust and the other inherited settings still
+return `lock_busy` while that Claude runs, as before.
 
 ### Approval — Codex conversations left on the previous account (2026-12-16)
 

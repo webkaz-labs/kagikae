@@ -97,32 +97,46 @@ outside mise is not seen, and Desktop, which has no shell environment, gets the
 same answer as the CLI.
 
 During that evaluation kae's token helper (`__companion-token`) runs with
-`KAE_COMPANION_TOKEN_WITHHOLD=1`, prints nothing and opens no secret backend, so
-kae learns that its token variable is set and which file sets it, never the
-token. The templates of other mise configs are evaluated as a shell's `cd` would
+`KAE_COMPANION_TOKEN_WITHHOLD=1`, prints nothing on stdout and opens no secret
+backend, so kae learns that its token variable is set and which file sets it,
+never the token. It says on stderr that the token is withheld, so a shell that
+sets the variable by mistake learns why gh got no token. The templates of other mise configs are evaluated as a shell's `cd` would
 evaluate them; kae keeps every variable's name and file, and the value only of
 `GIT_*`, `EMAIL`, `GH_CONFIG_DIR` and `XDG_CONFIG_HOME`, dropping the rest as
 it decodes.
 
+A config mise does not trust fails `mise env` as a whole, while a shell's mise
+(`hook-env`) warns, skips that one file and applies the rest. kae does what the
+shell does: it reads the file from mise's error (`Config files in <file> are not
+trusted.`, one file per run), adds it to `MISE_IGNORED_CONFIG_PATHS` after any the
+user already ignores, and runs `mise env` again, at most 8 runs in all. Trust is
+per file, so the file and not its directory is left out; ignoring a directory
+would also drop the configs of directories below it.
+
 | `mise` | Meaning |
 |--------|---------|
-| `applied` | `mise env` was read; its variables are part of the judgment |
-| `untrusted` | a config that applies there is not trusted (`mise trust --show` says `untrusted` after `mise env` failed). Judged without mise, as a shell whose mise refuses the directory sees it, so a kae binding there is not in effect |
+| `applied` | `mise env` was read, with any untrusted config other than kae's left out; its variables are part of the judgment |
+| `untrusted` | mise does not trust the directory's own kae fragment, so the kae binding there is not in effect. The other configs mise trusts are applied, as in a shell |
 | `missing` | mise is not on PATH; judged without mise |
-| `failed` | `mise env` failed for another reason or took longer than 10 seconds; judged without mise |
+| `failed` | `mise env` failed for another reason, or the runs took longer than 10 seconds; judged without mise |
 
 **git.** Author and committer are resolved in git's order: the `GIT_AUTHOR_*` or
 `GIT_COMMITTER_*` variable, then `author.*` or `committer.*`, then `user.*` as
 `git config --show-origin -z --get-regexp` reads them in the directory with the
-variables mise set (the last occurrence wins), then `EMAIL` for an email. A value
-git would only guess from the host is reported unset. Without git on PATH the git
-part says so instead.
+variables mise set (the last occurrence wins), then `EMAIL` for an email. git
+names a repository's own config relative to the top of its worktree, which kae
+asks with `git rev-parse --show-toplevel` only when such a name appears. Exit 1
+from `git config` means no identity is configured, and every value is unset. A
+value git would only guess from the host is reported unset. Without git on PATH
+the git part says so instead.
 
 **gh.** `github.com` only. A token variable wins (`GH_TOKEN`, else
-`GITHUB_TOKEN`): set by a kae fragment, the login is the gh companion's recorded
-`expected_login` (absent when none is recorded); set by anything else, the login
-is unknown, since learning it needs a network call. Without one, gh's config
-directory decides (`GH_CONFIG_DIR`, then `$XDG_CONFIG_HOME/gh`, then
+`GITHUB_TOKEN`): set by a kae fragment, the login is the `expected_login` that the
+gh companion of that fragment's binding recorded (absent when none is recorded),
+which in nested bindings can be a binding above the directory; set by anything
+else, the login is unknown, since learning it needs a network call. Without one,
+gh's config directory decides (`GH_CONFIG_DIR`, then `$XDG_CONFIG_HOME/gh` with
+the value mise sets before kae's own, then
 `%AppData%\GitHub CLI` on Windows, then `~/.config/gh`): the `user` of the
 `github.com` entry of its `hosts.yml` is the active login. The reader keeps that
 one field and nothing else of the file.
@@ -133,9 +147,18 @@ one field and nothing else of the file.
 | `other` | something kae does not write supplies it: another mise config's variable, the user's git config (including `~/.gitconfig` reached through kae's `[include]`), gh's own config |
 | `unset` | nothing supplies it |
 
-When the directory's profile binds the value (git `name`/`email`, gh
-`expected_login`), the report carries that as well, so a binding another source
-overrides shows both.
+When a binding sets the value (git `name`/`email`, gh `expected_login`), the
+report carries that as `bound`, so a binding another source overrides shows
+both. The binding is the nearest one at or above the directory whose profile binds
+that companion: a profile that does not bind a companion leaves the binding above
+it in effect, as mise applies the nearest config that sets a variable.
+
+**Time.** One directory's mise runs share a 10-second deadline and its git runs
+another. Up to 4 directories are judged at once, and the whole command stops at 45
+seconds: a directory not finished by then is reported `failed`, so a caller that
+waits a minute still gets the rest. mise and git run in a process group of their
+own, and a deadline or an interrupt kills the group, so a program a mise template
+started (a secret reader) ends with them.
 
 ## git (`git-config`)
 

@@ -34,6 +34,8 @@ kae の人間向け出力を日本語で書く・直すときに読む文書で�
 | artifact | 認証要素 | 決定 | 「成果物」は誤解を招くので使わない。JSON の artifact kind トークンは訳さない |
 | companion | 周辺ツール | 決定 | コマンド名 `kae companion` は訳さない。PRODUCT.ja.md の用語表は英語の `companion` のままで、出力文字列では「周辺ツール」を使う |
 | companion source（`kae companion show`） | 設定元 | 決定 | 値の出どころ。区分の語は `kae` を「kae の周辺ツール」、`other` を「kae 以外」、`unset` を「未設定」と書く |
+| bound value（`kae companion show` の `bound`） | 固定の内容 | 決定 | 固定が設定する値。「固定の内容: side」のように書き、「kae の設定」は kae の config と読めるので使わない |
+| git author / committer | 作成者 / コミッター | 決定 | git のコミットの 2 つの役割。名前とメールの組を指す「作者情報」とは区別する |
 | companion knob | 設定項目 | 決定 | `kae companion add` に渡す KEY（`email` や `GH_TOKEN`）。KEY の名前は訳さない |
 | place | 場所 | 確定 | 初出では「場所」を定義する形（GUIDE.ja.md）を踏襲する |
 | session row | セッション記録の行 | 決定 | GUIDE.ja.md の「セッション記録を置く `projects/` 以下の行」に合わせる |

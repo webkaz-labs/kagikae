@@ -6090,8 +6090,12 @@ carries no companions, since it has no single profile.
   config is untrusted, is
   [ADAPTERS-COMPANION.md § Effective identity](ADAPTERS-COMPANION.md#effective-identity-kae-companion-show).
   The human report gives each directory a title line (the directory and its
-  profile) and one line each for git and gh with the source word; a directory
-  judged without mise says why on its title line.
+  profile), then one line each for git and gh with the source word, and a
+  `committer:` line under git when the committer differs from the author. Name
+  and email share one line and one source word when they share a source, as on
+  Desktop; `(bound: …)` follows with the parts the binding sets that are not in
+  effect. A directory whose kae binding mise does not apply says why on an
+  indented line under its title.
 
 `kae doctor` reports companion binding health on the unfiltered report: a bound
 token knob with no stored secret (`companion_missing` — the binding would fail
@@ -7534,10 +7538,11 @@ been removed.**
         "state": "read",
         "author": {
           "name": {
-            "value": "side",
+            "value": "main",
             "source": "other",
             "variable": "GIT_AUTHOR_NAME",
-            "file": "/home/you/code/mise.toml"
+            "file": "/home/you/code/mise.toml",
+            "bound": "side"
           },
           "email": {
             "value": "you@example.com",
@@ -7548,10 +7553,11 @@ been removed.**
         },
         "committer": {
           "name": {
-            "value": "side",
+            "value": "main",
             "source": "other",
             "variable": "GIT_COMMITTER_NAME",
-            "file": "/home/you/code/mise.toml"
+            "file": "/home/you/code/mise.toml",
+            "bound": "side"
           },
           "email": {
             "value": "you@example.com",
@@ -7583,8 +7589,9 @@ says what each means). Every value object has `source` (`kae`, `other` or `unset
 know (another config's token, or kae's with no recorded `expected_login`). `variable`
 names the environment variable that supplies it and `file` the file that sets that
 variable or holds the value; both are left out when there is none. `bound` is the
-value the directory's profile binds (git `name`/`email` for author and committer, gh
-`expected_login`), left out when it binds none. The report never carries a token.
+value the binding sets (git `name`/`email` for author and committer, gh
+`expected_login`): the nearest binding at or above the directory whose profile binds
+that companion, left out when none does. The report never carries a token.
 Values from files kae does not own are sanitized like `companion_drift`'s.
 
 ### `kae doctor --json`

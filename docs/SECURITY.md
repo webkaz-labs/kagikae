@@ -304,11 +304,15 @@ records contain no prompts, credentials, environment values or socket paths.
   call. The live value it reads back is sanitized (control characters dropped,
   length-capped) before it reaches doctor output, so a hostile repo-local
   `.git/config` cannot inject terminal escapes.
-- `kae companion show` runs `mise env --json-extended` (and, after it fails,
-  `mise trust --show`) and `git config --show-origin -z --get-regexp` in each
-  bound directory through `internal/runner` (argv arrays, no shell), with
-  `MISE_OFFLINE=1` and a 10-second deadline per directory. kae's own token helper
-  runs with `KAE_COMPANION_TOKEN_WITHHOLD=1` under it, prints nothing and opens no
+- `kae companion show` runs `mise env --json-extended` (again for each config
+  mise does not trust, at most 8 runs) and `git config --show-origin -z
+  --get-regexp` (and, for a repository config, `git rev-parse --show-toplevel`)
+  in each bound directory through `internal/runner` (argv arrays, no shell), with
+  `MISE_OFFLINE=1`. A directory's mise runs share a 10-second deadline and its git
+  runs another, so one directory takes at most about 20 seconds, and the command
+  stops at 45 seconds. The runs are in a process group of their own that a
+  deadline or an interrupt kills whole. kae's own token helper runs with
+  `KAE_COMPANION_TOKEN_WITHHOLD=1` under it, prints nothing on stdout and opens no
   secret backend. Other mise configs' templates run as they would on a shell's
   `cd`; kae keeps only variable names, their files and the non-secret identity
   values ([ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md) § Effective identity

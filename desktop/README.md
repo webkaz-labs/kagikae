@@ -1015,10 +1015,10 @@ update; the demo shows fictional profiles without actions.
 Management → Companions shows, for every bound folder, the git name and email and
 the gh login that take effect there, each with its source: **kae companion**, **Not
 kae** (another mise config, your git config, gh's own login) or **Not set**, and what
-kae sets when something else overrides it. It reads `kae companion show --json` on
-entering the page and on its reread action and changes nothing; **Details: sources**
-names the variable and file behind each value. A folder whose mise config is not
-trusted says so beside its name.
+the binding sets (**Bound**) when something else overrides it. It reads `kae companion
+show --json` on entering the page and on its reread action and changes nothing;
+**Details: sources** names the variable and file behind each value. A folder where
+mise does not trust kae's config says so beside its name.
 Management → Account leads with a table of all loaded accounts (account,
 login state in its Overview row's words, filled in from the CLI's saved-credential judgment where the row says nothing such as a Codex saved credential, deadline, global selection).
 Choose an account in the table to open its details: beside the table in a wide

@@ -2404,16 +2404,22 @@ Decided in [Approval — companion identity view (2026-12-18)](../docs/ROADMAP.m
 - git shows `name <email>` of the author; gh shows the login. Each value is followed
   by its source as a short word: 「kae の周辺ツール」 (kae companion), 「kae 以外」
   (Not kae) or 「未設定」 (Not set). A gh token whose login kae cannot know without a
-  network call shows 「ログイン不明」 (Login unknown) as the value. When the profile
-  binds a different value, a muted line beneath says what kae sets
-  (「kae の設定: main」, kae sets: main). A committer that differs from the author adds
-  one line for it.
-- A directory judged without mise says why beside its folder in one word —
-  「mise 未信頼」 (mise untrusted), 「mise なし」 (No mise) or 「mise 読み取り失敗」
-  (mise failed) — with a sentence in its tooltip and accessible description that a kae
-  binding there is not in effect.
+  network call shows 「ログイン不明」 (Login unknown) as the value. Name and email
+  share one line when they share a source, as `kae companion show` prints them, and
+  take one line each otherwise. When the binding sets a different value, a muted
+  line beneath names only the parts not in effect (「固定の内容: side」, Bound: side).
+  A committer that differs from the author adds one line for it.
+- A directory where mise does not apply the kae binding says why beside its folder in
+  one word — 「mise 未信頼」 (mise untrusted: mise does not trust kae's config there),
+  「mise なし」 (No mise) or 「mise 読み取り失敗」 (mise failed) — with a sentence in its
+  tooltip and accessible description.
 - Where each value comes from (the variable and the file) sits under one closed
-  disclosure below the list, 「詳細: 設定元」 (Details: sources), one line per value.
+  disclosure below the list, 「詳細: 設定元」 (Details: sources), one line per value:
+  the author's name and email, the committer's only when it differs, and the gh
+  login. A directory where nothing is set takes one line, 「なし」 (none).
+- Cancelling a read, or its one-minute limit, interrupts kae rather than killing it,
+  so kae ends the mise and git runs it started; kae itself stops at 45 seconds and
+  reports the directories it did not finish as failed.
 - The source words keep their meaning across pages: kae's binding, anything kae does
   not write, nothing. The page does not judge which is right.
 

@@ -49,6 +49,7 @@ to change a name.
 | `driver` | the platform/tool-specific mechanism that captures and applies auth artifacts |
 | `artifact` | one captured unit of authentication state (a JSON pointer value, a file, or a keychain item) |
 | `companion` | a non-AI tool (git, gh, a cloud CLI) whose auth kae binds to a profile by driving env/config — not captured like an account; see [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md) |
+| effective identity | the git author and committer and the gh login that take effect in a bound directory, each with its source: `kae` (the companion binding), `other` (anything kae does not write) or `unset`. This source is not a credential source; how it is judged is [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md) § Effective identity (`kae companion show`) |
 | `place` | a directory a user wants to reach: where a tool reads its settings and sessions (not only what kae created), a bound directory, a repository root, or kae's own directories. `kae ls` lists them; which directories count is [CLI.md](CLI.md) § kae ls Semantics. Not an account row, and not a file such as `CLAUDE.md` |
 | `thread` (Codex observation) | one conversation identified by the observed server's thread ID; not an account or Claude's session-directory row |
 | `session row` | claude's place under its user level, `projects/<name>`, holding the transcripts of sessions started in the current directory; the naming rule and reachability are in [CLI.md](CLI.md) § kae ls Semantics |

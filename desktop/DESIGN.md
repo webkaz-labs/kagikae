@@ -302,8 +302,7 @@ Acceptance checks:
   the search.
 - The management window keeps Account, Profiles, Project, Companions, Existing sessions
   and Settings (アカウント, プロファイル, 作業先, 周辺ツール, 起動済みセッション, 設定) in a
-  fixed left sidebar at
-  regular widths. The page heading and actions sit above the
+  fixed left sidebar at regular widths. The page heading and actions sit above the
   independently scrolling detail pane. Narrow windows and larger text can
   use a horizontal tab strip to give the detail pane more width. The labelled
   tab list binds the active tab to its panel in either layout. Arrow keys,

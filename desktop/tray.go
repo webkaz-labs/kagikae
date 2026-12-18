@@ -371,17 +371,22 @@ func folderDialogStart(start string, timeout time.Duration, stat func(string) (o
 	return ""
 }
 
-func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool, material mygo.Vibrancy) *mygo.Window {
+func managementWindowOptions(goos string, a *overview.App, tr func(string, string) string, hidden bool, material mygo.Vibrancy) mygo.WindowOptions {
 	opts := mygo.WindowOptions{Title: tr("kagikae · Management", "kagikae: 管理"), Width: 820, Height: 650, UseContentSize: true, MinWidth: 560, MinHeight: 500, Hidden: hidden, Content: ui.View(a.ManagementView), Vibrancy: material}
-	if runtime.GOOS == "darwin" {
+	if goos == "darwin" {
 		opts.TitleBarStyle = mygo.TitleBarHiddenInset
-		// Placing the traffic lights makes the title bar as tall as they need
-		// above and below, so c.TitleBar().Height/2 is their centre line and the
-		// header row centres on it (see the management-header row). The values
-		// keep the lights where the inset style put them.
+		// Without a position the inset title bar is 66pt tall with the traffic
+		// lights near its top (macOS 27.2.1), so the header row centred at 33pt
+		// while the lights centred at 26pt. In mygo v0.11.1 giving a position
+		// makes the band Bottom+19 = 52pt, so the row's centre (Height/2 = 26pt)
+		// is the lights' centre. (19, 19) keeps the lights where they were.
 		opts.TrafficLightPosition = &mygo.Point{X: 19, Y: 19}
 	}
-	window := mygo.NewWindow(opts)
+	return opts
+}
+
+func newManagementWindow(a *overview.App, tr func(string, string) string, hidden bool, material mygo.Vibrancy) *mygo.Window {
+	window := mygo.NewWindow(managementWindowOptions(runtime.GOOS, a, tr, hidden, material))
 	if material == mygo.VibrancyGlassClear {
 		window.SetActiveAppearance(true)
 	}

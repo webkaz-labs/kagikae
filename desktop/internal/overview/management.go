@@ -784,17 +784,10 @@ func (a *App) ManagementView(c *ui.Context) {
 		}
 		header.Children(func() {
 			bar := c.TitleBar()
-			// The window controls are centred in the title-bar band of
-			// bar.Height, so a row of exactly that height with no vertical
-			// padding puts its centred content on the controls' centre line.
-			vertical := t.Space(1)
-			if bar != (ui.TitleBar{}) {
-				vertical = 0
-			}
 			row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).
-				Padding(vertical, bar.Right+t.Space(3), vertical, bar.Left+t.Space(3))
+				Padding(t.Space(1), bar.Right+t.Space(3), t.Space(1), bar.Left+t.Space(3))
 			if bar != (ui.TitleBar{}) {
-				row.MinHeight(bar.Height).DragWindow()
+				row.MinHeight(max(bar.Height, bar.Bottom)).DragWindow()
 			}
 			row.Children(func() {
 				if a.projectAccountReturn != nil {

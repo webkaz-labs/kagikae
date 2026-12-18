@@ -483,10 +483,17 @@ func TestPinCreateUnderAnotherSpellingOfTheFolder(t *testing.T) {
 	}
 	cli.folder.places = map[string]string{link + " claude": "/fixture/store-side side"}
 	p.chooseProject(link)
+	p.home = filepath.Dir(project)
 	tt := ui.NewTester(p.ManagementView, 820, 1400)
 	openPinCreateReview(t, p, tt)
+	// The line shows the recorded path from the home; its name and tooltip
+	// keep the absolute path.
+	shown := fmt.Sprintf(p.text("pinCreateRecordedPath"), link, filepath.Join("~", "side-project"))
+	if line, ok := tt.Access(shown); !ok || line.Description != project {
+		t.Fatalf("the recorded path is not shown: %+v %q", line, tt.Texts())
+	}
 	if !tt.HasText(fmt.Sprintf(p.text("pinCreateRecordedPath"), link, project)) {
-		t.Fatal("the recorded spelling is not named", tt.Texts())
+		t.Fatal("the recorded path is not named", tt.Texts())
 	}
 	p.applyPinCreate()
 	p.settle(t, tt)

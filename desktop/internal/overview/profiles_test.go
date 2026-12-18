@@ -757,8 +757,8 @@ func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 			if tc.tools == 4 {
 				a.Accounts = append(a.Accounts, Account{Tool: "copilot", Name: "main"})
 			}
-			var cap float32
-			tt := ui.NewTester(func(c *ui.Context) { cap = c.Theme().Rem(24); a.ManagementView(c) }, tc.width, 1100)
+			var cap, gap float32
+			tt := ui.NewTester(func(c *ui.Context) { cap, gap = c.Theme().Rem(24), c.Theme().Space(2); a.ManagementView(c) }, tc.width, 1100)
 			settle(t, tt, published)
 			a.openProfileEditor(nil)
 			tt.Frame()
@@ -766,6 +766,7 @@ func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 				t.Fatalf("form tools %q", got)
 			}
 			tops := map[float32]int{}
+			var lefts []float32
 			for _, tool := range tools {
 				field, ok := tt.AccessByRole(ui.RolePopUpButton, tool)
 				if !ok {
@@ -775,6 +776,11 @@ func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 					t.Fatalf("%s choice %v wide, cap %v", tool, field.Bounds.W, cap)
 				}
 				tops[field.Bounds.Y]++
+				lefts = append(lefts, field.Bounds.X)
+			}
+			// The columns sit side by side, however wide the window.
+			if tc.columns > 1 && lefts[1] > lefts[0]+cap+gap+.5 {
+				t.Fatalf("second column starts at %v, first at %v", lefts[1], lefts[0])
 			}
 			most := 0
 			for _, n := range tops {

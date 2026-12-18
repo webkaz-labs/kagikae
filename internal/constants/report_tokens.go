@@ -131,10 +131,39 @@ const (
 	PinToolBind         PinToolResult = "bind"
 	PinToolNoSavedLogin PinToolResult = "no_saved_login"
 	PinToolNotSupported PinToolResult = "not_supported"
+	PinToolKeptAbove    PinToolResult = "kept_above"
 )
 
 func (PinToolResult) Tokens() []string {
-	return Strings(PinToolBind, PinToolNoSavedLogin, PinToolNotSupported)
+	return Strings(PinToolBind, PinToolNoSavedLogin, PinToolNotSupported, PinToolKeptAbove)
+}
+
+// PinToolSource is what applies to a tool in a directory: a bound directory's
+// account, or the tool's usual home.
+type PinToolSource string
+
+const (
+	PinToolSourceBinding PinToolSource = "binding"
+	PinToolSourceHome    PinToolSource = "home"
+)
+
+func (PinToolSource) Tokens() []string { return Strings(PinToolSourceBinding, PinToolSourceHome) }
+
+// PinWriteKind is one kind of path a first binding writes, as its preview lists them.
+type PinWriteKind string
+
+const (
+	PinWriteRecord          PinWriteKind = "record"
+	PinWriteStore           PinWriteKind = "store"
+	PinWriteCredentialStore PinWriteKind = "credential_store"
+	PinWriteCompanionConfig PinWriteKind = "companion_config"
+	PinWriteFragment        PinWriteKind = "fragment"
+	PinWriteStoreLink       PinWriteKind = "store_link"
+)
+
+func (PinWriteKind) Tokens() []string {
+	return Strings(PinWriteRecord, PinWriteStore, PinWriteCredentialStore, PinWriteCompanionConfig,
+		PinWriteFragment, PinWriteStoreLink)
 }
 
 // PinStoreState says whether a previewed first binding creates a tool's store or

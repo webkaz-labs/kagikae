@@ -10,10 +10,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/companion"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
@@ -32,15 +36,40 @@ type pinCreatePreview struct {
 	Tools            reportschema.List[pinCreateTool] `json:"tools"`
 	GoverningBinding *pinGoverningBinding             `json:"governing_binding,omitempty"`
 	CompanionEnv     reportschema.List[string]        `json:"companion_env"`
+	CompanionKept    reportschema.List[pinKeptEnv]    `json:"companion_env_kept"`
+	Writes           reportschema.List[pinWrite]      `json:"writes"`
 	GitExclude       pinGitExclude                    `json:"git_exclude"`
 	ReviewDigest     string                           `json:"review_digest"`
 }
 
+// pinCreateTool is one tool's row: what the binding does for it, and what applies
+// to it in the directory now and after the binding.
 type pinCreateTool struct {
 	Tool    constants.ToolName      `json:"tool"`
-	Account string                  `json:"account"`
+	Account string                  `json:"account,omitempty"`
 	Result  constants.PinToolResult `json:"result"`
 	Store   constants.PinStoreState `json:"store,omitempty"`
+	Now     pinToolPlace            `json:"now"`
+	After   pinToolPlace            `json:"after"`
+}
+
+// pinToolPlace is what applies to a tool in a directory: the account of the
+// nearest bound directory that binds it, or its usual home.
+type pinToolPlace struct {
+	Source    constants.PinToolSource `json:"source"`
+	Directory string                  `json:"directory,omitempty"`
+	Account   string                  `json:"account,omitempty"`
+}
+
+// pinKeptEnv is a companion variable a bound directory above keeps setting here.
+type pinKeptEnv struct {
+	Name      string `json:"name"`
+	Directory string `json:"directory"`
+}
+
+type pinWrite struct {
+	Path string                 `json:"path"`
+	Kind constants.PinWriteKind `json:"kind"`
 }
 
 type pinGoverningBinding struct {
@@ -66,7 +95,7 @@ type pinCreateApplyReport struct {
 	Mode          constants.PinMode             `json:"mode,omitempty"`
 	ErrorCode     constants.ReportErrorCode     `json:"error_code,omitempty"`
 	Message       string                        `json:"message,omitempty"`
-	Binding       *rebindResult                 `json:"binding,omitempty"`
+	Binding       *bindingResult                `json:"binding,omitempty"`
 	GitExclude    constants.PinGitExcludeResult `json:"git_exclude,omitempty"`
 }
 
@@ -77,6 +106,9 @@ type pinCreatePlan struct {
 	Fragment string
 	Device   int64
 	Inode    uint64
+	// Exclude is where the apply records the directory's ignore rules: the answer
+	// git gave this plan, so the apply does not ask again.
+	Exclude gitExcludeLocation
 }
 
 // pinCreateReviewInput is what the review digest covers. It holds metadata and
@@ -98,7 +130,7 @@ type pinCreateReviewInput struct {
 	Redactions   []string
 	Stores       map[string]string
 	Captures     map[string]pinCreateCapture
-	Governing    *pinCreateGoverning
+	Governing    []pinCreateGoverning
 }
 
 type pinCreateCapture struct {
@@ -121,27 +153,15 @@ func errPinPlanChanged() error {
 // pinCreateMode is the mode of the profile form of a preview or guarded apply:
 // shared (the default) or isolated. -t and --no-link are usage errors there.
 func pinCreateMode(parsed *flag.FlagSet) (string, error) {
-	var shared, isolated, unsupported bool
+	var unsupported bool
 	parsed.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "tree", "t", "no-link":
-			unsupported = true
-		case "shared", "s":
-			shared = shared || f.Value.String() == "true"
-		case "isolated", "i":
-			isolated = isolated || f.Value.String() == "true"
-		}
+		unsupported = unsupported || slices.Contains([]string{"tree", "t", "no-link"}, f.Name)
 	})
-	switch {
-	case unsupported:
+	if unsupported {
 		return "", errf(constants.ExitUsage, "a previewed first binding takes -s or -i only; --tree and --no-link are not supported")
-	case shared && isolated:
-		return "", errf(constants.ExitUsage, "--shared, --isolated and --tree are mutually exclusive")
-	case isolated:
-		return modeIsolated, nil
-	default:
-		return modeShared, nil
 	}
+	isSet := func(name string) bool { return parsed.Lookup(name).Value.String() == "true" }
+	return pinModeFor(isSet("shared"), isSet("isolated"), false)
 }
 
 func previewPinCreate(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, profileName string, newApp func(string) *App) int {
@@ -160,17 +180,24 @@ func previewPinCreate(ctx context.Context, opts commonOpts, parsed *flag.FlagSet
 	}
 	reportf("Would bind %s to profile %s (%s)", app.displayPath(report.Directory), report.Profile, report.Mode)
 	for _, tool := range report.Tools {
-		switch tool.Result {
-		case constants.PinToolBind:
-			reportf("%s: account %s", tool.Tool, tool.Account)
-		case constants.PinToolNoSavedLogin:
-			reportf("%s: account %s, with no saved login", tool.Tool, tool.Account)
-		default:
+		above := tool.Now.Source == constants.PinToolSourceBinding
+		switch {
+		case tool.Result == constants.PinToolKeptAbove:
+			reportf("%s: stays on account %s from the binding of %s", tool.Tool, tool.Now.Account, app.displayPath(tool.Now.Directory))
+		case tool.Result == constants.PinToolNotSupported:
 			reportf("%s: keeps its usual home", tool.Tool)
+		case tool.Result == constants.PinToolBind && above:
+			reportf("%s: account %s, replacing account %s from the binding of %s", tool.Tool, tool.Account, tool.Now.Account, app.displayPath(tool.Now.Directory))
+		case tool.Result == constants.PinToolBind:
+			reportf("%s: account %s", tool.Tool, tool.Account)
+		case above:
+			reportf("%s: account %s with no saved login, replacing account %s from the binding of %s", tool.Tool, tool.Account, tool.Now.Account, app.displayPath(tool.Now.Directory))
+		default:
+			reportf("%s: account %s, with no saved login", tool.Tool, tool.Account)
 		}
 	}
-	if governing := report.GoverningBinding; governing != nil {
-		reportf("The binding of %s applies here now; this one would replace it here", app.displayPath(governing.Directory))
+	for _, kept := range report.CompanionKept {
+		reportf("%s stays as the binding of %s sets it", kept.Name, app.displayPath(kept.Directory))
 	}
 	return constants.ExitOK
 }
@@ -209,20 +236,37 @@ func (app *App) planPinCreate(ctx context.Context, profileName, mode string) (pi
 	}
 	fragment := renderDirFragment(profileName, mode, entries, companionFragmentLines(companions), redactions)
 
+	bindings := app.bindingsAt(dir)
+	now := func(tool string) pinToolPlace {
+		for _, b := range bindings {
+			if account := b.info.Accounts[tool]; account != "" {
+				return pinToolPlace{Source: constants.PinToolSourceBinding, Directory: b.dir, Account: account}
+			}
+		}
+		return pinToolPlace{Source: constants.PinToolSourceHome}
+	}
+
 	tools := make([]pinCreateTool, 0, len(entries))
+	writes := []pinWrite{{Path: app.Paths.PinRecordFile(pinID), Kind: constants.PinWriteRecord}}
+	var links []pinWrite
 	stores := map[string]string{}
 	captures := map[string]pinCreateCapture{}
 	bindable := false
 	toolConfig := map[string]config.Tool{}
 	for _, entry := range entries {
 		toolConfig[entry.Tool] = app.Config.Tools[entry.Tool]
-		row := pinCreateTool{Tool: constants.Must[constants.ToolName](entry.Tool), Account: entry.Account}
+		row := pinCreateTool{
+			Tool: constants.Must[constants.ToolName](entry.Tool), Account: entry.Account, Now: now(entry.Tool),
+		}
 		if entry.Warning != "" {
-			row.Result = constants.PinToolNotSupported
+			row.Result, row.After = constants.PinToolNotSupported, row.Now
 			tools = append(tools, row)
 			continue
 		}
+		row.After = pinToolPlace{Source: constants.PinToolSourceBinding, Directory: dir, Account: entry.Account}
 		stores[entry.Tool] = entry.Dir
+		writes = append(writes, pinWrite{Path: entry.Dir, Kind: constants.PinWriteStore})
+		links = append(links, pinWrite{Path: filepath.Join(dir, storeLinkRelPath(entry.Tool)), Kind: constants.PinWriteStoreLink})
 		row.Store = constants.PinStoreNew
 		if dirExists(entry.Dir) {
 			row.Store = constants.PinStoreExisting
@@ -244,6 +288,9 @@ func (app *App) planPinCreate(ctx context.Context, profileName, mode string) (pi
 			if name := credentialArtifactName(entry.Tool); name == "" || acc.Artifacts[name].Present {
 				row.Result = constants.PinToolBind
 				bindable = true
+				if entry.CredDir != "" {
+					writes = append(writes, pinWrite{Path: entry.CredDir, Kind: constants.PinWriteCredentialStore})
+				}
 			}
 		}
 		tools = append(tools, row)
@@ -252,25 +299,47 @@ func (app *App) planPinCreate(ctx context.Context, profileName, mode string) (pi
 		return pinCreatePlan{}, errf(constants.ExitUnsafeRefused,
 			"profile %s has no saved login for a tool kae can bind here; save one with kae add first", profileName)
 	}
+	// A tool this binding does not set stays on the nearest binding above that
+	// binds it: mise merges nested fragments one variable at a time.
+	for _, tool := range constants.Tools {
+		if slices.ContainsFunc(entries, func(e isolationEntry) bool { return e.Tool == tool }) {
+			continue
+		}
+		if place := now(tool); place.Source == constants.PinToolSourceBinding {
+			tools = append(tools, pinCreateTool{
+				Tool: constants.Must[constants.ToolName](tool), Result: constants.PinToolKeptAbove, Now: place, After: place,
+			})
+		}
+	}
 
 	companionEnv := make([]string, 0, len(companions))
 	for _, entry := range companions {
 		companionEnv = append(companionEnv, entry.EnvVar)
+		if companionConfigVar(entry.EnvVar) && entry.Lookup == nil {
+			writes = append(writes, pinWrite{Path: entry.Value, Kind: constants.PinWriteCompanionConfig})
+		}
 	}
+	writes = append(writes, pinWrite{Path: filepath.Join(dir, fragmentRelPath), Kind: constants.PinWriteFragment})
+	writes = append(writes, links...)
+	exclude := locateGitExclude(ctx, dir)
 	report := pinCreatePreview{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
 		Directory: dir, Profile: profileName, Mode: reportedPinMode(mode),
-		Tools: tools, CompanionEnv: companionEnv, GitExclude: plannedGitExclude(ctx, dir),
+		Tools: tools, CompanionEnv: companionEnv, CompanionKept: keptCompanionEnv(bindings, companionEnv),
+		Writes: writes, GitExclude: plannedGitExclude(exclude),
 	}
-	var governing *pinCreateGoverning
-	if above := app.governingBindingAt(dir); above != nil {
-		governing = &pinCreateGoverning{Directory: above.dir, PinID: above.pinID, Info: above.info}
+	governing := make([]pinCreateGoverning, 0, len(bindings))
+	for _, b := range bindings {
+		governing = append(governing, pinCreateGoverning{Directory: b.dir, PinID: b.pinID, Info: b.info})
+	}
+	if len(bindings) > 0 {
+		above := bindings[0]
 		report.GoverningBinding = &pinGoverningBinding{
 			Directory: above.dir, Profile: above.info.Profile, Mode: reportedPinMode(above.info.Mode),
 			Accounts: maps.Clone(above.info.Accounts),
 		}
 	}
-	device, inode, err := workingDirIdentity()
+	device, inode, err := directoryIdentity(dir)
 	if err != nil {
 		return pinCreatePlan{}, err
 	}
@@ -287,7 +356,57 @@ func (app *App) planPinCreate(ctx context.Context, profileName, mode string) (pi
 	}
 	digest := sha256.Sum256(data)
 	report.ReviewDigest = hex.EncodeToString(digest[:])
-	return pinCreatePlan{Report: report, Fragment: fragment, Device: device, Inode: inode}, nil
+	return pinCreatePlan{Report: report, Fragment: fragment, Device: device, Inode: inode, Exclude: exclude}, nil
+}
+
+// companionConfigVar reports whether name is the variable of a companion whose
+// configuration file kae writes (the git-config kind).
+func companionConfigVar(name string) bool {
+	for _, spec := range companion.All() {
+		if spec.Kind == companion.KindGitConfig && spec.FileEnvVar == name {
+			return true
+		}
+	}
+	return false
+}
+
+// keptCompanionEnv is each companion variable a bound directory above sets and
+// setting does not: the nearest such directory keeps setting it here.
+func keptCompanionEnv(bindings []*governingBinding, setting []string) []pinKeptEnv {
+	known := map[string]bool{}
+	for _, spec := range companion.All() {
+		if spec.FileEnvVar != "" {
+			known[spec.FileEnvVar] = true
+		}
+		for _, knob := range spec.Knobs {
+			if knob.EnvVar != "" {
+				known[knob.EnvVar] = true
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, name := range setting {
+		seen[name] = true
+	}
+	var kept []pinKeptEnv
+	for _, b := range bindings {
+		var doc struct {
+			Env map[string]any `toml:"env"`
+		}
+		// An unreadable fragment above was already warned about by bindingsAt and
+		// applies nothing kae can name.
+		if _, err := toml.DecodeFile(filepath.Join(b.dir, fragmentRelPath), &doc); err != nil {
+			continue
+		}
+		names := slices.Sorted(maps.Keys(doc.Env))
+		for _, name := range names {
+			if known[name] && !seen[name] {
+				seen[name] = true
+				kept = append(kept, pinKeptEnv{Name: name, Directory: b.dir})
+			}
+		}
+	}
+	return kept
 }
 
 // checkFirstBindingLayout refuses a directory a first binding must not write in:
@@ -320,14 +439,23 @@ func checkFirstBindingLayout() error {
 	return nil
 }
 
-// workingDirIdentity is the device and inode of the working directory, which tell a
-// directory that was removed and created again at the same path from the reviewed one.
-func workingDirIdentity() (int64, uint64, error) {
-	info, err := os.Stat(".")
+// directoryIdentity is the device and inode of dir, which tell a directory that
+// was removed and created again at the same path from the reviewed one. The
+// working directory must be dir too: the fragment is written relative to it, so a
+// path re-created under a process still inside the old directory is refused.
+func directoryIdentity(dir string) (int64, uint64, error) {
+	cwd, err := os.Stat(".")
 	if err != nil {
 		return 0, 0, err
 	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
+	named, err := os.Stat(dir)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !os.SameFile(cwd, named) {
+		return 0, 0, errPinPlanChanged()
+	}
+	stat, ok := named.Sys().(*syscall.Stat_t)
 	if !ok {
 		return 0, 0, errf(constants.ExitUnsupported, "this platform does not report a directory's identity")
 	}
@@ -335,42 +463,36 @@ func workingDirIdentity() (int64, uint64, error) {
 }
 
 // checkDirectory is the last check before a guarded first binding writes its
-// fragment: still no fragment, the same layout and the reviewed directory.
+// fragment: still no fragment, the same layout, and the reviewed directory both at
+// its path and as the working directory.
 func (plan *pinCreatePlan) checkDirectory() error {
 	if err := checkFirstBindingLayout(); err != nil {
 		return errPinPlanChanged()
 	}
-	device, inode, err := workingDirIdentity()
+	device, inode, err := directoryIdentity(plan.Report.Directory)
 	if err != nil || device != plan.Device || inode != plan.Inode {
 		return errPinPlanChanged()
 	}
 	return nil
 }
 
-// plannedGitExclude asks git, as ensureGitExcluded does, where the binding's ignore
-// rule would be recorded. It reads nothing else and writes nothing.
-func plannedGitExclude(ctx context.Context, dir string) pinGitExclude {
-	first, _, _, ran, ok := gitRevParsePair(ctx, dir, "--git-common-dir", "--show-prefix")
-	if !ran {
+// plannedGitExclude is the preview's account of where the binding's ignore rules
+// go, from the same answer the apply records them with (recordGitExclude).
+func plannedGitExclude(loc gitExcludeLocation) pinGitExclude {
+	switch {
+	case !loc.ran:
 		return pinGitExclude{State: constants.PinGitExcludeNoRepository}
-	}
-	if !ok {
+	case loc.err != nil:
 		return pinGitExclude{State: constants.PinGitExcludeUnknown}
+	default:
+		return pinGitExclude{State: constants.PinGitExcludeWillRecord, File: loc.file}
 	}
-	commonDir := first
-	if !filepath.IsAbs(commonDir) {
-		commonDir = filepath.Join(dir, commonDir)
-	}
-	if !dirExists(commonDir) {
-		return pinGitExclude{State: constants.PinGitExcludeUnknown}
-	}
-	return pinGitExclude{State: constants.PinGitExcludeWillRecord, File: filepath.Join(commonDir, "info", "exclude")}
 }
 
 func guardedPinCreate(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, profileName, expected string, newApp func(string) *App) int {
 	mode, err := pinCreateMode(parsed)
 	if err != nil {
-		return refusePinCreate(pinCreateApplyReport{}, exitOf(err), "guarded binding takes -s or -i only, without preview, --tree or --no-link")
+		return refusePinCreate(pinCreateApplyReport{}, exitOf(err), err.Error())
 	}
 	dryRun := false
 	parsed.Visit(func(f *flag.Flag) { dryRun = dryRun || f.Name == "dry-run" })
@@ -384,10 +506,7 @@ func guardedPinCreate(ctx context.Context, opts commonOpts, parsed *flag.FlagSet
 // pin lock and under it, binds through bindDirectory with the reviewed plan, and
 // reads the fragment back.
 func runGuardedPinCreate(ctx context.Context, load func() *App, profileName, mode, expected string) int {
-	if len(expected) != 2*sha256.Size {
-		return refusePinCreate(pinCreateApplyReport{}, constants.ExitUsage, "invalid binding review digest")
-	}
-	if _, err := hex.DecodeString(expected); err != nil {
+	if !validReviewDigest(expected) {
 		return refusePinCreate(pinCreateApplyReport{}, constants.ExitUsage, "invalid binding review digest")
 	}
 	app := load()
@@ -414,12 +533,13 @@ func runGuardedPinCreate(ctx context.Context, load func() *App, profileName, mod
 	}
 	progress, err := lockedApp.bindDirectory(ctx, plan.Directory, profileName, mode, false, &reviewed)
 	if err != nil {
+		// The cause is kae's own English message, which names no secret.
 		if !progress.wrote {
-			return refusePinCreate(reply, exitOf(err), "directory binding plan changed or could not be prepared; nothing was written")
+			return refusePinCreate(reply, exitOf(err), "nothing was written: "+err.Error())
 		}
 		if _, statErr := os.Lstat(filepath.Join(plan.Directory, fragmentRelPath)); errors.Is(statErr, os.ErrNotExist) {
 			reply.Outcome = constants.PinCreateNotBound
-			return finishPinCreate(reply, exitOf(err), "the directory was not bound; preview again before retrying")
+			return finishPinCreate(reply, exitOf(err), "the directory was not bound ("+err.Error()+"); preview again before retrying")
 		}
 		return uncertainPinCreate(reply, exitOf(err))
 	}
@@ -433,7 +553,7 @@ func runGuardedPinCreate(ctx context.Context, load func() *App, profileName, mod
 		return uncertainPinCreate(reply, constants.ExitError)
 	}
 	reply.SchemaVersion, reply.OK, reply.Outcome = constants.SchemaVersion, true, constants.PinCreateApplied
-	reply.Binding = &rebindResult{Mode: reportedPinMode(binding.Mode), Profile: binding.Profile, Accounts: binding.Accounts}
+	reply.Binding = &bindingResult{Mode: reportedPinMode(binding.Mode), Profile: binding.Profile, Accounts: binding.Accounts}
 	switch {
 	case progress.excludeFile != "":
 		reply.GitExclude = constants.PinGitExcludeRecorded
@@ -456,13 +576,10 @@ func uncertainPinCreate(report pinCreateApplyReport, exit int) int {
 }
 
 func finishPinCreate(report pinCreateApplyReport, exit int, message string) int {
-	if exit == constants.ExitOK {
-		exit = constants.ExitError
-	}
-	report.SchemaVersion = constants.SchemaVersion
-	report.ErrorCode, report.Message = constants.ErrorCode(exit), message
-	if encodeJSON(report) != constants.ExitOK {
-		return constants.ExitError
-	}
-	return exit
+	return finishGuardedApply(&report, exit, message)
+}
+
+func (r *pinCreateApplyReport) setFailure(exit int, message string) {
+	r.SchemaVersion = constants.SchemaVersion
+	r.ErrorCode, r.Message = constants.ErrorCode(exit), message
 }

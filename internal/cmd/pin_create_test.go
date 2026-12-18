@@ -79,12 +79,28 @@ func TestPinCreatePreviewIsReadOnlyAndNamesThePlan(t *testing.T) {
 		!slices.Equal(report.CompanionEnv, []string{"GH_TOKEN", "GIT_CONFIG_GLOBAL"}) {
 		t.Fatalf("preview = %s", out)
 	}
-	want := []pinCreateTool{
-		{Tool: constants.ToolName(constants.ToolClaude), Account: "side", Result: constants.PinToolBind, Store: constants.PinStoreNew},
-		{Tool: constants.ToolName(constants.ToolCodex), Account: "main", Result: constants.PinToolBind, Store: constants.PinStoreNew},
+	home := pinToolPlace{Source: constants.PinToolSourceHome}
+	bound := func(account string) pinToolPlace {
+		return pinToolPlace{Source: constants.PinToolSourceBinding, Directory: dir, Account: account}
 	}
-	if !slices.Equal(report.Tools, want) {
-		t.Fatalf("tools = %+v", report.Tools)
+	want := []pinCreateTool{
+		{Tool: constants.ToolName(constants.ToolClaude), Account: "side", Result: constants.PinToolBind, Store: constants.PinStoreNew, Now: home, After: bound("side")},
+		{Tool: constants.ToolName(constants.ToolCodex), Account: "main", Result: constants.PinToolBind, Store: constants.PinStoreNew, Now: home, After: bound("main")},
+	}
+	if !slices.Equal(report.Tools, want) || len(report.CompanionKept) != 0 {
+		t.Fatalf("tools = %+v, kept = %+v", report.Tools, report.CompanionKept)
+	}
+	kinds := make([]constants.PinWriteKind, 0, len(report.Writes))
+	for _, w := range report.Writes {
+		kinds = append(kinds, w.Kind)
+	}
+	wantKinds := []constants.PinWriteKind{
+		constants.PinWriteRecord, constants.PinWriteStore, constants.PinWriteCredentialStore,
+		constants.PinWriteStore, constants.PinWriteCompanionConfig,
+		constants.PinWriteFragment, constants.PinWriteStoreLink, constants.PinWriteStoreLink,
+	}
+	if !slices.Equal(kinds, wantKinds) {
+		t.Fatalf("writes = %+v", report.Writes)
 	}
 	isolated := previewPinCreateJSON(t, "-i", "side")
 	if isolated.Mode != constants.PinModeIsolated || isolated.ReviewDigest == report.ReviewDigest {
@@ -156,8 +172,9 @@ func TestPinCreatePreviewRefusesWhatItMustNotBind(t *testing.T) {
 			} {
 				code, out := captureStdout(t, func() int { return root(args, testNewApp) })
 				mustExit(t, tc.exit, code, out)
-				// The guarded apply words every refusal of its first plan alike.
-				if args[1] == "--dry-run" && !strings.Contains(out, tc.message) {
+				// The guarded apply words refusals of its first plan alike, apart from
+				// usage errors, which say what was wrong.
+				if (args[1] == "--dry-run" || tc.exit == constants.ExitUsage) && !strings.Contains(out, tc.message) {
 					t.Fatalf("%v: %s", args, out)
 				}
 				if args[1] == "--json" {
@@ -200,6 +217,44 @@ func TestPinCreatePreviewReportsTheBindingAboveAndAnEarlierStore(t *testing.T) {
 		if tool.Store != constants.PinStoreExisting {
 			t.Fatalf("an earlier binding's store reads as %q: %+v", tool.Store, report.Tools)
 		}
+		if tool.Now.Source != constants.PinToolSourceBinding || !samePath(tool.Now.Directory, parent) || tool.Now.Account != "main" ||
+			!samePath(tool.After.Directory, report.Directory) {
+			t.Fatalf("a replaced tool's now/after = %+v", tool)
+		}
+	}
+	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "side"}, testNewApp) })
+	mustExit(t, constants.ExitOK, code, out)
+	if !strings.Contains(out, "claude: account side, replacing account main from the binding of") {
+		t.Fatalf("text preview below a binding = %s", out)
+	}
+
+	// A profile that binds only claude leaves codex, and the companion variable
+	// the binding above sets, on the binding above.
+	writeConfigFile(t, app, applyFixtureConfig+"[profiles.main.companions.gh]\nGH_TOKEN = \"\"\n[profiles.solo.accounts]\nclaude = \"side\"\n")
+	t.Chdir(parent)
+	if code, out := captureStdout(t, func() int {
+		return runPin(ctx, testNewApp(""), commonOpts{Format: formatText}, "main", modeShared, false)
+	}); code != constants.ExitOK {
+		t.Fatalf("re-pin main: %d %s", code, out)
+	}
+	t.Chdir(project)
+	solo := previewPinCreateJSON(t, "solo")
+	abovePlace := pinToolPlace{Source: constants.PinToolSourceBinding, Directory: solo.GoverningBinding.Directory, Account: "main"}
+	wantSolo := []pinCreateTool{
+		{
+			Tool: constants.ToolName(constants.ToolClaude), Account: "side", Result: constants.PinToolBind, Store: constants.PinStoreExisting,
+			Now: abovePlace, After: pinToolPlace{Source: constants.PinToolSourceBinding, Directory: solo.Directory, Account: "side"},
+		},
+		{Tool: constants.ToolName(constants.ToolCodex), Result: constants.PinToolKeptAbove, Now: abovePlace, After: abovePlace},
+	}
+	if !slices.Equal(solo.Tools, wantSolo) || len(solo.CompanionEnv) != 0 ||
+		!slices.Equal(solo.CompanionKept, []pinKeptEnv{{Name: "GH_TOKEN", Directory: solo.GoverningBinding.Directory}}) {
+		t.Fatalf("claude-only preview = %+v kept %+v", solo.Tools, solo.CompanionKept)
+	}
+	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "solo"}, testNewApp) })
+	mustExit(t, constants.ExitOK, code, out)
+	if !strings.Contains(out, "codex: stays on account main from the binding of") || !strings.Contains(out, "GH_TOKEN stays as the binding of") {
+		t.Fatalf("text preview of a claude-only binding = %s", out)
 	}
 	code, out = captureStdout(t, func() int {
 		return root([]string{"pin", "--json", "--expect-plan", report.ReviewDigest, "side"}, testNewApp)
@@ -235,6 +290,10 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 		{"configuration drift under the lock", constants.ExitUnsafeRefused, constants.PinCreateRefused},
 		{"fragment appears before the write", constants.ExitUnsafeRefused, constants.PinCreateIndeterminate},
 		{"failure before the fragment", constants.ExitError, constants.PinCreateNotBound},
+		{"directory recreated during the apply", constants.ExitUnsafeRefused, constants.PinCreateNotBound},
+		{"tool configuration changed", constants.ExitUnsafeRefused, constants.PinCreateRefused},
+		{"secret backend changed", constants.ExitUnsafeRefused, constants.PinCreateRefused},
+		{"fragment differs on readback", constants.ExitError, constants.PinCreateIndeterminate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, parent, project := pinCreateFixture(t)
@@ -322,6 +381,37 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 					}
 					return originalSync(f)
 				}
+			case "directory recreated during the apply":
+				originalSync := patch.SyncFile
+				t.Cleanup(func() { patch.SyncFile = originalSync })
+				patch.SyncFile = func(f *os.File) error {
+					if !swapped && filepath.Dir(f.Name()) == filepath.Dir(breadcrumb) {
+						swapped = true
+						if err := os.Rename(project, filepath.Join(parent, "old-side-project")); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.Mkdir(project, 0o700); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return originalSync(f)
+				}
+			case "tool configuration changed":
+				writeFile(t, app.ConfigPath, strings.Replace(applyFixtureConfig, "driver = \"file\"\n", "driver = \"file\"\nisolated_shared_items = [\"output-styles\"]\n", 1))
+			case "secret backend changed":
+				writeFile(t, app.ConfigPath, strings.Replace(applyFixtureConfig, "[security]\nsecret_backend = \"file\"\n", "", 1))
+			case "fragment differs on readback":
+				originalSync := patch.SyncFile
+				t.Cleanup(func() { patch.SyncFile = originalSync })
+				patch.SyncFile = func(f *os.File) error {
+					if !swapped && filepath.Base(filepath.Dir(f.Name())) == "conf.d" {
+						swapped = true
+						if _, err := f.WriteString("# appended after the guard\n"); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return originalSync(f)
+				}
 			case "failure before the fragment":
 				if err := os.Rename(app.Paths.SecretsDir(), filepath.Join(app.Env.Home, "offline-captures")); err != nil {
 					t.Fatal(err)
@@ -360,6 +450,12 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 					t.Fatal("refusal changed the fixture beyond the pin lock file")
 				}
 			case constants.PinCreateIndeterminate:
+				if tc.name == "fragment differs on readback" {
+					if !swapped || !strings.HasSuffix(readFile(t, filepath.Join(dir, fragmentRelPath)), "# appended after the guard\n") {
+						t.Fatal("the readback hook did not run")
+					}
+					return
+				}
 				if !swapped || readFile(t, filepath.Join(dir, fragmentRelPath)) != foreign {
 					t.Fatal("the guard overwrote a fragment that appeared before the write")
 				}
@@ -369,6 +465,20 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 				}
 				if readFile(t, breadcrumb) != dir+"\n" {
 					t.Fatal("positive write witness did not occur")
+				}
+				if !strings.Contains(report.Message, "the directory was not bound (") {
+					t.Fatalf("not_bound message lost its cause: %s", out)
+				}
+				if tc.name == "directory recreated during the apply" {
+					// The process stayed in the removed directory: nothing may land there.
+					old := filepath.Join(parent, "old-side-project", fragmentRelPath)
+					if !swapped {
+						t.Fatal("the directory was not recreated")
+					}
+					if _, err := os.Lstat(old); !os.IsNotExist(err) {
+						t.Fatalf("the fragment landed in the removed directory: %v", err)
+					}
+					return
 				}
 				// Once the cause is gone, previewing and applying again binds the directory.
 				if err := os.Rename(filepath.Join(app.Env.Home, "offline-captures"), app.Paths.SecretsDir()); err != nil {
@@ -391,6 +501,11 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 				}
 				if got := fragmentEnvValue(t, dir, "GIT_CONFIG_GLOBAL"); got != app.Paths.CompanionConfigFile("side", constants.CompanionGit) {
 					t.Fatalf("companion export = %q", got)
+				}
+				for _, w := range preview.Writes {
+					if _, err := os.Lstat(w.Path); err != nil {
+						t.Fatalf("the preview listed %s (%s), which the apply did not write: %v", w.Path, w.Kind, err)
+					}
 				}
 				beforeReplay := pinPreviewTree(t, app.Env.Home, parent)
 				code, replay := captureStdout(t, func() int { return root(args, testNewApp) })
@@ -462,5 +577,64 @@ func TestPinCreateBindsWhatKaePinBinds(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestPinCreateRecordsTheExcludeItPreviewed holds the preview's exclude file to the
+// one the apply records the binding's paths in.
+func TestPinCreateRecordsTheExcludeItPreviewed(t *testing.T) {
+	_, parent, _ := pinCreateFixture(t)
+	gitInit(t, parent)
+	preview := previewPinCreateJSON(t, "side")
+	exclude := filepath.Join(parent, ".git", "info", "exclude")
+	if preview.GitExclude.State != constants.PinGitExcludeWillRecord || !samePath(preview.GitExclude.File, exclude) {
+		t.Fatalf("git exclude preview = %+v", preview.GitExclude)
+	}
+	code, out := captureStdout(t, func() int {
+		return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, "side"}, testNewApp)
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	applied := decodeReport[pinCreateApplyReport](t, out, "pin_create_apply_report")
+	if applied.GitExclude != constants.PinGitExcludeRecorded {
+		t.Fatalf("apply in a repository = %s", out)
+	}
+	if !strings.Contains(readFile(t, exclude), "/side-project/"+fragmentRelPath) {
+		t.Fatalf("exclude file:\n%s", readFile(t, exclude))
+	}
+}
+
+// A change to any binding above, not only the nearest one, changes what applies in
+// the directory, so the review covers them all.
+func TestPinCreateRefusesAChangeToAnOuterBinding(t *testing.T) {
+	app, parent, project := pinCreateFixture(t)
+	ctx := context.Background()
+	inner := filepath.Join(project, "inner")
+	if err := os.Mkdir(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pinAt := func(dir, profile, mode string) {
+		t.Helper()
+		t.Chdir(dir)
+		code, out := captureStdout(t, func() int {
+			return runPin(ctx, testNewApp(""), commonOpts{Format: formatText}, profile, mode, false)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	pinAt(parent, "main", modeShared)
+	pinAt(project, "side", modeShared)
+	t.Chdir(inner)
+	preview := previewPinCreateJSON(t, "side")
+	pinAt(parent, "main", modeIsolated)
+	t.Chdir(inner)
+	if again := previewPinCreateJSON(t, "side"); again.ReviewDigest == preview.ReviewDigest {
+		t.Fatal("a change to the outer binding left the review digest unchanged")
+	}
+	before := pinPreviewTree(t, app.Env.Home, parent)
+	code, out := captureStdout(t, func() int {
+		return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, "side"}, testNewApp)
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out)
+	if !maps.Equal(before, pinPreviewTree(t, app.Env.Home, parent)) {
+		t.Fatal("the refusal changed the fixture")
 	}
 }

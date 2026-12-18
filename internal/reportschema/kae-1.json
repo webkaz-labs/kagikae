@@ -2227,7 +2227,7 @@
           "type": "string"
         },
         "binding": {
-          "$ref": "#/$defs/rebind_result"
+          "$ref": "#/$defs/binding_result"
         }
       }
     },
@@ -2266,7 +2266,7 @@
           "type": "string"
         },
         "binding": {
-          "$ref": "#/$defs/rebind_result"
+          "$ref": "#/$defs/binding_result"
         },
         "git_exclude": {
           "$ref": "#/$defs/pin_git_exclude_result"
@@ -2295,6 +2295,8 @@
         "mode",
         "tools",
         "companion_env",
+        "companion_env_kept",
+        "writes",
         "git_exclude",
         "review_digest"
       ],
@@ -2332,6 +2334,18 @@
             "type": "string"
           }
         },
+        "companion_env_kept": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pin_kept_env"
+          }
+        },
+        "writes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pin_write"
+          }
+        },
         "git_exclude": {
           "$ref": "#/$defs/pin_git_exclude"
         },
@@ -2345,8 +2359,9 @@
       "additionalProperties": false,
       "required": [
         "tool",
-        "account",
-        "result"
+        "result",
+        "now",
+        "after"
       ],
       "properties": {
         "tool": {
@@ -2360,6 +2375,12 @@
         },
         "store": {
           "$ref": "#/$defs/pin_store_state"
+        },
+        "now": {
+          "$ref": "#/$defs/pin_tool_place"
+        },
+        "after": {
+          "$ref": "#/$defs/pin_tool_place"
         }
       }
     },
@@ -2507,7 +2528,8 @@
       "enum": [
         "bind",
         "no_saved_login",
-        "not_supported"
+        "not_supported",
+        "kept_above"
       ]
     },
     "pinned_status": {
@@ -3615,29 +3637,6 @@
         "applied",
         "indeterminate"
       ]
-    },
-    "rebind_result": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "profile",
-        "mode",
-        "accounts"
-      ],
-      "properties": {
-        "profile": {
-          "type": "string"
-        },
-        "mode": {
-          "$ref": "#/$defs/pin_mode"
-        },
-        "accounts": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      }
     },
     "relogin_automatic_check": {
       "type": "object",
@@ -5258,6 +5257,97 @@
     "window_id": {
       "type": "string",
       "pattern": "^(five_hour|seven_day|window_[0-9]+)$"
+    },
+    "pin_tool_place": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/pin_tool_source"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        }
+      }
+    },
+    "pin_tool_source": {
+      "type": "string",
+      "enum": [
+        "binding",
+        "home"
+      ]
+    },
+    "pin_kept_env": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "directory"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        }
+      }
+    },
+    "pin_write": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/pin_write_kind"
+        }
+      }
+    },
+    "pin_write_kind": {
+      "type": "string",
+      "enum": [
+        "record",
+        "store",
+        "credential_store",
+        "companion_config",
+        "fragment",
+        "store_link"
+      ]
+    },
+    "binding_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "mode",
+        "accounts"
+      ],
+      "properties": {
+        "profile": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/pin_mode"
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

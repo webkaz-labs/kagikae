@@ -161,20 +161,36 @@ func ensureGitExcluded(ctx context.Context, dir string, paths ...string) string 
 	if len(paths) == 0 {
 		return "" // nothing to record: do not even ask git where to record it
 	}
+	return recordGitExclude(locateGitExclude(ctx, dir), paths...)
+}
+
+// gitExcludeLocation is where the ignore rules of the directory git was asked
+// about go: the shared exclude file and the directory's repository-relative
+// pattern prefix. ran is false outside a repository (or without git); err is why
+// an answer git did give cannot be used.
+type gitExcludeLocation struct {
+	file, prefix string
+	ran          bool
+	err          error
+}
+
+// locateGitExclude asks git once where dir's ignore rules belong. It writes
+// nothing, so a preview can show the file a bind records in (plannedGitExclude).
+func locateGitExclude(ctx context.Context, dir string) gitExcludeLocation {
 	// One call for both values; the prefix keeps its trailing slash, and is
 	// empty at the repository root.
 	first, prefixLine, out, ran, ok := gitRevParsePair(ctx, dir, "--git-common-dir", "--show-prefix")
 	if !ran {
-		return "" // no repository here, or no git to ask: nothing to tell
+		return gitExcludeLocation{} // no repository here, or no git to ask: nothing to tell
 	}
 	if !ok {
 		// kae would otherwise create `…/we/info/exclude` somewhere unrelated for a
 		// repository at `…/we<LF>ird/repo`, while reporting the fragment ignored.
-		return warnGitExclude(paths, l10n.Errorf("git rev-parse returned %q", out))
+		return gitExcludeLocation{ran: true, err: l10n.Errorf("git rev-parse returned %q", out)}
 	}
 	commonDir, err := filepath.Abs(first)
 	if err != nil {
-		return warnGitExclude(paths, l10n.Errorf("resolve git common dir %q: %w", first, err))
+		return gitExcludeLocation{ran: true, err: l10n.Errorf("resolve git common dir %q: %w", first, err)}
 	}
 	// The answer must name a directory that already exists. git just reported this
 	// as its own common dir, so it does — and requiring it keeps kae from acting on
@@ -186,14 +202,28 @@ func ensureGitExcluded(ctx context.Context, dir string, paths ...string) string 
 	// `git status`. Never declare an artifact for a location you could not measure
 	// (AGENTS.md); failing closed here lands in the warning path above.
 	if info, serr := os.Stat(commonDir); serr != nil || !info.IsDir() {
-		return warnGitExclude(paths, l10n.Errorf("git named %q as its common dir, but that is not an existing directory", commonDir))
+		return gitExcludeLocation{ran: true, err: l10n.Errorf("git named %q as its common dir, but that is not an existing directory", commonDir)}
 	}
 	// ponytail: a bare repository answers this too (common dir ".", empty
 	// prefix), so the rule lands in its info/exclude with no worktree to apply
 	// to. Harmless — it is that repository's real exclude file — and reaching it
 	// means having pinned a bare repo, so it is not guarded.
-	excludeFile := filepath.Join(commonDir, "info", "exclude")
-	prefix := "/" + escapeGitPattern(prefixLine)
+	return gitExcludeLocation{
+		file: filepath.Join(commonDir, "info", "exclude"), prefix: "/" + escapeGitPattern(prefixLine), ran: true,
+	}
+}
+
+// recordGitExclude records an ignore rule for each path at loc, the rest of
+// ensureGitExcluded: the file it recorded them in, or "" (after a warning when
+// loc could not be used, or a write failed).
+func recordGitExclude(loc gitExcludeLocation, paths ...string) string {
+	if len(paths) == 0 || !loc.ran {
+		return ""
+	}
+	if loc.err != nil {
+		return warnGitExclude(paths, loc.err)
+	}
+	excludeFile, prefix := loc.file, loc.prefix
 	data, err := os.ReadFile(excludeFile)
 	if err != nil && !os.IsNotExist(err) {
 		// *PathError already names the operation and the file.

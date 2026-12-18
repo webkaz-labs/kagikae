@@ -2398,8 +2398,9 @@ Decided in [Approval — companion identity view (2026-12-18)](../docs/ROADMAP.m
   read action 「読む」 (Read), its reread action and Cmd+R, never on a timer. Until a
   first reading succeeds the body says it is not read and that reading runs those
   configs, or that the first reading failed, above Read, and the heading shows no
-  reread action. Leaving the page, closing management or closing the app cancels a
-  read in flight. It offers no change: no add, remove or token input. A CLI that
+  reread action. While a first read runs, the heading says it is reading and the
+  body offers no action. Leaving the page, closing management or closing the app
+  cancels a read in flight. It offers no change: no add, remove or token input. A CLI that
   answers the read with a usage error (`64`) is named as needing an update. The demo
   shows fictional directories.
 - One entry per bound directory. In a wide window it is one table row: the folder

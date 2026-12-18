@@ -928,12 +928,11 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	facts := a.rowFactsOf(row, now, badge, dated)
 	mismatch, login, windows, sharedOnly := facts.mismatch, facts.login, facts.windows, facts.sharedOnly
 	description, refreshAfter := a.rowDescription(row, now, indicator, marked, facts)
-	var candidateNote string
-	var candidateWarn bool
+	var candidateNote, candidateLine string
 	if quickOffered {
-		candidateNote, candidateWarn = a.switchCandidateNote(row)
+		candidateNote, candidateLine = a.switchCandidateNote(row)
 	}
-	if candidateWarn {
+	if candidateLine != "" {
 		description = a.sentences(description, candidateNote)
 	}
 	if !c.WindowHidden() {
@@ -1142,10 +1141,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 							ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
 						})
 					}
-					if candidateWarn {
+					if candidateLine != "" {
 						ui.Row(c.Key("switch-candidate-stop")).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Children(func() {
 							ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
-							ui.Text(c, candidateNote).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
+							ui.Text(c, candidateLine).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
 						})
 					}
 					if mismatch != nil {

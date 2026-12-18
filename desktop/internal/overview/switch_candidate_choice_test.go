@@ -16,31 +16,41 @@ import (
 func candidateCount(n int) *int { return &n }
 
 // The listing's account_choice says, per Claude candidate, how many open
-// conversations a global switch may stop; only a count above zero warns.
+// conversations a global switch may stop; only a count above zero warns with a
+// line, and a recorded isolated selection, whose switch the CLI does not check,
+// says nothing.
 func TestSwitchCandidateNote(t *testing.T) {
 	a := testApp()
 	for _, tc := range []struct {
-		name string
-		row  Account
-		want string
-		warn bool
+		name     string
+		row      Account
+		isolated bool
+		want     string
+		line     string
 	}{
-		{"none", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(0)}}, "", false},
-		{"one", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(1)}}, a.text("switchCandidateStop"), true},
-		{"several", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(3)}}, fmt.Sprintf(a.text("switchCandidateStops"), 3), true},
-		{"more when some are unknown", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(2), Unknown: 1}}, fmt.Sprintf(a.text("switchCandidateStopsOrMore"), 2), true},
+		{"none", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(0)}}, false, "", ""},
+		{"one", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(1)}}, false, a.text("switchCandidateStop"), a.text("switchCandidateLine")},
+		{"several", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(3)}}, false, fmt.Sprintf(a.text("switchCandidateStops"), 3), fmt.Sprintf(a.text("switchCandidateLines"), 3)},
+		{"more when some are unknown", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(2), Unknown: 1}}, false, fmt.Sprintf(a.text("switchCandidateStopsOrMore"), 2), fmt.Sprintf(a.text("switchCandidateLineOrMore"), 2)},
 		{"more when the registry is truncated", Account{Tool: "claude", AccountChoice: func() *candidateChoice {
 			c := &candidateChoice{Conversations: candidateCount(1)}
 			c.Registry.Truncated = true
 			return c
-		}()}, fmt.Sprintf(a.text("switchCandidateStopsOrMore"), 1), true},
-		{"not known", Account{Tool: "claude", AccountChoice: &candidateChoice{Unknown: 2}}, a.text("switchCandidateUnknown"), false},
-		{"not checked", Account{Tool: "claude"}, "", false},
-		{"codex", Account{Tool: "codex", AccountChoice: &candidateChoice{Conversations: candidateCount(1)}}, "", false},
+		}()}, false, fmt.Sprintf(a.text("switchCandidateStopsOrMore"), 1), fmt.Sprintf(a.text("switchCandidateLineOrMore"), 1)},
+		{"not known", Account{Tool: "claude", AccountChoice: &candidateChoice{Unknown: 2}}, false, a.text("switchCandidateUnknown"), ""},
+		{"not checked", Account{Tool: "claude"}, false, "", ""},
+		{"codex", Account{Tool: "codex", AccountChoice: &candidateChoice{Conversations: candidateCount(1)}}, false, "", ""},
+		{"isolated selection", Account{Tool: "claude", AccountChoice: &candidateChoice{Conversations: candidateCount(2)}}, true, "", ""},
+		{"isolated selection, not known", Account{Tool: "claude", AccountChoice: &candidateChoice{Unknown: 2}}, true, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, warn := a.switchCandidateNote(tc.row); got != tc.want || warn != tc.warn {
-				t.Fatalf("got %q %t, want %q %t", got, warn, tc.want, tc.warn)
+			mode := switchShared
+			if tc.isolated {
+				mode = switchIsolated
+			}
+			setFixtureSwitchSelection(a.Accounts, "claude", "main", mode)
+			if got, line := a.switchCandidateNote(tc.row); got != tc.want || line != tc.line {
+				t.Fatalf("got %q %q, want %q %q", got, line, tc.want, tc.line)
 			}
 		})
 	}
@@ -58,9 +68,9 @@ func TestAccountInventoryDecodesTheCandidateCount(t *testing.T) {
 	}
 }
 
-// A Claude row that offers a global switch shows its count as a warning line,
-// in its description and in its switch action; the row of the account in
-// effect offers no switch and says nothing.
+// A Claude row that offers a global switch shows its count as a short warning
+// line, and the full sentence in its description and in its switch action; the
+// row of the account in effect offers no switch and says nothing.
 func TestOverviewCandidateRowsShowTheStopCount(t *testing.T) {
 	for _, japanese := range []bool{false, true} {
 		for _, view := range []struct {
@@ -88,8 +98,19 @@ func TestOverviewCandidateRowsShowTheStopCount(t *testing.T) {
 			tt := ui.NewTesterWith(a.View, view.width, 900, ui.TesterOptions{Preferences: view.prefs})
 			writeTestPNG(t, os.Getenv("KAE_CLAUDE_STOPS_RENDER_DIR"), fmt.Sprintf("overview-candidates-%s-%s", map[bool]string{false: "en", true: "ja"}[japanese], view.name), tt.Image())
 			note := fmt.Sprintf(a.text("switchCandidateStops"), 2)
-			if got := strings.Count(strings.Join(tt.Texts(), "\n"), note); got != 1 {
-				t.Fatalf("%s japanese=%t: the note appears %d times, want once (side only): %q", view.name, japanese, got, tt.Texts())
+			line := fmt.Sprintf(a.text("switchCandidateLines"), 2)
+			texts := strings.Join(tt.Texts(), "\n")
+			if got := strings.Count(texts, line); got != 1 || strings.Contains(texts, note) {
+				t.Fatalf("%s japanese=%t: the short line appears %d times, want once (side only), and the full sentence not as text: %q", view.name, japanese, got, tt.Texts())
+			}
+			described := 0
+			for _, node := range tt.AccessAll() {
+				if strings.Contains(node.Description, note) {
+					described++
+				}
+			}
+			if described != 2 {
+				t.Fatalf("%s japanese=%t: %d accessible descriptions carry the full sentence, want 2 (the row and its switch)", view.name, japanese, described)
 			}
 			side, _ := a.switchAccountTarget("claude/side", false)
 			node, ok := tt.AccessByRole(ui.RoleButton, a.quickSwitchActionLabel(side))

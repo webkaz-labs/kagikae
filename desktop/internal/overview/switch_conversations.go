@@ -42,26 +42,31 @@ type candidateChoice struct {
 }
 
 // switchCandidateNote is what a Claude row that offers a global switch says
-// about the conversations that switch may stop; warn is a count above zero,
-// which the Overview row also shows as a line. It is "" when there is nothing
-// to say.
-func (a *App) switchCandidateNote(row Account) (note string, warn bool) {
+// about the conversations that switch may stop: note is the full sentence for
+// the switch action and the row's description, and line the short warning the
+// Overview row shows for a count above zero. Both are "" when there is nothing
+// to say. The count is the CLI's for a shared switch, so a recorded isolated
+// selection, whose switch the row repeats with kae use -i, says nothing.
+func (a *App) switchCandidateNote(row Account) (note, line string) {
 	choice := row.AccountChoice
 	if row.Tool != "claude" || choice == nil {
-		return "", false
+		return "", ""
+	}
+	if selected, known := recordedSwitchSelection(a.Accounts, row.Tool); known && selected.Mode == switchIsolated {
+		return "", ""
 	}
 	more := choice.Unknown > 0 || choice.Registry.Truncated || choice.Registry.UnreadableRecords
 	switch n := choice.Conversations; {
 	case n == nil && choice.Unknown > 0:
-		return a.text("switchCandidateUnknown"), false
+		return a.text("switchCandidateUnknown"), ""
 	case n == nil || *n <= 0:
-		return "", false
+		return "", ""
 	case more:
-		return fmt.Sprintf(a.text("switchCandidateStopsOrMore"), *n), true
+		return fmt.Sprintf(a.text("switchCandidateStopsOrMore"), *n), fmt.Sprintf(a.text("switchCandidateLineOrMore"), *n)
 	case *n == 1:
-		return a.text("switchCandidateStop"), true
+		return a.text("switchCandidateStop"), a.text("switchCandidateLine")
 	default:
-		return fmt.Sprintf(a.text("switchCandidateStops"), *n), true
+		return fmt.Sprintf(a.text("switchCandidateStops"), *n), fmt.Sprintf(a.text("switchCandidateLines"), *n)
 	}
 }
 

@@ -478,7 +478,10 @@ kae pin main                           # the bound directory now commits and gh'
 ```
 
 Companion settings are opt-in per profile, delivered through `kae pin`, and
-removed from the directory on `kae unpin`. Run unfiltered `kae doctor` for binding
+removed from the directory on `kae unpin`. `kae companion show` lists, for every bound
+directory, the git name and email and the gh login that take effect there and whether
+kae, something else (another mise config, your git config) or nothing sets each; it
+only reads, offline. Run unfiltered `kae doctor` for binding
 health and git identity drift. A token companion's live identity check may require
 a network call and confirmation (`--yes` accepts that check).
 See [ADAPTERS-COMPANION.md](docs/ADAPTERS-COMPANION.md) for each companion's scope.
@@ -488,7 +491,7 @@ See [ADAPTERS-COMPANION.md](docs/ADAPTERS-COMPANION.md) for each companion's sco
 `kae completion <bash|zsh|fish>` prints a **dynamic** completion script: it calls
 a hidden `kae __complete` backend at completion time, so it always offers live
 profiles, accounts, tools, and a command's flags. It also completes subcommand
-groups — `kae companion <TAB>` → `add`/`rm`/`list`, then a profile, a companion
+groups — `kae companion <TAB>` → `add`/`rm`/`list`/`show`, then a profile, a companion
 id, and that companion's knobs. Completion is flag-aware
 (`kae add --no-login <TAB>` still completes tools) and completes flag names
 (`kae add --<TAB>` → `--no-login` / `--restore`).

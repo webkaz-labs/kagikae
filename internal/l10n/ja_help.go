@@ -105,7 +105,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)
-  kae companion add|rm|list ...        bind git/gh/cloud CLI auth to a profile
+  kae companion add|rm|list|show ...   bind git/gh/cloud CLI auth to a profile
                                        (per-directory; takes effect via kae pin)
   kae mise init [-P profile] [--auto] [--write]
                                        render the auth-mode tasks + opt-in hook
@@ -266,7 +266,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae run --relink-shared-config [--dry-run] claude <account>
                                        ローカル設定を退避して共有リンクを復元
   kae env set|unset|list ...           環境変数プロファイル（API キー）
-  kae companion add|rm|list ...        git/gh/クラウド CLI の認証をプロファイルに
+  kae companion add|rm|list|show ...   git/gh/クラウド CLI の認証をプロファイルに
                                        結び付け（ディレクトリごと。kae pin で有効）
   kae mise init [-P profile] [--auto] [--write]
                                        auth モードのタスクと任意のフックを生成

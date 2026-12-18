@@ -1248,6 +1248,136 @@
         }
       }
     },
+    "companion_show_report": {
+      "description": "kae companion show --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "bound_directories"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "bound_directories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/companion_show_directory"
+          }
+        }
+      }
+    },
+    "companion_show_directory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "directory",
+        "profile",
+        "mise",
+        "git",
+        "gh"
+      ],
+      "properties": {
+        "directory": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "mise": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "untrusted",
+            "missing",
+            "failed"
+          ]
+        },
+        "git": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "author",
+            "committer"
+          ],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "read",
+                "no_binary",
+                "failed"
+              ]
+            },
+            "author": {
+              "$ref": "#/$defs/companion_show_person"
+            },
+            "committer": {
+              "$ref": "#/$defs/companion_show_person"
+            }
+          }
+        },
+        "gh": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "login"
+          ],
+          "properties": {
+            "login": {
+              "$ref": "#/$defs/companion_show_value"
+            }
+          }
+        }
+      }
+    },
+    "companion_show_person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "email"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/companion_show_value"
+        },
+        "email": {
+          "$ref": "#/$defs/companion_show_value"
+        }
+      }
+    },
+    "companion_show_value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "kae",
+            "other",
+            "unset"
+          ]
+        },
+        "variable": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "bound": {
+          "type": "string"
+        }
+      }
+    },
     "credential": {
       "type": "string",
       "enum": [

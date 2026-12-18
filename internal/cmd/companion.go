@@ -23,6 +23,7 @@ import (
 //	kae companion add <profile> <id> KEY            (one secret/token knob; value read from stdin)
 //	kae companion rm  <profile> <id> [KEY...]       (drop knobs, or the whole companion)
 //	kae companion list [--json]
+//	kae companion show [--json]                     (effective git/gh identity per bound directory)
 //
 // Secret (token) knob values are stored in the secret backend under
 // companion.SecretRef and only a "" marker is written to config.toml; non-secret
@@ -30,7 +31,7 @@ import (
 // docs/ADAPTERS-COMPANION.md.
 func cmdCompanion(ctx context.Context, args []string, newApp func(string) *App) int {
 	if asksForUsage(args) {
-		return usageLine("companion <add|rm|list> ...")
+		return usageLine("companion <add|rm|list|show> ...")
 	}
 	sub, rest := args[0], args[1:]
 	flags, positionals := splitArgs(rest)
@@ -49,8 +50,13 @@ func cmdCompanion(ctx context.Context, args []string, newApp func(string) *App) 
 			return usageLine("companion list [--json]")
 		}
 		return runCompanionList(ctx, app, opts)
+	case "show":
+		if len(positionals) != 0 {
+			return usageLine("companion show [--json]")
+		}
+		return runCompanionShow(ctx, app, opts)
 	default:
-		return usageError("unknown companion subcommand: %s (add, rm, list)", sub)
+		return usageError("unknown companion subcommand: %s (add, rm, list, show)", sub)
 	}
 }
 
@@ -342,6 +348,10 @@ func cmdCompanionToken(ctx context.Context, args []string, newApp func(string) *
 func companionToken(ctx context.Context, app *App, args []string) int {
 	if len(args) != 3 {
 		return usageLine("__companion-token <profile> <id> <knob>")
+	}
+	// kae companion show evaluates mise without reading any token.
+	if app.Env.Getenv(constants.EnvKaeCompanionTokenWithhold) == "1" {
+		return constants.ExitOK
 	}
 	be, err := app.secretBackend()
 	if err != nil {

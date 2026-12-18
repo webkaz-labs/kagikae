@@ -837,7 +837,10 @@ kae companion add main gh GH_TOKEN
 kae pin main
 ```
 
-トークン値は標準入力から渡します。API キーを子プロセスだけに渡したい場合は
+トークン値は標準入力から渡します。固定したディレクトリごとに実際に効く git の名前・メールと
+gh のアカウントと、その設定元（kae の周辺ツール・kae 以外・未設定）は `kae companion show` で
+確かめられます。dotfiles の mise 設定のように kae 以外が値を上書きしているときは、kae の設定も
+並べて表示します。API キーを子プロセスだけに渡したい場合は
 `kae env set` と `kae run --env` を使います。子プロセスは渡された秘密値を読めるため、
 実行するコマンドを確認してください。適用範囲は
 [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md) と [SECURITY.md](SECURITY.md) が正本です。

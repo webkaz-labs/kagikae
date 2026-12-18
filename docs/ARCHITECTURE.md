@@ -23,6 +23,7 @@ kagikae/
       copilot/
     companion/            # companion-auth lockstep registry (git/gh/cloud CLIs)
       git/ gh/ cloudflare/ kubectl/   # one declarative Spec per companion
+      effective/          # kae companion show's reader of mise env, git config and gh's hosts.yml
     artifact/             # artifact primitives: json-pointer / file / keychain
     freshness/            # pure per-tool credential expiry / refresh-token parser
     usagelimit/           # subscription-window shape; adapters parse, cmd chooses

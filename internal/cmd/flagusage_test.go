@@ -81,7 +81,7 @@ func TestGroupHelpShowsTheUsage(t *testing.T) {
 	for group, usage := range map[string]string{
 		"account":      "account rm|rename|set-identity ...",
 		"app":          appUsage,
-		"companion":    "companion <add|rm|list> ...",
+		"companion":    "companion <add|rm|list|show> ...",
 		"env":          "env <set|unset|list> ...",
 		"preservation": "preservation <list|restore|rm> [<id>]",
 		"profile":      "profile list|save|set|unset|rm|default ...",

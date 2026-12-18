@@ -6113,7 +6113,7 @@ argument positions complete tools/profiles, and `kae use claude <TAB>` scopes to
 claude's accounts (the tool word is passed to `kae __complete accounts <tool>`).
 Subcommand groups complete their sub-verbs and arguments too: `kae account
 <TAB>` → `rm`/`rename`/`set-identity`, and `kae companion <TAB>` →
-`add`/`rm`/`list`, then a profile, a companion id (`kae __complete companions`),
+`add`/`rm`/`list`/`show`, then a profile, a companion id (`kae __complete companions`),
 and that companion's knob names (`kae companion add main git <TAB>` →
 `email`/`name`/`signingkey`, via `kae __complete companion-knobs git`).
 `kae ls <TAB>` → the target words (`kae __complete ls-targets`); after `-s` or
@@ -7473,6 +7473,119 @@ mode kae does not recognize is left out rather than given a guessed path.
 
 This listing stats nothing, so **a row keeps naming its store after that store has
 been removed.**
+
+### `kae companion show --json`
+
+<!-- schema: #/$defs/companion_show_report -->
+```json
+{
+  "schema_version": 1,
+  "bound_directories": [
+    {
+      "directory": "/home/you/code/main-app",
+      "profile": "main",
+      "mise": "applied",
+      "git": {
+        "state": "read",
+        "author": {
+          "name": {
+            "value": "main",
+            "source": "kae",
+            "file": "/home/you/.local/share/kagikae/companion/main/git/config",
+            "bound": "main"
+          },
+          "email": {
+            "value": "you@example.com",
+            "source": "kae",
+            "file": "/home/you/.local/share/kagikae/companion/main/git/config",
+            "bound": "you@example.com"
+          }
+        },
+        "committer": {
+          "name": {
+            "value": "main",
+            "source": "kae",
+            "file": "/home/you/.local/share/kagikae/companion/main/git/config",
+            "bound": "main"
+          },
+          "email": {
+            "value": "you@example.com",
+            "source": "kae",
+            "file": "/home/you/.local/share/kagikae/companion/main/git/config",
+            "bound": "you@example.com"
+          }
+        }
+      },
+      "gh": {
+        "login": {
+          "value": "main",
+          "source": "kae",
+          "variable": "GH_TOKEN",
+          "file": "/home/you/code/main-app/.config/mise/conf.d/kagikae.toml",
+          "bound": "main"
+        }
+      }
+    },
+    {
+      "directory": "/home/you/code/side-project",
+      "profile": "side",
+      "mise": "applied",
+      "git": {
+        "state": "read",
+        "author": {
+          "name": {
+            "value": "side",
+            "source": "other",
+            "variable": "GIT_AUTHOR_NAME",
+            "file": "/home/you/code/mise.toml"
+          },
+          "email": {
+            "value": "you@example.com",
+            "source": "other",
+            "variable": "GIT_AUTHOR_EMAIL",
+            "file": "/home/you/code/mise.toml"
+          }
+        },
+        "committer": {
+          "name": {
+            "value": "side",
+            "source": "other",
+            "variable": "GIT_COMMITTER_NAME",
+            "file": "/home/you/code/mise.toml"
+          },
+          "email": {
+            "value": "you@example.com",
+            "source": "other",
+            "variable": "GIT_COMMITTER_EMAIL",
+            "file": "/home/you/code/mise.toml"
+          }
+        }
+      },
+      "gh": {
+        "login": {
+          "value": "side",
+          "source": "other",
+          "variable": "GH_CONFIG_DIR",
+          "file": "/home/you/.config/gh-side/hosts.yml"
+        }
+      }
+    }
+  ]
+}
+```
+
+`bound_directories` lists the directories `kae ls --pins` lists, in its order, and is
+`[]` when nothing is bound. `mise` is `applied`, `untrusted`, `missing` or `failed`
+and `git.state` is `read`, `no_binary` or `failed`
+([ADAPTERS-COMPANION.md § Effective identity](ADAPTERS-COMPANION.md#effective-identity-kae-companion-show)
+says what each means). Every value object has `source` (`kae`, `other` or `unset`);
+`value` is left out when nothing supplies it, and for a gh token whose login kae cannot
+know (another config's token, or kae's with no recorded `expected_login`). `variable`
+names the environment variable that supplies it and `file` the file that sets that
+variable or holds the value; both are left out when there is none. `bound` is the
+value the directory's profile binds (git `name`/`email` for author and committer, gh
+`expected_login`), left out when it binds none. The report never carries a token.
+Values from files kae does not own are sanitized like `companion_drift`'s.
 
 ### `kae doctor --json`
 

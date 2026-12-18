@@ -91,6 +91,11 @@ const (
 	ModeSync     = "sync"     // global isolated (kae use --isolated)
 )
 
+// EnvKaeCompanionTokenWithhold, set to "1", makes the hidden companion token
+// helper print nothing and open no secret backend: `kae companion show` sets it
+// while mise evaluates a directory, so the judgment never reads a token.
+const EnvKaeCompanionTokenWithhold = "KAE_COMPANION_TOKEN_WITHHOLD"
+
 // EnvKaeProfile is the environment variable that pins a kae profile to a
 // directory (rendered by kae mise init / kae pin, read by bare kae use).
 const EnvKaeProfile = "KAE_PROFILE"

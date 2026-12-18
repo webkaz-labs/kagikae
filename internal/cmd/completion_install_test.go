@@ -196,7 +196,7 @@ func TestCompletionScriptsCompleteFlags(t *testing.T) {
 func TestCompletionScriptsCompleteCompanion(t *testing.T) {
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		script, _ := completionScript(shell)
-		for _, want := range []string{"add rm list", "__complete companions", "__complete companion-knobs"} {
+		for _, want := range []string{"add rm list show", "__complete companions", "__complete companion-knobs"} {
 			if !strings.Contains(script, want) {
 				t.Fatalf("%s completion missing companion wiring %q:\n%s", shell, want, script)
 			}
@@ -338,7 +338,7 @@ var caseLabelPattern = regexp.MustCompile(`^[a-z][a-z0-9|_-]*\)$`)
 // shares a branch with `pin` and `run` and appears nowhere as `use)`. Matching a
 // branch *body* rather than the whole script matters for the same reason a
 // per-verb substring check would not do: `backup`'s only sub-verb is `list`,
-// which also occurs in companion's `add rm list`.
+// which also occurs in companion's `add rm list show`.
 func completionCaseBlocks(t *testing.T, shell, script string) map[string]string {
 	t.Helper()
 	blocks := map[string]string{}
@@ -393,7 +393,7 @@ func completionCaseBlocks(t *testing.T, shell, script string) map[string]string 
 var subcommandVerbs = map[string][]string{
 	"account":      {"rm", "rename", "set-identity"},
 	"profile":      {"list", "save", "set", "unset", "rm", "default"},
-	"companion":    {"add", "rm", "list"},
+	"companion":    {"add", "rm", "list", "show"},
 	"env":          {"set", "unset", "list"},
 	"app":          {"open", "list", "rm"},
 	"preservation": {"list", "restore", "rm"},
@@ -479,7 +479,7 @@ func TestSubcommandCompletionParity(t *testing.T) {
 		// load-bearing: a per-verb substring check would false-pass on short verbs
 		// that occur elsewhere ("add" is a substring of zsh's "compadd"), and a
 		// whole-script check would false-pass on a run that is itself short and
-		// shared (backup's only verb is "list", which companion's "add rm list"
+		// shared (backup's only verb is "list", which companion's "add rm list show"
 		// also contains).
 		verbRun := strings.Join(verbs, " ")
 		for shell, script := range scripts {

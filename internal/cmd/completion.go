@@ -169,7 +169,7 @@ end
 // so `kae use claude <TAB>` scopes to claude's accounts, and companion-knob
 // completion passes the companion id (`kae companion add main git <TAB>` →
 // git's knobs). The live lists come from the backend; the small,
-// rarely-changing sub-verb sets (e.g. account rm/rename, companion add/rm/list,
+// rarely-changing sub-verb sets (e.g. account rm/rename, companion add/rm/list/show,
 // the shells for completion) are inlined here since they are not part of the
 // `__complete` kind contract.
 
@@ -391,7 +391,7 @@ _kae() {
       ;;
     companion)
       if [ "$np" -eq 0 ]; then
-        COMPREPLY=( $(compgen -W "add rm list" -- "$cur") )
+        COMPREPLY=( $(compgen -W "add rm list show" -- "$cur") )
       elif [ "$np" -eq 1 ]; then
         COMPREPLY=( $(compgen -W "$(kae __complete profiles)" -- "$cur") )
       elif [ "$np" -eq 2 ]; then
@@ -633,7 +633,7 @@ _kae() {
       ;;
     companion)
       if (( np == 0 )); then
-        compadd -- add rm list
+        compadd -- add rm list show
       elif (( np == 1 )); then
         compadd -- ${(f)"$(kae __complete profiles)"}
       elif (( np == 2 )); then
@@ -901,7 +901,7 @@ function __kae_complete
             end
         case companion
             if test $np -eq 0
-                printf '%s\n' add rm list
+                printf '%s\n' add rm list show
             else if test $np -eq 1
                 kae __complete profiles
             else if test $np -eq 2

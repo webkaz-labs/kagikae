@@ -221,3 +221,46 @@ const (
 func (AccountStoreState) Tokens() []string {
 	return Strings(AccountStoreNewer, AccountStoreSameLogin, AccountStoreUnattributed, AccountStoreUnknown)
 }
+
+// CompanionSource is where a value in `kae companion show` comes from
+// (docs/ADAPTERS-COMPANION.md § Effective identity (`kae companion show`)).
+type CompanionSource string
+
+const (
+	CompanionSourceKae   CompanionSource = "kae"   // kae's companion binding supplies it
+	CompanionSourceOther CompanionSource = "other" // something kae does not write supplies it
+	CompanionSourceUnset CompanionSource = "unset" // nothing supplies it
+)
+
+func (CompanionSource) Tokens() []string {
+	return Strings(CompanionSourceKae, CompanionSourceOther, CompanionSourceUnset)
+}
+
+// CompanionMiseState is whether `kae companion show` judged a directory with the
+// environment mise gives it.
+type CompanionMiseState string
+
+const (
+	CompanionMiseApplied   CompanionMiseState = "applied"
+	CompanionMiseUntrusted CompanionMiseState = "untrusted"
+	CompanionMiseMissing   CompanionMiseState = "missing"
+	CompanionMiseFailed    CompanionMiseState = "failed"
+)
+
+func (CompanionMiseState) Tokens() []string {
+	return Strings(CompanionMiseApplied, CompanionMiseUntrusted, CompanionMiseMissing, CompanionMiseFailed)
+}
+
+// CompanionGitState is whether `kae companion show` could read a directory's git
+// identity.
+type CompanionGitState string
+
+const (
+	CompanionGitRead     CompanionGitState = "read"
+	CompanionGitNoBinary CompanionGitState = "no_binary"
+	CompanionGitFailed   CompanionGitState = "failed"
+)
+
+func (CompanionGitState) Tokens() []string {
+	return Strings(CompanionGitRead, CompanionGitNoBinary, CompanionGitFailed)
+}

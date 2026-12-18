@@ -543,7 +543,7 @@ var jaErrors = map[string]string{
 	"; %q is an account name, not a profile; to target it on one tool, run: %s": "。%q はアカウント名で、プロファイルではありません。1 つのツールに対して指定するには %s を実行してください",
 
 	// kae companion.
-	"unknown companion subcommand: %s (add, rm, list)":                                         "不明な companion サブコマンドです: %s（add、rm、list のいずれか）",
+	"unknown companion subcommand: %s (add, rm, list, show)":                                   "不明な companion サブコマンドです: %s（add、rm、list、show のいずれか）",
 	"unknown companion %q (known: %s)":                                                         "不明な周辺ツールです: %q（対応: %s）",
 	"profile %q does not bind companion %q":                                                    "プロファイル %q に周辺ツール %q は設定されていません",
 	"%s is a token; pass it as a bare KEY so the value comes from stdin, not the command line": "%s はトークンです。値をコマンドラインではなく標準入力から渡すため、=VALUE を付けずに KEY だけを指定してください",

@@ -409,7 +409,7 @@ const helpUsage = `Usage:
   kae run --relink-shared-config [--dry-run] claude <account>
                                        back up local overrides and restore shared links
   kae env set|unset|list ...           env-mode profiles (API keys)
-  kae companion add|rm|list ...        bind git/gh/cloud CLI auth to a profile
+  kae companion add|rm|list|show ...   bind git/gh/cloud CLI auth to a profile
                                        (per-directory; takes effect via kae pin)
   kae mise init [-P profile] [--auto] [--write]
                                        render the auth-mode tasks + opt-in hook

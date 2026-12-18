@@ -463,6 +463,47 @@ func TestLsFullThroughRoot(t *testing.T) {
 	}
 }
 
+// pinned answers for the environment status runs in, not for the fragment on disk:
+// right after `kae pin`, before mise has applied the fragment (not trusted yet, or
+// not activated), the tools in that shell still use their global accounts, so a
+// pinned value read from the file would name a binding nothing here is using
+// (docs/CLI.md § `kae status --json`).
+func TestStatusPinnedFollowsTheEnvironmentNotTheFragment(t *testing.T) {
+	app := storeLinkTestApp(t)
+	chdirTemp(t)
+	ctx := context.Background()
+	code, out := captureStdout(t, func() int { return runPin(ctx, app, commonOpts{Format: formatText}, "main", modeShared, false) })
+	mustExit(t, constants.ExitOK, code, out)
+	if _, err := os.Stat(fragmentRelPath); err != nil {
+		t.Fatalf("premise: the pin must leave a fragment: %v", err)
+	}
+	status := func() *pinnedStatus {
+		t.Helper()
+		code, out := captureStdout(t, func() int { return runStatus(ctx, app, commonOpts{Format: formatJSON}) })
+		mustExit(t, constants.ExitOK, code, out)
+		return decodeReport[statusReportWire](t, out, "status_report").Pinned
+	}
+	if got := status(); got != nil {
+		t.Fatalf("with the fragment written but not applied, pinned = %+v, want null", got)
+	}
+
+	// The same directory once mise exports what the fragment says.
+	claudeDir := fragmentEnvValue(t, ".", isolationEnvVar(constants.ToolClaude))
+	base := app.Env.Getenv
+	app.Env.Getenv = func(key string) string {
+		switch key {
+		case constants.EnvKaeProfile:
+			return "main"
+		case isolationEnvVar(constants.ToolClaude):
+			return claudeDir
+		}
+		return base(key)
+	}
+	if got := status(); got == nil || got.Profile != "main" || got.Mode != modeShared {
+		t.Fatalf("with the fragment applied, pinned = %+v, want main (shared)", got)
+	}
+}
+
 // A shell that exports only KAE_PROFILE is the auth-mode rendering, a pinned
 // mode no binding records; the schema still has to accept it.
 func TestStatusPinnedAuthModeValidates(t *testing.T) {

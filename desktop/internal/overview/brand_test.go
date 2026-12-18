@@ -227,7 +227,7 @@ func TestOverviewHeaderWordmark(t *testing.T) {
 				if !ok {
 					t.Fatal("the wordmark is missing")
 				}
-				wantX := float32(11 - wordmarkInset) // the K starts 11pt from the panel edge, as the current mark did
+				wantX := float32(11 - wordmarkInset) // the K starts 11pt from the panel edge
 				if tc.detail {
 					back, ok := tt.Find(a.text("forecastBack"))
 					if !ok {

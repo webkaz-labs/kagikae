@@ -408,8 +408,10 @@ func TestProfileChecksThatFailSayWhy(t *testing.T) {
 			a.profileEdit.choice["codex"] = "side"
 			a.checkProfileEdit()
 		}, "profileListChanged", strings.Replace(profileListJSON, `"codex":"main"`, `"codex":"alt"`, 1)},
-		{"a removal of a profile deleted since the list was read", nil, nil, "profileRefusedMissing",
-			strings.Replace(profileListJSON, `,{"name":"side","label":"Side","accounts":{"claude":"side"},"default":false}`, "", 1)},
+		{
+			"a removal of a profile deleted since the list was read", nil, nil, "profileRefusedMissing",
+			strings.Replace(profileListJSON, `,{"name":"side","label":"Side","accounts":{"claude":"side"},"default":false}`, "", 1),
+		},
 		{"not found", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 7} }, nil, "profileRefusedMissing", ""},
 		{"lock busy", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 4} }, nil, "profileRefusedBusy", ""},
 		{"a write during the check", func(args []string) runner.ReadResult {

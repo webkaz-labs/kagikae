@@ -15,7 +15,7 @@ type projectPinOperation struct {
 }
 
 func (a *App) mutationRunning() bool {
-	return a.switchApplying || a.pinOperation != nil || a.automaticRenewal.writing() || a.claudeRenewal.writing() || a.chromeMappingSaving() ||
+	return a.switchApplying || a.pinOperation != nil || a.automaticRenewal.writing() || a.claudeRenewal.writing() || a.chromeMappingSaving() || a.profileApplyRunning() ||
 		(a.browserRelogin != nil && a.browserRelogin.cancel != nil)
 }
 

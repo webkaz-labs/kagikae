@@ -99,6 +99,7 @@ var managementSections = [...]struct {
 	label, icon string
 }{
 	{managementAccount, "managementAccount", "manage"},
+	{managementProfiles, "managementProfiles", "profile"},
 	{managementProject, "managementProject", "folder"},
 	{managementSessions, "managementSessions", "sessions"},
 	{managementSettings, "managementSettings", "settings"},

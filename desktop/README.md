@@ -884,7 +884,7 @@ windows follow the previous-period presentation above. Activation without a
 refresh-capable watch uses only local and cached evidence. No reading means
 unknown capacity.
 
-The management sidebar lists Account, Project, Existing sessions and Settings.
+The management sidebar lists Account, Profiles, Project, Existing sessions and Settings.
 Select a section to open its detail pane on the right. In narrow windows the
 sections appear as tabs above the detail. With a section in
 focus, use the arrow keys, Home or End to change sections. Account leads with
@@ -989,6 +989,13 @@ project's exact binding record or the list of bound directories when no project
 is selected. Use the Project tab's explicit
 read to obtain an inventory. Returning restores focus to the result's shortcut.
 Project shows a matching selected binding above the bindings table.
+Management → Profiles lists each profile with its accounts and marks the default.
+**New profile**, **Change**, **Make default** / **Clear default** and **Delete**
+open a review of what `kae profile` would do before **Apply**: the accounts that
+change, the projects bound to the profile (they keep the accounts they were bound
+with until `kae pin <profile>` runs there, or stay bound to a deleted profile),
+and whether the default is cleared. Changes need a connected CLI recent enough
+to have `kae profile list`; the demo shows fictional profiles without actions.
 Management → Account leads with a table of all loaded accounts (account,
 login state in its Overview row's words, filled in from the CLI's saved-credential judgment where the row says nothing such as a Codex saved credential, deadline, global selection).
 Choose an account in the table to open its details: beside the table in a wide
@@ -1229,6 +1236,10 @@ macOS の「設定」にある「ウィンドウの背景」で、不透明・�
 「すべて」には登録数、各ツールの見出しには絞り込み後の件数を表示します。
 一覧をスクロールすると、ツール名、アカウント名の順で全件を確認できます。
 コマンドパレットの「アカウント」で、選択中のアカウントの行にフォーカスした表を開きます。
+管理の「プロファイル」は、各プロファイルのアカウントと既定かどうかを一覧にします。
+「プロファイルを作成」「変更」「既定にする」・「既定を解除」「削除」は、「適用」の前に kae profile が行う内容の確認を開きます。
+確認には、変わるアカウント、そのプロファイルで固定した作業先（`kae pin <profile>` をその作業先で実行するまで固定したときのアカウントのまま、削除の場合はなくなるプロファイルに固定されたまま）、既定の解除の有無が出ます。
+変更には、`kae profile list` を持つ CLI との接続が必要です。デモでは架空のプロファイルを操作なしで表示します。
 管理の「アカウント」は、読み込み済みの全アカウントの表（アカウント・概要の行の語を使い、行が語を出さない Codex の保存済み認証などは CLI の判断で補った認証の状態・期限・全体での選択）から始まります。
 表でアカウントを選ぶと詳細を開きます。幅が広いときは表の右に、狭いときや文字が大きいときは表の代わりに開き、
 「アカウント一覧に戻る」または Escape で元の行に戻ります。幅が狭いときは行をカードに積みます。
@@ -1578,7 +1589,7 @@ Claude アカウントの一覧の行では、鍵のボタンが「Chrome で承
 選んだアカウントが概要に表示されるよう、必要に応じて絞り込みを調整します。
 案内の開閉では再ログインのプレビューやプロバイダーへの要求は発生しません。
 概要に戻ると、通常どおり自動更新の設定やキャッシュ済みのアカウント情報を確認する場合があります。
-管理画面の左側に「アカウント」「作業先」「起動済みセッション」「設定」が並び、右側に詳細が開きます。
+管理画面の左側に「アカウント」「プロファイル」「作業先」「起動済みセッション」「設定」が並び、右側に詳細が開きます。
 ウィンドウが狭いときは、詳細の上にタブが並びます。項目にフォーカスがあるときは、
 矢印・Home・End キーで切り替えられます。「アカウント」は全アカウントの状態の表から始まり、
 表でアカウントを選ぶと、利用枠・全体の切替・認証・そのアカウントを固定した作業先を詳細に表示します。

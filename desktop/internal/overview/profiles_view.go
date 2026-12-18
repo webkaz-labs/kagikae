@@ -1,0 +1,352 @@
+package overview
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// profilesTableMinWidth is the content width the profile table needs at
+// standard text size; narrower windows and larger text stack rows as cards.
+const profilesTableMinWidth = 520
+
+// The columns of the profile table.
+const (
+	profileColName = iota
+	profileColAccounts
+	profileColActions
+)
+
+// demoProfiles is the synthetic list Demo shows.
+func demoProfiles() *profileList {
+	return &profileList{Default: "main", Profiles: []profileChoice{
+		{Name: "main", Accounts: map[string]string{"claude": "main", "codex": "main", "cursor": "main"}, Default: true},
+		{Name: "side", Label: "Side", Accounts: map[string]string{"claude": "side", "codex": "side"}},
+	}}
+}
+
+// managementProfilesView is the Profiles page: the change in review or its
+// outcome, the form while one is open, then the list.
+func (a *App) managementProfilesView(c *ui.Context) {
+	if !a.managementIsCLI() {
+		a.profilesPanel(c, demoProfiles(), false)
+		return
+	}
+	if a.Reader == nil {
+		managementEmptyState(c, a.text("managementUnconnected"))
+		return
+	}
+	read := &a.profilesReading
+	if a.managementReadVisible(c) && read.cancel == nil && !a.profileBusy() && (read.stale || read.list == nil && !read.failed) {
+		a.readProfiles()
+	}
+	if a.profileEdit != nil {
+		a.profileEditorView(c, a.profileEdit)
+	}
+	if a.profileOperation != nil {
+		a.profileOperationView(c, a.profileOperation)
+	}
+	a.profilesPanel(c, read.list, a.profileEditsAvailable())
+}
+
+// profileAccountLine is one tool's account as the page writes it.
+func profileAccountLine(tool, account string) string { return tool + " / " + account }
+
+// profilesPanel lists profiles in a table, or as cards when it has no room.
+// actions adds the New action and each row's actions.
+func (a *App) profilesPanel(c *ui.Context, list *profileList, actions bool) {
+	t := c.Theme()
+	read := &a.profilesReading
+	busy := a.profileBusy() || a.mutationRunning()
+	head := managementPanelHead{key: "profiles", icon: "profile", title: a.text("profilesTitle"), tint: t.TextMuted}
+	if a.managementIsCLI() {
+		head.status = func() {
+			switch {
+			case read.cancel != nil:
+				ui.Text(c, a.text("readingManagement")).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			case read.failed:
+				ui.Text(c, a.text("unavailable")).FontSize(t.Rem(.85)).TextColor(t.Warning).Role(ui.RoleStatus)
+			}
+		}
+		head.actions = func() {
+			managementIconAction(c.Key("profiles-reread"), "refresh", a.text("profilesReread")).
+				Disabled(read.cancel != nil || busy || !a.canReadManagement()).OnClick(a.readProfiles)
+		}
+	}
+	a.managementPanelOf(c, head, func() {
+		if actions {
+			actionButtonBase(c.Key(profileNewFocus), "add", a.text("profileNew"), true).AlignSelf(ui.Start).
+				FocusBind(&a.managementFocusTarget, profileNewFocus).Disabled(busy || a.profileEdit != nil || a.profileReviewOpen()).
+				OnClick(func() { a.openProfileEditor(nil) })
+		}
+		if list == nil {
+			if read.cancel == nil && !read.failed {
+				managementEmptyState(c, a.text("notRead"))
+			}
+			return
+		}
+		if read.failed {
+			ui.Text(c, a.text("profilesRetained")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.Warning)
+			if !list.ObservedAt.IsZero() {
+				a.managementReadingTime(c, list.ObservedAt)
+			}
+		}
+		if len(list.Profiles) == 0 {
+			managementEmptyState(c, a.text("profilesNone"))
+			return
+		}
+		a.profileRows(c, list.Profiles, actions && !busy && a.profileEdit == nil && !a.profileReviewOpen())
+		if !a.managementIsCLI() {
+			ui.Text(c, a.text("profilesDemo")).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
+	})
+}
+
+// profileRows draws the profiles as table rows or cards.
+func (a *App) profileRows(c *ui.Context, profiles []profileChoice, actions bool) {
+	t := c.Theme()
+	columns := []tableColumn{
+		profileColName:     {title: a.text("profileColumnName")},
+		profileColAccounts: {a.text("tableColumnAccount"), 1.4},
+	}
+	if a.profileEditsAvailable() {
+		columns = append(columns, tableColumn{a.text("tableColumnActions"), 2})
+	}
+	cell := func(i, column int) {
+		profile := profiles[i]
+		switch column {
+		case profileColName:
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				ui.Text(c, profile.Name).MinWidth(0).MaxWidthPercent(100).FontSize(t.Rem(.9)).Bold().Selectable()
+				if profile.Label != "" && profile.Label != profile.Name {
+					ui.Text(c, profile.Label).MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
+				if profile.Default {
+					stateWord(c, a.text("profileDefault"), t.Text, false)
+				}
+			})
+		case profileColAccounts:
+			if len(profile.Accounts) == 0 {
+				ui.Text(c, a.missingValue()).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
+			}
+			for _, tool := range profile.tools() {
+				ui.Text(c, profileAccountLine(tool, profile.Accounts[tool])).MinWidth(0).FontSize(t.Rem(.85))
+			}
+		case profileColActions:
+			ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+				named := func(key string) string { return a.text(key) + a.separator() + profile.Name }
+				actionButtonBase(c.Key(profileEditFocus(profile.Name)), "settings", a.text("profileEdit"), true).
+					Label(named("profileEdit")).FocusBind(&a.managementFocusTarget, profileEditFocus(profile.Name)).
+					Disabled(!actions).OnClick(func() { a.openProfileEditor(&profile) })
+				defaultKey := "profileMakeDefault"
+				if profile.Default {
+					defaultKey = "profileClearDefault"
+				}
+				actionButtonBase(c.Key("profile-default:"+profile.Name), "check", a.text(defaultKey), true).
+					Label(named(defaultKey)).Disabled(!actions).OnClick(func() { a.requestProfileDefault(profile) })
+				actionButtonBase(c.Key("profile-delete:"+profile.Name), "delete", a.text("profileDelete"), true).
+					Label(named("profileDelete")).Disabled(!actions).OnClick(func() { a.requestProfileRemove(profile) })
+			})
+		}
+	}
+	key := func(i int) string { return "profile-row:" + profiles[i].Name }
+	if managementContentFits(c, profilesTableMinWidth) {
+		readOnlyTable(c.Key("profiles-table"), a.text("profilesTitle"), columns, tableRows{
+			count: len(profiles), key: key, lead: true, cell: cell,
+		}).Padding(t.Space(1), 0).Background(t.Background).Radius(t.Radius)
+		return
+	}
+	tableCardStack(c, "profiles-table").Label(a.text("profilesTitle")).Children(func() {
+		for i := range profiles {
+			tableCardFrame(c, key(i)).Children(func() {
+				for column := range columns {
+					tableCardPart(c, column, func() {
+						if column == profileColAccounts {
+							tableCardTitled(c, columns[column].title, func() { cell(i, column) })
+							return
+						}
+						cell(i, column)
+					})
+				}
+			})
+		}
+	})
+}
+
+// profileEditorView is the form that creates a profile or changes the
+// accounts of one.
+func (a *App) profileEditorView(c *ui.Context, edit *profileEditor) {
+	t := c.Theme()
+	busy := a.profileBusy() || a.mutationRunning()
+	reviewing := a.profileOperation != nil
+	title := a.text("profileCreateTitle")
+	if !edit.create {
+		title = fmt.Sprintf(a.text("profileEditTitle"), edit.name)
+	}
+	a.managementPanelOf(c, managementPanelHead{key: "profile-editor", icon: "profile", title: title, tint: t.Accent}, func() {
+		if edit.create {
+			name := edit.name
+			ui.Field(c, a.text("profileName"), func() {
+				ui.TextInput(c.Key("profile-name"), &name).FocusBind(&a.managementFocusTarget, profileEditorFocus).
+					Placeholder("side").Tooltip(a.text("profileNameHint")).FillWidth().Disabled(busy || reviewing).
+					OnChange(func() { edit.name = name })
+			}).FillWidth()
+		}
+		tools := a.profileEditorTools(edit)
+		if len(tools) == 0 {
+			managementEmptyState(c, a.text("profileNoTools"))
+		}
+		for i, tool := range tools {
+			options := append([]string{a.text("profileAccountNone")}, a.profileAccountOptions(edit, tool)...)
+			choice := options[0]
+			if edit.choice[tool] != "" {
+				choice = edit.choice[tool]
+			}
+			ui.Field(c, tool, func() {
+				field := ui.Select(c.Key("profile-tool:"+tool), &choice, options).FillWidth().Label(tool).
+					Disabled(busy || reviewing).OnChange(func() {
+					if choice == options[0] {
+						edit.choice[tool] = ""
+					} else {
+						edit.choice[tool] = choice
+					}
+				})
+				if i == 0 && !edit.create {
+					field.FocusBind(&a.managementFocusTarget, profileEditorFocus)
+				}
+			}).FillWidth()
+		}
+		problem := a.profileEditProblem(edit)
+		if problem != "" && !reviewing {
+			ui.Text(c, a.text(problem)).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		}
+		if reviewing {
+			return
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+			check := ui.PrimaryButton(c.Key("profile-check"), a.text("profileCheck")).Disabled(busy || problem != "").OnClick(a.checkProfileEdit)
+			if problem != "" {
+				check.Description(a.text(problem))
+			}
+			ui.Button(c.Key("profile-cancel"), a.text("profileCancel")).Disabled(busy).OnClick(a.closeProfileEditor)
+		})
+	})
+}
+
+// profileOperationView is a change under review, being applied, or its outcome.
+func (a *App) profileOperationView(c *ui.Context, op *profileOperation) {
+	t := c.Theme()
+	tint := t.Accent
+	if op.state == profileCheckFailed || op.state == profileApplyStopped || op.state == profileApplyUnknown {
+		tint = t.Warning
+	}
+	a.managementPanelOf(c, managementPanelHead{key: "profile-review", icon: "profile", title: a.text("profileReviewTitle"), tint: tint}, func() {
+		body := func(text string) ui.Element {
+			return ui.Text(c, text).FillWidth().FontSize(t.Rem(.85))
+		}
+		for _, line := range a.profileSummary(op) {
+			body(line)
+		}
+		switch op.state {
+		case profileChecking:
+			body(a.text("profileChecking")).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			return
+		case profileCheckFailed:
+			body(a.text(op.reason)).TextColor(t.Warning).Role(ui.RoleAlert)
+		case profileApplying:
+			body(a.text("profileApplying")).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			return
+		case profileApplied:
+			body(a.text("profileApplied")).Role(ui.RoleStatus)
+		case profileApplyStopped, profileApplyUnknown:
+			body(fmt.Sprintf(a.text("profileStopped"), op.applied, len(op.steps)) + a.text(op.reason)).TextColor(t.Warning).Role(ui.RoleAlert)
+		case profileReview:
+			a.profileImpact(c, op)
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+			if op.state == profileReview {
+				ui.PrimaryButton(c.Key("profile-apply"), a.text("profileApply")).FocusBind(&a.managementFocusTarget, profileReviewFocus).
+					Disabled(a.mutationRunning()).OnClick(a.applyProfileOperation)
+				ui.Button(c.Key("profile-review-cancel"), a.text("profileCancel")).OnClick(a.dismissProfileOperation)
+				return
+			}
+			ui.Button(c.Key("profile-review-close"), a.text("profileClose")).FocusBind(&a.managementFocusTarget, profileReviewFocus).
+				OnClick(a.dismissProfileOperation)
+		})
+	})
+}
+
+// profileSummary says what the change is, a line per changed account.
+func (a *App) profileSummary(op *profileOperation) []string {
+	switch op.kind {
+	case profileRemoveKind:
+		return []string{fmt.Sprintf(a.text("profileSummaryRemove"), op.name)}
+	case profileDefaultKind:
+		return []string{fmt.Sprintf(a.text("profileSummaryDefault"), op.name)}
+	case profileClearKind:
+		return []string{fmt.Sprintf(a.text("profileSummaryClear"), op.name)}
+	}
+	key := "profileSummaryEdit"
+	if _, exists := a.profilesReading.list.find(op.name); !exists {
+		key = "profileSummaryCreate"
+	}
+	lines := []string{fmt.Sprintf(a.text(key), op.name)}
+	none := a.text("profileAccountNone")
+	for _, change := range op.changes {
+		from, to := change.from, change.to
+		if from == "" {
+			from = none
+		}
+		if to == "" {
+			to = none
+		}
+		lines = append(lines, fmt.Sprintf(a.text("profileChangeLine"), change.tool, from, to))
+	}
+	return lines
+}
+
+// profileImpact states what the CLI's dry-run found the change does beyond
+// the profile itself: the bound projects it leaves and the default.
+func (a *App) profileImpact(c *ui.Context, op *profileOperation) {
+	t := c.Theme()
+	note := func(text string, warn bool) {
+		color := t.Text
+		if warn {
+			color = t.Warning
+			if c.Preferences().HighContrast {
+				color = t.Text
+			}
+		}
+		ui.Text(c, text).FillWidth().FontSize(t.Rem(.85)).TextColor(color)
+	}
+	switch op.kind {
+	case profileSaveKind, profileRemoveKind:
+		switch {
+		case len(op.bound) > 0 && op.kind == profileSaveKind:
+			note(fmt.Sprintf(a.text("profileBoundKeep"), op.name, op.name), true)
+		case len(op.bound) > 0:
+			note(a.text("profileBoundRemove"), true)
+		case !op.boundIncomplete:
+			note(fmt.Sprintf(a.text("profileBoundNone"), op.name), false)
+		}
+		if len(op.bound) > 0 {
+			ui.Column(c.Key("profile-bound")).FillWidth().Gap(t.Space(.5)).Role(ui.RoleList).Label(a.text("profileBoundList")).Children(func() {
+				for _, dir := range op.bound {
+					ui.Text(c, dir).FillWidth().FontSize(t.Rem(.8)).Selectable().Tooltip(dir)
+				}
+			})
+		}
+		if op.boundIncomplete {
+			note(fmt.Sprintf(a.text("profileBoundIncomplete"), op.name), true)
+		}
+	}
+	switch {
+	case op.kind == profileRemoveKind && op.clearsDefault:
+		note(fmt.Sprintf(a.text("profileClearsDefault"), op.name), true)
+		note(a.text("profileClearEffect"), false)
+	case op.kind == profileDefaultKind:
+		note(fmt.Sprintf(a.text("profileDefaultEffect"), op.name), false)
+	case op.kind == profileClearKind:
+		note(a.text("profileClearEffect"), false)
+	}
+}

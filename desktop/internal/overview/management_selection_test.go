@@ -800,6 +800,15 @@ func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%d-%g", tc.width, tc.scale), func(t *testing.T) {
 			a, calls := managementNavigationFixture(t)
+			// Passing through Profiles selects it, and the page reads its list
+			// then; only the other reads count here.
+			fixtureRead := a.Reader.run
+			a.Reader.run = func(ctx context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+				if slices.Equal(req.Args, []string{"profile", "list", "--json"}) {
+					return runner.ReadResult{}, errRead
+				}
+				return fixtureRead(ctx, req)
+			}
 			a.setManagementSection(managementAccount)
 			a.ReturnOverview = func() {}
 			tt := ui.NewTesterWith(a.ManagementView, tc.width, 650, ui.TesterOptions{Preferences: ui.Preferences{TextScale: tc.scale}})
@@ -834,6 +843,7 @@ func TestManagementTabLayoutAndKeyboardFocus(t *testing.T) {
 				section managementSection
 				label   string
 			}{
+				{tc.next, managementProfiles, "managementProfiles"},
 				{tc.next, managementProject, "managementProject"},
 				{tc.next, managementSessions, "managementSessions"},
 				{ui.KeyEnd, managementSettings, "managementSettings"},

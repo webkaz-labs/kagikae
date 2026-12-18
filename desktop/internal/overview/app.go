@@ -219,6 +219,11 @@ type App struct {
 	managementAutomaticRead      bool
 	managementPresented          func() bool
 	managementRevalidate         bool
+	// profilesReading, profileEdit and profileOperation are the Profiles
+	// page's list, open form and change (profiles.go).
+	profilesReading              profilesReading
+	profileEdit                  *profileEditor
+	profileOperation             *profileOperation
 	managementProjectEditing     bool
 	sessions                     *sessionReport
 	adoption                     claudeSessionsReading

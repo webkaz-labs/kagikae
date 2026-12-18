@@ -33,6 +33,9 @@ var actionIcons = func() map[string]*ui.SVG {
 		"warning":  "M12 3 2 21h20L12 3Zm0 6v5m0 3h.01",
 		"folder":   "M3 7V5h7l2 2h9v12H3z",
 		"key":      "M14.5 4a4.5 4.5 0 1 1-3.4 7.5L5.5 17v3H3v-3l6-6a4.5 4.5 0 0 1 5.5-7zM15 8h.01",
+		"profile":  "M12 3 3 8l9 5 9-5-9-5zM3 13l9 5 9-5",
+		"add":      "M12 5v14M5 12h14",
+		"delete":   "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
 	}
 	icons := make(map[string]*ui.SVG, len(paths))
 	for name, path := range paths {

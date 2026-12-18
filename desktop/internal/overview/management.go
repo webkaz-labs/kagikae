@@ -71,6 +71,7 @@ const (
 	managementAccount
 	managementSessions
 	managementSettings
+	managementProfiles
 )
 
 func (a *App) setManagementSection(section managementSection) {
@@ -92,6 +93,13 @@ func (a *App) setManagementSection(section managementSection) {
 	}
 	a.cancelOfficialQuotaCheck()
 	a.DismissProjectPinPreview()
+	if !a.profileBusy() || a.profileOperation.state == profileChecking {
+		// A change being applied keeps its outcome for the page's return.
+		a.profileEdit, a.profileOperation = nil, nil
+	}
+	if section == managementProfiles {
+		a.profilesReading.stale = true
+	}
 	a.confirmClearHistory = false
 	a.managementReloginGuide = false
 	a.managementBatchRelogin = nil
@@ -698,6 +706,18 @@ func (a *App) ManagementView(c *ui.Context) {
 	if a.managementSection == managementProject && a.pinPreview != nil {
 		c.OnShortcut(0, ui.KeyEscape, a.closeProjectPinPreview)
 	}
+	if a.managementSection == managementProfiles && (a.profileOperation != nil || a.profileEdit != nil) {
+		c.OnShortcut(0, ui.KeyEscape, func() {
+			if c.ShortcutRepeated() {
+				return
+			}
+			if a.profileOperation != nil {
+				a.dismissProfileOperation()
+			} else {
+				a.closeProfileEditor()
+			}
+		})
+	}
 	if !showSession && a.sessionActivity == nil && a.claudeParentRead == nil && a.claudeTimelineSelection == nil {
 		c.OnShortcut(ui.Cmd, ui.KeyR, func() {
 			if !c.ShortcutRepeated() && a.managementReadVisible(c) {
@@ -876,6 +896,8 @@ func (a *App) ManagementView(c *ui.Context) {
 						a.managementProjectView(c)
 					case managementSettings:
 						a.managementSettingsView(c)
+					case managementProfiles:
+						a.managementProfilesView(c)
 					}
 				})
 			})
@@ -921,6 +943,8 @@ func (a *App) refreshManagementTab(c *ui.Context) {
 		}
 	case managementSettings:
 		a.readVisibleManagement(c, true)
+	case managementProfiles:
+		a.readProfiles()
 	}
 }
 

@@ -257,8 +257,8 @@ func TestProjectPinPreviewDoesNotAnnounceUnshownResult(t *testing.T) {
 	tt.Announcements()
 	receiveUpdate(t, updates)()
 	tt.Key(0, ui.KeyLeft)
-	if a.managementSection != managementAccount || tt.HasText(a.text("pinPreviewReady")) {
-		t.Fatal("Account tab did not replace Project")
+	if a.managementSection != managementProfiles || tt.HasText(a.text("pinPreviewReady")) {
+		t.Fatal("Profiles tab did not replace Project")
 	}
 	if got := tt.Announcements(); len(got) != 0 {
 		t.Fatalf("announced a result the committed frame never showed: %q", got)

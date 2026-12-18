@@ -394,29 +394,37 @@ func TestProfileChecksThatFailSayWhy(t *testing.T) {
 		reply  func([]string) runner.ReadResult
 		start  func(a *App)
 		reason string
+		// list, when set, is the list the check reads after the page read its own.
+		list string
 	}{
-		{"not found", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 7} }, nil, "profileRefusedMissing"},
-		{"lock busy", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 4} }, nil, "profileRefusedBusy"},
+		{"a creation of a profile made since the list was read", nil, func(a *App) {
+			a.openProfileEditor(nil)
+			a.profileEdit.name = "alt"
+			a.profileEdit.choice["claude"] = "side"
+			a.checkProfileEdit()
+		}, "profileNameUsed", strings.Replace(profileListJSON, `]}`, `,{"name":"alt","accounts":{"claude":"side"},"default":false}]}`, 1)},
+		{"not found", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 7} }, nil, "profileRefusedMissing", ""},
+		{"lock busy", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 4} }, nil, "profileRefusedBusy", ""},
 		{"a write during the check", func(args []string) runner.ReadResult {
 			r := profileReply(args, "")
 			r.Stdout = []byte(strings.Replace(string(r.Stdout), `"dry_run":true`, `"dry_run":false`, 1))
 			return r
-		}, nil, "profileResultUnknown"},
+		}, nil, "profileResultUnknown", ""},
 		{"another profile", func(args []string) runner.ReadResult {
 			args = slices.Clone(args)
 			args[2] = "alt"
 			return profileReply(args, "")
-		}, nil, "profileResultUnknown"},
-		{"a relative directory", replyWith(`,"bound_directories":[{"directory":"code/main-app"}]`), nil, "profileResultUnknown"},
-		{"an unknown mode", replyWith(`,"bound_directories":[{"directory":"/code/main-app","mode":"other"}]`), nil, "profileResultUnknown"},
-		{"a flag-like companion", replyWith(`,"removed_companions":["-x"]`), nil, "profileResultUnknown"},
+		}, nil, "profileResultUnknown", ""},
+		{"a relative directory", replyWith(`,"bound_directories":[{"directory":"code/main-app"}]`), nil, "profileResultUnknown", ""},
+		{"an unknown mode", replyWith(`,"bound_directories":[{"directory":"/code/main-app","mode":"other"}]`), nil, "profileResultUnknown", ""},
+		{"a flag-like companion", replyWith(`,"removed_companions":["-x"]`), nil, "profileResultUnknown", ""},
 		{"a default that stays", func(args []string) runner.ReadResult {
 			r := profileReply(args, `,"default_profile":"main"`)
 			return r
-		}, func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[0]) }, "profileResultUnknown"},
+		}, func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[0]) }, "profileResultUnknown", ""},
 		{"another default", func(args []string) runner.ReadResult {
-			return profileReply([]string{"profile", "default", "main"}, "")
-		}, func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[1]) }, "profileResultUnknown"},
+			return profileReply([]string{"profile", "default", "main", "--dry-run"}, "")
+		}, func(a *App) { a.requestProfileDefault(a.profilesReading.list.Profiles[1]) }, "profileResultUnknown", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &profileFake{}
@@ -424,6 +432,7 @@ func TestProfileChecksThatFailSayWhy(t *testing.T) {
 			tt := ui.NewTester(a.ManagementView, 820, 900)
 			settle(t, tt, published)
 			fake.set(tc.reply)
+			fake.setList(tc.list)
 			start := tc.start
 			if start == nil {
 				start = func(a *App) { a.requestProfileRemove(a.profilesReading.list.Profiles[1]) }

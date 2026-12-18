@@ -1230,9 +1230,10 @@ and the mode, 「共有」 (Shared) or 「独立」 (Isolated), with Shared sele
 tree mode is not offered. 「確認する」 (Check) runs
 [`kae pin --dry-run --json -s|-i <profile>`](../docs/CLI.md#kae-pin---dry-run---json--s-i-profile)
 in the folder. The confirmation shows the folder's absolute path, the profile and mode;
-per tool what applies now and after, a tool that stays on the binding above and one the
-mode does not bind each named as such; the binding above; the companion variables it
-keeps setting; every path the apply writes; where Git records the exclusion; that open
+the binding above; per tool whether the new binding replaces that tool's binding above
+(from which account to which), leaves it on the binding above, does not bind it in this
+mode, or replaces the global selection, which it names; the companion variables the
+binding above keeps setting; every path the apply writes, a path inside the folder written from the folder; where Git records the exclusion; that open
 sessions keep their environment; and that mise may ask for `mise trust` in the folder.
 Changing the folder, the profile or the mode, rereading the bindings or the profiles, and
 an automatic reading whose bindings differ discard the plan. 「固定する」 (Bind) runs

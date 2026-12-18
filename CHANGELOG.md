@@ -7,7 +7,8 @@
   `kae pin --dry-run --json` (per tool what applies now and after, what stays on a
   binding above, the paths written and the Git exclusion), and Bind applies it with
   `kae pin --json --expect-plan <digest>`. The folder shows as Bound once the
-  bindings read again list it; a refusal returns to the review with its reason.
+  bindings read again list it; a refusal returns to the form with its reason and
+  asks for a new check.
 - `kae profile list` (`ls`) lists the profiles with their accounts and the
   default, and `--json` gives the new `profile_list_report`; before, the
   subcommand exited `64` with a pointer to `kae status`. `kae profile

@@ -26,6 +26,7 @@ kae profile set main claude main
 kae profile set main codex main
 kae profile set side claude side
 kae profile default main
+kae profile list
 
 kae use main
 kae use claude side

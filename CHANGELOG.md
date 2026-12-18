@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `kae profile list` (`ls`) lists the profiles with their accounts and the
+  default, and `--json` gives the new `profile_list_report`; before, the
+  subcommand exited `64` with a pointer to `kae status`. `kae profile
+  save|set|unset|rm` name each bound directory that records the profile with the
+  `kae pin` that re-binds it in its mode, since an edit reaches a bound directory
+  only at its next `kae pin`; `profile_report` adds `bound_directories`
+  (`directory`, `mode`), `bound_directories_incomplete`, `removed_profile`,
+  `removed_companions` and `cleared_default`. `unset` of a profile's last
+  mapping deletes the profile with its companion settings, and now says so and
+  warns per bound directory as `rm` does. The menu-bar app's Management gets a
+  Profiles page that creates, changes and deletes profiles and sets the default
+  through these commands, each reviewed with its dry run and checked again on
+  Apply.
 - The menu-bar app shows, on each Claude row that offers a shared global
   switch, how many open conversations that switch may stop at Claude's account
   choice: a short warning line in Overview and the full sentence in the row's

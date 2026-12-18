@@ -488,7 +488,6 @@ func TestSessionsClaudeRegistryRows(t *testing.T) {
 	}
 }
 
-
 // After a switch, a pending row whose conversation may be stopped at Claude's
 // account choice under the live login carries the reason account_choice; a
 // conversation of the live account, an approved move, a session with its own

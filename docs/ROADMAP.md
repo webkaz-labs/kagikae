@@ -1566,6 +1566,19 @@ the binding above applies and offers a button that moves to it.
 new confirmation in the CLI first, so it follows as separate work
 ([Create a binding from Desktop](#create-a-binding-from-desktop)).
 
+### Approval — create a binding from Desktop (2026-12-18)
+
+**Approved (2026-12-18):** a binding created from Desktop takes its accounts from one
+profile the operator chooses; changing one tool afterwards stays the existing re-bind.
+
+**Approved (2026-12-18):** each creation chooses whether conversations and settings are
+shared with the usual ones or isolated, with shared selected first; the tree mode is not
+offered.
+
+**Approved (2026-12-18):** a folder below a bound one can get its own binding; the
+confirmation shows that the binding above applies there now and that the new one replaces
+it for that folder.
+
 ### Approval — removal of the launch aliases and `kae run --current` (2026-12-16)
 
 **Approved (2026-12-16):** kae removes `kae mise shared-login`,

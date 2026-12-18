@@ -2,11 +2,14 @@ package effective
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -414,6 +417,9 @@ func TestRealToolsContract(t *testing.T) {
 	}
 	home := t.TempDir()
 	trusted := filepath.Join(home, "dev", "o", "repo")
+	// spawn has a config whose template starts a program that outlives mise.
+	spawn := filepath.Join(home, "dev", "spawn")
+	pidFile := filepath.Join(home, "spawned.pid")
 	// below is trusted under an untrusted config; loose has kae's fragment untrusted.
 	below := filepath.Join(home, "other", "repo")
 	loose := filepath.Join(home, "loose")
@@ -423,6 +429,7 @@ func TestRealToolsContract(t *testing.T) {
 		kaeConfig:                         "[include]\n\tpath = " + filepath.Join(home, ".gitconfig") + "\n[user]\n\temail = you@example.com\n",
 		filepath.Join(home, "dev", "o", "mise.toml"):                        "[env]\nGIT_AUTHOR_NAME = \"side\"\nOTHER = \"{{ exec(command='echo ` + secretToken + `') }}\"\n",
 		filepath.Join(trusted, ".config", "mise", "conf.d", "kagikae.toml"): "[env]\nGIT_CONFIG_GLOBAL = \"" + kaeConfig + "\"\n",
+		filepath.Join(spawn, "mise.toml"):                                   "[env]\nSPAWNED = \"{{ exec(command='sleep 30 >/dev/null 2>&1 & echo $! > " + pidFile + "; wait') }}\"\n",
 		filepath.Join(home, "other", "mise.toml"):                           "[env]\nGIT_AUTHOR_NAME = \"alt\"\n",
 		filepath.Join(below, ".config", "mise", "conf.d", "kagikae.toml"):   "[env]\nGIT_CONFIG_GLOBAL = \"" + kaeConfig + "\"\n",
 		filepath.Join(loose, ".config", "mise", "conf.d", "kagikae.toml"):   "[env]\nGIT_CONFIG_GLOBAL = \"" + kaeConfig + "\"\n",
@@ -477,5 +484,32 @@ func TestRealToolsContract(t *testing.T) {
 	vars, state = ReadMise(context.Background(), mise, loose, fragmentOf(loose), env)
 	if _, ok := vars["GIT_CONFIG_GLOBAL"]; state != constants.CompanionMiseUntrusted || ok {
 		t.Errorf("kae's own fragment untrusted: %s %+v", state, vars)
+	}
+	// A deadline stops mise and the program its template started.
+	defer func(d time.Duration) { deadline = d }(deadline)
+	deadline = time.Second
+	start := time.Now()
+	if _, state := ReadMise(context.Background(), mise, spawn, fragmentOf(spawn), env); state != constants.CompanionMiseFailed {
+		t.Errorf("a mise past the deadline: %s", state)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Errorf("the reading waited for the program mise started: %v", elapsed)
+	}
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("the template did not start its program: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for until := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
+			break
+		}
+		if time.Now().After(until) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("the program mise's template started (pid %d) outlived the reading", pid)
+		}
 	}
 }

@@ -117,7 +117,7 @@ func (a *App) desktopLinkControl(c *ui.Context) {
 				}).OnSubmit(submit)
 		}).FillWidth()
 		ui.Text(c, a.text("desktopLinkHelp")).FillWidth().TextColor(t.TextMuted).FontSize(t.Rem(.8))
-		actionButton(c.Key("desktop-link-open"), "activity", a.text("desktopLinkOpen"), true).
+		actionButton(c.Key("desktop-link-open"), "activity", a.text("desktopLinkOpen"), true).AlignSelf(ui.Start).
 			Disabled(!a.desktopLinkEligible()).HandleInput(ignoreRepeatedActivation).OnClick(submit)
 		if a.desktopLink.invalid {
 			ui.Text(c, a.text("desktopLinkInvalid")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)

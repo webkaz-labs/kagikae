@@ -167,6 +167,18 @@ func TestPinCreateChecksThenBindsWithTheReviewedDigest(t *testing.T) {
 			t.Fatalf("the review lacks %q: %q", text, tt.Texts())
 		}
 	}
+	// The summary line does not repeat the folder the form shows above it,
+	// and the Git exclusion file under the home is shown from it; their
+	// tooltips, and the exclusion's name, keep the absolute paths.
+	full := fmt.Sprintf(p.text("pinCreateTarget"), project, "side", p.text("bindingMode:shared"))
+	if line, ok := tt.Access(fmt.Sprintf(p.text("pinCreateTargetShort"), "side", p.text("bindingMode:shared"))); !ok || line.Description != full {
+		t.Fatalf("summary line %+v, want the tooltip %q", line, full)
+	}
+	gitShown, gitFull := p.pinCreateGitLine("/fixture/repo/.git/info/exclude")
+	if line, ok := tt.Access(gitFull); !ok || line.Description != "/fixture/repo/.git/info/exclude" ||
+		gitShown != fmt.Sprintf(p.text("pinCreateGitWill"), "~/repo/.git/info/exclude") {
+		t.Fatalf("Git exclusion %+v shown as %q", line, gitShown)
+	}
 	// The review leads with what changes; the paths kae writes open on demand.
 	if tt.HasText(p.text("pinCreateWrite:record")) {
 		t.Fatal("the paths kae writes are open before they are asked for")
@@ -185,6 +197,9 @@ func TestPinCreateChecksThenBindsWithTheReviewedDigest(t *testing.T) {
 		if !tt.HasText(text) {
 			t.Fatalf("the open details lack %q: %q", text, tt.Texts())
 		}
+	}
+	if path, ok := tt.Access("~/data/isolation/1f2e/dir"); !ok || path.Description != "/fixture/data/isolation/1f2e/dir" {
+		t.Fatalf("the shortened path's tooltip: %+v", path)
 	}
 	if err := tt.Click(p.text("pinCreateApply")); err != nil {
 		t.Fatal(err)
@@ -306,6 +321,16 @@ func TestPinCreatePlanIsDiscardedWhenItsInputsChange(t *testing.T) {
 				t.Fatal("a stale plan can still be applied")
 			}
 		})
+	}
+	// A new check closes the paths kae writes that the last plan had open.
+	p, _ := newPinCreatePage(t, &pinCreateCLI{})
+	tt := ui.NewTester(p.ManagementView, 820, 1400)
+	openPinCreateReview(t, p, tt)
+	p.pinCreate.writesOpen = true
+	p.checkPinCreate()
+	p.settle(t, tt)
+	if p.pinCreate.plan == nil || p.pinCreate.writesOpen || tt.HasText(p.text("pinCreateWrite:record")) {
+		t.Fatal("the paths kae writes stayed open after a new check")
 	}
 }
 
@@ -507,5 +532,19 @@ func TestProjectWritesPauseCollection(t *testing.T) {
 				t.Fatalf("collection did not return to its state: %q", a.collectionState)
 			}
 		})
+	}
+}
+
+func TestHomeShortPath(t *testing.T) {
+	for _, tc := range []struct{ path, home, want string }{
+		{"/fixture/home/.local/share/kagikae/dir", "/fixture/home", "~/.local/share/kagikae/dir"},
+		{"/fixture/home/.local/share/kagikae/dir", "/fixture/home/", "~/.local/share/kagikae/dir"},
+		{"/fixture/homework/dir", "/fixture/home", "/fixture/homework/dir"},
+		{"/fixture/home", "/fixture/home", "~"},
+		{"/fixture/data/dir", "", "/fixture/data/dir"},
+	} {
+		if got := homeShortPath(tc.path, tc.home); got != tc.want {
+			t.Errorf("homeShortPath(%q, %q) = %q, want %q", tc.path, tc.home, got, tc.want)
+		}
 	}
 }

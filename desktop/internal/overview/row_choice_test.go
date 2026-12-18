@@ -37,15 +37,13 @@ func TestRowChoiceLeavesInnerButtonsTheirOwnPress(t *testing.T) {
 		t.Fatalf("row: pressed %d, chosen %d", pressed, chosen)
 	}
 	// A press on the row's words chooses as well.
-	for i, words := range []string{"claude side"} {
-		text, ok := tt.Access(words)
-		if !ok {
-			t.Fatal("no text", words)
-		}
-		tt.ClickAt(text.Bounds.X+text.Bounds.W/2, text.Bounds.Y+text.Bounds.H/2)
-		tt.Frame()
-		if pressed != 1 || chosen != 2+i {
-			t.Fatalf("%q: pressed %d, chosen %d", words, pressed, chosen)
-		}
+	text, ok := tt.Access("claude side")
+	if !ok {
+		t.Fatal("no text")
+	}
+	tt.ClickAt(text.Bounds.X+text.Bounds.W/2, text.Bounds.Y+text.Bounds.H/2)
+	tt.Frame()
+	if pressed != 1 || chosen != 2 {
+		t.Fatalf("words: pressed %d, chosen %d", pressed, chosen)
 	}
 }

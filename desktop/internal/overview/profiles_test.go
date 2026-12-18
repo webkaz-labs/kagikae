@@ -714,3 +714,85 @@ func TestProfilesPageRenders(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileNameExampleIsNotAnExistingName(t *testing.T) {
+	list := func(names ...string) *profileList {
+		l := &profileList{}
+		for _, name := range names {
+			l.Profiles = append(l.Profiles, profileChoice{Name: name})
+		}
+		return l
+	}
+	for _, tc := range []struct {
+		list *profileList
+		want string
+	}{
+		{list(), "side"},
+		{list("main"), "side"},
+		{list("main", "side"), "alt"},
+		{list("side", "alt"), "main"},
+		{list("main", "side", "alt"), ""},
+	} {
+		if got := profileNameExample(tc.list); got != tc.want {
+			t.Errorf("%v: example %q, want %q", tc.list.Profiles, got, tc.want)
+		}
+	}
+}
+
+// TestProfileFormLaysTheAccountChoicesInAGrid opens the creation form and
+// expects one column at 360 points, two side by side at 820 and one per tool
+// at 1600, each choice and the name field no wider than 24 rem, and the name
+// field's example a name no listed profile has.
+func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
+	for _, tc := range []struct{ width, tools, columns int }{
+		{360, 4, 1},
+		{820, 4, 2},
+		{1600, 4, 4},
+		{1600, 2, 2},
+	} {
+		t.Run(fmt.Sprint(tc.width, "-", tc.tools), func(t *testing.T) {
+			a, published := profilesApp(t, &profileFake{})
+			tools := []string{"claude", "codex", "cursor", "copilot"}[:tc.tools]
+			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return !slices.Contains(tools, row.Tool) })
+			if tc.tools == 4 {
+				a.Accounts = append(a.Accounts, Account{Tool: "copilot", Name: "main"})
+			}
+			var cap float32
+			tt := ui.NewTester(func(c *ui.Context) { cap = c.Theme().Rem(24); a.ManagementView(c) }, tc.width, 1100)
+			settle(t, tt, published)
+			a.openProfileEditor(nil)
+			tt.Frame()
+			if got := a.profileEditorTools(a.profileEdit); len(got) != tc.tools {
+				t.Fatalf("form tools %q", got)
+			}
+			tops := map[float32]int{}
+			for _, tool := range tools {
+				field, ok := tt.AccessByRole(ui.RolePopUpButton, tool)
+				if !ok {
+					t.Fatalf("no %s choice: %v", tool, tt.Texts())
+				}
+				if field.Bounds.W > cap+.5 {
+					t.Fatalf("%s choice %v wide, cap %v", tool, field.Bounds.W, cap)
+				}
+				tops[field.Bounds.Y]++
+			}
+			most := 0
+			for _, n := range tops {
+				most = max(most, n)
+			}
+			if most != tc.columns {
+				t.Fatalf("%d choices share a line, want %d: %v", most, tc.columns, tops)
+			}
+			name, ok := tt.AccessByRole(ui.RoleTextField, a.text("profileName"))
+			if !ok || name.Bounds.W > cap+.5 {
+				t.Fatalf("name field %+v, cap %v", name, cap)
+			}
+			// main and side are listed, so the example is alt.
+			if name.Placeholder != "alt" {
+				t.Fatalf("name example %q", name.Placeholder)
+			}
+			assertWithinWidth(t, tt, tc.width)
+			writeTestPNG(t, os.Getenv("KAE_PROFILE_RENDER_DIR"), fmt.Sprintf("grid-%d-%d-tools", tc.width, tc.tools), tt.Image())
+		})
+	}
+}

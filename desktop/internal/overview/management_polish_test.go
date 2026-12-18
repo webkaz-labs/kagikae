@@ -115,6 +115,16 @@ func TestBatchReloginDemoSelectsFromTheAccountStateTable(t *testing.T) {
 		if view.HasText("Select at least one account to review.") {
 			t.Fatal("the reason stayed after an account was selected")
 		}
+		// A press on the row beside its check box checks it, once.
+		box, ok := view.AccessByRole(ui.RoleCheckBox, "codex / side")
+		if !ok || box.Checked {
+			t.Fatalf("%d: codex / side check box %+v", tc.width, box)
+		}
+		view.ClickAt(box.Bounds.X+box.Bounds.W+40, box.Bounds.Y+box.Bounds.H/2)
+		view.Frame()
+		if box, _ = view.AccessByRole(ui.RoleCheckBox, "codex / side"); !box.Checked {
+			t.Fatalf("%d: a press on the row left codex / side unchecked", tc.width)
+		}
 	}
 	renderAtSizes(t, "batch-selection-en", a0.ManagementView, func(view *ui.Tester) {
 		if a0.managementBatchRelogin != nil {

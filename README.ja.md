@@ -303,6 +303,7 @@ Claude の終了後に `kae run --relink-shared-config claude side` を実行す
 `kae run --connection-status codex side` で実行中の接続を確認できます。
 `kae run --resume <uuid> claude side` または `kae run --resume <uuid> codex side`
 で保存済みの会話を別のアカウントで再開できます。
+Claude の再開がアカウント選択で止まる可能性があるときは、起動の前に止まり、`kae approve claude` のコマンドを示します。`--force` を付けるとそのまま再開します。
 詳しくは [別アカウントでの再開](docs/CLI.md#resume-a-conversation-under-another-account) を参照してください。
 
 自動切替には既定プロファイルか明示的な `-P` 指定が必要です。

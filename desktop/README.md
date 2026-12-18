@@ -1107,7 +1107,8 @@ by [../scripts/smoke-env.sh](../scripts/smoke-env.sh).
 On macOS, the speech bubble beside a codex account opens that account's own ChatGPT app, and
 **Shared ChatGPT** in the codex heading opens the one that goes with account switching. A press
 on an open app brings it to the front; a window that is closed or minimized to the Dock can
-stay hidden then. **(unconfirmed)** means that kae cannot tell which account the shared app
+stay hidden then. Closing the window does not quit the app: hover over an open app's control to see
+that **⌘Q in ChatGPT** quits it completely. **(unconfirmed)** means that kae cannot tell which account the shared app
 uses. If the app was open before kae changed the Codex login, quit it and press again. The other cases are in [docs/CLI.md](../docs/CLI.md#list-and-remove), and the commands,
 the limits and how to delete an app in its [kae app section](../docs/CLI.md#kae-app-semantics).
 
@@ -1646,6 +1647,7 @@ ACP接続は、このアプリには含みません。
 ### グローバルのアカウント切替
 
 行の左の切替アイコンを押すと、確認できた現在のグローバル環境で対象アカウントに切り替えます。
+Claude の行は、共有の切替で開いている会話がアカウント選択で止まる可能性があれば、その件数を行の警告と切替アイコンの説明に出します。件数は順番を変えず、切替は確認画面を通ります。
 グローバルの選択が不明なら確認画面を開きます。共有環境の Codex は実行中のターンが終わるまで待ち、
 管理デーモンを使う端末は同じ会話に再接続できます。
 ChatGPT が開いている場合は、終了して開き直す前に確認を出します。
@@ -1656,6 +1658,7 @@ ChatGPT が開いている場合は、終了して開き直す前に確認を出
 再起動の失敗・未完了・未確認などを CLI が報告した場合は、認証情報の適用結果の横に「再起動を確認」と表示します。
 結果を開くと、クライアントごとの状態を確認できます。
 結果の詳細には、開いている会話ごとに「次のリクエスト待ち」「新しいログインで処理済み」「前のログインのまま」「確認できません」を表示します。
+Claude のアカウント選択で止まっている可能性がある会話は、「次のリクエスト待ち」の下にその理由を添えます。その会話の画面で選んでください。
 Claude の行には任意設定の statusline の連携が必要で、Codex の行は既存セッションを手動で更新した後に表示します。
 グローバルの環境は利用枠の収集結果や対応 CLI で確認できます。収集を停止している場合は、
 「CLI の状態を取得」が端末内のデータで更新します。取得に成功してグローバルの選択情報が
@@ -1724,6 +1727,7 @@ CLI が報告した適用の成功を取り消すものではなく、成功も�
 macOS では、codex のアカウント名の右にある吹き出しを押すと、そのアカウント専用の ChatGPT アプリを開きます。
 codex の見出しにある「共通の ChatGPT」は、アカウントの切り替えに合わせて使うアプリを開きます。開いているアプリの
 吹き出しを押すと、そのアプリを前面に出します。閉じたウィンドウや Dock にしまったウィンドウは出ないことがあります。
+ウィンドウを閉じてもアプリは終了しません。開いているアプリの印にマウスを重ねると、「完全に閉じるには ChatGPT で ⌘Q を押します」と表示されます。
 「（未確認）」は、共通のアプリがどのアカウントを使っているかを
 kae が確かめられないという意味です。kae が Codex のログインを変える前から開いていたアプリなら、終了してから
 もう一度押してください。ほかの場合や、コマンドと制限、アプリの削除は

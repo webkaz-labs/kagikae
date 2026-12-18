@@ -29,6 +29,47 @@ type switchChoicePair struct {
 	Conversations int    `json:"conversations"`
 }
 
+// candidateChoice is a listed Claude account's account_choice: how many open
+// conversations a global switch to it may stop. Conversations is absent when
+// none was found to stop and some could not be checked.
+type candidateChoice struct {
+	Conversations *int `json:"conversations"`
+	Unknown       int  `json:"unknown"`
+	Registry      struct {
+		Truncated         bool `json:"truncated"`
+		UnreadableRecords bool `json:"unreadable_records"`
+	} `json:"registry"`
+}
+
+// switchCandidateNote is what a Claude row that offers a global switch says
+// about the conversations that switch may stop: note is the full sentence for
+// the switch action and the row's description, and line the short warning the
+// Overview row shows for a count above zero. Both are "" when there is nothing
+// to say. The count is the CLI's for a shared switch, so a recorded isolated
+// selection, whose switch the row repeats with kae use -i, says nothing.
+func (a *App) switchCandidateNote(row Account) (note, line string) {
+	choice := row.AccountChoice
+	if row.Tool != "claude" || choice == nil {
+		return "", ""
+	}
+	if selected, known := recordedSwitchSelection(a.Accounts, row.Tool); known && selected.Mode == switchIsolated {
+		return "", ""
+	}
+	more := choice.Unknown > 0 || choice.Registry.Truncated || choice.Registry.UnreadableRecords
+	switch n := choice.Conversations; {
+	case n == nil && choice.Unknown > 0:
+		return a.text("switchCandidateUnknown"), ""
+	case n == nil || *n <= 0:
+		return "", ""
+	case more:
+		return fmt.Sprintf(a.text("switchCandidateStopsOrMore"), *n), fmt.Sprintf(a.text("switchCandidateLineOrMore"), *n)
+	case *n == 1:
+		return a.text("switchCandidateStop"), a.text("switchCandidateLine")
+	default:
+		return fmt.Sprintf(a.text("switchCandidateStops"), *n), fmt.Sprintf(a.text("switchCandidateLines"), *n)
+	}
+}
+
 // grewSince reports whether choice counts a conversation shown did not: more in
 // all, or more of one owner.
 func (choice *switchAccountChoice) grewSince(shown *switchAccountChoice) bool {

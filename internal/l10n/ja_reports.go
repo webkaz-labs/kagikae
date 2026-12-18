@@ -607,4 +607,12 @@ var jaReports = map[string]string{
 	"  %s -> %s (different organizations): %d": "  %s -> %s（組織が異なる）: %d 件",
 	"an unregistered account":                  "未登録のアカウント",
 	"To write the approvals, with those of every other pair of registered accounts, run: %s": "許可を、ほかの登録済みのアカウントの組の分も含めて書き込むには次を実行してください: %s",
+
+	// kae run --resume's check before a Claude resume (internal/cmd/run_resume_check.go).
+	"This conversation may stop at Claude's account choice under claude/%s.": "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります。",
+
+	// The reason beside a waiting Claude conversation (internal/cmd/sessions_claude.go, session_adoption.go).
+	"new login: waiting for the next request; may be stopped at Claude's account choice":                                                "新しいログイン: 次のリクエスト待ち（Claude のアカウント選択で止まっている可能性があります）",
+	"1 conversation waiting for the next request may be stopped at Claude's account choice; choose in that conversation's own screen":   "次のリクエスト待ちの会話 1 件は、Claude のアカウント選択で止まっている可能性があります。その会話の画面で選んでください",
+	"%d conversations waiting for the next request may be stopped at Claude's account choice; choose in each conversation's own screen": "次のリクエスト待ちの会話 %d 件は、Claude のアカウント選択で止まっている可能性があります。それぞれの会話の画面で選んでください",
 }

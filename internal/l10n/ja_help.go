@@ -95,7 +95,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        no lock); --env injects env-profile vars only
                                        Claude account targets default to --shared-config,
                                        sharing settings and sessions via the selected login
-  kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
+  kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
   kae run -i --managed-login claude <account> [-- C]
                                        isolated home with the selected managed login
@@ -253,7 +253,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        --env は環境変数プロファイルの変数だけを注入
                                        Claude の単一アカウント指定では --shared-config が既定。
                                        設定とセッションを共有し、指定の認証で起動
-  kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
+  kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
   kae run -i --managed-login claude <account> [-- C]
                                        独立ホームで、選択中の管理対象のログインを使って起動

@@ -1051,6 +1051,10 @@ var jaErrors = map[string]string{
 	"1 open Claude conversation may stop at Claude's account choice after this switch; nothing was switched. To switch anyway, add --force":   "切替の後、開いている Claude の会話 1 件が Claude のアカウント選択で止まる可能性があるため、何も切り替えていません。それでも切り替えるには --force を付けてください",
 	"%d open Claude conversations may stop at Claude's account choice after this switch; nothing was switched. To switch anyway, add --force": "切替の後、開いている Claude の会話 %d 件が Claude のアカウント選択で止まる可能性があるため、何も切り替えていません。それでも切り替えるには --force を付けてください",
 
+	// kae run --resume's check before a Claude resume (internal/cmd/run_resume_check.go).
+	"run --force requires --resume with a Claude account":                                                                        "--force は Claude のアカウントでの --resume に指定できます",
+	"this conversation may stop at Claude's account choice under claude/%s; nothing was launched. To resume anyway, add --force": "この会話は claude/%s では Claude のアカウント選択で止まる可能性があるため、起動していません。それでも再開するには --force を付けてください",
+
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
 	"account-move approvals are not in a known format":                                                "アカウント移動の許可が既知の形式ではありません",
 	"no Claude configuration to record account-move approvals in":                                     "アカウント移動の許可を記録する Claude の設定がありません",

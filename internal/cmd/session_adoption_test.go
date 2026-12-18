@@ -861,6 +861,8 @@ func TestDesktopAdoptionTokensMatchTheCLI(t *testing.T) {
 		"adoptionAdopted":    constants.AdoptionAdopted,
 		"adoptionNotAdopted": constants.AdoptionNotAdopted,
 		"adoptionUnknown":    constants.AdoptionUnknown,
+		// The one reason a pending row carries.
+		"adoptionReasonAccountChoice": constants.AdoptionReasonAccountChoice,
 	}
 	if !reflect.DeepEqual(states, wantStates) {
 		t.Fatalf("desktop states %v, want %v", states, wantStates)

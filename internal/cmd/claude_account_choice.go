@@ -289,11 +289,19 @@ func (app *App) offerClaudeMoveApprovals(ctx context.Context, be secret.Backend,
 	} else if n > 1 {
 		reportf("%d open Claude conversations may stop at Claude's account choice after this switch.", n)
 	}
+	return app.confirmAndWriteClaudeApprovals(config, pending)
+}
+
+// confirmAndWriteClaudeApprovals shows the pending approvals, asks once
+// whether to write them to the .claude.json at path, and writes them with the
+// write of kae approve claude; it reports whether it wrote. A failed write is
+// a warning, so the caller's refusal stands.
+func (app *App) confirmAndWriteClaudeApprovals(path string, pending []approvePair) bool {
 	printApprovePairs(false, pending)
 	if yes, asked := app.confirmYesNo(l10n.Sprintf("Write these approvals to Claude's configuration? [y/N]: ")); !asked || !yes {
 		return false
 	}
-	written, err := app.writeClaudeApprovals(config, pending)
+	written, err := app.writeClaudeApprovals(path, pending)
 	if err != nil {
 		warnf("the account-move approval was not written (%s).", l10n.Render(err))
 		return false

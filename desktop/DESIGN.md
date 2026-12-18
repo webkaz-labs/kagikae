@@ -899,7 +899,10 @@ on 2026-12-17.
   that account's own app, always the same one: after a switch the row does not turn to the
   shared app, whose history is another. While the app is open the bubble takes the
   success color and the word 「開いています」 (Open) stands beside it, so the state does not rest
-  on color.
+  on color. Hovering over an open app's control, or reading its description, adds that closing the
+  window does not quit the app and that 「ChatGPT で ⌘Q」 (⌘Q in ChatGPT) quits it completely; a
+  closed app shows none of it. It goes in the control's tooltip and accessible description, as the
+  shared app's help does. The apps are offered on macOS only, so the key may be named.
 - The codex heading carries the shared app: 「共通の ChatGPT（今は main）」
   (Shared ChatGPT (now main)). The account comes from the CLI's report and never from
   the selected row. Without one, and while a codex switch runs, the heading says
@@ -2005,6 +2008,23 @@ runs. A conversation that opens between that reading and the CLI's own is covere
 without having been shown. A switch applied at a count of zero carries no
 `--force`, so the CLI refuses it without writing when a conversation has opened
 since, and the result names that reason. The app never writes an approval.
+
+Every Claude row that offers a shared global switch, in Overview and in the
+account table, shows the CLI's per-candidate count from the listing
+(`account_choice` of `kae ls account --json`,
+[CLI.md](../docs/CLI.md#kae-use-semantics)) before any preview. That count is
+the shared `kae use`'s, so a row whose switch repeats a recorded isolated
+selection shows none; a row whose selection is unknown shows it, since its
+review may choose the shared switch. A count above zero adds a short warning
+line to the Overview row; the full sentence with that count, or a count kae
+could not tell, joins the row's and the switch action's tooltip and accessible
+description, with "or more" when some conversations could not be checked. The count changes no order and does not block the action, which
+still goes through the preview and its review.
+
+In the switch details, a conversation whose
+`pending` row carries the reason `account_choice` keeps "Waiting for the next
+request" and adds a muted line that it may be stopped at Claude's account
+choice and is answered in that conversation's own screen.
 
 The overview and Account routes use the same optional restart checkbox. Its
 accessible description and selected policy name the possible Codex daemon

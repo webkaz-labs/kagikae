@@ -3,6 +3,8 @@ package overview
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -791,5 +793,60 @@ func TestChatGPTAccountDuringASwitch(t *testing.T) {
 		if s.HasText("（今は main）") != (tool == "claude") {
 			t.Errorf("%s switch: the account shows %t", tool, s.HasText("（今は main）"))
 		}
+	}
+}
+
+// TestChatGPTQuitHintOnOpenApps: an open app's mark says, on hover and to
+// assistive technology, that closing the window does not quit it. A closed app
+// says nothing of it. Set KAE_CHATGPT_RENDER_DIR to write the pictures.
+func TestChatGPTQuitHintOnOpenApps(t *testing.T) {
+	for _, japanese := range []bool{true, false} {
+		for _, prefs := range []ui.Preferences{{}, {HighContrast: true}} {
+			s := newChatGPTScreen(t, &chatGPTReport{sharedOpen: true, account: "main", open: map[string]bool{"codex/side": true}}, 360, prefs, codexOnly)
+			s.a.Japanese = japanese
+			s.SetLocale(map[bool]string{true: "ja", false: "en"}[japanese])
+			s.Frame()
+			hint := s.a.text("chatGPTQuitHint")
+			if !strings.Contains(hint, "⌘Q") {
+				t.Fatalf("hint %q has no key", hint)
+			}
+			for _, tc := range []struct {
+				name, ja, en string
+				want         bool
+			}{
+				{"side", "side 専用の ChatGPT を前面に出す", "Bring side's own ChatGPT to the front", true},
+				{"the shared app", "共通の ChatGPT（今は main）を前面に出す", "Bring Shared ChatGPT (now main) to the front", true},
+				{"closed", "main 専用の ChatGPT を開く", "Open main's own ChatGPT", false},
+			} {
+				part := map[bool]string{true: tc.ja, false: tc.en}[japanese]
+				controls := s.named(ui.RoleButton, part)
+				if len(controls) != 1 {
+					t.Fatalf("%s: %d controls", tc.name, len(controls))
+				}
+				c := controls[0]
+				if got := strings.Contains(c.Description, hint); got != tc.want {
+					t.Errorf("japanese %t, %s: description %q, hint wanted %t", japanese, tc.name, c.Description, tc.want)
+				}
+				s.Move(c.Bounds.X+c.Bounds.W/2, c.Bounds.Y+c.Bounds.H/2)
+				s.Advance(2 * time.Second)
+				shown := false
+				for _, n := range s.AccessAll() {
+					if n.Role == ui.RoleTooltip && strings.Contains(n.Name, hint) {
+						shown = true
+					}
+				}
+				if shown != tc.want {
+					t.Errorf("japanese %t, %s: tooltip with the hint %t, want %t", japanese, tc.name, shown, tc.want)
+				}
+				if tc.want {
+					writeTestPNG(t, os.Getenv("KAE_CHATGPT_RENDER_DIR"), fmt.Sprintf("quit-hint-%s-%s-contrast%t", map[bool]string{true: "ja", false: "en"}[japanese], strings.ReplaceAll(tc.name, " ", "-"), prefs.HighContrast), s.Image())
+				}
+			}
+		}
+	}
+	closed := newChatGPTScreen(t, &chatGPTReport{account: "main"}, 360, ui.Preferences{}, codexOnly)
+	shared := closed.named(ui.RoleButton, "共通の ChatGPT（今は main）を開く")
+	if len(shared) != 1 || strings.Contains(shared[0].Description, closed.a.text("chatGPTQuitHint")) {
+		t.Errorf("a closed shared app: %+v", shared)
 	}
 }

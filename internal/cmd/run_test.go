@@ -221,6 +221,9 @@ func TestRunResumeRejectsConflictingOptions(t *testing.T) {
 		{[]string{"--thread", thread, "codex", "side", "--resume", thread}, "unsupported_option"},
 		{[]string{"codex", "side", "--resume", thread, "--", "codex"}, "unsupported_option"},
 		{[]string{"claude", "side", "--resume", thread, "--"}, "unsupported_option"},
+		{[]string{"--force", "claude", "side"}, "unsupported_option"},
+		{[]string{"--force", "--resume", thread, "codex", "side"}, "unsupported_option"},
+		{[]string{"--force", "--connection-status", "codex", "side"}, "unsupported_option"},
 	} {
 		code, out := captureStdout(t, func() int { return cmdRun(t.Context(), append([]string{"--json"}, tc.args...), testNewApp) })
 		report := decodeReport[errorReport](t, out, "error_report")

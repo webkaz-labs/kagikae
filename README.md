@@ -441,7 +441,9 @@ modes match. While the account is in use, any other launch, such as
 at once ([details](docs/CLI.md#a-second-codex-on-one-account)). Run
 `kae run --connection-status codex side` to inspect active connections.
 Use `kae run --resume <uuid> claude side` or `kae run --resume <uuid> codex side`
-to continue a saved conversation under another account.
+to continue a saved conversation under another account. A Claude resume that
+may stop at Claude's account choice stops before launching and names the
+`kae approve claude` command; `--force` resumes anyway.
 See [the run contract](docs/CLI.md#kae-run-semantics) and
 [session handoff options](docs/CLI.md#resume-a-conversation-under-another-account).
 

@@ -171,6 +171,9 @@ func TestAdoptionRowNormalized(t *testing.T) {
 		{"unknown state", adoptionRow{State: "future_state", Reason: "indistinguishable"}, adoptionRow{State: adoptionUnknown, Reason: "indistinguishable"}},
 		{"unknown reason", adoptionRow{State: adoptionUnknown, Reason: "CANARY"}, adoptionRow{State: adoptionUnknown}},
 		{"reason on a settled state", adoptionRow{State: adoptionPending, Reason: "no_window"}, adoptionRow{State: adoptionPending}},
+		{"account choice on pending", adoptionRow{State: adoptionPending, Reason: "account_choice"}, adoptionRow{State: adoptionPending, Reason: "account_choice"}},
+		{"account choice on unknown", adoptionRow{State: adoptionUnknown, Reason: "account_choice"}, adoptionRow{State: adoptionUnknown}},
+		{"account choice on adopted", adoptionRow{State: adoptionAdopted, Reason: "account_choice"}, adoptionRow{State: adoptionAdopted}},
 		{"evidence on adopted", adoptionRow{State: adoptionAdopted, EvidenceAt: &at}, adoptionRow{State: adoptionAdopted, EvidenceAt: &at}},
 		{"evidence on not adopted", adoptionRow{State: adoptionNotAdopted, EvidenceAt: &at}, adoptionRow{State: adoptionNotAdopted}},
 	} {

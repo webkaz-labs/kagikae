@@ -1254,16 +1254,15 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   route requires a foreground Claude Code process.
   Runs can overlap for the same account. Kae waits briefly for initial
   preparation. While other runs are active, a new run checks the prepared
-  settings and login without rewriting them. A workspace that still needs
-  trust inheritance or another settings update returns `lock_busy` until
-  the account's other shared-config runs exit. The real home's notice
-  acknowledgements and a lagging copy of the user settings are applied
-  without that wait; Claude's save lock held by a save in progress or left
-  behind leaves the acknowledgements to a later run with a warning, and
-  `kae doctor` names them ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config
-  launch). On macOS, the explicit
-  file driver still allows one run per account. Use the default Keychain
-  driver for concurrent launches.
+  settings and login without rewriting them. A workspace that still needs trust
+  inheritance or another settings update returns `lock_busy` until the account's
+  other shared-config runs exit. The real home's notice acknowledgements and a
+  lagging copy of the user settings are applied without that wait; Claude's save
+  lock held by a save in progress or left behind leaves the acknowledgements to
+  a later run with a warning, and `kae doctor` names them
+  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the
+  explicit file driver still allows one run per account. Use the default
+  Keychain driver for concurrent launches.
   A same-account run requiring preparation, or another kae operation that
   takes this store's exclusive credential lease, returns `lock_busy` while the
   lease is held.

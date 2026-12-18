@@ -34,7 +34,10 @@ type rebindResult struct {
 func guardedPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string, expected string, newApp func(string) *App) int {
 	if opts.Format != formatJSON {
 		return finish(opts, errf(constants.ExitUsage,
-			"usage: %s", toolName+" pin --json --expect-plan <digest> <tool> <account>"))
+			"usage: %s", toolName+" pin --json --expect-plan <digest> [-s|-i] <profile> | "+toolName+" pin --json --expect-plan <digest> <tool> <account>"))
+	}
+	if len(positionals) == 1 {
+		return guardedPinCreate(ctx, opts, parsed, positionals[0], expected, newApp)
 	}
 	incompatible := false
 	parsed.Visit(func(f *flag.Flag) {

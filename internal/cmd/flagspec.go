@@ -143,7 +143,7 @@ func registerPinFlags(fs *flag.FlagSet, shared, isolated, tree, noLink *bool) {
 }
 
 func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
-	fs.StringVar(digest, "expect-plan", "", "apply one directory re-bind using a review digest from its preview")
+	fs.StringVar(digest, "expect-plan", "", "apply a reviewed binding or one-tool re-bind using the review digest from its preview")
 }
 
 type runFlagValues struct {

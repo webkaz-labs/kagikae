@@ -361,6 +361,8 @@ var reportSchemaTypes = []struct {
 	{"capture_report", reflect.TypeFor[captureReport]()},
 	{"pin_preview_report", reflect.TypeFor[rebindPreview]()},
 	{"pin_apply_report", reflect.TypeFor[rebindApplyReport]()},
+	{"pin_create_preview_report", reflect.TypeFor[pinCreatePreview]()},
+	{"pin_create_apply_report", reflect.TypeFor[pinCreateApplyReport]()},
 	{"backup_list_report", reflect.TypeFor[backupListReport]()},
 	{"rollback_report", reflect.TypeFor[rollbackReport]()},
 	{"env_list_report", reflect.TypeFor[envListReport]()},

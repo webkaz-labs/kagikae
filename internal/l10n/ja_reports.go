@@ -564,6 +564,11 @@ var jaReports = map[string]string{
 
 	// rebind_preview.go
 	"Would re-bind %s in %s from account %s to %s (%s)":                             "%[2]s の %[1]s をアカウント %[3]s から %[4]s に固定し直す予定です（%[5]s）",
+	"Would bind %s to profile %s (%s)":                                              "%s をプロファイル %s で固定する予定です（%s）",
+	"%s: account %s":                                                                "%s: アカウント %s",
+	"%s: account %s, with no saved login":                                           "%s: アカウント %s（保存済みのログインなし）",
+	"%s: keeps its usual home":                                                      "%s: 普段のホームのまま",
+	"The binding of %s applies here now; this one would replace it here":            "今ここには %s の固定が効いています。この固定はここでそれに代わります",
 	"Would clear the directory's profile and companion bindings":                    "このディレクトリのプロファイルと周辺ツールの設定を解除する予定です",
 	"Would apply profile %s and its companion bindings":                             "プロファイル %s とその周辺ツールの設定を反映する予定です",
 	"Selected the new Claude shared-config login for claude/%s.":                    "claude/%s の共有起動で使う新しいログインを選択しました。",

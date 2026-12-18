@@ -2231,6 +2231,195 @@
         }
       }
     },
+    "pin_create_apply_report": {
+      "description": "kae pin --json --expect-plan <digest> [-s|-i] <profile>: a reviewed first binding.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "outcome"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "$ref": "#/$defs/pin_create_outcome"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/pin_mode"
+        },
+        "error_code": {
+          "$ref": "#/$defs/report_error_code"
+        },
+        "message": {
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/rebind_result"
+        },
+        "git_exclude": {
+          "$ref": "#/$defs/pin_git_exclude_result"
+        }
+      }
+    },
+    "pin_create_outcome": {
+      "type": "string",
+      "enum": [
+        "applied",
+        "refused",
+        "not_bound",
+        "indeterminate"
+      ]
+    },
+    "pin_create_preview_report": {
+      "description": "kae pin --dry-run --json [-s|-i] <profile>: a first binding preview.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "dry_run",
+        "directory",
+        "profile",
+        "mode",
+        "tools",
+        "companion_env",
+        "git_exclude",
+        "review_digest"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "dry_run": {
+          "const": true
+        },
+        "directory": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/pin_mode"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pin_create_tool"
+          }
+        },
+        "governing_binding": {
+          "$ref": "#/$defs/pin_governing_binding"
+        },
+        "companion_env": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "git_exclude": {
+          "$ref": "#/$defs/pin_git_exclude"
+        },
+        "review_digest": {
+          "type": "string"
+        }
+      }
+    },
+    "pin_create_tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "account",
+        "result"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "account": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/pin_tool_result"
+        },
+        "store": {
+          "$ref": "#/$defs/pin_store_state"
+        }
+      }
+    },
+    "pin_git_exclude": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/pin_git_exclude_plan"
+        },
+        "file": {
+          "type": "string"
+        }
+      }
+    },
+    "pin_git_exclude_plan": {
+      "type": "string",
+      "enum": [
+        "will_record",
+        "no_repository",
+        "unknown"
+      ]
+    },
+    "pin_git_exclude_result": {
+      "type": "string",
+      "enum": [
+        "recorded",
+        "not_recorded",
+        "no_repository"
+      ]
+    },
+    "pin_governing_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "directory",
+        "profile",
+        "accounts"
+      ],
+      "properties": {
+        "directory": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/pin_mode"
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "pin_mode": {
       "type": "string",
       "enum": [
@@ -2305,6 +2494,21 @@
           "type": "string"
         }
       }
+    },
+    "pin_store_state": {
+      "type": "string",
+      "enum": [
+        "new",
+        "existing"
+      ]
+    },
+    "pin_tool_result": {
+      "type": "string",
+      "enum": [
+        "bind",
+        "no_saved_login",
+        "not_supported"
+      ]
     },
     "pinned_status": {
       "type": "object",

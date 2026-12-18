@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `kae pin --dry-run [-s|-i] <profile>` previews binding a directory that has no
+  binding yet: each tool's account, a tool with no saved login, a store an earlier
+  binding left, the binding of a directory above and the Git exclude file.
+  `kae pin --json --expect-plan <digest> [-s|-i] <profile>` binds it only while the
+  directory, its fragment, the profile, the binding above and the saved accounts are
+  as previewed, and otherwise writes nothing. A failure before the fragment reports
+  `not_bound`. `kae pin <profile>` and the one-tool re-bind are unchanged.
 - `kae app open codex <account>` opens the ChatGPT app with another saved codex
   account beside the shared one (macOS). The app gets a copy of the saved login
   without its refresh token, so no browser approval is needed, and keeps its own

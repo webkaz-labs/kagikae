@@ -1077,12 +1077,14 @@ clock/HTTP checks.
 ### Create a binding from Desktop
 
 Requested by the operator on 2026-12-17
-([approval](#approval--project-folder-in-desktop-2026-12-17)). `kae pin` binds a
-directory without a preview, and its [re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
-refuses one that binds nothing. Design a preview and a guarded Apply for the first
-binding in the CLI, with what they write, the Git exclude entry, the mode, the
-recovery from a failure partway and the effect on open Claude and Codex sessions.
-Then offer it in the Project page for a folder with no record.
+([approval](#approval--project-folder-in-desktop-2026-12-17)). The CLI previews and
+applies a first binding: `kae pin --dry-run [-s|-i] <profile>` and its guarded apply
+([CLI.md](CLI.md) § kae pin and mise init Semantics). Open: offer it in the Project page
+for a folder with no record, as
+[approved](#approval--create-a-binding-from-desktop-2026-12-18): choose a profile and
+shared or isolated with shared selected first, show the plan with the binding above it,
+and name the `mise trust` step. Before the page, settle whether choosing by profile
+needs a Desktop screen that creates profiles, which the operator raised on 2026-12-18.
 
 ### Native usability follow-up
 

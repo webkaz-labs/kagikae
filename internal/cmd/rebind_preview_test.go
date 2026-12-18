@@ -103,11 +103,11 @@ GH_TOKEN = ""
 			},
 			{
 				name: "default bind", argv: []string{"pin", "--dry-run", "--json"}, exit: constants.ExitUsage,
-				message: "requires the single-tool form",
+				message: "requires a profile or the single-tool form",
 			},
 			{
-				name: "profile bind", argv: []string{"pin", "--dry-run", "--json", "side"}, exit: constants.ExitUsage,
-				message: "requires the single-tool form",
+				name: "profile bind over a binding", argv: []string{"pin", "--dry-run", "--json", "side"}, exit: constants.ExitUnsafeRefused,
+				message: "already has a binding",
 			},
 			{
 				name: "no link", argv: []string{"pin", "--dry-run", "--json", "--no-link", "claude", "side"}, exit: constants.ExitUsage,

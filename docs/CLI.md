@@ -2967,7 +2967,9 @@ above, and asks git for the repository's common directory. It refuses with
 The report lists each of the profile's enabled tools with its account and what the
 binding does for it: `bind` (a saved login is bound), `no_saved_login` (its own
 settings and sessions are bound with no login, which `kae pin` warns about too) or
-`not_supported` (the tool keeps its usual home under this mode). A tool that gets a
+`not_supported` (the tool keeps its usual home under this mode). `bind` is read from
+the saved login alone: a credential store kae finds it cannot give the directory
+(codex on the keychain store) is still a warning of the apply, as of `kae pin`. A tool that gets a
 store says whether it is `new` or `existing`: an earlier binding of this
 directory, since removed with `kae unpin`, left its store, and its sessions come
 back. `governing_binding` names the nearest bound directory above, whose binding

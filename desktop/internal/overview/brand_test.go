@@ -2,10 +2,14 @@ package overview
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"os"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestMenuBarQuotaPNGBars(t *testing.T) {
@@ -162,4 +166,74 @@ func decodeQuotaIcon(t *testing.T, waiting bool, bars MenuBarQuotaBars, colored,
 		t.Fatal(err)
 	}
 	return img
+}
+
+// The header's wordmark keeps the toolbar where the text title had it, draws
+// its K in the theme's accent and its letters in the text color, and leaves
+// the ring's hole out below Retina scale.
+func TestOverviewHeaderWordmark(t *testing.T) {
+	buttons := map[string]ui.Rect{
+		"sessionsAction": {X: 340, Y: 12, W: 28, H: 28},
+		"settingsAction": {X: 378, Y: 12, W: 28, H: 28},
+		"hide":           {X: 410, Y: 12, W: 28, H: 28},
+	}
+	// Points of the wordmark in DIPs: the ring's hole, the K's stem and the
+	// stem of the l.
+	const holeX, holeY, stemX, stemY, letterX, letterY = 14.5, 22.75, 12.5, 31.5, 54.5, 30.5
+	for _, tc := range []struct {
+		name       string
+		dark, high bool
+		background OverviewBackground
+	}{
+		{name: "light", background: OverviewStandard},
+		{name: "dark", dark: true, background: OverviewStandard},
+		{name: "frosted", background: OverviewTranslucent},
+		{name: "frosted-dark", dark: true, background: OverviewTranslucent},
+		{name: "high-contrast", high: true, background: OverviewStandard},
+	} {
+		for _, scale := range []float32{2, 1} {
+			t.Run(fmt.Sprintf("%s-%gx", tc.name, scale), func(t *testing.T) {
+				a := testApp()
+				a.live = true
+				a.overviewBackground = tc.background
+				a.Dismiss = func() {}
+				var theme *ui.Theme
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					a.View(c)
+					theme = c.Theme()
+				}, 450, 300, ui.TesterOptions{Dark: tc.dark, Preferences: ui.Preferences{HighContrast: tc.high}})
+				tt.SetVibrancy(tc.background != OverviewStandard)
+				tt.SetScale(scale)
+				tt.Frame()
+				for key, want := range buttons {
+					if got, ok := tt.Find(a.text(key)); !ok || got != want {
+						t.Errorf("%s moved to %v (found %t), want %v", key, got, ok, want)
+					}
+				}
+				if _, ok := tt.AccessByRole(ui.RoleText, "kagikae"); !ok {
+					t.Error("the wordmark is not read as the text kagikae")
+				}
+				img := tt.Image()
+				at := func(x, y float32) color.NRGBA {
+					return color.NRGBAModel.Convert(img.At(int(x*scale), int(y*scale))).(color.NRGBA)
+				}
+				if got := at(stemX, stemY); !nearColor(got, theme.Accent) {
+					t.Errorf("K stem = %v, want the accent %v", got, theme.Accent)
+				}
+				if got := at(letterX, letterY); !nearColor(got, theme.Text) {
+					t.Errorf("letter = %v, want the text color %v", got, theme.Text)
+				}
+				if hole := at(holeX, holeY); nearColor(hole, theme.Accent) == (scale >= 2) {
+					t.Errorf("ring centre = %v at %gx: the hole should show only at 2x", hole, scale)
+				}
+				header := img.SubImage(image.Rect(0, 0, img.Bounds().Dx(), int(48*scale)))
+				writeTestPNG(t, os.Getenv("KAE_LOGO_RENDER_DIR"), fmt.Sprintf("header-%s-%gx", tc.name, scale), header)
+			})
+		}
+	}
+}
+
+func nearColor(got color.NRGBA, want ui.Color) bool {
+	near := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 2 }
+	return got.A == 255 && near(got.R, want.R) && near(got.G, want.G) && near(got.B, want.B)
 }

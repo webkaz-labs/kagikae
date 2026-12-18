@@ -149,6 +149,7 @@ func (a *App) View(c *ui.Context) {
 		}
 		header := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5))
 		header.Children(func() {
+			leading := true
 			switch {
 			case a.reloginOverviewOpen:
 				label := a.text("backToAccounts")
@@ -164,10 +165,13 @@ func (a *App) View(c *ui.Context) {
 						}
 					})
 			default:
-				AppMark(c, 18)
+				leading = false
 			}
 			ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
-				ui.Text(c, "kagikae").Bold().FontSize(t.Rem(1.05))
+				wordmark := Wordmark(c)
+				if !leading {
+					wordmark.MarginStart(wordmarkMarginStart)
+				}
 				if !a.live && len(a.Accounts) != 0 {
 					ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 				}

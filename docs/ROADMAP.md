@@ -1082,7 +1082,9 @@ directory without a preview, and its [re-bind preview](CLI.md#kae-pin---dry-run-
 refuses one that binds nothing. Design a preview and a guarded Apply for the first
 binding in the CLI, with what they write, the Git exclude entry, the mode, the
 recovery from a failure partway and the effect on open Claude and Codex sessions.
-Then offer it in the Project page for a folder with no record.
+Then offer it in the Project page for a folder with no record. The page chooses one
+profile ([approval](#approval--profiles-in-desktop-2026-12-18)) from the list the
+Profiles page reads.
 
 ### Native usability follow-up
 
@@ -1565,6 +1567,15 @@ the binding above applies and offers a button that moves to it.
 **Approved (2026-12-17):** a folder with no binding can be bound from the page. It needs a
 new confirmation in the CLI first, so it follows as separate work
 ([Create a binding from Desktop](#create-a-binding-from-desktop)).
+
+### Approval — profiles in Desktop (2026-12-18)
+
+**Approved (2026-12-18):** binding a folder from the Project page means choosing one
+profile, the profile that `kae pin <profile>` binds.
+
+**Approved (2026-12-18):** Desktop gets a Profiles page that creates, changes and deletes
+profiles and sets the default, through the CLI's profile commands, each reviewed
+with its dry run first.
 
 ### Approval — removal of the launch aliases and `kae run --current` (2026-12-16)
 

@@ -294,8 +294,8 @@ Acceptance checks:
   Text inputs keep their own keyboard interaction. Use the close icon or
   Escape to close the palette and restore focus. Leaving the overview clears
   the search.
-- The management window keeps Account, Project, Existing sessions and Settings
-  (アカウント, 作業先, 起動済みセッション, 設定) in a fixed left sidebar at
+- The management window keeps Account, Profiles, Project, Existing sessions and Settings
+  (アカウント, プロファイル, 作業先, 起動済みセッション, 設定) in a fixed left sidebar at
   regular widths. The page heading and actions sit above the
   independently scrolling detail pane. Narrow windows and larger text can
   use a horizontal tab strip to give the detail pane more width. The labelled
@@ -2272,6 +2272,40 @@ monitoring or evidence that an account switch reached the running session.
   (全体の選択と作業先の関係) in an account's details, and Source: Real-home managed server (change or refresh)
   (取得元: 実ホームの管理サーバー（選択と再取得）), which keeps the name of the
   selected source.
+
+### Profiles in management
+
+Decided in [Approval — profiles in Desktop (2026-12-18)](../docs/ROADMAP.md#approval--profiles-in-desktop-2026-12-18).
+
+- The Profiles page lists each profile with its label, its account for each tool
+  and whether it is the default, read from `kae profile list --json`. It reads on
+  entering the page, on its reread action and after a change, never on a timer.
+  The same reading is the list the Project page will offer when it binds a folder
+  to one profile.
+- Desktop writes no configuration. Creating or changing a profile runs `kae profile
+  set` for each account chosen and `kae profile unset` for each removed (sets
+  first); deleting runs `kae profile rm`, with `--force` for the default; the
+  default action runs `kae profile default <name>` or `default --clear`. Every
+  change first runs the same commands with `--dry-run --json`, and its review shows
+  only what those reports say. Apply runs them in order, stops at the first one that
+  fails and says how many it applied.
+- The review names the projects bound to the profile, from the reports'
+  `bound_directories`: a change leaves them on the accounts they were bound with
+  until `kae pin <name>` runs there; a deletion leaves them bound to a missing
+  profile. When the CLI could not read every binding, the review says the list may
+  be incomplete. Deleting the default says it clears the default, and changing the
+  default says what the default is used for
+  ([kae profile Semantics](../docs/CLI.md#kae-profile-semantics)).
+- A change that would leave a profile with no account is refused in the form, which
+  points to Delete. Names follow the CLI's rule, without a leading hyphen.
+- Changes need a connected CLI and a successful reading of the list from the same
+  executable, so an older CLI never yields a review that misses bound projects. The
+  demo shows fictional profiles without actions. Apply holds the app's operation
+  guard, so a switch or another apply waits for it, and its result stays when the
+  page is left.
+- The form and the review open above the list in their own panels. The list is a
+  table that stacks its rows as cards in a narrow window or with larger text; row
+  actions keep their words.
 
 ## Activity timeline and summaries
 

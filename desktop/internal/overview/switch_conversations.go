@@ -29,6 +29,42 @@ type switchChoicePair struct {
 	Conversations int    `json:"conversations"`
 }
 
+// candidateChoice is a listed Claude account's account_choice: how many open
+// conversations a global switch to it may stop. Conversations is absent when
+// none was found to stop and some could not be checked.
+type candidateChoice struct {
+	Conversations *int `json:"conversations"`
+	Unknown       int  `json:"unknown"`
+	Registry      struct {
+		Truncated         bool `json:"truncated"`
+		UnreadableRecords bool `json:"unreadable_records"`
+	} `json:"registry"`
+}
+
+// switchCandidateNote is what a Claude row that offers a global switch says
+// about the conversations that switch may stop; warn is a count above zero,
+// which the Overview row also shows as a line. It is "" when there is nothing
+// to say.
+func (a *App) switchCandidateNote(row Account) (note string, warn bool) {
+	choice := row.AccountChoice
+	if row.Tool != "claude" || choice == nil {
+		return "", false
+	}
+	more := choice.Unknown > 0 || choice.Registry.Truncated || choice.Registry.UnreadableRecords
+	switch n := choice.Conversations; {
+	case n == nil && choice.Unknown > 0:
+		return a.text("switchCandidateUnknown"), false
+	case n == nil || *n <= 0:
+		return "", false
+	case more:
+		return fmt.Sprintf(a.text("switchCandidateStopsOrMore"), *n), true
+	case *n == 1:
+		return a.text("switchCandidateStop"), true
+	default:
+		return fmt.Sprintf(a.text("switchCandidateStops"), *n), true
+	}
+}
+
 // grewSince reports whether choice counts a conversation shown did not: more in
 // all, or more of one owner.
 func (choice *switchAccountChoice) grewSince(shown *switchAccountChoice) bool {

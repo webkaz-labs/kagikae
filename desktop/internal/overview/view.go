@@ -928,6 +928,14 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	facts := a.rowFactsOf(row, now, badge, dated)
 	mismatch, login, windows, sharedOnly := facts.mismatch, facts.login, facts.windows, facts.sharedOnly
 	description, refreshAfter := a.rowDescription(row, now, indicator, marked, facts)
+	var candidateNote string
+	var candidateWarn bool
+	if quickOffered {
+		candidateNote, candidateWarn = a.switchCandidateNote(row)
+	}
+	if candidateWarn {
+		description = a.sentences(description, candidateNote)
+	}
 	if !c.WindowHidden() {
 		for _, after := range refreshAfter {
 			c.After(after)
@@ -1007,7 +1015,7 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 					}
 				})
 			case quickOffered:
-				a.quickSwitchRowAction(c, rowKey, quickTarget)
+				a.quickSwitchRowAction(c, rowKey, quickTarget, candidateNote)
 			default:
 				ui.Box(c).Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).AccessHidden(true)
 			}
@@ -1134,6 +1142,12 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 							ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
 						})
 					}
+					if candidateWarn {
+						ui.Row(c.Key("switch-candidate-stop")).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Children(func() {
+							ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
+							ui.Text(c, candidateNote).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
+						})
+					}
 					if mismatch != nil {
 						ui.Row(c.Key("claude-login-mismatch-badge")).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Children(func() {
 							ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
@@ -1171,10 +1185,10 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 	})
 }
 
-func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget) {
+func (a *App) quickSwitchRowAction(c *ui.Context, rowKey string, target switchTarget, note string) {
 	label := a.quickSwitchActionLabel(target)
 	reason := a.quickSwitchDisabledReason()
-	button := a.quickSwitchActionButton(actionButtonBase(c.Key("quick-switch:"+rowKey), "mark", label, false), label, reason,
+	button := a.quickSwitchActionButton(actionButtonBase(c.Key("quick-switch:"+rowKey), "mark", label, false), label, reason, note,
 		&a.focusTarget, "quick-switch:"+rowKey, func() { a.startOverviewSwitch(rowKey) }).
 		Size(overviewSwitchBadgeSize, overviewSwitchBadgeSize).Shrink(0).Padding(0).Center()
 	if !c.Preferences().HighContrast {

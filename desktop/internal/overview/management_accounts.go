@@ -200,7 +200,8 @@ func (a *App) accountsSwitchAction(c *ui.Context, row Account) {
 	case a.quickSwitchTarget != nil || a.switchPreviewing:
 		reason = a.text("switchPreviewing")
 	}
-	a.quickSwitchActionButton(actionButton(c.Key(key), "mark", label, false), label, reason,
+	note, _ := a.switchCandidateNote(row)
+	a.quickSwitchActionButton(actionButton(c.Key(key), "mark", label, false), label, reason, note,
 		&a.managementFocusTarget, key, func() { a.startManagementRowSwitch(row.key()) })
 }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The menu-bar app shows, on each Claude row that offers a global switch, how
+  many open conversations that switch may stop at Claude's account choice: a
+  warning line in Overview and the count in the switch action's description, in
+  Overview and in the account table.
 - After a shared Claude switch, `kae sessions claude` adds `reason:
   account_choice` to a `pending` row whose conversation may be stopped at
   Claude's account choice, judged as the check before `kae use` judges it, and

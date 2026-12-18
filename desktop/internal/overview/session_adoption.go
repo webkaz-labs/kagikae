@@ -64,7 +64,10 @@ func (r adoptionRow) normalized() adoptionRow {
 	if !slices.Contains([]string{adoptionPending, adoptionAdopted, adoptionNotAdopted, adoptionUnknown}, r.State) {
 		r.State = adoptionUnknown
 	}
-	if r.State != adoptionUnknown || !slices.Contains(adoptionReasons, r.Reason) {
+	switch {
+	case r.State == adoptionUnknown && slices.Contains(adoptionReasons, r.Reason):
+	case r.State == adoptionPending && r.Reason == adoptionReasonAccountChoice:
+	default:
 		r.Reason = ""
 	}
 	if r.State != adoptionAdopted || r.EvidenceAt != nil && r.EvidenceAt.IsZero() {
@@ -74,6 +77,10 @@ func (r adoptionRow) normalized() adoptionRow {
 }
 
 var adoptionReasons = []string{"indistinguishable", "no_window", "server_replaced", "login_moved", "probe_failed"}
+
+// adoptionReasonAccountChoice accompanies a Claude pending row whose
+// conversation may be stopped at Claude's account choice.
+const adoptionReasonAccountChoice = "account_choice"
 
 // adoptionConversation is one displayable row: a conversation ID and its state.
 type adoptionConversation struct {
@@ -305,7 +312,7 @@ func (a *App) switchAdoptionView(c *ui.Context, result *switchOutcome) {
 				}
 			case adoptionNotAdopted:
 				muted(a.text("adoptionAction:" + result.Target.Tool))
-			case adoptionUnknown:
+			case adoptionUnknown, adoptionPending:
 				if row.Reason != "" {
 					muted(a.text("adoptionReason:" + row.Reason))
 				}

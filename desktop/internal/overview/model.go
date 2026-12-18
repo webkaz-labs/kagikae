@@ -105,8 +105,11 @@ type Account struct {
 	// Claude user settings name, so ordinary terminals use it (docs/CLI.md § kae
 	// ls Semantics).
 	UserSettingsReference bool `json:"user_settings_reference"`
-	cliSelection          *cliSelection
-	Usage                 *Reading `json:"usage"`
+	// AccountChoice is the CLI's count of open Claude conversations a global
+	// switch to this account may stop (docs/CLI.md § kae use Semantics).
+	AccountChoice *candidateChoice `json:"account_choice,omitempty"`
+	cliSelection  *cliSelection
+	Usage         *Reading `json:"usage"`
 
 	QuotaHistory         quotaOverviewHistory `json:"quota_history,omitempty"`
 	QuotaPreviousPeriods quotaPreviousPeriods `json:"quota_previous_periods,omitzero"`

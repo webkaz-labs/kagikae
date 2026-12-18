@@ -465,7 +465,7 @@ func cmdUnpin(ctx context.Context, args []string, newApp func(string) *App) int 
 		return constants.ExitUsage
 	}
 	if len(positionals) != 0 {
-		return usageLine("unpin [--purge]")
+		return usageLine("unpin [--purge] [--json]")
 	}
 	return runUnpin(ctx, newApp(opts.ConfigPath), opts, purge)
 }

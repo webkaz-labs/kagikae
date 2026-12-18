@@ -135,14 +135,7 @@ func TestDesktopLinkStandaloneEntryNotices(t *testing.T) {
 		},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			a := New(tc.locale == "ja")
-			t.Cleanup(a.Close)
-			a.setSessionTool("codex")
-			a.setManagementSection(managementSessions)
-			a.ConfigureDesktopLinkActivity(func(currentactivity.DesktopThread) (func(context.Context) currentactivity.Result, func()) {
-				t.Fatal("rendering the link control opened a source")
-				return nil, nil
-			}, func(func()) {})
+			a := desktopLinkEntryApp(t, tc.locale == "ja")
 			tt := ui.NewTester(a.ManagementView, 560, 650)
 			tt.SetLocale(tc.locale)
 			if !tt.HasText(tc.accounts) || !tt.HasText(tc.listing) || !tt.HasText(tc.open) ||
@@ -151,4 +144,19 @@ func TestDesktopLinkStandaloneEntryNotices(t *testing.T) {
 			}
 		})
 	}
+}
+
+// desktopLinkEntryApp is the demo app on the Codex sessions page with the
+// Codex chat link entry configured; rendering it must not open a source.
+func desktopLinkEntryApp(t *testing.T, japanese bool) *App {
+	t.Helper()
+	a := New(japanese)
+	t.Cleanup(a.Close)
+	a.setSessionTool("codex")
+	a.setManagementSection(managementSessions)
+	a.ConfigureDesktopLinkActivity(func(currentactivity.DesktopThread) (func(context.Context) currentactivity.Result, func()) {
+		t.Fatal("rendering the link control opened a source")
+		return nil, nil
+	}, func(func()) {})
+	return a
 }

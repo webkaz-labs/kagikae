@@ -684,6 +684,15 @@ func TestStatusReportsSharedModeAndBoundAccount(t *testing.T) {
 	if code := runPin(ctx, app, commonOpts{Format: formatText}, "main", modeShared, false); code != constants.ExitOK {
 		t.Fatalf("runPin exit %d", code)
 	}
+	// Before mise applies the fragment (not trusted yet, or not activated) the shell
+	// exports nothing, and the tools started from it use their global accounts, so
+	// pinned answers for that environment rather than for the file on disk
+	// (docs/CLI.md § `kae status --json`).
+	if report, err := buildStatus(ctx, app); err != nil {
+		t.Fatal(err)
+	} else if report.Pinned != nil {
+		t.Fatalf("with the fragment written but not applied, pinned = %+v, want nil", *report.Pinned)
+	}
 	// Simulate a mise-active shell: the fragment's [env] is exported.
 	sharedDir := app.Paths.SharedDir(pinID, constants.ToolClaude)
 	app.Env.Getenv = func(key string) string {

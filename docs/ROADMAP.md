@@ -1082,9 +1082,11 @@ applies a first binding: `kae pin --dry-run [-s|-i] <profile>` and its guarded a
 ([CLI.md](CLI.md) § kae pin and mise init Semantics). Open: offer it in the Project page
 for a folder with no record, as
 [approved](#approval--create-a-binding-from-desktop-2026-12-18): choose a profile and
-shared or isolated with shared selected first, show the plan with the binding above it,
-and name the `mise trust` step. Before the page, settle whether choosing by profile
-needs a Desktop screen that creates profiles, which the operator raised on 2026-12-18.
+shared or isolated with shared selected first, show per tool what the binding replaces and
+what stays on the binding above,
+and name the `mise trust` step. Choosing by profile comes with a Desktop screen that
+manages profiles, decided on 2026-12-18 after the operator raised it; that screen is
+separate work in progress.
 
 ### Native usability follow-up
 
@@ -1577,9 +1579,8 @@ profile the operator chooses; changing one tool afterwards stays the existing re
 shared with the usual ones or isolated, with shared selected first; the tree mode is not
 offered.
 
-**Approved (2026-12-18):** a folder below a bound one can get its own binding; the
-confirmation shows that the binding above applies there now and that the new one replaces
-it for that folder.
+**Approved (2026-12-18):** a folder where a binding above applies can get its own binding;
+the confirmation shows which tools the new one replaces and which stay on the binding above.
 
 ### Approval — removal of the launch aliases and `kae run --current` (2026-12-16)
 

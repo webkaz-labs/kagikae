@@ -2959,7 +2959,8 @@ above, and asks git for the repository's common directory. It refuses with
 - `.mise.toml` holds a pre-v0.7.2 kagikae block, which would bind the directory
   twice;
 - `.config`, `.config/mise` or `.config/mise/conf.d` exists as anything but a real
-  directory, so a symlink cannot carry the fragment outside the directory;
+  directory. Apply checks this again just before it writes the fragment; a symlink
+  put in place after that check is not caught;
 - the directory is HOME, or its fragment path is kae's global mise fragment;
 - an account's capture metadata names another account's secrets;
 - no tool of the profile has a saved login kae can bind here.
@@ -2972,9 +2973,17 @@ the saved login alone: a credential store kae finds it cannot give the directory
 (codex on the keychain store) is still a warning of the apply, as of `kae pin`. A tool that gets a
 store says whether it is `new` or `existing`: an earlier binding of this
 directory, since removed with `kae unpin`, left its store, and its sessions come
-back. `governing_binding` names the nearest bound directory above, whose binding
-applies here now; the new binding replaces it in this directory and below, except
-in directories bound themselves. A preview reserves nothing.
+back.
+
+mise merges nested fragments one variable at a time, so a binding above keeps
+applying here to every variable the new binding does not set. Each tool row says
+what applies to the tool here `now` and `after` the binding: the account of the
+nearest bound directory that binds it, or its usual home. A tool the new binding
+does not set and a directory above binds is listed as `kept_above`, and a
+companion variable a directory above sets and the profile does not is listed in
+`companion_env_kept`: the binding above keeps applying to them. `governing_binding`
+names the nearest bound directory above. `writes` lists what the apply writes, in
+order. A preview reserves nothing.
 
 To apply it, pass the preview's `review_digest` as
 `kae pin --json --expect-plan <digest> [-s|-i] <profile>` from the same directory
@@ -2990,14 +2999,18 @@ a refusal leaves the directory, its stores and the credential data unchanged, ap
 from the internal lock files that taking the lock can create. The lock serializes
 cooperating operations for this directory only: the directories above, global
 configuration and upstream logins are not locked, which is why their state is in
-the digest. Whether a secret can be read, write permissions, the content of the Git
-exclude file and an upstream tool refreshing its login concurrently are not.
+the digest. They are compared when the apply plans under the lock; a change after
+that plan, such as an account saved again in the moments before the write, is not
+caught. Whether a secret can be read, write permissions, the content of the Git
+exclude file and an upstream tool refreshing its login concurrently are not covered.
 
 Apply then binds exactly as `kae pin <profile>` does, in the same order: the
 directory's record, the stores and the credential copies, the profile's companion
 files, and the fragment last, followed by the store links and the Git exclude entry.
-Just before it writes the fragment it checks again that there is none and that the
-directory is the one reviewed. A failure before the fragment leaves the directory
+Just before it writes the fragment it checks again that there is none, that the
+fragment's parents are real directories, and that both the directory's path and the
+working directory are still the reviewed directory, so a directory removed and
+created again at that path during the apply is not bound. A failure before the fragment leaves the directory
 unbound: the report says `not_bound` after reading that no fragment exists. The
 record, the stores and the credential copies stay, as after `kae unpin`, because
 other directories bound to the same account read those credential copies; preview
@@ -7184,8 +7197,16 @@ for the exact directory before deciding whether any retry is needed.
   "profile": "side",
   "mode": "shared",
   "tools": [
-    {"tool": "claude", "account": "side", "result": "bind", "store": "new"},
-    {"tool": "codex", "account": "side", "result": "no_saved_login", "store": "existing"}
+    {
+      "tool": "claude", "account": "side", "result": "bind", "store": "new",
+      "now": {"source": "binding", "directory": "/home/you/code", "account": "main"},
+      "after": {"source": "binding", "directory": "/home/you/code/side-project", "account": "side"}
+    },
+    {
+      "tool": "codex", "result": "kept_above",
+      "now": {"source": "binding", "directory": "/home/you/code", "account": "main"},
+      "after": {"source": "binding", "directory": "/home/you/code", "account": "main"}
+    }
   ],
   "governing_binding": {
     "directory": "/home/you/code",
@@ -7194,18 +7215,35 @@ for the exact directory before deciding whether any retry is needed.
     "accounts": {"claude": "main", "codex": "main"}
   },
   "companion_env": ["GIT_CONFIG_GLOBAL"],
+  "companion_env_kept": [{"name": "GH_TOKEN", "directory": "/home/you/code"}],
+  "writes": [
+    {"path": "/home/you/.local/share/kagikae/isolation/1f2e3d4c5b6a7980/dir", "kind": "record"},
+    {"path": "/home/you/.local/share/kagikae/isolation/1f2e3d4c5b6a7980/claude/shared", "kind": "store"},
+    {"path": "/home/you/.local/share/kagikae/credstore/claude/side", "kind": "credential_store"},
+    {"path": "/home/you/.local/share/kagikae/companion/side/git/config", "kind": "companion_config"},
+    {"path": "/home/you/code/side-project/.config/mise/conf.d/kagikae.toml", "kind": "fragment"},
+    {"path": "/home/you/code/side-project/.config/claude", "kind": "store_link"}
+  ],
   "git_exclude": {"state": "will_record", "file": "/home/you/code/side-project/.git/info/exclude"},
   "review_digest": "9f0c5e1b2a7d4c3e8f6a1b0d9c2e7f4a5b3c8d1e6f0a9b2c7d4e1f8a3b6c5d02"
 }
 ```
 
 `directory` is the exact absolute working directory and `mode` is `shared` or
-`isolated`. `tools` follows the configured tool order. `result` is `bind`,
-`no_saved_login` or `not_supported`; `store` is `new` or `existing` and is absent
-for `not_supported`. `governing_binding` is absent when no directory above is
-bound; its `profile` is empty for an ad hoc account set. `companion_env` lists the
-environment variable names the profile's companions set and is `[]` when none
-apply. `git_exclude.state` is `will_record` with the exclude `file` the apply
+`isolated`. `tools` lists the profile's tools in the configured tool order, then the
+`kept_above` tools in kae's tool order. `result` is `bind`, `no_saved_login`,
+`not_supported` or `kept_above`; `account` and `store` are absent for `kept_above`,
+and `store` (`new` or `existing`) is absent for `not_supported` too. `now` and
+`after` have `source` `binding` with that directory and account, or `home` with
+neither. `governing_binding` is absent when no directory above is bound; its
+`profile` is empty for an ad hoc account set and `mode` is absent for a fragment
+whose mode kae does not recognize. `companion_env` lists the environment variable
+names the profile's companions set, and `companion_env_kept` each companion variable
+the nearest directory above that sets it keeps setting here; both are `[]` when
+empty. `writes` has a `kind` of `record` (the directory's record in kae's data),
+`store`, `credential_store` (the account's credential copy, for a tool with a saved
+login), `companion_config`, `fragment` or `store_link` (left only where the store
+exists after the apply), each with its absolute `path`. `git_exclude.state` is `will_record` with the exclude `file` the apply
 records the fragment and store links in, `no_repository` outside a repository or
 without git, or `unknown` when git's answer cannot be used; `file` is present only
 with `will_record`. The report contains no credential references or companion

@@ -2392,10 +2392,12 @@ Decided in [Approval — profiles in Desktop (2026-12-18)](../docs/ROADMAP.md#ap
 
 Decided in [Approval — companion identity view (2026-12-18)](../docs/ROADMAP.md#approval--companion-identity-view-2026-12-18).
 
-- The Companions page (周辺ツール), after Project in the sidebar, only shows. It reads
-  [`kae companion show --json`](../docs/CLI.md#kae-companion-semantics) on entering
-  the page and on its reread action, never on a timer, and offers no change: no add,
-  remove or token input. A CLI that answers the read with a usage error (`64`) is
+- The Companions page (周辺ツール), after Project in the sidebar, only shows. Reading
+  runs every bound folder's mise configs, so entering the page runs nothing: it reads
+  [`kae companion show --json`](../docs/CLI.md#kae-companion-semantics) only from its
+  read action 「読む」 (Read), its reread action and Cmd+R, never on a timer. Until the
+  first reading the page says it is not read and that reading runs those configs. It
+  offers no change: no add, remove or token input. A CLI that answers the read with a usage error (`64`) is
   named as needing an update. The demo shows fictional directories.
 - One entry per bound directory. In a wide window it is one table row: the folder
   (a path under the home as `~/…`, the absolute path in the tooltip) with its

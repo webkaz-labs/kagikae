@@ -100,18 +100,19 @@ During that evaluation kae's token helper (`__companion-token`) runs with
 `KAE_COMPANION_TOKEN_WITHHOLD=1`, prints nothing on stdout and opens no secret
 backend, so kae learns that its token variable is set and which file sets it,
 never the token. It says on stderr that the token is withheld, so a shell that
-sets the variable by mistake learns why gh got no token. The templates of other mise configs are evaluated as a shell's `cd` would
-evaluate them; kae keeps every variable's name and file, and the value only of
-`GIT_*`, `EMAIL`, `GH_CONFIG_DIR` and `XDG_CONFIG_HOME`, dropping the rest as
-it decodes.
+sets the variable by mistake learns why gh got no token. The templates of other
+mise configs are evaluated as a shell's `cd` would evaluate them; kae keeps every
+variable's name and file, and the value only of `GIT_*`, `EMAIL`,
+`GH_CONFIG_DIR` and `XDG_CONFIG_HOME`, dropping the rest as it decodes.
 
 A config mise does not trust fails `mise env` as a whole, while a shell's mise
 (`hook-env`) warns, skips that one file and applies the rest. kae does what the
 shell does: it reads the file from mise's error (`Config files in <file> are not
 trusted.`, one file per run), adds it to `MISE_IGNORED_CONFIG_PATHS` after any the
-user already ignores, and runs `mise env` again, at most 8 runs in all. Trust is
-per file, so the file and not its directory is left out; ignoring a directory
-would also drop the configs of directories below it.
+user already ignores, and runs `mise env` again, at most 8 runs in all. mise
+trusts a config root (a directory), but names one file per run, so that file and
+not its directory is left out; ignoring a directory would also drop the configs
+of directories below it.
 
 | `mise` | Meaning |
 |--------|---------|

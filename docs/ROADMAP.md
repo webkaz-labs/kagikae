@@ -1637,6 +1637,10 @@ write, such as a dotfiles mise config that sets `GH_CONFIG_DIR` and `GIT_AUTHOR_
 directory tree), or not set. It follows the management decisions of the same day: the
 points first, controls as wide as their content, details closed.
 
+**Approved (2026-12-18), when it reads:** entering the page runs nothing; the reading,
+which runs each bound directory's mise configs, starts only from its read action (and
+the existing Cmd+R and reread), and the unread page says so briefly.
+
 ### Approval — profiles in Desktop (2026-12-18)
 
 **Approved (2026-12-18):** binding a folder from the Project page means choosing one

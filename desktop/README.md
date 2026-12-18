@@ -1015,8 +1015,9 @@ update; the demo shows fictional profiles without actions.
 Management → Companions shows, for every bound folder, the git name and email and
 the gh login that take effect there, each with its source: **kae companion**, **Not
 kae** (another mise config, your git config, gh's own login) or **Not set**, and what
-the binding sets (**Bound**) when something else overrides it. It reads `kae companion
-show --json` on entering the page and on its reread action and changes nothing;
+the binding sets (**Bound**) when something else overrides it. Reading runs each
+bound folder's mise configs, so the page reads `kae companion show --json` only when
+you press **Read**, its reread action or Cmd+R, and it changes nothing;
 **Details: sources** names the variable and file behind each value. A folder where
 mise does not trust kae's config says so beside its name.
 Management → Account leads with a table of all loaded accounts (account,

@@ -6091,10 +6091,10 @@ carries no companions, since it has no single profile.
   [ADAPTERS-COMPANION.md § Effective identity](ADAPTERS-COMPANION.md#effective-identity-kae-companion-show).
   The human report gives each directory a title line (the directory and its
   profile), then one line each for git and gh with the source word, and a
-  `committer:` line under git when the committer differs from the author. Name
-  and email share one line and one source word when they share a source, as on
-  Desktop; `(bound: …)` follows with the parts the binding sets that are not in
-  effect. A directory whose kae binding mise does not apply says why on an
+  `committer:` line under git when the committer's values, sources or bound values
+  differ from the author's. Name and email share one line and one source word when
+  they share a source, as on Desktop; `(bound: …)` follows with the parts the
+  binding sets that are not in effect. A directory whose kae binding mise does not apply says why on an
   indented line under its title.
 
 `kae doctor` reports companion binding health on the unfiltered report: a bound

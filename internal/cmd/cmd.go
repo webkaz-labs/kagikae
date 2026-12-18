@@ -402,7 +402,7 @@ const helpUsage = `Usage:
                                        no lock); --env injects env-profile vars only
                                        Claude account targets default to --shared-config,
                                        sharing settings and sessions via the selected login
-  kae run [--dry-run] [--no-prompt] --resume <session-uuid> claude <account>
+  kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
   kae run -i --managed-login claude <account> [-- C]
                                        isolated home with the selected managed login

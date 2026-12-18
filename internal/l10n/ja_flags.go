@@ -118,4 +118,7 @@ var jaFlags = map[string]string{
 
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
 	"also approve pairs whose accounts are in different organizations": "組織が異なるアカウントの組も許可する",
+
+	// kae run --resume's check before a Claude resume (internal/cmd/run_resume_check.go).
+	"with --resume, resume a Claude conversation that may stop at Claude's account choice": "--resume で、Claude のアカウント選択で止まる可能性がある会話も再開する",
 }

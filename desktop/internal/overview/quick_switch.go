@@ -26,12 +26,15 @@ func (a *App) quickSwitchActionLabel(target switchTarget) string {
 }
 
 // quickSwitchActionButton makes button a row's switch action: label names
-// the switch, reason (when set) blocks it and is its help, and activation runs
-// start. The Overview row and the account table share it.
-func (a *App) quickSwitchActionButton(button ui.Element, label, reason string, focus *string, key string, start func()) ui.Element {
+// the switch, reason (when set) blocks it and is its help, note (when set)
+// adds the conversations the switch may stop, and activation runs start. The
+// Overview row and the account table share it.
+func (a *App) quickSwitchActionButton(button ui.Element, label, reason, note string, focus *string, key string, start func()) ui.Element {
 	button.Disabled(reason != "").FocusBind(focus, key).HandleInput(ignoreRepeatedActivation).OnClick(start)
-	if reason != "" {
-		return button.Description(reason).Tooltip(a.joinParts(label, reason))
+	help := []string{reason, note}
+	help = slices.DeleteFunc(help, func(part string) bool { return part == "" })
+	if len(help) > 0 {
+		return button.Description(a.joinParts(help...)).Tooltip(a.joinParts(append([]string{label}, help...)...))
 	}
 	return button.Tooltip(label)
 }

@@ -681,6 +681,9 @@ type cmdError struct {
 	relogin      []string
 	// accountChoice is what a kae use refused for (accountChoiceError).
 	accountChoice *claudeAccountChoice
+	// resumeChoice is what a Claude resume refused for
+	// (checkResumeAccountChoice).
+	resumeChoice *claudeResumeChoice
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -754,6 +757,9 @@ type errorReport struct {
 	Conflicts      []reloginSettingsConflict `json:"conflicts,omitempty"`
 	ReloginCommand []string                  `json:"relogin_command,omitempty"`
 	AccountChoice  *claudeAccountChoice      `json:"account_choice,omitempty"`
+	// ResumeAccountChoice is the resume preview's account_choice of a refused
+	// Claude resume.
+	ResumeAccountChoice *claudeResumeChoice `json:"resume_account_choice,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -774,27 +780,30 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		var conflicts []reloginSettingsConflict
 		var relogin []string
 		var choice *claudeAccountChoice
+		var resumeChoice *claudeResumeChoice
 		if isClassified {
 			reason = classified.reason
 			startup = classified.codexStartup
 			conflicts = classified.conflicts
 			relogin = classified.relogin
 			choice = classified.accountChoice
+			resumeChoice = classified.resumeChoice
 		}
 		if reason == "" && exit == constants.ExitLockBusy {
 			reason = opts.lockBusyReason
 		}
 		encodeJSON(errorReport{
-			SchemaVersion:  constants.SchemaVersion,
-			OK:             false,
-			ErrorCode:      constants.ErrorCode(exit),
-			Message:        err.Error(),
-			Reason:         reason,
-			PreservationID: preservationID,
-			CodexStartup:   startup,
-			Conflicts:      conflicts,
-			ReloginCommand: relogin,
-			AccountChoice:  choice,
+			SchemaVersion:       constants.SchemaVersion,
+			OK:                  false,
+			ErrorCode:           constants.ErrorCode(exit),
+			Message:             err.Error(),
+			Reason:              reason,
+			PreservationID:      preservationID,
+			CodexStartup:        startup,
+			Conflicts:           conflicts,
+			ReloginCommand:      relogin,
+			AccountChoice:       choice,
+			ResumeAccountChoice: resumeChoice,
 		})
 		return exit
 	}
@@ -802,6 +811,9 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 	if isClassified {
 		printReloginConflictHints(os.Stderr, classified.account, classified.conflicts)
 		printAccountChoiceHints(os.Stderr, classified.accountChoice)
+		if rc := classified.resumeChoice; rc != nil {
+			printAccountChoiceHints(os.Stderr, &claudeAccountChoice{Pairs: rc.Pairs, ApproveCommand: rc.ApproveCommand})
+		}
 	}
 	if preservationID != "" {
 		infof("Restore the previous shared-config login with: kae preservation restore %s", preservationID)
@@ -830,12 +842,16 @@ type commonOpts struct {
 	// (codex)**). Both are false for every other command.
 	NoRestart    bool
 	ResidentHook bool
-	// Force carries kae use --force and CheckConversations marks a kae use
-	// run, the only one checkClaudeAccountChoice checks.
+	// Force carries kae use --force and kae run --resume --force;
+	// CheckConversations marks a kae use run, the only one
+	// checkClaudeAccountChoice checks.
 	Force              bool
 	CheckConversations bool
 	RunNoPrompt        bool
 	RunExec            bool
+	// RunResume is the conversation ID of the short form kae run --resume
+	// <uuid> claude <account>, the only launch checkResumeAccountChoice checks.
+	RunResume string
 	// RunManagedLogin carries kae run -i --managed-login: the Claude child reads
 	// the account's selected managed login instead of the account store.
 	RunManagedLogin  bool

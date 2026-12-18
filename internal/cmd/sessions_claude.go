@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -103,12 +104,66 @@ func runClaudeSessions(app *App, jsonOutput bool) int {
 	report.Sessions, adoptions = claudeSessionRows(records, registry.Sessions, adopt)
 	if receipt != nil {
 		report.Adoption = summaryOf(receipt.Account, receipt.SwitchedAt, adoptions)
+		app.markClaudeAccountChoice(context.Background(), report.Sessions, registry.Sessions)
 	}
 	if jsonOutput {
 		return encodeJSON(report)
 	}
 	printClaudeSessions(report)
 	return constants.ExitOK
+}
+
+// markClaudeAccountChoice adds the reason account_choice to each pending row
+// whose running session may be stopped at Claude's account choice under the
+// live login (docs/CLI.md § Session adoption after a switch). It judges as the
+// check before a switch does, for those sessions only; what it cannot judge
+// adds nothing.
+func (app *App) markClaudeAccountChoice(ctx context.Context, rows []claudeSessionRow, running []claudeadapter.RegistrySession) {
+	pending := map[string]bool{}
+	for _, row := range rows {
+		if row.Adoption != nil && row.Adoption.State == constants.AdoptionPending && row.Registry != nil {
+			pending[row.SessionID] = true
+		}
+	}
+	if len(pending) == 0 || !samePath((claudeadapter.Claude{}).UsageHome(app.realHomeEnv()), filepath.Join(app.Env.Home, ".claude")) {
+		return
+	}
+	var candidates []claudeadapter.RegistrySession
+	for _, s := range running {
+		if pending[s.SessionID] {
+			candidates = append(candidates, s)
+		}
+	}
+	sessions := app.realHomeClaudeSessions(candidates)
+	if len(sessions) == 0 {
+		return
+	}
+	spec, err := app.realHomeClaudeIdentitySpec(ctx)
+	if err != nil {
+		return
+	}
+	live, ok := claudeadapter.AccountPartyFromIdentity(claudeadapter.ParseOAuthAccountIdentity(claudeadapter.ReadOAuthIdentityArtifact(spec).Data))
+	if !ok {
+		return
+	}
+	owners := map[string]claudeadapter.AccountParty{}
+	for _, s := range sessions {
+		if owner, ok := app.claudeSessionOwner(s); ok && owner != live {
+			owners[s.SessionID] = owner
+		}
+	}
+	if len(owners) == 0 {
+		return
+	}
+	approvals := claudeadapter.ReadAccountMoveApprovals(spec.Target)
+	if !approvals.Known {
+		return
+	}
+	for i := range rows {
+		if owner, ok := owners[rows[i].SessionID]; ok && !approvals.Approved(claudeadapter.AccountMove{From: owner, To: live}) {
+			rows[i].Adoption.Reason = constants.AdoptionReasonAccountChoice
+		}
+	}
 }
 
 // claudeSessionRows joins the records (newest seen first) and the running
@@ -175,6 +230,17 @@ func printClaudeSessions(report claudeSessionsReport) {
 		fmt.Println()
 	}
 	printAdoptionSummary(report.Adoption)
+	held := 0
+	for _, row := range report.Sessions {
+		if row.Adoption != nil && row.Adoption.Reason == constants.AdoptionReasonAccountChoice {
+			held++
+		}
+	}
+	if held == 1 {
+		reportf("1 conversation waiting for the next request may be stopped at Claude's account choice; choose in that conversation's own screen")
+	} else if held > 1 {
+		reportf("%d conversations waiting for the next request may be stopped at Claude's account choice; choose in each conversation's own screen", held)
+	}
 	if report.Registry.Truncated {
 		reportf("session observation truncated")
 	}

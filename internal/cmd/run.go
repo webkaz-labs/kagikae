@@ -112,6 +112,9 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	if v.status {
 		return runCodexStatusArgs(ctx, opts, v, runMode, positionals, childCmd, newApp)
 	}
+	if v.force && v.resume == nil {
+		return finish(opts, runForceUsageError())
+	}
 	if v.pid != nil || v.thread != nil {
 		return finish(opts, errf(constants.ExitUsage, "run --pid and --thread require --connection-status").withReason(constants.RunReasonUnsupportedOption))
 	}
@@ -130,6 +133,11 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 			return finish(opts, err)
 		}
 		runMode, childCmd = runModeSharedConfig, resumeChild
+		if resumeChild[0] == constants.ToolClaude {
+			opts.RunResume = resumeChild[len(resumeChild)-1]
+		} else if v.force {
+			return finish(opts, runForceUsageError())
+		}
 	} else if !ok {
 		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --resume <uuid> <claude|codex> <account> | run --relink-shared-config [--dry-run] claude <account>")
 	}
@@ -139,7 +147,12 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	}
 	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
 	opts.RunManagedLogin = v.managedLogin
+	opts.Force = v.force
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
+}
+
+func runForceUsageError() *cmdError {
+	return errf(constants.ExitUsage, "run --force requires --resume with a Claude account").withReason(constants.RunReasonUnsupportedOption)
 }
 
 const managedLoginUsage = "run --managed-login requires -i and an explicit Claude account"
@@ -268,7 +281,7 @@ func runCodexStatusArgs(ctx context.Context, opts commonOpts, v runFlagValues, r
 		tool, err := resolveToolArg(positionals[0])
 		validAccount = err == nil && tool == constants.ToolCodex
 	}
-	launchOptions := v.profile != "" || runMode != runModeDefault || v.noPrompt || v.replace || v.terminalLocal || v.resume != nil || len(v.passEnv) > 0 || opts.DryRun
+	launchOptions := v.profile != "" || runMode != runModeDefault || v.noPrompt || v.replace || v.terminalLocal || v.force || v.resume != nil || len(v.passEnv) > 0 || opts.DryRun
 	if !validAccount || launchOptions || childCmd != nil {
 		return finish(opts, errf(constants.ExitUsage, "run --connection-status requires codex <account> and accepts no launch options or child command").withReason(constants.RunReasonUnsupportedOption))
 	}
@@ -460,6 +473,11 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if len(childCmd) == 0 {
 		childCmd, err = defaultChildCmd(targets, profileName)
 		if err != nil {
+			return finish(opts, err)
+		}
+	}
+	if claudeSharedConfig && opts.RunResume != "" {
+		if err := app.checkResumeAccountChoice(ctx, opts, targets[0].Account, opts.RunResume); err != nil {
 			return finish(opts, err)
 		}
 	}

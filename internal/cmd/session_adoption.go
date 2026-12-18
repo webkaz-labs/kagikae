@@ -379,6 +379,9 @@ func codexTurnsOf(turns []codex.SessionTurn) []sessionadoption.Turn {
 func adoptionRowText(row *sessionadoption.Row) string {
 	switch row.State {
 	case constants.AdoptionPending:
+		if row.Reason == constants.AdoptionReasonAccountChoice {
+			return l10n.Sprintf("new login: waiting for the next request; may be stopped at Claude's account choice")
+		}
 		return l10n.Sprintf("new login: waiting for the next request")
 	case constants.AdoptionAdopted:
 		return l10n.Sprintf("new login: used by a later request")

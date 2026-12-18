@@ -1542,6 +1542,24 @@ it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding
    write: the explicit `kae approve claude` (with `--dry-run` and `--json`),
    and the confirmation of `kae use claude <account>`, which offers the pair
    that switch is about to cross.
+9. **Approved (2026-12-18):** the stop counts of the candidates of `kae use` are
+   seen in `kae ls` and `kae use --dry-run`; Tab completion does not show them
+   and does not change.
+10. **Approved (2026-12-18):** the short form `kae run --resume <id> claude
+    <account>` stops before launching when the resume may stop at the account
+    choice (exit `10`, the count and the `kae approve claude` command), and
+    `--force` resumes anyway; an answer kae cannot judge warns and resumes. For a
+    pair in one organization it asks once whether to write the approval, with the
+    write of `kae approve claude`, except under `--no-prompt`, `--exec`,
+    `--json` or without a terminal, where it stops without asking; a pair across
+    organizations is never asked and only names the command with
+    `--cross-organization`.
+11. **Approved (2026-12-18):** a conversation that may be stopped at the account
+    choice after a switch keeps its "waiting for the next request" state, with
+    that possibility shown as its reason, in the CLI (`kae sessions claude`) and
+    in Desktop.
+12. **Approved (2026-12-18):** the Native global switch candidates show the
+    same per-candidate count as the other places of approval 3.
 
 ### Approval — Codex conversations left on the previous account (2026-12-16)
 

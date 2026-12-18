@@ -317,7 +317,6 @@ func (a *App) Close() {
 		<-action.done
 	}
 	a.projectAccountReturn = nil
-	a.cancelCompanionsRead()
 	a.DismissClaudeSessionSnapshot()
 	a.CloseOverview()
 	a.stopChatGPT()

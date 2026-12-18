@@ -183,11 +183,12 @@ func TestCompanionsPageShowsSourcesAndOverrides(t *testing.T) {
 }
 
 // The committer gets its own line only when it reads differently from the
-// author; a value from another file alone does not count.
+// author; a value from another file, or a bound value equal to the value in
+// effect, alone does not count.
 func TestCompanionsCommitterOnlyWhenShownDifferently(t *testing.T) {
 	report := `{"schema_version":1,"bound_directories":[
 {"directory":"/home/you/code/main-app","profile":"main","mise":"applied","git":{"state":"read",
- "author":{"name":{"value":"main","source":"other","file":"/home/you/work.gitconfig"},"email":{"value":"you@example.com","source":"other","file":"/home/you/work.gitconfig"}},
+ "author":{"name":{"value":"main","source":"other","file":"/home/you/work.gitconfig"},"email":{"value":"you@example.com","source":"other","file":"/home/you/work.gitconfig","bound":"you@example.com"}},
  "committer":{"name":{"value":"main","source":"other","file":"/home/you/.gitconfig"},"email":{"value":"you@example.com","source":"other","file":"/home/you/.gitconfig"}}},
  "gh":{"login":{"source":"unset"}}}]}`
 	a, published, _ := companionsApp(t, func() (runner.ReadResult, error) {

@@ -451,6 +451,26 @@ func TestAccountChoiceRefusalInJapanese(t *testing.T) {
 	}
 }
 
+// kae use --dry-run is where a person sees the count of the account they would
+// switch to (Tab completion shows none): a warning with the approval command,
+// exit 0 and nothing written.
+func TestUseDryRunShowsTheTargetsStopCount(t *testing.T) {
+	app, configFile := choiceApp(t, choiceSession{owner: "main"})
+	before := choiceState(t, app, configFile)
+	code, out, stderr := captureBoth(t, func() int {
+		return runSwitch(context.Background(), app, commonOpts{Format: formatText, DryRun: true}, constants.ToolClaude, "side")
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	assertChoicePrivate(t, out+stderr)
+	if !strings.Contains(out, "warning: 1 open Claude conversation may stop at Claude's account choice after this switch") ||
+		!strings.Contains(out, "kae approve claude --cross-organization") {
+		t.Errorf("stdout: %s\nstderr: %s", out, stderr)
+	}
+	if choiceState(t, app, configFile) != before {
+		t.Error("the dry run wrote")
+	}
+}
+
 func TestUseParsesForce(t *testing.T) {
 	if opts, _, ok := parseUseFlags([]string{"--force"}); !ok || !opts.Force {
 		t.Fatal("--force is not carried")

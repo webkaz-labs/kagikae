@@ -1534,7 +1534,11 @@ preview reports as `account_choice` (below). The explicit child form
 - `--force` resumes anyway and warns that the conversation may stop. It is
   accepted only with `--resume` and a Claude account; otherwise it is a usage
   error (`unsupported_option`). `--dry-run` with it reports as without it.
-- A `stop` of `unknown` warns and resumes; `none` says nothing.
+- A `stop` of `unknown` warns and launches; `none` says nothing.
+
+The check comes before the launch verifies the account's saved login, so a
+launch it lets through, and an approval written at its question, can still end
+in that verification's refusal.
 
 Add `--dry-run --json` to inspect the resume target and route from a registered
 account's snapshot metadata and saved identity without opening the provider, reading
@@ -1578,7 +1582,8 @@ lookup. `present` does not prove that the client can open the record.
 The approvals are those of the account's private configuration after the launch
 inherits the real home's, computed without writing it. Human output says when the
 stop is `possible`, and then whether the pair crosses organizations, or
-`unknown`. The answer changes no exit code.
+`unknown`. The preview's answer changes no exit code; the launch uses it
+(**The check before a Claude resume**).
 Terminal compatibility and launch permissions are checked separately when
 launching.
 

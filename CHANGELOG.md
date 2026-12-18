@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- The menu-bar app shows, on each Claude row that offers a global switch, how
-  many open conversations that switch may stop at Claude's account choice: a
-  warning line in Overview and the count in the switch action's description, in
-  Overview and in the account table.
+- The menu-bar app shows, on each Claude row that offers a shared global
+  switch, how many open conversations that switch may stop at Claude's account
+  choice: a short warning line in Overview and the full sentence in the row's
+  and the switch action's description, in Overview and in the account table.
 - After a shared Claude switch, `kae sessions claude` adds `reason:
   account_choice` to a `pending` row whose conversation may be stopped at
   Claude's account choice, judged as the check before `kae use` judges it, and
@@ -20,7 +20,7 @@
   pair in one organization is offered once with the write of `kae approve
   claude`; `--no-prompt`, `--exec`, `--json` and no terminal stop without
   asking. The new `--force` resumes anyway; an answer kae cannot judge warns
-  and resumes. The explicit form `kae run claude <account> -- claude --resume`
+  and launches. The explicit form `kae run claude <account> -- claude --resume`
   is not checked.
 - `kae app open codex <account>` opens the ChatGPT app with another saved codex
   account beside the shared one (macOS). The app gets a copy of the saved login

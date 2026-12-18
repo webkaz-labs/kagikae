@@ -37,7 +37,7 @@ kae pin --dry-run [-s|-i] <profile>  # preview a first binding of this directory
 kae pin --json --expect-plan <digest> [-s|-i] <profile>  # apply a reviewed first binding
 kae pin [...] --no-link              # leave no ./.config/<tool> store links here
                                      # (and remove the ones kae made)
-kae unpin [--purge]                  # delete the kae-owned mise fragment
+kae unpin [--purge] [--json]         # delete the kae-owned mise fragment
                                      # --purge: also delete this directory's
                                      # per-directory keychain credentials
 kae uninstall [--dry-run] [--yes] [--dir <path> ...] # remove owned integrations, then an owned direct binary
@@ -2990,7 +2990,8 @@ how to bind one tool there: create a profile with
 the alias. `kae unpin` deletes the kae-owned fragment and
 also strips a pre-v0.7.2 kagikae marker block from `mise.toml` (so `kae unpin &&
 kae pin` migrates cleanly), leaving the user's own `mise.toml` content and any
-isolation directories (with their login state) intact.
+isolation directories (with their login state) intact. With `--json` it prints the
+report in § `kae unpin --json` instead of the lines above.
 
 `kae pin --dry-run <tool> <account>` previews a re-bind in the directory where
 the command runs. The directory itself must already bind that tool. A binding
@@ -6438,7 +6439,15 @@ matching the per-tool accounts; it is `null` when neither resolves. `pinned`
 is `null` outside bound directories; inside one it reflects the exported
 `KAE_PROFILE` and the environment inferred from where the tools' env vars point
 (`shared`, `isolated`, `tree`, `sync` for a global isolated home, or `auth`
-when only the profile is exported). The bound
+when only the profile is exported). It is read from the environment the command
+runs in, not from the directory's fragment, because that environment is what the
+tools started from the same shell use: in a bound directory whose fragment mise has
+not applied — mise not activated, the config not yet trusted with `mise trust`, or
+a shell that has not re-entered the directory since `kae pin` — `KAE_PROFILE` is
+unset, `pinned` is `null` and the tools show their global accounts. `kae ls pin`
+lists the bindings whatever the shell exports, and marks the current directory
+(§ `kae ls --pins --json`).
+The bound
 account shown for each tool is the real per-tool account (resolved from the
 isolated path or the recorded shared-dir account), never a stale profile label.
 `profiles` lists every defined profile (name ascending) with its mapping and an
@@ -7375,6 +7384,30 @@ cannot tell whether the directory is bound. All three set `ok: false`, include
 profile and mode are included once established. After `indeterminate`, a missing
 or an unreadable report, read `kae ls pin --json` for the exact directory before
 offering a retry.
+
+### `kae unpin --json`
+
+<!-- schema: #/$defs/unpin_report -->
+```json
+{
+  "schema_version": 1,
+  "ok": true,
+  "directory": "/home/you/code/side-project",
+  "fragment_removed": true,
+  "legacy_block_removed": false,
+  "store_links_removed": [".config/claude", ".config/codex"],
+  "credentials_removed": 0
+}
+```
+
+`directory` is the absolute working directory, absent when it cannot be resolved
+(§ Working directory). `fragment_removed` and `legacy_block_removed` say which of
+the kae-owned fragment and the pre-v0.7.2 block in `.mise.toml` were removed; at
+least one is `true`, since a directory with neither is the `not_found` error.
+`store_links_removed` lists kae's store links taken out of the directory, relative
+to it, and is `[]` when there were none. `credentials_removed` counts the
+credentials `--purge` deleted and is `0` without it. Kept credentials and the
+other warnings stay on stderr and do not change the exit code.
 
 ### `kae ls --pins --json`
 

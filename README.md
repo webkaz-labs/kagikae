@@ -358,9 +358,10 @@ cd ../main-app-review && kae pin side   # this worktree only
 kae ls --pins                           # every bound directory, from anywhere
 ```
 
-`kae status` answers for the directory you are standing in; `kae ls --pins` (or
-`kae ls pin`) is the view across all of them (directory, profile, mode, bound
-account per tool, and a `*` on the current one). It lists what is bound **now**: a
+`kae status` answers for the directory you are standing in, as mise has applied
+its binding to your shell (after `mise trust`); `kae ls --pins` (or `kae ls pin`)
+is the view across all of them (directory, profile, mode, bound account per tool,
+and a `*` on the current one). It lists what is bound **now**: a
 directory you unpinned keeps its store so a re-pin restores its sessions, but it
 is not a binding and is not listed.
 
@@ -622,7 +623,7 @@ that come from separate readings.
 | `kae use <profile\|tool account>` (`kae u`) | Switch globally (`-i` isolated; automatic hooks use `--auto --quiet`). |
 | `kae approve claude [--dry-run]` | Write account-move approvals for registered Claude accounts in the same organization, in the form Claude Code records (`--cross-organization` adds pairs across organizations). For a pair in one organization they let an open conversation continue after a global switch without Claude's account choice; pairs across organizations are not yet verified. `kae use claude <account>` offers the pairs it lacks on a terminal, and a `kae use` stops before switching when an open conversation may stop at that choice (`--force` switches anyway). `kae ls` shows how many may stop for each account. |
 | `kae pin [<profile>]` (`kae p`) | Bind the current directory (`-i` isolated, `-t` tree). |
-| `kae unpin [--purge]` | Remove the directory binding. `--purge` also deletes this directory's per-directory keychain credentials, harvesting each into its account snapshot first and keeping any it could not (sessions and settings are kept). One copy it deletes without keeping: one whose account no longer exists, because there is no snapshot to keep it in — it says so, and [docs/CLI.md](docs/CLI.md) § kae pin says why. |
+| `kae unpin [--purge] [--json]` | Remove the directory binding. `--purge` also deletes this directory's per-directory keychain credentials, harvesting each into its account snapshot first and keeping any it could not (sessions and settings are kept). One copy it deletes without keeping: one whose account no longer exists, because there is no snapshot to keep it in — it says so, and [docs/CLI.md](docs/CLI.md) § kae pin says why. |
 | `kae relogin [<tool>]` | Refresh the verified Codex shared-config launch when the tool is omitted or is `codex`. Otherwise, renew the directory's bound login if present and capture it into the account snapshot, or renew the active global login and keep it live. See [relogin semantics](docs/CLI.md#kae-relogin-semantics) for target selection and preservation. |
 | `kae run <tool> <account> [-- <cmd>]` (`kae r`) | Run one process under an account (`-s`/`-i`/`--env`). |
 | `kae add <tool> [<account>]` | Register an account (login flow, or `--no-login`). `--restore` puts the previously live login back after capturing, so `<account>` is not made live. |

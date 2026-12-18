@@ -58,7 +58,8 @@ stage 3 of the docs scan, filed below.
    (`d8d6e92f`).
    Claude's conversation binding under the
    [2026-12-14 approval](#approval--claude-conversation-account-binding-2026-12-14)
-   is implemented in the CLI and Native. `kae approve claude` writes the approvals and
+   is implemented in the CLI and Native.
+   `kae approve claude` writes the approvals and
    `kae use claude <account>` offers those it lacks inside one organization on a
    terminal; a shared-config run inherits the real home's approvals at launch. A shared
    `kae use` stops before it switches when an open conversation may stop at the

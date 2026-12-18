@@ -77,12 +77,12 @@ func warningCases() []warningCase {
 		{
 			name: "a message value that is not a failure",
 			run: func(t *testing.T) {
-				warnMessage(staleProfileBindingMessage("~/code/side-project", "side"))
+				warnMessage(staleProfileBindingMessage("~/code/side-project", "side", "kae pin -i <profile>"))
 			},
 			en: "kae: warning: ~/code/side-project is still bound to profile side, which no longer exists; " +
-				"to re-bind it, run: cd ~/code/side-project && kae pin <profile>\n",
+				"to re-bind it, run: cd ~/code/side-project && kae pin -i <profile>\n",
 			ja: "kae: warning: ~/code/side-project は、もう存在しないプロファイル side に固定されたままです。" +
-				"固定し直すには cd ~/code/side-project && kae pin <profile> を実行してください。\n",
+				"固定し直すには cd ~/code/side-project && kae pin -i <profile> を実行してください。\n",
 		},
 		{
 			name: "a warning that also reaches JSON is a value and renders English when the catalog lacks it",

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -60,11 +61,35 @@ type profileReport struct {
 	// default, or unset of the default's last mapping).
 	ClearedDefault bool `json:"cleared_default,omitempty"`
 	// BoundDirectories are the bound directories whose fragment records this
-	// profile. No edit here rewrites them (docs/CLI.md § kae profile Semantics).
-	BoundDirectories []string `json:"bound_directories,omitempty"`
+	// profile, with the mode each was bound in. No edit here rewrites them
+	// (docs/CLI.md § kae profile Semantics).
+	BoundDirectories []profileBoundDirectory `json:"bound_directories,omitempty"`
 	// BoundDirectoriesIncomplete: a breadcrumb or fragment could not be read,
 	// so BoundDirectories may miss a directory.
 	BoundDirectoriesIncomplete bool `json:"bound_directories_incomplete,omitempty"`
+	// RemovedProfile: the edit deletes the profile (rm, or unset of its last
+	// mapping), so the bound directories stay bound to a missing profile.
+	RemovedProfile bool `json:"removed_profile,omitempty"`
+	// RemovedCompanions are the companion bindings deleted with the profile.
+	RemovedCompanions []string `json:"removed_companions,omitempty"`
+}
+
+// profileBoundDirectory is one bound directory that records the profile.
+type profileBoundDirectory struct {
+	Directory string            `json:"directory"`
+	Mode      constants.PinMode `json:"mode,omitempty"`
+}
+
+// pinAgain is the kae pin that re-binds dir's directory to profile in the mode
+// it was bound in; the plain command would bind it shared.
+func (dir profileBoundDirectory) pinAgain(profile string) string {
+	return strings.Join(slices.DeleteFunc([]string{"kae pin", pinModeFlag(string(dir.Mode)), profile},
+		func(s string) bool { return s == "" }), " ")
+}
+
+// removedCompanions are profile's companion ids in name order.
+func removedCompanions(profile config.Profile) []string {
+	return slices.Sorted(maps.Keys(profile.Companions))
 }
 
 // recordBindings fills the report's bound directories for profile name. It
@@ -80,21 +105,30 @@ func (app *App) recordBindings(report *profileReport, name string) {
 			continue
 		}
 		if exists && info.Profile == name {
-			report.BoundDirectories = append(report.BoundDirectories, pin.Dir)
+			report.BoundDirectories = append(report.BoundDirectories,
+				profileBoundDirectory{Directory: pin.Dir, Mode: reportedPinMode(info.Mode)})
 		}
 	}
-	sort.Strings(report.BoundDirectories)
+	slices.SortFunc(report.BoundDirectories, func(a, b profileBoundDirectory) int { return strings.Compare(a.Directory, b.Directory) })
 }
 
 // printProfileBindings follows a save, set, unset or rm report line with the
-// bound directories the edit leaves as they are.
+// bound directories the edit leaves as they are. After a real removal the
+// stderr warnings of warnRemovedProfileBindings name them instead.
 func printProfileBindings(r *profileReport) {
 	for _, dir := range r.BoundDirectories {
 		switch {
-		case r.Action != "rm":
-			reportf("  %s keeps the accounts it was bound with until you run there: kae pin %s", dir, r.Profile)
+		case !r.RemovedProfile:
+			reportf("  %s keeps the accounts it was bound with until you run there: %s", dir.Directory, dir.pinAgain(r.Profile))
 		case r.DryRun:
-			reportf("  %s would stay bound to the removed profile; to re-bind it, run there: kae pin <profile>", dir)
+			reportf("  %s would stay bound to the removed profile; to re-bind it, run there: %s", dir.Directory, dir.pinAgain("<profile>"))
+		}
+	}
+	if len(r.RemovedCompanions) > 0 {
+		if r.DryRun {
+			reportf("  its companion settings would be removed too: %s", strings.Join(r.RemovedCompanions, ", "))
+		} else {
+			reportf("  its companion settings were removed too: %s", strings.Join(r.RemovedCompanions, ", "))
 		}
 	}
 	if r.BoundDirectoriesIncomplete {
@@ -361,7 +395,10 @@ func buildProfileUnset(_ context.Context, app *App, opts commonOpts, name, tool 
 	report := &profileReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Action: "unset", Profile: name, Accounts: map[string]string{tool: profile.Accounts[tool]},
-		ClearedDefault: clearsDefault,
+		ClearedDefault: clearsDefault, RemovedProfile: lastMapping,
+	}
+	if lastMapping {
+		report.RemovedCompanions = removedCompanions(profile)
 	}
 	app.recordBindings(report, name)
 	if opts.DryRun {
@@ -379,7 +416,19 @@ func buildProfileUnset(_ context.Context, app *App, opts commonOpts, name, tool 
 	}); err != nil {
 		return nil, err
 	}
+	warnRemovedProfileBindings(report)
 	return report, nil
+}
+
+// warnRemovedProfileBindings warns once per bound directory a real removal of
+// the report's profile left bound to it.
+func warnRemovedProfileBindings(r *profileReport) {
+	if !r.RemovedProfile || r.DryRun {
+		return
+	}
+	for _, dir := range r.BoundDirectories {
+		warnMessage(staleProfileBindingMessage(dir.Directory, r.Profile, dir.pinAgain("<profile>")))
+	}
 }
 
 func printProfileSet(r *profileReport) {
@@ -436,7 +485,8 @@ func buildProfileRm(_ context.Context, app *App, opts commonOpts, name string, f
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := cfg.Profiles[name]; !ok {
+	profile, ok := cfg.Profiles[name]
+	if !ok {
 		return nil, errf(constants.ExitNotFound, "profile %q is not defined", name)
 	}
 	clearsDefault := cfg.DefaultProfile == name
@@ -447,6 +497,7 @@ func buildProfileRm(_ context.Context, app *App, opts commonOpts, name string, f
 	report := &profileReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Action: "rm", Profile: name, ClearedDefault: clearsDefault,
+		RemovedProfile: true, RemovedCompanions: removedCompanions(profile),
 	}
 	app.recordBindings(report, name)
 	if opts.DryRun {
@@ -460,12 +511,7 @@ func buildProfileRm(_ context.Context, app *App, opts commonOpts, name string, f
 	}); err != nil {
 		return nil, err
 	}
-	app.warnPinnedDirs(
-		func(info fragmentInfo) bool { return info.Profile == name },
-		func(dir string) message {
-			return staleProfileBindingMessage(dir, name)
-		},
-	)
+	warnRemovedProfileBindings(report)
 	return report, nil
 }
 

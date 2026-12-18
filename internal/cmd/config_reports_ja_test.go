@@ -133,20 +133,25 @@ func configReportCases() []useReportCase {
 			run: stdout(func() {
 				printProfileSet(&profileReport{
 					Action: "set", Profile: "main", Accounts: map[string]string{"claude": "side"},
-					BoundDirectories: []string{"~/code/side-project"}, BoundDirectoriesIncomplete: true,
+					BoundDirectories:           []profileBoundDirectory{{Directory: "~/code/side-project", Mode: "isolated"}},
+					BoundDirectoriesIncomplete: true,
 				})
 			}),
 			en: "Set claude = side in profile main\n" +
-				"  ~/code/side-project keeps the accounts it was bound with until you run there: kae pin main\n" +
+				"  ~/code/side-project keeps the accounts it was bound with until you run there: kae pin -i main\n" +
 				"  some bound directories could not be read, so this list may be incomplete\n",
 			ja: "プロファイル main に claude = side を設定しました\n" +
-				"  ~/code/side-project は固定したときのアカウントのままです。変えるにはそこで kae pin main を実行してください\n" +
+				"  ~/code/side-project は固定したときのアカウントのままです。変えるにはそこで kae pin -i main を実行してください\n" +
 				"  固定したディレクトリの一部を読めなかったため、この一覧は不完全な場合があります\n",
 		},
 		{
 			name: "profile rm, default and bound directory",
 			run: stdout(func() {
-				r := profileReport{Action: "rm", Profile: "main", ClearedDefault: true, BoundDirectories: []string{"~/code/side-project"}}
+				r := profileReport{
+					Action: "rm", Profile: "main", ClearedDefault: true, RemovedProfile: true,
+					BoundDirectories:  []profileBoundDirectory{{Directory: "~/code/side-project", Mode: "shared"}},
+					RemovedCompanions: []string{"gh", "git"},
+				}
 				dry := r
 				dry.DryRun = true
 				printProfileRm(&dry)
@@ -154,12 +159,14 @@ func configReportCases() []useReportCase {
 			}),
 			en: "Would remove profile main\n" +
 				"  ~/code/side-project would stay bound to the removed profile; to re-bind it, run there: kae pin <profile>\n" +
+				"  its companion settings would be removed too: gh, git\n" +
 				"  default_profile would be cleared\n" +
-				"Removed profile main\n  default_profile cleared\n",
+				"Removed profile main\n  its companion settings were removed too: gh, git\n  default_profile cleared\n",
 			ja: "プロファイル main を削除する予定です\n" +
 				"  ~/code/side-project は削除したプロファイルに固定されたままになります。固定し直すにはそこで kae pin <profile> を実行してください\n" +
+				"  周辺ツールの設定も削除する予定です: gh, git\n" +
 				"  default_profile を解除する予定です\n" +
-				"プロファイル main を削除しました\n  default_profile を解除しました\n",
+				"プロファイル main を削除しました\n  周辺ツールの設定も削除しました: gh, git\n  default_profile を解除しました\n",
 		},
 		{
 			name: "profile list, empty",

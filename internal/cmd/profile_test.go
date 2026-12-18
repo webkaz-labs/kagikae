@@ -262,13 +262,16 @@ func TestProfileEditsNameTheBoundDirectoriesTheyLeave(t *testing.T) {
 	ctx := context.Background()
 	captureClaude(t, app, "side", sideToken)
 	writeConfigFile(t, app, "version = 1\ndefault_profile = \"main\"\n"+
-		"[profiles.main.accounts]\nclaude = \"main\"\n[profiles.side.accounts]\nclaude = \"side\"\n")
+		"[profiles.main.accounts]\nclaude = \"main\"\n[profiles.main.companions.git]\nemail = \"you@example.com\"\n"+
+		"[profiles.side.accounts]\nclaude = \"side\"\n")
 	dir := pinHere(t, app, modeShared)
+	other := pinHere(t, app, modeIsolated)
 	fragmentPath := filepath.Join(dir, ".config", "mise", "conf.d", "kagikae.toml")
 	fragment := readFile(t, fragmentPath)
 	dry := commonOpts{Format: formatJSON, DryRun: true}
 	real := commonOpts{Format: formatJSON}
-	want := []string{dir}
+	want := []profileBoundDirectory{{Directory: dir, Mode: modeShared}, {Directory: other, Mode: modeIsolated}}
+	slices.SortFunc(want, func(a, b profileBoundDirectory) int { return strings.Compare(a.Directory, b.Directory) })
 
 	for _, tc := range []struct {
 		name  string
@@ -287,9 +290,17 @@ func TestProfileEditsNameTheBoundDirectoriesTheyLeave(t *testing.T) {
 		if !slices.Equal(report.BoundDirectories, want) || report.BoundDirectoriesIncomplete {
 			t.Fatalf("%s --dry-run named %v (incomplete %v), want %v", tc.name, report.BoundDirectories, report.BoundDirectoriesIncomplete, want)
 		}
-		if got := report.ClearedDefault; got != (tc.name == "rm") {
-			t.Fatalf("%s --dry-run cleared_default = %v", tc.name, got)
+		removes := tc.name == "rm"
+		if report.ClearedDefault != removes || report.RemovedProfile != removes {
+			t.Fatalf("%s --dry-run cleared_default = %v, removed_profile = %v", tc.name, report.ClearedDefault, report.RemovedProfile)
 		}
+		if wantCompanions := map[bool][]string{true: {"git"}}[removes]; !slices.Equal(report.RemovedCompanions, wantCompanions) {
+			t.Fatalf("%s --dry-run removed_companions = %v", tc.name, report.RemovedCompanions)
+		}
+	}
+	// The plain kae pin would re-bind the isolated directory shared.
+	if got := (profileBoundDirectory{Directory: other, Mode: modeIsolated}).pinAgain("main"); got != "kae pin -i main" {
+		t.Fatalf("re-pin command %q", got)
 	}
 	if report, err := buildProfileSet(ctx, app, dry, "side", "claude", "side"); err != nil || len(report.BoundDirectories) != 0 {
 		t.Fatalf("a profile no directory records named %v (%v)", report, err)
@@ -302,9 +313,15 @@ func TestProfileEditsNameTheBoundDirectoriesTheyLeave(t *testing.T) {
 	if got := readFile(t, fragmentPath); got != fragment {
 		t.Fatalf("a profile edit rewrote the bound directory's fragment:\n%s\nwas\n%s", got, fragment)
 	}
-	report, err = buildProfileRm(ctx, app, real, "main", true)
+	_, warnings := captureStderr(t, func() int {
+		report, err = buildProfileRm(ctx, app, real, "main", true)
+		return 0
+	})
 	if err != nil || !report.ClearedDefault || !slices.Equal(report.BoundDirectories, want) {
 		t.Fatalf("rm --force reported %+v (%v)", report, err)
+	}
+	if !strings.Contains(warnings, "cd "+other+" && kae pin -i <profile>") || !strings.Contains(warnings, "cd "+dir+" && kae pin <profile>") {
+		t.Fatalf("rm did not warn per directory with its mode:\n%s", warnings)
 	}
 	if got := readFile(t, fragmentPath); got != fragment {
 		t.Fatal("removing the profile rewrote the bound directory's fragment")
@@ -319,6 +336,23 @@ func TestProfileEditsNameTheBoundDirectoriesTheyLeave(t *testing.T) {
 	}
 }
 
+// TestProfileUnreadableFragmentMarksTheBindingsIncomplete: a bound directory
+// whose fragment cannot be read may record the profile, so the list says so.
+func TestProfileUnreadableFragmentMarksTheBindingsIncomplete(t *testing.T) {
+	app := overlayTestApp(t)
+	writeConfigFile(t, app, "version = 1\n[profiles.main.accounts]\nclaude = \"main\"\n")
+	dir := pinHere(t, app, modeShared)
+	fragmentPath := filepath.Join(dir, ".config", "mise", "conf.d", "kagikae.toml")
+	if err := os.Chmod(fragmentPath, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(fragmentPath, 0o600) })
+	report, err := buildProfileRm(context.Background(), app, commonOpts{Format: formatJSON, DryRun: true}, "main", false)
+	if err != nil || !report.BoundDirectoriesIncomplete || len(report.BoundDirectories) != 0 {
+		t.Fatalf("an unreadable fragment: %+v (%v)", report, err)
+	}
+}
+
 func TestProfileUnsetOfTheDefaultsLastMappingReportsTheClearedDefault(t *testing.T) {
 	app := testApp(t, nil)
 	writeConfigFile(t, app, "version = 1\ndefault_profile = \"dev\"\n[profiles.dev.accounts]\nclaude = \"main\"\ncodex = \"main\"\n")
@@ -326,8 +360,8 @@ func TestProfileUnsetOfTheDefaultsLastMappingReportsTheClearedDefault(t *testing
 	if report, err := buildProfileUnset(ctx, app, commonOpts{Format: formatJSON}, "dev", "codex"); err != nil || report.ClearedDefault {
 		t.Fatalf("unset of one of two mappings reported %+v (%v)", report, err)
 	}
-	if report, err := buildProfileUnset(ctx, app, commonOpts{Format: formatJSON}, "dev", "claude"); err != nil || !report.ClearedDefault {
-		t.Fatalf("unset of the last mapping did not report the cleared default: %+v (%v)", report, err)
+	if report, err := buildProfileUnset(ctx, app, commonOpts{Format: formatJSON}, "dev", "claude"); err != nil || !report.ClearedDefault || !report.RemovedProfile {
+		t.Fatalf("unset of the last mapping did not report the removed profile and cleared default: %+v (%v)", report, err)
 	}
 	if reloadConfig(t, app).DefaultProfile != "" {
 		t.Fatal("default_profile survived")

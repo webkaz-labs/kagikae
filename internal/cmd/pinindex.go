@@ -212,10 +212,11 @@ func staleAccountBindingMessage(dir, tool, accountName, replacement string) mess
 		dir, tool, accountName, dir, tool, replacement)
 }
 
-// staleProfileBindingMessage is the same warning for a bound directory whose profile no longer exists.
-func staleProfileBindingMessage(dir, profile string) message {
-	return msgf("%s is still bound to profile %s, which no longer exists; to re-bind it, run: cd %s && kae pin <profile>",
-		dir, profile, dir)
+// staleProfileBindingMessage is the same warning for a bound directory whose
+// profile no longer exists; pin is the kae pin that re-binds it in its mode.
+func staleProfileBindingMessage(dir, profile, pin string) message {
+	return msgf("%s is still bound to profile %s, which no longer exists; to re-bind it, run: cd %s && %s",
+		dir, profile, dir, pin)
 }
 
 // warnPinnedDirs prints one stderr warning per bound directory the caller's edit

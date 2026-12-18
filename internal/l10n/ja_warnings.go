@@ -256,7 +256,7 @@ var jaWarnings = map[string]string{
 	// pinindex.go.
 	"%s is still bound to %s/%s, which no longer exists; to re-bind it, run: cd %s && kae pin %s %s": "%s は、もう存在しない %s/%s に固定されたままです。固定し直すには cd %s && kae pin %s %s を実行してください。",
 
-	"%s is still bound to profile %s, which no longer exists; to re-bind it, run: cd %s && kae pin <profile>": "%s は、もう存在しないプロファイル %s に固定されたままです。固定し直すには cd %s && kae pin <profile> を実行してください。",
+	"%s is still bound to profile %s, which no longer exists; to re-bind it, run: cd %s && %s": "%s は、もう存在しないプロファイル %s に固定されたままです。固定し直すには cd %s && %s を実行してください。",
 
 	// place.go.
 	"%s is bound but its fragment could not be read (%v), so its binding is not applied here": "%s は固定されていますが、フラグメントを読み取れません（%v）。そのため、その固定の内容はここには適用されません。",

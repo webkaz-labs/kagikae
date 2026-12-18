@@ -2832,15 +2832,22 @@ the comment-preserving writer under the config lock and supports `--dry-run`:
 
 A profile edit never rewrites a bound directory. Its fragment keeps the accounts
 it was bound with and still exports `KAE_PROFILE=<name>`, so the edited mapping
-reaches that directory at its next `kae pin <name>`, or where bare `kae use`
-resolves the profile there. After `rm`, the directories stay bound to a profile
-that no longer exists. `save`, `set`, `unset` and `rm` say this per directory,
-and their JSON report (`profile_report`, the same with `--dry-run`) lists them:
+reaches that directory at its next `kae pin <name>` with the flag of its mode
+(`-i`, `-t`; without one `kae pin` binds shared), or where bare `kae use`
+resolves the profile there. When the edit removes the profile (`rm`, or `unset`
+of its last mapping), the directories stay bound to a profile that no longer
+exists, and the profile's companion bindings are deleted with it. `save`, `set`,
+`unset` and `rm` name each directory with the `kae pin` that re-binds it: on
+stdout, and after a real removal as a warning on stderr. Their JSON report
+(`profile_report`, the same with `--dry-run`) carries:
 
 - `bound_directories`: the bound directories whose fragment records the profile,
-  sorted.
+  sorted by `directory`, each with the `mode` it was bound in (absent when the
+  fragment records none kae writes).
 - `bound_directories_incomplete`: `true` when the bound-directory index or a
   fragment could not be read, so the list may miss one.
+- `removed_profile`: `true` when the edit deletes the profile.
+- `removed_companions`: the companion ids deleted with the profile, sorted.
 - `cleared_default`: `true` when the edit empties `default_profile` (`rm --force`
   of the default, or `unset` of the default's last mapping).
 
@@ -2859,7 +2866,8 @@ and their JSON report (`profile_report`, the same with `--dry-run`) lists them:
 <!-- schema: #/$defs/profile_report -->
 ```json
 {"schema_version": 1, "ok": true, "dry_run": true, "action": "rm", "profile": "main",
- "cleared_default": true, "bound_directories": ["/work/main-app"]}
+ "cleared_default": true, "removed_profile": true, "removed_companions": ["git"],
+ "bound_directories": [{"directory": "/work/main-app", "mode": "isolated"}]}
 ```
 
 ## kae pin and mise init Semantics

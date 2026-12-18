@@ -2705,11 +2705,35 @@
         "bound_directories": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/profile_bound_directory"
           }
         },
         "bound_directories_incomplete": {
           "type": "boolean"
+        },
+        "removed_profile": {
+          "type": "boolean"
+        },
+        "removed_companions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "profile_bound_directory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "directory"
+      ],
+      "properties": {
+        "directory": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/pin_mode"
         }
       }
     },

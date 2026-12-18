@@ -2992,7 +2992,7 @@ inode, the absence of a fragment and a legacy block, the mode, the profile's
 definition and the tool and security configuration that decide its stores and
 fragment, the complete fragment the apply would write, each tool's store and
 whether it exists, each account's capture time and artifact presence, the companion
-plan, the governing binding and the Git exclude file's path. It contains no credential
+plan, every binding above and the Git exclude file's path. It contains no credential
 payload or companion value. Apply plans again before it takes the pin lock and once
 more under it, and refuses with `unsafe_refused` (`10`) when either plan differs;
 a refusal leaves the directory, its stores and the credential data unchanged, apart

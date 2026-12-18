@@ -2286,20 +2286,35 @@ Decided in [Approval — profiles in Desktop (2026-12-18)](../docs/ROADMAP.md#ap
   set` for each account chosen and `kae profile unset` for each removed (sets
   first); deleting runs `kae profile rm`, with `--force` for the default; the
   default action runs `kae profile default <name>` or `default --clear`. Every
-  change first runs the same commands with `--dry-run --json`, and its review shows
-  only what those reports say. Apply runs them in order, stops at the first one that
-  fails and says how many it applied.
+  change is checked first: a fresh reading of the list and the same commands with
+  `--dry-run --json`. The review's summary comes from the form and that reading
+  (an account before the change is the one the reading shows); everything beyond
+  the profile itself comes from the dry-run reports. A check whose reading
+  contradicts the change (a creation of a profile that exists, a change of one
+  that is gone or whose accounts moved, a clear of a default that moved) fails
+  with a reason instead of a review.
+- Apply checks again, like switch Apply. When the reading or a report differs
+  from the review, it applies nothing and returns to the review with the new
+  findings and a line that says so. Otherwise it runs the commands in order
+  without a deadline (the CLI refuses at once when another kae holds the config
+  lock), stops at the first that fails and says how many it applied. The Apply
+  button is named for the change: Create, Apply changes, Delete, Make default or
+  Clear default.
 - The review names the projects bound to the profile, from the reports'
-  `bound_directories`: a change leaves them on the accounts they were bound with
-  until `kae pin <name>` runs there; a deletion leaves them bound to a missing
-  profile. When the CLI could not read every binding, the review says the list may
-  be incomplete. Deleting the default says it clears the default, and changing the
-  default says what the default is used for
+  `bound_directories`, each with the `kae pin` that re-binds it in its mode
+  (`kae pin -i main`): a change leaves them on the accounts they were bound with
+  until that runs there; a deletion, or a change that removes the profile's last
+  account, leaves them bound to a missing profile and also deletes the profile's
+  companion settings, which the review names. When the CLI could not read every
+  binding, the review says the list may be incomplete. Any change that clears the
+  default says so, and changing the default says what the default is used for
   ([kae profile Semantics](../docs/CLI.md#kae-profile-semantics)).
 - A change that would leave a profile with no account is refused in the form, which
   points to Delete. Names follow the CLI's rule, without a leading hyphen.
 - Changes need a connected CLI and a successful reading of the list from the same
-  executable, so an older CLI never yields a review that misses bound projects. The
+  executable, so an older CLI never yields a review that misses bound projects;
+  a CLI too old to list profiles is named as needing an update. A creation that
+  stopped partway made the profile, so its form becomes a change of it. The
   demo shows fictional profiles without actions. Apply holds the app's operation
   guard, so a switch or another apply waits for it, and its result stays when the
   page is left.

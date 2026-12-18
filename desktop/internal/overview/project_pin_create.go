@@ -530,8 +530,8 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		}
 		switch plan.gitExclude {
 		case "will_record":
-			full := fmt.Sprintf(a.text("pinCreateGitWill"), plan.gitFile)
-			line(fmt.Sprintf(a.text("pinCreateGitWill"), homeShortPath(plan.gitFile, a.home))).Selectable().Label(full).Tooltip(plan.gitFile)
+			shown, full := a.pinCreateGitLine(plan.gitFile)
+			line(shown).Selectable().Label(full).Tooltip(plan.gitFile)
 		case "no_repository":
 			line(a.text("pinCreateGitNoRepository"))
 		default:
@@ -569,6 +569,13 @@ func (a *App) pinCreateWrites(c *ui.Context, create *projectPinCreate, plan pinC
 			})
 		}
 	})
+}
+
+// pinCreateGitLine says where Git records the exclusion: shown with a file
+// under the home written from it, full with the absolute path for the
+// accessible name.
+func (a *App) pinCreateGitLine(file string) (shown, full string) {
+	return fmt.Sprintf(a.text("pinCreateGitWill"), homeShortPath(file, a.home)), fmt.Sprintf(a.text("pinCreateGitWill"), file)
 }
 
 // homeShortPath writes home as ~ and a path under it as ~/… for display, as

@@ -56,27 +56,26 @@ stage 3 of the docs scan, filed below.
    prototype that bounds these cases (it refuses to capture and stops the
    route) is on branch `feat/opus-stock-claude-scheduled-renewal`
    (`d8d6e92f`).
-   Then answer Claude's conversation binding under the
-   [2026-12-14 approval](#approval--claude-conversation-account-binding-2026-12-14),
-   in this order, each after the reader of approvals and conversation owners
-   that exists. `kae approve claude` writes the approvals and
+   Claude's conversation binding under the
+   [2026-12-14 approval](#approval--claude-conversation-account-binding-2026-12-14)
+   is implemented in the CLI and Native. `kae approve claude` writes the approvals and
    `kae use claude <account>` offers those it lacks inside one organization on a
    terminal; a shared-config run inherits the real home's approvals at launch. A shared
    `kae use` stops before it switches when an open conversation may stop at the
    choice, and the Native global switch shows the count and continues only on an
    explicit Apply ([CLI.md](CLI.md#kae-use-semantics)). `kae quota pick`,
-   `kae quota watch` and `kae ls` show the count and the approval command per
-   candidate. The preview of a resume under another account reports whether it
-   may stop ([CLI.md](CLI.md) § Resume a conversation under another account).
-   Still to come: the stop of that resume before it launches, with its force
-   option, and the candidates of `kae use` in approval 3. `kae use` lists
-   accounts only in shell completion, which reads no secret store and no
-   session; whether to show the count there or in another form asks the person.
-   Verify the stop
-   on the real machine, and why one conversation without an approval continued
-   after a switch across organizations. How adoption reports a conversation
-   held at the choice (a new `reason`, for example) is not decided; the design
-   of that stage asks the person. First confirm whether the opposite direction needs its own approval,
+   `kae quota watch`, `kae ls` and `kae use --dry-run` show the count; Tab
+   completion shows none. A resume under
+   another account is previewed, and the short form stops before it launches with
+   exit `10`, or resumes with `--force`
+   ([CLI.md](CLI.md) § Resume a conversation under another account). `kae sessions`
+   and Desktop read such a waiting conversation as `pending` with the reason
+   `account_choice` ([CLI.md](CLI.md#session-adoption-after-a-switch)). What
+   remains is the real-machine check:
+   the stop of a resume before it launches, with and without `--force` and with the
+   question on a terminal; the `account_choice` reason on a live conversation after a
+   switch; and why one conversation without an approval continued after a switch across
+   organizations. Also confirm whether the opposite direction needs its own approval,
    whether a same-account relogin stops, where a shared-config conversation
    keeps an approval, what decides whether a pair offers a persistent
    approval, and whether an approval kae writes for a pair across
@@ -1096,7 +1095,10 @@ settings, demo storage paths and quota freshness.
 The Project page's folder dialog still needs a check in the real app: the spelling
 of the path it returns, the focus after it closes, opening it while the selected
 directory is on a disconnected network volume, and hiding or closing the window
-during the second in which that directory is checked.
+during the second in which that directory is checked. The Profiles page
+(create, change, delete and set the default, each after its dry-run review) and the
+hover hint on quitting an open ChatGPT app have no real-app check recorded in
+[ACCEPTANCE.md](ACCEPTANCE.md) yet.
 
 Account detail layout (decided 2026-12-10; implement after the MyGo 1.0
 migration): replace the two detail paths (the inset account detail card and the

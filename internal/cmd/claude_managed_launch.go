@@ -447,7 +447,8 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 // managed login under sharedHome, as a launch through it does, when prepare says
 // the leases are exclusive, keeps their shared side after that when parallel, and
 // then checks home's links, authentication settings and inherited settings under
-// the leases it keeps. A local override of a linked item is reported unless the
+// the leases it keeps, rendering a lagging copy of the user settings and adding
+// the real home's notice acknowledgements on the way. A local override of a linked item is reported unless the
 // output is JSON. kae run -s prepares its claude child's directory with it too
 // (docs/ADAPTERS.md § Claude shared-config launch).
 func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, account, sharedHome, home string,
@@ -491,7 +492,11 @@ func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, ac
 	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return err
 	}
-	return app.inheritClaudeRunSettings(ctx, home, false)
+	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
+		return err
+	}
+	app.carryClaudeAcknowledgementsForLaunch(ctx, account, home)
+	return nil
 }
 
 func claudeNativeForegroundArgs(args []string) bool {

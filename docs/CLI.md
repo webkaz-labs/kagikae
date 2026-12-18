@@ -1026,7 +1026,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   status check or its refusal of authentication overrides in the environment: its
   own `.claude.json` keeps Claude's account record, existing settings, saved
   projects and sessions are linked from the normal Claude home, and approvals,
-  trust and user-scope MCP definitions are inherited
+  trust, user-scope MCP definitions and notice acknowledgements are inherited
   ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). A preparation that
   fails stops the run with that launch's exit, such as `4` (`lock_busy`) while
   the workspace still needs trust inheritance and other launches of the account run.
@@ -1256,7 +1256,11 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   preparation. While other runs are active, a new run checks the prepared
   settings and login without rewriting them. A workspace that still needs
   trust inheritance or another settings update returns `lock_busy` until
-  the account's other shared-config runs exit. On macOS, the explicit
+  the account's other shared-config runs exit. The real home's notice
+  acknowledgements and a lagging copy of the user settings are applied
+  without that wait; a Claude save in progress leaves the acknowledgements to a
+  later run with a warning, and `kae doctor` names them
+  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the explicit
   file driver still allows one run per account. Use the default Keychain
   driver for concurrent launches.
   A same-account run requiring preparation, or another kae operation that
@@ -7450,7 +7454,7 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
-`current_login_other_account`, `chatgpt_app`.
+`claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account
@@ -7547,6 +7551,14 @@ Credential-health checks (warn-level):
   login, with `kae relogin claude <account> --scope shared-config`
   ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)). No secret is read; the observation checks the item's metadata as
   the per-account deadline findings do.
+- `claude_acknowledgement`: the real Claude configuration holds a top-level
+  member that is `true` and that the private configuration of a Claude
+  account's shared-config home or selected managed login lacks. `warn` names
+  the notice acknowledgements the next `kae run claude <account>` adds (one
+  that a Claude save in progress kept out); `ok` names the other members kae
+  does not carry, so a new kind of notice that stops that account's Claude can
+  be recognized ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
+  Names only, never a value; offline.
 - `credential_unsplit`: a bound directory still keeps its own copy of an account's
   credential, because it was bound before kae gave each account one shared
   credential store ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store). Every

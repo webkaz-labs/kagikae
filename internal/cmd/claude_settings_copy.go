@@ -14,6 +14,7 @@ import (
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
@@ -156,6 +157,10 @@ func placeClaudeSettingsFrom(source, dest string, stripped []byte, want bool) (l
 		return false, err
 	}
 	switch {
+	case current.kind == claudeSettingsLocal && want && claudeSettingsFileIs(dest, stripped):
+		// kae's copy whose digest file a crash left out or behind: the bytes
+		// are the copy the real file calls for, so only the digest is written.
+		return false, writeClaudeSettingsCopyMark(dest, stripped)
 	case current.kind == claudeSettingsLocal:
 		return false, nil
 	case want:
@@ -187,10 +192,67 @@ func writeClaudeSettingsCopy(dest string, data []byte) error {
 	if err := patch.WriteFileAtomic(dest, data, 0o600); err != nil {
 		return l10n.Errorf("write %s: %w", dest, err)
 	}
+	return writeClaudeSettingsCopyMark(dest, data)
+}
+
+// writeClaudeSettingsCopyMark records data, the bytes of kae's copy at dest, as
+// the copy's digest.
+func writeClaudeSettingsCopyMark(dest string, data []byte) error {
 	if err := patch.WriteFileAtomic(dest+claudeSettingsCopyMarkSuffix, []byte(claudeSettingsDigest(data)+"\n"), 0o600); err != nil {
 		return l10n.Errorf("write %s: %w", dest+claudeSettingsCopyMarkSuffix, err)
 	}
 	return nil
+}
+
+// claudeSettingsFileIs reports whether dest is a regular file holding exactly data.
+func claudeSettingsFileIs(dest string, data []byte) bool {
+	info, err := os.Lstat(dest)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	content, err := readClaudeSettingsFile(dest, quotaSourceFileLimit)
+	return err == nil && bytes.Equal(content, data)
+}
+
+// refreshClaudeSettingsCopy brings dest, the user settings of a prepared
+// configuration directory, in line with the real file at source at a launch that
+// does not prepare the directory, such as one under the shared side of the
+// account's lease (docs/ADAPTERS.md § User settings reference): kae's copy that
+// lags the real file is rendered again, and a copy or link of the wrong kind is
+// turned into the right one. It holds the reference writer's lock, so no write
+// of the reference passes between its read of the real file and its placement;
+// a busy lock leaves dest as it is. placeClaudeSettingsFrom reads dest again
+// right before it replaces it, so a setting a running Claude wrote to the copy
+// meanwhile makes it a private override that stays. A missing item, a link
+// elsewhere and a private override are left to the preparation and its note.
+func (app *App) refreshClaudeSettingsCopy(source, dest string) error {
+	held, err := lock.Acquire(app.Paths.LocksDir(), lockNameClaudeUserSettings)
+	if errors.Is(err, lock.ErrBusy) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer held.Close()
+	current, err := inspectClaudeSettingsPlace(dest)
+	if err != nil {
+		return err
+	}
+	if current.kind == claudeSettingsMissing || current.kind == claudeSettingsLink && current.target != source {
+		return nil
+	}
+	stripped, want, err := claudeSettingsWithoutCredentialDir(source)
+	if err != nil {
+		return err
+	}
+	if !want {
+		// Linking back needs the real file to link to.
+		if _, err := os.Stat(source); err != nil {
+			return nil
+		}
+	}
+	_, err = placeClaudeSettingsFrom(source, dest, stripped, want)
+	return err
 }
 
 // withClaudeCredentialSettings returns a claude child's arguments with a
@@ -320,8 +382,9 @@ func linkBindItem(tool, src, dst string) error {
 // claudeSettingsPlaceStale reports whether dest needs a preparation before a
 // launch may read it: a link to source while source names a credential
 // directory, or kae's copy while source names none. A copy whose other content
-// lags the source is not stale here, so an edit of the real file does not stop
-// launches that share the prepared directory; the next preparation renders it.
+// lags the source is not stale here: a launch that shares the prepared
+// directory renders it first (refreshClaudeSettingsCopy), and one whose render
+// met a busy lock goes on with the copy it has.
 func claudeSettingsPlaceStale(source string, current claudeSettingsPlace) (bool, error) {
 	_, want, err := claudeSettingsWithoutCredentialDir(source)
 	if err != nil {

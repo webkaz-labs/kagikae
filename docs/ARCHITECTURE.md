@@ -898,7 +898,12 @@ source and backend-read error policy.
 - `~/.claude.json` can be large and is rewritten by Claude Code itself; always
   re-read immediately before patching inside the lock, never reuse a value
   read earlier in the process. A tree store's `.claude.json` is the same case,
-  written by every claude in the bound tree, and its lock is the pin lock.
+  written by every claude in the bound tree, and its lock is the pin lock. A
+  shared-config home's `.claude.json` is written by the account's running
+  Claude while a launch under the shared lease adds notice acknowledgements, so
+  that write takes Claude Code's own save lock, the `.claude.json.lock`
+  directory, and re-reads under it
+  ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)).
 - macOS `security add-generic-password -U` updates in place but requires the
   same service/account pair. The account is derived from the environment being
   written wherever the spec carries one, rather than read back from the live item —

@@ -1801,17 +1801,26 @@ Copies are rendered:
   before, since Claude reads the same file.
 
 An edit the user makes to the real `settings.json` therefore reaches a copy at
-the next switch that writes the reference or the next preparation of that
-directory, not at once. Settings that Claude writes inside a bound directory
-stay in its copy and do not reach the real home. Such a write, or a crash
-between the copy and its digest file, turns the copy into a private override
-that kae no longer renders; remove it (or run
-`kae run --relink-shared-config claude <account>` for a shared-config home) to
-get the rendered copy back. When the entry is removed from the real file by
-hand, a copy is not stale until the next preparation turns it back into the
-link: until then a concurrent shared-config launch that does not prepare the
+the next switch that writes the reference, the next preparation of that
+directory, or the next shared-config launch through that directory, not at
+once. A launch that does not prepare the directory, such as one under the
+shared side of the account's lease, takes the reference writer's lock
+(`claude-user-settings`) and renders kae's copy again when it differs from the
+copy the real file calls for, or turns a copy or a link to the real file of the
+wrong kind into the right one; a busy lock leaves the item as it is for that
+launch. A running Claude of the directory then reads the new file as it would
+through the link. Settings that Claude writes inside a bound directory stay in
+its copy and do not reach the real home. Such a write turns the copy into a
+private override that kae no longer renders, and the rendering reads the item
+again right before it replaces it, so a write made meanwhile stays; remove it
+(or run `kae run --relink-shared-config claude <account>` for a shared-config
+home) to get the rendered copy back. A copy whose digest file a crash left out
+or behind is kae's again when its bytes are the copy the real file calls for:
+the next rendering writes the digest file. When the entry is removed from the
+real file by hand, the next shared-config launch turns the copy back into the
+link; while the lock is busy, a concurrent launch that does not prepare the
 home stops with `lock_busy`, and `kae relogin --scope shared-config` reports
-the home's `settings.json` as a local change. A shared-config launch whose
+the home's `settings.json` as a local change until then. A shared-config launch whose
 child is `claude` also passes its credential directory in `--settings`,
 merged with the permission rules the caller supplied, while the real file
 names a credential directory. The native launch and `kae run -i
@@ -2267,6 +2276,42 @@ private setting that the new store would not hold stops relogin with
 Per-workspace disabled MCP servers are omitted. If a shared
 value is withdrawn while an account is active, a new launch returns
 `lock_busy` until it can apply the change exclusively.
+
+Each launch also gives the private configuration the real home's
+acknowledgements of Claude's screen notices, such as Code Mode's
+`codeModeCaveatsAcceptedV1` and `codeModeAutoModeCaveatAcceptedV1`, whatever
+organization the account is in. One is a top-level member that holds exactly
+`true` in the shared source and whose name has the tested shape: camelCase
+ASCII whose last word, before an optional `V` and digits, is `Accepted`,
+`Acknowledged`, `Dismissed`, `Seen` or `Shown`, or that starts with
+`hasSeen`, or has the form `hasCompleted…Onboarding`. A name with a denied
+word is not one, compared word by word ignoring case and a plural `s`: Org,
+Organization, Account, Subscription, Plan, Billing, Cost, Usage, Migration,
+Migrated, Reset, Cache, Cached, UUID, Id, Bypass, Permission, Dangerous, Trust,
+Data, Privacy, Terms, Grove, Policy; nor are `bypassPermissionsModeAccepted`,
+`hasAcknowledgedCostThreshold` and the onboarding member kae inherits above.
+The names of the 2026-12-18 approval in [ROADMAP.md](ROADMAP.md) are the
+acceptance rows of `TestClaudeAcknowledgementName`. kae adds such a member as
+`true` only while the private configuration has no member of that name, and
+keeps no inheritance record of it: a private value stays, the shared source
+withdrawing it removes nothing, and neither a relogin nor a launch's check of
+the inherited settings looks at it, so a new acknowledgement never makes a
+launch return `lock_busy`. The launch adds them under the shared side of the
+lease too, while another Claude of the account may run and save the same file,
+so kae writes it under Claude Code's own save lock: the directory
+`.claude.json.lock` beside the file in its resolved directory, made with
+`mkdir`. Claude Code 2.1.346 takes that lock for each save of the file,
+re-reads the file under it, and skips its save while another holder has it
+(observed 2026-12-18 with that version in an isolated home: a member added
+while Claude ran survived Claude's next save, and a lock held by another
+process made Claude log `Lock file is already being held` and save nothing).
+kae waits up to one second for a save in progress, reads the file again under
+the lock and replaces it atomically. When the lock stays held, or the write
+fails, kae adds nothing, warns (the exit code is unchanged), leaves the lock as
+it is and launches. `kae doctor` names, per account, the acknowledgements still
+missing from the private configuration (`claude_acknowledgement`, warn) and
+the other `true` members of the shared source that kae does not carry
+(`claude_acknowledgement`, ok), never a value.
 The credential and identity data stay in the stores selected for the launch.
 
 ### Codex shared-config launch

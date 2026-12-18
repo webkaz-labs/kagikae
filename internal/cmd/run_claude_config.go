@@ -132,6 +132,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
 		return finish(opts, err)
 	}
+	app.carryClaudeAcknowledgementsForLaunch(ctx, target.Account, home)
 	if opts.RunNoPrompt {
 		if err := verifyClaudeRunTrust(ctx, home); err != nil {
 			return finish(opts, err)
@@ -970,6 +971,11 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 			continue
 		}
 		destination := filepath.Join(home, name)
+		if action == checkClaudeLinks && name == claudeUserSettingsName {
+			if err := app.refreshClaudeSettingsCopy(source, destination); err != nil {
+				return result, err
+			}
+		}
 		exists, override, staleLink, err := claudeSharedEntry(source, destination)
 		if err != nil {
 			return result, err

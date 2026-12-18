@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
 // Stock Claude Code 2.1.339 lets the env of the user settings file replace a
@@ -202,5 +203,90 @@ func TestRelinkSharedConfigRendersTheUserSettingsCopy(t *testing.T) {
 	}
 	if got := string(place.content); strings.Contains(got, "SECURESTORAGE") || !strings.Contains(got, "opus") {
 		t.Fatalf("copy = %s", got)
+	}
+}
+
+// A launch that shares the prepared home renders kae's copy of the user
+// settings again when the real file changed, under the reference writer's lock
+// and without the exclusive lease: an edit reaches the running account's next
+// launch, a copy whose digest file went missing is kae's again, a setting
+// Claude wrote to the copy stays as a private override, a busy lock leaves the
+// copy as it is, and a real file without the entry turns the copy back into the
+// link instead of refusing the launch.
+func TestSharedLaunchRefreshesUserSettingsCopy(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatJSON}
+	seedClaude(t, app, sideToken, "side")
+	mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
+	real := filepath.Join(app.Env.Home, ".claude", "settings.json")
+	named := func(model string) string {
+		return `{"model":"` + model + `","env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/fixture/ref"}}`
+	}
+	writeFile(t, real, named("opus"))
+	dest := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
+	run := func() {
+		t.Helper()
+		code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
+		mustExit(t, constants.ExitOK, code, out)
+	}
+	copyHolds := func(model string) {
+		t.Helper()
+		place, err := inspectClaudeSettingsPlace(dest)
+		if err != nil || place.kind != claudeSettingsKaeCopy || !strings.Contains(string(place.content), model) ||
+			strings.Contains(string(place.content), "SECURESTORAGE") {
+			t.Fatalf("settings = %+v (%s), %v; want kae's copy with %s", place, place.content, err, model)
+		}
+	}
+	starts := 0
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		starts++
+		if starts > 1 {
+			return constants.ExitOK, nil
+		}
+		copyHolds("opus")
+		writeFile(t, real, named("sonnet"))
+		run()
+		copyHolds("sonnet")
+
+		if err := os.Remove(dest + claudeSettingsCopyMarkSuffix); err != nil {
+			t.Fatal(err)
+		}
+		run()
+		copyHolds("sonnet")
+
+		held, err := lock.Acquire(app.Paths.LocksDir(), lockNameClaudeUserSettings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, real, named("haiku"))
+		run()
+		held.Close()
+		copyHolds("sonnet")
+
+		writeFile(t, real, `{"model":"opus"}`)
+		run()
+		resolved, err := filepath.EvalSymlinks(real)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if target, err := os.Readlink(dest); err != nil || target != resolved {
+			t.Fatalf("settings link = %q, %v; want the real file", target, err)
+		}
+
+		writeFile(t, real, named("opus"))
+		run()
+		copyHolds("opus")
+		writeFile(t, dest, `{"model":"own"}`)
+		writeFile(t, real, named("sonnet"))
+		run()
+		if got := readFile(t, dest); got != `{"model":"own"}` {
+			t.Fatalf("private override = %s, want it kept", got)
+		}
+		return constants.ExitOK, nil
+	})
+	run()
+	if starts != 7 {
+		t.Fatalf("started %d children, want 7", starts)
 	}
 }

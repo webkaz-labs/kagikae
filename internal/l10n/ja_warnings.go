@@ -478,4 +478,8 @@ var jaWarnings = map[string]string{
 	// kae run --resume's check before a Claude resume (internal/cmd/run_resume_check.go).
 	"could not check whether this conversation stops at Claude's account choice; launching it": "この会話が Claude のアカウント選択で止まるかどうか確認できませんでした。起動します",
 	"this conversation may stop at Claude's account choice under claude/%s":                    "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります",
+
+	// Notice acknowledgements a Claude shared-config launch carries (internal/cmd/claude_acknowledgements.go).
+	"kae could not add the real home's Claude notice acknowledgements to claude/%s; Claude may show those notices, and kae doctor names them":                                         "実ホームの Claude の案内への同意を claude/%s に追加できませんでした。Claude がその案内を出すことがあります。kae doctor が名前を示します",
+	"a running Claude of claude/%s was saving its configuration, so kae added none of %d notice acknowledgements this time; Claude may show those notices, and kae doctor names them": "動いている claude/%s の Claude が設定を保存していたため、今回は案内への同意 %d 件を追加しませんでした。Claude がその案内を出すことがあります。kae doctor が名前を示します",
 }

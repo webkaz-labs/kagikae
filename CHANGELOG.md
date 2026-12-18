@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- `kae run claude <account>` gives the account's private Claude configuration
+  the real home's acknowledgements of Claude's screen notices, such as Code
+  Mode's caveats, so a launch or resume under another account no longer stops at
+  a notice already answered. The members are chosen by a tested name shape, so a
+  notice Claude adds later is carried too; consents to dangerous modes, billing,
+  organizations and data use are not. They are added only where the account has
+  no value of its own, also while another Claude of the account runs (under
+  Claude Code's save lock), and never make a launch return `lock_busy`; a save
+  in progress leaves them to a later launch with a warning. `kae doctor` names
+  the ones still missing and the `true` members kae does not carry
+  (`claude_acknowledgement`).
+- A shared-config launch renders the account's copy of the real
+  `~/.claude/settings.json` again whenever it differs from the real file, also
+  while other launches of the account run, so an edit of the user settings
+  reaches the account's next launch; before, the copy waited for a launch that
+  prepared the home exclusively. A copy whose digest file a crash lost is kae's
+  again when its content matches.
+
 - The menu-bar app's Project page binds a folder that has no binding of its own:
   choose one profile and shared or isolated (shared first), review the plan of
   `kae pin --dry-run --json` (per tool what applies now and after, what stays on a

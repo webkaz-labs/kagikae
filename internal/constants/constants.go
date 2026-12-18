@@ -294,6 +294,7 @@ var checkCodes = []CheckCode{
 	CheckPlaintextFallback,
 	CheckKeychainInteraction,
 	CheckManagedBinding,
+	CheckClaudeAcknowledgement,
 	CheckCurrentLoginOtherAccount,
 	CheckChatGPTApp,
 }
@@ -386,6 +387,11 @@ const (
 	// CheckManagedBinding: a binding on an account's managed Claude login names
 	// a generation that is no longer selected, or the account has none selected.
 	CheckManagedBinding CheckCode = "managed_binding"
+	// CheckClaudeAcknowledgement: the real home's Claude configuration holds a
+	// true top-level member that an account's shared-config configuration lacks:
+	// a notice acknowledgement the next launch adds, or a member kae does not
+	// carry. Names only; offline.
+	CheckClaudeAcknowledgement CheckCode = "claude_acknowledgement"
 	// CheckChatGPTApp: the app home of an account (kae app) needs attention: files
 	// open to other users, a login made inside the app, an old copy in an open
 	// app, or a removal that did not finish. Offline.

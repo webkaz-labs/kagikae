@@ -1234,8 +1234,8 @@ per tool what applies now and after, a tool that stays on the binding above and 
 mode does not bind each named as such; the binding above; the companion variables it
 keeps setting; every path the apply writes; where Git records the exclusion; that open
 sessions keep their environment; and that mise may ask for `mise trust` in the folder.
-Changing the folder, the profile or the mode, or reading the bindings or the profiles
-again, discards the plan. 「固定する」 (Bind) runs
+Changing the folder, the profile or the mode, rereading the bindings or the profiles, and
+an automatic reading whose bindings differ discard the plan. 「固定する」 (Bind) runs
 `kae pin --json --expect-plan <digest> -s|-i <profile>` in the folder with the plan's
 digest, under the operation guard and collection pause of a rebind. A refusal returns
 to the form with its reason and asks for a new check; `not_bound` says the folder was not

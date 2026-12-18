@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The menu-bar app's Project page binds a folder that has no binding of its own:
+  choose one profile and shared or isolated (shared first), review the plan of
+  `kae pin --dry-run --json` (per tool what applies now and after, what stays on a
+  binding above, the paths written and the Git exclusion), and Bind applies it with
+  `kae pin --json --expect-plan <digest>`. The folder shows as Bound once the
+  bindings read again list it; a refusal returns to the review with its reason.
 - `kae profile list` (`ls`) lists the profiles with their accounts and the
   default, and `--json` gives the new `profile_list_report`; before, the
   subcommand exited `64` with a pointer to `kae status`. `kae profile

@@ -929,6 +929,15 @@ A folder with no binding of its own shows, for Claude and Codex, whether a newly
 uses the binding of a folder above or the global selection. The account is named for a binding and for an isolated global selection.
 **Go to main-app**, named after the folder above, selects that folder.
 If the chosen path is another spelling of a bound folder, the field changes to the recorded path.
+**Bind this folder** binds a folder with no binding of its own: choose a profile and
+**Shared** or **Isolated** (Shared is selected first), then **Check** shows what
+[`kae pin --dry-run --json -s|-i <profile>`](../docs/CLI.md#kae-pin---dry-run---json--s-i-profile)
+plans: per tool what applies now and after, the tools that stay on a binding above, the
+companion variables it keeps setting, the paths kae writes and the Git exclusion.
+**Bind** applies that reviewed plan and the page reads the bindings again; the folder is
+shown as **Bound** once that reading lists it. Open sessions keep their environment, and
+mise may ask for `mise trust` in the folder. A kae too old for the preview is named as
+needing an update.
 Existing results keep their original scope while the new reading is pending.
 With an exact binding and loaded accounts, choose a tool and account in Project
 and press **Preview project rebind**. The preview uses
@@ -1637,6 +1646,8 @@ Codex セッションと一致すると、一覧の行の横とセッション�
 選んだフォルダに固定の記録がなければ、新しく起動する Claude と Codex に上のフォルダの固定と全体の選択のどちらが効くかを、ツールごとに表示します。アカウント名は、固定と独立モードの全体の選択で表示します。
 「main-app へ移る」のように上のフォルダの名前が付いたボタンを押すと、そのフォルダを選べます。
 固定済みのフォルダを別の表記のパスで選んだときは、記録されたパスに置き換えて表示します。
+固定のないフォルダは「このフォルダを固定する」から固定できます。プロファイルと「共有」「独立」（最初は共有）を選んで「確認する」を押すと、`kae pin --dry-run --json` の計画として、ツールごとの今と後、上の固定のまま残るツールと周辺ツールの環境変数、kae が書くパス、git の除外先を表示します。
+「固定する」は確認した計画を適用し、作業先の固定の一覧を読み直して、一覧に出てから「固定済み」と表示します。開いているセッションは変わりません。mise が確認を求めたら、そのフォルダで mise trust を実行します。確認に対応しない古い kae では、更新が必要と表示します。
 入力方法は、作業先の欄にポインタを置くか、Tab でフォーカスすると確認できます。
 場所専用の取得には`--places-only`に対応するCLIが必要です。
 一部の取得に失敗しても成功した情報は残し、取得元・対象・取得時刻とともに

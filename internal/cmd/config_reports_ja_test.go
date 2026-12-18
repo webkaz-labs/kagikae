@@ -131,8 +131,10 @@ func configReportCases() []useReportCase {
 		{
 			name: "profile set, bound directories",
 			run: stdout(func() {
-				printProfileSet(&profileReport{Action: "set", Profile: "main", Accounts: map[string]string{"claude": "side"},
-					BoundDirectories: []string{"~/code/side-project"}, BoundDirectoriesIncomplete: true})
+				printProfileSet(&profileReport{
+					Action: "set", Profile: "main", Accounts: map[string]string{"claude": "side"},
+					BoundDirectories: []string{"~/code/side-project"}, BoundDirectoriesIncomplete: true,
+				})
 			}),
 			en: "Set claude = side in profile main\n" +
 				"  ~/code/side-project keeps the accounts it was bound with until you run there: kae pin main\n" +

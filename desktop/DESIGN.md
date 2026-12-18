@@ -38,7 +38,12 @@ thread; visible windows update through `Window.Update`.
 The Dock and Finder icon use a white key silhouette on a blue-violet tile.
 The circular opening and the K outline stay visible at small sizes. The
 existing MyGo app packaging reads the artwork from `mygo.json`. The menu bar
-uses its own compact logo and optional quota gauges.
+uses its own compact logo and optional quota gauges. The menu bar panel's
+header shows the wordmark: the key K in the theme's accent, then "agikae" in
+the text color, read by assistive technology as the text "kagikae". Its
+letters are hand-drawn paths, not font glyphs, so no font licence applies.
+Below Retina scale the K is drawn without the ring's hole, which would blur.
+The wordmark fits the header's height, so the header actions keep their place.
 
 - Read the account name, current usage and the next reset in the same scan.
   Keep the active-account mark in the switch action's slot. Give account names

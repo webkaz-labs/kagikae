@@ -27,18 +27,25 @@ func approveKey(fromUUID, fromOrg, toUUID, toOrg string) string {
 }
 
 // approveApp registers main, alt, side and beta, then leaves the real home's
-// .claude.json approving alt -> main only.
-func approveApp(t *testing.T) (*App, string) {
+// .claude.json approving alt -> main only. extra registers more accounts
+// after them.
+// approveAccount is one Claude account approveApp registers, by its saved login.
+type approveAccount struct{ name, uuid, org string }
+
+func approveApp(t *testing.T, extra ...approveAccount) (*App, string) {
 	t.Helper()
 	app := testApp(t, nil)
 	ctx := context.Background()
 	config := filepath.Join(app.Env.Home, ".claude.json")
-	for _, acc := range []struct{ name, uuid, org string }{
+	accounts := append([]approveAccount{
 		{"main", approveMainUUID, approveOrgA},
 		{"alt", approveAltUUID, approveOrgA},
 		{"side", approveSideUUID, approveOrgB},
 		{"beta", approveBetaUUID, ""},
-	} {
+	}, extra...)
+	names := make([]string, 0, len(accounts))
+	for _, acc := range accounts {
+		names = append(names, acc.name)
 		writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
 			`{"claudeAiOauth":{"accessToken":"`+acc.name+`-token","subscriptionType":"max"}}`)
 		org := ""
@@ -51,7 +58,7 @@ func approveApp(t *testing.T) (*App, string) {
 		})
 		mustExit(t, constants.ExitOK, code, out)
 	}
-	seedManagedLoginsOf(t, app, "main", "alt", "side", "beta")
+	seedManagedLoginsOf(t, app, names...)
 	writeFile(t, config, `{"approvedAccountMoves":{"`+approveKey(approveAltUUID, approveOrgA, approveMainUUID, approveOrgA)+`":true},"theme":"dark"}`)
 	return app, config
 }
@@ -163,6 +170,7 @@ func TestApproveClaudeNamedPair(t *testing.T) {
 		pending, approved string
 		written, absent   []string
 		says              string
+		extra             []approveAccount
 	}{
 		{
 			name: "a pair across organizations is written alone, not the pending pair in one organization",
@@ -185,7 +193,7 @@ func TestApproveClaudeNamedPair(t *testing.T) {
 			absent: []string{mainToSide, mainToAlt}, says: "add --cross-organization",
 		},
 		{
-			name: "--dry-run refuses the same pair",
+			name: "--dry-run refuses the reverse pair across organizations",
 			from: "side", to: "main", opts: commonOpts{Format: formatJSON, DryRun: true}, exit: constants.ExitUsage,
 			absent: []string{sideToMain}, says: "add --cross-organization",
 		},
@@ -209,9 +217,15 @@ func TestApproveClaudeNamedPair(t *testing.T) {
 			from: "beta", to: "main", opts: commonOpts{Format: formatJSON, Yes: true}, cross: true, exit: constants.ExitUnsafeRefused,
 			absent: []string{approveBetaUUID, mainToAlt}, says: "claude/beta has no organization",
 		},
+		{
+			name: "two names for one Claude login are refused",
+			from: "main", to: "dup", opts: commonOpts{Format: formatJSON, Yes: true}, exit: constants.ExitUnsafeRefused,
+			extra:  []approveAccount{{"dup", approveMainUUID, approveOrgA}},
+			absent: []string{mainToAlt}, says: "the same Claude login",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app, config := approveApp(t)
+			app, config := approveApp(t, tc.extra...)
 			code, out := captureStdout(t, func() int {
 				return runApproveClaude(context.Background(), app, tc.opts, tc.cross, approveTarget{from: tc.from, to: tc.to})
 			})

@@ -1239,7 +1239,7 @@ It leads with these points; as decided on 2026-12-18, the list of paths the appl
 「詳細: kae が書くもの（N 件）」 (Details: what kae writes (N)), closed at first. Its summary line does
 not repeat the folder path the form shows above it, so a folder chosen under another spelling
 gets a line naming the path kae records it at. A path under the home, among the paths kae
-writes, the Git exclusion file and that recorded path, is shown as `~/…` (`~\…` on Windows)
+writes, the Git exclusion file and the paths in that line, is shown as `~/…` (`~\…` on Windows)
 while the tooltip and the accessible name keep the absolute path.
 Changing the folder, the profile or the mode, rereading the bindings or the profiles, and
 an automatic reading whose bindings differ discard the plan. 「固定する」 (Bind) runs

@@ -131,7 +131,7 @@ func (a *App) overviewRowKey(c *ui.Context, row Account, label, description stri
 func (a *App) approveInChromeButton(c *ui.Context, row Account) {
 	label, description := a.approveInChromeLabel(row), a.approveInChromeDescription(row)
 	key := approveInChromeKeyPrefix + row.key()
-	actionButton(c.Key(key), "check", fmt.Sprintf(a.text("reloginOneStepApproveAccount"), row.Name), true).Label(label).
+	actionButton(c.Key(key), "check", fmt.Sprintf(a.text("reloginOneStepApproveAccount"), row.Name), true).AlignSelf(ui.Start).Label(label).
 		Description(description).Tooltip(description).FocusBind(&a.managementFocusTarget, key).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.collectionBusy || a.mutationRunning()).
 		OnClick(func() { a.approveInChrome(row, false, ui.Rect{}) })

@@ -160,7 +160,7 @@ func (a *App) chromeMappingView(c *ui.Context, row Account) {
 	state := a.chromeMapping
 	busy := a.mutationRunning()
 	if state == nil || state.key != row.key() {
-		actionButton(c.Key(chromeMappingOpenKey), "settings", a.text("chromeMapping"), true).
+		actionButton(c.Key(chromeMappingOpenKey), "settings", a.text("chromeMapping"), true).AlignSelf(ui.Start).
 			FocusBind(&a.managementFocusTarget, chromeMappingOpenKey).Disabled(busy).
 			OnClick(func() {
 				a.requestChromeMapping(row, false)

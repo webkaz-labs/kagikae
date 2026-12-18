@@ -737,7 +737,7 @@ func (a *App) claudeTerminalReloginView(c *ui.Context, row Account, inline bool)
 			ui.Text(c, hint).FillWidth().FontSize(t.Rem(.85))
 		}
 		key := claudeReloginCopyFocus
-		button := actionButton(c.Key(key), "copy", a.text("reloginClaudeTerminalCopy"), true).
+		button := actionButton(c.Key(key), "copy", a.text("reloginClaudeTerminalCopy"), true).AlignSelf(ui.Start).
 			Description(hint).Tooltip(hint).HandleInput(ignoreRepeatedActivation)
 		if inline {
 			button.FocusBind(&a.focusTarget, key)

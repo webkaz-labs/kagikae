@@ -568,7 +568,7 @@ func (a *App) automaticRenewalConsent(c *ui.Context) {
 		}
 		if r.failed {
 			a.automaticRenewalFeedback(c, "automaticRenewalFailed")
-			a.renewalButton(c.Key("renewal-retry"), "refresh", "automaticRenewalRetry", "Codex").
+			a.renewalButton(c.Key("renewal-retry"), "refresh", "automaticRenewalRetry", "Codex").AlignSelf(ui.Start).
 				FocusBind(&a.focusTarget, "renewal-retry").Disabled(r.request != nil || a.mutationRunning()).
 				OnClick(func() { a.requestAutomaticRenewal("status") })
 			return

@@ -29,7 +29,7 @@ func (a *App) claudeRenewalOverview(c *ui.Context) {
 			return
 		case r.failed:
 			a.automaticRenewalFeedback(c, "automaticRenewalFailed")
-			a.renewalButton(c.Key("claude-renewal-retry"), "refresh", "automaticRenewalRetry", "Claude").
+			a.renewalButton(c.Key("claude-renewal-retry"), "refresh", "automaticRenewalRetry", "Claude").AlignSelf(ui.Start).
 				FocusBind(&a.focusTarget, "claude-renewal-retry").Disabled(a.mutationRunning()).
 				HandleInput(ignoreRepeatedActivation).
 				OnClick(func() { a.runClaudeRenewalAction("status", &a.focusTarget, "claude-renewal-retry") })

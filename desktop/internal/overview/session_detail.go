@@ -158,7 +158,7 @@ func (a *App) sessionDetailView(c *ui.Context, row observedSession) {
 				ui.Text(c, a.text("sessionThemeUnavailable")).FillWidth().FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 				a.sessionObservationView(c, row)
 				if openActivity != nil {
-					actionButton(c.Key(sessionActivityOpenKey), "activity", a.text("sessionActivityOpen"), true).
+					actionButton(c.Key(sessionActivityOpenKey), "activity", a.text("sessionActivityOpen"), true).AlignSelf(ui.Start).
 						FocusBind(&a.managementFocusTarget, sessionActivityOpenKey).
 						HandleInput(ignoreRepeatedActivation).
 						OnShortcut(0, ui.KeyEscape, func() {

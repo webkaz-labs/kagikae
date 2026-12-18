@@ -179,7 +179,7 @@ func (a *App) sessionsView(c *ui.Context) {
 			}
 			if a.canReadHerdrAfterManagedFailure() {
 				generation := a.sessionGeneration
-				actionButton(c.Key("sessions-read-caller"), "sessions", a.text("sessionsReadCaller"), true).
+				actionButton(c.Key("sessions-read-caller"), "sessions", a.text("sessionsReadCaller"), true).AlignSelf(ui.Start).
 					Description(a.text("herdrSessionsScopeShort")).Tooltip(a.text("herdrSessionsScopeShort")).
 					FocusBind(&a.managementFocusTarget, "sessions-read-caller").OnClick(func() {
 					a.readHerdrAfterManagedFailure(generation)
@@ -187,7 +187,7 @@ func (a *App) sessionsView(c *ui.Context) {
 			}
 			if a.canOpenCallerActivityAfterManagedFailure() {
 				generation, activityGeneration := a.sessionGeneration, a.sessionActivityGeneration
-				actionButton(c.Key(callerActivityListKey), "activity", a.text("activityAction"), true).
+				actionButton(c.Key(callerActivityListKey), "activity", a.text("activityAction"), true).AlignSelf(ui.Start).
 					FocusBind(&a.managementFocusTarget, callerActivityListKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 					a.openCallerActivityAfterManagedFailure(generation, activityGeneration)
 				})

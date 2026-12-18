@@ -1018,7 +1018,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 	if action.mode == browserSetup {
 		cancelKey = "reloginBrowserCancelSetup"
 	}
-	actionButton(c.Key(browserCancelFocus), "close", a.text(cancelKey), true).
+	actionButton(c.Key(browserCancelFocus), "close", a.text(cancelKey), true).AlignSelf(ui.Start).
 		FocusBind(focus, browserCancelFocus).HandleInput(ignoreRepeatedActivation).
 		Disabled(action.stopping).OnClick(func() {
 		if a.browserRelogin != action || action.stopping {
@@ -1049,7 +1049,7 @@ func (a *App) ordinaryCodexApprovalView(c *ui.Context, row Account, action *brow
 		}
 		return fmt.Sprintf(a.text("reloginOrdinaryCodexPendingUntil"), minuteTime(action.approvalExpiresAt, form))
 	}).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	actionButton(c.Key("relogin-ordinary-discard"), "close", a.text("reloginOrdinaryCodexDiscard"), true).
+	actionButton(c.Key("relogin-ordinary-discard"), "close", a.text("reloginOrdinaryCodexDiscard"), true).AlignSelf(ui.Start).
 		HandleInput(ignoreRepeatedActivation).Disabled(a.collectionBusy || a.mutationRunning()).
 		OnClick(func() { a.runBrowserRelogin(row, browserDiscardOrdinary, browserGlobalScope, false, true) })
 }
@@ -1186,7 +1186,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	}
 	setupAvailable := applyMode != browserApplyPrepared && (action == nil || action.guide != a.reloginGuideGeneration || !action.mapped)
 	setup := func() {
-		actionButton(c.Key("relogin-browser-setup"), "settings", a.text("reloginBrowserSetup"), true).
+		actionButton(c.Key("relogin-browser-setup"), "settings", a.text("reloginBrowserSetup"), true).AlignSelf(ui.Start).
 			Disabled(busy).OnClick(func() { a.startBrowserRelogin(row, browserSetup) })
 	}
 	if setupAvailable && needsSetup {

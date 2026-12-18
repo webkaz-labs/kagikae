@@ -147,7 +147,8 @@ func (a *App) View(c *ui.Context) {
 			a.quickSwitchView(c, background)
 			return
 		}
-		header := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5))
+		headerPadding := t.Space(2)
+		header := ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Padding(headerPadding).Gap(t.Space(1.5))
 		header.Children(func() {
 			leading := true
 			switch {
@@ -170,7 +171,7 @@ func (a *App) View(c *ui.Context) {
 			ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 				wordmark := Wordmark(c)
 				if !leading {
-					wordmark.MarginStart(wordmarkMarginStart)
+					wordmark.MarginStart(wordmarkLeftEdge - headerPadding - wordmarkInset)
 				}
 				if !a.live && len(a.Accounts) != 0 {
 					ui.Text(c, a.text("managementDemo")).FontSize(t.Rem(.75)).TextColor(t.TextMuted)

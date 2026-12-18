@@ -25,10 +25,14 @@ const (
 
 // The wordmark of the panel's header: the key K, then "agikae" drawn as
 // paths in one shared viewBox, where 70 units are the ascender (the K's
-// height) and 46 the x-height. The letters are hand-drawn paths, not glyphs
-// of a font, so no font licence applies to them.
+// height) and 46 the x-height. The letters run from x=0 to 344.19, with one
+// unit of room on the left.
 const (
-	wordmarkViewBox = "-1 -39.75 346.19 140"
+	wordmarkViewBoxLeft   = -1
+	wordmarkViewBoxWidth  = 346.19
+	wordmarkViewBoxHeight = 140
+	wordmarkViewBoxTop    = -39.75
+	wordmarkLettersWidth  = 344.19
 	// keyKPath's 24-unit grid placed on the wordmark's: the K's 18.5 units
 	// tall become the 70-unit ascender, its left edge x=0.
 	wordmarkKTransform = "scale(3.783784) translate(-4 -1.5)"
@@ -46,12 +50,16 @@ const (
 		`<path d="M 276.75,24 L 290.75,24 L 290.75,70 L 276.75,70 Z"/>` +
 		`<path d="M 344.19,47 A 23.6,24.2 0 1 0 337.56,63.81 L 327.49,55.75 A 9.6,12.6 0 1 1 330.19,47 Z"/>` +
 		`<path d="M 308.99,41.6 L 343.59,41.6 A 23.6,24.2 0 0 1 343.79,51.4 L 308.99,51.4 Z"/>`
-	// The viewBox's 140 units at 14.7pt for the 70-unit ascender (x-height
-	// 9.7pt); the K's left edge sits 11pt from the panel's edge after the
-	// header's padding.
-	wordmarkHeight      = 29.489156
-	wordmarkWidth       = 72.921274
-	wordmarkMarginStart = 2.789363
+	// The letters span 72.5pt, which makes the ascender 14.7pt and the
+	// x-height 9.7pt.
+	wordmarkUnit   = 72.5 / wordmarkLettersWidth
+	wordmarkWidth  = wordmarkViewBoxWidth * wordmarkUnit
+	wordmarkHeight = wordmarkViewBoxHeight * wordmarkUnit
+	// wordmarkInset is the room left of the K inside the box.
+	wordmarkInset = -wordmarkViewBoxLeft * wordmarkUnit
+	// wordmarkLeftEdge is where the K starts, from the panel's edge, when
+	// nothing comes before the wordmark in the header.
+	wordmarkLeftEdge = 11
 )
 
 var (
@@ -61,7 +69,8 @@ var (
 )
 
 func wordmarkSVG(body string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="` + wordmarkViewBox + `" fill="currentColor">` + body + `</svg>`))
+	return ui.MustParseSVG(fmt.Appendf(nil, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%g %g %g %g" fill="currentColor">%s</svg>`,
+		float64(wordmarkViewBoxLeft), wordmarkViewBoxTop, wordmarkViewBoxWidth, float64(wordmarkViewBoxHeight), body))
 }
 
 // Wordmark draws "kagikae": the K in the theme's accent, the letters in

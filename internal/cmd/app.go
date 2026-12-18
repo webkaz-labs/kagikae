@@ -793,17 +793,16 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			reason = opts.lockBusyReason
 		}
 		encodeJSON(errorReport{
-			SchemaVersion:  constants.SchemaVersion,
-			OK:             false,
-			ErrorCode:      constants.ErrorCode(exit),
-			Message:        err.Error(),
-			Reason:         reason,
-			PreservationID: preservationID,
-			CodexStartup:   startup,
-			Conflicts:      conflicts,
-			ReloginCommand: relogin,
-			AccountChoice:  choice,
-
+			SchemaVersion:       constants.SchemaVersion,
+			OK:                  false,
+			ErrorCode:           constants.ErrorCode(exit),
+			Message:             err.Error(),
+			Reason:              reason,
+			PreservationID:      preservationID,
+			CodexStartup:        startup,
+			Conflicts:           conflicts,
+			ReloginCommand:      relogin,
+			AccountChoice:       choice,
 			ResumeAccountChoice: resumeChoice,
 		})
 		return exit

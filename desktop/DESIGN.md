@@ -2291,6 +2291,9 @@ monitoring or evidence that an account switch reached the running session.
 - Decided on 2026-12-18: a button, choice or field with a short value is as wide as its
   content or at most 24 rem, never stretched across the page; a field for long values,
   such as a path or a search, keeps the full width.
+- Decided on 2026-12-18: a press anywhere on an account's row or card selects it, with the
+  hover and press look on the whole row, while the row's name stays its one control for
+  the keyboard and assistive technology and the buttons inside the row keep their own press.
 - The global switch panel names its target in its title (`Switch globally to claude / side`,
   `claude / side を全体に切り替える`); without a switchable target it keeps the plain title.
 - The batch re-login demo selects from the same table as the Account page's

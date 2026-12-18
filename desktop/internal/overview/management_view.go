@@ -112,7 +112,7 @@ func rowChoice(c *ui.Context, row ui.Element, selected bool, choose func()) {
 	switch {
 	case selected:
 	case row.Pressed():
-		row.Background(t.SurfaceHover.Mix(t.Text, .06))
+		row.Background(t.SurfacePressed.Mix(t.Text, .10))
 	case row.Hovered():
 		row.Background(t.SurfaceHover)
 	}

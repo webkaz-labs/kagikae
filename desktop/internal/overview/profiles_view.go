@@ -232,7 +232,7 @@ func (a *App) profileToolFields(c *ui.Context, edit *profileEditor, tools []stri
 			choice = edit.choice[tool]
 		}
 		ui.Field(c, tool, func() {
-			field := ui.Select(c.Key("profile-tool:"+tool), &choice, options).FillWidth().MinWidth(0).Label(tool).
+			field := ui.Select(c.Key("profile-tool:"+tool), &choice, options).Label(tool).
 				Disabled(disabled).OnChange(func() {
 				if choice == options[0] {
 					edit.choice[tool] = ""
@@ -240,6 +240,9 @@ func (a *App) profileToolFields(c *ui.Context, edit *profileEditor, tools []stri
 					edit.choice[tool] = choice
 				}
 			})
+			// A column wider than the choice needs, with few tools in a wide
+			// window, leaves the choice at its cap.
+			compactControl(c, field)
 			if i == 0 && !edit.create {
 				field.FocusBind(&a.managementFocusTarget, profileEditorFocus)
 			}

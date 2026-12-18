@@ -138,7 +138,7 @@ func (a *App) menuBarQuotaPicker(c *ui.Context, mode menuBarQuotaMode, current m
 		// when a refreshed account list changes which identity an index names.
 		pickerKey += ":" + strings.Join(options, "\n")
 	}
-	ui.Select(c.Key(pickerKey), &selected, options).MinWidth(0).MaxWidth(c.Theme().Space(90)).Label(label).
+	ui.Select(c.Key(pickerKey), &selected, options).MinWidth(0).MaxWidth(c.Theme().Rem(24)).Label(label).
 		FocusBind(&a.managementFocusTarget, key).Tooltip(a.MenuBarQuota().Description).
 		OnChange(func() {
 			if target, ok := targets[selected]; ok {

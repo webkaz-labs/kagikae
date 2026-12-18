@@ -12,7 +12,7 @@ func TestHomeShortPath(t *testing.T) {
 		{"/fixture/home/.local/share/kagikae/dir", "/fixture/home", "~/.local/share/kagikae/dir"},
 		{"/fixture/home/.local/share/kagikae/dir", "/fixture/home/", "~/.local/share/kagikae/dir"},
 		{"/fixture/homework/dir", "/fixture/home", "/fixture/homework/dir"},
-		{"/fixture/home", "/fixture/home", "/fixture/home"},
+		{"/fixture/home", "/fixture/home", "~"},
 		{"/fixture/data/dir", "", "/fixture/data/dir"},
 	} {
 		if got := homeShortPath(tc.path, tc.home); got != tc.want {

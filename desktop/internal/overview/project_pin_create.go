@@ -478,7 +478,9 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		ui.Column(c.Key("pin-create-review-notice")).FillWidth().Role(ui.RoleLog).Children(func() {
 			ui.Text(c.Key(plan.digest), a.text("pinCreateReviewTitle")).Bold().Label(a.text("pinCreateReviewTitle") + a.separator() + summary)
 		})
-		line(summary).Selectable()
+		// The form shows the folder just above; the line names the rest, and
+		// the full sentence stays in the tooltip and the heading's name.
+		line(fmt.Sprintf(a.text("pinCreateTargetShort"), plan.profile, a.text("bindingMode:"+plan.mode))).Tooltip(summary)
 		if plan.directory != create.directory {
 			muted(fmt.Sprintf(a.text("pinCreateRecordedPath"), create.directory))
 		}
@@ -528,7 +530,8 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		}
 		switch plan.gitExclude {
 		case "will_record":
-			line(fmt.Sprintf(a.text("pinCreateGitWill"), plan.gitFile)).Selectable()
+			full := fmt.Sprintf(a.text("pinCreateGitWill"), plan.gitFile)
+			line(fmt.Sprintf(a.text("pinCreateGitWill"), homeShortPath(plan.gitFile, a.home))).Selectable().Label(full).Tooltip(plan.gitFile)
 		case "no_repository":
 			line(a.text("pinCreateGitNoRepository"))
 		default:
@@ -568,12 +571,16 @@ func (a *App) pinCreateWrites(c *ui.Context, create *projectPinCreate, plan pinC
 	})
 }
 
-// homeShortPath writes a path under home as ~/… for display; other paths,
-// and every path when home is unknown, stay as they are.
+// homeShortPath writes home as ~ and a path under it as ~/… for display, as
+// the CLI's adapter.DisplayPath does; other paths, and every path when home
+// is unknown, stay as they are.
 func homeShortPath(path, home string) string {
 	home = strings.TrimSuffix(home, string(filepath.Separator))
 	if home == "" {
 		return path
+	}
+	if path == home {
+		return "~"
 	}
 	if rest, under := strings.CutPrefix(path, home+string(filepath.Separator)); under {
 		return "~" + string(filepath.Separator) + rest

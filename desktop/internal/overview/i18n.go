@@ -1054,6 +1054,7 @@ var messages = map[string][2]string{
 	"pinCreateRecheck":                {"Check again", "確認し直す"},
 	"pinCreateReviewTitle":            {"Review the binding", "固定の内容の確認"},
 	"pinCreateTarget":                 {"Bind %s to profile %s (%s)", "%s をプロファイル %s に固定（%s）"},
+	"pinCreateTargetShort":            {"Bind to profile %s (%s)", "プロファイル %s に固定（%s）"},
 	"pinCreateRecordedPath":           {"kae records the folder chosen as %s under this path.", "%s として選んだフォルダを、kae はこのパスで記録します。"},
 	"pinCreateToolsHeading":           {"Per tool", "ツールごと"},
 	"pinCreateToolBind":               {"%s: account %s", "%s: アカウント %s"},

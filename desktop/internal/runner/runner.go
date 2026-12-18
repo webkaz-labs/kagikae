@@ -53,6 +53,10 @@ const (
 // Run accepts the account reader's fixed argv without a shell.
 type Run func(context.Context, string, ...string) ([]byte, error)
 
+// interruptGrace is how long an interrupted read may take to end before it is
+// killed; tests lengthen it so a loaded machine does not decide the outcome.
+var interruptGrace = 3 * time.Second
+
 // ReadRun is the read-only subprocess seam; diagnostics are reduced to presence.
 type (
 	ReadRun     func(context.Context, ReadRequest) (ReadResult, error)
@@ -168,7 +172,7 @@ func (h *QuotaHandoff) readCommand(ctx context.Context, request ReadRequest, use
 	cmd.WaitDelay = 100 * time.Millisecond
 	if request.InterruptOnCancel && runtime.GOOS != "windows" {
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-		cmd.WaitDelay = 3 * time.Second
+		cmd.WaitDelay = interruptGrace
 	}
 	var out boundedOutput
 	args := request.Args

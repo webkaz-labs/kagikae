@@ -15,13 +15,18 @@ func TestCompanionShowCancellationInterrupts(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("kae is interrupted on Unix only")
 	}
+	grace := interruptGrace
+	interruptGrace = time.Minute
+	t.Cleanup(func() { interruptGrace = grace })
 	dir := t.TempDir()
 	cli := filepath.Join(dir, "kae")
-	script := "#!/bin/sh\ntrap 'touch \"" + dir + "/interrupted\"; exit 130' INT\ntouch \"" + dir + "/ready\"\nwhile :; do sleep 0.05; done\n"
+	// The ready mark follows the trap, and the shell waits in the wait builtin,
+	// which a trapped signal ends at once; a foreground sleep may swallow it.
+	script := "#!/bin/sh\ntrap 'touch \"" + dir + "/interrupted\"; exit 130' INT\ntouch \"" + dir + "/ready\"\nwhile :; do sleep 0.05 & wait $!; done\n"
 	if err := os.WriteFile(cli, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	done := make(chan struct{})
 	go func() {

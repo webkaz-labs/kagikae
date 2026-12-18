@@ -275,9 +275,9 @@ func (app *App) carryClaudeAcknowledgementsForLaunch(ctx context.Context, accoun
 // shared-config home or selected managed login has a private configuration,
 // the true top-level members of the real configuration it lacks: the
 // acknowledgements the next launch adds (warn), and the members kae does not
-// carry (ok, for a person to notice a new kind of notice), in one line for the
-// names every such account lacks and one per account for the rest. Names only,
-// never a value; offline.
+// carry (ok, for a person to notice a new kind of notice), with several such
+// accounts in one line for the names every one lacks and one per account for
+// the rest. Names only, never a value; offline.
 func (app *App) claudeAcknowledgementChecks(ctx context.Context, toolFilter string) []adapter.Check {
 	if toolFilter != "" && toolFilter != constants.ToolClaude || !slices.Contains(app.enabledTools(), constants.ToolClaude) {
 		return nil
@@ -338,7 +338,11 @@ func (app *App) claudeAcknowledgementChecks(ctx context.Context, toolFilter stri
 	if len(rest) == 0 {
 		return checks
 	}
-	common := rest[0].names
+	// One account's names keep its own line, which names the account.
+	var common []string
+	if len(rest) > 1 {
+		common = rest[0].names
+	}
 	for _, r := range rest[1:] {
 		common = slices.DeleteFunc(slices.Clone(common), func(name string) bool { return !slices.Contains(r.names, name) })
 	}

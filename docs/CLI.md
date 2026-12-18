@@ -1259,8 +1259,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the account's other shared-config runs exit. The real home's notice
   acknowledgements and a lagging copy of the user settings are applied
   without that wait; Claude's save lock held by a save in progress or left
-  behind leaves the acknowledgements to a later run with a warning, and `kae doctor` names them
-  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the explicit
+  behind leaves the acknowledgements to a later run with a warning, and
+  `kae doctor` names them ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config
+  launch). On macOS, the explicit
   file driver still allows one run per account. Use the default Keychain
   driver for concurrent launches.
   A same-account run requiring preparation, or another kae operation that
@@ -7556,9 +7557,10 @@ Credential-health checks (warn-level):
   account's shared-config home or selected managed login lacks. `warn` names
   the notice acknowledgements the next `kae run claude <account>` adds (one
   that Claude's held save lock kept out); `ok` names the other members kae
-  does not carry, in one line for the names every such account lacks and one
-  per account for the rest, so a new kind of notice that stops that account's
-  Claude can be recognized ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
+  does not carry, with several such accounts in one line for the names every
+  one lacks and one per account for the rest, so a new kind of notice that
+  stops that account's Claude can be recognized ([ADAPTERS.md](ADAPTERS.md)
+  § Claude shared-config launch).
   Names only, never a value; offline.
 - `credential_unsplit`: a bound directory still keeps its own copy of an account's
   credential, because it was bound before kae gave each account one shared

@@ -225,6 +225,7 @@ func TestSharedLaunchRefreshesUserSettingsCopy(t *testing.T) {
 	}
 	writeFile(t, real, named("opus"))
 	dest := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), "settings.json")
+	leftover := dest + claudeSettingsLinkTempInfix + "fixture"
 	run := func() {
 		t.Helper()
 		code, out := captureStdout(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
@@ -245,6 +246,14 @@ func TestSharedLaunchRefreshesUserSettingsCopy(t *testing.T) {
 			return constants.ExitOK, nil
 		}
 		copyHolds("opus")
+		// A temporary link a stopped rendering left behind is removed by a
+		// preparation and does not make a check refuse.
+		if _, err := os.Lstat(leftover); !os.IsNotExist(err) {
+			t.Fatalf("left-behind temporary link kept by the preparation: %v", err)
+		}
+		if err := os.Symlink(real, leftover); err != nil {
+			t.Fatal(err)
+		}
 		writeFile(t, real, named("sonnet"))
 		run()
 		copyHolds("sonnet")
@@ -285,6 +294,12 @@ func TestSharedLaunchRefreshesUserSettingsCopy(t *testing.T) {
 		}
 		return constants.ExitOK, nil
 	})
+	if err := os.MkdirAll(filepath.Dir(leftover), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, leftover); err != nil {
+		t.Fatal(err)
+	}
 	run()
 	if starts != 7 {
 		t.Fatalf("started %d children, want 7", starts)

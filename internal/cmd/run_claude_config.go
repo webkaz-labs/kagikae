@@ -1024,7 +1024,7 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 		return result, err
 	}
 	if action == checkClaudeLinks {
-		if len(stale) != 0 {
+		if slices.ContainsFunc(stale, func(name string) bool { return !claudeSettingsLinkTemp(name) }) {
 			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
 		}
 		return result, nil

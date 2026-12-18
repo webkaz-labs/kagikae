@@ -190,7 +190,7 @@ func placeClaudeSettingsFrom(source, dest string, stripped []byte, want bool) (l
 		return false, nil
 	case current.kind == claudeSettingsKaeCopy:
 		// Replaced by a rename, so a reader never finds the item missing.
-		tmp := dest + ".kae-link-" + rand.Text()
+		tmp := dest + claudeSettingsLinkTempInfix + rand.Text()
 		if err := os.Symlink(source, tmp); err != nil {
 			return false, l10n.Errorf("refresh link %s: %w", dest, err)
 		}
@@ -212,6 +212,17 @@ func placeClaudeSettingsFrom(source, dest string, stripped []byte, want bool) (l
 		return false, l10n.Errorf("remove %s: %w", dest+claudeSettingsCopyMarkSuffix, err)
 	}
 	return true, nil
+}
+
+// claudeSettingsLinkTempInfix names the temporary link that turns kae's copy
+// back into a link by a rename. One a stopped kae left behind is not a stale
+// shared link for a launch's check; the next preparation removes it.
+const claudeSettingsLinkTempInfix = ".kae-link-"
+
+// claudeSettingsLinkTemp reports whether name is such a temporary link of the
+// user settings.
+func claudeSettingsLinkTemp(name string) bool {
+	return strings.HasPrefix(name, claudeUserSettingsName+claudeSettingsLinkTempInfix)
 }
 
 // claudeSettingsBeforeReplace runs right before the rendering checks dest again

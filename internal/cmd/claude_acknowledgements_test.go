@@ -295,3 +295,43 @@ func TestClaudeAcknowledgementsKeepAnotherHoldersLock(t *testing.T) {
 		t.Fatalf("another holder's lock removed: %v", err)
 	}
 }
+
+// With several accounts, the uncarried names every account lacks share one ok
+// line and each account's own names get theirs; one account's names name it.
+func TestClaudeAcknowledgementChecksGroupUncarriedNames(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatJSON}
+	seedClaude(t, app, mainToken, "main")
+	mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "main"), "")
+	setRealClaudeConfig(t, app, map[string]any{"bypassPermissionsModeAccepted": true, "autoUpdates": true})
+	writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), ".claude.json"), `{}`)
+	oks := func() []string {
+		t.Helper()
+		var lines []string
+		for _, check := range app.claudeAcknowledgementChecks(ctx, "") {
+			if check.Code == constants.CheckClaudeAcknowledgement && check.Status == constants.StatusOK {
+				lines = append(lines, check.Message.Error())
+			}
+		}
+		return lines
+	}
+	if got := oks(); len(got) != 1 || !strings.Contains(got[0], "claude/main") ||
+		!strings.Contains(got[0], "autoUpdates") || !strings.Contains(got[0], "bypassPermissionsModeAccepted") {
+		t.Fatalf("one account's ok lines = %q", got)
+	}
+
+	seedClaude(t, app, sideToken, "side")
+	mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
+	setRealClaudeConfig(t, app, map[string]any{"bypassPermissionsModeAccepted": true, "autoUpdates": true})
+	writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("side"), ".claude.json"), `{"autoUpdates":false}`)
+	got := oks()
+	if len(got) != 2 {
+		t.Fatalf("two accounts' ok lines = %q", got)
+	}
+	common, own := got[0], got[1]
+	if strings.Contains(common, "claude/") || !strings.Contains(common, "bypassPermissionsModeAccepted") || strings.Contains(common, "autoUpdates") ||
+		!strings.Contains(own, "claude/main") || !strings.Contains(own, "autoUpdates") || strings.Contains(own, "bypassPermissionsModeAccepted") {
+		t.Fatalf("two accounts' ok lines = %q; want the shared name once and main's own name on its line", got)
+	}
+}

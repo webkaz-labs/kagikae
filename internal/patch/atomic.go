@@ -30,14 +30,19 @@ func WriteFileAtomic(path string, data []byte, mode fs.FileMode) error {
 
 // WriteFileAtomicChecked is WriteFileAtomic that calls ready after the data is
 // on disk and right before the rename, and leaves path as it is when ready
-// returns an error, which it returns wrapped.
+// returns an error, which it returns as it is.
 func WriteFileAtomicChecked(path string, data []byte, mode fs.FileMode, ready func() error) error {
-	return writeFileAtomic(path, data, mode, func(from, to string) error {
-		if err := ready(); err != nil {
-			return err
+	var readyErr error
+	err := writeFileAtomic(path, data, mode, func(from, to string) error {
+		if readyErr = ready(); readyErr != nil {
+			return readyErr
 		}
 		return os.Rename(from, to)
 	})
+	if readyErr != nil {
+		return readyErr
+	}
+	return err
 }
 
 // WriteFileAtomicNew publishes a complete file without replacing an existing one.

@@ -1819,7 +1819,9 @@ home) to get the rendered copy back. A copy whose digest file a crash left out
 or behind is kae's again when its bytes are the copy the real file calls for:
 the next rendering writes the digest file. When the entry is removed from the
 real file by hand, the next shared-config launch turns the copy back into the
-link; while the lock is busy, a concurrent launch that does not prepare the
+link through a temporary link it renames over the copy (one a stopped kae left
+beside it is removed by the next preparation and is not a stale link to a
+launch's check); while the lock is busy, a concurrent launch that does not prepare the
 home stops with `lock_busy`, and `kae relogin --scope shared-config` reports
 the home's `settings.json` as a local change until then. A shared-config launch whose
 child is `claude` also passes its credential directory in `--settings`,
@@ -2292,8 +2294,8 @@ Credit, Overage, Migration, Migrated, Reset, Cache, Cached, UUID, Id, Bypass,
 Permission, Dangerous, Trust, Data, Privacy, Terms, Grove, Policy, Consent,
 Training, Upload; nor is `claudeInChromeAccepted`, the consent to let Claude
 operate the browser. Code Mode's two names of the 2026-12-18 approval in
-[ROADMAP.md](ROADMAP.md) are acceptance rows of `TestClaudeAcknowledgementName`. kae adds such a member as
-`true` only while the private configuration has no member of that name, and
+[ROADMAP.md](ROADMAP.md) are acceptance rows of
+`TestClaudeAcknowledgementName`. kae adds such a member as `true` only while the private configuration has no member of that name, and
 keeps no inheritance record of it: a private value stays, the shared source
 withdrawing it removes nothing, and neither a relogin nor a launch's check of
 the inherited settings looks at it, so a new acknowledgement never makes a
@@ -2314,7 +2316,8 @@ warns (the exit code is unchanged), leaves the lock as it is and launches.
 `kae doctor` names, per account, the acknowledgements still missing from the
 private configuration (`claude_acknowledgement`, warn), and the other `true`
 members of the shared source that kae does not carry (`claude_acknowledgement`,
-ok: one line for the names every account lacks, one per account for the rest),
+ok: with several accounts, one line for the names every account lacks and one
+per account for the rest),
 never a value.
 The credential and identity data stay in the stores selected for the launch.
 

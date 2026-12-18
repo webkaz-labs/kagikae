@@ -49,3 +49,25 @@ func TestWriteFileAtomicSyncFailureKeepsDestination(t *testing.T) {
 		t.Fatalf("directory has leftovers: %v", entries)
 	}
 }
+
+// A refusal from ready leaves the file and comes back as it is, not as a
+// failed rename; a nil ready publishes the data.
+func TestWriteFileAtomicChecked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("changed")
+	if err := WriteFileAtomicChecked(path, []byte("new"), 0o600, func() error { return refused }); !errors.Is(err, refused) || err.Error() != "changed" {
+		t.Fatalf("refused write = %v, want the ready error as it is", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "old" {
+		t.Fatalf("file = %q, %v; want it left", got, err)
+	}
+	if err := WriteFileAtomicChecked(path, []byte("new"), 0o600, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "new" {
+		t.Fatalf("file = %q, %v; want the new data", got, err)
+	}
+}

@@ -75,8 +75,12 @@ type rebindReviewArtifact struct {
 }
 
 func previewPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string, newApp func(string) *App) int {
+	if len(positionals) == 1 {
+		return previewPinCreate(ctx, opts, parsed, positionals[0], newApp)
+	}
 	if len(positionals) != 2 {
-		return finish(opts, errf(constants.ExitUsage, "--dry-run requires the single-tool form: kae pin --dry-run <tool> <account>"))
+		return finish(opts, errf(constants.ExitUsage,
+			"--dry-run requires a profile or the single-tool form: kae pin --dry-run [-s|-i] <profile> | kae pin --dry-run <tool> <account>"))
 	}
 	var noLink, modeGiven bool
 	parsed.Visit(func(f *flag.Flag) {

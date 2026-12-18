@@ -114,7 +114,7 @@ var jaFlags = map[string]string{
 	"stable placement: required staged SHA-256; replaces only an empty or receipt-owned destination": "配置する実行ファイルの SHA-256。配置先が空か、一致するインストール記録がある場合に更新",
 	"additional project directory to inspect (repeatable)":                                           "追加で調べるプロジェクトのディレクトリ（複数指定可）",
 
-	"apply one directory re-bind using a review digest from its preview": "変更予定を確認した値を使い、ディレクトリの 1 つのツールを固定し直す",
+	"apply a reviewed binding or one-tool re-bind using the review digest from its preview": "確認した値を使い、確認した内容でディレクトリを固定するか 1 つのツールを固定し直す",
 
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
 	"also approve pairs whose accounts are in different organizations": "組織が異なるアカウントの組も許可する",

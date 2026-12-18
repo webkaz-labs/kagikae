@@ -9,7 +9,7 @@ var machineOutput = map[string]bool{
 	"internal/config/config.go:InitialContent":                 true, // config.toml kae init writes
 	"internal/cmd/completion_install.go:renderMiseHookBlock":   true, // global mise hook block
 	"internal/cmd/fragment.go:renderDirFragment":               true, // per-directory mise fragment
-	"internal/cmd/fragment.go:ensureGitExcluded":               true, // info/exclude entry
+	"internal/cmd/fragment.go:recordGitExclude":                true, // info/exclude entry
 	"internal/cmd/fragment.go:exportFallback":                  true, // export lines
 	"internal/cmd/global_fragment.go:App.renderGlobalFragment": true, // global mise fragment
 	"internal/cmd/global_fragment.go:App.globalExportFallback": true, // export lines

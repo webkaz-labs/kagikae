@@ -109,6 +109,100 @@ func (PinMode) Tokens() []string { return Strings(PinModeShared, PinModeIsolated
 // Place is the place row mode of a binding's mode.
 func (m PinMode) Place() PlaceMode { return Must[PlaceMode](string(m)) }
 
+// PinCreateOutcome is how a guarded first binding of a directory ended
+// (docs/CLI.md § kae pin and mise init Semantics).
+type PinCreateOutcome string
+
+const (
+	PinCreateApplied       PinCreateOutcome = "applied"
+	PinCreateRefused       PinCreateOutcome = "refused"
+	PinCreateNotBound      PinCreateOutcome = "not_bound"
+	PinCreateIndeterminate PinCreateOutcome = "indeterminate"
+)
+
+func (PinCreateOutcome) Tokens() []string {
+	return Strings(PinCreateApplied, PinCreateRefused, PinCreateNotBound, PinCreateIndeterminate)
+}
+
+// PinToolResult is what a previewed first binding does for one tool.
+type PinToolResult string
+
+const (
+	PinToolBind         PinToolResult = "bind"
+	PinToolNoSavedLogin PinToolResult = "no_saved_login"
+	PinToolNotSupported PinToolResult = "not_supported"
+	PinToolKeptAbove    PinToolResult = "kept_above"
+)
+
+func (PinToolResult) Tokens() []string {
+	return Strings(PinToolBind, PinToolNoSavedLogin, PinToolNotSupported, PinToolKeptAbove)
+}
+
+// PinToolSource is what applies to a tool in a directory: a bound directory's
+// account, or the tool's usual home.
+type PinToolSource string
+
+const (
+	PinToolSourceBinding PinToolSource = "binding"
+	PinToolSourceHome    PinToolSource = "home"
+)
+
+func (PinToolSource) Tokens() []string { return Strings(PinToolSourceBinding, PinToolSourceHome) }
+
+// PinWriteKind is one kind of path a first binding writes, as its preview lists them.
+type PinWriteKind string
+
+const (
+	PinWriteRecord          PinWriteKind = "record"
+	PinWriteStore           PinWriteKind = "store"
+	PinWriteCredentialStore PinWriteKind = "credential_store"
+	PinWriteCompanionConfig PinWriteKind = "companion_config"
+	PinWriteFragment        PinWriteKind = "fragment"
+	PinWriteStoreLink       PinWriteKind = "store_link"
+)
+
+func (PinWriteKind) Tokens() []string {
+	return Strings(PinWriteRecord, PinWriteStore, PinWriteCredentialStore, PinWriteCompanionConfig,
+		PinWriteFragment, PinWriteStoreLink)
+}
+
+// PinStoreState says whether a previewed first binding creates a tool's store or
+// finds the one an earlier binding of the directory left.
+type PinStoreState string
+
+const (
+	PinStoreNew      PinStoreState = "new"
+	PinStoreExisting PinStoreState = "existing"
+)
+
+func (PinStoreState) Tokens() []string { return Strings(PinStoreNew, PinStoreExisting) }
+
+// PinGitExcludePlan is where a previewed first binding records its Git ignore rule.
+type PinGitExcludePlan string
+
+const (
+	PinGitExcludeWillRecord   PinGitExcludePlan = "will_record"
+	PinGitExcludeNoRepository PinGitExcludePlan = "no_repository"
+	PinGitExcludeUnknown      PinGitExcludePlan = "unknown"
+)
+
+func (PinGitExcludePlan) Tokens() []string {
+	return Strings(PinGitExcludeWillRecord, PinGitExcludeNoRepository, PinGitExcludeUnknown)
+}
+
+// PinGitExcludeResult is whether an applied first binding recorded its Git ignore rule.
+type PinGitExcludeResult string
+
+const (
+	PinGitExcludeRecorded           PinGitExcludeResult = "recorded"
+	PinGitExcludeNotRecorded        PinGitExcludeResult = "not_recorded"
+	PinGitExcludeResultNoRepository PinGitExcludeResult = "no_repository"
+)
+
+func (PinGitExcludeResult) Tokens() []string {
+	return Strings(PinGitExcludeRecorded, PinGitExcludeNotRecorded, PinGitExcludeResultNoRepository)
+}
+
 // AccountStoreState is a switch result's account_store.state: what a claude switch
 // found in the target account's own credential store (docs/CLI.md § kae use Semantics).
 type AccountStoreState string

@@ -1077,14 +1077,15 @@ clock/HTTP checks.
 ### Create a binding from Desktop
 
 Requested by the operator on 2026-12-17
-([approval](#approval--project-folder-in-desktop-2026-12-17)). `kae pin` binds a
-directory without a preview, and its [re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
-refuses one that binds nothing. Design a preview and a guarded Apply for the first
-binding in the CLI, with what they write, the Git exclude entry, the mode, the
-recovery from a failure partway and the effect on open Claude and Codex sessions.
-Then offer it in the Project page for a folder with no record. The page chooses one
-profile ([approval](#approval--profiles-in-desktop-2026-12-18)) from the list the
-Profiles page reads.
+([approval](#approval--project-folder-in-desktop-2026-12-17)). The CLI previews and
+applies a first binding: `kae pin --dry-run [-s|-i] <profile>` and its guarded apply
+([CLI.md](CLI.md) § kae pin and mise init Semantics). Open: offer it in the Project page
+for a folder with no record, as
+[approved](#approval--create-a-binding-from-desktop-2026-12-18): choose a profile and
+shared or isolated with shared selected first, show per tool what the binding replaces and
+what stays on the binding above,
+and name the `mise trust` step. The profile is chosen from the list the Profiles page reads
+([approval](#approval--profiles-in-desktop-2026-12-18)).
 
 ### Native usability follow-up
 
@@ -1586,10 +1587,23 @@ the binding above applies and offers a button that moves to it.
 new confirmation in the CLI first, so it follows as separate work
 ([Create a binding from Desktop](#create-a-binding-from-desktop)).
 
+### Approval — create a binding from Desktop (2026-12-18)
+
+**Approved (2026-12-18):** a binding created from Desktop takes its accounts from one
+profile the operator chooses; changing one tool afterwards stays the existing re-bind.
+
+**Approved (2026-12-18):** each creation chooses whether conversations and settings are
+shared with the usual ones or isolated, with shared selected first; the tree mode is not
+offered.
+
+**Approved (2026-12-18):** a folder where a binding above applies can get its own binding;
+the confirmation shows which tools the new one replaces and which stay on the binding above.
+
 ### Approval — profiles in Desktop (2026-12-18)
 
 **Approved (2026-12-18):** binding a folder from the Project page means choosing one
-profile, the profile that `kae pin <profile>` binds.
+profile, the profile that `kae pin <profile>` binds; the modes and the confirmation are
+recorded in [Approval — create a binding from Desktop (2026-12-18)](#approval--create-a-binding-from-desktop-2026-12-18).
 
 **Approved (2026-12-18):** Desktop gets a Profiles page that creates, changes and deletes
 profiles and sets the default, through the CLI's profile commands, each reviewed

@@ -22,10 +22,10 @@ type rebindApplyReport struct {
 	Mode          constants.PinMode         `json:"mode,omitempty"`
 	ErrorCode     constants.ReportErrorCode `json:"error_code,omitempty"`
 	Message       string                    `json:"message,omitempty"`
-	Binding       *rebindResult             `json:"binding,omitempty"`
+	Binding       *bindingResult            `json:"binding,omitempty"`
 }
 
-type rebindResult struct {
+type bindingResult struct {
 	Profile  string                           `json:"profile"`
 	Mode     constants.PinMode                `json:"mode"`
 	Accounts reportschema.Map[string, string] `json:"accounts"`
@@ -34,7 +34,10 @@ type rebindResult struct {
 func guardedPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, positionals []string, expected string, newApp func(string) *App) int {
 	if opts.Format != formatJSON {
 		return finish(opts, errf(constants.ExitUsage,
-			"usage: %s", toolName+" pin --json --expect-plan <digest> <tool> <account>"))
+			"usage: %s", toolName+" pin --json --expect-plan <digest> [-s|-i] <profile> | "+toolName+" pin --json --expect-plan <digest> <tool> <account>"))
+	}
+	if len(positionals) == 1 {
+		return guardedPinCreate(ctx, opts, parsed, positionals[0], expected, newApp)
 	}
 	incompatible := false
 	parsed.Visit(func(f *flag.Flag) {
@@ -51,10 +54,7 @@ func guardedPin(ctx context.Context, opts commonOpts, parsed *flag.FlagSet, posi
 }
 
 func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, expected string) int {
-	if len(expected) != 2*sha256.Size {
-		return refuseRebind(rebindApplyReport{}, constants.ExitUsage, "invalid re-bind review digest")
-	}
-	if _, err := hex.DecodeString(expected); err != nil {
+	if !validReviewDigest(expected) {
 		return refuseRebind(rebindApplyReport{}, constants.ExitUsage, "invalid re-bind review digest")
 	}
 
@@ -120,7 +120,7 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 		return uncertainRebind(reply, constants.ExitError)
 	}
 	reply.SchemaVersion, reply.OK, reply.Outcome = constants.SchemaVersion, true, constants.RebindOutcomeApplied
-	reply.Binding = &rebindResult{Mode: reportedPinMode(binding.Mode), Profile: binding.Profile, Accounts: binding.Accounts}
+	reply.Binding = &bindingResult{Mode: reportedPinMode(binding.Mode), Profile: binding.Profile, Accounts: binding.Accounts}
 	return encodeJSON(reply)
 }
 
@@ -135,8 +135,36 @@ func uncertainRebind(report rebindApplyReport, exit int) int {
 }
 
 func finishRebindApply(report rebindApplyReport, exit int, message string) int {
-	report.SchemaVersion = constants.SchemaVersion
-	report.ErrorCode, report.Message = constants.ErrorCode(exit), message
+	return finishGuardedApply(&report, exit, message)
+}
+
+func (r *rebindApplyReport) setFailure(exit int, message string) {
+	r.SchemaVersion = constants.SchemaVersion
+	r.ErrorCode, r.Message = constants.ErrorCode(exit), message
+}
+
+// validReviewDigest reports whether expected has the shape of a review digest a
+// preview prints: hexadecimal SHA-256.
+func validReviewDigest(expected string) bool {
+	if len(expected) != 2*sha256.Size {
+		return false
+	}
+	_, err := hex.DecodeString(expected)
+	return err == nil
+}
+
+// guardedFailure is a guarded apply's report that can carry a failure.
+type guardedFailure interface {
+	setFailure(exit int, message string)
+}
+
+// finishGuardedApply prints a guarded apply's failure report and returns its exit
+// code; a failure never exits 0.
+func finishGuardedApply(report guardedFailure, exit int, message string) int {
+	if exit == constants.ExitOK {
+		exit = constants.ExitError
+	}
+	report.setFailure(exit, message)
 	if encodeJSON(report) != constants.ExitOK {
 		return constants.ExitError
 	}

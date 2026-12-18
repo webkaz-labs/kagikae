@@ -15,6 +15,16 @@
   Profiles page that creates, changes and deletes profiles and sets the default
   through these commands, each reviewed with its dry run and checked again on
   Apply.
+- `kae pin --dry-run [-s|-i] <profile>` previews binding a directory that has no
+  binding yet: each tool's account, a tool with no saved login, and per tool what
+  applies there now and after. A binding above is replaced only for the tools the new
+  binding sets; the others stay on it. `--json` adds a store an earlier binding left,
+  the companion variables the binding above keeps setting, the paths the apply writes
+  and the Git exclude file. `kae pin --json --expect-plan <digest> [-s|-i] <profile>`
+  binds it only when, checked again under the directory's lock, the directory, its
+  fragment, the profile, the binding above and the saved accounts are as previewed,
+  and otherwise writes nothing. A failure before the fragment reports `not_bound`
+  with its cause. `kae pin <profile>` and the one-tool re-bind are unchanged.
 - The menu-bar app shows, on each Claude row that offers a shared global
   switch, how many open conversations that switch may stop at Claude's account
   choice: a short warning line in Overview and the full sentence in the row's

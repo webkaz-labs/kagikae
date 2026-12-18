@@ -357,6 +357,9 @@ const helpUsage = `Usage:
   kae pin --dry-run <tool> <account>   preview that re-bind without writing
   kae pin --json --expect-plan <digest> <tool> <account>
                                        apply one reviewed re-bind
+  kae pin --dry-run [-s|-i] <profile>  preview a first binding of this dir
+  kae pin --json --expect-plan <digest> [-s|-i] <profile>
+                                       apply that reviewed first binding
   kae unpin [--purge]                  delete this directory's kae-owned mise
                                        fragment (--purge: also its per-directory
                                        credentials); your mise.toml is untouched

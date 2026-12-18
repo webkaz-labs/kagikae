@@ -91,6 +91,17 @@ func cmdPin(ctx context.Context, args []string, newApp func(string) *App) int {
 // emitted) when more than one is set. resolveScope is the two-flag sibling for use and
 // run, which take no -t.
 func resolvePinMode(shared, isolated, tree bool) (mode string, ok bool) {
+	mode, err := pinModeFor(shared, isolated, tree)
+	if err != nil {
+		usageError("--shared, --isolated and --tree are mutually exclusive")
+		return "", false
+	}
+	return mode, true
+}
+
+// pinModeFor is resolvePinMode's choice as a value: the selected bind mode, or a
+// usage error when more than one mode flag is set.
+func pinModeFor(shared, isolated, tree bool) (string, error) {
 	set := 0
 	for _, on := range []bool{shared, isolated, tree} {
 		if on {
@@ -99,14 +110,13 @@ func resolvePinMode(shared, isolated, tree bool) (mode string, ok bool) {
 	}
 	switch {
 	case set > 1:
-		usageError("--shared, --isolated and --tree are mutually exclusive")
-		return "", false
+		return "", errf(constants.ExitUsage, "--shared, --isolated and --tree are mutually exclusive")
 	case isolated:
-		return modeIsolated, true
+		return modeIsolated, nil
 	case tree:
-		return modeTree, true
+		return modeTree, nil
 	default:
-		return modeShared, true
+		return modeShared, nil
 	}
 }
 
@@ -152,12 +162,61 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	if err != nil {
 		return finish(opts, err)
 	}
-	pinID := paths.PinID(absDir)
 	pinLock, err := app.acquirePinLock(absDir)
 	if err != nil {
 		return finish(opts, err)
 	}
 	defer pinLock.Release()
+	progress, err := app.bindDirectory(ctx, absDir, profileName, mode, noLink, nil)
+	if err != nil {
+		return finish(opts, err)
+	}
+	app.reportBind(profileName, mode, progress)
+	return constants.ExitOK
+}
+
+// bindProgress is how far bindDirectory got and what it did: wrote is set before
+// its first persistent write, excludeFile is the exclude file it recorded the
+// directory's paths in ("" when it recorded none), and the rest is what runPin
+// reports once the binding is in place.
+type bindProgress struct {
+	wrote            bool
+	excludeFile      string
+	pruned           []message
+	linked, removed  []string
+	entries          []isolationEntry
+	companionEntries []companionEnvEntry
+}
+
+// reportBind is runPin's report of a binding bindDirectory put in place.
+func (app *App) reportBind(profileName, mode string, progress bindProgress) {
+	reportPruned(progress.pruned)
+	reportf("Bound this directory: profile %s (%s)", profileName, mode)
+	// The exclude file is named because it is not a place a user would look, and
+	// it is outside the working tree; when there was no repository to tell, say
+	// nothing about ignoring rather than claiming it.
+	if progress.excludeFile != "" {
+		reportf("Wrote %s (ignored via %s); your mise.toml is left unchanged.",
+			fragmentRelPath, app.displayPath(progress.excludeFile))
+	} else {
+		reportf("Wrote %s; your mise.toml is left unchanged.", fragmentRelPath)
+	}
+	app.reportStoreLinks(progress.linked, progress.removed, progress.excludeFile)
+	app.reportMiseHandoff(func() string {
+		return exportFallback(profileName, progress.entries, companionExportLines(progress.companionEntries))
+	})
+}
+
+// bindDirectory is runPin's work under the directory's pin lock, which the caller
+// holds. reviewed is the plan a guarded first binding confirmed
+// (runGuardedPinCreate): with it, the binding must still be the reviewed one
+// before the first persistent write and just before the fragment. It prints only
+// warnings; the caller reports the result.
+func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode string, noLink bool,
+	reviewed *pinCreatePlan,
+) (bindProgress, error) {
+	var progress bindProgress
+	pinID := paths.PinID(absDir)
 	// Read before anything replaces it: the binding being replaced is the only thing
 	// that can name the account a *shared* store's credential belongs to (storeAccount),
 	// which both harvests below need — and it is what tells a keep whether the label in the
@@ -171,15 +230,18 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	// is not "absent", and absent is a genuine answer.
 	prevBinding, prevExists, prevErr := readDirFragment()
 	prevKnown := prevErr == nil
+	if reviewed != nil && (prevExists || !prevKnown) {
+		return progress, errPinPlanChanged()
+	}
 	// Whether a binding exists decides which one-tool form a not-a-profile name is
 	// pointed at: inside a bound directory it is `kae pin <tool> <account>`.
 	targets, _, err := app.resolveTargets(oneToolForm{verb: hintPin, flags: pinModeFlag(mode), bound: prevExists}, "all", profileName)
 	if err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
 	be, err := app.secretBackend()
 	if err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
 	// The harvest reads a per-directory store twice in one command — the pin-level pass
 	// classifies it, then the materializer's chokepoint reads it again before writing —
@@ -196,15 +258,15 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	be = secret.Cached(be)
 	entries, prepare, err := app.isolationPlan(ctx, be, mode, targets, pinID, prevBinding, prevKnown)
 	if err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
 	companionEntries, redactions, prepareCompanions, err := app.companionPlan(profileName)
 	if err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
 	preparation, err := app.acquireClaudeStorePreparation(ctx, targets...)
 	if err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
 	defer preparation.Release()
 	// A binding that already uses the account's managed login stays on it and
@@ -215,11 +277,11 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 		e := entries[i]
 		stays, err := app.claudePinStaysManaged(absDir, e.Tool, e.Account, prevBinding)
 		if err != nil {
-			return finish(opts, err)
+			return progress, err
 		}
 		dir, release, err := app.adoptIfManaged(ctx, e.Account, stays)
 		if err != nil {
-			return finish(opts, err)
+			return progress, err
 		}
 		defer release()
 		if dir != "" {
@@ -227,8 +289,15 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 			managedAccount, managedDir = e.Account, dir
 		}
 	}
+	// mode is already the user-facing scope label (shared/isolated/tree).
+	companionLines := companionFragmentLines(companionEntries)
+	fragment := renderDirFragment(profileName, mode, entries, companionLines, redactions)
+	if reviewed != nil && fragment != reviewed.Fragment {
+		return progress, errPinPlanChanged()
+	}
+	progress.wrote = true
 	if err := app.recordPinnedDir(pinID, absDir); err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
 	// Warnings before the writes they are about (docs/CLI.md § Output Rules), and after
 	// the last planning step that can fail, so a refused pin prints no note about a mode
@@ -255,15 +324,18 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	}
 	app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, "", prevBinding, next)
 	if err := app.prepareIsolationDirs(mode, entries, prepare); err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
 	if err := prepareCompanions(); err != nil {
-		return finish(opts, err)
+		return progress, err
 	}
-	// mode is already the user-facing scope label (shared/isolated/tree).
-	companionLines := companionFragmentLines(companionEntries)
-	if err := writeDirFragment(renderDirFragment(profileName, mode, entries, companionLines, redactions)); err != nil {
-		return finish(opts, err)
+	if reviewed != nil {
+		if err := reviewed.checkDirectory(); err != nil {
+			return progress, err
+		}
+	}
+	if err := writeDirFragment(fragment); err != nil {
+		return progress, err
 	}
 	app.warnClaudePinSource(absDir, managedAccount, managedDir)
 	// The binding is in place, so any store this directory used before and does not
@@ -275,8 +347,7 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 	// purging=false: this sweep is housekeeping after a re-bind, so a store whose
 	// account no longer exists keeps its credential rather than having it deleted by a
 	// command the user ran to *bind* something (harvestBeforeDelete).
-	reportPruned(app.pruneDirCredentials(ctx, be, pinID, "", boundDirs(entries), prevBinding, false))
-	reportf("Bound this directory: profile %s (%s)", profileName, mode)
+	progress.pruned = app.pruneDirCredentials(ctx, be, pinID, "", boundDirs(entries), prevBinding, false)
 	// The stores are named by a hash of this directory's path, so nothing in the
 	// directory points at them without these links. Converged over every linkable
 	// tool, not only the bound ones: a tool dropped from the profile, and
@@ -292,21 +363,17 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 		want = wantedStoreLinks(entries)
 	}
 	linked, removed := app.syncStoreLinks(linkableTools(), want)
-	excludeFile := ensureGitExcluded(ctx, absDir, append([]string{fragmentRelPath}, linked...)...)
-	// The exclude file is named because it is not a place a user would look, and
-	// it is outside the working tree; when there was no repository to tell, say
-	// nothing about ignoring rather than claiming it.
-	if excludeFile != "" {
-		reportf("Wrote %s (ignored via %s); your mise.toml is left unchanged.",
-			fragmentRelPath, app.displayPath(excludeFile))
+	// The planned location under the lock, when there is one, so a guarded binding
+	// asks git once for it rather than again here.
+	recorded := append([]string{fragmentRelPath}, linked...)
+	if reviewed != nil {
+		progress.excludeFile = recordGitExclude(reviewed.Exclude, recorded...)
 	} else {
-		reportf("Wrote %s; your mise.toml is left unchanged.", fragmentRelPath)
+		progress.excludeFile = ensureGitExcluded(ctx, absDir, recorded...)
 	}
-	app.reportStoreLinks(linked, removed, excludeFile)
-	app.reportMiseHandoff(func() string {
-		return exportFallback(profileName, entries, companionExportLines(companionEntries))
-	})
-	return constants.ExitOK
+	progress.linked, progress.removed = linked, removed
+	progress.entries, progress.companionEntries = entries, companionEntries
+	return progress, nil
 }
 
 // reportMiseHandoff says how a freshly written fragment reaches the shell: mise

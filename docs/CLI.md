@@ -33,6 +33,8 @@ kae pin [-s|-i|-t] [<profile>]       # bind this directory (alias: kae p; defaul
 kae pin <tool> <account>             # re-bind one tool in this directory (keeps its mode)
 kae pin --dry-run <tool> <account>   # preview that re-bind (add --json for the report)
 kae pin --json --expect-plan <digest> <tool> <account>  # apply a reviewed re-bind
+kae pin --dry-run [-s|-i] <profile>  # preview a first binding of this directory
+kae pin --json --expect-plan <digest> [-s|-i] <profile>  # apply a reviewed first binding
 kae pin [...] --no-link              # leave no ./.config/<tool> store links here
                                      # (and remove the ones kae made)
 kae unpin [--purge]                  # delete the kae-owned mise fragment
@@ -2997,13 +2999,13 @@ export can still be previewed.
 It reads the target account's capture metadata without opening the secret
 backend or taking a pin lock. It writes nothing. A successful preview is
 advisory. Credential availability, write permissions and concurrent changes can
-still affect a later re-bind. The profile form, mode flags and `--no-link`
-are rejected in preview mode with exit `64`.
+still affect a later re-bind. Mode flags and `--no-link` are rejected in the
+single-tool preview with exit `64`.
 
 To apply a reviewed re-bind, pass its `review_digest` as
 `kae pin --json --expect-plan <digest> <tool> <account>` from the same working
 directory. The account, mode, and reviewed effects must still match. Guarded
-Apply rejects `--dry-run`, the profile form, mode flags and `--no-link`.
+Apply rejects `--dry-run`, mode flags and `--no-link`.
 The CLI checks the plan before acquiring the existing pin lock and checks again
 under the lock before writing the pin record, stores or credentials. It
 checks that the target tool's current home is the one its mode uses and
@@ -3016,6 +3018,86 @@ The lock serializes other cooperating operations for the same pin ID.
 Other directories, global config/account operations and upstream refreshes do
 not share that lock. Apply uses the rechecked profile and companion plan for
 this invocation. A preview reserves neither a binding nor a credential.
+
+**A first binding with a preview.** `kae pin --dry-run [-s|-i] <profile>` previews
+binding the directory where the command runs, which has no binding of its own yet.
+It is the confirmation a caller such as the Desktop app shows before it binds a
+folder; the profile form without `--dry-run` keeps binding with no preview. The
+profile is required, because a `default_profile` edited between the preview and
+the apply would change what was confirmed. `-s` (the default) and `-i` choose the
+mode; `-t` and `--no-link` are usage errors (`64`). An unknown profile is
+`not_found` (`7`), as for `kae pin <profile>`.
+
+The preview writes nothing, takes no lock and opens no secret backend. It reads the
+configuration, each account's capture metadata, the fragments of the directories
+above, and asks git for the repository's common directory. It refuses with
+`unsafe_refused` (`10`) when:
+
+- the directory already has a fragment, whatever its content and whether or not it
+  can be read: a change to an existing binding goes through the single-tool
+  re-bind above;
+- `.mise.toml` holds a pre-v0.7.2 kagikae block, which would bind the directory
+  twice;
+- `.config`, `.config/mise` or `.config/mise/conf.d` exists as anything but a real
+  directory. Apply checks this again just before it writes the fragment; a symlink
+  put in place after that check is not caught;
+- the directory is HOME, or its fragment path is kae's global mise fragment;
+- an account's capture metadata names another account's secrets;
+- no tool of the profile has a saved login kae can bind here.
+
+The report lists each of the profile's enabled tools with its account and what the
+binding does for it: `bind` (a saved login is bound), `no_saved_login` (its own
+settings and sessions are bound with no login, which `kae pin` warns about too) or
+`not_supported` (the tool keeps its usual home under this mode). `bind` is read from
+the saved login alone: a credential store kae finds it cannot give the directory
+(codex on the keychain store) is still a warning of the apply, as of `kae pin`. A tool that gets a
+store says whether it is `new` or `existing`: an earlier binding of this
+directory, since removed with `kae unpin`, left its store, and its sessions come
+back.
+
+mise merges nested fragments one variable at a time, so a binding above keeps
+applying here to every variable the new binding does not set. Each tool row says
+what applies to the tool here `now` and `after` the binding: the account of the
+nearest bound directory that binds it, or its usual home. A tool the new binding
+does not set and a directory above binds is listed as `kept_above`, and a
+companion variable a directory above sets and the profile does not is listed in
+`companion_env_kept`: the binding above keeps applying to them. `governing_binding`
+names the nearest bound directory above. `writes` lists what the apply writes, in
+order. A preview reserves nothing.
+
+To apply it, pass the preview's `review_digest` as
+`kae pin --json --expect-plan <digest> [-s|-i] <profile>` from the same directory
+with the same mode flag. The digest covers the directory's path and device and
+inode, the absence of a fragment and a legacy block, the mode, the profile's
+definition and the tool and security configuration that decide its stores and
+fragment, the complete fragment the apply would write, each tool's store and
+whether it exists, each account's capture time and artifact presence, the companion
+plan, every binding above and the Git exclude file's path. It contains no credential
+payload or companion value. Apply plans again before it takes the pin lock and once
+more under it, and refuses with `unsafe_refused` (`10`) when either plan differs;
+a refusal leaves the directory, its stores and the credential data unchanged, apart
+from the internal lock files that taking the lock can create. The lock serializes
+cooperating operations for this directory only: the directories above, global
+configuration and upstream logins are not locked, which is why their state is in
+the digest. They are compared when the apply plans under the lock; a change after
+that plan, such as an account saved again in the moments before the write, is not
+caught. Whether a secret can be read, write permissions, the content of the Git
+exclude file and an upstream tool refreshing its login concurrently are not covered.
+
+Apply then binds exactly as `kae pin <profile>` does, in the same order: the
+directory's record, the stores and the credential copies, the profile's companion
+files, and the fragment last, followed by the store links and the Git exclude entry.
+Just before it writes the fragment it checks again that there is none, that the
+fragment's parents are real directories, and that both the directory's path and the
+working directory are still the reviewed directory, so a directory removed and
+created again at that path during the apply is not bound. A failure before the fragment leaves the directory
+unbound: the report says `not_bound` after reading that no fragment exists. The
+record, the stores and the credential copies stay, as after `kae unpin`, because
+other directories bound to the same account read those credential copies; preview
+and apply again to continue. Store links and the Git exclude entry keep their
+existing warnings and never fail the apply. The binding reaches Claude and Codex
+started after it through mise, which may first ask for `mise trust` in the
+directory; sessions already running keep their environment.
 
 
 A per-directory credential kae **cannot read or date** is the one case where the two
@@ -7193,6 +7275,102 @@ have occurred. Both failures set `ok: false`, include `error_code` and a message
 and omit `binding`. Requested scope is included once established. If the
 result is indeterminate, missing or unreadable, refresh `kae ls pin --json`
 for the exact directory before deciding whether any retry is needed.
+
+### `kae pin --dry-run --json [-s|-i] <profile>`
+
+<!-- schema: #/$defs/pin_create_preview_report -->
+```json
+{
+  "schema_version": 1,
+  "ok": true,
+  "dry_run": true,
+  "directory": "/home/you/code/side-project",
+  "profile": "side",
+  "mode": "shared",
+  "tools": [
+    {
+      "tool": "claude", "account": "side", "result": "bind", "store": "new",
+      "now": {"source": "binding", "directory": "/home/you/code", "account": "main"},
+      "after": {"source": "binding", "directory": "/home/you/code/side-project", "account": "side"}
+    },
+    {
+      "tool": "codex", "result": "kept_above",
+      "now": {"source": "binding", "directory": "/home/you/code", "account": "main"},
+      "after": {"source": "binding", "directory": "/home/you/code", "account": "main"}
+    }
+  ],
+  "governing_binding": {
+    "directory": "/home/you/code",
+    "profile": "main",
+    "mode": "shared",
+    "accounts": {"claude": "main", "codex": "main"}
+  },
+  "companion_env": ["GIT_CONFIG_GLOBAL"],
+  "companion_env_kept": [{"name": "GH_TOKEN", "directory": "/home/you/code"}],
+  "writes": [
+    {"path": "/home/you/.local/share/kagikae/isolation/1f2e3d4c5b6a7980/dir", "kind": "record"},
+    {"path": "/home/you/.local/share/kagikae/isolation/1f2e3d4c5b6a7980/claude/shared", "kind": "store"},
+    {"path": "/home/you/.local/share/kagikae/credstore/claude/side", "kind": "credential_store"},
+    {"path": "/home/you/.local/share/kagikae/companion/side/git/config", "kind": "companion_config"},
+    {"path": "/home/you/code/side-project/.config/mise/conf.d/kagikae.toml", "kind": "fragment"},
+    {"path": "/home/you/code/side-project/.config/claude", "kind": "store_link"}
+  ],
+  "git_exclude": {"state": "will_record", "file": "/home/you/code/side-project/.git/info/exclude"},
+  "review_digest": "9f0c5e1b2a7d4c3e8f6a1b0d9c2e7f4a5b3c8d1e6f0a9b2c7d4e1f8a3b6c5d02"
+}
+```
+
+`directory` is the exact absolute working directory and `mode` is `shared` or
+`isolated`. `tools` lists the profile's tools in the configured tool order, then the
+`kept_above` tools in kae's tool order. `result` is `bind`, `no_saved_login`,
+`not_supported` or `kept_above`; `account` and `store` are absent for `kept_above`,
+and `store` (`new` or `existing`) is absent for `not_supported` too. `now` and
+`after` have `source` `binding` with that directory and account, or `home` with
+neither. `governing_binding` is absent when no directory above is bound; its
+`profile` is empty for an ad hoc account set and `mode` is absent for a fragment
+whose mode kae does not recognize. `companion_env` lists the environment variable
+names the profile's companions set, and `companion_env_kept` each companion variable
+the nearest directory above that sets it keeps setting here; both are `[]` when
+empty. `writes` has a `kind` of `record` (the directory's record in kae's data),
+`store`, `credential_store` (the account's credential copy, for a tool with a saved
+login), `companion_config`, `fragment` or `store_link` (left only where the store
+exists after the apply), each with its absolute `path`. `git_exclude.state` is `will_record` with the exclude `file` the apply
+records the fragment and store links in, `no_repository` outside a repository or
+without git, or `unknown` when git's answer cannot be used; `file` is present only
+with `will_record`. The report contains no credential references or companion
+values. `review_digest` is carried unchanged into the guarded apply, as for the
+single-tool preview.
+
+### `kae pin --json --expect-plan <digest> [-s|-i] <profile>`
+
+<!-- schema: #/$defs/pin_create_apply_report -->
+```json
+{
+  "schema_version": 1,
+  "ok": true,
+  "outcome": "applied",
+  "directory": "/home/you/code/side-project",
+  "profile": "side",
+  "mode": "shared",
+  "binding": {
+    "profile": "side",
+    "mode": "shared",
+    "accounts": {"claude": "side", "codex": "side"}
+  },
+  "git_exclude": "recorded"
+}
+```
+
+`applied` is returned after the CLI reads back the fragment and finds the reviewed
+content. `git_exclude` is then `recorded`, `not_recorded` (the warning on stderr
+says why, and `git status` shows the fragment) or `no_repository`. `refused` means
+the guard stopped before anything was written. `not_bound` means writing began and
+stopped before the fragment, and no fragment exists; `indeterminate` means the CLI
+cannot tell whether the directory is bound. All three set `ok: false`, include
+`error_code` and a message, and omit `binding` and `git_exclude`. The directory,
+profile and mode are included once established. After `indeterminate`, a missing
+or an unreadable report, read `kae ls pin --json` for the exact directory before
+offering a retry.
 
 ### `kae ls --pins --json`
 

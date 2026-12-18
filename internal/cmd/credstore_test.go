@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,6 +147,100 @@ func TestUnpinPurgeKeepsACredentialASiblingStillBinds(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(keeper, fragmentRelPath)); err != nil {
 		t.Fatalf("the sibling binding must be untouched: %v", err)
+	}
+}
+
+// `kae unpin --json` writes the report and nothing else on stdout in every arm
+// that ends in success, and its fields say what that arm did: an agent parses the
+// whole stream, so a text line ahead of the object breaks it even at exit 0
+// (docs/CLI.md § `kae unpin --json`).
+func TestUnpinJSONReportsWhatEachArmDid(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		purge bool
+		// setup leaves the directory to unpin as the cwd.
+		setup func(t *testing.T, app *App, sim *keychainSim)
+		// check judges the report against what the sim saw.
+		check func(t *testing.T, report unpinReport, sim *keychainSim)
+		// wantStderr is a fragment the arm's warning carries, when it warns.
+		wantStderr string
+	}{
+		{
+			name: "purge removes the credential", purge: true,
+			setup: func(t *testing.T, app *App, sim *keychainSim) {
+				captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+				pinHere(t, app, modeShared)
+			},
+			check: func(t *testing.T, report unpinReport, sim *keychainSim) {
+				deletes := 0
+				for _, op := range sim.ops {
+					if strings.Contains(op, "delete") {
+						deletes++
+					}
+				}
+				if deletes == 0 || report.CredentialsRemoved != deletes {
+					t.Fatalf("credentials_removed = %d, keychain deletes = %d (%v)", report.CredentialsRemoved, deletes, sim.ops)
+				}
+				if !report.FragmentRemoved || report.LegacyBlockRemoved {
+					t.Fatalf("report = %+v, want only the fragment removed", report)
+				}
+			},
+		},
+		{
+			// The purge is skipped with a warning on stderr; the unpin itself happened,
+			// so the report still has to be there.
+			name: "purge with no secret store", purge: true, wantStderr: "could not open the secret store",
+			setup: func(t *testing.T, app *App, sim *keychainSim) {
+				captureClaudeFromKeychain(t, app, sim, "main", mainToken, app.Now().Add(time.Hour))
+				pinHere(t, app, modeShared)
+				app.backendForTest = nil
+				app.Config.Security.SecretBackend = "no-such-backend"
+			},
+			check: func(t *testing.T, report unpinReport, sim *keychainSim) {
+				if !report.FragmentRemoved || report.CredentialsRemoved != 0 || slices.Contains(sim.ops, "delete") {
+					t.Fatalf("report = %+v, ops %v; want the fragment removed and no credential", report, sim.ops)
+				}
+			},
+		},
+		{
+			name: "legacy block only",
+			setup: func(t *testing.T, app *App, sim *keychainSim) {
+				chdirTemp(t)
+				writeFile(t, ".mise.toml", "[tools]\ngo = \"1\"\n"+miseBlockStart+"\n[env]\nKAE_PROFILE = \"main\"\n"+miseBlockEnd+"\n")
+			},
+			check: func(t *testing.T, report unpinReport, _ *keychainSim) {
+				if report.FragmentRemoved || !report.LegacyBlockRemoved || report.CredentialsRemoved != 0 || len(report.StoreLinksRemoved) != 0 {
+					t.Fatalf("report = %+v, want only the legacy block removed", report)
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sim := &keychainSim{}
+			app := overlayTestApp(t)
+			useProc(app, sim)
+			app.Env.GOOS = "darwin"
+			tc.setup(t, app, sim)
+			sim.ops = nil
+			dir, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			code, out, stderr := captureBoth(t, func() int { return runUnpin(context.Background(), app, commonOpts{Format: formatJSON}, tc.purge) })
+			mustExit(t, constants.ExitOK, code, out)
+			if !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("stderr = %q, want it to carry %q", stderr, tc.wantStderr)
+			}
+			if !json.Valid([]byte(out)) {
+				t.Fatalf("stdout must be the report alone:\n%s", out)
+			}
+			report := decodeReport[unpinReport](t, out, "unpin_report")
+			if !samePath(report.Directory, dir) {
+				t.Fatalf("directory = %q, want %q", report.Directory, dir)
+			}
+			tc.check(t, report, sim)
+		})
 	}
 }
 

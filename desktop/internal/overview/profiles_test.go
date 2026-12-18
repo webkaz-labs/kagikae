@@ -403,6 +403,13 @@ func TestProfileChecksThatFailSayWhy(t *testing.T) {
 			a.profileEdit.choice["claude"] = "side"
 			a.checkProfileEdit()
 		}, "profileNameUsed", strings.Replace(profileListJSON, `]}`, `,{"name":"alt","accounts":{"claude":"side"},"default":false}]}`, 1)},
+		{"a change of accounts that moved since the list was read", nil, func(a *App) {
+			a.openProfileEditor(&a.profilesReading.list.Profiles[0])
+			a.profileEdit.choice["codex"] = "side"
+			a.checkProfileEdit()
+		}, "profileListChanged", strings.Replace(profileListJSON, `"codex":"main"`, `"codex":"alt"`, 1)},
+		{"a removal of a profile deleted since the list was read", nil, nil, "profileRefusedMissing",
+			strings.Replace(profileListJSON, `,{"name":"side","label":"Side","accounts":{"claude":"side"},"default":false}`, "", 1)},
 		{"not found", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 7} }, nil, "profileRefusedMissing", ""},
 		{"lock busy", func([]string) runner.ReadResult { return runner.ReadResult{ExitCode: 4} }, nil, "profileRefusedBusy", ""},
 		{"a write during the check", func(args []string) runner.ReadResult {
@@ -526,6 +533,24 @@ func TestProfileCreationThatStoppedBecomesAChange(t *testing.T) {
 	}
 }
 
+// TestProfileCheckIsDroppedWhenThePageIsLeft: a check in flight is
+// discarded with the page, and its result does not reopen it.
+func TestProfileCheckIsDroppedWhenThePageIsLeft(t *testing.T) {
+	fake := &profileFake{}
+	a, published := profilesApp(t, fake)
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	settle(t, tt, published)
+	a.requestProfileRemove(a.profilesReading.list.Profiles[1])
+	a.setManagementSection(managementAccount)
+	if a.profileOperation != nil {
+		t.Fatal("leaving the page kept the check")
+	}
+	settle(t, tt, published)
+	if a.profileOperation != nil {
+		t.Fatal("the check's result reopened the review")
+	}
+}
+
 // TestProfileChangesWaitForAnotherOperation: neither a check nor Apply starts
 // while another change holds the app's guard.
 func TestProfileChangesWaitForAnotherOperation(t *testing.T) {
@@ -549,6 +574,13 @@ func TestProfileChangesWaitForAnotherOperation(t *testing.T) {
 	}
 	if got := fake.taken(); !slices.Equal(got, []string{listCall, "profile rm side --dry-run --json"}) {
 		t.Fatalf("ran %q", got)
+	}
+	// Apply drops a reread in flight; the list is read again after the write.
+	a.switchApplying = false
+	a.readProfiles()
+	a.applyProfileOperation()
+	if a.profilesReading.cancel != nil {
+		t.Fatal("Apply left a read of the list running")
 	}
 }
 
@@ -585,6 +617,13 @@ func TestProfileFormStatesWhyItCannotBeChecked(t *testing.T) {
 		if got := a.profileEditProblem(a.profileEdit); got != tc.problem {
 			t.Errorf("%q %v: problem %q, want %q", tc.name, tc.choices, got, tc.problem)
 		}
+	}
+	// An account whose name the CLI would read as a flag is not offered.
+	flagLike := a.Accounts[0]
+	flagLike.Tool, flagLike.Name = "claude", "-x"
+	a.Accounts = append(a.Accounts, flagLike)
+	if options := a.profileAccountOptions(a.profileEdit, "claude"); slices.Contains(options, "-x") || len(options) == 0 {
+		t.Fatalf("claude options %q", options)
 	}
 	a.openProfileEditor(&a.profilesReading.list.Profiles[1])
 	if got := a.profileEditProblem(a.profileEdit); got != "profileNoChange" {

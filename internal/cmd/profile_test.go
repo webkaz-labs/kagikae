@@ -353,6 +353,39 @@ func TestProfileUnreadableFragmentMarksTheBindingsIncomplete(t *testing.T) {
 	}
 }
 
+// TestProfileUnsetOfTheLastMappingIsReportedAsARemoval: the profile goes with
+// its companion settings, and its bound directories are named as rm names them.
+func TestProfileUnsetOfTheLastMappingIsReportedAsARemoval(t *testing.T) {
+	app := overlayTestApp(t)
+	ctx := context.Background()
+	writeConfigFile(t, app, "version = 1\n[profiles.main.accounts]\nclaude = \"main\"\n"+
+		"[profiles.main.companions.git]\nemail = \"you@example.com\"\n")
+	dir := pinHere(t, app, modeShared)
+	report, err := buildProfileUnset(ctx, app, commonOpts{Format: formatJSON, DryRun: true}, "main", "claude")
+	if err != nil || !report.RemovedProfile || !slices.Equal(report.RemovedCompanions, []string{"git"}) {
+		t.Fatalf("dry-run unset of the last mapping reported %+v (%v)", report, err)
+	}
+	_, out := captureStdout(t, func() int { printProfileUnset(report); return 0 })
+	for _, want := range []string{
+		dir + " would stay bound to the removed profile; to re-bind it, run there: kae pin <profile>",
+		"its companion settings would be removed too: git",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("dry-run output omits %q:\n%s", want, out)
+		}
+	}
+	_, warnings := captureStderr(t, func() int {
+		report, err = buildProfileUnset(ctx, app, commonOpts{Format: formatJSON}, "main", "claude")
+		return 0
+	})
+	if err != nil || !strings.Contains(warnings, "cd "+dir+" && kae pin <profile>") {
+		t.Fatalf("unset of the last mapping did not warn for the bound directory (%v):\n%s", err, warnings)
+	}
+	if _, ok := reloadConfig(t, app).Profiles["main"]; ok {
+		t.Fatal("the profile survived")
+	}
+}
+
 func TestProfileUnsetOfTheDefaultsLastMappingReportsTheClearedDefault(t *testing.T) {
 	app := testApp(t, nil)
 	writeConfigFile(t, app, "version = 1\ndefault_profile = \"dev\"\n[profiles.dev.accounts]\nclaude = \"main\"\ncodex = \"main\"\n")

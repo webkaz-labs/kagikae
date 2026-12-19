@@ -324,11 +324,15 @@ Adapters may implement optional capability interfaces, type-asserted by `cmd`
   what the codex adapter declares.
 - `OtherLoginsHolder` (`HoldsOtherLogins(payload) bool`) declares a tool whose
   credential payload can carry a second saved login beside the one it names (codex's
-  `other_sessions`). A switch asks it of the saved payload it would apply and of the
-  live payload it would replace, a bind of the saved payload and of the store it would
-  write (`cmd`'s `holdsOtherLogins` and `refuseStoreOtherLogins`), and each refuses
-  before its backup and first write; a capture refuses and each recapture declines the live payload. The payload's
-  contents are never printed.
+  `other_sessions`). `cmd` asks it at the storage boundaries, not per command:
+  applying a snapshot to the live login (`snapshotValues` for the saved payload,
+  `preflightOtherLogins` for the live one it replaces), writing a bound or isolated
+  store (`refuseStoreOtherLogins` in `materializeDirCredential`), the shared-config
+  copy (`checkCodexSharedAuth`), storing a snapshot (`persistSnapshot`, which fails
+  closed beneath the capture and recapture checks) and harvesting into one
+  (`fileHarvest`). Restoring a recorded copy is excluded. The payload's contents
+  are never printed. `TestEveryCredentialWriteSiteIsClassified` lists every call of
+  these write seams and fails for one that is neither refusing nor classified.
 - `OwnerComparer` declares a tool whose credential payload names its own owner
   (claude, codex), so a recapture can be attributed from the credential itself,
   without or beside an identity-only artifact. It is separate

@@ -329,23 +329,25 @@ matches.
   whose adapter can hold such a login is read, and only its credential artifact.
   `kae use -i`, `kae run -i` and `kae pin` write the saved login into a store of
   their own and refuse the same way, before they write, when the saved login holds one,
-  and also when the store they would write already does. A profile bind checks every
-  tool before it writes the first, so a refused profile binds nothing; `--dry-run` of
-  `kae use -i` and `kae pin` does not predict this refusal. An empty `other_sessions`
-  is no second login. A profile (or bare `kae use`, `--auto`) that holds such a codex
-  fails whole with nothing written, as for any other refusal of a saved login; it is not
-  dropped like a tool unsupported as a whole (§ Exit Codes), because the login at fault
-  is one the user can change, as with a Codex store setting. `kae rollback` restores a
-  recorded backup as it is and is not refused. The refusal comes after the wait for
-  Codex turns, as the refusals of a saved login do. `kae run --shared-config` refuses
-  such a login in the private home or the saved login with its existing exits.
+  and also when the store they would write already does. A refused profile bind
+  behaves like the other bind refusals: a tool bound before the refused one may already
+  be written. `--dry-run` of `kae use -i` and `kae pin` does not predict this
+  refusal. An empty `other_sessions` is no second login. A profile switch (or bare
+  `kae use`, `--auto`) that holds such a codex fails whole with nothing written, as
+  for any other refusal of a saved login; it is not dropped like a tool unsupported as
+  a whole (§ Exit Codes), because the login at fault is one the user can change, as
+  with a Codex store setting. `kae rollback` restores a recorded backup as it is and
+  is not refused. The refusal comes after the wait for Codex turns, as the refusals of
+  a saved login do. `kae run --shared-config` refuses a saved login that holds one,
+  with exit `10`; it does not refuse the private home's own login, which kae does
+  not move.
 
   The remedy depends on the side that holds the login. A saved login is replaced by
   logging in again: `kae add codex <account>`. A live login needs a sign-out in Codex,
   which revokes every saved login, including the one kae saved for the current account,
   and then `kae add codex <account>` for each account again. A store is signed out
-  inside itself, with `CODEX_HOME=<store> codex logout` or in the bound directory
-  ([ADAPTERS.md](ADAPTERS.md) § Live auth locations says why no narrower step exists).
+  inside itself, with `CODEX_HOME=<store> codex logout` (the message quotes the path), or
+  in the bound directory for a bound store ([ADAPTERS.md](ADAPTERS.md) § Live auth locations says why no narrower step exists).
 
   The same login is never filed as an account. `kae add` refuses it with exit `10` and
   writes no snapshot: with a login flow the refusal follows the flow, so the backup and
@@ -354,7 +356,9 @@ matches.
   one and the one after `kae run -s`, decline it as they decline a mixed login: the
   live login stays in the backup and the account's snapshot is left unchanged. A switch
   refuses before its recaptures, so the switch-away one meets such a login only when it
-  appeared after that check; the switch target's recapture skips it.
+  appeared after that check; the switch target's recapture skips it. Beneath these
+  refusals the writers that store a login fail closed: a snapshot is never stored, and
+  a harvest never filed, from a login that holds one.
 
   Before overwriting the live store, a shared switch **recaptures the
   currently-active account** (claude: only while the global item is live, above)

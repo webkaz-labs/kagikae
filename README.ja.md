@@ -7,8 +7,8 @@
 切り替えたり、プロジェクトのディレクトリごとにアカウントを固定したりできます。
 スキル、フック、メモリ、MCP の設定、セッションはそのまま残ります。
 
-Claude Code、Codex CLI、Antigravity、OpenCode、Cursor CLI、GitHub Copilot CLI の
-アダプターがあります。使えるモードと OS はツールごとに異なります。
+Claude Code、Codex CLI、Antigravity、OpenCode、GitHub Copilot CLI の
+アダプターがあります。Cursor CLI と Grok Build は当面、対象外です。使えるモードと OS はツールごとに異なります。
 詳細は[対応範囲](#対応範囲)を確認してください。
 
 ## kae を使う理由
@@ -354,12 +354,12 @@ claude = "side"
 | Codex CLI（`codex`） | `CODEX_HOME/auth.json`、またはこの codex ホームの `Codex Auth` キーチェーン項目（`cli_auth_credentials_store = "keyring"`、または項目がある場合の `"auto"`） | `id_token` のメール / `account_id` |
 | Antigravity CLI（`agy`） | macOS の `gemini`/`antigravity` キーチェーン項目（トークンをそのまま）、Linux はファイルドライバー | `~/.gemini/google_accounts.json` の有効な Google アカウント |
 | OpenCode（`opencode`） | `auth.json` の `/openai` 項目（他のプロバイダーは保持） | アクセストークンのメール、無ければ `accountId` |
-| Cursor CLI（`cursor-agent`） | アクセストークン、リフレッシュトークン、API キーのキーチェーン項目（macOS）。cursor-agent が 1 組で書きます | `cursor-agent status` のメール |
+| Cursor CLI（`cursor-agent`） | 当面は対象外です。CLI のアダプターは残りますが保守せず、Desktop アプリには表示しません | `cursor-agent status` のメール |
 | GitHub Copilot（`copilot`） | `$COPILOT_HOME/config.json`（既定 `~/.copilot/config.json`）の `/lastLoggedInUser`（全 OS） | `lastLoggedInUser.login` |
 
 グローバルには 1 つのツールで同時に 1 つのアカウントです。同じツールの別のアカウントを同時に
 使うには、`kae pin`、`kae run`、`kae use -i` を使います。Codex のディレクトリ別 keyring 固定は、
-実機での能力確認が済むまで無効です。Cursor の Linux アダプターは未対応です。Linux バイナリがあっても、
+実機での能力確認が済むまで無効です。Linux バイナリがあっても、
 すべてのアダプターが利用できるわけではありません。
 
 | OS | 状況 |

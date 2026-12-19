@@ -196,8 +196,7 @@ Acceptance checks:
   Keep its observation time and freshness in tooltips, accessibility
   descriptions or account detail. Use a neutral meter while a switch or account
   confirmation temporarily holds the data.
-  A remembered 100% value stays labelled Previous. Name a Cursor saved
-  authentication expiry explicitly.
+  A remembered 100% value stays labelled Previous.
   A missing Claude period shows a neutral dash and an unfilled track in its usual
   position and is announced as unknown. A measured zero keeps its period,
   percentage and meter even when the next reset time is unavailable. A missing

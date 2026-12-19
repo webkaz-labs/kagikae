@@ -7,9 +7,9 @@ For example, keep a `main` and a `side` account for Claude Code and Codex, switc
 between them with one command, or give one project directory its own account,
 while skills, hooks, memory, MCP configuration and sessions stay where they are.
 
-Supported adapters cover Claude Code, Codex CLI, Antigravity, OpenCode, Cursor CLI
-and GitHub Copilot CLI. Available modes and platforms differ; see
-[Tool Support](#tool-support) before choosing a workflow.
+Supported adapters cover Claude Code, Codex CLI, Antigravity, OpenCode
+and GitHub Copilot CLI. Cursor CLI and Grok Build are out of scope for now.
+Available modes and platforms differ; see [Tool Support](#tool-support) before choosing a workflow.
 
 ## Why kae?
 
@@ -375,14 +375,13 @@ The per-tool switched/preserved allowlist is the normative contract in
 | Codex CLI (`codex`) | `CODEX_HOME/auth.json`, or this codex home's `Codex Auth` keychain item (`cli_auth_credentials_store = "keyring"`, or `"auto"` once the item exists) | `id_token` email / `account_id` |
 | Antigravity CLI (`agy`) | macOS `gemini`/`antigravity` Keychain item (verbatim token); Linux file driver | active Google account in `~/.gemini/google_accounts.json` |
 | OpenCode (`opencode`) | the `/openai` entry of `auth.json` (other providers preserved) | access-token email, else `accountId` |
-| Cursor CLI (`cursor-agent`) | the access-token, refresh-token and api-key Keychain items (macOS), which cursor-agent writes as one unit | `cursor-agent status` email |
+| Cursor CLI (`cursor-agent`) | out of scope for now: the adapter remains in the CLI but is unmaintained and hidden from the Desktop app | `cursor-agent status` email |
 | GitHub Copilot (`copilot`) | `/lastLoggedInUser` in `$COPILOT_HOME/config.json`, default `~/.copilot/config.json` (all platforms) | `lastLoggedInUser.login` |
 
 One account per tool at a time globally: running different accounts of the same
 tool at once needs `kae pin`, `kae run` or `kae use -i`. Codex per-directory
-keyring binding remains disabled pending its live capability check. Cursor's
-adapter remains unsupported on Linux; Linux support for the binary does not imply
-support for every adapter.
+keyring binding remains disabled pending its live capability check. Linux support
+for a binary does not imply support for every adapter.
 
 | Platform | Status |
 |----------|--------|

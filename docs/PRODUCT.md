@@ -13,7 +13,7 @@ execution environments for AI coding CLIs:
 - Codex CLI (`codex`)
 - Antigravity CLI (`agy`)
 - OpenCode (`opencode`)
-- Cursor CLI (`cursor-agent`)
+- Cursor CLI (`cursor-agent`) — out of scope for now; see § Tool Tiers
 - GitHub Copilot CLI (`copilot`)
 
 How much surface each one gets is a tier: tier 1 targets every mode subject to capability guards, tier 2 gets
@@ -33,7 +33,6 @@ switch to your main ChatGPT Codex account
 switch back to your side ChatGPT Codex account
 switch Google AI accounts for Antigravity
 switch ChatGPT subscription accounts for OpenCode
-switch Cursor accounts for the Cursor CLI
 ```
 
 ## Core Principle: Auth-Only Switching By Default
@@ -133,7 +132,17 @@ close.
 | Tier | Tools | Surface kae commits to |
 |------|-------|------------------------|
 | **1 — full surface** | claude, codex | target modes: global shared (`use`), global isolated (`use -i` / `run -i`), the per-directory binds (`pin -s` / `pin -i`, and `pin -t` for claude only; codex waits on measurements, [ROADMAP.md](ROADMAP.md) § Place navigation and the tree mode), identity switching and drift detection, per-directory credential stores, and the re-login flow (`kae relogin`: per directory, or the active global account outside one). Where the tool can address its credential separately from its home, a **per-account** credential store as well, so two directories on one account run at once (claude only — [ADAPTERS.md](ADAPTERS.md) § Per-account credential store). Gaps here are debt with a plan (see [ROADMAP.md](ROADMAP.md)) |
-| **2 — credential switching** | agy, opencode, cursor, copilot | global shared (`kae use`), `kae run --env`, capture / apply / backup / `kae rollback`, `kae doctor`, and identity detection as far as the tool exposes one. Nothing else, and that is the specification — not a backlog |
+| **2 — credential switching** | agy, opencode, copilot | global shared (`kae use`), `kae run --env`, capture / apply / backup / `kae rollback`, `kae doctor`, and identity detection as far as the tool exposes one. Nothing else, and that is the specification — not a backlog |
+
+**Out of scope for now: cursor and Grok Build** (operator decision, 2026-12-19).
+cursor leaves Tier 2: it is not maintained or re-verified, and the Desktop app
+does not show it. The `kae` CLI keeps the `cursor-agent` adapter as it is, but
+that adapter is unmaintained and carries no support promise. Grok Build, the name
+Cursor took on 2026-11-30, is not supported; its `grok` CLI keeps an xAI account
+in `~/.grok/auth.json` and would be a separate tool. cursor-agent 2026.12.15
+added a DPoP key that may be hardware-backed (not exportable) and refresh-token
+rotation, so restoring a saved login no longer holds. Re-adding either is tracked
+in [ROADMAP.md](ROADMAP.md) § Tier-2 tools — described, not queued.
 
 What Tier 2 does **not** get, deliberately: `kae pin` in any mode, and
 `kae use -i` / `kae run -i`. All of those redirect the tool's home, which requires

@@ -58,6 +58,10 @@ API キーなどを子プロセスの環境変数に渡す別の使い方です�
 
 ## 対応範囲と限界
 
+Cursor（`cursor-agent`）と Grok Build は当面、対象外です（2026-12-19 の運用判断）。
+Desktop アプリには Cursor を表示しません。`kae` CLI の `cursor-agent` アダプターは
+そのまま残りますが、保守も再検証もしません。Grok Build は未対応です。
+
 モードはツールの能力に応じて制限します。Codex のディレクトリ別 keyring 固定は
 実機確認待ちで無効、Cursor の Linux アダプターと Windows 向けリリースは未対応です。
 Intel Mac（darwin/amd64）は v0.24.0 から対象外で、リリースバイナリを出しません。

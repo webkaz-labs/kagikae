@@ -123,7 +123,7 @@ global account carries an accent marker with a readable label. A shared
 selection shown only from the saved record uses a neutral icon.
 Both indicators are separate from inspection selection and running-session
 authentication.
-Tool headings and filters use supplied Claude, OpenAI, GitHub Copilot and Cursor artwork, with
+Tool headings and filters use supplied Claude, OpenAI and GitHub Copilot artwork, with
 short labels for other tools. [Artwork sources](internal/overview/assets/README.md)
 record the unmodified files and ownership. The key-shaped K identifies kagikae
 in the app and menu bar. A fresh managed Codex session reading with an approval
@@ -1241,7 +1241,7 @@ Claude の週間枠では、記録されたリセットの1週間後を目安と
 状態アイコンのツールチップで理由を確認できます。有効なグローバルの
 アカウントには色付きの印と読み上げラベルが付きます。共有先の記録だけを表示する場合は、
 控えめなアイコンで示します。詳しく参照している行と実行中のセッションの認証は別に扱います。
-ツールの見出しと絞り込みにはClaude・OpenAI・GitHub Copilot・Cursorの配布素材を使い、
+ツールの見出しと絞り込みにはClaude・OpenAI・GitHub Copilotの配布素材を使い、
 ほかのツールは短い名前で表示します。出典は
 [素材の案内](internal/overview/assets/README.md)を参照してください。
 アプリとメニューバーには、鍵をかたどった K のロゴを使います。

@@ -3801,8 +3801,8 @@ completion surface those verbs are reached through, and two unbuilt candidates:
 
 ## Tier-2 tools — described, not queued
 
-Everything in this section concerns agy, opencode, cursor or copilot, which are
-**tier 2** ([PRODUCT.md](PRODUCT.md) § Tool Tiers): kae commits to global credential
+Everything in this section concerns agy, opencode, copilot or (out of scope for
+now) cursor, which are or were **tier 2** ([PRODUCT.md](PRODUCT.md) § Tool Tiers): kae commits to global credential
 switching for them and to nothing more. These entries are therefore *descriptions
 of those tools*, kept so a future session recognizes a symptom rather than
 rediscovering it — not work queued against kae. Each says what would make it
@@ -3847,6 +3847,14 @@ is anywhere near that, and only by demand.
   `upstream_version` doctor warning is the trigger to re-run the VALIDATION row.
   This one *does* need acting on if it fires: it would break the switching kae
   does commit to at tier 2.
+- **cursor and Grok Build are out of scope** (operator decision, 2026-12-19; see
+  [PRODUCT.md](PRODUCT.md) § Tool Tiers). Done when the operator decides to
+  re-add cursor and/or Grok Build. Measured reasons: Cursor became Grok Build on
+  2026-11-30; cursor-agent 2026.12.15 added a DPoP key that may be hardware-backed
+  (not exportable) and refresh-token rotation, so restoring a saved login no
+  longer holds; the `grok` CLI keeps an xAI account in `~/.grok/auth.json` and
+  would be a separate tool. cursor was not re-verified. The CLI adapter stays,
+  unmaintained; the Desktop app hides cursor.
 - **cursor off macOS** is unblocked but unimplemented; see the entry under
   Hardening backlog for the Linux layout.
 

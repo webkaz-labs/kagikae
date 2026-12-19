@@ -308,8 +308,8 @@ func TestUseSharedTeardownChecksWhatTheIsolatedHomeRefreshed(t *testing.T) {
 }
 
 // Where kae cannot enroll a managed login a claude switch, a profile switch and run -s
-// copy the snapshot as it is, as kae v0.25.0 did: they neither read nor harvest the
-// account's credential store, so the global login and the store never hold one login.
+// copy the snapshot as it is: they neither read nor harvest the account's credential
+// store, so the global login and the store never hold one login.
 func TestCopyingClaudeRoutesLeaveTheAccountStoreUnharvested(t *testing.T) {
 	for _, tc := range []struct {
 		name string

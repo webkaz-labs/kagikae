@@ -17,8 +17,10 @@ import (
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 )
 
 func TestClaudeManagedLoginPlatformIsMacOS(t *testing.T) {
@@ -262,4 +264,38 @@ func TestRunSharedClaudeCopyTakesTheBindingsVariablesOut(t *testing.T) {
 			t.Errorf("the child's %s = %q does not match its environment", constants.EnvKaeClaudeRunAccount, childGetenv(constants.EnvKaeClaudeRunAccount))
 		}
 	})
+}
+
+// Where kae cannot enroll a managed login, the refusal for an account without one
+// names no re-login, which would not enroll one there, and says where one is enrolled.
+func TestManagedLoginRefusalOffMacOSNamesNoRelogin(t *testing.T) {
+	app := testApp(t, nil)
+	errs := []error{
+		app.claudeManagedLoginRequiredHere("side"),
+		app.claudeManagedLoginMissingHere(constants.ExitAuthMissing, "side"),
+	}
+	check := func(lang, text, macOS string) {
+		t.Helper()
+		if strings.Contains(text, "kae relogin") || !strings.Contains(text, macOS) {
+			t.Errorf("%s: %q", lang, text)
+		}
+	}
+	for _, err := range errs {
+		check("en", l10n.Render(err), "only on macOS")
+	}
+	t.Run("ja", func(t *testing.T) {
+		l10ntest.UseJapanese(t)
+		for _, err := range errs {
+			check("ja", l10n.Render(err), "macOS だけ")
+		}
+	})
+	if got := jsonReasonOf(t, app.claudeManagedLoginRequiredHere("side")); got != constants.ReloginReasonManagedLoginRequired {
+		t.Errorf("reason %q, want %s", got, constants.ReloginReasonManagedLoginRequired)
+	}
+}
+
+func jsonReasonOf(t *testing.T, err error) string {
+	t.Helper()
+	_, out := captureStdout(t, func() int { return finish(commonOpts{Format: formatJSON}, err) })
+	return jsonReason(t, out)
 }

@@ -63,7 +63,7 @@ func (app *App) adoptRunClaudeLogin(ctx context.Context, account string) (string
 func (app *App) prepareRunClaudeHome(ctx context.Context, opts commonOpts, account string) (string, func(), error) {
 	launch, err := app.acquireClaudeLaunchLeases(ctx, account, false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil, claudeManagedLoginRequired(account)
+		return "", nil, app.claudeManagedLoginRequiredHere(account)
 	}
 	if err != nil {
 		return "", nil, err
@@ -71,7 +71,7 @@ func (app *App) prepareRunClaudeHome(ctx context.Context, opts commonOpts, accou
 	native := launch.native
 	sharedHome, home, err := native.selectedClaudeLoginHome(account)
 	if err == nil && home == "" {
-		err = claudeManagedLoginRequired(account)
+		err = app.claudeManagedLoginRequiredHere(account)
 	}
 	if err == nil {
 		err = native.checkClaudeAdoptionIdentity(ctx, account, home, claudeIdentityWithBackend)

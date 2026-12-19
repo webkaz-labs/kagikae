@@ -5,8 +5,8 @@
 Minor release. On macOS `kae use claude <account>` now switches by reference: it writes
 the account's selected managed login into the `env` of `~/.claude/settings.json`
 instead of copying the login into the global Keychain item, `kae run -s` and
-profile runs that include Claude use that login (on Linux they keep copying the
-saved login, as in v0.25.0), and `state.json` carries
+profile runs that include Claude use that login (on Linux and other platforms they keep copying
+the saved login, as in v0.25.0), and `state.json` carries
 `state_version` `3` while it holds the switch's `real-home` record, which a kae
 v0.25.0 or earlier drops when it rewrites the file, so update the CLI and the
 app together ([CLI.md](CLI.md), [DATA-MODEL.md](DATA-MODEL.md)). `kae use` and

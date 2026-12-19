@@ -35,9 +35,9 @@ func referenceApplyPlan(plan toolPlan) toolPlan {
 
 // planClaudeReferences resolves, on a platform with managed logins, the selected
 // managed login of every claude plan and checks that it signs in as the account
-// and that kae may write the user settings, before anything is locked or written. A capture that records no
-// identity digest is left to the check under the lease, so a preview never opens
-// the secret backend.
+// and that kae may write the user settings, before anything is locked or written.
+// A capture that records no identity digest is left to the check under the lease,
+// so a preview never opens the secret backend.
 func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) error {
 	if !app.claudeManagedLoginPlatform() {
 		return nil

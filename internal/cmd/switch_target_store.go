@@ -24,8 +24,9 @@ type accountStoreCheck struct {
 
 // checkTargetAccountStore compares plan's snapshot with the copy in its account's own
 // credential store, and with harvest set files a later, attributed copy into the snapshot.
-// nil means nothing to report: not claude, a platform without managed logins, no reader, an empty store, a copy that belongs
-// to another account, or one that is neither later than the snapshot nor its own login.
+// nil means nothing to report: not claude, a platform without managed logins, no
+// reader, an empty store, a copy that belongs to another account, or one that is
+// neither later than the snapshot nor its own login.
 //
 // The store is the account's however many directories read it, so it is read once, as
 // the rename's harvest reads it; attributionSource stays zero because a switch acts for no
@@ -35,8 +36,8 @@ func (app *App) checkTargetAccountStore(ctx context.Context, be secret.Backend, 
 		return nil
 	}
 	// Where kae cannot enroll a managed login a claude switch and run -s copy the
-	// snapshot, so filing the store's login into it would leave two live copies of one
-	// login: they copy the snapshot as it is, as kae v0.25.0 did.
+	// snapshot into the global login, so filing the store's login into it would leave
+	// two live copies of one login.
 	if plan.Tool == constants.ToolClaude && !app.claudeManagedLoginPlatform() {
 		return nil
 	}

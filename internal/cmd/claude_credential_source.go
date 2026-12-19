@@ -64,7 +64,7 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 		return envDir{}, false, err
 	}
 	if generation.path == "" {
-		return envDir{}, false, claudeManagedLoginRequired(account)
+		return envDir{}, false, app.claudeManagedLoginRequiredHere(account)
 	}
 	return envDir{credentialEnvVar(tool), generation.path}, true, nil
 }
@@ -123,6 +123,21 @@ func claudeManagedLoginRequired(account string) error {
 func claudeManagedLoginMissing(exit int, account string) *cmdError {
 	return errf(exit, "claude/%s has no managed login kae can use yet; %s", account, claudeReloginGuide(account)).
 		withClaudeRelogin(account)
+}
+
+// claudeManagedLoginRequiredHere is claudeManagedLoginRequired where kae can enroll a
+// managed login; elsewhere it names no re-login, which would not enroll one there.
+func (app *App) claudeManagedLoginRequiredHere(account string) error {
+	return app.claudeManagedLoginMissingHere(constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonManagedLoginRequired)
+}
+
+// claudeManagedLoginMissingHere is claudeManagedLoginMissing where kae can enroll a
+// managed login (claudeManagedLoginPlatform); elsewhere it says where one is enrolled.
+func (app *App) claudeManagedLoginMissingHere(exit int, account string) *cmdError {
+	if app.claudeManagedLoginPlatform() {
+		return claudeManagedLoginMissing(exit, account)
+	}
+	return errf(exit, "claude/%s has no managed login kae can use; kae enrolls managed logins only on macOS", account)
 }
 
 func claudeNotBound(dir, account string) error {
@@ -185,7 +200,7 @@ func deleteClaudeManagedBinding(st *state.State, key string) {
 func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envDir, func(), error) {
 	canonical, err := app.canonicalClaudeApp(ctx)
 	if errors.Is(err, fs.ErrNotExist) {
-		return envDir{}, nil, claudeManagedLoginRequired(account)
+		return envDir{}, nil, app.claudeManagedLoginRequiredHere(account)
 	}
 	if err != nil {
 		return envDir{}, nil, err

@@ -438,8 +438,7 @@ Off macOS, Linux included, kae cannot enroll a managed login, so they copy T's s
 into the global login as every other tool's do ([CLI.md](CLI.md) § kae use Semantics).
 They copy it as it is: filing the store's later login into the snapshot first would
 put that one login in the global login and the store, and the first of them to refresh
-would sign the other out. The snapshot stays the copy kae v0.25.0 applied, and the
-store's readers keep their own login.
+would sign the other out. The store's readers keep their own login.
 
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers

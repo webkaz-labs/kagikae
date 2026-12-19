@@ -88,7 +88,8 @@ func configHome(env adapter.Env) string {
 // configJSONPath is the config file copilot's own login was measured writing
 // (`writeKey("lastLoggedInUser", ...)` into config.json, read from the 1.0.61
 // bundle; not re-established since: on 1.0.129 that key name is no longer in
-// app.js, only a native-module string and a field of the package's global-state schema). The settings-migration loader additionally falls back to a bare
+// app.js, only a native-module string and a field of the package's global-state
+// schema). The settings-migration loader additionally falls back to a bare
 // `config` in the same directory when config.json is absent, and no auth path was
 // seen writing there, so kae targets config.json as an upstream login did.
 func configJSONPath(env adapter.Env) string {

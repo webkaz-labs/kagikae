@@ -64,9 +64,10 @@ var fingerprintArtifacts = map[string]fingerprintArtifact{
 	// auto-update skips the newer-installed-package branch and can hide drift.
 	constants.ToolCopilot: {
 		binary: "copilot",
-		// The files the 1.0.129 launcher requires of a package (docs/VALIDATION.md
-		// § Upstream Literal Fingerprints): its code lives in cli-main.js, and the
-		// auth key names are in the native modules.
+		// The files the 1.0.129 launcher requires of its built-in package (ho(),
+		// measuring.md § Reading a bundle). For a newer installed package it checks
+		// only index.js, then app.js and cli-main.js, and skips an incomplete
+		// candidate; this audit instead fails on any file missing here.
 		requiredSiblings: []string{
 			"index.js", "restart-supervisor.js", "app.js", "cli-main.js",
 			filepath.Join("prebuilds", "darwin-arm64", "runtime.node"),

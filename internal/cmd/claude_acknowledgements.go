@@ -230,7 +230,10 @@ func (app *App) carryClaudeAcknowledgements(ctx context.Context, home string) (p
 // file target, in the resolved directory Claude names it from, waiting up to
 // claudeConfigLockWait while it is held. held is false when the wait ran out.
 // kae never removes a lock it did not make: release removes the lock only while
-// it is still the directory kae made.
+// it is still the directory kae made. kae keeps that directory open until then,
+// so a Claude that removes it as stale and makes its own cannot be given the
+// same inode number, as ext4 does for a directory made right after one is
+// removed, and pass for kae's.
 func acquireClaudeConfigLock(ctx context.Context, target string) (release func(), held bool, err error) {
 	dir, err := filepath.EvalSymlinks(filepath.Dir(target))
 	if err != nil {
@@ -246,14 +249,22 @@ func acquireClaudeConfigLock(ctx context.Context, target string) (release func()
 	case err != nil:
 		return nil, false, err
 	}
-	made, err := os.Lstat(path)
+	opened, err := os.Open(path)
 	if err != nil {
+		_ = os.Remove(path)
+		return nil, false, err
+	}
+	made, err := opened.Stat()
+	if err != nil {
+		_ = os.Remove(path)
+		_ = opened.Close()
 		return nil, false, err
 	}
 	return func() {
 		if current, err := os.Lstat(path); err == nil && os.SameFile(made, current) {
 			_ = os.Remove(path)
 		}
+		_ = opened.Close()
 	}, true, nil
 }
 

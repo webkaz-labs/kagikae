@@ -568,7 +568,10 @@ func TestCallEachCollectsTheWantedResponses(t *testing.T) {
 				for _, f := range tc.frames {
 					frames = append(frames, text(f))
 				}
-				return s.Send(frames...)
+				// One write: CallEach may close the connection as soon as the
+				// last wanted response arrives, and a later write would then
+				// fail with a broken pipe.
+				return s.Send(bytes.Join(frames, nil))
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()

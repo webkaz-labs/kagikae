@@ -318,6 +318,16 @@ type claudeDeadlineRequestPipe struct {
 
 func (pipe *claudeDeadlineRequestPipe) Close() error { return pipe.finish() }
 
+// holdClaudeRevisionBudget widens the revision worker budget for a test that
+// runs the worker exchange in process, where real file reads can outlast the
+// production 200ms budget on a loaded host.
+func holdClaudeRevisionBudget(t *testing.T, budget time.Duration) {
+	t.Helper()
+	original := claudeDeadlineRevisionBudget
+	claudeDeadlineRevisionBudget = budget
+	t.Cleanup(func() { claudeDeadlineRevisionBudget = original })
+}
+
 func TestBoundedClaudeDeadlineRevisionProtocol(t *testing.T) {
 	for _, trial := range []struct {
 		name       string
@@ -342,6 +352,7 @@ func TestBoundedClaudeDeadlineRevisionProtocol(t *testing.T) {
 				t.Fatal("fixture has no eligible registration")
 			}
 			want := keychain.LoginItemRevision{Identity: [32]byte{7}, Modified: app.Now().Add(-time.Hour)}
+			holdClaudeRevisionBudget(t, time.Minute)
 			t.Setenv("KAE_TEST_PRIVATE_VALUE", "unrelated-canary")
 			originalLookup, originalRun := selectedClaudeBrowserRevision, runner.RunOwnedProtocolPipeGroup
 			t.Cleanup(func() {

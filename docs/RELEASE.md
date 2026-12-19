@@ -2,8 +2,8 @@
 
 ## Current release — kae v0.27.0
 
-Minor release. Breaking: `kae use`, `kae add`, `kae relogin` and `kae run -s`
-now refuse opencode and agy with exit `5` (`unsupported`), and `kae doctor
+Minor release. Breaking (exit codes): `kae use`, `kae add`, `kae relogin` and
+`kae run -s` now refuse opencode and agy with exit `5` (`unsupported`), and `kae doctor
 opencode` and `kae doctor agy` report an `unsupported` warning and exit `0`.
 OpenCode 2.5.1 moved its credentials into a database kae has not verified, and
 agy 1.5.x mirrors its token between the keychain and a fallback file, so a
@@ -15,8 +15,10 @@ before failed the whole command with exit `5`. `kae use`, `kae run -s`, `kae use
 -i`, `kae run -i`, `kae pin`, `kae run --shared-config` and `kae add` refuse a
 Codex login whose `auth.json` carries `other_sessions` (the second saved login
 of Codex's `chatgpt_account_switching`) with exit `10` (`unsafe_refused`),
-before any write for the switches
-([CLI.md](CLI.md) § kae use Semantics). Cursor CLI and Grok Build are out of
+before any write for the switches; `kae add` refuses only after its login flow,
+a refused profile bind may already have written the tools before it, and
+`kae rollback` is not refused (CHANGELOG and [CLI.md](CLI.md) § kae use
+Semantics, which also give the remedy for each side). Cursor CLI and Grok Build are out of
 scope: the Desktop app no longer shows cursor, and the `cursor-agent` adapter
 stays unmaintained ([PRODUCT.md](PRODUCT.md) § Tool Tiers). `kae doctor` and a
 Copilot switch warn when Copilot may keep its token in plain text, which a
@@ -24,7 +26,8 @@ switch does not move; the exit code is unchanged. `scripts/install.sh
 --with-app` installs the Desktop app on macOS (Apple Silicon) from a release
 whose `checksums.txt` lists `kagikae-X.Y.Z.zip`
 ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md) § Desktop app through
-install.sh). State and JSON reports need no migration. Candidate assessment:
+install.sh); no release publishes that ZIP yet, v0.27.0 included, so until one
+does `--with-app` refuses before installing anything, the CLI included. State and JSON reports need no migration. Candidate assessment:
 [ACCEPTANCE.md](ACCEPTANCE.md) § v0.27.0 candidate.
 
 ## Release procedure

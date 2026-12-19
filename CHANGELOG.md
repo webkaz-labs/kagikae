@@ -13,7 +13,9 @@
   SHA-256, extracts it, removes the quarantine attribute, verifies the signature
   before it places the CLI, and any refusal installs nothing
   ([DISTRIBUTION-VERIFY.md](docs/DISTRIBUTION-VERIFY.md) § Desktop app through
-  install.sh). The same declaration install now clears the attribute too.
+  install.sh). The Desktop declaration's install task now clears the attribute too.
+  No release publishes the app ZIP yet, v0.27.0 included; until one does,
+  `--with-app` refuses before installing anything, the CLI included.
 - agy switching is stopped for now: agy 1.5.x mirrors and heals its token between
   the keychain item and a fallback file, so a keychain-only switch can be reverted
   from a stale file. `kae use`, `kae add`, `kae relogin` and `kae run -s` refuse agy

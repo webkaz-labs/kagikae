@@ -7203,8 +7203,8 @@ which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 11
 
 ## v0.27.0 candidate
 
-Assessed on 2026-12-20 (JST) on the release summary commit above the version
-bump `c94efc7c`, which sits on top of `9d8a82bc`. `mise run check`, `git diff
+Assessed on 2026-12-20 (JST) at `0d059876`, the release summary commit above the
+version bump `c94efc7c`, which sits on top of `9d8a82bc`. `mise run check`, `git diff
 --check`, `mise run goreleaser-check`, `mise run release-evidence` (all 42 full
 mutation checks) and `mise run release-smoke` passed, and the Desktop module's
 `go vet ./...` and `LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` passed.
@@ -7217,12 +7217,12 @@ matched all seven cases.
 
 ### Operator session acceptance
 
-Observed 2026-12-20 on the operator's Mac (macOS 27.3, kae v0.26.0 CLI with the
-Desktop app built from `9d8a82bc`), with the live accounts, read-only:
+Observed 2026-12-20 on the operator's Mac (macOS 27.3), with the kae CLI and the
+Desktop app both built from `9d8a82bc` (the candidate without the version bump, so
+the CLI still reports `v0.26.0`), with the live accounts, read-only:
 
-- `kae ls` and `kae doctor` exit `0`; `kae doctor` reports only the
-  `unsupported` warnings for opencode and agy, with no `upstream_version`
-  warning for them.
+- `kae ls` and `kae doctor` exit `0`; for opencode and agy, `kae doctor` reports
+  only the `unsupported` warning, with no `upstream_version` warning.
 - The Desktop panel shows the same accounts and percentages as `kae ls`
   (claude 3, codex 2, copilot 1) and no cursor row.
 - With the Desktop app collecting, `kae quota watch` alone exits `4` with
@@ -7231,13 +7231,15 @@ Desktop app built from `9d8a82bc`), with the live accounts, read-only:
   to the latest reading, and `kae quota history --json` holds a managed SDK
   observation every ten minutes, with a gap only across a reboot.
 - Closing and reopening the panel keeps the readings. An account's details show
-  the weekly forecast matching `kae ls` (about 10h20m to the limit) and the
+  the weekly forecast matching `kae ls` (about 10h to the limit in both) and the
   history chart with its period and cumulative/pace toggles.
 
 Not run in this pass: an account switch, a relogin, session adoption after a
 switch, the previous-period comparison, the stopped-tool and `other_sessions`
-refusals on live stores (covered by tests and the smoke), and
-`install.sh --with-app` (no release publishes the app ZIP yet).
+refusals on live stores, and `install.sh --with-app` (no release publishes the
+app ZIP yet). The `other_sessions` refusals are covered by Go tests only. The
+opencode and agy refusals are also asserted by § Smoke Checks (built binary,
+isolated env), which passed at `d09d5e14` on 2026-12-20.
 
 ## v0.26.0 candidate
 

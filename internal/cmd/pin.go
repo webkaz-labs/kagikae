@@ -296,15 +296,6 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 	if reviewed != nil && fragment != reviewed.Fragment {
 		return progress, errPinPlanChanged()
 	}
-	// Before the first write, for every tool: a refused profile binds nothing.
-	for _, e := range entries {
-		if e.Warning != "" {
-			continue
-		}
-		if err := app.preflightBindOtherLogins(ctx, be, e.Tool, e.Account, bindDirs{Config: e.Dir, Cred: e.CredDir}); err != nil {
-			return progress, err
-		}
-	}
 	progress.wrote = true
 	if err := app.recordPinnedDir(pinID, absDir); err != nil {
 		return progress, err

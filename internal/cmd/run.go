@@ -599,9 +599,6 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		}
 	}
 	extraEnv := []string{runAccountEnv(targets)}
-	if err := app.preflightGlobalIsolatedOtherLogins(ctx, be, supported); err != nil {
-		return finish(opts, err)
-	}
 	type homeRow struct{ tool, account, home string }
 	var rows []homeRow
 	for i, tgt := range supported {

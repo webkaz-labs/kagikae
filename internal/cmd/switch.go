@@ -687,9 +687,6 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 		if err != nil {
 			return err
 		}
-		if err := app.preflightGlobalIsolatedOtherLogins(ctx, be, supported); err != nil {
-			return err
-		}
 		for _, r := range report.Results {
 			if _, err := app.prepareGlobalIsolatedHome(ctx, be, r.Tool, r.Account, profileName != "", dirCredentialBind); err != nil {
 				return l10n.Errorf("materialize credential for %s/%s: %w", r.Tool, r.Account, err)

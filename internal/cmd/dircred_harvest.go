@@ -656,6 +656,13 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 func (app *App) fileHarvest(ctx context.Context, be secret.Backend, tool, accountName string,
 	acc account.Account, credDir string, live []byte,
 ) bool {
+	// Fail closed, like persistSnapshot: a harvest never files a login that holds a
+	// second saved login as the account's snapshot. (Codex does not reach this today.)
+	if h, ok := otherLoginsHolder(tool); ok && h.HoldsOtherLogins(live) {
+		warnf("did not harvest the %s credential from %s into snapshot %s/%s: it holds other saved logins",
+			tool, credDir, tool, accountName)
+		return false
+	}
 	if err := be.Set(ctx, acc.Artifacts[credentialArtifactName(tool)].SecretRef, live); err != nil {
 		warnf("could not harvest the newer %s credential from %s into snapshot %s/%s: %v",
 			tool, credDir, tool, accountName, err)

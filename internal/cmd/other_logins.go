@@ -53,10 +53,16 @@ func savedLoginRemedy(tool, accountName string) message {
 }
 
 // storeRemedy is the remedy for a bound or isolated store that holds one: the
-// sign-out happens inside that store, which only holds its own login.
-func storeRemedy(tool, configDir string) message {
-	return msgf("sign out inside that store (%s=%s %s logout, or in the bound directory), which revokes every saved login in it, then run the command again",
-		isolationEnvVar(tool), configDir, tool)
+// sign-out happens inside that store, which only holds its own login. A directory
+// binding can also be signed out from the bound directory, which kae use -i and
+// kae run -i have none of.
+func storeRemedy(tool, configDir string, bound bool) message {
+	if bound {
+		return msgf("sign out inside that store (%s=%s %s logout, or in the bound directory), which revokes every saved login in it, then run the command again",
+			isolationEnvVar(tool), shellSingleQuote(configDir), tool)
+	}
+	return msgf("sign out inside that store (%s=%s %s logout), which revokes every saved login in it, then run the command again",
+		isolationEnvVar(tool), shellSingleQuote(configDir), tool)
 }
 
 // errLiveOtherLogins refuses a switch whose live login holds a second saved login:
@@ -77,10 +83,10 @@ func errSavedOtherLogins(tool, accountName string) *cmdError {
 
 // errStoreOtherLogins refuses writing a snapshot over a bound or isolated store
 // that already holds a second saved login, which the write would move away.
-func errStoreOtherLogins(tool, accountName, configDir string) *cmdError {
+func errStoreOtherLogins(tool, accountName, configDir string, bound bool) *cmdError {
 	return errf(constants.ExitUnsafeRefused,
 		"the %s store of account %s holds other saved logins, which writing its saved login would move away, so kae will not write it; %s",
-		tool, accountName, storeRemedy(tool, configDir))
+		tool, accountName, storeRemedy(tool, configDir, bound))
 }
 
 // otherLoginsReason is why a recapture declined a login that holds a second saved
@@ -98,10 +104,11 @@ func errCaptureOtherLogins(tool, accountName string) *cmdError {
 }
 
 // preflightOtherLogins runs the refusals that precede a switch's backup and first
-// write, once per path: every snapshot a plan would apply (snapshotValues, which
-// refuses one that holds a second saved login; skipped when be is nil), then the
-// live login each plan would replace. A live read that fails is not this refusal:
-// the switch's own reads report it.
+// write, once per path: snapshotValues of every plan (the validation of every
+// snapshot a plan would apply, which also refuses one that holds a second saved
+// login; skipped when be is nil), then the live login each plan would replace, read
+// only for a tool whose adapter can hold one and only its credential artifact. A
+// live read that fails is not this refusal: the switch's own reads report it.
 func (app *App) preflightOtherLogins(ctx context.Context, be secret.Backend, plans []toolPlan) error {
 	if be != nil {
 		for _, plan := range plans {
@@ -131,8 +138,9 @@ func (app *App) liveHoldsOtherLogins(ctx context.Context, h adapter.OtherLoginsH
 
 // refuseStoreOtherLogins refuses writing the saved login of tool/accountName into
 // the bound or isolated store at configDir when either the saved login (stored) or
-// the store's own copy holds a second saved login. sp is the store's credential spec.
-func refuseStoreOtherLogins(ctx context.Context, kc keychain.Keychain, tool, accountName, configDir string, sp artifact.Spec, stored []byte) error {
+// the store's own copy holds a second saved login. sp is the store's credential spec;
+// bound says the store belongs to a bound directory rather than a global isolated home.
+func refuseStoreOtherLogins(ctx context.Context, kc keychain.Keychain, tool, accountName, configDir string, bound bool, sp artifact.Spec, stored []byte) error {
 	h, ok := otherLoginsHolder(tool)
 	if !ok {
 		return nil
@@ -141,42 +149,7 @@ func refuseStoreOtherLogins(ctx context.Context, kc keychain.Keychain, tool, acc
 		return errSavedOtherLogins(tool, accountName)
 	}
 	if existing, err := artifact.ReadLive(ctx, kc, sp); err == nil && existing.Present && h.HoldsOtherLogins(existing.Data) {
-		return errStoreOtherLogins(tool, accountName, configDir)
-	}
-	return nil
-}
-
-// preflightBindOtherLogins is that refusal for one tool of a profile-wide bind, run
-// for every tool before the first one is written so a refused profile writes
-// nothing. What it cannot resolve is left to the writer, which reports it.
-func (app *App) preflightBindOtherLogins(ctx context.Context, be secret.Backend, tool, accountName string, dirs bindDirs) error {
-	if _, ok := otherLoginsHolder(tool); !ok {
-		return nil
-	}
-	artName := credentialArtifactName(tool)
-	specs, err := app.dirSpecs(ctx, tool, dirs)
-	if err != nil {
-		return nil
-	}
-	sp, ok := specByName(specs, artName)
-	if !ok {
-		return nil
-	}
-	_, data, _, err := app.snapshotCredential(ctx, be, tool, accountName, artName)
-	if err != nil {
-		return nil
-	}
-	return refuseStoreOtherLogins(ctx, app.Env.Keychain(), tool, accountName, dirs.Config, sp, data)
-}
-
-// preflightGlobalIsolatedOtherLogins is preflightBindOtherLogins for the global
-// isolated homes of targets (kae use -i, kae run -i).
-func (app *App) preflightGlobalIsolatedOtherLogins(ctx context.Context, be secret.Backend, targets []runTarget) error {
-	for _, target := range targets {
-		dirs := bindDirs{Config: app.Paths.GlobalIsolatedHomeDir(target.Tool, target.Account), Cred: app.credStoreDir(target.Tool, target.Account)}
-		if err := app.preflightBindOtherLogins(ctx, be, target.Tool, target.Account, dirs); err != nil {
-			return err
-		}
+		return errStoreOtherLogins(tool, accountName, configDir, bound)
 	}
 	return nil
 }

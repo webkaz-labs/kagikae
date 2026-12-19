@@ -203,6 +203,11 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 			return account.Account{}, err
 		}
 	}
+	// Fail closed: every caller has its own refusal and message, and this is the one
+	// no caller can skip. A saved login that holds a second saved login is never stored.
+	if holdsOtherLogins(plan.Tool, plan.Specs, values) {
+		return account.Account{}, errCaptureOtherLogins(plan.Tool, plan.Account)
+	}
 	if plan.Tool == constants.ToolCodex {
 		if err := refuseLosingCodexRefreshToken(ctx, be, plan, values); err != nil {
 			return account.Account{}, err

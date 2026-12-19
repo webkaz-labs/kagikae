@@ -125,8 +125,9 @@ var jaWarnings = map[string]string{
 
 	"kae cannot read or date the copy already there, and a payload kae cannot judge may still be a login": "kae がすでにあるコピーを読み取れず新旧も判断できず、判断できない中身でも有効なログインかもしれない",
 
-	"could not harvest the newer %s credential from %s into snapshot %s/%s: %v":       "より新しい %s の認証情報（%s）をスナップショット %s/%s へ退避できませんでした: %v",
-	"harvested the %s credential for %s/%s but could not update its capture time: %v": "%[2]s/%[3]s の %[1]s の認証情報は退避しましたが、登録日時を更新できませんでした: %[4]v",
+	"could not harvest the newer %s credential from %s into snapshot %s/%s: %v":                  "より新しい %s の認証情報（%s）をスナップショット %s/%s へ退避できませんでした: %v",
+	"did not harvest the %s credential from %s into snapshot %s/%s: it holds other saved logins": "%[1]s の認証情報（%[2]s）は他の保存済みログインを持っているため、スナップショット %[3]s/%[4]s へ退避しませんでした",
+	"harvested the %s credential for %s/%s but could not update its capture time: %v":            "%[2]s/%[3]s の %[1]s の認証情報は退避しましたが、登録日時を更新できませんでした: %[4]v",
 
 	"harvested the newer %s credential from %s into snapshot %s/%s (it is the copy that can still refresh)": "より新しい %s の認証情報を %s からスナップショット %s/%s へ退避しました（まだリフレッシュできるのはこのコピーです）。",
 	// dircred_identity.go.

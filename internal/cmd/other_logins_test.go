@@ -26,7 +26,6 @@ const (
 	// The remedy differs by the side that holds the login.
 	liveFix  = "sign out in codex (this revokes every saved login, including the one kae saved for the current account), then run kae add codex <account> for each account again"
 	savedFix = "to log in to codex again as account main, run: kae add codex main"
-	storeFix = "sign out inside that store (CODEX_HOME="
 )
 
 // withMember renders login with member, a "key":value pair, added.
@@ -58,74 +57,142 @@ func idleChild(t *testing.T) {
 	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 0, nil })
 }
 
-func TestCodexSwitchRefusesOtherLogins(t *testing.T) {
-	ctx := context.Background()
-	type entry struct {
-		name    string
-		dry     bool
-		profile bool // the profile entry switches copilot too, which a refusal must leave alone
-		run     func(t *testing.T, app *App, opts commonOpts) int
+// refusalSnapshot is every codex artifact a refused command must leave as it was.
+type refusalSnapshot struct{ live, main, side, store string }
+
+func readRefusalSnapshot(t *testing.T, app *App, store string) refusalSnapshot {
+	t.Helper()
+	be := testBackend(t, app)
+	s := refusalSnapshot{
+		live: readFile(t, codexAuthFile(app)),
+		main: snapshotPayload(t, app, be, constants.ToolCodex, "main"),
+		side: snapshotPayload(t, app, be, constants.ToolCodex, "side"),
 	}
-	entries := []entry{
-		{name: "use", run: func(_ *testing.T, app *App, opts commonOpts) int {
+	if store != "" {
+		if data, err := os.ReadFile(store); err == nil {
+			s.store = string(data)
+		} else {
+			s.store = "<absent>"
+		}
+	}
+	return s
+}
+
+// codexEntry is one command that moves a codex login. sides names the side that can
+// hold the login for it: the live login, main's saved login, or the store it writes.
+type codexEntry struct {
+	name    string
+	sides   []string
+	dry     bool
+	backs   bool                  // takes a backup before it writes, which a refusal must not have taken
+	profile bool                  // switches copilot too, which a refusal must leave alone
+	store   func(app *App) string // the auth.json it writes, "" when it writes none
+	run     func(t *testing.T, app *App, opts commonOpts) int
+}
+
+func codexEntries(ctx context.Context) []codexEntry {
+	isolated := func(app *App) string {
+		return filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), "auth.json")
+	}
+	both := []string{"live", "saved"}
+	return []codexEntry{
+		{name: "use", sides: both, backs: true, run: func(_ *testing.T, app *App, opts commonOpts) int {
 			return runSwitch(ctx, app, opts, "codex", "main")
 		}},
-		{name: "use --dry-run", dry: true, run: func(_ *testing.T, app *App, opts commonOpts) int {
+		{name: "use --dry-run", sides: both, dry: true, backs: true, run: func(_ *testing.T, app *App, opts commonOpts) int {
 			return runSwitch(ctx, app, opts, "codex", "main")
 		}},
-		{name: "use profile", profile: true, run: func(_ *testing.T, app *App, opts commonOpts) int {
+		{name: "use profile", sides: both, profile: true, backs: true, run: func(_ *testing.T, app *App, opts commonOpts) int {
 			return runSwitch(ctx, app, opts, "all", "duo")
 		}},
-		{name: "run -s", run: func(t *testing.T, app *App, opts commonOpts) int {
+		{name: "run -s", sides: both, backs: true, run: func(t *testing.T, app *App, opts commonOpts) int {
 			idleChild(t)
 			return runRun(ctx, app, opts, runModeShared, "codex", "main", []string{"true"})
 		}},
+		{name: "use -i", sides: []string{"saved", "store"}, store: isolated, run: func(_ *testing.T, app *App, opts commonOpts) int {
+			return runUseIsolated(ctx, app, opts, constants.ToolCodex, "main")
+		}},
+		{name: "run -i", sides: []string{"saved", "store"}, store: isolated, run: func(t *testing.T, app *App, opts commonOpts) int {
+			idleChild(t)
+			return runRun(ctx, app, opts, runModeIsolated, constants.ToolCodex, "main", []string{"true"})
+		}},
+		{name: "pin -i", sides: []string{"saved"}, run: func(t *testing.T, app *App, opts commonOpts) int {
+			chdirTemp(t)
+			return runPin(ctx, app, opts, "cx", modeIsolated, false)
+		}},
+		{name: "pin -s", sides: []string{"saved"}, run: func(t *testing.T, app *App, opts commonOpts) int {
+			chdirTemp(t)
+			return runPin(ctx, app, opts, "cx", modeShared, false)
+		}},
 	}
-	for _, tc := range []struct {
-		name, liveMember, savedMember, want, wantRemedy string
-	}{
-		{name: "live login holds one", liveMember: otherSessionsMember, want: livePrefix, wantRemedy: liveFix},
-		{name: "saved login holds one", savedMember: otherSessionsMember, want: savedPrefix, wantRemedy: savedFix},
-	} {
-		for _, e := range entries {
-			t.Run(tc.name+"/"+e.name, func(t *testing.T) {
-				app := testApp(t, nil)
+}
+
+// codexEntryApp is an App whose codex side is live, with main and side saved, and the
+// profiles the entries use. member is put in the login of the side that holds it.
+func codexEntryApp(t *testing.T, e codexEntry, side, member string) (app *App, live string) {
+	t.Helper()
+	ctx := context.Background()
+	app = testApp(t, nil)
+	seedCodexAccounts(t, app)
+	app.Config.Profiles["cx"] = config.Profile{Accounts: map[string]string{constants.ToolCodex: "main"}}
+	if e.profile {
+		path := filepath.Join(app.Env.Home, ".copilot", "config.json")
+		for _, name := range []string{"main", "side"} {
+			writeFile(t, path, loginDoc(name))
+			code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, switchable, name) })
+			mustExit(t, constants.ExitOK, code, out)
+		}
+		app.Config.Profiles["duo"] = config.Profile{Accounts: map[string]string{switchable: "main", constants.ToolCodex: "main"}}
+		live = path
+	}
+	switch side {
+	case "saved":
+		seedSavedLogin(t, app, codexMainWith(member))
+	case "live":
+		writeFile(t, codexAuthFile(app), withMember(consistentLogin(conflictAcctSide, "rt-side"), member))
+	case "store":
+		writeFile(t, e.store(app), codexMainWith(member))
+	}
+	return app, live
+}
+
+// Every command that moves a codex login refuses one that holds other saved logins,
+// on each side that can hold it: exit 10, the side's own message and remedy, and
+// every codex artifact byte-for-byte as it was.
+func TestCodexCommandsRefuseOtherLogins(t *testing.T) {
+	ctx := context.Background()
+	for _, e := range codexEntries(ctx) {
+		for _, side := range e.sides {
+			t.Run(side+"/"+e.name, func(t *testing.T) {
+				app, copilotPath := codexEntryApp(t, e, side, otherSessionsMember)
 				opts := commonOpts{Format: formatText, DryRun: e.dry}
-				seedCodexAccounts(t, app)
-				live := filepath.Join(app.Env.Home, ".copilot", "config.json")
-				if e.profile {
-					for _, name := range []string{"main", "side"} {
-						writeFile(t, live, loginDoc(name))
-						code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, switchable, name) })
-						mustExit(t, constants.ExitOK, code, out)
-					}
-					app.Config.Profiles["duo"] = config.Profile{Accounts: map[string]string{switchable: "main", constants.ToolCodex: "main"}}
+				store := ""
+				if e.store != nil {
+					store = e.store(app)
 				}
-				if tc.savedMember != "" {
-					seedSavedLogin(t, app, codexMainWith(tc.savedMember))
-				}
-				liveLogin := consistentLogin(conflictAcctSide, "rt-side")
-				if tc.liveMember != "" {
-					liveLogin = withMember(liveLogin, tc.liveMember)
-				}
-				writeFile(t, codexAuthFile(app), liveLogin)
+				before := readRefusalSnapshot(t, app, store)
 				backups := backupCount(t, app)
 
 				code, out, stderr := captureBoth(t, func() int { return e.run(t, app, opts) })
 				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
 				assertNoConflictPII(t, out+stderr)
-				if !strings.Contains(stderr, tc.want) || !strings.Contains(stderr, tc.wantRemedy) {
-					t.Errorf("stderr lacks %q and its remedy: %q", tc.want, stderr)
+				want, remedy := livePrefix, liveFix
+				switch side {
+				case "saved":
+					want, remedy = savedPrefix, savedFix
+				case "store":
+					want, remedy = storePrefix, "sign out inside that store (CODEX_HOME="+shellSingleQuote(filepath.Dir(store))+" codex logout)"
 				}
-				if got := readFile(t, codexAuthFile(app)); got != liveLogin {
-					t.Errorf("the live codex login was written: %s", got)
+				if !strings.Contains(stderr, want) || !strings.Contains(stderr, remedy) {
+					t.Errorf("stderr lacks %q and %q: %q", want, remedy, stderr)
 				}
-				if e.profile {
-					if got := readFile(t, live); got != loginDoc("side") {
-						t.Errorf("a refused profile must write no tool, but copilot holds %s", got)
-					}
+				if after := readRefusalSnapshot(t, app, store); after != before {
+					t.Errorf("a codex artifact changed:\nbefore %+v\nafter  %+v", before, after)
 				}
-				if got := backupCount(t, app); got != backups {
+				if copilotPath != "" && readFile(t, copilotPath) != loginDoc("side") {
+					t.Errorf("a refused switch profile wrote copilot: %s", readFile(t, copilotPath))
+				}
+				if got := backupCount(t, app); e.backs && got != backups {
 					t.Errorf("a refused switch made a backup: %d before, %d after", backups, got)
 				}
 			})
@@ -133,140 +200,24 @@ func TestCodexSwitchRefusesOtherLogins(t *testing.T) {
 	}
 }
 
-// An empty other_sessions is no second login, whichever empty value codex wrote.
-func TestCodexSwitchAcceptsEmptyOtherLogins(t *testing.T) {
-	for _, value := range []string{"[]", "{}", `""`, "null"} {
-		for _, side := range []string{"live", "saved"} {
-			t.Run(side+" "+value, func(t *testing.T) {
-				app := testApp(t, nil)
-				seedCodexAccounts(t, app)
-				member := `"other_sessions":` + value
-				if side == "saved" {
-					seedSavedLogin(t, app, codexMainWith(member))
-				} else {
-					writeFile(t, codexAuthFile(app), withMember(consistentLogin(conflictAcctSide, "rt-side"), member))
-				}
-				code, out, stderr := captureBoth(t, func() int {
-					return runSwitch(t.Context(), app, commonOpts{Format: formatText}, "codex", "main")
-				})
-				mustExit(t, constants.ExitOK, code, out+stderr)
-			})
-		}
-	}
-}
-
-// `kae use -i`, `kae run -i` and `kae pin` write the saved login into a store of
-// their own: they refuse a saved login that holds other saved logins, and a store
-// that already holds them, before they write.
-func TestCodexBindsRefuseOtherLogins(t *testing.T) {
+// An empty other_sessions is no second login: one success row per side.
+func TestCodexCommandsAcceptEmptyOtherLogins(t *testing.T) {
 	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	type entry struct {
-		name string
-		// store is the auth.json the entry writes, "" when it cannot be named here.
-		store func(app *App) string
-		// writesNothing reports what a refused profile bind wrote anyway.
-		writesNothing func(t *testing.T, app *App) string
-		run           func(t *testing.T, app *App) int
+	entries := map[string]codexEntry{}
+	for _, e := range codexEntries(ctx) {
+		entries[e.name] = e
 	}
-	// claudeStoreWritten names what a bind wrote for claude, the tool the profile
-	// binds before codex's refusal.
-	claudeStoreWritten := func(app *App) string {
-		for _, path := range []string{
-			app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main"), app.credStoreDir(constants.ToolClaude, "main"),
-			app.Paths.MiseGlobalFragmentFile(),
-		} {
-			if _, err := os.Stat(path); err == nil {
-				return path
-			}
-		}
-		return ""
-	}
-	globalBindWritten := func(_ *testing.T, app *App) string { return claudeStoreWritten(app) }
-	pinWritten := func(t *testing.T, app *App) string {
-		cwd, err := os.Getwd()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if entries, err := os.ReadDir(cwd); err != nil || len(entries) > 0 {
-			return "the bound directory's files"
-		}
-		return claudeStoreWritten(app)
-	}
-	isolatedStore := func(app *App) string {
-		return filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main"), "auth.json")
-	}
-	entries := []entry{
-		{name: "use -i", store: isolatedStore, run: func(_ *testing.T, app *App) int {
-			return runUseIsolated(ctx, app, opts, constants.ToolCodex, "main")
-		}},
-		{name: "run -i", store: isolatedStore, run: func(t *testing.T, app *App) int {
-			idleChild(t)
-			return runRun(ctx, app, opts, runModeIsolated, constants.ToolCodex, "main", []string{"true"})
-		}},
-		{name: "pin -i", run: func(t *testing.T, app *App) int {
-			chdirTemp(t)
-			return runPin(ctx, app, opts, "cx", modeIsolated, false)
-		}},
-		{name: "pin -s", run: func(t *testing.T, app *App) int {
-			chdirTemp(t)
-			return runPin(ctx, app, opts, "cx", modeShared, false)
-		}},
-		// A profile binds every tool or none: claude has a store of its own to bind
-		// beside codex's refused one.
-		{name: "use -i profile", store: isolatedStore, writesNothing: globalBindWritten, run: func(_ *testing.T, app *App) int {
-			return runUseIsolated(ctx, app, opts, "all", "duo")
-		}},
-		{name: "pin -i profile", writesNothing: pinWritten, run: func(t *testing.T, app *App) int {
-			chdirTemp(t)
-			return runPin(ctx, app, opts, "duo", modeIsolated, false)
-		}},
-	}
-	for _, side := range []string{"saved", "store"} {
-		for _, e := range entries {
-			if side == "store" && e.store == nil {
-				continue
-			}
-			t.Run(side+"/"+e.name, func(t *testing.T) {
-				app := testApp(t, nil)
-				seedCodexAccounts(t, app)
-				app.Config.Profiles["cx"] = config.Profile{Accounts: map[string]string{constants.ToolCodex: "main"}}
-				if e.writesNothing != nil {
-					seedClaude(t, app, mainToken, "main-uuid")
-					code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, "main") })
-					mustExit(t, constants.ExitOK, code, out)
-					app.Config.Profiles["duo"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "main", constants.ToolCodex: "main"}}
-				}
-				want, wantRemedy := savedPrefix, savedFix
-				if side == "saved" {
-					seedSavedLogin(t, app, codexMainWith(otherSessionsMember))
-				} else {
-					want, wantRemedy = storePrefix, storeFix
-					writeFile(t, e.store(app), codexMainWith(otherSessionsMember))
-				}
-				code, out, stderr := captureBoth(t, func() int { return e.run(t, app) })
-				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
-				assertNoConflictPII(t, out+stderr)
-				if !strings.Contains(stderr, want) || !strings.Contains(stderr, wantRemedy) {
-					t.Errorf("stderr lacks %q and its remedy: %q", want, stderr)
-				}
-				if e.writesNothing != nil {
-					if wrote := e.writesNothing(t, app); wrote != "" {
-						t.Errorf("a refused profile bind wrote %s", wrote)
-					}
-				}
-				if e.store == nil {
-					return
-				}
-				got, err := os.ReadFile(e.store(app))
-				switch {
-				case side == "saved" && err == nil:
-					t.Errorf("a refused bind wrote the store: %s", got)
-				case side == "store" && string(got) != codexMainWith(otherSessionsMember):
-					t.Errorf("a refused bind rewrote the store: %s", got)
-				}
-			})
-		}
+	for _, tc := range []struct{ side, entry, member string }{
+		{"live", "use", `"other_sessions":[]`},
+		{"saved", "use", `"other_sessions":null`},
+		{"store", "use -i", `"other_sessions":{}`},
+	} {
+		t.Run(tc.side+"/"+tc.entry, func(t *testing.T) {
+			e := entries[tc.entry]
+			app, _ := codexEntryApp(t, e, tc.side, tc.member)
+			code, out, stderr := captureBoth(t, func() int { return e.run(t, app, commonOpts{Format: formatText}) })
+			mustExit(t, constants.ExitOK, code, out+stderr)
+		})
 	}
 }
 
@@ -386,22 +337,62 @@ func TestSwitchAwayRecaptureDeclinesOtherLogins(t *testing.T) {
 	}
 }
 
-// --shared-config reads a login kae saved and one the user made in the private
-// home; neither may hold other saved logins.
-func TestCodexSharedAuthAllowedRefusesOtherLogins(t *testing.T) {
-	login := consistentLogin(conflictAcctMain, "rt-main")
-	for _, tc := range []struct {
-		name, payload string
-		want          bool
-	}{
-		{"one login", login, true},
-		{"a second login", withMember(login, otherSessionsMember), false},
-		{"an empty list", withMember(login, `"other_sessions":[]`), true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := codexSharedAuthAllowed([]byte(tc.payload)); got != tc.want {
-				t.Errorf("codexSharedAuthAllowed = %t", got)
-			}
-		})
-	}
+// The writers below sit behind callers that refuse first, with their own messages; a
+// caller that forgets still cannot store, harvest or move such a login.
+func TestCodexWritersFailClosedOnOtherLogins(t *testing.T) {
+	ctx := context.Background()
+	held := withMember(consistentLogin(conflictAcctMain, "rt-main-NEW"), otherSessionsMember)
+
+	t.Run("persistSnapshot", func(t *testing.T) {
+		app := testApp(t, nil)
+		seedCodexAccounts(t, app)
+		snapshot := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main")
+		plans, err := app.loadPlansWithSnapshots(ctx, []runTarget{{Tool: constants.ToolCodex, Account: "main"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, codexAuthFile(app), held)
+		values, _, err := readLiveValues(ctx, app.Env.Keychain(), plans[0].Specs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = app.persistSnapshot(ctx, testBackend(t, app), plans[0], values)
+		if exitOf(err) != constants.ExitUnsafeRefused {
+			t.Errorf("persistSnapshot err = %v", err)
+		}
+		if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); got != snapshot {
+			t.Errorf("snapshot codex/main changed: %s", got)
+		}
+	})
+
+	t.Run("fileHarvest", func(t *testing.T) {
+		app := testApp(t, nil)
+		seedCodexAccounts(t, app)
+		snapshot := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main")
+		acc, found, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, "main"))
+		if err != nil || !found {
+			t.Fatalf("load: %v %v", found, err)
+		}
+		if app.fileHarvest(ctx, testBackend(t, app), constants.ToolCodex, "main", acc, "store", []byte(held)) {
+			t.Error("a login that holds other saved logins was harvested")
+		}
+		if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); got != snapshot {
+			t.Errorf("snapshot codex/main changed: %s", got)
+		}
+	})
+
+	t.Run("--shared-config saved login", func(t *testing.T) {
+		app := testApp(t, nil)
+		seedCodexAccounts(t, app)
+		seedSavedLogin(t, app, codexMainWith(otherSessionsMember))
+		home, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(home, "auth.json"), consistentLogin(conflictAcctMain, "rt-private"))
+		err = app.checkCodexSharedAuth(ctx, "main", home, nil)
+		if exitOf(err) != constants.ExitUnsafeRefused || err == nil || !strings.Contains(err.Error(), savedPrefix) {
+			t.Errorf("checkCodexSharedAuth err = %v", err)
+		}
+	})
 }

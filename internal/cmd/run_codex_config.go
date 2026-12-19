@@ -797,6 +797,11 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 	if (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(saved) {
 		return errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login")
 	}
+	// The saved login is what kae moves into the shared home; the private home's own
+	// login is the user's, which kae does not move.
+	if (codex.Codex{}).HoldsOtherLogins(saved) {
+		return errSavedOtherLogins(constants.ToolCodex, accountName)
+	}
 
 	ad := codex.Codex{}
 	credential := saved
@@ -911,6 +916,5 @@ func codexSharedAuthAllowed(payload []byte) bool {
 	return len(payload) <= quotaSourceFileLimit && json.Unmarshal(payload, &doc) == nil &&
 		(doc.Mode == "" || doc.Mode == "chatgpt") && doc.APIKey == "" &&
 		doc.Tokens.AccessToken != "" && doc.Tokens.AccountID != "" &&
-		(codex.Codex{}).CredentialConflict(payload) != adapter.ConflictDetected &&
-		!(codex.Codex{}).HoldsOtherLogins(payload)
+		(codex.Codex{}).CredentialConflict(payload) != adapter.ConflictDetected
 }

@@ -3150,6 +3150,9 @@ A tool whose selected command or measured artifact cannot be established is a
 passes because it found nothing to read would report "the assumptions hold" on no
 evidence at all — the failure shape this repo has already shipped twice (a
 conformance guard that never examined codex, a doctor check that returned silently).
+A tool kae has stopped or put out of scope is a different case: it is a policy skip,
+logged as `not checked` with its reason (see **Tools kae does not switch are not
+counted** below), never an unprovable one.
 The version comes from the table, so an upgraded tool lands here, and the remedy is
 what an upgrade calls for anyway: re-measure and update both tables. Choosing an
 artifact by sorting version-looking directory names was tried and is worse — on one
@@ -3189,11 +3192,11 @@ adapter refuses it as a whole (`adapter.WholeToolRefusal`, asked as darwin: open
 and agy while their switching is stopped, [PRODUCT.md](PRODUCT.md) § Tool Tiers) and
 cursor, which is out of scope there while its adapter still works on macOS, so it is
 named in the test's `fingerprintOutOfScope`. The log says `not checked` and why. Their
-artifact and count rows stay as the last measurement (cursor 2026.09.08-6caf4ff,
-opencode 1.18.32, agy 1.2.12; the installed builds have moved past them and were not
-re-measured) and the table parse still reads them. Re-enabling a tool means
-re-measuring its rows first, then removing its `fingerprintOutOfScope` entry or lifting
-its refusal, and the skip lifts with that. claude and copilot are never skipped.
+rows stay as the last measurement at the versions in the `Measured on` cells below
+(on 2026-12-19 the builds installed on this machine had moved past them), and the
+table parse still reads them. To re-enable one: re-measure its rows first, then drop
+its `fingerprintOutOfScope` entry or lift its refusal. claude and copilot are never
+skipped.
 
 The audit machine-checks the recorded version against the command selected by
 `PATH`, then derives the artifact through `fingerprintArtifacts` in the test. This

@@ -51,15 +51,19 @@ func buildInstallRelease(t *testing.T, appName string, unsigned bool) installRel
 }
 
 // installAppOptions varies one fixture: zipLine replaces the ZIP's manifest
-// line (nil keeps the true one) and stubs adds executables ahead of the system
-// ones in PATH, by name.
+// line (nil keeps the true one), withoutZip serves no ZIP, stubs adds
+// executables ahead of the system ones in PATH, by name, and minimalPath
+// leaves PATH with only the stubs and the few tools the script needs before its
+// OS check, so ditto is not found.
 type installAppOptions struct {
-	zipLine func(zipName, digest string) string
-	stubs   map[string]string
+	zipLine     func(zipName, digest string) string
+	withoutZip  bool
+	stubs       map[string]string
+	minimalPath bool
 }
 
 type installAppFixture struct {
-	home, tmp, stubs, served, apps, bin string
+	home, tmp, stubs, served, apps, bin, path string
 }
 
 func newInstallAppFixture(t *testing.T, rel installRelease, opts installAppOptions) installAppFixture {
@@ -76,7 +80,9 @@ func newInstallAppFixture(t *testing.T, rel installRelease, opts installAppOptio
 	}
 	zipName := desktopZipName(desktopTag)
 	archive := "kae_" + desktopTag[1:] + "_darwin_arm64.tar.gz"
-	desktopWrite(t, filepath.Join(f.served, zipName), rel.zip, 0o644)
+	if !opts.withoutZip {
+		desktopWrite(t, filepath.Join(f.served, zipName), rel.zip, 0o644)
+	}
 	desktopWrite(t, filepath.Join(f.served, archive), rel.archive, 0o644)
 	zipLine := desktopDigest(rel.zip) + "  " + zipName + "\n"
 	if opts.zipLine != nil {
@@ -98,6 +104,20 @@ func newInstallAppFixture(t *testing.T, rel installRelease, opts installAppOptio
 	for name, body := range opts.stubs {
 		desktopWrite(t, filepath.Join(f.stubs, name), []byte(body), 0o755)
 	}
+	f.path = f.stubs + ":/usr/bin:/bin:/usr/sbin"
+	if opts.minimalPath {
+		for _, tool := range []string{"sed", "tar", "awk", "mktemp", "install", "shasum", "rm"} {
+			for _, dir := range []string{"/usr/bin", "/bin"} {
+				if _, err := os.Stat(filepath.Join(dir, tool)); err == nil {
+					if err := os.Symlink(filepath.Join(dir, tool), filepath.Join(f.stubs, tool)); err != nil {
+						t.Fatal(err)
+					}
+					break
+				}
+			}
+		}
+		f.path = f.stubs
+	}
 	return f
 }
 
@@ -105,7 +125,7 @@ func (f installAppFixture) run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	cmd := exec.Command("/bin/sh", append([]string{"../install.sh", "--version", desktopTag, "--install-dir", f.bin}, args...)...)
 	cmd.Env = []string{
-		"PATH=" + f.stubs + ":/usr/bin:/bin:/usr/sbin", "HOME=" + f.home, "TMPDIR=" + f.tmp,
+		"PATH=" + f.path, "HOME=" + f.home, "TMPDIR=" + f.tmp,
 		"KAE_REPO=fixture/repo", "SERVED=" + f.served,
 	}
 	out, err := cmd.CombinedOutput()
@@ -173,6 +193,11 @@ func TestInstallScriptWithAppSignalRestoresPrevious(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dest, "old")); err != nil {
 		t.Fatalf("the earlier app was not restored: %v", err)
 	}
+	// The CLI is placed before the app, so the stop leaves it installed: only
+	// the app is restored.
+	if _, err := os.Stat(filepath.Join(f.bin, "kae")); err != nil {
+		t.Fatalf("the CLI placed before the app is gone: %v", err)
+	}
 	if left, _ := os.ReadDir(f.apps); len(left) != 1 {
 		t.Fatalf("the app directory holds %v", left)
 	}
@@ -193,18 +218,19 @@ func TestInstallScriptWithAppRefusals(t *testing.T) {
 		rel  installRelease
 		opts installAppOptions
 		link bool
-		// args replaces --with-app --app-dir DIR when set.
-		args []string
-		want string
+		// appDirAlone passes --app-dir without --with-app.
+		appDirAlone bool
+		want        string
 	}{
 		{name: "digest differs", rel: signed, opts: installAppOptions{zipLine: func(z, _ string) string { return strings.Repeat("0", 64) + "  " + z + "\n" }}, want: "FAILED"},
-		{name: "manifest without the ZIP", rel: signed, opts: installAppOptions{zipLine: func(string, string) string { return "" }}, want: "checksum entry not found"},
+		{name: "release without the ZIP", rel: signed, opts: installAppOptions{zipLine: func(string, string) string { return "" }, withoutZip: true}, want: "checksum entry not found for kagikae-0.25.0.zip; v0.25.0 may not publish the Desktop app"},
 		{name: "ZIP holds another name", rel: other, want: "must hold only kagikae.app"},
 		{name: "unsigned app", rel: unsigned, want: "did not verify"},
 		{name: "symbolic link at the destination", rel: signed, link: true, want: "not a real directory"},
 		{name: "Linux", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Linux", "arm64")}}, want: "only macOS on Apple Silicon"},
 		{name: "Intel macOS", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Darwin", "x86_64")}}, want: "only macOS on Apple Silicon"},
-		{name: "--app-dir without --with-app", rel: signed, args: []string{"--app-dir", "APPS"}, want: "--app-dir requires --with-app"},
+		{name: "no ditto on a Linux PATH", rel: signed, opts: installAppOptions{minimalPath: true, stubs: map[string]string{"uname": uname("Linux", "arm64")}}, want: "only macOS on Apple Silicon"},
+		{name: "--app-dir without --with-app", rel: signed, appDirAlone: true, want: "--app-dir requires --with-app"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newInstallAppFixture(t, tc.rel, tc.opts)
@@ -214,8 +240,8 @@ func TestInstallScriptWithAppRefusals(t *testing.T) {
 				}
 			}
 			args := []string{"--with-app", "--app-dir", f.apps}
-			if tc.args != nil {
-				args = []string{tc.args[0], f.apps}
+			if tc.appDirAlone {
+				args = []string{"--app-dir", f.apps}
 			}
 			out, err := f.run(t, args...)
 			if err == nil || !strings.Contains(out, tc.want) {

@@ -21,14 +21,16 @@ usage() {
   cat <<'EOF'
 Usage: install.sh [--version VERSION] [--install-dir DIR] [--with-app [--app-dir DIR]]
 
+Options:
+  --with-app       Also install the Desktop app (macOS, Apple Silicon only).
+  --app-dir DIR    Directory for kagikae.app; same as KAE_APP_DIR, refused
+                   without --with-app.
+
 Environment:
   KAE_VERSION      Release tag to install. Defaults to latest.
   KAE_INSTALL_DIR  Directory for the kae binary. Defaults to ~/.local/bin.
-  KAE_APP_DIR      Directory for kagikae.app with --with-app (same as --app-dir DIR,
-                   which is refused without --with-app). Defaults to ~/Applications.
+  KAE_APP_DIR      Directory for kagikae.app with --with-app. Defaults to ~/Applications.
   KAE_REPO         GitHub repo owner/name. Defaults to webkaz-labs/kagikae.
-
---with-app also installs the Desktop app (macOS, Apple Silicon only).
 EOF
 }
 
@@ -180,10 +182,9 @@ installation_lock=""
 app_stage=""
 app_path=""
 app_previous=""
-cleanup() {
-  if [ -n "$installation_lock" ]; then rmdir "$installation_lock"; fi
-  # A signal between the two renames that place the app leaves the earlier app
-  # in the stage; put it back before the stage is removed.
+# A signal between the two renames that place the app leaves the earlier app in
+# the stage; put it back before the stage is removed.
+restore_previous_app() {
   if [ -n "$app_previous" ]; then
     if [ -d "$app_previous" ]; then
       if [ ! -e "$app_path" ] && [ ! -L "$app_path" ]; then
@@ -195,6 +196,11 @@ cleanup() {
       fi
     fi
   fi
+}
+
+cleanup() {
+  if [ -n "$installation_lock" ]; then rmdir "$installation_lock"; fi
+  restore_previous_app
   if [ -n "$app_stage" ]; then rm -rf "$app_stage"; fi
   rm -rf "$tmpdir"
 }
@@ -208,15 +214,20 @@ fetch() {
     "${base_url}/$1"
 }
 
-# verify_entry NAME checks ${tmpdir}/NAME against its entry in checksums.txt.
+# find_entry NAME [HINT] writes NAME's entry in checksums.txt to its own file,
+# or stops with HINT appended to the message.
 # GoReleaser's checksums.txt usually uses "<sha256>  <archive>". Accept a
 # leading "./" too so the installer survives checksum path-format changes.
-verify_entry() {
+find_entry() {
   if ! awk -v target="$1" '$2 == target || $2 == "./" target { print; found = 1 } END { exit found ? 0 : 1 }' \
     "${tmpdir}/checksums.txt" > "${tmpdir}/checksum-$1.txt"; then
-    echo "install.sh: checksum entry not found for $1" >&2
+    echo "install.sh: checksum entry not found for $1${2:+; $2}" >&2
     exit 1
   fi
+}
+
+# verify_entry NAME checks ${tmpdir}/NAME against the entry find_entry wrote.
+verify_entry() {
   (
     cd "$tmpdir"
     if [ "$checksum_tool" = "shasum" ]; then
@@ -239,6 +250,7 @@ require_app_destination() {
 
 fetch "$archive"
 fetch checksums.txt
+find_entry "$archive"
 verify_entry "$archive"
 
 binary_path="${tmpdir}/kae"
@@ -259,6 +271,7 @@ fi
 # after it.
 if [ "$with_app" = 1 ]; then
   app_zip="kagikae-${version#v}.zip"
+  find_entry "$app_zip" "${version} may not publish the Desktop app"
   fetch "$app_zip"
   verify_entry "$app_zip"
   mkdir -p "$app_dir"

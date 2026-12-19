@@ -802,6 +802,7 @@ kae mise init --auto --write -P main
 グローバルのフラグメントへの移行では、kae が所有する既知のブロックが対象です。
 独自に変更したブロックは、内容を確認して手動で移行します。
 詳しくは [CLI.md](CLI.md#global-mise-integration-ownership) を参照してください。
+補完ファイルを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` のように `--no-function` を付けます。
 
 ```bash
 kae completion zsh --install
@@ -819,8 +820,7 @@ kae completion --refresh
 この節は導入方法ごとの詳細です。英語の正本は [CLI.md](CLI.md#installation-and-updates) です。
 
 mise の Packslip 配布では、mise が署名とアーカイブを検証します。`mise packslip pins` で受理済みの署名者を
-確認でき、検証エラー時に信頼記録や公開後待機・lockfile の方針を緩める必要は
-ありません。旧リリースには Packslip がないため、
+確認できます。検証エラーは、信頼記録を消したり公開後待機・lockfile の方針を変えたりせずに調べてください。旧リリースには Packslip がないため、
 `mise use -g github:webkaz-labs/kagikae@vX.Y.Z` を使います。
 Packslip の選択対象は macOS の arm64 と GNU/Linux の amd64/arm64 です。v0.24.0 より前の
 リリースは macOS の amd64 も選択対象です。musl 環境は
@@ -899,10 +899,7 @@ GitHub バックエンドから移る場合は、まず旧バックエンドで 
 ので、検証失敗時は旧指定を戻して調査できます。署名なし経路への自動切替や
 `mise packslip forget` による信頼記録の解除で問題を隠さないでください。
 
-mise 2026.9.3 を有効化したシェルでは、Packslip の補完ローダーが版選択に追従します。
-このローダーは kae シェル関数を定義しないため、`kae cd` には rc の
-`eval "$(kae completion zsh)"` が必要です。手動読み込みは[導入の詳細](#導入の詳細)の手順を使い、版変更後に再実行します。
-動的候補を問い合わせる `kae` も同じ版になるよう mise の環境を有効化してください。
+Packslip の補完ローダー、`kae cd` に必要な rc の行、手動読み込みは[導入の詳細](#導入の詳細)を参照してください。
 不要な旧補完登録・更新フックと併用しないでください。自動登録を解除すると既存の
 カスタム登録が戻る経路と、静的資材を手動で再読み込みする経路は別々に扱います。
 削除は次節の連携解除後に、報告された設定元の `mise unuse --path` を実行します。
@@ -965,6 +962,7 @@ gh のアカウントと、その設定元（kae の周辺ツール・kae 以外
 `kae env set` と `kae run --env` を使います。子プロセスは渡された秘密値を読めるため、
 実行するコマンドを確認してください。適用範囲は
 [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md) と [SECURITY.md](SECURITY.md) が正本です。
+`kae companion show` は設定は書き換えず、kae 自身はネットワークを使いませんが、判定のために各ディレクトリの mise の設定を評価するので、ほかの mise の設定のテンプレート（`exec()` など）が実行されることがあります。
 
 表示言語はロケールで決まり、日本語のロケールなら日本語、それ以外は英語です。選択の順序と規則は
 [CLI.md](CLI.md#localization) を参照してください。`KAE_LANG=en` で
@@ -981,6 +979,8 @@ gh のアカウントと、その設定元（kae の周辺ツール・kae 以外
 `kae status` の Credential 列と `kae doctor` は、グローバルで有効なアカウントについて、
 保存データだけでなくツールが現在使っているログインの失効も知らせます（表では
 「今すぐ再ログイン（現在のログイン）」）。そのときは固定したディレクトリの外で `kae relogin <tool>` を実行します。Claude は `kae relogin claude <account>` です（下の表の Claude の行）。
+引数なしの `kae relogin` では、対象が複数あるときに端末で選べます。
+ネイティブ版では、Claude と Codex の再ログインを概要のアカウント行の鍵から始められます。対象の認証先を確認して進み、プロファイル変更や復旧が必要な場合は「管理画面で詳細を開く」を選びます。
 「保存済み認証が古い」は `kae` が保持している認証の状態です。現在のログインは引き続き使える場合があります。
 管理ログインを選んだ Claude アカウントでは、`kae doctor` は保存済み認証の失効を知らせるときに、
 `kae run claude <account>` の管理起動は引き続き使えることを添えます。管理ログインの期限が過ぎている場合は添えません。

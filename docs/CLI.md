@@ -8469,6 +8469,10 @@ does not cause rollback to silently select an older one.
 }
 ```
 
+`kae rollback --dry-run` reports the backup ID and artifact counts before checking
+the backend, the current store or superseded credentials; it does not establish
+that restoration can succeed.
+
 A rollback that restores codex's live credential reconciles codex's managed daemon
 and the ChatGPT app after its locks are released, by the rules of § kae use
 Semantics (`--no-restart`, `--yes` and `--dry-run` included), and each `restored`

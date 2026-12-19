@@ -7242,6 +7242,32 @@ app ZIP yet). The `other_sessions` refusals are covered by Go tests only. The
 opencode and agy refusals are also asserted by § Smoke Checks (built binary,
 isolated env), which passed at `d09d5e14` on 2026-12-20.
 
+### Desktop release publication offline proof
+
+Run on 2026-12-20 (JST) at `123b66a6`, which adds the release workflow's
+Desktop jobs ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md) § Desktop release
+publication) above the candidate. Nothing was tagged, pushed or published.
+
+| Check | Exit | Observation |
+|---|---|---|
+| `mise run check`, `mise run docs-check`, `git diff --check` | 0 | |
+| Desktop module `go vet ./...`, `LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` and `go build ./...` | 0 | |
+| `mise run goreleaser-check`, `mise run release-smoke` | 0 | |
+| `bash scripts/desktop-rehearsal.sh` into a new directory, the `desktop` job's step | 0 | Signed CLI `74f0fab3…`; ZIP, declaration and launcher staged |
+| `goreleaser release --clean --skip=publish,announce` with local release notes, in a clone of `123b66a6` with an unpushed local `v0.27.0` tag and `KAE_DESKTOP_RELEASE` naming the rehearsal's outputs | 0 | `checksums.txt` listed the three CLI archives, `kagikae-0.27.0.zip` and the launcher archive; the darwin/arm64 executable equalled the signed CLI, mode 0755 |
+| `--desktop-pair` of that ZIP, extracted with `ditto`, against GoReleaser's darwin/arm64 archive | 0 | `desktop_cli_sha256` was the signed CLI |
+| `goreleaser release --snapshot --clean --skip=publish` without `KAE_DESKTOP_RELEASE` | 0 | Only the three CLI archives |
+| The build hook alone: a release without inputs, another version, an edited CLI, ZIP or launcher | 1 each | Refused; a snapshot without inputs and a Linux target were left as built |
+| `PACKSLIP_BIN=… go test -count=1 -run '^TestSignerCLI' ./scripts/releaseverify` with Packslip 1.12.1 | 0 | A key-signed launcher statement passed the Desktop spec and failed the CLI spec |
+
+The workflow files parsed as YAML; actionlint is not one of this repository's
+checks and was not run. Not shown before a tag: the `desktop` job on the
+`macos-latest` runner, the artifact hand-off to the release job, GoReleaser's
+hook on Ubuntu, the attestation of the ZIP and the launcher archive, the
+Action's OIDC signature as the Desktop project, the two `--packslip-desktop-*`
+modes against a real release, and `release-verify` of the published Desktop
+assets. The pinned 1.11.5 signer signs the launcher in CI's Signing test.
+
 ## v0.26.0 candidate
 
 Assessed on 2026-12-19 (JST) at `6ad2e51a`. The first assessment, at the

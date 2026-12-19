@@ -328,12 +328,20 @@ Adapters may implement optional capability interfaces, type-asserted by `cmd`
   applying a snapshot to the live login (`snapshotValues` for the saved payload,
   `preflightOtherLogins` for the live one it replaces), writing a bound or isolated
   store (`refuseStoreOtherLogins` in `materializeDirCredential`), removing one
-  (`removeDirCredential`), the shared-config
-  copy (`checkCodexSharedAuth`), storing a snapshot (`persistSnapshot`, which fails
-  closed beneath the capture and recapture checks) and harvesting into one
-  (`fileHarvest`). Restoring a recorded copy is excluded. The payload's contents
-  are never printed. `TestEveryCredentialWriteSiteIsClassified` lists every call of
-  these write seams and fails for one that is neither refusing nor classified.
+  (`removeDirCredential`), the shared-config copy (`checkCodexSharedAuth`), storing a
+  snapshot (`persistSnapshot`, which is the capture refusal itself; the recapture
+  checks only decline earlier with their own messages) and harvesting into one
+  (`fileHarvest`). The payload's contents are never printed.
+
+  `TestEveryCredentialWriteSiteIsClassified` type-checks `internal/cmd` and counts, per
+  function, the calls of these seams: `Set` on any `secret.Backend`, `Save` on a
+  `preservation.Store`, `patch.WriteFileAtomicRoot` and `WriteFileAtomicNewRoot`,
+  `applyLive`, `persistSnapshot`, `writeManagedCodexCredential(At)` and
+  `bootstrapCodexSharedAuth`. Each is classified: checked (refuses), restore-excluded
+  (puts back a recorded backup or preserved copy), preserved-before-overwrite (a
+  relogin or app login copy, which keeps the old document first or replaces only a copy
+  kae made), or other (another tool, an identity-only artifact, a file with no login).
+  A call outside that list is not found by the test; a new seam belongs in it.
 - `OwnerComparer` declares a tool whose credential payload names its own owner
   (claude, codex), so a recapture can be attributed from the credential itself,
   without or beside an identity-only artifact. It is separate

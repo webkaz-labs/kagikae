@@ -15,22 +15,12 @@
 - `kae doctor` and a copilot switch warn when copilot may keep its token in plain
   text, which a switch does not move; the exit code is unchanged
   ([ADAPTERS.md](docs/ADAPTERS.md) § Plain-text token store).
-- `kae use` (and its `--dry-run`), `kae run -s`, `kae use -i`, `kae run -i`,
-  `kae pin` and the profile forms of these refuse a codex login whose `auth.json`
-  carries `other_sessions`, the second saved login of codex's
+- `kae use`, `kae run -s`, `kae use -i`, `kae run -i`, `kae pin`, `kae run
+  --shared-config` (the saved login) and `kae add` refuse a codex login whose
+  `auth.json` carries `other_sessions`, the second saved login of codex's
   `chatgpt_account_switching` feature, with exit `10` (`unsafe_refused`) before a
-  backup or a write. They check the saved login they would apply, the live login they
-  would replace and, for a bind, the store they would write; a profile that holds such
-  a codex fails whole with nothing written for a switch, and removing a store that
-  holds one is refused too; a refused profile bind may already have written the tools
-  before it. `kae run --shared-config` refuses a saved
-  login that holds one too. The remedy depends on the side: log in
-  again for a saved login, sign out in Codex for the live one (which revokes every
-  saved login), sign out inside the store for a bound store
-  ([CLI.md](docs/CLI.md) § kae use Semantics). `kae add` refuses to capture such a
-  login with exit `10`, after its login flow when it ran one (without `--restore` the
-  new login stays current), and the recaptures decline it into the backup.
-  `kae rollback` and a saved backup are not refused.
+  backup or a write, and the recaptures decline it; `kae rollback` is not refused
+  ([CLI.md](docs/CLI.md) § kae use Semantics).
 - OpenCode switching is stopped for now: OpenCode 2.5.1 moved its credentials from
   `auth.json` into a database kae has not verified, so `kae use`, `kae add`,
   `kae relogin` and `kae run -s` refuse opencode with exit `5` (`unsupported`).

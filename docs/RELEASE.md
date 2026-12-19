@@ -2,7 +2,38 @@
 
 ## Current release — kae v0.26.0
 
-Minor release. `kae use claude <account>` now switches by reference: it writes the account's selected managed login into the `env` of `~/.claude/settings.json` instead of copying the login into the global Keychain item, `kae run -s` and profile runs that include Claude use that login, and `state.json` moves to `state_version` `3`, so update the CLI and the app together ([CLI.md](CLI.md), [DATA-MODEL.md](DATA-MODEL.md)). `kae use` and `kae run --resume` check open Claude conversations and exit `10` (`claude_account_choice`) when one may stop at Claude's account choice; `kae approve claude <from> <to>` approves one pair and `--force` overrides. `kae run codex <account>` starts a further Codex while the account is in use, `kae app open codex <account>` opens the ChatGPT app on another saved account, and Codex login renewals are no longer cut off. `kae profile list` lists profiles, `kae pin --dry-run` and `--expect-plan` bind a new directory, and `kae relogin --automatic` reports signed-out logins. New JSON reports include `profile_list_report`, `quota_saved_account_report` and `kae quota history --account`, and `kae schema --json` describes every report. Breaking: `kae mise shared-login`, `kae completion --shared-login` and `kae run --current` are removed (development builds only; run `kae mise shared-login disable` before upgrading), several commands now exit `10` instead of `4` or `64`, and the `KAE_QUOTA_*_REASON` variables have no effect. The Desktop app gains a Project binding form, Profiles page, quota charts and Codex app controls ([../desktop/README.md](../desktop/README.md)). Candidate assessment: [ACCEPTANCE.md](ACCEPTANCE.md) § v0.26.0 candidate.
+Minor release. `kae use claude <account>` now switches by reference: it writes
+the account's selected managed login into the `env` of `~/.claude/settings.json`
+instead of copying the login into the global Keychain item, `kae run -s` and
+profile runs that include Claude use that login, and `state.json` carries
+`state_version` `3` while it holds the switch's `real-home` record, which a kae
+v0.25.0 or earlier drops when it rewrites the file, so update the CLI and the
+app together ([CLI.md](CLI.md), [DATA-MODEL.md](DATA-MODEL.md)). `kae use` and
+`kae run --resume` check open Claude conversations and exit `10`
+(`claude_account_choice`) when one may stop at Claude's account choice; `kae
+approve claude <from> <to>` approves one pair and `--force` overrides. `kae run
+codex <account>` starts a further Codex while the account is in use, `kae app
+open codex <account>` opens the ChatGPT app on another saved account, and Codex
+login renewals are no longer cut off. `kae profile list` lists profiles, `kae
+pin --dry-run` previews and `--expect-plan` binds a directory that has no
+binding yet, and `kae relogin --automatic` reports signed-out logins. New JSON
+reports include `profile_list_report`, `quota_saved_account_report` and `kae
+quota history --account`, and `kae schema --json` describes every report. After
+the update on macOS, run `kae relogin claude <account>` and then `kae use claude
+<account>` so ordinary Claude terminals read the account's managed login, and
+run `kae relogin --automatic disable` and `enable` again; `kae run -s` and
+profile runs that include Claude exit `10` (`managed_login_required`) until the
+account has a selected managed login, and `kae relogin claude` outside a bound
+directory, `kae add --restore claude` and `kae add claude` for the active
+account exit `10` (`ordinary_uses_managed_login`) while the user settings name a
+managed login. Breaking: `kae mise shared-login`, `kae completion
+--shared-login` and `kae run --current` are removed (no release had them, only
+development builds; run `kae mise shared-login disable` before upgrading), `kae
+add --restore claude` for the active account now exits `10` instead of `64`, and
+the `KAE_QUOTA_*_REASON` variables have no effect. The Desktop app gains a
+Project binding form, Profiles page, quota charts and Codex app controls
+([../desktop/README.md](../desktop/README.md)). Candidate assessment:
+[ACCEPTANCE.md](ACCEPTANCE.md) § v0.26.0 candidate.
 
 ## Release procedure
 

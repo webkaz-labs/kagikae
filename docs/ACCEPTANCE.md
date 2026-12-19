@@ -7204,7 +7204,9 @@ Assessed on 2026-12-19 (JST) at `ed1ffbd2`, the version bump on top of
 `ee3a2d3b`. `mise run goreleaser-check`, `mise run release-evidence` (all 42
 full-mutation checks and the four tagged snap controls) and `mise run
 release-smoke` passed, and the Desktop module's `go vet ./...` and
-`LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` passed.
+`LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` passed, as did `mise run check` and
+`git diff --check`. Not run so far: § Real-Machine Acceptance and the Upstream
+Behaviour Assumptions re-recording.
 
 `mise run audit` is not green: the vulnerability scan is clean, while
 fingerprints differ for agy (digest), Claude 2.1.347 (recorded 2.1.284), Copilot

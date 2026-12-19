@@ -134,7 +134,7 @@ long-running codex sessions may keep using the previous account after a switch
 [ARCHITECTURE.md](ARCHITECTURE.md) § Switch Transaction, and the operator's
 decisions it specifies are not reopened. The acceptance is recorded in
 [ACCEPTANCE.md](ACCEPTANCE.md) from § codex resident processes — local acceptance
-(2026-10-06) on, and codex's `VerifiedVersion()` is the version it ran against. What
+(2026-10-06) on, and it ran against codex 0.160.1. What
 invalidated the left account's token in [ACCEPTANCE.md](ACCEPTANCE.md) § Second
 part: switch round trips is not established. The login a refresh in flight across a
 switch leaves is handled under [ADAPTERS.md](ADAPTERS.md) § Resident processes, and an
@@ -2552,6 +2552,15 @@ Alongside the slices:
 **承認（2026-12-13）:** スキーマはリポジトリに置き、新しいコマンド `kae schema --json` が binary に埋め込んだものを出力する。新コマンドなので補完・help の golden・CLI.md・l10n を同じコミットで更新する。
 
 ## Hardening backlog — daily-use robustness
+
+- **Codex's whole-file switch carries `auth.json`'s `other_sessions`** (recorded 2026-12-19).
+  Codex's `chatgpt_account_switching` feature (off by default in the CLI; the ChatGPT
+  app's bundled codex may enable it) lets `auth.json` hold a second saved login, which a
+  whole-file switch would move with the account while login copies already refuse it
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies; the first row of
+  [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions for codex). Done when
+  the switch path refuses or warns on `other_sessions`, or the reason it does not is
+  recorded.
 
 - **A test that forgets to install a runner must fail before it reaches a credential
   program** (recorded 2026-08-09, closed for `internal/cmd` in v0.18.1).

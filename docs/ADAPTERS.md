@@ -527,9 +527,10 @@ live in `~/.codex/auth.json` or in the OS credential store, selected by
 (tokens, account id, last refresh), so unlike `~/.claude.json` it may be
 swapped as a whole file. Codex's under-development `chatgpt_account_switching`
 feature (off by default) lets that file also hold a second saved login under
-`other_sessions`; kae does not model it, so a whole-file swap is only known to be
+`other_sessions`; kae's whole-file switch does not model it, so a whole-file switch is only known to be
 safe while the feature is off ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour
-Assumptions).
+Assumptions). Login copies already refuse `other_sessions`
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies).
 
 Global shared switching never sets or changes `CODEX_HOME`. If it is already set in the
 environment, the adapter uses it as the live base path.

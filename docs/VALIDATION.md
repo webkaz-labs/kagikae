@@ -3179,10 +3179,21 @@ regex-inflated count reads as upstream drift on a tool that never moved.
 | Tool | Artifact | Measured on |
 |---|---|---|
 | claude | `realpath(command -v claude)` (one Mach-O; JS as Bun bytecode on 2.1.346, 2.1.347 and 2.1.353) | `2.1.353` |
-| cursor | `dirname(realpath(command -v cursor-agent))` (webpack chunks; `node` and `index.js` must be present). When that real path has no version component, the version on the unresolved `command -v` path counts only if `metadata.json` beside the payload contains `/<version>/` | `2026.09.08-6caf4ff` |
+| cursor | `dirname(realpath(command -v cursor-agent))` (**not checked: out of scope for now**; webpack chunks; `node` and `index.js` must be present). When that real path has no version component, the version on the unresolved `command -v` path counts only if `metadata.json` beside the payload contains `/<version>/` | `2026.09.08-6caf4ff` |
 | copilot | `<normally selected local package>/` from the launcher's documented cache roots and version ordering | `1.0.129` |
-| opencode | `realpath(command -v opencode)` (Bun single-file executable) | `1.18.32` |
-| agy | `realpath(command -v agy)` (Go binary; SHA-256 `6f4785c17acc4b8b539e055e926ddc65cc83279581d24357a3b6e051a2337ae3`) | `1.2.12` |
+| opencode | `realpath(command -v opencode)` (**not checked while switching is stopped**; Bun single-file executable) | `1.18.32` |
+| agy | `realpath(command -v agy)` (**not checked while switching is stopped**; Go binary; SHA-256 `6f4785c17acc4b8b539e055e926ddc65cc83279581d24357a3b6e051a2337ae3`) | `1.2.12` |
+
+**Tools kae does not switch are not counted.** The counting half skips a tool whose
+adapter refuses it as a whole (`adapter.WholeToolRefusal`, asked as darwin: opencode
+and agy while their switching is stopped, [PRODUCT.md](PRODUCT.md) § Tool Tiers) and
+cursor, which is out of scope there while its adapter still works on macOS, so it is
+named in the test's `fingerprintOutOfScope`. The log says `not checked` and why. Their
+artifact and count rows stay as the last measurement (cursor 2026.09.08-6caf4ff,
+opencode 1.18.32, agy 1.2.12; the installed builds have moved past them and were not
+re-measured) and the table parse still reads them. Re-enabling a tool means
+re-measuring its rows first, then removing its `fingerprintOutOfScope` entry or lifting
+its refusal, and the skip lifts with that. claude and copilot are never skipped.
 
 The audit machine-checks the recorded version against the command selected by
 `PATH`, then derives the artifact through `fingerprintArtifacts` in the test. This

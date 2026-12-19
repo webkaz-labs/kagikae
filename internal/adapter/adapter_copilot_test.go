@@ -75,6 +75,98 @@ func TestCopilotWarnsOnRelativeCopilotHome(t *testing.T) {
 		map[string]string{copilot.EnvHome: ".copilot-local"}, copilot.EnvHome+" is relative")
 }
 
+// copilot may keep its token in a plain-text config file, which kae does not
+// switch. The warning is read from fixtures only, names no value, and a clean
+// config stays silent (docs/ADAPTERS.md § Plain-text token store).
+func TestCopilotWarnsOnPlaintextTokenStore(t *testing.T) {
+	const secret = "ghp_fixture_not_a_token"
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string // "" means no plain-text warning
+	}{
+		{"clean", map[string]string{"config.json": copilotConfigFixture}, ""},
+		{"setting true in settings.json", map[string]string{
+			"config.json": copilotConfigFixture, "settings.json": `{"storeTokenPlaintext": true}`,
+		}, "storeTokenPlaintext"},
+		{"setting true in config.json", map[string]string{
+			"config.json": "// c\n" + `{"storeTokenPlaintext": true, "lastLoggedInUser": {"host":"h","login":"main"}}`,
+		}, "storeTokenPlaintext"},
+		{"setting false", map[string]string{
+			"config.json": copilotConfigFixture, "settings.json": `{"storeTokenPlaintext": false}`,
+		}, ""},
+		{"setting is a string", map[string]string{
+			"config.json": copilotConfigFixture, "settings.json": `{"storeTokenPlaintext": "true"}`,
+		}, ""},
+		{"authTokens present", map[string]string{
+			"config.json": `{"lastLoggedInUser": {"login":"main"}, "authTokens": {"https://github.com:main": "` + secret + `"}}`,
+		}, "authTokens or copilotTokens"},
+		{"copilotTokens present", map[string]string{
+			"config.json": `{"lastLoggedInUser": {"login":"main"}, "copilotTokens": ["` + secret + `"]}`,
+		}, "authTokens or copilotTokens"},
+		{"empty token keys", map[string]string{
+			"config.json": `{"lastLoggedInUser": {"login":"main"}, "authTokens": {}, "copilotTokens": null}`,
+		}, ""},
+		{"unparseable settings", map[string]string{
+			"config.json": copilotConfigFixture, "settings.json": `{not json`,
+		}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t, "linux", nil)
+			for name, body := range tc.files {
+				write(t, filepath.Join(env.Home, ".copilot", name), body)
+			}
+			info, err := copilotAdapter.Detect(context.Background(), env)
+			if err != nil {
+				t.Fatalf("detect: %v", err)
+			}
+			var got []string
+			for _, w := range info.Warnings {
+				if strings.Contains(w.Error(), "plain-text") {
+					got = append(got, w.Error())
+				}
+				if strings.Contains(w.Error(), secret) || strings.Contains(w.Error(), env.Home) {
+					t.Fatalf("warning leaks a value or path: %q", w.Error())
+				}
+			}
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("unexpected plain-text warning: %v", got)
+				}
+				return
+			}
+			if len(got) != 1 || !strings.Contains(got[0], tc.want) {
+				t.Fatalf("want one warning containing %q, got %v", tc.want, got)
+			}
+			doctor := 0
+			for _, check := range copilotAdapter.Doctor(context.Background(), env) {
+				if check.Code == constants.CheckEnvConflict && check.Status == constants.StatusWarn &&
+					strings.Contains(check.Message.Error(), tc.want) {
+					doctor++
+				}
+			}
+			if doctor != 1 {
+				t.Fatalf("doctor should carry the warning once, got %d", doctor)
+			}
+		})
+	}
+}
+
+// A COPILOT_HOME directory is where the setting is read, not the default one.
+func TestCopilotPlaintextWarningFollowsCopilotHome(t *testing.T) {
+	home := t.TempDir()
+	env := testEnv(t, "linux", map[string]string{copilot.EnvHome: home})
+	write(t, filepath.Join(env.Home, ".copilot", "settings.json"), `{"storeTokenPlaintext": true}`)
+	write(t, filepath.Join(home, "config.json"), copilotConfigFixture)
+	info, err := copilotAdapter.Detect(context.Background(), env)
+	if err != nil || len(info.Warnings) != 0 {
+		t.Fatalf("the default directory must not be read: %+v %v", info.Warnings, err)
+	}
+	write(t, filepath.Join(home, "settings.json"), `{"storeTokenPlaintext": true}`)
+	wantEnvConflictWarningIn(t, env, copilotAdapter, "storeTokenPlaintext")
+}
+
 func TestCopilotDetect(t *testing.T) {
 	env := testEnv(t, "linux", nil)
 	info, err := copilotAdapter.Detect(context.Background(), env)

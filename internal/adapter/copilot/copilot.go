@@ -55,6 +55,78 @@ func relativeHomeWarnings(env adapter.Env) []l10n.Msg {
 	return adapter.RelativeEnvWarning(env, EnvHome, l10n.Msgf(relativeHomeWarning))
 }
 
+// Warning texts are fixed: they name no value and no path, so no token or
+// account string can reach output through them. JA entries are in
+// internal/l10n/ja_checks.go.
+const (
+	plaintextSettingWarning = "copilot's configuration sets storeTokenPlaintext, so copilot may keep its token in a" +
+		" plain-text config file; kae switches only /lastLoggedInUser and the keychain item, so that token is not switched"
+	plaintextTokensWarning = "config.json holds plain-text token keys (authTokens or copilotTokens); kae switches" +
+		" only /lastLoggedInUser and the keychain item, so a plain-text token is not switched"
+)
+
+// plaintextKeys are the global-state keys of config.json that carry tokens
+// (docs/ADAPTERS.md § Plain-text token store).
+var plaintextKeys = []string{"/authTokens", "/copilotTokens"}
+
+// pointerValue reads one pointer of a JSONC file. An unreadable or unparseable
+// file or an absent pointer is "no value": the broken-config refusal belongs to
+// Identity and Doctor, and this probe must never fail a switch.
+func pointerValue(path, pointer string) (any, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	raw, found, err := patch.GetPointerJSONC(data, pointer)
+	if err != nil || !found {
+		return nil, false
+	}
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return nil, false
+	}
+	return v, true
+}
+
+// plaintextTokenWarnings is the Detect/Doctor payload for a token copilot may
+// store in plain text, which kae does not switch. It reads the setting and the
+// emptiness of two keys, never a token. Warning only: a switch proceeds.
+func plaintextTokenWarnings(env adapter.Env) []l10n.Msg {
+	dir := configHome(env)
+	var warnings []l10n.Msg
+	for _, file := range []string{"settings.json", "config.json"} {
+		if v, ok := pointerValue(filepath.Join(dir, file), "/storeTokenPlaintext"); ok && v == true {
+			warnings = append(warnings, l10n.Msgf(plaintextSettingWarning))
+			break
+		}
+	}
+	for _, key := range plaintextKeys {
+		v, ok := pointerValue(configJSONPath(env), key)
+		if !ok {
+			continue
+		}
+		if !isEmptyJSON(v) {
+			warnings = append(warnings, l10n.Msgf(plaintextTokensWarning))
+			break
+		}
+	}
+	return warnings
+}
+
+func isEmptyJSON(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		return true
+	case string:
+		return t == ""
+	case []any:
+		return len(t) == 0
+	case map[string]any:
+		return len(t) == 0
+	}
+	return false
+}
+
 type Copilot struct{}
 
 func init() { adapter.Register(Copilot{}) }
@@ -113,6 +185,7 @@ func (c Copilot) Detect(ctx context.Context, env adapter.Env) (adapter.Info, err
 	}
 	info.Warnings = append(info.Warnings, adapter.EnvConflictWarnings(env, envConflicts)...)
 	info.Warnings = append(info.Warnings, relativeHomeWarnings(env)...)
+	info.Warnings = append(info.Warnings, plaintextTokenWarnings(env)...)
 	specs, err := c.Artifacts(ctx, env)
 	if err != nil {
 		return info, err
@@ -181,6 +254,7 @@ func (c Copilot) Doctor(ctx context.Context, env adapter.Env) []adapter.Check {
 	})
 	checks = append(checks, adapter.EnvConflictChecks(env, tool, envConflicts)...)
 	checks = append(checks, adapter.EnvConflictChecksFrom(tool, relativeHomeWarnings(env))...)
+	checks = append(checks, adapter.EnvConflictChecksFrom(tool, plaintextTokenWarnings(env))...)
 	if check, ok := adapter.FileModeCheck(env, tool, configJSONPath(env)); ok {
 		checks = append(checks, check)
 	}

@@ -1265,23 +1265,30 @@ the other keychain token) is a v0.7.0 acceptance item (docs/ROADMAP.md).
 
 Copilot 1.0.129's login help text says the token goes to a plain-text config file
 instead of the credential store when the `storeTokenPlaintext` setting is true (or
-when the store is unusable and the user agrees). kae switches only
-`/lastLoggedInUser` and the keychain item, so a plain-text token is **not switched**:
-after a switch copilot would run the new pointer on the old account's token.
+when the store is unusable and the user agrees). kae repoints only
+`/lastLoggedInUser`, so a token copilot keeps in plain text is **not switched**: the
+token may not follow the switch.
 kae does not refuse. It **warns** (`kae doctor`, `env_conflict`, and as a warning
 printed before any write of a copilot switch; the exit code is unchanged) when:
 
-- `storeTokenPlaintext` is `true` in `$COPILOT_HOME/settings.json` (the
-  user-settings document, per the package's `runtime-contracts.schema.json`) or in
-  `config.json`; or
+- `storeTokenPlaintext` — or its snake_case spelling `store_token_plaintext` — is `true` in `$COPILOT_HOME/settings.json` (the user-settings
+  document, per the package's `runtime-contracts.schema.json`) or in `config.json`; or
 - `config.json` holds a non-empty `authTokens` or `copilotTokens` — keys the
   1.0.129 native module lists beside `lastLoggedInUser` among the global state.
 
+The snake_case spelling rests on 1.0.129's `changelog.json`, which says
+`settings.json` honors snake_case keys and that its settings migration keeps legacy
+snake_case keys; the literal `store_token_plaintext` was not found in the package
+(2026-12-19), so that reading is an inference, kept because a false negative hides
+the warning.
+
 The check reads those two files and no token: it tests the setting's boolean and
 whether the two keys are non-empty, and the warning text names neither a value nor
-a path. An unreadable or unparseable file gives no warning here (the broken-config
-refusal above owns that). Where the token goes on each path is **not measured**
-([ROADMAP.md](ROADMAP.md) § Hardening backlog — daily-use robustness, "Copilot's plain-text token store is unmodelled").
+a path. An unreadable or unparseable file gives no warning here: copilot itself
+ignores a broken config and uses defaults (its native module's "Failed to load
+config file, using defaults"), and the broken-config refusal above owns the rest.
+Where the token goes on each path is **not measured**; the open item is the
+ROADMAP row "Copilot's plain-text token store is unmodelled".
 
 ### Preserved
 

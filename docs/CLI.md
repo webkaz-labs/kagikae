@@ -7784,10 +7784,9 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
 `claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
 
-`env_conflict` also reports copilot's plain-text token store: `storeTokenPlaintext`
-true, or `authTokens` / `copilotTokens` present in `config.json`
-([ADAPTERS.md](ADAPTERS.md) § Plain-text token store). A copilot switch prints the
-same text as a warning before it writes, and the exit code is unchanged.
+`env_conflict` also reports copilot's plain-text token store, and a copilot switch
+prints the same text as a warning before it writes; the exit code is unchanged
+([ADAPTERS.md](ADAPTERS.md) § Plain-text token store).
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account

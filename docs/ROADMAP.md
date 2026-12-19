@@ -3745,8 +3745,7 @@ Alongside the slices:
   the per-account keychain item
   ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, copilot).
   Detection is done (2026-12-19): `kae doctor` and a copilot switch warn, without a
-  login, when `storeTokenPlaintext` is true or `config.json` holds plain-text token
-  keys ([ADAPTERS.md](ADAPTERS.md) § Plain-text token store). Still open, and done
+  login, when copilot may keep its token in plain text ([ADAPTERS.md](ADAPTERS.md) § Plain-text token store). Still open, and done
   when a login-backed measurement records where the token goes on both paths and the
   copilot adapter follows it, refuses it, or records why the warning is enough.
 

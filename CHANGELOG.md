@@ -17,6 +17,8 @@
   or `config.json` holds non-empty `authTokens` or `copilotTokens`. kae switches only
   `/lastLoggedInUser` and the keychain item, so such a token is not switched. The
   warning comes before any write and the exit code is unchanged.
+  text, which a switch does not move; the exit code is unchanged
+  ([ADAPTERS.md](docs/ADAPTERS.md) § Plain-text token store).
 - OpenCode switching is stopped for now: OpenCode 2.5.1 moved its credentials from
   `auth.json` into a database kae has not verified, so `kae use`, `kae add`,
   `kae relogin` and `kae run -s` refuse opencode with exit `5` (`unsupported`).

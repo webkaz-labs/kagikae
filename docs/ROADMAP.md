@@ -2425,6 +2425,14 @@ directory, the whole environment and stdin). Its roadmap's stage 7 bundles the
 production packages kae needs into `internal/extern` and moves kae's ordinary
 child runs onto `proc.Runner`. This section tracks the kagikae side.
 
+**State.** The bundle is in `internal/extern` (`proc` and its internal
+packages, generated from dotfiles commit `a0d54c3e2f3bb0fa64ddf1551244902e3b781415`,
+recorded as `source_commit` in its `MANIFEST.json`), and `mise run check` and
+`check.yml` verify it against that manifest
+([VALIDATION.md](VALIDATION.md) § Bundled extern tree check). Refreshing it
+follows § Taking an upstream update there. What remains is the call-site moves
+below.
+
 **Ownership.** The kagikae session owns stages 6 and 7 as far as they concern
 kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and

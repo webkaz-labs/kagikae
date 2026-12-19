@@ -13,10 +13,6 @@
   refuses as a whole: opencode, agy, and cursor off macOS keep their single
   `unsupported` check.
 - `kae doctor` and a copilot switch warn when copilot may keep its token in plain
-  text: `storeTokenPlaintext` is true in copilot's `settings.json` or `config.json`,
-  or `config.json` holds non-empty `authTokens` or `copilotTokens`. kae switches only
-  `/lastLoggedInUser` and the keychain item, so such a token is not switched. The
-  warning comes before any write and the exit code is unchanged.
   text, which a switch does not move; the exit code is unchanged
   ([ADAPTERS.md](docs/ADAPTERS.md) § Plain-text token store).
 - OpenCode switching is stopped for now: OpenCode 2.5.1 moved its credentials from

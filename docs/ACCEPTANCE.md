@@ -7232,6 +7232,12 @@ naming-agreement` refused the unreviewed Claude 2.1.347 bytes, so the naming
 comparison did not run for this version. Operator decision (question → answer):
 「上流のツールの版がずれている件。前回（v0.25.0）と同じく、記録したうえで公開してよいか。」→「良い」.
 
+The release workflow for the `v0.26.0` tag (on `bacf9676`) passed its check,
+release and signing jobs. `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify --
+v0.26.0` returned `success` with zero minimum release age, using Packslip 1.12.1
+(its archive checked with `gh attestation verify --repo jdx/packslip`) and mise
+2026.12.2; it is not a default-policy pass.
+
 A pre-release scan of the tree and of `main`'s history found no credential:
 gitleaks' findings are test fixtures, and home paths and email addresses are
 placeholders.

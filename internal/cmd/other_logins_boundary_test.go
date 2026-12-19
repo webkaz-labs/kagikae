@@ -39,7 +39,7 @@ var boundarySites = map[string]string{
 	"dircred_harvest.go fileHarvest Set":                                     siteChecked,
 	"dircred_identity.go retractDirIdentity applyLive":                       siteOther,
 	"dircred_identity.go writeDirIdentity applyLive":                         siteOther,
-	"dircred_store.go removeDirCredential applyLive":                         siteOther, // deletes, writes no login
+	"dircred_store.go removeDirCredential applyLive":                         siteChecked, // refuses a store that holds other saved logins
 	"freshness.go recaptureActiveBeforeSwitch persistSnapshot":               siteChecked,
 	"login.go loginFlow persistSnapshot":                                     siteChecked,
 	"ops.go applySnapshot applyLive":                                         siteChecked, // snapshotValues

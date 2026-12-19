@@ -381,6 +381,23 @@ func TestCodexWritersFailClosedOnOtherLogins(t *testing.T) {
 		}
 	})
 
+	// removeDirCredential deletes a store's login; codex's file store reaches it only
+	// through a migration, so it is called as the migration does.
+	t.Run("removeDirCredential", func(t *testing.T) {
+		app := testApp(t, nil)
+		seedCodexAccounts(t, app)
+		home := app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "main")
+		store := filepath.Join(home, "auth.json")
+		writeFile(t, store, codexMainWith(otherSessionsMember))
+		removed, err := app.removeDirCredential(ctx, testBackend(t, app), dirStore{Tool: constants.ToolCodex, Dir: home}, "main", false, true)
+		if removed || exitOf(err) != constants.ExitUnsafeRefused || err == nil || !strings.Contains(err.Error(), storePrefix) {
+			t.Errorf("removeDirCredential = %v, %v", removed, err)
+		}
+		if got := readFile(t, store); got != codexMainWith(otherSessionsMember) {
+			t.Errorf("the store was changed: %s", got)
+		}
+	})
+
 	t.Run("--shared-config saved login", func(t *testing.T) {
 		app := testApp(t, nil)
 		seedCodexAccounts(t, app)

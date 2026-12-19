@@ -438,6 +438,14 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	if err != nil || !existed {
 		return false, err
 	}
+	// A store that holds a second saved login is not deleted: the delete would revoke
+	// nothing and lose that login. Codex does not reach this today (its store is a file
+	// kae keeps, and its keychain item is not directory-bindable); the check is the
+	// boundary for the day it does.
+	if err := refuseExistingStoreOtherLogins(ctx, app.Env.Keychain(), tool, accountName, store.Dir,
+		app.kaeManagedHomeKind(store.Dir) != constants.ModeSync, sp); err != nil {
+		return false, err
+	}
 	// Last chance to keep what this item holds. Unlike the overwrite in
 	// writeDirCredential, nothing can be reconstructed afterwards: a re-pin
 	// re-materializes a store's credential from the account snapshot, so a copy that

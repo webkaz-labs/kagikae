@@ -85,7 +85,7 @@ func errSavedOtherLogins(tool, accountName string) *cmdError {
 // that already holds a second saved login, which the write would move away.
 func errStoreOtherLogins(tool, accountName, configDir string, bound bool) *cmdError {
 	return errf(constants.ExitUnsafeRefused,
-		"the %s store of account %s holds other saved logins, which writing its saved login would move away, so kae will not write it; %s",
+		"the %s store of account %s holds other saved logins, which writing or deleting its login would lose, so kae will not change it; %s",
 		tool, accountName, storeRemedy(tool, configDir, bound))
 }
 
@@ -147,6 +147,16 @@ func refuseStoreOtherLogins(ctx context.Context, kc keychain.Keychain, tool, acc
 	}
 	if h.HoldsOtherLogins(stored) {
 		return errSavedOtherLogins(tool, accountName)
+	}
+	return refuseExistingStoreOtherLogins(ctx, kc, tool, accountName, configDir, bound, sp)
+}
+
+// refuseExistingStoreOtherLogins refuses a write or a delete of the store at configDir
+// while the login in it holds a second saved login, which either would lose.
+func refuseExistingStoreOtherLogins(ctx context.Context, kc keychain.Keychain, tool, accountName, configDir string, bound bool, sp artifact.Spec) error {
+	h, ok := otherLoginsHolder(tool)
+	if !ok {
+		return nil
 	}
 	if existing, err := artifact.ReadLive(ctx, kc, sp); err == nil && existing.Present && h.HoldsOtherLogins(existing.Data) {
 		return errStoreOtherLogins(tool, accountName, configDir, bound)

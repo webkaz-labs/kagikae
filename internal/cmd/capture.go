@@ -147,14 +147,13 @@ func readCapturableValues(ctx context.Context, kc keychain.Keychain, plan toolPl
 }
 
 // capturableValuesError reports why read live values cannot be captured: no
-// credential at all, or one account's tokens under another's record.
+// credential at all, or one account's tokens under another's record. A login that
+// holds other saved logins is refused by persistSnapshot, which every capture reaches
+// with no write in between.
 func capturableValuesError(plan toolPlan, values []artifact.Value, anyPresent bool) error {
 	if !anyPresent {
 		return errf(constants.ExitAuthMissing, "no live %s auth state found; log in with the official CLI first%s",
 			plan.Tool, warningsDetail(plan.Warnings))
-	}
-	if holdsOtherLogins(plan.Tool, plan.Specs, values) {
-		return errCaptureOtherLogins(plan.Tool, plan.Account)
 	}
 	if credentialConflicted(plan.Tool, plan.Specs, values) {
 		// Filed under any name, a login that carries one account's tokens under

@@ -1738,6 +1738,113 @@ a `reason` token. The existing exit code retains its class.
 | `keychain_unavailable` | Exit `10`. A Claude launch on macOS found that this session cannot use the login Keychain (§ kae run Semantics). The message points to a terminal in the macOS login session. |
 | `lock_busy` | A Codex shared-config launch exits `4` (`lock_busy`) without a more specific reason, such as when an account, setup, or lifecycle lock is busy or a previous server's cleanup is pending. |
 
+## Installation and updates
+
+[README.md](../README.md#install) gives the common install commands. This section
+holds the details for each source; § kae uninstall Semantics owns removal.
+
+**Packslip with mise.** The signed Packslip distribution starts at v0.21.0; the
+minimum tested mise is 2026.9.3. Mise verifies the signed manifest and selected
+archive. Inspect accepted signers with `mise packslip pins`; investigate
+verification failures without forgetting pins or changing release-age/lockfile
+policies. Earlier releases use `mise use -g github:webkaz-labs/kagikae@vX.Y.Z`;
+they have no Packslip bundle. The Packslip manifest selects macOS on arm64 and
+GNU/Linux on amd64/arm64; releases before v0.24.0 also select macOS on amd64. Its
+Linux selection does not cover musl; direct archives remain a separate
+installation path.
+
+**Go.** `go install github.com/webkaz-labs/kagikae@latest` builds the binary as
+`kagikae`; alias it to `kae` to follow the examples.
+
+**Updates.** To update an existing install, repeat the corresponding
+source-specific command with the desired release version (the shell installer
+accepts `--version`; mise accepts a new exact version). After installing, check
+which binary the shell will run:
+
+```bash
+command -v kae
+kae version
+```
+
+If the installer placed `kae` in `~/.local/bin` and that directory is not on
+`PATH`, add it to the shell configuration before running the check. The shell
+installer refreshes already-registered completion files; after a mise-managed
+update or a local build, run `kae completion --refresh` if kae-managed files need
+refreshing. With mise 2026.9.3 activated, Packslip completion loaders follow the
+selected installation. They load the completion alone, so `kae cd` still needs
+the rc line that defines the kae shell function (§ Shell completion). Remove
+competing kae refresh hooks or static registrations. For manual loading in bash/zsh:
+
+```bash
+# bash; for zsh use `zsh` in the same expression
+eval "$(mise completion bash --tool kae)"
+```
+
+For fish use `mise completion fish --tool kae | source`. These manual commands
+load a snapshot: repeat them after changing the selected version. Dynamic
+candidates call `kae` on PATH, so activate mise's selected environment as well.
+The isolated acceptance runs exercise Bash and Zsh registration and switching.
+For fish they check only that its completion resource is retrieved; fish runtime
+behavior is not verified.
+
+### Mise lifecycle
+
+Initialization is explicit by default. For opt-in automatic setup, put this in
+the user-owned `conf.d/kagikae-install.toml` beside the global mise `config.toml`
+(honor `MISE_CONFIG_DIR` or your XDG config root), with `X.Y.Z` replaced by the
+[latest release](https://github.com/webkaz-labs/kagikae/releases/latest):
+
+```toml
+[tools]
+"packslip:github.com/webkaz-labs/kagikae" = { version = "X.Y.Z", postinstall = '"$MISE_TOOL_INSTALL_PATH/kae" init' }
+```
+
+Keep only one request for this tool in that scope. Never put `[tools]` or this
+recipe in `conf.d/kagikae.toml`: that file belongs to kae's generated isolation
+and completion settings. Run `mise install` after saving the recipe. A tool-level
+postinstall runs for an actual install; adding it to an already installed version
+does not run setup retroactively. Run `kae init` explicitly in that case. Init
+preserves valid existing config and refuses malformed config; a failed hook does
+not authorize deleting that config or reinstalling credentials.
+
+Preview only this tool's updates with
+`mise upgrade --dry-run packslip:github.com/webkaz-labs/kagikae`. Ordinary upgrade
+keeps the configured range; `--bump` changes it. For a deliberate exact version,
+use `mise use --dry-run --path <owning-config> packslip:github.com/webkaz-labs/kagikae@X.Y.Z`,
+inspect the write target, then repeat without `--dry-run`. Preserve any postinstall
+options in that request, and retain your pruning and lockfile choices. Project
+requests may select different versions; do not globally remove a version another
+project still uses.
+
+To migrate from the GitHub backend, first use that backend to install v0.21.0,
+then inspect `kae uninstall --dry-run` for old registrations. Apply only after
+reviewing its scope: it also removes recognized directory/global integrations,
+which you can reapply afterward using retained account data. Customized content
+needs manual resolution. Identify the old request with `mise config ls --tracked-configs`,
+then remove its exact request using
+`mise unuse --path <owning-config> --no-prune github:webkaz-labs/kagikae` and add
+the Packslip request for the same signed version to that file (or the separate
+install fragment above). Avoid competing backend requests. If verification fails,
+restore the old request and investigate; do not silently fall back to unsigned
+distribution. This retains the old installed version for deliberate recovery.
+
+For removal, clean up with `kae uninstall` before using the reported
+`mise unuse --path` step. `--no-prune` retains installed versions; removing a
+specific installed version is a separate `mise uninstall <tool>@<version>` action.
+If the binary is already gone, reinstall through the same manager and run the
+cleanup. Remove an unwanted postinstall recipe deliberately, so later installs
+cannot re-enable setup. Config, credentials and accepted signer records are retained.
+
+### Release assets and platforms
+
+Prebuilt archives and `checksums.txt` for macOS (arm64) and Linux (amd64/arm64)
+are on [GitHub Releases](https://github.com/webkaz-labs/kagikae/releases); release
+assets carry build-provenance attestations. Intel Macs (darwin/amd64) are not
+supported from v0.24.0: those releases ship no darwin/amd64 archive, and the
+shell installer refuses them there; a source build with `go install` is not
+tested there. Earlier releases keep their published darwin/amd64 archives.
+Windows is not built yet ([ROADMAP.md](ROADMAP.md)).
+
 ## kae uninstall Semantics
 
 `kae uninstall` previews generated integration removal and the selected executable

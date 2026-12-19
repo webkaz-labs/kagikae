@@ -217,7 +217,7 @@ Ctrl-C で停止し、終了を待ってから `kae quota history --json` で履
 応答時刻・リセットとツール/アカウント/期間の名前を7日分保存します。再起動後は
 新しい応答で連続性を確認できた履歴を予測に使います。
 `kae quota history` は、アカウントの登録世代がなく再起動後の予測に使えない記録がある場合、その件数を表示します。
-操作例は[日本語README](../README.ja.md#利用枠の取得と予測)、状態と保持の制約は
+操作例は[利用枠の取得と予測](#利用枠の取得と予測)、状態と保持の制約は
 [CLI.md](CLI.md) § kae quota Semantics を参照してください。
 
 macOS 版で利用枠の収集を有効にしていると、グローバルで選択していない Codex
@@ -376,6 +376,77 @@ macOS 上の Claude Code 2.1.284 で一度確かめた範囲では、切替後�
 `--purge` は認証コピーの削除を伴うため、通常の解除と区別してください。
 Claude のアカウント別認証ストアが使用中の場合は、固定を解除し、認証を残したことを警告します。
 削除前の保全と例外は [CLI.md](CLI.md#kae-pin-and-mise-init-semantics) にあります。
+
+## 利用枠の取得と予測
+
+通常の一覧は、更新が必要な Codex の利用枠を照合済みの App Server や認証から取得できます。
+保存済みの値だけを表示するには `kae ls account --cached-only` を使います。
+
+`kae quota codex` は、ログイン中の Codex の利用枠を1回取得します。必要に応じて
+Codex が自身の認証を更新します。この結果は予測用の履歴には入りません。
+`--shared-config` の専用認証ストアでは、そのアカウントの App Server が稼働中で、
+接続先を確認できる場合に利用枠を取得できます。
+`kae quota claude` では、Claude Code の標準ログインの利用枠を1回取得できます。
+認証は Claude Code が扱い、取得した利用枠は登録済みアカウントや予測履歴に紐づけません。
+対応する Claude Code のバージョンは[利用枠の仕様](CLI.md#kae-quota-semantics)で確認できます。
+
+`kae quota list --tool claude --json` は登録済みアカウントの保存済みと端末内の利用枠を表示し、
+`kae quota pick --tool claude --json` は新しい記録からアカウントを提案します。
+`--explain` を追加すると、アカウントごとの選定理由を確認できます。
+どちらも `--tool codex` に対応し、端末内の記録だけを使います。
+`kae quota list --account codex/main --json` または `--account claude/main --json` では、
+指定したアカウントの保存済み利用枠だけを表示します。認証情報や履歴は含みません。
+詳しくは[利用枠の仕様](CLI.md#kae-quota-semantics)を参照してください。
+
+```bash
+kae quota watch
+# Ctrl-C で停止し、watch の終了を待ってから次を実行します。
+kae quota history --json
+kae quota clear --dry-run
+kae quota clear --yes
+```
+
+watch は最初に取得を試み、その後は10分ごとに Claude/Codex の利用枠を確認します。
+既定では、保存済みの有効なトークンを使います。共有のキャッシュや失敗後の待機時間を守り、
+トークンの更新やアカウント切替はしません。`--json` は1行ごとのスナップショットを
+流す NDJSON です。通常の一覧は引き続きローカル記録を優先します。
+Codex のファイル取得試行を明示的に有効にすると、保存済みトークンの期限切れ時に、
+選択中の管理対象の独立ホームから、同じアカウントの現在の認証を使える場合があります。
+条件は[利用枠取得の仕様](CLI.md#kae-quota-semantics)を参照してください。
+
+Claude Code の statusline が渡す JSON を利用枠のローカル記録として使うには、対象の
+Claude 設定ファイルで `statusLine.command` を `kae statusline claude` に設定します。
+この設定は任意で、kae が設定や hook を編集することはありません。独自の statusline
+をすでに使っている場合は、既存表示を保つよう自分で組み合わせてください。kae の警告だけを
+表示したいときは、同じ入力で `kae statusline claude --warning-only` を実行します（記録は通常と同じで、
+警告がなければ何も出力しません）。入力の
+セッション情報はアカウントの特定に使わず、transcript の場所も保存しません。実ホームの共有セッションでは、
+切替後の採用確認のためにセッション ID と窓のリセット時刻だけを記録します。
+起動時のアカウントとローカルのログイン情報が一致すると、利用枠をアカウント別に記録します。
+`kae statusline claude --diagnose` を同じ起動環境で実行すると、利用枠を記録せずに
+アカウントの照合結果や確認できなかった理由を表示します。
+通常起動した Claude の確認は、Claude が呼び出す statusline スクリプトの中で実行します。
+`KAE_CLAUDE_SHARED_QUOTA=1` を設定すると、共有ホームに残っている利用枠の記録を別に表示できます。
+設定例と共有ホームでの帰属ルールは[CLI仕様](CLI.md#claude-statusline-input)を参照してください。
+
+「このペースで上限まで約…」は、同じ取得範囲とリセット期間で、
+20分以上にわたり3点以上集まった応答から出す条件付きの目安です。キャッシュの
+再表示は点を増やしません。認証情報・取得範囲・リセットの変化などで
+数値を出せないことがあります。使用ペースがばらつくときは概算を表示します。応答の成功はサービス内部の新しい計測を証明せず、
+次の急増を予測するものでもありません。
+使用率の横に、その枠の予測や予測を出せない理由を表示します。上限に達し、次のリセットが分かる枠には、残り時間と現地の年月日・曜日・時刻・UTC オフセットを表示します。リセット表示は `--local-only` も同様です。
+既定モードでは、再起動後に新しい応答が届くと、同じアカウントのスナップショットとリセット期間で
+連続した直近の履歴を使って予測を再開できます。
+
+履歴には、ツール・アカウント・期間の名前と、使用率・クライアントでの応答時刻・
+リセット情報を7日分保存します。認証情報は含めず、専用の権限で保護します。
+watch を停止している間は、ファイルを保持し、期限切れの整理も止まります。
+削除する前に watch を停止し、終了を待ってください。
+取得中の削除は失敗します。`clear --dry-run` は `--yes` を必要とせず、ロックの取得や
+保存データの変更をせずに削除予定を確認します。取得中でも確認できます。
+保持・停止・削除の制約と詳細な状態は
+[CLI仕様](CLI.md#kae-quota-semantics)と[履歴の仕様](DATA-MODEL.md#quota-history)、
+nativeへの接続は[残作業](ROADMAP.md#native-management-sequence)を参照してください。
 
 ## 既存Codexセッション
 
@@ -742,6 +813,53 @@ kae completion --refresh
 補完キャッシュを確認します。再生成例は [README.md](../README.md#shell-completion)
 にあります。
 
+## 導入の詳細
+
+よく使う導入コマンドは [README.ja.md](../README.ja.md#インストール) にあります。
+この節は導入方法ごとの詳細です。英語の正本は [CLI.md](CLI.md#installation-and-updates) です。
+
+mise の Packslip 配布では、mise が署名とアーカイブを検証します。`mise packslip pins` で受理済みの署名者を
+確認でき、検証エラー時に信頼記録や公開後待機・lockfile の方針を緩める必要は
+ありません。旧リリースには Packslip がないため、
+`mise use -g github:webkaz-labs/kagikae@vX.Y.Z` を使います。
+Packslip の選択対象は macOS の arm64 と GNU/Linux の amd64/arm64 です。v0.24.0 より前の
+リリースは macOS の amd64 も選択対象です。musl 環境は
+この選択対象に含めず、直接アーカイブを使う導入経路とは区別します。
+
+`go install github.com/webkaz-labs/kagikae@latest` でビルドした場合、実行ファイル名は `kagikae` になるので、
+利用例に合わせるには `kae` のエイリアスなどを用意してください。
+
+更新時は、利用したインストール方法で目的のバージョンを再指定します
+（シェルインストーラーは `--version`、mise は新しい版を指定）。
+シェルが参照する実行ファイルも確認してください。
+
+```bash
+command -v kae
+kae version
+```
+
+`~/.local/bin` を使う場合は、そのディレクトリを `PATH` に追加してください。
+シェルインストーラーは登録済みの補完ファイルも更新します。mise 経由の更新や
+ローカルビルドでは、kae 管理の補完ファイルに必要な場合だけ
+`kae completion --refresh` を実行します。mise 2026.9.3 を有効化したシェルでは、
+Packslip の補完ローダーが選択中の版に追従します。このローダーは補完だけを読み込み、
+`kae cd` に必要な kae シェル関数は定義しません。`kae cd` を使う場合は rc に
+`eval "$(kae completion zsh)"` も追加してください。競合する kae の更新フックや
+静的登録は整理してください。手動で読む場合は bash/zsh で
+`eval "$(mise completion bash --tool kae)"`（zsh は `bash` を `zsh` に変更）、
+fish で `mise completion fish --tool kae | source` を使い、版変更後に再実行します。
+動的候補も選択中の `kae` を使うよう、mise の環境を有効化してください。
+隔離検証では Bash・Zsh の登録と版切り替えを実行しています。fish は補完資材の取得だけを
+確認し、実シェルでの動作は検証しません。
+
+macOS の arm64 と Linux の amd64/arm64 向けバイナリ、チェックサム、ビルド来歴の証明は
+[GitHub Releases](https://github.com/webkaz-labs/kagikae/releases) にあります。
+Intel Mac（darwin/amd64）は v0.24.0 から対象外です。これ以降のリリースには
+darwin/amd64 のアーカイブが無く、シェルインストーラーも導入を拒否します。`go install` による
+ソースからのビルドも Intel Mac では未検証です。それより前の
+リリースで公開済みの darwin/amd64 アーカイブはそのまま残ります。
+Windows 向けリリースは保留中です。
+
 ## mise での導入・更新・移行
 
 Packslip 配布は v0.21.0 から利用でき、mise 2026.9.3 で検証しています。
@@ -783,7 +901,7 @@ GitHub バックエンドから移る場合は、まず旧バックエンドで 
 
 mise 2026.9.3 を有効化したシェルでは、Packslip の補完ローダーが版選択に追従します。
 このローダーは kae シェル関数を定義しないため、`kae cd` には rc の
-`eval "$(kae completion zsh)"` が必要です。手動読み込みは [README.ja.md](../README.ja.md) の手順を使い、版変更後に再実行します。
+`eval "$(kae completion zsh)"` が必要です。手動読み込みは[導入の詳細](#導入の詳細)の手順を使い、版変更後に再実行します。
 動的候補を問い合わせる `kae` も同じ版になるよう mise の環境を有効化してください。
 不要な旧補完登録・更新フックと併用しないでください。自動登録を解除すると既存の
 カスタム登録が戻る経路と、静的資材を手動で再読み込みする経路は別々に扱います。

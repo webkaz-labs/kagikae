@@ -952,8 +952,8 @@ consumer that is not asked for a variant selects only artifacts without one
 The complete Desktop app, with its bundled CLI, is a separate explicit choice.
 Publish an ad-hoc signed Desktop artifact, with no Developer ID and no
 notarization, with the matching CLI and validated helper digests. Sign the
-macOS CLI before packaging the same executable in both artifacts. Validate the public bundle without checkout-install metadata or
-build-machine paths. The
+macOS CLI before packaging the same executable in both artifacts. Validate the
+public bundle without checkout-install metadata or build-machine paths. The
 [release-shaped staging build](../desktop/BUILD.md#stage-a-release-bundle) stamps
 the version and omits checkout-install keys. The
 [Desktop app pairing](DISTRIBUTION-VERIFY.md#desktop-app-pairing) consistency
@@ -1003,7 +1003,8 @@ entry in `checksums.txt`, but GoReleaser builds and attests that file on
 ubuntu from the `kae` archives only, so adding the macOS-built ZIP changes an
 attested manifest. The release-workflow task must decide how, for example by
 building the app before GoReleaser or by publishing a separate attested digest
-file. The README gains the install steps once a release ships the ZIP.
+file. The README gains the install steps once a release ships the ZIP and the
+permission acceptance below passes.
 
 In mise 2026.12.2, the Packslip backend extracts to its versioned tool directory
 and has no handling for app placement. A `postinstall` command would have to

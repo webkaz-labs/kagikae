@@ -415,10 +415,11 @@ verified.
 `$HOME/Applications`; `--app-dir` without `--with-app` is refused) installs
 the app for a Mac without mise, beside the CLI the script already installs. It
 accepts only macOS on Apple Silicon and, after that check, needs `ditto`,
-`xattr` and `codesign`. Before the CLI is placed, it takes the
-`kagikae-X.Y.Z.zip` entry from the release's `checksums.txt`, the manifest the
-CLI archive is checked against, downloads the ZIP with the same curl argv and
-checks its SHA-256; a release whose manifest lacks the entry fails there. It
+`xattr` and `codesign`. Before the CLI is placed, it looks up the
+`kagikae-X.Y.Z.zip` entry in the release's `checksums.txt`, the manifest the
+CLI archive is checked against; a release whose manifest lacks the entry fails
+there with "checksum entry not found", before any download. It then downloads
+the ZIP with the same curl argv and checks its SHA-256. It
 extracts with `ditto -x -k --norsrc --noextattr --noacl --noqtn` into a new
 directory inside the app directory, requires exactly one `kagikae.app` that is
 a real directory, removes `com.apple.quarantine` with `xattr -dr` and requires
@@ -448,7 +449,10 @@ manifest without the ZIP entry, a ZIP holding another name, an unsigned app and
 a symbolic link at the destination, `--app-dir` without `--with-app`, and a
 Linux or an Intel macOS `uname`; the CLI is not installed in any of them.
 `TestInstallScriptWithAppSignalRestoresPrevious` ends the script between the
-two renames and expects the earlier app back.
+two renames and expects the earlier app back; the CLI, placed before them,
+stays installed. A refusal row serves no ZIP and no manifest entry, and another
+puts no `ditto` on PATH on a Linux `uname`, which shows the OS check runs
+before the tool check.
 
 ### Desktop release rehearsal
 

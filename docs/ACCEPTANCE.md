@@ -6538,7 +6538,7 @@ configuration tree remained unchanged. This checks the metadata-only
 route from a confined fixture. Actual root selection and live activation
 remain separate checks.
 
-The [supplied Claude session list](../desktop/README.md#supplied-claude-session-list)
+The [supplied Claude session list](../desktop/PILOTS.md#supplied-claude-session-list)
 also accepted output from installed Claude Code 2.1.327 observing an
 interactive process in a confined, disposable launch root. The signed Japanese
 window displayed the reported work location and its import time while

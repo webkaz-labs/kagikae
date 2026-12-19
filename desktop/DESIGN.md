@@ -77,7 +77,7 @@ It keeps one size and does not follow the text scale, as a logo does.
   A shortcut hint sits beside the icon's feedback. Keep keyboard focus
   distinguishable from pointer hover and retain the high-contrast outline.
 
-Use [Repeat a native visual review](README.md#repeat-a-native-visual-review)
+Use [Repeat a native visual review](NATIVE-ACCEPTANCE.md#repeat-a-native-visual-review)
 to compare changes to these surfaces and interactions.
 
 Acceptance checks:
@@ -2510,7 +2510,7 @@ fields and lifetime.
 
 Open sessions from the overview into the Existing sessions page. Use the current Claude or
 Codex filter as the initial tool when available. The explicit [supplied Herdr
-observation](README.md#selected-claude-parent-pilot) appears in the Claude tab of
+observation](PILOTS.md#selected-claude-parent-pilot) appears in the Claude tab of
 the connected overview. When the Sessions shortcut lands on that observation,
 open its disclosure and focus the saved-activity action when available.
 Opening Sessions shows the observation without reading the transcript.
@@ -2574,7 +2574,7 @@ runs on macOS only, so an unsupported reading shows as unavailable.
 Keep the list in memory only; hiding or closing the management window
 discards it.
 
-The [selected Claude parent pilot](README.md#selected-claude-parent-pilot)
+The [selected Claude parent pilot](PILOTS.md#selected-claude-parent-pilot)
 opens Management with one supplied observation. Saved activity requires a
 verified launch binding. The supplied state and timestamp remain visible if
 the selected saved activity is unavailable. In parent and direct-child activity,

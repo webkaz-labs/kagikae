@@ -33,7 +33,7 @@ development builds; run `kae mise shared-login disable` before upgrading), `kae
 add --restore claude` for the active account now exits `10` instead of `64`, and
 the `KAE_QUOTA_*_REASON` variables have no effect. The Desktop app gains a
 Project binding form, Profiles page, quota charts and Codex app controls
-([../desktop/README.md](../desktop/README.md)). Candidate assessment:
+([../desktop/ACCOUNTS.md](../desktop/ACCOUNTS.md)). Candidate assessment:
 [ACCEPTANCE.md](ACCEPTANCE.md) § v0.26.0 candidate.
 
 ## Release procedure

@@ -697,7 +697,7 @@ A selected Claude.ai login can return directly to kae after browser approval.
 separate provider-owned login for foreground shared-config launches. Durable
 continuation after a busy lease and retirement of retained generations remain
 follow-up work. The consented browser worker is covered by the Claude periodic
-job acceptance above. The [Native account guide](../desktop/README.md)
+job acceptance above. The [Native account guide](../desktop/ACCOUNTS.md)
 requires explicit CLI preview support for Claude Apply. Verify the preview
 and Apply reports together, including first enrollment, before closing native
 acceptance.
@@ -899,7 +899,7 @@ below are closed. Open:
    MyGo release. Confirm the linked helper digests, menu-bar startup and the
    offline Overview and Management views.
 2. Continue the [account workflow delivery order](#account-workflow-delivery-order)
-   on that baseline. Use the [MyGo Automation test build](../desktop/README.md#drive-the-demo-with-mygo-automation)
+   on that baseline. Use the [MyGo Automation test build](../desktop/NATIVE-ACCEPTANCE.md#drive-the-demo-with-mygo-automation)
    to verify navigation, accessible names, focus and operation results with
    fixture data. Exercise
    provider adoption and spoken VoiceOver in separate acceptance checks.
@@ -954,7 +954,7 @@ Publish a signed, notarized Desktop artifact with the matching CLI and validated
 helper digests. Sign the macOS CLI before packaging the same executable in both
 artifacts. Validate the public bundle without checkout-install metadata or
 build-machine paths. The
-[release-shaped staging build](../desktop/README.md#stage-a-release-bundle) stamps
+[release-shaped staging build](../desktop/BUILD.md#stage-a-release-bundle) stamps
 the version and omits checkout-install keys. The
 [Desktop app pairing](DISTRIBUTION-VERIFY.md#desktop-app-pairing) consistency
 check covers a staged bundle's CLI bytes against a verified archive digest,
@@ -1028,7 +1028,7 @@ Defer spoken VoiceOver acceptance and live Pin Apply for now.
 An inactive AppKit fixture verified automatic management reads with collection
 stopped. Session connections remain explicit.
 
-The [Desktop README](../desktop/README.md) owns account, binding
+The [Desktop accounts guide](../desktop/ACCOUNTS.md) owns account, binding
 and place views, resident collection and explicit global switching. Switch plans
 show target, scope, effects and applicable restart choices before execution.
 The [synthetic AppKit and CLI trial](ACCEPTANCE.md#global-isolated-switch-with-synthetic-accounts-2026-11-21)
@@ -1884,7 +1884,7 @@ The [managed caller fixture](ACCEPTANCE.md#codex-subagent-metadata-schema-prefli
 opens the already bound launching thread's activity from its exact managed
 row in the default store. Verify that path against an existing real-home
 managed server when the caller is listed.
-The [supplied Claude session list](../desktop/README.md#supplied-claude-session-list)
+The [supplied Claude session list](../desktop/PILOTS.md#supplied-claude-session-list)
 uses an explicit metadata snapshot in either the standalone or connected Sessions
 view. Automatic root selection and saved activity for those rows still need
 verified bindings. The [live CLI check](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
@@ -2174,7 +2174,7 @@ a supplied root and project component. The bounded suffix recovered a recent
 tool request and response after leading padding exceeded the complete-input
 limit. The [single-session AppKit pilot](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
 verified the launch root and partial coverage for one Herdr parent session.
-The [explicit Management entry](../desktop/README.md#selected-claude-parent-pilot)
+The [explicit Management entry](../desktop/PILOTS.md#selected-claude-parent-pilot)
 has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
 The standalone trial opens one actual parent transcript through both the

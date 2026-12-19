@@ -18,13 +18,13 @@ var (
 	errRead  = errors.New("account overview could not be read")
 	safeName = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,128}$`)
 	tools    = map[string]bool{"claude": true, "codex": true, "agy": true, "opencode": true, "cursor": true, "copilot": true}
-	// hiddenTools are tools kae still reports that the app never shows
-	// (docs/PRODUCT.md § Tool Tiers). They stay valid on the wire so a report
-	// naming one still decodes.
+	// hiddenTools are tools kae still reports that the app never shows. They
+	// stay valid on the wire so a report naming one still decodes.
 	hiddenTools = map[string]bool{"cursor": true}
 )
 
-// shownTools returns the tools of an account map the app shows, sorted.
+// shownTools returns the tools of an account map the app shows, sorted. It is
+// display-only: wire decoding and the data keep every tool kae reports.
 func shownTools(accounts map[string]string) []string {
 	var out []string
 	for tool := range accounts {

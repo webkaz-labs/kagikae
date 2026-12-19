@@ -128,7 +128,7 @@ func (a *App) profileRows(c *ui.Context, profiles []profileChoice, actions bool)
 				}
 			})
 		case profileColAccounts:
-			if len(profile.Accounts) == 0 {
+			if len(shownTools(profile.Accounts)) == 0 {
 				ui.Text(c, a.missingValue()).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
 			for _, tool := range shownTools(profile.Accounts) {

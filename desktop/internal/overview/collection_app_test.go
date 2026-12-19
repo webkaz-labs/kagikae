@@ -389,6 +389,22 @@ func drainCollection(t *testing.T, queue <-chan func(), until func() bool) {
 	}
 }
 
+// A snapshot that names a cursor account leaves no cursor row.
+func TestApplyQuotaDropsHiddenTools(t *testing.T) {
+	a := testApp()
+	snapshot, err := decodeQuota(quotaFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden := snapshot.Accounts[0]
+	hidden.Tool = "cursor"
+	snapshot.Accounts = append(snapshot.Accounts, hidden)
+	a.applyQuota(snapshot)
+	if len(a.Accounts) != 1 || a.Accounts[0].Tool != "claude" {
+		t.Fatalf("rows after the snapshot: %+v", a.Accounts)
+	}
+}
+
 func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	a := testApp()
 	queue := make(chan func(), 32)
@@ -1371,7 +1387,7 @@ func TestForecastSyntheticViews(t *testing.T) {
 				usage.Windows = append([]Window(nil), usage.Windows[:1]...)
 				usage.Windows[0].Used = 100
 				reached.Usage = &usage
-				a.Accounts = append(a.Accounts, reached, Account{Tool: "cursor", Name: "main"})
+				a.Accounts = append(a.Accounts, reached, Account{Tool: "opencode", Name: "main"})
 				tt := ui.NewTesterWith(a.View, appearance.width, 500, ui.TesterOptions{Dark: appearance.dark, Preferences: appearance.prefs})
 				estimate := a.text("limitEstimate") + " ~1h"
 				account := accountDisclosure(t, a.Japanese, tt, "claude / main")

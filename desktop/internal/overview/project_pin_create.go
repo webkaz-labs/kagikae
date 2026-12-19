@@ -505,6 +505,9 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 		}
 		heading(a.text("pinCreateToolsHeading"))
 		for _, tool := range plan.tools {
+			if hiddenTools[tool.tool] {
+				continue
+			}
 			ui.Column(c.Key("pin-create-tool:" + tool.tool)).FillWidth().Gap(t.Space(.25)).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 					providerMark(c, tool.tool, 16)
@@ -629,6 +632,9 @@ func (a *App) accountsLine(accounts map[string]string) string {
 	pairs := make([]string, 0, len(accounts))
 	for _, tool := range shownTools(accounts) {
 		pairs = append(pairs, profileAccountLine(tool, accounts[tool]))
+	}
+	if len(pairs) == 0 && len(accounts) > 0 {
+		return a.missingValue()
 	}
 	return strings.Join(pairs, a.listComma())
 }

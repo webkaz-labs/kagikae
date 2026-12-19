@@ -50,6 +50,9 @@ func TestMenuBarQuotaSettings(t *testing.T) {
 	if count := strings.Count(strings.Join(view.Texts(), "\n"), "codex/main"); count != 1 {
 		t.Fatalf("global picker duplicated a tool: %v", view.Texts())
 	}
+	if view.HasText("cursor") {
+		t.Fatalf("global picker offers cursor: %v", view.Texts())
+	}
 	click("codex/main")
 	checkChoice("グローバル", "codex/main")
 	active := a.MenuBarQuota().Periods
@@ -255,6 +258,20 @@ func TestMenuBarQuotaPreferenceValidation(t *testing.T) {
 		if a.MenuBarQuota().Enabled || a.menuBarQuotaNotice != "menuBarQuotaReadFailed" {
 			t.Errorf("accepted invalid preference %s", raw)
 		}
+	}
+
+	for _, hidden := range []menuBarQuotaTarget{{Mode: menuBarQuotaActive, Tool: "cursor"}, {Mode: menuBarQuotaFixed, Tool: "cursor", Account: "main"}} {
+		if hidden.valid() {
+			t.Errorf("a hidden tool is a valid target: %+v", hidden)
+		}
+	}
+	// A saved target naming a hidden tool falls back to the default silently and keeps the other settings.
+	if err := os.WriteFile(prefs.Path, []byte(`{"schema_version":1,"mode":"active","tool":"cursor","colored":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.ConfigureMenuBarQuota(prefs)
+	if a.MenuBarQuota().Enabled || a.menuBarQuotaNotice != "" || !a.menuBarQuotaColored || a.menuBarQuotaTarget.Mode != menuBarQuotaLogo {
+		t.Fatalf("a saved cursor target was not dropped silently: %+v notice %q", a.menuBarQuotaTarget, a.menuBarQuotaNotice)
 	}
 
 	a.setMenuBarQuotaTarget(target)

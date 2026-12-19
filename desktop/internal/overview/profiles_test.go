@@ -747,6 +747,18 @@ func TestProfileNameExampleIsNotAnExistingName(t *testing.T) {
 // expects one column at 360 points, two side by side at 820 and one per tool
 // at 1600, each choice and the name field no wider than 24 rem, and the name
 // field's example a name no listed profile has.
+// The form offers no cursor, even for a profile that maps it.
+func TestProfileEditorOffersNoHiddenTool(t *testing.T) {
+	a, published := profilesApp(t, &profileFake{})
+	tt := ui.NewTester(a.ManagementView, 820, 900)
+	settle(t, tt, published)
+	a.openProfileEditor(&a.profilesReading.list.Profiles[0])
+	got := a.profileEditorTools(a.profileEdit)
+	if !slices.Contains(got, "opencode") || slices.Contains(got, "cursor") {
+		t.Fatalf("form tools %q", got)
+	}
+}
+
 func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 	for _, tc := range []struct{ width, tools, columns int }{
 		{360, 4, 1},
@@ -759,7 +771,7 @@ func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 			tools := []string{"claude", "codex", "opencode", "copilot"}[:tc.tools]
 			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return !slices.Contains(tools, row.Tool) })
 			if tc.tools == 4 {
-				a.Accounts = append(a.Accounts, Account{Tool: "opencode", Name: "main"}, Account{Tool: "copilot", Name: "main"})
+				a.Accounts = append(a.Accounts, Account{Tool: "copilot", Name: "main"})
 			}
 			var cap, gap float32
 			tt := ui.NewTester(func(c *ui.Context) { cap, gap = c.Theme().Rem(24), c.Theme().Space(2); a.ManagementView(c) }, tc.width, 1100)

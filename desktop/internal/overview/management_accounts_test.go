@@ -140,7 +140,7 @@ func TestManagementAccountsTable(t *testing.T) {
 			// Only rows whose tool has a guide offer the re-login action; the
 			// opencode row does not.
 			if tt.HasText(a.text("accountReloginOpen") + testSeparator(a.Japanese) + "opencode main") {
-				t.Fatal("a opencode row offered a re-login action")
+				t.Fatal("an opencode row offered a re-login action")
 			}
 			if err := tt.Click(a.text("accountReloginOpen") + testSeparator(a.Japanese) + "claude side"); err != nil {
 				t.Fatal(err)

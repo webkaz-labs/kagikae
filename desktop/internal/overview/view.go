@@ -726,16 +726,12 @@ type rowAuthWord struct {
 
 // rowAuthPresentation decides the login word of an account row whose renewal
 // does not need a person (claudeApprovalDue), from the badge and dated flag quotaAuthLabel
-// returned. A saved-auth-expired badge has its own line and gets no word here.
-// The Overview rows draw it; the Management accounts table starts from it.
+// returned. The Overview rows draw it; the Management accounts table starts from it.
 func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuthWord {
 	if badge == "" || badge == a.text("authUnknown") {
 		if word, kind := a.rowAuthWarningWord(row, badge); word != "" {
 			return rowAuthWord{text: word, kind: kind, warn: true, ownEvidence: true, shown: true}
 		}
-		return rowAuthWord{}
-	}
-	if badge == a.text("savedAuthExpired") {
 		return rowAuthWord{}
 	}
 	warn := !(dated && a.live && (usesClaudeSharedLoginForWarning(row) || !a.ordinaryClaudeRowDeadline(row).IsZero()) ||
@@ -760,15 +756,14 @@ func (a *App) rowAuthPresentation(row Account, badge string, dated bool) rowAuth
 // the saved-credential expiry line, and the login word of rowAuthPresentation.
 // The row draws from it and rowDescription leads with it, so they agree.
 type rowLogin struct {
-	approval, expired bool
-	badge             string // the row's login badge
-	auth              rowAuthWord
+	approval bool
+	badge    string // the row's login badge
+	auth     rowAuthWord
 }
 
 func (a *App) rowLoginState(row Account, badge string, dated bool) rowLogin {
 	return rowLogin{
 		approval: a.claudeApprovalDue(row),
-		expired:  badge == a.text("savedAuthExpired"),
 		badge:    badge,
 		auth:     a.rowAuthPresentation(row, badge, dated),
 	}
@@ -780,8 +775,6 @@ func (l rowLogin) lead(a *App) string {
 	switch {
 	case l.approval:
 		return a.text("rowApprovalNeeded")
-	case l.expired:
-		return l.badge
 	case l.auth.shown && l.auth.warn && l.auth.icon == "":
 		return l.auth.text
 	}
@@ -818,9 +811,6 @@ func (a *App) accountAuth(row Account) (word string, warn bool, kind authKind) {
 		return a.text("rowApprovalNeeded"), true, authKindApproval
 	}
 	badge, _, dated := a.quotaAuthLabel(row)
-	if badge == a.text("savedAuthExpired") {
-		return badge, true, authKindRenew
-	}
 	if shown := a.rowAuthPresentation(row, badge, dated); shown.shown {
 		return shown.text, shown.warn, shown.kind
 	}
@@ -1137,12 +1127,6 @@ func (a *App) accountRow(c *ui.Context, row Account, now time.Time, actionSlots 
 			button.Children(func() {
 				ui.Column(c).FillWidth().Gap(t.Space(.5)).Children(func() {
 					heading(false)
-					if login.expired {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Tooltip(authDescription).Children(func() {
-							ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)
-							ui.Text(c, badge).MinWidth(0).Grow(1).FontSize(t.Rem(.75))
-						})
-					}
 					if candidateLine != "" {
 						ui.Row(c.Key("switch-candidate-stop")).FillWidth().AlignItems(ui.Center).Gap(t.Space(.5)).TextColor(t.Warning).Children(func() {
 							ui.Icon(c, actionIcons["warning"]).Size(14, 14).Shrink(0).AccessHidden(true)

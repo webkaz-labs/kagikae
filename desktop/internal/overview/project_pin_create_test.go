@@ -21,6 +21,8 @@ type pinCreateCLI struct {
 	mu     sync.Mutex
 	folder *folderCLI
 	above  bool
+	// cursorRow adds the not_supported row kae reports for a profile that maps cursor.
+	cursorRow bool
 	// previewExit answers the preview with a failing exit; apply answers the
 	// guarded apply and returns its exit, binding the folder when bound.
 	previewExit int
@@ -47,7 +49,11 @@ func (f *pinCreateCLI) read(ctx context.Context, request runner.ReadRequest) (ru
 			return runner.ReadResult{ExitCode: f.previewExit}, nil
 		}
 		mode := map[bool]string{false: "shared", true: "isolated"}[slices.Contains(request.Args, "-i")]
-		return runner.ReadResult{Stdout: []byte(pinCreatePreviewJSON(f.recorded(request.Dir), mode, f.above))}, nil
+		preview := pinCreatePreviewJSON(f.recorded(request.Dir), mode, f.above)
+		if f.cursorRow {
+			preview = strings.Replace(preview, `"tools":[`, `"tools":[{"tool":"cursor","account":"main","result":"not_supported","now":{"source":"home"},"after":{"source":"home"}},`, 1)
+		}
+		return runner.ReadResult{Stdout: []byte(preview)}, nil
 	case request.Args[0] == "pin":
 		f.calls = append(f.calls, request.Dir+" "+args)
 		report, exit, bind := f.apply(f.recorded(request.Dir))
@@ -368,6 +374,22 @@ func TestPinCreateUnderABindingAbove(t *testing.T) {
 // binding above, a refusal, an unknown outcome and the bound folder in both
 // languages at 360 points, with and without high contrast, and at 820, and
 // writes the images to $KAE_PIN_CREATE_RENDER_DIR when it is set.
+// A profile that maps cursor makes kae report a not_supported row; the review
+// must not show it.
+func TestPinCreateReviewHidesCursor(t *testing.T) {
+	cli := &pinCreateCLI{cursorRow: true}
+	p, _ := newPinCreatePage(t, cli)
+	tt := ui.NewTesterWith(p.ManagementView, 820, 1800, ui.TesterOptions{})
+	openPinCreateReview(t, p, tt)
+	tt.Frame()
+	if !tt.HasText("claude") {
+		t.Fatalf("the review did not reach the tool rows: %v", tt.Texts())
+	}
+	if tt.HasText("cursor") {
+		t.Fatalf("the review shows cursor: %v", tt.Texts())
+	}
+}
+
 func TestPinCreateRenders(t *testing.T) {
 	dir := os.Getenv("KAE_PIN_CREATE_RENDER_DIR")
 	for _, japanese := range []bool{false, true} {

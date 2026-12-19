@@ -101,8 +101,16 @@ func (a *App) ConfigureMenuBarQuota(prefs MenuBarQuotaPreferences) {
 		return
 	}
 	var file menuBarQuotaFile
-	if err != nil || json.Unmarshal(data, &file, json.RejectUnknownMembers(true)) != nil ||
-		file.Version != menuBarQuotaVersion || !file.menuBarQuotaTarget.valid() {
+	if err != nil || json.Unmarshal(data, &file, json.RejectUnknownMembers(true)) != nil || file.Version != menuBarQuotaVersion {
+		a.menuBarQuotaNotice = "menuBarQuotaReadFailed"
+		return
+	}
+	if hiddenTools[file.Tool] {
+		// A target naming a hidden tool falls back to the default without a notice.
+		a.menuBarQuotaColored = file.Colored
+		return
+	}
+	if !file.menuBarQuotaTarget.valid() {
 		a.menuBarQuotaNotice = "menuBarQuotaReadFailed"
 		return
 	}

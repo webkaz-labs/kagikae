@@ -6,7 +6,7 @@ import "time"
 const testViewHeight = 620
 
 // connectedApp is a connected app with a fresh Claude account, one whose saved
-// credential has expired, and a opencode account without a reading.
+// credential has expired, and an opencode account without a reading.
 func connectedApp(japanese bool) *App {
 	a := testApp()
 	a.Japanese = japanese

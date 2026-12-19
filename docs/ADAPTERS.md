@@ -1261,6 +1261,28 @@ Multi-account switching is verified only on a single account so far; the
 cross-account behaviour (does repointing `/lastLoggedInUser` make copilot use
 the other keychain token) is a v0.7.0 acceptance item (docs/ROADMAP.md).
 
+### Plain-text token store
+
+Copilot 1.0.129's login help text says the token goes to a plain-text config file
+instead of the credential store when the `storeTokenPlaintext` setting is true (or
+when the store is unusable and the user agrees). kae switches only
+`/lastLoggedInUser` and the keychain item, so a plain-text token is **not switched**:
+after a switch copilot would run the new pointer on the old account's token.
+kae does not refuse. It **warns** (`kae doctor`, `env_conflict`, and as a warning
+printed before any write of a copilot switch; the exit code is unchanged) when:
+
+- `storeTokenPlaintext` is `true` in `$COPILOT_HOME/settings.json` (the
+  user-settings document, per the package's `runtime-contracts.schema.json`) or in
+  `config.json`; or
+- `config.json` holds a non-empty `authTokens` or `copilotTokens` — keys the
+  1.0.129 native module lists beside `lastLoggedInUser` among the global state.
+
+The check reads those two files and no token: it tests the setting's boolean and
+whether the two keys are non-empty, and the warning text names neither a value nor
+a path. An unreadable or unparseable file gives no warning here (the broken-config
+refusal above owns that). Where the token goes on each path is **not measured**
+([ROADMAP.md](ROADMAP.md) § Hardening backlog — daily-use robustness, "Copilot's plain-text token store is unmodelled").
+
 ### Preserved
 
 ```text

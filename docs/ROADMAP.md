@@ -3743,9 +3743,12 @@ Alongside the slices:
   `storeTokenPlaintext` setting is true, or when the credential store is unusable and
   the user agrees; kae repoints only `/lastLoggedInUser` and assumes the token is
   the per-account keychain item
-  ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, copilot). Done when
-  a login-backed measurement records where the token goes on both paths and the
-  copilot adapter follows it, refuses it, or records why neither is needed.
+  ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, copilot).
+  Detection is done (2026-12-19): `kae doctor` and a copilot switch warn, without a
+  login, when `storeTokenPlaintext` is true or `config.json` holds plain-text token
+  keys ([ADAPTERS.md](ADAPTERS.md) § Plain-text token store). Still open, and done
+  when a login-backed measurement records where the token goes on both paths and the
+  copilot adapter follows it, refuses it, or records why the warning is enough.
 
 ## Command-system expansion
 

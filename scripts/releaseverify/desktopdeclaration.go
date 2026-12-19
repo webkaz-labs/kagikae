@@ -175,6 +175,9 @@ func desktopStageReceiptValid(r desktopStageWire, prefix, wrongMode string) erro
 // copies the bundled CLI into a private directory, checks that copy's digest
 // and executes only the copy, so a replacement of the installed app after the
 // check cannot change what runs; __install then checks its own bytes again.
+// The task removes com.apple.quarantine from the placed app itself, because
+// the app is ad-hoc signed and not notarized and must not depend on mise
+// stripping the attribute. The attribute is outside the signed content.
 func desktopDeclaration(tag, zipSHA256, cliSHA256 string) string {
 	version := tag[1:]
 	return fmt.Sprintf(`# kagikae Desktop %[1]s, composed by releaseverify --desktop-declaration from a
@@ -194,6 +197,7 @@ dir = "{{cwd}}"
 run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae
+/usr/bin/xattr -dr com.apple.quarantine "$MISE_BREW_CASK_OPT_APPDIR/%[5]s"
 /bin/mkdir -p "$HOME/.local/bin"
 work=
 trap '[ -z "$work" ] || /bin/rm -rf "$work"' EXIT

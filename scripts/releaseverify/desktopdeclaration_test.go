@@ -83,6 +83,7 @@ dir = "{{cwd}}"
 run = '''
 set -eu
 mise bootstrap packages apply macos-app:kagikae
+/usr/bin/xattr -dr com.apple.quarantine "$MISE_BREW_CASK_OPT_APPDIR/kagikae.app"
 /bin/mkdir -p "$HOME/.local/bin"
 work=
 trap '[ -z "$work" ] || /bin/rm -rf "$work"' EXIT

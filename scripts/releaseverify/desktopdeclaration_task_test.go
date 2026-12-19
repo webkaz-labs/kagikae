@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -89,5 +90,47 @@ func TestDesktopDeclarationTaskRunsOnlyTheVerifiedCopy(t *testing.T) {
 				t.Fatalf("want one verified private copy call, got %v and %q", err, calls)
 			}
 		})
+	}
+}
+
+// Contract: the install task clears com.apple.quarantine from the whole placed
+// app, the bundle root and nested files, with the real xattr, and changes no
+// helper byte. A stub stands in for mise.
+func TestDesktopDeclarationTaskRemovesQuarantine(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("xattr -dr com.apple.quarantine is the macOS tool")
+	}
+	const helperBody = "#!/bin/sh\nexit 0\n"
+	root := t.TempDir()
+	home, tmp, stub := filepath.Join(root, "home"), filepath.Join(root, "tmp"), filepath.Join(root, "stub")
+	apps := filepath.Join(home, "Applications")
+	app := filepath.Join(apps, "kagikae.app")
+	helper := filepath.Join(app, "Contents/Helpers/kae")
+	for _, dir := range []string{filepath.Dir(helper), tmp, stub} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	desktopWrite(t, helper, []byte(helperBody), 0o755)
+	desktopWrite(t, filepath.Join(stub, "mise"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	const quarantine = "0081;00000000;Safari;"
+	for _, p := range []string{app, helper} {
+		if out, err := exec.Command("/usr/bin/xattr", "-w", "com.apple.quarantine", quarantine, p).CombinedOutput(); err != nil {
+			t.Fatalf("set the attribute on %s: %v %s", p, err, out)
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", declarationTask(t, helperBody))
+	cmd.Env = []string{"PATH=" + stub + ":/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp, "MISE_BREW_CASK_OPT_APPDIR=" + apps}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("task failed: %v %s", err, out)
+	}
+	for _, p := range []string{app, helper} {
+		out, err := exec.Command("/usr/bin/xattr", "-l", p).CombinedOutput()
+		if err != nil || strings.Contains(string(out), "com.apple.quarantine") {
+			t.Fatalf("attribute left on %s: %v %q", p, err, out)
+		}
+	}
+	if got, _ := os.ReadFile(helper); string(got) != helperBody {
+		t.Fatal("the helper bytes changed")
 	}
 }

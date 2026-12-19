@@ -85,7 +85,7 @@ func (app *App) targetRecaptureValues(ctx context.Context, be secret.Backend, pl
 		return nil
 	}
 	values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
-	if err != nil || !anyPresent || holdsOtherLogins(plan.Tool, plan.Specs, values) {
+	if err != nil || !anyPresent {
 		return nil
 	}
 	if !liveIdentityConfirms(ctx, be, plan.Specs, plan.Meta, values) || !liveClaudeCredentialAgrees(ctx, be, plan, values) {

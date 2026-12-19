@@ -602,7 +602,8 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 	}
 	if kind == declinedOtherLogins {
 		infof("the live %s login kae declined to adopt is kept in backup %s, but it holds other saved logins, "+
-			"so do not add it as an account; %s", tool, backupID, otherLoginsRemedy(tool))
+			"so do not add it as an account; it is no longer live, so if the saved login of %s/%s stops refreshing, run: kae add %s %s",
+			tool, backupID, tool, accountName, tool, accountName)
 		return
 	}
 	switch scope {

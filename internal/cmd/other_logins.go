@@ -57,12 +57,12 @@ func savedLoginRemedy(tool, accountName string) message {
 // binding can also be signed out from the bound directory, which kae use -i and
 // kae run -i have none of.
 func storeRemedy(tool, configDir string, bound bool) message {
+	var fromDirectory message // renders as nothing
 	if bound {
-		return msgf("sign out inside that store (%s=%s %s logout, or in the bound directory), which revokes every saved login in it, then run the command again",
-			isolationEnvVar(tool), shellSingleQuote(configDir), tool)
+		fromDirectory = msgf(", or in the bound directory")
 	}
-	return msgf("sign out inside that store (%s=%s %s logout), which revokes every saved login in it, then run the command again",
-		isolationEnvVar(tool), shellSingleQuote(configDir), tool)
+	return msgf("sign out inside that store (%s=%s %s logout%s), which revokes every saved login in it, then run the command again",
+		isolationEnvVar(tool), shellSingleQuote(configDir), tool, fromDirectory)
 }
 
 // errLiveOtherLogins refuses a switch whose live login holds a second saved login:
@@ -104,11 +104,13 @@ func errCaptureOtherLogins(tool, accountName string) *cmdError {
 }
 
 // preflightOtherLogins runs the refusals that precede a switch's backup and first
-// write, once per path: snapshotValues of every plan (the validation of every
-// snapshot a plan would apply, which also refuses one that holds a second saved
-// login; skipped when be is nil), then the live login each plan would replace, read
-// only for a tool whose adapter can hold one and only its credential artifact. A
-// live read that fails is not this refusal: the switch's own reads report it.
+// write, once per path.
+//
+// The saved side is snapshotValues of every plan, the validation of each snapshot a
+// plan would apply, skipped when be is nil. The live side reads the credential
+// artifact of the login each plan would replace, only for a tool whose adapter can
+// hold other saved logins; a live read that fails is not this refusal, and the
+// switch's own reads report it.
 func (app *App) preflightOtherLogins(ctx context.Context, be secret.Backend, plans []toolPlan) error {
 	if be != nil {
 		for _, plan := range plans {
@@ -148,16 +150,12 @@ func refuseStoreOtherLogins(ctx context.Context, kc keychain.Keychain, tool, acc
 	if h.HoldsOtherLogins(stored) {
 		return errSavedOtherLogins(tool, accountName)
 	}
-	return refuseExistingStoreOtherLogins(ctx, kc, tool, accountName, configDir, bound, sp)
+	return refuseExistingStoreOtherLogins(ctx, h, kc, tool, accountName, configDir, bound, sp)
 }
 
 // refuseExistingStoreOtherLogins refuses a write or a delete of the store at configDir
 // while the login in it holds a second saved login, which either would lose.
-func refuseExistingStoreOtherLogins(ctx context.Context, kc keychain.Keychain, tool, accountName, configDir string, bound bool, sp artifact.Spec) error {
-	h, ok := otherLoginsHolder(tool)
-	if !ok {
-		return nil
-	}
+func refuseExistingStoreOtherLogins(ctx context.Context, h adapter.OtherLoginsHolder, kc keychain.Keychain, tool, accountName, configDir string, bound bool, sp artifact.Spec) error {
 	if existing, err := artifact.ReadLive(ctx, kc, sp); err == nil && existing.Present && h.HoldsOtherLogins(existing.Data) {
 		return errStoreOtherLogins(tool, accountName, configDir, bound)
 	}

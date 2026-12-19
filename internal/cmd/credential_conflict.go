@@ -98,7 +98,7 @@ func credentialConflictReason(tool, accountName string) message {
 func errCredentialConflict(tool, accountName string) *cmdError {
 	return errf(constants.ExitUnsafeRefused, "%s, so kae will not capture it as %s/%s; %s",
 		mixedLoginFact(liveLoginSubject(tool)), tool, accountName,
-		msgf("to log in to %s again as account %s, run: kae add %s %s", tool, accountName, tool, accountName))
+		savedLoginRemedy(tool, accountName))
 }
 
 // credentialConflictLiveChecks is the live half of doctor's

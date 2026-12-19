@@ -16,7 +16,13 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
+
+// runSharedSnapshotReads is how often a kae run -s of codex/main reads the account's
+// snapshot payload: the apply's and the recapture's. The preflight must not add one
+// (measured 3 without the read cache around it).
+const runSharedSnapshotReads = 2
 
 const (
 	otherSessionsMember = `"other_sessions":[{"id":"x"}]`
@@ -259,7 +265,8 @@ func TestCodexCaptureAndRecaptureRefuseOtherLogins(t *testing.T) {
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
 		if !strings.Contains(stderr, "holds other saved logins, so kae cannot file it as codex/main") ||
-			!strings.Contains(stderr, "but it holds other saved logins, so do not add it as an account; "+liveFix) {
+			!strings.Contains(stderr, "but it holds other saved logins, so do not add it as an account; "+
+				"it is no longer live, so if the saved login of codex/main stops refreshing, run: kae add codex main") {
 			t.Errorf("the recapture was not declined into the backup: %q", stderr)
 		}
 		if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); got != snapshot {
@@ -412,4 +419,79 @@ func TestCodexWritersFailClosedOnOtherLogins(t *testing.T) {
 			t.Errorf("checkCodexSharedAuth err = %v", err)
 		}
 	})
+}
+
+// getCounter counts the reads of each key.
+type getCounter struct {
+	secret.Backend
+	gets map[string]int
+}
+
+func (c *getCounter) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	c.gets[key]++
+	return c.Backend.Get(ctx, key)
+}
+
+// The preflight of kae run -s asks the saved login and the live one before the
+// backup, and adds no read of the snapshot: the apply that follows is served from the
+// same read.
+func TestRunSharedPreflightAddsNoSnapshotRead(t *testing.T) {
+	app := testApp(t, nil)
+	seedCodexAccounts(t, app)
+	counter := &getCounter{Backend: testBackend(t, app), gets: map[string]int{}}
+	app.backendForTest = counter
+	acc, found, err := account.Load(app.Paths.AccountDir(constants.ToolCodex, "main"))
+	if err != nil || !found {
+		t.Fatalf("load: %v %v", found, err)
+	}
+	ref := acc.Artifacts[credentialArtifactName(constants.ToolCodex)].SecretRef
+	idleChild(t)
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(t.Context(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main", []string{"true"})
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	t.Logf("snapshot reads: %d", counter.gets[ref])
+	if got := counter.gets[ref]; got != runSharedSnapshotReads {
+		t.Errorf("kae run -s read the codex/main snapshot %d times, want %d", got, runSharedSnapshotReads)
+	}
+}
+
+// `kae use -i --dry-run` plans without writing a store, so it does not predict the
+// refusal a real bind makes; `kae pin --dry-run` prepares its stores and does
+// (docs/CLI.md § kae use Semantics).
+func TestBindDryRunsAndTheOtherLoginsRefusal(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name     string
+		wantExit int
+		run      func(t *testing.T, app *App) int
+	}{
+		{"use -i --dry-run", constants.ExitOK, func(_ *testing.T, app *App) int {
+			return runUseIsolated(ctx, app, commonOpts{Format: formatText, DryRun: true}, constants.ToolCodex, "main")
+		}},
+		{"pin --dry-run", constants.ExitUnsafeRefused, func(t *testing.T, app *App) int {
+			chdirTemp(t)
+			return runPin(ctx, app, commonOpts{Format: formatText, DryRun: true}, "cx", modeIsolated, false)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			seedCodexAccounts(t, app)
+			app.Config.Profiles["cx"] = config.Profile{Accounts: map[string]string{constants.ToolCodex: "main"}}
+			seedSavedLogin(t, app, codexMainWith(otherSessionsMember))
+			code, out, stderr := captureBoth(t, func() int { return tc.run(t, app) })
+			mustExit(t, tc.wantExit, code, out+stderr)
+		})
+	}
+}
+
+// A store of a bound directory can be signed out from that directory; a global
+// isolated home has none.
+func TestStoreRemedyNamesTheBoundDirectoryOnlyForABoundStore(t *testing.T) {
+	bound := storeRemedy(constants.ToolCodex, "/store dir", true).Error()
+	global := storeRemedy(constants.ToolCodex, "/store dir", false).Error()
+	const command = "(CODEX_HOME='/store dir' codex logout"
+	if !strings.Contains(bound, command+", or in the bound directory)") || !strings.Contains(global, command+")") {
+		t.Errorf("bound %q, global %q", bound, global)
+	}
 }

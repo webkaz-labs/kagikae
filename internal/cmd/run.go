@@ -1052,15 +1052,20 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		childEnv = append(childEnv, unsetForCopy...)
 		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(claudeTarget, app.Env.Getenv))
 	}
+	// From the refusals that precede the backup to the apply no child runs, so one read of
+	// each store serves them all, like the switch's; the child, the recapture and the
+	// restore below read again. A write through windowBe invalidates its own entry.
+	windowCtx := keychain.WithReadCache(secret.WithReadCache(ctx))
+	windowBe := secret.Cached(be)
 	// The refusals of a switch that precede its backup: a login that holds other saved
 	// logins, live or saved, and a snapshot that cannot be applied.
-	if err := app.preflightOtherLogins(ctx, be, copied); err != nil {
+	if err := app.preflightOtherLogins(windowCtx, windowBe, copied); err != nil {
 		return 0, err
 	}
 	// The same check as a switch, before the backup: on macOS it files a later login of
 	// the account's credential store into its snapshot and stops nothing.
-	app.checkTargetAccountStores(ctx, be, plans, true)
-	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonRun)
+	app.checkTargetAccountStores(windowCtx, windowBe, plans, true)
+	meta, err := app.createBackup(windowCtx, windowBe, plans, st, constants.BackupReasonRun)
 	if err != nil {
 		return 0, err
 	}
@@ -1082,7 +1087,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	}
 	appliedTools := map[string]bool{}
 	for _, plan := range copied {
-		if err := app.applySnapshot(ctx, be, plan); err != nil {
+		if err := app.applySnapshot(windowCtx, windowBe, plan); err != nil {
 			appliedTools[plan.Tool] = true
 			if restoreErr := app.restoreOwnBackup(ctx, be, meta, appliedTools); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)

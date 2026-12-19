@@ -7202,13 +7202,13 @@ which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 11
 
 Assessed on 2026-12-19 (JST) at `6ad2e51a`. The first assessment, at the
 version bump `ed1ffbd2`, preceded four fixes that landed before the tag:
-`574c7c39` keeps Claude switching on Linux and other platforms, where no managed
+`9b17ce54` keeps Claude switching on Linux and other platforms, where no managed
 login can be enrolled, on the copy of the saved login (the reference switch had
-left those platforms unable to switch Claude); `0648e900` keeps the Claude save
+left those platforms unable to switch Claude); `3238dab4` keeps the Claude save
 lock kae made open until it removes it, which Linux CI had caught on ext4;
-`b4aabfdd` does the same for the path-mode install lock; `b24f8bac` holds the
-revision budget in two in-process worker tests that failed under load. `6ad2e51a`
-rewrites the READMEs for a first reader.
+`b4aabfdd` does the same for the path-mode install lock; `34e8e1cc` and
+`b24f8bac` hold the revision budget in two in-process worker tests that could
+fail under load. `6ad2e51a` rewrites the READMEs for a first reader.
 
 At `6ad2e51a`, `mise run check`, `git diff --check`, `mise run
 goreleaser-check`, `mise run release-evidence` and `mise run release-smoke`

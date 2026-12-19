@@ -456,18 +456,3 @@ func TestVerifyPublishedDesktop(t *testing.T) {
 		})
 	}
 }
-
-// Contract: the GoReleaser hook places the desktop job's signed CLI as the
-// darwin/arm64 build only after the CLI, ZIP and launcher match the stage and
-// launcher results for the release version, fails a release without those
-// inputs, and leaves other targets and an input-less snapshot as built.
-// Contract: GoReleaser publishes the two Desktop files the hook checked, in
-// both the checksum manifest and the release, and runs the hook with the
-// arguments it reads.
-// Contract: the release workflow signs the launcher archive that
-// --packslip-desktop-prepare accepted, as the Desktop project with the CLI's
-// Action pin, and --packslip-desktop-publish checks what it signed.
-// TestSignerCLISignsDesktopLauncher signs a launcher archive composed for
-// releaseDesktopTag with a real Packslip CLI the way the release workflow's
-// Desktop step does (its inputs read from release.yml, key signing in place of
-// OIDC) and checks the statement against desktopLauncherSpec.

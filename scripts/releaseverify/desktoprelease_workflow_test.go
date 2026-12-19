@@ -9,6 +9,10 @@ import (
 	"testing"
 )
 
+// Contract: the GoReleaser hook places the desktop job's signed CLI as the
+// darwin/arm64 build only after the CLI, ZIP and launcher match the stage and
+// launcher results for the release version, fails a release without those
+// inputs, and leaves other targets and an input-less snapshot as built.
 func TestReleaseDesktopCLIHook(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash required")
@@ -108,6 +112,9 @@ func TestReleaseDesktopCLIHook(t *testing.T) {
 	}
 }
 
+// Contract: GoReleaser publishes the two Desktop files the hook checked, in
+// both the checksum manifest and the release, and runs the hook with the
+// arguments it reads.
 func TestGoReleaserPublishesDesktopFiles(t *testing.T) {
 	data, err := os.ReadFile("../../.goreleaser.yaml")
 	if err != nil {
@@ -126,6 +133,9 @@ func TestGoReleaserPublishesDesktopFiles(t *testing.T) {
 	}
 }
 
+// Contract: the release workflow signs the launcher archive that
+// --packslip-desktop-prepare accepted, as the Desktop project with the CLI's
+// Action pin, and --packslip-desktop-publish checks what it signed.
 func TestReleaseWorkflowSignsDesktopLauncher(t *testing.T) {
 	steps, runs := readReleaseSteps(t)
 	cli := projectStep(t, steps, "github.com/"+repository)
@@ -169,6 +179,10 @@ func TestReleaseWorkflowSignsDesktopLauncher(t *testing.T) {
 	}
 }
 
+// TestSignerCLISignsDesktopLauncher signs a launcher archive composed for
+// releaseDesktopTag with a real Packslip CLI the way the release workflow's
+// Desktop step does (its inputs read from release.yml, key signing in place of
+// OIDC) and checks the statement against desktopLauncherSpec.
 func TestSignerCLISignsDesktopLauncher(t *testing.T) {
 	packslip := os.Getenv("PACKSLIP_BIN")
 	if packslip == "" {

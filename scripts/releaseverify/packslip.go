@@ -186,9 +186,8 @@ func publishPackslip(bundle, tag, commit, dir, repo string, run commandFunc) err
 	})
 }
 
-// publishBundle uploads bundle, whose file name gh uses as the asset name, for
-// the release asset named asset and never
-// clobbers one. After an uncertain upload it inspects the release again: an
+// publishBundle uploads bundle, whose file name gh uses as the asset name, as the
+// release asset named asset and never clobbers one. After an uncertain upload it inspects the release again: an
 // existing asset that verifyExisting accepts is success, and one it refuses is
 // a conflict that stops the run.
 func publishBundle(asset, bundle, tag, dir, repo string, run commandFunc, verifyExisting func(string) error) error {

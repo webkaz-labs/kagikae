@@ -31,7 +31,6 @@ switch to your main Claude account
 switch back to your side Claude account
 switch to your main ChatGPT Codex account
 switch back to your side ChatGPT Codex account
-switch Google AI accounts for Antigravity
 ```
 
 ## Core Principle: Auth-Only Switching By Default

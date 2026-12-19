@@ -22,7 +22,7 @@ kae add <tool> [<account>] [--restore] # register an account: official login flo
 kae add --no-login <tool> [<account>]  # snapshot the current live auth state instead
                                      #   (account name optional: auto-detected from the live login)
 kae add [...] --identity <value>     # record an identity kae cannot auto-detect
-                                     #   (e.g. agy: the live account is server-resolved, not on disk)
+                                     #   (a login whose identity the tool does not keep on disk)
 kae use [-s|-i] [-P <profile>]       # bare: resolve the profile and apply it idempotently
                                      #   (--quiet suppresses success report; folds kae apply)
 kae use [-s|-i] <profile>            # switch every enabled tool now, global (alias: kae u)

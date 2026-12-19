@@ -587,8 +587,8 @@ did.
 **Every** keychain artifact kae ships is identified by **service + account**, and
 kae derives the account from the environment rather than reading it off the live
 item: claude's is `$USER` (its own validated rule, falling back to
-`claude-code-user`), cursor's the build-time constant `cursor-user`, agy's the
-literal `antigravity`, codex's the hash below. Preferring the live item's account
+`claude-code-user`), cursor's the build-time constant `cursor-user`, codex's the hash below
+(agy's was the literal `antigravity`, before its switching stopped). Preferring the live item's account
 — which kae did for claude and cursor until 2026-07-31 — makes one item created
 under a stale account capture every later write while the tool reads the account
 its rule names. `TestKeychainSpecsAreAccountScoped` refuses a spec that is not

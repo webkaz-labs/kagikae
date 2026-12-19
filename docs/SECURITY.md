@@ -100,11 +100,12 @@ against a malicious process with the same user's write access.
   account attribute (`cli|<16 hex of sha256(CODEX_HOME)>` — derived from a path,
   not a secret) is recorded in `account.toml`.
 - The agy keychain payload (the `gemini`/`antigravity` item) **is** a
-  credential — an opaque ~686-byte token — and is treated identically: captured
-  verbatim into the secret backend, never written to stdout/JSON/logs/metadata.
-  Its account attribute is the fixed literal `antigravity` (not a secret, not
-  recorded as captured state); kae matches by service **and** account so it never
-  reads or writes a `gemini` item belonging to another tool.
+  credential — an opaque ~686-byte token. **Pre-stop:** kae no longer captures or
+  writes it while agy switching is stopped ([ADAPTERS.md](ADAPTERS.md) § Antigravity CLI);
+  accounts captured earlier keep their saved payload under the same rules as every
+  other secret (secret backend only, never stdout/JSON/logs/metadata). The item's
+  account attribute is the fixed literal `antigravity`, and kae matched by service
+  **and** account so it never read or wrote a `gemini` item belonging to another tool.
 
 ### Unattended Keychain reads
 
@@ -246,8 +247,8 @@ backup, and the switch-away recapture). `keychain` provides a context-scoped
 read cache (`WithReadCache`) wired into the switch path so those collapse to one
 `security` invocation (and at most one auth prompt); writes invalidate the
 cached service. Most drivers match by service alone, so the cache is keyed by
-service; agy's account-scoped match (`gemini`/`antigravity`) keys the cache by
-service **and** account so a shared service stays correctly partitioned. The
+service; an account-scoped match (codex's per-`CODEX_HOME` `Codex Auth` item) keys
+the cache by service **and** account so a shared service stays correctly partitioned. The
 cache is per-command and never spans a child process run (`run -s`), where the
 child could rotate the live credential unseen — a cached value would be stale.
 
@@ -852,12 +853,11 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
 ## File Permissions
 
 - `~/.claude/.credentials.json`, `~/.codex/auth.json`,
-  and agy credential files under
-  `~/.gemini/antigravity-cli/` are written `0600`; kagikae metadata/state
-  dirs `0700`. `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`) is
+  are written `0600`; kagikae metadata/state dirs `0700`. `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`) is
   owned by copilot (kae only patches its `/lastLoggedInUser` pointer); `doctor`
-  warns if it is not `0600`. opencode's `auth.json` is no longer written by kae
-  while its switching is stopped ([ADAPTERS.md](ADAPTERS.md) § OpenCode).
+  warns if it is not `0600`. opencode's `auth.json` and agy's credential files
+  are no longer written by kae while their switching is stopped
+  ([ADAPTERS.md](ADAPTERS.md) § OpenCode, § Antigravity CLI).
 - `doctor` warns when live credential files are group/world readable.
 - On macOS a `.credentials.json` beside Claude's Keychain store is Claude Code's
   own fallback; `doctor` reports it as `plaintext_fallback`

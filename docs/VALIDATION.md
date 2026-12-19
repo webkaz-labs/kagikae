@@ -1004,9 +1004,10 @@ service-name derivation is never reached**, and no keychain **write** happens
 anywhere in the block (measured with a `security` shim on `PATH`: zero
 `add-generic-password` / `delete-generic-password` attempts). It does **not**
 follow that the block avoids `internal/keychain`. `kae doctor --json` and
-`kae status --json` probe cursor and codex through it (agy's refusal does no IO), and the `security`
-CLI ignores `$HOME` — so the same measured run made ten reads against the
-operator's *real* login keychain. cursor especially is only ever **read** here and
+`kae status --json` probe cursor and codex through it (agy's refusal does no IO),
+and the `security` CLI ignores `$HOME` — so the block still reads the operator's
+*real* login keychain (the read count was measured before agy's refusal and is not
+restated). cursor especially is only ever **read** here and
 never switched, so a green run says nothing about switching it; that stays with
 the unit tests over the darwin sim and the optional real-machine checks in
 [ACCEPTANCE.md](ACCEPTANCE.md).

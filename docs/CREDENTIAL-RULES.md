@@ -98,9 +98,10 @@ path): kae and the tool read the *same* variable differently (a **relative**
 `XDG_DATA_HOME` / `COPILOT_HOME` resolves against the *tool's* cwd, and kae is
 invoked from anywhere in the project — so following it verbatim is not by itself
 the fix), and a store chosen by something outside the variable that still has an
-env-visible trigger (agy skips the keychain on an ssh/wsl detector, which reads
-variables, though its sibling container detector reads `/.dockerenv` and its 1s
-keyring timeout has no proxy at all). The third leaves **no proxy at all** — a
+env-visible trigger (agy skipped the keychain on an ssh/wsl detector, which reads
+variables, though its sibling container detector read `/.dockerenv` and its 1s
+keyring timeout had no proxy at all; kae no longer switches agy, so the example
+is kept for the shape — [ADAPTERS.md](ADAPTERS.md) § Antigravity CLI). The third leaves **no proxy at all** — a
 flag outranks the variable (copilot's deprecated `--config-dir` beats
 `COPILOT_HOME`) — and an unobservable branch must not be turned into a warning
 on the observable one; record it in `docs/ADAPTERS.md` and move on. In every

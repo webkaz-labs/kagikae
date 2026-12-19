@@ -3141,7 +3141,7 @@ what every codex row in the table above already does.
   either fingerprints or a recorded reason.
 - The **counting** runs only under `mise run audit` (`KAE_FINGERPRINT=1`), which is
   where reading a 266 MB binary belongs. It reads the artifact of the version this
-  table records, once per tool, and logs the path it read. The selected command,
+  table records, once per checked tool, and logs the path it read. The selected command,
   version identity and any required package siblings are established before the
   count begins.
 
@@ -3188,7 +3188,7 @@ regex-inflated count reads as upstream drift on a tool that never moved.
 | agy | `realpath(command -v agy)` (**not checked while switching is stopped**; Go binary; SHA-256 `6f4785c17acc4b8b539e055e926ddc65cc83279581d24357a3b6e051a2337ae3`) | `1.2.12` |
 
 **Tools kae does not switch are not counted.** The counting half skips a tool whose
-adapter refuses it as a whole (`adapter.WholeToolRefusal`, asked as darwin: opencode
+adapter refuses it as a whole (`adapter.SwitchingStopped`: opencode
 and agy while their switching is stopped, [PRODUCT.md](PRODUCT.md) § Tool Tiers) and
 cursor, which is out of scope there while its adapter still works on macOS, so it is
 named in the test's `fingerprintOutOfScope`. The log says `not checked` and why. Their

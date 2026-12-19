@@ -412,13 +412,14 @@ verified.
 ### Desktop app through install.sh
 
 `sh scripts/install.sh --with-app [--app-dir DIR]` (`KAE_APP_DIR`, default
-`$HOME/Applications`; `--app-dir` without `--with-app` is refused) installs
+`$HOME/Applications`, ignored without `--with-app`; `--app-dir` without it is
+refused) installs
 the app for a Mac without mise, beside the CLI the script already installs. It
 accepts only macOS on Apple Silicon and, after that check, needs `ditto`,
 `xattr` and `codesign`. Before the CLI is placed, it looks up the
 `kagikae-X.Y.Z.zip` entry in the release's `checksums.txt`, the manifest the
 CLI archive is checked against; a release whose manifest lacks the entry fails
-there with "checksum entry not found", before any download. It then downloads
+there with "checksum entry not found", before the ZIP is downloaded. It then downloads
 the ZIP with the same curl argv and checks its SHA-256. It
 extracts with `ditto -x -k --norsrc --noextattr --noacl --noqtn` into a new
 directory inside the app directory, requires exactly one `kagikae.app` that is
@@ -445,14 +446,15 @@ that adds the attribute after extraction, over a really ad-hoc signed fixture
 app. It checks that the placed app has no attribute and still verifies, that an
 existing app is replaced and that nothing is left behind.
 `TestInstallScriptWithAppRefusals` covers a ZIP whose digest differs, a
-manifest without the ZIP entry, a ZIP holding another name, an unsigned app and
-a symbolic link at the destination, `--app-dir` without `--with-app`, and a
-Linux or an Intel macOS `uname`; the CLI is not installed in any of them.
+release without the ZIP (no asset, no manifest entry), a ZIP holding another
+name, an unsigned app, a symbolic link at the destination, `--app-dir` without
+`--with-app` (exit 2) and a Linux or an Intel macOS `uname` (exit 1); the CLI
+is not installed in any of them.
 `TestInstallScriptWithAppSignalRestoresPrevious` ends the script between the
 two renames and expects the earlier app back; the CLI, placed before them,
-stays installed. A refusal row serves no ZIP and no manifest entry, and another
-puts no `ditto` on PATH on a Linux `uname`, which shows the OS check runs
-before the tool check.
+stays installed. One refusal row uses a Linux `uname` with a PATH that holds no
+`ditto`, `xattr` or `codesign`; it expects the OS refusal, not a missing-tool
+one, which shows the OS check runs before the tool check.
 
 ### Desktop release rehearsal
 

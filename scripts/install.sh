@@ -23,8 +23,9 @@ Usage: install.sh [--version VERSION] [--install-dir DIR] [--with-app [--app-dir
 
 Options:
   --with-app       Also install the Desktop app (macOS, Apple Silicon only).
-  --app-dir DIR    Directory for kagikae.app; same as KAE_APP_DIR, refused
-                   without --with-app.
+  --app-dir DIR    Directory for kagikae.app, only with --with-app (refused
+                   without it). KAE_APP_DIR is the same setting and is
+                   ignored without --with-app.
 
 Environment:
   KAE_VERSION      Release tag to install. Defaults to latest.

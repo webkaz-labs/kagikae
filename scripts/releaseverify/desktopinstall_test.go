@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,7 +55,8 @@ func buildInstallRelease(t *testing.T, appName string, unsigned bool) installRel
 // line (nil keeps the true one), withoutZip serves no ZIP, stubs adds
 // executables ahead of the system ones in PATH, by name, and minimalPath
 // leaves PATH with only the stubs and the few tools the script needs before its
-// OS check, so ditto is not found.
+// OS check, and writes no ditto wrapper, so none of ditto, xattr and codesign is
+// found.
 type installAppOptions struct {
 	zipLine     func(zipName, digest string) string
 	withoutZip  bool
@@ -97,10 +99,12 @@ func newInstallAppFixture(t *testing.T, rel installRelease, opts installAppOptio
 		"*) echo \"unexpected URL $7\" >&2; exit 2 ;;\n"+
 		"esac\n"), 0o755)
 	// Like a browser download, extraction leaves the attribute on the app.
-	desktopWrite(t, filepath.Join(f.stubs, "ditto"), []byte("#!/bin/sh\n"+
-		"/usr/bin/ditto \"$@\" || exit\n"+
-		"for last; do :; done\n"+
-		"/usr/bin/xattr -w com.apple.quarantine \""+desktopQuarantine+"\" \"$last\"/*.app \"$last\"/*.app/Contents/Info.plist\n"), 0o755)
+	if !opts.minimalPath {
+		desktopWrite(t, filepath.Join(f.stubs, "ditto"), []byte("#!/bin/sh\n"+
+			"/usr/bin/ditto \"$@\" || exit\n"+
+			"for last; do :; done\n"+
+			"/usr/bin/xattr -w com.apple.quarantine \""+desktopQuarantine+"\" \"$last\"/*.app \"$last\"/*.app/Contents/Info.plist\n"), 0o755)
+	}
 	for name, body := range opts.stubs {
 		desktopWrite(t, filepath.Join(f.stubs, name), []byte(body), 0o755)
 	}
@@ -220,17 +224,18 @@ func TestInstallScriptWithAppRefusals(t *testing.T) {
 		link bool
 		// appDirAlone passes --app-dir without --with-app.
 		appDirAlone bool
+		code        int
 		want        string
 	}{
-		{name: "digest differs", rel: signed, opts: installAppOptions{zipLine: func(z, _ string) string { return strings.Repeat("0", 64) + "  " + z + "\n" }}, want: "FAILED"},
-		{name: "release without the ZIP", rel: signed, opts: installAppOptions{zipLine: func(string, string) string { return "" }, withoutZip: true}, want: "checksum entry not found for kagikae-0.25.0.zip; v0.25.0 may not publish the Desktop app"},
-		{name: "ZIP holds another name", rel: other, want: "must hold only kagikae.app"},
-		{name: "unsigned app", rel: unsigned, want: "did not verify"},
-		{name: "symbolic link at the destination", rel: signed, link: true, want: "not a real directory"},
-		{name: "Linux", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Linux", "arm64")}}, want: "only macOS on Apple Silicon"},
-		{name: "Intel macOS", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Darwin", "x86_64")}}, want: "only macOS on Apple Silicon"},
-		{name: "no ditto on a Linux PATH", rel: signed, opts: installAppOptions{minimalPath: true, stubs: map[string]string{"uname": uname("Linux", "arm64")}}, want: "only macOS on Apple Silicon"},
-		{name: "--app-dir without --with-app", rel: signed, appDirAlone: true, want: "--app-dir requires --with-app"},
+		{name: "digest differs", rel: signed, opts: installAppOptions{zipLine: func(z, _ string) string { return strings.Repeat("0", 64) + "  " + z + "\n" }}, code: 1, want: "FAILED"},
+		{name: "release without the ZIP", rel: signed, opts: installAppOptions{zipLine: func(string, string) string { return "" }, withoutZip: true}, code: 1, want: "checksum entry not found for kagikae-0.25.0.zip; v0.25.0 may not publish the Desktop app"},
+		{name: "ZIP holds another name", rel: other, code: 1, want: "must hold only kagikae.app"},
+		{name: "unsigned app", rel: unsigned, code: 1, want: "did not verify"},
+		{name: "symbolic link at the destination", rel: signed, link: true, code: 1, want: "not a real directory"},
+		{name: "Linux", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Linux", "arm64")}}, code: 1, want: "only macOS on Apple Silicon"},
+		{name: "Intel macOS", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Darwin", "x86_64")}}, code: 1, want: "only macOS on Apple Silicon"},
+		{name: "no ditto on a Linux PATH", rel: signed, opts: installAppOptions{minimalPath: true, stubs: map[string]string{"uname": uname("Linux", "arm64")}}, code: 1, want: "only macOS on Apple Silicon"},
+		{name: "--app-dir without --with-app", rel: signed, appDirAlone: true, code: 2, want: "--app-dir requires --with-app"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newInstallAppFixture(t, tc.rel, tc.opts)
@@ -244,8 +249,9 @@ func TestInstallScriptWithAppRefusals(t *testing.T) {
 				args = []string{"--app-dir", f.apps}
 			}
 			out, err := f.run(t, args...)
-			if err == nil || !strings.Contains(out, tc.want) {
-				t.Fatalf("want a refusal containing %q, got %v and %q", tc.want, err, out)
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != tc.code || !strings.Contains(out, tc.want) {
+				t.Fatalf("want exit %d with %q, got %v and %q", tc.code, tc.want, err, out)
 			}
 			if _, err := os.Stat(filepath.Join(f.bin, "kae")); err == nil {
 				t.Fatal("the CLI was installed")

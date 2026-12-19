@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.26.0
 
 - `kae approve claude <from> <to>` writes the account-move approval of one
   named pair of registered Claude accounts and no other; a pair across

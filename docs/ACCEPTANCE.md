@@ -7198,6 +7198,25 @@ refresh through this same `AuthManager` as the app-server measured here. Not
 established: whether the ChatGPT app gives its codex externally managed tokens,
 which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 1146).
 
+## v0.26.0 candidate
+
+Assessed on 2026-12-19 (JST) at `ed1ffbd2`, the version bump on top of
+`ee3a2d3b`. `mise run goreleaser-check`, `mise run release-evidence` (all 42
+full-mutation checks and the four tagged snap controls) and `mise run
+release-smoke` passed, and the Desktop module's `go vet ./...` and
+`LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` passed.
+
+`mise run audit` is not green: the vulnerability scan is clean, while
+fingerprints differ for agy (digest), Claude 2.1.347 (recorded 2.1.284), Copilot
+1.0.126 (1.0.88), Cursor 2026.12.04-3564be9 (2026.09.08-6caf4ff) and OpenCode
+2.5.1 (1.18.32); Codex fingerprints are excluded by design. `mise run
+naming-agreement` refused the unreviewed Claude 2.1.347 bytes, so the naming
+comparison did not run for this version.
+
+A pre-release scan of the tree and of `main`'s history found no credential:
+gitleaks' findings are test fixtures, and home paths and email addresses are
+placeholders.
+
 ## v0.25.0 candidate
 
 Assessed on 2026-11-15 (JST) at `544b04d`. The release changes credential

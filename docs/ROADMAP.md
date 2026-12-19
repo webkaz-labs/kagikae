@@ -3733,7 +3733,8 @@ Alongside the slices:
   Copilot 1.0.129's login help text says it stores the token in a plain-text config
   file under `~/.copilot/` instead of the credential store when the
   `storeTokenPlaintext` setting is true, or when the credential store is unusable and
-  the user agrees; kae switches only the keychain item
+  the user agrees; kae repoints only `/lastLoggedInUser` and assumes the token is
+  the per-account keychain item
   ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, copilot). Done when
   a login-backed measurement records where the token goes on both paths and the
   copilot adapter follows it, refuses it, or records why neither is needed.

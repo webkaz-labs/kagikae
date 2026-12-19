@@ -891,8 +891,9 @@ Acceptance checks:
   accounts rather than relabelling them as live.
 
 The minute display timer updates ages/countdowns while the panel is visible;
-the separate resident CLI watch supplies data. The module's README owns commands,
-preference storage and operational limits. The next slices follow
+the separate resident CLI watch supplies data. The module's guides own commands,
+preference storage and operational limits: [BUILD.md](BUILD.md) for commands and the window
+and menu-bar preferences, [ACCOUNTS.md](ACCOUNTS.md) for the collection preference. The next slices follow
 [the native management sequence](../docs/ROADMAP.md#native-management-sequence).
 
 ## ChatGPT apps in the overview

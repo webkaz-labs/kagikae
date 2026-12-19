@@ -154,7 +154,7 @@ and the observed timeline stays usable. The Apple helper runs on-device.
 A helper process uses the system model service, so its own memory is not total
 model memory.
 
-Apple SDK 26 以降では下記の署名付きアプリのビルド手順で同梱ヘルパーを検証します。
+Apple SDK 26 以降では[署名付きアプリのビルド手順](PILOTS.md#current-caller-records-trial)で同梱ヘルパーを検証します。
 アプリ内の実行ファイルを `--activity-demo` で起動してください。開発用に別途ビルドする
 場合は、導入済みの Apple SDK 26 以降と Swift コンパイラで上記のスクリプトを使います。
 生成には macOS 26 以降で Apple Intelligence と端末内モデルが利用可能である必要があります。

@@ -174,11 +174,11 @@ examples stay labelled synthetic.
 Click outside the panel, press Escape in the list, or use Hide to dismiss it;
 the app stays resident. Right-click the icon for Open and Quit (the standard
 tray menu on Linux). `--window` opens an ordinary preview window instead; closing
-the last preview window exits unless a switch is in flight (see below). If tray
+the last preview window exits unless a switch is in flight (see [Explicit global account switch](ACCOUNTS.md#explicit-global-account-switch)). If tray
 creation fails, the app opens that preview. The shell's locale override and
 the System, Light and Dark selection apply to the current launch. The macOS
 menu-bar app saves the window background and menu-bar quota preferences.
-The collection choice described below is saved separately. No login item is installed.
+The collection choice described in [CLI connection and collection](ACCOUNTS.md#cli-connection-and-collection) is saved separately. No login item is installed.
 
 To open the existing menu-bar panel from the keyboard, launch with
 `--shortcut 'CmdOrCtrl+Shift+Space'` or another free combination. The shortcut

@@ -26,7 +26,7 @@ subset (build, vet and `go test ./...`) on darwin/arm64 and linux/arm64
 [ROADMAP.md](ROADMAP.md) routes to per-step admission decisions; the workflow steps
 own their environment constraints.
 
-The [Desktop app](../desktop/README.md) is a separate
+The [Desktop app](../desktop/BUILD.md#development-and-preview-windows) is a separate
 Go module. Root Go package tests, vet and build do not cover that module; the
 darwin/arm64 platform job builds, vets and tests it (§ Check retention and CI
 admission), and its documented checks run locally in addition when changing it. Headless UI tests and PNG renders
@@ -297,7 +297,7 @@ not observed.
 **arm64 platform jobs.** `platforms.yml`, called from `ci.yml` beside `check.yml`,
 runs build, vet and `go test ./...` on `macos-latest` (darwin/arm64) and
 `ubuntu-24.04-arm` (linux/arm64). On darwin/arm64 the same job then builds, vets and
-tests the separate [Desktop module](../desktop/README.md) with `-mod=readonly`
+tests the separate [Desktop module](../desktop/BUILD.md#development-and-preview-windows) with `-mod=readonly`
 and runs the [Desktop release rehearsal](DISTRIBUTION-VERIFY.md#desktop-release-rehearsal),
 after the root test and before the security shim check. `release.yml` gates the tag on `check.yml` alone,
 so these jobs are not part of that workflow's gate; the release procedure requires

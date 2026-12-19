@@ -46,7 +46,7 @@ native acceptance checks.
    and name the issue and the affected surfaces. Capture the current result
    and the candidate with the same fixture, window size, language, text scale
    and backdrop. Record the revision and appearance alongside each capture.
-2. Use the offline render examples above to compare alignment and density.
+2. Use the offline render examples in [ACCOUNTS.md](ACCOUNTS.md#cli-connection-and-collection) to compare alignment and density.
    For materials, launch the unpackaged development binary without
    `--kae-binary` or `--window`, with temporary HOME and XDG roots.
    Use the shared Go caches for the build. Open Overview and Settings.
@@ -66,5 +66,5 @@ native acceptance checks.
    checks the theme's text and selection colors separately from compositing.
 4. Compare the captures against the stated issue and keep the smallest
    change that resolves it. Close the demo windows and quit the demo
-   menu-bar instance. Run the development checks above and the
+   menu-bar instance. Run the development checks in [BUILD.md](BUILD.md#development-and-preview-windows) and the
    [repository gate](../docs/VALIDATION.md#standard-suite) for code changes.

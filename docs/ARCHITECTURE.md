@@ -322,6 +322,13 @@ Adapters may implement optional capability interfaces, type-asserted by `cmd`
   on darwin only). The key is compared and never printed. `cmd` owns the probe, the
   restart and the app handling; [ADAPTERS.md](ADAPTERS.md) § Resident processes owns
   what the codex adapter declares.
+- `OtherLoginsHolder` (`HoldsOtherLogins(payload) bool`) declares a tool whose
+  credential payload can carry a second saved login beside the one it names (codex's
+  `other_sessions`). A switch asks it of the saved payload it would apply and of the
+  live payload it would replace, a bind of the saved payload and of the store it would
+  write (`cmd`'s `holdsOtherLogins` and `refuseStoreOtherLogins`), and each refuses
+  before its backup and first write; a capture refuses and each recapture declines the live payload. The payload's
+  contents are never printed.
 - `OwnerComparer` declares a tool whose credential payload names its own owner
   (claude, codex), so a recapture can be attributed from the credential itself,
   without or beside an identity-only artifact. It is separate

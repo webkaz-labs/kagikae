@@ -319,6 +319,43 @@ matches.
   § Harvesting before a write or a delete), and the snapshot stays the copy that
   recovery restores.
 
+  **Codex refuses a login that holds more than one.** A codex login whose `auth.json`
+  (or keychain item) carries `other_sessions`, the second saved login of codex's
+  `chatgpt_account_switching` feature, is not one account's login, and a whole-file
+  switch would move the other account's refresh token away or in. `kae use` and its
+  `--dry-run`, and `kae run -s`, therefore check the saved login they would apply
+  and then the live login they would replace, and refuse with exit `10` before the
+  backup and the first write; the message names which of the two holds it. Only a tool
+  whose adapter can hold such a login is read, and only its credential artifact.
+  `kae use -i`, `kae run -i` and `kae pin` write the saved login into a store of
+  their own and refuse the same way, before they write, when the saved login holds one,
+  and also when the store they would write already does. A profile bind checks every
+  tool before it writes the first, so a refused profile binds nothing; `--dry-run` of
+  `kae use -i` and `kae pin` does not predict this refusal. An empty `other_sessions`
+  is no second login. A profile (or bare `kae use`, `--auto`) that holds such a codex
+  fails whole with nothing written, as for any other refusal of a saved login; it is not
+  dropped like a tool unsupported as a whole (§ Exit Codes), because the login at fault
+  is one the user can change, as with a Codex store setting. `kae rollback` restores a
+  recorded backup as it is and is not refused. The refusal comes after the wait for
+  Codex turns, as the refusals of a saved login do. `kae run --shared-config` refuses
+  such a login in the private home or the saved login with its existing exits.
+
+  The remedy depends on the side that holds the login. A saved login is replaced by
+  logging in again: `kae add codex <account>`. A live login needs a sign-out in Codex,
+  which revokes every saved login, including the one kae saved for the current account,
+  and then `kae add codex <account>` for each account again. A store is signed out
+  inside itself, with `CODEX_HOME=<store> codex logout` or in the bound directory
+  ([ADAPTERS.md](ADAPTERS.md) § Live auth locations says why no narrower step exists).
+
+  The same login is never filed as an account. `kae add` refuses it with exit `10` and
+  writes no snapshot: with a login flow the refusal follows the flow, so the backup and
+  the new codex login already exist, and without `--restore` that new login stays
+  current; `--restore` puts the previous login back. Both recaptures, the switch-away
+  one and the one after `kae run -s`, decline it as they decline a mixed login: the
+  live login stays in the backup and the account's snapshot is left unchanged. A switch
+  refuses before its recaptures, so the switch-away one meets such a login only when it
+  appeared after that check; the switch target's recapture skips it.
+
   Before overwriting the live store, a shared switch **recaptures the
   currently-active account** (claude: only while the global item is live, above)
   when its live credential diverges from its snapshot
@@ -6434,7 +6471,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `7` | `not_found` | account / profile / backup not found, or the directory is not bound (`unpin`, `pin <tool> <account>`) |
 | `8` | `permission` | file permission or access error |
 | `9` | `secret_store` | secret backend unavailable |
-| `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, open Claude conversations may stop after a `kae use` or a `kae run --resume` (no `--force`), an account remove/rename would hit the active account (no `--force`) or overwrite an existing one, or `kae app` met a login made inside the app, an open app it would delete, or a codex command typed inside such an app (§ kae app Semantics) |
+| `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, a codex switch, bind or capture met a live or saved login, or a bound store, with `other_sessions` (§ kae use Semantics), another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, open Claude conversations may stop after a `kae use` or a `kae run --resume` (no `--force`), an account remove/rename would hit the active account (no `--force`) or overwrite an existing one, or `kae app` met a login made inside the app, an open app it would delete, or a codex command typed inside such an app (§ kae app Semantics) |
 | `11` | `auth_unchanged` | the login flow left auth unchanged, or the official Claude global sign-in failed and the live credential passed the capture checks. Neither case captures a new snapshot. |
 | `64` | `usage` | usage / flag error |
 | `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |

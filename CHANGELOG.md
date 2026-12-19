@@ -15,6 +15,20 @@
 - `kae doctor` and a copilot switch warn when copilot may keep its token in plain
   text, which a switch does not move; the exit code is unchanged
   ([ADAPTERS.md](docs/ADAPTERS.md) § Plain-text token store).
+- `kae use` (and its `--dry-run`), `kae run -s`, `kae use -i`, `kae run -i`,
+  `kae pin` and the profile forms of these refuse a codex login whose `auth.json`
+  carries `other_sessions`, the second saved login of codex's
+  `chatgpt_account_switching` feature, with exit `10` (`unsafe_refused`) before a
+  backup or a write. They check the saved login they would apply, the live login they
+  would replace and, for a bind, the store they would write; a profile that holds such
+  a codex fails whole, with nothing written, also for a profile bind. `kae run
+  --shared-config` refuses such a login too. The remedy depends on the side: log in
+  again for a saved login, sign out in Codex for the live one (which revokes every
+  saved login), sign out inside the store for a bound store
+  ([CLI.md](docs/CLI.md) § kae use Semantics). `kae add` refuses to capture such a
+  login with exit `10`, after its login flow when it ran one (without `--restore` the
+  new login stays current), and the recaptures decline it into the backup.
+  `kae rollback` and a saved backup are not refused.
 - OpenCode switching is stopped for now: OpenCode 2.5.1 moved its credentials from
   `auth.json` into a database kae has not verified, so `kae use`, `kae add`,
   `kae relogin` and `kae run -s` refuse opencode with exit `5` (`unsupported`).

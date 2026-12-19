@@ -2587,14 +2587,11 @@ Alongside the slices:
 
 ## Hardening backlog — daily-use robustness
 
-- **Codex's whole-file switch carries `auth.json`'s `other_sessions`** (recorded 2026-12-19).
-  Codex's `chatgpt_account_switching` feature (off by default in the CLI; unverified
-  whether the ChatGPT app enables it) lets `auth.json` hold a second saved login, which a
-  whole-file switch would move with the account while login copies already refuse it
-  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies; the first row of
-  [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions for codex). Done when
-  the switch path refuses or warns on `other_sessions`, or the reason it does not is
-  recorded.
+- **Whether the ChatGPT and Codex apps enable `chatgpt_account_switching`** (recorded
+  2026-12-19). It is off by default in the CLI and unverified for the apps, and it
+  decides how often the `other_sessions` refusal fires
+  ([ADAPTERS.md](ADAPTERS.md) § Live auth locations). Done when it is read on each app
+  and recorded there.
 
 - **A test that forgets to install a runner must fail before it reaches a credential
   program** (recorded 2026-08-09, closed for `internal/cmd` in v0.18.1).

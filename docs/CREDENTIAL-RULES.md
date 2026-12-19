@@ -510,7 +510,7 @@ seam whose consequences invert. `dirIdentityConfirms` and `liveLoginMatchesBacku
 decline to *overwrite* or *delete*, so refusing keeps what exists. The two recaptures
 (`kae use`'s switch-away and `kae run -s`'s post-child pass, which copies codex alone, through
 `keepSnapshotIdentity`, `liveOwnerDiffers`, `recaptureWouldDowngrade` and
-`credentialConflicted`) decline
+`credentialConflicted`, and `holdsOtherLogins`) decline
 to *preserve*, and their caller then overwrites
 the live store — so refusing **destroys** the copy unless a backup holds it. `kae use`
 gets that for free (`createBackup` runs before its recapture), and a claude switch by
@@ -525,6 +525,10 @@ second instance actually was, so a rule keyed on "new" would have read as not ap
 `kae rollback` must not target it (`latestRestorable`). Ported without re-asking the
 question, this shipped the logout twice in one branch — once on attribution, once on
 ordering.
+**A login that holds other saved logins is kept and never adopted either.** A codex
+`auth.json` with `other_sessions` ([ADAPTERS.md](ADAPTERS.md) § Live auth locations) is
+declined by the recaptures like a mixed login and refused by `kae add`, and a switch or
+a bind refuses it on either side ([CLI.md](CLI.md) § kae use Semantics).
 **A login that mixes two accounts is kept and never adopted.** A codex login whose
 conflict verdict is a Conflict ([ADAPTERS.md](ADAPTERS.md) § Resident processes) holds
 one account's tokens under another's account id, so no account owns it whole: filing it

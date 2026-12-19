@@ -527,10 +527,18 @@ live in `~/.codex/auth.json` or in the OS credential store, selected by
 (tokens, account id, last refresh), so unlike `~/.claude.json` it may be
 swapped as a whole file. Codex's under-development `chatgpt_account_switching`
 feature (off by default) lets that file also hold a second saved login under
-`other_sessions`; kae's whole-file switch does not model it, so a whole-file switch is only known to be
-safe while the feature is off ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour
-Assumptions). Login copies already refuse `other_sessions`
-([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies).
+`other_sessions`. kae's whole-file switch does not model it, so a switch or a bind
+refuses (exit `10`) when the live file it would replace, the store it would write or
+the saved login it would apply carries `other_sessions`
+([CLI.md](CLI.md) § kae use Semantics). Codex reads the exact name, so kae asks for
+no other spelling. Codex has no command that removes one saved login: at
+`rust-v0.179.0` its app-server offers `accountSession/add`, `list` and `switch` only,
+and `codex logout` deletes the store and revokes every saved login, `other_sessions`
+included, so that is the only remedy kae names. A whole-file swap is
+only known to be safe while the feature is off ([VALIDATION.md](VALIDATION.md) §
+Upstream Behaviour Assumptions). Login copies refuse it too
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies). An empty value (`null`,
+`[]`, `{}` or `""`) is no second login.
 
 Global shared switching never sets or changes `CODEX_HOME`. If it is already set in the
 environment, the adapter uses it as the live base path.

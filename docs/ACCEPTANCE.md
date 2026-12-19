@@ -7215,13 +7215,29 @@ are excluded by design, and agy, cursor and OpenCode are not fingerprinted
 because switching is stopped or out of scope. `mise run naming-agreement`
 matched all seven cases.
 
-### Operator session acceptance (to be filled by the operator session)
+### Operator session acceptance
 
-Not yet run. This subsection records, once the operator session has run them,
-the § Real-Machine Acceptance results of this candidate and the observations
-(stopped opencode and agy exit `5`, the codex `other_sessions` refusal exit
-`10`, the Copilot plain-text warning, `install.sh --with-app`). No result is
-recorded until then.
+Observed 2026-12-20 on the operator's Mac (macOS 27.3, kae v0.26.0 CLI with the
+Desktop app built from `9d8a82bc`), with the live accounts, read-only:
+
+- `kae ls` and `kae doctor` exit `0`; `kae doctor` reports only the
+  `unsupported` warnings for opencode and agy, with no `upstream_version`
+  warning for them.
+- The Desktop panel shows the same accounts and percentages as `kae ls`
+  (claude 3, codex 2, copilot 1) and no cursor row.
+- With the Desktop app collecting, `kae quota watch` alone exits `4` with
+  `lock_busy`, as designed.
+- Manual refresh and the scheduled tick: the record age went from six minutes
+  to the latest reading, and `kae quota history --json` holds a managed SDK
+  observation every ten minutes, with a gap only across a reboot.
+- Closing and reopening the panel keeps the readings. An account's details show
+  the weekly forecast matching `kae ls` (about 10h20m to the limit) and the
+  history chart with its period and cumulative/pace toggles.
+
+Not run in this pass: an account switch, a relogin, session adoption after a
+switch, the previous-period comparison, the stopped-tool and `other_sessions`
+refusals on live stores (covered by tests and the smoke), and
+`install.sh --with-app` (no release publishes the app ZIP yet).
 
 ## v0.26.0 candidate
 

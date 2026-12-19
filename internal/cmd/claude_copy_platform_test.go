@@ -8,6 +8,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -192,6 +194,72 @@ func TestRunSharedClaudeCopyMarksATemporaryRun(t *testing.T) {
 		}
 		if reason != constants.ClaudeLaunchReasonStartUnverified {
 			t.Errorf("a Claude started during the run gives reason %q, want %s", reason, constants.ClaudeLaunchReasonStartUnverified)
+		}
+	})
+}
+
+// A copying claude run -s started in a bound directory takes that directory's
+// CLAUDE_CONFIG_DIR and CLAUDE_SECURESTORAGE_CONFIG_DIR out of the child's
+// environment, so the child reads the global login the run copies in, and its
+// KAE_CLAUDE_RUN_ACCOUNT scope matches the environment the child gets.
+func TestRunSharedClaudeCopyTakesTheBindingsVariablesOut(t *testing.T) {
+	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+		f := newRunClaudeFixture(t, env) // no managed login
+		app := f.app
+		// The binding's mise fragment exported these into the caller's shell, which
+		// kae and the child inherit.
+		exported := map[string]string{
+			isolationEnvVar(constants.ToolClaude):  app.Paths.SharedDir("0123456789abcdef", constants.ToolClaude),
+			credentialEnvVar(constants.ToolClaude): app.Paths.CredStoreDir(constants.ToolClaude, "main"),
+		}
+		for key, dir := range exported {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv(key, dir)
+		}
+		getenv, lookup := app.Env.Getenv, app.Env.LookupEnv
+		app.Env.Getenv = func(key string) string {
+			if value, ok := exported[key]; ok {
+				return value
+			}
+			return getenv(key)
+		}
+		app.Env.LookupEnv = func(key string) (string, bool) {
+			if value, ok := exported[key]; ok {
+				return value, true
+			}
+			return lookup(key)
+		}
+		var child []string
+		saved := runner.RunInteractive
+		t.Cleanup(func() { runner.RunInteractive = saved })
+		runner.RunInteractive = func(_ context.Context, req runner.Request) (int, error) {
+			child = req.Env
+			return 0, nil
+		}
+		code, out, stderr := captureBoth(t, func() int {
+			return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolClaude, "main", []string{"claude"})
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if child == nil {
+			t.Fatal("the child did not start")
+		}
+		childGetenv := func(key string) string {
+			for _, entry := range child {
+				if name, value, ok := strings.Cut(entry, "="); ok && name == key {
+					return value
+				}
+			}
+			return ""
+		}
+		for key := range exported {
+			if v := childGetenv(key); v != "" {
+				t.Errorf("the child's %s = %q, want it unset", key, v)
+			}
+		}
+		if account := claudeRunChild(childGetenv); account != "main" {
+			t.Errorf("the child's %s = %q does not match its environment", constants.EnvKaeClaudeRunAccount, childGetenv(constants.EnvKaeClaudeRunAccount))
 		}
 	})
 }

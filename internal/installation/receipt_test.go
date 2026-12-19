@@ -604,6 +604,42 @@ func TestPathModeLockRefusesAReplacedDirectory(t *testing.T) {
 	}
 }
 
+// Contract: release leaves a lock directory someone else removed and made again
+// at the same path. On ext4 the new directory takes the freed inode number, so
+// only holding the created directory open keeps its identity distinct; other
+// file systems pass without that.
+func TestPathModeLockReleaseKeepsARecreatedLock(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(base, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := pathDestinationParent(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := acquireInParent(parent, "kae")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := filepath.Join(bin, ".kae.kae-install-lock")
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(lockPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("release = %v; want a refusal", err)
+	}
+	if _, err := os.Lstat(lockPath); err != nil {
+		t.Fatalf("the recreated lock was removed: %v", err)
+	}
+}
+
 // Contract: plain install reaches its source checks in a 0300 destination
 // directory, while a stable placement, which holds the directory open,
 // refuses it before writing anything.

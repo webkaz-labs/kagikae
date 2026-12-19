@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
@@ -249,22 +250,16 @@ func acquireClaudeConfigLock(ctx context.Context, target string) (release func()
 	case err != nil:
 		return nil, false, err
 	}
-	opened, err := os.Open(path)
+	made, err := lock.HoldMadeDir(path)
 	if err != nil {
 		_ = os.Remove(path)
-		return nil, false, err
-	}
-	made, err := opened.Stat()
-	if err != nil {
-		_ = os.Remove(path)
-		_ = opened.Close()
 		return nil, false, err
 	}
 	return func() {
-		if current, err := os.Lstat(path); err == nil && os.SameFile(made, current) {
+		if same, err := made.StillAtPath(); err == nil && same {
 			_ = os.Remove(path)
 		}
-		_ = opened.Close()
+		made.Close()
 	}, true, nil
 }
 

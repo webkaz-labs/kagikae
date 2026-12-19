@@ -204,7 +204,7 @@ var afterPathLockCreated = func() {}
 // acquireInParent creates the lock directory in parent. Release removes it from
 // the same directory: through the open handle, or by path only while the path
 // still names the directory first reached and the lock directory this call
-// created. A path lock whose directory changed during creation is neither
+// created, which stays open until release so its inode cannot be reused. A path lock whose directory changed during creation is neither
 // returned nor removed; it is left for explicit recovery.
 func acquireInParent(parent destinationParent, leaf string) (func() error, error) {
 	name := "." + leaf + ".kae-install-lock"
@@ -228,22 +228,24 @@ func acquireInParent(parent destinationParent, leaf string) (func() error, error
 	}
 	afterPathLockCreated()
 	path := filepath.Join(parent.dir, name)
-	created, err := os.Lstat(path)
+	created, err := lock.HoldMadeDir(path)
 	if err != nil {
 		return nil, err
 	}
 	if err := parent.unchanged(); err != nil {
+		created.Close()
 		return nil, err
 	}
 	return func() error {
+		defer created.Close()
 		if err := parent.unchanged(); err != nil {
 			return err
 		}
-		current, err := os.Lstat(path)
+		same, err := created.StillAtPath()
 		if err != nil {
 			return err
 		}
-		if !os.SameFile(created, current) {
+		if !same {
 			return ErrUnsafe
 		}
 		return os.Remove(path)

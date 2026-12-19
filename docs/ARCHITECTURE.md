@@ -891,6 +891,9 @@ source and backend-read error policy.
 
 ## Known Traps
 
+- Dev and inode identity (`os.SameFile`) is reliable only while the object is
+  held open: ext4 gives a freed inode number to the next directory made. Hold
+  the handle until removal (`lock.HoldMadeDir`).
 - JSON pointer patching validates the whole semantic document before applying a
   local patch that preserves the bytes outside the targeted member. Plain JSON
   is decoded strictly; JSONC is parsed once, then a standardized AST clone is

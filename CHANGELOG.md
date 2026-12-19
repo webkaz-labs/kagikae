@@ -14,8 +14,10 @@
   before it places the CLI, and any refusal installs nothing
   ([DISTRIBUTION-VERIFY.md](docs/DISTRIBUTION-VERIFY.md) § Desktop app through
   install.sh). The Desktop declaration's install task now clears the attribute too.
-  No release publishes the app ZIP yet, v0.27.0 included; until one does,
-  `--with-app` refuses before installing anything, the CLI included.
+  v0.27.0 is the first release that publishes the app ZIP (`kagikae-0.27.0.zip`,
+  ad-hoc signed, without a Developer ID or notarization) and the launcher archive
+  signed as the Packslip project `github.com/webkaz-labs/kagikae/desktop`
+  ([DISTRIBUTION-VERIFY.md](docs/DISTRIBUTION-VERIFY.md) § Desktop release publication).
 - agy switching is stopped for now: agy 1.5.x mirrors and heals its token between
   the keychain item and a fallback file, so a keychain-only switch can be reverted
   from a stale file. `kae use`, `kae add`, `kae relogin` and `kae run -s` refuse agy

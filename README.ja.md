@@ -62,7 +62,9 @@ Go からビルドする場合は `go install github.com/webkaz-labs/kagikae@lat
 （実行ファイル名は `kagikae` になるので、`kae` のエイリアスなどを用意してください）。
 
 CLI と[メニューバーのアプリ](#メニューバーのアプリmacos)は、macOS でソースから導入します（mise と macOS SDK が必要です）。
-公開リリースで導入できるのは現在 CLI だけです。
+v0.27.0 からはリリースにアドホック署名のアプリの ZIP も含まれますが、その導入手順は
+[残りの受け入れ確認](docs/ROADMAP.md#desktop-delivery-order)を終えてからここに載せます。
+ソースからの導入は次のとおりです。
 
 ```bash
 git clone https://github.com/webkaz-labs/kagikae.git && cd kagikae && mise run install

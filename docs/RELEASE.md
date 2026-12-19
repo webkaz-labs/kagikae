@@ -22,12 +22,14 @@ the remedy for each side). Cursor CLI and Grok Build are out of scope: the
 Desktop app no longer shows cursor, and the `cursor-agent` adapter stays
 unmaintained ([PRODUCT.md](PRODUCT.md) § Tool Tiers). `kae doctor` and a Copilot
 switch warn when Copilot may keep its token in plain text, which a switch does
-not move; the exit code is unchanged. `scripts/install.sh --with-app` installs
-the Desktop app on macOS (Apple Silicon) from a release whose `checksums.txt`
-lists `kagikae-X.Y.Z.zip` ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md) §
-Desktop app through install.sh); no release publishes that ZIP yet, v0.27.0
-included, so until one does `--with-app` refuses before installing anything, the
-CLI included. State and JSON reports need no migration. Candidate assessment:
+not move; the exit code is unchanged. v0.27.0 is the first release that
+publishes the Desktop app: the ad-hoc signed `kagikae-0.27.0.zip` (no
+Developer ID, no notarization), listed in the attested `checksums.txt`, and its
+mise launcher archive, signed as the Packslip project
+`github.com/webkaz-labs/kagikae/desktop` ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md)
+§ Desktop release publication). `scripts/install.sh --with-app` installs the app
+on macOS (Apple Silicon) from that ZIP (§ Desktop app through install.sh). State
+and JSON reports need no migration. Candidate assessment:
 [ACCEPTANCE.md](ACCEPTANCE.md) § v0.27.0 candidate.
 
 ## Release procedure
@@ -38,10 +40,11 @@ Releases are cut by pushing a `vX.Y.Z` tag; GitHub Actions
 to build, archive, checksum, and publish. Do **not** create the GitHub release
 by hand — the tag does it.
 
-The tagged release distributes the CLI. On macOS, `mise run install` from a
-checkout builds the Desktop app with a matching CLI. The
-[Desktop delivery order](ROADMAP.md#desktop-delivery-order) tracks public app
-packaging and the combined installation path.
+The tagged release distributes the CLI and, from v0.27.0, the ad-hoc signed
+Desktop app for Apple Silicon. On macOS, `mise run install` from a checkout
+builds the Desktop app with a matching CLI. The
+[Desktop delivery order](ROADMAP.md#desktop-delivery-order) tracks the
+acceptance that remains before the README documents the public app install.
 
 1. Bump `toolVersion` in `internal/cmd/cmd.go` to the new `vX.Y.Z` (the binary's
    reported version is hardcoded, not injected; it must match the tag), the
@@ -65,16 +68,25 @@ packaging and the combined installation path.
 4. Tag and push: `git tag -a vX.Y.Z -m "kae vX.Y.Z — <summary>"` then
    `git push origin vX.Y.Z`. The release workflow gates on the same `check.yml`
    CI runs — a **subset** of `mise run check`, and that workflow's own steps are
-   the copy of it to read — then GoReleaser builds darwin/arm64 and linux ×
-   amd64/arm64 (`kae_<version>_<os>_<arch>.tar.gz` + `checksums.txt`), creates the release
-   with a grouped changelog, and attests the archives named by the release
-   checksum manifest. A separate `packslip` job then downloads these published
-   assets for the exact tag and source commit, verifies their provenance and
-   signs their release/v1 metadata with the Packslip 1.11.5 Action. The workflow
+   the copy of it to read — then a `desktop` job on an Apple Silicon runner
+   builds the ad-hoc signed app around a signed darwin/arm64 CLI, and
+   GoReleaser builds darwin/arm64 and linux × amd64/arm64
+   (`kae_<version>_<os>_<arch>.tar.gz` + `checksums.txt`), with that signed
+   CLI as the darwin/arm64 executable and the app ZIP and launcher archive as
+   extra release files listed in `checksums.txt`
+   ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md) § Desktop release
+   publication). It creates the release with a grouped changelog, and the job
+   attests every file the release checksum manifest names. A separate
+   `packslip` job then downloads the published CLI archives for the exact tag
+   and source commit, verifies their provenance and signs their release/v1
+   metadata with the Packslip 1.11.5 Action; the `packslip-desktop` job signs
+   the launcher archive the same way, with the same Action pin, as
+   `packslip.desktop.sigstore.json`. The workflow
    owns the full Action commit pin, and that Action checks the CLI archive it
    downloads against the digest map in the pinned commit, so the pin also fixes
-   the signing CLI. The signer stays an exact pin and changes only in its own
-   commit and release, together with the fixture's signing CLI
+   the signing CLI. The signer stays an exact pin, the same in both signing
+   steps, and changes only in its own commit and release, together with the
+   fixture's signing CLI
    (`signerPackslip` in `scripts/packslipverify`) and the version, digest and
    source commit in `check.yml`'s `Signing test` step. Linux archives are signed as
    `gnu`: Packslip 1.4.0 and later omit `libc` for a static Linux build, which
@@ -84,9 +96,10 @@ packaging and the combined installation path.
    statement whose `libc` differs. The workflow runs only on a tag and has no
    dry run, so a new signer first runs on the next release. Before that, run the
    fixture smoke and `PACKSLIP_BIN=/absolute/packslip go test -count=1 -run
-   TestSignerCLIStatesSpecLibc ./scripts/releaseverify` with the new signer's
-   CLI: it signs static archives with the Action inputs read from the workflow
-   and checks the statement against the verifier's spec. CI also runs that test
+   '^TestSignerCLI' ./scripts/releaseverify` with the new signer's CLI: it signs
+   static archives and a Desktop launcher archive with the Action inputs read
+   from the workflow and checks each statement against the verifier's spec. CI
+   also runs those tests
    on linux/amd64 with the current signer, fetched by digest and verified with
    `gh attestation verify` under the pinned Action's provenance policy, so a pull request that bumps the signer runs it with
    the new CLI there. Results are recorded
@@ -96,9 +109,9 @@ packaging and the combined installation path.
    `archiveMembers` in `scripts/releaseverify` in the same commit. When it
    touches the build flags or `scripts/release-completions.sh`, or adds a member
    that is neither a checkout file nor a completion, change
-   `scripts/desktop-rehearsal.sh` in the same commit too, so the
+   `scripts/desktop-rehearsal.sh` in the same commit too: the
    [Desktop release rehearsal](DISTRIBUTION-VERIFY.md#desktop-release-rehearsal)
-   still builds the published shape.
+   builds the darwin/arm64 CLI a release publishes.
 5. Run `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify -- vX.Y.Z` from the
    repository root (the zero-age consumer is the standard post-publication
    check; see below), alone while no other task edits the checkout. It downloads
@@ -127,7 +140,11 @@ packaging and the combined installation path.
    is not tested by this command. JSON `status` is `success`, `failed`, or
    `unavailable`. Success exits zero; the other statuses exit nonzero through
    `go run`, so use the JSON status to distinguish them. A missing prerequisite
-   is not a passing check.
+   is not a passing check. From v0.27.0 it also verifies the Desktop app ZIP,
+   the launcher archive and its signature, and on Apple Silicon macOS pairs the
+   ZIP with the darwin/arm64 archive
+   ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md) § Desktop release
+   publication).
 
 Without `KAE_RELEASE_VERIFY_FRESH=1`, the consumer retains mise's default
 release-age policy; either way it requests an exact version. mise 2026.9.10 and
@@ -149,7 +166,9 @@ default-policy pass.
 
 If archives exist but the Packslip job fails, the release is incomplete. Retry
 only the failed signing job against the same published bytes, then rerun the
-consumer verification. `scripts/releaseverify` accepts an existing bundle only
+consumer verification. The same holds for the `packslip-desktop` job; its retry
+reads the `desktop-release` workflow artifact, so retry it while that artifact
+is retained. `scripts/releaseverify` accepts an existing bundle only
 after verifying it against those bytes and refuses conflicting metadata; its
 upload retries are bounded and do not use `--clobber`. A rerun uses the tag's
 own workflow, so when a signer change is what fails, revert that commit's

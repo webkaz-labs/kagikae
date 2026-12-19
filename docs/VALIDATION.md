@@ -269,10 +269,10 @@ The signing test's admission is also for detection. Its `Signing test` step fetc
 the release signer's linux-x64 archive, checks the sha256 recorded in the step, verifies
 its build provenance under the policy the pinned Packslip Action's installer applies
 (repository, source ref, source and signer digest, signer workflow, no self-hosted
-runner; three tries 10 s apart), runs `TestSignerCLIStatesSpecLibc` with it without
-`GH_TOKEN`, and fails unless that test's log line reports a pass, so a renamed or
-skipped test fails the step. `TestCheckWorkflowSignsWithReleaseSigner` fails when the
-step's version differs from `signerPackslip`, when its environment or keys differ
+runner; three tries 10 s apart), runs `TestSignerCLIStatesSpecLibc` and
+`TestSignerCLISignsDesktopLauncher` with it without `GH_TOKEN`, and fails unless each
+test's log line reports a pass, so a renamed or skipped test fails the step.
+`TestCheckWorkflowSignsWithReleaseSigner` fails when the step's version differs from `signerPackslip`, when its environment or keys differ
 from the expected set, or when any non-comment line of its `run:` block differs from
 the expected list; it does not check that the recorded digest and source commit are
 the Action's, which a reviewer compares with `action/release.json` at the pin.
@@ -557,7 +557,9 @@ with the workflow's artifacts, manifest, project, bin, resources and attest
 inputs, using key signing in place of OIDC, and requires the verifier's spec to
 accept the statement. The always-on `TestReleaseWorkflowMatchesVerifier` fails
 when the workflow sets any other input, so an input the signing test does not
-reproduce cannot be added silently. The signing test's control signs without
+reproduce cannot be added silently. `TestSignerCLISignsDesktopLauncher` does
+the same for the Desktop launcher step, whose inputs
+`TestReleaseWorkflowSignsDesktopLauncher` pins. The signing test's control signs without
 the manifest: from Packslip 1.4.0 the statement must then fail on `libc`. On
 2026-10-05 the signing test passed with Packslip 1.6.0 (the control lost
 `libc`) and with 1.1.1, the rollback signer, whose statement keeps `gnu` either

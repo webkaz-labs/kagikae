@@ -63,7 +63,9 @@ From source with Go: `go install github.com/webkaz-labs/kagikae@latest` (the bin
 is named `kagikae`; alias it to `kae`).
 
 CLI and [menu-bar app](#menu-bar-app-macos) (macOS, from source; needs mise and the
-macOS SDK). Published releases currently provide the CLI only:
+macOS SDK). From v0.27.0 a release also carries an ad-hoc signed app ZIP; its
+install steps join this section once the
+[remaining acceptance](docs/ROADMAP.md#desktop-delivery-order) passes. From source:
 
 ```bash
 git clone https://github.com/webkaz-labs/kagikae.git && cd kagikae && mise run install

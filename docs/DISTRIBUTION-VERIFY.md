@@ -17,7 +17,10 @@ The workflow identity must exactly match that repository, workflow and tag, with
 GitHub's OIDC issuer. Each artifact supplies `name`, `os`, `arch`, optional `libc`,
 `binary` and the exact `members` array. Names are explicit; no archive naming
 convention is inferred. `resources` lists exact completion maps with `kind`,
-`shell` and `archive`. Use an empty array when none are expected.
+`shell` and `archive`. Use an empty array when none are expected. The optional
+`manifest_extras` names the other assets the release's `checksums.txt` lists,
+such as an app ZIP; the manifest must then list exactly the artifacts and
+those, and the engine does not read the extras' bytes.
 
 For example, a product's artifact can be:
 
@@ -359,9 +362,8 @@ Before unpacking, mise checks the signature against the repository, then the
 signed project and version, and the archive's digest and size
 ([mise backend](https://packslip.dev/docs/mise/)). The signed archive then
 authenticates the launcher, the launcher pins the declaration, and the
-declaration pins the ZIP and the CLI. The release workflow does not produce,
-sign or publish this archive yet; [ROADMAP](ROADMAP.md#desktop-delivery-order)
-tracks it.
+declaration pins the ZIP and the CLI. From v0.27.0 the release workflow
+publishes and signs this archive ([Desktop release publication](#desktop-release-publication)).
 
 `TestDesktopLauncherFromDeclarationResult` checks the two entries, their
 modes, the pinned digest and identical bytes from two runs.
@@ -406,8 +408,10 @@ the CLI specification refuses the Desktop statement.
 checks the arguments and the private copies. It also checks that a missing
 packslip, a linked bundle, a refused signature, a statement of the CLI project
 or an accepted foreign identity fails. These statements are built by the
-test, not signed by Packslip; a real signature over the launcher has not been
-verified.
+test. `TestSignerCLISignsDesktopLauncher`
+([Desktop release publication](#desktop-release-publication)) has a real
+Packslip CLI sign a launcher archive with a key; a signature by the release
+workflow's identity exists only after a tag.
 
 ### Desktop app through install.sh
 
@@ -485,13 +489,92 @@ child. The built CLI runs only under an empty HOME and XDG roots there,
 `XDG_RUNTIME_DIR` included. It makes no tag or
 upload, uses no credential, installs nothing, does not notarize and does not
 sign the launcher. The darwin/arm64 platform job runs it under the security
-shim.
+shim, and the release workflow's `desktop` job runs it to build what a release
+publishes ([Desktop release publication](#desktop-release-publication)).
 
 A pass shows that the release-shaped build composes with the staging commands
 on real bytes; the synthetic bundles of `TestDesktop*` cover their refusals.
 The archive's times differ between runs, so its digest is not reproducible.
-GoReleaser does not build this archive, so a pass does not compare with the
-published one.
+GoReleaser packs the published archive itself, so that digest differs too; in
+a release, GoReleaser's build hook packs the rehearsal's signed CLI into it.
+
+### Desktop release publication
+
+From v0.27.0 a tag's release publishes the Desktop app beside the CLI. The
+release workflow's `desktop` job runs after the shared check on an Apple
+Silicon `macos-latest` runner. It runs the
+[Desktop release rehearsal](#desktop-release-rehearsal) unchanged: one ad-hoc
+signed CLI (no Developer ID, no notarization), the app around those bytes, then
+`--desktop-stage`, whose ditto round trip and pairing check gate the ZIP,
+`--desktop-declaration` and `--desktop-launcher`. It uploads the signed CLI,
+`kagikae-X.Y.Z.zip`, `kagikae-desktop_X.Y.Z_darwin_arm64.tar.gz` and the
+stage, declaration and launcher results as the workflow artifact
+`desktop-release`.
+
+The `release` job needs that job and names the artifact's directory to
+GoReleaser as `KAE_DESKTOP_RELEASE`. GoReleaser's post-build hook
+`scripts/release-desktop-cli.sh` acts on the darwin/arm64 build only. It
+requires the stage and launcher results to be successful results for the tag's
+version that name the same CLI and ZIP, and the CLI, ZIP and launcher files to
+be regular files with the digests the results record. It then puts that CLI,
+mode 0755, in place of GoReleaser's own darwin/arm64 build, so the published
+`kae_X.Y.Z_darwin_arm64.tar.gz` holds the executable the app bundles.
+`checksum.extra_files` and `release.extra_files` add the ZIP and the
+launcher archive: the one `checksums.txt` the job attests lists the CLI
+archives, `kagikae-X.Y.Z.zip` and the launcher archive, so the attestation
+covers all of them and `install.sh --with-app` finds the ZIP's entry. A release
+without `KAE_DESKTOP_RELEASE` fails in the hook before any archive is made; a
+`--snapshot` run without it keeps GoReleaser's build and adds no Desktop file.
+
+The `packslip-desktop` job, beside the CLI's `packslip` job, signs the
+published launcher archive as the separate project of
+[Desktop launcher](#desktop-launcher):
+
+- `go run ./scripts/releaseverify --packslip-desktop-prepare TAG COMMIT DIR LAUNCHER_RESULT`
+  downloads `checksums.txt` and the launcher archive into an empty DIR. It
+  accepts them only when the archive is byte for byte the one the launcher
+  result composes, the manifest lists exactly the CLI archives, the ZIP and
+  that archive, the manifest's ZIP digest is the one the declaration pins, and
+  `gh attestation verify` accepts the archive for the tag, commit and workflow.
+- The Packslip Action, at the CLI step's pin, signs that archive as the
+  project `github.com/webkaz-labs/kagikae/desktop` with the bin
+  `kagikae-desktop-install`, no resources and `attest: link`, and writes
+  `packslip.desktop.sigstore.json` without uploading it.
+- `--packslip-desktop-publish TAG COMMIT DIR LAUNCHER_RESULT BUNDLE` repeats
+  those checks, requires the bundle to be named
+  `packslip.desktop.sigstore.json` and to verify over the accepted archive
+  with the release's exact identity and the Desktop statement, then uploads it
+  under the CLI bundle's no-replace and retry rules
+  ([RELEASE.md](RELEASE.md#release-procedure) step 4).
+
+For v0.27.0 and later, `mise run release-verify -- vX.Y.Z` also downloads the
+ZIP, the launcher archive and its bundle into a private subdirectory. It
+requires the ZIP and the launcher archive to match the checksum manifest and to
+carry the release's source provenance, the launcher archive to equal the one
+composed from the manifest's ZIP digest and the published darwin/arm64 CLI, and
+the bundle to verify as the Desktop project while a prefix of the identity is
+refused. On Apple Silicon macOS it extracts the ZIP with `ditto` and runs the
+[pairing check](#desktop-app-pairing) against the published darwin/arm64
+archive; elsewhere its `desktop` field says that the pairing did not run. A
+success adds `desktop`, `desktop_zip_sha256`, `desktop_launcher_sha256` and
+`desktop_cli_sha256`. It does not run the launcher, install the app or check
+mise's name discovery for the `/desktop` project.
+
+`TestManifestExtrasEra`, `TestVerifyManifestDesktopEntries`,
+`TestPrepareDesktopPackslip`, `TestPublishDesktopPackslip` and
+`TestVerifyPublishedDesktop` cover these modes with stub runners, refusals
+included. `TestReleaseDesktopCLIHook` runs the hook over fixture files: it
+places the CLI for a release and a snapshot with inputs, leaves other targets
+and an input-less snapshot as built, and refuses a release without inputs,
+another version, an edited CLI, ZIP or launcher, results that disagree, a
+failed result and a linked file, keeping the build.
+`TestGoReleaserPublishesDesktopFiles` and
+`TestReleaseWorkflowSignsDesktopLauncher` tie the GoReleaser configuration
+and the workflow steps to these names and order.
+`TestSignerCLISignsDesktopLauncher` signs a composed launcher archive with a
+real Packslip CLI from `PACKSLIP_BIN`, using the workflow step's inputs and a
+key in place of OIDC, and requires the Desktop spec to accept the statement and
+the CLI spec to refuse it; CI's Signing test runs it with the release signer.
 
 ## Ownership
 

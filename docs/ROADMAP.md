@@ -997,13 +997,13 @@ signature carries no stable signing identity, so an update may be treated as a
 new app and reset its privacy permissions and keychain access; the permission
 acceptance below measures it.
 
-Open release-workflow work: the workflow does not yet build, sign or publish
-the app ZIP or the launcher archive. `install.sh --with-app` needs the ZIP's
-entry in `checksums.txt`, but GoReleaser builds and attests that file on
-ubuntu from the `kae` archives only, so adding the macOS-built ZIP changes an
-attested manifest. The release-workflow task must decide how, for example by
-building the app before GoReleaser or by publishing a separate attested digest
-file. The README gains the install steps once a release ships the ZIP and the
+From v0.27.0 the release workflow builds, publishes and signs the app ZIP
+and the launcher archive
+([Desktop release publication](DISTRIBUTION-VERIFY.md#desktop-release-publication)).
+A macOS job builds them before GoReleaser, which publishes that job's signed
+CLI as the darwin/arm64 executable and lists the ZIP and the launcher archive
+in the one attested `checksums.txt` that `install.sh --with-app` reads; there
+is no second digest file. The README gains the install steps once the
 permission acceptance below passes.
 
 In mise 2026.12.2, the Packslip backend extracts to its versioned tool directory
@@ -1016,13 +1016,12 @@ The [synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthe
 verified fresh installation, retry and upgrade with fixture checksums. Its
 follow-up found a synthetic combination that reads one fixed declaration file
 and places the app under `$HOME/Applications`. It also recovered from a refused
-CLI placement after a different app version had been installed. Sign the
-launcher archive as `packslip.desktop.sigstore.json` in the release workflow
-and check it locally with the
-[Desktop launcher signature verifier](DISTRIBUTION-VERIFY.md#desktop-launcher-signature)
-before publishing it beside the ZIP. Then confirm with actual mise under name
-discovery that `packslip:github.com/webkaz-labs/kagikae` still installs only
-the CLI and `/desktop` only the launcher, and that a foreign signer, project
+CLI placement after a different app version had been installed. The release
+workflow signs the launcher archive as `packslip.desktop.sigstore.json`, and
+the [Desktop launcher signature verifier](DISTRIBUTION-VERIFY.md#desktop-launcher-signature)
+can check it locally. After the first tag that publishes it, confirm with
+actual mise under name discovery that `packslip:github.com/webkaz-labs/kagikae`
+still installs only the CLI and `/desktop` only the launcher, and that a foreign signer, project
 or digest is refused. Confirm on a Mac with an existing global mise
 configuration that it still reads only that file. Verify the CLI against the release's signed digest. Confirm that statusline and renewal jobs keep working
 after a mise upgrade and prune. Accept settings and privacy permissions after

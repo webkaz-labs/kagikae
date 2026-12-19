@@ -84,8 +84,8 @@ packaging and the combined installation path.
    (`signerPackslip` in `scripts/packslipverify`) and the version, digest and
    source commit in `check.yml`'s `Signing test` step. Linux archives are signed as
    `gnu`: Packslip 1.4.0 and later omit `libc` for a static Linux build, which
-   would let musl hosts select it, while the README keeps musl outside the
-   Packslip selection. `--packslip-prepare` therefore writes the Action's
+   would let musl hosts select it, while [CLI.md](CLI.md#installation-and-updates)
+   § Installation and updates keeps musl outside the Packslip selection. `--packslip-prepare` therefore writes the Action's
    manifest from the verifier's spec, and `--packslip-publish` refuses a
    statement whose `libc` differs. The workflow runs only on a tag and has no
    dry run, so a new signer first runs on the next release. Before that, run the

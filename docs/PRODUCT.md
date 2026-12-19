@@ -223,8 +223,6 @@ shows the complete workflow from first launch.
 - A shared global switch (`kae use -s`, the default mode, or the corresponding
   Overview action) changes the upstream default for subsequent ordinary
   launches and the recorded global selection for subsequent managed launches.
-  A global
-  switch updates the upstream default used by ordinary clients.
   `kae run <tool> <account>` selects an account for that process tree. An active
   `kae pin` selects the account for its directory. A configured independent home
   follows its own scope.

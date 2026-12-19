@@ -27,17 +27,12 @@ Claude Code、Codex CLI、Antigravity、OpenCode、Cursor CLI、GitHub Copilot C
 | アカウント | 1 つのツールの保存済みのログイン。名前は自分で付けます（`claude main`、`codex side`）。`kae add` で登録します。 |
 | プロファイル | ツールごとに 1 つずつのアカウントの組で、まとめて切り替えます（`main` = `claude main` + `codex main`）。 |
 | `use` / `pin` / `run` | 3 つの範囲です。`use` はグローバル切替、`pin` は現在のディレクトリへの固定（[mise](https://mise.jdx.dev) を通じて適用）、`run` は 1 つのプロセスだけをアカウントで起動します。 |
-| 共有 / 独立 / ツリー | `-s`（既定）は設定やセッションを実ホームと共有し、ログインだけを切り替えます。`-i` は専用のホームを使います。`-t`（`pin`、Claude のみ）は、アカウントを替えてもディレクトリ以下で 1 つの専用ホームを保ちます。 |
-| 管理ログイン | Claude で、kae がアカウントごとに保つログインです。切替はログインを写さず、Claude をこのログインに向けます。`kae relogin claude <account>` で更新します。 |
+| 共有 / 独立環境 / ツリーモード | `-s`（既定）は設定やセッションを実ホームと共有し、ログインだけを切り替えます。`-i` は専用のホームを使います。`-t`（`pin`、Claude のみ）は、アカウントを替えてもディレクトリ以下で 1 つの専用ホームを保ちます。 |
+| 管理ログイン | Claude で、kae がアカウントごとに保つログインです。切替はログインを写さず、Claude をこのログインに向けます。`kae relogin claude <account>` で登録・更新します。 |
 
 用語の一覧は [docs/CONTEXT.md](docs/CONTEXT.md)（英語）にあります。
 
 ## インストール
-
-macOS ではリポジトリのルートで `mise run install` を実行すると、CLI を導入し、
-[メニューバーのアプリ](#メニューバーのアプリmacos)を起動します。
-CLI だけ入れる場合は `mise run install --cli-only` を実行してください。
-公開リリースで導入できるのは現在 CLI です。
 
 公開リリースから CLI だけを `~/.local/bin/kae` に配置する方法です。インストーラーは
 リリースのチェックサムを検証してからコピーします。
@@ -66,6 +61,15 @@ kae init
 Go からビルドする場合は `go install github.com/webkaz-labs/kagikae@latest` です
 （実行ファイル名は `kagikae` になるので、`kae` のエイリアスなどを用意してください）。
 
+CLI と[メニューバーのアプリ](#メニューバーのアプリmacos)は、macOS でソースから導入します（mise と macOS SDK が必要です）。
+公開リリースで導入できるのは現在 CLI だけです。
+
+```bash
+git clone https://github.com/webkaz-labs/kagikae.git && cd kagikae && mise run install
+```
+
+CLI だけ入れる場合は、そこで `mise run install --cli-only` を実行してください。
+
 ログインには対象ツールの公式 CLI が必要です。kae はそれらが作るログインを保存・復元します。
 更新、署名者の確認、対応プラットフォーム、mise での自動初期化や移行は
 [導入の詳細](docs/GUIDE.ja.md#導入の詳細)と[mise での導入・更新・移行](docs/GUIDE.ja.md#mise-での導入更新移行)を参照してください。
@@ -80,11 +84,14 @@ kae doctor                     # 環境と現在の認証を確認
 # アカウント名は省略でき、現在のログインの識別子から決めます
 kae add claude main            # 1 つ目のアカウントを名前を付けて登録
 kae add claude side            # 2 つ目のアカウントを登録
+# macOS の Claude: 切替が使う管理ログインをアカウントごとに登録
+kae relogin claude main
+kae relogin claude side
 
 # 登録済みアカウントをプロファイルにまとめる
 kae profile set main claude main
 kae profile set side claude side
-kae profile default main       # 自動フックが使う既定
+kae profile default main       # プロファイルを指定しないコマンドが使う既定（pin、use、mise フック）
 
 # いま切り替える（グローバル）
 kae use main                   # プロファイル main の全ツール（別名: kae u）
@@ -104,7 +111,7 @@ kae rollback                   # 直前の切替を戻す
 `kae profile set main codex main` でプロファイルに加えます。`--no-login` は、
 いまのログインが登録するアカウントのものだと確認してから使います。
 
-切替が影響するものと、戻し方です。
+切替の後に様子がおかしいときは、次を確認します。
 
 - Codex の管理デーモンと ChatGPT アプリは、前のアカウントを使い続けることがあります。
   `kae use` はそのデーモンを再起動し、アプリの再起動は確認してから行います
@@ -112,7 +119,6 @@ kae rollback                   # 直前の切替を戻す
 - `kae use --dry-run` で切替の予定を確認できます。`kae rollback` はグローバルの
   バックアップから戻します。`kae backup list` と `kae rollback --to <backup-id>` で
   別のバックアップを選べます（[CLI 仕様](docs/CLI.md#kae-rollback---json)）。
-  保全記録は別の復元経路です（[CLI 仕様](docs/CLI.md#kae-preservation-semantics)）。
 - ログインが期限切れになったら、`kae relogin <tool> <account> --dry-run` で
   対象のストアを確認します。Claude では `kae relogin claude <account>` がアカウントの
   管理ログインを更新します（[CLI 仕様](docs/CLI.md#kae-relogin-semantics)）。macOS では
@@ -138,8 +144,8 @@ claude と codex が `side` のアカウントで動きます。`kae pin` は ka
 [docs/SECURITY.md](docs/SECURITY.md) § Store links in a bound directory を参照してください。
 
 ```bash
-kae pin -i side                # 独立: 実ホームと何も共有しない
-kae pin -t side                # ツリー（claude のみ）: このディレクトリ以下で 1 つの専用ホーム
+kae pin -i side                # 独立環境: 実ホームと何も共有しない
+kae pin -t side                # ツリーモード（claude のみ）: このディレクトリ以下で 1 つの専用ホーム
 kae pin --dry-run side         # 予定を確認
 kae pin claude main            # このディレクトリの Claude だけ変更（セッションと設定は残す）
 kae unpin                      # 固定を解除
@@ -214,8 +220,7 @@ kae run --env claude ci -- claude -p "review this"
 管理画面の「設定」で概要と管理画面の背景を選び、メニューバーにロゴだけを出すか、アカウントの利用枠も出すかを選べます。
 画面を開き直すと、古い情報や未取得の項目を再確認します。管理画面の現在のタブは Cmd+R で更新できます。
 
-`mise run install` でビルドして開きます（macOS のみ。公開リリースで導入できるのは現在 CLI だけです）。
-Finder から開き直せます。前提条件と更新は
+macOS のみで、ソースから導入します（[インストール](#インストール)）。Finder から開き直せます。前提条件と更新は
 [メニューバーで使う手順](desktop/README.md#macos-menu-bar-quick-start)を参照してください。
 
 ## よく使うコマンド
@@ -224,7 +229,7 @@ Finder から開き直せます。前提条件と更新は
 |---|---|
 | `kae` / `kae status`（`kae s`） | ツールごとの有効なアカウントと、記録があれば利用枠の窓を表示（`16% (2h13m)` は使用率とリセットまでの時間）。`-f`/`--full` で識別子、ドライバー、リセットの日時、記録の経過を追加（[一覧の規則](docs/CLI.md#subscription-windows-in-listings)）。 |
 | `kae use <profile\|tool account>`（`kae u`） | グローバルに切り替える（`-i` で独立環境。自動フックは `--auto --quiet`）。 |
-| `kae pin [<profile>]`（`kae p`） | 現在のディレクトリを固定する（`-i` 独立、`-t` ツリー）。 |
+| `kae pin [<profile>]`（`kae p`） | 現在のディレクトリを固定する（`-i` 独立環境、`-t` ツリーモード）。 |
 | `kae unpin [--purge]` | 固定を解除する。`--purge` はディレクトリ別のキーチェーンの認証情報も削除（[CLI 仕様](docs/CLI.md#kae-unpin---json)）。 |
 | `kae run <tool> <account> [-- <cmd>]`（`kae r`） | 1 つのプロセスをアカウントで実行する（`-s`/`-i`/`--env`）。 |
 | `kae add <tool> [<account>]` | アカウントを登録する（ログイン手順、または `--no-login`）。`--restore` は保存後に元のログインへ戻す。 |
@@ -345,7 +350,7 @@ claude = "side"
 
 | ツール | 切り替えるもの | `kae add` のログイン識別子 |
 |---|---|---|
-| Claude Code（`claude`） | `/claudeAiOauth`（macOS のキーチェーン項目 / Linux の `.credentials.json`）と `~/.claude.json` の `/oauthAccount`（識別子のみ、ポインターで書き換え） | `~/.claude.json` の `oauthAccount.emailAddress` |
+| Claude Code（`claude`） | `~/.claude/settings.json` の `env` の `CLAUDE_SECURESTORAGE_CONFIG_DIR`（アカウントの管理ログインを指す。[CLI 仕様](docs/CLI.md#kae-use-semantics)）と `~/.claude.json` の `/oauthAccount`（識別子のみ、ポインターで書き換え） | `~/.claude.json` の `oauthAccount.emailAddress` |
 | Codex CLI（`codex`） | `CODEX_HOME/auth.json`、またはこの codex ホームの `Codex Auth` キーチェーン項目（`cli_auth_credentials_store = "keyring"`、または項目がある場合の `"auto"`） | `id_token` のメール / `account_id` |
 | Antigravity CLI（`agy`） | macOS の `gemini`/`antigravity` キーチェーン項目（トークンをそのまま）、Linux はファイルドライバー | `~/.gemini/google_accounts.json` の有効な Google アカウント |
 | OpenCode（`opencode`） | `auth.json` の `/openai` 項目（他のプロバイダーは保持） | アクセストークンのメール、無ければ `accountId` |
@@ -373,7 +378,7 @@ claude = "side"
   `~/.claude/settings.json` の `env` に、そのアカウントの管理ログイン（`kae relogin claude <account>` で登録）を指す値を 1 つ書きます。
 - シークレットは macOS のキーチェーン、Linux の libsecret、または明示的に選んだファイルの
   バックエンドに置きます。通常の報告は認証情報を伏せますが、アカウント名、識別子、パスは共有前に確認が必要です。
-- グローバルの切替はバックアップを取ります。保全記録は別の復元の仕組みです。どちらにも受け付けと復元の条件があります。
+- グローバルの切替はバックアップを取ります。保全記録は別の復元の仕組みです（[CLI 仕様](docs/CLI.md#kae-preservation-semantics)）。どちらにも受け付けと復元の条件があります。
 - ロックは kae の操作どうしを調整するもので、上流のプロセス自身のリフレッシュは調整しません。
   同時のセッションには、文書にある独立環境の使い方を選びます。
 - 鮮度の表示は kae が観測できる範囲です。不明は無効という意味ではなく、保存・復元した認証情報が

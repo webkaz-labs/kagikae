@@ -29,15 +29,11 @@ and GitHub Copilot CLI. Available modes and platforms differ; see
 | Profile | A set of accounts, one per tool, switched together (`main` = `claude main` + `codex main`). |
 | `use` / `pin` / `run` | The three scopes: `use` switches globally, `pin` binds the current directory (through [mise](https://mise.jdx.dev)), `run` starts one process under an account. |
 | Shared / isolated / tree | `-s` (default) shares settings and sessions with your real home and switches only the login. `-i` uses a private home. `-t` (`pin`, Claude only) keeps one private home for a directory tree across account switches. |
-| Managed login | For Claude, the login kae keeps for each account. Switching points Claude at it instead of copying a login; `kae relogin claude <account>` renews it. |
+| Managed login | For Claude, the login kae keeps for each account. Switching points Claude at it instead of copying a login; `kae relogin claude <account>` enrolls and renews it. |
 
 [docs/CONTEXT.md](docs/CONTEXT.md) defines the full vocabulary.
 
 ## Install
-
-On macOS, `mise run install` from the source checkout installs the CLI and starts
-the [menu-bar app](#menu-bar-app-macos). Use `mise run install --cli-only` on a Mac
-where you only need the CLI. Published releases currently provide the CLI.
 
 CLI only, latest release to `~/.local/bin/kae` (checksum-verified):
 
@@ -65,6 +61,15 @@ kae init
 From source with Go: `go install github.com/webkaz-labs/kagikae@latest` (the binary
 is named `kagikae`; alias it to `kae`).
 
+CLI and [menu-bar app](#menu-bar-app-macos) (macOS, from source; needs mise and the
+macOS SDK). Published releases currently provide the CLI only:
+
+```bash
+git clone https://github.com/webkaz-labs/kagikae.git && cd kagikae && mise run install
+```
+
+Use `mise run install --cli-only` there for the CLI alone.
+
 `kae` needs the official tool CLIs themselves for logging in — it snapshots and
 restores what they create. Updates, signer checks, platform selection, the mise
 lifecycle and migration from the GitHub backend are in
@@ -81,11 +86,14 @@ kae doctor                     # check environment and live auth
 # it from the live login identity:
 kae add claude main            # register the first account explicitly
 kae add claude side            # register a second account explicitly
+# Claude on macOS: enroll each account's managed login, which switches use
+kae relogin claude main
+kae relogin claude side
 
 # build profiles after accounts are registered:
 kae profile set main claude main
 kae profile set side claude side
-kae profile default main       # default used by automatic hooks
+kae profile default main       # used when a command names no profile (pin, use, mise hooks)
 
 # switch now (global):
 kae use main                   # every tool in the "main" profile (alias: kae u)
@@ -107,15 +115,14 @@ codex main`) and add that tool to the profile with `kae profile set main codex
 main`. Use `kae add --no-login` only after verifying the existing live login
 belongs to the account being captured.
 
-What else a switch touches, and how to undo it:
+If something looks off after a switch:
 
 - Codex's managed daemon and the ChatGPT desktop app can keep the previous
   account; `kae use` restarts such a daemon and asks before relaunching the app
   ([§ kae use Semantics](docs/CLI.md#kae-use-semantics)).
 - `kae use --dry-run` previews a switch. `kae rollback` restores a global backup;
   `kae backup list` and `kae rollback --to <backup-id>` pick another one
-  ([§ `kae rollback --json`](docs/CLI.md#kae-rollback---json)). Original-store
-  preservation is a separate path ([§ kae preservation Semantics](docs/CLI.md#kae-preservation-semantics)).
+  ([§ `kae rollback --json`](docs/CLI.md#kae-rollback---json)).
 - When a login expires, `kae relogin <tool> <account> --dry-run` shows which store
   needs it; for Claude, `kae relogin claude <account>` renews the account's managed
   login ([§ kae relogin Semantics](docs/CLI.md#kae-relogin-semantics)). On macOS you
@@ -222,8 +229,8 @@ Overview and management, and whether the menu bar shows only the logo or also
 account quota. Reopening a window rechecks stale or missing information; Cmd+R
 refreshes the current management tab.
 
-`mise run install` builds and opens it (macOS only; published releases currently
-provide the CLI only). Reopen it from Finder. See the
+It is macOS-only and installed from source (see [Install](#install)). Reopen it from
+Finder. See the
 [menu-bar quick start](desktop/README.md#macos-menu-bar-quick-start) for
 prerequisites and updates.
 
@@ -364,7 +371,7 @@ The per-tool switched/preserved allowlist is the normative contract in
 
 | Tool | Switches | Login identity for `kae add` |
 |------|----------|------------------------------|
-| Claude Code (`claude`) | `/claudeAiOauth` (macOS Keychain item / Linux `.credentials.json`) and `/oauthAccount` in `~/.claude.json` (identity only, pointer patch) | `~/.claude.json` `oauthAccount.emailAddress` |
+| Claude Code (`claude`) | The `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry in the `env` of `~/.claude/settings.json`, naming the account's managed login ([§ kae use Semantics](docs/CLI.md#kae-use-semantics)), and `/oauthAccount` in `~/.claude.json` (identity only, pointer patch) | `~/.claude.json` `oauthAccount.emailAddress` |
 | Codex CLI (`codex`) | `CODEX_HOME/auth.json`, or this codex home's `Codex Auth` keychain item (`cli_auth_credentials_store = "keyring"`, or `"auto"` once the item exists) | `id_token` email / `account_id` |
 | Antigravity CLI (`agy`) | macOS `gemini`/`antigravity` Keychain item (verbatim token); Linux file driver | active Google account in `~/.gemini/google_accounts.json` |
 | OpenCode (`opencode`) | the `/openai` entry of `auth.json` (other providers preserved) | access-token email, else `accountId` |
@@ -397,7 +404,8 @@ support for every adapter.
   backend. Normal reports redact credential bytes; account names, identities and
   paths still need review before sharing.
 - Global switches take backups; original-store preservation is a separate recovery
-  mechanism. Both have admission and restoration conditions.
+  mechanism ([§ kae preservation Semantics](docs/CLI.md#kae-preservation-semantics)).
+  Both have admission and restoration conditions.
 - Locks coordinate kae operations, not an upstream process's own refresh.
   Concurrent sessions should use the documented isolation workflow.
 - Freshness reports describe what kae can observe. Unknown does not mean invalid,

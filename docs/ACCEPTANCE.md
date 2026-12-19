@@ -7200,12 +7200,28 @@ which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 11
 
 ## v0.26.0 candidate
 
-Assessed on 2026-12-19 (JST) at `ed1ffbd2`, the version bump on top of
-`ee3a2d3b`. `mise run goreleaser-check`, `mise run release-evidence` (all 42
-full-mutation checks and the four tagged snap controls) and `mise run
-release-smoke` passed, and the Desktop module's `go vet ./...` and
-`LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` passed, as did `mise run check` and
-`git diff --check`. Not run so far: § Real-Machine Acceptance and the Upstream
+Assessed on 2026-12-19 (JST) at `6ad2e51a`. The first assessment, at the
+version bump `ed1ffbd2`, preceded four fixes that landed before the tag:
+`574c7c39` keeps Claude switching on Linux and other platforms, where no managed
+login can be enrolled, on the copy of the saved login (the reference switch had
+left those platforms unable to switch Claude); `0648e900` keeps the Claude save
+lock kae made open until it removes it, which Linux CI had caught on ext4;
+`b4aabfdd` does the same for the path-mode install lock; `b24f8bac` holds the
+revision budget in two in-process worker tests that failed under load. `6ad2e51a`
+rewrites the READMEs for a first reader.
+
+At `6ad2e51a`, `mise run check`, `git diff --check`, `mise run
+goreleaser-check`, `mise run release-evidence` and `mise run release-smoke`
+passed; at `574c7c39` the Desktop module's `go vet ./...` and `LC_ALL=C.UTF-8
+TZ=UTC go test -count=1 ./...` and § Smoke Checks on macOS passed, and CI was
+green. § Smoke Checks in an Ubuntu 24.04 arm64 container at `574c7c39` ran 180
+of 182 lines with exit 0, every Claude line included; the two `kae doctor
+--json` lines exited 1 because doctor reports Cursor switching as unsupported on
+Linux.
+
+The operator reported using the reference switch on macOS several times without
+a problem before the tag; no scripted run of § Real-Machine Acceptance was
+recorded. Not run: the rest of § Real-Machine Acceptance and the Upstream
 Behaviour Assumptions re-recording.
 
 `mise run audit` is not green: the vulnerability scan is clean, while
@@ -7213,7 +7229,8 @@ fingerprints differ for agy (digest), Claude 2.1.347 (recorded 2.1.284), Copilot
 1.0.126 (1.0.88), Cursor 2026.12.04-3564be9 (2026.09.08-6caf4ff) and OpenCode
 2.5.1 (1.18.32); Codex fingerprints are excluded by design. `mise run
 naming-agreement` refused the unreviewed Claude 2.1.347 bytes, so the naming
-comparison did not run for this version.
+comparison did not run for this version. Operator decision (question → answer):
+「上流のツールの版がずれている件。前回（v0.25.0）と同じく、記録したうえで公開してよいか。」→「良い」.
 
 A pre-release scan of the tree and of `main`'s history found no credential:
 gitleaks' findings are test fixtures, and home paths and email addresses are

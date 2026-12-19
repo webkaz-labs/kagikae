@@ -63,9 +63,16 @@ var fingerprintArtifacts = map[string]fingerprintArtifact{
 	// local-package search and version ordering directly from that source; disabling
 	// auto-update skips the newer-installed-package branch and can hide drift.
 	constants.ToolCopilot: {
-		binary:           "copilot",
-		requiredSiblings: []string{"index.js", "app.js", filepath.Join("prebuilds", "darwin-arm64", "runtime.node")},
-		copilotPackage:   true,
+		binary: "copilot",
+		// The files the 1.0.129 launcher requires of a package (docs/VALIDATION.md
+		// § Upstream Literal Fingerprints): its code lives in cli-main.js, and the
+		// auth key names are in the native modules.
+		requiredSiblings: []string{
+			"index.js", "restart-supervisor.js", "app.js", "cli-main.js",
+			filepath.Join("prebuilds", "darwin-arm64", "runtime.node"),
+			filepath.Join("prebuilds", "darwin-arm64", "cli-native.node"),
+		},
+		copilotPackage: true,
 	},
 	// Resolve the selected agy file rather than walking its install directory: the
 	// previous build can sit beside it, and a directory walk would add that build's

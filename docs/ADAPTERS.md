@@ -1193,7 +1193,9 @@ write seen in the 1.0.61 bundle was `writeKey("lastLoggedInUser", …)` into
 `config.json`, with no auth path reaching that fallback, so kae writes where an
 upstream login was measured writing. That reading has **not** been re-established
 on a later build — the key name it anchors on left `app.js`
-([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions) — and the live
+([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions), and on 1.0.129 it
+survives only as a native-module string and a documented field of the package's
+global-state schema, with the write itself untraced — and the live
 `~/.copilot/config.json` still carrying the key is consistent with it rather than
 proof of it.
 
@@ -2654,7 +2656,7 @@ half-done. Do not reformat the rows without updating that test.
 | agy | `1.2.12` | `2026-10-05` | not re-run; last executed shape was `1.1.24` |
 | opencode | `1.18.32` | `2026-09-29` | `1.18.32` |
 | cursor | `""` (no signal — see below) | `2026-09-29` | `2026.09.08-6caf4ff` (date-versioned) |
-| copilot | `1.0.88` | `2026-09-29` | `GitHub Copilot CLI 1.0.88.` (note the trailing period; an advisory line followed it when measured) |
+| copilot | `1.0.129` | `2026-12-19` | `GitHub Copilot CLI 1.0.129.` (note the trailing period; an advisory line followed it when measured) |
 
 `VerifiedOn()` is the half the version cannot supply. `upstream_version` only
 fires when the installed tool moves past the verified release, so a user who

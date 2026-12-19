@@ -70,11 +70,13 @@ measured architecture for every `ui()` root, sort them by `fi()`'s descending se
 order (path ascending on a tie), skip the directory exactly equal to the launcher's
 embedded version, and select the first other version only when it is not older. If
 none qualifies, use the built-in version under the primary cache root only when
-`ch()` / `Js()` can read `index.js`, `app.js`,
-`prebuilds/darwin-arm64/runtime.node`, and `.extraction-complete`; fail rather than
-letting the audit extract it when any is absent. Do not impose that marker on a newer
+`ch()` / `Js()` can read the payload files and `.extraction-complete`; fail rather than
+letting the audit extract it when any is absent. As of 1.0.129 the launcher's names are
+`vd()` / `bd()` over `st()` roots ordered by `ot()`, and the payload files are `index.js`,
+`restart-supervisor.js`, `app.js`, `cli-main.js` and `prebuilds/darwin-arm64/runtime.node`
+and `cli-native.node` (`ho()`); the code is in `cli-main.js`, not `app.js`. Do not impose that marker on a newer
 installed package: `lh()` selects those from readable `index.js`, after which the
-audit separately validates the three payload files. Reject `COPILOT_CLI_DIST_DIR`,
+audit separately validates the payload files. Reject `COPILOT_CLI_DIST_DIR`,
 which bypasses this selection, and duplicate selected-version trees whose
 locale-dependent path tie-break cannot be reproduced safely. Count only that selected
 tree; do not run the launcher.

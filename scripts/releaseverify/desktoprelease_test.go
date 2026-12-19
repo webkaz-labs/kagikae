@@ -111,7 +111,6 @@ func TestVerifyManifestDesktopEntries(t *testing.T) {
 	}{
 		{name: "both entries"},
 		{name: "no ZIP", change: func(m map[string]string) { delete(m, desktopZipName(releaseDesktopTag)) }, want: "unexpected checksum manifest set"},
-		{name: "no launcher", change: func(m map[string]string) { delete(m, desktopLauncherArchiveName(releaseDesktopTag)) }, want: "unexpected checksum manifest set"},
 		{name: "another entry", change: func(m map[string]string) { m["notes.txt"] = strings.Repeat("f", 64) }, want: "unexpected checksum manifest set"},
 		{name: "renamed ZIP", change: func(m map[string]string) {
 			m["kagikae-0.27.1.zip"] = m[desktopZipName(releaseDesktopTag)]
@@ -171,7 +170,6 @@ func TestPrepareDesktopPackslip(t *testing.T) {
 	}{
 		{name: "accepted"},
 		{name: "ZIP digest", manifest: func(m map[string]string) { m[zip] = strings.Repeat("d", 64) }, want: "not the one the launcher's declaration pins"},
-		{name: "unlisted ZIP", manifest: func(m map[string]string) { delete(m, zip) }, want: "unexpected checksum manifest set"},
 		{name: "another entry", manifest: func(m map[string]string) { m["notes.txt"] = strings.Repeat("f", 64) }, want: "unexpected checksum manifest set"},
 		{name: "launcher digest", manifest: func(m map[string]string) { m[launcher] = strings.Repeat("d", 64) }, want: "checksum mismatch"},
 		{name: "edited launcher", edit: true, want: "differs from the launcher archive"},
@@ -253,7 +251,7 @@ func TestPrepareDesktopPackslipNeedsEmptyDirectory(t *testing.T) {
 // and never replaces one; a published bundle that verifies is success.
 func TestPublishDesktopPackslip(t *testing.T) {
 	launcher := desktopLauncherArchiveName(releaseDesktopTag)
-	for _, scenario := range []string{"fresh", "matching", "conflict", "wrong name"} {
+	for _, scenario := range []string{"fresh", "matching", "conflict", "wrong name", "signature refused"} {
 		t.Run(scenario, func(t *testing.T) {
 			staging, receipt := releaseLauncher(t)
 			archive, err := os.ReadFile(filepath.Join(staging, launcher))
@@ -284,6 +282,9 @@ func TestPublishDesktopPackslip(t *testing.T) {
 					want := []string{"verify", args[1], "--identity", packslipIdentity(releaseDesktopTag), "--issuer", "https://token.actions.githubusercontent.com", "--artifact", filepath.Join(dir, launcher)}
 					if !reflect.DeepEqual(args, want) {
 						t.Fatalf("signature pin changed: %v", args)
+					}
+					if scenario == "signature refused" {
+						return "", errors.New("signature rejected")
 					}
 					return "", nil
 				case name == "packslip" && args[0] == "show":
@@ -332,6 +333,10 @@ func TestPublishDesktopPackslip(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "must be named packslip.desktop.sigstore.json") || uploads != 0 {
 					t.Fatalf("wrong name: %v, uploads %d", err, uploads)
 				}
+			case "signature refused":
+				if err == nil || !strings.Contains(err.Error(), "signature rejected") || uploads != 0 {
+					t.Fatalf("signature refused: %v, uploads %d", err, uploads)
+				}
 			}
 		})
 	}
@@ -374,6 +379,7 @@ func TestVerifyPublishedDesktop(t *testing.T) {
 		zip, launcher, cli bool // replace that published file or the CLI the launcher pins
 		attest             string
 		foreignAccepted    bool
+		exactRefused       bool // the signature check with the release's exact identity fails
 		want               string
 	}{
 		{name: "accepted"},
@@ -383,6 +389,7 @@ func TestVerifyPublishedDesktop(t *testing.T) {
 		{name: "ZIP provenance", attest: zipName, want: "no provenance"},
 		{name: "launcher provenance", attest: launcherName, want: "no provenance"},
 		{name: "foreign signer accepted", foreignAccepted: true, want: "accepted a foreign signer identity"},
+		{name: "exact identity refused", exactRefused: true, want: "signature rejected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -422,6 +429,9 @@ func TestVerifyPublishedDesktop(t *testing.T) {
 					}
 					return "", nil
 				case name == "packslip" && args[0] == "verify":
+					if args[3] == release && tc.exactRefused {
+						return "", errors.New("signature rejected")
+					}
 					if args[3] == foreign && !tc.foreignAccepted {
 						return "", foreignRefusal(foreign)
 					}

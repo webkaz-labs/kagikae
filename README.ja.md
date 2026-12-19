@@ -28,7 +28,7 @@ Claude Code、Codex CLI、Antigravity、OpenCode、Cursor CLI、GitHub Copilot C
 | プロファイル | ツールごとに 1 つずつのアカウントの組で、まとめて切り替えます（`main` = `claude main` + `codex main`）。 |
 | `use` / `pin` / `run` | 3 つの範囲です。`use` はグローバル切替、`pin` は現在のディレクトリへの固定（[mise](https://mise.jdx.dev) を通じて適用）、`run` は 1 つのプロセスだけをアカウントで起動します。 |
 | 共有 / 独立環境 / ツリーモード | `-s`（既定）は設定やセッションを実ホームと共有し、ログインだけを切り替えます。`-i` は専用のホームを使います。`-t`（`pin`、Claude のみ）は、アカウントを替えてもディレクトリ以下で 1 つの専用ホームを保ちます。 |
-| 管理ログイン | Claude で、kae がアカウントごとに保つログインです。切替はログインを写さず、Claude をこのログインに向けます。`kae relogin claude <account>` で登録・更新します。 |
+| 管理ログイン | macOS の Claude で、kae がアカウントごとに保つログインです。切替はログインを写さず、Claude をこのログインに向けます（macOS 以外では保存済みのログインを写します）。`kae relogin claude <account>` で登録・更新します。 |
 
 用語の一覧は [docs/CONTEXT.md](docs/CONTEXT.md)（英語）にあります。
 
@@ -120,7 +120,7 @@ kae rollback                   # 直前の切替を戻す
   バックアップから戻します。`kae backup list` と `kae rollback --to <backup-id>` で
   別のバックアップを選べます（[CLI 仕様](docs/CLI.md#kae-rollback---json)）。
 - ログインが期限切れになったら、`kae relogin <tool> <account> --dry-run` で
-  対象のストアを確認します。Claude では `kae relogin claude <account>` がアカウントの
+  対象のストアを確認します。macOS の Claude では `kae relogin claude <account>` がアカウントの
   管理ログインを更新します（[CLI 仕様](docs/CLI.md#kae-relogin-semantics)）。macOS では
   [認証の自動更新](docs/CLI.md#automatic-login-maintenance)を有効にできます。
 - `kae rollback` と保全記録の復元は保存したデータを戻すだけで、ログインを更新しません。
@@ -188,7 +188,7 @@ kae cd                                 # 対象なし: すべての場所から�
 # 普段の設定とセッションのまま、別のログインで Claude を開く
 kae run claude side            # この Claude の起動だけを変える
 kae run -i claude side         # 独立環境で `claude` を起動
-kae run -s claude side         # 実ホームのまま、この実行の claude を side の管理ログインと専用の設定ディレクトリで動かす
+kae run -s claude side         # 実ホームのまま、macOS ではこの実行の claude を side の管理ログインと専用の設定ディレクトリで動かす
 
 # 選んだアカウント専用のログインでコマンドを実行
 kae run codex main -- codex exec "go test ./..."
@@ -350,7 +350,7 @@ claude = "side"
 
 | ツール | 切り替えるもの | `kae add` のログイン識別子 |
 |---|---|---|
-| Claude Code（`claude`） | `~/.claude/settings.json` の `env` の `CLAUDE_SECURESTORAGE_CONFIG_DIR`（アカウントの管理ログインを指す。[CLI 仕様](docs/CLI.md#kae-use-semantics)）と `~/.claude.json` の `/oauthAccount`（識別子のみ、ポインターで書き換え） | `~/.claude.json` の `oauthAccount.emailAddress` |
+| Claude Code（`claude`） | macOS: `~/.claude/settings.json` の `env` の `CLAUDE_SECURESTORAGE_CONFIG_DIR`（アカウントの管理ログインを指す。[CLI 仕様](docs/CLI.md#kae-use-semantics)）。Linux などその他: `~/.claude/.credentials.json` の `/claudeAiOauth`。共通: `~/.claude.json` の `/oauthAccount`（識別子のみ、ポインターで書き換え） | `~/.claude.json` の `oauthAccount.emailAddress` |
 | Codex CLI（`codex`） | `CODEX_HOME/auth.json`、またはこの codex ホームの `Codex Auth` キーチェーン項目（`cli_auth_credentials_store = "keyring"`、または項目がある場合の `"auto"`） | `id_token` のメール / `account_id` |
 | Antigravity CLI（`agy`） | macOS の `gemini`/`antigravity` キーチェーン項目（トークンをそのまま）、Linux はファイルドライバー | `~/.gemini/google_accounts.json` の有効な Google アカウント |
 | OpenCode（`opencode`） | `auth.json` の `/openai` 項目（他のプロバイダーは保持） | アクセストークンのメール、無ければ `accountId` |
@@ -374,8 +374,8 @@ claude = "side"
   更新によって再ログインが必要になります。バックアップの復元は、認証の有効性を
   取り戻す操作ではありません。
 - 共有切替では、宣言した認証要素だけを変更します。複数の情報を含むファイルは、ファイル全体ではなく
-  許可した JSON ポインターだけを書き換えます。Claude の切替は保存済みのログインを写さず、
-  `~/.claude/settings.json` の `env` に、そのアカウントの管理ログイン（`kae relogin claude <account>` で登録）を指す値を 1 つ書きます。
+  許可した JSON ポインターだけを書き換えます。macOS の Claude の切替は保存済みのログインを写さず、
+  `~/.claude/settings.json` の `env` に、そのアカウントの管理ログイン（`kae relogin claude <account>` で登録）を指す値を 1 つ書きます。macOS 以外では保存済みのログインを写します。
 - シークレットは macOS のキーチェーン、Linux の libsecret、または明示的に選んだファイルの
   バックエンドに置きます。通常の報告は認証情報を伏せますが、アカウント名、識別子、パスは共有前に確認が必要です。
 - グローバルの切替はバックアップを取ります。保全記録は別の復元の仕組みです（[CLI 仕様](docs/CLI.md#kae-preservation-semantics)）。どちらにも受け付けと復元の条件があります。

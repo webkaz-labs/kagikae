@@ -29,7 +29,7 @@ and GitHub Copilot CLI. Available modes and platforms differ; see
 | Profile | A set of accounts, one per tool, switched together (`main` = `claude main` + `codex main`). |
 | `use` / `pin` / `run` | The three scopes: `use` switches globally, `pin` binds the current directory (through [mise](https://mise.jdx.dev)), `run` starts one process under an account. |
 | Shared / isolated / tree | `-s` (default) shares settings and sessions with your real home and switches only the login. `-i` uses a private home. `-t` (`pin`, Claude only) keeps one private home for a directory tree across account switches. |
-| Managed login | For Claude, the login kae keeps for each account. Switching points Claude at it instead of copying a login; `kae relogin claude <account>` enrolls and renews it. |
+| Managed login | For Claude on macOS, the login kae keeps for each account. Switching points Claude at it instead of copying a login (elsewhere a switch copies the saved login); `kae relogin claude <account>` enrolls and renews it. |
 
 [docs/CONTEXT.md](docs/CONTEXT.md) defines the full vocabulary.
 
@@ -124,7 +124,7 @@ If something looks off after a switch:
   `kae backup list` and `kae rollback --to <backup-id>` pick another one
   ([§ `kae rollback --json`](docs/CLI.md#kae-rollback---json)).
 - When a login expires, `kae relogin <tool> <account> --dry-run` shows which store
-  needs it; for Claude, `kae relogin claude <account>` renews the account's managed
+  needs it; for Claude on macOS, `kae relogin claude <account>` renews the account's managed
   login ([§ kae relogin Semantics](docs/CLI.md#kae-relogin-semantics)). On macOS you
   can enable [automatic login maintenance](docs/CLI.md#automatic-login-maintenance).
 - Rollback and preservation restore recover saved bytes; they do not renew a login.
@@ -195,7 +195,7 @@ defines. See [docs/CLI.md](docs/CLI.md) § kae ls Semantics and § kae open and 
 # open Claude with another login while keeping your usual settings and sessions:
 kae run claude side            # changes only this Claude launch
 kae run -i claude side         # ⇒ runs `claude` in an isolated home
-kae run -s claude side         # real home; this run's claude gets side's managed login and its own config dir
+kae run -s claude side         # real home; on macOS this run's claude gets side's managed login and its own config dir
 
 # run a specific command with the selected account's private login:
 kae run codex main -- codex exec "go test ./..."
@@ -371,7 +371,7 @@ The per-tool switched/preserved allowlist is the normative contract in
 
 | Tool | Switches | Login identity for `kae add` |
 |------|----------|------------------------------|
-| Claude Code (`claude`) | The `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry in the `env` of `~/.claude/settings.json`, naming the account's managed login ([§ kae use Semantics](docs/CLI.md#kae-use-semantics)), and `/oauthAccount` in `~/.claude.json` (identity only, pointer patch) | `~/.claude.json` `oauthAccount.emailAddress` |
+| Claude Code (`claude`) | macOS: the `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry in the `env` of `~/.claude/settings.json`, naming the account's managed login ([§ kae use Semantics](docs/CLI.md#kae-use-semantics)); Linux and other platforms: `/claudeAiOauth` in `~/.claude/.credentials.json`. Both: `/oauthAccount` in `~/.claude.json` (identity only, pointer patch) | `~/.claude.json` `oauthAccount.emailAddress` |
 | Codex CLI (`codex`) | `CODEX_HOME/auth.json`, or this codex home's `Codex Auth` keychain item (`cli_auth_credentials_store = "keyring"`, or `"auto"` once the item exists) | `id_token` email / `account_id` |
 | Antigravity CLI (`agy`) | macOS `gemini`/`antigravity` Keychain item (verbatim token); Linux file driver | active Google account in `~/.gemini/google_accounts.json` |
 | OpenCode (`opencode`) | the `/openai` entry of `auth.json` (other providers preserved) | access-token email, else `accountId` |
@@ -396,10 +396,10 @@ support for every adapter.
   Capture is not a promise of permanent login: expiry, revocation and refresh can
   require a new login. Backups recover saved bytes, not upstream token validity.
 - Shared switching patches only the declared authentication artifacts. Mixed-state
-  files use allowlisted JSON pointers rather than whole-file replacement. A Claude
-  switch copies no saved login: it writes one `env` entry in
+  files use allowlisted JSON pointers rather than whole-file replacement. On macOS a
+  Claude switch copies no saved login: it writes one `env` entry in
   `~/.claude/settings.json` naming the account's managed login, which
-  `kae relogin claude <account>` enrolls.
+  `kae relogin claude <account>` enrolls. Elsewhere it copies the saved login.
 - Secrets use macOS Keychain or Linux libsecret, or an explicitly selected file
   backend. Normal reports redact credential bytes; account names, identities and
   paths still need review before sharing.

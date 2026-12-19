@@ -102,7 +102,7 @@ no-op conditions and output behavior.
 
 | Flag | Environment | Behavior |
 |------|-------------|----------|
-| `-s` | real home | Claude: the child alone runs on the account's selected managed login; the global login, the real user settings and `~/.claude.json` stay unchanged ([CLI.md](CLI.md) § kae run Semantics). Other tools: temporarily applies the account, then reconciles refreshes and restores the previous login where safe, holding a per-tool lock for the child run. Default for profiles and tools other than Claude and Codex. |
+| `-s` | real home | Claude on macOS: the child alone runs on the account's selected managed login; the global login, the real user settings and `~/.claude.json` stay unchanged ([CLI.md](CLI.md) § kae run Semantics). Claude elsewhere and other tools: temporarily applies the account, then reconciles refreshes and restores the previous login where safe, holding a per-tool lock for the child run. Default for profiles and tools other than Claude and Codex. |
 | `-i` | global isolated home | reuses `isolation/global/<tool>/<account>/` shared with `kae use -i`; no live-store lock or live mutation. A shared path-lifecycle lock permits concurrent `run -i` children while excluding rename — the right choice for concurrent interactive sessions |
 | `--shared-config` | account-scoped launch | Uses the selected account's own login and shares supported configuration and saved sessions. Default for explicit Claude accounts and Codex file captures. Codex Keychain captures use `-i` by default. |
 | `--env` | env vars only | injects the profile's env vars; no home redirect, no lock |
@@ -422,9 +422,9 @@ is the safe direction.
   new observation. Claude requires both windows. Conflicting or stale evidence
   leaves eligibility unconfirmed.
 - Judge a Claude account whose launches use its selected managed login by that
-  login's deadline. Keep an expired saved login's deadline in details; a switch
-  with `kae use` and `kae run -s` use the managed login too, so the expired
-  saved login does not stop them.
+  login's deadline. Keep an expired saved login's deadline in details; on macOS
+  a switch with `kae use` and `kae run -s` use the managed login too, so the
+  expired saved login does not stop them.
 - Reuse the evidence behind `kae quota pick --explain` in CLI and Overview.
   Return each account's eligibility with the contributing windows,
   limiting window or reason, source, observation time and any evidence-backed

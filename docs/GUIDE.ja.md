@@ -802,12 +802,13 @@ kae mise init --auto --write -P main
 グローバルのフラグメントへの移行では、kae が所有する既知のブロックが対象です。
 独自に変更したブロックは、内容を確認して手動で移行します。
 詳しくは [CLI.md](CLI.md#global-mise-integration-ownership) を参照してください。
-補完ファイルを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` のように `--no-function` を付けます。
 
 ```bash
 kae completion zsh --install
 kae completion --refresh
 ```
+
+補完ファイルだけを手で書く場合は `kae completion zsh --no-function > ~/.zfunc/_kae` のように `--no-function` を付けます。
 
 `--install` は対話的な初回登録です。`--refresh` は登録済みファイルを更新するもので、
 初回登録の代わりにはなりません。zsh で新しい補完が出ない場合は、`fpath` と

@@ -346,8 +346,8 @@ matches.
   after its old document is kept in a preservation record or after a login copy that
   kae made itself ([ARCHITECTURE.md](ARCHITECTURE.md) § Adapter Interface lists the
   boundaries and these classes). Removing a bound or isolated store's login refuses a
-  store that holds one before deleting, with the store remedy below, as a warning of the
-  removal; `kae unpin --purge` and a re-bind never delete codex's store today, because
+  store that holds one before deleting, with the store remedy below: the caller skips
+  that removal and reports it as a warning, and the exit code is unchanged; `kae unpin --purge` and a re-bind never delete codex's store today, because
   `kae unpin` keeps a file store and codex's keychain item is not bound to a directory,
   and `kae account remove` removes no store.
 

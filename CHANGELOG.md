@@ -18,8 +18,11 @@
 - `kae use`, `kae run -s`, `kae use -i`, `kae run -i`, `kae pin`, `kae run
   --shared-config` (the saved login) and `kae add` refuse a codex login whose
   `auth.json` carries `other_sessions`, the second saved login of codex's
-  `chatgpt_account_switching` feature, with exit `10` (`unsafe_refused`) before a
-  backup or a write, and the recaptures decline it; `kae rollback` is not refused
+  `chatgpt_account_switching` feature, with exit `10` (`unsafe_refused`), and the
+  recaptures decline it. The switches refuse before a backup or a write; `kae add`
+  refuses after its login flow (the backup and the new codex login are already written,
+  and without `--restore` it stays current); a refused profile bind may already have
+  written the tools before it; `kae rollback` is not refused
   ([CLI.md](docs/CLI.md) § kae use Semantics).
 - OpenCode switching is stopped for now: OpenCode 2.5.1 moved its credentials from
   `auth.json` into a database kae has not verified, so `kae use`, `kae add`,

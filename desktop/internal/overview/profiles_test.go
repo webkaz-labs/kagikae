@@ -743,11 +743,7 @@ func TestProfileNameExampleIsNotAnExistingName(t *testing.T) {
 	}
 }
 
-// TestProfileFormLaysTheAccountChoicesInAGrid opens the creation form and
-// expects one column at 360 points, two side by side at 820 and one per tool
-// at 1600, each choice and the name field no wider than 24 rem, and the name
-// field's example a name no listed profile has.
-// The form offers no cursor, even for a profile that maps it.
+// TestProfileEditorOffersNoHiddenTool: the form offers no cursor, even for a profile that maps it.
 func TestProfileEditorOffersNoHiddenTool(t *testing.T) {
 	a, published := profilesApp(t, &profileFake{})
 	tt := ui.NewTester(a.ManagementView, 820, 900)
@@ -759,6 +755,10 @@ func TestProfileEditorOffersNoHiddenTool(t *testing.T) {
 	}
 }
 
+// TestProfileFormLaysTheAccountChoicesInAGrid opens the creation form and
+// expects one column at 360 points, two side by side at 820 and one per tool
+// at 1600, each choice and the name field no wider than 24 rem, and the name
+// field's example a name no listed profile has.
 func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 	for _, tc := range []struct{ width, tools, columns int }{
 		{360, 4, 1},

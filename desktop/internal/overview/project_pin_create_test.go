@@ -369,12 +369,7 @@ func TestPinCreateUnderABindingAbove(t *testing.T) {
 	}
 }
 
-// TestPinCreateRenders draws the choice, the review closed and with its
-// paths open, the review under a
-// binding above, a refusal, an unknown outcome and the bound folder in both
-// languages at 360 points, with and without high contrast, and at 820, and
-// writes the images to $KAE_PIN_CREATE_RENDER_DIR when it is set.
-// A profile that maps cursor makes kae report a not_supported row; the review
+// TestPinCreateReviewHidesCursor: a profile that maps cursor makes kae report a not_supported row; the review
 // must not show it.
 func TestPinCreateReviewHidesCursor(t *testing.T) {
 	cli := &pinCreateCLI{cursorRow: true}
@@ -390,6 +385,11 @@ func TestPinCreateReviewHidesCursor(t *testing.T) {
 	}
 }
 
+// TestPinCreateRenders draws the choice, the review closed and with its
+// paths open, the review under a
+// binding above, a refusal, an unknown outcome and the bound folder in both
+// languages at 360 points, with and without high contrast, and at 820, and
+// writes the images to $KAE_PIN_CREATE_RENDER_DIR when it is set.
 func TestPinCreateRenders(t *testing.T) {
 	dir := os.Getenv("KAE_PIN_CREATE_RENDER_DIR")
 	for _, japanese := range []bool{false, true} {

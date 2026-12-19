@@ -18,10 +18,13 @@ import (
 	"github.com/webkaz-labs/kagikae/tools/devtools/commandrun"
 )
 
-// Digest of claude 2.1.353 (VALIDATION § Upstream Behaviour Assumptions records the
-// cases). Before a digest update, re-establish reachability under
-// upstream-auth-drift's references/measuring.md. A version string cannot authorize
-// new bytes.
+// Claude 2.1.353, measured 2026-12-19. A temp-HOME security shim logged
+// find-generic-password for both service families, including the config-dir
+// hash, a trailing slash, an empty secure-storage dir, a separate secure-storage
+// dir, a decomposed non-ASCII dir, a relative value from two working
+// directories, and the invalid-USER fallback. Before a digest update,
+// re-establish that reachability under upstream-auth-drift's
+// references/measuring.md. A version string cannot authorize new bytes.
 const reviewedSHA256 = "c4b5965ddbc5a048f030e4a4ffc7afe572c85de113ecaf26f1ed1dbe2b125de5"
 
 func copyFile(source, target string) error {

@@ -2400,12 +2400,10 @@ The remaining investigation is:
    through minification where a name grep does not. Before implementation, obtain
    reproducible old/new artifacts and compare detection and cost with the existing
    fingerprints; a current-version artifact alone is insufficient.
-- **Code-level claude rows on bytecode builds.** The suffix function, service
-   assembly, identity path, account-attribute class, 24h TTL and host-managed file
-   checks cannot be re-read on Claude Code's Bun bytecode builds; they stay in the
-   "Not re-established" list of [VALIDATION.md](VALIDATION.md) § Upstream Behaviour
-   Assumptions. Done when a bytecode reading method exists or those rows are
-   re-anchored to behaviour runs.
+- **Code-level claude rows on bytecode builds.** The code-reading rows named in
+   [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions ("Not
+   re-established") cannot be re-read on Bun bytecode builds. Done when a bytecode
+   reading method exists or those rows are re-anchored to behaviour runs.
 
 **Confirmed clean, recorded so nobody re-audits** (four read-only audits,
 2026-07-30): backup-before-write ordering in the switch/run transaction

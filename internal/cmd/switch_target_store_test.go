@@ -344,7 +344,7 @@ func TestCopyingClaudeRoutesLeaveTheAccountStoreUnharvested(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAccountStoreFixture(t)
-			useProductionClaudeManagedLoginPlatforms(t)
+			withoutAssumedClaudeManagedLogins(f.app)
 			if f.app.claudeManagedLoginPlatform() {
 				t.Fatal("the fixture must run on a platform without managed logins")
 			}

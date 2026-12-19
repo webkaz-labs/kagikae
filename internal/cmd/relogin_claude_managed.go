@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
@@ -216,18 +215,13 @@ func (app *App) claudeManagedReloginAvailable() bool {
 	return app.managedClaudeReloginBlocked() == nil
 }
 
-// claudeManagedLoginPlatforms are the platforms where kae can enroll a managed
-// Claude login: macOS, where the managed relogin verifies the browser login. A
-// test that models a managed login on an App of another platform adds that
-// platform (assumeClaudeManagedLogins).
-var claudeManagedLoginPlatforms = []string{"darwin"}
-
 // claudeManagedLoginPlatform reports whether kae can enroll a managed Claude
-// login here. Elsewhere no account has one, so kae use claude and a claude
+// login here: only on macOS, where the managed relogin verifies the browser
+// login. Elsewhere no account has one, so kae use claude and a claude
 // kae run -s copy the saved login, as every other tool does, instead of
 // pointing at a managed login (docs/CLI.md § kae use Semantics).
 func (app *App) claudeManagedLoginPlatform() bool {
-	return slices.Contains(claudeManagedLoginPlatforms, app.Env.GOOS)
+	return app.assumeManagedLogins || app.Env.GOOS == "darwin"
 }
 
 // managedClaudeReloginBlocked is what stops the managed Claude relogin here:

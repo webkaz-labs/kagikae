@@ -675,7 +675,7 @@ func TestNamedClaudeReloginInABoundDirectorySelectsTheManagedLogin(t *testing.T)
 			app.Env.GOOS, app.Env.LookPath = tc.goos, managedClaudeFixtureLookPath
 			if tc.goos != "darwin" {
 				// captureClaude assumed managed logins on testApp's linux.
-				useProductionClaudeManagedLoginPlatforms(t)
+				withoutAssumedClaudeManagedLogins(app)
 			}
 			if tc.goos == "darwin" {
 				if err := app.managedClaudeReloginEnvironment(); err != nil {

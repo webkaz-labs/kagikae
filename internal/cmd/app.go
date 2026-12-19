@@ -119,6 +119,10 @@ type App struct {
 	// (desktopapp.Controller.GOOS), so a test reaches the darwin path anywhere.
 	// Empty in production.
 	desktopGOOS string
+	// assumeManagedLogins makes this App a platform where kae enrolls managed
+	// Claude logins whatever Env.GOOS says (claudeManagedLoginPlatform), so a test
+	// models a macOS managed login on its linux App. False in production.
+	assumeManagedLogins bool
 	// desktopQueryTimeout bounds one `is running` query; zero means the default
 	// (desktopQueryLimit). Tests shorten it to reach the timeout.
 	desktopQueryTimeout time.Duration

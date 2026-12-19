@@ -78,7 +78,7 @@ func claudeReferenceApp(t *testing.T, enroll bool) *App {
 	if enroll {
 		enrollClaudeManagedLogins(t, app, "main", "side")
 	} else {
-		assumeClaudeManagedLogins(t, app)
+		assumeClaudeManagedLogins(app)
 	}
 	return app
 }

@@ -198,7 +198,7 @@ func TestNamedClaudeReloginKeepsTheManagedLoginUnderTheReference(t *testing.T) {
 			tc.env(app)
 			if app.Env.GOOS != "darwin" {
 				// seedManagedLoginsOf assumed managed logins on testApp's linux.
-				useProductionClaudeManagedLoginPlatforms(t)
+				withoutAssumedClaudeManagedLogins(app)
 			}
 			if app.claudeManagedReloginAvailable() || !app.ordinaryClaudeReadsManagedLogin() {
 				t.Fatal("the fixture should name a managed login where its re-login cannot run")

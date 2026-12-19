@@ -307,6 +307,7 @@ func TestGlobalScopeHidesBothHalvesOfABinding(t *testing.T) {
 			env[credentialEnvVar(tool)] = credentialDir
 
 			switchApp := testAppAtHome(home, env)
+			assumeClaudeManagedLogins(switchApp)
 			if got, want := switchApp.toolIsolated(tool), !tc.leafAliases; got != want {
 				t.Errorf("isolated tool = %t, want %t", got, want)
 			}

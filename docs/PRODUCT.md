@@ -102,7 +102,7 @@ no-op conditions and output behavior.
 
 | Flag | Environment | Behavior |
 |------|-------------|----------|
-| `-s` | real home | Temporarily applies the account, then reconciles refreshes and restores the previous login where safe. Holds a per-tool lock for the child run. Default for profiles and tools other than Claude and Codex. |
+| `-s` | real home | Claude: the child alone runs on the account's selected managed login; the global login, the real user settings and `~/.claude.json` stay unchanged ([CLI.md](CLI.md) § kae run Semantics). Other tools: temporarily applies the account, then reconciles refreshes and restores the previous login where safe, holding a per-tool lock for the child run. Default for profiles and tools other than Claude and Codex. |
 | `-i` | global isolated home | reuses `isolation/global/<tool>/<account>/` shared with `kae use -i`; no live-store lock or live mutation. A shared path-lifecycle lock permits concurrent `run -i` children while excluding rename — the right choice for concurrent interactive sessions |
 | `--shared-config` | account-scoped launch | Uses the selected account's own login and shares supported configuration and saved sessions. Default for explicit Claude accounts and Codex file captures. Codex Keychain captures use `-i` by default. |
 | `--env` | env vars only | injects the profile's env vars; no home redirect, no lock |
@@ -223,8 +223,7 @@ shows the complete workflow from first launch.
 - A shared global switch (`kae use -s`, the default mode, or the corresponding
   Overview action) changes the upstream default for subsequent ordinary
   launches and the recorded global selection for subsequent managed launches.
-  Optional managed shell integration is for users who choose account-scoped
-  launch and lifecycle coordination under the same command names. A global
+  A global
   switch updates the upstream default used by ordinary clients.
   `kae run <tool> <account>` selects an account for that process tree. An active
   `kae pin` selects the account for its directory. A configured independent home
@@ -547,7 +546,7 @@ is the safe direction.
 
 | Scenario | Evidence required |
 | --- | --- |
-| Register and launch | Reuse an existing verified login without opening a browser. Verify a new registration, ordinary launch without shell integration, optional managed shell launch, an active binding and a named launch. Verify the real request identity and preserved settings and history. |
+| Register and launch | Reuse an existing verified login without opening a browser. Verify a new registration, ordinary launch without shell integration, an active binding and a named launch. Verify the real request identity and preserved settings and history. |
 | Refresh quota | Verify a single account row from multiple attributable launch modes. Exercise reopen, manual and scheduled triggers, selected and unselected accounts, missing windows, stale/replayed readings, cooldown and paused collection. Read original times and values through CLI and Native. |
 | Quota candidates | Compare fresh weekly-only Codex, missing weekly or expired reported 5h evidence, both windows present, exhausted windows with different reset times, unknown deadlines and accounts needing re-login. Verify CLI and Native share reasons and times, and a caller can choose a different eligible account without a selection side effect. |
 | Quota detail guide | Compare the guide with observations on the same axes. Cover one observation without a forecast, a reset boundary, an unknown period, light and dark appearances, and an accessible explanation. |

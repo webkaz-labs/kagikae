@@ -40,10 +40,11 @@ curl -fsSL https://raw.githubusercontent.com/webkaz-labs/kagikae/main/scripts/in
 ```
 
 [mise](https://mise.jdx.dev) では v0.21.0 から署名付き Packslip 配布を使えます。
-検証済みの最小 mise バージョンは 2026.9.3 です。
+検証済みの最小 mise バージョンは 2026.9.3 です。`X.Y.Z` は
+[最新リリース](https://github.com/webkaz-labs/kagikae/releases/latest)の版に置き換えます。
 
 ```bash
-mise use -g packslip:github.com/webkaz-labs/kagikae@0.21.0
+mise use -g packslip:github.com/webkaz-labs/kagikae@X.Y.Z
 kae version
 kae init
 ```

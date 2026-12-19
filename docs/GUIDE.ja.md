@@ -745,6 +745,7 @@ kae completion --refresh
 ## mise での導入・更新・移行
 
 Packslip 配布は v0.21.0 から利用でき、mise 2026.9.3 で検証しています。
+次の `X.Y.Z` は[最新リリース](https://github.com/webkaz-labs/kagikae/releases/latest)の版に置き換えます。
 通常の導入後は `kae init` を明示的に実行します。自動化したい場合だけ、
 グローバル mise の `config.toml` と同じ設定ディレクトリ配下にある
 ユーザー管理の `conf.d/kagikae-install.toml` に次を保存します。
@@ -752,7 +753,7 @@ Packslip 配布は v0.21.0 から利用でき、mise 2026.9.3 で検証してい
 
 ```toml
 [tools]
-"packslip:github.com/webkaz-labs/kagikae" = { version = "0.21.0", postinstall = '"$MISE_TOOL_INSTALL_PATH/kae" init' }
+"packslip:github.com/webkaz-labs/kagikae" = { version = "X.Y.Z", postinstall = '"$MISE_TOOL_INSTALL_PATH/kae" init' }
 ```
 
 同じ範囲に競合するツール指定を残さず、`mise install` で適用します。

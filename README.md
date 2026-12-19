@@ -57,10 +57,11 @@ curl -fsSL https://raw.githubusercontent.com/webkaz-labs/kagikae/main/scripts/in
 ```
 
 Managed with [mise](https://mise.jdx.dev), using the signed Packslip distribution
-from v0.21.0 (minimum tested mise: 2026.9.3):
+from v0.21.0 (minimum tested mise: 2026.9.3). Replace `X.Y.Z` with the
+[latest release](https://github.com/webkaz-labs/kagikae/releases/latest):
 
 ```bash
-mise use -g packslip:github.com/webkaz-labs/kagikae@0.21.0
+mise use -g packslip:github.com/webkaz-labs/kagikae@X.Y.Z
 kae version
 kae init
 ```
@@ -117,7 +118,7 @@ the user-owned `conf.d/kagikae-install.toml` beside the global mise `config.toml
 
 ```toml
 [tools]
-"packslip:github.com/webkaz-labs/kagikae" = { version = "0.21.0", postinstall = '"$MISE_TOOL_INSTALL_PATH/kae" init' }
+"packslip:github.com/webkaz-labs/kagikae" = { version = "X.Y.Z", postinstall = '"$MISE_TOOL_INSTALL_PATH/kae" init' }
 ```
 
 Keep only one request for this tool in that scope. Never put `[tools]` or this

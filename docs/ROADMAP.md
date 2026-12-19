@@ -3759,6 +3759,12 @@ Alongside the slices:
   injection-only by design). Considered for v0.8.6 but dropped: CI does not use
   kae, so there is no consumer for a value-reveal path. Revisit only if a
   kae-driven CI flow emerges.
+- **Opening Claude.app per account** *(deferred — not needed now, operator decision
+  2026-12-19)*: launching Claude.app with a per-account data directory, the way kae
+  opens the ChatGPT apps. Claude.app's login is an encrypted cookie unrelated to Claude
+  Code's OAuth, so kae could not reuse a saved login and each account would need its
+  own in-app sign-in; judged moderate effort. Revisit if keeping several Claude.app
+  accounts open becomes a need.
 - **Copilot's plain-text token store is unmodelled** (recorded 2026-12-19).
   Copilot 1.0.129's login help text says it stores the token in a plain-text config
   file under `~/.copilot/` instead of the credential store when the

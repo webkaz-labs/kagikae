@@ -299,13 +299,16 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		// A dry-run validates the snapshot whenever the backend is available: it
 		// must not report an inapplicable plan as valid. Keep the existing degraded
 		// preview when backend resolution itself fails; dry-run is the diagnostic
-		// path for seeing that plan without requiring the live secret store.
+		// path for seeing that plan without requiring the live secret store. The
+		// live login a real switch would replace needs no backend.
+		var preflightBackend secret.Backend
 		if beErr == nil {
-			for _, plan := range applied {
-				if _, err := snapshotValues(ctx, be, plan); err != nil {
-					return nil, err
-				}
-			}
+			preflightBackend = be
+		}
+		if err := app.preflightOtherLogins(ctx, preflightBackend, applied); err != nil {
+			return nil, err
+		}
+		if beErr == nil {
 			// Read-only here: what a real switch would find, without its harvest.
 			withAccountStore(report.Results, app.checkTargetAccountStores(ctx, be, plans, false))
 		}
@@ -356,10 +359,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// Do not retain these values for apply: a valid active==target recapture may
 	// refresh the snapshot, and apply must read that refreshed copy. The cached
 	// backend coalesces the ordinary no-recapture case and invalidates on a write.
-	for _, plan := range applied {
-		if _, err := snapshotValues(ctx, be, plan); err != nil {
-			return nil, err
-		}
+	if err := app.preflightOtherLogins(ctx, be, applied); err != nil {
+		return nil, err
 	}
 
 	st, err := app.loadState()
@@ -684,6 +685,9 @@ func runUseIsolated(ctx context.Context, app *App, opts commonOpts, target, name
 	st, err := app.mutateSyncedAndFragment(func() error {
 		be, err := app.secretBackend()
 		if err != nil {
+			return err
+		}
+		if err := app.preflightGlobalIsolatedOtherLogins(ctx, be, supported); err != nil {
 			return err
 		}
 		for _, r := range report.Results {

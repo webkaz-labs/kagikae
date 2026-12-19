@@ -911,5 +911,6 @@ func codexSharedAuthAllowed(payload []byte) bool {
 	return len(payload) <= quotaSourceFileLimit && json.Unmarshal(payload, &doc) == nil &&
 		(doc.Mode == "" || doc.Mode == "chatgpt") && doc.APIKey == "" &&
 		doc.Tokens.AccessToken != "" && doc.Tokens.AccountID != "" &&
-		(codex.Codex{}).CredentialConflict(payload) != adapter.ConflictDetected
+		(codex.Codex{}).CredentialConflict(payload) != adapter.ConflictDetected &&
+		!(codex.Codex{}).HoldsOtherLogins(payload)
 }

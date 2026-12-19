@@ -192,6 +192,8 @@ var jaWarnings = map[string]string{
 	"%s carries one account's tokens under another account's id": "%sは、あるアカウントのトークンを別のアカウントの ID のもとに持っています",
 	"the live %s login":                  "現在の %s のログイン",
 	"%s, so kae cannot file it as %s/%s": "%[1]s。そのため kae は %[2]s/%[3]s として保存できません",
+	"the live %s login holds other saved logins, so kae cannot file it as %s/%s":                                                        "%[1]s の現在のログインは他の保存済みログインを持っています。そのため kae は %[2]s/%[3]s として保存できません",
+	"the live %s login kae declined to adopt is kept in backup %s, but it holds other saved logins, so do not add it as an account; %s": "kae が取り込みを見送った %[1]s の現在のログインはバックアップ %[2]s に残しましたが、他の保存済みログインを持っているため、アカウントとして登録しないでください。%[3]s",
 
 	"the live %s login kae declined to adopt is kept in backup %s, but it mixes two accounts, so do not add it as an account; an account whose login was overwritten may need a fresh %s login": "kae が取り込みを見送った現在の %[1]s のログインはバックアップ %[2]s に残しましたが、2 つのアカウントが混ざっているため、アカウントとして登録しないでください。ログインを上書きされたアカウントは、%[3]s に改めてログインする必要があるかもしれません。",
 

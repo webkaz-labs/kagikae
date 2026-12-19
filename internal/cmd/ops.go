@@ -847,6 +847,9 @@ func snapshotValues(ctx context.Context, be secret.Backend, plan toolPlan) ([]ar
 		}
 		values[i] = value
 	}
+	if holdsOtherLogins(plan.Tool, plan.Specs, values) {
+		return nil, errSavedOtherLogins(plan.Tool, plan.Account)
+	}
 	return values, nil
 }
 

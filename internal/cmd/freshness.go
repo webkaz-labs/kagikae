@@ -473,6 +473,12 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 			declined(credentialConflictReason(plan.Tool, active), declinedMixed)
 			continue
 		}
+		if holdsOtherLogins(plan.Tool, plan.Specs, values) {
+			// A switch refuses such a live login before it gets here, so this is the
+			// window in which one appeared after that check; both recaptures decline it.
+			declined(otherLoginsReason(plan.Tool, active), declinedOtherLogins)
+			continue
+		}
 		// Same tool/driver/specs as the target plan; only the account differs
 		// (copy so a future toolPlan field is not silently dropped). Carry the
 		// existing snapshot's identity so a recapture refreshes the credential
@@ -511,6 +517,9 @@ const (
 	// account record, so adopting it under any name files a mixed login
 	// (docs/CREDENTIAL-RULES.md); the remedy keeps it and never adds it.
 	declinedMixed
+	// declinedOtherLogins: the login holds a second saved login, so no account
+	// owns it whole; the remedy keeps it and never adds it.
+	declinedOtherLogins
 )
 
 // warningsDetail renders an adapter's Detect warnings as a parenthesised suffix, or the
@@ -589,6 +598,11 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 		infof("the live %s login kae declined to adopt is kept in backup %s, but it mixes two accounts, "+
 			"so do not add it as an account; an account whose login was overwritten may need a fresh %s login",
 			tool, backupID, tool)
+		return
+	}
+	if kind == declinedOtherLogins {
+		infof("the live %s login kae declined to adopt is kept in backup %s, but it holds other saved logins, "+
+			"so do not add it as an account; %s", tool, backupID, otherLoginsRemedy(tool))
 		return
 	}
 	switch scope {

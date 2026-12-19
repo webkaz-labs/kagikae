@@ -599,6 +599,9 @@ func (app *App) runIsolatedChild(ctx context.Context, opts commonOpts, targets [
 		}
 	}
 	extraEnv := []string{runAccountEnv(targets)}
+	if err := app.preflightGlobalIsolatedOtherLogins(ctx, be, supported); err != nil {
+		return finish(opts, err)
+	}
 	type homeRow struct{ tool, account, home string }
 	var rows []homeRow
 	for i, tgt := range supported {
@@ -1052,6 +1055,11 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		childEnv = append(childEnv, unsetForCopy...)
 		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(claudeTarget, app.Env.Getenv))
 	}
+	// The refusals of a switch that precede its backup: a login that holds other saved
+	// logins, live or saved, and a snapshot that cannot be applied.
+	if err := app.preflightOtherLogins(ctx, be, copied); err != nil {
+		return 0, err
+	}
 	// The same check as a switch, before the backup: on macOS it files a later login of
 	// the account's credential store into its snapshot and stops nothing.
 	app.checkTargetAccountStores(ctx, be, plans, true)
@@ -1230,6 +1238,13 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 				continue
 			}
 			declined = append(declined, declinedRecapture{plan, credentialConflictReason(plan.Tool, plan.Account), declinedMixed})
+			continue
+		}
+		if holdsOtherLogins(plan.Tool, plan.Specs, values) {
+			// The child enabled a second saved login. The run began with none, saved or
+			// live, so the login always differs from the snapshot and no divergence
+			// check is needed.
+			declined = append(declined, declinedRecapture{plan, otherLoginsReason(plan.Tool, plan.Account), declinedOtherLogins})
 			continue
 		}
 		// Carry the snapshot's own recorded identity: the run paths leave plan.Identity

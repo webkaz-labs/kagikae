@@ -175,6 +175,16 @@ type Identifier interface {
 	Identity(ctx context.Context, env Env) (string, error)
 }
 
+// OtherLoginsHolder is implemented by a tool whose credential payload can carry
+// a second saved login beside the one it names (codex's other_sessions). A
+// whole-file switch would move that login away or in, which kae does not model,
+// so cmd refuses to switch from or to such a payload, to capture it, and to
+// recapture it, all by this one predicate (docs/CLI.md § kae use Semantics). A
+// payload the adapter cannot read holds none.
+type OtherLoginsHolder interface {
+	HoldsOtherLogins(payload []byte) bool
+}
+
 // Fresher is implemented by adapters whose switched credential carries a
 // readable expiry / refresh-token (claude/codex/opencode/cursor). It turns a
 // captured payload into a freshness.Info using the primitives in

@@ -164,6 +164,11 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	if err := checkPayloadShape(tool, accountName, artName, storedKind, sp.Kind); err != nil {
 		return err
 	}
+	// Before any write, like a switch: a saved login that holds other saved logins
+	// would bring them into the store, and a store that holds them would lose them.
+	if err := refuseStoreOtherLogins(ctx, app.Env.Keychain(), tool, accountName, configDir, sp, data); err != nil {
+		return err
+	}
 	read := readLiveCredential
 	var before artifact.Value
 	var guard *claudeLaunchHarvestBackend

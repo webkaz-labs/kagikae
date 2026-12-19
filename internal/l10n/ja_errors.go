@@ -332,11 +332,17 @@ var jaErrors = map[string]string{
 	"regenerate global mise fragment (previous state restored): %w":                 "グローバル mise のフラグメントを作り直せません（以前の状態は復元しました）: %w",
 
 	// capture.go.
-	"to log in to %s again as account %s, run: kae add %s %s":           "アカウント %[2]s として %[1]s に改めてログインするには、kae add %[3]s %[4]s を実行してください",
-	"%s, so kae will not capture it as %s/%s; %s":                       "%[1]s。そのため kae は %[2]s/%[3]s として取り込みません。%[4]s",
-	"no live %s auth state found; log in with the official CLI first%s": "%s の現在の認証状態が見つかりません。先に公式の CLI でログインしてください%s",
-	"store captured payload: %w":                                        "登録する保存データをシークレットストアに書き込めません: %w",
-	"clear stale payload: %w":                                           "古い保存データを消去できません: %w",
+	"to log in to %s again as account %s, run: kae add %s %s":                                                                                                    "アカウント %[2]s として %[1]s に改めてログインするには、kae add %[3]s %[4]s を実行してください",
+	"snapshot %s/%s holds other saved logins, which a switch would bring in, so kae will not apply it; %s":                                                       "スナップショット %[1]s/%[2]s は他の保存済みログインを持っており、切り替えるとそれらが持ち込まれるため、kae は適用しません。%[3]s",
+	"the live %s login holds other saved logins, which a switch would move away, so kae will not switch it; %s":                                                  "%[1]s の現在のログインは他の保存済みログインを持っており、切り替えるとそれらが移ってしまうため、kae は切り替えません。%[2]s",
+	"the live %s login holds other saved logins, so kae will not capture it as %s/%s; %s":                                                                        "%[1]s の現在のログインは他の保存済みログインを持っているため、kae は %[2]s/%[3]s として取り込みません。%[4]s",
+	"the %s store of account %s holds other saved logins, which writing its saved login would move away, so kae will not write it; %s":                           "アカウント %[2]s の %[1]s のストアは他の保存済みログインを持っており、保存済みのログインを書き込むとそれらが移ってしまうため、kae は書き込みません。%[3]s",
+	"sign out in %s (this revokes every saved login, including the one kae saved for the current account), then run kae add %s <account> for each account again": "%[1]s でサインアウトし（保存済みのログインがすべて失効します。kae が現在のアカウント用に保存したログインも含みます）、各アカウントについて kae add %[2]s <account> をもう一度実行してください",
+	"sign out inside that store (%s=%s %s logout, or in the bound directory), which revokes every saved login in it, then run the command again":                 "そのストアの中でサインアウトしてください（%[1]s=%[2]s %[3]s logout、または固定したディレクトリの中で）。ストア内の保存済みのログインがすべて失効します。そのあと、もう一度実行してください",
+	"%s, so kae will not capture it as %s/%s; %s":                                                                                                                "%[1]s。そのため kae は %[2]s/%[3]s として取り込みません。%[4]s",
+	"no live %s auth state found; log in with the official CLI first%s":                                                                                          "%s の現在の認証状態が見つかりません。先に公式の CLI でログインしてください%s",
+	"store captured payload: %w": "登録する保存データをシークレットストアに書き込めません: %w",
+	"clear stale payload: %w":    "古い保存データを消去できません: %w",
 
 	// init.go and edit.go.
 	"inspect config: %w":        "設定ファイルを確認できません: %w",

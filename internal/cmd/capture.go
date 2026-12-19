@@ -153,6 +153,9 @@ func capturableValuesError(plan toolPlan, values []artifact.Value, anyPresent bo
 		return errf(constants.ExitAuthMissing, "no live %s auth state found; log in with the official CLI first%s",
 			plan.Tool, warningsDetail(plan.Warnings))
 	}
+	if holdsOtherLogins(plan.Tool, plan.Specs, values) {
+		return errCaptureOtherLogins(plan.Tool, plan.Account)
+	}
 	if credentialConflicted(plan.Tool, plan.Specs, values) {
 		// Filed under any name, a login that carries one account's tokens under
 		// another's account record is partly another account's (docs/CREDENTIAL-RULES.md).

@@ -55,28 +55,29 @@ func relativeHomeWarnings(env adapter.Env) []l10n.Msg {
 	return adapter.RelativeEnvWarning(env, EnvHome, l10n.Msgf(relativeHomeWarning))
 }
 
-// Warning texts are fixed: they name no value and no path, so no token or
+// Warning texts are exported so tests match them exactly. They are fixed: they name no value and no path, so no token or
 // account string can reach output through them. JA entries are in
 // internal/l10n/ja_checks.go.
 const (
-	plaintextSettingWarning = "copilot's configuration sets storeTokenPlaintext, so copilot may keep its token in a" +
-		" plain-text config file; kae switches only /lastLoggedInUser and the keychain item, so that token is not switched"
-	plaintextTokensWarning = "config.json holds plain-text token keys (authTokens or copilotTokens); kae switches" +
-		" only /lastLoggedInUser and the keychain item, so a plain-text token is not switched"
+	PlaintextSettingWarning = "copilot's configuration sets storeTokenPlaintext, so copilot may keep its token in a" +
+		" plain-text config file; kae repoints only /lastLoggedInUser, so that token is not switched"
+	PlaintextTokensWarning = "config.json holds plain-text token keys (authTokens or copilotTokens); kae repoints" +
+		" only /lastLoggedInUser, so a plain-text token is not switched"
 )
 
-// plaintextKeys are the global-state keys of config.json that carry tokens
-// (docs/ADAPTERS.md § Plain-text token store).
-var plaintextKeys = []string{"/authTokens", "/copilotTokens"}
+var (
+	// plaintextSettingKeys are the pointers of the setting: the camelCase key and
+	// its snake_case spelling (docs/ADAPTERS.md § Plain-text token store).
+	plaintextSettingKeys = []string{"/storeTokenPlaintext", "/store_token_plaintext"}
+	// plaintextTokenKeys are the global-state keys of config.json that carry tokens.
+	plaintextTokenKeys = []string{"/authTokens", "/copilotTokens"}
+)
 
-// pointerValue reads one pointer of a JSONC file. An unreadable or unparseable
-// file or an absent pointer is "no value": the broken-config refusal belongs to
-// Identity and Doctor, and this probe must never fail a switch.
-func pointerValue(path, pointer string) (any, bool) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false
-	}
+// pointerValue reads one pointer of an already-read JSONC document. An
+// unparseable document or an absent pointer is "no value": copilot itself ignores
+// a broken config and uses defaults, Detect's own read reports the broken
+// config, and this probe must never fail a switch.
+func pointerValue(data []byte, pointer string) (any, bool) {
 	raw, found, err := patch.GetPointerJSONC(data, pointer)
 	if err != nil || !found {
 		return nil, false
@@ -88,31 +89,37 @@ func pointerValue(path, pointer string) (any, bool) {
 	return v, true
 }
 
-// plaintextTokenWarnings is the Detect/Doctor payload for a token copilot may
-// store in plain text, which kae does not switch. It reads the setting and the
-// emptiness of two keys, never a token. Warning only: a switch proceeds.
-func plaintextTokenWarnings(env adapter.Env) []l10n.Msg {
-	dir := configHome(env)
-	var warnings []l10n.Msg
-	for _, file := range []string{"settings.json", "config.json"} {
-		if v, ok := pointerValue(filepath.Join(dir, file), "/storeTokenPlaintext"); ok && v == true {
-			warnings = append(warnings, l10n.Msgf(plaintextSettingWarning))
-			break
+// anyPointer reports whether one of pointers holds a value that satisfies ok.
+func anyPointer(data []byte, pointers []string, ok func(any) bool) bool {
+	for _, p := range pointers {
+		if v, found := pointerValue(data, p); found && ok(v) {
+			return true
 		}
 	}
-	for _, key := range plaintextKeys {
-		v, ok := pointerValue(configJSONPath(env), key)
-		if !ok {
-			continue
-		}
-		if !isEmptyJSON(v) {
-			warnings = append(warnings, l10n.Msgf(plaintextTokensWarning))
-			break
-		}
+	return false
+}
+
+// plaintextTokenWarnings is the Detect payload for a token copilot may store in
+// plain text, which kae does not switch. It reads settings.json and config.json
+// once each and probes every pointer on those bytes; it tests the setting's
+// boolean and the emptiness of two keys, never a token. Warning only: a switch
+// proceeds.
+func plaintextTokenWarnings(env adapter.Env) []l10n.Msg {
+	settings, _ := os.ReadFile(filepath.Join(configHome(env), "settings.json"))
+	config, _ := os.ReadFile(configJSONPath(env))
+	var warnings []l10n.Msg
+	isTrue := func(v any) bool { return v == true }
+	if anyPointer(settings, plaintextSettingKeys, isTrue) || anyPointer(config, plaintextSettingKeys, isTrue) {
+		warnings = append(warnings, l10n.Msgf(PlaintextSettingWarning))
+	}
+	if anyPointer(config, plaintextTokenKeys, func(v any) bool { return !isEmptyJSON(v) }) {
+		warnings = append(warnings, l10n.Msgf(PlaintextTokensWarning))
 	}
 	return warnings
 }
 
+// isEmptyJSON is true for the values a cleared key holds; a type this does not
+// list (a number, a boolean) counts as present.
 func isEmptyJSON(v any) bool {
 	switch t := v.(type) {
 	case nil:
@@ -252,9 +259,9 @@ func (c Copilot) Doctor(ctx context.Context, env adapter.Env) []adapter.Check {
 		Tool: tool, Code: constants.CheckDriver,
 		Status: constants.StatusOK, Message: l10n.Msgf("driver: %s", constants.DriverCopilotConfigPointer),
 	})
-	checks = append(checks, adapter.EnvConflictChecks(env, tool, envConflicts)...)
-	checks = append(checks, adapter.EnvConflictChecksFrom(tool, relativeHomeWarnings(env))...)
-	checks = append(checks, adapter.EnvConflictChecksFrom(tool, plaintextTokenWarnings(env))...)
+	// Detect's warnings are the env-conflict, relative-home and plain-text ones, in
+	// that order, and are filled in even when it returns an error.
+	checks = append(checks, adapter.EnvConflictChecksFrom(tool, info.Warnings)...)
 	if check, ok := adapter.FileModeCheck(env, tool, configJSONPath(env)); ok {
 		checks = append(checks, check)
 	}

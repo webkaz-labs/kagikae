@@ -17,10 +17,13 @@ func TestCopilotSwitchWarnsOfPlaintextTokenStore(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		settings string
+		config   string // extra members of config.json
 		wantWarn bool
 	}{
-		{"setting off", `{"storeTokenPlaintext": false}`, false},
-		{"setting on", `{"storeTokenPlaintext": true}`, true},
+		{"setting off", `{"storeTokenPlaintext": false}`, "", false},
+		{"setting on", `{"storeTokenPlaintext": true}`, "", true},
+		{"authTokens present", `{}`, `,"authTokens": {"https://github.com:main": "fixture"}`, true},
+		{"authTokens empty", `{}`, `,"authTokens": {}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -28,7 +31,7 @@ func TestCopilotSwitchWarnsOfPlaintextTokenStore(t *testing.T) {
 			opts := commonOpts{Format: formatText}
 			cfg := filepath.Join(app.Env.Home, ".copilot", "config.json")
 			pointer := func(login string) string {
-				return "// managed automatically\n{\n  \"lastLoggedInUser\": {\"host\":\"https://github.com\",\"login\":\"" + login + "\"}\n}\n"
+				return "// managed automatically\n{\n  \"lastLoggedInUser\": {\"host\":\"https://github.com\",\"login\":\"" + login + "\"}" + tc.config + "\n}\n"
 			}
 			for _, login := range []string{"main", "side"} {
 				writeFile(t, cfg, pointer(login))
@@ -43,7 +46,7 @@ func TestCopilotSwitchWarnsOfPlaintextTokenStore(t *testing.T) {
 				return runSwitch(ctx, app, opts, constants.ToolCopilot, "main")
 			})
 			mustExit(t, constants.ExitOK, code, stderr)
-			got := strings.Contains(stderr, "kae: warning: copilot: copilot's configuration sets storeTokenPlaintext")
+			got := strings.Contains(stderr, "kae: warning: copilot: ") && strings.Contains(stderr, "kae repoints only /lastLoggedInUser")
 			if got != tc.wantWarn {
 				t.Fatalf("plain-text warning = %v, want %v; stderr:\n%s", got, tc.wantWarn, stderr)
 			}

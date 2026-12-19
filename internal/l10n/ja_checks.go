@@ -146,9 +146,9 @@ var jaChecks = map[string]string{
 	"The login of the ChatGPT app of codex/%s has expired. To renew it, %s, then run kae app open codex %s.":                                       "codex/%s の ChatGPT アプリのログインは期限切れです。更新するには、%sした後に kae app open codex %s を実行してください。",
 
 	// copilot.go.
-	"COPILOT_HOME is relative: copilot resolves it against its own working directory, so kae only writes the file copilot reads while both run from the same directory (set an absolute path)":              "COPILOT_HOME が相対パスです。copilot は自身の作業ディレクトリを基準に解決するため、kae が copilot の読むファイルに書けるのは、両方が同じディレクトリから動いている間だけです（絶対パスを設定してください）。",
-	"copilot's configuration sets storeTokenPlaintext, so copilot may keep its token in a plain-text config file; kae switches only /lastLoggedInUser and the keychain item, so that token is not switched": "copilot の設定で storeTokenPlaintext が有効なため、copilot はトークンを平文の設定ファイルに保存している可能性があります。kae が切り替えるのは /lastLoggedInUser とキーチェーン項目だけなので、そのトークンは切り替わりません。",
-	"config.json holds plain-text token keys (authTokens or copilotTokens); kae switches only /lastLoggedInUser and the keychain item, so a plain-text token is not switched":                               "config.json に平文のトークンキー（authTokens または copilotTokens）があります。kae が切り替えるのは /lastLoggedInUser とキーチェーン項目だけなので、平文のトークンは切り替わりません。",
+	"COPILOT_HOME is relative: copilot resolves it against its own working directory, so kae only writes the file copilot reads while both run from the same directory (set an absolute path)": "COPILOT_HOME が相対パスです。copilot は自身の作業ディレクトリを基準に解決するため、kae が copilot の読むファイルに書けるのは、両方が同じディレクトリから動いている間だけです（絶対パスを設定してください）。",
+	"copilot's configuration sets storeTokenPlaintext, so copilot may keep its token in a plain-text config file; kae repoints only /lastLoggedInUser, so that token is not switched":          "copilot の設定で storeTokenPlaintext が有効なため、copilot はトークンを平文の設定ファイルに保存している可能性があります。kae が切り替えるのは /lastLoggedInUser だけなので、そのトークンは切り替わりません。",
+	"config.json holds plain-text token keys (authTokens or copilotTokens); kae repoints only /lastLoggedInUser, so a plain-text token is not switched":                                        "config.json に平文のトークンキー（authTokens または copilotTokens）があります。kae が切り替えるのは /lastLoggedInUser だけなので、平文のトークンは切り替わりません。",
 	"active account recorded in config.json":                              "config.json に有効なアカウントが記録されています。",
 	"no active account in config.json; log in with `copilot login` first": "config.json に有効なアカウントがありません。先に copilot login でログインしてください。",
 

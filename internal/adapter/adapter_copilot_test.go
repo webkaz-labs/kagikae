@@ -5,6 +5,7 @@ package adapter_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,36 +81,73 @@ func TestCopilotWarnsOnRelativeCopilotHome(t *testing.T) {
 // config stays silent (docs/ADAPTERS.md § Plain-text token store).
 func TestCopilotWarnsOnPlaintextTokenStore(t *testing.T) {
 	const secret = "ghp_fixture_not_a_token"
+	const (
+		setting = copilot.PlaintextSettingWarning
+		tokens  = copilot.PlaintextTokensWarning
+	)
+	keys := func(body string) string {
+		return `{"lastLoggedInUser": {"login":"main"}, ` + body + `}`
+	}
 	cases := []struct {
 		name  string
 		files map[string]string
-		want  string // "" means no plain-text warning
+		want  []string // the plain-text warnings, in order; nil means none
 	}{
-		{"clean", map[string]string{"config.json": copilotConfigFixture}, ""},
+		{"clean", map[string]string{"config.json": copilotConfigFixture}, nil},
 		{"setting true in settings.json", map[string]string{
 			"config.json": copilotConfigFixture, "settings.json": `{"storeTokenPlaintext": true}`,
-		}, "storeTokenPlaintext"},
+		}, []string{setting}},
 		{"setting true in config.json", map[string]string{
-			"config.json": "// c\n" + `{"storeTokenPlaintext": true, "lastLoggedInUser": {"host":"h","login":"main"}}`,
-		}, "storeTokenPlaintext"},
+			"config.json": "// c\n" + keys(`"storeTokenPlaintext": true`),
+		}, []string{setting}},
+		{"snake_case setting in settings.json", map[string]string{
+			"config.json": copilotConfigFixture, "settings.json": `{"store_token_plaintext": true}`,
+		}, []string{setting}},
+		{"snake_case setting in config.json", map[string]string{
+			"config.json": keys(`"store_token_plaintext": true`),
+		}, []string{setting}},
+		{"setting in both files warns once", map[string]string{
+			"config.json": keys(`"storeTokenPlaintext": true`), "settings.json": `{"storeTokenPlaintext": true}`,
+		}, []string{setting}},
+		{"false in settings.json, true in config.json", map[string]string{
+			"config.json": keys(`"storeTokenPlaintext": true`), "settings.json": `{"storeTokenPlaintext": false}`,
+		}, []string{setting}},
 		{"setting false", map[string]string{
 			"config.json": copilotConfigFixture, "settings.json": `{"storeTokenPlaintext": false}`,
-		}, ""},
+		}, nil},
 		{"setting is a string", map[string]string{
 			"config.json": copilotConfigFixture, "settings.json": `{"storeTokenPlaintext": "true"}`,
-		}, ""},
+		}, nil},
 		{"authTokens present", map[string]string{
-			"config.json": `{"lastLoggedInUser": {"login":"main"}, "authTokens": {"https://github.com:main": "` + secret + `"}}`,
-		}, "authTokens or copilotTokens"},
+			"config.json": keys(`"authTokens": {"https://github.com:main": "` + secret + `"}`),
+		}, []string{tokens}},
 		{"copilotTokens present", map[string]string{
-			"config.json": `{"lastLoggedInUser": {"login":"main"}, "copilotTokens": ["` + secret + `"]}`,
-		}, "authTokens or copilotTokens"},
+			"config.json": keys(`"copilotTokens": ["` + secret + `"]`),
+		}, []string{tokens}},
+		{"both token keys warn once", map[string]string{
+			"config.json": keys(`"authTokens": {"a": "` + secret + `"}, "copilotTokens": ["` + secret + `"]`),
+		}, []string{tokens}},
+		{"setting and tokens", map[string]string{
+			"config.json": keys(`"authTokens": {"a": "` + secret + `"}`), "settings.json": `{"storeTokenPlaintext": true}`,
+		}, []string{setting, tokens}},
 		{"empty token keys", map[string]string{
-			"config.json": `{"lastLoggedInUser": {"login":"main"}, "authTokens": {}, "copilotTokens": null}`,
-		}, ""},
+			"config.json": keys(`"authTokens": {}, "copilotTokens": null`),
+		}, nil},
+		{"empty string token key", map[string]string{
+			"config.json": keys(`"authTokens": ""`),
+		}, nil},
 		{"unparseable settings", map[string]string{
 			"config.json": copilotConfigFixture, "settings.json": `{not json`,
-		}, ""},
+		}, nil},
+	}
+	plaintext := func(msgs []string) []string {
+		var got []string
+		for _, m := range msgs {
+			if m == setting || m == tokens {
+				got = append(got, m)
+			}
+		}
+		return got
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,33 +159,23 @@ func TestCopilotWarnsOnPlaintextTokenStore(t *testing.T) {
 			if err != nil {
 				t.Fatalf("detect: %v", err)
 			}
-			var got []string
+			var detect, doctor []string
 			for _, w := range info.Warnings {
-				if strings.Contains(w.Error(), "plain-text") {
-					got = append(got, w.Error())
-				}
+				detect = append(detect, w.Error())
 				if strings.Contains(w.Error(), secret) || strings.Contains(w.Error(), env.Home) {
 					t.Fatalf("warning leaks a value or path: %q", w.Error())
 				}
 			}
-			if tc.want == "" {
-				if len(got) != 0 {
-					t.Fatalf("unexpected plain-text warning: %v", got)
-				}
-				return
-			}
-			if len(got) != 1 || !strings.Contains(got[0], tc.want) {
-				t.Fatalf("want one warning containing %q, got %v", tc.want, got)
-			}
-			doctor := 0
 			for _, check := range copilotAdapter.Doctor(context.Background(), env) {
-				if check.Code == constants.CheckEnvConflict && check.Status == constants.StatusWarn &&
-					strings.Contains(check.Message.Error(), tc.want) {
-					doctor++
+				if check.Code == constants.CheckEnvConflict && check.Status == constants.StatusWarn {
+					doctor = append(doctor, check.Message.Error())
 				}
 			}
-			if doctor != 1 {
-				t.Fatalf("doctor should carry the warning once, got %d", doctor)
+			if got := plaintext(detect); !slices.Equal(got, tc.want) {
+				t.Fatalf("Detect plain-text warnings = %q, want %q", got, tc.want)
+			}
+			if got := plaintext(doctor); !slices.Equal(got, tc.want) {
+				t.Fatalf("Doctor plain-text warnings = %q, want %q", got, tc.want)
 			}
 		})
 	}

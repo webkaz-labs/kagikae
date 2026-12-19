@@ -9,7 +9,7 @@ what it proves, which tools it applies to, and the trap that cost a session.
 |---|---|---|
 | Subprocess PATH shim | the exact store name and attribute the tool asks for | **only tools a `PATH` shim reaches**, which is narrower than "tools that shell out" — see the table below, and establish it per tool |
 | Live keychain *attribute* read | which items exist and their account attributes | any macOS keychain tool, read-only, no payload |
-| Literal-count fingerprint over the bundle | every name kae models still exists and is referenced as often | any bundled tool |
+| Literal-count fingerprint over the bundle | every name kae models still exists and is referenced as often (on bytecode claude builds, only that a string containing it exists) | any bundled tool |
 | Identifier-normalized behaviour-site hash | the control flow around a semantic anchor is unchanged even when minified names churn | any bundled tool |
 | Bundle-pair diff (old vs new version on disk) | a targeted re-verify list for this specific upgrade | tools that keep old versions (claude does) |
 | Behavioural run in a temp HOME | what the tool actually does with a value | any tool that runs without a login for the path in question |
@@ -111,8 +111,9 @@ branch, the `claude-code-user` fallback, and whether an unapproved
 Record which code reads that leaves without a re-executor. Literal counts on these
 builds come from the string table; docs/VALIDATION.md § Upstream Literal
 Fingerprints says what they still show. A string-table window can still help: on
-2.1.353 both `/usr/bin/security` hits are help text telling the user to put it
-first on `PATH`, which is consistent with the shim log filling.
+2.1.353 both `/usr/bin/security` hits are help text: one tells the user to check that
+`PATH` finds it first, the other names it as the normal Keychain tool. That is
+consistent with the shim log filling.
 
 **Resolve a bundled CLI from the command the shell will run before counting it.**
 For cursor, `dirname(realpath(command -v cursor-agent))` is the package tree, but

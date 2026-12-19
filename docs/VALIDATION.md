@@ -2882,28 +2882,26 @@ secure-storage directory, a separate secure-storage directory, a decomposed
 non-ASCII directory, a relative value from two working directories, and the
 invalid-USER fallback to `claude-code-user`; every suffix matched a hash computed
 outside kae, and the decomposed value matched only its composed form's hash.
-`mise run naming-agreement` matched the same cases against the production writer
-once its reviewed digest named the 2.1.353 bytes. The relative value also wrote
+`mise run naming-agreement` matched the same cases against the production writer.
+The relative value also wrote
 `.claude.json` under `relative/` in each working directory, so the identity path
 resolves against the cwd at runtime. `CLAUDE_CODE_CUSTOM_OAUTH_URL` set to an
 unapproved endpoint threw before any keychain call.
-`SELF_HOSTED_RUNNER_HOST_CONFIG_DIR` gave the negative result described below, in
-both directions.
+`SELF_HOSTED_RUNNER_HOST_CONFIG_DIR` gave the negative result described below.
 
-**Offset reads no longer apply.** 2.1.346, 2.1.347 and 2.1.353 ship the JS as Bun
-bytecode. A `grep -oab` hit now lands in a deduplicated string table, not in code,
-and `process.env.CLAUDE_CONFIG_DIR` and `86400000` occur 0 times. This pass could
-not re-read the suffix function, the service assembly, the NFC rule in code, the
-account-attribute character class, the 24h `profileFetchedAt` comparison or the
-host-managed file checks. The NFC rule, the account-attribute fallback and the
-relative-value behaviour above come from runtime evidence. The 2.1.353 counts in
-§ Upstream Literal Fingerprints come from the string table, as that section explains.
+**Offset reads no longer apply** on bytecode builds (2.1.346, 2.1.347, 2.1.353; see the
+"JS shipped as Bun bytecode" paragraph of the upstream-auth-drift skill's
+[references/measuring.md](../.claude/skills/upstream-auth-drift/references/measuring.md)).
+This pass therefore could not re-read the suffix function, the service assembly, the
+NFC rule in code, the account-attribute character class, the 24h `profileFetchedAt`
+comparison or the host-managed file checks; the NFC rule, the account-attribute
+fallback and the relative-value behaviour above come from runtime evidence.
 
 Not re-established on 2.1.353, with the latest pass that did:
 
 - The suffix function, service assembly, identity-path code, account-attribute
   character class and `profileFetchedAt` TTL comparison were last read 2026-10-07 on
-  2.1.288. Re-reading them would need a bytecode reader, not `dd`.
+  2.1.288.
 - The raw `CLAUDE_CONFIG_DIR` resolver code (the relative-value row's file half) was
   last re-read 2026-09-06 on 2.1.261. Its runtime half is the 2.1.353 run above.
 - The host-managed credential-file checks keep the row's 2.1.260 reading,
@@ -2914,8 +2912,7 @@ Not re-established on 2.1.353, with the latest pass that did:
   written on them. None was re-run in the 2.1.261, 2.1.282, 2.1.284, 2.1.288 or
   2.1.353 passes. The real-machine switch/rollback/bind results are in
   [ACCEPTANCE.md](ACCEPTANCE.md).
-- The bundle-pair comparison was limited to literal counts. 2.1.346, 2.1.347 and
-  2.1.353 were installed side by side. Their code cannot be diffed as text.
+- Bundle-pair comparison: literal counts only; bytecode cannot be diffed as text.
 
 Recorded from the 2026-09-04 pass on 2.1.260, because it is a **negative** result and
 nothing else would keep it: `SELF_HOSTED_RUNNER_HOST_CONFIG_DIR` does **not** move the
@@ -2950,7 +2947,7 @@ re-check.
 | A **host-managed provider** is a third credential source: with `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` truthy, claude reads the JSON file `CLAUDE_CODE_HOST_CREDS_FILE` names — rejecting it unless it is absolute, ≤64 KiB, owned by the caller, not group/other-readable, and carries a live `pid`/`procStart` and an unexpired `expiresAt` — and injects its `env` entries, with the token landing in the variable `CLAUDE_CODE_HOST_AUTH_ENV_VAR` names (default `ANTHROPIC_AUTH_TOKEN`). `ANTHROPIC_UNIX_SOCKET` marks the same host-managed mode | Same offset-read technique at the `CLAUDE_CODE_HOST_CREDS_FILE` literal (2.1.220): one function validates and parses the file, another gates on the truthy `…MANAGED_BY_HOST` and writes `process.env`. kae cannot name the destination variable when the host renames it, so it warns on the four mechanism variables instead (docs/ADAPTERS.md "Environment conflicts"). A warning, not an unsupported refusal — this moves what authenticates, not where kae writes **Re-read 2026-09-04 on 2.1.260 and unchanged**: the truthiness-helper gate was traced to the host-creds read, whose absolute-path, 64 KiB, owner/mode, live `pid`/`procStart` and expiry checks remain together. The same path filters and injects the file's `env`, and still derives the token variable from `CLAUDE_CODE_HOST_AUTH_ENV_VAR` with `ANTHROPIC_AUTH_TOKEN` as its default. The shared host-mode predicate still includes `ANTHROPIC_UNIX_SOCKET`; all four mechanism literals remain non-zero. |
 | A **relative** `CLAUDE_CONFIG_DIR` is used verbatim: claude resolves it against its own working directory, so kae (invoked from anywhere in the project) reads and writes different *files* — but **not** a different keychain item, because the service name hashes the variable's raw value rather than a resolved path | Read the resolver out of the bundle: `grep -oab -- 'env.CLAUDE_CONFIG_DIR' "$B"` then a `dd` window at each offset (technique in the row above). At 2.1.220 it is `AIl(){return process.env.CLAUDE_CONFIG_DIR}` and `fn = Vr(() => (AIl() ?? join(homedir(), ".claude")).normalize("NFC"), AIl)` — NFC and no path resolution — with the identity path `join(process.env.CLAUDE_CONFIG_DIR \|\| homedir(), ".claude<suffix>.json")`. Corroborating literal in the same bundle: a subprocess's value must match the parent's "same path, same separators". kae warns (`env_conflict`) and keeps honoring the value **Re-read and re-measured 2026-09-04 on 2.1.260 and unchanged**: the credential and identity paths still join the raw relative base without resolving it, while shim runs from two working directories produced the same service suffix from the independently hashed raw value. |
 | The keychain item's **account attribute** is a two-step rule: choose a non-empty `$USER`, otherwise the OS username; then accept that chosen value only when it matches `^[a-zA-Z0-9._-]+$`, falling back to the literal `claude-code-user` when it does not. An invalid non-empty `$USER` does **not** fall through to the OS username | The shim log's `-a <account>` names it. It is load-bearing because claude's reads are account-scoped (`find-generic-password -a <account> -s <service>`): an item kae writes under a different account attribute is invisible to claude even when the service name matches exactly **Re-measured 2026-09-04 on 2.1.260 and unchanged**, from the shim log and the character-class test beside it in the bundle, including a valid `$USER` and the invalid-non-empty fallback. |
-| **The session directory name is a rule kae re-implements**, not a lookup: the rule is [CLI.md](CLI.md) § kae ls Semantics (`claude.SessionDirName`), and the `kae ls claude` session row rests on it. Measured 2026-09-30 on 2.1.284 on macOS (no mismatch over every case not using `CLAUDE_CODE_PROJECT_DIR_NAME`): `claude -p` under `env -i`, a scratch `HOME` and `CLAUDE_CONFIG_DIR`, a bogus API key and a local listener answering 401 wrote the transcript and `memory/` at session start, and a `SessionStart` hook's `transcript_path` named the directory; a subdirectory and a linked worktree each had their own, `memory/` only under the root's name (an empty `.git` directory counted as a root); an invalid variable value, one set only in a settings `env` block, or one without `CLAUDE_CONFIG_DIR` was ignored. The name itself was matched again the same day with `claude project purge --dry-run <path>`, which found the state under the derived name for a 250-character path, a path with CJK, an astral character and punctuation past 200 characters, a 190-character accented path and a decomposed (NFD) `café`. Re-run 2026-12-19 on 2.1.353 with the same dry-run lookup: a plain path, a 240-character path, CJK, an astral character with punctuation past 200 characters, an accented path and an NFD `café` each resolved to the name kae derives, and a path with no state was refused. **Not measured or known limits**: a seven-character hash suffix; the write side on versions other than 2.1.284, and the lookup on versions other than 2.1.284 and 2.1.353; Linux, where the filesystem is case-sensitive and the directory comes from `getcwd`; `/cd` or `EnterWorktree` relocating a transcript; the write side of an NFD or overridden path (`purge` is a lookup, so it does not show where a write lands). claude's lookup also tolerates a name over 200 characters whose hash suffix differs when the transcript's recorded cwd matches, while kae matches the name exactly, so such a directory shows as `(missing)`. | Scratch `CLAUDE_CONFIG_DIR` and `HOME` (never the real ones): put a directory named `ProjectDirName(<path>)` holding an empty `{}` `.jsonl` under `projects/`, then `claude project purge --dry-run <path>` must say it would delete that directory (and `No Claude Code project state found` for a directory named otherwise; 2.1.353 prints `No Claude Code project data found` and says the command is now `claude purge`, accepting the old name) — `purge` deletes, so run it only with the dry-run flag and a scratch config. Run it for a plain path, one over 200 characters, CJK, an astral character and NFD. The write side of NFD and of the override is `claude -p` in the same scratch environment (bogus key, local 401 listener), listing `projects/` afterwards. The two literals the rule lives in are the `Upstream Literal Fingerprints` rows `CLAUDE_CODE_PROJECT_DIR_NAME` and `replace(/[^a-zA-Z0-9]/g,"-")`; a moved count means re-run this row. On a bytecode build the second counts 0 and the first only shows that the name exists (§ Upstream Literal Fingerprints), so re-run this row on every claude re-verification instead of waiting for a count to move. |
+| **The session directory name is a rule kae re-implements**, not a lookup: the rule is [CLI.md](CLI.md) § kae ls Semantics (`claude.SessionDirName`), and the `kae ls claude` session row rests on it. Measured 2026-09-30 on 2.1.284 on macOS (no mismatch over every case not using `CLAUDE_CODE_PROJECT_DIR_NAME`): `claude -p` under `env -i`, a scratch `HOME` and `CLAUDE_CONFIG_DIR`, a bogus API key and a local listener answering 401 wrote the transcript and `memory/` at session start, and a `SessionStart` hook's `transcript_path` named the directory; a subdirectory and a linked worktree each had their own, `memory/` only under the root's name (an empty `.git` directory counted as a root); an invalid variable value, one set only in a settings `env` block, or one without `CLAUDE_CONFIG_DIR` was ignored. The name itself was matched again the same day with `claude project purge --dry-run <path>`, which found the state under the derived name for a 250-character path, a path with CJK, an astral character and punctuation past 200 characters, a 190-character accented path and a decomposed (NFD) `café`. Re-run 2026-12-19 on 2.1.353: the dry-run lookup matched a plain path, a 310-character path (last component 240), CJK, an astral character with punctuation past 200 characters, an accented path and an NFD `café`. **Not measured or known limits**: a seven-character hash suffix; the write side on versions other than 2.1.284, and the lookup on versions other than 2.1.284 and 2.1.353; Linux, where the filesystem is case-sensitive and the directory comes from `getcwd`; `/cd` or `EnterWorktree` relocating a transcript; the write side of an NFD or overridden path (`purge` is a lookup, so it does not show where a write lands). claude's lookup also tolerates a name over 200 characters whose hash suffix differs when the transcript's recorded cwd matches, while kae matches the name exactly, so such a directory shows as `(missing)`. | Scratch `CLAUDE_CONFIG_DIR` and `HOME` (never the real ones): put a directory named `ProjectDirName(<path>)` holding an empty `{}` `.jsonl` under `projects/`, then `claude project purge --dry-run <path>` must say it would delete that directory (and `No Claude Code project state found` for a directory named otherwise; 2.1.353 prints `No Claude Code project data found`; `claude purge` is the new name and the old one is accepted) — `purge` deletes, so run it only with the dry-run flag and a scratch config. Run it for a plain path, one over 200 characters, CJK, an astral character and NFD. The write side of NFD and of the override is `claude -p` in the same scratch environment (bogus key, local 401 listener), listing `projects/` afterwards. The two literals the rule lives in are the `Upstream Literal Fingerprints` rows `CLAUDE_CODE_PROJECT_DIR_NAME` and `replace(/[^a-zA-Z0-9]/g,"-")`; re-run this row when a count moves and, since on a bytecode build the second counts 0 and the first only shows the name exists (§ Upstream Literal Fingerprints), on every claude re-verification. |
 | Claude Code 2.1.346 and later records a conversation's owner and an approved account move in the shapes [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions records. kae reads both and refuses to trust any other shape | The reader's contract tests in `internal/adapter/claude` (`TestReadAccountMoveApprovals`, `TestReadSessionOwner`) pin the observed shape against fixtures. Re-check the live shape by choosing "Continue, and don't ask again" in a disposable `HOME` and comparing key names only |
 | A token **renewal** keeps the `accountUuid` and `organizationUuid` claude stores beside the grant in `claudeAiOauth`. That is the premise of claude's owner comparison ([ADAPTERS.md](ADAPTERS.md) § Claude Code), which would decline an ordinary renewal of the same account if a renewal changed either id, and would stop comparing if a renewal dropped them | [User and organization across a managed renewal](ACCEPTANCE.md#user-and-organization-across-a-managed-renewal) compares the two ids before and after one renewal, printing only their presence and equality. Observed on 2026-12-13 with stock 2.1.339 against the production provider, in one run for one account after a renewal from an access token expired about 90 minutes earlier: both ids present and unchanged, and the profile endpoint named the same account and organization |
 
@@ -3043,16 +3040,14 @@ written here; a first draft wrote the number and got it wrong by counting a row 
 the artifact table with the counts. Presence alone would miss a literal that
 survives in one place and disappears from another.
 
-**On claude's bytecode builds a count is close to presence.** 2.1.346, 2.1.347 and
-2.1.353 ship the JS as Bun bytecode, so the literals are found in a deduplicated
-string table rather than at each place the code uses them. 2.1.288 was the last
-build read as inline JS. Between the 2.1.284 counts and 2.1.353, `oauthAccount`
-went 81 → 3 and `claudeAiOauth` 29 → 1, and this pass found no behaviour change
-behind either. On these builds a count moves when a string containing the literal
-is added or removed, not when a use is. `replace(/[^a-zA-Z0-9]/g,"-")` is code
-rather than a string, so it counts 0. That 0 means the code is not stored as text,
-not that upstream stopped using the expression. For claude, the behaviour runs in
-§ Upstream Behaviour Assumptions carry the re-verification.
+**On claude's bytecode builds a count is close to presence.** On those builds a count
+moves when a string containing the literal is added or removed, not when a use is,
+and `replace(/[^a-zA-Z0-9]/g,"-")` counts 0 because it is code rather than a string
+(the upstream-auth-drift skill's
+[references/measuring.md](../.claude/skills/upstream-auth-drift/references/measuring.md),
+"JS shipped as Bun bytecode"). No behaviour change was found behind the 2.1.284 →
+2.1.353 drop in these counts. Behaviour runs in § Upstream Behaviour Assumptions carry
+re-verification.
 
 **The counts are measured, never derived from kae's own constants.** Two of kae's
 most important literals do not exist in the bundle at all, because upstream
@@ -3161,7 +3156,7 @@ regex-inflated count reads as upstream drift on a tool that never moved.
 
 | Tool | Artifact | Measured on |
 |---|---|---|
-| claude | `realpath(command -v claude)` (one Mach-O; since 2.1.346 or earlier the JS is Bun bytecode) | `2.1.353` |
+| claude | `realpath(command -v claude)` (one Mach-O; JS as Bun bytecode on 2.1.346, 2.1.347 and 2.1.353) | `2.1.353` |
 | cursor | `dirname(realpath(command -v cursor-agent))` (webpack chunks; `node` and `index.js` must be present). When that real path has no version component, the version on the unresolved `command -v` path counts only if `metadata.json` beside the payload contains `/<version>/` | `2026.09.08-6caf4ff` |
 | copilot | `<normally selected local package>/` from the launcher's documented cache roots and version ordering | `1.0.88` |
 | opencode | `realpath(command -v opencode)` (Bun single-file executable) | `1.18.32` |

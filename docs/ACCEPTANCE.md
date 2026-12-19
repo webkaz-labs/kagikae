@@ -7204,10 +7204,11 @@ which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 11
 ## v0.27.0 candidate
 
 Assessed on 2026-12-20 (JST) at `0d059876`, the release summary commit above the
-version bump `c94efc7c`, which sits on top of `9d8a82bc`. `mise run check`, `git diff
---check`, `mise run goreleaser-check`, `mise run release-evidence` (all 42 full
-mutation checks) and `mise run release-smoke` passed, and the Desktop module's
-`go vet ./...` and `LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` passed.
+version bump `c94efc7c`, which sits on top of `9d8a82bc`. `mise run check`, `git
+diff --check`, `mise run goreleaser-check`, `mise run release-evidence` (all 42
+full mutation checks) and `mise run release-smoke` passed, and the Desktop
+module's `go vet ./...` and `LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...`
+passed.
 
 `mise run audit` passed: the vulnerability scan found none, and the fingerprint
 test read Claude 2.1.353 and Copilot 1.0.129 with no drift. Codex fingerprints

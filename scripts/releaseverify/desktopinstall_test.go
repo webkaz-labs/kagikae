@@ -9,16 +9,60 @@ import (
 	"testing"
 )
 
-// installAppFixture is one release the stub curl serves: a signed or unsigned
-// app ZIP, a CLI archive holding a stub kae, and the manifest naming both.
+// installRelease holds the bytes of one fake release: an app ZIP and a CLI
+// archive holding a stub kae. It is built once per app variant and shared by
+// the cases that use it.
+type installRelease struct {
+	zip, archive []byte
+}
+
+// buildInstallRelease signs (unless unsigned) a script-executable bundle named
+// appName, which is enough for codesign and ditto, and zips it as staging does.
+func buildInstallRelease(t *testing.T, appName string, unsigned bool) installRelease {
+	t.Helper()
+	root := t.TempDir()
+	app := filepath.Join(root, "build", appName)
+	if err := os.MkdirAll(filepath.Join(app, "Contents/MacOS"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	desktopWrite(t, filepath.Join(app, "Contents/Info.plist"), []byte(desktopPlist(desktopTag[1:], "")), 0o644)
+	desktopWrite(t, filepath.Join(app, "Contents/MacOS/kagikae"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	if !unsigned {
+		desktopRun(t, "/usr/bin/codesign", "--force", "--sign", "-", app)
+	}
+	zipPath := filepath.Join(root, "app.zip")
+	desktopRun(t, "/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noacl", "--noqtn", "--keepParent", app, zipPath)
+	// The stub kae places itself for __install.
+	desktopWrite(t, filepath.Join(root, "kae"), []byte("#!/bin/sh\n"+
+		"case $1 in\n"+
+		"__install) while [ \"$#\" -gt 0 ]; do [ \"$1\" != --destination ] || dest=$2; shift; done; /bin/cp \"$0\" \"$dest\" ;;\n"+
+		"version) echo \"kae "+desktopTag+"\" ;;\n"+
+		"esac\n"), 0o755)
+	archivePath := filepath.Join(root, "kae.tar.gz")
+	desktopRun(t, "/usr/bin/tar", "-czf", archivePath, "-C", root, "kae")
+	read := func(p string) []byte {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	return installRelease{zip: read(zipPath), archive: read(archivePath)}
+}
+
+// installAppOptions varies one fixture: zipLine replaces the ZIP's manifest
+// line (nil keeps the true one) and stubs adds executables ahead of the system
+// ones in PATH, by name.
+type installAppOptions struct {
+	zipLine func(zipName, digest string) string
+	stubs   map[string]string
+}
+
 type installAppFixture struct {
 	home, tmp, stubs, served, apps, bin string
 }
 
-// newInstallAppFixture builds the release under a temporary root. appName is
-// the bundle the ZIP holds, signed unless unsigned; checksum replaces the ZIP's
-// manifest line (nil keeps the true one).
-func newInstallAppFixture(t *testing.T, appName string, unsigned bool, checksum func(zipName, digest string) string) installAppFixture {
+func newInstallAppFixture(t *testing.T, rel installRelease, opts installAppOptions) installAppFixture {
 	t.Helper()
 	root := t.TempDir()
 	f := installAppFixture{
@@ -30,40 +74,15 @@ func newInstallAppFixture(t *testing.T, appName string, unsigned bool, checksum 
 			t.Fatal(err)
 		}
 	}
-	// The app: a script executable is enough for codesign and ditto.
-	app := filepath.Join(root, "build", appName)
-	if err := os.MkdirAll(filepath.Join(app, "Contents/MacOS"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	desktopWrite(t, filepath.Join(app, "Contents/Info.plist"), []byte(desktopPlist(desktopTag[1:], "")), 0o644)
-	desktopWrite(t, filepath.Join(app, "Contents/MacOS/kagikae"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
-	if !unsigned {
-		desktopRun(t, "/usr/bin/codesign", "--force", "--sign", "-", app)
-	}
 	zipName := desktopZipName(desktopTag)
-	zipPath := filepath.Join(f.served, zipName)
-	desktopRun(t, "/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noacl", "--noqtn", "--keepParent", app, zipPath)
-	// The CLI archive holds a stub kae that places itself for __install.
-	desktopWrite(t, filepath.Join(root, "kae"), []byte("#!/bin/sh\n"+
-		"case $1 in\n"+
-		"__install) while [ \"$#\" -gt 0 ]; do [ \"$1\" != --destination ] || dest=$2; shift; done; /bin/cp \"$0\" \"$dest\" ;;\n"+
-		"version) echo \"kae "+desktopTag+"\" ;;\n"+
-		"esac\n"), 0o755)
 	archive := "kae_" + desktopTag[1:] + "_darwin_arm64.tar.gz"
-	desktopRun(t, "/usr/bin/tar", "-czf", filepath.Join(f.served, archive), "-C", root, "kae")
-	read := func(p string) []byte {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
+	desktopWrite(t, filepath.Join(f.served, zipName), rel.zip, 0o644)
+	desktopWrite(t, filepath.Join(f.served, archive), rel.archive, 0o644)
+	zipLine := desktopDigest(rel.zip) + "  " + zipName + "\n"
+	if opts.zipLine != nil {
+		zipLine = opts.zipLine(zipName, desktopDigest(rel.zip))
 	}
-	zipLine := desktopDigest(read(zipPath)) + "  " + zipName + "\n"
-	if checksum != nil {
-		zipLine = checksum(zipName, desktopDigest(read(zipPath)))
-	}
-	manifest := desktopDigest(read(filepath.Join(f.served, archive))) + "  " + archive + "\n" + zipLine
-	desktopWrite(t, filepath.Join(f.served, "checksums.txt"), []byte(manifest), 0o644)
+	desktopWrite(t, filepath.Join(f.served, "checksums.txt"), []byte(desktopDigest(rel.archive)+"  "+archive+"\n"+zipLine), 0o644)
 	// Only this exact argv and release path are served.
 	desktopWrite(t, filepath.Join(f.stubs, "curl"), []byte("#!/bin/sh\n"+
 		"if [ \"$#\" != 7 ] || [ \"$1 $2 $3 $4 $5\" != \"--fail --location --silent --show-error --output\" ]; then echo \"unexpected curl argv: $*\" >&2; exit 2; fi\n"+
@@ -75,11 +94,14 @@ func newInstallAppFixture(t *testing.T, appName string, unsigned bool, checksum 
 	desktopWrite(t, filepath.Join(f.stubs, "ditto"), []byte("#!/bin/sh\n"+
 		"/usr/bin/ditto \"$@\" || exit\n"+
 		"for last; do :; done\n"+
-		"/usr/bin/xattr -w com.apple.quarantine \"0081;00000000;Safari;\" \"$last\"/*.app \"$last\"/*.app/Contents/Info.plist\n"), 0o755)
+		"/usr/bin/xattr -w com.apple.quarantine \""+desktopQuarantine+"\" \"$last\"/*.app \"$last\"/*.app/Contents/Info.plist\n"), 0o755)
+	for name, body := range opts.stubs {
+		desktopWrite(t, filepath.Join(f.stubs, name), []byte(body), 0o755)
+	}
 	return f
 }
 
-func (f installAppFixture) run(t *testing.T, args ...string) error {
+func (f installAppFixture) run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	cmd := exec.Command("/bin/sh", append([]string{"../install.sh", "--version", desktopTag, "--install-dir", f.bin}, args...)...)
 	cmd.Env = []string{
@@ -88,21 +110,7 @@ func (f installAppFixture) run(t *testing.T, args ...string) error {
 	}
 	out, err := cmd.CombinedOutput()
 	t.Logf("exit %v, output %q", err, out)
-	return err
-}
-
-func quarantined(t *testing.T, paths ...string) bool {
-	t.Helper()
-	for _, p := range paths {
-		out, err := exec.Command("/usr/bin/xattr", "-l", p).CombinedOutput()
-		if err != nil {
-			t.Fatalf("xattr -l %s: %v %s", p, err, out)
-		}
-		if strings.Contains(string(out), "com.apple.quarantine") {
-			return true
-		}
-	}
-	return false
+	return string(out), err
 }
 
 func skipUnlessAppleSilicon(t *testing.T) {
@@ -119,13 +127,13 @@ func skipUnlessAppleSilicon(t *testing.T) {
 // re-adds the attribute the way a download would.
 func TestInstallScriptWithApp(t *testing.T) {
 	skipUnlessAppleSilicon(t)
-	f := newInstallAppFixture(t, "kagikae.app", false, nil)
+	f := newInstallAppFixture(t, buildInstallRelease(t, "kagikae.app", false), installAppOptions{})
 	dest := filepath.Join(f.apps, "kagikae.app")
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	desktopWrite(t, filepath.Join(dest, "old"), []byte("old"), 0o644)
-	if err := f.run(t, "--with-app", "--app-dir", f.apps); err != nil {
+	if _, err := f.run(t, "--with-app", "--app-dir", f.apps); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "old")); err == nil {
@@ -146,32 +154,72 @@ func TestInstallScriptWithApp(t *testing.T) {
 	}
 }
 
+// Contract: a signal between the two renames that place the app restores the
+// earlier app and leaves no stage. The stub mv ends the script by TERM in place
+// of the second rename.
+func TestInstallScriptWithAppSignalRestoresPrevious(t *testing.T) {
+	skipUnlessAppleSilicon(t)
+	f := newInstallAppFixture(t, buildInstallRelease(t, "kagikae.app", false), installAppOptions{stubs: map[string]string{
+		"mv": "#!/bin/sh\ncase $1 in */.kagikae-install.*/kagikae.app) kill -TERM $PPID; exit 0 ;; esac\nexec /bin/mv \"$@\"\n",
+	}})
+	dest := filepath.Join(f.apps, "kagikae.app")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	desktopWrite(t, filepath.Join(dest, "old"), []byte("old"), 0o644)
+	if _, err := f.run(t, "--with-app", "--app-dir", f.apps); err == nil {
+		t.Fatal("want the signal to end the install")
+	}
+	if _, err := os.Stat(filepath.Join(dest, "old")); err != nil {
+		t.Fatalf("the earlier app was not restored: %v", err)
+	}
+	if left, _ := os.ReadDir(f.apps); len(left) != 1 {
+		t.Fatalf("the app directory holds %v", left)
+	}
+}
+
 // Contract: every refusal happens before the CLI is placed and leaves the app
 // directory without a new app or a private directory.
 func TestInstallScriptWithAppRefusals(t *testing.T) {
 	skipUnlessAppleSilicon(t)
+	signed := buildInstallRelease(t, "kagikae.app", false)
+	other := buildInstallRelease(t, "other.app", false)
+	unsigned := buildInstallRelease(t, "kagikae.app", true)
+	uname := func(system, machine string) string {
+		return "#!/bin/sh\ncase $1 in -s) echo " + system + " ;; -m) echo " + machine + " ;; esac\n"
+	}
 	for _, tc := range []struct {
-		name     string
-		app      string
-		unsigned bool
-		checksum func(zipName, digest string) string
-		link     bool
+		name string
+		rel  installRelease
+		opts installAppOptions
+		link bool
+		// args replaces --with-app --app-dir DIR when set.
+		args []string
+		want string
 	}{
-		{name: "digest differs", app: "kagikae.app", checksum: func(z, _ string) string { return strings.Repeat("0", 64) + "  " + z + "\n" }},
-		{name: "manifest without the ZIP", app: "kagikae.app", checksum: func(string, string) string { return "" }},
-		{name: "ZIP holds another name", app: "other.app"},
-		{name: "unsigned app", app: "kagikae.app", unsigned: true},
-		{name: "symbolic link at the destination", app: "kagikae.app", link: true},
+		{name: "digest differs", rel: signed, opts: installAppOptions{zipLine: func(z, _ string) string { return strings.Repeat("0", 64) + "  " + z + "\n" }}, want: "FAILED"},
+		{name: "manifest without the ZIP", rel: signed, opts: installAppOptions{zipLine: func(string, string) string { return "" }}, want: "checksum entry not found"},
+		{name: "ZIP holds another name", rel: other, want: "must hold only kagikae.app"},
+		{name: "unsigned app", rel: unsigned, want: "did not verify"},
+		{name: "symbolic link at the destination", rel: signed, link: true, want: "not a real directory"},
+		{name: "Linux", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Linux", "arm64")}}, want: "only macOS on Apple Silicon"},
+		{name: "Intel macOS", rel: signed, opts: installAppOptions{stubs: map[string]string{"uname": uname("Darwin", "x86_64")}}, want: "only macOS on Apple Silicon"},
+		{name: "--app-dir without --with-app", rel: signed, args: []string{"--app-dir", "APPS"}, want: "--app-dir requires --with-app"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newInstallAppFixture(t, tc.app, tc.unsigned, tc.checksum)
+			f := newInstallAppFixture(t, tc.rel, tc.opts)
 			if tc.link {
 				if err := os.Symlink(f.home, filepath.Join(f.apps, "kagikae.app")); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := f.run(t, "--with-app", "--app-dir", f.apps); err == nil {
-				t.Fatal("want a refusal")
+			args := []string{"--with-app", "--app-dir", f.apps}
+			if tc.args != nil {
+				args = []string{tc.args[0], f.apps}
+			}
+			out, err := f.run(t, args...)
+			if err == nil || !strings.Contains(out, tc.want) {
+				t.Fatalf("want a refusal containing %q, got %v and %q", tc.want, err, out)
 			}
 			if _, err := os.Stat(filepath.Join(f.bin, "kae")); err == nil {
 				t.Fatal("the CLI was installed")

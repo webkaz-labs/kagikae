@@ -113,22 +113,14 @@ func TestDesktopDeclarationTaskRemovesQuarantine(t *testing.T) {
 	}
 	desktopWrite(t, helper, []byte(helperBody), 0o755)
 	desktopWrite(t, filepath.Join(stub, "mise"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
-	const quarantine = "0081;00000000;Safari;"
-	for _, p := range []string{app, helper} {
-		if out, err := exec.Command("/usr/bin/xattr", "-w", "com.apple.quarantine", quarantine, p).CombinedOutput(); err != nil {
-			t.Fatalf("set the attribute on %s: %v %s", p, err, out)
-		}
-	}
+	setQuarantine(t, app, helper)
 	cmd := exec.Command("/bin/sh", "-c", declarationTask(t, helperBody))
 	cmd.Env = []string{"PATH=" + stub + ":/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + tmp, "MISE_BREW_CASK_OPT_APPDIR=" + apps}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("task failed: %v %s", err, out)
 	}
-	for _, p := range []string{app, helper} {
-		out, err := exec.Command("/usr/bin/xattr", "-l", p).CombinedOutput()
-		if err != nil || strings.Contains(string(out), "com.apple.quarantine") {
-			t.Fatalf("attribute left on %s: %v %q", p, err, out)
-		}
+	if quarantined(t, app, helper) {
+		t.Fatal("the attribute is left on the app")
 	}
 	if got, _ := os.ReadFile(helper); string(got) != helperBody {
 		t.Fatal("the helper bytes changed")

@@ -88,6 +88,32 @@ func desktopWrite(t *testing.T, path string, data []byte, mode os.FileMode) {
 	}
 }
 
+// desktopQuarantine is a browser-style quarantine value for the tests below.
+const desktopQuarantine = "0081;00000000;Safari;"
+
+// setQuarantine puts com.apple.quarantine on each path with the real xattr.
+func setQuarantine(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		desktopRun(t, "/usr/bin/xattr", "-w", "com.apple.quarantine", desktopQuarantine, p)
+	}
+}
+
+// quarantined reports whether any path carries com.apple.quarantine.
+func quarantined(t *testing.T, paths ...string) bool {
+	t.Helper()
+	for _, p := range paths {
+		out, err := exec.Command("/usr/bin/xattr", "-l", p).CombinedOutput()
+		if err != nil {
+			t.Fatalf("xattr -l %s: %v %s", p, err, out)
+		}
+		if strings.Contains(string(out), "com.apple.quarantine") {
+			return true
+		}
+	}
+	return false
+}
+
 func desktopDigest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
 // desktopFixture holds executables compiled once per test run.

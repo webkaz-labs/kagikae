@@ -973,6 +973,11 @@ func TestClaudeStoreQuotaReadsBesideTheInheritedUserSettingsReference(t *testing
 				runner.RunOwnedProtocolPipeGroup = originalRun
 			})
 			selectedClaudeBrowserRevision = func(context.Context, *App, string) (keychain.LoginItemRevision, error) { return revision, nil }
+			// The exchange runs in process with real file reads here, so the
+			// production 200ms worker budget can expire on a loaded host.
+			originalBudget := claudeDeadlineRevisionBudget
+			claudeDeadlineRevisionBudget = time.Minute
+			t.Cleanup(func() { claudeDeadlineRevisionBudget = originalBudget })
 			workers := 0
 			runner.RunOwnedProtocolPipeGroup = func(ctx context.Context, _, _ string, env, _ []string, talk func(io.WriteCloser, io.Reader) error) error {
 				workers++

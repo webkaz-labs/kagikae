@@ -19,9 +19,12 @@ import (
 
 const (
 	claudeDeadlineRevisionCommand = "__claude-login-revision"
-	claudeDeadlineRevisionBudget  = 200 * time.Millisecond
 	claudeDeadlineRequestLimit    = 8192
 )
+
+// claudeDeadlineRevisionBudget bounds one revision worker exchange. A variable
+// only so a test that runs the exchange in process can outlast a loaded host.
+var claudeDeadlineRevisionBudget = 200 * time.Millisecond
 
 type claudeDeadlineRevisionRequest struct {
 	Config         string

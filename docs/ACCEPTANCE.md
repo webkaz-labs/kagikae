@@ -7266,7 +7266,8 @@ checks and was not run. Not shown before a tag: the `desktop` job on the
 hook on Ubuntu, the attestation of the ZIP and the launcher archive, the
 Action's OIDC signature as the Desktop project, the two `--packslip-desktop-*`
 modes against a real release, and `release-verify` of the published Desktop
-assets. The pinned 1.11.5 signer signs the launcher in CI's Signing test.
+assets. CI's Signing test runs the launcher case with the pinned 1.11.5 signer;
+it has not run on this branch yet.
 
 ## v0.26.0 candidate
 

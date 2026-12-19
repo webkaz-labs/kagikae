@@ -45,15 +45,14 @@ func toolIsDatable(tool string) bool {
 
 // accountFreshness reads acc's stored credential and reports its expiry and
 // refresh-token presence. It returns the first artifact whose payload parses as
-// the tool's known credential format; a not-datable account (copilot pointer,
-// agy blob) yields Known=false. Shared by the switch-time stale warning
+// the tool's known credential format; a not-datable account (copilot pointer)
+// yields Known=false. Shared by the switch-time stale warning
 // and doctor credential-health.
 func (app *App) accountFreshness(ctx context.Context, be secret.Backend, acc account.Account) (freshness.Info, error) {
-	// A tool with no Fresher (copilot's pointer, agy's opaque blob) can never produce
+	// A tool with no Fresher (copilot's pointer) can never produce
 	// a Known reading, so reading its payloads is guaranteed-wasted work — and on
 	// darwin each one is a `security` subprocess, now paid by `kae ls` and
-	// `kae status` too. agy declares three file artifacts on Linux; that was three
-	// reads per listing for an answer fixed in advance.
+	// `kae status` too, for an answer fixed in advance.
 	if !toolIsDatable(acc.Tool) {
 		return freshness.Info{}, nil
 	}
@@ -1020,6 +1019,9 @@ func valuesDiverge(ctx context.Context, be secret.Backend, specs []artifact.Spec
 // An empty accountName is a capture whose name kae detects from the login: the
 // clause then asks the same verification of "the account you mean to add".
 func verifiedCaptureRemedy(tool, accountName string) message {
+	if switchingStopped(tool) {
+		return msgf("%s switching is stopped, so kae captures no %s account; no command re-captures it (see docs/ADAPTERS.md)", tool, tool)
+	}
 	if accountName == "" {
 		return msgf("first verify the live %s login is the account you mean to add and uses the intended global store; only then, to snapshot it, run: kae add --no-login %s; if logged out or uncertain, see docs/CLI.md Recovery guidance before capture", tool, tool)
 	}
@@ -1121,13 +1123,19 @@ func globalLoginRemedy(tool, accountName string, route loginRoute) message {
 		// guidance).
 		return claudeManagedReloginGuide(accountName, route.moveOrdinary)
 	}
-	if tool == constants.ToolOpencode {
-		// Its switching is stopped: no kae command logs it in or restores it.
-		return msgf("opencode switching is stopped, so kae cannot log account %s in again (docs/ADAPTERS.md § OpenCode)", accountName)
+	if switchingStopped(tool) {
+		// No kae command logs it in or restores it.
+		return msgf("%s switching is stopped, so kae cannot log account %s in again (see docs/ADAPTERS.md)", tool, accountName)
 	}
-	if loginCommand(tool) != nil {
-		return msgf("confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s",
-			accountName, accountLoginRemedy(tool, accountName, route))
-	}
-	return msgf("kae cannot launch a login for %s; log in again in %s as account %s using the intended global store outside a bound directory; %s", tool, tool, accountName, verifiedCaptureRemedy(tool, accountName))
+	return msgf("confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s",
+		accountName, accountLoginRemedy(tool, accountName, route))
+}
+
+// switchingStopped reports whether tool's adapter refuses it as a whole whatever
+// the platform, so no kae command captures, restores or logs it in. The question
+// is asked as darwin because cursor's refusal is a platform one (off macOS) and
+// keeps its ordinary remedies; the policy refusals (opencode, agy) hold there too.
+func switchingStopped(tool string) bool {
+	ad, err := adapter.ForTool(tool)
+	return err == nil && adapter.WholeToolRefusal(ad, adapter.Env{GOOS: "darwin"}) != nil
 }

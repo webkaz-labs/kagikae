@@ -99,9 +99,9 @@ const NotFoundMarker = "could not be found"
 // itemKey composes the cache key for a (service, account) lookup. An empty
 // account is the account-agnostic, service-only form used by the
 // single-item-per-service drivers (claude, cursor, codex). A non-empty account
-// scopes the lookup to one item of a shared service — agy's gemini/antigravity,
-// where the gemini service is also used by the Gemini ecosystem — so it must
-// not share a cache entry with a service-only read.
+// scopes the lookup to one item of a service that holds several — codex's
+// per-CODEX_HOME `Codex Auth` — so it must not share a cache entry with a
+// service-only read.
 func itemKey(service, account string) string {
 	if account == "" {
 		return service
@@ -117,9 +117,9 @@ func (k Keychain) ReadItem(ctx context.Context, service string) (payload []byte,
 }
 
 // ReadItemForAccount returns the payload of the service item whose account
-// attribute is account, so a shared service (agy's gemini, also used by the
-// Gemini ecosystem) is read only at the kae-owned account (antigravity) and a
-// sibling item under a different account is never read or touched.
+// attribute is account, so a service that holds several items (codex's
+// `Codex Auth`) is read only at the account kae derived and a sibling item
+// under a different account is never read or touched.
 func (k Keychain) ReadItemForAccount(ctx context.Context, service, account string) (payload []byte, found bool, err error) {
 	return k.readItem(ctx, service, account)
 }
@@ -320,8 +320,7 @@ func (k Keychain) DeleteItem(ctx context.Context, service string) error {
 
 // DeleteItemForAccount removes the service item whose account attribute is
 // account, leaving any sibling item of the same service under a different
-// account untouched (agy's gemini/antigravity, where the gemini service is
-// shared with the Gemini ecosystem).
+// account untouched (codex's per-CODEX_HOME `Codex Auth` items).
 func (k Keychain) DeleteItemForAccount(ctx context.Context, service, account string) error {
 	return k.deleteItem(ctx, service, account)
 }

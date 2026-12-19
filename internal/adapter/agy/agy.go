@@ -3,9 +3,8 @@
 // file, so a keychain-only switch can be reverted from a stale file, and kae has
 // not measured that sync. The adapter declares no artifact and refuses the tool as
 // unsupported on every platform (exit 5, the shape of opencode). Identity still
-// reads ~/.gemini/google_accounts.json read-only, and Freshness reads accounts
-// captured earlier. docs/ADAPTERS.md § Antigravity CLI and docs/ROADMAP.md state
-// the conditions for switching.
+// reads ~/.gemini/google_accounts.json read-only. docs/ADAPTERS.md § Antigravity CLI
+// and docs/ROADMAP.md state the conditions for switching.
 package agy
 
 import (
@@ -69,9 +68,8 @@ func googleAccountsPath(env adapter.Env) string {
 }
 
 // Identity reads the active Google account email from
-// ~/.gemini/google_accounts.json when a caller asks for an identity before
-// reaching the refusal. The agy token is opaque, so this file is the only
-// identity source.
+// ~/.gemini/google_accounts.json, read-only; the agy token is opaque, so this
+// file is the only identity source.
 func (Agy) Identity(_ context.Context, env adapter.Env) (string, error) {
 	path := googleAccountsPath(env)
 	data, err := os.ReadFile(path)

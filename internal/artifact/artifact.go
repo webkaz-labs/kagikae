@@ -44,15 +44,13 @@ type Spec struct {
 	// write and delete, for a service under which more than one legitimate item
 	// can live. Two shapes need it:
 	//
-	//   - a service shared with other tools, where only one account is kae's
-	//     (agy's gemini service: only acct=antigravity is agy's, the rest belong
-	//     to the Gemini ecosystem);
+	//   - a service shared with other tools, where only one account is kae's;
 	//   - a service whose *account* is what scopes the item to one tool home
 	//     (codex's `Codex Auth`, one item per CODEX_HOME).
 	//
 	// Either way kae reads, writes and deletes solely the KeychainAccount item and
 	// never reuses or touches a sibling under a different account. The account
-	// comes from the adapter — a fixed literal (agy) or derived from the tool's
+	// comes from the adapter — a fixed literal or derived from the tool's
 	// home (codex) — never from the live item, which is a different item's account
 	// whenever more than one exists. Treating codex's account as an opaque
 	// per-login id and its service as single-item is what made a switch delete
@@ -164,7 +162,7 @@ func keychainGuard(sp Spec, payload []byte) error {
 			return l10n.Errorf("%w: keychain item %q payload is empty", ErrUnsafe, sp.Target)
 		}
 		// Opaque credentials kae handles are single-line raw tokens (Cursor's
-		// bare JWT, agy's antigravity token); an interior newline signals a
+		// bare JWT); an interior newline signals a
 		// corrupted or wrong payload, so refuse it rather than write it back.
 		if bytes.ContainsAny(payload, "\r\n") {
 			return l10n.Errorf("%w: keychain item %q payload is not a single line", ErrUnsafe, sp.Target)
@@ -335,8 +333,8 @@ func ApplyLive(ctx context.Context, kc keychain.Keychain, sp Spec, v Value) erro
 			return err
 		}
 		if sp.KeychainMatchAccount {
-			// Item keyed by service+account (agy's gemini/antigravity, codex's
-			// per-CODEX_HOME `Codex Auth`): upsert only that account's item (-U
+			// Item keyed by service+account (codex's per-CODEX_HOME
+			// `Codex Auth`): upsert only that account's item (-U
 			// matches service+account), so a sibling item under a different account
 			// is never read, reused, or overwritten. No delete-before-write — that
 			// is what removed another codex home's login.

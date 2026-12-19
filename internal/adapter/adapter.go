@@ -172,7 +172,7 @@ type Identifier interface {
 // internal/freshness, so per-tool credential knowledge lives on the adapter
 // (the registry), not in a central switch. cmd dispatches to it for the
 // switch-time stale warning and doctor credential-health; a tool with no
-// Fresher (copilot pointer, agy blob) is treated as not-datable (Known=false).
+// Fresher (the copilot pointer) is treated as not-datable (Known=false).
 type Fresher interface {
 	Freshness(payload []byte) freshness.Info
 }

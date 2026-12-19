@@ -737,7 +737,7 @@ func TestKeychainMatchAccountAbsentDeletesOnlyOwnItem(t *testing.T) {
 	}
 }
 
-// A multi-line opaque payload is refused (agy's structure guard is non-empty,
+// A multi-line opaque payload is refused (the structure guard is non-empty,
 // single-line): an interior newline signals corruption.
 func TestKeychainOpaqueRefusesMultiline(t *testing.T) {
 	sp := Spec{Name: "x", Kind: constants.KindKeychain, Target: "gemini", Pointer: ""}

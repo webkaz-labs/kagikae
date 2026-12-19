@@ -710,15 +710,6 @@ func reloginTool(app *App, pinID string, fragment fragmentInfo, explicitTool str
 				return tool, nil
 			}
 		}
-		if _, bound := app.boundStoreDir(pinID, explicitTool, fragment); bound {
-			// **Unobservable today**, written down so nobody removes it as dead or writes a
-			// test that cannot fail: every tool `kae pin` can bind is tier 1, and both tier-1
-			// tools have a login command. It stops being unobservable the moment a tool
-			// without one becomes bindable — and without it that tool would get "this
-			// directory does not bind X" about a directory that does.
-			return "", errf(constants.ExitUnsupported,
-				"kae has no login command for %s, so it cannot log this directory in (see docs/ADAPTERS.md)", explicitTool)
-		}
 		return "", errf(constants.ExitNotFound,
 			"this directory does not bind %s; it binds %s; to log in the active global %s account again, run kae relogin %s outside a bound directory",
 			explicitTool, boundToolList(fragment), explicitTool, explicitTool)

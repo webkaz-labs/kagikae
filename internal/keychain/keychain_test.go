@@ -74,7 +74,7 @@ func TestItemAccountParsesAcct(t *testing.T) {
 }
 
 // ReadItemForAccount / DeleteItemForAccount scope the security call to a single
-// account of a shared service (agy's gemini/antigravity) by passing -a, so a
+// account of a shared service (codex's `Codex Auth`) by passing -a, so a
 // sibling item under a different account is never read or removed. The service-only
 // ReadItem above passes no -a, so the single-item drivers (claude/cursor/codex)
 // keep their account-agnostic match.

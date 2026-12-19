@@ -1,51 +1,13 @@
-// Agy adapter tests: every surface refuses the tool as unsupported on every
-// platform and never touches agy's credential stores; identity stays readable.
+// Agy adapter tests: identity stays readable while switching is stopped (the
+// refusal itself is covered with opencode's in adapter_refusal_test.go).
 
 package adapter_test
 
 import (
 	"context"
-	"errors"
-	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/webkaz-labs/kagikae/internal/adapter"
-	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
-
-func TestAgyUnsupportedOnEveryPlatform(t *testing.T) {
-	for _, goos := range []string{"darwin", "linux", "windows"} {
-		t.Run(goos, func(t *testing.T) {
-			env := testEnv(t, goos, nil)
-			// A keychain probe would reach this fake; none may happen.
-			security := &runnertest.SecurityFake{Stdout: "opaque-antigravity-token\n"}
-			env.Proc = security
-			credPath := filepath.Join(env.Home, ".gemini", "antigravity-cli", "credentials.enc")
-			write(t, credPath, "opaque")
-
-			if err := adapter.WholeToolRefusal(agyAdapter, env); !errors.Is(err, adapter.ErrUnsupported) {
-				t.Fatalf("the adapter must refuse its tool as a whole: %v", err)
-			}
-			specs, err := agyAdapter.Artifacts(context.Background(), env)
-			if !errors.Is(err, adapter.ErrUnsupported) || len(specs) != 0 {
-				t.Fatalf("Artifacts must refuse: %+v %v", specs, err)
-			}
-			if _, err := agyAdapter.Detect(context.Background(), env); !errors.Is(err, adapter.ErrUnsupported) {
-				t.Fatalf("Detect must refuse: %v", err)
-			}
-			// A warning, so `kae doctor` keeps exiting 0 for the default config.
-			checks := agyAdapter.Doctor(context.Background(), env)
-			if len(checks) != 1 || checks[0].Code != constants.CheckUnsupported || checks[0].Status != constants.StatusWarn {
-				t.Fatalf("doctor must report a single unsupported warning: %+v", checks)
-			}
-			if got, err := os.ReadFile(credPath); err != nil || string(got) != "opaque" {
-				t.Fatal("the adapter touched agy's credential file")
-			}
-		})
-	}
-}
 
 // TestAgyIdentityFromGoogleAccounts: Identity still reads the active Google
 // account email from ~/.gemini/google_accounts.json.

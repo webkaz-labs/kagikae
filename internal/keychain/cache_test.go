@@ -64,7 +64,7 @@ func TestReadCacheWriteInvalidates(t *testing.T) {
 // over-invalidates across sibling accounts of one service, which is the safe direction.
 //
 // This is what every account-scoped item relies on — claude's per-config-dir
-// credentials, codex's per-`CODEX_HOME` `Codex Auth`, agy's shared `gemini` service —
+// credentials, codex's per-`CODEX_HOME` `Codex Auth` —
 // and it was unpinned: removing `invalidate` entirely survived the whole `internal/cmd`
 // suite, and the test above only covers the service-only key. A later "make invalidate
 // precise" cleanup is exactly what this catches.

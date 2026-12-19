@@ -63,7 +63,8 @@ func TestAddExplicitNameWins(t *testing.T) {
 	}
 }
 
-// A detection failure (here copilot with no config.json in the temp HOME) errors naming the explicit form, never a silent fallback.
+// A detection failure (here copilot with no config.json in the temp HOME)
+// errors naming the explicit form, never a silent fallback.
 func TestAddAutoDetectFailureNamesExplicitForm(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()

@@ -675,14 +675,11 @@ func (app *App) boundStoreDir(pinID, tool string, fragment fragmentInfo) (dir st
 // snapshot may be just as expired as this copy, in which case re-binding would
 // report success and change nothing.
 //
-// The fallback is for a tool kae has no login command for. That is the same gate
-// `kae relogin` selects candidates on (reloginTool), so this never names a command
-// that would refuse.
+// A pin binds only tools with a login command, the same gate `kae relogin`
+// selects candidates on (reloginTool), so this never names a command that would
+// refuse.
 func pinLoginRemedy(tool, dir string) message {
-	if loginCommand(tool) != nil {
-		return msgf("to verify the bound account, in that directory run: kae status; stop other sessions using that account's credential; to log in inside that directory as the bound account, run: cd %s && kae relogin %s", dir, tool)
-	}
-	return msgf("kae cannot launch a login for %s; before manual login in %s, verify the bound account and that mise activation, trust and the tool environment select its bound store; see docs/CLI.md Recovery guidance", tool, dir)
+	return msgf("to verify the bound account, in that directory run: kae status; stop other sessions using that account's credential; to log in inside that directory as the bound account, run: cd %s && kae relogin %s", dir, tool)
 }
 
 // dirCredentialFreshness reads one per-directory store's credential and parses it,

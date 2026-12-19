@@ -4,9 +4,10 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
+	"%s switching is stopped, so kae cannot log account %s in again (see docs/ADAPTERS.md)":                    "%[1]s の切替は停止中のため、kae はアカウント %[2]s にログインし直せません（docs/ADAPTERS.md を参照）",
+	"%s switching is stopped, so kae captures no %s account; no command re-captures it (see docs/ADAPTERS.md)": "%[1]s の切替は停止中のため、kae は %[2]s のアカウントを取り込みません。取り込み直すコマンドはありません（docs/ADAPTERS.md を参照）",
 	// ops.go: a tool left out of a profile-wide operation.
 	"skipping %s, which cannot be switched here (%v); the other tools are applied. To silence this, run: kae profile unset %s %s (or set enabled = false under [tools.%s])": "%[1]s はここでは切り替えられないため除外します（%[2]v）。ほかのツールは適用します。この警告を止めるには kae profile unset %[3]s %[4]s を実行してください（または [tools.%[5]s] に enabled = false を設定します）。",
-	"opencode switching is stopped, so kae cannot log account %s in again (docs/ADAPTERS.md § OpenCode)":                                                                    "opencode の切替は停止中のため、kae はアカウント %s にログインし直せません（docs/ADAPTERS.md の OpenCode を参照）",
 	"skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored":                                                                            "バックアップ %[2]s の %[1]s はここでは復元できないため除外します（%[3]v）。ほかのツールは復元します。",
 	// switch_target_store.go.
 	// claude_credential_source.go.
@@ -89,8 +90,7 @@ var jaWarnings = map[string]string{
 	// dircred_checks.go.
 	"to verify the bound account, in that directory run: kae status; stop other sessions using that account's credential; to log in inside that directory as the bound account, run: cd %s && kae relogin %s": "固定したアカウントを確認するには、そのディレクトリで kae status を実行してください。そのアカウントの認証情報を使っている他のセッションを止めてください。再ログイン: cd %s && kae relogin %s（そのディレクトリで、固定したアカウントとして実行します）",
 
-	"a plaintext Claude credential is at %s; Claude started without Keychain access runs on it instead of the selected account; see docs/CLI.md Recovery guidance":                                             "平文の Claude 認証情報が %s にあります。キーチェーンを使えない状態で起動した Claude は、選んだアカウントではなくこのファイルで動きます。docs/CLI.md の Recovery guidance を参照してください",
-	"kae cannot launch a login for %s; before manual login in %s, verify the bound account and that mise activation, trust and the tool environment select its bound store; see docs/CLI.md Recovery guidance": "kae は %s のログインを起動できません。%s で手動ログインする前に、固定したアカウントと、mise の有効化・信頼設定・ツールの環境がその固定したストアを選んでいることを確認してください。docs/CLI.md の Recovery guidance を参照してください",
+	"a plaintext Claude credential is at %s; Claude started without Keychain access runs on it instead of the selected account; see docs/CLI.md Recovery guidance": "平文の Claude 認証情報が %s にあります。キーチェーンを使えない状態で起動した Claude は、選んだアカウントではなくこのファイルで動きます。docs/CLI.md の Recovery guidance を参照してください",
 
 	// dircred_harvest.go.
 	"kae could not read or date the %s credential in %s — nor tell which account it belonged to — so it is deleted without being kept anywhere; if that was a working login in a shape kae does not recognize, it is lost": "kae は %s の認証情報（%s）を読み取れず、新旧も判断できず、どのアカウントのものかも分からなかったため、どこにも残さず削除します。kae が認識できない形式の有効なログインだった場合、そのログインは失われます。",

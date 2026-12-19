@@ -15,7 +15,7 @@ import (
 func registerAddFlags(fs *flag.FlagSet, restore, noLogin, noRestart *bool, identity *string) {
 	fs.BoolVar(restore, "restore", false, "restore the previous login after capturing (login flow only)")
 	fs.BoolVar(noLogin, "no-login", false, "snapshot the current live auth state without launching a login flow")
-	fs.StringVar(identity, "identity", "", "record this login identity for the account when auto-detection is unavailable (e.g. agy on current Antigravity)")
+	fs.StringVar(identity, "identity", "", "record this login identity for the account when auto-detection is unavailable")
 	registerNoRestartFlag(fs, noRestart)
 }
 

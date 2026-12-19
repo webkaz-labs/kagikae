@@ -359,7 +359,6 @@ var jaErrors = map[string]string{
 	"the detected %s identity %q has no usable account-name characters; to give one, run: kae add %s <account>":                    "検出した %s のログイン識別子 %q にはアカウント名に使える文字がありません。アカウント名を指定するには kae add %s <account> を実行してください",
 	"--restore needs the login flow; it cannot be combined with --no-login":                                                        "--restore にはログインの手順が必要なため、--no-login と同時に指定できません",
 	"--dry-run applies to --no-login snapshots only":                                                                               "--dry-run は --no-login によるスナップショットにだけ使えます",
-	"the kae add login flow does not support %s yet (see docs/CLI.md)":                                                             "kae add のログイン手順はまだ %s に対応していません（docs/CLI.md を参照してください）",
 	"captured %s/%s but restoring the previous login failed: %v; run: kae rollback --to %s":                                        "%s/%s を登録しましたが、以前のログインの復元に失敗しました: %v。kae rollback --to %s を実行してください",
 	"compare auth after login failed, previous state restored from backup %s: %v":                                                  "ログイン後の認証の比較に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
 	"detect the logged-in account failed, previous state restored from backup %s: %v":                                              "ログインしたアカウントの検出に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
@@ -633,7 +632,6 @@ var jaErrors = map[string]string{
 	"kae mise init renders auth mode only (mode %q is no longer supported); to bind a directory instead, run: kae pin -s|-i|-t": "kae mise init が出力するのは auth モードだけです（モード %q には対応しなくなりました）。代わりにディレクトリを固定するには kae pin -s|-i|-t を実行してください",
 	"this directory is not bound, but this shell carries a bound directory's isolation (%s points into kae's stores), so a global %s login here would land in that store; run kae relogin in the bound directory itself, or in a shell where that binding is not active":                         "このディレクトリは固定されていませんが、このシェルには固定したディレクトリの独立環境の設定が残っています（%s が kae のストアを指しています）。ここで %s のグローバルのログインを実行すると、そのストアに書き込まれます。再ログイン: kae relogin（固定したディレクトリそのもので、またはその固定の内容が有効でないシェルで実行します）",
 	"the active %s account %s/%s has no snapshot, so there is no account to log in again; to register it with the official login flow, run: kae add %s %s":                                                                                                                                       "有効な %s のアカウント %s/%s にスナップショットがないため、再ログインするアカウントがありません。公式のログイン手順で登録するには kae add %s %s を実行してください",
-	"kae has no login command for %s, so it cannot log it in again (see docs/ADAPTERS.md)":                                                                                                                                                                                                       "kae には %s のログインコマンドがないため、再ログインできません（docs/ADAPTERS.md を参照してください）",
 	"no %s account is active globally, so there is no account to log in again; to register one, run: kae add %s <account>":                                                                                                                                                                       "グローバルで有効な %s のアカウントがないため、再ログインするアカウントがありません。登録するには kae add %s <account> を実行してください",
 	"no tool kae can log in has an active global account; to register one, run: kae add <tool> <account>":                                                                                                                                                                                        "kae がログインを実行できるツールに、グローバルで有効なアカウントがありません。登録するには kae add <tool> <account> を実行してください",
 	"%s each have an active global account; name the one to log in again; run: kae relogin <tool>":                                                                                                                                                                                               "%s にそれぞれグローバルで有効なアカウントがあります。再ログイン: kae relogin <tool>（ツールを指定します）",
@@ -655,7 +653,6 @@ var jaErrors = map[string]string{
 	"the binding changed before login; the login flow was not started":                                                                                            "ログイン前に固定の内容が変わったため、ログイン手順を開始しませんでした",
 	"the credential changed after preservation; the login flow was not started":                                                                                   "保全後に認証情報が変わったため、ログイン手順を開始しませんでした",
 	"the %s login flow left this directory's credential unchanged, so there is nothing to capture back":                                                           "%s のログイン手順でこのディレクトリの認証情報が変わらなかったため、取り込み直すものはありません",
-	"kae has no login command for %s, so it cannot log this directory in (see docs/ADAPTERS.md)":                                                                  "kae には %s のログインコマンドがないため、このディレクトリでログインできません（docs/ADAPTERS.md を参照してください）",
 	"could not verify a relogin candidate":                                     "再ログインの候補を確認できませんでした",
 	"relogin cancelled":                                                        "再ログインをキャンセルしました",
 	"could not verify the selected relogin account":                            "選んだ再ログイン先を確認できませんでした",
@@ -986,7 +983,7 @@ var jaErrors = map[string]string{
 	"no adapter for tool %q": "ツール %q のアダプターがありません",
 
 	// agy.go.
-	"%w: agy credential switching is stopped for now (agy keeps its token in both the keychain and a fallback file and re-syncs them, which kae has not verified)": "%w: agy の認証情報の切替は当面停止しています（agy はトークンをキーチェーンとフォールバックのファイルの両方に保持して同期し直すため、kae は未確認です）",
+	"%w: agy credential switching is stopped for now (agy keeps its token in both the keychain and a fallback file and re-syncs them, which kae has not verified)": "%w: agy の認証情報の切替は当面停止しています（agy はトークンをキーチェーンとフォールバックのファイルの両方に保持して同期し直しますが、kae はこの同期を確認していません）",
 	"no active Google account in %s": "%s に有効な Google アカウントがありません",
 
 	// claude.go.

@@ -42,9 +42,9 @@ var jaFlags = map[string]string{
 	"alias for --profile": "--profile の別名",
 
 	// kae add.
-	"restore the previous login after capturing (login flow only)":                                                    "登録後に元のログインを復元（ログインを伴う登録のみ）",
-	"snapshot the current live auth state without launching a login flow":                                             "ログインを起動せず、現在の認証状態をスナップショットとして保存",
-	"record this login identity for the account when auto-detection is unavailable (e.g. agy on current Antigravity)": "自動検出できない場合にアカウントに記録するログイン識別子（例: 現行の Antigravity での agy）",
+	"restore the previous login after capturing (login flow only)":                  "登録後に元のログインを復元（ログインを伴う登録のみ）",
+	"snapshot the current live auth state without launching a login flow":           "ログインを起動せず、現在の認証状態をスナップショットとして保存",
+	"record this login identity for the account when auto-detection is unavailable": "自動検出できない場合にアカウントに記録するログイン識別子",
 
 	// kae use.
 	"switch even when open Claude conversations may stop at Claude's account choice":                               "開いている Claude の会話が Claude のアカウント選択で止まりうる場合も切り替え",

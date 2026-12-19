@@ -212,10 +212,6 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		return finish(opts, err), nil, message{}
 	}
 	command := loginCommand(tool)
-	if command == nil {
-		return finish(opts, errf(constants.ExitUnsupported,
-			"the kae add login flow does not support %s yet (see docs/CLI.md)", tool)), nil, message{}
-	}
 	// The global item stays unread while the user settings name a managed
 	// login, so a login into it renews nothing the ordinary terminal uses: a
 	// restore, a re-login, or a kae add of the active account, which would stay

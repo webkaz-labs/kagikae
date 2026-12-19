@@ -48,8 +48,8 @@ type ArtifactRecord struct {
 	KeychainReplace bool `json:"keychain_replace,omitempty"`
 	// KeychainMatchAccount marks a keychain item identified by service **and**
 	// account, because the service can hold more than one legitimate item: a
-	// service shared with other tools (agy's gemini/antigravity) or one item per
-	// tool home (codex's `Codex Auth`). A rollback then reads/writes/deletes only
+	// service shared with other tools or one item per tool home (codex's
+	// `Codex Auth`). A rollback then reads/writes/deletes only
 	// that account's item and never a sibling. Empty for single-item services
 	// (claude, cursor) and older backups.
 	KeychainMatchAccount bool `json:"keychain_match_account,omitempty"`

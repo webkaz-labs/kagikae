@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -167,6 +168,66 @@ func TestVerifiedCaptureRemedyAsksBeforeCapturing(t *testing.T) {
 			got := verifiedCaptureRemedy(constants.ToolClaude, tc.account).Error()
 			if !strings.Contains(got, tc.want) || !strings.Contains(got, "only then") {
 				t.Fatalf("remedy %q lacks %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A tool whose switching is stopped has no command that logs it in or captures
+// it, so no remedy names one: the stale-credential, mixed-login and capture
+// remedies say switching is stopped, in both languages, and doctor's
+// secret_missing finding for an account captured earlier says the same.
+func TestRemediesForAStoppedToolNameNoCommand(t *testing.T) {
+	for _, tool := range []string{constants.ToolOpencode, constants.ToolAgy} {
+		t.Run(tool, func(t *testing.T) {
+			login := globalLoginRemedy(tool, "main", loginRoute{active: true})
+			capture := verifiedCaptureRemedy(tool, "main")
+			for _, got := range []string{login.Error(), capture.Error()} {
+				if !strings.Contains(got, tool+" switching is stopped") {
+					t.Fatalf("the remedy must say %s switching is stopped: %s", tool, got)
+				}
+				for _, forbidden := range []string{"kae add", "kae relogin", "--restore"} {
+					if strings.Contains(got, forbidden) {
+						t.Fatalf("the remedy names %q for a stopped tool: %s", forbidden, got)
+					}
+				}
+			}
+			l10ntest.UseJapanese(t)
+			for _, m := range []message{login, capture} {
+				if got := l10n.Render(m); !strings.Contains(got, tool+" の切替は停止中") {
+					t.Fatalf("the Japanese remedy is not translated: %s", got)
+				}
+			}
+		})
+	}
+	// cursor's refusal is a platform one, so its remedies keep naming the commands.
+	if got := globalLoginRemedy(constants.ToolCursor, "main", loginRoute{active: true}).Error(); !strings.Contains(got, "kae relogin cursor") {
+		t.Fatalf("cursor keeps its login remedy: %s", got)
+	}
+}
+
+func TestDoctorSecretMissingForAStoppedToolNamesNoCommand(t *testing.T) {
+	for _, tool := range []string{constants.ToolOpencode, constants.ToolAgy} {
+		t.Run(tool, func(t *testing.T) {
+			app := testApp(t, nil)
+			acc := account.Account{
+				Version: 1, Tool: tool, Name: "main",
+				Artifacts: map[string]account.Artifact{"credential": {
+					Kind: constants.KindFile, Target: "/unused", SecretRef: account.SecretRef(tool, "main", "credential"), Present: true,
+				}},
+			}
+			if err := account.Save(app.Paths.AccountDir(tool, "main"), acc); err != nil {
+				t.Fatal(err)
+			}
+			report := buildDoctor(context.Background(), app, "", doctorOptIns{})
+			var msg string
+			for _, c := range report.Checks {
+				if c.Tool == tool && c.Code == constants.CheckSecretMissing {
+					msg = c.Message.Error()
+				}
+			}
+			if !strings.Contains(msg, tool+" switching is stopped") || strings.Contains(msg, "kae add") {
+				t.Fatalf("secret_missing for %s must say switching is stopped and name no command: %q", tool, msg)
 			}
 		})
 	}

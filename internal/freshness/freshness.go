@@ -12,8 +12,7 @@
 // Not every tool exposes a datable credential. claude/codex/opencode/cursor
 // authenticate with a refreshable OAuth/JWT token whose expiry kae can read;
 // copilot's switched artifact is only the active-account pointer (the dated
-// tokens live in untouched keychain items) and agy's is an opaque encrypted
-// blob, so both report Known=false. A static API key never reaches this path —
+// tokens live in untouched keychain items), so it reports Known=false. A static API key never reaches this path —
 // it is env-mode, not a snapshot.
 package freshness
 

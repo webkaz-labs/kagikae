@@ -416,4 +416,9 @@ func TestUpstreamVersionAndAgeChecksSkipRefusedTools(t *testing.T) {
 	if len(app.assumptionAgeChecks(constants.ToolClaude)) != 1 {
 		t.Fatal("a supported tool must still get its age check")
 	}
+	// cursor's refusal is a platform one: on macOS it is not refused and keeps its age check.
+	app.Env.GOOS = "darwin"
+	if got := app.assumptionAgeChecks(constants.ToolCursor); len(got) != 1 {
+		t.Fatalf("cursor on macOS must keep its age check: %+v", got)
+	}
 }

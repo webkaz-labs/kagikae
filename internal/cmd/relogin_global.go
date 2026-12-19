@@ -162,10 +162,6 @@ func (app *App) checkNamedGlobalClaudeStore() error {
 // interactive picker can resolve multiple candidates.
 func globalReloginTool(active map[string]string, explicitTool string, choose reloginPicker) (string, error) {
 	if explicitTool != "" {
-		if loginCommand(explicitTool) == nil {
-			return "", errf(constants.ExitUnsupported,
-				"kae has no login command for %s, so it cannot log it in again (see docs/ADAPTERS.md)", explicitTool)
-		}
 		if active[explicitTool] == "" {
 			return "", errf(constants.ExitNotFound,
 				"no %s account is active globally, so there is no account to log in again; to register one, run: kae add %s <account>",

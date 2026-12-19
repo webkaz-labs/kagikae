@@ -1935,7 +1935,7 @@ window when it otherwise launches in the background.
 
 `kae add <tool> <account>` backs up the live state (`reason: "login"`),
 launches the official login flow (`claude /login`, `codex login`,
-`opencode auth login`, `cursor-agent login`, `copilot login`), captures
+`cursor-agent login`, `copilot login`; opencode is refused, § Exit Codes), captures
 the result into the account, and makes it active — or restores the previous login with
 `--restore`. While the real Claude user settings name a managed login (§ kae use
 Semantics), the Claude login gets `--settings` with the empty value of that entry,
@@ -6459,13 +6459,12 @@ opencode on every platform while its switching is stopped
 ([ADAPTERS.md](ADAPTERS.md) § OpenCode), and cursor off macOS. It is refused with
 exit `5` (`unsupported`) when named — `kae use <tool> <account>`,
 `kae use -i`, `kae add`, `kae relogin`, `kae run -s <tool> <account>` — and
-`kae doctor <tool>` reports a single `unsupported` check for it: a warning for
-opencode, so the default config does not fail `kae doctor`, and an error (exit `1`)
-for cursor off macOS. When a profile
+`kae doctor <tool>` reports it as an `unsupported` check (§ `kae doctor --json`). When a profile
 resolves to it — `kae use <profile>`, bare `kae use`, `kae use --auto`,
 `kae run -s <profile>` — kae drops that tool before anything is written, warns
-once on stderr (`skipping <tool>, which cannot be switched here`; the warning
-never changes the exit code) and applies the rest; a profile left with no tool
+once on stderr (`skipping <tool>, which cannot be switched here`, naming
+`kae profile unset <profile> <tool>` and `[tools.<tool>] enabled = false` as the
+ways to silence it; the warning never changes the exit code) and applies the rest; a profile left with no tool
 exits `5`. `kae rollback` does the same with a backup that recorded such a
 tool: its records are left unwritten and the other tools are restored; a backup
 that recorded only such tools exits `5`, and so does a bare `kae rollback` whose
@@ -8282,6 +8281,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   `pin_index_incomplete` check. Companion and individual bound-directory checks
   are skipped, and a note on stderr says so: silence about those filtered checks
   must not read as "they are fine".
+
+  A tool its adapter refuses as a whole (§ Exit Codes) reports one
+  `unsupported` check: a warning for opencode, so the default config does not
+  fail `kae doctor`, and an error (exit `1`) for cursor off macOS.
 
 Companion-binding checks (warn-level, unfiltered report only):
 - `companion_missing`: a bound token knob has no stored secret, so the mise

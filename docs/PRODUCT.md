@@ -133,14 +133,13 @@ close.
 | **1 — full surface** | claude, codex | target modes: global shared (`use`), global isolated (`use -i` / `run -i`), the per-directory binds (`pin -s` / `pin -i`, and `pin -t` for claude only; codex waits on measurements, [ROADMAP.md](ROADMAP.md) § Place navigation and the tree mode), identity switching and drift detection, per-directory credential stores, and the re-login flow (`kae relogin`: per directory, or the active global account outside one). Where the tool can address its credential separately from its home, a **per-account** credential store as well, so two directories on one account run at once (claude only — [ADAPTERS.md](ADAPTERS.md) § Per-account credential store). Gaps here are debt with a plan (see [ROADMAP.md](ROADMAP.md)) |
 | **2 — credential switching** | agy, copilot | global shared (`kae use`), `kae run --env`, capture / apply / backup / `kae rollback`, `kae doctor`, and identity detection as far as the tool exposes one. Nothing else, and that is the specification — not a backlog |
 
-**opencode is outside both tiers for now** (decided 2026-12-19: show usage
-only, no switching). OpenCode 2.5.1 moved its credentials from `auth.json` into
-a credential table of its database, so kae's file-based switch no longer matches
-upstream, and the new store has not been re-verified. Every operation that would
-write opencode's credentials is refused as unsupported (exit `5`) on every
-platform, and a profile-wide operation skips the tool with a warning
-([CLI.md](CLI.md) § Exit Codes). OpenCode usage display is not built (decided 2026-12-19: not now); [ROADMAP.md](ROADMAP.md) § Tier-2 tools holds the conditions for
-either.
+**opencode is outside both tiers for now.** Its switching is stopped
+(2026-12-19): OpenCode 2.5.1 moved its credentials from `auth.json` into a
+database table that kae has not verified. Every operation that would write them
+is refused as unsupported (exit `5`), and a profile skips the tool with a
+warning ([CLI.md](CLI.md) § Exit Codes). OpenCode usage display is not built
+(decided 2026-12-19: not now). [ROADMAP.md](ROADMAP.md) § Tier-2 tools holds the
+condition for each.
 
 **Out of scope for now: cursor and Grok Build** (operator decision, 2026-12-19).
 cursor leaves Tier 2: it is not maintained or re-verified, and the Desktop app

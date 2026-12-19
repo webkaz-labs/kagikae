@@ -993,15 +993,12 @@ OpenCode 2.5.1 moved its credentials from `auth.json` into a credential table of
 its database, so the file patch described below no longer matches upstream, and
 the new store has not been re-verified ([ROADMAP.md](ROADMAP.md) § Tier-2 tools
 holds the conditions for switching again). Until then the adapter declares no
-artifact and refuses the tool as **unsupported on every platform** (exit `5`,
-`kae doctor opencode` reports one `unsupported` warning), the same way it refuses
-cursor off macOS: capture, `kae add`, `kae use`, `kae run -s`, `kae relogin`
-and the restore of a backup record all refuse, and none reads or writes
-opencode's files. A profile-wide operation drops the tool with a warning and
-applies the rest ([CLI.md](CLI.md) § Exit Codes). `kae run --env opencode` and
-`kae env` keep working: API-key environment variables never touch the store.
-Accounts captured earlier stay listed, and their identity and expiry still read
-from the saved snapshot. Everything below this section describes the pre-2.5
+artifact and refuses the tool as **unsupported on every platform**, the same way it
+refuses cursor off macOS; [CLI.md](CLI.md) § Exit Codes lists what is refused and
+how a profile skips it, and no refused operation writes opencode's files.
+`kae run --env opencode` and `kae env` keep working: API-key environment
+variables never touch the store. Accounts captured earlier stay listed, and their
+identity and expiry still read from the saved snapshot. Everything below this section describes the pre-2.5
 model kae would restore from, and none of it is in effect.
 
 ### Live auth locations (OpenCode before 2.5)
@@ -2480,7 +2477,7 @@ Console and unclassified logins use the interactive flow. A tool with no entry h
 | claude | `claude /login` |
 | codex | `codex login` |
 | agy | unsupported |
-| opencode | `opencode auth login` |
+| opencode | none while its switching is stopped (§ OpenCode) |
 | cursor | `cursor-agent login` |
 | copilot | `copilot login` |
 

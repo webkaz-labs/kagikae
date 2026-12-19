@@ -852,11 +852,12 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
 ## File Permissions
 
 - `~/.claude/.credentials.json`, `~/.codex/auth.json`,
-  `~/.local/share/opencode/auth.json`, and agy credential files under
+  and agy credential files under
   `~/.gemini/antigravity-cli/` are written `0600`; kagikae metadata/state
   dirs `0700`. `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`) is
   owned by copilot (kae only patches its `/lastLoggedInUser` pointer); `doctor`
-  warns if it is not `0600`.
+  warns if it is not `0600`. opencode's `auth.json` is no longer written by kae
+  while its switching is stopped ([ADAPTERS.md](ADAPTERS.md) § OpenCode).
 - `doctor` warns when live credential files are group/world readable.
 - On macOS a `.credentials.json` beside Claude's Keychain store is Claude Code's
   own fallback; `doctor` reports it as `plaintext_fallback`

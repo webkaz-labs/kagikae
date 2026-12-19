@@ -197,9 +197,8 @@ Each entry retains its own prerequisites.
    only through the per-step decisions in **CI runs a subset of the gate; `docs-check` was
    the one step whose price fell**.
 3. **Demand and platform work** — take § Command-system expansion, § Platform coverage,
-   **TUI**, **Remote share-list definitions (ship)**, **cursor off macOS is unblocked but
-   unimplemented**, and § Tier-2 tools — described, not queued only when their own demand
-   or evidence gate opens. Tier 2 is not a parity backlog.
+   **TUI**, **Remote share-list definitions (ship)**, and § Tier-2 tools —
+   described, not queued only when their own demand or evidence gate opens. Tier 2 is not a parity backlog.
 
 ## Authentication maintenance
 
@@ -3711,8 +3710,8 @@ Alongside the slices:
   item, identified by service **and** the account codex derives from `CODEX_HOME`
   (see [ADAPTERS.md](ADAPTERS.md)). The optional two-account real-keychain check
   remains unrun, and also covers "a second `CODEX_HOME`'s login survives a switch".
-- **cursor off macOS is unblocked but unimplemented** (tier 2 — see § Tier-2
-  tools; this is the platform gap, not a missing mode): the adapter refuses
+- **cursor off macOS is unblocked but unimplemented** (out of scope for now,
+  PRODUCT § Tool Tiers; kept as a description of the platform gap): the adapter refuses
   non-darwin because the storage was undocumented. It no longer is — cursor-agent
   picks its store by platform alone (keychain on darwin, a file everywhere else,
   with no fallback either way) and writes one JSON object

@@ -8,8 +8,8 @@
 スキル、フック、メモリ、MCP の設定、セッションはそのまま残ります。
 
 Claude Code、Codex CLI、Antigravity、OpenCode、GitHub Copilot CLI の
-アダプターがあります。Cursor CLI と Grok Build は当面、対象外です。使えるモードと OS はツールごとに異なります。
-詳細は[対応範囲](#対応範囲)を確認してください。
+アダプターがあります。Cursor CLI と Grok Build は当面、対象外です。
+使えるモードと OS はツールごとに異なります。詳細は[対応範囲](#対応範囲)を確認してください。
 
 ## kae を使う理由
 

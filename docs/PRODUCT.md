@@ -124,7 +124,7 @@ command and report contracts are in [CLI.md](CLI.md).
 
 ## Tool Tiers
 
-Six tools, two tiers. A tier says **how much surface kae pursues** for a tool. It
+Six tools: five in two tiers, and cursor out of scope for now (below). A tier says **how much surface kae pursues** for a tool. It
 is a scope decision, and it is written down because without it the difference
 between the tools reads as a backlog that someone will eventually feel obliged to
 close.
@@ -137,12 +137,9 @@ close.
 **Out of scope for now: cursor and Grok Build** (operator decision, 2026-12-19).
 cursor leaves Tier 2: it is not maintained or re-verified, and the Desktop app
 does not show it. The `kae` CLI keeps the `cursor-agent` adapter as it is, but
-that adapter is unmaintained and carries no support promise. Grok Build, the name
-Cursor took on 2026-11-30, is not supported; its `grok` CLI keeps an xAI account
-in `~/.grok/auth.json` and would be a separate tool. cursor-agent 2026.12.15
-added a DPoP key that may be hardware-backed (not exportable) and refresh-token
-rotation, so restoring a saved login no longer holds. Re-adding either is tracked
-in [ROADMAP.md](ROADMAP.md) § Tier-2 tools — described, not queued.
+that adapter is unmaintained and carries no support promise. Grok Build is not
+supported. The reasons and the condition for re-adding either are in
+[ROADMAP.md](ROADMAP.md) § Tier-2 tools — described, not queued.
 
 What Tier 2 does **not** get, deliberately: `kae pin` in any mode, and
 `kae use -i` / `kae run -i`. All of those redirect the tool's home, which requires

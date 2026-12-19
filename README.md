@@ -9,7 +9,8 @@ while skills, hooks, memory, MCP configuration and sessions stay where they are.
 
 Supported adapters cover Claude Code, Codex CLI, Antigravity, OpenCode
 and GitHub Copilot CLI. Cursor CLI and Grok Build are out of scope for now.
-Available modes and platforms differ; see [Tool Support](#tool-support) before choosing a workflow.
+Available modes and platforms differ; see [Tool Support](#tool-support) before
+choosing a workflow.
 
 ## Why kae?
 

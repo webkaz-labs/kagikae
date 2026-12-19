@@ -430,12 +430,14 @@ there is refused. The bundle is not modified after the signature check. Restart
 a running app after an update. The script reads no declaration and does not
 use mise.
 
-`TestInstallScriptWithApp` runs the script with stub `curl`, and `ditto` that
-adds the attribute after extraction, over a real signed fixture app. It checks
-that the placed app has no attribute and still verifies, that an existing app is
-replaced, and refusals without placing anything: a ZIP whose digest differs, a
+`TestInstallScriptWithApp` runs the script on Apple Silicon macOS with a stub
+`curl` that serves one release path for one exact argv, and a `ditto` wrapper
+that adds the attribute after extraction, over a really ad-hoc signed fixture
+app. It checks that the placed app has no attribute and still verifies, that an
+existing app is replaced and that nothing is left behind.
+`TestInstallScriptWithAppRefusals` covers a ZIP whose digest differs, a
 manifest without the ZIP entry, a ZIP holding another name, an unsigned app and
-a symbolic link at the destination. The CLI is not installed in any refusal.
+a symbolic link at the destination; the CLI is not installed in any of them.
 
 ### Desktop release rehearsal
 

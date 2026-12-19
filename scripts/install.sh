@@ -5,19 +5,28 @@ set -eu
 # before copying. Usage:
 #   curl -fsSL https://raw.githubusercontent.com/webkaz-labs/kagikae/main/scripts/install.sh | sh
 #   ... | sh -s -- --version vX.Y.Z --install-dir ~/.local/bin
+# --with-app also installs the Desktop app (macOS, Apple Silicon): the release ZIP
+# is checked against the same checksums.txt, extracted with ditto, its signature
+# is verified, the quarantine attribute is removed and the app is placed in
+# ~/Applications (docs/DISTRIBUTION-VERIFY.md § Desktop app through install.sh).
 
 repo="${KAE_REPO:-webkaz-labs/kagikae}"
 version="${KAE_VERSION:-latest}"
 install_dir="${KAE_INSTALL_DIR:-$HOME/.local/bin}"
+app_dir="${KAE_APP_DIR:-$HOME/Applications}"
+with_app=0
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--version VERSION] [--install-dir DIR]
+Usage: install.sh [--version VERSION] [--install-dir DIR] [--with-app [--app-dir DIR]]
 
 Environment:
   KAE_VERSION      Release tag to install. Defaults to latest.
   KAE_INSTALL_DIR  Directory for the kae binary. Defaults to ~/.local/bin.
+  KAE_APP_DIR      Directory for kagikae.app with --with-app. Defaults to ~/Applications.
   KAE_REPO         GitHub repo owner/name. Defaults to webkaz-labs/kagikae.
+
+--with-app also installs the Desktop app (macOS, Apple Silicon only).
 EOF
 }
 
@@ -37,6 +46,18 @@ while [ "$#" -gt 0 ]; do
         exit 2
       fi
       install_dir="$2"
+      shift 2
+      ;;
+    --with-app)
+      with_app=1
+      shift
+      ;;
+    --app-dir)
+      if [ "$#" -lt 2 ]; then
+        echo "install.sh: --app-dir requires a value" >&2
+        exit 2
+      fi
+      app_dir="$2"
       shift 2
       ;;
     -h|--help)
@@ -65,6 +86,11 @@ need awk
 need uname
 need mktemp
 need install
+if [ "$with_app" = 1 ]; then
+  need ditto
+  need xattr
+  need codesign
+fi
 
 if command -v shasum >/dev/null 2>&1; then
   checksum_tool="shasum"
@@ -120,6 +146,13 @@ case "$(uname -m)" in
     ;;
 esac
 
+if [ "$with_app" = 1 ]; then
+  if [ "$os" != darwin ] || [ "$arch" != arm64 ]; then
+    echo "install.sh: --with-app supports only macOS on Apple Silicon" >&2
+    exit 1
+  fi
+fi
+
 # No Intel macOS archive ships from v0.24.0; earlier tags keep theirs. The version
 # format was validated above, so the minor field is numeric.
 if [ "$os" = "darwin" ] && [ "$arch" = "amd64" ]; then
@@ -138,9 +171,21 @@ tmp_parent="${TMPDIR:-/tmp}"
 tmp_parent="${tmp_parent%/}"
 tmpdir=$(mktemp -d "${tmp_parent}/kae-install.XXXXXX")
 installation_lock=""
+app_stage=""
 cleanup() {
   if [ -n "$installation_lock" ]; then rmdir "$installation_lock"; fi
+  if [ -n "$app_stage" ]; then rm -rf "$app_stage"; fi
   rm -rf "$tmpdir"
+}
+
+# A symbolic link or a non-directory at the app path is never replaced.
+require_app_destination() {
+  if [ -e "$app_path" ] || [ -L "$app_path" ]; then
+    if [ -L "$app_path" ] || [ ! -d "$app_path" ]; then
+      echo "install.sh: destination is not a real directory: ${app_path}" >&2
+      exit 1
+    fi
+  fi
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -177,6 +222,46 @@ if [ ! -f "$binary_path" ] || [ -L "$binary_path" ]; then
   exit 1
 fi
 
+# The app is fully prepared before the CLI is placed, so a refusal installs
+# nothing. The signature is verified last and the bundle is not modified after
+# it; only the quarantine attribute, which the signature does not cover, is
+# removed first.
+if [ "$with_app" = 1 ]; then
+  app_zip="kagikae-${version#v}.zip"
+  if ! awk -v target="${app_zip}" '$2 == target || $2 == "./" target { print; found = 1 } END { exit found ? 0 : 1 }' \
+    "${tmpdir}/checksums.txt" > "${tmpdir}/checksum-app.txt"; then
+    echo "install.sh: checksum entry not found for ${app_zip}; ${version} may not publish the Desktop app" >&2
+    exit 1
+  fi
+  curl --fail --location --silent --show-error \
+    --output "${tmpdir}/${app_zip}" \
+    "${base_url}/${app_zip}"
+  (
+    cd "$tmpdir"
+    if [ "$checksum_tool" = "shasum" ]; then
+      shasum -a 256 -c checksum-app.txt
+    else
+      sha256sum -c checksum-app.txt
+    fi
+  )
+  mkdir -p "$app_dir"
+  app_dir=$(cd "$app_dir" && pwd -P)
+  app_path="${app_dir}/kagikae.app"
+  require_app_destination
+  app_stage=$(mktemp -d "${app_dir}/.kagikae-install.XXXXXX")
+  ditto -x -k --norsrc --noextattr --noacl --noqtn "${tmpdir}/${app_zip}" "$app_stage"
+  app_entries=$(ls -A "$app_stage")
+  if [ "$app_entries" != "kagikae.app" ] || [ -L "$app_stage/kagikae.app" ] || [ ! -d "$app_stage/kagikae.app" ]; then
+    echo "install.sh: ${app_zip} must hold only kagikae.app" >&2
+    exit 1
+  fi
+  xattr -dr com.apple.quarantine "$app_stage/kagikae.app"
+  if ! codesign --verify --deep --strict "$app_stage/kagikae.app"; then
+    echo "install.sh: the signature of kagikae.app in ${app_zip} did not verify" >&2
+    exit 1
+  fi
+fi
+
 mkdir -p "$install_dir"
 install_dir=$(cd "$install_dir" && pwd -P)
 if [ "$protocol" = receipt ]; then
@@ -210,9 +295,11 @@ else
     echo "install.sh: legacy replacement refused: installation receipt or recovery history exists; use a separate direct destination, or explicitly remove the installation and its non-secret receipt before reinstalling" >&2
     exit 10
   fi
-  if [ -L "${install_dir}/kae" ] || { [ -e "${install_dir}/kae" ] && [ ! -f "${install_dir}/kae" ]; }; then
-    echo "install.sh: destination is not a regular file" >&2
-    exit 10
+  if [ -e "${install_dir}/kae" ] || [ -L "${install_dir}/kae" ]; then
+    if [ -L "${install_dir}/kae" ] || [ ! -f "${install_dir}/kae" ]; then
+      echo "install.sh: destination is not a regular file" >&2
+      exit 10
+    fi
   fi
   install -m 0755 "$binary_path" "${install_dir}/kae"
   rmdir "$installation_lock"
@@ -228,3 +315,24 @@ echo "installed kae ${version} to ${install_dir}/kae"
 # manual re-install. Best-effort: refresh only rewrites existing registrations
 # and must never fail the install.
 "${install_dir}/kae" completion --refresh || true
+
+if [ "$with_app" = 1 ]; then
+  # A real directory of that name is set aside and restored if the rename fails.
+  require_app_destination
+  previous=""
+  if [ -d "$app_path" ]; then
+    previous="${app_stage}/previous.app"
+    mv "$app_path" "$previous"
+  fi
+  if ! mv "${app_stage}/kagikae.app" "$app_path"; then
+    if [ -n "$previous" ]; then
+      if ! mv "$previous" "$app_path"; then
+        echo "install.sh: the previous app is kept at ${previous}" >&2
+        app_stage=""
+      fi
+    fi
+    echo "install.sh: could not place ${app_path}" >&2
+    exit 1
+  fi
+  echo "installed kagikae.app to ${app_path}; restart it if it was running"
+fi

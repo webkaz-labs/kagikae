@@ -218,9 +218,10 @@ inspect it before use. A run killed outright, as by SIGKILL, can leave its
 `kae-desktop-pair-*` work directories under the temporary directory, never a
 partial `kagikae-X.Y.Z.zip`.
 `ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
-elsewhere. Developer ID signing, notarization, the public entry and
-publication remain separate steps. Stapling a notarization ticket changes the
-app, so stage the stapled app again into another staging directory.
+elsewhere. The public entry and publication remain separate steps. The app has
+no Developer ID or notarization ([ROADMAP](ROADMAP.md#desktop-delivery-order));
+stapling a ticket would change the app, so a stapled app would be staged again
+into another staging directory.
 
 `TestDesktopStage*` checks a genuine `ditto` round trip that publishes
 `kagikae-0.25.0.zip` with its reported digest. It checks refusals for an
@@ -264,8 +265,12 @@ bytes. The file declares:
   the ZIP's SHA-256 and the artifact `kagikae.app`
 - an `install` task that runs, with `dir = "{{cwd}}"`, in the directory mise
   was started from rather than in the global configuration's root, the home
-  directory. It runs `mise bootstrap packages apply macos-app:kagikae`
-  and creates `$HOME/.local/bin` as `scripts/install.sh` does. It copies
+  directory. It runs `mise bootstrap packages apply macos-app:kagikae`, then
+  `/usr/bin/xattr -dr com.apple.quarantine` on the installed
+  `$MISE_BREW_CASK_OPT_APPDIR/kagikae.app`, so the result does not depend on
+  mise stripping the attribute (a missing app stops the task). The attribute is
+  not part of the signed content; the task changes nothing else in the bundle.
+  It creates `$HOME/.local/bin` as `scripts/install.sh` does. It copies
   `$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae` under
   `umask 077` into a new `mktemp -d` directory, which an exit trap set before
   the directory exists removes. It compares the copy's
@@ -295,7 +300,10 @@ member at the top or inside a digest map, a member name in another case, and
 an empty or `null` member of another mode, leaving the staging directory empty. `TestDesktopDeclarationEarlyRefusals` covers
 usage errors, a result path that is a symlink, a FIFO or a directory, and an
 occupied name, which is kept. `TestDesktopStagePublishesOnlyPairedZip` passes its
-printed result to the command. `TestDesktopDeclarationTaskRunsOnlyTheVerifiedCopy`
+printed result to the command. `TestDesktopDeclarationTaskRemovesQuarantine` runs the task with a real
+`xattr` and a stub `mise` over an app that carries the attribute on its root
+and on a nested file, and expects both cleared and the helper bytes unchanged.
+`TestDesktopDeclarationTaskRunsOnlyTheVerifiedCopy`
 parses the generated TOML and runs its task script with `/bin/sh`, a stub for
 `mise` and logging CLI fixtures. When the installed helper is replaced right
 after the check, only the private copy runs, with the expected arguments. A
@@ -402,6 +410,32 @@ packslip, a linked bundle, a refused signature, a statement of the CLI project
 or an accepted foreign identity fails. These statements are built by the
 test, not signed by Packslip; a real signature over the launcher has not been
 verified.
+
+### Desktop app through install.sh
+
+`sh scripts/install.sh --with-app [--app-dir DIR]` (`KAE_APP_DIR`, default
+`$HOME/Applications`) installs the app for a Mac without mise, beside the CLI
+the script already installs. It accepts only macOS on Apple Silicon and needs
+`ditto`, `xattr` and `codesign`. Before the CLI is placed, it takes the
+`kagikae-X.Y.Z.zip` entry from the release's `checksums.txt`, the manifest the
+CLI archive is checked against, downloads the ZIP with the same curl argv and
+checks its SHA-256; a release whose manifest lacks the entry fails there. It
+extracts with `ditto -x -k --norsrc --noextattr --noacl --noqtn` into a new
+directory inside the app directory, requires exactly one `kagikae.app` that is
+a real directory, removes `com.apple.quarantine` with `xattr -dr` and requires
+`codesign --verify --deep --strict` to pass. After the CLI is installed, a
+rename places the bundle at `kagikae.app`; an existing real directory of that
+name is set aside first and restored if the rename fails, and a symbolic link
+there is refused. The bundle is not modified after the signature check. Restart
+a running app after an update. The script reads no declaration and does not
+use mise.
+
+`TestInstallScriptWithApp` runs the script with stub `curl`, and `ditto` that
+adds the attribute after extraction, over a real signed fixture app. It checks
+that the placed app has no attribute and still verifies, that an existing app is
+replaced, and refusals without placing anything: a ZIP whose digest differs, a
+manifest without the ZIP entry, a ZIP holding another name, an unsigned app and
+a symbolic link at the destination. The CLI is not installed in any refusal.
 
 ### Desktop release rehearsal
 

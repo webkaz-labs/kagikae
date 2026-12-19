@@ -101,8 +101,9 @@ Writes stayed within these locations:
 - the mise state and cache directories, including `tracked-configs`
 
 Release acceptance still needs signed digests and a prune of the previous mise
-tool version used by scheduled jobs. Existing settings, menu-bar launch, Apple
-signing, notarization and an actual user install need separate checks.
+tool version used by scheduled jobs. Existing settings, menu-bar launch and an
+actual user install need separate checks. The app has no Apple notarization
+([ROADMAP](ROADMAP.md#desktop-delivery-order)).
 
 ### Desktop ZIP pairing and menu-bar start
 
@@ -112,8 +113,9 @@ signed app and a separately packaged CLI. After ZIP extraction,
 version, and absence of checkout-install metadata. A copy of the unpacked app
 with a dedicated test bundle identifier signaled menu-bar readiness with an
 isolated HOME and local-only collection. It then exited. The readiness check
-covers startup of that copy. Public signing, notarization and launch from the
-actual per-user application directory remain release acceptance.
+covers startup of that copy. Launch from the actual per-user application
+directory remains release acceptance; there is no public Apple signing or
+notarization.
 
 On the same day, mise 2026.12.2 installed a ZIP made from that build with a
 dedicated test identifier and an ad-hoc signature. Desktop staging at
@@ -131,7 +133,8 @@ the same CLI SHA-256 as the CLI in the release-shaped archive. The
 `security` shim recorded no invocations. A separate run with a deliberately
 incorrect archive digest stopped at ZIP staging and kept both the JSON and
 the terminal diagnostic. This verifies the ad-hoc-signed package assembly.
-The public signature, notarization and hosted CI remain separate checks.
+Hosted CI remains a separate check; the app has no public signature or
+notarization.
 
 ### Desktop mise declaration shape
 

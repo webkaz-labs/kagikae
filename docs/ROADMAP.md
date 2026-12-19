@@ -3761,9 +3761,11 @@ Alongside the slices:
   kae-driven CI flow emerges.
 - **Opening Claude.app per account** *(deferred — not needed now, operator decision
   2026-12-19)*: launching Claude.app with a per-account data directory, the way kae
-  opens the ChatGPT apps. Claude.app's login is an encrypted cookie unrelated to Claude
-  Code's OAuth, so kae could not reuse a saved login and each account would need its
-  own in-app sign-in; judged moderate effort. Revisit if keeping several Claude.app
+  opens the ChatGPT apps (unverified whether Claude.app accepts one). Observed
+  2026-12-19 on Claude.app 19.39161.4: its login lives in the app's Chromium cookie store,
+  encrypted with its `Claude Safe Storage` keychain key, apart from Claude Code's OAuth
+  item, so kae could not reuse a saved login and each account would need its own
+  in-app sign-in; judged moderate effort. Revisit if keeping several Claude.app
   accounts open becomes a need.
 - **Copilot's plain-text token store is unmodelled** (recorded 2026-12-19).
   Copilot 1.0.129's login help text says it stores the token in a plain-text config

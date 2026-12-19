@@ -375,13 +375,13 @@ The per-tool switched/preserved allowlist is the normative contract in
 | Claude Code (`claude`) | macOS: the `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry in the `env` of `~/.claude/settings.json`, naming the account's managed login ([§ kae use Semantics](docs/CLI.md#kae-use-semantics)); Linux and other platforms: `/claudeAiOauth` in `~/.claude/.credentials.json`. Both: `/oauthAccount` in `~/.claude.json` (identity only, pointer patch) | `~/.claude.json` `oauthAccount.emailAddress` |
 | Codex CLI (`codex`) | `CODEX_HOME/auth.json`, or this codex home's `Codex Auth` keychain item (`cli_auth_credentials_store = "keyring"`, or `"auto"` once the item exists) | `id_token` email / `account_id` |
 | Antigravity CLI (`agy`) | macOS `gemini`/`antigravity` Keychain item (verbatim token); Linux file driver | active Google account in `~/.gemini/google_accounts.json` |
-| OpenCode (`opencode`) | the `/openai` entry of `auth.json` (other providers preserved) | access-token email, else `accountId` |
+| OpenCode (`opencode`) | nothing for now: switching is stopped because OpenCode 2.5.1 moved its credentials into a database kae has not verified; every switching command exits `5` and a profile skips it with a warning | — |
 | Cursor CLI (`cursor-agent`) | out of scope for now: the adapter remains in the CLI but is unmaintained and hidden from the Desktop app | `cursor-agent status` email |
 | GitHub Copilot (`copilot`) | `/lastLoggedInUser` in `$COPILOT_HOME/config.json`, default `~/.copilot/config.json` (all platforms) | `lastLoggedInUser.login` |
 
 One account per tool at a time globally: running different accounts of the same
 tool at once needs `kae pin`, `kae run` or `kae use -i`. Codex per-directory
-keyring binding remains disabled pending its live capability check. Linux support
+keyring binding remains disabled pending its live capability check. opencode is unsupported everywhere for now. Linux support
 for a binary does not imply support for every adapter.
 
 | Platform | Status |

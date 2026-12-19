@@ -3801,8 +3801,8 @@ completion surface those verbs are reached through, and two unbuilt candidates:
 
 ## Tier-2 tools — described, not queued
 
-Everything in this section concerns agy, opencode, copilot or (out of scope for
-now) cursor, which are or were **tier 2** ([PRODUCT.md](PRODUCT.md) § Tool Tiers): kae commits to global credential
+Everything in this section concerns agy, copilot, opencode (outside the tiers while
+its switching is stopped) or (out of scope for now) cursor, which are or were **tier 2** ([PRODUCT.md](PRODUCT.md) § Tool Tiers): kae commits to global credential
 switching for them and to nothing more. These entries are therefore *descriptions
 of those tools*, kept so a future session recognizes a symptom rather than
 rediscovering it — not work queued against kae. Each says what would make it
@@ -3839,14 +3839,19 @@ is anywhere near that, and only by demand.
   modes refuse it. Revisit only if upstream ships one *and* the file-store gap
   above is closed — a redirected home whose fallback store kae cannot find would
   isolate nothing while reporting success.
-- **opencode's DB credential store** (recorded gap, 2026-07-31): `auth.json` is
-  still the live store through 1.18.5, and the `credential` table in
-  `opencode.db` is a dormant one-shot import. When a release makes that table
-  authoritative, kae's pointer patch becomes a silent no-op — and on 1.17.4 the
-  imported row is frozen at whichever account auth.json held on first run. The
-  `upstream_version` doctor warning is the trigger to re-run the VALIDATION row.
-  This one *does* need acting on if it fires: it would break the switching kae
-  does commit to at tier 2.
+- **opencode switching is stopped** (2026-12-19): OpenCode 2.5.1 moved its
+  credentials from `auth.json` into the `credential` table of `opencode.db`
+  (through 1.18.5 `auth.json` was the live store and the table a dormant
+  one-shot import), so the pointer patch no longer matches upstream. The adapter
+  refuses the tool as unsupported on every platform; the file patch it replaced
+  is in git history before this change. Two separate conditions, each closing
+  only its half:
+  - **Switching returns** when the 2.5.x credential table has been measured on a
+    real install (which row is the live credential, how a login and a logout
+    write it, whether a running opencode rereads it) and the VALIDATION rows for
+    opencode are re-run against it. Until then no store is declared for it.
+  - **Usage display for OpenCode** is being investigated separately and does not
+    exist yet; it does not depend on the first condition.
 - **cursor and Grok Build are out of scope** (operator decision, 2026-12-19; see
   [PRODUCT.md](PRODUCT.md) § Tool Tiers). Done when the operator decides to
   re-add cursor and/or Grok Build. Measured reasons: Cursor became Grok Build on

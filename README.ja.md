@@ -353,13 +353,13 @@ claude = "side"
 | Claude Code（`claude`） | macOS: `~/.claude/settings.json` の `env` の `CLAUDE_SECURESTORAGE_CONFIG_DIR`（アカウントの管理ログインを指す。[CLI 仕様](docs/CLI.md#kae-use-semantics)）。Linux などその他: `~/.claude/.credentials.json` の `/claudeAiOauth`。共通: `~/.claude.json` の `/oauthAccount`（識別子のみ、ポインターで書き換え） | `~/.claude.json` の `oauthAccount.emailAddress` |
 | Codex CLI（`codex`） | `CODEX_HOME/auth.json`、またはこの codex ホームの `Codex Auth` キーチェーン項目（`cli_auth_credentials_store = "keyring"`、または項目がある場合の `"auto"`） | `id_token` のメール / `account_id` |
 | Antigravity CLI（`agy`） | macOS の `gemini`/`antigravity` キーチェーン項目（トークンをそのまま）、Linux はファイルドライバー | `~/.gemini/google_accounts.json` の有効な Google アカウント |
-| OpenCode（`opencode`） | `auth.json` の `/openai` 項目（他のプロバイダーは保持） | アクセストークンのメール、無ければ `accountId` |
+| OpenCode（`opencode`） | 当面なし。OpenCode 2.5.1 が認証情報を kae の未確認のデータベースへ移したため、切替を止めています。切替系のコマンドは終了コード `5` で拒否し、プロファイルでは警告して除外します | — |
 | Cursor CLI（`cursor-agent`） | 当面は対象外です。CLI のアダプターは残りますが保守せず、Desktop アプリには表示しません | `cursor-agent status` のメール |
 | GitHub Copilot（`copilot`） | `$COPILOT_HOME/config.json`（既定 `~/.copilot/config.json`）の `/lastLoggedInUser`（全 OS） | `lastLoggedInUser.login` |
 
 グローバルには 1 つのツールで同時に 1 つのアカウントです。同じツールの別のアカウントを同時に
 使うには、`kae pin`、`kae run`、`kae use -i` を使います。Codex のディレクトリ別 keyring 固定は、
-実機での能力確認が済むまで無効です。Linux バイナリがあっても、
+実機での能力確認が済むまで無効です。opencode は当面すべての OS で未対応です。Linux バイナリがあっても、
 すべてのアダプターが利用できるわけではありません。
 
 | OS | 状況 |

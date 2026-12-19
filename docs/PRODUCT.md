@@ -12,7 +12,7 @@ execution environments for AI coding CLIs:
 - Claude Code (`claude`)
 - Codex CLI (`codex`)
 - Antigravity CLI (`agy`)
-- OpenCode (`opencode`)
+- OpenCode (`opencode`) — credential switching is stopped for now (§ Tool Tiers)
 - Cursor CLI (`cursor-agent`) — out of scope for now; see § Tool Tiers
 - GitHub Copilot CLI (`copilot`)
 
@@ -32,7 +32,6 @@ switch back to your side Claude account
 switch to your main ChatGPT Codex account
 switch back to your side ChatGPT Codex account
 switch Google AI accounts for Antigravity
-switch ChatGPT subscription accounts for OpenCode
 ```
 
 ## Core Principle: Auth-Only Switching By Default
@@ -124,7 +123,7 @@ command and report contracts are in [CLI.md](CLI.md).
 
 ## Tool Tiers
 
-Six tools: five in two tiers, and cursor out of scope for now (below). A tier says **how much surface kae pursues** for a tool. It
+Six tools: four in two tiers, and opencode and cursor outside them for now (below). A tier says **how much surface kae pursues** for a tool. It
 is a scope decision, and it is written down because without it the difference
 between the tools reads as a backlog that someone will eventually feel obliged to
 close.
@@ -132,7 +131,17 @@ close.
 | Tier | Tools | Surface kae commits to |
 |------|-------|------------------------|
 | **1 — full surface** | claude, codex | target modes: global shared (`use`), global isolated (`use -i` / `run -i`), the per-directory binds (`pin -s` / `pin -i`, and `pin -t` for claude only; codex waits on measurements, [ROADMAP.md](ROADMAP.md) § Place navigation and the tree mode), identity switching and drift detection, per-directory credential stores, and the re-login flow (`kae relogin`: per directory, or the active global account outside one). Where the tool can address its credential separately from its home, a **per-account** credential store as well, so two directories on one account run at once (claude only — [ADAPTERS.md](ADAPTERS.md) § Per-account credential store). Gaps here are debt with a plan (see [ROADMAP.md](ROADMAP.md)) |
-| **2 — credential switching** | agy, opencode, copilot | global shared (`kae use`), `kae run --env`, capture / apply / backup / `kae rollback`, `kae doctor`, and identity detection as far as the tool exposes one. Nothing else, and that is the specification — not a backlog |
+| **2 — credential switching** | agy, copilot | global shared (`kae use`), `kae run --env`, capture / apply / backup / `kae rollback`, `kae doctor`, and identity detection as far as the tool exposes one. Nothing else, and that is the specification — not a backlog |
+
+**opencode is outside both tiers for now** (decided 2026-12-19: show usage
+only, no switching). OpenCode 2.5.1 moved its credentials from `auth.json` into
+a credential table of its database, so kae's file-based switch no longer matches
+upstream, and the new store has not been re-verified. Every operation that would
+write opencode's credentials is refused as unsupported (exit `5`) on every
+platform, and a profile-wide operation skips the tool with a warning
+([CLI.md](CLI.md) § Exit Codes). Showing OpenCode usage is being investigated and
+is not built; [ROADMAP.md](ROADMAP.md) § Tier-2 tools holds the conditions for
+either.
 
 **Out of scope for now: cursor and Grok Build** (operator decision, 2026-12-19).
 cursor leaves Tier 2: it is not maintained or re-verified, and the Desktop app

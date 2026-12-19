@@ -245,7 +245,7 @@ to make their credential private without redirecting their home. For a `-i`
 stay isolated); a single explicit unsupported tool exits `5`.
 
 That split is now a stated scope decision rather than only a consequence of what
-has been measured: claude and codex are **tier 1**, the other three are **tier 2** and cursor is out of scope for now,
+has been measured: claude and codex are **tier 1**, the other two (agy, copilot) are **tier 2**, and opencode and cursor are out of scope for now,
 defined normatively in [PRODUCT.md](PRODUCT.md) § Tool Tiers. Read it before treating
 a tier-2 tool's missing isolation as a gap to close — the mechanism in §5 would
 work for any tool with a verified isolation env var, and copilot has one, but

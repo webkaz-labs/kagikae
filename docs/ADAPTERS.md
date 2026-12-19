@@ -987,7 +987,24 @@ plugins / MCP / hooks / subagents
 
 ## OpenCode
 
-### Live auth locations
+### Switching is stopped
+
+OpenCode 2.5.1 moved its credentials from `auth.json` into a credential table of
+its database, so the file patch described below no longer matches upstream, and
+the new store has not been re-verified ([ROADMAP.md](ROADMAP.md) § Tier-2 tools
+holds the conditions for switching again). Until then the adapter declares no
+artifact and refuses the tool as **unsupported on every platform** (exit `5`,
+`kae doctor opencode` reports one `unsupported` error), the same way it refuses
+cursor off macOS: capture, `kae add`, `kae use`, `kae run -s`, `kae relogin`
+and the restore of a backup record all refuse, and none reads or writes
+opencode's files. A profile-wide operation drops the tool with a warning and
+applies the rest ([CLI.md](CLI.md) § Exit Codes). `kae run --env opencode` and
+`kae env` keep working: API-key environment variables never touch the store.
+Accounts captured earlier stay listed, and their identity and expiry still read
+from the saved snapshot. Everything below this section describes the pre-2.5
+model kae would restore from, and none of it is in effect.
+
+### Live auth locations (OpenCode before 2.5)
 
 OpenCode keeps credentials in `$XDG_DATA_HOME/opencode/auth.json` (default
 `~/.local/share/opencode/auth.json`, mode `0600`), one top-level key per
@@ -2481,7 +2498,8 @@ request and approval attempt available.
 The opencode flow is a provider picker; picking a provider other than the
 OpenAI subscription leaves `/openai` unchanged, so `kae add` correctly
 refuses with `auth_unchanged` (exit 11) — kae switches only the
-subscription login.
+subscription login. Both rows above are the pre-2.5 behaviour; while switching
+is stopped (§ OpenCode) `kae add opencode` and `kae relogin` exit `5` first.
 
 ## Account Identity (auto-detection)
 

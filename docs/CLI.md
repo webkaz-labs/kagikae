@@ -6452,6 +6452,23 @@ results independently; if any tool fails, the command exits with the first
 failing tool's code after attempting rollback of the tools already switched
 in the same transaction.
 
+**A tool unsupported as a whole** is the one failure a profile does not carry.
+The adapter marks it so when no setting of the user can make it switchable:
+opencode on every platform while its switching is stopped
+([ADAPTERS.md](ADAPTERS.md) § OpenCode), and cursor off macOS. It is refused with
+exit `5` (`unsupported`) when named — `kae use <tool> <account>`,
+`kae use -i`, `kae add`, `kae relogin`, `kae run -s <tool> <account>` — and
+`kae doctor <tool>` reports a single `unsupported` error for it. When a profile
+resolves to it — `kae use <profile>`, bare `kae use`, `kae use --auto`,
+`kae run -s <profile>` — kae drops that tool before anything is written, warns
+once on stderr (`skipping <tool>, which cannot be switched here`; the warning
+never changes the exit code) and applies the rest; a profile left with no tool
+exits `5`. `kae rollback` does the same with a backup that recorded such a
+tool: its records are left unwritten and the other tools are restored. A tool
+that is unsupported only because of a setting (a Codex store such as `ephemeral`,
+`KAE_CLAUDE_DRIVER`) stays an error for the whole profile. `kae run --env` and
+`kae env` never touch the live credential and are not affected.
+
 ## Output Rules
 
 - Human reports go to stdout; usage and runtime errors go to stderr. So do

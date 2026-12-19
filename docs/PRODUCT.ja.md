@@ -62,6 +62,10 @@ Cursor（`cursor-agent`）と Grok Build は当面、対象外です（2026-12-1
 Desktop アプリには Cursor を表示しません。`kae` CLI の `cursor-agent` アダプターは
 そのまま残りますが、保守も再検証もしません。Grok Build は未対応です。
 
+OpenCode（`opencode`）は当面、切替を止めています（2026-12-19 の運用判断）。OpenCode 2.5.1 が
+認証情報をデータベースへ移し、kae は未確認のためです。切替系のコマンドは終了コード 5 で拒否し、
+プロファイルでは警告して除外します。利用量の表示は別に調査中で、まだありません。
+
 モードはツールの能力に応じて制限します。Codex のディレクトリ別 keyring 固定は
 実機確認待ちで無効、Cursor の Linux アダプターと Windows 向けリリースは未対応です。
 Intel Mac（darwin/amd64）は v0.24.0 から対象外で、リリースバイナリを出しません。

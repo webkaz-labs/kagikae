@@ -2,7 +2,7 @@
   "format": 1,
   "module": "github.com/webkaz-labs/extern",
   "import_prefix": "github.com/webkaz-labs/kagikae/internal/extern",
-  "source_commit": "cea7695b71bfe299054ce5f71167efb5f3d67a19",
+  "source_commit": "a0d54c3e2f3bb0fa64ddf1551244902e3b781415",
   "packages": [
     "proc",
     "proc/internal/capture",
@@ -31,7 +31,7 @@
     },
     {
       "path": "proc/local.go",
-      "sha256": "10de7247ede5f51e617cb52102dbdd4f380a291f6764652bde0dd99ac430b712"
+      "sha256": "102e29d70c6565dbcea4f07a0a8e6784bfa2014cbfbde61845858118107fe163"
     },
     {
       "path": "proc/open.go",
@@ -39,9 +39,9 @@
     },
     {
       "path": "proc/proc.go",
-      "sha256": "1349ae9090c9a09e2893f0cb8472cdc39b9f9ed3698e1700ad6cbde49b652a72"
+      "sha256": "53ddf45e3498d4661166c54c0368a6543aeffe65e48e15002648d5bf5937c68e"
     }
   ],
-  "tree_sha256": "cfb1fa0210a47e0f9cb8cd40f3aae3273c9de2c59049f736ec982541d368af1f",
+  "tree_sha256": "d4e3f4e50e9281410d0e7cad6e24ab02ce9d7ac8bc1b891192f7bf16ee64f066",
   "generator": "bundle 1"
 }

@@ -138,8 +138,7 @@ func (l Local) command(ctx context.Context, req Request) *exec.Cmd {
 	if req.Dir != DirInherit {
 		cmd.Dir = req.Dir
 	}
-	// Non-nil even when empty: a nil Env would inherit the caller's.
-	cmd.Env = append([]string{}, req.Env...)
+	cmd.Env = req.Environ()
 	cmd.ExtraFiles = req.ExtraFiles
 	cmd.WaitDelay = l.waitDelay()
 	return cmd

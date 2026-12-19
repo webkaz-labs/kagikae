@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -61,9 +62,11 @@ type Request struct {
 	Args []string
 	// Dir is required. Use an absolute path or DirInherit.
 	Dir string
-	// Env is the child's whole environment; nil is an empty one. FilterEnv
-	// builds one from the caller's. On Windows os/exec adds the caller's
-	// SYSTEMROOT when Env has none.
+	// Env is the child's whole environment; nil is an empty one, but for PWD:
+	// on Unix with Dir a path, the child's PWD is Dir whatever Env says, and
+	// with DirInherit it is Env's (Environ). FilterEnv builds one from the
+	// caller's. On Windows os/exec adds the caller's SYSTEMROOT when Env has
+	// none.
 	Env []string
 	// Stdin nil is the null device. An *os.File becomes the child's
 	// descriptor; another reader is copied into a pipe the child reads, from
@@ -198,6 +201,28 @@ func (r Request) Limit() int {
 		return DefaultOutputLimit
 	}
 	return r.OutputLimit
+}
+
+// Environ is the environment the child gets, for Runner implementations: Env
+// with PWD set to Dir as given when Dir is a path (an entry PWD in Env is
+// dropped, so a program that trusts PWD agrees with its real directory; on
+// Unix, an absolute Dir replaces any PWD in Env with the path exactly as
+// supplied), and Env as it is for
+// DirInherit, whose PWD is the caller's to give. Windows, where PWD has no
+// meaning (os/exec sets none there), gets Env as it is. os/exec does not
+// correct a stale PWD in an explicit Env, which is why Environ replaces it.
+// It is never nil, so os/exec does not read it as the caller's environment.
+func (r Request) Environ() []string {
+	env := make([]string, 0, len(r.Env)+1)
+	if r.Dir == DirInherit || runtime.GOOS == "windows" {
+		return append(env, r.Env...)
+	}
+	for _, entry := range r.Env {
+		if !strings.HasPrefix(entry, "PWD=") {
+			env = append(env, entry)
+		}
+	}
+	return append(env, "PWD="+r.Dir)
 }
 
 // FilterEnv is env (in os.Environ's form) with the entries whose name keep

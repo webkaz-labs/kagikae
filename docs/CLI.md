@@ -6846,10 +6846,12 @@ inside such a Claude, applies to it when that managed login is the selected
 account's. A pre-existing or unrecognised
 process still displays its windows in Claude. Input with no valid windows
 preserves the previous record.
-A claude `run -s` leaves the global login alone, so ordinary Claude processes
-running beside it record as before. A temporary interval an earlier kae recorded
-(DATA-MODEL § State, `claude_shared_selection`) still keeps a process that ran
-during it from recording until Claude is started again.
+On macOS a claude `run -s` leaves the global login alone, so ordinary Claude
+processes running beside it record as before. Where it copies the saved login into
+the global login instead (§ kae use Semantics), it records the child's run as a
+temporary interval (DATA-MODEL § State, `claude_shared_selection`), opened before
+the copy and closed after the restore, and a process that ran during an interval
+does not record until Claude is started again.
 Before writing, the command compares each window's reset time with the
 account's verified provider response for the same capture. When that response
 still has the window open and the callback names a reset more than one and a

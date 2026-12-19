@@ -9,11 +9,14 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 func TestClaudeManagedLoginPlatformIsMacOS(t *testing.T) {
@@ -138,5 +141,57 @@ func TestRunSharedClaudeCopiesTheSavedLoginWithoutManagedLogins(t *testing.T) {
 			t.Errorf("the run did not put the live login back:\n%s\nwas\n%s", after, before)
 		}
 		wantNoClaudeReference(t, f.app, settings)
+	})
+}
+
+// A copying claude run -s marks its child's run in the shared selection, open while
+// the child runs and closed after the restore: an ordinary Claude alive then may
+// adopt the copied login, so its statusline is not attributed to the selection.
+func TestRunSharedClaudeCopyMarksATemporaryRun(t *testing.T) {
+	withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+		f := newRunClaudeFixture(t, env) // side is live; no managed login
+		app := f.app
+		base, tick := app.Now(), 0
+		app.Now = func() time.Time { tick++; return base.Add(time.Duration(tick) * time.Second) }
+		code, out := captureStdout(t, func() int {
+			return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side")
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		st, err := app.loadState()
+		if err != nil || st.ClaudeSharedSelection == nil {
+			t.Fatalf("the switch recorded no shared selection: %+v %v", st, err)
+		}
+
+		var during []state.ClaudeTemporaryRun
+		code, out, stderr, _ := f.run(t, commonOpts{Format: formatText}, []string{"claude"}, func() {
+			st, err := app.loadState()
+			if err != nil || st.ClaudeSharedSelection == nil {
+				t.Fatalf("the selection is gone while the child runs: %v", err)
+			}
+			during = slices.Clone(st.ClaudeSharedSelection.Temporary)
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if len(during) != 1 || !during[0].To.IsZero() {
+			t.Fatalf("while the child runs the temporary runs are %+v, want one open run", during)
+		}
+		st, err = app.loadState()
+		if err != nil || st.ClaudeSharedSelection == nil {
+			t.Fatalf("the selection is gone after the run: %v", err)
+		}
+		runs := st.ClaudeSharedSelection.Temporary
+		if len(runs) != 1 || runs[0].To.IsZero() || !runs[0].From.Equal(during[0].From) {
+			t.Fatalf("after the run the temporary runs are %+v, want the run closed", runs)
+		}
+
+		// An ordinary Claude started inside the run is not attributed to side.
+		started := runs[0].From
+		_, reader, reason := claudeDirectStatuslineAccount(t.Context(), app.Paths, app.Env, 42, runs[0].To.Add(time.Hour),
+			func(context.Context, int) claudeLaunchTime { return claudeLaunchTime{earliest: started} }, nil)
+		if reader != nil {
+			reader.Release()
+		}
+		if reason != constants.ClaudeLaunchReasonStartUnverified {
+			t.Errorf("a Claude started during the run gives reason %q, want %s", reason, constants.ClaudeLaunchReasonStartUnverified)
+		}
 	})
 }

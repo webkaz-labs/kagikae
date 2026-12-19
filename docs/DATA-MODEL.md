@@ -664,8 +664,9 @@ shared selection and a scope identifier derived from its account and environment
 with no `CLAUDE_CONFIG_DIR` set, a credential directory that the real Claude user
 settings name (or named before) counts as none, since an ordinary Claude carries it.
 The statusline uses it for later direct launches. Its `temporary_runs` are the
-intervals during which a `run -s` of an earlier kae copied a claude login into the
-global login; a claude `run -s` now changes no global login and adds none. An
+intervals during which a claude `run -s` copied a login into the global login,
+which it does where kae cannot enroll a managed login; on macOS it changes no
+global login and adds none. An
 ordinary Claude process launched or running during a recorded one cannot claim the
 shared account. Linux uses the boot-time
 clock and boot identifier for these comparisons. Account-owned statusline

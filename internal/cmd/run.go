@@ -905,9 +905,10 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	// Without one (private) the child runs in its managed login's directory, so
 	// Claude keeps its account record there and not in ~/.claude.json.
 	var claudeTarget, userConfig string
-	// unsetForCopy are the claude settings a copying run takes out of the child's
+	// unsetForCopy are the claude variables a copying run takes out of the child's
 	// environment, so it reads the global login the run copies in.
 	var unsetForCopy []string
+	claudeVars := []string{isolationEnvVar(constants.ToolClaude), credentialEnvVar(constants.ToolClaude)}
 	for _, target := range targets {
 		if target.Tool != constants.ToolClaude {
 			continue
@@ -917,22 +918,24 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		defer func() { app.Env = original }()
 		app.Env = original
 		app.Env.Getenv = func(key string) string {
-			if key == isolationEnvVar(constants.ToolClaude) || key == credentialEnvVar(constants.ToolClaude) {
+			if slices.Contains(claudeVars, key) {
 				return global.Getenv(key)
 			}
 			return original.Getenv(key)
 		}
 		app.Env.LookupEnv = func(key string) (string, bool) {
-			if key == isolationEnvVar(constants.ToolClaude) || key == credentialEnvVar(constants.ToolClaude) {
+			if slices.Contains(claudeVars, key) {
 				return global.LookupEnv(key)
 			}
 			value := original.Getenv(key)
 			return value, original.IsSet(key)
 		}
 		userConfig = global.Getenv(isolationEnvVar(constants.ToolClaude))
-		for _, key := range []string{isolationEnvVar(constants.ToolClaude), credentialEnvVar(constants.ToolClaude)} {
-			if original.IsSet(key) && !global.IsSet(key) {
-				unsetForCopy = append(unsetForCopy, key)
+		if !app.claudeManagedLoginPlatform() {
+			for _, key := range claudeVars {
+				if original.IsSet(key) && !global.IsSet(key) {
+					unsetForCopy = append(unsetForCopy, key)
+				}
 			}
 		}
 		break
@@ -940,6 +943,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	// Where kae cannot enroll a managed login, a claude target copies its saved
 	// login in like every other tool (docs/CLI.md § kae run Semantics).
 	claudeReference := claudeTarget != "" && app.claudeManagedLoginPlatform()
+	claudeCopy := claudeTarget != "" && !claudeReference
 	private := userConfig == ""
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)
 	if err != nil {
@@ -1023,16 +1027,25 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		})
 		childEnv = append(childEnv, credential+"="+loginDir, constants.EnvKaeClaudeRunAccount+"="+scope)
 		childEnv = append(childEnv, app.claudeLoginBrowserEnv(constants.ToolClaude, claudeTarget)...)
-	} else if claudeTarget != "" {
+	} else if claudeCopy {
+		// The child reads the global login this run copies in.
 		childEnv = append(childEnv, unsetForCopy...)
 		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(claudeTarget, app.Env.Getenv))
 	}
-	// The same check as a switch, before the backup: it files a later login of the
-	// account's credential store into its snapshot and stops nothing.
+	// The same check as a switch, before the backup: on macOS it files a later login of
+	// the account's credential store into its snapshot and stops nothing.
 	app.checkTargetAccountStores(ctx, be, plans, true)
 	meta, err := app.createBackup(ctx, be, plans, st, constants.BackupReasonRun)
 	if err != nil {
 		return 0, err
+	}
+	// A copied claude login reaches every ordinary Claude while the child runs, so the
+	// run is marked in the shared selection, which then attributes none of them.
+	var endTemporary func()
+	if claudeCopy {
+		if endTemporary, err = app.beginTemporaryClaudeSelection(st); err != nil {
+			return 0, err
+		}
 	}
 
 	// Read after the backup: the identity the child may rewrite, which the backup holds.
@@ -1048,6 +1061,9 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 			appliedTools[plan.Tool] = true
 			if restoreErr := app.restoreOwnBackup(ctx, be, meta, appliedTools); restoreErr != nil {
 				return 0, doubleFailure(msgf("apply %s", plan.Tool), err, restoreErr, meta.ID)
+			}
+			if endTemporary != nil {
+				endTemporary()
 			}
 			return 0, errf(exitOf(err), "apply %s"+restoredFromBackup, plan.Tool, meta.ID, err)
 		}
@@ -1243,6 +1259,9 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		return 0, errf(exitOf(err),
 			"child finished but restoring the previous auth state failed: %v; run: kae rollback --to %s",
 			err, meta.ID)
+	}
+	if endTemporary != nil {
+		endTemporary()
 	}
 	app.pruneBackups(ctx, be)
 	if len(restore) > 0 {

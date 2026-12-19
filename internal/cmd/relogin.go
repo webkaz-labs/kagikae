@@ -695,8 +695,7 @@ func reloginTool(app *App, pinID string, fragment fragmentInfo, explicitTool str
 			continue
 		}
 		if loginCommand(tool) == nil {
-			// **Unobservable today**, like the refusal below it and for the same reason:
-			// every tool `kae pin` can bind is tier 1, and both tier-1 tools have a login
+			// **Unobservable today**: every tool `kae pin` can bind is tier 1, and both tier-1 tools have a login
 			// command. Dropping this filter survives the suite. It is the gate that keeps
 			// a bound tool kae cannot drive out of the candidate set, so the multi-candidate
 			// refusal counts only tools it could actually log in.

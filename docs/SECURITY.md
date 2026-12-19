@@ -852,8 +852,7 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
 
 ## File Permissions
 
-- `~/.claude/.credentials.json`, `~/.codex/auth.json`,
-  are written `0600`; kagikae metadata/state dirs `0700`. `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`) is
+- `~/.claude/.credentials.json` and `~/.codex/auth.json` are written `0600`; kagikae metadata/state dirs `0700`. `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`) is
   owned by copilot (kae only patches its `/lastLoggedInUser` pointer); `doctor`
   warns if it is not `0600`. opencode's `auth.json` and agy's credential files
   are no longer written by kae while their switching is stopped

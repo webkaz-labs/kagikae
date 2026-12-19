@@ -1271,16 +1271,14 @@ token may not follow the switch.
 kae does not refuse. It **warns** (`kae doctor`, `env_conflict`, and as a warning
 printed before any write of a copilot switch; the exit code is unchanged) when:
 
-- `storeTokenPlaintext` — or its snake_case spelling `store_token_plaintext` — is `true` in `$COPILOT_HOME/settings.json` (the user-settings
-  document, per the package's `runtime-contracts.schema.json`) or in `config.json`; or
+- `storeTokenPlaintext` — or its snake_case spelling `store_token_plaintext` — is
+  `true` in `$COPILOT_HOME/settings.json` (the user-settings document, per the package's `runtime-contracts.schema.json`) or in `config.json`; or
 - `config.json` holds a non-empty `authTokens` or `copilotTokens` — keys the
   1.0.129 native module lists beside `lastLoggedInUser` among the global state.
 
-The snake_case spelling rests on 1.0.129's `changelog.json`, which says
-`settings.json` honors snake_case keys and that its settings migration keeps legacy
-snake_case keys; the literal `store_token_plaintext` was not found in the package
-(2026-12-19), so that reading is an inference, kept because a false negative hides
-the warning.
+The snake_case spelling rests on 1.0.129's `changelog.json`, which names this key
+among the settings that "now use camelCase names (snake_case still accepted)"; the
+literal `store_token_plaintext` was not found in the package (2026-12-19).
 
 The check reads those two files and no token: it tests the setting's boolean and
 whether the two keys are non-empty, and the warning text names neither a value nor

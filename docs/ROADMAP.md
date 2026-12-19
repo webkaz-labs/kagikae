@@ -3729,6 +3729,13 @@ Alongside the slices:
   injection-only by design). Considered for v0.8.6 but dropped: CI does not use
   kae, so there is no consumer for a value-reveal path. Revisit only if a
   kae-driven CI flow emerges.
+- **Copilot's `storeTokenPlaintext` setting is unmodelled** (recorded 2026-12-19).
+  The 1.0.129 package lists `storeTokenPlaintext`, `authTokens` and
+  `copilotTokens` ("Store auth token in plaintext") among its config keys, so with
+  it on the token may live outside the keychain item kae switches
+  ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, copilot). Done when
+  a login-backed measurement records where the token goes with the setting on and
+  the copilot adapter follows it, refuses it, or records why neither is needed.
 
 ## Command-system expansion
 

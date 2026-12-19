@@ -525,7 +525,11 @@ live in `~/.codex/auth.json` or in the OS credential store, selected by
 `cli_auth_credentials_store = "file" | "keyring" | "auto" | "ephemeral"` in
 `~/.codex/config.toml`. `auth.json` contains only authentication state
 (tokens, account id, last refresh), so unlike `~/.claude.json` it may be
-swapped as a whole file.
+swapped as a whole file. Codex's under-development `chatgpt_account_switching`
+feature (off by default) lets that file also hold a second saved login under
+`other_sessions`; kae does not model it, so a whole-file swap is only known to be
+safe while the feature is off ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour
+Assumptions).
 
 Global shared switching never sets or changes `CODEX_HOME`. If it is already set in the
 environment, the adapter uses it as the live base path.
@@ -2645,7 +2649,7 @@ half-done. Do not reformat the rows without updating that test.
 | Tool | `VerifiedVersion()` | `VerifiedOn()` | `--version` output shape |
 |------|---------------------|----------------|--------------------------|
 | claude | `2.1.288` | `2026-10-07` | `2.1.288 (Claude Code)` |
-| codex | `0.160.1` | `2026-10-07` | `codex-cli 0.160.1` |
+| codex | `0.179.0` | `2026-12-19` | `codex-cli 0.179.0` |
 | agy | `1.2.12` | `2026-10-05` | not re-run; last executed shape was `1.1.24` |
 | opencode | `1.18.32` | `2026-09-29` | `1.18.32` |
 | cursor | `""` (no signal — see below) | `2026-09-29` | `2026.09.08-6caf4ff` (date-versioned) |

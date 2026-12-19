@@ -82,9 +82,9 @@ use the built-in version under the primary cache root only when `ar()` finds
 `restart-supervisor.js`, `app.js`, `cli-main.js`, and `runtime.node` and
 `cli-native.node` under `prebuilds/darwin-arm64/`. Fail rather than letting the audit
 extract it when any is absent. The code is in `cli-main.js`, not `app.js`. Do not
-impose that marker or that full list on a newer installed package: `vd()` selects those
-from readable `index.js`, after which `he()` and the audit validate their payload
-separately. Reject `COPILOT_CLI_DIST_DIR`,
+impose that marker or that full list on a newer installed package: `vd()` collects those
+from readable `index.js` and its `ct()` loop has `he()` skip an incomplete one, while
+the audit validates the selected payload separately. Reject `COPILOT_CLI_DIST_DIR`,
 which bypasses this selection, and duplicate selected-version trees whose
 locale-dependent path tie-break cannot be reproduced safely. Count only that selected
 tree; do not run the launcher.

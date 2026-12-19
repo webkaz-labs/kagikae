@@ -66,7 +66,7 @@ var fingerprintArtifacts = map[string]fingerprintArtifact{
 		binary: "copilot",
 		// The files the 1.0.129 launcher requires of its built-in package (ho(),
 		// measuring.md § Reading a bundle). For a newer installed package it checks
-		// only index.js, then app.js and cli-main.js, and skips an incomplete
+		// index.js, then app.js and cli-main.js for a cli-main.js package, and skips an incomplete
 		// candidate; this audit instead fails on any file missing here.
 		requiredSiblings: []string{
 			"index.js", "restart-supervisor.js", "app.js", "cli-main.js",

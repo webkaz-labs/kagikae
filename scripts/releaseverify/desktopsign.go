@@ -27,6 +27,9 @@ func desktopLauncherSpec(tag, commit string) distribution.Spec {
 		Members: []string{desktopLauncherBin, desktopDeclarationName(tag)},
 	}}
 	s.Resources = nil
+	// The same checksum manifest lists the CLI archives and the app ZIP.
+	cli, _ := archivesFor(tag)
+	s.ManifestExtras = append(cli, desktopZipName(tag))
 	return s
 }
 

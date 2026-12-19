@@ -42,6 +42,11 @@ type Spec struct {
 	Issuer        string              `json:"issuer"`
 	Artifacts     []Artifact          `json:"artifacts"`
 	Resources     []map[string]string `json:"resources"`
+	// ManifestExtras names the other assets of the same release that its
+	// checksum manifest lists, such as an app published beside the archives.
+	// The manifest must list exactly the artifacts and these; this spec does
+	// not read their bytes.
+	ManifestExtras []string `json:"manifest_extras,omitempty"`
 }
 
 var (
@@ -86,6 +91,12 @@ func (s Spec) Validate() error {
 				return errors.New("unsafe archive member")
 			}
 		}
+	}
+	for _, name := range s.ManifestExtras {
+		if !identifier.MatchString(name) || name == "checksums.txt" || seen[name] {
+			return errors.New("invalid or duplicate manifest extra")
+		}
+		seen[name] = true
 	}
 	for i, r := range s.Resources {
 		if r["kind"] != "completion" || !safePath(r["archive"]) || (r["shell"] != "bash" && r["shell"] != "zsh" && r["shell"] != "fish") || len(r) != 3 {

@@ -25,5 +25,6 @@ func releaseSpec(tag, commit string) distribution.Spec {
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		s.Resources = append(s.Resources, map[string]string{"kind": "completion", "shell": shell, "archive": "completions/kae." + shell})
 	}
+	s.ManifestExtras = manifestExtras(tag)
 	return s
 }

@@ -174,12 +174,44 @@ func archiveTag(path string) string {
 	return ""
 }
 
+// verifyArchives verifies the CLI archives in dir against the checksum
+// manifest, which must list exactly them and the manifestExtras of their tag.
 func verifyArchives(dir string, names []string) (map[string]string, error) {
+	archives, _, err := verifyManifest(dir, names)
+	return archives, err
+}
+
+// verifyManifest is verifyArchives that also returns the manifest's digests of
+// the manifestExtras.
+func verifyManifest(dir string, names []string) (archives, extras map[string]string, err error) {
 	artifacts := make([]distribution.Artifact, 0, len(names))
+	tag := ""
 	for _, name := range names {
+		if tag == "" {
+			tag = archiveTag(name)
+		}
+		if archiveTag(name) != tag {
+			return nil, nil, errors.New("archives of more than one release")
+		}
 		artifacts = append(artifacts, distribution.Artifact{Name: name, Members: archiveMembers(archiveTag(name))})
 	}
-	return distribution.VerifiedArchiveDigests(dir, artifacts)
+	return distribution.VerifiedManifest(dir, artifacts, manifestExtras(tag))
+}
+
+// desktopReleaseFrom is the first release that publishes the Desktop app ZIP
+// and the launcher archive beside the CLI archives, in the same checksum
+// manifest.
+var desktopReleaseFrom = [3]uint64{0, 27, 0}
+
+func desktopRelease(tag string) bool { return releaseFrom(tag, desktopReleaseFrom) }
+
+// manifestExtras is what the checksum manifest of tag lists besides the CLI
+// archives: from desktopReleaseFrom, the Desktop app ZIP and launcher archive.
+func manifestExtras(tag string) []string {
+	if !desktopRelease(tag) {
+		return nil
+	}
+	return []string{desktopZipName(tag), desktopLauncherArchiveName(tag)}
 }
 
 // releaseDownloadBase is the fixed origin of the release assets of tag.
@@ -240,11 +272,12 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 	if _, err := run("gh", []string{"release", "download", tag, "--repo", repository, "--dir", dir, "--pattern", "checksums.txt", "--pattern", "kae_*.tar.gz"}, nil, repo); err != nil {
 		return result{}, err
 	}
-	digests, err := verifyArchives(dir, names)
+	digests, extras, err := verifyManifest(dir, names)
 	if err != nil {
 		return result{}, err
 	}
 	packslip := ""
+	var desktop publishedDesktop
 	if packslipRelease(tag) {
 		commit, err := run("git", []string{"rev-parse", tag + "^{commit}"}, nil, repo)
 		commit = strings.TrimSpace(commit)
@@ -264,6 +297,13 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 			return result{}, err
 		}
 		packslip = "signature, source, archives and completion resources verified; foreign signer identity refused"
+		if desktopRelease(tag) {
+			// Commands still stop on an interrupt through run; the pairing
+			// check's own context checks are not tied to it here.
+			if desktop, err = verifyPublishedDesktop(context.Background(), tag, commit, dir, digests, extras, system, arch, repo, run); err != nil {
+				return result{}, fmt.Errorf("desktop assets: %w", err)
+			}
+		}
 	} else {
 		for _, name := range names {
 			if _, err := run("gh", []string{"attestation", "verify", filepath.Join(dir, name), "--repo", repository}, nil, repo); err != nil {
@@ -304,7 +344,10 @@ func verify(tag, repo, dir, system, arch string, run commandFunc) (result, error
 			consumer += "; isolated zero-age release policy"
 		}
 	}
-	return result{Status: "success", Tag: tag, Archives: names, ArchiveSHA256: digests, NativeVersion: strings.TrimSpace(version), Installer: "verified-assets fixture", Packslip: packslip, Toolchain: toolchain, Consumer: consumer}, nil
+	return result{
+		Status: "success", Tag: tag, Archives: names, ArchiveSHA256: digests, NativeVersion: strings.TrimSpace(version), Installer: "verified-assets fixture", Packslip: packslip, Toolchain: toolchain, Consumer: consumer,
+		Desktop: desktop.summary, DesktopZipSHA256: desktop.zip, DesktopLauncherSHA256: desktop.launcher, DesktopCLISHA256: desktop.cli,
+	}, nil
 }
 
 // removeWorkdir restores owner access to directories a killed smoke may have
@@ -326,6 +369,9 @@ func removeWorkdir(root string) error {
 }
 
 func mainResult(ctx context.Context) (got result, code int) {
+	if len(os.Args) > 1 && strings.HasPrefix(os.Args[1], "--packslip-desktop-") {
+		return desktopPackslipJob(ctx, os.Args[1:])
+	}
 	if len(os.Args) > 1 && strings.HasPrefix(os.Args[1], "--packslip-") {
 		return packslipJob(ctx, os.Args[1:])
 	}

@@ -280,3 +280,62 @@ func TestFixtureVerdictPathIsNotRewritten(t *testing.T) {
 		t.Fatal("marker path rewritten", e)
 	}
 }
+
+// Contract: the manifest must list exactly the artifacts and the extras; the
+// archive digests stay the artifacts', and an extra's digest is returned
+// without its bytes being read.
+func TestVerifiedManifestExtras(t *testing.T) {
+	extra := strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name    string
+		extras  []string
+		entries string
+		want    string
+	}{
+		{name: "listed extra", extras: []string{"side.zip"}, entries: extra + "  side.zip\n"},
+		{name: "unlisted extra", extras: []string{"side.zip"}, want: "unexpected checksum manifest set"},
+		{name: "extra not asked for", entries: extra + "  side.zip\n", want: "unexpected checksum manifest set"},
+		{name: "other name", extras: []string{"side.zip"}, entries: extra + "  other.zip\n", want: "missing checksum entry: side.zip"},
+		{name: "extra names an artifact", extras: []string{"side_1.2.3_darwin_arm64.tar.gz"}, entries: extra + "  side.zip\n", want: "invalid manifest extra or duplicate"},
+		{name: "extra names the manifest", extras: []string{"checksums.txt"}, entries: extra + "  checksums.txt\n", want: "invalid manifest extra or duplicate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, root, _ := fixtures(t)
+			manifest, e := os.ReadFile(filepath.Join(root, "checksums.txt"))
+			if e != nil {
+				t.Fatal(e)
+			}
+			put(t, filepath.Join(root, "checksums.txt"), append(manifest, tc.entries...))
+			archives, others, e := VerifiedManifest(root, s.Artifacts, tc.extras)
+			if tc.want != "" {
+				if e == nil || !strings.Contains(e.Error(), tc.want) {
+					t.Fatalf("got %v, want %q", e, tc.want)
+				}
+				return
+			}
+			if e != nil {
+				t.Fatal(e)
+			}
+			if len(archives) != 1 || archives[s.Artifacts[0].Name] == "" || len(others) != 1 || others["side.zip"] != extra {
+				t.Fatalf("archives %v, extras %v", archives, others)
+			}
+			// The spec carries the same extras through Verify's manifest check.
+			s.ManifestExtras = tc.extras
+			if e := s.Validate(); e != nil {
+				t.Fatal(e)
+			}
+		})
+	}
+}
+
+// Contract: a spec's manifest extras are names, distinct from the artifacts,
+// the manifest and each other.
+func TestSpecManifestExtrasValidate(t *testing.T) {
+	for _, extras := range [][]string{{"../side.zip"}, {"side.zip", "side.zip"}, {"side_1.2.3_darwin_arm64.tar.gz"}, {"checksums.txt"}, {""}} {
+		s := fixtureSpec()
+		s.ManifestExtras = extras
+		if e := s.Validate(); e == nil {
+			t.Fatalf("accepted manifest extras %q", extras)
+		}
+	}
+}

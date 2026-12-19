@@ -46,12 +46,24 @@ func (s Spec) VerifySource(dir, cwd string, run Command) error {
 		return err
 	}
 	for _, a := range s.Artifacts {
-		args := []string{"attestation", "verify", filepath.Join(dir, a.Name), "--repo", s.Repository, "--source-digest", s.Commit, "--source-ref", "refs/tags/" + s.Tag, "--signer-workflow", s.Repository + "/" + s.Workflow}
-		if _, err := run("gh", args, nil, cwd); err != nil {
+		if err := s.VerifyFileSource(filepath.Join(dir, a.Name), cwd, run); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// VerifyFileSource requires a build provenance attestation of the file at path
+// by this release's workflow, from its tag and source commit. VerifySource
+// applies it to each artifact; a caller applies it to a manifest extra it
+// downloaded.
+func (s Spec) VerifyFileSource(path, cwd string, run Command) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	args := []string{"attestation", "verify", path, "--repo", s.Repository, "--source-digest", s.Commit, "--source-ref", "refs/tags/" + s.Tag, "--signer-workflow", s.Repository + "/" + s.Workflow}
+	_, err := run("gh", args, nil, cwd)
+	return err
 }
 
 // Verified retains private verified bytes rather than returning a staging path
@@ -126,7 +138,7 @@ func verify(s Spec, dir, bundle, cwd string, run Command, fixtureKey string) (go
 		return Verified{}, e
 	}
 	dir = stage
-	if err := VerifyArchives(dir, s.Artifacts); err != nil {
+	if _, _, err := VerifiedManifest(dir, s.Artifacts, s.ManifestExtras); err != nil {
 		return Verified{}, err
 	}
 	if fixtureKey == "" {

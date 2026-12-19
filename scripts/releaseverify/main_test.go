@@ -44,6 +44,9 @@ func fixtureArchives(t *testing.T, dir, tag, defect string, kae []byte) []string
 		if packslipRelease(tag) {
 			members = append(members, "completions/kae.bash", "completions/kae.zsh", "completions/kae.fish")
 		}
+		if releaseFrom(tag, externLicenseFrom) {
+			members = append(members, "internal/extern/LICENSE")
+		}
 		switch defect {
 		case "extra":
 			members = append(members, "extra")

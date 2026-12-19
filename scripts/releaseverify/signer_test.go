@@ -61,10 +61,33 @@ func checkSignInputs(t *testing.T, step signStep) {
 	}
 }
 
-// readReleaseWorkflow returns the Packslip step and every single-line `run:` of
-// the release workflow. It reads only the shapes release.yml uses, so a layout
-// it cannot read fails the test rather than passing it.
+// readReleaseWorkflow returns the CLI's Packslip step and every single-line
+// `run:` of the release workflow. It reads only the shapes release.yml uses, so
+// a layout it cannot read fails the test rather than passing it.
 func readReleaseWorkflow(t *testing.T) (signStep, []workflowRun) {
+	t.Helper()
+	steps, runs := readReleaseSteps(t)
+	return projectStep(t, steps, "github.com/"+repository), runs
+}
+
+// projectStep is the one Packslip step that signs project.
+func projectStep(t *testing.T, steps []signStep, project string) signStep {
+	t.Helper()
+	var found []signStep
+	for _, step := range steps {
+		if step.with["project"] == project {
+			found = append(found, step)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("release workflow has %d Packslip steps for %s, want 1", len(found), project)
+	}
+	return found[0]
+}
+
+// readReleaseSteps returns every Packslip step and single-line `run:` of the
+// release workflow.
+func readReleaseSteps(t *testing.T) ([]signStep, []workflowRun) {
 	t.Helper()
 	data, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
@@ -72,7 +95,7 @@ func readReleaseWorkflow(t *testing.T) (signStep, []workflowRun) {
 	}
 	lines := strings.Split(string(data), "\n")
 	indent := func(line string) int { return len(line) - len(strings.TrimLeft(line, " ")) }
-	var step signStep
+	var steps []signStep
 	var runs []workflowRun
 	for i := 0; i < len(lines); i++ {
 		trimmed := strings.TrimSpace(lines[i])
@@ -83,9 +106,7 @@ func readReleaseWorkflow(t *testing.T) (signStep, []workflowRun) {
 		if !ok {
 			continue
 		}
-		if step.uses != "" {
-			t.Fatal("release workflow has more than one Packslip step")
-		}
+		var step signStep
 		step.uses, step.comment, _ = strings.Cut(uses, " # ")
 		step.line = i
 		step.with = map[string]string{}
@@ -129,11 +150,12 @@ func readReleaseWorkflow(t *testing.T) (signStep, []workflowRun) {
 				step.with[key] = v
 			}
 		}
+		steps = append(steps, step)
 	}
-	if step.uses == "" {
+	if len(steps) == 0 {
 		t.Fatal("release workflow has no Packslip step")
 	}
-	return step, runs
+	return steps, runs
 }
 
 // TestReleaseWorkflowMatchesVerifier ties the signing step to the paths and

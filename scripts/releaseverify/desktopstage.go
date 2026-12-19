@@ -91,18 +91,11 @@ func verifyDesktopStage(ctx context.Context, tag, digest, archive, app, staging,
 	if info, err := os.Lstat(zip); err != nil || !info.Mode().IsRegular() || info.Size() > desktopStageMaxBytes {
 		return result{}, errors.New("created ZIP is missing or too large")
 	}
-	unpacked := filepath.Join(work, "unpacked")
-	if err := os.Mkdir(unpacked, 0o700); err != nil {
+	extracted, err := desktopExtract(work, zip, run)
+	if err != nil {
 		return result{}, err
 	}
-	extractArgs := append(append([]string{"-x", "-k"}, desktopDittoFlags...), zip, unpacked)
-	if _, err := run(desktopDitto, extractArgs, nil, work); err != nil {
-		return result{}, fmt.Errorf("extract ZIP: %w", err)
-	}
-	if entries, err := os.ReadDir(unpacked); err != nil || len(entries) != 1 || entries[0].Name() != desktopAppName {
-		return result{}, fmt.Errorf("the ZIP must hold only %s", desktopAppName)
-	}
-	got, err := verifyDesktopPair(ctx, tag, digest, archive, filepath.Join(unpacked, desktopAppName), repo, run)
+	got, err := verifyDesktopPair(ctx, tag, digest, archive, extracted, repo, run)
 	if err != nil {
 		return result{}, fmt.Errorf("extracted ZIP: %w", err)
 	}
@@ -118,6 +111,24 @@ func verifyDesktopStage(ctx context.Context, tag, digest, archive, app, staging,
 	got.DesktopZipSHA256 = map[string]string{name: sum}
 	got.Desktop = desktopStagedPrefix + " " + got.Desktop
 	return got, nil
+}
+
+// desktopExtract has ditto extract zip, with the flags it was created with,
+// into a new "unpacked" directory of the private directory work, and returns
+// the path of the only entry it may hold, kagikae.app.
+func desktopExtract(work, zip string, run commandFunc) (string, error) {
+	unpacked := filepath.Join(work, "unpacked")
+	if err := os.Mkdir(unpacked, 0o700); err != nil {
+		return "", err
+	}
+	extractArgs := append(append([]string{"-x", "-k"}, desktopDittoFlags...), zip, unpacked)
+	if _, err := run(desktopDitto, extractArgs, nil, work); err != nil {
+		return "", fmt.Errorf("extract ZIP: %w", err)
+	}
+	if entries, err := os.ReadDir(unpacked); err != nil || len(entries) != 1 || entries[0].Name() != desktopAppName {
+		return "", fmt.Errorf("the ZIP must hold only %s", desktopAppName)
+	}
+	return filepath.Join(unpacked, desktopAppName), nil
 }
 
 // desktopOpenStaging opens the caller's existing staging directory as an

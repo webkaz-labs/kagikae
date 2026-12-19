@@ -181,6 +181,17 @@ func publishPackslip(bundle, tag, commit, dir, repo string, run commandFunc) err
 	if err := verifyPackslip(bundle, tag, commit, dir, repo, run); err != nil {
 		return err
 	}
+	return publishBundle(packslipAsset, bundle, tag, dir, repo, run, func(existing string) error {
+		return verifyPackslip(existing, tag, commit, dir, repo, run)
+	})
+}
+
+// publishBundle uploads bundle, whose file name gh uses as the asset name, for
+// the release asset named asset and never
+// clobbers one. After an uncertain upload it inspects the release again: an
+// existing asset that verifyExisting accepts is success, and one it refuses is
+// a conflict that stops the run.
+func publishBundle(asset, bundle, tag, dir, repo string, run commandFunc, verifyExisting func(string) error) error {
 	for attempt := 0; attempt < 3; attempt++ {
 		view, err := run("gh", []string{"release", "view", tag, "--repo", repository, "--json", "assets"}, nil, repo)
 		if err != nil {
@@ -192,8 +203,8 @@ func publishPackslip(bundle, tag, commit, dir, repo string, run commandFunc) err
 		if err := json.Unmarshal([]byte(view), &release); err != nil {
 			return err
 		}
-		for _, asset := range release.Assets {
-			if asset.Name != packslipAsset {
+		for _, published := range release.Assets {
+			if published.Name != asset {
 				continue
 			}
 			existing, err := os.MkdirTemp(dir, "published-bundle-")
@@ -201,11 +212,11 @@ func publishPackslip(bundle, tag, commit, dir, repo string, run commandFunc) err
 				return err
 			}
 			defer os.RemoveAll(existing)
-			if _, err := run("gh", []string{"release", "download", tag, "--repo", repository, "--dir", existing, "--pattern", packslipAsset}, nil, repo); err != nil {
+			if _, err := run("gh", []string{"release", "download", tag, "--repo", repository, "--dir", existing, "--pattern", asset}, nil, repo); err != nil {
 				return err
 			}
-			if err := verifyPackslip(filepath.Join(existing, packslipAsset), tag, commit, dir, repo, run); err != nil {
-				return fmt.Errorf("existing packslip conflicts; refusing overwrite: %w", err)
+			if err := verifyExisting(filepath.Join(existing, asset)); err != nil {
+				return fmt.Errorf("existing %s conflicts; refusing overwrite: %w", asset, err)
 			}
 			return nil
 		}

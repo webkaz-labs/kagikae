@@ -951,8 +951,8 @@ consumer that is not asked for a variant selects only artifacts without one
 ([Platform, format, and variant](https://github.com/jdx/packslip/blob/v1.11.5/docs/spec/packslip.md#platform-format-and-variant)).
 The complete Desktop app, with its bundled CLI, is a separate explicit choice.
 Publish an ad-hoc signed Desktop artifact, with no Developer ID and no
-notarization, with the matching CLI and validated helper digests. Sign the macOS CLI before packaging the same executable in both
-artifacts. Validate the public bundle without checkout-install metadata or
+notarization, with the matching CLI and validated helper digests. Sign the
+macOS CLI before packaging the same executable in both artifacts. Validate the public bundle without checkout-install metadata or
 build-machine paths. The
 [release-shaped staging build](../desktop/BUILD.md#stage-a-release-bundle) stamps
 the version and omits checkout-install keys. The
@@ -985,26 +985,25 @@ the CLI project and its default selection are unchanged. The
 [local launcher trial](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise)
 ran the unsigned pair with actual mise.
 
-Distribution without Apple signing (decided 2026-12-19): both install paths
-place the app without the `com.apple.quarantine` attribute, so no Gatekeeper
-assessment of a downloaded app applies to them. The declaration's `install`
-task removes the attribute from the installed bundle itself with `xattr -dr`
-and does not rely on mise, which strips it today
+Desktop distribution has no Apple signing: the app is ad-hoc signed, and both
+install paths place it without the `com.apple.quarantine` attribute. The
+declaration's `install` task removes it itself instead of relying on mise,
+which strips it today
 ([download](https://github.com/jdx/mise/blob/74b6b5fbcb361acb59705d3468a1f961f3444bac/crates/mise-system-packages/src/brew/cask/fetch.rs#L351-L358),
-[placement](https://github.com/jdx/mise/blob/74b6b5fbcb361acb59705d3468a1f961f3444bac/crates/mise-system-packages/src/brew/cask/mod.rs#L2135-L2146), both at mise `74b6b5fb`).
-[`scripts/install.sh --with-app`](DISTRIBUTION-VERIFY.md#desktop-app-through-installsh)
-serves a Mac without mise: it checks the ZIP against the release's
-`checksums.txt`, extracts it with `ditto`, verifies the signature, removes the
-attribute and places the app. Release `checksums.txt` must therefore list
-`kagikae-X.Y.Z.zip`. Someone who downloaded the ZIP in a browser runs
-`xattr -dr com.apple.quarantine ~/Applications/kagikae.app` or uses System
-Settings, Privacy & Security, Open Anyway ([README](../README.md#install)). A Mac
-whose Gatekeeper is restricted to App Store apps by MDM cannot use these paths,
-and Intel Macs are out of scope. Known cost: an ad-hoc signature carries no
-stable signing identity, so an update may be treated as a new app and reset its
-privacy permissions and keychain access; the permission acceptance below
-measures it. The release workflow does not yet build, sign or publish the app
-ZIP, the launcher archive or the ZIP's checksum entry.
+[placement](https://github.com/jdx/mise/blob/74b6b5fbcb361acb59705d3468a1f961f3444bac/crates/mise-system-packages/src/brew/cask/mod.rs#L2135-L2146), at mise `74b6b5fb`).
+[`install.sh --with-app`](DISTRIBUTION-VERIFY.md#desktop-app-through-installsh)
+covers a Mac without mise. Intel Macs are out of scope. Known cost: an ad-hoc
+signature carries no stable signing identity, so an update may be treated as a
+new app and reset its privacy permissions and keychain access; the permission
+acceptance below measures it.
+
+Open release-workflow work: the workflow does not yet build, sign or publish
+the app ZIP or the launcher archive. `install.sh --with-app` needs the ZIP's
+entry in `checksums.txt`, but GoReleaser builds and attests that file on
+ubuntu from the `kae` archives only, so adding the macOS-built ZIP changes an
+attested manifest. The release-workflow task must decide how, for example by
+building the app before GoReleaser or by publishing a separate attested digest
+file. The README gains the install steps once a release ships the ZIP.
 
 In mise 2026.12.2, the Packslip backend extracts to its versioned tool directory
 and has no handling for app placement. A `postinstall` command would have to

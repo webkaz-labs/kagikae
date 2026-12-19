@@ -49,19 +49,6 @@ curl -fsSL https://raw.githubusercontent.com/webkaz-labs/kagikae/main/scripts/in
   sh -s -- --version vX.Y.Z --install-dir ~/.local/bin
 ```
 
-Menu-bar app (macOS, Apple Silicon; a release that lists `kagikae-X.Y.Z.zip`
-in its `checksums.txt`): it is ad-hoc signed, with no Developer ID or
-notarization, and these two paths install it without the quarantine attribute
-that makes macOS block it. Add `--with-app` to the `install.sh` command above
-(app in `~/Applications`), or with mise run
-`mise x packslip:github.com/webkaz-labs/kagikae/desktop@X.Y.Z -- kagikae-desktop-install`,
-which installs the app and `kae` together. If you downloaded the ZIP in a
-browser, run `xattr -dr com.apple.quarantine ~/Applications/kagikae.app` or use
-System Settings, Privacy & Security, Open Anyway. A Mac whose Gatekeeper is
-restricted to App Store apps by MDM cannot use any of these, and Intel Macs are
-unsupported. An update may be treated as a new app, so macOS can ask for its
-privacy permissions again.
-
 Managed with [mise](https://mise.jdx.dev), using the signed Packslip distribution
 from v0.21.0 (minimum tested mise: 2026.9.3). Replace `X.Y.Z` with the
 [latest release](https://github.com/webkaz-labs/kagikae/releases/latest):

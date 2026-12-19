@@ -219,9 +219,7 @@ inspect it before use. A run killed outright, as by SIGKILL, can leave its
 partial `kagikae-X.Y.Z.zip`.
 `ditto` extracts only the ZIP this run wrote; the command reads no ZIP from
 elsewhere. The public entry and publication remain separate steps. The app has
-no Developer ID or notarization ([ROADMAP](ROADMAP.md#desktop-delivery-order));
-stapling a ticket would change the app, so a stapled app would be staged again
-into another staging directory.
+no Developer ID or notarization ([ROADMAP](ROADMAP.md#desktop-delivery-order)).
 
 `TestDesktopStage*` checks a genuine `ditto` round trip that publishes
 `kagikae-0.25.0.zip` with its reported digest. It checks refusals for an
@@ -414,9 +412,10 @@ verified.
 ### Desktop app through install.sh
 
 `sh scripts/install.sh --with-app [--app-dir DIR]` (`KAE_APP_DIR`, default
-`$HOME/Applications`) installs the app for a Mac without mise, beside the CLI
-the script already installs. It accepts only macOS on Apple Silicon and needs
-`ditto`, `xattr` and `codesign`. Before the CLI is placed, it takes the
+`$HOME/Applications`; `--app-dir` without `--with-app` is refused) installs
+the app for a Mac without mise, beside the CLI the script already installs. It
+accepts only macOS on Apple Silicon and, after that check, needs `ditto`,
+`xattr` and `codesign`. Before the CLI is placed, it takes the
 `kagikae-X.Y.Z.zip` entry from the release's `checksums.txt`, the manifest the
 CLI archive is checked against, downloads the ZIP with the same curl argv and
 checks its SHA-256; a release whose manifest lacks the entry fails there. It
@@ -426,9 +425,18 @@ a real directory, removes `com.apple.quarantine` with `xattr -dr` and requires
 `codesign --verify --deep --strict` to pass. After the CLI is installed, a
 rename places the bundle at `kagikae.app`; an existing real directory of that
 name is set aside first and restored if the rename fails, and a symbolic link
-there is refused. The bundle is not modified after the signature check. Restart
-a running app after an update. The script reads no declaration and does not
-use mise.
+there is refused. A TERM, INT or HUP between the two renames restores the
+earlier app. The bundle is not modified after the signature check. Restart a
+running app after an update. The script reads no declaration and does not use
+mise.
+
+A ZIP downloaded in a browser carries the attribute. Check it against the
+release's `checksums.txt` first, move `kagikae.app` to `~/Applications`, then
+run `xattr -dr com.apple.quarantine ~/Applications/kagikae.app`; System
+Settings, Privacy & Security, Open Anyway is the alternative after a blocked
+first launch. Open Anyway is unavailable under a policy that restricts which
+apps may open, and the paths here do not remove such a policy. Intel Macs are
+out of scope.
 
 `TestInstallScriptWithApp` runs the script on Apple Silicon macOS with a stub
 `curl` that serves one release path for one exact argv, and a `ditto` wrapper
@@ -437,7 +445,10 @@ app. It checks that the placed app has no attribute and still verifies, that an
 existing app is replaced and that nothing is left behind.
 `TestInstallScriptWithAppRefusals` covers a ZIP whose digest differs, a
 manifest without the ZIP entry, a ZIP holding another name, an unsigned app and
-a symbolic link at the destination; the CLI is not installed in any of them.
+a symbolic link at the destination, `--app-dir` without `--with-app`, and a
+Linux or an Intel macOS `uname`; the CLI is not installed in any of them.
+`TestInstallScriptWithAppSignalRestoresPrevious` ends the script between the
+two renames and expects the earlier app back.
 
 ### Desktop release rehearsal
 

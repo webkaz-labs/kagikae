@@ -48,16 +48,6 @@ curl -fsSL https://raw.githubusercontent.com/webkaz-labs/kagikae/main/scripts/in
   sh -s -- --version vX.Y.Z --install-dir ~/.local/bin
 ```
 
-メニューバーアプリ（macOS・Apple Silicon。`checksums.txt` に `kagikae-X.Y.Z.zip` を載せたリリース）は
-アドホック署名で、Developer ID も公証もありません。次の 2 つの方法は、macOS がブロックする
-隔離属性を付けずに導入します。上の `install.sh` に `--with-app` を付けるか（アプリは `~/Applications`）、
-mise なら `mise x packslip:github.com/webkaz-labs/kagikae/desktop@X.Y.Z -- kagikae-desktop-install`
-を実行すると、アプリと `kae` をまとめて導入します。ブラウザーで ZIP をダウンロードした場合は、
-`xattr -dr com.apple.quarantine ~/Applications/kagikae.app` を実行するか、システム設定の
-プライバシーとセキュリティで「このまま開く」を選びます。MDM で Gatekeeper を App Store アプリに
-限っている Mac では、どちらも使えません。Intel Mac は対象外です。更新したアプリは別のアプリとして
-扱われることがあり、プライバシーの許可を改めて求められる場合があります。
-
 [mise](https://mise.jdx.dev) では v0.21.0 から署名付き Packslip 配布を使えます。
 検証済みの最小 mise バージョンは 2026.9.3 です。`X.Y.Z` は
 [最新リリース](https://github.com/webkaz-labs/kagikae/releases/latest)の版に置き換えます。

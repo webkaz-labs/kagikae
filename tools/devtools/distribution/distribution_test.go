@@ -164,7 +164,7 @@ func TestArchiveControls(t *testing.T) {
 				a.Members = nil
 			}
 			if defect == "unsafe name" || defect == "empty members" {
-				if e := VerifyArchives(root, s.Artifacts); e == nil {
+				if _, _, e := VerifiedManifest(root, s.Artifacts, nil); e == nil {
 					t.Fatal("accepted")
 				}
 				return
@@ -185,7 +185,7 @@ func TestArchiveControls(t *testing.T) {
 			if defect == "extra archive" {
 				put(t, filepath.Join(root, "extra.tar.gz"), data)
 			}
-			if e := VerifyArchives(root, s.Artifacts); e == nil {
+			if _, _, e := VerifiedManifest(root, s.Artifacts, nil); e == nil {
 				t.Fatal("accepted " + defect)
 			}
 		})

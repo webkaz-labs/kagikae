@@ -77,18 +77,6 @@ func ReadArchive(path string, members map[string]bool, binary string) ([]byte, e
 	return payload, nil
 }
 
-func VerifyArchives(dir string, artifacts []Artifact) error {
-	_, err := VerifiedArchiveDigests(dir, artifacts)
-	return err
-}
-
-// VerifiedArchiveDigests returns the manifest's digests after verifying the
-// exact archive and member sets against them.
-func VerifiedArchiveDigests(dir string, artifacts []Artifact) (map[string]string, error) {
-	archives, _, err := VerifiedManifest(dir, artifacts, nil)
-	return archives, err
-}
-
 // VerifiedManifest verifies the exact archive and member sets against the
 // checksum manifest in dir, which must list exactly the artifacts and the
 // extras, and returns the artifacts' digests and the extras' digests. It does

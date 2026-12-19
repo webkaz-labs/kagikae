@@ -2532,12 +2532,13 @@ Remaining slices, in order:
 
 Alongside the slices:
 
-- Once the shared Go CLI standard has a `schematest` package, move the generic
-  test helpers there and import them back: `internal/testutil/jsonkeys` (key
-  paths), `internal/testutil/golden`, and from
+- The generic schema test helpers stay in this repository:
+  `internal/testutil/jsonkeys` (key paths), `internal/testutil/golden`, and from
   `internal/cmd/report_schema_test.go` the validate, NDJSON and strict-decode
   helpers, the closed check, the Go type comparison and the Markdown example
-  check.
+  check. The operator decided on 2026-12-19 that public tools do not share a
+  `schematest` package for now; each tool keeps its own test helpers. Revisit
+  the shared form when the dotfiles side starts using kagikae's helpers.
 - Bind the token fields still typed as plain strings to enum types in
   `internal/constants` and their schema entries. `unboundTokenFields` in
   `internal/cmd/report_schema_test.go` lists them, and `TestTokenFieldsAreBound`

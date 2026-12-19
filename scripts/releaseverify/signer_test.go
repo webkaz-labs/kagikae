@@ -237,11 +237,13 @@ var signingStepRun = []string{
 	`  sleep 10`,
 	`done`,
 	`tar -xJf "$archive" -C "$dir"`,
-	`env -u GH_TOKEN PACKSLIP_BIN="$dir/$name/packslip" go test -count=1 -v -run '^TestSignerCLIStatesSpecLibc$' ./scripts/releaseverify 2>&1 | tee "$dir/test.log"`,
-	`if ! grep -q -- '--- PASS: TestSignerCLIStatesSpecLibc ' "$dir/test.log"; then`,
-	`  echo "TestSignerCLIStatesSpecLibc did not run and pass" >&2`,
-	`  exit 1`,
-	`fi`,
+	`env -u GH_TOKEN PACKSLIP_BIN="$dir/$name/packslip" go test -count=1 -v -run '^TestSignerCLI(StatesSpecLibc|SignsDesktopLauncher)$' ./scripts/releaseverify 2>&1 | tee "$dir/test.log"`,
+	`for test in TestSignerCLIStatesSpecLibc TestSignerCLISignsDesktopLauncher; do`,
+	`  if ! grep -q -- "--- PASS: $test " "$dir/test.log"; then`,
+	`    echo "$test did not run and pass" >&2`,
+	`    exit 1`,
+	`  fi`,
+	`done`,
 }
 
 // TestCheckWorkflowSignsWithReleaseSigner requires the CI signing step to hold

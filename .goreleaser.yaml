@@ -20,6 +20,13 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
+    # The darwin/arm64 kae is replaced by the ad-hoc signed executable the
+    # Desktop app bundles, built by the release workflow's desktop job; see
+    # the script's header. scripts/desktop-rehearsal.sh builds that executable
+    # with the flags above.
+    hooks:
+      post:
+        - cmd: bash scripts/release-desktop-cli.sh {{ .Os }} {{ .Arch }} {{ .Path }} {{ .IsSnapshot }} {{ .Version }}
     # macOS and Linux only: internal/lock is Unix-only (Windows support is on
     # the roadmap, docs/ROADMAP.md), so kae does not build for windows.
     goos:
@@ -62,6 +69,13 @@ archives:
 checksum:
   name_template: "checksums.txt"
   algorithm: sha256
+  # The Desktop app ZIP and launcher archive join the CLI archives in the one
+  # attested manifest (scripts/install.sh --with-app reads the ZIP's entry).
+  # Without KAE_DESKTOP_RELEASE the globs are empty, which GoReleaser skips;
+  # the build hook fails a release that lacks it.
+  extra_files:
+    - glob: '{{ if isEnvSet "KAE_DESKTOP_RELEASE" }}{{ .Env.KAE_DESKTOP_RELEASE }}/kagikae-{{ .Version }}.zip{{ end }}'
+    - glob: '{{ if isEnvSet "KAE_DESKTOP_RELEASE" }}{{ .Env.KAE_DESKTOP_RELEASE }}/kagikae-desktop_{{ .Version }}_darwin_arm64.tar.gz{{ end }}'
 
 changelog:
   use: github
@@ -87,4 +101,8 @@ release:
   github:
     owner: webkaz-labs
     name: kagikae
+  # The same two Desktop files as checksum.extra_files above.
+  extra_files:
+    - glob: '{{ if isEnvSet "KAE_DESKTOP_RELEASE" }}{{ .Env.KAE_DESKTOP_RELEASE }}/kagikae-{{ .Version }}.zip{{ end }}'
+    - glob: '{{ if isEnvSet "KAE_DESKTOP_RELEASE" }}{{ .Env.KAE_DESKTOP_RELEASE }}/kagikae-desktop_{{ .Version }}_darwin_arm64.tar.gz{{ end }}'
   name_template: "kae {{ .Tag }}"

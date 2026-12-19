@@ -45,7 +45,7 @@ to change a name.
 | term | names |
 |------|-------|
 | `account` | a tool-specific login snapshot, e.g. `claude/main`, `codex/side` |
-| `profile` | a named bundle mapping each tool to one account, e.g. `main` = claude:main + codex:main + agy:main |
+| `profile` | a named bundle mapping each tool to one account, e.g. `main` = claude:main + codex:main + copilot:main |
 | `driver` | the platform/tool-specific mechanism that captures and applies auth artifacts |
 | `artifact` | one captured unit of authentication state (a JSON pointer value, a file, or a keychain item) |
 | `companion` | a non-AI tool (git, gh, a cloud CLI) whose auth kae binds to a profile by driving env/config — not captured like an account; see [ADAPTERS-COMPANION.md](ADAPTERS-COMPANION.md) |

@@ -3809,8 +3809,8 @@ completion surface those verbs are reached through, and two unbuilt candidates:
 
 ## Tier-2 tools — described, not queued
 
-Everything in this section concerns agy, copilot, opencode (outside the tiers while
-its switching is stopped) or (out of scope for now) cursor, which are or were **tier 2** ([PRODUCT.md](PRODUCT.md) § Tool Tiers): kae commits to global credential
+Everything in this section concerns copilot, agy and opencode (both outside the tiers
+while their switching is stopped) or (out of scope for now) cursor, which are or were **tier 2** ([PRODUCT.md](PRODUCT.md) § Tool Tiers): kae commits to global credential
 switching for them and to nothing more. These entries are therefore *descriptions
 of those tools*, kept so a future session recognizes a symptom rather than
 rediscovering it — not work queued against kae. Each says what would make it
@@ -3830,6 +3830,17 @@ is anywhere near that, and only by demand.
   copilot's own hidden `--config-dir` can defeat it, which nothing in the
   environment reveals — has to be established first. **Demand-gated**: build it
   when someone needs a per-directory copilot account, not for parity.
+- **agy switching is stopped** (2026-12-19): agy 1.5.x mirrors and heals its token
+  between the keychain item and a fallback file (`composite_token_storage`;
+  [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions records the 1.5.32
+  facts), so a keychain-only switch can be reverted from a stale file. The adapter
+  refuses the tool as unsupported on every platform; the keychain and file code it
+  replaced is in git history before this change. **Done when** agy's 1.5.x
+  keychain/file sync is measured on a real install (needs a real login and a keychain
+  approval: which store wins after a keychain-only write, whether the heal reverts it,
+  the fallback file's path and format) and switching is re-enabled; the VALIDATION
+  rows for agy are re-run then. The two entries below describe the pre-stop
+  state and stay as the starting point for that measurement.
 - **agy's file store on macOS** (recorded gap, 2026-07-31; re-read on 1.1.23,
   2026-09-04): agy skips the keychain under ssh/wsl/container/dbus detection, on a
   keyring timeout, on any keyring failure, and — new since 1.0.10 — for a window

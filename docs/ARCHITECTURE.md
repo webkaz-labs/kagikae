@@ -212,7 +212,7 @@ type Adapter interface {
 ```
 
 An adapter that refuses its tool as a whole, on a platform or by policy (cursor off
-macOS, opencode while its switching is stopped), also implements
+macOS, opencode and agy while their switching is stopped), also implements
 `WholeToolRefuser` (`WholeToolUnsupported(env) error`, no IO). Profile-wide
 resolvers and rollback ask it to drop the tool with a warning
 ([CLI.md](CLI.md) § Exit Codes); it is not inferred from an `Artifacts` error,

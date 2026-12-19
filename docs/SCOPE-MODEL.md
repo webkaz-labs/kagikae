@@ -238,16 +238,16 @@ The per-directory binds (`pin -s`/`-i`/`-t`) and the global isolated home
 (`use -i` / `run -i`) all require a home-isolation env var, so they apply to
 **claude and codex only**, and `pin -t` to claude only; codex waits on
 measurements ([ROADMAP.md](ROADMAP.md) § Place navigation and the tree mode).
-Tools without one (agy, cursor, copilot) support
+Tools without one (copilot, and cursor, opencode and agy while those are out of scope or stopped) support
 **global shared (`kae use`) and `kae run --env` only** — there is no way
 to make their credential private without redirecting their home. For a `-i`
 *profile* that also maps such a tool, it is skipped with a warning (claude/codex
 stay isolated); a single explicit unsupported tool exits `5`.
 
 That split is now a stated scope decision rather than only a consequence of what
-has been measured: claude and codex are **tier 1**, agy and copilot are **tier 2**, opencode has no
-switching for now (it has no isolation variable either, and `kae run --env` is all it
-keeps), and cursor and Grok Build are out of scope for now,
+has been measured: claude and codex are **tier 1**, copilot is **tier 2**, opencode and agy have no
+switching for now (neither has an isolation variable, and `kae run --env` is all they
+keep), and cursor and Grok Build are out of scope for now,
 defined normatively in [PRODUCT.md](PRODUCT.md) § Tool Tiers. Read it before treating
 a tier-2 tool's missing isolation as a gap to close — the mechanism in §5 would
 work for any tool with a verified isolation env var, and copilot has one, but

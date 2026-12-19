@@ -11,7 +11,7 @@ execution environments for AI coding CLIs:
 
 - Claude Code (`claude`)
 - Codex CLI (`codex`)
-- Antigravity CLI (`agy`)
+- Antigravity CLI (`agy`) — credential switching is stopped for now (§ Tool Tiers)
 - OpenCode (`opencode`) — credential switching is stopped for now (§ Tool Tiers)
 - Cursor CLI (`cursor-agent`) — out of scope for now; see § Tool Tiers
 - GitHub Copilot CLI (`copilot`)
@@ -123,7 +123,7 @@ command and report contracts are in [CLI.md](CLI.md).
 
 ## Tool Tiers
 
-Six tools: four in two tiers, and opencode and cursor outside them for now (below). A tier says **how much surface kae pursues** for a tool. It
+Six tools: three in two tiers, and agy, opencode and cursor outside them for now (below). A tier says **how much surface kae pursues** for a tool. It
 is a scope decision, and it is written down because without it the difference
 between the tools reads as a backlog that someone will eventually feel obliged to
 close.
@@ -131,15 +131,18 @@ close.
 | Tier | Tools | Surface kae commits to |
 |------|-------|------------------------|
 | **1 — full surface** | claude, codex | target modes: global shared (`use`), global isolated (`use -i` / `run -i`), the per-directory binds (`pin -s` / `pin -i`, and `pin -t` for claude only; codex waits on measurements, [ROADMAP.md](ROADMAP.md) § Place navigation and the tree mode), identity switching and drift detection, per-directory credential stores, and the re-login flow (`kae relogin`: per directory, or the active global account outside one). Where the tool can address its credential separately from its home, a **per-account** credential store as well, so two directories on one account run at once (claude only — [ADAPTERS.md](ADAPTERS.md) § Per-account credential store). Gaps here are debt with a plan (see [ROADMAP.md](ROADMAP.md)) |
-| **2 — credential switching** | agy, copilot | global shared (`kae use`), `kae run --env`, capture / apply / backup / `kae rollback`, `kae doctor`, and identity detection as far as the tool exposes one. Nothing else, and that is the specification — not a backlog |
+| **2 — credential switching** | copilot | global shared (`kae use`), `kae run --env`, capture / apply / backup / `kae rollback`, `kae doctor`, and identity detection as far as the tool exposes one. Nothing else, and that is the specification — not a backlog |
 
-**opencode is outside both tiers for now.** Its switching is stopped
-(2026-12-19): OpenCode 2.5.1 moved its credentials from `auth.json` into a
-database table that kae has not verified. Every operation that would write them
-is refused as unsupported (exit `5`), and a profile skips the tool with a
-warning ([CLI.md](CLI.md) § Exit Codes). OpenCode usage display is not built
-(decided 2026-12-19: not now). [ROADMAP.md](ROADMAP.md) § Tier-2 tools holds the
-condition for each.
+**opencode and agy are outside both tiers for now.** Their switching is stopped
+(2026-12-19). OpenCode 2.5.1 moved its credentials from `auth.json` into a
+database table that kae has not verified. agy 1.5.x mirrors and heals its token
+between the keychain item and a fallback file, so a keychain-only switch can be
+reverted from a stale file, and kae has not measured that sync
+([ADAPTERS.md](ADAPTERS.md) § Antigravity CLI). Every operation that would write
+their credentials is refused as unsupported (exit `5`), and a profile skips the
+tool with a warning ([CLI.md](CLI.md) § Exit Codes). OpenCode usage display is not
+built (decided 2026-12-19: not now). [ROADMAP.md](ROADMAP.md) § Tier-2 tools holds
+the condition for each.
 
 **Out of scope for now: cursor and Grok Build** (operator decision, 2026-12-19).
 cursor leaves Tier 2: it is not maintained or re-verified, and the Desktop app
@@ -151,7 +154,7 @@ supported. The reasons and the condition for re-adding either are in
 What Tier 2 does **not** get, deliberately: `kae pin` in any mode, and
 `kae use -i` / `kae run -i`. All of those redirect the tool's home, which requires
 an isolation env var kae has verified end to end for that tool; a profile-wide
-`-i` skips such a tool with a warning and a single-tool `kae use -i agy <acct>`
+`-i` skips such a tool with a warning and a single-tool `kae use -i copilot <acct>`
 exits `5` (§ Switching Surface, [SCOPE-MODEL.md](SCOPE-MODEL.md) §7).
 
 **Why these two.** Both failures that actually cost a user a wrong-account session
@@ -182,10 +185,10 @@ tool is:
 A Tier-2 tool gets the same guarantees about what kae will *not* do. It gets less
 of what kae *will* do.
 
-**Two Tier-2 tools worth naming, for opposite reasons.** copilot is the one where
+**Two tools worth naming, for opposite reasons.** copilot is the one Tier-2 tool where
 isolation is *possible* today — `COPILOT_HOME` is a verified config-dir variable
 that kae already reads — and it is still not built: demand-gated, not blocked.
-agy is the floor and is unlikely to move: it has no scriptable login flow to drive,
+agy, while its switching is stopped, is the floor and is unlikely to move: it has no scriptable login flow to drive,
 its identity comes only from a file upstream appears to have left behind
 (`google_accounts.json` is a recorded-zero row even though kae reads it — see
 § Upstream Literal Fingerprints in

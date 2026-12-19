@@ -1935,7 +1935,7 @@ window when it otherwise launches in the background.
 
 `kae add <tool> <account>` backs up the live state (`reason: "login"`),
 launches the official login flow (`claude /login`, `codex login`,
-`cursor-agent login`, `copilot login`; opencode is refused, § Exit Codes), captures
+`cursor-agent login`, `copilot login`; opencode and agy are refused, § Exit Codes), captures
 the result into the account, and makes it active — or restores the previous login with
 `--restore`. While the real Claude user settings name a managed login (§ kae use
 Semantics), the Claude login gets `--settings` with the empty value of that entry,
@@ -1959,10 +1959,9 @@ changes nothing. That comparison, the capture, and
 move the credential to the tool's other store (codex under
 `cli_auth_credentials_store = "auto"`): compared against the store the tool
 abandoned, a successful login looks like no change at all. **agy has no login flow**
-(GUI/browser OAuth, no kae-drivable login subcommand), so `kae add agy` is
-`--no-login` only; the account name is auto-detected from the active Google
-account (`~/.gemini/google_accounts.json`) when omitted, like the other tools
-(v0.8.7), and an explicit name still wins.
+(GUI/browser OAuth, no kae-drivable login subcommand); while its switching is
+stopped (§ Exit Codes) `kae add agy` exits `5` before any of this, with or
+without a name.
 
 `kae add --no-login <tool> <account>` snapshots the current live auth state
 under the name without launching anything (it supports `--dry-run`; the
@@ -2066,7 +2065,8 @@ the `/openai` access token's `https://api.openai.com/profile` email claim, else
 its `accountId` UUID (v0.8.8 prefers the email); copilot `config.json`
 `/lastLoggedInUser.login`; cursor `cursor-agent status` (`✓ Logged in as
 <email>`); agy the active Google account in `~/.gemini/google_accounts.json`
-(`.active`, v0.8.7). Every tool now exposes an identity. A detection failure
+(`.active`, v0.8.7; `kae add` refuses opencode and agy before it reads either).
+Every tool now exposes an identity. A detection failure
 (logged out, unreadable), or an identity that sanitizes to empty, is a usage
 error (`64`) naming the explicit form — never a silent fallback.
 
@@ -6455,11 +6455,11 @@ in the same transaction.
 **A tool unsupported as a whole** is the one failure a profile does not carry.
 Its adapter declares it so (`WholeToolRefuser`, [ARCHITECTURE.md](ARCHITECTURE.md)
 § Adapter Interface) when no setting of the user can make it switchable:
-opencode on every platform while its switching is stopped
-([ADAPTERS.md](ADAPTERS.md) § OpenCode), and cursor off macOS. It is refused with
+opencode and agy on every platform while their switching is stopped
+([ADAPTERS.md](ADAPTERS.md) § OpenCode, § Antigravity CLI), and cursor off macOS. It is refused with
 exit `5` (`unsupported`) when named — `kae use <tool> <account>`,
 `kae use -i`, `kae add`, `kae relogin`, `kae run -s <tool> <account>` — and
-`kae doctor <tool>` reports it as an `unsupported` check (§ `kae doctor --json`). When a profile
+`kae doctor <tool>` reports it as an `unsupported` check (§ `kae doctor --json`) and no `upstream_version` check: the version and age warnings below say nothing for a tool kae does not switch. When a profile
 resolves to it — `kae use <profile>`, bare `kae use`, `kae use --auto`,
 `kae run -s <profile>` — kae drops that tool before anything is written, warns
 once on stderr (`skipping <tool>, which cannot be switched here`, naming
@@ -8283,8 +8283,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   must not read as "they are fine".
 
   A tool its adapter refuses as a whole (§ Exit Codes) reports one
-  `unsupported` check: a warning for opencode, so the default config does not
-  fail `kae doctor`, and an error (exit `1`) for cursor off macOS.
+  `unsupported` check: a warning for opencode and agy, so the default config does not
+  fail `kae doctor`, and an error (exit `1`) for cursor off macOS. Such a tool
+  gets no `upstream_version` check either (neither the installed-version probe nor
+  the assumption-age check), so a release past its verified one adds no noise.
 
 Companion-binding checks (warn-level, unfiltered report only):
 - `companion_missing`: a bound token knob has no stored secret, so the mise

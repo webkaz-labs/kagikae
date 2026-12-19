@@ -1193,8 +1193,8 @@ Defined in `internal/constants`; JSON uses exactly these tokens:
   `unsafe_refused`, `auth_unchanged`, `usage`
 - artifact kinds: `json-pointer`, `file`, `keychain`
 - drivers: `claude-file-patch`, `claude-keychain-patch`, `codex-auth-json`,
-  `codex-keyring`, `agy-keychain`, `agy-file-snapshot`, `opencode-file-patch`
-  (only in accounts captured before opencode switching stopped),
+  `codex-keyring`, `agy-keychain`, `agy-file-snapshot` and `opencode-file-patch`
+  (the last three only in accounts captured before that tool's switching stopped),
   `cursor-keychain`, `copilot-config-pointer`
 - internal mechanisms: `auth`, `env`, `shared`, `isolated`, `tree`, `sync`
   (`shared`/`isolated`/`tree` back per-dir `pin -s`/`-i`/`-t`; `sync` is the

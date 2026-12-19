@@ -893,11 +893,37 @@ project/.codex/  AGENTS.md  rules / hooks / MCP / skills
 > Gemini CLI for Antigravity on 2026-05-19. Captured gemini accounts remain on
 > disk untouched; use `agy` going forward.
 
-Antigravity CLI keeps its state under `~/.gemini/antigravity-cli/`
-(`settings.json`, `log/`, `skills/`). On macOS the credential lives in the login
-Keychain; on Linux/WSL headless setups it falls back to a credential file.
+### Switching is stopped
 
-### Drivers
+Operator decision, 2026-12-19: agy credential switching is stopped for now, the same
+way opencode's is (§ OpenCode). A read-only inspection of agy 1.5.32 found that agy
+now mirrors and heals its token between the keychain item and a fallback file
+(`composite_token_storage`: `mirrorMetadataToFileToken`, `mirrorUpdateToFileToken`,
+`healKeyringTokenFromFile`, `healSplitKeyringToken`; its changelog for 1.5.25 says a
+keyring refresh no longer deletes the fallback file), so a keychain-only switch can be
+reverted from a stale file. It also falls back to a file for oversized credentials
+(1.4.6, 1.5.4) and for the remote-control daemon (1.5.27), and over SSH on macOS it
+uses the keychain when unlocked (1.5.16). The fallback path is probably
+`~/.gemini/jetski-standalone-oauth-token` (`DefaultTokenFilePath`), which is none of
+the names the Linux driver below captured. The findings and how they were read are the
+agy 1.5.32 row of [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions;
+`ROADMAP.md` § Tier-2 tools holds the condition for switching again.
+
+Until then the adapter declares no artifact and refuses the tool as **unsupported on
+every platform**, the same way it refuses cursor off macOS; [CLI.md](CLI.md) § Exit
+Codes lists what is refused and how a profile skips it, and no refused operation
+writes agy's keychain item or files. `kae doctor agy` reports one `unsupported`
+warning. Accounts captured earlier stay listed, their driver tokens
+(`agy-keychain`, `agy-file-snapshot`) stay readable in `account.toml`, and
+`kae env set agy …` / `kae run --env` are unchanged. `Identity` still reads
+`google_accounts.json`. Everything below this section describes the pre-stop model
+kae would restore from; none of it is in effect.
+
+Antigravity CLI keeps its state under `~/.gemini/antigravity-cli/`
+(`settings.json`, `log/`, `skills/`). Before the stop, on macOS the credential lived
+in the login Keychain; on Linux/WSL headless setups it fell back to a credential file.
+
+### Drivers (before switching stopped)
 
 | Driver | Platform | Switched artifacts |
 |--------|----------|--------------------|
@@ -2476,7 +2502,7 @@ Console and unclassified logins use the interactive flow. A tool with no entry h
 |------|---------|
 | claude | `claude /login` |
 | codex | `codex login` |
-| agy | unsupported |
+| agy | none while its switching is stopped (§ Antigravity CLI) |
 | opencode | none while its switching is stopped (§ OpenCode) |
 | cursor | `cursor-agent login` |
 | copilot | `copilot login` |

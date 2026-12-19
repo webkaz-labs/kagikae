@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- agy switching is stopped for now: agy 1.5.x mirrors and heals its token between
+  the keychain item and a fallback file, so a keychain-only switch can be reverted
+  from a stale file. `kae use`, `kae add`, `kae relogin` and `kae run -s` refuse agy
+  with exit `5` (`unsupported`), a profile skips it with a warning, and
+  `kae doctor agy` reports an `unsupported` warning and exits `0`. Accounts captured
+  before stay listed, and `kae env` / `kae run --env` are unchanged.
+- `kae doctor` no longer reports an `upstream_version` warning (installed version
+  past the verified one, or assumptions unchecked for months) for a tool its adapter
+  refuses as a whole: opencode, agy, and cursor off macOS keep their single
+  `unsupported` check.
 - OpenCode switching is stopped for now: OpenCode 2.5.1 moved its credentials from
   `auth.json` into a database kae has not verified, so `kae use`, `kae add`,
   `kae relogin` and `kae run -s` refuse opencode with exit `5` (`unsupported`).

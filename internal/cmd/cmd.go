@@ -37,7 +37,7 @@ const (
 	formatJSON = "json"
 
 	toolName    = "kae"
-	toolVersion = "v0.26.0"
+	toolVersion = "v0.27.0"
 )
 
 // Root dispatches the command line.

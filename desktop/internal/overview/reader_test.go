@@ -47,7 +47,7 @@ func TestReaderFixedCommandsAndPartialGroups(t *testing.T) {
 		{"missing_binding_accounts", "/fixture/side-project", "claude", strings.Replace(pinJSON, `"accounts":{"claude":"side"},`, "", 1), kaeJSON, claudePlacesJSON, false, false, "unavailable", "available", "available"},
 		{"no_implicit_project", "", "claude", pinJSON, kaeJSON, "", false, false, "available", "available", "notRead"},
 		{"relative_project", "relative", "claude", pinJSON, kaeJSON, "", false, false, "available", "available", "notRead"},
-		{"unconnected_tool", "/fixture/side-project", "cursor", pinJSON, kaeJSON, "", false, false, "available", "available", "notRead"},
+		{"unconnected_tool", "/fixture/side-project", "opencode", pinJSON, kaeJSON, "", false, false, "available", "available", "notRead"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if strings.HasPrefix(test.project, "/fixture/") {
@@ -839,7 +839,7 @@ func TestCLIAccountRowsAndCacheHelp(t *testing.T) {
 			if !refresh.Focused || refresh.Description != help || !tt.HasText(help) {
 				t.Fatal("keyboard refresh help must retain policy and attribution", refresh)
 			}
-			for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {
+			for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "opencode / main"} {
 				row := accountDisclosure(t, a.Japanese, tt, name)
 				if row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y+row.Bounds.H > panelHeight {
 					t.Fatalf("CLI row outside account viewport (ja=%v dark=%v) %s row=%+v", japanese, dark, name, row.Bounds)

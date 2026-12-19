@@ -6,7 +6,7 @@ import "time"
 const testViewHeight = 620
 
 // connectedApp is a connected app with a fresh Claude account, one whose saved
-// credential has expired, and a Cursor account without a reading.
+// credential has expired, and a opencode account without a reading.
 func connectedApp(japanese bool) *App {
 	a := testApp()
 	a.Japanese = japanese
@@ -18,7 +18,7 @@ func connectedApp(japanese bool) *App {
 			Tool: "claude", Name: "side", GlobalMode: "shared", ReloginCommand: claudeCommand("side"), Usage: usage, QuotaState: "sampled", QuotaObservedAt: testNow,
 			Credential: "stale", ReloginBy: testNow.Add(-2 * time.Hour), ReloginWarningStore: reloginWarningSavedCredential,
 		},
-		{Tool: "cursor", Name: "main", GlobalMode: "shared"},
+		{Tool: "opencode", Name: "main", GlobalMode: "shared"},
 	}
 	return a
 }

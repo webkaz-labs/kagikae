@@ -43,7 +43,7 @@ func TestAccountRowDescriptionLeadsWithTheStateAndSplitsSentences(t *testing.T) 
 				"Exact times: Saved expiry estimate: 2026-11-16 16:00:00. 5h Resets in 2h13m · 2026-11-16 20:13 Mon. 7d Resets in 3d4h · 2026-11-19 22:00 Thu. Recorded 2026-11-16 17:58.",
 		},
 		{
-			true, "cursor/main",
+			true, "opencode/main",
 			"保存済み認証: 認証の判定不明、保存済み認証の期限目安なし、実行中のセッションの認証状態は不明。使用量の取得対象外。",
 		},
 	} {
@@ -200,12 +200,6 @@ func earlyResetRow(a *App) Account {
 // 架空データの行は、認証の項目が空でも空の文で始まらない。先頭の語がある行は、認証の項目で同じ語を繰り返さない。
 func TestAccountRowDescriptionSkipsEmptyItemsAndRepeatsNoLeadWords(t *testing.T) {
 	useJST(t)
-	expired := func(a *App) Account {
-		return Account{
-			Tool: "cursor", Name: "main", Credential: "stale", ReloginBy: testNow.Add(-2 * time.Hour),
-			ReloginWarningStore: reloginWarningSavedCredential, GlobalMode: "shared",
-		}
-	}
 	demo := func(a *App) Account { return a.Accounts[0] }
 	for _, tc := range []struct {
 		name     string
@@ -216,8 +210,6 @@ func TestAccountRowDescriptionSkipsEmptyItemsAndRepeatsNoLeadWords(t *testing.T)
 	}{
 		{"demo claude/main", false, true, demo, "5h リセットまで 2h13m、11/16 月 20:13。7d リセットまで 3d4h、11/19 木 22:00。正確な時刻: 5h リセットまで 2h13m、2026-11-16 20:13 月。7d リセットまで 3d4h、2026-11-19 22:00 木。"},
 		{"demo claude/main", false, false, demo, "5h Resets in 2h13m · 11/16 Mon 20:13. 7d Resets in 3d4h · 11/19 Thu 22:00. Exact times: 5h Resets in 2h13m · 2026-11-16 20:13 Mon. 7d Resets in 3d4h · 2026-11-19 22:00 Thu."},
-		{"expired cursor", true, true, expired, "保存済み認証の期限切れ。保存済み認証の期限目安: 11/16 16:00、実行中のセッションの認証状態は不明。使用量の取得対象外。正確な時刻: 保存済み認証の期限目安: 2026-11-16 16:00:00。"},
-		{"expired cursor", true, false, expired, "Saved credentials expired. Saved expiry estimate: 11/16 16:00 · Running session sign-in: unknown. Quota tracking unsupported. Exact times: Saved expiry estimate: 2026-11-16 16:00:00."},
 	} {
 		a := testApp()
 		a.Japanese, a.live = tc.japanese, tc.live

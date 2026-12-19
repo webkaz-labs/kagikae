@@ -12,7 +12,7 @@ import (
 func TestAccountDrawerFitsItsContentWithoutAReading(t *testing.T) {
 	for _, view := range testScreens {
 		a := connectedApp(true)
-		a.openDetail("cursor/main")
+		a.openDetail("opencode/main")
 		tt := ui.NewTesterWith(a.View, view.width, testViewHeight, ui.TesterOptions{Preferences: ui.Preferences{TextScale: view.scale, ReduceMotion: true}})
 		writeTestPNG(t, os.Getenv("KAE_ACCOUNT_DRAWER_RENDER_DIR"), fmt.Sprintf("drawer-%d-%v", view.width, view.scale), tt.Image())
 		note, ok := tt.Find("記録なし")

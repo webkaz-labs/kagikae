@@ -111,7 +111,9 @@ func (a *App) menuBarQuotaPicker(c *ui.Context, mode menuBarQuotaMode, current m
 	}
 	if mode == menuBarQuotaActive {
 		for _, tool := range slices.Sorted(maps.Keys(tools)) {
-			add(menuBarQuotaTarget{Mode: mode, Tool: tool})
+			if !hiddenTools[tool] {
+				add(menuBarQuotaTarget{Mode: mode, Tool: tool})
+			}
 		}
 	} else {
 		for _, row := range visible(a.Accounts, "") {

@@ -2,8 +2,6 @@ package overview
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -23,7 +21,7 @@ const (
 // demoProfiles is the synthetic list Demo shows.
 func demoProfiles() *profileList {
 	return &profileList{Default: "main", Profiles: []profileChoice{
-		{Name: "main", Accounts: map[string]string{"claude": "main", "codex": "main", "cursor": "main"}, Default: true},
+		{Name: "main", Accounts: map[string]string{"claude": "main", "codex": "main"}, Default: true},
 		{Name: "side", Label: "Side", Accounts: map[string]string{"claude": "side", "codex": "side"}},
 	}}
 }
@@ -133,7 +131,7 @@ func (a *App) profileRows(c *ui.Context, profiles []profileChoice, actions bool)
 			if len(profile.Accounts) == 0 {
 				ui.Text(c, a.missingValue()).FontSize(t.Rem(.85)).TextColor(t.TextMuted)
 			}
-			for _, tool := range slices.Sorted(maps.Keys(profile.Accounts)) {
+			for _, tool := range shownTools(profile.Accounts) {
 				ui.Text(c, profileAccountLine(tool, profile.Accounts[tool])).MinWidth(0).FontSize(t.Rem(.85))
 			}
 		case profileColActions:

@@ -3,7 +3,6 @@ package overview
 import (
 	"context"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -628,7 +627,7 @@ func (a *App) pinCreateToolText(tool pinCreateTool) string {
 // accountsLine writes accounts as tool / account pairs in tool order.
 func (a *App) accountsLine(accounts map[string]string) string {
 	pairs := make([]string, 0, len(accounts))
-	for _, tool := range slices.Sorted(maps.Keys(accounts)) {
+	for _, tool := range shownTools(accounts) {
 		pairs = append(pairs, profileAccountLine(tool, accounts[tool]))
 	}
 	return strings.Join(pairs, a.listComma())

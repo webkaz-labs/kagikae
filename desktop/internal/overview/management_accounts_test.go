@@ -38,7 +38,7 @@ func accountsTableApp(t *testing.T) *App {
 		{Tool: "codex", Name: "alt", Credential: "expiring", ReloginWarningStore: saved, ReloginBy: now.Add(48 * time.Hour)},
 		{Tool: "codex", Name: "main", Credential: "stale", ReloginWarningStore: saved, ReloginBy: now.Add(-48 * time.Hour)},
 		{Tool: "codex", Name: "side", Credential: "ok", managedLogin: codexLoginObservation{state: codexLoginRequired, observedAt: now.Add(-time.Minute)}},
-		{Tool: "cursor", Name: "main", Credential: "ok"},
+		{Tool: "opencode", Name: "main", Credential: "ok"},
 		{Tool: "claude", Name: "gamma", Credential: "stale", ReloginWarningStore: reloginWarningManagedLogin},
 		{Tool: "claude", Name: "delta", Credential: "stale"},
 		{Tool: "codex", Name: "zeta"},
@@ -81,7 +81,7 @@ func TestAccountAuthWordMatchesTheOverviewJudgment(t *testing.T) {
 		{"codex/main", relogin, func(*App, Account) bool { return runtime.GOOS == "darwin" }},
 		{"codex/side", relogin, always},
 		{"codex/zeta", ok, never},
-		{"cursor/main", ok, never},
+		{"opencode/main", ok, never},
 	} {
 		tool, name, _ := strings.Cut(tc.key, "/")
 		row := accountRegistration(a.Accounts, tool, name)
@@ -138,9 +138,9 @@ func TestManagementAccountsTable(t *testing.T) {
 				t.Fatal("the pending approval has no word", tt.Texts())
 			}
 			// Only rows whose tool has a guide offer the re-login action; the
-			// Cursor row does not.
-			if tt.HasText(a.text("accountReloginOpen") + testSeparator(a.Japanese) + "cursor main") {
-				t.Fatal("a Cursor row offered a re-login action")
+			// opencode row does not.
+			if tt.HasText(a.text("accountReloginOpen") + testSeparator(a.Japanese) + "opencode main") {
+				t.Fatal("a opencode row offered a re-login action")
 			}
 			if err := tt.Click(a.text("accountReloginOpen") + testSeparator(a.Japanese) + "claude side"); err != nil {
 				t.Fatal(err)
@@ -334,9 +334,9 @@ func TestManagementSessionsEntryKeepsSessionsAndTheirTool(t *testing.T) {
 	a.SetManagementAccount("codex/main")
 	truncated := false
 	a.sessions = &sessionReport{ObservedAt: testNow, State: "available", Truncated: &truncated}
-	a.selected = "cursor/main"
+	a.selected = "opencode/main"
 	a.requestSessions()
-	if a.ManagementAccount != "cursor/main" || a.sessionTool() != "codex" || a.sessions == nil || a.sessionStale {
+	if a.ManagementAccount != "opencode/main" || a.sessionTool() != "codex" || a.sessions == nil || a.sessionStale {
 		t.Fatal("the Sessions entry did not adopt the Overview account while keeping its tool and list",
 			a.ManagementAccount, a.sessionTool(), a.sessionStale)
 	}
@@ -352,10 +352,10 @@ func TestManagementSessionsEntryKeepsSessionsAndTheirTool(t *testing.T) {
 
 func TestManagementAccountsToolWithoutBindingsOrSessions(t *testing.T) {
 	a := accountsTableApp(t)
-	a.SetManagementAccount("cursor/main")
+	a.SetManagementAccount("opencode/main")
 	tt := ui.NewTester(a.ManagementView, 820, 2200)
 	if !tt.HasText(a.text("switchToolUnsupported")) || tt.HasText(a.text("accountPinsTitle")) ||
-		tt.HasText(a.text("accountReloginOpen")+testSeparator(a.Japanese)+"cursor main") {
+		tt.HasText(a.text("accountReloginOpen")+testSeparator(a.Japanese)+"opencode main") {
 		t.Fatal("a Tier 2 account's details lost the switch refusal or offered bindings or re-login", tt.Texts())
 	}
 }

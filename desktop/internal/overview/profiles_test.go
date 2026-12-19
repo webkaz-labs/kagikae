@@ -17,7 +17,7 @@ import (
 )
 
 const profileListJSON = `{"schema_version":1,"default_profile":"main","profiles":[` +
-	`{"name":"main","accounts":{"claude":"main","codex":"main","cursor":"main"},"default":true},` +
+	`{"name":"main","accounts":{"claude":"main","codex":"main","opencode":"main","cursor":"main"},"default":true},` +
 	`{"name":"side","label":"Side","accounts":{"claude":"side"},"default":false}]}`
 
 func TestDecodeProfileList(t *testing.T) {
@@ -171,13 +171,13 @@ func TestProfileChangesAreCheckedThenAppliedThroughTheCLI(t *testing.T) {
 			start: func(a *App) {
 				a.openProfileEditor(&a.profilesReading.list.Profiles[0])
 				a.profileEdit.choice["codex"] = "side"
-				a.profileEdit.choice["cursor"] = ""
+				a.profileEdit.choice["opencode"] = ""
 				a.checkProfileEdit()
 			},
 			// Sets come before unsets.
-			steps: []string{"profile set main codex side", "profile unset main cursor"},
+			steps: []string{"profile set main codex side", "profile unset main opencode"},
 			texts: []string{
-				"Change profile main", "codex: main → side", "cursor: main → None", "/code/main-app", "kae pin -i main",
+				"Change profile main", "codex: main → side", "opencode: main → None", "/code/main-app", "kae pin -i main",
 				fmt.Sprintf(messages["profileBoundKeep"][0], "main"),
 			},
 			button: "Apply changes",
@@ -261,10 +261,14 @@ func TestProfileListActionsOpenTheirReview(t *testing.T) {
 	a, published := profilesApp(t, fake)
 	tt := ui.NewTester(a.ManagementView, 820, 900)
 	settle(t, tt, published)
-	for _, want := range []string{"main", "side", "Default", "claude / main", "codex / main", "cursor / main", "claude / side"} {
+	for _, want := range []string{"main", "side", "Default", "claude / main", "codex / main", "opencode / main", "claude / side"} {
 		if !tt.HasText(want) {
 			t.Fatalf("the list omits %q: %v", want, tt.Texts())
 		}
+	}
+	// The report also maps cursor on main; the app never shows it.
+	if tt.HasText("cursor") {
+		t.Fatalf("the list shows cursor: %v", tt.Texts())
 	}
 	if err := tt.Click(a.text("profileEdit") + a.separator() + "main"); err != nil {
 		t.Fatal(err)
@@ -477,7 +481,7 @@ func TestProfileAppliesThatStopSayWhereTheyStopped(t *testing.T) {
 			settle(t, tt, published)
 			a.openProfileEditor(&a.profilesReading.list.Profiles[0])
 			a.profileEdit.choice["codex"] = "side"
-			a.profileEdit.choice["cursor"] = ""
+			a.profileEdit.choice["opencode"] = ""
 			a.checkProfileEdit()
 			settle(t, tt, published)
 			fake.set(func(args []string) runner.ReadResult {
@@ -752,10 +756,10 @@ func TestProfileFormLaysTheAccountChoicesInAGrid(t *testing.T) {
 	} {
 		t.Run(fmt.Sprint(tc.width, "-", tc.tools), func(t *testing.T) {
 			a, published := profilesApp(t, &profileFake{})
-			tools := []string{"claude", "codex", "cursor", "copilot"}[:tc.tools]
+			tools := []string{"claude", "codex", "opencode", "copilot"}[:tc.tools]
 			a.Accounts = slices.DeleteFunc(a.Accounts, func(row Account) bool { return !slices.Contains(tools, row.Tool) })
 			if tc.tools == 4 {
-				a.Accounts = append(a.Accounts, Account{Tool: "copilot", Name: "main"})
+				a.Accounts = append(a.Accounts, Account{Tool: "opencode", Name: "main"}, Account{Tool: "copilot", Name: "main"})
 			}
 			var cap, gap float32
 			tt := ui.NewTester(func(c *ui.Context) { cap, gap = c.Theme().Rem(24), c.Theme().Space(2); a.ManagementView(c) }, tc.width, 1100)

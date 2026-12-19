@@ -117,6 +117,9 @@ func (a *App) applyQuota(snapshot quotaSnapshot) {
 	}
 	rows := make([]Account, 0, len(snapshot.Accounts))
 	for _, source := range snapshot.Accounts {
+		if hiddenTools[source.Tool] {
+			continue
+		}
 		isSharedTarget := source.Tool == "codex" && source.Name == sharedTrial
 		row := Account{
 			Tool: source.Tool, Name: source.Name, launchAdvice: advice[[2]string{source.Tool, source.Name}],

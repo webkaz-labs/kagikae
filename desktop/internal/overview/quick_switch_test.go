@@ -759,7 +759,7 @@ func TestQuickSwitchEligibilityAndPreviewFailure(t *testing.T) {
 			case "demo":
 				a.live = false
 			case "unsupported tool":
-				key = "cursor/main"
+				key = "opencode/main"
 			case "missing switcher":
 				a.Switcher = nil
 			}

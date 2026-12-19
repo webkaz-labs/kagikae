@@ -692,7 +692,7 @@ func TestSwitchPreviewInvalidationAndEligibility(t *testing.T) {
 		return runner.ReadResult{}, nil
 	})
 	a.Publish = func(fn func()) { fn() }
-	for _, key := range []string{"cursor/main", "codex/missing"} {
+	for _, key := range []string{"opencode/main", "codex/missing"} {
 		a.ManagementAccount = key
 		a.previewSwitch()
 		a.applySwitch()

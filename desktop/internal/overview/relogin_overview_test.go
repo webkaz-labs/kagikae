@@ -143,7 +143,7 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 		{Tool: "codex", Name: "main", Credential: "ok"},
 		{Tool: "codex", Name: "side", Credential: "expiring", ReloginBy: testNow.Add(time.Hour), ReloginWarningStore: reloginWarningSavedCredential},
 		{Tool: "claude", Name: "main", Credential: "stale", ReloginWarningStore: reloginWarningSavedCredential},
-		{Tool: "cursor", Name: "main", Credential: "stale"},
+		{Tool: "opencode", Name: "main", Credential: "stale"},
 	}
 	a.chooseFilter("codex")
 	a.detailOpen = true
@@ -172,7 +172,7 @@ func TestOverviewReloginSummaryOpensExactAccountWithoutReading(t *testing.T) {
 	a.focusTarget = reloginToggleKey([]Account{a.Accounts[1]})
 	overview.Frame()
 	overview.Key(0, ui.KeyEnter)
-	if overview.HasText("cursor") || a.filter != "codex" {
+	if overview.HasText("opencode") || a.filter != "codex" {
 		t.Fatal("summary must show only eligible accounts without changing the filter", overview.Texts())
 	}
 	writeTestPNG(t, os.Getenv("KAE_RELOGIN_BULK_RENDER_DIR"), "overview-candidates-ja", overview.Image())
@@ -250,7 +250,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	a.Accounts = []Account{
 		{Tool: "claude", Name: "main"},
 		{Tool: "codex", Name: "side", Credential: "ok"},
-		{Tool: "cursor", Name: "main"},
+		{Tool: "opencode", Name: "main"},
 	}
 	a.Manage = func() {}
 	a.ReturnOverview = a.RestoreManagementFocus
@@ -274,7 +274,7 @@ func TestOverviewReloginKeyOpensUnknownAccountsWithoutWarning(t *testing.T) {
 	if !view.Focused(accountLabel) {
 		t.Fatal("opening with the key did not focus the first account")
 	}
-	if !view.HasText(a.text("authUnknown")) || !view.HasText(a.text("authOK")) || view.HasText("cursor") {
+	if !view.HasText(a.text("authUnknown")) || !view.HasText(a.text("authOK")) || view.HasText("opencode") {
 		t.Fatal("manual re-login list should show registered supported accounts with their known verdicts", view.Texts())
 	}
 	a.Accounts[1].Credential = ""

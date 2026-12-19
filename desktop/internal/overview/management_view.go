@@ -2,7 +2,6 @@ package overview
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1034,7 +1033,7 @@ func (a *App) bindingModeText(pin binding) string {
 // directory's own actions sit in its card above the table, so its row has none.
 func (a *App) liveBindingRow(pin binding, selected bool) bindingRow {
 	row := bindingRow{directory: pin.Directory, mode: a.bindingModeText(pin), selected: selected}
-	for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
+	for _, tool := range shownTools(pin.Accounts) {
 		row.accounts = append(row.accounts, profileAccountLine(tool, pin.Accounts[tool]))
 		if path := pin.Stores[tool]; path != "" {
 			row.stores = append(row.stores, bindingStore{tool: tool, path: path})
@@ -1107,7 +1106,7 @@ func (a *App) connectedProjectBinding(c *ui.Context, index int, pin binding, com
 	}
 	head := managementPanelHead{key: fmt.Sprint("selected-binding-", index), icon: "folder", title: title, tooltip: pin.Directory, tint: t.TextMuted}
 	summary := func() {
-		for _, tool := range slices.Sorted(maps.Keys(pin.Accounts)) {
+		for _, tool := range shownTools(pin.Accounts) {
 			account := pin.Accounts[tool]
 			label := profileAccountLine(tool, account)
 			visible, enabled := a.projectAccountInspection(pin.Directory, tool, account)

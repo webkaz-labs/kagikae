@@ -449,7 +449,7 @@ func TestManagementRefreshRemovesFocusedAccount(t *testing.T) {
 		removed, fallback string
 		removeTool        bool
 	}{
-		{"cursor/main", "claude/main", true},
+		{"opencode/main", "claude/main", true},
 		{"claude/main", "claude/side", false},
 		{"codex/main", "codex/side", false},
 		{"codex/main", "claude/main", true},

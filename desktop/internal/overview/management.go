@@ -30,7 +30,7 @@ type managementFixture struct {
 func demoManagement(now time.Time) managementFixture {
 	return managementFixture{
 		auth:   map[string]fixtureAuth{"claude/main": {state: "ok", by: now.Add(14 * 24 * time.Hour)}, "claude/side": {state: "expiring", by: now.Add(2 * 24 * time.Hour)}, "codex/side": {state: "stale", by: now.Add(-time.Hour)}},
-		global: map[string]string{"claude": "main", "codex": "main", "cursor": "main"},
+		global: map[string]string{"claude": "main", "codex": "main"},
 		pins: []fixturePin{
 			{directory: "~/code/side-project", mode: "shared", account: "side", store: "~/.local/share/kagikae/isolation/demo-side/claude/shared"},
 			{directory: "~/code/main-app", mode: "isolated", account: "main", store: "~/.local/share/kagikae/isolation/demo-main/claude/isolated/main/config", missing: true},

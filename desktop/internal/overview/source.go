@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
@@ -17,7 +18,23 @@ var (
 	errRead  = errors.New("account overview could not be read")
 	safeName = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,128}$`)
 	tools    = map[string]bool{"claude": true, "codex": true, "agy": true, "opencode": true, "cursor": true, "copilot": true}
+	// hiddenTools are tools kae still reports that the app never shows
+	// (docs/PRODUCT.md § Tool Tiers). They stay valid on the wire so a report
+	// naming one still decodes.
+	hiddenTools = map[string]bool{"cursor": true}
 )
+
+// shownTools returns the tools of an account map the app shows, sorted.
+func shownTools(accounts map[string]string) []string {
+	var out []string
+	for tool := range accounts {
+		if !hiddenTools[tool] {
+			out = append(out, tool)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
 
 func Live(binary string, run runner.Run) (Source, error) {
 	if !filepath.IsAbs(binary) || filepath.Clean(binary) != binary {
@@ -118,6 +135,7 @@ func decodeAccountInventory(raw []byte) (accountResult, error) {
 			report.Accounts[i].setCLISelection(index)
 		}
 	}
+	report.Accounts = slices.DeleteFunc(report.Accounts, func(a Account) bool { return hiddenTools[a.Tool] })
 	result := accountResult{accounts: report.Accounts, isolatedSelections: isolated}
 	result.claudePlaintext = claudePlaintextPaths(report.Plaintext)
 	result.claudeLoginMismatch = decodeClaudeLoginMismatch(report.Mismatch)

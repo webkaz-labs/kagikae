@@ -879,9 +879,6 @@ func (a *App) quotaAuthText(row Account, form timeForm) (label, description stri
 	switch state {
 	case "stale":
 		label = a.text("savedAuthStale")
-		if row.Tool == "cursor" && !deadline.IsZero() {
-			label = a.text("savedAuthExpired")
-		}
 	case "expiring":
 		label = a.text("savedAuthExpiring")
 	default:

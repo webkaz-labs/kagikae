@@ -91,7 +91,7 @@ func TestIsolatedSwitchRejectsIneligibleTargets(t *testing.T) {
 	})
 	for _, target := range []switchTarget{
 		{Tool: "codex", Account: "side"},
-		{Tool: "cursor", Account: "side", Mode: switchIsolated},
+		{Tool: "opencode", Account: "side", Mode: switchIsolated},
 		{Tool: "codex", Account: "--yes", Mode: switchIsolated},
 		{Tool: "codex", Account: ".", Mode: switchIsolated},
 		{Tool: "codex", Account: "..", Mode: switchIsolated},

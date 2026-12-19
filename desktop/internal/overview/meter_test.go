@@ -261,7 +261,7 @@ func TestOverviewElapsedResetKeepsCappedSibling(t *testing.T) {
 
 func TestOverviewCompactUnsupportedProvider(t *testing.T) {
 	a := testApp()
-	row := Account{Tool: "cursor", Name: "main"}
+	row := Account{Tool: "opencode", Name: "main"}
 	tt := ui.NewTester(func(c *ui.Context) { a.overviewMeters(c, row, testNow) }, 220, 160)
 	if !tt.HasText("Quota tracking unsupported") || tt.HasText("5h") || tt.HasText("7d") {
 		t.Fatalf("unsupported quota should not imply standard periods: %v", tt.Texts())

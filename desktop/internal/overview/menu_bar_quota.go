@@ -72,9 +72,9 @@ func (target menuBarQuotaTarget) valid() bool {
 	case menuBarQuotaLogo:
 		return target.Tool == "" && target.Account == ""
 	case menuBarQuotaActive:
-		return tools[target.Tool] && target.Account == ""
+		return tools[target.Tool] && !hiddenTools[target.Tool] && target.Account == ""
 	case menuBarQuotaFixed:
-		return tools[target.Tool] && safeName.MatchString(target.Account)
+		return tools[target.Tool] && !hiddenTools[target.Tool] && safeName.MatchString(target.Account)
 	default:
 		return false
 	}

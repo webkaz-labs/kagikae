@@ -446,7 +446,7 @@ func TestCollectionAppLifecyclePreferencesAndSourceGuard(t *testing.T) {
 	}
 	late()
 	drainCollection(t, queue, func() bool { return !a.loading })
-	if a.live || len(a.Accounts) != 5 {
+	if a.live || len(a.Accounts) != 4 {
 		t.Fatal("late watch snapshot revived live source")
 	}
 	a.SetCollectionEnabled(false)

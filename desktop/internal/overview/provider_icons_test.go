@@ -9,7 +9,7 @@ import (
 )
 
 func TestProviderIdentityKeepsArtworkColors(t *testing.T) {
-	for _, test := range []struct{ tool, light, dark string }{{"claude", "#D97757", "#D97757"}, {"codex", "#000000", "#ffffff"}, {"cursor", "#26251e", "#edecec"}} {
+	for _, test := range []struct{ tool, light, dark string }{{"claude", "#D97757", "#D97757"}, {"codex", "#000000", "#ffffff"}} {
 		for _, dark := range []bool{false, true} {
 			for _, highContrast := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/dark=%v/highContrast=%v", test.tool, dark, highContrast), func(t *testing.T) {

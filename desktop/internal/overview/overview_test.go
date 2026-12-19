@@ -24,7 +24,7 @@ var testNow = time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
 func testApp() *App {
 	a := New(false)
 	a.Now = func() time.Time { return testNow }
-	a.Accounts = demo(testNow)
+	a.Accounts = append(demo(testNow), Account{Tool: "opencode", Name: "main"})
 	a.fixture = demoManagement(testNow)
 	return a
 }
@@ -90,6 +90,7 @@ func TestNearLimitUsageKeepsItsMeter(t *testing.T) {
 	}
 }
 
+// The report names a cursor account; the app drops it (hiddenTools).
 func TestLiveReadBoundary(t *testing.T) {
 	calls := 0
 	source, err := Live("/fixture/kae", func(ctx context.Context, binary string, args ...string) ([]byte, error) {
@@ -101,13 +102,13 @@ func TestLiveReadBoundary(t *testing.T) {
 		if !ok || time.Until(deadline) > 20*time.Second {
 			t.Fatal("missing bounded deadline")
 		}
-		return []byte(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","active":true,"usage":{"source":"cache","windows":[{"id":"window_360","minutes":360,"used_percent":45}]}},{"tool":"cursor","account":"main"}]}`), nil
+		return []byte(`{"schema_version":1,"accounts":[{"tool":"claude","account":"main","active":true,"usage":{"source":"cache","windows":[{"id":"window_360","minutes":360,"used_percent":45}]}},{"tool":"cursor","account":"main"},{"tool":"opencode","account":"main"}]}`), nil
 	})
 	if err != nil || calls != 0 {
 		t.Fatal("construction executed command", err)
 	}
 	rows, err := source(context.Background())
-	if err != nil || calls != 1 || len(rows) != 2 || rows[1].Tool != "cursor" || windowName(rows[0].Usage.Windows[0]) != "6h0m" {
+	if err != nil || calls != 1 || len(rows) != 2 || rows[1].Tool != "opencode" || windowName(rows[0].Usage.Windows[0]) != "6h0m" {
 		t.Fatal(rows, err, calls)
 	}
 	for _, raw := range []string{`{"schema_version":2}`, `{"schema_version":1,"accounts":[{"tool":"claude","account":"token\nsecret"}]}`, `private credential payload`} {
@@ -321,15 +322,15 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 		t.Fatal("outside click did not restore selected account focus")
 	}
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused(accountDisclosure(t, a.Japanese, tt, "cursor / main").Name) {
+	if !tt.Focused(accountDisclosure(t, a.Japanese, tt, "opencode / main").Name) {
 		t.Fatal("Tab did not move to the next account")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if a.selected != "cursor/main" || !a.detailOpen || !tt.HasText(a.text("quotaUnsupported")) {
+	if a.selected != "opencode/main" || !a.detailOpen || !tt.HasText(a.text("quotaUnsupported")) {
 		t.Fatal("Enter did not open focused account")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if a.detailOpen || !tt.Focused(accountDisclosure(t, a.Japanese, tt, "cursor / main").Name) {
+	if a.detailOpen || !tt.Focused(accountDisclosure(t, a.Japanese, tt, "opencode / main").Name) {
 		t.Fatalf("Escape did not restore selected account focus: open=%t, target=%q", a.detailOpen, a.focusTarget)
 	}
 	if err := tt.Click("claude"); err != nil {
@@ -344,7 +345,7 @@ func TestAccountSelectionAndFilter(t *testing.T) {
 	if !ok {
 		t.Fatal("text-only All filter lost its accessible name")
 	}
-	for _, name := range []string{"claude", "codex", "cursor", "agy"} {
+	for _, name := range []string{"claude", "codex", "opencode", "agy"} {
 		control, ok := tt.AccessByRole(ui.RoleButton, name)
 		if !ok || control.Name != name || math.Abs(float64(control.Bounds.H-all.Bounds.H)) > .01 {
 			t.Fatalf("filter mark changed label or text-only row height: %s %+v versus %+v", name, control, all.Bounds)
@@ -802,21 +803,6 @@ func TestEveryAccountWindowHasItsOwnMeter(t *testing.T) {
 	}
 }
 
-func TestCursorOverviewShowsExpiryOnlyForStaleSavedCredential(t *testing.T) {
-	a := testApp()
-	a.live = true
-	a.Accounts = []Account{{Tool: "cursor", Name: "main", ReloginBy: testNow.Add(-time.Minute), ReloginWarningStore: reloginWarningSavedCredential}}
-	for _, state := range []string{"stale", "expiring", "ok", ""} {
-		a.Accounts[0].Credential = state
-		tt := ui.NewTester(a.View, 450, 500)
-		row := accountDisclosure(t, a.Japanese, tt, "cursor / main")
-		const label = "Saved credentials expired"
-		if tt.HasText(label) != (state == "stale") || strings.Contains(row.Description, label) != (state == "stale") {
-			t.Fatalf("saved credential %q expiry evidence: %s, %v", state, row.Description, tt.Texts())
-		}
-	}
-}
-
 func TestRemainingAccountPeriodKeepsItsColumn(t *testing.T) {
 	for _, width := range []int{360, 450, 520} {
 		a := testApp()
@@ -1016,7 +1002,7 @@ func TestInlineAppearanceAndCompactAccountVisibility(t *testing.T) {
 	a.Manage = func() { settingsOpened = true }
 	a.ThemeChanged = func(index int) { selectedTheme = index }
 	tt := ui.NewTester(a.View, 450, 500)
-	for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "cursor / main"} {
+	for _, name := range []string{"claude / main", "claude / side", "codex / main", "codex / side", "opencode / main"} {
 		control := accountDisclosure(t, a.Japanese, tt, name)
 		if control.Offscreen || control.Bounds.Y+control.Bounds.H > 500 {
 			t.Fatalf("compact list omitted a fixture account: %s %+v", name, control.Bounds)
@@ -1433,7 +1419,7 @@ func TestAccountScrollWithPendingRenewalAtLargeType(t *testing.T) {
 func TestStackedAccountsShowProviderAfterScrolling(t *testing.T) {
 	a := testApp()
 	a.Accounts = nil
-	for _, tool := range []string{"claude", "codex", "cursor"} {
+	for _, tool := range []string{"claude", "codex", "opencode"} {
 		for _, name := range []string{"alt", "beta", "main", "side"} {
 			a.Accounts = append(a.Accounts, Account{Tool: tool, Name: name})
 		}
@@ -1443,7 +1429,7 @@ func TestStackedAccountsShowProviderAfterScrolling(t *testing.T) {
 	list, _ := view.AccessByRole(ui.RoleList, a.text("accounts"))
 	view.Scroll(180, list.Bounds.Y+list.Bounds.H/2, 0, 10000)
 	view.Frame()
-	for _, identity := range []string{"cursor / main", "cursor / side"} {
+	for _, identity := range []string{"opencode / main", "opencode / side"} {
 		row := accountDisclosure(t, a.Japanese, view, identity)
 		heading, ok := view.Find(identity)
 		if !ok || heading.W <= 0 || heading.H <= 0 || heading.Y < max(row.Bounds.Y, list.Bounds.Y) ||

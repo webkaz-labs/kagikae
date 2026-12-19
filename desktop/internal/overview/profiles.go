@@ -258,7 +258,7 @@ func (a *App) profileEditorTools(edit *profileEditor) []string {
 	}
 	extra := []string{}
 	for tool := range edit.original {
-		if !slices.Contains(tools, tool) {
+		if !slices.Contains(tools, tool) && !hiddenTools[tool] {
 			extra = append(extra, tool)
 		}
 	}

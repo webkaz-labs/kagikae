@@ -480,7 +480,7 @@ func newChatGPTScreen(t *testing.T, report *chatGPTReport, width int, prefs ui.P
 	a.Publish = func(func()) {}
 	a.accountObservedAt = testNow
 	for i := range a.Accounts {
-		if row := &a.Accounts[i]; row.Tool != "cursor" {
+		if row := &a.Accounts[i]; row.Tool != "opencode" {
 			row.Active, row.GlobalMode = row.Name == "main", "shared"
 		}
 	}

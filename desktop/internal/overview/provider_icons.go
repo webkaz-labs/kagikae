@@ -11,7 +11,7 @@ var providerArtwork embed.FS
 
 var providerIcons = func() map[string][2]*ui.SVG {
 	parsed := map[string]*ui.SVG{}
-	for _, name := range []string{"claude-icon.svg", "openai-black-monoblossom.svg", "openai-white-monoblossom.svg", "cursor-cube-2d-light.svg", "cursor-cube-2d-dark.svg", "copilot-16.svg"} {
+	for _, name := range []string{"claude-icon.svg", "openai-black-monoblossom.svg", "openai-white-monoblossom.svg", "copilot-16.svg"} {
 		raw, err := providerArtwork.ReadFile("assets/" + name)
 		if err != nil {
 			panic(err)
@@ -21,7 +21,6 @@ var providerIcons = func() map[string][2]*ui.SVG {
 	return map[string][2]*ui.SVG{
 		"claude":  {parsed["claude-icon.svg"], parsed["claude-icon.svg"]},
 		"codex":   {parsed["openai-black-monoblossom.svg"], parsed["openai-white-monoblossom.svg"]},
-		"cursor":  {parsed["cursor-cube-2d-light.svg"], parsed["cursor-cube-2d-dark.svg"]},
 		"copilot": {parsed["copilot-16.svg"], parsed["copilot-16.svg"]},
 	}
 }()

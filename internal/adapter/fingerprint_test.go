@@ -39,6 +39,33 @@ var fingerprintExclusions = map[string]string{
 		"tag rust-v<VerifiedVersion()>",
 }
 
+// fingerprintNotChecked names the tools whose counting half is skipped, and why. Their
+// rows stay in docs/VALIDATION.md as the last measurement; the table parse still
+// covers them. A tool whose adapter refuses it as a whole (opencode, agy while their
+// switching is stopped) is skipped because kae writes none of its credentials, so
+// the count guards nothing; that decision is adapter.WholeToolRefusal, asked as
+// darwin (cursor's own refusal is platform-only and says nothing here), so
+// re-enabling a tool re-enables its audit with no second list to edit. cursor is out
+// of scope (docs/PRODUCT.md § Tool Tiers) while its adapter still works on macOS,
+// so it is named here. Remove its entry, and re-measure, if cursor is re-added.
+var fingerprintOutOfScope = map[string]string{
+	constants.ToolCursor: "out of scope for now (docs/PRODUCT.md § Tool Tiers); unmaintained, not re-verified",
+}
+
+func fingerprintNotChecked(tool string) (string, bool) {
+	if reason, ok := fingerprintOutOfScope[tool]; ok {
+		return reason, true
+	}
+	ad, err := adapter.ForTool(tool)
+	if err != nil {
+		return "", false
+	}
+	if err := adapter.WholeToolRefusal(ad, adapter.Env{GOOS: "darwin"}); err != nil {
+		return "switching is stopped: " + err.Error(), true
+	}
+	return "", false
+}
+
 // fingerprintEnv opts into the half that reads upstream binaries. `mise run audit`
 // sets it; `mise run check` does not, so a commit never waits on a 266 MB read and
 // never depends on which tools the machine has.
@@ -153,6 +180,10 @@ func TestUpstreamLiteralFingerprints(t *testing.T) {
 	}
 	sort.Strings(tools)
 	for _, tool := range tools {
+		if reason, skip := fingerprintNotChecked(tool); skip {
+			t.Logf("%s: not checked, %s", tool, reason)
+			continue
+		}
 		artifact, err := artifactPath(fingerprintArtifacts[tool], versions[tool])
 		if err != nil {
 			// Never a skip. A fingerprint run that passes because it found nothing
@@ -178,6 +209,23 @@ func TestUpstreamLiteralFingerprints(t *testing.T) {
 					tool, fp.literal, counts[i], artifact, fp.count)
 			}
 		}
+	}
+}
+
+// The audit must keep reading the tools kae still switches. A skip that grew to cover
+// claude or copilot would pass on no evidence.
+func TestFingerprintNotCheckedCoversOnlyStoppedAndOutOfScopeTools(t *testing.T) {
+	want := map[string]bool{
+		constants.ToolAgy: true, constants.ToolOpencode: true, constants.ToolCursor: true,
+		constants.ToolClaude: false, constants.ToolCopilot: false, constants.ToolCodex: false,
+	}
+	for tool, skipped := range want {
+		if _, got := fingerprintNotChecked(tool); got != skipped {
+			t.Errorf("%s: not checked = %v, want %v", tool, got, skipped)
+		}
+	}
+	if len(want) != len(constants.Tools) {
+		t.Errorf("the table names %d tools, constants.Tools has %d", len(want), len(constants.Tools))
 	}
 }
 

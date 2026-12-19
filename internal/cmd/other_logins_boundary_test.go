@@ -122,9 +122,12 @@ func TestEveryCredentialWriteSiteIsClassified(t *testing.T) {
 	}
 	imp := importer.ForCompiler(fset, "source", nil)
 	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}, Uses: map[*ast.Ident]types.Object{}}
-	conf := types.Config{Importer: imp, Error: func(error) {}}
-	if _, err := conf.Check(cmdPath, fset, parsed, info); err != nil {
-		t.Logf("type check: %v", err)
+	// Files of other platforms (such as _darwin.go on a linux host) are not enumerated.
+	var typeErrors []error
+	conf := types.Config{Importer: imp, Error: func(err error) { typeErrors = append(typeErrors, err) }}
+	conf.Check(cmdPath, fset, parsed, info)
+	if len(typeErrors) > 0 {
+		t.Fatalf("type check of internal/cmd failed, so the enumeration is incomplete: %v", typeErrors[0])
 	}
 	secretPkg, err := imp.Import(secretPath)
 	if err != nil {

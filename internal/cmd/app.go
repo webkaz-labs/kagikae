@@ -41,6 +41,9 @@ import (
 // App bundles the resolved environment every command needs. Tests construct
 // it directly with temp homes and a fixed clock.
 type App struct {
+	// skippedWarned records the tools a profile-wide operation already warned it
+	// left out (warnSkippedTool).
+	skippedWarned map[string]bool
 	// claudeObservations, when set, keeps one managed-login observation per
 	// account for the run that set it (kae doctor).
 	claudeObservations *claudeObservationCache

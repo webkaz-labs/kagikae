@@ -169,7 +169,7 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 		return nil, err
 	}
 	app.pinnedGlobalScope()
-	targets, profileName, err := app.resolveTargets(oneToolForm{verb: hintUse}, target, name)
+	targets, profileName, err := app.resolveSwitchTargets(ctx, oneToolForm{verb: hintUse}, target, name)
 	if err != nil {
 		return nil, err
 	}

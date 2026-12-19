@@ -165,6 +165,101 @@ func (app *App) planTool(ctx context.Context, tool, accountName string) (toolPla
 	return plan, nil
 }
 
+// resolveSwitchTargets is resolveTargets for the operations that write a tool's
+// live credential from a profile (use, bare use, use --auto, run -s). A profile
+// target whose adapter declares its switching unsupported as a whole is dropped
+// with a warning and the rest applies; an explicit tool/account is returned
+// untouched, so it reaches planTool and exits 5.
+func (app *App) resolveSwitchTargets(ctx context.Context, form oneToolForm, target, name string) ([]runTarget, string, error) {
+	targets, profileName, err := app.resolveTargets(form, target, name)
+	if err != nil || profileName == "" {
+		return targets, profileName, err
+	}
+	targets, err = app.dropUnsupportedTargets(ctx, targets)
+	return targets, profileName, err
+}
+
+// dropUnsupportedTargets removes the targets whose tool is unsupported as a whole
+// (adapter.IsToolUnsupported) and warns once per tool, before anything is written.
+// The warning never changes the exit code; a profile with nothing left to apply
+// exits 5.
+func (app *App) dropUnsupportedTargets(ctx context.Context, targets []runTarget) ([]runTarget, error) {
+	kept := make([]runTarget, 0, len(targets))
+	for _, tgt := range targets {
+		if err := app.toolUnsupported(ctx, tgt.Tool); err != nil {
+			app.warnSkippedTool(tgt.Tool, err)
+			continue
+		}
+		kept = append(kept, tgt)
+	}
+	if len(kept) == 0 {
+		return nil, errf(constants.ExitUnsupported, "no tool in this profile can be switched; nothing to apply")
+	}
+	return kept, nil
+}
+
+// toolUnsupported returns the whole-tool refusal of tool's adapter, or nil.
+func (app *App) toolUnsupported(ctx context.Context, tool string) error {
+	ad, err := adapter.ForTool(tool)
+	if err != nil {
+		return nil
+	}
+	if _, err := ad.Artifacts(ctx, app.Env); adapter.IsToolUnsupported(err) {
+		return err
+	}
+	return nil
+}
+
+// warnSkippedTool says once per run that a tool is left out; bare use resolves
+// its targets twice and must not repeat it.
+func (app *App) warnSkippedTool(tool string, cause error) {
+	if app.skippedWarned[tool] {
+		return
+	}
+	if app.skippedWarned == nil {
+		app.skippedWarned = map[string]bool{}
+	}
+	app.skippedWarned[tool] = true
+	warnf("skipping %s, which cannot be switched here (%v); the other tools are applied", tool, cause)
+}
+
+// withoutUnsupportedTools drops from a backup the tools unsupported as a whole,
+// so a rollback never writes their stores, and warns once per tool. A backup left
+// with no tool exits 5.
+func (app *App) withoutUnsupportedTools(ctx context.Context, meta backup.Meta) (backup.Meta, error) {
+	skipped := map[string]bool{}
+	for _, tool := range meta.Tools {
+		if err := app.toolUnsupported(ctx, tool); err != nil {
+			skipped[tool] = true
+			warnf("skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored", tool, meta.ID, err)
+		}
+	}
+	if len(skipped) == 0 {
+		return meta, nil
+	}
+	kept := meta
+	kept.Tools = nil
+	kept.ActiveBefore = map[string]string{}
+	kept.Artifacts = nil
+	for _, tool := range meta.Tools {
+		if !skipped[tool] {
+			kept.Tools = append(kept.Tools, tool)
+			if acct, ok := meta.ActiveBefore[tool]; ok {
+				kept.ActiveBefore[tool] = acct
+			}
+		}
+	}
+	for _, rec := range meta.Artifacts {
+		if !skipped[rec.Tool] {
+			kept.Artifacts = append(kept.Artifacts, rec)
+		}
+	}
+	if len(kept.Tools) == 0 {
+		return meta, errf(constants.ExitUnsupported, "no tool in backup %s can be restored; nothing to roll back", meta.ID)
+	}
+	return kept, nil
+}
+
 // refreshPlan re-resolves a plan's driver and artifact specs after a child process
 // ran, keeping the account, identity and snapshot the caller already resolved.
 //

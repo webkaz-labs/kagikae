@@ -6,6 +6,7 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +25,33 @@ import (
 // ErrUnsupported means the tool/platform combination has no auth driver;
 // callers map it to exit code 5.
 var ErrUnsupported = l10n.Errorf("unsupported")
+
+// ToolUnsupportedError marks an ErrUnsupported that concerns the tool as a whole
+// on this platform or by policy (cursor off macOS, opencode while its switching
+// is stopped), as opposed to a setting the user can change (a codex store, a
+// claude driver override). It wraps the l10n error, so the message, its
+// translation and errors.Is(err, ErrUnsupported) are those of the error it
+// wraps. A profile-wide operation drops such a tool with a warning and applies
+// the rest; an explicit single-tool command still exits 5.
+type ToolUnsupportedError struct{ cause *l10n.Error }
+
+// ToolUnsupported wraps err, built with l10n.Errorf around ErrUnsupported, as a
+// ToolUnsupportedError.
+func ToolUnsupported(err *l10n.Error) error { return &ToolUnsupportedError{err} }
+
+func (e *ToolUnsupportedError) Error() string { return e.cause.Error() }
+
+// Unwrap exposes the l10n error, so errors.Is sees ErrUnsupported through it.
+func (e *ToolUnsupportedError) Unwrap() error { return e.cause }
+
+// MessageFormat keeps the Japanese rendering of the wrapped error.
+func (e *ToolUnsupportedError) MessageFormat() (string, []any) { return e.cause.MessageFormat() }
+
+// IsToolUnsupported reports whether err is a ToolUnsupportedError.
+func IsToolUnsupported(err error) bool {
+	var target *ToolUnsupportedError
+	return errors.As(err, &target)
+}
 
 // Env is the injected view of the live environment.
 type Env struct {

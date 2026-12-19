@@ -443,6 +443,11 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 			}
 		}
 	}
+	if runMode == runModeShared && profileName != "" {
+		if targets, err = app.dropUnsupportedTargets(ctx, targets); err != nil {
+			return finish(opts, err)
+		}
+	}
 	claudeSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolClaude
 	codexSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolCodex
 	if opts.RunTerminalLocal && !codexSharedConfig {

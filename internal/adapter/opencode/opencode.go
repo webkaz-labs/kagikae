@@ -1,8 +1,11 @@
-// Package opencode implements the OpenCode adapter. Auth mode patches only
-// the /openai (ChatGPT subscription) entry of the XDG-data auth.json;
-// every other key in that file is an independent provider credential
-// (API-key territory, handled by env mode) and is preserved. See
-// docs/ADAPTERS.md.
+// Package opencode implements the OpenCode adapter. Credential switching is
+// stopped: OpenCode 2.5.1 moved its credentials from auth.json into a credential
+// table of its database, so the file patch this adapter used no longer matches
+// upstream, and the new store has not been measured. Artifacts, Detect and
+// Doctor refuse the tool as unsupported on every platform (exit 5), the shape of
+// cursor off macOS; Identity and Freshness still read what was captured earlier.
+// docs/ADAPTERS.md § OpenCode and docs/ROADMAP.md state the conditions for
+// switching again.
 package opencode
 
 import (
@@ -21,38 +24,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
-// openaiPointer selects the ChatGPT-subscription credential inside
-// auth.json. The whole file is never replaced: sibling keys are other
-// providers' credentials that must survive an account switch.
-const openaiPointer = "/openai"
-
-// EnvAuthContent carries a whole auth.json body inline and is read *before* the
-// file: `Auth.all()` returns `JSON.parse(process.env.OPENCODE_AUTH_CONTENT)` and
-// never opens auth.json when it is set (measured at 1.17.4). opencode sets it
-// itself when it spawns a workspace child, so a session can inherit one, and
-// then no switched file reaches the tool.
-const EnvAuthContent = "OPENCODE_AUTH_CONTENT"
-
-// envConflicts override the credential store kae switches.
-var envConflicts = []string{EnvAuthContent}
-
-// xdgRelativeWarning is shared by Detect and Doctor so the two cannot drift.
-//
-// opencode resolves its data home as `process.env.XDG_DATA_HOME || join(homedir(),
-// ".local","share")` with no absolute-path check (measured at 1.17.4 in the main
-// Global module and in two bundled plugins), so a relative value is joined against
-// opencode's *working directory*. kae ignores a relative value per the XDG spec
-// (paths.XDGDataHome), which is the spec-correct reading but puts the two on
-// different files — and kae's own cwd is not necessarily the tool's, so following
-// upstream verbatim would only trade a visible divergence for an invisible one.
-const xdgRelativeWarning = "XDG_DATA_HOME is relative: opencode joins it against its working directory while kae ignores it per the XDG spec, so kae switches a different auth.json than opencode reads (set an absolute path)"
-
-// xdgRelativeWarnings is the Detect/Doctor payload for a relative XDG_DATA_HOME:
-// one warning, or none. Both surfaces read it so neither can drift.
-func xdgRelativeWarnings(env adapter.Env) []l10n.Msg {
-	return adapter.RelativeEnvWarning(env, "XDG_DATA_HOME", l10n.Msgf(xdgRelativeWarning))
-}
-
 type Opencode struct{}
 
 func init() { adapter.Register(Opencode{}) }
@@ -62,55 +33,39 @@ func (Opencode) ID() string { return constants.ToolOpencode }
 func (Opencode) Binary() string { return "opencode" }
 
 // VerifiedVersion is the OpenCode release kae's behaviour assumptions were last
-// checked on (docs/VALIDATION.md "Upstream Behaviour Assumptions"). As on claude,
-// it is not evidence that every row there was re-run on it, and for opencode most
-// were not; the rows say which.
+// checked on (docs/VALIDATION.md "Upstream Behaviour Assumptions"). Switching
+// is stopped because 2.5.1 is past it and has not been re-verified.
 func (Opencode) VerifiedVersion() string { return "1.18.32" }
 
 // VerifiedOn is when those assumptions were last checked (docs/VALIDATION.md).
 func (Opencode) VerifiedOn() string { return "2026-09-29" }
 
-// authJSONPath resolves opencode's credential file, honoring XDG_DATA_HOME
-// as the live base path when already set (absolute values only, as
-// everywhere in kae).
+// authJSONPath resolves opencode's pre-2.5 credential file, honoring
+// XDG_DATA_HOME as the live base path when already set (absolute values only, as
+// everywhere in kae). Identity reads an account captured from it.
 func authJSONPath(env adapter.Env) string {
 	return filepath.Join(paths.XDGDataHome(env.Getenv, env.Home, "opencode"), "auth.json")
 }
 
-func (o Opencode) Artifacts(_ context.Context, env adapter.Env) ([]artifact.Spec, error) {
-	return []artifact.Spec{{
-		Name:    "openai_auth",
-		Kind:    constants.KindJSONPointer,
-		Target:  authJSONPath(env),
-		Pointer: openaiPointer,
-	}}, nil
+// errSwitchingStopped is the one refusal every opencode surface returns.
+func errSwitchingStopped() error {
+	return adapter.ToolUnsupported(l10n.Errorf("%w: opencode credential switching is stopped for now (OpenCode 2.5.1 keeps its credentials in a database that kae has not verified)",
+		adapter.ErrUnsupported))
 }
 
-func (o Opencode) Detect(ctx context.Context, env adapter.Env) (adapter.Info, error) {
+// Artifacts refuses on every platform, so no operation can read or write
+// opencode's credentials; nothing is declared for a store kae has not measured.
+func (Opencode) Artifacts(context.Context, adapter.Env) ([]artifact.Spec, error) {
+	return nil, errSwitchingStopped()
+}
+
+// Detect reports the refusal after noting whether the binary is installed.
+func (o Opencode) Detect(_ context.Context, env adapter.Env) (adapter.Info, error) {
 	info := adapter.Info{Tool: constants.ToolOpencode, Driver: constants.DriverOpencodeFilePatch, Warnings: []l10n.Msg{}}
 	if _, err := env.LookPath("opencode"); err == nil {
 		info.BinaryPresent = true
 	}
-	specs, err := o.Artifacts(ctx, env)
-	if err != nil {
-		return info, err
-	}
-	v, err := artifact.ReadLive(ctx, env.Keychain(), specs[0])
-	if err != nil {
-		return info, err
-	}
-	info.AuthPresent = v.Present
-	info.Warnings = append(info.Warnings, adapter.EnvConflictWarnings(env, envConflicts)...)
-	info.Warnings = append(info.Warnings, xdgRelativeWarnings(env)...)
-	if !v.Present {
-		// ReadLive cannot distinguish a missing file from a file without
-		// the openai key, and only the latter deserves an explanation.
-		if _, statErr := os.Stat(specs[0].Target); statErr == nil {
-			info.Warnings = append(info.Warnings,
-				l10n.Msgf("auth.json has no openai entry; only the ChatGPT subscription login is switched (API-key providers belong to env mode)"))
-		}
-	}
-	return info, nil
+	return info, errSwitchingStopped()
 }
 
 // Identity reads the ChatGPT-subscription login from auth.json's /openai entry
@@ -176,36 +131,9 @@ func (Opencode) Freshness(payload []byte) freshness.Info {
 	}
 }
 
-func (o Opencode) Doctor(ctx context.Context, env adapter.Env) []adapter.Check {
-	tool := constants.ToolOpencode
-	checks := []adapter.Check{adapter.BinaryCheck(env, tool, "opencode")}
-	info, err := o.Detect(ctx, env)
-	switch {
-	case err != nil:
-		checks = append(checks, adapter.Check{
-			Tool: tool, Code: constants.CheckAuthPresent,
-			Status: constants.StatusError, Message: l10n.Of(err),
-		})
-	case info.AuthPresent:
-		checks = append(checks, adapter.Check{
-			Tool: tool, Code: constants.CheckAuthPresent,
-			Status: constants.StatusOK, Message: l10n.Msgf("openai (ChatGPT subscription) login found in auth.json"),
-		})
-	default:
-		checks = append(checks, adapter.Check{
-			Tool: tool, Code: constants.CheckAuthPresent,
-			Status:  constants.StatusWarn,
-			Message: l10n.Msgf("no openai (ChatGPT subscription) login in auth.json; log in with `opencode auth login` first"),
-		})
-	}
-	checks = append(checks, adapter.Check{
-		Tool: tool, Code: constants.CheckDriver,
-		Status: constants.StatusOK, Message: l10n.Msgf("driver: %s", constants.DriverOpencodeFilePatch),
-	})
-	checks = append(checks, adapter.EnvConflictChecks(env, tool, envConflicts)...)
-	checks = append(checks, adapter.EnvConflictChecksFrom(tool, xdgRelativeWarnings(env))...)
-	if check, ok := adapter.FileModeCheck(env, tool, authJSONPath(env)); ok {
-		checks = append(checks, check)
-	}
-	return checks
+func (o Opencode) Doctor(_ context.Context, _ adapter.Env) []adapter.Check {
+	return []adapter.Check{{
+		Tool: constants.ToolOpencode, Code: constants.CheckUnsupported,
+		Status: constants.StatusError, Message: l10n.Of(errSwitchingStopped()),
+	}}
 }

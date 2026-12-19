@@ -161,26 +161,9 @@ func TestAdapterChecksAndWarningsRenderInJapanese(t *testing.T) {
 	})
 
 	t.Run("opencode", func(t *testing.T) {
-		env := testEnv(t, "linux", nil)
-		ja, en := renderedChecks(t, opencodeAdapter, env)
+		ja, en := renderedChecks(t, opencodeAdapter, testEnv(t, "linux", nil))
 		wantTranslated(t, ja, en)
-		wantAll(t, ja, "auth.json に openai（ChatGPT サブスクリプション）のログインがありません。先に opencode auth login でログインしてください。")
-
-		auth := filepath.Join(env.Home, ".local", "share", "opencode", "auth.json")
-		write(t, auth, `{"anthropic":{"type":"api","key":"x"}}`)
-		ja, en = renderedWarnings(t, opencodeAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "auth.json に openai の項目がありません。")
-
-		write(t, auth, `{"openai":{"type":"oauth","access":"a","refresh":"r","expires":1}}`)
-		ja, en = renderedChecks(t, opencodeAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "auth.json に openai（ChatGPT サブスクリプション）のログインがあります。")
-
-		rel := testEnv(t, "linux", map[string]string{"XDG_DATA_HOME": "rel"})
-		ja, en = renderedWarnings(t, opencodeAdapter, rel)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "XDG_DATA_HOME が相対パスです。")
+		wantAll(t, ja, "opencode の認証情報の切替は当面停止しています")
 	})
 
 	t.Run("cursor", func(t *testing.T) {

@@ -66,8 +66,8 @@ func driver(env adapter.Env) (string, error) {
 	if env.GOOS == "darwin" {
 		return constants.DriverCursorKeychain, nil
 	}
-	return "", l10n.Errorf("%w: cursor auth switching is not supported on %s yet (credential switching is verified on macOS only)",
-		adapter.ErrUnsupported, env.GOOS)
+	return "", adapter.ToolUnsupported(l10n.Errorf("%w: cursor auth switching is not supported on %s yet (credential switching is verified on macOS only)",
+		adapter.ErrUnsupported, env.GOOS))
 }
 
 // Artifacts returns the access token first, then the refresh token, then the API

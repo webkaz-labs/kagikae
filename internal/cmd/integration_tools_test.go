@@ -1,6 +1,6 @@
 package cmd
 
-// Per-tool capture and switch round trips (codex, agy, opencode).
+// Per-tool capture and switch round trips (codex, agy).
 
 import (
 	"context"
@@ -257,38 +257,5 @@ func TestAgyCaptureSwitchFileSnapshot(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if got := readFile(t, credPath); got != "opaque-main-blob" {
 		t.Fatalf("agy credential not switched: %s", got)
-	}
-}
-
-func TestOpencodeCaptureSwitchPreservesSiblingProviders(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-	authPath := filepath.Join(app.Env.Home, ".local", "share", "opencode", "auth.json")
-
-	// without an openai entry, capture reports missing auth (sibling
-	// API-key providers do not count as a subscription login)
-	writeFile(t, authPath, `{"openrouter":{"type":"api","key":"sk-other"}}`)
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "opencode", "main") })
-	mustExit(t, constants.ExitAuthMissing, code, out)
-
-	writeFile(t, authPath,
-		`{"openai":{"type":"oauth","refresh":"r-main","access":"a-main"},"openrouter":{"type":"api","key":"sk-other"}}`)
-	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "opencode", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-
-	writeFile(t, authPath,
-		`{"openai":{"type":"oauth","refresh":"r-side","access":"a-side"},"openrouter":{"type":"api","key":"sk-other"}}`)
-	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "opencode", "side") })
-	mustExit(t, constants.ExitOK, code, out)
-
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "opencode", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	got := readFile(t, authPath)
-	if !strings.Contains(got, `"r-main"`) || strings.Contains(got, `"r-side"`) {
-		t.Fatalf("openai entry not switched: %s", got)
-	}
-	if !strings.Contains(got, `"sk-other"`) {
-		t.Fatalf("sibling provider key must survive the switch: %s", got)
 	}
 }

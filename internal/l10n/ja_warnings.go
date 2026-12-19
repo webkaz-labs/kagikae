@@ -4,6 +4,9 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
+	// ops.go: a tool left out of a profile-wide operation.
+	"skipping %s, which cannot be switched here (%v); the other tools are applied":               "%s はここでは切り替えられないため除外します（%v）。ほかのツールは適用します。",
+	"skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored": "バックアップ %[2]s の %[1]s はここでは復元できないため除外します（%[3]v）。ほかのツールは復元します。",
 	// switch_target_store.go.
 	// claude_credential_source.go.
 	"kae could not update its record of the managed Claude login %s uses: %v":                                                                              "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v",

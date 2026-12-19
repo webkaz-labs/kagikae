@@ -412,8 +412,8 @@ target's account store).
 
 ## Checking the switch target's account store
 
-**A switch to claude account T, and `kae run -s` of T, read T's own credential store
-before they act and file a later login of T into T's snapshot; neither stops on it.**
+**On macOS a switch to claude account T, and `kae run -s` of T, read T's own credential
+store before they act and file a later login of T into T's snapshot; neither stops on it.**
 Every directory bound to T and T's isolated homes read that store, and Claude
 refreshes it in place, so it can overtake the snapshot at any time. The harvest keeps
 the snapshot current for recovery.
@@ -433,11 +433,13 @@ it. Filing its later login into the snapshot is safe on macOS for another reason
 switch nor `kae run -s` applies a claude snapshot to the global login there, so the
 snapshot holding the store's login puts no second live copy anywhere.
 
-Elsewhere, Linux included, kae cannot enroll a managed login, so a claude switch and
-`kae run -s` copy T's snapshot into the global login as every other tool's do
-([CLI.md](CLI.md) § kae use Semantics). The harvest still runs first and stops nothing,
-so after a harvest the global login and T's store hold one login, and the first of them
-to refresh signs the other out.
+**Elsewhere a claude switch and `kae run -s` neither read nor harvest T's store.**
+Off macOS, Linux included, kae cannot enroll a managed login, so they copy T's snapshot
+into the global login as every other tool's do ([CLI.md](CLI.md) § kae use Semantics).
+They copy it as it is: filing the store's later login into the snapshot first would
+put that one login in the global login and the store, and the first of them to refresh
+would sign the other out. The snapshot stays the copy kae v0.25.0 applied, and the
+store's readers keep their own login.
 
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers

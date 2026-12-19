@@ -232,7 +232,8 @@
   login, so on Linux and other platforms `kae use claude`, its `--dry-run` and
   a claude `kae run -s` or profile switch or run keep copying the saved login
   (`claude-file-patch`) as in v0.25.0, need no managed login and write no
-  settings reference.
+  settings reference. There they copy the snapshot as it is and do not read
+  or harvest the account's credential store.
 
 - `kae ls account --json` and `kae quota watch` rows add
   `user_settings_reference: true` for the claude account whose managed login the

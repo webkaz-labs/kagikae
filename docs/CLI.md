@@ -378,12 +378,13 @@ matches.
   switch target's own live login owns the conditions. `--dry-run` does not simulate
   it, so a dry-run can show a stale-snapshot warning the real switch would not.
 
-  **The target's account store.** Before its backup, a claude switch reads the target
-  account's own credential store, which the account's bound directories and isolated
-  homes read and refresh. When that store holds a later login of the account than its
-  snapshot, the switch saves it into the snapshot and goes on. On macOS it copies no
-  login, so the store and the global login never hold one login between them;
-  elsewhere it then copies that login. `--dry-run` reads
+  **The target's account store.** On macOS, before its backup, a claude switch reads the
+  target account's own credential store, which the account's bound directories and
+  isolated homes read and refresh. When that store holds a later login of the account
+  than its snapshot, the switch saves it into the snapshot and goes on: it copies no
+  login, so the store and the global login never hold one login between them. Elsewhere
+  the switch copies the snapshot and neither reads nor saves the store, so
+  `results[].account_store` is absent there. `--dry-run` reads
   the store and saves nothing; `results[].account_store` reports what the check found.
   `kae run -s` reads the store the same way and goes on (§ kae run Semantics).
   The credential's recorded owner must also match the snapshot's before

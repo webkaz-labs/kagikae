@@ -306,3 +306,81 @@ func TestUseSharedTeardownChecksWhatTheIsolatedHomeRefreshed(t *testing.T) {
 		t.Errorf("the saved login must not be copied to the global login: %s", got)
 	}
 }
+
+// Where kae cannot enroll a managed login a claude switch, a profile switch and run -s
+// copy the snapshot as it is, as kae v0.25.0 did: they neither read nor harvest the
+// account's credential store, so the global login and the store never hold one login.
+func TestCopyingClaudeRoutesLeaveTheAccountStoreUnharvested(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(ctx context.Context, app *App, opts commonOpts) int
+		// child is whether the command starts a child.
+		child bool
+		// live is the token the global login holds after the command.
+		live string
+	}{
+		{
+			name: "use",
+			run: func(ctx context.Context, app *App, opts commonOpts) int {
+				return runSwitch(ctx, app, opts, constants.ToolClaude, "main")
+			},
+			live: mainToken,
+		},
+		{
+			name: "use --auto with a profile",
+			run: func(ctx context.Context, app *App, opts commonOpts) int {
+				app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "main"}}
+				return runUseAuto(ctx, app, opts, "main", false)
+			},
+			live: mainToken,
+		},
+		{
+			name: "run -s",
+			run: func(ctx context.Context, app *App, opts commonOpts) int {
+				return runRun(ctx, app, opts, runModeShared, constants.ToolClaude, "main", []string{"claude"})
+			},
+			child: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAccountStoreFixture(t)
+			useProductionClaudeManagedLoginPlatforms(t)
+			if f.app.claudeManagedLoginPlatform() {
+				t.Fatal("the fixture must run on a platform without managed logins")
+			}
+			before := f.live(t)
+			writeFile(t, f.storeFile, claudeOAuthPayload(storeRefreshedToken, f.now.Add(8*time.Hour)))
+			started := false
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				started = true
+				if got := f.live(t); !strings.Contains(got, mainToken) {
+					t.Errorf("the child must run on main's saved login: %s", got)
+				}
+				return 0, nil
+			})
+			code, out, stderr := captureBoth(t, func() int {
+				return tc.run(context.Background(), f.app, commonOpts{Format: formatJSON})
+			})
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			if started != tc.child {
+				t.Errorf("the child started: %v, want %v", started, tc.child)
+			}
+			if strings.Contains(out, "account_store") {
+				t.Errorf("a copying route reports the account store: %s", out)
+			}
+			if got := f.snapshot(t); !strings.Contains(got, mainToken) || strings.Contains(got, storeRefreshedToken) {
+				t.Errorf("the store's later login was harvested into main's snapshot: %s", got)
+			}
+			got := f.live(t)
+			if strings.Contains(got, storeRefreshedToken) {
+				t.Errorf("the global login holds the store's login: %s", got)
+			}
+			if tc.live != "" && !strings.Contains(got, tc.live) {
+				t.Errorf("the global login %s, want %s", got, tc.live)
+			}
+			if tc.live == "" && (!strings.Contains(got, sideToken) || strings.Contains(got, mainToken)) {
+				t.Errorf("run -s did not put side's global login back: %s, was %s", got, before)
+			}
+		})
+	}
+}

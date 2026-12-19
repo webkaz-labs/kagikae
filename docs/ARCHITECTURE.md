@@ -418,11 +418,12 @@ artifact specs; it also
 annotates a stale switch target (snapshot past `expiresAt` with no refresh
 token) with a warning, the same `internal/freshness` predicate `doctor` uses.
 
-Between steps 3 and 4, a claude switch checks the target account's own credential
+Between steps 3 and 4, a claude switch on macOS checks the target account's own credential
 store ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's
 account store): a later login there is harvested into the target's snapshot.
 `--dry-run` runs the same check without the harvest. `kae run -s` runs it between
-taking its locks and its backup. Neither stops on a later login.
+taking its locks and its backup. Neither stops on a later login. Elsewhere neither
+checks the store, since both copy the snapshot.
 
 On macOS a claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics);
 elsewhere it copies its snapshot as any other plan does. After

@@ -21,8 +21,9 @@
   `chatgpt_account_switching` feature, with exit `10` (`unsafe_refused`) before a
   backup or a write. They check the saved login they would apply, the live login they
   would replace and, for a bind, the store they would write; a profile that holds such
-  a codex fails whole with nothing written for a switch; a refused profile bind may
-  already have written the tools before it. `kae run --shared-config` refuses a saved
+  a codex fails whole with nothing written for a switch, and removing a store that
+  holds one is refused too; a refused profile bind may already have written the tools
+  before it. `kae run --shared-config` refuses a saved
   login that holds one too. The remedy depends on the side: log in
   again for a saved login, sign out in Codex for the live one (which revokes every
   saved login), sign out inside the store for a bound store

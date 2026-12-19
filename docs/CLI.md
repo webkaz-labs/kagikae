@@ -340,7 +340,11 @@ matches.
   is not refused. The refusal comes after the wait for Codex turns, as the refusals of
   a saved login do. `kae run --shared-config` refuses a saved login that holds one,
   with exit `10`; it does not refuse the private home's own login, which kae does
-  not move.
+  not move. Removing a bound or isolated store's login refuses a store that holds
+  one before deleting, with the store remedy below. The removals (`kae unpin --purge`,
+  a re-bind) never delete codex's store today, because `kae unpin` keeps a file
+  store and codex's keychain item is not bound to a directory, and `kae account remove`
+  removes no store; the refusal is the boundary for a store they would delete.
 
   The remedy depends on the side that holds the login. A saved login is replaced by
   logging in again: `kae add codex <account>`. A live login needs a sign-out in Codex,

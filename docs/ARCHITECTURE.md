@@ -327,7 +327,8 @@ Adapters may implement optional capability interfaces, type-asserted by `cmd`
   `other_sessions`). `cmd` asks it at the storage boundaries, not per command:
   applying a snapshot to the live login (`snapshotValues` for the saved payload,
   `preflightOtherLogins` for the live one it replaces), writing a bound or isolated
-  store (`refuseStoreOtherLogins` in `materializeDirCredential`), the shared-config
+  store (`refuseStoreOtherLogins` in `materializeDirCredential`), removing one
+  (`removeDirCredential`), the shared-config
   copy (`checkCodexSharedAuth`), storing a snapshot (`persistSnapshot`, which fails
   closed beneath the capture and recapture checks) and harvesting into one
   (`fileHarvest`). Restoring a recorded copy is excluded. The payload's contents

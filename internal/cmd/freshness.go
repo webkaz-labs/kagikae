@@ -1121,6 +1121,10 @@ func globalLoginRemedy(tool, accountName string, route loginRoute) message {
 		// guidance).
 		return claudeManagedReloginGuide(accountName, route.moveOrdinary)
 	}
+	if tool == constants.ToolOpencode {
+		// Its switching is stopped: no kae command logs it in or restores it.
+		return msgf("opencode switching is stopped, so kae cannot log account %s in again (docs/ADAPTERS.md § OpenCode)", accountName)
+	}
 	if loginCommand(tool) != nil {
 		return msgf("confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s",
 			accountName, accountLoginRemedy(tool, accountName, route))

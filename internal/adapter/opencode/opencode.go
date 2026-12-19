@@ -1,9 +1,10 @@
 // Package opencode implements the OpenCode adapter. OpenCode keeps its
 // credentials in a database table that kae has not measured, so the adapter
 // declares no artifact and refuses the tool as unsupported on every platform
-// (exit 5, the shape of cursor off macOS). Identity and Freshness read accounts
-// captured earlier. docs/ADAPTERS.md § OpenCode and docs/ROADMAP.md state the
-// conditions for switching.
+// (exit 5, the shape of cursor off macOS). Identity still reads the live
+// auth.json read-only, and Freshness reads accounts captured earlier.
+// docs/ADAPTERS.md § OpenCode and docs/ROADMAP.md state the conditions for
+// switching.
 package opencode
 
 import (
@@ -30,22 +31,23 @@ func (Opencode) ID() string { return constants.ToolOpencode }
 
 func (Opencode) Binary() string { return "opencode" }
 
-// VerifiedVersion is the OpenCode release kae's behaviour assumptions were last
-// checked on (docs/VALIDATION.md "Upstream Behaviour Assumptions").
+// VerifiedVersion is the last OpenCode release kae's behaviour assumptions were
+// checked on before switching stopped (docs/VALIDATION.md "Upstream Behaviour
+// Assumptions").
 func (Opencode) VerifiedVersion() string { return "1.18.32" }
 
 // VerifiedOn is when those assumptions were last checked (docs/VALIDATION.md).
 func (Opencode) VerifiedOn() string { return "2026-09-29" }
 
-// authJSONPath resolves the auth.json that Identity reads from an account
-// captured earlier, honoring an absolute XDG_DATA_HOME.
+// authJSONPath resolves the live auth.json Identity reads, honoring an absolute
+// XDG_DATA_HOME.
 func authJSONPath(env adapter.Env) string {
 	return filepath.Join(paths.XDGDataHome(env.Getenv, env.Home, "opencode"), "auth.json")
 }
 
 // errSwitchingStopped is the one refusal every opencode surface returns.
 func errSwitchingStopped() error {
-	return l10n.Errorf("%w: opencode credential switching is stopped for now (OpenCode 2.5.1 keeps its credentials in a database that kae has not verified)",
+	return l10n.Errorf("%w: opencode credential switching is stopped for now (OpenCode keeps its credentials in a database that kae has not verified)",
 		adapter.ErrUnsupported)
 }
 
@@ -68,7 +70,7 @@ func (Opencode) Detect(_ context.Context, env adapter.Env) (adapter.Info, error)
 }
 
 // Identity reads the ChatGPT-subscription login from auth.json's /openai entry
-// to name an account captured from it. It prefers the
+// when a caller asks for an identity before reaching the refusal. It prefers the
 // human-readable email in the access token's OpenAI profile claim and falls
 // back to the opaque `accountId` (a UUID) only when the token carries no email.
 // Only the openai entry is consulted — API-key providers belong to env mode.

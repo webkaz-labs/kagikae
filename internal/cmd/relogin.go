@@ -284,7 +284,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	}
 	// A tool refused as a whole has no login to repeat, and the not-active hints
 	// below would point at `kae add`, which refuses it too.
-	if err := app.refusedTools([]string{explicitTool})[explicitTool]; err != nil {
+	if err := app.refusedTool(explicitTool); err != nil {
 		return finish(opts, err)
 	}
 	// Unlike unpin, every step here needs the absolute path: the pin id names the

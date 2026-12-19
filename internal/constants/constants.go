@@ -172,12 +172,14 @@ const DriverValueFile = "file"
 
 // Driver identifiers.
 const (
-	DriverClaudeFilePatch      = "claude-file-patch"
-	DriverClaudeKeychainPatch  = "claude-keychain-patch"
-	DriverCodexAuthJSON        = "codex-auth-json"
-	DriverCodexKeyring         = "codex-keyring"
-	DriverAgyFileSnapshot      = "agy-file-snapshot"
-	DriverAgyKeychain          = "agy-keychain"
+	DriverClaudeFilePatch     = "claude-file-patch"
+	DriverClaudeKeychainPatch = "claude-keychain-patch"
+	DriverCodexAuthJSON       = "codex-auth-json"
+	DriverCodexKeyring        = "codex-keyring"
+	DriverAgyFileSnapshot     = "agy-file-snapshot"
+	DriverAgyKeychain         = "agy-keychain"
+	// DriverOpencodeFilePatch is only read from accounts captured before opencode
+	// switching stopped; no adapter reports it now (docs/DATA-MODEL.md).
 	DriverOpencodeFilePatch    = "opencode-file-patch"
 	DriverCursorKeychain       = "cursor-keychain"
 	DriverCopilotConfigPointer = "copilot-config-pointer"

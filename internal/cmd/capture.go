@@ -55,6 +55,11 @@ func buildCapture(ctx context.Context, app *App, opts commonOpts, tool, explicit
 	if err := app.requireConfig(); err != nil {
 		return nil, err
 	}
+	// Before the name is resolved: resolving it reads the tool's live login, and a
+	// refused tool has no login kae reads or names.
+	if err := app.refusedTool(tool); err != nil {
+		return nil, err
+	}
 	// Coalesce the `security` reads of one tool's keychain service: identity
 	// detection and the snapshot read both read the same item (codex keyring),
 	// so without a cache --no-login capture would invoke `security` twice. The

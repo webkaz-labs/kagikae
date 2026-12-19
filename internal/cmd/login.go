@@ -30,8 +30,6 @@ func loginCommand(tool string) []string {
 		return []string{"claude", "/login"}
 	case constants.ToolCodex:
 		return []string{"codex", "login"}
-	case constants.ToolOpencode:
-		return []string{"opencode", "auth", "login"}
 	case constants.ToolCursor:
 		return []string{"cursor-agent", "login"}
 	case constants.ToolCopilot:
@@ -208,6 +206,9 @@ func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRe
 func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest) (code int, before credentialReader, result message) {
 	tool, explicitName, restore := req.tool, req.explicitName, req.restore
 	if err := app.requireConfig(); err != nil {
+		return finish(opts, err), nil, message{}
+	}
+	if err := app.refusedTool(tool); err != nil {
 		return finish(opts, err), nil, message{}
 	}
 	command := loginCommand(tool)

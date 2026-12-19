@@ -880,14 +880,12 @@ func (app *App) resolveTargets(form oneToolForm, target, name string) ([]runTarg
 			return nil, "", errf(constants.ExitNotFound, "profile %q maps no enabled tools", name)
 		}
 		if form.dropRefused {
-			refused := app.refusedTools(runTargetTools(targets))
+			refused := app.refusedTools(runTargetTools(targets), func(tool string, cause error) {
+				warnf("skipping %s, which cannot be switched here (%v); the other tools are applied. To silence this, run: kae profile unset %s %s (or set enabled = false under [tools.%s])",
+					tool, cause, name, tool, tool)
+			})
 			if len(refused) > 0 {
 				targets = slices.DeleteFunc(targets, func(t runTarget) bool { return refused[t.Tool] != nil })
-				for _, tool := range constants.Tools {
-					if err := refused[tool]; err != nil {
-						warnf("skipping %s, which cannot be switched here (%v); the other tools are applied", tool, err)
-					}
-				}
 				if len(targets) == 0 {
 					return nil, "", errf(constants.ExitUnsupported, "no tool in this profile can be switched; nothing to apply")
 				}

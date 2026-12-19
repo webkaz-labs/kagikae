@@ -5,8 +5,9 @@ package l10n
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
 	// ops.go: a tool left out of a profile-wide operation.
-	"skipping %s, which cannot be switched here (%v); the other tools are applied":               "%s はここでは切り替えられないため除外します（%v）。ほかのツールは適用します。",
-	"skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored": "バックアップ %[2]s の %[1]s はここでは復元できないため除外します（%[3]v）。ほかのツールは復元します。",
+	"skipping %s, which cannot be switched here (%v); the other tools are applied. To silence this, run: kae profile unset %s %s (or set enabled = false under [tools.%s])": "%[1]s はここでは切り替えられないため除外します（%[2]v）。ほかのツールは適用します。この警告を止めるには kae profile unset %[3]s %[4]s を実行してください（または [tools.%[5]s] に enabled = false を設定します）。",
+	"opencode switching is stopped, so kae cannot log account %s in again (docs/ADAPTERS.md § OpenCode)":                                                                    "opencode の切替は停止中のため、kae はアカウント %s にログインし直せません（docs/ADAPTERS.md の OpenCode を参照）",
+	"skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored":                                                                            "バックアップ %[2]s の %[1]s はここでは復元できないため除外します（%[3]v）。ほかのツールは復元します。",
 	// switch_target_store.go.
 	// claude_credential_source.go.
 	"kae could not update its record of the managed Claude login %s uses: %v":                                                                              "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v",

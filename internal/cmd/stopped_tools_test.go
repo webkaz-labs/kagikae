@@ -6,7 +6,9 @@ package cmd
 // touches its files. A tool unsupported only by a setting still fails a profile.
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,8 +30,7 @@ type refusedTool struct {
 }
 
 func refusedToolFor(tool, home string) refusedTool {
-	switch tool {
-	case constants.ToolCursor: // refused off macOS: the test App's GOOS is linux
+	if tool == constants.ToolCursor { // refused off macOS: the test App's GOOS is linux
 		return refusedTool{
 			tool: tool, path: filepath.Join(home, ".config", "cursor", "auth.json"),
 			content: `{"accessToken":"a-live"}`,
@@ -38,16 +39,15 @@ func refusedToolFor(tool, home string) refusedTool {
 				Target: "cursor-access-token", KeychainAccount: "cursor-user",
 			},
 		}
-	default:
-		path := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-		return refusedTool{
-			tool: tool, path: path,
-			content: `{"openai":{"type":"oauth","refresh":"r-live","access":"a-live"}}`,
-			record: backup.ArtifactRecord{
-				Tool: tool, Name: "openai_auth", Kind: constants.KindJSONPointer,
-				Target: path, Pointer: "/openai",
-			},
-		}
+	}
+	path := filepath.Join(home, ".local", "share", "opencode", "auth.json")
+	return refusedTool{
+		tool: tool, path: path,
+		content: `{"openai":{"type":"oauth","refresh":"r-live","access":"a-live"}}`,
+		record: backup.ArtifactRecord{
+			Tool: tool, Name: "openai_auth", Kind: constants.KindJSONPointer,
+			Target: path, Pointer: "/openai",
+		},
 	}
 }
 
@@ -123,7 +123,7 @@ func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
 
 	cases := []struct {
 		name string
-		tool string
+		tool string // the refused tool; opencode when empty
 		env  map[string]string
 		// config seeds a codex or claude setting that makes a tool unsupported by
 		// a setting rather than as a whole.
@@ -134,32 +134,53 @@ func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
 		wantSkip  bool // one "skipping <tool>" warning
 		agySwitch bool // agy ends on main's blob
 	}{
-		{name: "opencode use profile", tool: "opencode", run: useProfile("main"), wantSkip: true, agySwitch: true},
-		{name: "opencode bare use", tool: "opencode", run: bareUse, wantSkip: true, agySwitch: true},
-		{name: "opencode use --auto", tool: "opencode", run: autoUse, wantSkip: true, agySwitch: true},
-		{name: "opencode run -s profile", tool: "opencode", run: runShared("all", "main"), wantSkip: true},
-		{name: "opencode use profile of only opencode", tool: "opencode", run: useProfile("only"), wantSkip: true, wantExit: constants.ExitUnsupported},
-		{name: "opencode run -s profile of only opencode", tool: "opencode", run: runShared("all", "only"), wantSkip: true, wantExit: constants.ExitUnsupported},
+		{name: "opencode use profile", run: useProfile("main"), wantSkip: true, agySwitch: true},
+		{name: "opencode bare use", run: bareUse, wantSkip: true, agySwitch: true},
+		{name: "opencode use --auto", run: autoUse, wantSkip: true, agySwitch: true},
+		{name: "opencode run -s profile", run: runShared("all", "main"), wantSkip: true},
+		{name: "opencode use profile of only opencode", run: useProfile("only"), wantSkip: true, wantExit: constants.ExitUnsupported},
+		{name: "opencode run -s profile of only opencode", run: runShared("all", "only"), wantSkip: true, wantExit: constants.ExitUnsupported},
 		{
-			name: "opencode use tool", tool: "opencode", wantExit: constants.ExitUnsupported,
+			name: "opencode use tool", wantExit: constants.ExitUnsupported,
 			run: named(func(e stoppedEnv, tool string) int { return runSwitch(ctx, e.app, opts, tool, "main") }),
 		},
 		{
-			name: "opencode use -i tool", tool: "opencode", wantExit: constants.ExitUnsupported,
+			name: "opencode use -i tool", wantExit: constants.ExitUnsupported,
 			run: named(func(e stoppedEnv, tool string) int { return runUseIsolated(ctx, e.app, opts, tool, "main") }),
 		},
 		{
-			name: "opencode capture", tool: "opencode", wantExit: constants.ExitUnsupported,
+			name: "opencode add --no-login with a name", wantExit: constants.ExitUnsupported,
 			run: named(func(e stoppedEnv, tool string) int { return runCapture(ctx, e.app, opts, tool, "main") }),
 		},
-		{name: "opencode run -s tool", tool: "opencode", wantExit: constants.ExitUnsupported, run: runShared("opencode", "main")},
+		{name: "opencode run -s tool", wantExit: constants.ExitUnsupported, run: runShared("opencode", "main")},
 		{
-			name: "opencode relogin", tool: "opencode", wantExit: constants.ExitUnsupported,
+			name: "opencode add --no-login without a name", wantExit: constants.ExitUnsupported,
+			run: func(_ *testing.T, e stoppedEnv) int { return runCapture(ctx, e.app, opts, e.refused.tool, "") },
+		},
+		{
+			name: "opencode add with a login", wantExit: constants.ExitUnsupported,
+			run: func(_ *testing.T, e stoppedEnv) int { return runLogin(ctx, e.app, opts, e.refused.tool, "main", false) },
+		},
+		{
+			name: "cursor add --no-login without a name", tool: "cursor", wantExit: constants.ExitUnsupported,
+			run: func(_ *testing.T, e stoppedEnv) int { return runCapture(ctx, e.app, opts, e.refused.tool, "") },
+		},
+		{
+			// enabled = false is how a profile stops resolving a tool: no warning.
+			name: "opencode disabled in the config is not resolved", agySwitch: true,
+			setup: func(_ *testing.T, e stoppedEnv) {
+				off := false
+				e.app.Config.Tools[constants.ToolOpencode] = config.Tool{Enabled: &off}
+			},
+			run: useProfile("main"),
+		},
+		{
+			name: "opencode relogin", wantExit: constants.ExitUnsupported,
 			run: named(func(e stoppedEnv, tool string) int { return runRelogin(ctx, e.app, opts, tool) }),
 		},
 		// kae pin never binds a tier-2 or refused tool, so it skips opencode on its own.
 		{
-			name: "opencode pin profile", tool: "opencode", wantExit: constants.ExitOK,
+			name: "opencode pin profile", wantExit: constants.ExitOK,
 			run: func(t *testing.T, e stoppedEnv) int {
 				t.Chdir(t.TempDir())
 				return runPin(ctx, e.app, opts, "main", "shared", false)
@@ -173,7 +194,7 @@ func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
 		// Unsupported by a setting, not as a whole: the profile still fails with
 		// exit 5 and writes nothing.
 		{
-			name: "codex ephemeral store fails the profile", tool: "opencode", wantExit: constants.ExitUnsupported,
+			name: "codex ephemeral store fails the profile", wantExit: constants.ExitUnsupported,
 			setup: func(t *testing.T, e stoppedEnv) {
 				seedCodex(t, e.app, "codex-main-token")
 				code, out := captureStdout(t, func() int { return runCapture(ctx, e.app, opts, constants.ToolCodex, "main") })
@@ -184,7 +205,7 @@ func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
 			run: useProfile("main"),
 		},
 		{
-			name: "invalid claude driver fails the profile", tool: "opencode", wantExit: constants.ExitUnsupported,
+			name: "invalid claude driver fails the profile", wantExit: constants.ExitUnsupported,
 			env: map[string]string{constants.EnvKaeClaudeDriver: "bogus"},
 			setup: func(t *testing.T, e stoppedEnv) {
 				e.app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolAgy: "main", constants.ToolClaude: "main"}}
@@ -194,7 +215,8 @@ func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			e := newStoppedEnv(t, tc.tool, tc.env)
+			tool := cmp.Or(tc.tool, constants.ToolOpencode)
+			e := newStoppedEnv(t, tool, tc.env)
 			if tc.setup != nil {
 				tc.setup(t, e)
 			}
@@ -202,8 +224,15 @@ func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
 			if code != tc.wantExit {
 				t.Fatalf("exit %d, want %d: %s", code, tc.wantExit, stderr)
 			}
-			if n := strings.Count(stderr, "skipping "+tc.tool); (n == 1) != tc.wantSkip || n > 1 {
-				t.Fatalf("skip warnings for %s = %d, want skip=%v: %s", tc.tool, n, tc.wantSkip, stderr)
+			wantWarnings := 0
+			if tc.wantSkip {
+				wantWarnings = 1
+			}
+			if n := strings.Count(stderr, "skipping "+tool); n != wantWarnings {
+				t.Fatalf("skip warnings for %s = %d, want %d: %s", tool, n, wantWarnings, stderr)
+			}
+			if tc.wantSkip && !strings.Contains(stderr, "kae profile unset ") {
+				t.Fatalf("the warning must name how to silence it: %s", stderr)
 			}
 			wantAgy := "opaque-side-blob"
 			if tc.agySwitch {
@@ -213,7 +242,7 @@ func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
 				t.Fatalf("agy holds %q, want %q", got, wantAgy)
 			}
 			if got := readFile(t, e.refused.path); got != e.refused.content {
-				t.Fatalf("%s's file changed: %s", tc.tool, got)
+				t.Fatalf("%s's file changed: %s", tool, got)
 			}
 		})
 	}
@@ -264,18 +293,23 @@ func (c *countingProc) Run(context.Context, proc.Request) proc.Result {
 	return proc.Result{Code: 44}
 }
 
-// Dropping a refused tool asks the adapter, not Artifacts (which can start a
-// program such as the keychain lookup on macOS).
+// Dropping a refused tool asks the adapter, not Artifacts. On macOS codex's
+// Artifacts looks its credential store up through `security` (store "auto"), so
+// a resolver that probed it would start a program the same profile without the
+// refused tool does not. The no-op path of `use --auto` is the measured case.
 func TestRefusedToolDropStartsNoExtraProcess(t *testing.T) {
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
-	count := func(profile config.Profile) int {
+	count := func(accounts map[string]string) int {
 		app := testApp(t, nil)
 		app.Env.GOOS = "darwin"
-		app.Config.Profiles["main"] = profile
+		writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"auto\"\n")
+		app.Config.Profiles["main"] = config.Profile{Accounts: accounts}
 		counter := &countingProc{}
 		useProc(app, counter)
-		if _, err := app.mutateState(func(st *state.State) { st.Active[constants.ToolClaude] = "main" }); err != nil {
+		if _, err := app.mutateState(func(st *state.State) {
+			st.Active[constants.ToolClaude], st.Active[constants.ToolCodex] = "main", "main"
+		}); err != nil {
 			t.Fatal(err)
 		}
 		code, _, stderr := captureBoth(t, func() int { return runUseAuto(ctx, app, opts, "main", true) })
@@ -284,14 +318,12 @@ func TestRefusedToolDropStartsNoExtraProcess(t *testing.T) {
 		}
 		return counter.calls
 	}
-	// The no-op path of `use --auto` has never started a program; resolving a
-	// refused tool must not change that.
-	for name, profile := range map[string]config.Profile{
-		"claude":          {Accounts: map[string]string{constants.ToolClaude: "main"}},
-		"claude+opencode": {Accounts: map[string]string{constants.ToolClaude: "main", constants.ToolOpencode: "main"}},
-	} {
-		if n := count(profile); n != 0 {
-			t.Fatalf("%s: the no-op path started %d programs, want 0", name, n)
-		}
+	base := map[string]string{constants.ToolClaude: "main", constants.ToolCodex: "main"}
+	with := maps.Clone(base)
+	with[constants.ToolOpencode] = "main"
+	// The no-op path starts no program at all without the refused tool, so
+	// none may start with it.
+	if without, got := count(base), count(with); without != 0 || got != 0 {
+		t.Fatalf("the no-op path started %d programs with opencode in the profile and %d without it, want 0", got, without)
 	}
 }

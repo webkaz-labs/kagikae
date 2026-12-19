@@ -165,16 +165,26 @@ func (app *App) planTool(ctx context.Context, tool, accountName string) (toolPla
 	return plan, nil
 }
 
-// refusedTools returns, for each of tools whose adapter refuses it as a whole
-// (adapter.WholeToolRefuser), that refusal. It does no IO, so the profile
-// resolvers and the rollback ask it without starting a process.
-func (app *App) refusedTools(tools []string) map[string]error {
+// refusedTool returns tool's whole-tool refusal (adapter.WholeToolRefuser), or
+// nil. It does no IO, so the profile resolvers, rollback, capture and relogin ask
+// it before anything else starts.
+func (app *App) refusedTool(tool string) error {
+	ad, err := adapter.ForTool(tool)
+	if err != nil {
+		return nil
+	}
+	return adapter.WholeToolRefusal(ad, app.Env)
+}
+
+// refusedTools returns the refusal of each of tools that has one, calling warn
+// once per refused tool in the order given (the caller's canonical order), before
+// anything is written.
+func (app *App) refusedTools(tools []string, warn func(tool string, cause error)) map[string]error {
 	refused := map[string]error{}
 	for _, tool := range tools {
-		if ad, err := adapter.ForTool(tool); err == nil {
-			if err := adapter.WholeToolRefusal(ad, app.Env); err != nil {
-				refused[tool] = err
-			}
+		if err := app.refusedTool(tool); err != nil {
+			refused[tool] = err
+			warn(tool, err)
 		}
 	}
 	return refused
@@ -184,14 +194,11 @@ func (app *App) refusedTools(tools []string) map[string]error {
 // rollback never writes their stores, and warns once per tool. A backup left
 // with no tool exits 5.
 func (app *App) backupWithoutRefused(meta backup.Meta) (backup.Meta, error) {
-	refused := app.refusedTools(meta.Tools)
+	refused := app.refusedTools(meta.Tools, func(tool string, cause error) {
+		warnf("skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored", tool, meta.ID, cause)
+	})
 	if len(refused) == 0 {
 		return meta, nil
-	}
-	for _, tool := range meta.Tools {
-		if err := refused[tool]; err != nil {
-			warnf("skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored", tool, meta.ID, err)
-		}
 	}
 	kept := meta.WithoutTools(func(tool string) bool { return refused[tool] != nil })
 	if len(kept.Tools) == 0 {

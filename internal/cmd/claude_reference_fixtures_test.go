@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -39,6 +40,33 @@ func captureClaudeManaged(t *testing.T, app *App, account, token string, expires
 	enrollClaudeManagedLogin(t, app, account)
 }
 
+// assumeClaudeManagedLogins makes app's platform, for the rest of t, one where kae
+// enrolls managed Claude logins, as on macOS: a test App reports linux (testApp), and
+// a managed login exists only where kae can enroll one (claudeManagedLoginPlatform).
+func assumeClaudeManagedLogins(t *testing.T, app *App) {
+	t.Helper()
+	if app.claudeManagedLoginPlatform() {
+		return
+	}
+	previous := claudeManagedLoginPlatforms
+	t.Cleanup(func() { claudeManagedLoginPlatforms = previous })
+	claudeManagedLoginPlatforms = append(slices.Clone(previous), app.Env.GOOS)
+}
+
+// productionClaudeManagedLoginPlatforms is claudeManagedLoginPlatforms as production
+// sets it, before any test assumes another platform.
+var productionClaudeManagedLoginPlatforms = slices.Clone(claudeManagedLoginPlatforms)
+
+// useProductionClaudeManagedLoginPlatforms undoes assumeClaudeManagedLogins for the
+// rest of t, for a case that checks a platform where kae enrolls no managed login
+// after a fixture that assumed one.
+func useProductionClaudeManagedLoginPlatforms(t *testing.T) {
+	t.Helper()
+	previous := claudeManagedLoginPlatforms
+	t.Cleanup(func() { claudeManagedLoginPlatforms = previous })
+	claudeManagedLoginPlatforms = productionClaudeManagedLoginPlatforms
+}
+
 // stubClaudeLoginRevision answers every probe of a managed login's item revision,
 // for the rest of t, with an item last modified at modified, or with no item when
 // modified is zero.
@@ -61,6 +89,7 @@ func stubClaudeLoginRevision(t *testing.T, modified time.Time) {
 // revisions); a fixture generation has no item.
 func prepareClaudeReferenceHome(t *testing.T, app *App) {
 	t.Helper()
+	assumeClaudeManagedLogins(t, app)
 	if err := os.MkdirAll(filepath.Dir(app.claudeUserSettingsPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}

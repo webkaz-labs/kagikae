@@ -254,8 +254,8 @@ matches.
   `state.json synced` and regenerates the isolated portion of the global mise
   fragment, preserving completion.
 
-  **Claude switches by reference.** A shared claude switch copies no login into
-  the global Keychain item `Claude Code-credentials`. It points the real home's
+  **On macOS, Claude switches by reference.** There a shared claude switch copies
+  no login into the global Keychain item `Claude Code-credentials`. It points the real home's
   user settings at the selected generation of the target account's
   [managed login](ADAPTERS.md#managed-login-source)
   ([ADAPTERS.md](ADAPTERS.md#user-settings-reference) § User settings reference)
@@ -291,6 +291,18 @@ matches.
   `kae use -i` does, so when kae's isolation root is a symbolic link to another
   place the switch stops with exit `10` and `cannot verify the selected Claude
   login directory`, as `kae use -i` does.
+
+  **Elsewhere, Claude switches by copying the saved login.** Only the managed
+  relogin enrolls a managed login, and it runs only on macOS
+  (§ Named Claude relogin). On every other platform, Linux included, a shared
+  claude switch, its `--dry-run` and the claude target of `kae run -s` and of
+  profile switches and runs copy the snapshot as for every other tool, through
+  `claude-file-patch` ([ADAPTERS.md](ADAPTERS.md) § Claude Code): `/claudeAiOauth`
+  in `~/.claude/.credentials.json` and `/oauthAccount` in `~/.claude.json`. They
+  need no managed login, so they never stop with `managed_login_required`, and
+  they never write the user settings reference or its `real-home` record. The
+  recaptures and the stale-snapshot warning below apply to claude as to other
+  tools.
 
   **Claude recaptures only while the global item is live.** While the user
   settings name a login, a claude switch recaptures nothing from the global
@@ -369,8 +381,9 @@ matches.
   **The target's account store.** Before its backup, a claude switch reads the target
   account's own credential store, which the account's bound directories and isolated
   homes read and refresh. When that store holds a later login of the account than its
-  snapshot, the switch saves it into the snapshot and goes on: it copies no login, so
-  the store and the global login never hold one login between them. `--dry-run` reads
+  snapshot, the switch saves it into the snapshot and goes on. On macOS it copies no
+  login, so the store and the global login never hold one login between them;
+  elsewhere it then copies that login. `--dry-run` reads
   the store and saves nothing; `results[].account_store` reports what the check found.
   `kae run -s` reads the store the same way and goes on (§ kae run Semantics).
   The credential's recorded owner must also match the snapshot's before
@@ -1028,8 +1041,8 @@ redundant trailing `-- <tool>`. An explicit `-- <cmd>` still wins. A profile
 (`-P` / `all`) target or a tool with no launchable binary has no single default
 and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
 
-- `-s` (the default for profiles and other tools), **for claude**: the child alone runs
-  on the account's selected managed login, and kae changes nothing the global login or
+- `-s` (the default for profiles and other tools), **for claude** on macOS: the child
+  alone runs on the account's selected managed login, and kae changes nothing the global login or
   open conversations read: not the real user settings, the global login item or
   `~/.claude.json`. The child's `CLAUDE_CONFIG_DIR` names the directory of that
   managed login, the private configuration directory `kae run claude <account>`
@@ -1153,7 +1166,11 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the child's configuration directory, so in the login's directory it records the
   account's windows, and with the user's own `CLAUDE_CONFIG_DIR` only while that
   record names the account (§ Claude statusline input).
-- `-s` for every other tool: per-tool locks are held for the entire child run; the live
+- `-s` for every other tool, and for claude on every other platform, Linux included,
+  where kae cannot enroll a managed login (§ kae use Semantics): the claude target copies
+  its snapshot into the global login as below, the child runs on it with the claude
+  configuration variables a bound directory exported taken out, and kae puts the
+  previous login back after it. Per-tool locks are held for the entire child run; the live
   state is backed up (`reason: "run"`), the target accounts applied, and after
   the child exits kae **re-resolves each tool's credential store**, then
   **recaptures refreshed credentials into the account snapshots** and restores the
@@ -1818,7 +1835,7 @@ settings cannot be read, a `kae add claude <account>` without
 `--restore` for an account other than the active one captures the login and then
 restores the pre-login backup, identity included, instead of making the account
 active, and names `kae relogin claude <account>`, which
-enrolls the account's managed login, and `kae use claude <account>`. An empty
+enrolls the account's managed login on macOS, and `kae use claude <account>`. An empty
 value selects the global login item, so the account becomes active as usual. Under a managed-login reference kae refuses the Claude logins into the global item that the ordinary terminal no longer reads: `kae relogin claude` outside a bound directory (also the ordinary sign-in reminder's continuation), its `--scope global` form, also with `--dry-run`, `kae add --restore claude`, and `kae add claude <account>` for the active account. Each exits `10` (`unsafe_refused`) with reason `ordinary_uses_managed_login` before any backup, lock or login, naming `kae relogin claude <account>` (also as `relogin_command`). `kae add claude <account>` without `--restore` for another account still registers it through the global item. A `kae add claude` without a name whose login turns out to be the active account cannot be refused before it starts: kae captures the login, restores the pre-login backup and names `kae relogin claude <account>`. If the flow exits
 without changing the live auth state (login refused, window closed, already
 cancelled), kae refuses to capture and exits `11` (`auth_unchanged`) instead
@@ -1961,7 +1978,7 @@ verify both in the tool and its environment before login or capture.
 
 | Situation | Next step |
 |---|---|
-| Claude login expired, expiring or missing, any registered account | Run `kae relogin claude <account>`, in a bound directory as well, and approve as that account. Claude's own `/login` as kae's current account (the statusline and `kae ls` name it) also works; the kae command is recommended because it checks the account before it selects the login. While the real Claude user settings name a managed login, kae refuses the Claude logins into the global item that the ordinary terminal no longer reads ([§ kae add Semantics](#kae-add-semantics) lists them). It renews the account's managed login, which every Claude using the account reads, ordinary terminals included, and enrolls the first one. Whether the account is active does not change the command. With no credential directory entry in the real user settings (after updating from a kae that copied logins into the global item), the re-login of the active account also points ordinary terminals at the managed login it renewed (§ Named Claude relogin). After a restore (a failed switch or `kae rollback`) the entry can hold the empty value, which selects the global login: after the re-login, run `kae use claude <account>` so that they read the managed login it renewed. The messages for the active account then add that step; `relogin_command` stays the re-login. Kae names this one command in every Claude re-login message, and JSON reports that name it carry it as `relogin_command`, an argument vector (account rows, and errors such as `managed_login_required`). Where the managed relogin cannot run and the real user settings name no managed login (§ Named Claude relogin), the messages and an account row's `relogin_command` name the global login instead: `kae relogin claude` for the active account, `kae add --restore claude <account>` otherwise. A directory bound to its own store (not the managed login) renews that store with `kae relogin` without an account, or the named form with `--scope directory` (the bound-directory row below). |
+| Claude login expired, expiring or missing, any registered account | Run `kae relogin claude <account>`, in a bound directory as well, and approve as that account. Claude's own `/login` as kae's current account (the statusline and `kae ls` name it) also works; the kae command is recommended because it checks the account before it selects the login. While the real Claude user settings name a managed login, kae refuses the Claude logins into the global item that the ordinary terminal no longer reads ([§ kae add Semantics](#kae-add-semantics) lists them). It renews the account's managed login, which every Claude using the account reads, ordinary terminals included, and enrolls the first one; it enrolls one only on macOS, so only there do `kae use claude <account>` and `kae run -s` need one (§ kae use Semantics). Whether the account is active does not change the command. With no credential directory entry in the real user settings (after updating from a kae that copied logins into the global item), the re-login of the active account also points ordinary terminals at the managed login it renewed (§ Named Claude relogin). After a restore (a failed switch or `kae rollback`) the entry can hold the empty value, which selects the global login: after the re-login, run `kae use claude <account>` so that they read the managed login it renewed. The messages for the active account then add that step; `relogin_command` stays the re-login. Kae names this one command in every Claude re-login message, and JSON reports that name it carry it as `relogin_command`, an argument vector (account rows, and errors such as `managed_login_required`). Where the managed relogin cannot run and the real user settings name no managed login (§ Named Claude relogin), the messages and an account row's `relogin_command` name the global login instead: `kae relogin claude` for the active account, `kae add --restore claude <account>` otherwise. A directory bound to its own store (not the managed login) renews that store with `kae relogin` without an account, or the named form with `--scope directory` (the bound-directory row below). |
 | Other tool: global snapshot stale or expiring, account active | Confirm the account and intended global store outside a bound directory, stop other sessions using its credential, then run `kae relogin <tool>`. Select that account in the official login flow; kae captures it and keeps it live. Do not use `--restore` here: it would put the account's own older copy back, so kae refuses it. |
 | Other tool: global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
 | Snapshot, payload or recorded identity missing/invalid | Verify that the live tool is logged into the intended account in the global store before `kae add --no-login <tool> <account>`. Capture records that login; it does not renew expired authentication. If logged out, first take the login path above. |
@@ -4076,7 +4093,8 @@ Without `--scope`, the named form selects the
 account's [managed login](#claude-shared-config-relogin), which every Claude
 using the account reads, the ordinary terminal included. It does so for the
 globally selected account too and enrolls the first managed login when the
-account has none. It does so in a bound directory as well, whatever account
+account has none. It is the only command that enrolls one, so only on macOS
+does a claude switch point at a managed login (§ kae use Semantics). It does so in a bound directory as well, whatever account
 the directory binds: the directory's own store is updated only with
 `--scope directory`. This holds where the managed relogin can run: on macOS,
 without the Claude authentication overrides or system-managed settings it

@@ -424,7 +424,8 @@ account store): a later login there is harvested into the target's snapshot.
 `--dry-run` runs the same check without the harvest. `kae run -s` runs it between
 taking its locks and its backup. Neither stops on a later login.
 
-A claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics). After
+On macOS a claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics);
+elsewhere it copies its snapshot as any other plan does. After
 step 2 it takes the target account's shared native lease and resolves and checks the
 selected managed login generation, so a selection change cannot re-render the real-home
 reference between the check and the write; a refusal comes before step 4. Its

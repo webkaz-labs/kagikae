@@ -1,7 +1,8 @@
 package cmd
 
-// A claude target of kae run -s runs its child alone on the account's selected
-// managed login and changes no global login (docs/CLI.md § kae run Semantics).
+// On macOS a claude target of kae run -s runs its child alone on the account's
+// selected managed login and changes no global login (docs/CLI.md § kae run
+// Semantics). Elsewhere it copies the snapshot in as every other tool does.
 
 import (
 	"bytes"
@@ -22,8 +23,12 @@ import (
 // (docs/ADAPTERS.md § Claude shared-config launch; the caller holds the claude
 // isolation lifecycle reader); otherwise it holds the native lease shared. It
 // returns the login directory, "" without a claude plan, and the release of what
-// it holds.
+// it holds. Where kae cannot enroll a managed login it adopts nothing and the
+// claude plan copies its snapshot.
 func (app *App) adoptRunClaudeReference(ctx context.Context, opts commonOpts, plans []toolPlan, private bool) (string, func(), error) {
+	if !app.claudeManagedLoginPlatform() {
+		return "", func() {}, nil
+	}
 	adopt := app.adoptRunClaudeLogin
 	if private {
 		adopt = func(ctx context.Context, account string) (string, func(), error) {

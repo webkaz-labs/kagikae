@@ -905,6 +905,9 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	// Without one (private) the child runs in its managed login's directory, so
 	// Claude keeps its account record there and not in ~/.claude.json.
 	var claudeTarget, userConfig string
+	// unsetForCopy are the claude settings a copying run takes out of the child's
+	// environment, so it reads the global login the run copies in.
+	var unsetForCopy []string
 	for _, target := range targets {
 		if target.Tool != constants.ToolClaude {
 			continue
@@ -927,8 +930,16 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 			return value, original.IsSet(key)
 		}
 		userConfig = global.Getenv(isolationEnvVar(constants.ToolClaude))
+		for _, key := range []string{isolationEnvVar(constants.ToolClaude), credentialEnvVar(constants.ToolClaude)} {
+			if original.IsSet(key) && !global.IsSet(key) {
+				unsetForCopy = append(unsetForCopy, key)
+			}
+		}
 		break
 	}
+	// Where kae cannot enroll a managed login, a claude target copies its saved
+	// login in like every other tool (docs/CLI.md § kae run Semantics).
+	claudeReference := claudeTarget != "" && app.claudeManagedLoginPlatform()
 	private := userConfig == ""
 	plans, err := app.loadPlansWithSnapshots(ctx, targets)
 	if err != nil {
@@ -937,7 +948,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	// kae's claude entry for a claude the child starts by name, prepared before the
 	// locks: resolving a mise shim runs mise.
 	var entry claudeRunEntry
-	if claudeTarget != "" {
+	if claudeReference {
 		if entry, err = app.prepareClaudeRunEntry(ctx); err != nil {
 			return 0, err
 		}
@@ -954,7 +965,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	// A claude child in its login's directory takes the leases of a shared-config
 	// launch, whose isolation lifecycle reader comes before the tool locks in the
 	// global order (docs/ARCHITECTURE.md § Locking).
-	if claudeTarget != "" && private {
+	if claudeReference && private {
 		lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 		if err != nil {
 			return 0, err
@@ -973,15 +984,16 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	if err != nil {
 		return 0, err
 	}
-	// A claude child runs on the account's managed login, held under its lease for the
-	// child run, and the claude plan keeps only the identity artifacts the backup holds.
+	// On macOS a claude child runs on the account's managed login, held under its lease
+	// for the child run, and the claude plan keeps only the identity artifacts the
+	// backup holds.
 	loginDir, releaseLease, err := app.adoptRunClaudeReference(ctx, opts, plans, private)
 	if err != nil {
 		return 0, err
 	}
 	defer releaseLease()
-	// The claude plan, when there is one, is a reference plan: it applies nothing and
-	// holds only the identity artifacts the run may write back. Every other plan copies
+	// A claude reference plan applies nothing and holds only the identity artifacts the
+	// run may write back. Every other plan, claude's too where it has no reference, copies
 	// its snapshot in and goes through the recapture and the restore below.
 	copied := slices.DeleteFunc(slices.Clone(plans), func(plan toolPlan) bool { return plan.Reference != "" })
 	var identitySpecs []artifact.Spec
@@ -1011,6 +1023,9 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		})
 		childEnv = append(childEnv, credential+"="+loginDir, constants.EnvKaeClaudeRunAccount+"="+scope)
 		childEnv = append(childEnv, app.claudeLoginBrowserEnv(constants.ToolClaude, claudeTarget)...)
+	} else if claudeTarget != "" {
+		childEnv = append(childEnv, unsetForCopy...)
+		childEnv = append(childEnv, constants.EnvKaeClaudeRunAccount+"="+claudeRunScope(claudeTarget, app.Env.Getenv))
 	}
 	// The same check as a switch, before the backup: it files a later login of the
 	// account's credential store into its snapshot and stops nothing.

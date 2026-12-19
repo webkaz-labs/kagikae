@@ -755,6 +755,15 @@ cursor is darwin-only, so it cannot be live-switched safely in a smoke run at
 all (Linux reports it unsupported, macOS would touch the real keychain) —
 verify cursor on the real machine only.
 
+A shared claude switch copies the saved login only where kae cannot enroll a
+managed login, Linux included; on macOS it points the user settings at the
+account's managed login ([CLI.md](CLI.md) § kae use Semantics), which only a
+browser relogin enrolls and this block cannot. `unless_macos` therefore runs the
+claude switches, the profile switches that include claude and the rollback of
+that switch only off macOS, and on macOS the block asserts the refusal (exit
+`10`, `managed_login_required`) instead. The macOS switch by reference stays
+with the unit tests and [ACCEPTANCE.md](ACCEPTANCE.md).
+
 ```bash
 go build -o /tmp/kae .
 . scripts/smoke-env.sh          # HOME + every root paths.Resolve reads; the script says why
@@ -762,6 +771,9 @@ export KAE_CLAUDE_DRIVER=file   # claude's live credential -> file driver, never
 unset COPILOT_HOME CLAUDE_CONFIG_DIR CODEX_HOME CLAUDE_SECURESTORAGE_CONFIG_DIR
                                 # each of these outranks the temp HOME, so a smoke run with
                                 # one still set patches the real config
+unless_macos() { [ "$(uname)" = Darwin ] || "$@"; }
+                                # runs a shared claude switch only where it copies the saved
+                                #   login: on macOS it needs a managed login (below)
 
 # kae's own snapshot store -> file backend. This must be written BEFORE the first
 # `kae add`: the config `kae init` writes puts captured payloads in the `kagikae`
@@ -792,13 +804,17 @@ printf '// managed automatically\n{\n  "trustedFolders": ["/w"],\n  "lastLoggedI
 # --- capture and switch, one tool at a time -------------------------------
 /tmp/kae add --no-login claude main             # reports "driver: claude-file-patch"
 /tmp/kae profile set main claude main           # README: register -> profile -> first switch
-/tmp/kae use main --json
-grep -q '"active_profile": "main"' "$XDG_STATE_HOME/kagikae/state.json" # assert: profile selected
-/tmp/kae use claude main --dry-run              # both output forms of the preview
-/tmp/kae use claude main --dry-run --json       # json-pointer action, no keychain
-/tmp/kae use claude main --json
+unless_macos /tmp/kae use main --json
+unless_macos grep -q '"active_profile": "main"' "$XDG_STATE_HOME/kagikae/state.json" # assert: profile selected
+unless_macos /tmp/kae use claude main --dry-run # both output forms of the preview
+unless_macos /tmp/kae use claude main --dry-run --json   # json-pointer action, no keychain
+unless_macos /tmp/kae use claude main --json
+test ! -e "$HOME/.claude/settings.json" || ! grep -q CLAUDE_SECURESTORAGE_CONFIG_DIR "$HOME/.claude/settings.json"
+                                                # assert: no switch wrote a settings reference
+[ "$(uname)" != Darwin ] || { /tmp/kae use claude main --json; test $? -eq 10; }
+                                                # assert on macOS: 10 (managed_login_required)
 /tmp/kae backup list --json
-/tmp/kae rollback
+unless_macos /tmp/kae rollback
 
 /tmp/kae add --no-login codex main --json
 /tmp/kae use codex main --json
@@ -817,7 +833,7 @@ grep -c '"/w"' "$HOME/.copilot/config.json"             # assert: 1 — trustedF
 /tmp/kae doctor --json                          # opencode and copilot checks present
 
 # --- run: the auth transaction, per-command env, the global isolated home ---
-/tmp/kae run -s claude main -- /usr/bin/true    # auth transaction + restore
+unless_macos /tmp/kae run -s claude main -- /usr/bin/true   # auth transaction + restore
 echo sk-test | /tmp/kae env set claude ci ANTHROPIC_API_KEY
 /tmp/kae env list --json
 /tmp/kae run --env claude ci -- /usr/bin/env | grep -c '^ANTHROPIC_API_KEY='   # assert: 1
@@ -831,7 +847,7 @@ test "$(env | grep -c '^ANTHROPIC_API_KEY=')" -eq 0   # assert: the child saw it
 # --- profiles, and what a bare `kae use` resolves --------------------------
 /tmp/kae profile set side claude main
 /tmp/kae profile set side codex main
-/tmp/kae use main --json                        # profile form
+unless_macos /tmp/kae use main --json           # profile form
 /tmp/kae use --json; test $? -eq 64             # assert: 64 — a bare `kae use` resolves
                                                 #   default_profile, which is not set yet
 /tmp/kae profile default main
@@ -907,7 +923,7 @@ cd - >/dev/null
 /tmp/kae use -i claude main
 /tmp/kae account rm claude main --force; test $? -eq 10
                                                 # assert: global isolation is never bypassed
-/tmp/kae use -s claude main                     # explicit isolation teardown
+unless_macos /tmp/kae use -s claude main        # explicit isolation teardown
 /tmp/kae profile set dev codex side             # a profile that references the account
 /tmp/kae account rename codex side side2 --json
 grep -c side2 "$XDG_CONFIG_HOME/kagikae/config.toml"   # assert: >=1 — the profile ref moved

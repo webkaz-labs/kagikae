@@ -418,7 +418,7 @@ Every directory bound to T and T's isolated homes read that store, and Claude
 refreshes it in place, so it can overtake the snapshot at any time. The harvest keeps
 the snapshot current for recovery.
 
-**No claude route copies the snapshot into the global login.** `kae use` points the
+**On macOS no claude route copies the snapshot into the global login.** `kae use` points the
 global login at T's managed login by reference ([CLI.md](CLI.md) § kae use Semantics),
 and `kae run -s` points its child alone at that managed login ([CLI.md](CLI.md)
 § kae run Semantics); both are independently issued logins. A later login in the store
@@ -429,9 +429,15 @@ store itself, have nothing to check.
 
 The harvests above are safe because the store they read is the one about to be written
 or one about to lose its readers. A switch's store is neither: its readers keep reading
-it. Filing its later login into the snapshot is safe for another reason: neither a
-switch nor `kae run -s` applies a claude snapshot to the global login, so the snapshot
-holding the store's login puts no second live copy anywhere.
+it. Filing its later login into the snapshot is safe on macOS for another reason: neither a
+switch nor `kae run -s` applies a claude snapshot to the global login there, so the
+snapshot holding the store's login puts no second live copy anywhere.
+
+Elsewhere, Linux included, kae cannot enroll a managed login, so a claude switch and
+`kae run -s` copy T's snapshot into the global login as every other tool's do
+([CLI.md](CLI.md) § kae use Semantics). The harvest still runs first and stops nothing,
+so after a harvest the global login and T's store hold one login, and the first of them
+to refresh signs the other out.
 
 The check follows the rules above: the readers come from the bindings and the isolated
 homes, an enumeration kae could not complete is reported rather than guessed, the readers

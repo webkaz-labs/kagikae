@@ -74,14 +74,24 @@ func TestUseClaudeRecapturesNoGlobalLoginWhileTheSettingsNameOne(t *testing.T) {
 // login enrolled when enroll is set.
 func claudeReferenceApp(t *testing.T, enroll bool) *App {
 	t.Helper()
+	app := claudeCapturedApp(t)
+	if enroll {
+		enrollClaudeManagedLogins(t, app, "main", "side")
+	} else {
+		assumeClaudeManagedLogins(t, app)
+	}
+	return app
+}
+
+// claudeCapturedApp is a home where main and side are captured and side, captured
+// last, is live and active, on testApp's platform as it is.
+func claudeCapturedApp(t *testing.T) *App {
+	t.Helper()
 	app, ctx, opts := testApp(t, nil), context.Background(), commonOpts{Format: formatText}
 	for _, name := range []string{"main", "side"} {
 		seedClaude(t, app, name+"Token", name+"-uuid")
 		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolClaude, name) })
 		mustExit(t, constants.ExitOK, code, out)
-	}
-	if enroll {
-		enrollClaudeManagedLogins(t, app, "main", "side")
 	}
 	return app
 }

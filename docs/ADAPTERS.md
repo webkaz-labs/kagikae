@@ -309,6 +309,12 @@ unattributed for either unsupported namespace.
 | `claude-file-patch` | Linux | `~/.claude/.credentials.json` pointer `/claudeAiOauth`; `~/.claude.json` pointer `/oauthAccount` |
 | `claude-keychain-patch` | macOS | Keychain item `Claude Code-credentials[-<sha8>]` payload pointer `/claudeAiOauth`; `~/.claude.json` pointer `/oauthAccount` |
 
+`kae use` and `kae run -s` write both artifacts only off macOS. On macOS a shared
+claude switch writes `/oauthAccount` alone and points the user settings at the
+account's managed login instead (§ User settings reference), and a claude
+`kae run -s` child runs on that login; capture, restore and rollback still go
+through the driver ([CLI.md](CLI.md) § kae use Semantics).
+
 ### Credential storage resolution
 
 Where claude's credential lives is a **rule**, not a constant, and kae's own
@@ -351,8 +357,9 @@ Keychain. Claude Code started there cannot read its item, so it reads the
 fallback file, and its Keychain write fails, so a renewed or new login is written
 to the file instead (a fixture that refused the write caused that fallback:
 [ACCEPTANCE.md](ACCEPTANCE.md) § Bound-directory credential store (macOS, no login needed)).
-Under `claude-keychain-patch` the file is not a kae artifact: kae switches the
-item and `/oauthAccount`, and the switch neither writes nor deletes the file, so it
+Under `claude-keychain-patch` the file is not a kae artifact: kae captures and
+restores the item and `/oauthAccount` (a switch writes `/oauthAccount` and the
+reference of § User settings reference), and the switch neither writes nor deletes the file, so it
 keeps whichever account last wrote it across switches. Claude in such a session then
 runs as that account while `/oauthAccount`, `/status` and kae name the selected
 one. kae does not start Claude from a session that cannot use the Keychain. A kae
@@ -443,7 +450,8 @@ top-level key, capturing the whole item is equivalent to capturing that key.
 #### File-driver override
 
 `KAE_CLAUDE_DRIVER=file` forces `claude-file-patch` even on macOS, so the whole
-round-trip (capture on `kae add`, apply on `kae use`) closes on
+round-trip (capture on `kae add`, restore on `kae rollback`, and apply on `kae use`
+where a switch copies the saved login, § Drivers) closes on
 `.credentials.json` under `CLAUDE_CONFIG_DIR` with no `security` subprocess and
 no real keychain access. It is read inside the adapter's `driver(env)`, so it
 applies to both the capture and apply paths; overriding only one side would
@@ -1730,10 +1738,10 @@ value over both
 the 2026-12-14 fixture). An ordinary `claude` started without kae therefore
 follows a `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the
 real Claude home's `settings.json`. That entry is the reference through
-which `kae use` points it at a generation of the account's managed login
+which `kae use` on macOS points it at a generation of the account's managed login
 ([CLI.md](CLI.md) § kae use Semantics), which a re-login of kae's current Claude
 account also writes through that switch while the entry is absent
-([CLI.md](CLI.md) § Named Claude relogin), and `kae run -s` points its child
+([CLI.md](CLI.md) § Named Claude relogin), and `kae run -s` on macOS points its child
 alone at that managed login through `--settings` (§ kae run Semantics in
 [CLI.md](CLI.md)). A running Claude, open conversations included, reads a changed
 value at its next turn. When the entry is removed, a running Claude keeps the

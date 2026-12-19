@@ -188,7 +188,7 @@
   login, the login ends within seven days, or the job has stopped (no pass for
   15 minutes while the Mac was awake). It reads only the job's record, with no
   Keychain read, lock or child process.
-- `kae use claude <account>` switches by reference. It no longer copies the saved
+- On macOS, `kae use claude <account>` switches by reference. It no longer copies the saved
   login into the global Keychain item; it writes the
   `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry in the `env` of
   `~/.claude/settings.json` to the account's selected managed login, which
@@ -198,7 +198,7 @@
   signs in as another account or cannot be checked exits `10`
   (`ownership_mismatch`, `ownership_unverified`). `--dry-run` lists the settings
   entry in `actions`, and claude results add `results[].account_store`. Backups
-  and `kae rollback` record and restore the entry. A claude `kae run -s`, and a
+  and `kae rollback` record and restore the entry. On macOS a claude `kae run -s`, and a
   profile run that includes claude, now always runs on the account's selected
   managed login, whatever the user settings hold. An account with no selected
   managed login exits `10` (`managed_login_required`) even if `kae use claude`
@@ -228,7 +228,11 @@
   `--restore` for an inactive account restores the previous login instead of
   making it active and names `kae relogin claude <account>`
   and `kae use claude <account>`. `kae uninstall` lists the entry as
-  `kind: "claude_user_settings"`.
+  `kind: "claude_user_settings"`. Only the macOS relogin enrolls a managed
+  login, so on Linux and other platforms `kae use claude`, its `--dry-run` and
+  a claude `kae run -s` or profile switch or run keep copying the saved login
+  (`claude-file-patch`) as in v0.25.0, need no managed login and write no
+  settings reference.
 
 - `kae ls account --json` and `kae quota watch` rows add
   `user_settings_reference: true` for the claude account whose managed login the

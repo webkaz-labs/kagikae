@@ -673,6 +673,10 @@ func TestNamedClaudeReloginInABoundDirectorySelectsTheManagedLogin(t *testing.T)
 				exportClaudeBinding(app, bound.HomeDirs[constants.ToolClaude], bound.CredDirs[constants.ToolClaude])
 			}
 			app.Env.GOOS, app.Env.LookPath = tc.goos, managedClaudeFixtureLookPath
+			if tc.goos != "darwin" {
+				// captureClaude assumed managed logins on testApp's linux.
+				useProductionClaudeManagedLoginPlatforms(t)
+			}
 			if tc.goos == "darwin" {
 				if err := app.managedClaudeReloginEnvironment(); err != nil {
 					t.Fatalf("the managed relogin refuses the binding's own values: %v", err)

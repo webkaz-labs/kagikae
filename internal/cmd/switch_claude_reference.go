@@ -1,8 +1,10 @@
 package cmd
 
-// A claude switch applies by reference: it points the real user settings at the
-// target account's managed login instead of copying the snapshot's credential
-// (docs/CLI.md § kae use Semantics, docs/ADAPTERS.md § User settings reference).
+// On macOS a claude switch applies by reference: it points the real user settings
+// at the target account's managed login instead of copying the snapshot's
+// credential (docs/CLI.md § kae use Semantics, docs/ADAPTERS.md § User settings
+// reference). Where kae cannot enroll a managed login (claudeManagedLoginPlatform)
+// it copies the snapshot as every other tool does.
 
 import (
 	"context"
@@ -31,12 +33,15 @@ func referenceApplyPlan(plan toolPlan) toolPlan {
 	return narrowed
 }
 
-// planClaudeReferences resolves the selected managed login of every claude plan
-// and checks that it signs in as the account and that kae may write the user
-// settings, before anything is locked or written. A capture that records no
+// planClaudeReferences resolves, on a platform with managed logins, the selected
+// managed login of every claude plan and checks that it signs in as the account
+// and that kae may write the user settings, before anything is locked or written. A capture that records no
 // identity digest is left to the check under the lease, so a preview never opens
 // the secret backend.
 func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) error {
+	if !app.claudeManagedLoginPlatform() {
+		return nil
+	}
 	for i, plan := range plans {
 		if plan.Tool != constants.ToolClaude {
 			continue

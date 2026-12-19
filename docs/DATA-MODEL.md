@@ -359,7 +359,7 @@ secret_ref = "claude/main/oauth_account"
 
 A `[claude_store_harvest]` table an earlier kae wrote, which marked a later login a
 switch harvested and then refused to copy, is ignored and dropped at the next save:
-no claude route copies a snapshot to the global login any more
+the refusal to copy is gone
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account store).
 
 `tool` names the `<tool>` directory the file sits in. Reading a file whose `tool`

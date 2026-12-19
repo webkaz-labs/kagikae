@@ -7203,13 +7203,17 @@ which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 11
 
 ## v0.27.0 candidate
 
-Assessed on 2026-12-20 (JST) at `<SHA>`, the version bump `c94efc7c` and the
-release summary on top of `9d8a82bc`. Fill the offline results below from the
-saved outputs; do not infer them.
+Assessed on 2026-12-20 (JST) on the release summary commit above the version
+bump `c94efc7c`, which sits on top of `9d8a82bc`. `mise run check`, `git diff
+--check`, `mise run goreleaser-check`, `mise run release-evidence` (all 42 full
+mutation checks) and `mise run release-smoke` passed, and the Desktop module's
+`go vet ./...` and `LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` passed.
 
-### Offline checks
-
-(to be filled from the saved check outputs)
+`mise run audit` passed: the vulnerability scan found none, and the fingerprint
+test read Claude 2.1.353 and Copilot 1.0.129 with no drift. Codex fingerprints
+are excluded by design, and agy, cursor and OpenCode are not fingerprinted
+because switching is stopped or out of scope. `mise run naming-agreement`
+matched all seven cases.
 
 ### Operator session acceptance (to be filled by the operator session)
 

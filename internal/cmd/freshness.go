@@ -1019,7 +1019,7 @@ func valuesDiverge(ctx context.Context, be secret.Backend, specs []artifact.Spec
 // An empty accountName is a capture whose name kae detects from the login: the
 // clause then asks the same verification of "the account you mean to add".
 func verifiedCaptureRemedy(tool, accountName string) message {
-	if switchingStopped(tool) {
+	if adapter.SwitchingStopped(tool) {
 		return msgf("%s switching is stopped, so kae captures no %s account; no command re-captures it (see docs/ADAPTERS.md)", tool, tool)
 	}
 	if accountName == "" {
@@ -1123,19 +1123,10 @@ func globalLoginRemedy(tool, accountName string, route loginRoute) message {
 		// guidance).
 		return claudeManagedReloginGuide(accountName, route.moveOrdinary)
 	}
-	if switchingStopped(tool) {
+	if adapter.SwitchingStopped(tool) {
 		// No kae command logs it in or restores it.
 		return msgf("%s switching is stopped, so kae cannot log account %s in again (see docs/ADAPTERS.md)", tool, accountName)
 	}
 	return msgf("confirm account %s and the intended global store outside a bound directory; stop other sessions using that credential, then, %s",
 		accountName, accountLoginRemedy(tool, accountName, route))
-}
-
-// switchingStopped reports whether tool's adapter refuses it as a whole whatever
-// the platform, so no kae command captures, restores or logs it in. The question
-// is asked as darwin because cursor's refusal is a platform one (off macOS) and
-// keeps its ordinary remedies; the policy refusals (opencode, agy) hold there too.
-func switchingStopped(tool string) bool {
-	ad, err := adapter.ForTool(tool)
-	return err == nil && adapter.WholeToolRefusal(ad, adapter.Env{GOOS: "darwin"}) != nil
 }

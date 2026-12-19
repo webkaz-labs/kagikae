@@ -44,6 +44,15 @@ func WholeToolRefusal(ad Adapter, env Env) error {
 	return nil
 }
 
+// SwitchingStopped reports whether tool's adapter refuses it as a whole whatever
+// the platform, so no kae command captures, restores or logs it in. The question
+// is asked as darwin because cursor's refusal is a platform one (off macOS); the
+// policy refusals (opencode, agy) hold there too. An unknown tool is not stopped.
+func SwitchingStopped(tool string) bool {
+	ad, err := ForTool(tool)
+	return err == nil && WholeToolRefusal(ad, Env{GOOS: "darwin"}) != nil
+}
+
 // Env is the injected view of the live environment.
 type Env struct {
 	GOOS   string

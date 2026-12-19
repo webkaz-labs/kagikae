@@ -39,15 +39,9 @@ var fingerprintExclusions = map[string]string{
 		"tag rust-v<VerifiedVersion()>",
 }
 
-// fingerprintNotChecked names the tools whose counting half is skipped, and why. Their
-// rows stay in docs/VALIDATION.md as the last measurement; the table parse still
-// covers them. A tool whose adapter refuses it as a whole (opencode, agy while their
-// switching is stopped) is skipped because kae writes none of its credentials, so
-// the count guards nothing; that decision is adapter.WholeToolRefusal, asked as
-// darwin (cursor's own refusal is platform-only and says nothing here), so
-// re-enabling a tool re-enables its audit with no second list to edit. cursor is out
-// of scope (docs/PRODUCT.md § Tool Tiers) while its adapter still works on macOS,
-// so it is named here. Remove its entry, and re-measure, if cursor is re-added.
+// fingerprintOutOfScope names the tools skipped for being out of scope although their
+// adapter still works on macOS, so adapter.SwitchingStopped does not catch them. Both
+// skips are described in docs/VALIDATION.md § Upstream Literal Fingerprints.
 var fingerprintOutOfScope = map[string]string{
 	constants.ToolCursor: "out of scope for now (docs/PRODUCT.md § Tool Tiers); unmaintained, not re-verified",
 }
@@ -56,12 +50,8 @@ func fingerprintNotChecked(tool string) (string, bool) {
 	if reason, ok := fingerprintOutOfScope[tool]; ok {
 		return reason, true
 	}
-	ad, err := adapter.ForTool(tool)
-	if err != nil {
-		return "", false
-	}
-	if err := adapter.WholeToolRefusal(ad, adapter.Env{GOOS: "darwin"}); err != nil {
-		return "switching is stopped: " + err.Error(), true
+	if adapter.SwitchingStopped(tool) {
+		return "switching is stopped (adapter refuses the tool as a whole)", true
 	}
 	return "", false
 }

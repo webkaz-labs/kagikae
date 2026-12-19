@@ -1,20 +1,15 @@
 package cmd
 
-// Per-tool capture and switch round trips (codex, agy).
+// Per-tool capture and switch round trips (codex).
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/webkaz-labs/kagikae/internal/extern/proc"
-
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // With the keyring store, capture/use round-trip through the single
@@ -129,133 +124,5 @@ func TestCodexKeyringForeignHomeItemNotCaptured(t *testing.T) {
 	}
 	if strings.Contains(out, "other-home-access") {
 		t.Fatalf("another home's payload reached the output: %s", out)
-	}
-}
-
-// geminiSim is a stateful security double keyed by service+account, so the agy
-// keychain driver's service+account matching can be exercised without touching
-// the real keychain and a sibling gemini item (a different account) is visible.
-type geminiSim struct {
-	items map[string]string // key: service "\x00" account
-}
-
-func (k *geminiSim) key(service, account string) string { return service + "\x00" + account }
-
-func (k *geminiSim) Run(ctx context.Context, req proc.Request) proc.Result {
-	return runnertest.AnswerProc(ctx, req, k.answer, nil)
-}
-
-func (k *geminiSim) answer(_ context.Context, _ string, args ...string) (string, string, int) {
-	if len(args) == 0 {
-		return "", "", 0
-	}
-	service, account := valueAfter(args, "-s"), valueAfter(args, "-a")
-	switch args[0] {
-	case "find-generic-password":
-		if account == "" {
-			return "", "test: agy read must be account-scoped (-a)", 1
-		}
-		payload, ok := k.items[k.key(service, account)]
-		if !ok {
-			return "", "security: could not be found", 44
-		}
-		if slices.Contains(args, "-w") {
-			return payload, "", 0
-		}
-		return fmt.Sprintf("    \"acct\"<blob>=\"%s\"\n", account), "", 0
-	case "add-generic-password":
-		k.items[k.key(service, account)] = valueAfter(args, "-w")
-		return "", "", 0
-	case "delete-generic-password":
-		delete(k.items, k.key(service, account))
-		return "", "", 0
-	}
-	return "", "", 0
-}
-
-// On macOS, agy capture/use round-trip through the gemini/antigravity
-// keychain item, matched by service AND account so a sibling gemini item (the
-// Gemini ecosystem's, under a different account) is never read or written. The
-// opaque token is stored verbatim and never leaks to stdout or the snapshot.
-func TestAgyKeychainRoundTrip(t *testing.T) {
-	const sibling = "gemini\x00gemini-cli-user"
-	sim := &geminiSim{items: map[string]string{
-		"gemini\x00antigravity": "agy-main-token",
-		sibling:                 "gemini-cli-secret",
-	}}
-	app := testApp(t, nil)
-	useProc(app, sim)
-	app.Env.GOOS = "darwin"
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	// agy logged in as main: capture stores the token verbatim, never leaking it.
-	captureCode, captureOut := captureStdout(t, func() int { return runCapture(ctx, app, opts, "agy", "main") })
-	if captureCode != constants.ExitOK {
-		t.Fatalf("capture main: %s", captureOut)
-	}
-	if strings.Contains(captureOut, "agy-main-token") {
-		t.Fatalf("agy token leaked to capture output: %s", captureOut)
-	}
-	meta := readFile(t, filepath.Join(app.Paths.AccountDir("agy", "main"), "account.toml"))
-	if strings.Contains(meta, "agy-main-token") {
-		t.Fatalf("agy token leaked into account.toml: %s", meta)
-	}
-
-	// A re-login as side replaced the live antigravity item.
-	sim.items["gemini\x00antigravity"] = "agy-side-token"
-	if code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "agy", "side") }); code != constants.ExitOK {
-		t.Fatalf("capture side: %s", out)
-	}
-
-	// Switch back to main: the antigravity item is restored verbatim.
-	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "agy", "main") }); code != constants.ExitOK {
-		t.Fatalf("switch to main: %s", out)
-	}
-	if got := sim.items["gemini\x00antigravity"]; got != "agy-main-token" {
-		t.Fatalf("antigravity item not switched to main verbatim: %q", got)
-	}
-	// The sibling gemini item must never be touched by any agy operation.
-	if sim.items[sibling] != "gemini-cli-secret" {
-		t.Fatalf("sibling gemini item was modified: %q", sim.items[sibling])
-	}
-}
-
-// An empty keychain payload is refused at capture (structure guard:
-// non-empty, single-line), not stored as an unusable snapshot.
-func TestAgyKeychainEmptyPayloadRefused(t *testing.T) {
-	sim := &geminiSim{items: map[string]string{"gemini\x00antigravity": ""}}
-	app := testApp(t, nil)
-	useProc(app, sim)
-	app.Env.GOOS = "darwin"
-	ctx := context.Background()
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, commonOpts{Format: formatText}, "agy", "main") })
-	if code == constants.ExitOK {
-		t.Fatalf("expected capture to refuse an empty keychain payload: %s", out)
-	}
-}
-
-func TestAgyCaptureSwitchFileSnapshot(t *testing.T) {
-	app := testApp(t, nil)
-	ctx := context.Background()
-	opts := commonOpts{Format: formatText}
-
-	// without a credential file, capture reports missing auth
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "agy", "main") })
-	mustExit(t, constants.ExitAuthMissing, code, out)
-
-	credPath := filepath.Join(app.Env.Home, ".gemini", "antigravity-cli", "credentials.enc")
-	writeFile(t, credPath, "opaque-main-blob")
-	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "agy", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-
-	writeFile(t, credPath, "opaque-side-blob")
-	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, "agy", "side") })
-	mustExit(t, constants.ExitOK, code, out)
-
-	code, out = captureStdout(t, func() int { return runSwitch(ctx, app, opts, "agy", "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	if got := readFile(t, credPath); got != "opaque-main-blob" {
-		t.Fatalf("agy credential not switched: %s", got)
 	}
 }

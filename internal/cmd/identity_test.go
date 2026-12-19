@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -64,42 +63,17 @@ func TestAddExplicitNameWins(t *testing.T) {
 	}
 }
 
-// A detection failure (here agy with no ~/.gemini/google_accounts.json in the
-// temp HOME) errors naming the explicit form, never a silent fallback.
+// A detection failure (here copilot with no config.json in the temp HOME) errors naming the explicit form, never a silent fallback.
 func TestAddAutoDetectFailureNamesExplicitForm(t *testing.T) {
 	app := testApp(t, nil)
 	ctx := context.Background()
 
 	code, out := captureStdout(t, func() int {
-		return runCapture(ctx, app, commonOpts{Format: formatJSON}, constants.ToolAgy, "")
+		return runCapture(ctx, app, commonOpts{Format: formatJSON}, constants.ToolCopilot, "")
 	})
 	mustExit(t, constants.ExitUsage, code, out)
-	if !strings.Contains(out, "kae add agy <account>") {
-		t.Fatalf("expected explicit-form guidance for agy: %s", out)
-	}
-}
-
-// agy auto-detects the account name from the active Google account when one is
-// recorded (v0.8.7): on the Linux file driver, seeding google_accounts.json plus
-// a credential file lets `kae add --no-login agy` (no name) capture under the
-// sanitized email local part.
-func TestAddAutoDetectAgyFromGoogleAccounts(t *testing.T) {
-	app := testApp(t, nil) // testApp Env.GOOS = linux → agy file driver
-	ctx := context.Background()
-	writeFile(t, filepath.Join(app.Env.Home, ".gemini", "google_accounts.json"),
-		`{"active":"you@example.com","old":[]}`)
-	writeFile(t, filepath.Join(app.Env.Home, ".gemini", "antigravity-cli", "credentials.enc"), "opaque-token")
-
-	code, out := captureStdout(t, func() int {
-		return runCapture(ctx, app, commonOpts{Format: formatText}, constants.ToolAgy, "")
-	})
-	mustExit(t, constants.ExitOK, code, out)
-	acc, found, _ := account.Load(app.Paths.AccountDir(constants.ToolAgy, "you"))
-	if !found {
-		t.Fatalf("agy auto-detected account 'you' not captured: %s", out)
-	}
-	if acc.Identity != "you@example.com" {
-		t.Fatalf("agy identity = %q, want you@example.com", acc.Identity)
+	if !strings.Contains(out, "kae add copilot <account>") {
+		t.Fatalf("expected explicit-form guidance for copilot: %s", out)
 	}
 }
 

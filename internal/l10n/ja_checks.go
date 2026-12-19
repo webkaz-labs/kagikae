@@ -115,17 +115,6 @@ var jaChecks = map[string]string{
 	"%s is set and overrides the switched login": "%s が設定されているため、切り替えたログインより優先されます。",
 	"driver: %s":                                 "ドライバー: %s",
 
-	// agy.go.
-	"no gemini/antigravity keychain item; log in with the Antigravity app first":                                                           "gemini/antigravity のキーチェーン項目がありません。先に Antigravity アプリでログインしてください。",
-	"%s is set: agy may bypass the keychain here and use a file credential kae does not model, so a switch may not reach the tool":         "%s が設定されています。ここでは agy がキーチェーンを使わず、kae が扱わないファイルの認証情報を使う場合があるため、切替がツールに届かない場合があります。",
-	"agy adapter on this platform uses file-based credential storage only":                                                                 "このプラットフォームの agy アダプターは、ファイル形式の認証情報だけを扱います。",
-	"no credential file found; agy likely uses the OS keyring on this platform, which kae cannot switch yet":                               "認証情報のファイルが見つかりません。このプラットフォームでは agy が OS のキーリングを使っている可能性が高く、kae はまだ切り替えられません。",
-	"gemini/antigravity keychain item found":                                                                                               "gemini/antigravity のキーチェーン項目があります。",
-	"file-based credential found":                                                                                                          "ファイル形式の認証情報があります。",
-	"no file-based credential under ~/.gemini/antigravity-cli/ (agy has not been set up on this machine)":                                  "~/.gemini/antigravity-cli/ にファイル形式の認証情報がありません（このマシンでは agy を設定していません）。",
-	"no file-based credential under ~/.gemini/antigravity-cli/ (agy likely uses the OS keyring, which kae cannot switch on this platform)": "~/.gemini/antigravity-cli/ にファイル形式の認証情報がありません（agy は OS のキーリングを使っている可能性が高く、このプラットフォームでは kae は切り替えられません）。",
-	"driver: %s (file-based; keyring switching unsupported on this platform)":                                                              "ドライバー: %s（ファイル形式。このプラットフォームではキーリングの切替に対応していません）",
-
 	// claude.go.
 	"CLAUDE_CONFIG_DIR is relative: claude resolves it against its own working directory, so kae writes the identity cache (and, under the file driver, the credential) where claude does not read it — set an absolute path. The keychain item is unaffected: its service name hashes the variable's raw value, not a resolved path.": "CLAUDE_CONFIG_DIR が相対パスです。claude は自身の作業ディレクトリを基準に解決するため、kae はログイン中アカウントの記録（ファイルドライバーでは認証情報も）を、claude が読まない場所に書きます。絶対パスを設定してください。キーチェーン項目は影響を受けません。サービス名は、解決後のパスではなく変数の値そのものから作られるためです。",
 	"CLAUDE_SECURESTORAGE_CONFIG_DIR is relative: claude resolves it against its own working directory, so under the file driver kae writes the credential where claude does not read it — set an absolute path. The keychain item is unaffected: its service name hashes the variable's raw value, not a resolved path.":              "CLAUDE_SECURESTORAGE_CONFIG_DIR が相対パスです。claude は自身の作業ディレクトリを基準に解決するため、ファイルドライバーでは kae が認証情報を、claude が読まない場所に書きます。絶対パスを設定してください。キーチェーン項目は影響を受けません。サービス名は、解決後のパスではなく変数の値そのものから作られるためです。",

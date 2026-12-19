@@ -313,7 +313,7 @@ func TestKeychainSpecsAreAccountScoped(t *testing.T) {
 	// entirely until that was noticed. So assert *which* adapters it reached.
 	wantChecked := map[string]bool{
 		constants.ToolClaude: true, constants.ToolCodex: true,
-		constants.ToolCursor: true, constants.ToolAgy: true,
+		constants.ToolCursor: true,
 	}
 	checked := map[string]bool{}
 	for _, tool := range constants.Tools {

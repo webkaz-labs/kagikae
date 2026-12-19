@@ -179,47 +179,10 @@ func TestAdapterChecksAndWarningsRenderInJapanese(t *testing.T) {
 		wantAll(t, ja, "キーチェーンにアクセストークンがあります。")
 	})
 
-	t.Run("agy keychain", func(t *testing.T) {
-		env := testEnv(t, "darwin", nil)
-		env.Proc = &runnertest.SecurityFake{Stderr: "could not be found", Code: 44}
-		ja, en := renderedChecks(t, agyAdapter, env)
+	t.Run("agy", func(t *testing.T) {
+		ja, en := renderedChecks(t, agyAdapter, testEnv(t, "darwin", nil))
 		wantTranslated(t, ja, en)
-		wantAll(t, ja, "gemini/antigravity のキーチェーン項目がありません。先に Antigravity アプリでログインしてください。")
-		ja, en = renderedWarnings(t, agyAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "gemini/antigravity のキーチェーン項目がありません。")
-		bypass := testEnv(t, "darwin", map[string]string{"SSH_TTY": "/dev/ttys001"})
-		bypass.Proc = &runnertest.SecurityFake{Stdout: "opaque-token\n"}
-		ja, en = renderedChecks(t, agyAdapter, bypass)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "gemini/antigravity のキーチェーン項目があります。",
-			"SSH_TTY が設定されています。ここでは agy がキーチェーンを使わず")
-	})
-
-	t.Run("agy file", func(t *testing.T) {
-		env := testEnv(t, "linux", nil)
-		ja, en := renderedChecks(t, agyAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "（このマシンでは agy を設定していません）",
-			"ドライバー: ", "（ファイル形式。このプラットフォームではキーリングの切替に対応していません）")
-		ja, en = renderedWarnings(t, agyAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "このプラットフォームの agy アダプターは、ファイル形式の認証情報だけを扱います。")
-
-		if err := os.MkdirAll(filepath.Join(env.Home, ".gemini", "antigravity-cli"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		ja, en = renderedChecks(t, agyAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "（agy は OS のキーリングを使っている可能性が高く、このプラットフォームでは kae は切り替えられません）")
-		ja, en = renderedWarnings(t, agyAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "認証情報のファイルが見つかりません。")
-
-		write(t, filepath.Join(env.Home, ".gemini", "antigravity-cli", "credentials.json"), `{}`)
-		ja, en = renderedChecks(t, agyAdapter, env)
-		wantTranslated(t, ja, en)
-		wantAll(t, ja, "ファイル形式の認証情報があります。")
+		wantAll(t, ja, "agy の認証情報の切替は当面停止しています")
 	})
 
 	t.Run("env conflict", func(t *testing.T) {

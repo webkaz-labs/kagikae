@@ -306,9 +306,9 @@ func TestGlobalReloginRefusals(t *testing.T) {
 			tool: constants.ToolClaude, code: constants.ExitNotFound, want: "kae add claude main",
 		},
 		{
-			name:  "a tool with no login command",
+			name:  "a tool refused as a whole",
 			setup: func(*testing.T, *App, map[string]string) {},
-			tool:  constants.ToolAgy, code: constants.ExitUnsupported, want: "no login command for agy",
+			tool:  constants.ToolAgy, code: constants.ExitUnsupported, want: "agy credential switching is stopped",
 		},
 		{
 			name: "omitted tool with several candidates",

@@ -176,8 +176,11 @@ const (
 	DriverClaudeKeychainPatch = "claude-keychain-patch"
 	DriverCodexAuthJSON       = "codex-auth-json"
 	DriverCodexKeyring        = "codex-keyring"
-	DriverAgyFileSnapshot     = "agy-file-snapshot"
-	DriverAgyKeychain         = "agy-keychain"
+	// DriverAgyFileSnapshot and DriverAgyKeychain are only read from accounts
+	// captured before agy switching stopped; no adapter reports them now
+	// (docs/DATA-MODEL.md).
+	DriverAgyFileSnapshot = "agy-file-snapshot"
+	DriverAgyKeychain     = "agy-keychain"
 	// DriverOpencodeFilePatch is only read from accounts captured before opencode
 	// switching stopped; no adapter reports it now (docs/DATA-MODEL.md).
 	DriverOpencodeFilePatch    = "opencode-file-patch"

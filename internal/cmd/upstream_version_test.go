@@ -202,11 +202,10 @@ func TestUpstreamVersionChecksStayInToolOrder(t *testing.T) {
 	elapsed := time.Since(start)
 
 	want := []string{
-		constants.ToolClaude, constants.ToolCodex, constants.ToolAgy,
-		constants.ToolOpencode, constants.ToolCopilot,
+		constants.ToolClaude, constants.ToolCodex, constants.ToolCopilot,
 	}
 	if len(got) != len(want) {
-		t.Fatalf("expected %d checks (cursor declares no version), got %+v", len(want), got)
+		t.Fatalf("expected %d checks (agy, opencode and cursor are refused as a whole), got %+v", len(want), got)
 	}
 	for i, tool := range want {
 		if got[i].Tool != tool {
@@ -392,5 +391,29 @@ func TestUpstreamVersionChecksWarnPastClaudeTrialPatch(t *testing.T) {
 				t.Fatalf("%q: got %+v, want %d warning(s)", tc.output, got, tc.want)
 			}
 		})
+	}
+}
+
+// A tool refused as a whole reports its one unsupported check and no version or
+// age warning, however far the installed release is past the verified one.
+func TestUpstreamVersionAndAgeChecksSkipRefusedTools(t *testing.T) {
+	app := testApp(t, nil)
+	app.Env.LookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
+	app.Now = func() time.Time { return time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC) }
+	refused := map[string]bool{constants.ToolOpencode: true, constants.ToolAgy: true, constants.ToolCursor: true} // the test App's GOOS is linux
+	runner.With(&runnertest.Fake{Stdout: "99.0.0\n"}, func() {
+		for _, c := range upstreamVersionOnly(app.doctorProbeRound(context.Background(), "")) {
+			if refused[c.Tool] {
+				t.Errorf("refused tool %s got a version check: %q", c.Tool, c.Message)
+			}
+		}
+	})
+	for _, c := range app.assumptionAgeChecks("") {
+		if refused[c.Tool] {
+			t.Errorf("refused tool %s got an age check: %q", c.Tool, c.Message)
+		}
+	}
+	if len(app.assumptionAgeChecks(constants.ToolClaude)) != 1 {
+		t.Fatal("a supported tool must still get its age check")
 	}
 }

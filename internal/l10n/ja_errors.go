@@ -986,6 +986,7 @@ var jaErrors = map[string]string{
 	"no adapter for tool %q": "ツール %q のアダプターがありません",
 
 	// agy.go.
+	"%w: agy credential switching is stopped for now (agy keeps its token in both the keychain and a fallback file and re-syncs them, which kae has not verified)": "%w: agy の認証情報の切替は当面停止しています（agy はトークンをキーチェーンとフォールバックのファイルの両方に保持して同期し直すため、kae は未確認です）",
 	"no active Google account in %s": "%s に有効な Google アカウントがありません",
 
 	// claude.go.

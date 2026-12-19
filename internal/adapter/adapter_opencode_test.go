@@ -57,6 +57,9 @@ func TestWholeToolRefusalIsLimitedToTheAdaptersThatDeclareIt(t *testing.T) {
 		env  map[string]string
 		want bool
 	}{
+		{"agy on macOS", agyAdapter, "darwin", nil, true},
+		{"agy on linux", agyAdapter, "linux", nil, true},
+		{"opencode", opencodeAdapter, "linux", nil, true},
 		{"cursor off macOS", cursorAdapter, "linux", nil, true},
 		{"cursor on macOS", cursorAdapter, "darwin", nil, false},
 		{"claude with an invalid driver", claudeAdapter, "linux", map[string]string{constants.EnvKaeClaudeDriver: "bogus"}, false},

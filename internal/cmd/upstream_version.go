@@ -81,7 +81,8 @@ func (v upstreamVersion) movedPast(verified upstreamVersion) bool {
 // vs 1.3s for the whole command, six tools installed, against a doctor that
 // launched no upstream CLI at all before this check existed).
 //
-// A tool that is not installed, declares no verified version, or prints nothing
+// A tool refused as a whole (adapter.WholeToolRefuser), one that is not installed,
+// one that declares no verified version, or one that prints nothing
 // parseable is skipped — a false warning here would train the user to ignore a
 // real one.
 func (app *App) upstreamVersionProbes(tools []string) []roundProbe {
@@ -90,6 +91,9 @@ func (app *App) upstreamVersionProbes(tools []string) []roundProbe {
 		ad, err := adapter.ForTool(tool)
 		if err != nil {
 			continue
+		}
+		if app.refusedTool(tool) != nil {
+			continue // its one unsupported check says all there is to say
 		}
 		verified := ad.VerifiedVersion()
 		if verified == "" {
@@ -137,8 +141,8 @@ func (app *App) assumptionAgeChecks(toolFilter string) []adapter.Check {
 			continue
 		}
 		ad, err := adapter.ForTool(tool)
-		if err != nil {
-			continue
+		if err != nil || app.refusedTool(tool) != nil {
+			continue // a refused tool reports its one unsupported check only
 		}
 		verifiedOn, err := time.Parse(time.DateOnly, ad.VerifiedOn())
 		if err != nil {

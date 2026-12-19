@@ -426,7 +426,10 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
-	targets, profileName, err := app.resolveTargets(oneToolForm{verb: hintRun, flags: runModeFlag(runMode)}, target, name)
+	// A shared run writes the live credentials; the other modes keep their own
+	// handling of a tool they cannot serve, and --env never touches them.
+	writesLive := runMode == runModeDefault || runMode == runModeShared
+	targets, profileName, err := app.resolveTargets(oneToolForm{verb: hintRun, flags: runModeFlag(runMode), dropRefused: writesLive}, target, name)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -441,11 +444,6 @@ func runRun(ctx context.Context, app *App, opts commonOpts, runMode, target, nam
 					runMode = runModeIsolated
 				}
 			}
-		}
-	}
-	if runMode == runModeShared && profileName != "" {
-		if targets, err = app.dropUnsupportedTargets(ctx, targets); err != nil {
-			return finish(opts, err)
 		}
 	}
 	claudeSharedConfig := runMode == runModeSharedConfig && explicitAccount && targets[0].Tool == constants.ToolClaude
@@ -752,6 +750,11 @@ type oneToolForm struct {
 	verb  hintVerb
 	flags string
 	bound bool
+	// dropRefused makes a profile resolution drop, with one warning, each tool
+	// whose adapter refuses it as a whole (adapter.WholeToolRefuser), for the
+	// operations that would write that tool's live credential. An explicit
+	// tool/account is never dropped, so it reaches its refusal (exit 5).
+	dropRefused bool
 }
 
 // spell joins the non-empty words of a command line.
@@ -875,6 +878,20 @@ func (app *App) resolveTargets(form oneToolForm, target, name string) ([]runTarg
 		}
 		if len(targets) == 0 {
 			return nil, "", errf(constants.ExitNotFound, "profile %q maps no enabled tools", name)
+		}
+		if form.dropRefused {
+			refused := app.refusedTools(runTargetTools(targets))
+			if len(refused) > 0 {
+				targets = slices.DeleteFunc(targets, func(t runTarget) bool { return refused[t.Tool] != nil })
+				for _, tool := range constants.Tools {
+					if err := refused[tool]; err != nil {
+						warnf("skipping %s, which cannot be switched here (%v); the other tools are applied", tool, err)
+					}
+				}
+				if len(targets) == 0 {
+					return nil, "", errf(constants.ExitUnsupported, "no tool in this profile can be switched; nothing to apply")
+				}
+			}
 		}
 		return targets, name, nil
 	}

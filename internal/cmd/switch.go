@@ -169,10 +169,17 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 		return nil, err
 	}
 	app.pinnedGlobalScope()
-	targets, profileName, err := app.resolveSwitchTargets(ctx, oneToolForm{verb: hintUse}, target, name)
+	targets, profileName, err := app.resolveTargets(oneToolForm{verb: hintUse, dropRefused: true}, target, name)
 	if err != nil {
 		return nil, err
 	}
+	return buildSwitchResolved(ctx, app, opts, targets, profileName)
+}
+
+// buildSwitchResolved is buildSwitch for targets the caller already resolved, so a
+// caller that needs them first (bare use) resolves, and warns about a dropped
+// tool, once.
+func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string) (*switchReport, error) {
 	if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
 		return nil, err
 	}

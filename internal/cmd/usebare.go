@@ -68,7 +68,7 @@ func runUseBare(ctx context.Context, app *App, opts commonOpts, isolated bool, p
 
 func buildUseBare(ctx context.Context, app *App, opts commonOpts, profileName string) (*bareUseReport, error) {
 	app.pinnedGlobalScope()
-	targets, _, err := app.resolveSwitchTargets(ctx, oneToolForm{verb: hintUse}, "all", profileName)
+	targets, _, err := app.resolveTargets(oneToolForm{verb: hintUse, dropRefused: true}, "all", profileName)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func buildUseBare(ctx context.Context, app *App, opts commonOpts, profileName st
 	if recordedMatch(st.Active, targets) && !isolatedTarget {
 		return report, nil
 	}
-	sw, err := buildSwitch(ctx, app, opts, "all", profileName)
+	sw, err := buildSwitchResolved(ctx, app, opts, targets, profileName)
 	if err != nil {
 		return nil, err
 	}

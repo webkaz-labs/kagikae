@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -72,6 +74,17 @@ type Meta struct {
 	// it, recorded by every backup that covers claude (docs/DATA-MODEL.md § Backups).
 	// nil marks a backup written before the field existed.
 	ClaudeUserSettings *SettingsRef `json:"claude_user_settings,omitempty"`
+}
+
+// WithoutTools returns a copy of m with the tools for which drop is true removed
+// from its tool list, its artifact records and its recorded active accounts.
+func (m Meta) WithoutTools(drop func(tool string) bool) Meta {
+	out := m
+	out.Tools = slices.DeleteFunc(slices.Clone(m.Tools), drop)
+	out.Artifacts = slices.DeleteFunc(slices.Clone(m.Artifacts), func(r ArtifactRecord) bool { return drop(r.Tool) })
+	out.ActiveBefore = maps.Clone(m.ActiveBefore)
+	maps.DeleteFunc(out.ActiveBefore, func(tool, _ string) bool { return drop(tool) })
+	return out
 }
 
 // SettingsRef is one user settings entry: whether it was present and its value.

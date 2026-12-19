@@ -282,6 +282,11 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 	if err := app.requireConfig(); err != nil {
 		return finish(opts, err)
 	}
+	// A tool refused as a whole has no login to repeat, and the not-active hints
+	// below would point at `kae add`, which refuses it too.
+	if err := app.refusedTools([]string{explicitTool})[explicitTool]; err != nil {
+		return finish(opts, err)
+	}
 	// Unlike unpin, every step here needs the absolute path: the pin id names the
 	// store, and the lock is taken on it. A cwd kae cannot resolve is fatal rather
 	// than a warning, because guessing would log in somewhere else.

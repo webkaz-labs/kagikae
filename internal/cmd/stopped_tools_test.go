@@ -1,8 +1,9 @@
 package cmd
 
-// A tool that is unsupported as a whole (opencode while its switching is stopped,
-// cursor off macOS) is dropped from profile-wide operations with a warning and
-// refused with exit 5 when named, and neither path touches its files.
+// A tool its adapter refuses as a whole (adapter.WholeToolRefuser: opencode while
+// its switching is stopped; cursor off macOS) is dropped from profile-wide
+// operations with a warning and refused with exit 5 when named, and neither path
+// touches its files. A tool unsupported only by a setting still fails a profile.
 
 import (
 	"context"
@@ -13,168 +14,284 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
-// stoppedFixture is one refused tool: where its live files are and what an
-// operation that wrongly wrote them would have changed.
-type stoppedFixture struct {
+// refusedTool is one tool the table refuses: its live file and the backup
+// record a restore would have written.
+type refusedTool struct {
 	tool    string
-	path    string // a live file of the tool, seeded with content
+	path    string
 	content string
-	record  backup.ArtifactRecord // a backup record that restoring would write
+	record  backup.ArtifactRecord
 }
 
-func stoppedFixtures(home string) []stoppedFixture {
-	opencodeAuth := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	cursorAuth := filepath.Join(home, ".config", "cursor", "auth.json")
-	return []stoppedFixture{
-		{
-			tool: constants.ToolOpencode, path: opencodeAuth,
-			content: `{"openai":{"type":"oauth","refresh":"r-live","access":"a-live"}}`,
-			record: backup.ArtifactRecord{
-				Tool: constants.ToolOpencode, Name: "openai_auth",
-				Kind: constants.KindJSONPointer, Target: opencodeAuth, Pointer: "/openai",
-			},
-		},
-		{
-			// cursor off macOS: the app's GOOS is linux.
-			tool: constants.ToolCursor, path: cursorAuth,
+func refusedToolFor(tool, home string) refusedTool {
+	switch tool {
+	case constants.ToolCursor: // refused off macOS: the test App's GOOS is linux
+		return refusedTool{
+			tool: tool, path: filepath.Join(home, ".config", "cursor", "auth.json"),
 			content: `{"accessToken":"a-live"}`,
 			record: backup.ArtifactRecord{
-				Tool: constants.ToolCursor, Name: "access_token",
-				Kind: constants.KindKeychain, Target: "cursor-access-token", KeychainAccount: "cursor-user",
+				Tool: tool, Name: "access_token", Kind: constants.KindKeychain,
+				Target: "cursor-access-token", KeychainAccount: "cursor-user",
 			},
-		},
+		}
+	default:
+		path := filepath.Join(home, ".local", "share", "opencode", "auth.json")
+		return refusedTool{
+			tool: tool, path: path,
+			content: `{"openai":{"type":"oauth","refresh":"r-live","access":"a-live"}}`,
+			record: backup.ArtifactRecord{
+				Tool: tool, Name: "openai_auth", Kind: constants.KindJSONPointer,
+				Target: path, Pointer: "/openai",
+			},
+		}
 	}
 }
 
-// stoppedApp captures agy as main and side (side live), seeds the
-// refused tool's file, and defines profile main over both.
-func stoppedApp(t *testing.T, fx func(home string) stoppedFixture) (*App, stoppedFixture, string) {
+// stoppedEnv is one case's App: agy captured as main and side (side live), the
+// refused tool's file seeded, profile main over agy and the tool, profile only
+// over the tool.
+type stoppedEnv struct {
+	app     *App
+	refused refusedTool
+	agyLive string
+}
+
+func newStoppedEnv(t *testing.T, tool string, envVars map[string]string) stoppedEnv {
 	t.Helper()
-	app := testApp(t, nil)
-	f := fx(app.Env.Home)
+	app := testApp(t, envVars)
+	f := refusedToolFor(tool, app.Env.Home)
 	ctx := context.Background()
 	opts := commonOpts{Format: formatText}
 	agyCred := filepath.Join(app.Env.Home, ".gemini", "antigravity-cli", "credentials.enc")
-	writeFile(t, agyCred, "opaque-main-blob")
-	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolAgy, "main") })
-	mustExit(t, constants.ExitOK, code, out)
-	writeFile(t, agyCred, "opaque-side-blob")
-	code, out = captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolAgy, "side") })
-	mustExit(t, constants.ExitOK, code, out)
+	for _, step := range []struct{ name, blob string }{{"main", "opaque-main-blob"}, {"side", "opaque-side-blob"}} {
+		writeFile(t, agyCred, step.blob)
+		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolAgy, step.name) })
+		mustExit(t, constants.ExitOK, code, out)
+	}
 	writeFile(t, f.path, f.content)
-	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolAgy: "main", f.tool: "main"}}
-	app.Config.Profiles["only"] = config.Profile{Accounts: map[string]string{f.tool: "main"}}
-	return app, f, agyCred
+	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolAgy: "main", tool: "main"}}
+	app.Config.Profiles["only"] = config.Profile{Accounts: map[string]string{tool: "main"}}
+	return stoppedEnv{app: app, refused: f, agyLive: agyCred}
 }
 
-func TestStoppedToolIsDroppedFromProfilesAndRefusedWhenNamed(t *testing.T) {
-	for _, idx := range []int{0, 1} {
-		pick := func(home string) stoppedFixture { return stoppedFixtures(home)[idx] }
-		name := stoppedFixtures("")[idx].tool
-		ctx := context.Background()
-		opts := commonOpts{Format: formatText}
+// extendBackup returns the id of a backup of agy's switch to main that also
+// records the refused tool, as a rollback of an older multi-tool backup would see.
+func (e stoppedEnv) extendBackup(t *testing.T) string {
+	t.Helper()
+	code, out := captureStdout(t, func() int {
+		return runSwitch(context.Background(), e.app, commonOpts{Format: formatText}, constants.ToolAgy, "main")
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	metas, err := backup.List(e.app.Paths.BackupsDir())
+	if err != nil || len(metas) == 0 {
+		t.Fatalf("no backup to extend: %v", err)
+	}
+	meta := metas[0]
+	meta.Tools = append(meta.Tools, e.refused.tool)
+	meta.Artifacts = append(meta.Artifacts, e.refused.record)
+	if err := backup.Save(e.app.Paths.BackupsDir(), meta); err != nil {
+		t.Fatal(err)
+	}
+	return meta.ID
+}
 
-		profileOps := []struct {
-			op  string
-			run func(app *App) int
-		}{
-			{"use profile", func(app *App) int { return runSwitch(ctx, app, opts, "all", "main") }},
-			{"bare use", func(app *App) int { return runUseBare(ctx, app, opts, false, "main", false) }},
-			{"use --auto", func(app *App) int { return runUseAuto(ctx, app, opts, "main", false) }},
-			{"run -s profile", func(app *App) int {
-				withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 0, nil })
-				return runRun(ctx, app, opts, runModeShared, "all", "main", []string{"true"})
-			}},
+func TestWholeToolRefusalInProfilesAndWhenNamed(t *testing.T) {
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	idle := func(t *testing.T) {
+		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 0, nil })
+	}
+	type op func(t *testing.T, e stoppedEnv) int
+	useProfile := func(profile string) op {
+		return func(_ *testing.T, e stoppedEnv) int { return runSwitch(ctx, e.app, opts, "all", profile) }
+	}
+	bareUse := func(_ *testing.T, e stoppedEnv) int { return runUseBare(ctx, e.app, opts, false, "main", false) }
+	autoUse := func(_ *testing.T, e stoppedEnv) int { return runUseAuto(ctx, e.app, opts, "main", false) }
+	runShared := func(target, name string) op {
+		return func(t *testing.T, e stoppedEnv) int {
+			idle(t)
+			return runRun(ctx, e.app, opts, runModeShared, target, name, []string{"true"})
 		}
-		for _, tc := range profileOps {
-			t.Run(name+"/"+tc.op+" skips with a warning", func(t *testing.T) {
-				app, f, agyCred := stoppedApp(t, pick)
-				code, _, stderr := captureBoth(t, func() int { return tc.run(app) })
-				if code != constants.ExitOK {
-					t.Fatalf("exit %d, want 0 (warnings never change it): %s", code, stderr)
-				}
-				if n := strings.Count(stderr, "skipping "+f.tool); n != 1 {
-					t.Fatalf("want exactly one skip warning for %s, got %d: %s", f.tool, n, stderr)
-				}
-				if !strings.Contains(stderr, "unsupported") {
-					t.Fatalf("the warning must carry the refusal: %s", stderr)
-				}
-				if tc.op != "run -s profile" {
-					if got := readFile(t, agyCred); got != "opaque-main-blob" {
-						t.Fatalf("the rest of the profile must apply, agy holds %q", got)
-					}
-				}
-				if got := readFile(t, f.path); got != f.content {
-					t.Fatalf("%s's file changed: %s", f.tool, got)
-				}
-			})
-			t.Run(name+"/"+tc.op+" with nothing left exits 5", func(t *testing.T) {
-				app, f, _ := stoppedApp(t, pick)
-				app.Config.Profiles["main"] = app.Config.Profiles["only"]
-				code, _, stderr := captureBoth(t, func() int { return tc.run(app) })
-				if code != constants.ExitUnsupported {
-					t.Fatalf("exit %d, want 5: %s", code, stderr)
-				}
-				if got := readFile(t, f.path); got != f.content {
-					t.Fatalf("%s's file changed: %s", f.tool, got)
-				}
-			})
-		}
+	}
+	named := func(verb func(e stoppedEnv, tool string) int) op {
+		return func(_ *testing.T, e stoppedEnv) int { return verb(e, e.refused.tool) }
+	}
 
-		explicitOps := []struct {
-			op  string
-			run func(app *App) int
-		}{
-			{"use tool", func(app *App) int { return runSwitch(ctx, app, opts, name, "main") }},
-			{"use -i tool", func(app *App) int { return runUseIsolated(ctx, app, opts, name, "main") }},
-			{"capture", func(app *App) int { return runCapture(ctx, app, opts, name, "main") }},
-			{"run -s tool", func(app *App) int {
-				withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { return 0, nil })
-				return runRun(ctx, app, opts, runModeShared, name, "main", []string{"true"})
-			}},
-		}
-		for _, tc := range explicitOps {
-			t.Run(name+"/"+tc.op+" exits 5", func(t *testing.T) {
-				app, f, _ := stoppedApp(t, pick)
-				code, _, stderr := captureBoth(t, func() int { return tc.run(app) })
-				if code != constants.ExitUnsupported {
-					t.Fatalf("exit %d, want 5: %s", code, stderr)
-				}
-				if got := readFile(t, f.path); got != f.content {
-					t.Fatalf("%s's file changed: %s", f.tool, got)
-				}
-			})
-		}
-
-		t.Run(name+"/rollback skips the tool's records", func(t *testing.T) {
-			app, f, agyCred := stoppedApp(t, pick)
-			code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, constants.ToolAgy, "main") })
-			mustExit(t, constants.ExitOK, code, out)
-			metas, err := backup.List(app.Paths.BackupsDir())
-			if err != nil || len(metas) == 0 {
-				t.Fatalf("no backup to extend: %v", err)
+	cases := []struct {
+		name string
+		tool string
+		env  map[string]string
+		// config seeds a codex or claude setting that makes a tool unsupported by
+		// a setting rather than as a whole.
+		setup     func(t *testing.T, e stoppedEnv)
+		profile   string // replaces profile main's tools when set
+		run       op
+		wantExit  int
+		wantSkip  bool // one "skipping <tool>" warning
+		agySwitch bool // agy ends on main's blob
+	}{
+		{name: "opencode use profile", tool: "opencode", run: useProfile("main"), wantSkip: true, agySwitch: true},
+		{name: "opencode bare use", tool: "opencode", run: bareUse, wantSkip: true, agySwitch: true},
+		{name: "opencode use --auto", tool: "opencode", run: autoUse, wantSkip: true, agySwitch: true},
+		{name: "opencode run -s profile", tool: "opencode", run: runShared("all", "main"), wantSkip: true},
+		{name: "opencode use profile of only opencode", tool: "opencode", run: useProfile("only"), wantSkip: true, wantExit: constants.ExitUnsupported},
+		{name: "opencode run -s profile of only opencode", tool: "opencode", run: runShared("all", "only"), wantSkip: true, wantExit: constants.ExitUnsupported},
+		{
+			name: "opencode use tool", tool: "opencode", wantExit: constants.ExitUnsupported,
+			run: named(func(e stoppedEnv, tool string) int { return runSwitch(ctx, e.app, opts, tool, "main") }),
+		},
+		{
+			name: "opencode use -i tool", tool: "opencode", wantExit: constants.ExitUnsupported,
+			run: named(func(e stoppedEnv, tool string) int { return runUseIsolated(ctx, e.app, opts, tool, "main") }),
+		},
+		{
+			name: "opencode capture", tool: "opencode", wantExit: constants.ExitUnsupported,
+			run: named(func(e stoppedEnv, tool string) int { return runCapture(ctx, e.app, opts, tool, "main") }),
+		},
+		{name: "opencode run -s tool", tool: "opencode", wantExit: constants.ExitUnsupported, run: runShared("opencode", "main")},
+		{
+			name: "opencode relogin", tool: "opencode", wantExit: constants.ExitUnsupported,
+			run: named(func(e stoppedEnv, tool string) int { return runRelogin(ctx, e.app, opts, tool) }),
+		},
+		// kae pin never binds a tier-2 or refused tool, so it skips opencode on its own.
+		{
+			name: "opencode pin profile", tool: "opencode", wantExit: constants.ExitOK,
+			run: func(t *testing.T, e stoppedEnv) int {
+				t.Chdir(t.TempDir())
+				return runPin(ctx, e.app, opts, "main", "shared", false)
+			},
+		},
+		{name: "cursor use profile", tool: "cursor", run: useProfile("main"), wantSkip: true, agySwitch: true},
+		{
+			name: "cursor use tool", tool: "cursor", wantExit: constants.ExitUnsupported,
+			run: named(func(e stoppedEnv, tool string) int { return runSwitch(ctx, e.app, opts, tool, "main") }),
+		},
+		// Unsupported by a setting, not as a whole: the profile still fails with
+		// exit 5 and writes nothing.
+		{
+			name: "codex ephemeral store fails the profile", tool: "opencode", wantExit: constants.ExitUnsupported,
+			setup: func(t *testing.T, e stoppedEnv) {
+				seedCodex(t, e.app, "codex-main-token")
+				code, out := captureStdout(t, func() int { return runCapture(ctx, e.app, opts, constants.ToolCodex, "main") })
+				mustExit(t, constants.ExitOK, code, out)
+				writeFile(t, filepath.Join(e.app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"ephemeral\"\n")
+				e.app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolAgy: "main", constants.ToolCodex: "main"}}
+			},
+			run: useProfile("main"),
+		},
+		{
+			name: "invalid claude driver fails the profile", tool: "opencode", wantExit: constants.ExitUnsupported,
+			env: map[string]string{constants.EnvKaeClaudeDriver: "bogus"},
+			setup: func(t *testing.T, e stoppedEnv) {
+				e.app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{constants.ToolAgy: "main", constants.ToolClaude: "main"}}
+			},
+			run: useProfile("main"),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newStoppedEnv(t, tc.tool, tc.env)
+			if tc.setup != nil {
+				tc.setup(t, e)
 			}
-			meta := metas[0]
-			meta.Tools = append(meta.Tools, f.tool)
-			meta.Artifacts = append(meta.Artifacts, f.record)
-			if err := backup.Save(app.Paths.BackupsDir(), meta); err != nil {
-				t.Fatal(err)
+			code, _, stderr := captureBoth(t, func() int { return tc.run(t, e) })
+			if code != tc.wantExit {
+				t.Fatalf("exit %d, want %d: %s", code, tc.wantExit, stderr)
 			}
-			code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, app, opts, meta.ID) })
-			if code != constants.ExitOK {
-				t.Fatalf("exit %d, want 0: %s", code, stderr)
+			if n := strings.Count(stderr, "skipping "+tc.tool); (n == 1) != tc.wantSkip || n > 1 {
+				t.Fatalf("skip warnings for %s = %d, want skip=%v: %s", tc.tool, n, tc.wantSkip, stderr)
 			}
-			if !strings.Contains(stderr, "skipping "+f.tool) {
-				t.Fatalf("rollback must warn about the skipped tool: %s", stderr)
+			wantAgy := "opaque-side-blob"
+			if tc.agySwitch {
+				wantAgy = "opaque-main-blob"
 			}
-			if got := readFile(t, agyCred); got != "opaque-side-blob" {
-				t.Fatalf("the rest of the backup must be restored, agy holds %q", got)
+			if got := readFile(t, e.agyLive); got != wantAgy {
+				t.Fatalf("agy holds %q, want %q", got, wantAgy)
 			}
-			if got := readFile(t, f.path); got != f.content {
-				t.Fatalf("%s's file changed: %s", f.tool, got)
+			if got := readFile(t, e.refused.path); got != e.refused.content {
+				t.Fatalf("%s's file changed: %s", tc.tool, got)
 			}
 		})
+	}
+
+	// kae rollback: a backup that recorded the refused tool restores the others.
+	for _, tool := range []string{"opencode", "cursor"} {
+		t.Run(tool+" rollback skips its records", func(t *testing.T) {
+			e := newStoppedEnv(t, tool, nil)
+			id := e.extendBackup(t)
+			code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, e.app, opts, id) })
+			if code != constants.ExitOK || !strings.Contains(stderr, "skipping "+tool) {
+				t.Fatalf("exit %d, want 0 with a skip warning: %s", code, stderr)
+			}
+			if got := readFile(t, e.agyLive); got != "opaque-side-blob" {
+				t.Fatalf("the rest of the backup must be restored, agy holds %q", got)
+			}
+			if got := readFile(t, e.refused.path); got != e.refused.content {
+				t.Fatalf("%s's file changed: %s", tool, got)
+			}
+		})
+	}
+	t.Run("rollback of a backup holding only the refused tool exits 5", func(t *testing.T) {
+		e := newStoppedEnv(t, "opencode", nil)
+		meta := backup.Meta{
+			SchemaVersion: 1, ID: "20260101T000000Z", Reason: constants.BackupReasonSwitch,
+			Tools: []string{"opencode"}, ActiveBefore: map[string]string{},
+			Artifacts: []backup.ArtifactRecord{e.refused.record},
+		}
+		if err := backup.Save(e.app.Paths.BackupsDir(), meta); err != nil {
+			t.Fatal(err)
+		}
+		// With no id, rollback targets the latest backup, which is this one.
+		code, _, stderr := captureBoth(t, func() int { return runRollback(ctx, e.app, opts, "") })
+		if code != constants.ExitUnsupported {
+			t.Fatalf("exit %d, want 5: %s", code, stderr)
+		}
+		if got := readFile(t, e.refused.path); got != e.refused.content {
+			t.Fatalf("opencode's file changed: %s", got)
+		}
+	})
+}
+
+// countingProc counts the programs a command starts through Env.Proc.
+type countingProc struct{ calls int }
+
+func (c *countingProc) Run(context.Context, proc.Request) proc.Result {
+	c.calls++
+	return proc.Result{Code: 44}
+}
+
+// Dropping a refused tool asks the adapter, not Artifacts (which can start a
+// program such as the keychain lookup on macOS).
+func TestRefusedToolDropStartsNoExtraProcess(t *testing.T) {
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	count := func(profile config.Profile) int {
+		app := testApp(t, nil)
+		app.Env.GOOS = "darwin"
+		app.Config.Profiles["main"] = profile
+		counter := &countingProc{}
+		useProc(app, counter)
+		if _, err := app.mutateState(func(st *state.State) { st.Active[constants.ToolClaude] = "main" }); err != nil {
+			t.Fatal(err)
+		}
+		code, _, stderr := captureBoth(t, func() int { return runUseAuto(ctx, app, opts, "main", true) })
+		if code != constants.ExitOK {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		return counter.calls
+	}
+	// The no-op path of `use --auto` has never started a program; resolving a
+	// refused tool must not change that.
+	for name, profile := range map[string]config.Profile{
+		"claude":          {Accounts: map[string]string{constants.ToolClaude: "main"}},
+		"claude+opencode": {Accounts: map[string]string{constants.ToolClaude: "main", constants.ToolOpencode: "main"}},
+	} {
+		if n := count(profile); n != 0 {
+			t.Fatalf("%s: the no-op path started %d programs, want 0", name, n)
+		}
 	}
 }

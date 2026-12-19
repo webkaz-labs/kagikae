@@ -189,7 +189,7 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 		}
 		meta = loaded
 	}
-	meta, err := app.withoutUnsupportedTools(ctx, meta)
+	meta, err := app.backupWithoutRefused(meta)
 	if err != nil {
 		return nil, err
 	}

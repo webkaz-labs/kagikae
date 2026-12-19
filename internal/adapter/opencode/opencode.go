@@ -1,11 +1,9 @@
-// Package opencode implements the OpenCode adapter. Credential switching is
-// stopped: OpenCode 2.5.1 moved its credentials from auth.json into a credential
-// table of its database, so the file patch this adapter used no longer matches
-// upstream, and the new store has not been measured. Artifacts, Detect and
-// Doctor refuse the tool as unsupported on every platform (exit 5), the shape of
-// cursor off macOS; Identity and Freshness still read what was captured earlier.
-// docs/ADAPTERS.md § OpenCode and docs/ROADMAP.md state the conditions for
-// switching again.
+// Package opencode implements the OpenCode adapter. OpenCode keeps its
+// credentials in a database table that kae has not measured, so the adapter
+// declares no artifact and refuses the tool as unsupported on every platform
+// (exit 5, the shape of cursor off macOS). Identity and Freshness read accounts
+// captured earlier. docs/ADAPTERS.md § OpenCode and docs/ROADMAP.md state the
+// conditions for switching.
 package opencode
 
 import (
@@ -33,35 +31,36 @@ func (Opencode) ID() string { return constants.ToolOpencode }
 func (Opencode) Binary() string { return "opencode" }
 
 // VerifiedVersion is the OpenCode release kae's behaviour assumptions were last
-// checked on (docs/VALIDATION.md "Upstream Behaviour Assumptions"). Switching
-// is stopped because 2.5.1 is past it and has not been re-verified.
+// checked on (docs/VALIDATION.md "Upstream Behaviour Assumptions").
 func (Opencode) VerifiedVersion() string { return "1.18.32" }
 
 // VerifiedOn is when those assumptions were last checked (docs/VALIDATION.md).
 func (Opencode) VerifiedOn() string { return "2026-09-29" }
 
-// authJSONPath resolves opencode's pre-2.5 credential file, honoring
-// XDG_DATA_HOME as the live base path when already set (absolute values only, as
-// everywhere in kae). Identity reads an account captured from it.
+// authJSONPath resolves the auth.json that Identity reads from an account
+// captured earlier, honoring an absolute XDG_DATA_HOME.
 func authJSONPath(env adapter.Env) string {
 	return filepath.Join(paths.XDGDataHome(env.Getenv, env.Home, "opencode"), "auth.json")
 }
 
 // errSwitchingStopped is the one refusal every opencode surface returns.
 func errSwitchingStopped() error {
-	return adapter.ToolUnsupported(l10n.Errorf("%w: opencode credential switching is stopped for now (OpenCode 2.5.1 keeps its credentials in a database that kae has not verified)",
-		adapter.ErrUnsupported))
+	return l10n.Errorf("%w: opencode credential switching is stopped for now (OpenCode 2.5.1 keeps its credentials in a database that kae has not verified)",
+		adapter.ErrUnsupported)
 }
 
-// Artifacts refuses on every platform, so no operation can read or write
-// opencode's credentials; nothing is declared for a store kae has not measured.
+// WholeToolUnsupported refuses opencode as a whole (adapter.WholeToolRefuser).
+func (Opencode) WholeToolUnsupported(adapter.Env) error { return errSwitchingStopped() }
+
+// Artifacts declares nothing: no store is declared for a location kae has not
+// measured, so no operation can read or write opencode's credentials.
 func (Opencode) Artifacts(context.Context, adapter.Env) ([]artifact.Spec, error) {
 	return nil, errSwitchingStopped()
 }
 
-// Detect reports the refusal after noting whether the binary is installed.
-func (o Opencode) Detect(_ context.Context, env adapter.Env) (adapter.Info, error) {
-	info := adapter.Info{Tool: constants.ToolOpencode, Driver: constants.DriverOpencodeFilePatch, Warnings: []l10n.Msg{}}
+// Detect reports whether the binary is installed, with the refusal.
+func (Opencode) Detect(_ context.Context, env adapter.Env) (adapter.Info, error) {
+	info := adapter.Info{Tool: constants.ToolOpencode}
 	if _, err := env.LookPath("opencode"); err == nil {
 		info.BinaryPresent = true
 	}
@@ -69,7 +68,7 @@ func (o Opencode) Detect(_ context.Context, env adapter.Env) (adapter.Info, erro
 }
 
 // Identity reads the ChatGPT-subscription login from auth.json's /openai entry
-// so `kae add opencode` (no name) can default the account name. It prefers the
+// to name an account captured from it. It prefers the
 // human-readable email in the access token's OpenAI profile claim and falls
 // back to the opaque `accountId` (a UUID) only when the token carries no email.
 // Only the openai entry is consulted — API-key providers belong to env mode.
@@ -131,9 +130,12 @@ func (Opencode) Freshness(payload []byte) freshness.Info {
 	}
 }
 
-func (o Opencode) Doctor(_ context.Context, _ adapter.Env) []adapter.Check {
+// Doctor warns rather than errors: the refusal is the tool's state, not a fault
+// to fix, and it must not fail `kae doctor` for the default config
+// (docs/CLI.md § Exit Codes).
+func (Opencode) Doctor(context.Context, adapter.Env) []adapter.Check {
 	return []adapter.Check{{
 		Tool: constants.ToolOpencode, Code: constants.CheckUnsupported,
-		Status: constants.StatusError, Message: l10n.Of(errSwitchingStopped()),
+		Status: constants.StatusWarn, Message: l10n.Of(errSwitchingStopped()),
 	}}
 }

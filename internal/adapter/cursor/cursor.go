@@ -66,8 +66,14 @@ func driver(env adapter.Env) (string, error) {
 	if env.GOOS == "darwin" {
 		return constants.DriverCursorKeychain, nil
 	}
-	return "", adapter.ToolUnsupported(l10n.Errorf("%w: cursor auth switching is not supported on %s yet (credential switching is verified on macOS only)",
-		adapter.ErrUnsupported, env.GOOS))
+	return "", l10n.Errorf("%w: cursor auth switching is not supported on %s yet (credential switching is verified on macOS only)",
+		adapter.ErrUnsupported, env.GOOS)
+}
+
+// WholeToolUnsupported refuses cursor off macOS as a whole (adapter.WholeToolRefuser).
+func (Cursor) WholeToolUnsupported(env adapter.Env) error {
+	_, err := driver(env)
+	return err
 }
 
 // Artifacts returns the access token first, then the refresh token, then the API

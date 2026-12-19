@@ -381,6 +381,9 @@ var jaErrors = map[string]string{
 	"Claude sign-in did not complete. The current login was kept without updating the account snapshot. Retry with kae relogin claude %s --scope global": "Claude のログインが完了しませんでした。現在のログインはそのまま保ち、保存済みのアカウント情報は更新していません。再ログイン: kae relogin claude %s --scope global",
 
 	// kae use, kae run and kae rollback.
+	// ops.go.
+	"no tool in this profile can be switched; nothing to apply":                                                                               "このプロファイルには切り替えられるツールがないため、適用するものはありません",
+	"no tool in backup %s can be restored; nothing to roll back":                                                                              "バックアップ %s には復元できるツールがないため、戻すものはありません",
 	"--force applies to a shared switch; -i leaves open Claude conversations on the real home":                                                "--force は共有モードの切替に指定できます。-i は開いている Claude の会話を実ホームのまま残します",
 	"switch %s failed, previous state restored from backup %s: %v":                                                                            "%s の切替に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
 	"apply %s failed, previous state restored from backup %s: %v":                                                                             "%s の適用に失敗したため、バックアップ %s から以前の状態を復元しました: %v",
@@ -1006,13 +1009,11 @@ var jaErrors = map[string]string{
 	"no %s/login in %s": "%[2]s に %[1]s/login がありません",
 
 	// cursor.go.
-	"no tool in this profile can be switched; nothing to apply":                                                                           "このプロファイルには切り替えられるツールがないため、適用するものはありません",
-	"no tool in backup %s can be restored; nothing to roll back":                                                                          "バックアップ %s には復元できるツールがないため、戻すものはありません",
 	"%w: opencode credential switching is stopped for now (OpenCode 2.5.1 keeps its credentials in a database that kae has not verified)": "%w: opencode の認証情報の切替は当面停止しています（OpenCode 2.5.1 は認証情報を、kae が未確認のデータベースに保存します）",
 	"%w: cursor auth switching is not supported on %s yet (credential switching is verified on macOS only)":                               "%w: %s ではまだ cursor の認証の切替に対応していません（認証情報の切替を確認しているのは macOS だけです）",
-	"cursor-agent status failed (exit %d): %s":                                                                                            "cursor-agent status が失敗しました（終了コード %d）: %s",
-	"cursor-agent status did not report a logged-in account":                                                                              "cursor-agent status がログイン中のアカウントを報告しませんでした",
-	"cursor-agent status reported an empty account":                                                                                       "cursor-agent status が空のアカウントを報告しました",
+	"cursor-agent status failed (exit %d): %s":               "cursor-agent status が失敗しました（終了コード %d）: %s",
+	"cursor-agent status did not report a logged-in account": "cursor-agent status がログイン中のアカウントを報告しませんでした",
+	"cursor-agent status reported an empty account":          "cursor-agent status が空のアカウントを報告しました",
 
 	// opencode.go.
 	"no openai email claim or accountId in %s": "%s に openai の email クレームも accountId もありません",

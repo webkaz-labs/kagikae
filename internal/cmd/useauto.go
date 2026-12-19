@@ -55,7 +55,7 @@ func runUseAuto(ctx context.Context, app *App, opts commonOpts, profile string, 
 
 func buildUseAuto(ctx context.Context, app *App, opts commonOpts, profile string) (*bareUseReport, error) {
 	app.pinnedGlobalScope()
-	targets, _, err := app.resolveSwitchTargets(ctx, oneToolForm{verb: hintUse}, "all", profile)
+	targets, _, err := app.resolveTargets(oneToolForm{verb: hintUse, dropRefused: true}, "all", profile)
 	if err != nil {
 		return nil, err
 	}

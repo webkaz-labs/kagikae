@@ -7,9 +7,9 @@ import (
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
-// Only claude and codex are offered a switch or a browser re-login. opencode's
-// switching is stopped in kae (exit 5), so its rows stay listed without either
-// action; the other credential-switching tools are not offered them here either.
+// Only claude and codex are offered a switch or a browser re-login; every other
+// tool's rows stay listed without either action. opencode is among them, and kae
+// refuses it with exit 5 besides.
 func TestSwitchAndReloginAreOfferedForClaudeAndCodexOnly(t *testing.T) {
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
 		return runner.ReadResult{}, errRead

@@ -7201,6 +7201,24 @@ refresh through this same `AuthManager` as the app-server measured here. Not
 established: whether the ChatGPT app gives its codex externally managed tokens,
 which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 1146).
 
+## v0.27.0 candidate
+
+Assessed on 2026-12-20 (JST) at `<SHA>`, the version bump `c94efc7c` and the
+release summary on top of `9d8a82bc`. Fill the offline results below from the
+saved outputs; do not infer them.
+
+### Offline checks
+
+(to be filled from the saved check outputs)
+
+### Operator session acceptance (to be filled by the operator session)
+
+Not yet run. This subsection records, once the operator session has run them,
+the § Real-Machine Acceptance results of this candidate and the observations
+(stopped opencode and agy exit `5`, the codex `other_sessions` refusal exit
+`10`, the Copilot plain-text warning, `install.sh --with-app`). No result is
+recorded until then.
+
 ## v0.26.0 candidate
 
 Assessed on 2026-12-19 (JST) at `6ad2e51a`. The first assessment, at the

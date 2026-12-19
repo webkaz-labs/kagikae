@@ -1,40 +1,31 @@
 # Release Process
 
-## Current release — kae v0.26.0
+## Current release — kae v0.27.0
 
-Minor release. On macOS `kae use claude <account>` now switches by reference: it writes
-the account's selected managed login into the `env` of `~/.claude/settings.json`
-instead of copying the login into the global Keychain item, `kae run -s` and
-profile runs that include Claude use that login (on Linux and other platforms they keep copying
-the saved login, as in v0.25.0), and `state.json` carries
-`state_version` `3` while it holds the switch's `real-home` record, which a kae
-v0.25.0 or earlier drops when it rewrites the file, so update the CLI and the
-app together ([CLI.md](CLI.md), [DATA-MODEL.md](DATA-MODEL.md)). `kae use` and
-`kae run --resume` check open Claude conversations and exit `10`
-(`claude_account_choice`) when one may stop at Claude's account choice; `kae
-approve claude <from> <to>` approves one pair and `--force` overrides. `kae run
-codex <account>` starts a further Codex while the account is in use, `kae app
-open codex <account>` opens the ChatGPT app on another saved account, and Codex
-login renewals are no longer cut off. `kae profile list` lists profiles, `kae
-pin --dry-run` previews and `--expect-plan` binds a directory that has no
-binding yet, and `kae relogin --automatic` reports signed-out logins. New JSON
-reports include `profile_list_report`, `quota_saved_account_report` and `kae
-quota history --account`, and `kae schema --json` describes every report. After
-the update on macOS, run `kae relogin claude <account>` and then `kae use claude
-<account>` so ordinary Claude terminals read the account's managed login, and
-run `kae relogin --automatic disable` and `enable` again; there `kae use claude`,
-`kae run -s` and profile runs that include Claude exit `10` (`managed_login_required`) until the
-account has a selected managed login, and `kae relogin claude` outside a bound
-directory, `kae add --restore claude` and `kae add claude` for the active
-account exit `10` (`ordinary_uses_managed_login`) while the user settings name a
-managed login. Breaking: `kae mise shared-login`, `kae completion
---shared-login` and `kae run --current` are removed (no release had them, only
-development builds; run `kae mise shared-login disable` before upgrading), `kae
-add --restore claude` for the active account now exits `10` instead of `64`, and
-the `KAE_QUOTA_*_REASON` variables have no effect. The Desktop app gains a
-Project binding form, Profiles page, quota charts and Codex app controls
-([../desktop/ACCOUNTS.md](../desktop/ACCOUNTS.md)). Candidate assessment:
-[ACCEPTANCE.md](ACCEPTANCE.md) § v0.26.0 candidate.
+Minor release. Breaking: `kae use`, `kae add`, `kae relogin` and `kae run -s`
+now refuse opencode and agy with exit `5` (`unsupported`), and `kae doctor
+opencode` and `kae doctor agy` report an `unsupported` warning and exit `0`.
+OpenCode 2.5.1 moved its credentials into a database kae has not verified, and
+agy 1.5.x mirrors its token between the keychain and a fallback file, so a
+keychain-only switch can be reverted. Accounts captured before stay listed, and
+`kae env` and `kae run --env` are unchanged. A profile-wide `kae use`, `kae run
+-s <profile>` and `kae rollback` drop a tool its adapter refuses as a whole,
+with one warning, and apply the rest; this includes cursor off macOS, which
+before failed the whole command with exit `5`. `kae use`, `kae run -s`, `kae use
+-i`, `kae run -i`, `kae pin`, `kae run --shared-config` and `kae add` refuse a
+Codex login whose `auth.json` carries `other_sessions` (the second saved login
+of Codex's `chatgpt_account_switching`) with exit `10` (`unsafe_refused`),
+before any write for the switches
+([CLI.md](CLI.md) § kae use Semantics). Cursor CLI and Grok Build are out of
+scope: the Desktop app no longer shows cursor, and the `cursor-agent` adapter
+stays unmaintained ([PRODUCT.md](PRODUCT.md) § Tool Tiers). `kae doctor` and a
+Copilot switch warn when Copilot may keep its token in plain text, which a
+switch does not move; the exit code is unchanged. `scripts/install.sh
+--with-app` installs the Desktop app on macOS (Apple Silicon) from a release
+whose `checksums.txt` lists `kagikae-X.Y.Z.zip`
+([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md) § Desktop app through
+install.sh). State and JSON reports need no migration. Candidate assessment:
+[ACCEPTANCE.md](ACCEPTANCE.md) § v0.27.0 candidate.
 
 ## Release procedure
 

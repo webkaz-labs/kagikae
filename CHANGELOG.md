@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased
+## v0.27.0
 
+- Cursor CLI and Grok Build are out of scope for now ([PRODUCT.md](docs/PRODUCT.md)
+  § Tool Tiers): the menu-bar app no longer shows cursor, and the `cursor-agent`
+  adapter stays in the CLI unmaintained, with no support promise and not
+  re-verified (cursor-agent 2026.12.15 added a DPoP key that may not be exportable
+  and rotates refresh tokens, so restoring a saved login no longer holds).
+- `scripts/install.sh --with-app [--app-dir DIR]` also installs the Desktop app
+  (macOS, Apple Silicon only; app in `~/Applications`, or `KAE_APP_DIR`) from a
+  release whose `checksums.txt` lists `kagikae-X.Y.Z.zip`. It checks the ZIP's
+  SHA-256, extracts it, removes the quarantine attribute, verifies the signature
+  before it places the CLI, and any refusal installs nothing
+  ([DISTRIBUTION-VERIFY.md](docs/DISTRIBUTION-VERIFY.md) § Desktop app through
+  install.sh). The same declaration install now clears the attribute too.
 - agy switching is stopped for now: agy 1.5.x mirrors and heals its token between
   the keychain item and a fallback file, so a keychain-only switch can be reverted
   from a stale file. `kae use`, `kae add`, `kae relogin` and `kae run -s` refuse agy

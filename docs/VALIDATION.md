@@ -753,7 +753,11 @@ written **before the first `kae add`**, which is why the block writes its own
 
 cursor is darwin-only, so it cannot be live-switched safely in a smoke run at
 all (Linux reports it unsupported, macOS would touch the real keychain) —
-verify cursor on the real machine only.
+verify cursor on the real machine only. Off macOS the block asserts that report
+instead — `kae doctor cursor` exits `1` with an `unsupported` error, as
+[CLI.md](CLI.md) § Exit Codes has `doctor` do for any error-severity finding —
+and then disables cursor in its config, so the later `kae doctor --json` lines
+check the tools that platform supports rather than fail on that known gap.
 
 A shared claude switch copies the saved login only where kae cannot enroll a
 managed login, Linux included; on macOS it points the user settings at the
@@ -797,6 +801,11 @@ printf '// managed automatically\n{\n  "trustedFolders": ["/w"],\n  "lastLoggedI
   > "$HOME/.copilot/config.json"
 
 /tmp/kae init
+[ "$(uname)" = Darwin ] || { /tmp/kae doctor cursor --json > "$TMPDIR/doctor-cursor.json"; test $? -eq 1 && grep -q '"code": "unsupported"' "$TMPDIR/doctor-cursor.json"; }
+                                                # assert off macOS: 1, cursor `unsupported`
+[ "$(uname)" = Darwin ] || printf '[tools.cursor]\nenabled = false\n' >> "$XDG_CONFIG_HOME/kagikae/config.toml"
+                                                # off macOS: doctor below then checks only
+                                                #   the tools this platform supports
 /tmp/kae doctor --json
 /tmp/kae status --json
 /tmp/kae version --format json

@@ -79,7 +79,7 @@ which bypasses this selection, and duplicate selected-version trees whose
 locale-dependent path tie-break cannot be reproduced safely. Count only that selected
 tree; do not run the launcher.
 
-**JS inlined in a single Mach-O** (claude, ~266 MB):
+**JS inlined in a single Mach-O** (claude through 2.1.288, ~266 MB):
 
 ```sh
 B=$(realpath "$(command -v claude)")
@@ -96,6 +96,23 @@ Traps, all hit for real:
 - The constant-pool region (low offsets) is not readable as text; the JS body is
   far in. A literal that appears both in the pool and in code will give you
   several useless hits before a useful one — read them all.
+
+**JS shipped as Bun bytecode** (claude: 2.1.346, 2.1.347 and 2.1.353, ~320-340 MB).
+The `__BUN` segments hold bytecode and a deduplicated string table, not source.
+The offsets-plus-`dd` read above still runs, but every hit lands among
+concatenated strings: `process.env.CLAUDE_CONFIG_DIR` and `86400000` occur 0
+times, and no window shows a function body. Check this first, by counting one
+expression that only code contains. A 0 there means that control-flow reading by
+offset is over for that build. Do not spend a session hunting for the old
+windows. Re-verify with behaviour runs instead: the PATH shim (every storage
+branch, the `claude-code-user` fallback, and whether an unapproved
+`CLAUDE_CODE_CUSTOM_OAUTH_URL` throws before any keychain call),
+`mise run naming-agreement`, and the session-directory `purge --dry-run` lookup.
+Record which code reads that leaves without a re-executor. Literal counts on these
+builds come from the string table; docs/VALIDATION.md § Upstream Literal
+Fingerprints says what they still show. A string-table window can still help: on
+2.1.353 both `/usr/bin/security` hits are help text telling the user to put it
+first on `PATH`, which is consistent with the shim log filling.
 
 **Resolve a bundled CLI from the command the shell will run before counting it.**
 For cursor, `dirname(realpath(command -v cursor-agent))` is the package tree, but

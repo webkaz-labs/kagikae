@@ -2554,8 +2554,8 @@ Alongside the slices:
 ## Hardening backlog — daily-use robustness
 
 - **Codex's whole-file switch carries `auth.json`'s `other_sessions`** (recorded 2026-12-19).
-  Codex's `chatgpt_account_switching` feature (off by default in the CLI; the ChatGPT
-  app's bundled codex may enable it) lets `auth.json` hold a second saved login, which a
+  Codex's `chatgpt_account_switching` feature (off by default in the CLI; unverified
+  whether the ChatGPT app enables it) lets `auth.json` hold a second saved login, which a
   whole-file switch would move with the account while login copies already refuse it
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Login copies; the first row of
   [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions for codex). Done when

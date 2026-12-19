@@ -3850,8 +3850,11 @@ is anywhere near that, and only by demand.
     real install (which row is the live credential, how a login and a logout
     write it, whether a running opencode rereads it) and the VALIDATION rows for
     opencode are re-run against it. Until then no store is declared for it.
-  - **Usage display for OpenCode** is being investigated separately and does not
-    exist yet; it does not depend on the first condition.
+  - **Usage display for OpenCode** is not built (operator decision, 2026-12-19:
+    not now). Investigated: `opencode stats` gives local cost history only, and
+    usage limits exist only behind an experimental Console/Go/Zen endpoint. Done
+    when the operator asks for OpenCode usage display (Go/Zen plans only, moderate
+    size); it does not depend on the first condition.
 - **cursor and Grok Build are out of scope** (operator decision, 2026-12-19; see
   [PRODUCT.md](PRODUCT.md) § Tool Tiers). Done when the operator decides to
   re-add cursor and/or Grok Build. Measured reasons: Cursor became Grok Build on

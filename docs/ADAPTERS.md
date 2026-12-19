@@ -994,7 +994,7 @@ its database, so the file patch described below no longer matches upstream, and
 the new store has not been re-verified ([ROADMAP.md](ROADMAP.md) § Tier-2 tools
 holds the conditions for switching again). Until then the adapter declares no
 artifact and refuses the tool as **unsupported on every platform** (exit `5`,
-`kae doctor opencode` reports one `unsupported` error), the same way it refuses
+`kae doctor opencode` reports one `unsupported` warning), the same way it refuses
 cursor off macOS: capture, `kae add`, `kae use`, `kae run -s`, `kae relogin`
 and the restore of a backup record all refuse, and none reads or writes
 opencode's files. A profile-wide operation drops the tool with a warning and
@@ -1271,7 +1271,7 @@ identical from the outside and are not the same fact:
 | claude | `CLAUDE_CONFIG_DIR` | verified, including how the keychain service name derives from it (§ Credential storage resolution) |
 | codex | `CODEX_HOME` | verified, including the canonicalized-path rule behind the keyring account |
 | agy | — | none known; agy's store choice depends on detectors kae cannot observe, and its file-store path is not derivable |
-| opencode | — | none known for the *home*; `XDG_DATA_HOME` moves the store but is read verbatim by opencode, so kae warns rather than following it |
+| opencode | — | none known for the *home*; before 2.5, `XDG_DATA_HOME` moved the store but was read verbatim by opencode, so kae warned rather than following it (that warning is gone while switching is stopped, § OpenCode) |
 | cursor | — | none known; the keychain service names come from a build-time constant, not the environment |
 | copilot | — | **one exists and is verified** (`COPILOT_HOME`, the config dir itself, honored by kae for *reads*), but the isolation modes are not built for it. Demand-gated, not blocked — see [ROADMAP.md](ROADMAP.md) |
 

@@ -211,6 +211,14 @@ type Adapter interface {
 }
 ```
 
+An adapter that refuses its tool as a whole, on a platform or by policy (cursor off
+macOS, opencode while its switching is stopped), also implements
+`WholeToolRefuser` (`WholeToolUnsupported(env) error`, no IO). Profile-wide
+resolvers and rollback ask it to drop the tool with a warning
+([CLI.md](CLI.md) § Exit Codes); it is not inferred from an `Artifacts` error,
+because that can start a program and also fails for a setting the user can fix
+(a codex store, a claude driver), which must keep failing the profile.
+
 `Artifacts` returns the credential **first**, and `Detect` reads `specs[0]` as
 that credential — the only positional dependency. Nothing else infers the
 credential from order: the per-directory materializer (`writeDirCredential`)

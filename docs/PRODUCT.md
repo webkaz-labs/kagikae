@@ -139,8 +139,7 @@ a credential table of its database, so kae's file-based switch no longer matches
 upstream, and the new store has not been re-verified. Every operation that would
 write opencode's credentials is refused as unsupported (exit `5`) on every
 platform, and a profile-wide operation skips the tool with a warning
-([CLI.md](CLI.md) § Exit Codes). Showing OpenCode usage is being investigated and
-is not built; [ROADMAP.md](ROADMAP.md) § Tier-2 tools holds the conditions for
+([CLI.md](CLI.md) § Exit Codes). OpenCode usage display is not built (decided 2026-12-19: not now); [ROADMAP.md](ROADMAP.md) § Tier-2 tools holds the conditions for
 either.
 
 **Out of scope for now: cursor and Grok Build** (operator decision, 2026-12-19).

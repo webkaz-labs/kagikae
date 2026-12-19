@@ -3,16 +3,14 @@
 ## Unreleased
 
 - OpenCode switching is stopped for now: OpenCode 2.5.1 moved its credentials from
-  `auth.json` into a database kae has not verified, so every command that would
-  write them (`kae use`, `kae add`, `kae relogin`, `kae run -s`, restoring a
-  backup record) refuses opencode with exit `5` (`unsupported`), and
-  `kae doctor opencode` reports one `unsupported` error. Accounts captured before
-  stay listed. `kae run --env opencode` is unchanged.
-- A profile-wide `kae use` (bare, `--auto` too), `kae run -s <profile>` and
-  `kae rollback` now drop a tool that is unsupported as a whole, with one warning,
-  and apply the rest; before, such a tool failed the whole command with exit `5`.
-  This covers opencode and also cursor off macOS. A profile left with no tool still
-  exits `5`, and naming the tool still exits `5`.
+  `auth.json` into a database kae has not verified, so `kae use`, `kae add`,
+  `kae relogin` and `kae run -s` refuse opencode with exit `5` (`unsupported`).
+  `kae doctor opencode` reports an `unsupported` warning and exits `0`. Accounts
+  captured before stay listed, and `kae run --env opencode` is unchanged.
+- A profile-wide `kae use` (bare and `--auto` too), `kae run -s <profile>` and
+  `kae rollback` now drop a tool its adapter refuses as a whole, with one warning,
+  and apply the rest ([CLI.md](docs/CLI.md) § Exit Codes). This covers opencode and
+  also cursor off macOS, which before failed the whole command with exit `5`.
 
 ## v0.26.0
 

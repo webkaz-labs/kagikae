@@ -381,8 +381,9 @@ The per-tool switched/preserved allowlist is the normative contract in
 
 One account per tool at a time globally: running different accounts of the same
 tool at once needs `kae pin`, `kae run` or `kae use -i`. Codex per-directory
-keyring binding remains disabled pending its live capability check. opencode is unsupported everywhere for now. Linux support
-for a binary does not imply support for every adapter.
+keyring binding remains disabled pending its live capability check. opencode is
+unsupported everywhere for now. Linux support for a binary does not imply support
+for every adapter.
 
 | Platform | Status |
 |----------|--------|

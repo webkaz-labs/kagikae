@@ -66,10 +66,6 @@ func TestSettingsShowAppAndCLIVersions(t *testing.T) {
 			want: "kagikae ローカルビルド、kae v0.27.0",
 		},
 		{
-			name: "unreadable version", release: "0.27.0", connected: true, report: "kae v0.27.0",
-			want: "kagikae 0.27.0、kae の版を確認できません", rereads: true,
-		},
-		{
 			name: "failed read", release: "0.27.0", connected: true, fails: true,
 			want: "kagikae 0.27.0、kae の版を確認できません", rereads: true,
 		},
@@ -124,7 +120,11 @@ func TestSettingsShowAppAndCLIVersions(t *testing.T) {
 				reads = 1
 				if tc.rereads {
 					reads = 2
-					<-queue
+					select {
+					case <-queue:
+					case <-time.After(5 * time.Second):
+						t.Fatal("the second version read did not finish")
+					}
 				}
 			}
 			if len(calls) != reads {

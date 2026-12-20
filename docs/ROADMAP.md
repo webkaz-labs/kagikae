@@ -105,7 +105,7 @@ for claude, with its R3 real-machine check recorded through § Place navigation 
 tree mode; its codex slice stays gated on R1 and R2 there.
 
 Localized human output (Japanese), requested by the operator on 2026-09-30, is
-implemented and accepted. [CLI.md](CLI.md) § Localization is the contract and
+implemented and accepted.
 A change that adds or rewords a human message updates its Japanese string, the
 smoke assertions and the documents that quote it in the same commit
 ([CLI.md](CLI.md) § Localization, [VALIDATION.md](VALIDATION.md) § Output language
@@ -124,6 +124,9 @@ switch leaves is handled under [ADAPTERS.md](ADAPTERS.md) § Resident processes,
 outside login as another account under [ADAPTERS.md](ADAPTERS.md) § Recapture attribution;
 what stays open around them is **A codex process left on the previous account, when
 both accounts share one workspace** in § Hardening backlog — daily-use robustness.
+
+- **Switch open Codex sessions on the shared daemon.** The target is
+  `kae use codex side` in global shared mode, including when the selected
   account uses a different workspace. In an isolated managed-daemon trial
   (stock Codex 0.172.0, loopback fixture, 2026-12-02), stock clients reconnected
   to the same threads after a graceful drain and continued under the new account.
@@ -2380,6 +2383,8 @@ notifies kagikae when a bundled file changes upstream.
 **承認（2026-12-13）:** 上の `/` は、kae が自分のために動かす作業ディレクトリに意味のない OS の道具すべてに広げる（`getconf`、`ps`、`pgrep`、`lsof`、URL を開く `open`、`open -n -a` を含む）。一覧は `runner.SystemDir` のコメントが持つ。
 
 **承認（2026-12-13）:** extern の kagikae 側の作業はこの台帳で追い、dotfiles の段 2 を待たずに K0〜K2 の準備を進める。
+
+K0–K2 (the item and its decisions, `runner.Request`, `runnertest.Expect`) are done.
 
 **承認（2026-12-13）:** 束ねたファイルの更新の知らせは dotfiles の中に閉じる（dotfiles の push 前の警告と、dotfiles の台帳の row）。GitHub の issue は作らない。
 

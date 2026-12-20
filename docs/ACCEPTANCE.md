@@ -5149,8 +5149,8 @@ and pairing; it is not a default-policy pass. The same day, `install.sh --with-a
 installed and replaced the release on Apple Silicon (checksums, `codesign` and
 `desktop_cli_sha256` matched), the stopped tools refused with `unsupported`
 leaving `config.toml` and `state.json` unchanged, and operator-approved Codex
-and Claude round trips plus a `kae relogin claude` returned to the starting
-accounts. The five-hour window carried `if_previous_period_repeats`; the seven-day
+and Claude round trips returned to the starting accounts; `kae relogin claude
+side` applied on its second run (the first was interrupted). The five-hour window carried `if_previous_period_repeats`; the seven-day
 window carried none, because its previous period had no history at the current
 elapsed time.
 

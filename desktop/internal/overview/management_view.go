@@ -1136,10 +1136,11 @@ func (a *App) connectedProjectBinding(c *ui.Context, index int, pin binding, com
 }
 
 // managementSettingsView is the Settings page: the app's own settings, then
-// the locations kae and the chosen tool use.
+// the locations kae and the chosen tool use, then the versions.
 func (a *App) managementSettingsView(c *ui.Context) {
 	t := c.Theme()
 	a.settingsControls(c)
+	defer a.versionFooter(c.Key("settings-version"))
 	var result *managementResult
 	if a.managementIsCLI() {
 		a.readVisibleManagement(c, false)

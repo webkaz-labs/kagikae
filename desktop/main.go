@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"unicode"
@@ -35,6 +36,27 @@ func run(language string) int {
 }
 
 var bundledKaeSHA256 string
+
+// releaseVersion is the version a release-shaped bundle was staged with
+// (native/index/build.sh --release); a local build leaves it empty.
+var releaseVersion string
+
+// buildRevision is the source revision Go recorded for this build, if any.
+func buildRevision() (revision string, modified bool) {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "", false
+	}
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "vcs.revision":
+			revision = setting.Value
+		case "vcs.modified":
+			modified = setting.Value == "true"
+		}
+	}
+	return revision, modified
+}
 
 func bundledToolPath(path, home string) string {
 	dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool {
@@ -108,7 +130,7 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 	dark := flags.Bool("dark", false, tr("dark appearance for an offline render", "画像出力のダーク表示"))
 	width := flags.Int("width", panelWidth, tr("activity demo/offline render width, 360–1600", "タイムライン試作・画像の幅（360〜1600）"))
 	height := flags.Int("height", panelHeight, tr("activity demo/offline render height, 300–1200", "タイムライン試作・画像の高さ（300〜1200）"))
-	renderView := flags.String("render-view", "overview", tr("offline view: overview or management", "画像の画面: overview または management"))
+	renderView := flags.String("render-view", "overview", tr("offline view: overview, management or settings", "画像の画面: overview、management または settings"))
 	summaryHelper := flags.String("summary-helper", "", tr("absolute Apple topic helper path; activity demo only", "Apple 作業名ヘルパーの絶対パス（タイムライン試作のみ）"))
 	lunaCodex := flags.String("luna-codex", "", tr("absolute Codex path with an existing file-backed ChatGPT login; fictional activity demo only", "ファイル型の ChatGPT ログインがある Codex の絶対パス（架空のタイムライン試作のみ）"))
 	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在の Codex の保存されたツールの記録を別ウィンドウで表示"))
@@ -209,7 +231,7 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 		}
 		return 0
 	}
-	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
+	if !slices.Contains([]string{"overview", "management", "settings"}, *renderView) || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
 		fmt.Fprintln(os.Stderr, invalidArguments)
 		return 2
 	}
@@ -303,16 +325,14 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 	expectedSessionID := os.Getenv("CODEX_SESSION_ID")
 	callerPresent := os.Getenv("HERDR_ENV") != "" && os.Getenv("HERDR_PANE_ID") != "" && os.Getenv("HERDR_SOCKET_PATH") != ""
 	a := overview.NewWithHerdrCaller(japanese, expectedSessionID, callerPresent)
+	revision, modified := buildRevision()
+	a.ConfigureAppVersion(releaseVersion, revision, modified)
 	if *render != "" {
 		if *binary != "" {
 			fmt.Fprintln(os.Stderr, tr("render accepts synthetic data only", "画像出力は架空データのみ対応します"))
 			return 2
 		}
-		view := a.View
-		if *renderView == "management" {
-			view = a.ManagementView
-		}
-		tt := renderTester(view, *width, *height, *dark, tr("en", "ja"))
+		tt := renderTester(offlineRenderView(a, *renderView), *width, *height, *dark, tr("en", "ja"))
 		f, err := os.Create(*render)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, tr("image could not be created", "画像ファイルを作成できませんでした"))
@@ -405,6 +425,18 @@ func pilotInputAvailable(input io.Reader) bool {
 		return err == nil && info.Mode()&os.ModeCharDevice == 0
 	}
 	return input != nil
+}
+
+// offlineRenderView is the view an offline render of name draws.
+func offlineRenderView(a *overview.App, name string) func(*ui.Context) {
+	switch name {
+	case "management":
+		return a.ManagementView
+	case "settings":
+		a.ShowManagementSettings()
+		return a.ManagementView
+	}
+	return a.View
 }
 
 func renderTester(view func(*ui.Context), width, height int, dark bool, language string) *ui.Tester {

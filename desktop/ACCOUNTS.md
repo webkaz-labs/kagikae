@@ -154,15 +154,16 @@ off with cleanup pending, Settings shows **Off** and **Retry turning off**,
 including on the first read after launch. If a pass is in progress, retry when
 it finishes. If job ownership is uncertain, verify it before retrying removal.
 Enable becomes available after a successful retry.
-While renewal is on, Settings says in one sentence what each job does. If an
+While renewal is on, Settings says in one short line when each job acts;
+hover over it for the full sentence of what the job does. If an
 update moved or removed the kae, Codex or Claude executable a job was enabled
 with, Settings shows that job as on but stopped, with the reason and the
 commands that resume it: `kae relogin --automatic enable` for Codex (or
 **Start background watcher**), and `kae relogin --automatic disable claude`
 followed by `kae relogin --automatic enable claude` for Claude (or **Turn off
 automatic renewal**, then enable). Below each status, Settings lists the job's
-last check of every account: its name, result and time, and for Claude the
-login deadline.
+last check of every account as a table: its name, check time and result, and
+for Claude the login deadline.
 When a job stopped, waits for approval in Chrome, or found an account that
 needs re-login, the menu bar icon's tooltip and its menu add one line each,
 with the command that fixes it (for a Claude account, `kae relogin claude
@@ -760,7 +761,12 @@ Offline visual inspection uses only synthetic data:
 KAE_LANG=ja /tmp/kagikae-quota-desktop --render /tmp/quota-dark.png --dark
 KAE_LANG=ja /tmp/kagikae-quota-desktop --render /tmp/quota-narrow.png --width 360 --height 500
 KAE_LANG=ja /tmp/kagikae-quota-desktop --render /tmp/quota-management.png --render-view management --width 820 --height 650
+KAE_LANG=ja /tmp/kagikae-quota-desktop --render /tmp/quota-settings.png --render-view settings --width 820 --height 650
 ```
+
+`--render-view settings` draws the Settings page of the synthetic demo, so it
+has no automatic renewal group and its version line says kae is not
+connected.
 
 Render refuses `--kae-binary`. UI tests run in memory and never call a live
 provider. Build and tester success do not establish actual desktop rendering,

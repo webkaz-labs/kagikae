@@ -105,6 +105,8 @@ mygo_version="$(go list -mod=readonly -m -f '{{.Version}}' github.com/egoist/myg
 version_args=()
 if [[ -n "$release" ]]; then
   version_args=(-version "$release")
+  # Settings shows this as the app's version; a local build has none.
+  helper_ldflags="$helper_ldflags -X main.releaseVersion=$release"
 fi
 MYGO_LDFLAGS="${MYGO_LDFLAGS:-} $helper_ldflags" \
   go run "github.com/egoist/mygo/cmd/mygo@$mygo_version" build \

@@ -127,10 +127,10 @@ func TestAutomaticRenewalShowsARejectedLoginAndKeepsUnknownReasons(t *testing.T)
 			t.Fatalf("decoded %+v (%v)", report, ok)
 		}
 		a.claudeRenewal.report = report
-		if got := a.automaticCheckLine("claude", report.lastChecks[0]); !strings.HasSuffix(got, " "+a.text("automaticCheckLoginRejected")) {
+		if got := a.automaticCheckText("claude", report.lastChecks[0], exactForm); !strings.HasSuffix(got, " "+a.text("automaticCheckLoginRejected")) {
 			t.Errorf("rejected row %q", got)
 		}
-		if got := a.automaticCheckLine("claude", report.lastChecks[1]); strings.Contains(got, "profile_moved") ||
+		if got := a.automaticCheckText("claude", report.lastChecks[1], exactForm); strings.Contains(got, "profile_moved") ||
 			strings.HasSuffix(got, a.text("automaticCheckProfileNotReady")) {
 			t.Errorf("unknown reason row %q", got)
 		}

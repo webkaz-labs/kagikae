@@ -119,6 +119,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.managementFocusTarget = ""
 	if section == managementSettings {
 		a.readAutomaticRenewal()
+		a.readCLIVersion()
 	}
 }
 
@@ -459,6 +460,12 @@ func (a *App) reloginGuideFocus(key string) string {
 		return "account:" + key
 	}
 	return paletteButtonKey
+}
+
+// ShowManagementSettings puts Management on its Settings page, as an offline
+// render of that page needs.
+func (a *App) ShowManagementSettings() {
+	a.setManagementSection(managementSettings)
 }
 
 func (a *App) ShowManagementOperation() {

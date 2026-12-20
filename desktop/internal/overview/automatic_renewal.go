@@ -587,11 +587,13 @@ func (a *App) automaticRenewalConsent(c *ui.Context) {
 	})
 }
 
-func (a *App) codexRenewalSettings(c *ui.Context, busy bool) {
+// codexRenewalSettings draws the Codex renewal row and reports whether it
+// drew one.
+func (a *App) codexRenewalSettings(c *ui.Context, busy bool) bool {
 	r := &a.automaticRenewal
 	if r.request == nil && !r.failed && (r.report.status == "" ||
 		r.report.status == "pending" && a.persistentKaeUnavailable()) {
-		return
+		return false
 	}
 	state := "automaticRenewalOff"
 	stopped := r.report.status == "enabled" && !r.report.running
@@ -611,9 +613,8 @@ func (a *App) codexRenewalSettings(c *ui.Context, busy bool) {
 	case r.report.status == "enabled":
 		state = "automaticRenewalOn"
 	}
-	settingsRow(c.Key("settings-renewal-codex-row"), "Codex", 3, func() {
-		a.renewalSettingsStatus(c, state)
-		a.renewalDetails(c, r, "codex")
+	renewalProviderRow(c.Key("settings-renewal-codex-row"), "Codex", func() {
+		a.renewalStatusIn(c, false, state)
 	}, func() {
 		switch {
 		case r.failed:
@@ -642,9 +643,30 @@ func (a *App) codexRenewalSettings(c *ui.Context, busy bool) {
 			}
 		}
 	})
+	a.renewalDetails(c, r, "codex")
+	return true
+}
+
+// renewalProviderRow is a provider's line in the renewal group: its name with
+// its state after it, and its actions in the settings action column.
+func renewalProviderRow(c *ui.Context, provider string, status, controls func()) {
+	t := c.Theme()
+	settingsLine(c, func() {
+		ui.Row(c.Key("details")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).GapX(t.Space(1.5)).GapY(t.Space(.5)).
+			Children(func() {
+				ui.Text(c, provider).Bold().Shrink(0).Role(ui.RoleHeading).Level(3)
+				status()
+			})
+	}, controls)
 }
 
 func (a *App) renewalSettingsStatus(c *ui.Context, key string) {
+	a.renewalStatusIn(c, true, key)
+}
+
+// renewalStatusIn is renewalSettingsStatus that fills the width or sits after
+// the provider's name.
+func (a *App) renewalStatusIn(c *ui.Context, fill bool, key string) {
 	t := c.Theme()
 	full := a.text(key)
 	label, icon, color, role := full, "info", t.TextMuted, ui.RoleStatus
@@ -675,13 +697,14 @@ func (a *App) renewalSettingsStatus(c *ui.Context, key string) {
 	case "claudeRenewalSetupRequired", "claudeRenewalCleanupPending", "claudeRenewalBindingMissing":
 		icon, color, role = "warning", t.Warning, ui.RoleAlert
 	}
-	settingsStatus(c, full, label, icon, color, role)
+	settingsStatusRow(c, fill, full, label, icon, color, role)
 }
 
-// renewalDetails states what a provider's job does or, when it stopped, why
-// and how to resume it, then lists its last check of each account
-// (desktop/DESIGN.md). Lines name accounts
-// only; the report carries no email.
+// renewalDetails states in one short line what a provider's job does or, when
+// it stopped, when and why with how to resume it, then lists its last check of
+// each account as a table (desktop/DESIGN.md). Each short line keeps the full
+// statement as its tooltip and accessibility description. Lines name accounts only; the
+// report carries no email.
 func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 	report := r.report
 	if r.request != nil || r.failed || !(report.status == "enabled" || report.status == "active" ||
@@ -689,25 +712,21 @@ func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 		return
 	}
 	t := c.Theme()
-	line := func(text string) ui.Element { return ui.Text(c, text).FillWidth().FontSize(t.Rem(.8)) }
-	timedLine := func(build func(form timeForm) string) ui.Element {
-		return timedTextBy(c, build).FillWidth().FontSize(t.Rem(.8))
-	}
 	switch {
 	case report.stopped:
-		line(a.text("automaticRenewalStopped:" + tool))
-		if !report.stoppedAt.IsZero() {
-			timedLine(func(form timeForm) string {
-				return fmt.Sprintf(a.text("automaticRenewalStoppedAt"), minuteTime(report.stoppedAt, form))
-			})
+		if report.stoppedAt.IsZero() {
+			ui.Text(c, a.text("automaticRenewalStopped:"+tool)).FillWidth().FontSize(t.Rem(.8))
+		} else {
+			full := a.text("automaticRenewalStopped:"+tool) + " " +
+				fmt.Sprintf(a.text("automaticRenewalStoppedAt"), minuteTime(report.stoppedAt, exactForm))
+			brief := fmt.Sprintf(a.text("automaticRenewalStoppedBrief"), minuteTime(report.stoppedAt, shortForm))
+			settingsBrief(c, brief, full).TextColor(t.Text)
 		}
-		line(a.text("automaticRenewalResume:" + tool))
+		ui.Text(c, a.text("automaticRenewalResume:"+tool)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	case report.status != "job_not_registered":
-		line(a.text("automaticRenewalJob:" + tool)).TextColor(t.TextMuted)
+		settingsBrief(c, a.text("settingsRenewalJob:"+tool), a.text("automaticRenewalJob:"+tool))
 	}
-	for _, check := range report.lastChecks {
-		timedLine(func(form timeForm) string { return a.automaticCheckText(tool, check, form) }).TextColor(t.TextMuted)
-	}
+	a.renewalChecks(c, tool, report.lastChecks)
 	for _, row := range a.Accounts {
 		if row.Tool == tool && a.claudeOneStepOffered(row) {
 			a.approveInChromeButton(c, row)
@@ -715,8 +734,56 @@ func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 	}
 }
 
-func (a *App) automaticCheckLine(tool string, check automaticRenewalCheck) string {
-	return a.automaticCheckText(tool, check, exactForm)
+// renewalChecks is the last check of each account as a table: the account,
+// the check time, its result and, when any check has one, the login deadline,
+// with a check's note under its row. A result that needs a person takes the
+// warning color. Each row reads as the whole check line (automaticCheckText).
+func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewalCheck) {
+	if len(checks) == 0 {
+		return
+	}
+	t := c.Theme()
+	deadlines := slices.ContainsFunc(checks, func(check automaticRenewalCheck) bool { return !check.LoginExpiresAt.IsZero() })
+	tracks := []ui.Track{ui.FitContent(), ui.FitContent(), ui.FitContent()}
+	headers := []string{a.text("renewalCheckAccount"), a.text("renewalCheckTime"), a.text("renewalCheckResult")}
+	if deadlines {
+		tracks = append(tracks, ui.FitContent())
+		headers = append(headers, a.text("renewalCheckDeadline"))
+	}
+	// An empty last track takes the rest, so the columns stay together.
+	tracks = append(tracks, ui.Fr(1))
+	headers = append(headers, "")
+	cell := func(text string) ui.Element {
+		return ui.Text(c, text).MinWidth(0).FontSize(t.Rem(.8)).AccessHidden(true)
+	}
+	ui.Grid(c.Key("renewal-checks-" + tool)).FillWidth().MinWidth(0).ColumnTracks(tracks...).AlignItems(ui.Start).
+		GapX(t.Space(1.5)).GapY(t.Space(.25)).MarginTop(t.Space(.5)).Children(func() {
+		for _, heading := range headers {
+			cell(heading).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		}
+		for _, check := range checks {
+			ui.Text(c, check.Account).MinWidth(0).FontSize(t.Rem(.8)).Bold().
+				Label(a.automaticCheckText(tool, check, exactForm))
+			timedTextBy(c, func(form timeForm) string { return minuteTime(check.CheckedAt, form) }).
+				MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
+			result := cell(a.text("automaticCheck:" + check.Result))
+			if _, attention := renewalAttentionKey(check); attention {
+				result.TextColor(t.Warning)
+			}
+			if deadlines {
+				if check.LoginExpiresAt.IsZero() {
+					cell("")
+				} else {
+					timedTextBy(c, func(form timeForm) string { return minuteTime(check.LoginExpiresAt, form) }).
+						MinWidth(0).FontSize(t.Rem(.8)).AccessHidden(true)
+				}
+			}
+			cell("")
+			if note := a.automaticCheckNote(check); note != "" {
+				cell(note).ColumnSpan(len(tracks)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+			}
+		}
+	})
 }
 
 // automaticCheckText is the last-check line with its times, to the minute, in
@@ -728,14 +795,23 @@ func (a *App) automaticCheckText(tool string, check automaticRenewalCheck, form 
 		text = fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), tool, check.Account, checked, result,
 			minuteTime(check.LoginExpiresAt, form))
 	}
-	if key, ok := automaticCheckReasons[check.Reason]; ok {
-		if check.Reason == automaticCheckReferenceStale {
-			text += " " + fmt.Sprintf(a.text(key), check.Account)
-		} else {
-			text += " " + a.text(key)
-		}
+	if note := a.automaticCheckNote(check); note != "" {
+		text += " " + note
 	}
 	return text
+}
+
+// automaticCheckNote is the note of a check reason the app knows, or "".
+func (a *App) automaticCheckNote(check automaticRenewalCheck) string {
+	key, ok := automaticCheckReasons[check.Reason]
+	switch {
+	case !ok:
+		return ""
+	case check.Reason == automaticCheckReferenceStale:
+		return fmt.Sprintf(a.text(key), check.Account)
+	default:
+		return a.text(key)
+	}
 }
 
 func (a *App) renewalSettingsRetry(c *ui.Context, key, provider string) ui.Element {

@@ -77,6 +77,9 @@ type App struct {
 	claudeRenewal             automaticRenewal
 	renewalPresented          bool
 	renewalReadAt             time.Time
+	appRelease, appRevision   string
+	cliVersionReader          *Reader
+	cliVersion                cliVersion
 
 	// ChooseFolder opens the system's folder dialog at start and later calls
 	// done once, with an empty path for a dismissed dialog.
@@ -312,6 +315,7 @@ func (a *App) Close() {
 			<-request.done
 		}
 	}
+	a.closeCLIVersion()
 	if action := a.browserRelogin; action != nil && action.cancel != nil {
 		action.cancel()
 		<-action.done

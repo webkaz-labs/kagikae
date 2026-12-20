@@ -373,6 +373,17 @@ Acceptance checks:
   headings of disclosures in Settings name what they hold: Collection
   schedule and history (「計測の間隔と履歴」) holds the interval, retention and
   delete action.
+- Settings ends with one small muted line naming the app's version and the
+  connected kae's (「kagikae 0.27.0、kae v0.27.0」). The app's version is the one
+  a release-shaped bundle was staged with (`build.sh --release` embeds it); any
+  other build reads as a local build with the source revision Go recorded,
+  when there is one. The kae version comes from `kae version --json` on the
+  binary the app reads through, once per launch when Settings opens; a failed
+  read says the version is unknown and is retried the next time Settings opens.
+  Without a connected CLI (the demo and offline renders) the line says kae is
+  not connected. When a release app and its kae report different versions, a
+  quiet warning-colored note says so under the line; a local build is not
+  compared.
 - The effective shared account uses an accent check mark with a tooltip and
   accessible label. Use a neutral tone for the switch arrows and give the
   switch button the standard icon hover and press feedback. Leave both icons

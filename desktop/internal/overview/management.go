@@ -119,6 +119,7 @@ func (a *App) setManagementSection(section managementSection) {
 	a.managementFocusTarget = ""
 	if section == managementSettings {
 		a.readAutomaticRenewal()
+		a.readCLIVersion()
 	}
 }
 

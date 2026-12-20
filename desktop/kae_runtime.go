@@ -60,6 +60,7 @@ func configureKaeOverview(a *overview.App, binary string, check func(string) err
 		return err
 	}
 	a.ConfigureOverview(reader)
+	a.ConfigureCLIVersion(reader)
 	a.Switcher, _ = overview.NewSwitcher(binary, handoff.SwitchCommand)
 	if !localOnly {
 		a.ConfigureAutomaticRenewal(handoff.SwitchCommand)

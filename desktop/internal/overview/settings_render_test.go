@@ -48,6 +48,11 @@ var settingsRenewalStates = []struct {
 		a.claudeRenewal.report = automaticRenewalReport{status: "disabled", reason: "job_cleanup_failed"}
 		a.claudeRenewal.resumeFailed = true
 	}},
+	{"version-mismatch", func(t *testing.T, a *App) {
+		a.automaticRenewal.report = automaticRenewalReport{status: "enabled", running: true}
+		a.claudeRenewal.report = automaticRenewalReport{status: "active"}
+		a.cliVersion.version = "v0.26.1"
+	}},
 	{"persistent-unavailable", func(t *testing.T, a *App) {
 		a.automaticRenewal.report = automaticRenewalReport{status: "enabled", running: true}
 		a.claudeRenewal.report = automaticRenewalReport{status: "active"}
@@ -65,7 +70,7 @@ func decodedRenewal(t *testing.T, raw []byte, claude bool) automaticRenewalRepor
 }
 
 // settingsRenewalApp is a connected app on its Settings tab whose renewal
-// reads never run.
+// and version reads never run, with a release app and its kae.
 func settingsRenewalApp(t *testing.T) *App {
 	t.Helper()
 	a, _ := managementNavigationFixture(t)
@@ -74,6 +79,9 @@ func settingsRenewalApp(t *testing.T) *App {
 	a.collectionState = "stopped"
 	a.ConfigureAutomaticRenewal(runner.SwitchRun(a.Reader.run))
 	a.managementSection = managementSettings
+	a.ConfigureAppVersion("0.27.0", "", false)
+	a.ConfigureCLIVersion(a.Reader)
+	a.cliVersion = cliVersion{reader: a.Reader, version: "v0.27.0"}
 	return a
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"unicode"
@@ -35,6 +36,27 @@ func run(language string) int {
 }
 
 var bundledKaeSHA256 string
+
+// releaseVersion is the version a release-shaped bundle was staged with
+// (native/index/build.sh --release); a local build leaves it empty.
+var releaseVersion string
+
+// buildRevision is the source revision Go recorded for this build, if any.
+func buildRevision() (revision string, modified bool) {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "", false
+	}
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "vcs.revision":
+			revision = setting.Value
+		case "vcs.modified":
+			modified = setting.Value == "true"
+		}
+	}
+	return revision, modified
+}
 
 func bundledToolPath(path, home string) string {
 	dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool {
@@ -303,6 +325,8 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 	expectedSessionID := os.Getenv("CODEX_SESSION_ID")
 	callerPresent := os.Getenv("HERDR_ENV") != "" && os.Getenv("HERDR_PANE_ID") != "" && os.Getenv("HERDR_SOCKET_PATH") != ""
 	a := overview.NewWithHerdrCaller(japanese, expectedSessionID, callerPresent)
+	revision, modified := buildRevision()
+	a.ConfigureAppVersion(releaseVersion, revision, modified)
 	if *render != "" {
 		if *binary != "" {
 			fmt.Fprintln(os.Stderr, tr("render accepts synthetic data only", "画像出力は架空データのみ対応します"))

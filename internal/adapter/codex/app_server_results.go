@@ -61,9 +61,11 @@ type rateLimitsResult struct {
 	AccountID string         `json:"accountId"`
 	Ordinary  jsontext.Value `json:"ordinaryUsageAllowed"`
 	Limits    *struct {
-		Primary   jsontext.Value   `json:"primary"`
-		Secondary jsontext.Value   `json:"secondary"`
-		Other     quotaJSONMembers `json:",embed"`
+		Primary     jsontext.Value   `json:"primary"`
+		Secondary   jsontext.Value   `json:"secondary"`
+		ReachedType jsontext.Value   `json:"rateLimitReachedType"`
+		Credits     jsontext.Value   `json:"credits"`
+		Other       quotaJSONMembers `json:",embed"`
 	} `json:"rateLimits"`
 	Other quotaJSONMembers `json:",embed"`
 }
@@ -75,6 +77,14 @@ type rateLimitWindow struct {
 	Minutes     jsontext.Value   `json:"windowDurationMins"`
 	ResetsAt    jsontext.Value   `json:"resetsAt"`
 	Other       quotaJSONMembers `json:",embed"`
+}
+
+// rateLimitCredits is rateLimitsResult's credits (decodeCreditsAvailable).
+// kae does not read balance.
+type rateLimitCredits struct {
+	HasCredits jsontext.Value   `json:"hasCredits"`
+	Unlimited  jsontext.Value   `json:"unlimited"`
+	Other      quotaJSONMembers `json:",embed"`
 }
 
 // configResult is a config/read result (officialCodexUsesFileStore).

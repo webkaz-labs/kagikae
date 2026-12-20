@@ -77,6 +77,8 @@ type usageView struct {
 	hasElapsedCodexWindow bool
 	elapsedCodexFiveHour  bool
 	displayWindows        []usagelimit.Window
+	// codexRateLimit is set by the App Server receipt that supplied Windows.
+	codexRateLimit codexRateLimitState
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }

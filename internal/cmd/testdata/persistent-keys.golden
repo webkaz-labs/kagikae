@@ -109,6 +109,8 @@ accounts{}.windows[].id string
 accounts{}.windows[].used_percent number
 accounts{}.windows[].resets_at? time
 accounts{}.windows[].minutes? integer
+accounts{}.stop_kind? string
+accounts{}.credits_available? bool
 accounts{}.ordinary_usage? object
 accounts{}.ordinary_usage.observed_at time
 accounts{}.ordinary_usage.allowed bool

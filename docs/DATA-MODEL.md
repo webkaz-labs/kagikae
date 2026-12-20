@@ -766,7 +766,12 @@ provider's quota acquisition and cache updates. Both commands can write
 This private, atomically replaced file is limited
 to 64 KiB. Its `schema_version` is 1 and `accounts` maps a registered Codex
 label to `captured_at`, and `received_at` and normalized `windows` when the
-verified App Server supplies measurements. The optional `ordinary_usage`
+verified App Server supplies measurements. The same response's statement is kept
+with those windows and replaced with them: `stop_kind` is `time_based` for
+`rate_limit_reached` and `credits_depleted` for depleted credits, and is absent
+otherwise; `credits_available` is `true` when the response states `unlimited`
+or `hasCredits` as `true`. The credit balance is not stored. A reader treats a
+`stop_kind` it does not know as absent. The optional `ordinary_usage`
 object stores `observed_at` and the explicit `allowed` boolean for the same
 capture. Each observation keeps its own time. A response without a boolean
 leaves the prior permission in place. Readers accept a permission observed

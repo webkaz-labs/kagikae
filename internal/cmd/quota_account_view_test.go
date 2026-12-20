@@ -398,6 +398,14 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 		if row.Account != tc.name || row.Status != constants.QuotaAccountStatus(tc.wantStatus) || row.MinRemainingPercent != tc.wantHeadroom || row.Reason != tc.wantReason {
 			t.Errorf("%s: account=%s status=%s headroom=%g reason=%s", tc.name, row.Account, row.Status, row.MinRemainingPercent, row.Reason)
 		}
+		// A reading other than an App Server receipt states no credits or stop.
+		wantStop := constants.QuotaStopKind("")
+		if row.Status == constants.QuotaStatusExhausted {
+			wantStop = constants.QuotaStopUnknown
+		}
+		if row.Credits != constants.QuotaCreditsUnknown || row.StopKind != wantStop {
+			t.Errorf("%s: credits=%s stop=%q", tc.name, row.Credits, row.StopKind)
+		}
 	}
 	if pick.Selected == nil || pick.Selected.Account != "main" || *pick.MinRemainingPercent != 70 {
 		t.Fatalf("want lexicographically first account with best headroom: %+v", pick)

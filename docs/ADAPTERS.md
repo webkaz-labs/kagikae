@@ -510,6 +510,14 @@ boolean inside that same verified account bracket. A case or snake-case
 variant invalidates the result; `null`, an absent field or another type stays
 unknown. The adapter can return a verified permission when both optional
 windows are unusable. Conflicting measurements still invalidate the response.
+The same result's `rateLimits.rateLimitReachedType` and `rateLimits.credits`
+are read as part of that measurement ([Codex 0.179.0 schema](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/json/v2/GetAccountRateLimitsResponse.json)).
+`rate_limit_reached` is a time-based stop and `workspace_owner_credits_depleted`
+or `workspace_member_credits_depleted` a credit stop. A workspace usage limit, a
+value added later, another JSON type and a case or snake-case variant of the key
+are an unknown stop rather than a failed read. `credits` counts as available only
+when `unlimited` or `hasCredits` is JSON `true`; a variant key leaves it unknown.
+`balance` is not read.
 
 [Browser login verification](CLI.md#codex-browser-login-verification) runs
 an owned stdio App Server with an empty temporary file-backed store. It

@@ -43,7 +43,12 @@ type quotaAccountView struct {
 	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
 	// AccountChoice is set on the Claude rows of a pick
 	// (addClaudeCandidateChoices).
-	AccountChoice         *claudeCandidateChoice `json:"account_choice,omitempty"`
+	AccountChoice *claudeCandidateChoice `json:"account_choice,omitempty"`
+	// Credits and StopKind come from the response that supplied Windows
+	// (docs/CLI.md § kae quota Semantics).
+	Credits               constants.QuotaCredits  `json:"credits"`
+	StopKind              constants.QuotaStopKind `json:"stop_kind,omitempty"`
+	codexRateLimit        codexRateLimitState
 	fiveHourReported      bool
 	credentialDeadline    time.Time
 	ordinaryUsageDeniedAt time.Time
@@ -215,6 +220,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		row.Windows = append(row.Windows, makeQuotaAccountWindow(window))
 	}
 	if len(row.Windows) > 0 {
+		row.codexRateLimit = view.codexRateLimit
 		row.Delivery = view.Delivery
 		row.AppServerReceivedAt = view.appServerReceiptForJSON()
 		switch {
@@ -249,11 +255,15 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 			row.Status = constants.QuotaStatusExhausted
 		}
 	}
+	row.Credits = row.codexRateLimit.credits()
 	if credential.staleAt(now) {
 		row.Credential = constants.QuotaCredentialStale
 	}
 	if decision.staleAt(now) {
 		row.Status = constants.QuotaBlocked
+	}
+	if row.Status == constants.QuotaStatusExhausted {
+		row.StopKind = row.codexRateLimit.stopKind()
 	}
 	return row
 }
@@ -293,8 +303,12 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 		decision := row.pickDecision(string(report.Tool), report.EvaluatedAt)
 		remaining := decision.MinRemainingPercent
 		if explain {
+			explained := row
+			if decision.Reason == constants.QuotaPickOrdinaryUsageDenied {
+				explained.StopKind = row.deniedStopKind()
+			}
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
-				quotaAccountView: row, quotaPickFinding: decision,
+				quotaAccountView: explained, quotaPickFinding: decision,
 			})
 		}
 		switch decision.Reason {
@@ -382,6 +396,15 @@ func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFi
 		decision.Reason = constants.QuotaPickExhausted
 	}
 	return decision
+}
+
+// deniedStopKind is the stop kind of a row whose ordinary usage is denied. It
+// reads the windows' response only when that response also denied the usage.
+func (row quotaAccountView) deniedStopKind() constants.QuotaStopKind {
+	if row.codexRateLimit.receivedAt.IsZero() || !row.codexRateLimit.receivedAt.Equal(row.ordinaryUsageDeniedAt) {
+		return constants.QuotaStopUnknown
+	}
+	return row.codexRateLimit.stopKind()
 }
 
 // requiredWindowCheck is a row's required windows as the pick and the

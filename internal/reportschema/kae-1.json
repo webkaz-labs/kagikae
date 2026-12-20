@@ -3204,9 +3204,16 @@
         "status",
         "credential",
         "source",
-        "windows"
+        "windows",
+        "credits"
       ],
       "properties": {
+        "credits": {
+          "$ref": "#/$defs/quota_credits"
+        },
+        "stop_kind": {
+          "$ref": "#/$defs/quota_stop_kind"
+        },
         "statusline_fallback": {
           "$ref": "#/$defs/statusline_fallback"
         },
@@ -3502,7 +3509,8 @@
         "account",
         "status",
         "evaluated_at",
-        "windows"
+        "windows",
+        "credits"
       ],
       "properties": {
         "schema_version": {
@@ -3516,6 +3524,12 @@
         },
         "status": {
           "$ref": "#/$defs/quota_saved_status"
+        },
+        "credits": {
+          "$ref": "#/$defs/quota_credits"
+        },
+        "stop_kind": {
+          "$ref": "#/$defs/quota_stop_kind"
         },
         "evaluated_at": {
           "$ref": "#/$defs/timestamp"
@@ -3542,6 +3556,24 @@
         "unavailable",
         "unknown",
         "exhausted"
+      ]
+    },
+    "quota_credits": {
+      "description": "Whether the response that supplied a quota row's windows reported depleted credits.",
+      "type": "string",
+      "enum": [
+        "depleted",
+        "not_depleted",
+        "unknown"
+      ]
+    },
+    "quota_stop_kind": {
+      "description": "How a stopped quota row lifts, from the response that supplied its windows.",
+      "type": "string",
+      "enum": [
+        "time_based",
+        "credits_depleted",
+        "unknown"
       ]
     },
     "quota_period_source": {

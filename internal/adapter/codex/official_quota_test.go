@@ -14,6 +14,7 @@ const (
 	officialQuotaWorkspace = `"accountId":"ws-main"`
 	officialQuotaFiveHour  = `{"usedPercent":0,"windowDurationMins":300,"resetsAt":1800000000}`
 	officialQuotaSevenDay  = `{"usedPercent":100,"windowDurationMins":10080,"resetsAt":1800003600}`
+	officialQuotaCredits   = `{"hasCredits":false,"unlimited":false,"balance":"0"}`
 )
 
 func TestParseOfficialQuota(t *testing.T) {
@@ -92,6 +93,42 @@ func TestParseOfficialQuotaOrdinaryUsage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if quota, ok := (Codex{}).ParseOfficialQuota([]byte(tc.result), workspace); ok || quota.OrdinaryUsage != OrdinaryUsageUnknown {
 				t.Fatalf("quota = %+v, ok = %v; want the result refused", quota, ok)
+			}
+		})
+	}
+}
+
+func TestParseOfficialQuotaStopAndCredits(t *testing.T) {
+	workspace, _ := adapter.NewResidentAccount("ws-main")
+	for _, tc := range []struct {
+		name, fields string
+		stop         RateLimitStop
+		credits      bool
+	}{
+		{"older server omits both", "", RateLimitStopNone, false},
+		{"null reached type and credits", `,"rateLimitReachedType":null,"credits":null`, RateLimitStopNone, false},
+		{"rate limit reached", `,"rateLimitReachedType":"rate_limit_reached"`, RateLimitStopTime, false},
+		{"owner credits depleted", `,"rateLimitReachedType":"workspace_owner_credits_depleted","credits":{"hasCredits":false,"unlimited":false,"balance":"0"}`, RateLimitStopCredits, false},
+		{"member credits depleted", `,"rateLimitReachedType":"workspace_member_credits_depleted"`, RateLimitStopCredits, false},
+		{"owner usage limit", `,"rateLimitReachedType":"workspace_owner_usage_limit_reached"`, RateLimitStopOther, false},
+		{"member usage limit", `,"rateLimitReachedType":"workspace_member_usage_limit_reached"`, RateLimitStopOther, false},
+		{"value Codex adds later", `,"rateLimitReachedType":"weekly_cap_reached"`, RateLimitStopOther, false},
+		{"number reached type", `,"rateLimitReachedType":1`, RateLimitStopOther, false},
+		{"snake-case reached type", `,"rate_limit_reached_type":"rate_limit_reached"`, RateLimitStopOther, false},
+		{"alternate-case reached type", `,"RateLimitReachedType":"rate_limit_reached","rateLimitReachedType":"rate_limit_reached"`, RateLimitStopOther, false},
+		{"has credits", `,"credits":{"hasCredits":true,"unlimited":false,"balance":"12.5"}`, RateLimitStopNone, true},
+		{"unlimited credits", `,"credits":{"hasCredits":false,"unlimited":true}`, RateLimitStopNone, true},
+		{"no credits", `,"credits":{"hasCredits":false,"unlimited":false}`, RateLimitStopNone, false},
+		{"string flag", `,"credits":{"hasCredits":"true","unlimited":false}`, RateLimitStopNone, false},
+		{"credits of another type", `,"credits":[]`, RateLimitStopNone, false},
+		{"snake-case credit flag", `,"credits":{"has_credits":false,"hasCredits":true,"unlimited":false}`, RateLimitStopNone, false},
+		{"alternate-case credits", `,"Credits":{"hasCredits":false},"credits":{"hasCredits":true,"unlimited":false}`, RateLimitStopNone, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := `{` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaSevenDay + tc.fields + `}}`
+			quota, ok := (Codex{}).ParseOfficialQuota([]byte(result), workspace)
+			if !ok || len(quota.Windows) != 1 || quota.Stop != tc.stop || quota.CreditsAvailable != tc.credits {
+				t.Fatalf("quota = %+v, ok = %v; want stop %v credits %v", quota, ok, tc.stop, tc.credits)
 			}
 		})
 	}

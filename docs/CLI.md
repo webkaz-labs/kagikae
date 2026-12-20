@@ -5074,6 +5074,28 @@ known. A row missing a required window keeps its freshness status. The order is
 `blocked`, then `stale` or `unknown`, then `exhausted`, then `available`, so a stale
 or blocked row with a window at zero keeps that status.
 
+Every row carries `credits`, whatever its windows read. Only a verified Codex
+App Server response states it, and only the response that supplied the row's
+windows counts ([ADAPTERS.md](ADAPTERS.md#codex-cli)).
+
+| Credits | Meaning |
+|---|---|
+| `depleted` | That response's `rateLimitReachedType` ends in `_credits_depleted`. |
+| `not_depleted` | That response states `unlimited` or `hasCredits` as `true` and does not report depleted credits. |
+| `unknown` | Anything else: a Claude row, a Codex rollout record, an HTTP reading, no windows, or `hasCredits: false` alone, which can mean the account never had credits. |
+
+A stopped row adds `stop_kind`: how it lifts. In the list and the one-account
+report a stopped row is an `exhausted` one; in `kae quota pick --explain` an
+`ordinary_usage_denied` explanation is stopped too. The kind comes from the same
+response as the windows. Kae never combines a rollout's zero with an App Server
+value from another time.
+
+| Stop kind | Meaning |
+|---|---|
+| `time_based` | That response's `rateLimitReachedType` is `rate_limit_reached`; the stop lifts at the window's reset. |
+| `credits_depleted` | That response reports depleted credits; only a refill lifts the stop. |
+| `unknown` | Anything else, including a workspace usage limit, a value Kae does not know, a Claude row and a rollout record. An `ordinary_usage_denied` explanation uses the response's type only when that response also denied the usage. |
+
 `credential: "unknown"` means the local credential check could not establish
 freshness. Codex, for example, can store a refresh token with no stated expiry.
 
@@ -5085,7 +5107,8 @@ registration. To read a Claude registration, use
 output. Use `--account` by itself as the selector.
 
 The schema-version-1 `quota_saved_account_report` contains `tool`, `account`,
-`status`, `evaluated_at`, and the same `windows` fields as the tool-wide list.
+`status`, `evaluated_at`, and the same `windows` and `credits` fields as the
+tool-wide list, with `stop_kind` on an `exhausted` report.
 Claude uses verified saved provider responses. Codex uses saved-login responses
 from `quota watch` and verified App Server receipts, tied to the current
 registration. A Codex HTTP listing cache entry without a receipt time can
@@ -5131,7 +5154,9 @@ no provider request or storage changes.
   "windows": [
     {"id":"five_hour","minutes":300,"used_percent":100,"remaining_percent":0,"resets_at":"2026-06-11T06:00:00Z"},
     {"id":"seven_day","minutes":10080,"used_percent":40,"remaining_percent":60,"resets_at":"2026-06-15T00:00:00Z"}
-  ]
+  ],
+  "credits": "not_depleted",
+  "stop_kind": "time_based"
 }
 ```
 

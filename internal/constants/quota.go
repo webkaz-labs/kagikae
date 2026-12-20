@@ -181,6 +181,33 @@ const (
 	QuotaSavedExhausted   = QuotaSavedStatus(QuotaStatusExhausted)
 )
 
+// QuotaCredits is a quota row's credit state (docs/CLI.md § kae quota Semantics).
+type QuotaCredits string
+
+func (QuotaCredits) Tokens() []string {
+	return Strings(QuotaCreditsDepleted, QuotaCreditsNotDepleted, QuotaCreditsUnknown)
+}
+
+const (
+	QuotaCreditsDepleted    QuotaCredits = "depleted"
+	QuotaCreditsNotDepleted QuotaCredits = "not_depleted"
+	QuotaCreditsUnknown     QuotaCredits = "unknown"
+)
+
+// QuotaStopKind is how a stopped quota row lifts (docs/CLI.md § kae quota
+// Semantics).
+type QuotaStopKind string
+
+func (QuotaStopKind) Tokens() []string {
+	return Strings(QuotaStopTimeBased, QuotaStopCreditsDepleted, QuotaStopUnknown)
+}
+
+const (
+	QuotaStopTimeBased       QuotaStopKind = "time_based"
+	QuotaStopCreditsDepleted QuotaStopKind = "credits_depleted"
+	QuotaStopUnknown         QuotaStopKind = "unknown"
+)
+
 // QuotaHistoryClaudeSource is the route a Claude quota history sample was read
 // through: a saved login's GET or the managed SDK.
 type QuotaHistoryClaudeSource string

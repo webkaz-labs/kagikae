@@ -8,10 +8,13 @@ maintenance and evidence requirements.
 
 - Keep current behavior in its owning contract, open work in ROADMAP, and the
   current release pointer/procedure in RELEASE. History belongs in git log.
-- Keep only what a future reader needs: a current contract, open work, the
-  current release record, or evidence a current document or code cites. Remove
-  the rest when it stops being needed (a record superseded by a later one, a
-  finished trial nothing cites) instead of keeping it as history.
+- Keep only what a future reader needs: a current contract, open work, a
+  procedure that still runs, or the current release record. Remove the rest when
+  it stops being needed (a record superseded by a later one, a finished trial)
+  instead of keeping it as history.
+- State an observed fact a contract or open item rests on in that document, in a
+  sentence or two bounded by the tool version and date observed. Do not keep a
+  trial log elsewhere for it to cite.
 - Route detailed guidance from AGENTS with a specific reading trigger. Do not
   reproduce an existing contract or move a historical narrative merely to retain it.
 - Before deleting, establish where a reader can recover necessary information.

@@ -51,11 +51,9 @@ rejection reason. The worker does not read its contents.
 An explicit null reset carries the percentage with an unknown reset. An invalid
 meter can be omitted while the other window remains available in an unambiguous
 report. See
-[kae quota](CLI.md#kae-quota-semantics) for version eligibility and output,
+[kae quota](CLI.md#kae-quota-semantics) for version eligibility and output, and
 [Quota collection](SECURITY.md#quota-collection)
-for subprocess and retention boundaries, and the
-[stock-client trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-for the read cases.
+for subprocess and retention boundaries.
 
 The quota version check applies to this read alone. The
 [Verified Upstream Versions](#verified-upstream-versions) table covers the
@@ -163,9 +161,15 @@ checks the review again and refuses any page other than the recognized
 approval page. In-flight
 work and existing sessions may still hold the previous credential. Leave
 their lifecycle to Claude Code and report when live adoption is unverified.
-See [ROADMAP.md](ROADMAP.md#authentication-maintenance) for the remaining
-verification and [ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
-for the observed backend differences.
+The backends differ: in 2026-12-02 trials of stock 2.1.332 with fictional
+credentials, an open terminal on the file fallback used a new credential on its
+next turn, while one on a scoped Keychain item used it on a turn about 32
+seconds later. A shared switch (`kae use -s`) behaved the same way in 2026-12-07
+trials of 2.1.332 against a loopback provider: an open process's next turn used
+the new account on the file driver, and on a scoped Keychain item a turn about 34
+seconds after the switch did. The production Keychain and a switch during an
+in-flight request are untested. See [ROADMAP.md](ROADMAP.md#authentication-maintenance)
+for the remaining verification.
 
 ### Live auth locations
 
@@ -212,9 +216,10 @@ evidence. It assumes a renewal keeps both IDs, a row of [VALIDATION.md](VALIDATI
 § Upstream Behaviour Assumptions. `kae doctor` reports a snapshot whose saved
 credential's IDs name another account than its identity record
 (`credential_owner_mismatch`, [CLI.md](CLI.md) § `kae doctor --json`).
-See [Quota history](DATA-MODEL.md#quota-history)
-and the [isolated sign-in trials](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches).
-The live provider and Keychain storage remain separate checks.
+See [Quota history](DATA-MODEL.md#quota-history). In 2026-12-10 trials of stock
+2.1.339 against a loopback provider, a sign-in saved both IDs, and a refresh-token
+exchange whose provider omitted account metadata saved neither while the client
+still reported a login. The live provider and Keychain storage remain separate checks.
 
 Two consequences of the TTL that are easy to misread as an upstream change:
 
@@ -630,9 +635,8 @@ is a credential nothing reads.
 ### Resident processes
 
 Observed on 0.160.0 (2026-10-06, below): a running codex keeps the credential it
-read when it started; on 0.160.1 a daemon answered after a switch that it held no
-account ([ACCEPTANCE.md](ACCEPTANCE.md) § codex resident processes — local
-acceptance (2026-10-06)). It re-read `auth.json` only on its own recovery path and
+read when it started; on 0.160.1 the same day a daemon answered after a switch that
+it held no account. It re-read `auth.json` only on its own recovery path and
 discarded what it read when the account id on disk differed from the one it held,
 so a switch did not reach a process that was already running. Upstream declined a
 request to let a running session follow a changed `auth.json` (openai/codex#43010,
@@ -643,12 +647,12 @@ reaches each one:
 |---|---|
 | managed daemon (`codex app-server --managed-daemon`, controlled by `codex app-server daemon`) | probes the account it holds and restarts it when that differs ([CLI.md](CLI.md) § kae use Semantics) |
 | the codex server embedded in the ChatGPT desktop app (macOS) | quits and relaunches the app with consent; it speaks stdio to the app, so kae cannot ask it which account it holds |
-| a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | counts those on a terminal and says how to move one; a fixed warning when it cannot count ([CLI.md](CLI.md) § kae use Semantics, step 6). It neither stops nor restarts one. Which sessions were seen to go through the daemon is in [ACCEPTANCE.md](ACCEPTANCE.md) § Second part: switch round trips and [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the quit dialog |
+| a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | counts those on a terminal and says how to move one; a fixed warning when it cannot count ([CLI.md](CLI.md) § kae use Semantics, step 6). It neither stops nor restarts one. On codex 0.160.1 (2026-10-06) a newly started `codex` TUI went through the daemon, and after a restart showed the new account and still answered; a task running in a connected TUI finished before the new daemon started (about 22 s); `codex exec` and an already running `codex resume` TUI did not |
 
 The ChatGPT app can run more than once, each copy with its own home: a ChatGPT app 26.1212.32238
 started with `CODEX_HOME`, `CODEX_ELECTRON_USER_DATA_PATH` and `--user-data-dir` uses
-that Codex home and that browser data, beside the shared one ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by
-kae). `kae app` relies on it ([CLI.md](CLI.md) § kae app Semantics). macOS answers the
+that Codex home and that browser data, beside the shared one (observed 2026-12-17).
+`kae app` relies on it ([CLI.md](CLI.md) § kae app Semantics). macOS answers the
 bundle id for all copies together, so kae quits and relaunches none while one it
 started is running.
 
@@ -664,11 +668,11 @@ locks in its own home. The numbered SQLite files of the home (`state_5.sqlite`,
 and no rollout, so it did not count; that is a single observation. Compare these names again when codex moves to a new
 minor release: a process none of them fits counts as unknown.
 
-The earlier [old-account refresh check](ACCEPTANCE.md#fifth-part-an-old-account-process-refreshing-its-token)
-observed a mixed file when the outgoing account's refresh was already in flight
-at the switch. The file retained the new workspace ID alongside the outgoing
-account's rotated tokens. The later [Codex 0.171.0 check](ACCEPTANCE.md#shared-codex-refresh-across-a-switch-2026-11-22)
-preserved the target file in the equivalent standalone fixture. A refresh
+With codex-cli 0.160.1 in isolated homes against a mock provider (2026-10-07),
+a mixed file resulted when the outgoing account's refresh was already in flight
+at the switch: the file retained the new workspace ID alongside the outgoing
+account's rotated tokens. With Codex 0.171.0 (2026-11-22) the equivalent
+standalone fixture preserved the target file. A refresh
 requested after a shared switch can also cause the old server to adopt the
 target user's login within the same workspace for later turns. The standalone
 checks leave TUI and ChatGPT desktop behavior unverified. When a mixed file
@@ -738,9 +742,9 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   automatic login: unless it asks for explicit gateway OAuth, which kae's probe
   does not, it allows automatic login, and a later client that asks for explicit
   login overrides that; what this changes in practice is not established. The
-  originator was observed ([ACCEPTANCE.md](ACCEPTANCE.md) § Second part: switch
-  round trips; [ACCEPTANCE.md](ACCEPTANCE.md) § Fourth part: a restart past kae's
-  limit, the app's n and an isolated daemon). A client cannot avoid this once it
+  originator was observed on codex 0.160.1 (2026-10-06): threads took the name of
+  the first client that initialized, also when it closed before another client
+  started the thread. A client cannot avoid this once it
   connects: the daemon answers nothing but `initialize` before a client has
   initialized, and nothing says beforehand whether the client is the first. The
   answer to `initialize` does say it afterwards: its `userAgent` is built once the
@@ -814,9 +818,8 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   [turn check](SECURITY.md#active-codex-turns-before-a-shared-switch)
   for how Kae binds that record to the observation connection.
   With no daemon running the command exits 1
-  without starting one, and it answers with IP traffic denied
-  ([ACCEPTANCE.md](ACCEPTANCE.md) § codex resident
-  processes — local acceptance (2026-10-06)).
+  without starting one, and it answers with IP traffic denied (observed on codex
+  0.160.1, 2026-10-06).
 - **desktop app** bundle id `com.openai.codex`, darwin only.
 
 None of this is a documented upstream interface, and two kinds of upstream change
@@ -849,8 +852,7 @@ read-only requests and issuing no login, logout, refresh or daemon command:
 - The ChatGPT app ran its own `codex … app-server` over stdio as a child of
   `/Applications/ChatGPT.app`.
 
-The acceptance is recorded in [ACCEPTANCE.md](ACCEPTANCE.md) (from § codex resident
-processes — local acceptance (2026-10-06) on). No re-executor reaches these
+No re-executor reaches these
 observations yet, so they are not in [VALIDATION.md](VALIDATION.md) § Upstream
 Behaviour Assumptions.
 
@@ -1823,9 +1825,8 @@ readers of rendered fragments recognize one:
 
 Claude applies the `env` of its user settings, `settings.json` in the
 configuration directory, over the process environment, and a `--settings`
-value over both
-([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches),
-the 2026-12-14 fixture). An ordinary `claude` started without kae therefore
+value over both (observed 2026-12-14 with stock Claude Code 2.1.346 and fictional
+credentials). An ordinary `claude` started without kae therefore
 follows a `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry that kae writes into the
 real Claude home's `settings.json`. That entry is the reference through
 which `kae use` on macOS points it at a generation of the account's managed login
@@ -2216,8 +2217,9 @@ three seconds, so these two reads before launch can add about six seconds
 beyond the store lookups and sign-in status. A dialog, timeout or failed read,
 an absent item under the Keychain driver, a credential without those
 identifiers, or a macOS item beside the selected file, which stock Claude
-reads first, is unverified. The profile and status cannot attest the credential
-([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
+reads first, is unverified. The profile and status cannot attest the credential:
+in a 2026-12-10 trial of stock 2.1.339, status reported the configuration
+directory's cached identity while the provider saw the redirected store's login.
 Preparation writes only the isolated home's identity file, from the selected
 profile, and never reads or writes the account store or a legacy copy in the
 home. Before launch kae rechecks the selection, that the home and generation
@@ -2267,8 +2269,9 @@ when kae cannot establish the full set of addresses.
 Kae does not exchange the grant itself. A due renewal starts stock Claude
 Code 2.1.339 or later as `auth status --json` for the selected configuration
 directory, and that client renews under its own `.oauth_refresh.lock`, as it
-does at any launch within about five minutes of access expiry
-([confined 2.1.339 trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
+does at any launch within about five minutes of access expiry (a confined
+2.1.339 trial on 2026-12-10 against a loopback provider renewed with 295 seconds
+or less left and not with 305 or more).
 Kae therefore treats a grant as due only within five minutes of access expiry.
 The child's environment names the selected directory as `CLAUDE_CONFIG_DIR`
 and carries no token. Its JSON must report that directory, because the client
@@ -2347,8 +2350,8 @@ The explicit macOS file driver holds the account lock exclusively for the
 whole run. This driver selects the store used by kae. On macOS, Claude controls
 where it saves refreshed credentials. A successful Keychain write can remove
 the credential file, while a write timeout can leave stale credentials in
-the file after the provider accepts a refresh. See
-[Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch).
+the file after the provider accepts a refresh (loopback trials with fictional
+credentials).
 An ordinary launch reports overrides for items with a shared source.
 `kae run --relink-shared-config claude <account>` backs them up to a private
 `.shared-run-backup-*` sibling directory before restoring the links.
@@ -2757,10 +2760,10 @@ a new shape cannot silently start reporting the wrong version.
 
 **Claude minimum release.** Claude's managed renewal, browser login and
 managed-store quota read accept Claude Code 2.1.339 or later instead of
-exact releases. The confined 2.1.339 trials in
-[ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
-and the [browser opener check](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
-are the evidence for that floor. A later release is accepted without its own
+exact releases. The evidence for that floor is confined trials of 2.1.339 on
+2026-12-08 and 2026-12-10 with fictional credentials and a loopback provider:
+renewal under the refresh lock, renewal timing, and `claude auth login`
+passing one HTTPS authorization URL to the executable in `BROWSER`. A later release is accepted without its own
 trial. Because Claude Code advances by patch, `kae doctor` also warns
 (`upstream_version`) when the installed Claude Code is newer than that trial
 release, patch releases included. The warning neither refuses the release nor

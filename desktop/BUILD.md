@@ -42,8 +42,9 @@ go build -trimpath -ldflags '-s -w' -o /tmp/kagikae-quota-desktop-small .
 ```
 
 This omits the symbol table and DWARF debugging data; use the normal build above
-for debugging. The [bounded size comparison](../docs/ACCEPTANCE.md#native-executable-size-and-resident-memory-2026-11-18)
-measures file size and one fictional render, not RAM or startup time.
+for debugging. A same-source comparison with Go 1.27.4 (2026-11-18) found the
+executable 31.5% smaller and one fictional render byte-identical; it did not
+measure RAM or startup time.
 
 Startup adds a menu-bar/tray icon without opening a window. Click it to open
 the compact 450×620 account panel; on Linux, use its Open menu item. The

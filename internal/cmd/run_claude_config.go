@@ -746,8 +746,8 @@ func validateClaudeAuthSettingsFiles(ctx context.Context, mode claudeAuthSetting
 // checkClaudeUserSecureStorage refuses a fixed-store launch whose user settings
 // name the credential directory. Claude Code applies that env over the
 // launcher's CLAUDE_SECURESTORAGE_CONFIG_DIR, and an empty value selects the
-// ordinary default login (ACCEPTANCE § Claude same-store relogin with ordinary
-// launches).
+// ordinary default login (observed with Claude Code 2.1.339 on 2026-12-10 and
+// 2.1.346 on 2026-12-14).
 func checkClaudeUserSecureStorage(ctx context.Context, home string) error {
 	file := filepath.Join(home, "settings.json")
 	return checkClaudeAuthSettingsFiles(ctx, claudeAuthFixedStore, file, "", file)

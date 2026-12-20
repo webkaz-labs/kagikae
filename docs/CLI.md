@@ -542,8 +542,8 @@ identifiers, their comparison also distinguishes users in the same workspace.
 Older responses that omit the user identifier retain workspace-only comparison.
 
 A direct terminal started with `codex --no-daemon` is outside the managed
-handoff. The [direct launch trial](ACCEPTANCE.md#codex-direct-launch-without-the-shared-daemon)
-used the selected login in a fresh terminal while the original terminal
+handoff. In a loopback trial with Codex 0.173.0 (2026-12-02), a fresh
+direct terminal used the selected login while the original terminal
 kept its outgoing login. To use the new account in a direct session, exit
 the terminal session once the turn ends, then run
 `codex --no-daemon resume <session-id>` to reopen that conversation.
@@ -599,21 +599,15 @@ the terminal session once the turn ends, then run
    reports nothing, leaves the command running too. Upstream's restart stops the old
    daemon, waiting up to its `shutdownGraceSeconds` (60 s by default, 0 to 300 s)
    for running tasks before it forces the daemon down, and then starts the new
-   daemon itself
-   ([ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the
-   quit dialog), so a command killed midway could leave no daemon running. A
-   command kae left running was seen to go on and start the new daemon after kae
-   returned, interrupting a task that ran past the grace
-   ([ACCEPTANCE.md](ACCEPTANCE.md) § Fourth part: a restart past kae's limit, the
-   app's n and an isolated daemon). A failed, pending or unverified
+   daemon itself (upstream source at rust-v0.160.1, read 2026-10-06), so a command
+   killed midway could leave no daemon running. A command kae left running was seen
+   to go on and start the new daemon after kae returned, interrupting a task that
+   ran past the grace (codex 0.160.1, 2026-10-06). A failed, pending or unverified
    restart is a warning: the switch stays applied and is not rolled back, and the
    exit code stays `0`. When the transaction failed or rolled any tool back, there
    is no restart. A profile switch reconciles once, after the whole transaction.
-   What a restart was seen to do to clients connected to the daemon is in
-   [ACCEPTANCE.md](ACCEPTANCE.md) § Second part: switch round trips and
-   [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the
-   quit dialog; what is still open is in [ROADMAP.md](ROADMAP.md) § Current work
-   order.
+   Which sessions go through the daemon, and what a restart did to them, is in
+   [ADAPTERS.md](ADAPTERS.md) § Resident processes. What is still open is in [ROADMAP.md](ROADMAP.md) § Current work order.
 
    **Post-switch adoption check.** An applied switch that wrote codex's real home
    then records the first adoption probe for § Session adoption after a switch.
@@ -640,8 +634,7 @@ the terminal session once the turn ends, then run
    relaunches it only once it has stopped. It never forces the quit: an app still
    running at the deadline is left running with a warning, and kae does not relaunch
    it if it quits later. An app with a running task did answer the quit with a
-   confirmation dialog when observed ([ACCEPTANCE.md](ACCEPTANCE.md)
-   § Third part: idle reads, running tasks and the quit dialog). When macOS refuses
+   confirmation dialog when observed (2026-10-06). When macOS refuses
    kae permission to control the app, kae says how to quit and reopen it by hand. An
    app that is not installed counts as not running. When kae cannot tell whether the
    app is running at all, it warns and does nothing to it. Without `--yes`, a run
@@ -804,8 +797,8 @@ Whether a session in a `pin -s` directory reaches the global daemon is not measu
 
 **Open Claude conversations before a switch.** Claude binds a conversation to
 the account and organization it started as, and after a switch an open one can
-stop at Claude's account choice before it sends
-([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+stop at Claude's account choice before it sends (observed with Claude Code
+2.1.346, 2026-12-14).
 Before a shared `kae use` that changes the live Claude account writes anything,
 kae counts the open conversations that may stop. It compares each conversation's
 owner with the target account and looks for an approval of that move in the real
@@ -909,8 +902,7 @@ writes account-move approvals into the real home's `.claude.json` in the form Cl
 Code records when a person chooses not to be asked again for a pair
 ([ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions). An approval kae wrote
 for a pair in one organization let an open conversation continue under the
-other account without Claude's account choice
-([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+other account without Claude's account choice (Claude Code 2.1.346, 2026-12-14).
 That trial moved from the starting account to the other one only; whether the
 opposite direction takes effect is not yet verified, and neither is a pair across
 organizations ([ROADMAP.md](ROADMAP.md) § Current work order). It pairs
@@ -1072,7 +1064,7 @@ the new account from its next turn, unless it stops at Claude's account choice. 
 Codex session on the managed daemon moves too, because kae restarts the daemon after
 the switch (§ kae use Semantics). An ordinary `codex` goes through that daemon while Codex's
 `daemon_auto_start` is on, as
-[observed on codex-cli 0.177.3](ACCEPTANCE.md#codex-direct-sessions-across-a-shared-switch-2026-12-16).
+observed on codex-cli 0.177.3 (2026-12-16).
 A Codex session outside the managed daemon (`--no-daemon`, or automatic start off) keeps
 the account it started with: exit it once its turn ends and, in the same directory,
 run `codex --no-daemon resume <session-id>`.
@@ -1124,7 +1116,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   that is not an object or whose `env` is not one) stops the run with exit `10` before
   anything is written. Claude
   prefers `--settings` over the real user settings and the process environment
-  ([ACCEPTANCE.md](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)).
+  (observed with Claude Code 2.1.346 and fictional credentials, 2026-12-14).
   Any other child (a shell, codex, a wrapper, a profile run such as `kae run -s -P
   <profile> -- codex`) starts as given, and a `claude` that it or a descendant starts
   by name runs on the same login, although an `env` entry for that variable in the
@@ -1596,14 +1588,13 @@ With `--json`, an invalid UUID or incompatible target or option combination
 exits `64` with `error_code` set to `usage`. The `reason` is
 `invalid_resume_id` for an invalid UUID or `unsupported_option` for a conflicting invocation.
 
-Claude Code 2.1.346 and later binds a conversation to the account and
-organization it started as. Resuming it under another account stops at
+A Claude conversation is bound to the account and organization it started as
+(§ kae use Semantics). Resuming it under another account stops at
 startup, before any request, at a choice made by the person; the observed
 choices were exit, change login and copy the conversation to the new account.
 The observed resume across organizations offered no persistent approval, while
 the real home holds one for a pair across organizations; what separates the
-two is not settled
-([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+two is not settled (observed with Claude Code 2.1.346, 2026-12-14).
 
 **The check before a Claude resume.** Before it launches, the short form
 `kae run --resume <session-uuid> claude <account>` makes the judgement its
@@ -2730,7 +2721,7 @@ both before quitting one or updating. The first open adds that the app has its o
 as controlling the Mac, and to open the app again with `kae app open` after an app update.
 ChatGPT reopening by itself after an update can do so with the shared app's account
 (openai/codex#63039 reports it on Windows); in the one update
-[seen on macOS](ACCEPTANCE.md#finished-commands-on-the-real-app-2026-12-17) neither app reopened.
+seen on macOS (ChatGPT app 26.1212, 2026-12-17) neither app reopened.
 
 While the app is open, [the login maintenance watch](#login-maintenance-watch) and
 the automatic job replace the copy once the account's login lasts longer.
@@ -4040,7 +4031,7 @@ from the saved capture and the default live file. A direct shared-config
 launch holds its credential lease, so the watch defers renewal for that
 store while the direct client runs. The watch can renew an eligible managed
 store after the client exits. Codex may renew its own login from a direct
-client, as observed in the [direct launch trial](ACCEPTANCE.md#codex-direct-launch-without-the-shared-daemon). An unexpired browser
+client, as observed with Codex 0.173.0 and a loopback provider (2026-12-02). An unexpired browser
 approval that still matches the store defers renewal until it is applied,
 discarded, or expires. Before attempting a scheduled renewal, the watch
 records the registered account label and the attempt time. An eligible
@@ -4852,8 +4843,12 @@ The preserved unit is the adapter's artifact, not necessarily the containing
 file. Claude's file driver selects `/claudeAiOauth`: an unfamiliar object or
 unknown deadline inside that member can be retained, but malformed containing
 JSON fails the read and stops login. kae has no raw-file recovery for a broken
-document; [ACCEPTANCE.md](ACCEPTANCE.md) § Offline recovery and validation
-assessment records why. `TestPreservationUnknownFormatInterruptedLoginAndRecovery`
+document: kae never writes a unit it cannot read, and claude 2.1.288 copies a
+corrupted `~/.claude.json` aside itself and treats an unreadable
+`.credentials.json` as no login (a static read of its binary). Reconsider it on a reported case
+where an unreadable unit held a recoverable login that the tool's own login then
+overwrote, or on an upstream release that drops the corrupted-config copy.
+`TestPreservationUnknownFormatInterruptedLoginAndRecovery`
 and `TestReloginRefusesUnreadableAndMalformedCredentialBeforeFlow` exercise that
 boundary with synthetic files.
 
@@ -7347,8 +7342,8 @@ Where the number comes from, in order:
      `no reading` if no other source answers), and a held-over process writing
      into a session the new account created is not caught. That `creator_account_id` and the credential's
      `tokens.account_id` are one namespace rests on rollouts whose creator equalled
-     the live `tokens.account_id` ([ACCEPTANCE.md](ACCEPTANCE.md) § codex resident
-     processes — local acceptance (2026-10-06)).
+     the live `tokens.account_id` (with codex 0.160.1 on 2026-10-06, 7 of the shared
+     home's 60 newest rollouts; the rest did not).
 2. **The usage cache** (`usage-cache.json` next to `state.json`;
    [DATA-MODEL.md](DATA-MODEL.md) § State). A local reading is remembered so the
    account still shows it after the shared home moves on. A remembered reading
@@ -8311,11 +8306,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
     daemon's answer could not be read — doctor is where a protocol change has to
     surface, and a switch warns on `unknown` for the same reason. Without `--yes`
     this half says nothing.
-  - **On by default**, because the local acceptance recorded that
-    `codex app-server daemon version` starts no daemon when none runs (it exits
-    non-zero, which this half skips) and gives the same answer with IP traffic
-    denied ([ACCEPTANCE.md](ACCEPTANCE.md) § codex resident processes — local
-    acceptance (2026-10-06)). kae runs
+  - **On by default**, because `codex app-server daemon version` starts no daemon
+    when none runs and answers with IP traffic denied
+    ([ADAPTERS.md](ADAPTERS.md) § Resident processes); its non-zero exit then is
+    skipped. kae runs
     `codex app-server daemon version` with `CODEX_HOME` set to the real codex home,
     in the same concurrent round as `upstream_version`'s `--version` probes and
     under that round's 5 s deadline, and reads its `status` and `socketPath`. A daemon that reports itself running at an
@@ -8330,19 +8324,8 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   No socket with no running daemon, and a matching account, are silent. Neither
   account is printed. Doctor never restarts anything. The socket half only reads
   codex's auth state, and kae itself connects to nothing but the socket.
-  The daemon answers `account/read` from a workspace-routing cache held in its
-  memory, and was not seen to contact the network for it in its steady state. When
-  the cache has no answer — for example when the daemon's own discovery at start-up
-  has not succeeded, as offline, or the daemon's auth has changed since — a
-  client's `initialize` alone makes the daemon send its discovery request to the
-  backend, the request it also sends on its own when it starts. On a 401 the
-  daemon reloads its own stored login and, if that still meets a 401, refreshes
-  it, only while the stored login names the account it holds, as it does for any
-  client. A failing
-  discovery makes `account/read` answer with an error, which reads `unknown`
-  ([ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the
-  quit dialog; [ACCEPTANCE.md](ACCEPTANCE.md) § Fourth part: a restart past kae's
-  limit, the app's n and an isolated daemon).
+  When the daemon contacts the network to answer `account/read` is in
+  [SECURITY.md](SECURITY.md) § Resident processes; an error answer reads `unknown`.
 - `chatgpt_app`: an app home of `kae app` needs the user (§ kae app Semantics): one of
   kae's own files in it is open to other users, the app holds its own login, the app is
   open with an older copy than the account's login or with an expired one, a removal did

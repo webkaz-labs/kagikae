@@ -12,7 +12,7 @@ import (
 // residentDaemonVersionEnabled turns on resident_drift's `daemon version` half
 // (docs/CLI.md § `kae doctor --json`, resident_drift), on by default since the
 // local acceptance observed that `codex app-server daemon version` starts no
-// daemon when none runs and answers with IP traffic denied (docs/ACCEPTANCE.md).
+// daemon when none runs and answers with IP traffic denied (codex 0.160.1, 2026-10-06).
 // A var so a test can turn it off and prove the half then runs nothing.
 var residentDaemonVersionEnabled = true
 

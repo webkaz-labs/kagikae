@@ -1,8 +1,8 @@
 package cmd
 
 // A codex login file that carries one account's tokens under another's account
-// id: the file a refresh in flight across a switch writes (docs/ACCEPTANCE.md
-// § Fifth part: an old-account process refreshing its token). Both recaptures
+// id: the file a refresh in flight across a switch writes (docs/ADAPTERS.md
+// § Resident processes). Both recaptures
 // decline it, doctor flags it live and saved, and `kae add` refuses it.
 
 import (

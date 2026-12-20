@@ -1442,14 +1442,19 @@ What follows from that, and what a change here must keep:
   every config dir onto claude's one global item, so `kae use <other>` would silently
   change what a bound directory runs while its fragment and identity still name the
   bound account. The adapter refuses that value (§ Environment conflicts); kae never
-  writes it.
+  writes it;
+- **claude only, by construction.** codex's item account comes from the canonicalized
+  `CODEX_HOME`, so sharing its item shares the whole home; a per-account store is the
+  option there if codex's rotation is ever measured.
 
 The failure mode if upstream stops honoring the variable is **observable offline and
 loud**: the credential lands at `sha8(CLAUDE_CONFIG_DIR)` instead, which is a
 different item kae also knows how to compute, and the config dir still points at
 kae's own store — so it is a logout, never another account's session. The common
 cause of that divergence is not an upstream regression but a shell where only
-`CLAUDE_CONFIG_DIR` was exported.
+`CLAUDE_CONFIG_DIR` was exported. The write path deletes that name after harvesting
+it, so an item at the config dir's name means something wrote there since the last
+bind: that is the offline signal.
 
 #### Managed login source
 

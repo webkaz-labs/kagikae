@@ -3,13 +3,10 @@
 Long-term work, ordered by user impact. [RELEASE.md](RELEASE.md) owns the release
 procedure; § Current work order carries the near-term order.
 
-An entry leaves once nothing in it is still owed; what shipped is in the release
-tags and git log. Before an entry goes, repoint anything outside this file that
-names it or defers a question here. `git grep -in roadmap -- ':!docs/ROADMAP.md'`
-is the superset to start from; read every hit, including a citation that sits alone
-on a wrapped continuation line, because no grep decides whether what a hit names
-still exists. A reference that defers a question here without naming the file is
-stage 3 of the docs scan, filed below.
+An entry leaves once nothing in it is still owed
+([DOCUMENTATION.md](DOCUMENTATION.md) § Placement and retention). A reference that
+defers a question here without naming the file is stage 3 of the docs scan, filed
+below.
 
 ## Current work order
 
@@ -101,8 +98,9 @@ The Packslip lifecycle was tested with temporary binaries and ephemeral trust
 (2026-09-09); an upgrade across published releases is untested.
 
 The operator-requested tree mode is implemented
-for claude, with its R3 real-machine check recorded through § Place navigation and the
-tree mode; its codex slice stays gated on R1 and R2 there.
+for claude, with its R3 real-machine check recorded in
+[ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`); its codex slice
+stays gated on R1 and R2 in § Place navigation and the tree mode.
 
 Localized human output (Japanese), requested by the operator on 2026-09-30, is
 implemented and accepted.
@@ -2195,38 +2193,27 @@ See [Current-session event trial](#current-session-event-trial).
 
 ## Place navigation and the tree mode
 
-Requested by the operator on 2026-09-29. Listing, opening and moving to places is
-implemented ([CLI.md](CLI.md) § kae ls Semantics and § kae open and kae cd
-Semantics); tree mode is implemented for claude, with its codex slice still gated
-below.
+Open work on tree mode (`kae pin -t`); the shipped claude behaviour is in
+[CLI.md](CLI.md) § kae pin and mise init Semantics and
+[ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`).
 
-1. **Tree mode (`kae pin -t`).** Implemented for claude: [CLI.md](CLI.md) § kae pin
-   and mise init Semantics for the command, [ADAPTERS.md](ADAPTERS.md)
-   § Per-directory tree bind (`kae pin -t`) for what it switches,
-   [DATA-MODEL.md](DATA-MODEL.md) § Directory Layout (XDG) for the store and
-   [CONTEXT.md](CONTEXT.md) for the term. R4, the fragment's `[env]` in nested
-   directories, is [VALIDATION.md](VALIDATION.md) § Tree mode in nested directories
-   (`kae pin -t`, R4). R3, a switch and a claude already running in the tree, is the
-   dated observation in [ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind
-   (`kae pin -t`). What remains:
+- **Not scheduled: R3 (a switch with a claude already running in the tree) past a
+  token refresh.** [ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`)
+  records it only up to the next token refresh; what it does then is unmeasured.
 
-   - **Not scheduled: R3 past a token refresh.** [ADAPTERS.md](ADAPTERS.md)
-     § Per-directory tree bind (`kae pin -t`) records a claude running across a switch
-     only up to its next token refresh; what it does then is unmeasured.
-
-   - **codex waits for R1 and R2.** codex keeps its credential inside `CODEX_HOME`,
-     so a tree store would hold a per-directory copy. **R1**: whether copies of one
-     codex account invalidate each other through refresh-token rotation (the research
-     entry **Every credential copy kae keeps can be killed by another copy
-     refreshing, and four kae commands do the killing**, and the source reading in
-     § Hardening backlog — daily-use robustness, **Rotation is measured for claude
-     only**, which says separate copies are at risk and one shared file is not).
-     **R2**: what a switch that overwrites the copy in place does to a codex process
-     running in the tree. Until both are measured, `kae pin -t` binds no codex.
-   - **Candidate, not scheduled: bare `kae pin` keeps the directory's existing
-     mode.** Today bare `kae pin` in a tree- or isolated-bound directory falls back
-     to the default `-s` (a mode change). Recorded 2026-09-30 for the operator to
-     decide.
+- **codex waits for R1 and R2.** codex keeps its credential inside `CODEX_HOME`,
+  so a tree store would hold a per-directory copy. **R1**: whether copies of one
+  codex account invalidate each other through refresh-token rotation (the research
+  entry **Every credential copy kae keeps can be killed by another copy
+  refreshing, and four kae commands do the killing**, and the source reading in
+  § Hardening backlog — daily-use robustness, **Rotation is measured for claude
+  only**, which says separate copies are at risk and one shared file is not).
+  **R2**: what a switch that overwrites the copy in place does to a codex process
+  running in the tree. Until both are measured, `kae pin -t` binds no codex.
+- **Candidate, not scheduled: bare `kae pin` keeps the directory's existing
+  mode.** Today bare `kae pin` in a tree- or isolated-bound directory falls back
+  to the default `-s` (a mode change). Recorded 2026-09-30 for the operator to
+  decide.
 
 ## Agent orchestration and remote authentication — deferred exploration
 
@@ -2310,21 +2297,20 @@ recorded as `source_commit` in its `MANIFEST.json`), and `mise run check` and
 `check.yml` verify it against that manifest
 ([VALIDATION.md](VALIDATION.md) § Bundled extern tree check). Refreshing it
 follows § Taking an upstream update there. What remains is the call-site moves
-below.
+below. K0–K2 (the item and its decisions, `runner.Request`, `runnertest.Expect`)
+are done.
 
 **Ownership.** The kagikae session owns stages 6 and 7 as far as they concern
 kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and
 notifies kagikae when a bundled file changes upstream.
 
-1. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
-   `secret` (the seam it uses is in [ARCHITECTURE.md](ARCHITECTURE.md)
-   § Layering), `adapter.Env.Proc` as the carrier, `keychain` and the test doubles
-   of those calls. Still to move: `desktopapp`, `adapter/cursor`, the `cmd` git and
-   mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio
-   through `proc.Opener`. The exec guard, the lock and lease
-   stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
-   `QueryWithEnv` stay kae's. Open:
+1. **K7 and later — move adapters onto `proc.Runner`, one at a time.** The seam is
+   in [ARCHITECTURE.md](ARCHITECTURE.md) § Layering. Still to move: `desktopapp`,
+   `adapter/cursor`, the `cmd` git and mise calls, the `RunWithEnv` probes,
+   `kae open`'s `Launch`, and the owned stdio through `proc.Opener`. The exec
+   guard, the lock and lease stdio, the terminal guard, the Codex connection
+   policy, `LaunchWithEnv` and `QueryWithEnv` stay kae's. Open:
    - **The carrier into adapters.** The single carrier is
      `adapter.Env.Proc`: after the moves a program reaches a process only
      through `Env.Proc`, with no `App` field, no context-carried runner and no
@@ -2383,8 +2369,6 @@ notifies kagikae when a bundled file changes upstream.
 **承認（2026-12-13）:** 上の `/` は、kae が自分のために動かす作業ディレクトリに意味のない OS の道具すべてに広げる（`getconf`、`ps`、`pgrep`、`lsof`、URL を開く `open`、`open -n -a` を含む）。一覧は `runner.SystemDir` のコメントが持つ。
 
 **承認（2026-12-13）:** extern の kagikae 側の作業はこの台帳で追い、dotfiles の段 2 を待たずに K0〜K2 の準備を進める。
-
-K0–K2 (the item and its decisions, `runner.Request`, `runnertest.Expect`) are done.
 
 **承認（2026-12-13）:** 束ねたファイルの更新の知らせは dotfiles の中に閉じる（dotfiles の push 前の警告と、dotfiles の台帳の row）。GitHub の issue は作らない。
 
@@ -2614,36 +2598,8 @@ Alongside the slices:
   that is recorded rather than locked, and how it self-heals).
   What it does **not** fix, by construction: two sessions live at once on one account
   in two stores. The refresh happens inside the tool with kae absent; only one copy of
-  the credential can fix it (the entry below), and no message may imply otherwise.
-
-- ~~**One credential per account, sessions still per directory — via
-  `CLAUDE_SECURESTORAGE_CONFIG_DIR`**~~ (built in v0.17.0;
-  [ADAPTERS.md](ADAPTERS.md) § Per-account credential store is normative for the
-  mechanism). Two worktrees bound to one account run at the same time only when they
-  share one copy of the credential. `CLAUDE_SECURESTORAGE_CONFIG_DIR` (SSCD) moves the
-  credential alone — the keychain service name's hash input and the
-  `.credentials.json` directory — while sessions, settings and the `.claude.json`
-  identity keep following `CLAUDE_CONFIG_DIR`, so nothing private becomes shared. Both
-  halves are run-confirmed ([VALIDATION.md](VALIDATION.md)), as is the premise: two
-  processes with different config dirs sharing one store both authenticate and the
-  shared item rotates once, against a negative control that fails.
-  Globally isolated homes (`kae use -i`, `kae run -i`) read the account's store too,
-  and re-running `kae pin` sweeps the per-directory item a pre-split binding left
-  behind, which is what makes it a migration rather than a leak.
-  The variable is undocumented. If upstream stops honoring it, the credential lands at
-  `sha8(CLAUDE_CONFIG_DIR)`, which kae also computes. The write path deletes that name
-  after harvesting it, so an item at the config-dir name means something wrote there
-  since the last bind: that is the offline signal (most often a shell where only
-  `CLAUDE_CONFIG_DIR` was exported), and the failure is a loud logout, not a silent wrong account.
-  Traps: **do not set `SSCD=""`** — it collapses a bound directory onto the global
-  item, so `kae use <other>` would change what that directory runs while its fragment
-  and identity still claim the bound account; record it as a trap, do not measure it
-  further. The carve-out compares the value against the binding the fragment
-  describes; **a prefix test is not enough**. Deleting a shared item needs a refcount,
-  and only `kae unpin --purge` may take the account's credential. claude-only by
-  construction: codex's item account comes from the canonicalized `CODEX_HOME`, so
-  sharing the item shares the whole home; a per-account store is the option there if
-  codex's rotation is ever measured.
+  the credential can fix it ([ADAPTERS.md](ADAPTERS.md) § Per-account credential
+  store), and no message may imply otherwise.
 
 - **A mode toggle and a same-mode re-pin answer a poisoned store differently** (recorded
   2026-08-08 by a reading-type review, **not fixed, and deliberately so**). `Conflicting`
@@ -3219,35 +3175,6 @@ is anywhere near that, and only by demand.
 - `kae shell init` convenience wrappers
 - list and filter every tool project directory on the machine (every `.claude/`,
   not only those around the current directory)
-
-## Delete the prose that is not load-bearing
-
-**A standing criterion, not owed work.**
-
-**Keep** what a wrong sentence costs a credential or a user: `docs/ADAPTERS.md`'s
-allowlists, `docs/CREDENTIAL-RULES.md`, `docs/CLI.md`'s contract, `AGENTS.md`'s safety
-rules, a trap in neither the code nor git log, and **anything a program parses or
-executes** — `git grep ReadFile -- '*.go' | grep docs`, plus `docs/VALIDATION.md`'s
-fenced blocks, which `scripts/smoke-run.sh` runs: emptying one exits 2, *thinning* one
-passes green with fewer assertions.
-
-**Delete** the rest rather than declaring it best-effort: rationale narration,
-epistemology in script headers, and measurement stories about **this repository's own
-history** — not the upstream ones in [VALIDATION.md](VALIDATION.md) § Upstream
-Behaviour Assumptions, which are the re-verification instrument and are not in git log.
-A sentence goes when it reports what a past session did or found **and** the reason,
-rule or trap around it still stands without it. A rule stays; the round that produced
-it does not.
-
-**A citation is prose with a consumer.** `docs-check` resolves neither a bare `§A` nor
-a version name, so nothing checks those; repoint to a form the gate does resolve
-whenever one exists.
-
-- **Review the affected scope** — [AGENTS.md](../AGENTS.md) § Review scope owns
-  the correctness and independent quality stages and their targeted fix verification.
-  Unchanged material does not require a new full review round.
-- **No new prose-verifier** unless the defect it catches has a product consumer.
-  `docs-check`'s link and citation resolution stays; it is decidable and cheap.
 
 ## Review Triggers
 

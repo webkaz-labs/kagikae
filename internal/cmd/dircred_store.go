@@ -198,7 +198,8 @@ func (app *App) pruneDirCredentials(ctx context.Context, be secret.Backend, pinI
 		// docs/ROADMAP.md § "Per-directory keychain items outlive everything that could
 		// name them" records having found five of on a real machine, and the one that
 		// poisons the offline regression detector, which reads an item at the config
-		// dir's name as "something wrote there since the last bind".
+		// dir's name as "something wrote there since the last bind" (docs/ADAPTERS.md
+		// § Per-account credential store).
 		//
 		// **And only when the pin-level pass did not refuse it.** This sweep runs
 		// *after* the materializer, which ends by stamping that same store with this

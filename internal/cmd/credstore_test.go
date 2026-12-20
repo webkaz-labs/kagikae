@@ -317,7 +317,8 @@ func TestUnpinPurgeKeepsACredentialAGloballyIsolatedHomeUses(t *testing.T) {
 // has to go with it. It is addressed by a service name nothing resolves any more, so
 // nothing would ever reach it again — and an item at the config dir's name is exactly
 // the signal the offline regression detector reads as "something wrote there since
-// the last bind" (docs/ROADMAP.md), which a permanent leftover would poison.
+// the last bind" (docs/ADAPTERS.md § Per-account credential store), which a
+// permanent leftover would poison.
 //
 // The store directory itself survives: it holds the sessions.
 func TestRePinMigrationRemovesThePreSplitItem(t *testing.T) {

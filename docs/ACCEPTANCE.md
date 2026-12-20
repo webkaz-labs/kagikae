@@ -7269,6 +7269,19 @@ modes against a real release, and `release-verify` of the published Desktop
 assets. CI's Signing test runs the launcher case with the pinned 1.11.5 signer;
 it has not run on this branch yet.
 
+### v0.27.0 publication
+
+The tag is on `ff0e5242`, which follows the candidate with a test fix: `main`'s
+CI had been red on Linux since `b788c354`, because the verified-copy task test
+ran the macOS-only `/usr/bin/xattr`. That CI run passed every job, including
+the Signing test. The release workflow for `v0.27.0` passed its check,
+`desktop`, release and both signing jobs, which shows the items listed above
+as not shown before a tag. `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify
+-- v0.27.0` returned `success` with zero minimum release age, using Packslip
+1.12.1 and mise 2026.12.2, including the Desktop ZIP, the launcher archive, its
+signature as the Desktop project and the pairing on Apple Silicon; it is not a
+default-policy pass.
+
 ## v0.26.0 candidate
 
 Assessed on 2026-12-19 (JST) at `6ad2e51a`. The first assessment, at the

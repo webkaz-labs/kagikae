@@ -54,17 +54,19 @@ below.
    exit `10`, or resumes with `--force`
    ([CLI.md](CLI.md) § Resume a conversation under another account). `kae sessions`
    and Desktop read such a waiting conversation as `pending` with the reason
-   `account_choice` ([CLI.md](CLI.md#session-adoption-after-a-switch)). What
-   remains is the real-machine check:
-   the stop of a resume before it launches, with and without `--force` and with the
-   question on a terminal; the `account_choice` reason on a live conversation after a
-   switch; and why one conversation without an approval continued after a switch across
-   organizations. Also confirm whether the opposite direction needs its own approval,
-   whether a same-account relogin stops, where a shared-config conversation
-   keeps an approval, what decides whether a pair offers a persistent
-   approval, and whether an approval kae writes for a pair across
-   organizations lets an open conversation continue after a global switch (a
-   pair in one organization did).
+   `account_choice` ([CLI.md](CLI.md#session-adoption-after-a-switch)). On
+   Claude Code 2.1.353 (2026-12-20) the real machine confirmed: a shared `kae use`
+   and a short-form resume each stop with exit `10` for an unapproved move, and a
+   terminal `kae use` offers the missing approval inside one organization; with
+   `--force` an open conversation stops at the choice before its next request, and a
+   forced resume shows the choice at startup without the persistent option; each
+   direction of a pair needs its own approval; the in-conversation persistent choice
+   writes the same `/approvedAccountMoves` key kae writes; approved pairs in one and
+   across organizations resume without a stop; an open conversation continued across a
+   same-account managed relogin. What remains: why one conversation without an approval
+   continued after a switch across organizations, what decides whether a pair offers a
+   persistent approval, and whether an approval kae writes for a pair across
+   organizations lets an open conversation continue after a global switch.
 3. Keep [attributed quota history](PRODUCT.md#target-behavior-for-account-quota-refresh)
    through a verified re-login. Compare the chart and forecast before and
    after renewal. Cover a different account or organization under the same

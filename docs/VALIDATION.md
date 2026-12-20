@@ -11,9 +11,7 @@ git diff --check
 ```
 
 `mise run check` is the authoritative gate. **Its steps are not enumerated here**:
-`mise.toml`'s `[tasks.check]` `depends` list is the one copy, and three hand copies of
-it had already drifted — this line omitted `smoke-selftest` for as long as it existed,
-and `AGENTS.md` and `README.md` each carried a third version. Read the task.
+`mise.toml`'s `[tasks.check]` `depends` list is the one copy. Read the task.
 
 CI is a **subset**, not a mirror, apart from the picker PTY suite (§ Picker PTY suite
 says which part of it each runs) and the Packslip signing test, which the local gate
@@ -80,13 +78,12 @@ so an unwritable subtree cannot make the removal fail. The docs and harvest
 selftests source `scripts/tmpwork.sh` for a `kae-<script>.XXXXXXXX` directory
 under `GOTMPDIR` (else `TMPDIR`) with the same removal rules, and the docs
 selftest holds one fixture copy at a time. `smoke-run-selftest.sh` and
-`smoke-run-mutations.sh` keep their own named directory and EXIT trap; both
-were measured to reclaim it on SIGTERM and SIGINT, and moving them to the helper
-(copying it into their fixtures too) is possible but not done.
+`smoke-run-mutations.sh` keep their own named directory and EXIT trap, which
+reclaims it on SIGTERM and SIGINT.
 
 `tmpwork-selftest` (in `check` under macOS's bash 3.2, and in CI under Linux's
-newer bash) holds the removal contract. The cases that fail on the code before
-the fix are the unwritable-subtree ones for the helper and the wrapper, and the
+newer bash) holds the removal contract. The cases that fail without their fix are
+the unwritable-subtree ones for the helper and the wrapper, and the
 SIGINT-behind-a-foreground-child one for the helper's INT trap. Under bash 3.2
 the plain signal cases and the docs-selftest interruptions are guards: bash
 already ran an EXIT trap on those signals, and the interruption cases fail if
@@ -244,26 +241,22 @@ The Desktop module has its own check of the same rule: `TestDesktopJapaneseHasNo
 
 ### Check retention and CI admission
 
-The 2026-09-07 check-retention comparison retained standalone vet, Staticcheck,
-lint and build. The compared analyzers differed in versions and enabled checks;
-overlap on one invalid-format fixture did not establish equivalence. A synthetic
-main package without a main function passed Go tests and failed build, so tests
-alone did not establish that the executable could link. Reconsider removal only
-after comparing the selected versions and rules with failure controls for each
-path's distinct coverage.
+Standalone vet, Staticcheck, lint and build stay beside the tests. The compared
+analyzers differ in versions and enabled checks, so overlap on one fixture is not
+equivalence, and a main package without a main function passes Go tests and fails
+build (the missing-main control, 2026-09-07), so tests alone do not establish that
+the executable links. Reconsider removal only after comparing the selected versions
+and rules with failure controls for each path's distinct coverage.
 
 Keep product tests, verifier selftests and upstream observations distinct.
 `docs-check` checks the current tree; its selftest checks the checker. A mutation
 baseline on a fixture is not evidence that a checkout selftest is redundant.
 
-Build, formatter and docs-selftest CI admission was for detection, not a claim of
-faster gates. The 2026-09-07 build cost observation used a local macOS cache, not
-an Ubuntu runner. The [Linux formatter and docs-selftest measurement](https://github.com/webkaz-labs/kagikae/actions/runs/34085892981)
-used repeat execution within one job, not cache restoration between jobs. Formatter
-controls covered unused imports and blank lines, not local import grouping.
-Reconsider admission if CI cost no longer justifies detection; compare total gate
-time under the same conditions before claiming a speed improvement. Further
-admission and shared-cache work remain in [ROADMAP.md](ROADMAP.md).
+Build, formatter and docs-selftest CI admission is for detection, not a claim of
+faster gates. Formatter controls cover unused imports and blank lines, not local
+import grouping. Reconsider admission if CI cost no longer justifies detection;
+compare total gate time under the same conditions before claiming a speed
+improvement. Further admission and shared-cache work remain in [ROADMAP.md](ROADMAP.md).
 
 The signing test's admission is also for detection. Its `Signing test` step fetches
 the release signer's linux-x64 archive, checks the sha256 recorded in the step, verifies
@@ -276,23 +269,17 @@ test's log line reports a pass, so a renamed or skipped test fails the step.
 from the expected set, or when any non-comment line of its `run:` block differs from
 the expected list; it does not check that the recorded digest and source commit are
 the Action's, which a reviewer compares with `action/release.json` at the pin.
-On 2026-10-05, in an Ubuntu 24.04 linux/amd64 container (emulated on an arm64 Mac),
-the step's commands, run as written, detected a release-workflow mutation the always-on
-suite passes: renaming the fish completion resource's archive member in `release.yml`
-left `go test ./scripts/releaseverify` passing and failed the step with `packslip
-completion resource mismatch`. A wrong recorded digest failed the step at `sha256sum`,
-a wrong source commit failed all three provenance tries, and a renamed or skipping
-`TestSignerCLIStatesSpecLibc` failed the pass check. In that container the step took
-14.7 s and 17.3 s with a warm Go build cache and 81.8 s and 130.9 s with an empty one;
-fetching and verifying the archive alone took 6.6 s. On CI the test's cross-platform
-stub builds may run with a cold cache, because `actions/setup-go` saves its cache only
-when the key misses. The first CI run of the step,
-[run 37323992190](https://github.com/webkaz-labs/kagikae/actions/runs/37323992190)
-(a push of `4dc7f68` on 2026-10-05, every job successful), took 10 s for the step
-(14:22:47Z to 14:22:57Z) and 1m50s for the whole `check` job (14:21:10Z to
-14:23:00Z), which restored `setup-go`'s Go cache (a hit). That run was a push
-event, so verifying the attestation with a fork pull request's `github.token` is
-not observed.
+Observed 2026-10-05 in an Ubuntu 24.04 linux/amd64 container: the step fails on a
+release-workflow mutation the always-on suite passes (a renamed fish completion
+archive member in `release.yml`), on a wrong recorded digest, on a wrong source
+commit and on a renamed or skipping `TestSignerCLIStatesSpecLibc`; it took 15–17 s
+with a warm Go build cache and 82–131 s with an empty one. On CI the test's
+cross-platform stub builds may run with a cold cache, because `actions/setup-go`
+saves its cache only when the key misses. On CI
+([run 37323992190](https://github.com/webkaz-labs/kagikae/actions/runs/37323992190),
+2026-10-05, a push with a Go cache hit) the step took 10 s and the `check` job
+1m50s. Verifying the attestation with a fork pull request's `github.token` is not
+observed.
 
 **arm64 platform jobs.** `platforms.yml`, called from `ci.yml` beside `check.yml`,
 runs build, vet and `go test ./...` on `macos-latest` (darwin/arm64) and
@@ -325,28 +312,17 @@ platform.
   resolved toolchain) and the hash of the root `go.sum` and, on macOS, the
   Desktop `go.sum`, with no restore keys. The platforms
   therefore do not restore each other's cache, and its restored module cache serves
-  module resolution. On one darwin/arm64 machine with 10 CPUs and a warm module cache
-  (2026-10-05), build, vet and test took 8.3 s, 2.9 s and 27.7 s from an empty shared
-  `GOCACHE`, against 7.7 s, 9.3 s and 36.2 s with an empty cache per step, and 0.3 s,
-  0.4 s and 5.3 s warm. The main check job uses its default Go build cache
+  module resolution. On one darwin/arm64 machine (2026-10-05), build, vet and test
+  took 8.3 s, 2.9 s and 27.7 s from an empty shared `GOCACHE` against 7.7 s, 9.3 s
+  and 36.2 s with an empty cache per step. The main check job uses its default Go build cache
   for formatter, picker and docs builds as well. The docs checks run with an
   empty module-cache location and network module resolution disabled.
-- **Runner cost: cold and warm runs measured.** The first run of `platforms.yml`
-  is [run 37323992190](https://github.com/webkaz-labs/kagikae/actions/runs/37323992190)
-  (a push of `4dc7f68` on 2026-10-05). On both platforms `setup-go` found no cache
-  and saved one, so this is the cold case. linux/arm64: queued 5 s, job 57 s,
-  4 CPUs; Setup Go 6 s, Install zsh 9 s, Build 13 s, Vet 4 s, Test 18 s.
-  darwin/arm64: queued 11 s, job 2m16s, 3 CPUs; Setup Go 27 s, Build 33 s, Vet 9 s,
-  Test 49 s, and the security shim's install, probe and check steps succeeded in
-  1 s or less each (the step timestamps have one-second resolution). The next run,
-  [run 37334790337](https://github.com/webkaz-labs/kagikae/actions/runs/37334790337)
-  (a push of `8d4d727`, the same `go.sum`), is the warm case: `setup-go` reported a
-  cache hit on the primary key and restored it on both platforms. linux/arm64: queued
-  5 s, job 42 s; Setup Go 11 s, Build 3 s, Vet under 1 s, Test 16 s. darwin/arm64:
-  queued 10 s, job 1m24s; Setup Go 29 s, Build 5 s, Vet 3 s, Test 36 s. Against the
-  cold run, Build and Vet nearly vanish (the shared `GOCACHE` is reused) and Test
-  shortens to 16 s and 36 s. `check.yml`'s job took 1m50s cold and 1m39s warm; its Go
-  cache was already restored in the first run.
+- **Runner cost** (2026-10-05; cold:
+  [run 37323992190](https://github.com/webkaz-labs/kagikae/actions/runs/37323992190),
+  warm: [run 37334790337](https://github.com/webkaz-labs/kagikae/actions/runs/37334790337),
+  a `setup-go` cache hit on both platforms). linux/arm64 (4 CPUs): job 57 s cold,
+  42 s warm. darwin/arm64 (3 CPUs): job 2m16s cold, 1m24s warm, the security shim's
+  steps 1 s or less each. `check.yml`'s job: 1m50s and 1m39s.
 - **Real-home risk on macOS.** Only `internal/cmd`'s `TestMain` installs fail-loud
   runner defaults, and there a test App's `Env.Proc` refuses every call a test has
   not given a double. In `internal/artifact` and the adapters the default
@@ -368,10 +344,8 @@ platform.
   `tools/devtools/cmd/distributionverify/main_test.go`,
   `tools/devtools/distribution/distribution_test.go` and
   `tools/devtools/commandrun/command_test.go`), and none of those subprocesses ran
-  credential code then. On 2026-10-05 a local `go test ./...` with `HOME`,
-  `TMPDIR` and the XDG and tool-home variables pointed at temporary directories and
-  the same shim first on `PATH` passed with no `security` invocation; the temporary
-  `HOME` received only Go's own telemetry files.
+  credential code. On 2026-10-05 an isolated local `go test ./...` with the same shim
+  first on `PATH` passed with no `security` invocation.
 
 ## Staged privacy check
 
@@ -546,8 +520,7 @@ on PATH or in `PACKSLIP_BIN`. Packslip stays exactly the release workflow's sign
 version, because the fixture must produce the bundle production publishes; mise is
 a lower bound, and the result's `mise` field records the version exercised. The
 five refusal controls (key, project, digest, platform, missing asset) are what show
-that a newer mise still verifies. On 2026-10-05, signing with Packslip 1.6.0, the
-fixture passed with mise 2026.9.3 and with 2026.10.2. It signs an archive for the
+that a newer mise still verifies. It signs an archive for the
 host platform without the release manifest, so on Linux its artifact's `libc`
 comes from Packslip's inference, not the release's `gnu`. The release's signing
 inputs are checked instead by `PACKSLIP_BIN=/absolute/packslip go test -count=1
@@ -560,23 +533,18 @@ when the workflow sets any other input, so an input the signing test does not
 reproduce cannot be added silently. `TestSignerCLISignsDesktopLauncher` does
 the same for the Desktop launcher step, whose inputs
 `TestReleaseWorkflowSignsDesktopLauncher` pins. The signing test's control signs without
-the manifest: from Packslip 1.4.0 the statement must then fail on `libc`. On
-2026-10-05 the signing test passed with Packslip 1.6.0 (the control lost
-`libc`) and with 1.1.1, the rollback signer, whose statement keeps `gnu` either
-way. On 2026-10-05, in an Ubuntu 24.04 linux/arm64 container, the signing test
-passed with both signers (1.6.0 without the manifest left `libc` unset on both
-Linux artifacts, and with it both were `gnu`; 1.1.1 gave `gnu` either way), and
-the fixture passed with mise 2026.9.3 and 2026.10.2 signing with Packslip 1.6.0.
-On 2026-10-05, in an Ubuntu 24.04 linux/amd64 container, the signing test passed with
-1.6.0 (the control lost `libc`); 1.1.1 and the fixture were not run there. CI runs the
+the manifest: from Packslip 1.4.0 the statement must then fail on `libc`, while
+1.1.1, the rollback signer, keeps `gnu` either way (observed 2026-10-05 with 1.6.0
+and 1.1.1 on macOS and in an Ubuntu 24.04 linux/arm64 container, and with 1.6.0 in a
+linux/amd64 one; the fixture passed on macOS and linux/arm64 with mise 2026.9.3 and
+2026.10.2). CI runs the
 signing test with the pinned release signer on linux/amd64 in its `Signing test`
 step (§ Check retention and CI admission). With Packslip 1.11.5, the signing
 test and the fixture passed on macOS arm64 using mise 2026.11.13. The signing
 control still failed on the missing Linux `libc` field.
 The fixture builds the application with `GOPROXY=off` inside the swapped smoke
 HOME, so on a host whose module cache is not already visible there, run
-`go mod download` and export `GOMODCACHE` before the smoke block; the first
-Linux run failed on that until it did. The signing test
+`go mod download` and export `GOMODCACHE` before the smoke block. The signing test
 does not run the Action's shell wrapper or OIDC signing. The fixture runner
 builds temporary application versions and uses ephemeral key/unlogged trust only inside
 the smoke HOME. Its HTTP server does not forward requests. This checks the
@@ -608,10 +576,8 @@ roots come from the smoke runner; it does not install into the operator's PATH.
 On macOS, the GUI launchd registration remains visible across those roots. Run
 the removal smoke in a test login with no registered Claude maintenance job,
 or on Linux. A registered job without a fixture binding causes the expected
-`job_binding_missing` refusal. On 2026-12-10 a test build substituting the launchd query covered both outcomes
-on macOS: with no registration the binary was installed, removed and installed
-again, and a simulated job without a binding gave `job_binding_missing` (exit
-`10`) with the binary and its receipt unchanged.
+`job_binding_missing` refusal (exit `10`, the binary and its receipt unchanged);
+both outcomes were observed on macOS on 2026-12-10 with the launchd query substituted.
 
 ```bash
 go build -o "$HOME/kae-stage" .
@@ -922,7 +888,7 @@ test -z "$(find "$ISO"/*/codex/isolated -type l)"   # assert: no symlinks in iso
                                                 #   the previous store in place, so a search
                                                 #   of the whole tree finds the shared bind's
                                                 #   config.toml link and fails for the wrong
-                                                #   reason (measured while writing this block)
+                                                #   reason
 
 # `-s` switches back. Placed after the isolated bind on purpose: run while the
 # directory is already shared it proves only that the flag parses, since a build
@@ -987,15 +953,13 @@ carry the exit code the surface promises instead of printing it for a reader to
 eyeball, so the line as a whole succeeds while the command in it does not. Every
 line asserting a `grep -c` of **zero** is wrapped in `test` rather than left bare,
 because a bare `grep -c` inverts there: it exits `1` on the correct answer and `0`
-on the failure it is looking for. No count of such lines is given deliberately:
-this paragraph has twice stated one that the next edit to the block falsified,
-the second time inside the very commit that was correcting the first.
+on the failure it is looking for. Do not state a count of such lines here: every
+edit to the block would falsify it.
 
-**Run it with `bash scripts/smoke-run.sh '## Smoke Checks'`, not by hand.** Every
-hand-written harness for this file has leaked, and the leaks write to the machine
-rather than failing. That script's header is normative for what it isolates and
-what it cannot; do not restate the mechanism here, which is how the copy in
-`AGENTS.md` came to name four of the eight cleared variables. Two consequences are
+**Run it with `bash scripts/smoke-run.sh '## Smoke Checks'`, not by hand.** A
+hand-written harness leaks, and the leaks write to the machine rather than failing.
+That script's header is normative for what it isolates and what it cannot; do not
+restate the mechanism here. Two consequences are
 worth knowing before you read a green run, because they bound what it proves: the
 macOS login keychain ignores `$HOME` and so is **not** isolated by anything, and
 the leak detector sees the checkout only. `mise run check` runs
@@ -1010,8 +974,7 @@ anywhere in the block (measured with a `security` shim on `PATH`: zero
 follow that the block avoids `internal/keychain`. `kae doctor --json` and
 `kae status --json` probe cursor and codex through it (agy's refusal does no IO),
 and the `security` CLI ignores `$HOME` — so the block still reads the operator's
-*real* login keychain (the read count was measured before agy's refusal and is not
-restated). cursor especially is only ever **read** here and
+*real* login keychain. cursor especially is only ever **read** here and
 never switched, so a green run says nothing about switching it; that stays with
 the unit tests over the darwin sim and the optional real-machine checks in
 [ACCEPTANCE.md](ACCEPTANCE.md) § Optional account-combination checks.
@@ -1156,9 +1119,7 @@ test "$(grep -c '"relogin_by": "2020-01-01' "$HOME/B.json")" -eq 0
                               #   2021-01-01 and its expiresAt 2020-01-01, so the pair
                               #   above pins the field from both sides. The absence half
                               #   cannot carry this alone — anchored on a date no fixture
-                              #   uses it passes while testing nothing, measured here on
-                              #   2026-08-09 by mutating it to 1999-01-01 and watching it
-                              #   stay green
+                              #   uses it passes while testing nothing
 
 # --- C. a bound directory's own credential (the sweep) ---
 cred "$FAR"; /tmp/kae add --no-login claude main
@@ -1166,10 +1127,6 @@ P="$HOME/project"; mkdir -p "$P"; P=$(cd "$P" && pwd -P); cd "$P"
 /tmp/kae pin main
 # The bound copy is the ACCOUNT's store, not a per-directory one: since the per-account
 # credential store, every directory bound to claude/main reads credstore/claude/<account>/.
-# This line used to `find` under isolation/<pinID>/, where a claude credential has not
-# lived since that split — and `find` exits 0 when it matches nothing, so the variable
-# went empty, the write below failed for an unrelated reason, and the case stopped
-# testing its own subject without ever going red on the count.
 CS="$XDG_DATA_HOME/kagikae/credstore/claude/main/.credentials.json"
 test -f "$CS"                                        # assert: and that is where it is
 /tmp/kae doctor --json > "$HOME/C1.json"
@@ -1204,17 +1161,12 @@ printf '%s' "$SD" | grep -q '/claude/isolated/main/config$'
 test -d "$SD"
 ```
 
-**PASSED 2026-07-31** on the pre-release binaries: A, B, C and D as asserted.
-Re-run 2026-09-30 through `scripts/smoke-run.sh` after the accounts table gained
-its trailing Limit column, which the B asserts now allow: every line exited 0.
-
 Two things this block deliberately pins, because each is a failure that looks like
 success:
 
 - **`credential_expiring` must be silent for a healthy login and must fire for a
-  closing one.** Both halves matter and each has been shipped wrong once: v0.15.0
-  fired for every claude account (a threshold read against the wrong quantity) and
-  v0.15.1 fired for none of them (over-corrected). The `healthy` and `soon` fixtures
+  closing one.** Both halves matter: a threshold read against the wrong quantity
+  fires for every claude account or for none. The `healthy` and `soon` fixtures
   in §A are the pair that pins it. See the claude row in "Upstream Behaviour
   Assumptions" for what the deadline actually is.
 - **The unpinned case must be silent.** `kae unpin` keeps the store, so the
@@ -1405,7 +1357,7 @@ test ! -e "$W/main/.gitignore"         # assert: no tracked .gitignore was creat
 # --- B. the linked worktree binds independently and stays clean ---
 # kae prints this one ABSOLUTE where A printed `~`: it resolves $GIT_COMMON_DIR, which
 # git answers canonically (/private/var/... on macOS), and that no longer has $HOME as a
-# prefix to abbreviate. Measured; assert what it prints, not what A printed.
+# prefix to abbreviate. Assert what it prints, not what A printed.
 MAINP=$(cd "$W/main" && pwd -P)
 cd "$W/wt1" && /tmp/kae pin main > "$HOME/B.out" 2>&1
 grep -q "ignored via $MAINP/.git/info/exclude" "$HOME/B.out"
@@ -1480,12 +1432,9 @@ test "$(grep -cE '^[0-9]+ +~/' "$HOME/E4.txt")" -eq 3
 # --- F. an unrecordable rule warns; it must not fail the bind ---
 # Deliberately last: this case leaves a binding whose fragment is NOT ignored, so
 # it dirties $W/main and adds a row — put it earlier and it silently changes E's
-# row count, which is how the first draft of this block came to claim assertions
-# that no longer held.
+# row count.
 # The *file* has to be unwritable, not its directory: `chmod a-w .git` only stops
-# entries being created in .git, and info/exclude already exists by now — measured
-# 2026-08-04, that pin succeeded and recorded its rule as usual, so that draft
-# proved nothing.
+# entries being created in .git, and info/exclude already exists by now.
 chmod a-w "$W/main/.git/info/exclude"
 mkdir -p "$W/main/locked" && cd "$W/main/locked"
 /tmp/kae pin main > "$HOME/F.out" 2> "$HOME/F.err"; test $? -eq 0
@@ -1506,20 +1455,14 @@ grep -q '^?? locked/$' "$HOME/F.status"
 chmod u+w "$W/main/.git/info/exclude"
 ```
 
-**PASSED 2026-09-15** on a `/tmp/kae` built from the working tree, through
-`scripts/smoke-run.sh` on this section: A–F including the store-link cases and E's
-`stores` assertions, every line exited 0 and the checkout was unchanged. Before
-the store links it passed 2026-08-08 on the release tree, 31/31 (`/tmp/kae` =
-v0.17.0), and 2026-08-04 on the pre-release binary. Run it through that harness
-rather than by hand: it checks each line **at its own point in the block** rather
-than from the end state, and two earlier hand runs of this block completed without
-erroring while assertions inside it were false (a row count changed by a case
-inserted above it, and a `chmod` that did not make anything unwritable). "The
-block ran" is not evidence; "this assertion held here" is.
+Run it through `scripts/smoke-run.sh` rather than by hand: it checks each line **at
+its own point in the block** rather than from the end state, so a row count changed by
+a case inserted above, or a `chmod` that made nothing unwritable, fails where it
+happens. "The block ran" is not evidence; "this assertion held here" is.
 
 The one that looks like success when it is wrong is **C**. `info/exclude` is
 anchored at the repository root while a `.gitignore` entry is anchored at its own
-directory, so carrying the old entry string over would write a rule that matches
+directory, so reusing a `.gitignore` entry string would write a rule that matches
 nothing — and `kae pin` would still report success, with the fragment sitting in
 `git status` for the user to find.
 
@@ -1581,12 +1524,10 @@ cmp "$HOME/env0" "$HOME/hook3"
 cd "$B/.." && test "$(mise hook-env -s bash | grep -cE "$V")" -eq 0
 ```
 
-**PASSED 2026-09-30** on a `/tmp/kae` built from the working tree, through
-`scripts/smoke-run.sh` on this section with mise 2026.9.17: every line exited 0 and
-the checkout was unchanged. The kae-rendered tree fragment gave `KAE_PROFILE`,
-`CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` identically through `mise env`
-and `mise hook-env` in the bound directory and 1 and 3 levels below it, and none of
-them in its parent — the scratch-fragment result R4 stood on until then. It is
+Observed 2026-09-30 with mise 2026.9.17 through `scripts/smoke-run.sh`: the
+kae-rendered tree fragment gave `KAE_PROFILE`, `CLAUDE_CONFIG_DIR` and
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` identically through `mise env` and `mise hook-env` in
+the bound directory and 1 and 3 levels below it, and none of them in its parent. It is
 overturned if a later mise leaves any of the three out of a directory below the bound
 one. It does not run a directory below that has a binding of its own; kae's side of
 that case, the governing binding of [CLI.md](CLI.md) § kae ls Semantics, is
@@ -1618,11 +1559,8 @@ the four explicitly tagged positive consumers in A3, B3, B2 and E to fail; this 
 their adjacent negative `grep -c` assertions from passing on an empty reader.
 
 When investigating a failure, set `SMOKE_KEEP_TRANSCRIPT=1` for the run and
-inspect the reported file. This section has the worst history of
-green runs that proved nothing — fixtures written to a directory kae had stopped
-reading, a `grep` defeated by base64, token names that prefixed one another — and a
-per-line verdict tells you *which* line, not whether the fixture reached the code it
-was aimed at.
+inspect the reported file. A per-line verdict tells you *which* line, not whether the
+fixture reached the code it was aimed at.
 
 Every path that overwrites a bound directory's credential store reads it first and
 copies a newer copy into the account snapshot, because claude's refresh token
@@ -1631,17 +1569,11 @@ merely older, it is rejected. Temp HOME, **file** driver, file backend: no real
 `$HOME`, no real keychain, and no login, since every credential here is a fixture
 whose `expiresAt` is the only thing that orders two copies.
 
-**The credential is not in the config dir any more, and a fixture written there
-tests nothing.** Every credential fixture below goes to
+**A credential fixture written to the config dir tests nothing.** Every credential fixture below goes to
 `CLAUDE_SECURESTORAGE_CONFIG_DIR` (`cstore`), every identity fixture to
 `CLAUDE_CONFIG_DIR` (`store`) — [ADAPTERS.md](ADAPTERS.md) § Per-account credential store
-is normative for which holds what. This block sent **both** to the config dir
-until 2026-08-08, and the failure was not a red run: A, D and E stopped exercising the
-harvest at all, while C ("no `harvested` line") and every `grep -c … = 0` line went
-green *because* nothing had happened — the block reported the release's headline
-mechanism as covered while measuring a directory kae no longer reads a credential from.
-This file's own § Upstream Behaviour Assumptions had the rule right the whole time, so
-one file contradicted itself.
+is normative for which holds what. A fixture in the wrong store leaves the harvest
+unexercised while every `grep -c … = 0` line goes green *because* nothing happened.
 
 **Whose login a copy is, is answered by the directories that read the store, not by the
 one being bound** ([ADAPTERS.md](ADAPTERS.md) § Per-directory credential store), and that
@@ -1650,27 +1582,22 @@ sibling reader agrees and keeps when nothing reads the store at all. B1 and B2 a
 same split on the other side — all readers naming another account is positive evidence and
 overwrites, readers that disagree is missing evidence and keeps.
 
-Three things this block cannot show, so they are not claimed. The sweep's half (a
+The sweep's half (a
 `--purge` harvesting before it deletes) is unit-covered here rather than smoke-covered
 — `TestUnpinPurgeRemovesAFileCredentialFromTheAccountStore`,
 `TestUnpinPurgeHarvestsANewerCopyBeforeRemovingIt` and
 `TestRePinMigrationRemovesThePreSplitFile` are the file-driver halves, and the
 keychain gates above are the other. This block deliberately does not run it: it would
-add a purge to a scenario whose subject is the ordering of two copies. Note what
-changed and why the older wording here was worse than a gap — it said a file-backed
-per-directory credential "is never deleted", which stopped being true when a
-credential could move out of the store it sits in, so this section was excusing the
-one configuration that could have caught it. The file
+add a purge to a scenario whose subject is the ordering of two copies. The file
 backend stores payloads **base64-encoded**, so a snapshot assertion has to decode
 before matching: `grep` on the raw file finds nothing and reads as a *passing*
 assertion. Each case below resets the account it uses (`reset_main`), because a harvest
-makes the snapshot fresh — running D before E without that reset made E's harvest a
-no-op and E "passed" while proving nothing. **A re-capture is not that reset**: the
+makes the snapshot fresh and a later case's harvest would otherwise be a no-op.
+**A re-capture is not that reset**: the
 credential store belongs to the account and survives it, so with a sibling reader in play
 the next `kae pin` harvests the leftover copy straight back and the case's own fixture is
-no longer newer than anything — measured 2026-08-08, with D and E both silently reduced to
-proving nothing that way. Token names never prefix one another for the same reason:
-`grep MAIN-NEW` matched a `MAIN-NEW2` and three cases passed on a copy they were not about.
+no longer newer than anything. Token names never prefix one another, because
+`grep MAIN-NEW` would match a `MAIN-NEW2`.
 
 ```bash
 go build -o /tmp/kae .
@@ -1686,12 +1613,8 @@ cstore() { sed -n 's/^CLAUDE_SECURESTORAGE_CONFIG_DIR *= *"\(.*\)"/\1/p'   .conf
 # The same store by its absolute path, so a case can reach it without standing in a
 # bound directory.
 accstore() { printf '%s/kagikae/credstore/claude/%s/.credentials.json' "$XDG_DATA_HOME" "$1"; }
-# Re-capturing the account is no longer enough to reset a case. The credential store
-# belongs to the **account** and survives the re-capture, and with a sibling directory
-# already reading it the next `kae pin` harvests that leftover copy straight back into
-# the fresh snapshot — after which the case's own `$NEW` fixture is not newer than
-# anything and its guard is never reached. Measured 2026-08-08: D and E had stopped
-# testing their own subject exactly that way.
+# Re-capturing the account does not reset a case: the credential store belongs to the
+# **account** and survives the re-capture (see the section text).
 # One line, because scripts/smoke-run.sh evaluates one line at a time and a function
 # body spread over several is the same trap as a here-document.
 # forget_main first: `kae add` refuses MAIN-OLD over a harvested MAIN-NEW, a worse copy
@@ -1716,20 +1639,15 @@ P="$HOME/proj"; mkdir -p "$P"; cd "$P"
 /tmp/kae pin main
 # The identity cache the *tool* writes when it runs in a bound directory. Every case that
 # expects a harvest seeds it, because attribution must read the tool's evidence and not
-# kae's: kae no longer writes a label on the paths where it keeps a copy, precisely so a
-# later bind cannot confirm against something kae planted (§ ADAPTERS.md). A block that
-# leaned on kae's own label would be testing the shape that was removed.
+# kae's: kae writes no label on the paths where it keeps a copy, so a later bind cannot
+# confirm against something kae planted (§ ADAPTERS.md).
 #
-# In THIS case the line is a no-op, and that was measured rather than assumed (2026-08-09,
-# by deleting it and watching A stay green). The pin above already materializes the
-# account's identity artifact into the config store, byte-identical to what `ident main`
-# writes, because the snapshot captured the same payload from the real home. No
-# contradiction with the paragraph above: kae labels neither the *credential* store nor a
-# copy it declined to write — the config store's identity artifact is ordinary
-# materialization. It is kept because every other case seeds explicitly and a reader
-# should not have to know which ones are redundant. What actually discriminates the
-# tool's evidence from kae's is A2, A3, B1, B2 and B3, whose own fixture mutations do
-# kill.
+# In THIS case the line is a no-op: the pin above already materializes the account's
+# identity artifact into the config store, byte-identical to what `ident main` writes.
+# kae labels neither the *credential* store nor a copy it declined to write — the config
+# store's identity artifact is ordinary materialization. It is kept because every other
+# case seeds explicitly. What discriminates the tool's evidence from kae's is A2, A3, B1,
+# B2 and B3, whose own fixture mutations do kill.
 ident main > "$(store)/.claude.json"
 SP1="$(store)"                          # kept for B, which needs to reach both readers'
                                         # caches from outside their directories
@@ -1745,10 +1663,10 @@ grep MAIN-NEW "$(cstore)/.credentials.json"  # assert: the re-pin did NOT write 
 # --- A2. a SECOND directory bound to the same account must not spend its credential ---
 # The case A cannot reach, because A re-pins a directory that already has an identity
 # cache. A brand-new directory has none — the config dir is created moments earlier and a
-# shared bind links no `.claude.json` — and that used to mean the bind wrote the older
-# snapshot over the store. That is the account's ONE credential store, so the copy
-# destroyed was the only one that could still refresh, for *every* directory bound to it.
-# Fixed 2026-08-08; this case is what keeps it fixed.
+# shared bind links no `.claude.json` — so a bind that read only its own directory would
+# write the older snapshot over the store. That is the account's ONE credential store, so
+# the copy destroyed would be the only one that could still refresh, for *every*
+# directory bound to it.
 #
 # The evidence is not this directory's, though: it is the sibling P, which reads the same
 # store and whose cache names main. So the copy is preserved **and** harvested — a strictly
@@ -1760,13 +1678,10 @@ P2="$HOME/proj2"; mkdir -p "$P2"; cd "$P2"
 grep -q 'harvested the newer claude credential' "$HOME/A2.err"
 test "$(grep -c 'this write replaces it' "$HOME/A2.err")" -eq 0
 grep MAIN-LATE "$(accstore main)"        # assert: the copy that can still refresh is
-                                        #         intact. This is the whole case: before
-                                        #         the fix it held the older snapshot and
-                                        #         every offline check was green.
+                                        #         intact. This is the whole case.
                                         #         MAIN-LATE, not MAIN-NEW2: `grep MAIN-NEW`
-                                        #         elsewhere in this block matches a
-                                        #         `MAIN-NEW2` by prefix, so three cases
-                                        #         passed on a copy they were not about
+                                        #         elsewhere in this block would match a
+                                        #         `MAIN-NEW2` by prefix
 snap main | grep MAIN-LATE               # assert: and the sibling's evidence let it be
                                         #         harvested, so the snapshot holds it too
 SP2="$(store)"
@@ -1774,17 +1689,16 @@ grep u-main "$SP2/.claude.json"          # assert: the write succeeded, so the l
                                         #         it. The label is written **only** on a
                                         #         successful write: kae's own label is what
                                         #         the next bind's attribution reads, and
-                                        #         planting one where kae kept a copy let a
-                                        #         later `kae pin` confirm against it and
-                                        #         harvest the copy the first bind refused
-                                        #         (measured 2026-08-08). A3 asserts the
+                                        #         planting one where kae kept a copy would
+                                        #         let a later `kae pin` confirm against it and
+                                        #         harvest the copy the first bind refused.
+                                        #         A3 asserts the
                                         #         absence on the path that keeps
 cd "$P"                                  # back to A's directory for the cases below
 
 # --- A3. the same first bind with NOBODY reading the store: kept, and nothing labelled ---
 # claude/solo has no bound directory, so no reader can say whose the copy is. That is the
-# refusal that must keep rather than overwrite, and it is the one A2 stopped exercising
-# once a sibling existed.
+# refusal that must keep rather than overwrite; A2, with a sibling reader, does not reach it.
 mkdir -p "$(dirname "$(accstore solo)")" # the store is created by whatever wrote into it;
                                         # without this the fixture below lands nowhere and
                                         # every assertion in this case is vacuous
@@ -1812,10 +1726,9 @@ cd "$P"
 # --- B1. every reader says the copy is another account's: replaced, once, no remedy ---
 reset_main                               # snapshot back to MAIN-OLD with an empty store,
                                         # so $NEW below really is newer (an equal
-                                        # `expiresAt` is never harvested, and reusing a
-                                        # deadline here made this case pass without
-                                        # reaching the attribution guard at all —
-                                        # measured twice, 2026-08-08)
+                                        # `expiresAt` is never harvested, so a reused
+                                        # deadline would pass without reaching the
+                                        # attribution guard)
 ident other > "$SP1/.claude.json"; ident other > "$SP2/.claude.json"
 cred FOREIGN $NEW > "$(accstore main)"
 /tmp/kae pin main 2> "$HOME/B1.err"; test $? -eq 0
@@ -1849,8 +1762,7 @@ grep u-main "$SP1/.claude.json"          # assert: the bind still relabelled the
 # --- B3. only a SIBLING disagrees: an unrelated bind may not spend the copy ---
 # Same store, same unanimous readers as B1 — but the bind runs in a directory that reads
 # nothing yet, so it has no reading of its own and is not the event that gets to decide
-# whose the copy is. The first version of the reader model took a majority and destroyed
-# the only copy of the sibling's login here (found by review, 2026-08-08).
+# whose the copy is. A majority vote would destroy the only copy of the sibling's login here.
 reset_main
 ident other > "$SP1/.claude.json"; ident other > "$SP2/.claude.json"
 cred FOREIGN $NEW > "$(accstore main)"
@@ -1874,9 +1786,8 @@ cd "$P"
 # --- B2. the readers DISAGREE: kept, and deliberately not reported as a conflict ---
 # Somebody logged in as another account inside one bound directory. The copy is live and it
 # is somebody's, and this bind is not the event that should decide whose — overwriting on a
-# majority destroys a login that has no backup. Measured 2026-08-08: asking only the
-# directory being bound is what let an ordinary re-pin file a foreign token under this
-# account's name.
+# majority destroys a login that has no backup, and asking only the directory being bound
+# would let an ordinary re-pin file a foreign token under this account's name.
 reset_main
 ident main > "$SP1/.claude.json"        # P says main, P2 still says other
 cred FOREIGN $NEW > "$(accstore main)"
@@ -1900,14 +1811,12 @@ ident main > "$SP2/.claude.json"        # put P2 back so the cases below start a
 # --- C. a tombstone is not a login — and only the MEASURED tombstone is silent ---
 reset_main
 ident main > "$(store)/.claude.json"
-# Two shapes, two arms, and this case tested only the second one while claiming the
-# first until 2026-08-08. The measured tombstone (§ Upstream Behaviour Assumptions,
+# Two shapes, two arms. The measured tombstone (§ Upstream Behaviour Assumptions,
 # the invalid_grant row) is blank tokens with **expiresAt: 0** and the login deadline
 # retained; kae reads that as "nothing to lose" and replaces it without a word. Blank
 # tokens with a *future* expiresAt are not that shape — kae cannot order them and will
-# not call them dead, so it warns and says how to keep the login it might be. C used
-# the future-dated form and asserted only the absence of a `harvested` line, which
-# both arms satisfy.
+# not call them dead, so it warns and says how to keep the login it might be. The
+# absence of a `harvested` line alone is satisfied by both arms.
 # C1 — the measured tombstone: replaced in silence.
 printf '{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"refreshTokenExpiresAt":1830384000000}}' \
   > "$(cstore)/.credentials.json"
@@ -1926,9 +1835,8 @@ snap main | grep MAIN-OLD               # assert: unchanged
 grep MAIN-OLD "$(cstore)/.credentials.json"   # assert: and the snapshot really was written
                                         #         over it. C1's other three assertions are
                                         #         all negative, so a fixture that landed
-                                        #         where kae does not read satisfies them —
-                                        #         which is the defect this block was
-                                        #         corrected for. This is the positive half
+                                        #         where kae does not read satisfies them.
+                                        #         This is the positive half
 # C2 — blank tokens, future deadline: kae will not judge it, so it says so.
 # $LATER, not $NEW: at an expiresAt equal to the snapshot's the timestamp comparison
 # refuses the harvest on its own, so a healthy copy and a blank one behave identically
@@ -1943,7 +1851,7 @@ grep -q 'a payload kae cannot judge may still be a login' "$HOME/C2.err"
 grep -q "cd $P && kae relogin claude" "$HOME/C2.err"
 #   $P, not `pwd -P`: this warning echoes the directory kae was given, so the canonical
 #   form does not match. `kae doctor` resolves the binding instead and does print the
-#   canonical path — the two are not interchangeable (measured 2026-08-09).
+#   canonical path — the two are not interchangeable.
 #   The weak claim takes the weak consequence: kae replaces the copy but does not call
 #   it dead
 snap main | grep MAIN-OLD               # assert: unchanged
@@ -1955,7 +1863,7 @@ grep MAIN-OLD "$(cstore)/.credentials.json"   # assert: replaced, which is what 
 # --- D. the mode toggle rebuilds the bound stores; the newer copy must survive it ---
 # reset_main, not a bare re-capture: the account's store survives a re-capture, and the
 # first pin below would harvest the leftover copy back into the fresh snapshot, leaving
-# this case's own $NEW fixture no newer than anything (measured 2026-08-08).
+# this case's own $NEW fixture no newer than anything.
 reset_main
 T="$HOME/toggle"; mkdir -p "$T"; cd "$T"
 /tmp/kae pin main                       # shared
@@ -1970,7 +1878,7 @@ grep MAIN-NEW "$(cstore)/.credentials.json"  # assert: the copy that can refresh
                                         #         writes the snapshot's MAIN-OLD over it,
                                         #         with every offline check green
 snap main | grep MAIN-NEW               # assert: and it reached the snapshot
-# Measured 2026-08-08: post-split this harvests the SAME store as A
+# This harvests the SAME store as A
 # (credstore/claude/main) — read the path in the stderr line if you doubt it. A mode
 # toggle moves the config store, not the credential, so the case where the credential's
 # location actually moves is E and only E. Kept as its own case anyway, because what it
@@ -1990,9 +1898,7 @@ test "$(grep -c 'into snapshot claude/side' "$HOME/E.err")" -eq 0
 #   main, not side, and it is the ONLY stderr line. This is the one case here where the credential's location
 #           moves (credstore/claude/main → …/side), which is why the pass has to read the
 #           store being left before the bind writes the new one. Nothing reports a foreign
-#           copy: the store now being written is side's own. Measured 2026-08-08 — this
-#           said "the write path then notes that the copy in the store is not side's",
-#           which was true while both accounts' copies shared one per-directory store
+#           copy: the store now being written is side's own.
 snap main | grep MAIN-NEW               # assert: main's login survived the re-bind
 snap side | grep SIDE-OLD               # assert: positive control for side's negative below
 test "$(snap side | grep -c MAIN-NEW)" -eq 0   # assert: 0 — not filed under side
@@ -2036,8 +1942,7 @@ test "$(/tmp/kae doctor --json | grep -c identity_drift)" -eq 0
 #     it leaves behind, because that difference is the whole attribution question ---
 # Written a line at a time, not from a here-document: `scripts/smoke-run.sh` evaluates
 # one line at a time, so a here-doc has no body there and the lines below it are run as
-# commands. That is what stopped the relogin block after 35 of 146 lines while it
-# reported every line green (2026-08-09).
+# commands.
 : > "$HOME/child.sh"
 printf '%s\n' '#!/bin/sh' >> "$HOME/child.sh"
 printf '%s\n' '# $1 access token, $2 expiresAt, $3 the account the identity cache names' >> "$HOME/child.sh"
@@ -2054,9 +1959,9 @@ grep -q 'was already the active account' "$HOME/G.err"
 test "$(grep -c 'previous auth state restored' "$HOME/G.err")" -eq 0
 #   nothing was restored, so it is not claimed; the line above is the positive control
 grep MAIN-NEW "$HOME/.claude/.credentials.json"   # assert: the real home still runs the
-                                        #         copy that can refresh. Before this it
-                                        #         held MAIN-OLD — a logged-out session
-                                        #         reported as a successful restore
+                                        #         copy that can refresh; MAIN-OLD here would
+                                        #         be a logged-out session reported as a
+                                        #         successful restore
 snap main | grep MAIN-NEW                # assert: the post-child recapture has it too,
                                         #         so `kae use claude main` applies it
 
@@ -2078,13 +1983,8 @@ test "$(snap main | grep -c FOREIGN)" -eq 0
                                         # assert: 0. run -s's own recapture now applies
                                         #         the same guards the switch-away one
                                         #         does, so the stranger's credential is
-                                        #         not filed under the target's name. This
-                                        #         line asserted `FOREIGN` **present**
-                                        #         until 2026-08-07, when the defect it
-                                        #         described was fixed; the shape it
-                                        #         guarded against is now three unit tests
-                                        #         (TestRunSharedRefusesToRecaptureA…) and
-                                        #         one measured mutation each.
+                                        #         not filed under the target's name
+                                        #         (also TestRunSharedRefusesToRecaptureA…)
 snap main | grep MAIN-OLD                # assert: the snapshot still holds its own copy —
                                         #         the positive half, without which a
                                         #         `grep -c` of 0 also passes for a snap()
@@ -2092,9 +1992,8 @@ snap main | grep MAIN-OLD                # assert: the snapshot still holds its 
 /tmp/kae ls --json | grep you@example.com # assert: the recorded login identity survived.
                                         #         persistSnapshot builds it from
                                         #         plan.Identity, which the run paths never
-                                        #         set, so every run -s used to blank it —
-                                        #         a third defect on the same line that
-                                        #         docs/ROADMAP.md did not name
+                                        #         set; this line keeps run -s from
+                                        #         blanking it
 
 # --- I. rollback says the credential it restores is already dead, and restores it ---
 cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident main > "$HOME/.claude.json"
@@ -2104,8 +2003,7 @@ cred MAIN-NEW $NEW > "$HOME/.claude/.credentials.json"   # the tool refreshed in
                                         #         with no kae command running
 /tmp/kae rollback 2> "$HOME/I.err"; test $? -eq 0
 #   exit 0 — a warning never moves the exit code. Taken from `kae` itself: `echo $?`
-#   after one of the `grep` assertions below reports *grep's* status and can never fail,
-#   which is how this line was wrong when first written
+#   after one of the `grep` assertions below reports *grep's* status and can never fail
 grep -q 'older claude credential for claude/main than the one in the live store' "$HOME/I.err"
 test "$(grep -c 'kae use claude main' "$HOME/I.err")" -eq 0
 #   NOT `kae use claude main`: the snapshot holds the older copy. The live copy is the one
@@ -2135,47 +2033,25 @@ test "$(snap main | grep -c MAIN-OLD)" -eq 0
 
 **Every line here exits 0 when the block passes**, so it runs through
 `scripts/smoke-run.sh` like every other section and its exit status means something.
-That is a change: this block used to leave `grep -c` printing `0` as the assertion and
-told the reader to paste it rather than run it, which is the opposite of the rule
-§ Smoke Checks states for the same construct — one file, two conventions, and only one
-of them checkable. Those lines are wrapped in `test` now, the stderr assertions capture
-stderr to a file instead of asking a reader to look, and the two multi-line constructs
-(a here-document and `reset_main`) are single lines, because the per-line loop cannot run
-either.
+A `grep -c` of zero is wrapped in `test`, the stderr assertions capture stderr to a
+file, and `reset_main` and the child script are single lines, because the per-line loop
+cannot run a multi-line construct.
 
-**A–J PASSED 2026-08-08 on the release tree** (darwin 24.6.0, file driver, file
-backend, temp HOME, `/tmp/kae` = v0.17.0), each assertion checked at its own point rather
-than from the end state. A–E and F were first run 2026-08-04 and G–J from 2026-08-05; that
-record is superseded because the tree moved under it twice, and the re-run found a defect
-in this block rather than in kae. D and E are the two cases a *chokepoint-only* harvest
-got wrong, so they are the ones worth re-running after any change to `kae pin`'s ordering:
+D and E are the cases worth re-running after any change to `kae pin`'s ordering:
 both depend on the pin-level pass running **before** the stores are materialized, and E
-additionally on the replaced fragment being read before it is rewritten.
-G–J were **discriminated against a control** when first written: the same G block run against a
-binary with the skip forced off leaves `MAIN-OLD` live and prints "previous auth state
-restored", so G is not a tautology. Note the 2026-08-06 measurement of **H does not carry
-forward**: H asserted the *defect* that `run -s`'s recapture applied no guards, so fixing
-that inverted the assertion, and the earlier 14/14 was measured against a binary the block
-as written now refuses. The 2026-08-07 re-run is of the inverted block, and it added the
-recorded-identity assertion the older one had no reason to make. Three defects in the block
-itself were found by running it — an `echo $?` that reported *grep's* status and so could
-never fail; case H going green over a snapshot the run poisons; and, on 2026-08-07, no
-positive half beside `grep -c FOREIGN`, which a broken `snap()` would also satisfy. A fourth
-came out of the 2026-08-08 re-run and was the worst of them, because it made the block
-silently stop testing its own subject: every credential fixture was still going to the
-config dir after the credential moved to the account store. Four defects in one block, all
-four found by running it and none by reading it, is the argument § Smoke Checks makes for
-re-running every block on the final tree.
+additionally on the replaced fragment being read before it is rewritten. G is
+discriminated against a control: run against a binary with the skip forced off, it
+leaves `MAIN-OLD` live and prints "previous auth state restored".
 
 **What G–J does not cover, stated because a green run reads as if it did.** The block
 exports `KAE_CLAUDE_DRIVER=file`, so claude's credential is a JSON-pointer file and its
 identity a pointer in `~/.claude.json` — **neither touches `internal/keychain`**. So it
 exercises the per-command keychain read cache *not at all*: no read is cached, no
-`invalidate` runs, and a stale-read bug would pass all fourteen assertions. The cache the
-restore paths now open (`run -s` after its child, `kae rollback` for its mutation) is
+`invalidate` runs, and a stale-read bug would pass every assertion. The cache the
+restore paths open (`run -s` after its child, `kae rollback` for its mutation) is
 covered by unit tests over the darwin sim — including a sibling-account invalidation test
 — and, on a real machine, only by running `kae run -s` and `kae rollback` on darwin
-against the real keychain, which this branch has not done.
+against the real keychain, which has not been done.
 
 G and H are the pair worth re-running after any change to `run -s`'s
 post-child sequence, and J after any change to the switch-away recapture. One remedy is
@@ -2186,18 +2062,9 @@ not do on the real binary; it is pinned by unit tests instead
 (`TestRollbackWarnsWhenTheSnapshotHoldsALaterCopy`, and the two "prefers" tests that
 pin which of the two candidates wins).
 
-Five of these assertions were **corrected after first passing**, which is the argument
-for reading a block adversarially rather than trusting a green run: B reused A's
-`expiresAt` and so never reached the attribution guard; C did the same and so proved
-nothing about the tombstone guard (a healthy copy behaves identically at an equal
-deadline); and B's only snapshot check was a `grep -c` for absence, which prints `0`
-— a pass — when `snap()` itself is broken. Each is now dated ahead of the snapshot, or
-paired with a positive assertion. The two from 2026-08-05 are a different shape and
-worth knowing separately: I's exit-code line read `$?` from the **preceding grep**
-rather than from `kae`, so it reported the assertion above it and could not fail; and
-H asserted only the live store, which let it pass over a *snapshot* the same command
-had filed another account's credential into. A block asserts what it names, and the
-thing it does not name is where the defect sits.
+Read a block adversarially rather than trusting a green run: every absence assertion
+needs a positive one beside it, a fixture compared with a snapshot is dated ahead of it,
+and an exit-code line reads `$?` from `kae`, never from a preceding `grep`.
 
 ## Due-account relogin preview
 
@@ -2312,34 +2179,16 @@ The other half of the same fact: when two copies of one account's credential exi
 and one refreshes, the other cannot any more — so `kae doctor` names the directory
 that lost, and `kae relogin` is the one command that fixes it. Same isolation as the
 harvest block above (temp HOME, **file** driver, file backend, no real keychain and
-no real login). It **repeats that block's preamble** rather than continuing from it:
-the two sections seed the same fixtures, and this one has to be runnable on its own —
-`scripts/smoke-run.sh` gives every section a fresh sandbox, so "continues from the block
-above, in the same shell" meant this section could not be run by the tool built to run
-it. Read verbatim it failed at the first `kae pin` with `profile "main" is not defined`
-and then called `store`, a function nothing had defined.
+no real login). It **repeats that block's preamble** rather than continuing from it,
+because `scripts/smoke-run.sh` gives every section a fresh sandbox, and it repeats the
+preamble **only**, never the harvest cases: seeding here is what makes "preamble only"
+structural instead of an instruction a reader has to obey.
 
-The duplication is the point, not an oversight: what this block needs is the preamble
-**only**, never the harvest cases. Run after them on 2026-08-08, K measured 0 findings
-instead of 1 — their bindings of the same account made K's "newest copy" a tie, and the
-store that won the walk order was one kae could not attribute, which silenced the whole
-group. (A tied store that does *not* win changes nothing; it is already skipped
-for not being superseded.) **That particular mechanism is gone**: attribution of the
-account's own credential store now asks the directories reading it rather than the one
-handle the walk reached first, so a sibling with an identity cache answers for the copy
-([ADAPTERS.md](ADAPTERS.md) § Per-directory credential store is normative for what
-attributes what, and `TestSupersededSurvivesOneSharedHandleLosingItsIdentityCache` is
-the control). The rule
-needs none of that to stand — `scripts/smoke-run.sh` gives every section a fresh
-sandbox — and seeding here is what makes "preamble only" structural instead of an
-instruction a reader has to obey.
-
-**Two copies of one account's credential no longer arise from two ordinary bindings**,
-which changes how this state has to be built. The per-account store that shipped in this
-same release gives every directory bound to one account the *same* credential, so the
-two-copies shape now needs two different credential *locations* — and today that means
-one directory still in the pre-v0.17.0 shape, which is exactly what `credential_unsplit`
-reports and a re-pin repairs. The check's other reachable shape is a bound store against
+**Two copies of one account's credential do not arise from two ordinary bindings**:
+every directory bound to one account reads the *same* credential, so the two-copies
+shape needs two different credential *locations* — one directory still in the
+pre-v0.17.0 shape, which is exactly what `credential_unsplit` reports and a re-pin
+repairs. The check's other reachable shape is a bound store against
 the **account snapshot** (`newestAt` reads `snapshot <tool>/<account>` and the remedy
 becomes `kae pin <tool> <account>`, no login needed), which L exercises on the way out.
 Both are live; the one the check was designed for is now a transitional state.
@@ -2353,7 +2202,7 @@ fails loudly instead of quietly writing to the temp `$HOME`.
 
 ```bash
 # The harvest block's preamble, repeated verbatim so this section stands alone. It must
-# be the preamble and nothing else — see above for what running it after A–J does to K.
+# be the preamble and nothing else.
 go build -o /tmp/kae .
 . scripts/smoke-env.sh
 export KAE_CLAUDE_DRIVER=file
@@ -2390,8 +2239,7 @@ SB=$(store)   # B's credential is its config dir again — that is the point of 
 cred A-NEW $LATER > "$SA/.credentials.json"   # the tool refreshed A's account store
 cred B-OLD $NEW   > "$SB/.credentials.json"   # B has been sitting since before that
 # One capture, not three runs over state nothing changes in between: an unscoped
-# `kae doctor` sweeps every tool plus the companion and bound-directory checks, ~1.5s
-# a call on the machine this was measured on.
+# `kae doctor` sweeps every tool plus the companion and bound-directory checks.
 /tmp/kae doctor --json > "$HOME/K.json"
 test "$(grep -c credential_superseded "$HOME/K.json")" -eq 1
                                         # assert: exactly one directory lost. A count
@@ -2411,13 +2259,10 @@ test "$(grep -c credential_stale "$HOME/K.json")" -eq 0
 
 # --- L. relogin logs in *into the bound store* and captures it back ---
 FAKEBIN=$(mktemp -d)
-# Written a line at a time rather than from a here-document, and that is not a style
-# choice. `scripts/smoke-run.sh` evaluates one line at a time, so `cat > f <<'EOF'` is a
-# here-doc with no body: the lines below it are then run as commands, and the `exit 9` in
-# this fake's own argv check killed the run after 35 of 146 lines. The runner said "every
-# line exited 0" while exiting 9, so the whole of L and M silently never ran (2026-08-09;
-# the runner now reports that state, and its guard 14 covers it). The alternative is
-# SMOKE_WHOLE_FILE=1, which costs the per-line verdict this section wants.
+# Written a line at a time rather than from a here-document: `scripts/smoke-run.sh`
+# evaluates one line at a time, so a here-doc has no body there and the lines below it
+# run as commands. The alternative is SMOKE_WHOLE_FILE=1, which costs the per-line
+# verdict this section wants.
 : > "$FAKEBIN/claude"
 printf '%s\n' '#!/bin/sh' >> "$FAKEBIN/claude"
 printf '%s\n' '[ "$1" = "/login" ] || { echo "unexpected argv: $*" >&2; exit 9; }' >> "$FAKEBIN/claude"
@@ -2500,11 +2345,7 @@ grep -q SOLO-OLD "$HOME/.claude/.credentials.json"
                                         #   preamble left there last. The literal is the
                                         #   account the preamble captures **last**, not a
                                         #   fixed name — it writes one payload per account
-                                        #   and the final one stays. This has been wrong
-                                        #   twice for that reason, each time by one account:
-                                        #   `MAIN-OLD` while there were two, then `SIDE-OLD`
-                                        #   once `solo` was added (measured 2026-08-08, by
-                                        #   running it). A wrong literal matches nothing
+                                        #   and the final one stays. A wrong literal matches nothing
                                         #   *and* silently unguards the count below, which
                                         #   is the pair's whole purpose — so re-derive it
                                         #   from the preamble whenever an account is added
@@ -2522,33 +2363,10 @@ test "$(grep -c B-RELOGGED "$HOME/.claude/.credentials.json")" -eq 0
 `grep -c` printing `0` is an assertion on two lines here, so paste the block as-is
 rather than under `set -e`.
 
-**M rewritten for the global form of `kae relogin` and the section re-run on
-2026-11-15** through `bash scripts/smoke-run.sh` (darwin, file driver, file backend,
-temp HOME, `/tmp/kae` built from that tree): every line exited 0.
-
-**K–M PASSED 2026-08-08 on the release tree, 20/20** (darwin 24.6.0, file driver, file
-backend, temp HOME, `/tmp/kae` = v0.17.0), run after the preamble alone, each assertion
-checked at its own point. **Re-run the same day by an independent review, which found one
-of those 20 asserting a literal that matched nothing**: M's positive control still named
-`SIDE-OLD` after the preamble grew a third account, so the resting payload was
-`SOLO-OLD` — the identical off-by-one-account this same block had already been corrected
-for once, and it takes the `grep -c` beside it down with it. Corrected above, together
-with L's harvest assertion, which the pre-flow pass in `kae relogin` turns from one line
-into two. Both of those are why a passing record is not a substitute for re-running: the
-first was a dead assertion inside a green run, and the second is output that moved
-under a block nobody had edited. The 2026-08-06 record it replaces was measured before the
-per-account credential store landed, which is what made K's two-copies construction
-unbuildable as written; the block above now says how the state is reached and why. It had
-also been **re-run verbatim after each review round's changes** — round 1 (the hedged
-wording, the split remedy,
-the store-must-exist refusal) round 2 (the three-gate success wording), round 3
-(the emptied-store arm and the reworded warnings) and round 5 (the real-home
-assertion below, which was prose until an execution-type review pointed out that
-nothing checked it — and whose first written form asserted the wrong literal and so
-matched nothing, caught by running it). A block whose expected output
-moved and was not re-run is a block that documents the previous release. The `credential_stale = 0`
-line in K is the one worth keeping in view: it is what distinguishes this check from
-the one beside it, and if the two ever merge it is the assertion that says so.
+Re-run this block whenever its expected output moves: a passing record is not a
+substitute. The `credential_stale = 0` line in K is the one worth keeping in view: it
+is what distinguishes this check from the one beside it, and if the two ever merge it
+is the assertion that says so.
 
 **An open measurement this check's wording depends on.** `expiresAt` orders two
 payloads; it does not say whether they are copies of **one** login or two independent
@@ -2556,8 +2374,8 @@ logins of the same account. Single-use rotation is measured for the first shape 
 credential, refreshed) and is what makes "only the newest can refresh" a fact there.
 The second shape is *not* measured: does a fresh `claude /login` invalidate a chain
 another directory is still holding? Until it is, `credential_superseded` states the
-consequence conditionally ("if the two are copies of one login"), because this
-release is what makes the second shape reachable — `kae relogin` in one worktree
+consequence conditionally ("if the two are copies of one login"), because `kae relogin`
+makes the second shape reachable — `kae relogin` in one worktree
 mints a fresh chain there, after which the check reports the other worktree's
 independent login as behind it. To measure: log in twice for one account into two
 bound directories (two real `/login` runs, no bind in between), then use the tool in
@@ -2573,10 +2391,9 @@ Both belong in real-machine acceptance rather than here.
 
 ## Shell completion for `kae env` and `kae backup`
 
-Both subcommand groups gained a case in all three generated scripts, so this is a
-**structural** script change: an already-registered completion file has to be
-rewritten before the smoke means anything ([CLI.md](CLI.md) § Keeping completion
-current owns how).
+Both subcommand groups have a case in all three generated scripts, so an
+already-registered completion file has to be rewritten before the smoke means anything
+([CLI.md](CLI.md) § Keeping completion current owns how).
 
 Unit-covered, in `internal/cmd`:
 
@@ -2650,30 +2467,10 @@ zsh -f "$HOME/check-mise-hook" 2> "$HOME/hook-stderr"
 test ! -s "$HOME/hook-stderr"
 ```
 
-Reconfirmed 2026-09-05 on the installed v0.18.1 candidate at `b5e5815`, using
-temporary completion registration and refresh paths. Bash and zsh offered every
-required candidate above, the no-argument branch stayed empty, and the isolated
-mise hook loaded the zsh function without the deprecated spawned-hook warning or a
-`sh` process-substitution error.
-
-Reconfirmed 2026-09-05 on the v0.18.2 candidate at `67b6ff2`, with temporary
-registration and refresh paths under the smoke harness. Fresh bash and zsh
-processes invoked the registered completion functions and returned the required
-candidates; `env list` returned none. The generated current-shell mise hook loaded
-`_kae` and registered it without stderr output. This checked the shell functions,
-not a physical TAB-key interaction.
-
-Reconfirmed 2026-09-06 on the v0.18.3 candidate at `64c4ec3`, using
-registered completion files refreshed by that binary under the smoke harness.
-Fresh bash/zsh processes returned tools and accounts after valued flags, while
-`env list` stayed empty. The generated mise current-shell hook defined `_kae`
-and registered it without stderr output. The run exercised completion functions,
-not a physical TAB key; fish was unavailable and remains best-effort.
-
 ## Switching a per-account credential store
 
-The credential moved out of the bound directory's store and into
-`credstore/<tool>/<account>/`, which the binding names through a second env entry
+The credential lives in `credstore/<tool>/<account>/`, not in the bound directory's
+store, and the binding names it through a second env entry
 ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store). The upstream fact it
 rests on — that one shared store survives two simultaneous refreshes while two
 copies do not — is measured in the table below, with its negative control; it is
@@ -2714,6 +2511,8 @@ must remain unused. The sequence checks shared credential paths, migration and
 repair, reference-counted purge with its account-wide message, and shared-mode
 rebind through the built CLI. On a real keychain, the release run covers only the
 two-account pin in [ACCEPTANCE.md](ACCEPTANCE.md) § Bound-directory credential store (macOS, no login needed).
+The purge assertions inspect `/claudeAiOauth`: the file driver removes that member and
+may leave the surrounding JSON file in place.
 
 ```bash
 test "$KAE_CLAUDE_DRIVER" = file
@@ -2782,25 +2581,6 @@ test "$SIDE_CRED" = "$XDG_DATA_HOME/kagikae/credstore/claude/side"
 "$HOME/storecheck" credential "$SIDE_CRED" sk-ant-oat01-SIDE-SYNTHETIC-bbbb
 test ! -s "$HOME/credential-calls"
 ```
-
-Reconfirmed 2026-09-05 on the v0.18.1 candidate at `b5e5815`, with the file driver,
-file secret backend and all HOME/XDG/application roots isolated by the smoke harness.
-Both directories shared one account credential store, the migration finding appeared
-and cleared at the documented points, the reference-counted purge kept then removed
-the credential, and the shared-mode rebind changed only the credential-store entry.
-
-Reconfirmed 2026-09-05 on the v0.18.2 candidate at `67b6ff2`, with the file driver
-and file secret backend under the smoke harness. Shared credential paths, distinct
-config paths, migration warning/repair, reference-counted purge and shared-mode
-rebind passed. The purge assertions inspect `/claudeAiOauth`: the file driver
-removes that member and may leave the surrounding JSON file in place.
-
-Reconfirmed 2026-09-06 on the v0.18.3 candidate at `64c4ec3`, with synthetic
-accounts, the file driver and file secret backend under the smoke harness.
-The shared credential/distinct config paths, migration finding and repair,
-reference-counted purge and its account-wide wording, and shared-mode rebind all
-passed. Credential-program interceptors recorded no calls. This verifies the
-file-driver flow only.
 
 ## Upstream Behaviour Assumptions
 

@@ -332,15 +332,7 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 			fmt.Fprintln(os.Stderr, tr("render accepts synthetic data only", "画像出力は架空データのみ対応します"))
 			return 2
 		}
-		view := a.View
-		switch *renderView {
-		case "management":
-			view = a.ManagementView
-		case "settings":
-			a.ShowManagementSettings()
-			view = a.ManagementView
-		}
-		tt := renderTester(view, *width, *height, *dark, tr("en", "ja"))
+		tt := renderTester(offlineRenderView(a, *renderView), *width, *height, *dark, tr("en", "ja"))
 		f, err := os.Create(*render)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, tr("image could not be created", "画像ファイルを作成できませんでした"))
@@ -433,6 +425,18 @@ func pilotInputAvailable(input io.Reader) bool {
 		return err == nil && info.Mode()&os.ModeCharDevice == 0
 	}
 	return input != nil
+}
+
+// offlineRenderView is the view an offline render of name draws.
+func offlineRenderView(a *overview.App, name string) func(*ui.Context) {
+	switch name {
+	case "management":
+		return a.ManagementView
+	case "settings":
+		a.ShowManagementSettings()
+		return a.ManagementView
+	}
+	return a.View
 }
 
 func renderTester(view func(*ui.Context), width, height int, dark bool, language string) *ui.Tester {

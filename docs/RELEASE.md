@@ -23,8 +23,8 @@ Releases are cut by pushing a `vX.Y.Z` tag; GitHub Actions
 to build, archive, checksum, and publish. Do **not** create the GitHub release
 by hand — the tag does it.
 
-The tagged release distributes the CLI and, from v0.27.0, the ad-hoc signed
-Desktop app for Apple Silicon. On macOS, `mise run install` from a checkout
+The tagged release distributes the CLI and the ad-hoc signed Desktop app for
+Apple Silicon. On macOS, `mise run install` from a checkout
 builds the Desktop app with a matching CLI. The
 [Desktop delivery order](ROADMAP.md#desktop-delivery-order) tracks the
 acceptance that remains before the README documents the public app install.
@@ -133,12 +133,9 @@ acceptance that remains before the README documents the public app install.
 Without `KAE_RELEASE_VERIFY_FRESH=1`, the consumer retains mise's default
 release-age policy; either way it requests an exact version. mise 2026.9.10 and
 later install an exact `packslip:` pin during the release-age wait (its release
-notes). Observed 2026-10-05 with mise 2026.10.2: the exact pin installed v0.23.0
-about 16 hours after publication under the default policy, while `latest`
-skipped 0.23.0 ("verified release time is after the allowed cutoff") and `mise
-ls-remote` hid it. On such a mise, a default-policy pass for a fresh tag
-therefore does not show that users of a fuzzy or `latest` request can install it
-yet. An older mise may refuse a fresh tag even when its signature verifies; the
+notes), while `latest` and `mise ls-remote` skip the fresh tag (observed with
+mise 2026.10.2, 2026-10-05), so a default-policy pass for a fresh tag does not
+show that users of a fuzzy or `latest` request can install it yet. An older mise may refuse a fresh tag even when its signature verifies; the
 identity control then fails closed because the refusal is not an identity
 mismatch. The operator's post-publication check is the publisher verifying their
 own release, so it runs `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify --
@@ -172,10 +169,5 @@ exit codes and launch flags in [CHANGELOG.md](../CHANGELOG.md).
 Windows is not built
 ([ROADMAP.md](ROADMAP.md): `internal/lock` is Unix-only).
 
-**This file carries the current release pointer, next target and procedure, not the history.** What shipped
-is the tag, the GitHub release it created, and `git log`. A per-release entry lived here for
-every version through v0.17.0, and the file was cumulative, so
-`git show v0.17.0:docs/RELEASE.md` is the whole set. Read an entry as of its own
-tag: its forward pointers were not maintained forward, so an item it defers to
-[ROADMAP.md](ROADMAP.md) may have shipped since — that file and `git log` are
-where to check.
+**This file carries the current release pointer and procedure, not the history.**
+What shipped is the tag, the GitHub release it created, and `git log`.

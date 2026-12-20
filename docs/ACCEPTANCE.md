@@ -7320,10 +7320,23 @@ evidence at the turn, and the two unused threads stayed `pending`. `kae app
 open codex` reopened the shared ChatGPT app. (The account names above are
 placeholders for the operator's two Codex accounts.)
 
-Still not run: a live Claude switch (only `--dry-run`: it rewrites the
-settings this agent's own session reads), a relogin (needs a browser sign-in),
-and the previous-period comparison (no account has a complete previous period
-yet).
+With the operator's approval, a Claude round trip from the active account to
+another and back ran within one script, so the agent's own Claude Code session
+made no request in between: both `kae use claude` runs exited 0 with
+`session_adoption` `pending`, rewrote `~/.claude.json` `/oauthAccount` and
+`~/.claude/settings.json` `/env/CLAUDE_SECURESTORAGE_CONFIG_DIR` to that
+account's managed store, and moved the active account in `kae ls`; afterwards
+`settings.json` was back to its starting bytes and `/oauthAccount` named the
+starting account again. `kae relogin claude side --yes` (an inactive account,
+shared-config scope) opened the account's dedicated Chrome profile with the
+official sign-in tab; the first run was interrupted with SIGINT before the
+operator saw the window and exited 1 with `unsafe_refused`
+(`browser_verification_failed`), and the second exited 0 with `status`
+`applied` after the operator signed in, updating that account's
+`shared_config_login_at` in `kae ls`.
+
+Still not run: the previous-period comparison (no account has a complete
+previous period yet).
 
 ## v0.26.0 candidate
 

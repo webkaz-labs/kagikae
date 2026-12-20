@@ -164,8 +164,12 @@ their lifecycle to Claude Code and report when live adoption is unverified.
 The backends differ: in 2026-12-02 trials of stock 2.1.332 with fictional
 credentials, an open terminal on the file fallback used a new credential on its
 next turn, while one on a scoped Keychain item used it on a turn about 32
-seconds later. See [ROADMAP.md](ROADMAP.md#authentication-maintenance) for the
-remaining verification.
+seconds later. A shared switch (`kae use -s`) behaved the same way in 2026-12-07
+trials of 2.1.332 against a loopback provider: an open process's next turn used
+the new account on the file driver, and on a scoped Keychain item a turn about 34
+seconds after the switch did. The production Keychain and a switch during an
+in-flight request are untested. See [ROADMAP.md](ROADMAP.md#authentication-maintenance)
+for the remaining verification.
 
 ### Live auth locations
 

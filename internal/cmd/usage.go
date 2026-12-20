@@ -77,6 +77,8 @@ type usageView struct {
 	hasElapsedCodexWindow bool
 	elapsedCodexFiveHour  bool
 	displayWindows        []usagelimit.Window
+	// codexRateLimit is set by the App Server receipt that supplied Windows.
+	codexRateLimit codexRateLimitState
 }
 
 func (v usageView) empty() bool { return len(v.Windows) == 0 }
@@ -115,6 +117,14 @@ func hasElapsedFiveHour(windows []usagelimit.Window, now time.Time) bool {
 	return slices.ContainsFunc(windows, func(window usagelimit.Window) bool {
 		return window.ID == constants.UsageWindowFiveHour && (window.Minutes == 0 || window.Minutes == 300) &&
 			usagelimit.ValidPercent(window.UsedPercent) && window.ResetElapsed(now)
+	})
+}
+
+// reportsFiveHour reports a reading with a five-hour window, current or
+// elapsed, which makes that window required (checkRequiredWindows).
+func (v usageView) reportsFiveHour() bool {
+	return v.elapsedCodexFiveHour || slices.ContainsFunc(v.Windows, func(window usagelimit.Window) bool {
+		return window.ID == constants.UsageWindowFiveHour
 	})
 }
 

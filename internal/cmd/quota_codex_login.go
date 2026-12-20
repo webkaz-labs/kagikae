@@ -51,6 +51,7 @@ func (r managedCodexQuotaReading) project(row *quotaAccount, now time.Time, repl
 	} else {
 		receipt := managedCodexReceipt{ReceivedAt: view.ResponseAt, Windows: r.view.Windows}
 		view = receipt.replay(view.Windows, now)
+		view.codexRateLimit = r.view.codexRateLimit
 		if r.retryFailed && !fileUnverified && row.State == constants.QuotaWatchUnavailable {
 			row.State = constants.QuotaCacheReplay
 		}
@@ -231,6 +232,7 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 				prior.view = usageView{
 					Source: constants.UsageSourceAppServer, ObservedAt: received,
 					ResponseAt: received, Delivery: constants.UsageDeliveryRemoteResponse, Windows: receipt.Windows,
+					codexRateLimit: receipt.rateLimit(),
 				}
 			}
 			if !receipt.ReceivedAt.IsZero() || receipt.OrdinaryUsage != nil {

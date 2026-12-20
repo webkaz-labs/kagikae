@@ -491,7 +491,8 @@ resident check even when a recent reading from another source exists.
 The resident check interval starts once the verified terminal-local route
 reaches the status exchange. A gap refresh can use a terminal that finished
 initializing after the previous check.
-Both callers save normalized windows and the original client receipt time in
+Both callers save normalized windows, the original client receipt time and the
+same response's stop kind and credit availability, without the credit balance, in
 a private display cache under the registered label and capture timestamp.
 Listings and regular watches with local usage replay this quota for the same capture and
 retain still-open windows as stale after ten minutes, up to the seven-day

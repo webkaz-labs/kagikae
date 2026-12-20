@@ -75,10 +75,31 @@ const (
 	OrdinaryUsageDenied
 )
 
+// RateLimitStop is rateLimits.rateLimitReachedType from a verified read: how
+// upstream says the account stopped. docs/ADAPTERS.md § Codex CLI maps the
+// upstream values.
+type RateLimitStop uint8
+
+const (
+	// RateLimitStopNone covers an absent field and null.
+	RateLimitStopNone RateLimitStop = iota
+	// RateLimitStopTime is rate_limit_reached, which lifts at a reset.
+	RateLimitStopTime
+	// RateLimitStopCredits is a *_credits_depleted value.
+	RateLimitStopCredits
+	// RateLimitStopOther covers a usage limit, a value Codex adds later,
+	// another JSON type and a case or snake-case variant of the key.
+	RateLimitStopOther
+)
+
 // OfficialQuota is one verified account/rateLimits/read result.
 type OfficialQuota struct {
 	Windows       []usagelimit.Window
 	OrdinaryUsage OrdinaryUsage
+	Stop          RateLimitStop
+	// CreditsAvailable is rateLimits.credits stating unlimited or hasCredits
+	// as true. False covers false, an absent or null object and another type.
+	CreditsAvailable bool
 }
 
 // ParseOfficialQuota converts the single-bucket rateLimits in the official
@@ -104,7 +125,12 @@ func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.Residen
 	if !ok {
 		return OfficialQuota{}, false
 	}
-	quota := OfficialQuota{Windows: usagelimit.Normalize(windows)}
+	quota := OfficialQuota{
+		Windows: usagelimit.Normalize(windows),
+		Stop:    decodeRateLimitStop(doc.Limits.ReachedType, doc.Limits.Other),
+		// An ambiguous credits key leaves the credit state unknown.
+		CreditsAvailable: !doc.Limits.Other.hasAlias("credits") && decodeCreditsAvailable(doc.Limits.Credits),
+	}
 	switch doc.Ordinary.Kind() {
 	case jsontext.KindFalse:
 		quota.OrdinaryUsage = OrdinaryUsageDenied
@@ -112,6 +138,37 @@ func (Codex) ParseOfficialQuota(result []byte, expectedWorkspace adapter.Residen
 		quota.OrdinaryUsage = OrdinaryUsageAllowed
 	}
 	return quota, len(quota.Windows) != 0 || quota.OrdinaryUsage != OrdinaryUsageUnknown
+}
+
+// decodeRateLimitStop reads rateLimitReachedType. A value it does not know
+// is RateLimitStopOther rather than a failed read.
+func decodeRateLimitStop(value jsontext.Value, other quotaJSONMembers) RateLimitStop {
+	if other.hasAlias("rateLimitReachedType", "rate_limit_reached_type") {
+		return RateLimitStopOther
+	}
+	if len(value) == 0 || value.Kind() == 'n' {
+		return RateLimitStopNone
+	}
+	var reached string
+	if json.Unmarshal(value, &reached) != nil {
+		return RateLimitStopOther
+	}
+	switch reached {
+	case "rate_limit_reached":
+		return RateLimitStopTime
+	case "workspace_owner_credits_depleted", "workspace_member_credits_depleted":
+		return RateLimitStopCredits
+	}
+	return RateLimitStopOther
+}
+
+func decodeCreditsAvailable(value jsontext.Value) bool {
+	var doc rateLimitCredits
+	if value.Kind() != '{' || json.Unmarshal(value, &doc) != nil ||
+		doc.Other.hasAlias("hasCredits", "has_credits", "unlimited") {
+		return false
+	}
+	return doc.HasCredits.Kind() == jsontext.KindTrue || doc.Unlimited.Kind() == jsontext.KindTrue
 }
 
 const (

@@ -152,7 +152,7 @@ const (
 type QuotaAccountStatus string
 
 func (QuotaAccountStatus) Tokens() []string {
-	return Strings(QuotaAvailable, QuotaBlocked, QuotaStale, QuotaStatusUnavailable, QuotaStatusUnknown)
+	return Strings(QuotaAvailable, QuotaBlocked, QuotaStale, QuotaStatusUnavailable, QuotaStatusUnknown, QuotaStatusExhausted)
 }
 
 const (
@@ -161,13 +161,16 @@ const (
 	QuotaAvailable         QuotaAccountStatus = "available"
 	QuotaBlocked           QuotaAccountStatus = "blocked"
 	QuotaStale             QuotaAccountStatus = "stale"
+	// QuotaStatusExhausted is an available reading with a required window at
+	// zero remaining (docs/CLI.md § kae quota Semantics).
+	QuotaStatusExhausted QuotaAccountStatus = "exhausted"
 )
 
 // QuotaSavedStatus describes stored quota evidence without a login decision.
 type QuotaSavedStatus string
 
 func (QuotaSavedStatus) Tokens() []string {
-	return Strings(QuotaSavedAvailable, QuotaSavedStale, QuotaSavedUnavailable, QuotaSavedUnknown)
+	return Strings(QuotaSavedAvailable, QuotaSavedStale, QuotaSavedUnavailable, QuotaSavedUnknown, QuotaSavedExhausted)
 }
 
 const (
@@ -175,6 +178,34 @@ const (
 	QuotaSavedStale       = QuotaSavedStatus(QuotaStale)
 	QuotaSavedUnavailable = QuotaSavedStatus(QuotaStatusUnavailable)
 	QuotaSavedUnknown     = QuotaSavedStatus(QuotaStatusUnknown)
+	QuotaSavedExhausted   = QuotaSavedStatus(QuotaStatusExhausted)
+)
+
+// QuotaCredits is a quota row's credit state (docs/CLI.md § kae quota Semantics).
+type QuotaCredits string
+
+func (QuotaCredits) Tokens() []string {
+	return Strings(QuotaCreditsDepleted, QuotaCreditsNotDepleted, QuotaCreditsUnknown)
+}
+
+const (
+	QuotaCreditsDepleted    QuotaCredits = "depleted"
+	QuotaCreditsNotDepleted QuotaCredits = "not_depleted"
+	QuotaCreditsUnknown     QuotaCredits = "unknown"
+)
+
+// QuotaStopKind is how a stopped quota row lifts (docs/CLI.md § kae quota
+// Semantics).
+type QuotaStopKind string
+
+func (QuotaStopKind) Tokens() []string {
+	return Strings(QuotaStopTimeBased, QuotaStopCreditsDepleted, QuotaStopUnknown)
+}
+
+const (
+	QuotaStopTimeBased       QuotaStopKind = "time_based"
+	QuotaStopCreditsDepleted QuotaStopKind = "credits_depleted"
+	QuotaStopUnknown         QuotaStopKind = "unknown"
 )
 
 // QuotaHistoryClaudeSource is the route a Claude quota history sample was read

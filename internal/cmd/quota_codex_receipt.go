@@ -30,10 +30,71 @@ type managedCodexUsageFile struct {
 
 // A resident quota receipt has no local-file owner mapping or forecast markers.
 type managedCodexReceipt struct {
-	CapturedAt    time.Time             `json:"captured_at"`
-	ReceivedAt    time.Time             `json:"received_at,omitzero"`
-	Windows       []usagelimit.Window   `json:"windows,omitempty"`
-	OrdinaryUsage *codexUsagePermission `json:"ordinary_usage,omitempty"`
+	CapturedAt time.Time           `json:"captured_at"`
+	ReceivedAt time.Time           `json:"received_at,omitzero"`
+	Windows    []usagelimit.Window `json:"windows,omitempty"`
+	// StopKind and CreditsAvailable come from the response that supplied
+	// Windows and are replaced with them.
+	StopKind         constants.QuotaStopKind `json:"stop_kind,omitempty"`
+	CreditsAvailable bool                    `json:"credits_available,omitempty"`
+	OrdinaryUsage    *codexUsagePermission   `json:"ordinary_usage,omitempty"`
+}
+
+// codexRateLimitState is what the App Server response that supplied a
+// reading's windows stated beside them. The zero value states nothing.
+type codexRateLimitState struct {
+	receivedAt time.Time
+	// stop is time_based, credits_depleted or empty.
+	stop             constants.QuotaStopKind
+	creditsAvailable bool
+}
+
+// newCodexRateLimitState keeps what a verified response stated beside its
+// windows.
+func newCodexRateLimitState(receivedAt time.Time, quota codex.OfficialQuota) codexRateLimitState {
+	state := codexRateLimitState{receivedAt: receivedAt, creditsAvailable: quota.CreditsAvailable}
+	switch quota.Stop {
+	case codex.RateLimitStopTime:
+		state.stop = constants.QuotaStopTimeBased
+	case codex.RateLimitStopCredits:
+		state.stop = constants.QuotaStopCreditsDepleted
+	}
+	return state
+}
+
+// rateLimit reads the stored statement of the windows' response. A stop kind
+// it does not know states nothing.
+func (r managedCodexReceipt) rateLimit() codexRateLimitState {
+	state := codexRateLimitState{receivedAt: r.ReceivedAt, creditsAvailable: r.CreditsAvailable}
+	if r.StopKind == constants.QuotaStopTimeBased || r.StopKind == constants.QuotaStopCreditsDepleted {
+		state.stop = r.StopKind
+	}
+	return state
+}
+
+func (s codexRateLimitState) credits() constants.QuotaCredits {
+	switch {
+	case s.stop == constants.QuotaStopCreditsDepleted:
+		return constants.QuotaCreditsDepleted
+	case s.creditsAvailable:
+		return constants.QuotaCreditsNotDepleted
+	}
+	return constants.QuotaCreditsUnknown
+}
+
+// stopKindFor is a row's stop_kind: empty unless the row is exhausted or its
+// ordinary usage was denied at deniedAt. A denied row reads the windows'
+// response only when that response also stated the denial.
+func (s codexRateLimitState) stopKindFor(exhausted bool, deniedAt time.Time) constants.QuotaStopKind {
+	switch {
+	case !deniedAt.IsZero() && (s.receivedAt.IsZero() || !s.receivedAt.Equal(deniedAt)):
+		return constants.QuotaStopUnknown
+	case deniedAt.IsZero() && !exhausted:
+		return ""
+	case s.stop != "":
+		return s.stop
+	}
+	return constants.QuotaStopUnknown
 }
 
 type codexUsagePermission struct {
@@ -44,7 +105,8 @@ type codexUsagePermission struct {
 func newManagedCodexReceipt(capturedAt, receivedAt time.Time, quota codex.OfficialQuota) managedCodexReceipt {
 	r := managedCodexReceipt{CapturedAt: capturedAt}
 	if len(usagelimit.Fresh(quota.Windows, receivedAt)) != 0 {
-		r.ReceivedAt, r.Windows = receivedAt, quota.Windows
+		state := newCodexRateLimitState(receivedAt, quota)
+		r.ReceivedAt, r.Windows, r.StopKind, r.CreditsAvailable = receivedAt, quota.Windows, state.stop, state.creditsAvailable
 	}
 	if quota.OrdinaryUsage != codex.OrdinaryUsageUnknown {
 		allowed := quota.OrdinaryUsage == codex.OrdinaryUsageAllowed
@@ -73,6 +135,7 @@ func (r managedCodexReceipt) merge(incoming managedCodexReceipt, now time.Time) 
 	}
 	if incoming.ReceivedAt.After(r.ReceivedAt) && incoming.valid(r.CapturedAt, now) {
 		r.Windows, r.ReceivedAt = incoming.Windows, incoming.ReceivedAt
+		r.StopKind, r.CreditsAvailable = incoming.StopKind, incoming.CreditsAvailable
 	}
 	p := incoming.OrdinaryUsage
 	if p.valid(r.CapturedAt) && !p.ObservedAt.After(now) &&
@@ -111,6 +174,7 @@ func (r managedCodexReceipt) liveView(now time.Time) usageView {
 	view := usageView{
 		Source: constants.UsageSourceAppServer, Delivery: constants.UsageDeliveryRemoteResponse,
 		ObservedAt: r.ReceivedAt, ResponseAt: r.ReceivedAt, Windows: usagelimit.Fresh(r.Windows, now),
+		codexRateLimit: r.rateLimit(),
 	}
 	view.retainElapsedCodexWindows(constants.ToolCodex, r.Windows, now)
 	return view
@@ -162,7 +226,7 @@ func (app *App) rememberManagedCodexReceipts(ctx context.Context, receipts map[s
 			windowAt = old.ReceivedAt
 		}
 		if !old.valid(old.CapturedAt, windowAt) || len(usagelimit.Fresh(old.Windows, windowAt)) == 0 {
-			old.ReceivedAt, old.Windows = time.Time{}, nil
+			old.ReceivedAt, old.Windows, old.StopKind, old.CreditsAvailable = time.Time{}, nil, "", false
 		}
 		if !old.OrdinaryUsage.valid(old.CapturedAt) {
 			old.OrdinaryUsage = nil
@@ -286,6 +350,7 @@ func (r managedCodexReceipt) replay(windows []usagelimit.Window, now time.Time) 
 	view := usageView{
 		Source: constants.UsageSourceCache, Delivery: constants.UsageDeliveryCacheReplay,
 		ObservedAt: r.ReceivedAt, Windows: windows, managedCodexReplay: true, cacheOrigin: constants.UsageOriginRemote,
+		codexRateLimit: r.rateLimit(),
 	}
 	view.retainElapsedCodexWindows(constants.ToolCodex, r.Windows, now)
 	view.hasElapsedCodexWindow = slices.ContainsFunc(r.Windows, func(w usagelimit.Window) bool {

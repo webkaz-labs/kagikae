@@ -106,10 +106,53 @@
                   "type": "null"
                 }
               ]
+            },
+            "rateLimitReachedType": {
+              "description": "codex-cli 0.179.0's values; kae reads an unlisted value as an unknown stop.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "rate_limit_reached",
+                    "workspace_owner_credits_depleted",
+                    "workspace_member_credits_depleted",
+                    "workspace_owner_usage_limit_reached",
+                    "workspace_member_usage_limit_reached"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "credits": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rate_limit_credits"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         }
       }
+    },
+    "rate_limit_credits": {
+      "description": "account/rateLimits/read's rateLimits.credits (codex-cli 0.179.0). kae does not read balance.",
+      "type": "object",
+      "properties": {
+        "hasCredits": {
+          "type": "boolean"
+        },
+        "unlimited": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hasCredits",
+        "unlimited"
+      ]
     },
     "rate_limit_window": {
       "description": "A window of account/rateLimits/read's rateLimits.",

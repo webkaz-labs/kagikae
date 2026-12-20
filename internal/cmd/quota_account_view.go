@@ -43,7 +43,12 @@ type quotaAccountView struct {
 	QuotaPreviousPeriods []quotaPreviousPeriod `json:"quota_previous_periods,omitzero"`
 	// AccountChoice is set on the Claude rows of a pick
 	// (addClaudeCandidateChoices).
-	AccountChoice         *claudeCandidateChoice `json:"account_choice,omitempty"`
+	AccountChoice *claudeCandidateChoice `json:"account_choice,omitempty"`
+	// Credits and StopKind come from the response that supplied Windows
+	// (docs/CLI.md § kae quota Semantics).
+	Credits               constants.QuotaCredits  `json:"credits"`
+	StopKind              constants.QuotaStopKind `json:"stop_kind,omitempty"`
+	codexRateLimit        codexRateLimitState
 	fiveHourReported      bool
 	credentialDeadline    time.Time
 	ordinaryUsageDeniedAt time.Time
@@ -201,9 +206,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		Credential: constants.Must[constants.QuotaCredential](string(credential.State)), ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{}, credentialDeadline: decision.ReloginBy,
 	}
-	row.fiveHourReported = view.elapsedCodexFiveHour || slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool {
-		return window.ID == constants.UsageWindowFiveHour
-	})
+	row.fiveHourReported = view.reportsFiveHour()
 	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) &&
 		(view.claudeReplay == noClaudeReplay || !f.ObservedAt.After(now)) {
 		row.StatuslineFallback = f
@@ -215,6 +218,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		row.Windows = append(row.Windows, makeQuotaAccountWindow(window))
 	}
 	if len(row.Windows) > 0 {
+		row.codexRateLimit = view.codexRateLimit
 		row.Delivery = view.Delivery
 		row.AppServerReceivedAt = view.appServerReceiptForJSON()
 		switch {
@@ -245,6 +249,9 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		default:
 			row.Status = constants.QuotaAvailable
 		}
+		if row.Status == constants.QuotaAvailable && checkRequiredWindows(acc.Tool, row.fiveHourReported, row.Windows, now).exhausted() {
+			row.Status = constants.QuotaStatusExhausted
+		}
 	}
 	if credential.staleAt(now) {
 		row.Credential = constants.QuotaCredentialStale
@@ -252,7 +259,16 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 	if decision.staleAt(now) {
 		row.Status = constants.QuotaBlocked
 	}
+	row.setRateLimitFields(time.Time{})
 	return row
+}
+
+// setRateLimitFields sets credits and stop_kind from the response that
+// supplied the windows, for a row whose ordinary usage was denied at deniedAt
+// when it is set.
+func (row *quotaAccountView) setRateLimitFields(deniedAt time.Time) {
+	row.Credits = row.codexRateLimit.credits()
+	row.StopKind = row.codexRateLimit.stopKindFor(row.Status == constants.QuotaStatusExhausted, deniedAt)
 }
 
 // displayedUsage is the row's current evidence as a usage report: the row's
@@ -290,8 +306,12 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 		decision := row.pickDecision(string(report.Tool), report.EvaluatedAt)
 		remaining := decision.MinRemainingPercent
 		if explain {
+			explained := row
+			if decision.Reason == constants.QuotaPickOrdinaryUsageDenied {
+				explained.setRateLimitFields(row.ordinaryUsageDeniedAt)
+			}
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
-				quotaAccountView: row, quotaPickFinding: decision,
+				quotaAccountView: explained, quotaPickFinding: decision,
 			})
 		}
 		switch decision.Reason {
@@ -349,43 +369,16 @@ func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFi
 	if !row.ordinaryUsageDeniedAt.IsZero() && row.Status != constants.QuotaBlocked {
 		return quotaPickFinding{Reason: constants.QuotaPickOrdinaryUsageDenied, PermissionObservedAt: row.ordinaryUsageDeniedAt.UTC()}
 	}
-	if row.Status != constants.QuotaAvailable {
+	if row.Status != constants.QuotaAvailable && row.Status != constants.QuotaStatusExhausted {
 		return quotaPickFinding{Reason: string(row.Status)}
 	}
-	windows := quotaPickWindows[:]
-	if tool == constants.ToolCodex && !row.fiveHourReported {
-		windows = windows[1:]
+	check := checkRequiredWindows(tool, row.fiveHourReported, row.Windows, now)
+	decision := quotaPickFinding{RequiredWindows: check.ids}
+	if check.problem != "" {
+		decision.Reason, decision.LimitingWindow = check.problem, check.problemWindow
+		return decision
 	}
-	decision := quotaPickFinding{RequiredWindows: make([]string, 0, len(windows))}
-	for _, want := range windows {
-		decision.RequiredWindows = append(decision.RequiredWindows, want.id)
-	}
-	var requiredWindows [len(quotaPickWindows)]*quotaAccountWindow
-	required := requiredWindows[:len(windows)]
-	for i, want := range windows {
-		for j, window := range row.Windows {
-			if window.ID != want.id || !window.ResetsAt.IsZero() && !window.ResetsAt.After(now) {
-				continue
-			}
-			if required[i] != nil || window.Minutes != 0 && window.Minutes != want.minutes {
-				decision.Reason, decision.LimitingWindow = constants.QuotaPickInvalidRequiredWindow, want.id
-				return decision
-			}
-			required[i] = &row.Windows[j]
-		}
-	}
-	for i, window := range required {
-		if window == nil {
-			decision.Reason, decision.LimitingWindow = constants.QuotaPickMissingRequiredWindow, windows[i].id
-			return decision
-		}
-	}
-	for _, window := range required {
-		if window.ResetsAt.IsZero() && !usagelimit.NotStarted(window.UsedPercent, window.ResetsAt) {
-			decision.Reason, decision.LimitingWindow = constants.QuotaPickMissingReset, window.ID
-			return decision
-		}
-	}
+	required := check.windows
 	decision.MinRemainingPercent = 100
 	decision.validUntil = row.evidenceAt().Add(usageReadingTTL)
 	if deadline := row.credentialDeadline; !deadline.IsZero() && deadline.Before(decision.validUntil) {
@@ -406,4 +399,65 @@ func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFi
 		decision.Reason = constants.QuotaPickExhausted
 	}
 	return decision
+}
+
+// requiredWindowCheck is a row's required windows as the pick and the
+// exhausted status read them (docs/CLI.md § Account recommendation).
+type requiredWindowCheck struct {
+	ids []string
+	// complete is one of each required window; windows then holds them in
+	// ids order.
+	complete      bool
+	windows       []*quotaAccountWindow
+	problem       string
+	problemWindow string
+}
+
+// checkRequiredWindows requires five_hour and seven_day, or seven_day alone
+// for a Codex reading without a five-hour window. It ignores a window whose
+// reset is not after now, as the listing does.
+func checkRequiredWindows(tool string, fiveHourReported bool, rows []quotaAccountWindow, now time.Time) requiredWindowCheck {
+	windows := quotaPickWindows[:]
+	if tool == constants.ToolCodex && !fiveHourReported {
+		windows = windows[1:]
+	}
+	check := requiredWindowCheck{ids: make([]string, 0, len(windows))}
+	for _, want := range windows {
+		check.ids = append(check.ids, want.id)
+	}
+	required := make([]*quotaAccountWindow, len(windows))
+	for i, want := range windows {
+		for j, window := range rows {
+			if window.ID != want.id || !window.ResetsAt.IsZero() && !window.ResetsAt.After(now) {
+				continue
+			}
+			if required[i] != nil || window.Minutes != 0 && window.Minutes != want.minutes {
+				check.problem, check.problemWindow = constants.QuotaPickInvalidRequiredWindow, want.id
+				return check
+			}
+			required[i] = &rows[j]
+		}
+	}
+	for i, window := range required {
+		if window == nil {
+			check.problem, check.problemWindow = constants.QuotaPickMissingRequiredWindow, windows[i].id
+			return check
+		}
+	}
+	check.complete, check.windows = true, required
+	for _, window := range required {
+		if window.ResetsAt.IsZero() && !usagelimit.NotStarted(window.UsedPercent, window.ResetsAt) {
+			check.problem, check.problemWindow = constants.QuotaPickMissingReset, window.ID
+			break
+		}
+	}
+	return check
+}
+
+// exhausted reports a complete set of required windows with one at zero
+// remaining, whether or not its reset is known.
+func (check requiredWindowCheck) exhausted() bool {
+	return check.complete && slices.ContainsFunc(check.windows, func(window *quotaAccountWindow) bool {
+		return window.RemainingPercent == 0
+	})
 }

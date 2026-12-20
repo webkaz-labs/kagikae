@@ -5060,10 +5060,41 @@ and provide no upstream measurement timestamp. Unavailable timestamps are omitte
 | Account status | Meaning |
 |---|---|
 | `available` | A projected window has dated evidence from the current capture, less than ten minutes old. |
+| `exhausted` | The evidence is fresh as for `available`, and a required window has zero remaining quota. |
 | `stale` | The evidence predates the capture or is at least ten minutes old. |
 | `unknown` | Windows exist and the time of the observation or record cannot establish freshness. |
 | `unavailable` | No usable window remains. |
 | `blocked` | The credential of the deciding store is known stale. This takes precedence over the reading status. |
+
+`exhausted` reads the required windows of [Account recommendation](#account-recommendation):
+`five_hour` and `seven_day`, or `seven_day` alone for a Codex reading without a
+five-hour window. A window whose reset has passed does not count. A required
+window at zero remaining makes the row `exhausted` whether or not its reset is
+known. A row missing a required window keeps its freshness status. The order is
+`blocked`, then `stale` or `unknown`, then `exhausted`, then `available`, so a stale
+or blocked row with a window at zero keeps that status.
+
+Every row carries `credits`, whatever its windows read. Only a verified Codex
+App Server response states it, and only the response that supplied the row's
+windows counts ([ADAPTERS.md](ADAPTERS.md#codex-cli)).
+
+| Credits | Meaning |
+|---|---|
+| `depleted` | That response's `rateLimitReachedType` ends in `_credits_depleted`. |
+| `not_depleted` | That response states `unlimited` or `hasCredits` as `true` and does not report depleted credits. |
+| `unknown` | Anything else: a Claude row, a Codex rollout record, an HTTP reading, no windows, or `hasCredits: false` alone, which can mean the account never had credits. |
+
+A stopped row adds `stop_kind`: how it lifts. In the list and the one-account
+report a stopped row is an `exhausted` one; in `kae quota pick --explain` an
+`ordinary_usage_denied` explanation is stopped too. The kind comes from the same
+response as the windows. Kae never combines a rollout's zero with an App Server
+value from another time.
+
+| Stop kind | Meaning |
+|---|---|
+| `time_based` | That response's `rateLimitReachedType` is `rate_limit_reached`; the stop lifts at the window's reset. |
+| `credits_depleted` | That response reports depleted credits; only a refill lifts the stop. |
+| `unknown` | Anything else, including a workspace usage limit, a value Kae does not know, a Claude row and a rollout record. An `ordinary_usage_denied` explanation uses the response's type only when that response also denied the usage. |
 
 `credential: "unknown"` means the local credential check could not establish
 freshness. Codex, for example, can store a refresh token with no stated expiry.
@@ -5076,7 +5107,8 @@ registration. To read a Claude registration, use
 output. Use `--account` by itself as the selector.
 
 The schema-version-1 `quota_saved_account_report` contains `tool`, `account`,
-`status`, `evaluated_at`, and the same `windows` fields as the tool-wide list.
+`status`, `evaluated_at`, and the same `windows` and `credits` fields as the
+tool-wide list, with `stop_kind` on an `exhausted` report.
 Claude uses verified saved provider responses. Codex uses saved-login responses
 from `quota watch` and verified App Server receipts, tied to the current
 registration. A Codex HTTP listing cache entry without a receipt time can
@@ -5098,7 +5130,8 @@ reset is unknown.
 
 | Status | Meaning |
 |---|---|
-| `available` | A window is still current and its receipt is less than ten minutes old. Its remaining percentage may be zero. |
+| `available` | A window is still current and its receipt is less than ten minutes old. A window the tool does not require, or any window when the required windows are incomplete, may have zero remaining. |
+| `exhausted` | As `available`, and a required window has zero remaining quota, by the rule of the tool-wide list. |
 | `stale` | A window is still current and its receipt is at least ten minutes old. |
 | `unavailable` | No saved response or current window was found. An App Server receipt seven days old or older counts as not saved. |
 | `unknown` | No current window can be reported, and ownership or time could not be confirmed for a saved value. This takes precedence over `unavailable`, even when that value's windows have elapsed. |
@@ -5115,12 +5148,15 @@ no provider request or storage changes.
   "schema_version": 1,
   "tool": "codex",
   "account": "main",
-  "status": "available",
+  "status": "exhausted",
   "evaluated_at": "2026-06-11T01:23:45Z",
   "received_at": "2026-06-11T01:20:00Z",
   "windows": [
-    {"id":"five_hour","minutes":300,"used_percent":100,"remaining_percent":0,"resets_at":"2026-06-11T06:00:00Z"}
-  ]
+    {"id":"five_hour","minutes":300,"used_percent":100,"remaining_percent":0,"resets_at":"2026-06-11T06:00:00Z"},
+    {"id":"seven_day","minutes":10080,"used_percent":40,"remaining_percent":60,"resets_at":"2026-06-15T00:00:00Z"}
+  ],
+  "credits": "not_depleted",
+  "stop_kind": "time_based"
 }
 ```
 
@@ -5128,7 +5164,7 @@ no provider request or storage changes.
 
 `kae quota pick --tool <claude|codex> --json` emits one schema-version-1 JSON
 object with `tool`, `evaluated_at`, `status` and `selected`. It considers only
-`available` rows with one of each required window, positive remaining quota for
+`available` and `exhausted` rows with one of each required window, positive remaining quota for
 every required window, and for each a future reset unless the window has not
 started. A window with `used_percent` 0 and no `resets_at` has not started. It
 counts as 100% remaining and sets no reset deadline. It ranks accounts by their
@@ -5167,6 +5203,12 @@ windows. The evaluation ignores a window whose reset is not after
 `evaluated_at`, as the listing does, so every `recheck_at` is in the future.
 An empty inventory produces `"explanations": []`. The field is
 omitted by default.
+
+A row's `status` states its reading; `reason` states what the pick does next
+with the row. An `exhausted` row reaches the window reasons: `exhausted` with
+`recheck_at` when the reset of each required window is known, or
+`missing_reset` when a window with usage has none. A conflict or a denial still
+comes first, as for an `available` row.
 
 With `--tool claude`, `selected` and each explanation carry `account_choice`: how
 many open conversations a shared switch to that account may stop, and the command
@@ -5711,6 +5753,9 @@ deadline until the next scheduled tick.
   UTC RFC3339Nano. The corresponding snapshot account carries the same
   `quota_generation` when known. Consumers match the account and capture
   generation before using its advice.
+- An account entry carries neither `credits` nor `stop_kind` (§ kae quota
+  Semantics). A reader that needs them reads `kae quota list` or
+  `kae quota pick --explain`.
 
 The evidence can differ from the displayed reading or a separate read-only
 pick. A live watch can evaluate an accepted new response at its response time.
@@ -6610,7 +6655,9 @@ only as an `allOf` branch or adds `required` keys alone, and a map names its
 values' schema in `additionalProperties`, so it accepts any key. Adding a key
 updates the schema without changing `schema_version`, so a reader validating
 against a copy of the schema must expect an unknown key from a newer kae and
-must decode tolerantly. Each enumerated field has a named token type in
+must decode tolerantly. A new value of an enumerated field is added the same
+way, without changing `schema_version`, so a reader must accept an enum value it
+does not know. Each enumerated field has a named token type in
 `internal/constants` whose tokens are exactly the enum. Its typed constants and
 the checked conversions `constants.Parse` and `constants.Must` are bound by the
 type; an untyped constant or a literal still converts implicitly, so producers

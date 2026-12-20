@@ -42,6 +42,7 @@ func TestAppServerSchemaMatchesDecodeTypes(t *testing.T) {
 		},
 		"rate_limits_read_result":     {jsonkeys.Src[rateLimitsResult]()},
 		"rate_limit_window":           {jsonkeys.Src[rateLimitWindow]()},
+		"rate_limit_credits":          {jsonkeys.Src[rateLimitCredits]()},
 		"config_read_result":          {jsonkeys.Src[configResult]()},
 		"account_session_list_result": {jsonkeys.Src[accountSessions]()},
 		"auth_status_result":          {jsonkeys.Src[authStatus]()},
@@ -100,7 +101,10 @@ func TestAppServerFixturesMatchSchema(t *testing.T) {
 		}},
 		{Def: "rate_limits_read_result", Values: []string{
 			`{` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaSevenDay + `,"secondary":` + officialQuotaFiveHour + `},"rateLimitsByLimitId":{"metadata":{}}}`,
+			`{` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaSevenDay + `,"rateLimitReachedType":"workspace_owner_credits_depleted","credits":` + officialQuotaCredits + `}}`,
+			`{` + officialQuotaWorkspace + `,"rateLimits":{"primary":` + officialQuotaSevenDay + `,"rateLimitReachedType":null,"credits":null}}`,
 		}},
+		{Def: "rate_limit_credits", Values: []string{officialQuotaCredits}},
 		{Def: "rate_limit_window", Values: []string{officialQuotaFiveHour, officialQuotaSevenDay}},
 		{Def: "account_session_list_result", Values: []string{managedSession("managed", "fixture-user", "fixture-workspace"), managedSignedOutSessions}},
 	}

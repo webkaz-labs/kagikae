@@ -131,7 +131,7 @@ func (a *App) versionLine() (string, bool) {
 	}
 	differ := a.appRelease != "" && a.cliVersionReader != nil && v.reader == a.cliVersionReader && v.version != "" &&
 		strings.TrimPrefix(v.version, "v") != a.appRelease
-	return fmt.Sprintf(a.text("versionLine"), app, cli), differ
+	return app + a.separator() + cli, differ
 }
 
 // versionFooter closes Settings with the app's and kae's versions, and a

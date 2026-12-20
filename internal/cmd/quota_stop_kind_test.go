@@ -66,7 +66,8 @@ func TestCodexQuotaRowsReportCreditsAndStopKind(t *testing.T) {
 	}{
 		{
 			"credits depleted",
-			[]response{{time.Minute, codex.OfficialQuota{Windows: weekly(100), Stop: codex.RateLimitStopCredits}}},
+			// Depleted credits outrank hasCredits in the same response.
+			[]response{{time.Minute, codex.OfficialQuota{Windows: weekly(100), Stop: codex.RateLimitStopCredits, CreditsAvailable: true}}},
 			constants.QuotaStatusExhausted, constants.QuotaCreditsDepleted, constants.QuotaStopCreditsDepleted, constants.QuotaPickExhausted, constants.QuotaStopCreditsDepleted,
 		},
 		{

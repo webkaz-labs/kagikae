@@ -62,8 +62,12 @@ func TestQuotaSavedAccountRead(t *testing.T) {
 		managed bool
 		corrupt bool
 		want    constants.QuotaSavedStatus
+		// fiveHourElapsed stores only a weekly window at zero with the watch's
+		// codex_five_hour_elapsed mark, which keeps the five-hour window required.
+		fiveHourElapsed bool
 	}{
 		{name: "codex saved-login watch at limit", tool: "codex", origin: "remote", receipt: now.Add(-time.Minute), capture: capturedAt, want: constants.QuotaSavedAvailable},
+		{name: "codex watch with an elapsed five-hour window", tool: "codex", origin: "remote", receipt: now.Add(-time.Minute), capture: capturedAt, fiveHourElapsed: true, want: constants.QuotaSavedAvailable},
 		{name: "codex HTTP listing without provenance", tool: "codex", origin: "remote", capture: capturedAt, want: constants.QuotaSavedUnknown},
 		{name: "claude main stale", tool: "claude", origin: "remote", receipt: now.Add(-10 * time.Minute), capture: capturedAt, want: constants.QuotaSavedStale},
 		{name: "codex managed receipt", tool: "codex", origin: "local", receipt: now.Add(-time.Minute), capture: capturedAt, managed: true, want: constants.QuotaSavedAvailable},
@@ -78,6 +82,9 @@ func TestQuotaSavedAccountRead(t *testing.T) {
 			if tc.want != constants.QuotaSavedUnavailable {
 				windows = []usagelimit.Window{{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 100, ResetsAt: reset}}
 			}
+			if tc.fiveHourElapsed {
+				windows = []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 100, ResetsAt: reset}}
+			}
 			observedAt := tc.receipt.Add(-time.Second)
 			if tc.receipt.IsZero() {
 				observedAt = now.Add(-time.Minute - time.Second)
@@ -85,7 +92,7 @@ func TestQuotaSavedAccountRead(t *testing.T) {
 			entry := usageEntry{
 				Tool: tc.tool, Account: "main", Origin: tc.origin, SourcePath: quotaIdentityCanary, CapturedAt: tc.capture,
 				ObservedAt: observedAt, ResponseAt: tc.receipt, SnapshotAt: tc.receipt, Windows: windows,
-				ClaudeCaptureVerified: tc.tool == constants.ToolClaude,
+				ClaudeCaptureVerified: tc.tool == constants.ToolClaude, CodexFiveHourElapsed: tc.fiveHourElapsed,
 			}
 			if tc.origin != constants.UsageOriginLocal {
 				entry.SourcePath = ""

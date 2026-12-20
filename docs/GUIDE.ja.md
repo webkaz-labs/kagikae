@@ -153,6 +153,7 @@ Codex の端末内の利用枠では、ログに有効な記録時刻があれ�
 アカウントごとの利用枠を JSON で一度確認するには `kae quota list --tool claude --json` を使います。
 `kae quota list --account claude/main --json` は、指定したアカウントの保存済み利用枠を表示します。
 Codex は `--account codex/main` で指定できます。この形式は通信せず、認証情報や履歴を含みません。
+どちらも、新しい記録で必要な枠のどれかの残りが 0 のアカウントは、リセット時刻が分からなくても `status` を `exhausted` にします。
 `kae quota pick --tool claude --json` は、5 時間枠と 7 日枠の両方に残量のあるアカウントを
 新しい記録から提案します。どちらも `--tool codex` に対応し、通信やアカウントの切替は行いません。
 `--explain` を付けると、アカウントごとに選ばれた理由や候補から外れた理由、必要な枠と制限になった枠が JSON に加わります。

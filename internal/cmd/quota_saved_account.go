@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,15 +92,17 @@ func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cac
 		cached.providerReceiptTimesOrdered(now)
 	cachedConfirmed := cached.CapturedAt.Equal(capturedAt) && (codexWatchReceipt || verifiedClaudeReceipt(cached, now))
 	managedConfirmed := managed.valid(capturedAt, now)
-	var windows []usagelimit.Window
+	// source is the reading that supplies the windows, elapsed ones included.
+	var windows, source []usagelimit.Window
 	if cachedConfirmed {
 		if windows = usagelimit.Fresh(cached.Windows, now); len(windows) > 0 {
+			source = cached.Windows
 			report.ObservedAt, report.ReceivedAt = cached.ObservedAt.UTC(), cached.ResponseAt.UTC()
 		}
 	}
 	if managedConfirmed && managed.ReceivedAt.After(report.ReceivedAt) {
 		if fresh := usagelimit.Fresh(managed.Windows, now); len(fresh) > 0 {
-			windows = fresh
+			windows, source = fresh, managed.Windows
 			report.ObservedAt, report.ReceivedAt = time.Time{}, managed.ReceivedAt.UTC()
 		}
 	}
@@ -111,6 +114,10 @@ func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cac
 		report.Status = constants.QuotaSavedStale
 	case len(windows) > 0:
 		report.Status = constants.QuotaSavedAvailable
+		fiveHour := slices.ContainsFunc(source, func(w usagelimit.Window) bool { return w.ID == constants.UsageWindowFiveHour })
+		if checkRequiredWindows(string(report.Tool), fiveHour, report.Windows, now).exhausted() {
+			report.Status = constants.QuotaSavedExhausted
+		}
 	case !cachedConfirmed && len(cached.Windows) > 0 || !managedConfirmed && len(managed.Windows) > 0:
 		report.Status = constants.QuotaSavedUnknown
 	}

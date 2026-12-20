@@ -371,7 +371,12 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 		{"no-weekly-reset", 0, 10, now, reset, time.Time{}, "", 0, string(constants.QuotaAvailable), 0, "missing_reset"},
 		{"no-short-reset", 10, 0, now, time.Time{}, reset, "", 0, string(constants.QuotaAvailable), 0, "missing_reset"},
 		{"wrong-duration", 0, 0, now, reset, reset, "", 300, string(constants.QuotaAvailable), 0, "invalid_required_window"},
-		{"exhausted", 100, 0, now, reset, reset, "", 0, string(constants.QuotaAvailable), 0, "exhausted"},
+		{"exhausted", 100, 0, now, reset, reset, "", 0, string(constants.QuotaStatusExhausted), 0, "exhausted"},
+		{"exhausted-unknown-reset", 100, 0, now, time.Time{}, reset, "", 0, string(constants.QuotaStatusExhausted), 0, "missing_reset"},
+		{"exhausted-elapsed", 100, 0, now, now, reset, "", 0, string(constants.QuotaAvailable), 0, "missing_required_window"},
+		{"exhausted-missing-weekly", 100, 0, now, reset, now, "", 0, string(constants.QuotaAvailable), 0, "missing_required_window"},
+		{"exhausted-stale", 100, 0, now.Add(-usageReadingTTL), reset, reset, "", 0, string(constants.QuotaStale), 0, "stale"},
+		{"exhausted-blocked", 100, 0, now, reset, reset, string(constants.CredentialStale), 0, string(constants.QuotaBlocked), 0, "blocked"},
 	}
 	for _, tc := range cases {
 		windows := []usagelimit.Window{
@@ -396,6 +401,38 @@ func TestQuotaAccountViewPickPolicy(t *testing.T) {
 	}
 	if pick.Selected == nil || pick.Selected.Account != "main" || *pick.MinRemainingPercent != 70 {
 		t.Fatalf("want lexicographically first account with best headroom: %+v", pick)
+	}
+}
+
+// TestQuotaAccountViewCodexExhaustedRequiresReportedWindows checks that the
+// exhausted status reads the same required windows as the pick.
+func TestQuotaAccountViewCodexExhaustedRequiresReportedWindows(t *testing.T) {
+	now := time.Date(2026, time.November, 26, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(time.Hour)
+	for _, tc := range []struct {
+		name    string
+		windows []usagelimit.Window
+		want    constants.QuotaAccountStatus
+		reason  string
+	}{
+		{"weekly only at zero", []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 100, ResetsAt: reset}}, constants.QuotaStatusExhausted, constants.QuotaPickExhausted},
+		{"weekly only with headroom", []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 40, ResetsAt: reset}}, constants.QuotaAvailable, string(constants.QuotaPickSelected)},
+		{"five-hour at zero", []usagelimit.Window{
+			{ID: constants.UsageWindowFiveHour, Minutes: 300, UsedPercent: 100, ResetsAt: reset},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 40, ResetsAt: reset},
+		}, constants.QuotaStatusExhausted, constants.QuotaPickExhausted},
+		{"duplicate window at zero", []usagelimit.Window{
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 100, ResetsAt: reset},
+			{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 10, ResetsAt: reset},
+		}, constants.QuotaAvailable, constants.QuotaPickInvalidRequiredWindow},
+	} {
+		view := usageView{ObservedAt: now, Windows: tc.windows, Delivery: constants.UsageDeliveryCacheReplay, cacheOrigin: constants.UsageOriginRemote}
+		acc := account.Account{Tool: constants.ToolCodex, Name: "main", CapturedAt: now.Add(-time.Hour)}
+		row := newQuotaAccountView(acc, view, credentialState{}, now)
+		pick := quotaAccountList{Tool: constants.QuotaTool(constants.ToolCodex), EvaluatedAt: now, Accounts: []quotaAccountView{row}}.pick(true)
+		if row.Status != tc.want || pick.Explanations[0].Reason != tc.reason {
+			t.Errorf("%s: status=%s reason=%s", tc.name, row.Status, pick.Explanations[0].Reason)
+		}
 	}
 }
 

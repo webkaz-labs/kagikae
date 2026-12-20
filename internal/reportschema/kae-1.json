@@ -3193,7 +3193,8 @@
         "blocked",
         "stale",
         "unavailable",
-        "unknown"
+        "unknown",
+        "exhausted"
       ]
     },
     "quota_account_view": {
@@ -3539,7 +3540,8 @@
         "available",
         "stale",
         "unavailable",
-        "unknown"
+        "unknown",
+        "exhausted"
       ]
     },
     "quota_period_source": {

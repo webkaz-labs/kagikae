@@ -5060,10 +5060,19 @@ and provide no upstream measurement timestamp. Unavailable timestamps are omitte
 | Account status | Meaning |
 |---|---|
 | `available` | A projected window has dated evidence from the current capture, less than ten minutes old. |
+| `exhausted` | The evidence is fresh as for `available`, and a required window has zero remaining quota. |
 | `stale` | The evidence predates the capture or is at least ten minutes old. |
 | `unknown` | Windows exist and the time of the observation or record cannot establish freshness. |
 | `unavailable` | No usable window remains. |
 | `blocked` | The credential of the deciding store is known stale. This takes precedence over the reading status. |
+
+`exhausted` reads the required windows of [Account recommendation](#account-recommendation):
+`five_hour` and `seven_day`, or `seven_day` alone for a Codex reading without a
+five-hour window. A window whose reset has passed does not count. A required
+window at zero remaining makes the row `exhausted` whether or not its reset is
+known. A row missing a required window keeps its freshness status. The order is
+`blocked`, then `stale` or `unknown`, then `exhausted`, then `available`, so a stale
+or blocked row with a window at zero keeps that status.
 
 `credential: "unknown"` means the local credential check could not establish
 freshness. Codex, for example, can store a refresh token with no stated expiry.
@@ -5098,7 +5107,8 @@ reset is unknown.
 
 | Status | Meaning |
 |---|---|
-| `available` | A window is still current and its receipt is less than ten minutes old. Its remaining percentage may be zero. |
+| `available` | A window is still current and its receipt is less than ten minutes old. |
+| `exhausted` | As `available`, and a required window has zero remaining quota, by the rule of the tool-wide list. |
 | `stale` | A window is still current and its receipt is at least ten minutes old. |
 | `unavailable` | No saved response or current window was found. An App Server receipt seven days old or older counts as not saved. |
 | `unknown` | No current window can be reported, and ownership or time could not be confirmed for a saved value. This takes precedence over `unavailable`, even when that value's windows have elapsed. |
@@ -5115,11 +5125,12 @@ no provider request or storage changes.
   "schema_version": 1,
   "tool": "codex",
   "account": "main",
-  "status": "available",
+  "status": "exhausted",
   "evaluated_at": "2026-06-11T01:23:45Z",
   "received_at": "2026-06-11T01:20:00Z",
   "windows": [
-    {"id":"five_hour","minutes":300,"used_percent":100,"remaining_percent":0,"resets_at":"2026-06-11T06:00:00Z"}
+    {"id":"five_hour","minutes":300,"used_percent":100,"remaining_percent":0,"resets_at":"2026-06-11T06:00:00Z"},
+    {"id":"seven_day","minutes":10080,"used_percent":40,"remaining_percent":60,"resets_at":"2026-06-15T00:00:00Z"}
   ]
 }
 ```
@@ -5128,7 +5139,7 @@ no provider request or storage changes.
 
 `kae quota pick --tool <claude|codex> --json` emits one schema-version-1 JSON
 object with `tool`, `evaluated_at`, `status` and `selected`. It considers only
-`available` rows with one of each required window, positive remaining quota for
+`available` and `exhausted` rows with one of each required window, positive remaining quota for
 every required window, and for each a future reset unless the window has not
 started. A window with `used_percent` 0 and no `resets_at` has not started. It
 counts as 100% remaining and sets no reset deadline. It ranks accounts by their
@@ -5167,6 +5178,12 @@ windows. The evaluation ignores a window whose reset is not after
 `evaluated_at`, as the listing does, so every `recheck_at` is in the future.
 An empty inventory produces `"explanations": []`. The field is
 omitted by default.
+
+A row's `status` states its reading; `reason` states what the pick does next
+with the row. An `exhausted` row reaches the window reasons: `exhausted` with
+`recheck_at` when the reset of each required window is known, or
+`missing_reset` when a window with usage has none. A conflict or a denial still
+comes first, as for an `available` row.
 
 With `--tool claude`, `selected` and each explanation carry `account_choice`: how
 many open conversations a shared switch to that account may stop, and the command

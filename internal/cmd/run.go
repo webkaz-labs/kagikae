@@ -730,26 +730,15 @@ func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend
 }
 
 // toolsToRestore decides, per copied tool, whether run -s's post-child restore should
-// put the pre-child copy of its credential back, and warns about each tool it leaves
-// alone.
-//
-// The restore normally puts back exactly what was live before the child. When the target
-// was already the active account, though, that copy is the *same* login the child just
-// refreshed, and for a tool whose refresh token rotates single-use writing it back is a
-// logout rather than a regression (restoreWouldKillNewerLogin). That is claude where it
-// is copied, off macOS. Those tools are left as the child left them: the live store
-// already holds this account's newest copy, which is what "restore the previous state"
-// means there.
-//
-// Extracted from the caller so a test can assert the decision for a **set** of tools
-// without depending on the order the plans happen to come in: a `continue` mistakenly
-// written as `break` is only observable while the skipped tool precedes a restored one.
+// put the pre-child copy of its credential back (restoreWouldKillNewerLogin says when
+// not), and warns about each tool it leaves alone. recaptured holds the tools whose
+// recapture filed the live login into the account snapshot.
 func (app *App) toolsToRestore(ctx context.Context, be secret.Backend,
-	meta backup.Meta, copied []toolPlan,
+	meta backup.Meta, copied []toolPlan, recaptured map[string]bool,
 ) map[string]bool {
 	restore := make(map[string]bool, len(copied))
 	for _, plan := range copied {
-		if app.restoreWouldKillNewerLogin(ctx, be, meta, plan) {
+		if app.restoreWouldKillNewerLogin(ctx, be, meta, plan, recaptured[plan.Tool]) {
 			// Warned before the write it replaces, as every warning on this path is.
 			warnf("%s refreshed its credential during the run and %s/%s was already the active "+
 				"account, so restoring backup %s would put back a copy %s can no longer refresh; leaving "+
@@ -1224,6 +1213,9 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		kind declinedKind
 	}
 	var declined []declinedRecapture
+	// The tools whose live login this recapture filed into the snapshot: only those may
+	// keep it live instead of the restore (toolsToRestore).
+	recaptured := make(map[string]bool, len(copied))
 	for _, plan := range copied {
 		values, anyPresent, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
 		if err != nil {
@@ -1238,8 +1230,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 			continue
 		}
 		// keepSnapshotIdentity guards an IdentityOnly artifact, which only claude
-		// declares, so it finds nothing in the plans this path copies today; it stays so
-		// that a copied tool declaring one inherits the switch's guard.
+		// declares: it reaches the claude plan this path copies off macOS.
 		if why := keepSnapshotIdentity(ctx, be, plan.Specs, plan.Tool, plan.Account, plan.Meta, values); !why.Empty() {
 			declined = append(declined, declinedRecapture{plan, why, declinedOneAccount})
 			continue
@@ -1289,7 +1280,9 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		snapPlan.Identity = plan.Meta.Identity
 		if _, err := app.persistSnapshot(ctx, be, snapPlan, values); err != nil {
 			warnRecaptureFailed(plan.Tool, plan.Account, err)
+			continue
 		}
+		recaptured[plan.Tool] = true
 	}
 	if len(declined) > 0 {
 		preID := ""
@@ -1307,7 +1300,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		}
 	}
 
-	restore := app.toolsToRestore(ctx, be, meta, copied)
+	restore := app.toolsToRestore(ctx, be, meta, copied, recaptured)
 	// Of the claude plan only the identity record of the user's own CLAUDE_CONFIG_DIR is
 	// the run's to put back, and only when it changed during the run: writing it
 	// unchanged could race another writer of the file. kae cannot tell the child's

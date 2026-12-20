@@ -268,19 +268,47 @@ func TestRunSharedClaudeCopyTakesTheBindingsVariablesOut(t *testing.T) {
 
 // A copying claude run -s for the account that was already active leaves the login
 // its child refreshed live: claude's refresh token rotates single-use, so the
-// pre-child copy the restore would put back can no longer refresh. A child that
-// logged in as another account is still put back, since a later deadline is not
-// evidence of whose login it is (docs/CREDENTIAL-RULES.md § A restore is not
-// unconditional).
+// pre-child copy the restore would put back can no longer refresh. Every other row is
+// restored as usual: a later deadline is not evidence of whose login it is, a recorded
+// copy kae cannot order or one that was absent must come back as it was, and a child
+// that refreshed nothing has nothing to keep (docs/CREDENTIAL-RULES.md § A restore is
+// not unconditional).
 func TestRunSharedClaudeCopyKeepsTheActiveAccountsRefreshedLogin(t *testing.T) {
+	undated := `{"claudeAiOauth":{"accessToken":"` + mainToken + `","refreshToken":"rt-` + mainToken +
+		`","accountUuid":"main-uuid","organizationUuid":"org-1","scopes":["user:inference","user:profile"],"subscriptionType":"max"}}`
 	for _, tc := range []struct {
-		name  string
-		token string
-		uuid  string
-		kept  bool
+		name string
+		// before changes the live store after the switch to main, before the run.
+		before func(env targetRecaptureEnv, creds string)
+		// child is what the child leaves live: a credential for token naming credUUID
+		// and an identity record naming idUUID; "" token leaves the live store alone.
+		token, credUUID, idUUID string
+		kept                    bool
+		// declined is a stderr fragment the recapture's refusal prints.
+		declined string
 	}{
-		{name: "the child refreshed the active account", token: refreshedToken, uuid: "main-uuid", kept: true},
-		{name: "the child logged in as another account", token: claudeOutsideToken, uuid: "other-uuid"},
+		{name: "the child refreshed the active account", token: refreshedToken, credUUID: "main-uuid", idUUID: "main-uuid", kept: true},
+		{name: "the child logged in as another account", token: claudeOutsideToken, credUUID: "other-uuid", idUUID: "other-uuid"},
+		{
+			name:  "another account's credential under a record that still names main",
+			token: claudeOutsideToken, credUUID: "other-uuid", idUUID: "main-uuid",
+			declined: "probably logged in again outside kae",
+		},
+		{
+			name:   "a recorded copy kae cannot order",
+			before: func(env targetRecaptureEnv, _ string) { env.setLive(undated, "main-uuid") },
+			token:  refreshedToken, credUUID: "main-uuid", idUUID: "main-uuid",
+		},
+		{
+			name: "a backup that recorded no credential",
+			before: func(_ targetRecaptureEnv, creds string) {
+				if err := os.Remove(creds); err != nil {
+					t.Fatal(err)
+				}
+			},
+			token: refreshedToken, credUUID: "main-uuid", idUUID: "main-uuid",
+		},
+		{name: "the child refreshed nothing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
@@ -289,17 +317,33 @@ func TestRunSharedClaudeCopyKeepsTheActiveAccountsRefreshedLogin(t *testing.T) {
 				if app.claudeManagedLoginPlatform() {
 					t.Fatal("the fixture must run on a platform without managed logins")
 				}
+				creds := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
 				code, out := captureStdout(t, func() int {
 					return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
 				})
 				mustExit(t, constants.ExitOK, code, out)
-				before := env.readLive()
-				if !strings.Contains(before, mainToken) {
-					t.Fatalf("main is not live before the run: %s", before)
+				if !strings.Contains(env.readLive(), mainToken) {
+					t.Fatalf("main is not live before the run: %s", env.readLive())
 				}
+				if tc.before != nil {
+					tc.before(env, creds)
+				}
+				readLive := func() string {
+					data, err := os.ReadFile(creds)
+					if os.IsNotExist(err) {
+						return "<absent>"
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					return string(data)
+				}
+				before := readLive()
 				now := app.Now()
 				code, out, stderr, got := f.run(t, commonOpts{Format: formatText}, []string{"claude"}, func() {
-					env.setLive(liveClaude(tc.token, tc.uuid, now.Add(3*time.Hour), now.Add(27*24*time.Hour)), tc.uuid)
+					if tc.token != "" {
+						env.setLive(liveClaude(tc.token, tc.credUUID, now.Add(3*time.Hour), now.Add(27*24*time.Hour)), tc.idUUID)
+					}
 				})
 				mustExit(t, constants.ExitOK, code, out+stderr)
 				if !slices.Equal(got.args, []string{"claude"}) {
@@ -308,30 +352,30 @@ func TestRunSharedClaudeCopyKeepsTheActiveAccountsRefreshedLogin(t *testing.T) {
 				if !strings.Contains(got.during, mainToken) {
 					t.Fatalf("the child did not run on main's copied login:\n%s", got.during)
 				}
-				live := env.readLive()
+				live := readLive()
+				warned := strings.Contains(stderr, "was already the active account")
+				restored := strings.Contains(stderr, "previous auth state restored")
 				if tc.kept {
 					if !strings.Contains(live, tc.token) {
 						t.Errorf("the restore wrote the pre-child copy over the login the child refreshed: %s", live)
 					}
-					if !strings.Contains(stderr, "was already the active account") {
-						t.Errorf("the kept login is not reported: %q", stderr)
-					}
-					if strings.Contains(stderr, "previous auth state restored") {
-						t.Errorf("nothing was restored, yet a restore is reported: %q", stderr)
+					if !warned || restored {
+						t.Errorf("want the kept login reported and no restore claimed: %q", stderr)
 					}
 					if snap := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(snap, tc.token) {
 						t.Errorf("main's snapshot did not recapture the refreshed login: %s", snap)
 					}
 					return
 				}
-				if live != before {
-					t.Errorf("another account's login was not put back:\n%s\nwas\n%s", live, before)
+				// The restore writes the recorded pointer back, not the file byte for byte.
+				if (tc.token != "" && strings.Contains(live, tc.token)) || strings.Contains(before, mainToken) != strings.Contains(live, mainToken) {
+					t.Errorf("the pre-child login was not put back:\n%s\nwas\n%s", live, before)
 				}
-				if strings.Contains(stderr, "was already the active account") {
-					t.Errorf("another account's login was reported as kept: %q", stderr)
+				if warned || !restored {
+					t.Errorf("want the restore reported and no login kept: %q", stderr)
 				}
-				if !strings.Contains(stderr, "previous auth state restored") {
-					t.Errorf("the restore is not reported: %q", stderr)
+				if tc.declined != "" && !strings.Contains(stderr, tc.declined) {
+					t.Errorf("the recapture did not decline: %q", stderr)
 				}
 			})
 		})
@@ -379,7 +423,7 @@ func TestToolsToRestoreSkipsTheSupersededToolInEitherOrder(t *testing.T) {
 		t.Run(order[0].Tool+"-first", func(t *testing.T) {
 			var restore map[string]bool
 			_, stderr := captureStderr(t, func() int {
-				restore = app.toolsToRestore(ctx, be, meta, order)
+				restore = app.toolsToRestore(ctx, be, meta, order, map[string]bool{constants.ToolClaude: true, constants.ToolCodex: true})
 				return 0
 			})
 			if restore[constants.ToolClaude] || !restore[constants.ToolCodex] || len(restore) != 1 {

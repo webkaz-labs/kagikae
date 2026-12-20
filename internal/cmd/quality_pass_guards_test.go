@@ -40,9 +40,11 @@ func TestR6AuthMissingSentenceIsUnchanged(t *testing.T) {
 
 // Ask 4: can a second tool be declined in one run by these two refusals? Both are
 // claude-only by construction. Asserted on the adapters rather than trusted, because
-// the day either becomes false the comment is wrong. A claude run -s recaptures
-// nothing, so a run declines only codex, through its owner comparison or its
-// mixed-login check (TestRunSharedDeclinesAMixedCodexLogin).
+// the day either becomes false the comment is wrong. On macOS a claude run -s
+// recaptures nothing, so a run declines only codex, through its owner comparison or its
+// mixed-login check (TestRunSharedDeclinesAMixedCodexLogin). Elsewhere it copies and
+// recaptures claude too, so one run can decline claude and codex, each plan with its
+// own warning.
 func TestR6OnlyClaudeCanBeDeclined(t *testing.T) {
 	identityOnly, rotating := []string{}, []string{}
 	for _, tool := range constants.Tools {

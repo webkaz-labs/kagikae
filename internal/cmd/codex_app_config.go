@@ -29,11 +29,11 @@ const codexAppPreviousConfig = codexSharedConfigFile + ".previous"
 // codexAppSharedItems are the user's own items an app home links to. The
 // conversation history is not among them: each account's app keeps its own.
 var codexAppSharedItems = []codexSharedItem{
-	{codexSharedInstructionsFile, false},
-	{codexSharedInstructionOverride, false},
-	{"skills", true},
-	{"rules", true},
-	{"prompts", true},
+	{codexSharedInstructionsFile, false, false},
+	{codexSharedInstructionOverride, false, false},
+	{"skills", true, false},
+	{"rules", true, false},
+	{"prompts", true, false},
 }
 
 // codexAppSettings is the user's Codex settings as an app home gets them.

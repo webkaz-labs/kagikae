@@ -24,11 +24,11 @@ const (
 // codexAccountItems are what else decides how a Codex runs. A shared-config launch
 // does not link them, so an account has only its own.
 var codexAccountItems = []codexSharedItem{
-	{codexEnvironmentsFile, false},
-	{"hooks.json", false},
-	{".env", false},
-	{"agents", true},
-	{codexPluginsItem, true},
+	{codexEnvironmentsFile, false, false},
+	{"hooks.json", false, false},
+	{".env", false, false},
+	{"agents", true, false},
+	{codexPluginsItem, true, false},
 }
 
 // linkCodexRunCopy makes home, the home of a Codex on a login copy, read every item

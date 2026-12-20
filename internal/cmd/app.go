@@ -140,15 +140,16 @@ type App struct {
 	// Test seams for failures and pre-lock races that cannot be scheduled
 	// deterministically around non-blocking flock acquisition. All are nil in
 	// production.
-	regenGlobalFragmentForTest        func(*state.State) error
-	beforeAccountMutationLocksForTest func()
-	codexSocketUnusedForTest          func(context.Context, string, string) bool
-	afterAccountRmConfigEditForTest   func()
-	beforeCodexRunCopyCheckForTest    func()
-	beforeCodexAppLoginCommitForTest  func()
-	beforeCodexAppLockCheckForTest    func()
-	processBirthForTest               func(pid int) (string, error)
-	codexAppWarned                    map[string]bool // warnCodexAppOnce
+	regenGlobalFragmentForTest          func(*state.State) error
+	beforeAccountMutationLocksForTest   func()
+	codexSocketUnusedForTest            func(context.Context, string, string) bool
+	afterAccountRmConfigEditForTest     func()
+	beforeCodexRunCopyCheckForTest      func()
+	afterCodexWriterLocksReleaseForTest func()
+	beforeCodexAppLoginCommitForTest    func()
+	beforeCodexAppLockCheckForTest      func()
+	processBirthForTest                 func(pid int) (string, error)
+	codexAppWarned                      map[string]bool // warnCodexAppOnce
 	// refusalReported holds the per-directory stores whose un-harvested credential the
 	// pin-level pass has already reported, so writeDirCredential's backstop does not say
 	// it twice (markRefusalReported; docs/CLI.md § kae pin). Scoped to **one bind**: the

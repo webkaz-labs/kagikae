@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -13,7 +14,7 @@ const writerLockThread = "66666666-6666-4666-8666-666666666666.lock"
 // linkCodexSharedFixture runs the link step of a direct launch of side, with
 // prepare putting its home in place first, and returns the home, the shared
 // home and what the step wrote on stderr.
-func linkCodexSharedFixture(t *testing.T, prepare func(home string)) (home, shared, stderr string) {
+func linkCodexSharedFixture(t *testing.T, prepare func(app *App, home string)) (home, shared, stderr string) {
 	t.Helper()
 	app := testApp(t, nil)
 	home = app.codexSharedRunHome("side")
@@ -23,7 +24,7 @@ func linkCodexSharedFixture(t *testing.T, prepare func(home string)) (home, shar
 		t.Fatal(err)
 	}
 	if prepare != nil {
-		prepare(home)
+		prepare(app, home)
 	}
 	homeRoot, err := openCodexRoot(home)
 	if err != nil {
@@ -48,12 +49,19 @@ func linkCodexSharedFixture(t *testing.T, prepare func(home string)) (home, shar
 
 func holdWriterLock(t *testing.T, path string) {
 	t.Helper()
+	holdWriterLockAs(t, path, syscall.LOCK_EX)
+}
+
+// holdWriterLockAs holds path with mode, as a Codex does; mode is LOCK_SH for the
+// coordination lock of a Codex creating a conversation's lock.
+func holdWriterLockAs(t *testing.T, path string, mode int) {
+	t.Helper()
 	file, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = file.Close() })
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(int(file.Fd()), mode|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,9 +80,13 @@ func TestCodexSharedLaunchSharesTheWriterLocks(t *testing.T) {
 		{name: "an empty directory of its own", prepare: func(t *testing.T, home string) {
 			mkdirs(t, filepath.Join(home, codexWriterLocks))
 		}},
+		{name: "a coordination lock nobody holds", prepare: func(t *testing.T, home string) {
+			writeFile(t, filepath.Join(home, codexWriterLocks, codexWriterCoordination), "")
+			writeFile(t, filepath.Join(home, codexWriterLocks, writerLockThread), "")
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home, shared, stderr := linkCodexSharedFixture(t, func(home string) {
+			home, shared, stderr := linkCodexSharedFixture(t, func(_ *App, home string) {
 				if tc.prepare != nil {
 					tc.prepare(t, home)
 				}
@@ -104,6 +116,10 @@ func TestCodexSharedLaunchKeepsWriterLocksInUse(t *testing.T) {
 			writeFile(t, filepath.Join(locks, "55555555-5555-4555-8555-555555555555.lock"), "")
 			holdWriterLock(t, filepath.Join(locks, writerLockThread))
 		}},
+		{name: "a coordination lock a Codex holds", prepare: func(t *testing.T, locks string) {
+			writeFile(t, filepath.Join(locks, codexWriterCoordination), "")
+			holdWriterLockAs(t, filepath.Join(locks, codexWriterCoordination), syscall.LOCK_SH)
+		}},
 		{name: "a file that is no lock", prepare: func(t *testing.T, locks string) {
 			writeFile(t, filepath.Join(locks, "notes.txt"), "kept")
 		}},
@@ -113,7 +129,7 @@ func TestCodexSharedLaunchKeepsWriterLocksInUse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var before []string
-			home, _, stderr := linkCodexSharedFixture(t, func(home string) {
+			home, _, stderr := linkCodexSharedFixture(t, func(_ *App, home string) {
 				locks := filepath.Join(home, codexWriterLocks)
 				writeFile(t, filepath.Join(locks, writerLockThread), "")
 				tc.prepare(t, locks)
@@ -123,13 +139,34 @@ func TestCodexSharedLaunchKeepsWriterLocksInUse(t *testing.T) {
 			if info, err := os.Lstat(locks); err != nil || !info.IsDir() {
 				t.Fatalf("writer locks = %v, %v; want the directory kept", info, err)
 			}
-			if after := dirNames(t, locks); strings.Join(after, ",") != strings.Join(before, ",") {
+			// kae may leave the coordination lock it made, as any Codex there does.
+			after := slices.DeleteFunc(dirNames(t, locks), func(name string) bool { return name == codexWriterCoordination })
+			before = slices.DeleteFunc(before, func(name string) bool { return name == codexWriterCoordination })
+			if !slices.Equal(after, before) {
 				t.Errorf("writer locks = %v, want %v", after, before)
 			}
 			if !strings.Contains(stderr, locks) || !strings.Contains(stderr, "writer locks") {
 				t.Errorf("stderr = %q; want a warning that names %s", stderr, locks)
 			}
 		})
+	}
+}
+
+// A Codex that creates the directory again after kae removed it keeps it, as any
+// local copy, and the launch warns.
+func TestCodexSharedLaunchKeepsWriterLocksCreatedAgain(t *testing.T) {
+	home, _, stderr := linkCodexSharedFixture(t, func(app *App, home string) {
+		mkdirs(t, filepath.Join(home, codexWriterLocks))
+		app.afterCodexWriterLocksReleaseForTest = func() {
+			writeFile(t, filepath.Join(home, codexWriterLocks, writerLockThread), "")
+		}
+	})
+	locks := filepath.Join(home, codexWriterLocks)
+	if info, err := os.Lstat(locks); err != nil || !info.IsDir() {
+		t.Fatalf("writer locks = %v, %v; want the directory Codex made", info, err)
+	}
+	if !strings.Contains(stderr, locks) {
+		t.Errorf("stderr = %q; want a warning that names %s", stderr, locks)
 	}
 }
 

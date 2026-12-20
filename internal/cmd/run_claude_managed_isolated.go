@@ -146,7 +146,9 @@ func (managed *claudeManagedCredential) readProfile(ctx context.Context, account
 // the grant to be those the selected directory records, in the same read that
 // must name the saved account (claudeadapter.NativeConfigCredentialOwner, as
 // managed renewal checks). A cached profile or official status cannot attest
-// this (ACCEPTANCE.md § Claude same-store relogin with ordinary launches).
+// this: with Claude Code 2.1.339 (2026-12-10), claude auth status reported the
+// identity cached in the configuration directory while the request used another
+// directory's login.
 func (managed *claudeManagedCredential) bind(ctx context.Context, app *App, account string) error {
 	raw, err := managed.readCredential(ctx, app)
 	defer clear(raw)

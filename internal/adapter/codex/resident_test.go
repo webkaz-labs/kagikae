@@ -385,8 +385,9 @@ func chatgptLoginJSON(mode, idToken, access, accountID string) []byte {
 }
 
 // CredentialConflict compares three values and decides only for a ChatGPT login.
-// The two Conflict shapes are the race's (docs/ACCEPTANCE.md § Fifth part): a
-// refresh that rewrote every token, and one that rewrote only the access token.
+// The two Conflict shapes are the race's (a refresh in flight across a switch,
+// docs/ADAPTERS.md § Resident processes): a refresh that rewrote every token, and
+// one that rewrote only the access token.
 func TestCredentialConflictVerdicts(t *testing.T) {
 	login := chatgptLoginJSON
 	main, side := fixtureAccount, otherAccount

@@ -170,7 +170,7 @@ func (f *residentFixture) liveAccountID(t *testing.T) string {
 }
 
 // restartedReport is what codex app-server daemon restart prints when it has
-// restarted the daemon at socket (docs/ACCEPTANCE.md, the shape it printed).
+// restarted the daemon at socket (the shape codex 0.160.1 printed on 2026-10-06).
 func restartedReport(socket string) string {
 	return `{"status":"restarted","backend":"pid","pid":4242,"managedCodexPath":"/opt/codex","socketPath":"` +
 		socket + `","cliVersion":"0.160.1","appServerVersion":"0.160.1"}` + "\n"

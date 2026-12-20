@@ -10,8 +10,8 @@ import (
 )
 
 // SecurityReadLimit bounds one password read through SecurityPath. It is two
-// orders of magnitude above the measured read in docs/ACCEPTANCE.md § Silent
-// read of the selected managed login item, so only a dialog or a stalled
+// orders of magnitude above the read of the selected managed login item
+// measured at 0.019 s through /usr/bin/security (2026-12-13), so only a dialog or a stalled
 // securityd reaches it, and a renewal attempt's reads still end well inside
 // the renewal budget.
 const SecurityReadLimit = 3 * time.Second

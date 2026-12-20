@@ -330,8 +330,8 @@ func claudeSettingsRefreshNeeded(source, dest string) (bool, error) {
 
 // withClaudeCredentialSettings returns a claude child's arguments with a
 // --settings env entry naming credDir, so the launch keeps its credential
-// directory over a reference in the user settings (--settings wins over them;
-// ACCEPTANCE § Claude same-store relogin with ordinary launches). A --settings
+// directory over a reference in the user settings (--settings wins over them,
+// observed with Claude Code 2.1.346 on 2026-12-14). A --settings
 // the child already has, as --settings <value> or --settings=<value> with inline
 // JSON or a settings file path, is read and merged into one inline JSON value
 // that keeps its other keys and env entries; one kae cannot merge stops with

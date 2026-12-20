@@ -181,7 +181,7 @@ func TestDoctorDaemonVersionRunsAgainstTheRealHome(t *testing.T) {
 	}
 }
 
-// On by default since the local acceptance (docs/ACCEPTANCE.md): doctor runs
+// On by default (docs/CLI.md § `kae doctor --json`, resident_drift): doctor runs
 // `daemon version` without a test turning the half on, and reports a moved socket.
 func TestDoctorDaemonVersionRunsByDefault(t *testing.T) {
 	app, _, calls := daemonVersionFixture(t, residentDaemonVersionEnabled, statusReply(runningAt(movedSocket(t))))

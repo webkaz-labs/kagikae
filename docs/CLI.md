@@ -5130,7 +5130,7 @@ reset is unknown.
 
 | Status | Meaning |
 |---|---|
-| `available` | A window is still current and its receipt is less than ten minutes old. |
+| `available` | A window is still current and its receipt is less than ten minutes old. A window the tool does not require, or any window when the required windows are incomplete, may have zero remaining. |
 | `exhausted` | As `available`, and a required window has zero remaining quota, by the rule of the tool-wide list. |
 | `stale` | A window is still current and its receipt is at least ten minutes old. |
 | `unavailable` | No saved response or current window was found. An App Server receipt seven days old or older counts as not saved. |

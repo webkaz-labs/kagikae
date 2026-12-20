@@ -37,6 +37,7 @@ var jaWarnings = map[string]string{
 	"kae could not check the login Keychain (%s); starting Claude anyway":               "kae はログインキーチェーンを確認できませんでした（%s）。このまま Claude を起動します",
 	"kae could not check the login Keychain in the last minute; starting Claude anyway": "kae は直前の 1 分以内にログインキーチェーンを確認できませんでした。このまま Claude を起動します",
 	// run_codex_config.go.
+	"kae kept %s, where a lock is held or something other than Codex writer locks is there, so the conversations of this account are not kept off those of the shared Codex home. Quit every Codex of this account, move anything else out of it, then start one again": "%s を残しました。使用中のロックか Codex の書き込みロック以外のものがあるため、このアカウントの会話は共有の Codex ホームの会話と排他されません。このアカウントの Codex をすべて終了し、ほかのものを外へ移してから、起動し直してください",
 	"The Codex login for %s needs renewal. Approve in Chrome to continue launching Codex.": "%s の Codex 認証を更新します。Chrome で承認すると起動を続けます。",
 	"Login complete. Starting Codex.":                                                             "ログイン完了。Codex を起動しています。",
 	"Starting Codex and waiting for its app-server.":                                              "Codex を起動しています。app-server の接続待ちです。",

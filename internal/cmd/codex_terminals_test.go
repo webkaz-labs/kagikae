@@ -77,6 +77,14 @@ func TestObserveCodexTerminals(t *testing.T) {
 			want:    codexTerminals{OwnLogin: 1},
 		},
 		{
+			// lsof names the file a link leads to.
+			name:    "kae run shares the writer locks of the real home",
+			entries: []processEntry{terminal(1)},
+			files: map[int]codexOpenPaths{1: {paths: append(terminalPaths(run, real, false),
+				real+"/thread-writer-locks/"+terminalThread+".lock", real+"/sessions/2026/12/16/rollout-2026-12-16T10-00-00-"+terminalThread+".jsonl")}},
+			want: codexTerminals{OwnLogin: 1},
+		},
+		{
 			name:    "kae run on a login copy, with the writer locks of another home",
 			entries: []processEntry{terminal(1)},
 			files: map[int]codexOpenPaths{1: {paths: append(terminalPaths(copied, real, false),

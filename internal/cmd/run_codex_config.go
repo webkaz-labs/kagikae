@@ -30,6 +30,8 @@ import (
 )
 
 const (
+	// codexWriterLocks is where Codex holds a lock per conversation it writes.
+	codexWriterLocks               = "thread-writer-locks"
 	codexSharedRunDir              = ".shared-run"
 	codexSharedConfigFile          = "config.toml"
 	codexSharedAuthFile            = "auth.json"
@@ -52,6 +54,9 @@ var codexSharedItems = []codexSharedItem{
 	{codexSharedInstructionOverride, false},
 	{codex.HistoryItem, true},
 	{"archived_sessions", true},
+	// Codex keeps a second process off a conversation only where both lock it in one
+	// place, so the writer locks go with the conversations.
+	{codexWriterLocks, true},
 	{"skills", true},
 	{"rules", true},
 	{"prompts", true},
@@ -640,6 +645,17 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 		if err != nil {
 			return nil, err
 		}
+		if item.name == codexWriterLocks && target == sharedTargetAccount && !slices.Contains(denied, item.name) {
+			released, err := releaseCodexWriterLocks(root)
+			if err != nil {
+				return nil, err
+			}
+			if !released {
+				warnf("kae kept %s, where a lock is held or something other than Codex writer locks is there, so the conversations of this account are not kept off those of the shared Codex home. Quit every Codex of this account, move anything else out of it, then start one again", filepath.Join(home, item.name))
+			} else if target, dest, err = app.resolveCodexItem(ctx, root, home, sharedRoot, shared, item, false); err != nil {
+				return nil, err
+			}
+		}
 		switch target {
 		case sharedTargetAccount:
 		case sharedTargetNone:
@@ -719,8 +735,9 @@ func (app *App) resolveCodexItem(ctx context.Context, root *os.Root, home string
 	default:
 		_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 	}
-	// The history items are created empty so that new threads are shared.
-	if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
+	// The history items and the writer locks are created empty so that new threads
+	// are shared and locked in one place.
+	if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions" || item.name == codexWriterLocks) {
 		if err := createCodexItemDir(sharedRoot, item.name); err != nil {
 			return fail(err)
 		}

@@ -5124,37 +5124,6 @@ returned `success` using Packslip 1.12.1 and mise 2026.12.2; it verified the
 three CLI archives, the Desktop ZIP and the launcher archive, and refused a
 foreign signer identity.
 
-## v0.27.0 candidate
-
-The full record is in git at `fa759188` (tag `v0.28.0`); this is its summary.
-
-Assessed on 2026-12-20 (JST) at `0d059876` (the release summary above the version
-bump `c94efc7c`, on `9d8a82bc`). `mise run check`, `git diff --check`,
-`mise run goreleaser-check`, `mise run release-evidence` (all 42 full mutation
-checks), `mise run release-smoke`, `mise run audit` (no vulnerabilities; Claude
-2.1.353 and Copilot 1.0.129 fingerprints without drift) and `mise run
-naming-agreement` (seven cases) passed, as did the Desktop module's vet and tests.
-A read-only operator session with the CLI and Desktop app built from `9d8a82bc`
-matched `kae ls` and the panel, kept readings across reopening, and showed
-`kae quota watch` refusing with `lock_busy` while the app collected. An offline
-proof at `123b66a6` ran the release workflow's Desktop jobs locally (rehearsal,
-GoReleaser without publishing, `--desktop-pair`, refusals of mismatched inputs)
-with nothing tagged or pushed.
-
-The tag is on `ff0e5242`, the candidate plus a test fix for `main`'s Linux CI
-(the verified-copy task test ran the macOS-only `/usr/bin/xattr`). CI and the
-release workflow passed every job, and `KAE_RELEASE_VERIFY_FRESH=1 mise run
-release-verify -- v0.27.0` returned `success` with zero minimum release age
-(Packslip 1.12.1, mise 2026.12.2), including the Desktop ZIP, launcher signature
-and pairing; it is not a default-policy pass. The same day, `install.sh --with-app`
-installed and replaced the release on Apple Silicon (checksums, `codesign` and
-`desktop_cli_sha256` matched), the stopped tools refused with `unsupported`
-leaving `config.toml` and `state.json` unchanged, and operator-approved Codex
-and Claude round trips returned to the starting accounts; `kae relogin claude
-side` applied on its second run (the first was interrupted). The five-hour window carried `if_previous_period_repeats`; the seven-day
-window carried none, because its previous period had no history at the current
-elapsed time.
-
 ## Uninstall and Packslip assessment
 
 Assessed on 2026-09-09 (JST) for candidate `c99ccc5`, including the implementation

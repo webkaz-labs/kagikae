@@ -2581,8 +2581,9 @@ Alongside the slices:
   and the two candidates for "newest" are compared against each other.
   `kae rollback` **warns and restores anyway**, naming where the newer copy is,
   because that decides the remedy ([CLI.md](CLI.md) § `kae rollback --json`).
-  `kae run -s` restores only codex and runs a claude child on the managed login
-  ([CLI.md](CLI.md) § kae run Semantics). `kae doctor` reports
+  `kae run -s` restores what it copied, except a claude login the child refreshed for
+  the already active account off macOS, and on macOS runs a claude child on the
+  managed login ([CLI.md](CLI.md) § kae run Semantics). `kae doctor` reports
   `credential_superseded` for a bound directory whose copy another copy of the same
   account provably overtook ([CLI.md](CLI.md) § `kae doctor --json`); it cannot see an
   invalidation by a copy kae does not know about (a directory kae does not know, or

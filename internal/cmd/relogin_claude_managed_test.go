@@ -366,8 +366,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		// keychain stores the new login in the Keychain, as Claude Code does on
 		// macOS, instead of a credentials file; deadlineUnread makes the
 		// official status of the selected login fail, so the re-login records
-		// no deadline for it.
-		keychain, deadlineUnread bool
+		// no deadline for it; revisionChanged changes the selected login's
+		// Keychain item after its deadline was read, so nothing is published.
+		keychain, deadlineUnread, revisionChanged bool
 	}{
 		{name: "verified"},
 		{name: "prepare profile in one step", firstProfile: true},
@@ -380,6 +381,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "keychain login records its deadline at once", keychain: true},
 		{name: "keychain rotation replaces the outgoing deadline record", rotate: true, keychain: true},
 		{name: "keychain rotation whose new deadline cannot be read shows no outgoing deadline", rotate: true, keychain: true, deadlineUnread: true},
+		{name: "keychain login whose item changes before publication records nothing", keychain: true, revisionChanged: true},
+		{name: "keychain login reviewed in the native app records its deadline", firstProfile: true, review: "present", keychain: true},
+		{name: "keychain first login reviewed in the native app records its deadline", firstProfile: true, review: "missing", keychain: true},
 		{name: "scheduled login selects valid successor", rotate: true, scheduled: "success"},
 		{name: "scheduled login rejects a non-advancing deadline", rotate: true, scheduled: "same deadline", reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "scheduled login rejects changed Keychain route at publication", rotate: true, scheduled: "changed route", reason: constants.ReloginReasonBrowserCleanupFailed},
@@ -862,9 +866,16 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				stubClaudeDeadlineRevisionFromSelected(t)
 				originalRevision, originalDeadline := selectedClaudeBrowserRevision, reloginClaudeDeadline
 				t.Cleanup(func() { selectedClaudeBrowserRevision, reloginClaudeDeadline = originalRevision, originalDeadline })
+				revisionReads := 0
 				selectedClaudeBrowserRevision = func(_ context.Context, _ *App, selected string) (keychain.LoginItemRevision, error) {
 					if selected != home {
 						return keychain.LoginItemRevision{}, os.ErrInvalid
+					}
+					revisionReads++
+					if tc.revisionChanged && revisionReads > 1 {
+						changed := newRevision
+						changed.Modified = changed.Modified.Add(time.Second)
+						return changed, nil
 					}
 					return newRevision, nil
 				}
@@ -1001,6 +1012,11 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				switch {
 				case !valid || observed == nil:
 					t.Fatalf("no managed login observation after the re-login: %+v", observed)
+				case tc.revisionChanged:
+					// Not even a record bound to the earlier revision.
+					if observed.State != constants.ClaudeLoginNotObserved {
+						t.Fatalf("a record was published for a changed item: %+v", observed)
+					}
 				case tc.keychain && !tc.deadlineUnread:
 					if observed.State != constants.ClaudeLoginDated || !observed.LatestExpiresAt.Equal(newDeadline) {
 						t.Fatalf("observation after the re-login = %+v, want dated %v", observed, newDeadline)

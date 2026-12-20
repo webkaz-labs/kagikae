@@ -634,7 +634,10 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	}
 	app.withConfiguredData(configuredData).warnClaudeManagedRerender(name, selectedHome)
 	if scheduled == nil {
-		app.recordReloginClaudeDeadline(ctx, name, candidateHome, checkCandidatePath, reviewCurrent)
+		// Not reviewCurrent: its review target names the selected generation,
+		// which this selection has just changed. The path, owner and item
+		// revision checks below hold the record to this login.
+		app.recordReloginClaudeDeadline(ctx, name, candidateHome, checkCandidatePath)
 	}
 	if scheduled != nil && approvedRevision != nil && successorCapture.Name == name {
 		verifySelected := func(ctx context.Context) bool {
@@ -669,7 +672,7 @@ var reloginClaudeDeadline = func(ctx context.Context, app *App, binary, home str
 // status, and publishes only while the selection, the path and that revision
 // are unchanged. A failure records nothing and leaves the selection, the
 // result and the exit code as they are; the next observation records it.
-func (app *App) recordReloginClaudeDeadline(ctx context.Context, name, home string, checkPath func() error, reviewed func(context.Context) bool) {
+func (app *App) recordReloginClaudeDeadline(ctx context.Context, name, home string, checkPath func() error) {
 	capture, valid := app.claudeBrowserCapture(ctx, name)
 	if !valid || ctx.Err() != nil {
 		return
@@ -679,7 +682,7 @@ func (app *App) recordReloginClaudeDeadline(ctx context.Context, name, home stri
 		return
 	}
 	current := func(ctx context.Context) bool {
-		return ctx.Err() == nil && checkPath() == nil && (reviewed == nil || reviewed(ctx))
+		return ctx.Err() == nil && checkPath() == nil
 	}
 	guarded := adapter.WithBrowserLoginAuthorization(ctx, func(ctx context.Context) error {
 		if !current(ctx) {
